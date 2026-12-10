@@ -3,7 +3,7 @@ import type {
   MailFacts,
   MailKind,
   MailRow,
-  MailboxRecords,
+  MailStore,
   NewMail,
   NewRecipient,
   StoredMail,
@@ -46,7 +46,7 @@ export class Mailbox {
   }
 
   constructor(
-    private readonly records: MailboxRecords,
+    private readonly records: MailStore,
     private readonly reach: MailReach,
     private readonly opts: {
       hostId: string
@@ -106,7 +106,7 @@ export class Mailbox {
   /**
    * The sender's copy of a message another host took (docs/plans/linked-mail.md §6): written only once that host answered with the message's
    * id, under the same id, so a reply there and here names one message. Its one row is the foreign recipient's, delivered at hand-over; the
-   * recipient's host pushes what becomes of it (`MailboxRecords.mergeAcross`). A reply takes the sender's own mark off what it answers.
+   * recipient's host pushes what becomes of it (`MailMoves.mergeAcross`, as `records.moves`). A reply takes the sender's own mark off what it answers.
    */
   sentAcross(
     sender: string,
@@ -114,7 +114,7 @@ export class Mailbox {
   ): MailRow {
     return this.run(() => {
       const now = this.now()
-      const target = input.replyTo === undefined ? undefined : this.records.message(input.replyTo)
+      const target = input.replyTo === undefined ? undefined : this.records.messages.message(input.replyTo)
       const stored = this.put(
         { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, kind: 'message', origin: 'mail', facts: {}, subject: input.subject ?? null, choices: input.choices ?? null },
         [this.row(input.to, { dueAt: now, deliveredAt: now })],
@@ -136,13 +136,13 @@ export class Mailbox {
   }
 
   sweep(): { messages: number } {
-    return this.records.sweep(this.now())
+    return this.records.messages.sweep(this.now())
   }
 
   /** A reply, from `sender`, to `target` takes the mark off that mail (design §5.1 "always"): all of it when `sender` wrote it, else `sender`'s own */
   private settleAnswered(sender: string, target: MailRow | undefined, answerId: string, now: number): void {
-    if (target?.sender === sender) this.records.settle(target.id, 'all', 'answered', now, answerId)
-    else if (target?.needsReply && this.records.recipient(target.id, sender)) this.records.settle(target.id, sender, 'answered', now, answerId)
+    if (target?.sender === sender) this.records.replies.settle(target.id, 'all', 'answered', now, answerId)
+    else if (target?.needsReply && this.records.messages.recipient(target.id, sender)) this.records.replies.settle(target.id, sender, 'answered', now, answerId)
   }
 
   /** A message stored for its recipients; the change is queued for the listeners. A missing reply target is the sender's `unknown_message` */
@@ -150,12 +150,12 @@ export class Mailbox {
     const now = this.now()
     let stored: StoredMail
     try {
-      stored = this.records.insert(
+      stored = this.records.messages.insert(
         { id: messageIdOf(this.opts.hostId, this.ulids.next(now)), senderProject: this.reach.projectOf(mail.sender), needsReply: false, replyTo: null, causeId: null, depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, legacyThread: null, createdAt: now, ...mail },
         rows,
       )
     } catch (e) {
-      if (this.records.isTargetMissing(e)) throw refuse('unknown_message', this.opts.texts.unknownMessage(e.replyTo))
+      if (this.records.messages.isTargetMissing(e)) throw refuse('unknown_message', this.opts.texts.unknownMessage(e.replyTo))
       throw e
     }
     if (!stored.duplicate) this.changes.queue({ messageId: stored.id, rootId: stored.rootId, recipients: rows.map((r) => r.recipient), arrived: true })
@@ -208,7 +208,7 @@ export class Mailbox {
     if (target.sender === CENTRALU) throw refused({ why: 'notice', mailId: target.id })
     const choice = pickedChoice(target, input.choice, input.text)
     const text = checkedBody(input.text)
-    const other = target.sender === from ? (this.records.recipients(target.id)[0]?.recipient ?? null) : target.sender
+    const other = target.sender === from ? (this.records.messages.recipients(target.id)[0]?.recipient ?? null) : target.sender
     if (other === null) throw refused({ why: 'unknown_message', mailId: target.id })
     const app = senderKind(other) === 'app'
     // An app takes no delivery: it reads the replies to its mail itself (docs/agent-host/tool-profiles.md "Mail")
@@ -231,15 +231,15 @@ export class Mailbox {
     return this.run(() => {
       const now = this.now()
       if (m.sender === by) {
-        const open = this.records.recipients(m.id).filter((r) => m.needsReply && r.settled === null).map((r) => r.recipient)
+        const open = this.records.messages.recipients(m.id).filter((r) => m.needsReply && r.settled === null).map((r) => r.recipient)
         if (open.length === 0) return { how: 'already', mail: m }
-        this.records.settle(m.id, 'all', 'withdrawn', now)
+        this.records.replies.settle(m.id, 'all', 'withdrawn', now)
         this.changed(m, open)
         return { how: 'withdrawn', mail: m, from: open }
       }
-      const row = this.records.recipient(m.id, by)
+      const row = this.records.messages.recipient(m.id, by)
       if (!m.needsReply || !row || row.settled !== null || row.answerId !== null) return { how: 'already', mail: m }
-      this.records.settle(m.id, by, 'done', now)
+      this.records.replies.settle(m.id, by, 'done', now)
       this.changed(m, [by])
       this.owed.toldSender(m, { why: 'receiver' }, (who) => this.opts.texts.handledWithoutReply(m, isPerson(by) ? null : who), by)
       return { how: 'done', mail: m }
@@ -249,7 +249,7 @@ export class Mailbox {
   /** The mail waiting to go to `recipient` now, oldest first: all of it goes in one input (docs/agent-host/tool-profiles.md "Mail") */
   pending(recipient: string): ReaderMail[] {
     return this.records
-      .pendingFor(recipient, this.now())
+      .delivery.pendingFor(recipient, this.now())
       .map(({ message }) => this.reads.item(message, recipient))
   }
 
@@ -261,8 +261,8 @@ export class Mailbox {
   /** The reader took `ids` in: delivered, and read when given whole */
   delivered(recipient: string, ids: readonly string[], whole: readonly string[], at: number): void {
     this.run(() => {
-      this.records.markDelivered(recipient, ids, at, null)
-      if (whole.length > 0) this.records.markRead(recipient, whole, at)
+      this.records.delivery.markDelivered(recipient, ids, at, null)
+      if (whole.length > 0) this.records.delivery.markRead(recipient, whole, at)
     })
   }
 
@@ -282,9 +282,9 @@ export class Mailbox {
 
   /** Mail the caller sent or was sent; anything else is not there for it */
   private own(by: string, mailId: string): MailRow {
-    const m = this.records.message(mailId.trim())
+    const m = this.records.messages.message(mailId.trim())
     if (!m) throw refused({ why: 'unknown_message', mailId })
-    if (m.sender !== by && !this.records.recipient(m.id, by)) throw refused({ why: 'not_yours', mailId })
+    if (m.sender !== by && !this.records.messages.recipient(m.id, by)) throw refused({ why: 'not_yours', mailId })
     return m
   }
 }

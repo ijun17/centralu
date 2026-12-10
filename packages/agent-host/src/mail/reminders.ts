@@ -1,4 +1,4 @@
-import type { MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { MailStore } from '../dev-services/store/mailbox.js'
 import type { ReceiverState } from './delivery.js'
 import type { Mailbox } from './mailbox.js'
 
@@ -25,7 +25,7 @@ export class MailReminders {
 
   constructor(
     private readonly mailbox: Mailbox,
-    private readonly records: MailboxRecords,
+    private readonly records: MailStore,
     private readonly host: {
       /** The facts of a session of this host by its address; null for any other address */
       rest(address: string): RestFacts | null
@@ -45,7 +45,7 @@ export class MailReminders {
 
   sweep(): void {
     const now = this.now()
-    for (const address of this.records.awaitingRecipients()) {
+    for (const address of this.records.replies.awaitingRecipients()) {
       const f = this.host.rest(address)
       // A reminder is mail and would wake a session the person or a session stopped: they wait until it runs again (owner 12-06)
       if (!f || f.receiver.kind !== 'ready' || f.receiver.joins || f.receiver.stoppedAt !== undefined) continue

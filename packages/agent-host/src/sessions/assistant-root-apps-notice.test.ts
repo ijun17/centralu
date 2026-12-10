@@ -60,7 +60,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     const worker = adapter.last!
     expect(worker.sessionId).not.toBe(orc.id)
     expect(worker.sent).toEqual([expect.stringContaining('tell me when done')])
-    const [task] = store.mailbox.feedOf(addressOf(worker.sessionId), { limit: 10 })
+    const [task] = store.mailbox.messages.feedOf(addressOf(worker.sessionId), { limit: 10 })
     const replied = await mgr.assistantSlot.runCentraluTool(worker.sessionId, 'mail', { action: 'reply', args: { mailId: task!.id, text: 'done' } })
     expect(replied.isError).toBeFalsy()
     // The reply wakes the Assistant

@@ -1,5 +1,5 @@
 import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
-import type { MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { MailStore } from '../dev-services/store/mailbox.js'
 import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
 import { withoutStop } from '../kernel/tool-answers.js'
 import { PERSON, PERSON_ID, inHubTerms, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
@@ -65,7 +65,7 @@ export type MailAcrossDeps = {
   hostId: string
   /** Mail from the other side is written here as the mailbox writes any: a send, or a reply to the mail it names */
   mailbox: Mailbox
-  records: MailboxRecords
+  records: MailStore
   reach: Pick<MailReach, 'labelOf' | 'projectOf' | 'untrusted' | 'projectLabel' | 'mayWrite' | 'isAssistant' | 'gone' | 'shownId'>
   /** This host's own sessions as the directory lists them */
   ownEntries(): FoundEntry[]
@@ -265,7 +265,7 @@ export class AcrossCore {
   protected adopt(messageId: string, recipient: string): void {
     const u = this.unsure.get(messageId)
     // Kept under the address the other side names it by: the sender may have given its id short (#2703)
-    if (!u || !completes(u.to, recipient) || this.d.records.message(messageId)) return
+    if (!u || !completes(u.to, recipient) || this.d.records.messages.message(messageId)) return
     try {
       this.d.mailbox.sentAcross(u.sender, { id: messageId, to: recipient, ...u.fields })
     } catch (e) {

@@ -193,7 +193,7 @@ describe('step 75: the last move of thread mail', () => {
     const ran = s.migrationsRun
     s.upgrade()
     expect([s.schemaVersion, s.migrationsRun - ran]).toEqual([STEP, STEP - 64])
-    const m = (k: string) => s.mailbox.message(ids[k] ?? '')
+    const m = (k: string) => s.mailbox.messages.message(ids[k] ?? '')
     expect(m('q')).toMatchObject({ kind: 'message', needsReply: true, legacyThread: COLOURS, origin: 'mail', senderProject: 'p1', facts: { legacyKind: 'question' }, rootId: ids.q, causeId: null, depth: 0 })
     expect(m('n')).toMatchObject({ kind: 'message', needsReply: false, origin: 'mail', facts: { legacyKind: 'note' } })
     expect(m('t')).toMatchObject({ needsReply: false, origin: 'start_agent', senderProject: 'p1', facts: { legacyKind: 'assign' } })
@@ -211,7 +211,7 @@ describe('step 75: the last move of thread mail', () => {
     expect(rows(s.raw, `SELECT id FROM mail`)).toHaveLength(7)
 
     // The question to two recipients is one message with a row each: S2's delivered, S3's not
-    expect(s.mailbox.recipients(ids.q ?? '')).toEqual([
+    expect(s.mailbox.messages.recipients(ids.q ?? '')).toEqual([
       expect.objectContaining({ recipient: S2, deliveredAt: AT, attempts: 1 }),
       expect.objectContaining({ recipient: S3, deliveredAt: null, attempts: 0 }),
     ])
@@ -244,11 +244,11 @@ describe('step 75: the last move of thread mail', () => {
     const s = v64()
     const ids = fixture(s.raw)
     s.upgrade()
-    expect(s.mailbox.pendingFor(S1, NOW).map((p) => p.message.id)).toEqual([ids.n, ids.e, ids.rep])
-    expect(s.mailbox.pendingFor(S3, NOW).map((p) => p.message.id)).toEqual([ids.q])
+    expect(s.mailbox.delivery.pendingFor(S1, NOW).map((p) => p.message.id)).toEqual([ids.n, ids.e, ids.rep])
+    expect(s.mailbox.delivery.pendingFor(S3, NOW).map((p) => p.message.id)).toEqual([ids.q])
     // The auto receiver's first-contact hold went with D10: a note within one project is held by nothing now
-    expect(s.mailbox.recipient(ids.pol ?? '', S1)).toMatchObject({ held: 'dismissed', attempts: 0 })
-    expect(s.mailbox.recipient(ids.ap ?? '', S1)?.held).toBe('loop')
+    expect(s.mailbox.messages.recipient(ids.pol ?? '', S1)).toMatchObject({ held: 'dismissed', attempts: 0 })
+    expect(s.mailbox.messages.recipient(ids.ap ?? '', S1)?.held).toBe('loop')
     expect(s.held().map((r) => r.messageId)).toEqual([ids.ap])
     // A moved row is settled `legacy`: never watched, so neither reminded nor waited on
     expect(rows(s.raw, `SELECT r.message_id FROM mail_recipients r JOIN mail m ON m.id = r.message_id WHERE r.recipient = ? AND r.settled IS NULL AND (m.needs_reply = 1 OR m.kind = 'task')`, S3)).toEqual([])
@@ -265,10 +265,10 @@ describe('step 75: the last move of thread mail', () => {
     post(s.raw, 'm_past', { thread: WORK, sender: S1, kind: 'note', to: [S2], at: NOW - 180 * DAY_MS - 1 })
     s.upgrade()
     expect(moved(s.raw).map((r) => r.message_id)).toEqual([asked, edge])
-    expect(s.mailbox.recipient(asked, S2)).toMatchObject({ deliveredAt: AT, readAt: AT })
+    expect(s.mailbox.messages.recipient(asked, S2)).toMatchObject({ deliveredAt: AT, readAt: AT })
     expect(movedRow(s.raw, asked)?.settled).toBe('legacy')
     // Read, so not pending for a turn: it is the sender's unanswered question the Inbox shows
-    expect(s.mailbox.pendingFor(S2, NOW).map((p) => p.message.id)).toEqual([edge])
+    expect(s.mailbox.delivery.pendingFor(S2, NOW).map((p) => p.message.id)).toEqual([edge])
   })
 
   it('a reply keeps its target’s root when the target is moved, whatever their times say, and answers nothing when it is not', () => {
@@ -282,10 +282,10 @@ describe('step 75: the last move of thread mail', () => {
     // The answer it replies to was read by everyone: not moved
     const late = post(s.raw, 'm_late', { thread: COLOURS, sender: S3, kind: 'note', to: [S1], replyTo: ids.a, at: NOW - 5 })
     s.upgrade()
-    expect(s.mailbox.message(back)).toMatchObject({ replyTo: first, rootId: first })
-    expect(s.mailbox.message(deeper)).toMatchObject({ replyTo: back, rootId: first })
-    expect(s.mailbox.message(agreed)).toMatchObject({ replyTo: ids.q, rootId: ids.q, origin: 'mail' })
-    expect(s.mailbox.message(late)).toMatchObject({ replyTo: null, rootId: late })
+    expect(s.mailbox.messages.message(back)).toMatchObject({ replyTo: first, rootId: first })
+    expect(s.mailbox.messages.message(deeper)).toMatchObject({ replyTo: back, rootId: first })
+    expect(s.mailbox.messages.message(agreed)).toMatchObject({ replyTo: ids.q, rootId: ids.q, origin: 'mail' })
+    expect(s.mailbox.messages.message(late)).toMatchObject({ replyTo: null, rootId: late })
   })
 
   it('carries the person’s release of held mail: sent as it is, and never held again for that recipient', () => {
@@ -294,10 +294,10 @@ describe('step 75: the last move of thread mail', () => {
     const id = post(s.raw, 'm_resent', { thread: WORK, sender: S2, kind: 'note', to: [S1, S3] })
     held(s.raw, id, S3, 'released')
     s.upgrade()
-    expect(s.mailbox.recipient(id, S3)).toMatchObject({ held: 'released', deliveredAt: null })
-    expect(s.mailbox.recipient(id, S1)).toMatchObject({ held: null })
-    expect(s.mailbox.message(id)?.facts).toMatchObject({ releasedTo: [S3] })
-    expect(s.mailbox.pendingFor(S3, NOW).map((p) => p.message.id)).toEqual([id])
+    expect(s.mailbox.messages.recipient(id, S3)).toMatchObject({ held: 'released', deliveredAt: null })
+    expect(s.mailbox.messages.recipient(id, S1)).toMatchObject({ held: null })
+    expect(s.mailbox.messages.message(id)?.facts).toMatchObject({ releasedTo: [S3] })
+    expect(s.mailbox.delivery.pendingFor(S3, NOW).map((p) => p.message.id)).toEqual([id])
   })
 
   it('a kind or facts it cannot read moves as a message with the kind it was written with, and facts that are not an object as none', () => {
@@ -308,12 +308,12 @@ describe('step 75: the last move of thread mail', () => {
     s.raw.prepare(`UPDATE mail_messages SET facts = '[1,2]' WHERE id = ?`).run(ids.t)
     s.raw.prepare(`UPDATE mail_receipts SET held = 'from_a_newer_build' WHERE message_id = ?`).run(ids.e)
     s.upgrade()
-    expect(s.mailbox.message(ids.n ?? '')).toMatchObject({ kind: 'message', needsReply: false, facts: { legacyKind: 'from_a_newer_build' } })
-    expect(s.mailbox.message(ids.q ?? '')).toMatchObject({ kind: 'message', needsReply: true, facts: { legacyKind: 'question' } })
+    expect(s.mailbox.messages.message(ids.n ?? '')).toMatchObject({ kind: 'message', needsReply: false, facts: { legacyKind: 'from_a_newer_build' } })
+    expect(s.mailbox.messages.message(ids.q ?? '')).toMatchObject({ kind: 'message', needsReply: true, facts: { legacyKind: 'question' } })
     expect(storedKind(s.raw, ids.t)).toBe('task')
     expect([storedFacts(s.raw, ids.q), storedFacts(s.raw, ids.t)]).toEqual([{ legacyKind: 'question' }, { legacyKind: 'assign' }])
     // A hold word no build of v64 wrote is no hold
-    expect(s.mailbox.recipient(ids.e ?? '', S1)?.held).toBeNull()
+    expect(s.mailbox.messages.recipient(ids.e ?? '', S1)?.held).toBeNull()
     expect(rows(s.raw, `SELECT id FROM mail`)).toHaveLength(7)
   })
 
@@ -340,10 +340,10 @@ describe('step 75: the last move of thread mail', () => {
     s.upgrade()
     const taskOrigins = Object.entries(kinds).filter(([, id]) => storedKind(s.raw, id) === 'task').map(([origin]) => origin)
     expect(taskOrigins).toEqual(['person', 'start_agent', 'agent_session', 'send_to_session', 'create_session', 'ask_project'])
-    expect([s.mailbox.message(kinds.mail ?? '')?.kind, s.mailbox.message(kinds.app ?? '')?.kind]).toEqual(['message', 'message'])
+    expect([s.mailbox.messages.message(kinds.mail ?? '')?.kind, s.mailbox.messages.message(kinds.app ?? '')?.kind]).toEqual(['message', 'message'])
     // The first message of a thread keeps the thread's origin, the rest are `mail`
-    expect([s.mailbox.message(kinds.ask_project ?? '')?.origin, s.mailbox.message(cases[0]?.[0] ?? '')?.origin]).toEqual(['ask_project', 'mail'])
-    expect(cases.map(([id]) => s.mailbox.message(id)?.facts.quiet === true)).toEqual(cases.map(([, q]) => q))
+    expect([s.mailbox.messages.message(kinds.ask_project ?? '')?.origin, s.mailbox.messages.message(cases[0]?.[0] ?? '')?.origin]).toEqual(['ask_project', 'mail'])
+    expect(cases.map(([id]) => s.mailbox.messages.message(id)?.facts.quiet === true)).toEqual(cases.map(([, q]) => q))
   })
 
   it('a sender’s project is its kept session’s, else its thread’s when it owns the thread, else none', () => {
@@ -366,7 +366,7 @@ describe('step 75: the last move of thread mail', () => {
       [say('m7', 't_other', 'person'), null],
     ]
     s.upgrade()
-    expect(cases.map(([id]) => s.mailbox.message(id)?.senderProject)).toEqual(cases.map(([, project]) => project))
+    expect(cases.map(([id]) => s.mailbox.messages.message(id)?.senderProject)).toEqual(cases.map(([, project]) => project))
   })
 
   it('a row to the Assistant in a session’s request goes to the role, and a task to a trashed session is settled gone', () => {
@@ -439,12 +439,12 @@ describe('step 75: the last move of thread mail', () => {
     // What goes is `dismissed`, with no retry left: same project, the token guard, a trusted project, a task (only a message is held), a recipient
     // that is no session here or a trashed one, a sender of no project
     for (const [id, to] of [[auto, S1], [budget, S3], [trusted, S1], [given, S1], [away, far], [left, trashed], [bin, trashed], [nowhere, S1]] as const) {
-      expect(s.mailbox.recipient(id, to), id).toMatchObject({ held: 'dismissed', attemptAt: null, attempts: 0, lastError: null })
+      expect(s.mailbox.messages.recipient(id, to), id).toMatchObject({ held: 'dismissed', attemptAt: null, attempts: 0, lastError: null })
     }
     expect(movedRow(s.raw, left)?.settled).toBe('gone')
     // Never delivered, as before: neither an ended hold nor the request is pending for a turn
-    expect(s.mailbox.pendingFor(S1, NOW).map((p) => p.message.id)).toEqual([plain])
-    expect(s.mailbox.pendingFor(S3, NOW)).toEqual([])
+    expect(s.mailbox.delivery.pendingFor(S1, NOW).map((p) => p.message.id)).toEqual([plain])
+    expect(s.mailbox.delivery.pendingFor(S3, NOW)).toEqual([])
   })
 
   it('judges only the rows it moves: a row moved at an earlier start and held by the delivery since stays held', () => {
@@ -459,7 +459,7 @@ describe('step 75: the last move of thread mail', () => {
     s.raw.prepare(`INSERT INTO mail_recipients (message_id, recipient, due_at, held, settled, settled_at) VALUES (?, ?, ?, 'policy', 'legacy', ?)`).run(earlier, S1, AT, AT)
     s.raw.prepare(`UPDATE mail_receipts SET handled_at = ? WHERE message_id = ?`).run(AT, earlier)
     s.upgrade()
-    expect([s.mailbox.recipient(earlier, S1)?.held, s.mailbox.recipient(now, S1)?.held]).toEqual(['policy', 'dismissed'])
+    expect([s.mailbox.messages.recipient(earlier, S1)?.held, s.mailbox.messages.recipient(now, S1)?.held]).toEqual(['policy', 'dismissed'])
   })
 
   it('a row already there beside a receipt not handled is not the step’s: its hold stays, and its receipt is handled', () => {

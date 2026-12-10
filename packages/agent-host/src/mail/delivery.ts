@@ -1,5 +1,5 @@
 import { errorMessage } from '@cc/protocol'
-import type { MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { MailStore } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from '../kernel/address.js'
 import { mailLine, type ListedMail } from './frame.js'
 import type { Mailbox } from './mailbox.js'
@@ -97,7 +97,7 @@ export class MailDelivery {
   private wakes: { at: number; recipient: string; senders: string[] }[] = []
 
   constructor(
-    private readonly records: MailboxRecords,
+    private readonly records: MailStore,
     private readonly mailbox: Mailbox,
     private readonly sessions: MailSessions,
     private readonly hooks: {
@@ -164,7 +164,7 @@ export class MailDelivery {
         console.error(`[mail] ${what} failed; it runs again at the next sweep: ${errorMessage(e)}`)
       }
     }
-    await Promise.all(this.records.dueRecipients().map((r) => this.process(r)))
+    await Promise.all(this.records.delivery.dueRecipients().map((r) => this.process(r)))
   }
 
   /** Gives `text` to a session at rest as an input of its own, which stands for no mail (the unanswered reminder, W17) */
@@ -216,7 +216,7 @@ export class MailDelivery {
     const ids = items.map((i) => i.message.id)
     const { text, whole } = this.mailbox.input(recipient, items)
     const listed: ListedMail[] = items.map((i) => ({ messageId: i.message.id, relation: relationOf(i.message.sender) }))
-    this.records.markAttempt(recipient, ids, this.now())
+    this.records.delivery.markAttempt(recipient, ids, this.now())
     let at: number | undefined
     const taken = () => {
       if (at !== undefined) return
@@ -234,11 +234,11 @@ export class MailDelivery {
     } catch (e) {
       if (at !== undefined) return void console.error(`[mail] ${recipient}: after the tool took the mail: ${errorMessage(e)}`)
       if (e instanceof MailNotAtRest) {
-        this.records.takeBack(recipient, ids)
+        this.records.delivery.takeBack(recipient, ids)
         return
       }
       // Tried again at the next sweep (design §5.3: every mail wakes its reader)
-      this.records.failedTry(recipient, ids, errorMessage(e), this.now())
+      this.records.delivery.failedTry(recipient, ids, errorMessage(e), this.now())
       return
     }
     taken()

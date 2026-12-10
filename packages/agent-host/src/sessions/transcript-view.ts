@@ -1,9 +1,11 @@
 import { scriptLabel } from '../transport/script-label.js'
 import { frameField, oneLineText, type SessionInfo, type StoredMessage } from '@cc/protocol'
-import type { TurnProgress } from '../adapters/contract.js'
 import { durationText } from '../timing.js'
 import type { MessageRecords } from '../dev-services/store/messages.js'
 import { clipPreview, lastResponse } from './turn-answer.js'
+
+/** Where a running turn is, for a wait past its bound and a busy answer (#1186): time with nothing recorded ("40 s"), last step */
+export type TurnProgress = { quietFor: string; lastStep?: string }
 
 /**
  * The read side of a session's transcript that the sessions module turns into labels, previews,

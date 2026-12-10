@@ -1,5 +1,5 @@
 import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
-import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../../adapters/contract.js'
+import type { AcrossRefusal, LinkedProject, LinkedSessions, OrchestratedSession, ProjectNeed, RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
 import type { SessionTexts } from '../session-texts.js'

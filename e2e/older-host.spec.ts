@@ -29,7 +29,7 @@ test('a window on an older host draws its sessions and a conversation without cr
     seedSession(store, PROJECT, SESSION, 'alpha')
     // A mail to the person that needs a reply, from that session: its marks are fields with defaults, which an older host is taken not to send
     const at = Date.now() - 5_000
-    store.mailbox.insert(
+    store.mailbox.messages.insert(
       {
         id: 'hub-aaaaaaaa.m_01ARZ3NDEKTSV4RRFFQ69G5F02', sender: sessionAddress('hub-aaaaaaaa', SESSION), senderProject: PROJECT, kind: 'message', body: 'Which branch?',
         needsReply: true, replyTo: null, causeId: null, depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, origin: 'mail', legacyThread: null, createdAt: at,

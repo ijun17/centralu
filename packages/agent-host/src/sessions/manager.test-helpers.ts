@@ -5,7 +5,8 @@
  */
 import { afterEach, vi } from 'vitest'
 import { sessionLiveDefaults, type AdapterCapabilities, type ApprovalDecision, type Attachment, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
-import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type SessionReads, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
+import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type InputOrigin, type SessionToolCalls, type SessionHandle } from '../adapters/contract.js'
+import type { SessionReads } from './ports.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'

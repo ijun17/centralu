@@ -117,11 +117,11 @@ describe('a store written before a question’s choices had a column (v69, #1630
 
     const second = new Store(file)
     expect(second.migrationsRun).toBe(14) // v70, then v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633)
-    expect(second.mailbox.message('h1.m_1')).toMatchObject({ body: 'Which?', choices: null })
+    expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Which?', choices: null })
     const db = (second as unknown as { db: Database.Database }).db
     // What a build of v69 writes: its own column list, none of ours
     db.prepare(`INSERT INTO mail (id, sender, kind, needs_reply, root_id, body, facts, created_at) VALUES ('h1.m_2', 'session:h1/a', 'message', 1, 'h1.m_2', 'old', '{}', ?)`).run(at)
-    expect(second.mailbox.message('h1.m_2')).toMatchObject({ body: 'old', choices: null })
+    expect(second.mailbox.messages.message('h1.m_2')).toMatchObject({ body: 'old', choices: null })
     db.close()
   })
 })
@@ -143,11 +143,11 @@ describe('a store written before a chain’s subject had a column (v70, #2229)',
 
     const second = new Store(file)
     expect(second.migrationsRun).toBe(13) // v71, then v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633)
-    expect(second.mailbox.message('h1.m_1')).toMatchObject({ body: 'Ship it?', subject: null })
+    expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Ship it?', subject: null })
     const db = (second as unknown as { db: Database.Database }).db
     // What a build of v70 writes: its own column list, none of ours
     db.prepare(`INSERT INTO mail (id, sender, kind, needs_reply, root_id, body, facts, choices, created_at) VALUES ('h1.m_2', 'session:h1/a', 'message', 1, 'h1.m_2', 'old', '{}', NULL, ?)`).run(at)
-    expect(second.mailbox.message('h1.m_2')).toMatchObject({ body: 'old', subject: null })
+    expect(second.mailbox.messages.message('h1.m_2')).toMatchObject({ body: 'old', subject: null })
     db.close()
   })
 })

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** Params of the `mail` methods, parsed by the host (docs/protocol.md §3 "mailbox"). Results: ./mail.results.ts */
+/** Params of the `mail` methods, parsed by the host (docs/rpc/mail.md). Results: ./mail.results.ts */
 export const mailParams = {
   /** "Waiting on you" and every mail of the person's by time, the page before the mail `before` (design §8) */
   'mail.inbox': z.object({ before: z.string().optional() }),

@@ -11,7 +11,7 @@ import { HOUR_MS, hourFloor } from '../kernel/time-constants.js'
 let world: ReturnType<typeof hostWorld>
 afterEach(() => world.stop())
 
-const warnings = () => world.store.mailbox.feedOf(PERSON, { limit: 50 }).filter((m) => m.facts.compactCycles !== undefined)
+const warnings = () => world.store.mailbox.messages.feedOf(PERSON, { limit: 50 }).filter((m) => m.facts.compactCycles !== undefined)
 
 describe('compact cycles warning (#2024)', () => {
   it('writes the person one notice naming the session and the count, and one only in a clock hour', () => {
@@ -24,7 +24,7 @@ describe('compact cycles warning (#2024)', () => {
     expect(told[0]?.body).toBe('alpha asked to compact its conversation and went on to its next step 7 times in the last hour. It keeps working: look at it if that is more than you expect.')
     expect(told[0]?.dedupeKey).toBe(`compactcycles:${at('a')}:${hourFloor(world.clock.t)}`)
     // For the person only, and no session is woken for it
-    expect(world.store.mailbox.recipients(told[0]?.id ?? '').map((r) => r.recipient)).toEqual([PERSON])
+    expect(world.store.mailbox.messages.recipients(told[0]?.id ?? '').map((r) => r.recipient)).toEqual([PERSON])
     expect(world.delivered).toEqual([])
     // Another session has its own line, and the next hour its own again
     world.hooks.compactCycles?.('b', 9)

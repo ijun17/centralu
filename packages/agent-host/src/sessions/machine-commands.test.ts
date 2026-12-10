@@ -399,7 +399,7 @@ describe('install_machine', () => {
     ops.slowUpdate(200, 40)
     ops.failUpdate('the update of Laptop was cancelled while it waited for the sessions there to finish; nothing was switched')
     const orc = await mgr.assistantSlot.assistant()
-    const notices = () => store.mailbox.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.body.includes('The update of "Laptop" you started'))
+    const notices = () => store.mailbox.messages.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice' && m.body.includes('The update of "Laptop" you started'))
     expect((await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r.text).toContain('is still under way')
     await eventually(() => notices().length === 1)
     expect(notices()[0]!.body).toContain('did not finish: the update of Laptop was cancelled while it waited')
@@ -407,7 +407,7 @@ describe('install_machine', () => {
     expect((await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r.text).toContain('is still under way')
     await eventually(() => notices().length === 2)
     // Due, not held and not quiet: delivery wakes the caller with it as with any mail (`MailDelivery`), and its conversation gets no relayed text
-    const row = store.mailbox.recipient(notices()[0]!.id, addressOf(orc.id))
+    const row = store.mailbox.messages.recipient(notices()[0]!.id, addressOf(orc.id))
     expect(row).toMatchObject({ held: null, deliveredAt: null, settled: null })
     expect(row!.dueAt).toBeLessThanOrEqual(Date.now() + 60_000)
     expect(notices()[0]!.facts.quiet).toBeUndefined()
@@ -448,7 +448,7 @@ describe('remove_machine', () => {
   it("answers at once that it asked the person, in its command's words (W24), and tells the outcome as Centralu's notice in its mail once they answer (design §4 ⑤, §12)", async () => {
     wireHostMail(mgr, store)
     const orc = await mgr.assistantSlot.assistant()
-    const notices = () => store.mailbox.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
+    const notices = () => store.mailbox.messages.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
     const first = await run(orc.id, 'remove_machine', { machine: 'Laptop' })
     expect(first).toEqual({ text: 'Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.' })
     // The card stands past the call, and nothing changed yet

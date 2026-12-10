@@ -62,7 +62,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
     now: () => clock.t,
     delivery: { schedule },
   })
-  const row = (id: string, recipient: string) => store.mailbox.recipient(id, recipient)
+  const row = (id: string, recipient: string) => store.mailbox.messages.recipient(id, recipient)
   /** The `mail` tool as session `id` calls it */
   const tool = mailToolOver(
     () => Object.entries(table).map(([id, s]) => ({ id, name: s.name, projectId: s.projectId, askedBy: s.askedBy ?? null, assistant: s.kind === 'assistant' })),

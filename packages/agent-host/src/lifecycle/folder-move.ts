@@ -4,7 +4,7 @@ import type { Os } from '../os/port.js'
 import { writeChecked, type FolderPair, type MoveNotice, type ToolMoveInput, type ToolRecords } from '../adapters/folder-records.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
-import type { MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { MailStore } from '../dev-services/store/mailbox.js'
 import { dataRoot } from '../data-dir.js'
 import { realOs } from '../os/real.js'
 
@@ -235,10 +235,10 @@ export function assistantFolderMove(store: Store, adapters: Iterable<AgentAdapte
 }
 
 /** Takes back the notices of a wait no delivery has begun to give, once the move finished; `changed` tells the Inbox */
-export function withdrawFolderMoveNotices(records: MailboxRecords, changed: () => void): void {
+export function withdrawFolderMoveNotices(records: MailStore, changed: () => void): void {
   const rows = records.transaction(() => {
-    const gone = records.undeliveredNotices('$.folderMove', null)
-    if (gone.length) records.deleteRows(gone.map(({ row }) => ({ messageId: row.messageId, recipient: row.recipient })))
+    const gone = records.delivery.undeliveredNotices('$.folderMove', null)
+    if (gone.length) records.messages.deleteRows(gone.map(({ row }) => ({ messageId: row.messageId, recipient: row.recipient })))
     return gone.length
   })
   if (rows > 0) changed()

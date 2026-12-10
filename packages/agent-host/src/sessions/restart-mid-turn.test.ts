@@ -39,7 +39,7 @@ describe('a turn its process took with it (#839)', () => {
     return named(childrenOf(s)[0]!.id)
   }
   /** Centralu's notices in a session's mail */
-  const notices = (id: string) => w.store.mailbox.feedOf(addressOf(id), { limit: 50 }).filter((x) => x.sender === 'centralu').map((x) => x.body)
+  const notices = (id: string) => w.store.mailbox.messages.feedOf(addressOf(id), { limit: 50 }).filter((x) => x.sender === 'centralu').map((x) => x.body)
 
   it.each([
     ['a restart', (w: CrossWorld, id: string) => w.mgr.processes.restartSession(id)],
@@ -50,7 +50,7 @@ describe('a turn its process took with it (#839)', () => {
     expect(w.mgr.table.listSessions().find((x) => x.id === child)?.state).toBe('working')
     await swap(w, child)
     await w.until(() => notices(s).some((t) => t.includes('before answering your') && t.includes('gets your mail when it runs again')))
-    expect(w.store.mailbox.owedBy(addressOf(child))).toHaveLength(1)
+    expect(w.store.mailbox.replies.owedBy(addressOf(child))).toHaveLength(1)
   })
 
 })

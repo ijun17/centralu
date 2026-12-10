@@ -2301,7 +2301,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const tool = async (name: string, action: string, args: Record<string, unknown> = {}) =>
       name === 'centralu' ? await centraluOutcome(hub.mgr, HUB_ORCH, { action, args }) : await hub.mgr.assistantSlot.runCentraluTool(HUB_ORCH, name, { action, args })
     /** What the machine's session `id` was given from the hub, newest first, as its mailbox there has it */
-    const given = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).filter((m) => m.sender !== 'centralu')
+    const given = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).filter((m) => m.sender !== 'centralu')
     /** Whether the machine's session `id` answered a delivery whose text holds `words` (the scripted agent echoes what it is given) */
     const answered = (id: string, words: string) => remote.store.messages.loadMessages(id, 20).some((m) => { const t = String((m.payload as { text?: string }).text ?? ''); return t.startsWith('echo:') && t.includes(words) })
     return { remote, hub, tool, given, answered }
@@ -2649,7 +2649,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     // As the machine names its projects (the folder's name), which is what the hub reads
     const nameOf = async (id: string) => (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === id)!.name
     /** The newest mail that needs a reply the machine's session `id` was given, as its mailbox there has it: its task (design §6) */
-    const taskOf = (id: string) => remoteStore.mailbox.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
+    const taskOf = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
     return { remote, remoteStore, hub, card, answer, start, agent, records, nameOf, taskOf }
   }
 

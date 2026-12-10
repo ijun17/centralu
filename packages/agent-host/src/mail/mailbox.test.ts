@@ -36,7 +36,7 @@ const world = () => {
 }
 /** The id a send's or reply's answer names */
 const sentId = (text: string) => /as (\S+)\.(?: |$)/.exec(text)?.[1] ?? ''
-const newest = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.feedOf(to, { limit: 1 })[0]!
+const newest = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 1 })[0]!
 
 describe('a mail that needs a reply', () => {
   it('is marked for its reader until it replies; the reply goes back to the sender, answers it, and needs none itself', async () => {
@@ -142,7 +142,7 @@ describe('handled', () => {
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
     expect((await w.tool(A, 'handled', { mailId: id })).text).toBe(`Withdrawn: ${id} no longer waits for an answer from "beta" (b2222222). It is not told; if it should stop, mail it.`)
     expect(w.row(id, at(B))).toMatchObject({ settled: 'withdrawn' })
-    expect(w.store.mailbox.feedOf(at(B), { limit: 5 }).filter((m) => m.sender === CENTRALU)).toEqual([])
+    expect(w.store.mailbox.messages.feedOf(at(B), { limit: 5 }).filter((m) => m.sender === CENTRALU)).toEqual([])
   })
 
   it('is refused on mail the caller neither sent nor was sent', async () => {
@@ -168,7 +168,7 @@ describe('who mail goes to', () => {
     const w = world()
     expect((await w.tool(A, 'send', { to: 'person', text: 'Merge?', needsReply: true })).text).toMatch(/^Sent to the person as /)
     expect((await w.tool(A, 'send', { to: 'assistant', text: 'Can you look?', needsReply: true })).text).toMatch(/^Sent to "Assistant" \(orc\) as /)
-    expect(w.store.mailbox.feedOf(PERSON, { limit: 1 })[0]).toMatchObject({ body: 'Merge?' })
+    expect(w.store.mailbox.messages.feedOf(PERSON, { limit: 1 })[0]).toMatchObject({ body: 'Merge?' })
   })
 })
 

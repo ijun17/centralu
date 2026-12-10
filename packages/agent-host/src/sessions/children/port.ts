@@ -1,4 +1,6 @@
-import type { ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
+import type { StartAgentOpts } from './agent-choices.js'
+import type { ChildRunResult } from '../ports.js'
+export type { StartAgentOpts }
 import type { ChildOwnership } from './child-ownership.js'
 import type { AgentStartFlowHost } from './start-agent-flow.js'
 import type { SessionsModules } from '../other-modules.js'

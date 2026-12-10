@@ -30,11 +30,11 @@ function localWorld(): World {
   const w = world()
   return {
     impl: localMail(w.mail, addr),
-    bInbox: () => w.records.unreadFor(B).map((p) => p.message.body),
+    bInbox: () => w.records.delivery.unreadFor(B).map((p) => p.message.body),
     archiveB: () => void w.sessions.delete('b'),
     fromB: (text) => w.mail.send(B, { to: A, text, needsReply: true }).id,
     toB: (text) => w.mail.send(A, { to: B, text, needsReply: true }).id,
-    settled: (id) => w.records.recipient(id, B)?.settled,
+    settled: (id) => w.records.messages.recipient(id, B)?.settled,
   }
 }
 
@@ -55,12 +55,12 @@ function remoteWorld(): World {
     },
   }
   return {
-    impl: remoteMail(across, here.records, addr),
-    bInbox: () => there.records.unreadFor(B).map((p) => p.message.body),
+    impl: remoteMail(across, here.records.messages, addr),
+    bInbox: () => there.records.delivery.unreadFor(B).map((p) => p.message.body),
     archiveB: () => void there.sessions.delete('b'),
     fromB: (text) => here.mail.send(B, { to: A, text, needsReply: true }).id,
     toB: (text) => here.mail.send(A, { to: B, text, needsReply: true }).id,
-    settled: (id) => here.records.recipient(id, B)?.settled,
+    settled: (id) => here.records.messages.recipient(id, B)?.settled,
   }
 }
 
@@ -119,9 +119,9 @@ describe('the one mailbox port', () => {
       assistantAddress: () => null,
       address: (id) => (id === 'm1.w' ? FAR : addr(id)),
       // Mail `b` sent reads as sent from the linked computer's session when `farB` is set
-      records: { message: (id) => { const m = w.records.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.recipient(id, r), roleVia: w.records.roleVia,
+      records: { message: (id) => { const m = w.records.messages.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.messages.recipient(id, r), roleVia: w.records.messages.roleVia,
         // Mail sent to `b` reads as sent to the linked computer's session when `farB` is set
-        recipients: (id) => w.records.recipients(id).map((r) => (farB.on && r.recipient === B ? { ...r, recipient: FAR } : r)) },
+        recipients: (id) => w.records.messages.recipients(id).map((r) => (farB.on && r.recipient === B ? { ...r, recipient: FAR } : r)) },
       across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null, shownAddress: () => null },
     })
     return { w, port, wrote, farB }

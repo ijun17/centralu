@@ -20,7 +20,7 @@ function started(store: Store): ReturnType<typeof hostWorld> {
   return w
 }
 
-const notices = (store: Store) => store.mailbox.feedOf(PERSON, { limit: 50 }).filter((m) => m.facts.storeCopySkipped !== undefined)
+const notices = (store: Store) => store.mailbox.messages.feedOf(PERSON, { limit: 50 }).filter((m) => m.facts.storeCopySkipped !== undefined)
 
 describe('a store step that ran without a copy (#2304)', () => {
   it('a disk short of room: the person reads how much was free and how much a copy is made with, once', () => {
@@ -39,7 +39,7 @@ describe('a store step that ran without a copy (#2304)', () => {
     expect(told[0]?.facts.storeCopySkipped).toEqual({ step: 76, reason: 'low_disk' })
     expect(told[0]?.dedupeKey).toBe('storecopy:76')
     // For the person only, and no session is woken for it
-    expect(store.mailbox.recipients(told[0]?.id ?? '').map((r) => r.recipient)).toEqual([PERSON])
+    expect(store.mailbox.messages.recipients(told[0]?.id ?? '').map((r) => r.recipient)).toEqual([PERSON])
     expect(w.delivered).toEqual([])
   })
 

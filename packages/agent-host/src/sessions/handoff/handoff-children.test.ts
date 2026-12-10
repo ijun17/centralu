@@ -97,8 +97,8 @@ const atRest = (child: string) => ['idle', 'waiting_input'].includes(hosts.at(-1
 /** Who `child` still owes a reply: the senders of the open mail to it that needs one. Its reply to that mail, its result, goes to them */
 const owedTo = (child: string) =>
   store.mailbox
-    .feedOf(addressOf(child), { limit: 500 })
-    .filter((m) => m.needsReply && store.mailbox.recipient(m.id, addressOf(child))?.settled === null)
+    .messages.feedOf(addressOf(child), { limit: 500 })
+    .filter((m) => m.needsReply && store.mailbox.messages.recipient(m.id, addressOf(child))?.settled === null)
     .map((m) => m.sender)
 const marker = (sessionId: string) => store.messages.loadMessages(sessionId, 20).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')
 const owner = (id: string) => store.sessions.listSessions().find((s) => s.id === id)?.askedBy
@@ -424,9 +424,9 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
 
     expect(owner(child)).toBe(heir)
     expect(owedTo(child)).toEqual([addressOf(heir)])
-    const [task] = store.mailbox.feedOf(addressOf(child), { limit: 10 }).filter((m) => m.needsReply)
+    const [task] = store.mailbox.messages.feedOf(addressOf(child), { limit: 10 }).filter((m) => m.needsReply)
     await h.mgr.assistantSlot.runCentraluTool(child, 'mail', { action: 'reply', args: { mailId: task!.id, text: 'done here' } })
-    expect(store.mailbox.feedOf(addressOf(heir), { limit: 10 }).filter((m) => m.replyTo === task!.id).map((m) => m.body)).toEqual(['done here'])
+    expect(store.mailbox.messages.feedOf(addressOf(heir), { limit: 10 }).filter((m) => m.replyTo === task!.id).map((m) => m.body)).toEqual(['done here'])
   })
 
   it('does not choose a successor that is being deleted at the same time', async () => {
