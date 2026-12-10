@@ -14,17 +14,17 @@
  * test that was running, and one long enough to put the run at risk fails that test, so the failure
  * points at the code that blocked instead of at vitest.
  *
- * A late tick has two causes that need opposite fixes: the test kept the worker busy, or something
- * outside stopped the whole worker (a starved or paging machine, a scanner holding a file). The CPU
- * time the worker used over the gap tells them apart, and the free memory at the report says whether
- * the machine was short of it (#2770).
+ * A late tick has causes that need different fixes: the test kept the worker computing, or the worker
+ * did not run, waiting in a synchronous call (a child process, a file a scanner holds) or stopped by a
+ * starved or paging machine. The CPU time the worker used over the late tick tells computing from not
+ * running, and the free memory at the report says whether the machine was short of it (#2770).
  */
 
 export interface Stall {
   ms: number
   /** The test running when the loop was let go, or the file while it is collected */
   where: string
-  /** CPU time this worker used over the gap: near `ms` when it was busy, near 0 when it was stopped */
+  /** CPU time this worker used over the late tick: near `ms` when it was computing, near 0 when it did not run */
   cpuMs: number
   /** The machine's memory when the gap was reported */
   memory: { freeMb: number; totalMb: number }
@@ -87,24 +87,20 @@ export const STALL_FAIL_MS = 45_000
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 
-/** A worker that used less CPU than half the gap spent most of it stopped, not working */
-export function heldByWorker(s: Stall): boolean {
-  return s.cpuMs >= s.ms / 2
-}
-
 export function stallMessage(s: Stall): string {
   const memory = `Free memory then: ${s.memory.freeMb} of ${s.memory.totalMb} MB.`
   const vitest = `Vitest stops waiting for its own messages after 60 s ("Timeout calling onTaskUpdate", #368)`
   const held = `the worker's event loop was held for ${seconds(s.ms)} at once in ${s.where}. `
-  if (heldByWorker(s))
+  // Less CPU than half the gap: the worker spent most of it not running
+  if (s.cpuMs >= s.ms / 2)
     return (
       held +
-      `The worker was busy: it used ${seconds(s.cpuMs)} of CPU in that time. ${memory} ${vitest}: ` +
+      `The worker was computing: it used ${seconds(s.cpuMs)} of CPU in that time. ${memory} ${vitest}: ` +
       'give the loop a turn (await a setImmediate) between long synchronous steps.'
     )
   return (
     held +
-    `The worker was stopped from outside: it used only ${seconds(s.cpuMs)} of CPU in that time, so the ` +
-    `machine held it, not this test. ${memory} ${vitest}.`
+    `The worker was not running: it used only ${seconds(s.cpuMs)} of CPU in that time, so it waited in a ` +
+    `synchronous call (a child process, a file) or the machine stopped it. ${memory} ${vitest}.`
   )
 }

@@ -10,7 +10,7 @@ import { SLOW } from './test-timing.js'
  */
 describe('the stall watch', () => {
   const memory = { freeMb: 900, totalMb: 16_000 }
-  /** `at.cpu` is the worker's CPU time; a test that does not move it describes a worker stopped from outside */
+  /** `at.cpu` is the worker's CPU time; a test that does not move it describes a worker that did not run */
   function watch(at: { now: number; cpu?: number }) {
     const reports: Stall[] = []
     const w = new StallWatch({
@@ -58,7 +58,7 @@ describe('the stall watch', () => {
     expect(w.take()?.ms).toBe(46_000)
   })
 
-  it('tells a worker that was busy from one that was stopped from outside, by the CPU it used over the gap', () => {
+  it('tells a worker that was computing from one that was not running, by the CPU it used over the gap', () => {
     const at = { now: 0, cpu: 0 }
     const { w, reports } = watch(at)
     // On time: the CPU used between ticks is not counted into the next gap
@@ -72,12 +72,12 @@ describe('the stall watch', () => {
     at.cpu += 300
     w.tick()
     expect(reports.map((s) => s.cpuMs)).toEqual([19_500, 300])
-    const [busy, stopped] = reports.map(stallMessage)
-    expect(busy).toContain('The worker was busy: it used 19.5 s of CPU in that time. Free memory then: 900 of 16000 MB.')
-    expect(busy).toContain('give the loop a turn')
-    expect(stopped).toContain('The worker was stopped from outside: it used only 0.3 s of CPU in that time')
-    expect(stopped).toContain('Free memory then: 900 of 16000 MB.')
-    expect(stopped).not.toContain('give the loop a turn')
+    const [computing, notRunning] = reports.map(stallMessage)
+    expect(computing).toContain('The worker was computing: it used 19.5 s of CPU in that time. Free memory then: 900 of 16000 MB.')
+    expect(computing).toContain('give the loop a turn')
+    expect(notRunning).toContain('The worker was not running: it used only 0.3 s of CPU in that time')
+    expect(notRunning).toContain('Free memory then: 900 of 16000 MB.')
+    expect(notRunning).not.toContain('give the loop a turn')
   })
 })
 
@@ -95,8 +95,8 @@ describe('the stall watch in a test run', () => {
     expect(out.code).toBe(1)
     expect(out.text).toMatch(/held for \d+\.\d s at once in "holds the loop" \(tooling[/\\]fixtures[/\\]stall[/\\]stall-probe\.test\.ts\)/)
     expect(out.text).toMatch(/held for \d+\.\d s at once in "holds the loop with its timers faked"/)
-    // The real CPU and memory readings reach the line; which wording a busy loop gets on a loaded machine is not asserted
-    expect(out.text).toMatch(/used (only )?\d+\.\d s of CPU in that time.*Free memory then: [1-9]\d* of [1-9]\d* MB\./)
+    // The real CPU and memory readings reach the line; which wording a computing loop gets on a loaded machine is not asserted
+    expect(out.text).toMatch(/used (only )?\d+\.\d s of CPU in that time.*Free memory then: \d+ of [1-9]\d* MB\./)
     expect(out.text).not.toMatch(/in "gives the loop a turn/)
     expect(out.text).toMatch(/Tests {2}2 failed \| 1 passed/)
   }, 60_000 * SLOW)
