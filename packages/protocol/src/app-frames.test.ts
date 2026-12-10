@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { HIDDEN_CHARS, frameField, oneLinePath, oneLineText } from './app-frames.js'
+import { frameField } from './app-frames.js'
+import { oneLineText } from './plain-line.js'
 
 describe("frameField — the frame's one-line field (#120)", () => {
   it('collapses control and format characters to a single space, and truncates at 120 characters', () => {
@@ -22,28 +23,5 @@ describe("frameField — the frame's one-line field (#120)", () => {
     expect(oneLineText('👩\u200d💻 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 co\u00adop')).toBe(
       '👩\u200d💻 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 co\u00adop',
     )
-  })
-})
-
-
-// #2734: one set for every one-line rule; each character on its side of it
-describe('the one set of what a line does not show', () => {
-  const hidden = ['\u0000', '\n', '\u0085', '\u2028', '\u2029', '\u202e', '\u2066', '\u061c', '\u200b', '\u2060', '\ufeff', '\u2061', '\u{e0041}']
-  // A name is written with them; between two letters they make a lookalike of another name
-  const joiners = ['\u200d', '\u200c', '\u00ad']
-  const shown = ['a', ' ', '\u00a0', '\u0645', '👩']
-
-  it('HIDDEN_CHARS refuses in a typed name what hides, and the joiners too', () => {
-    for (const c of [...hidden, ...joiners]) expect(HIDDEN_CHARS.test(`a${c}b`), JSON.stringify(c)).toBe(true)
-    for (const c of shown) expect(HIDDEN_CHARS.test(`a${c}b`), JSON.stringify(c)).toBe(false)
-  })
-
-  it('oneLineText takes out what hides and white space, and keeps the joiners a name is written with', () => {
-    for (const c of hidden) expect(oneLineText(`a${c}b`), JSON.stringify(c)).toBe('a b')
-    for (const c of [...joiners, ...shown].filter((c) => !/\s/.test(c))) expect(oneLineText(`a${c}b`), JSON.stringify(c)).toBe(`a${c}b`)
-  })
-
-  it('oneLinePath takes out only what breaks a line: a path keeps its spaces, joiners and format characters', () => {
-    expect(oneLinePath('/a  b/👩\u200d💻\u202e/c\nd\u2028e\u0085f')).toBe('/a  b/👩\u200d💻\u202e/c d e f')
   })
 })

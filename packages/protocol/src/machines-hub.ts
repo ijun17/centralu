@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { MachineId } from './machines.js'
-import { HIDDEN_CHARS } from './app-frames.js'
+import { HIDDEN_CHARS } from './plain-line.js'
 import { AppId } from './entities/ids.js'
 import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from './linked-apps.js'
 

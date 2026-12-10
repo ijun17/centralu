@@ -75,7 +75,7 @@ for word: the same injection path as a worker's report, so the same rule applies
   a made-up "person:" field, stays inside the quote. The app's name passes the one-line field rule
   (`frameField`). A pinned view's message gets the same frame, which says it came from the app's
   own view, outside this conversation.
-- One rule makes any text one line (`oneLineText` in `protocol/app-frames.ts`, #428; `frameField`
+- One rule makes any text one line (`oneLineText` in `protocol/plain-line.ts`, #428, with its sets; `frameField`
   is it at 120 characters): white space, control characters (U+0085 included), the line and paragraph
   separators, and the format characters (the bidi controls, the zero-width space, the word joiner, the byte
   order mark, and the tag characters, which hide text from a reader) become one space. ZWJ, ZWNJ and the soft hyphen
