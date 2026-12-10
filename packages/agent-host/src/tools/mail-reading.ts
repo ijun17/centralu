@@ -1,4 +1,4 @@
-import { oneLineText, sentenceStart } from '@cc/protocol'
+import { oneLineText, sentenceStart, displayName } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
 import type { ReaderMail, MailView } from '../mail/port.js'
@@ -24,7 +24,7 @@ export function partyText(address: string, ops: MailView): string {
 }
 
 export function appName(address: string, ops: MailView): string {
-  return JSON.stringify(oneLineText(ops.party(address)?.name ?? address, 80))
+  return JSON.stringify(displayName(ops.party(address)?.name ?? address, 80))
 }
 
 export const quotedFirstLine = (m: MailRow): string => JSON.stringify(oneLineText(m.body.split('\n').find((l) => l.trim()) ?? '', FIRST_LINE_CHARS))

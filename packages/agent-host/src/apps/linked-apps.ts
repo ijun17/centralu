@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { CallToolResult } from '@modelcontextprotocol/client'
-import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp } from '@cc/protocol'
+import { errorMessage, LinkedAppCallResult, LinkedAppsResult, oneLineText, type ExternalAppInfo, type LinkedApp, displayName } from '@cc/protocol'
 import { NOT_REACHABLE } from '../links/machine-reach.js'
 import type { AppCallOutcome, AppRef } from './external/runtime.js'
 import { LOOKUP_MS, awayRefusal } from '../links/machine-reach.js'
@@ -196,7 +196,7 @@ export class LinkedApps {
     for (const peer of this.peersOf(sessionId)) {
       for (const a of this.listed(peer, sessionId)) {
         const id = qualify(peer.id, a.projectId)
-        if (!seen.has(id)) seen.set(id, { id, name: oneLineText(a.project, 120) || a.projectId, machine: peer.name, machineId: peer.id })
+        if (!seen.has(id)) seen.set(id, { id, name: displayName(a.project, 120) || a.projectId, machine: peer.name, machineId: peer.id })
       }
     }
     return [...seen.values()]
@@ -248,7 +248,7 @@ export class LinkedApps {
             // A machine's apps are its projects' root apps only: one of an earlier build still lists the inner apps shared there
             const apps = peer.gives ? r.data.apps : r.data.apps.filter((a) => a.root === true)
             this.lists.set(k, { apps, at: Date.now() })
-            for (const a of apps) this.labels.set(qualify(peer.id, a.projectId), `${peer.name}/${oneLineText(a.project, 120) || a.projectId}`)
+            for (const a of apps) this.labels.set(qualify(peer.id, a.projectId), `${peer.name}/${displayName(a.project, 120) || a.projectId}`)
             return
           }
           away.push({ name: peer.name, why: 'its answer could not be read' })
@@ -383,7 +383,7 @@ function info(peer: AppsPeer, a: LinkedApp): ExternalAppInfo {
     appId: a.appId,
     projectId: qualify(peer.id, a.projectId),
     dir: '',
-    name: oneLineText(a.name, 120) || a.appId,
+    name: displayName(a.name, 120) || a.appId,
     version: null,
     description: a.description,
     home: null,

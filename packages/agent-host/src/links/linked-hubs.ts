@@ -1,4 +1,4 @@
-import { errorMessage, oneLineText, type HubOffer } from '@cc/protocol'
+import { errorMessage, type HubOffer, displayName } from '@cc/protocol'
 import { z } from 'zod'
 import type { SettingAccess } from '../dev-services/store/settings.js'
 import { NOT_REACHABLE } from './machine-reach.js'
@@ -149,7 +149,7 @@ export class LinkedHubs {
       return
     }
     const prev = this.hubs.get(o.hub.id)
-    const name = oneLineText(o.hub.name, 120) || o.hub.id
+    const name = displayName(o.hub.name, 120) || o.hub.id
     this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, you: o.you ?? null, upAt: Date.now(), offered: true })
     if (mail || prev?.mail) this.keepMailHubs()
     const waiting = this.waiting.get(client)

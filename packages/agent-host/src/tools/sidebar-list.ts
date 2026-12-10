@@ -1,4 +1,4 @@
-import { oneLineText } from '@cc/protocol'
+import { displayName } from '@cc/protocol'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { find } from '../kernel/find.js'
 import { sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
@@ -84,7 +84,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
     // Its project is only the id a machine wrote, so the heading has no id to take back and is held to one line
     if (!known.has(k)) {
       known.add(k)
-      const row: ProjectRow = { id: '', name: s.project ? oneLineText(s.project, 80) : 'no project', machine: s.machine ?? null, machineId: null, trusted: null }
+      const row: ProjectRow = { id: '', name: s.project ? displayName(s.project, 80) : 'no project', machine: s.machine ?? null, machineId: null, trusted: null }
       projects.push(row)
       keys.set(row, k)
     }

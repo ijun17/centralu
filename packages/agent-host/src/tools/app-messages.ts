@@ -1,4 +1,4 @@
-import { frameField } from '@cc/protocol'
+import { displayName } from '@cc/protocol'
 import { quoted } from '../kernel/quoting.js'
 import type { AppMessageSource, AppViewPlace } from '../sessions/port.js'
 
@@ -14,7 +14,7 @@ export const notThePersonsTask = (whose: string): string =>
  */
 export function appMessageFrame(app: AppMessageSource, text: string, via: AppViewPlace = 'inline'): string {
   const body = quoted(text)
-  const who = `The app "${frameField(app.name)}" (app-${frameField(app.appId)})`
+  const who = `The app "${displayName(app.name, 120)}" (app-${displayName(app.appId, 120)})`
   const where =
     via === 'pinned'
       ? 'sent this message from its own view, outside this conversation. The person read it and chose this conversation for it, but did not write it.'

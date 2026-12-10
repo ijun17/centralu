@@ -1,7 +1,7 @@
 import type { SessionCore } from './session-core.js'
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
-import { applyBackgroundTasks, oneLineText } from '@cc/protocol'
+import { HIDDEN_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, displayName } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import type { RestartHost } from './restart-policy.js'
@@ -196,8 +196,10 @@ export class SessionSettings {
    */
   rename(sessionId: string, name: string): void {
     const m = this.host.sessionOf(sessionId)
+    // Typed, so refused with a hidden character as every typed name is (#2755): a joiner between letters makes it pass for another
+    if (HIDDEN_CHARS.test(name.trim())) throw rpcError(SESSION_NAME_HIDDEN)
     // One line (#838): a name goes into the model's text (`sessions` find, cards, reports), where a line break started a line of its own
-    const next = oneLineText(name)
+    const next = displayName(name)
     // An empty name would make a nameless row in the list
     if (!next) throw rpcError('Session name cannot be empty')
     this.host.writeSession(m, { name: next, autoNamed: false })

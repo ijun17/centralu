@@ -1,4 +1,4 @@
-import { NO_PATH, alwaysAllowKey, matchesAllowRule, oneLineText, type ApprovalDetail, type ApprovalScope } from '@cc/protocol/client'
+import { NO_PATH, alwaysAllowKey, matchesAllowRule, type ApprovalDetail, type ApprovalScope, displayName } from '@cc/protocol/client'
 
 /** Approval policy (FR-3): "don't block it, make it visible". Tool cards are all folded by default, not by a rule here. */
 
@@ -54,7 +54,7 @@ export function projectAccessQuestion(d: Extract<ApprovalDetail, { kind: 'projec
  * words ("toolkit to read nothing? Allow").
  */
 function quoted(name: string): string {
-  return JSON.stringify(oneLineText(name, 120))
+  return JSON.stringify(displayName(name, 120))
 }
 
 /** One sentence on the card, the conversation row and a notification (#561); the permissions are the caller's, its most */
