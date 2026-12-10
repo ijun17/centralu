@@ -13,6 +13,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryM
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
+import { freshStartKey } from './session-start.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -1104,6 +1105,23 @@ describe('when the resume identifier does not exist yet', () => {
     const r = (await m.processes.restartSession(s.id)) as { resumed: boolean; reason?: string }
     expect(r.resumed).toBe(false)
     expect(r.reason).toMatch(/Lost this session's resume id/)
+  })
+
+  // A boundary is written when a session changes tool; one that does not read (docs/stored-shapes.md rule 3) excuses nothing
+  it.each([
+    ['the newest message', (seq: number) => String(seq), true],
+    ['text that is not a number', () => 'not a seq', false],
+    ['an empty value', () => '', false],
+  ])('a fresh-start boundary of %s: starts fresh only when it covers the history', async (_name, boundary, fresh) => {
+    const { m, call } = setup()
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    await call('agents.send', { sessionId: s.id, text: 'leftover words' })
+    store.settings.setAppSetting(freshStartKey(s.id), boundary(store.messages.loadMessages(s.id, 1)[0]!.seq))
+
+    const r = (await m.processes.restartSession(s.id)) as { resumed: boolean; reason?: string }
+    expect(r.resumed).toBe(fresh)
+    if (!fresh) expect(r.reason).toMatch(/Lost this session's resume id/)
   })
 })
 
