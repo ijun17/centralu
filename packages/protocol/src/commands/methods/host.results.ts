@@ -51,7 +51,7 @@ export const hostResults = {
   'host.setHubAuto': z.object({ allowed: z.boolean() }),
   'host.credentials': z.object({
     credentials: z
-      // Unbounded, so the hub's count of those it does not list is exact. `gone`, `check`, `publicKey`: docs/protocol.md §3 "host"
+      // Unbounded, so the hub's count of those it does not list is exact. `gone`, `check`, `publicKey`: docs/rpc/window.md
       .array(z.object({ id: z.string().max(16), label: z.string().max(80), created: z.number(), replaced: z.boolean().catch(false).default(false), gone: z.boolean().optional(), check: z.string().max(64).optional(), publicKey: z.string().max(64).optional().catch(undefined) }))
       .nullable(),
     /** The error code while serve.json is there but cannot be read (`credentials` is null then) */

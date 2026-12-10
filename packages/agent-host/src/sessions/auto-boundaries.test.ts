@@ -165,7 +165,7 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(sent.text).toMatch(/^Sent to /)
     }
     // The start's task, then each send: messages all, the note needing no reply
-    const mail = w.store.mailbox.feedOf(addressOf(child.sessionId), { limit: 10 }).filter((m) => m.sender === addressOf(owner)).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    const mail = w.store.mailbox.messages.feedOf(addressOf(child.sessionId), { limit: 10 }).filter((m) => m.sender === addressOf(owner)).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
     expect(mail.map((m) => [m.kind, m.body, m.needsReply])).toEqual([['message', 'check', true], ['message', 'and the docs ', true], ['message', 'and the docs note', false]])
   })
 })

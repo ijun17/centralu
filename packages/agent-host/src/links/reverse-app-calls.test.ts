@@ -147,7 +147,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
       await eventually(() => machine.hubs.appsPeer(hub.id)?.reachable === false)
       expect(text(await live.call('app-board', 'peek', {}))).toMatch(/Hub mac is not reachable.*nothing ran/)
     })
-    const mail = () => machine.store.mailbox.feedOf(sessionAddress(machine.id, W1), { limit: 10 }).map((m) => m.body)
+    const mail = () => machine.store.mailbox.messages.feedOf(sessionAddress(machine.id, W1), { limit: 10 }).map((m) => m.body)
     await eventually(() => mail().some((b) => b.includes('reachable again')))
     expect(mail().filter((b) => b.includes('reachable again'))).toEqual(['Hub mac is reachable again; board was not called while it was away. Call it again if it is still needed.'])
     expect(boardRuns(hub, 'p-hub')).toHaveLength(1)
@@ -158,7 +158,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
     await attach(W1).call('app-board', 'peek', {})
     const notice = linkedNotices({ machines: hub.links })
     await notice(`m1.${W1}`, 'the queue moved', { appId: 'board', projectId: 'p-hub', name: 'Board' })
-    const feed = (id: string) => machine.store.mailbox.feedOf(sessionAddress(machine.id, id), { limit: 10 })
+    const feed = (id: string) => machine.store.mailbox.messages.feedOf(sessionAddress(machine.id, id), { limit: 10 })
     // Mail from the hub's app, as this machine names it, needing no reply
     await eventually(() => feed(W1).length === 1)
     expect(feed(W1)[0]).toMatchObject({ sender: appAddress(machine.id, qualify(hub.id, 'p-hub'), 'board'), body: 'the queue moved', needsReply: false })

@@ -1,5 +1,4 @@
 import { busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
-import type { HandoffRefused, HandoffResult } from '../../adapters/contract.js'
 import type { ChangeAsker } from '../change-card.js'
 import type { HandedOffBy, SessionTexts } from '../session-texts.js'
 import { trustedJsonText } from '../../kernel/json-value.js'
@@ -7,6 +6,24 @@ import { isOrdinary } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
+
+/**
+ * Why a handoff was refused, which the tool words: the caller itself, a linked machine's session, no such session (`hint`: the
+ * stale-id hint), one already being handed off, not an ordinary session, in a worktree, background work, a turn running (`busy`: the card it
+ * waits on, question or approval, or its state), the person's no or a withdrawn card, gone meanwhile, the caller left
+ * auto, the presets changed before the successor, or a failure's own words
+ */
+export type HandoffRefused =
+  | { why: 'self' | 'remote' | 'withdrawn' }
+  | { why: 'unknown'; id: string; hint: string }
+  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'denied' | 'gone' | 'presetChanged'; name: string }
+  | { why: 'midTurn'; sessionId: string; name: string; busy: string }
+  | { why: 'failed'; error: string }
+
+/** What handoff_session answers (#694): refused, or done (the successor is `sessionId`, named as the original `from`) */
+export type HandoffResult =
+  | { ok: false; refused: HandoffRefused }
+  | { ok: true; sessionId: string; sessionName: string; tool: ToolName; from: string; path: string }
 
 /**
  * What the handoff flow reaches of the sessions (#428), each member read when used: the sessions module builds it with

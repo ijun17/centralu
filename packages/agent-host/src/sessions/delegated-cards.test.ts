@@ -94,6 +94,6 @@ describe('cards in work another session gave (#676, docs/plans/mailbox.md §10.6
     const asked = mail.m.mailbox.send(PERSON, { to: addressOf(target), text: 'the script asks', needsReply: true }).id
     answering(handleOf(target)).approval('a-person-work')
     expect(mail.read.to(addressOf(PERSON))).toEqual([])
-    expect(w.store.mailbox.recipient(asked, addressOf(target))).toMatchObject({ settled: null })
+    expect(w.store.mailbox.messages.recipient(asked, addressOf(target))).toMatchObject({ settled: null })
   })
 })

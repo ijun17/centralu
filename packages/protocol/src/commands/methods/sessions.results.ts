@@ -139,7 +139,7 @@ export const sessionsResults = {
     supported: z.boolean(),
     reason: z.string().optional(),
     usage: UsageSnapshot.nullable(),
-    /** With `supported: false`: the tool cannot report limits at all, not a failed read (docs/protocol.md §3 "usage") */
+    /** With `supported: false`: the tool cannot report limits at all, not a failed read (docs/rpc/usage.md) */
     notReported: z.boolean().optional(),
     /**
      * Stands in for a read of the tool's own command still running: `usage` is empty (slower than the host waits) or the

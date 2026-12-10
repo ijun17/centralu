@@ -45,7 +45,7 @@ export class AcrossReceipts extends AcrossCore {
     for (const move of moves) {
       const byMachine = new Map<string, Set<string>>()
       for (const id of move.ids) {
-        const parties = [...this.d.records.recipients(id).map((row) => row.recipient), this.d.records.message(id)?.sender ?? '']
+        const parties = [...this.d.records.messages.recipients(id).map((row) => row.recipient), this.d.records.messages.message(id)?.sender ?? '']
         for (const party of parties) {
           const r = this.route(party)
           if (r?.kind === 'machine') byMachine.set(r.machineId, (byMachine.get(r.machineId) ?? new Set()).add(id))
@@ -129,7 +129,7 @@ export class AcrossReceipts extends AcrossCore {
     const at = this.now()
     let all = true
     const mark = this.d.toldAt?.get() ?? null
-    for (const row of this.d.records.acrossRows(this.d.hostId, mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
+    for (const row of this.d.records.moves.acrossRows(this.d.hostId, mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
       const copy = this.foreign(row.recipient)
       // The copy's side tells only a withdrawal; the recipient's side tells everything else
       if (copy && row.settled !== 'withdrawn') continue
@@ -179,12 +179,12 @@ export class AcrossReceipts extends AcrossCore {
       const row = { ...pickState(raw), recipient }
       // The row of a send whose answer was lost: the other side has it, so the copy is kept here now
       if (this.tells(from, recipient)) this.adopt(row.messageId, recipient)
-      const here = this.d.records.recipient(row.messageId, recipient)
+      const here = this.d.records.messages.recipient(row.messageId, recipient)
       if (here) {
         const side = this.foreign(recipient) ? 'copy' : 'recipient'
         // Who may tell it, read off what is stored here, never off what the row says: a receipt is the recipient's side's
         // (the copy's recipient), a withdrawal the sender's side's (the stored message's sender)
-        const message = this.d.records.message(row.messageId)
+        const message = this.d.records.messages.message(row.messageId)
         const stored = message?.sender
         if (!this.tells(from, side === 'copy' ? recipient : stored)) continue
         // A row a hub passes on from another machine names the sender that machine told; it must be the one stored here. On a hub, a machine's
@@ -196,10 +196,10 @@ export class AcrossReceipts extends AcrossCore {
           this.untoldMoves.set(from.machine, [...(this.untoldMoves.get(from.machine) ?? []), { from: sender, to: stored, ids: [row.messageId] }])
           this.changed()
         }
-        if (this.d.records.mergeAcross(row, side)) {
+        if (this.d.records.moves.mergeAcross(row, side)) {
           // What this side now has is what the other side told: not told back. A row that also changed here while the link was down (a withdrawal
           // here, a read there) holds more than the other side told, and that part is still owed to it
-          const merged = this.d.records.recipient(row.messageId, recipient)
+          const merged = this.d.records.messages.recipient(row.messageId, recipient)
           const sig = merged && JSON.stringify(stateOf(merged))
           if (sig && sig === JSON.stringify(stateOf(row))) this.told.set(`${row.messageId}|${recipient}`, sig)
         }
@@ -237,7 +237,7 @@ export class AcrossReceipts extends AcrossCore {
 
   /** A Centralu notice written here to a session on the other side (`pass`): a stop notice, the "no longer watched" notice to a sender there */
   async passOn(messageId: string): Promise<void> {
-    const m = this.d.records.message(messageId)
+    const m = this.d.records.messages.message(messageId)
     if (m?.sender === CENTRALU) return this.pass(m)
   }
 
@@ -252,7 +252,7 @@ export class AcrossReceipts extends AcrossCore {
     if (this.passing.has(m.id)) return void this.passAgain.add(m.id)
     this.passing.add(m.id)
     try {
-      for (const row of this.d.records.recipients(m.id)) {
+      for (const row of this.d.records.messages.recipients(m.id)) {
         const r = this.route(row.recipient)
         if (!r || r.kind === 'here' || row.deliveredAt !== null) continue
         const hub = r.kind === 'hub' ? this.peers?.hub?.(r.hubId) : undefined
@@ -273,7 +273,7 @@ export class AcrossReceipts extends AcrossCore {
       }
     } finally {
       this.passing.delete(m.id)
-      const again = this.passAgain.delete(m.id) ? this.d.records.message(m.id) : undefined
+      const again = this.passAgain.delete(m.id) ? this.d.records.messages.message(m.id) : undefined
       if (again) this.passSoon(again)
     }
   }
@@ -296,15 +296,15 @@ export class AcrossReceipts extends AcrossCore {
   /** Centralu's mail to the other side, its row here marked delivered and read: passed on, refused there, or told here instead */
   protected passed(recipient: string, messageId: string): void {
     const now = this.now()
-    this.d.records.markDelivered(recipient, [messageId], now, null)
-    this.d.records.markRead(recipient, [messageId], now)
+    this.d.records.delivery.markDelivered(recipient, [messageId], now, null)
+    this.d.records.delivery.markRead(recipient, [messageId], now)
   }
 
   /** Centralu's mail to the other side still undelivered here (`pass`), passed on again: at a connect, or any change */
   protected retryOwed(): void {
-    for (const recipient of this.d.records.dueRecipients()) {
+    for (const recipient of this.d.records.delivery.dueRecipients()) {
       if (!this.foreign(recipient)) continue
-      for (const p of this.d.records.pendingFor(recipient, Number.MAX_SAFE_INTEGER)) if (p.message.sender === CENTRALU) this.passSoon(p.message)
+      for (const p of this.d.records.delivery.pendingFor(recipient, Number.MAX_SAFE_INTEGER)) if (p.message.sender === CENTRALU) this.passSoon(p.message)
     }
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_UI_PREFERENCES } from '@cc/protocol'
-import type { LinkedSessions } from '../../adapters/contract.js'
+import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import { START_TEXTS } from '../../tools/start-texts.js'
 import { PROJECT_LOOKUP_TEXTS } from '../../tools/project-texts.js'
 import type { LocalPortsHost } from '../local-ports.js'

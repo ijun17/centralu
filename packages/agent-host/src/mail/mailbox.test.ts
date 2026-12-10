@@ -1,7 +1,10 @@
+import type Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
+import { Store } from '../dev-services/store.js'
 import { CENTRALU, PERSON } from '../kernel/address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { BODY_CHARS } from './rules.js'
+import { DAY_MS } from '../kernel/time-constants.js'
 
 /**
  * The mailbox through the real `mail` tool (#2633, docs/agent-host/tool-profiles.md "Mail"): mail needs a reply or not, a reply names the
@@ -33,7 +36,7 @@ const world = () => {
 }
 /** The id a send's or reply's answer names */
 const sentId = (text: string) => /as (\S+)\.(?: |$)/.exec(text)?.[1] ?? ''
-const newest = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.feedOf(to, { limit: 1 })[0]!
+const newest = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 1 })[0]!
 
 describe('a mail that needs a reply', () => {
   it('is marked for its reader until it replies; the reply goes back to the sender, answers it, and needs none itself', async () => {
@@ -139,7 +142,7 @@ describe('handled', () => {
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
     expect((await w.tool(A, 'handled', { mailId: id })).text).toBe(`Withdrawn: ${id} no longer waits for an answer from "beta" (b2222222). It is not told; if it should stop, mail it.`)
     expect(w.row(id, at(B))).toMatchObject({ settled: 'withdrawn' })
-    expect(w.store.mailbox.feedOf(at(B), { limit: 5 }).filter((m) => m.sender === CENTRALU)).toEqual([])
+    expect(w.store.mailbox.messages.feedOf(at(B), { limit: 5 }).filter((m) => m.sender === CENTRALU)).toEqual([])
   })
 
   it('is refused on mail the caller neither sent nor was sent', async () => {
@@ -165,7 +168,7 @@ describe('who mail goes to', () => {
     const w = world()
     expect((await w.tool(A, 'send', { to: 'person', text: 'Merge?', needsReply: true })).text).toMatch(/^Sent to the person as /)
     expect((await w.tool(A, 'send', { to: 'assistant', text: 'Can you look?', needsReply: true })).text).toMatch(/^Sent to "Assistant" \(orc\) as /)
-    expect(w.store.mailbox.feedOf(PERSON, { limit: 1 })[0]).toMatchObject({ body: 'Merge?' })
+    expect(w.store.mailbox.messages.feedOf(PERSON, { limit: 1 })[0]).toMatchObject({ body: 'Merge?' })
   })
 })
 
@@ -280,5 +283,27 @@ describe('find and read', () => {
     // The one mail it answers, not the chain above it (design §3 read)
     expect(read.match(/^It answers: /gm)).toHaveLength(1)
     expect(read).toContain(`It answers: ${q} to "beta" (b2222222),`)
+  })
+})
+
+/** The store, its tables readable: a row the mailbox's reads never show (a recipient row without its mail) is counted here */
+class Readable extends Store {
+  get raw(): Database.Database {
+    return this.db
+  }
+}
+
+describe('the sweep', () => {
+  it('drops each recipient row of a mail it drops: none is left behind without its mail', async () => {
+    const store = new Readable()
+    const w = hostWorld({ store, extra: { [A]: { name: 'alpha', projectId: 'p1' }, [B]: { name: 'beta', projectId: 'p1' } } })
+    worlds.push(w)
+    const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', needsReply: true })).text)
+    const rows = () => store.raw.prepare<[string], { n: number }>(`SELECT COUNT(*) AS n FROM mail_recipients WHERE message_id = ?`).get(id)?.n
+    expect(rows()).toBe(1)
+    // Past the longest any mail is kept, waiting or not
+    w.clock.t += 181 * DAY_MS
+    expect(w.mail.sweep()).toEqual({ messages: 1 })
+    expect(rows()).toBe(0)
   })
 })

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
-import { addedLines, baselineFindings, check, isQualitySource, likenessCounts, sealedFrontDoors, tightenBaseline } from '../scripts/quality.mjs'
+import { addedLines, baselineFindings, check, compareBaseline, isQualitySource, likenessCounts, sealedFrontDoors, tightenBaseline } from '../scripts/quality.mjs'
 // @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
 // @ts-expect-error — a plain .mjs script, as above
@@ -190,9 +190,15 @@ describe('the quality check of a change', () => {
   })
 })
 
+/** A baseline of one package and one hub, with the numbers given over */
+const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
+const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ tools: {}, packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
+
+/** Every module's fan-out as the cruise reads it, here the hubs `b` keeps and any `more` */
+const rowsOf = (b: { hubs: { fanOut: Record<string, number> } }, more: Record<string, number> = {}) =>
+  Object.entries({ ...b.hubs.fanOut, ...more }).map(([source, fanOut]) => ({ source, fanOut, fanIn: 0 }))
+
 describe('the baseline\'s rules', () => {
-  const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
-  const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
   const result = (over: { ftaDelta?: Record<string, number>; likeness?: Record<string, number>; fanOut?: number; reached?: string[] } = {}) => ({
     ftaDelta: over.ftaDelta ?? {},
     likeness: Object.fromEntries(Object.entries({ similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, ...over.likeness }).map(([k, v]) => [k, { 'packages/a': v }])),
@@ -253,23 +259,22 @@ describe('the baseline\'s rules', () => {
   })
 })
 
-describe('pnpm quality --tighten, which the merge queue runs on a conflict in the baseline (#2744)', () => {
-  const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
-  const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ tools: {}, packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
-  const inDir = (kept: object, body: (dir: string, read: () => unknown) => void) => {
-    const dir = mkdtempSync(join(tmpdir(), 'cc-quality-tighten-'))
-    try {
-      writeFileSync(join(dir, 'quality-baseline.json'), `${JSON.stringify(kept, null, 2)}\n`)
-      body(dir, () => JSON.parse(readFileSync(join(dir, 'quality-baseline.json'), 'utf8')))
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+/** A folder holding `kept` as its quality-baseline.json, and a reader of the file */
+const inDir = (kept: object, body: (dir: string, read: () => unknown) => void) => {
+  const dir = mkdtempSync(join(tmpdir(), 'cc-quality-tighten-'))
+  try {
+    writeFileSync(join(dir, 'quality-baseline.json'), `${JSON.stringify(kept, null, 2)}\n`)
+    body(dir, () => JSON.parse(readFileSync(join(dir, 'quality-baseline.json'), 'utf8')))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
+}
 
+describe('pnpm quality --tighten, which the merge queue runs on a conflict in the baseline (#2744)', () => {
   it('writes the measured numbers when none rises: lowered ones, and the recorded ones as they are', () => {
     inDir(baseline(), (dir, read) => {
       const measured = baseline({ clones: 1, sameNameHelpers: 3, files: 12, duplicatedPercent: 0.9 }, { 'packages/a/src/hub.ts': 18 })
-      expect(tightenBaseline(dir, measured)).toBe(0)
+      expect(tightenBaseline(dir, measured, rowsOf(measured))).toBe(0)
       expect(read()).toEqual(measured)
     })
   })
@@ -277,10 +282,32 @@ describe('pnpm quality --tighten, which the merge queue runs on a conflict in th
   it('writes nothing and fails when a number rises, a hub\'s fan-out included', () => {
     for (const measured of [baseline({ clones: 1, prosePairs: 3 }), baseline({}, { 'packages/a/src/hub.ts': 21 })]) {
       inDir(baseline(), (dir, read) => {
-        expect(tightenBaseline(dir, measured)).toBe(1)
+        expect(tightenBaseline(dir, measured, rowsOf(measured))).toBe(1)
         expect(read()).toEqual(baseline())
       })
     }
+  })
+})
+
+describe('pnpm quality, which CI runs over the whole tree (#2747)', () => {
+  it('fails when a number rises over the file, a hub\'s fan-out and a new package included', () => {
+    const grown = { ...baseline(), packages: { ...baseline().packages, 'packages/b': pkg() } }
+    for (const measured of [baseline({ ftaOver60: 4 }), baseline({}, { 'packages/a/src/hub.ts': 21 }), grown]) expect(compareBaseline(baseline(), measured, rowsOf(measured))).toBe(1)
+    expect(compareBaseline(null, baseline(), rowsOf(baseline()))).toBe(1)
+  })
+
+  it('passes a tree that matches the file or is under it', () => {
+    expect(compareBaseline(baseline(), baseline(), rowsOf(baseline()))).toBe(0)
+    const lower = baseline({ clones: 1, files: 12 }, { 'packages/a/src/hub.ts': 18 })
+    expect(compareBaseline(baseline(), lower, rowsOf(lower))).toBe(0)
+  })
+
+  // #2752: the measured top lists only `HUBS` modules; a kept hub that gained imports while others pushed it out is read from every module
+  it('fails a kept hub that rose and left the measured top, and so does --tighten', () => {
+    const pushedOut = baseline({}, { 'packages/a/src/other.ts': 30 })
+    const rows = rowsOf(pushedOut, { 'packages/a/src/hub.ts': 21 })
+    expect(compareBaseline(baseline(), pushedOut, rows)).toBe(1)
+    inDir(baseline(), (dir) => expect(tightenBaseline(dir, pushedOut, rows)).toBe(1))
   })
 })
 

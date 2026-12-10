@@ -29,13 +29,9 @@ import type { ToolRecords } from './folder-records.js'
  *   directory — AgentAdapter's methods that take a cwd argument (listing previous sessions)
  *   account   — AgentAdapter's argument-less methods (usage, limits)
  *
- * **Capability is expressed through optional methods.** Do not record the same thing again in
- * capabilities — if the flag and the implementation drift apart, it silently does nothing (we
- * have actually hit this).
+ * **Capability is expressed through optional methods**, never a flag beside them as well: the two drift apart silently.
  */
 
-// The contract's parts, one file per concept (#843): the Centralu tools, the apps a session has, the tool's process
-export * from './contract/centralu-tools.js'
 export * from './contract/session-apps.js'
 export * from './contract/process.js'
 export * from './contract/surface.js'

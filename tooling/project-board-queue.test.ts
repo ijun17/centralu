@@ -2266,6 +2266,29 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(writes().map((w) => w[0])).toEqual(['merge', 'delete'])
   })
 
+  // #2758: GitHub answered the squash with its GraphQL failure, and the pull request waited for a person to queue it again
+  it('asks again on the same head when GitHub fails the merge call, and lands it with no attention', async () => {
+    // A clock that steps 20 minutes a poll is past the outage's pause at the next one
+    runtime(ghState({ mergeFails: { n: 1, text: 'GraphQL: Something went wrong while executing your query. Please include `ABCD:1234` when reporting this issue.' } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await until((x) => stateOf(x) === 'merged', 'the merge on the next try')
+    expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77'])
+    expect(notices().map((e) => e.text).join(' ')).not.toContain('refused')
+    expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
+    expect([itemsOnDisk()[0]!.outages ?? 0, itemsOnDisk()[0]!.errors ?? 0]).toEqual([0, 0])
+  })
+
+  // #2759 review: gh's error message starts with the command line, and the squash's body is the pull request's own text.
+  // GraphQL's refusal prints no status, so only the command line could give it one
+  it('keeps a refusal a refusal when the pull request quotes GitHub failing', async () => {
+    const quoting = 'It came back "GraphQL: Something went wrong while executing your query" and HTTP 502.'
+    runtime(ghState({ prs: { '77': ghPr(77, { body: ghPr(77).body.replace('Because.', quoting) }) }, mergeError: 'GraphQL: Pull Request is not mergeable' }))
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'attention', 'attention')
+    expect(q.queue[0].reason).toMatchObject({ kind: 'refused' })
+    expect(q.pause).toBeFalsy()
+  })
+
   it('counts a lower closed when gh lost the answer to the close, and deletes its branch', async () => {
     runtime(
       ghState({

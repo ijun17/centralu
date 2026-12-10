@@ -24,14 +24,14 @@ type Machine = Awaited<ReturnType<typeof machineHost>>
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
 
 /** Messages a session sent, by its address on that host */
-const sentBy = (host: Hub | Machine, sessionId: string) => host.store.mailbox.feedOf(at(host, sessionId), { limit: 100 }).filter((m) => m.sender === at(host, sessionId)).length
+const sentBy = (host: Hub | Machine, sessionId: string) => host.store.mailbox.messages.feedOf(at(host, sessionId), { limit: 100 }).filter((m) => m.sender === at(host, sessionId)).length
 
 /** What the hub's parent `h1` was sent by the child, with its row */
 function received(hub: Hub, childId = C1) {
   return hub.store.mailbox
-    .feedOf(at(hub, H1), { limit: 50 })
+    .messages.feedOf(at(hub, H1), { limit: 50 })
     .filter((m) => m.sender === at(hub, `m1.${childId}`))
-    .map((m) => ({ body: m.body, needsReply: m.needsReply, row: hub.store.mailbox.recipient(m.id, at(hub, H1)) }))
+    .map((m) => ({ body: m.body, needsReply: m.needsReply, row: hub.store.mailbox.messages.recipient(m.id, at(hub, H1)) }))
 }
 
 /** Whether the machine has heard the hub's offer (its mail too) */
@@ -63,12 +63,12 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     expect(received(hub)).toEqual([{ body: 'the build is green', needsReply: true, row: expect.objectContaining({ recipient: at(hub, H1) }) }])
     // The id the child was told is the hub's message
     const id = / as (\S+)\. /.exec(r.text)![1]!
-    expect(hub.store.mailbox.message(id)).toMatchObject({ sender: at(hub, `m1.${C1}`), body: 'the build is green' })
+    expect(hub.store.mailbox.messages.message(id)).toMatchObject({ sender: at(hub, `m1.${C1}`), body: 'the build is green' })
     // The parent reads the child by its name on its machine, not by an address
     expect(hub.mail!.mailbox.labelOf(at(hub, `m1.${C1}`))).toBe('c1 on Remote box')
     // The machine keeps its copy, under the hub's id, to the parent's address there
-    expect(machine.store.mailbox.message(id)).toMatchObject({ sender: at(machine, C1), body: 'the build is green' })
-    expect(machine.store.mailbox.recipient(id, at(hub, H1))).toBeDefined()
+    expect(machine.store.mailbox.messages.message(id)).toMatchObject({ sender: at(machine, C1), body: 'the build is green' })
+    expect(machine.store.mailbox.messages.recipient(id, at(hub, H1))).toBeDefined()
     // A note is a note there too
     await send(machine, 'fyi: done', { kind: 'note' })
     expect(received(hub).find((m) => m.body === 'fyi: done')).toMatchObject({ needsReply: false })
@@ -117,7 +117,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     const r = (JSON.parse(hub.store.settings.appSetting('remote_agents')!) as { sessionId: string }[])[0]!
     const childId = r.sessionId.replace(/^m1\./, '')
     // Its task comes as mail from the hub that needs its reply, as written (design §6, §12: no frame); the start's record is kept before it is sent
-    await eventually(() => machine.store.mailbox.feedOf(at(machine, childId), { limit: 5 }).find((m) => m.needsReply)?.body === 'say hello')
+    await eventually(() => machine.store.mailbox.messages.feedOf(at(machine, childId), { limit: 5 }).find((m) => m.needsReply)?.body === 'say hello')
     // The machine recorded the hub from the connection the start came in on, and the hub recorded its parent
     expect(startingHub(machine.store.settings, childId)).toEqual({ id: hub.id, name: 'Hub mac', apps: false })
     expect(await send(machine, 'done: hello said', { from: childId })).toEqual({ text: expect.stringMatching(/^Sent to "h1 on Hub mac" /) })

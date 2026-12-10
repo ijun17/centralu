@@ -131,11 +131,11 @@ describe('starting another agent in the same project', () => {
     return {
       delivery: w.mail.delivery,
       openTasks: (caller: string, child: string) =>
-        w.store.mailbox.feedOf(addr(child), { limit: 50 }).filter((m) => m.sender === addr(caller) && m.needsReply && w.store.mailbox.recipient(m.id, addr(child))?.settled === null),
+        w.store.mailbox.messages.feedOf(addr(child), { limit: 50 }).filter((m) => m.sender === addr(caller) && m.needsReply && w.store.mailbox.messages.recipient(m.id, addr(child))?.settled === null),
     }
   }
   /** Centralu's notices in a session's mail, oldest first */
-  const notices = (id: string) => w.store.mailbox.feedOf(addr(id), { limit: 50 }).filter((m) => m.sender === 'centralu').map((m) => m.body)
+  const notices = (id: string) => w.store.mailbox.messages.feedOf(addr(id), { limit: 50 }).filter((m) => m.sender === 'centralu').map((m) => m.body)
   /** Starts a child that keeps running, and returns its id */
   const startRunning = async (s: string, task = 'write it') => {
     const before = childrenOf(s).length
@@ -430,20 +430,20 @@ describe('starting another agent in the same project', () => {
     claude.capabilities = { ...claude.capabilities, midTurnInput: false }
     const sent = await w.mgr.assistantSlot.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'And the docs?', needsReply: true } })
     expect(sent.isError).not.toBe(true)
-    const queued = w.store.mailbox.feedOf(addr(c), { limit: 50 }).find((m) => m.body === 'And the docs?')!
-    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ deliveredAt: null })
+    const queued = w.store.mailbox.messages.feedOf(addr(c), { limit: 50 }).find((m) => m.body === 'And the docs?')!
+    expect(w.store.mailbox.messages.recipient(queued.id, addr(c))).toMatchObject({ deliveredAt: null })
     expect((await w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'stop', args: { sessionId: c } })).isError).not.toBe(true)
     // The tool ends the turn it was told to stop, as Claude does
     handleOf(c)!.event({ type: 'state_change', sessionId: c, state: 'waiting_input', reason: 'interrupted' })
     await rested(c)
     await w.until(() => notices(s).some((n) => n.includes(queued.id)))
     expect(notices(s).find((n) => n.includes(queued.id))).toContain('It still owes you the reply, and gets your mail when it runs again.')
-    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ settled: null, deliveredAt: null })
+    expect(w.store.mailbox.messages.recipient(queued.id, addr(c))).toMatchObject({ settled: null, deliveredAt: null })
     // Long enough for the delivery's pokes and its sweep to have woken it
     await delivery.sweep()
     await new Promise((r) => setTimeout(r, 200))
     expect(handleOf(c)!.sent).toHaveLength(1)
-    expect(w.store.mailbox.recipient(queued.id, addr(c))).toMatchObject({ settled: null, deliveredAt: null })
+    expect(w.store.mailbox.messages.recipient(queued.id, addr(c))).toMatchObject({ settled: null, deliveredAt: null })
     // Mail sent after the stop wakes the child, and what waited goes with it
     await w.mgr.assistantSlot.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'One more thing.', needsReply: false } })
     await w.until(() => handleOf(c)!.sent.length === 2)
@@ -840,7 +840,7 @@ describe('starting another agent in the same project', () => {
         // What failed is quoted data after Centralu's line, never inside it (#989)
         expect(setup).toContain('\n["copy skipped (missing): .env"]')
         expect(setup!.split('\n')[0]).not.toContain('.env')
-        const mail = w.store.mailbox.feedOf(addr(c.id), { limit: 50 })
+        const mail = w.store.mailbox.messages.feedOf(addr(c.id), { limit: 50 })
         expect(mail.find((m) => m.body.includes('This worktree'))!.id < mail.find((m) => m.body === 'Write the parser')!.id).toBe(true)
       } finally {
         logged.mockRestore()

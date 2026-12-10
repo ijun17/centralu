@@ -454,7 +454,7 @@ describe('the notices of a wait, once the move finished', () => {
     w.mail.notice(PERSON, { body: 'both kept', facts: {}, dedupeKey: 'folder-move:diverged:x' })
     let told = 0
     withdrawFolderMoveNotices(w.records, () => told++)
-    expect(w.records.pendingFor(PERSON, w.clock.t + 60_000).map((p) => p.message.body)).toEqual(['both kept'])
+    expect(w.records.delivery.pendingFor(PERSON, w.clock.t + 60_000).map((p) => p.message.body)).toEqual(['both kept'])
     expect(told).toBe(1)
     withdrawFolderMoveNotices(w.records, () => told++)
     expect(told).toBe(1)

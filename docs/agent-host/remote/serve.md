@@ -183,8 +183,7 @@ download nothing. `--detach` also answers in its JSON line with `reason: "node_t
 it found, which the hub reads ([hub-links.md](hub-links.md)). `--connection`, `--stop`, `--rotate-token` and `--autostart` start no host and keep
 working, so the hub can still read `install.node` from a machine whose Node is too old.
 
-`--stop` asks the running host to stop over its own socket with the token (`host.stop`, [protocol.md](../../protocol.md)
-§3), then waits up to 30 s for the port to close and the host's pid (from `host.lock`) to end. Only the host does its
+`--stop` asks the running host to stop over its own socket with the token (`host.stop`, [rpc/window.md](../../rpc/window.md)), then waits up to 30 s for the port to close and the host's pid (from `host.lock`) to end. Only the host does its
 shutdown that way on Windows: killing the WMI-started launcher ended the host 143 ms later with no "shutting down"
 line (remote-hub.md §10.4), because the host sits in libuv's kill-on-close job object. Only for a host that does not go (one
 from before `host.stop`, a shutdown that hangs): SIGTERM to the launcher on posix, which passes it on, and on Windows

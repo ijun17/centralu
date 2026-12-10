@@ -44,14 +44,14 @@ describe('mail to a child on a linked machine (#2067)', () => {
     // A session out of the linked machines' view, as with no link to its machine, is one the caller cannot see
     expect(sent).toMatchObject({ isError: true, text: expect.stringContaining('no session you can see matches "m1.c1"') })
     expect(await mgr.assistantSlot.runCentraluTool('h1', 'mail', mailInput({ action: 'send', to: addr(CHILD.sessionId), text: 'one more thing' }))).toMatchObject({ isError: true, text: expect.stringMatching(/^Not sent: /) })
-    expect(store.mailbox.feedOf(addr('h1'), { limit: 10 })).toEqual([])
+    expect(store.mailbox.messages.feedOf(addr('h1'), { limit: 10 })).toEqual([])
   })
 
   it('and the mailbox itself, asked for that address, refuses it as elsewhere, not as gone', () => {
     expect(() => m.mailbox.send(addr('h1'), { to: addr(CHILD.sessionId), text: 'one more thing', needsReply: false })).toThrow(
       expect.objectContaining({ refusal: { why: 'cannot_write', to: addr(CHILD.sessionId), reason: 'elsewhere' } }),
     )
-    expect(store.mailbox.feedOf(addr('h1'), { limit: 10 })).toEqual([])
+    expect(store.mailbox.messages.feedOf(addr('h1'), { limit: 10 })).toEqual([])
   })
 
   it('a session no linked machine lists is refused as one the caller cannot see', async () => {

@@ -59,12 +59,12 @@ export function world() {
   const mail = new Mailbox(store.mailbox, reach, { hostId: HOST, texts: FAKE_MAIL_TEXTS, now: () => clock.t, assistant: () => sessionAddress(HOST, 'orc') })
 
   const message = (id: string): MailRow => {
-    const m = store.mailbox.message(id)
+    const m = store.mailbox.messages.message(id)
     if (!m) throw new Error(`no message ${id}`)
     return m
   }
   const rowOf = (id: string, recipient: string) => {
-    const r = store.mailbox.recipient(id, recipient)
+    const r = store.mailbox.messages.recipient(id, recipient)
     if (!r) throw new Error(`no row ${id} for ${recipient}`)
     return r
   }

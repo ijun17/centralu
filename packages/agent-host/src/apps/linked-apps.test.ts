@@ -134,7 +134,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
       expect(text(await live.call('app-board', 'peek', {}))).toMatch(/Remote box is not reachable.*nothing ran/)
     })
     // Centralu's notice in its mail, which the delivery gives it at once (design §0A)
-    const mail = () => hub.store.mailbox.feedOf(sessionAddress(hub.id, H1), { limit: 5 }).map((m) => m.body)
+    const mail = () => hub.store.mailbox.messages.feedOf(sessionAddress(hub.id, H1), { limit: 5 }).map((m) => m.body)
     await eventually(() => mail().length > 0)
     expect(mail()).toEqual(['Remote box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })).toEqual([])

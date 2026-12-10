@@ -3,7 +3,7 @@
  * the children that move, the Assistant's role moving, and on a machine a hub's handoff of what it sent there (`MessageService.handoffs`). Each runs in
  * the service's transaction (`run`), since what it writes is told to the listeners only once that commits
  */
-import type { HandOverScope, MailFacts, MailKind, MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { HandOverScope, MailFacts, MailKind, MailStore } from '../dev-services/store/mailbox.js'
 import { parseAddress } from '../kernel/address.js'
 import type { MailReach } from './reach.js'
 import { hash16 } from './rules.js'
@@ -13,7 +13,7 @@ export type HandedOverMessage = { messageId: string; firstLine: string; unread: 
 
 /** What it writes with: the service's records, reach, clock and transaction, and its writer of Centralu's messages */
 type HandoffDeps = {
-  records: MailboxRecords
+  records: MailStore
   reach: Pick<MailReach, 'projectOf'>
   now: () => number
   run: <T>(fn: () => T) => T
@@ -36,8 +36,8 @@ export class Handoffs {
     return this.d.run(() => {
       const plan = this.handOverPreview(from, to, scope)
       // The heir is told of what comes to it, not of a row it already had
-      const fresh = plan.filter((p) => this.d.records.recipient(p.messageId, to) === undefined)
-      this.d.records.moveRows(from, to, scope)
+      const fresh = plan.filter((p) => this.d.records.messages.recipient(p.messageId, to) === undefined)
+      this.d.records.moves.moveRows(from, to, scope)
       /*
        * Mail `from` sent the children that move and still waits for their reply becomes `to`'s, its one id kept: the reply the child writes to it, its
        * result, goes to `to`, the session that is its parent now (`to: "parent"` names it too). Not mail that also went to a session that stays. Its
@@ -46,24 +46,24 @@ export class Handoffs {
        */
       const across: string[] = []
       const taken = new Set<string>()
-      for (const row of this.d.records.watchedFrom(from)) {
+      for (const row of this.d.records.replies.watchedFrom(from)) {
         if (!children.includes(row.recipient) || taken.has(row.messageId)) continue
-        const m = this.d.records.message(row.messageId)
-        if (!m || this.d.records.recipients(m.id).some((r) => !children.includes(r.recipient))) continue
+        const m = this.d.records.messages.message(row.messageId)
+        if (!m || this.d.records.messages.recipients(m.id).some((r) => !children.includes(r.recipient))) continue
         taken.add(m.id)
-        this.d.records.repoint(m.id, to, this.d.reach.projectOf(to), { ...m.facts, handedOver: true })
+        this.d.records.messages.repoint(m.id, to, this.d.reach.projectOf(to), { ...m.facts, handedOver: true })
         if (this.d.across(row.recipient)) across.push(m.id)
       }
       this.movedNotice(to, fresh.map((p) => p.messageId))
       // The start_agent task that started a child across a link names its parent there (`ReachHost.starterElsewhere`, #2520): it moves with the child once reported too
       for (const child of children.filter((c) => this.d.across(c))) {
-        const first = this.d.records.firstOf(child, 'start_agent')
+        const first = this.d.records.messages.firstOf(child, 'start_agent')
         if (first?.sender !== from || across.includes(first.id)) continue
-        this.d.records.repoint(first.id, to, this.d.reach.projectOf(to), { ...first.facts, handedOver: true })
+        this.d.records.messages.repoint(first.id, to, this.d.reach.projectOf(to), { ...first.facts, handedOver: true })
         across.push(first.id)
       }
       // What a session across a link wrote `from` and moved here: its host checks a reply against its own copy's rows, so they move there too (#2530)
-      for (const p of plan) if (this.d.across(this.d.records.message(p.messageId)?.sender ?? '')) across.push(p.messageId)
+      for (const p of plan) if (this.d.across(this.d.records.messages.message(p.messageId)?.sender ?? '')) across.push(p.messageId)
       if (across.length) this.queuedMoves.push({ from, to, ids: across })
       return plan
     })
@@ -79,14 +79,14 @@ export class Handoffs {
     return this.d.run(() => {
       let moved = 0
       for (const id of new Set(ids)) {
-        const m = this.d.records.message(id)
+        const m = this.d.records.messages.message(id)
         if (m && m.sender !== from && parseAddress(m.sender)?.kind === 'session' && !this.d.across(m.sender)) {
-          moved += this.d.records.moveRows(from, to, 'all', [id]).length
+          moved += this.d.records.moves.moveRows(from, to, 'all', [id]).length
           continue
         }
         if (!m || m.sender !== from || m.kind !== 'message') continue
-        if (m.origin !== 'start_agent' && !this.d.records.recipients(id).some((r) => r.settled === null)) continue
-        this.d.records.repoint(id, to, null, { ...m.facts, handedOver: true })
+        if (m.origin !== 'start_agent' && !this.d.records.messages.recipients(id).some((r) => r.settled === null)) continue
+        this.d.records.messages.repoint(id, to, null, { ...m.facts, handedOver: true })
         moved++
       }
       return moved
@@ -100,16 +100,16 @@ export class Handoffs {
 
   /** What `handOver` would move, read only: each message by id and the first line of its words, for the handoff note to quote */
   handOverPreview(from: string, to: string, scope: HandOverScope = 'all'): HandedOverMessage[] {
-    return this.d.records.movable(from, to, scope).flatMap((id) => {
-      const m = this.d.records.message(id)
-      return m ? [{ messageId: id, firstLine: firstLineOf(m.body, 160), unread: this.d.records.recipient(id, from)?.readAt === null }] : []
+    return this.d.records.moves.movable(from, to, scope).flatMap((id) => {
+      const m = this.d.records.messages.message(id)
+      return m ? [{ messageId: id, firstLine: firstLineOf(m.body, 160), unread: this.d.records.messages.recipient(id, from)?.readAt === null }] : []
     })
   }
 
   /** The Assistant's role is `to`'s (D15): rows sent to the role that another session held are delivered afresh, read or not, and the new Assistant is told of each. Returns how many */
   roleMoved(to: string): number {
     return this.d.run(() => {
-      const ids = this.d.records.moveRole(to)
+      const ids = this.d.records.moves.moveRole(to)
       this.movedNotice(to, ids)
       return ids.length
     })

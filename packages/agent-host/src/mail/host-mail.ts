@@ -12,6 +12,7 @@ import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, hourlyKey } from './rules.js'
 import { firstLineOf } from '../kernel/quoting.js'
 import { Mailbox } from './mailbox.js'
+import { watched } from './watched-store.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import { localMail } from './local-mail.js'
 import { mailPorts } from './mail-ports.js'
@@ -21,7 +22,7 @@ import { ShownIds } from './shown-ids.js'
 import { readCall, type ReverseCallTable } from '../links/reverse-calls.js'
 import { MailAcross } from './across.js'
 import { entryOf } from './find.js'
-import type { MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { MailStore } from '../dev-services/store/mailbox.js'
 import { MailReminders } from './reminders.js'
 
 /**
@@ -72,7 +73,7 @@ export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
 
 export type HostMail = {
   /** The mailbox's records as the mail reads and writes them: a change to one tells `across` (#2067 item 2) */
-  records: MailboxRecords
+  records: MailStore
   /** Mail across linked machines (#2067 items 2 and 3): its links are given once they exist (`linkUp`) */
   across: MailAcross
   reach: MailReach
@@ -121,7 +122,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
      */
     starterElsewhere: (id) => {
       if (!sessions.sessionInfo(id)?.startedFromHub) return null
-      const sender = store.mailbox.firstOf(addressOf(id), 'start_agent')?.sender
+      const sender = store.mailbox.messages.firstOf(addressOf(id), 'start_agent')?.sender
       const party = sender ? parseAddress(sender) : null
       return sender && party?.kind === 'session' && party.host !== hostId ? sender : null
     },
@@ -202,7 +203,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return party?.kind === 'session' ? delivery.remind(party.sessionId, text) : false
     },
   })
-  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, records, addressOf), {
+  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, records.messages, addressOf), {
     caller: (id) => {
       const s = sessions.sessionInfo(id)
       // Its parent: the session that started it, in this project or (recorded apart) another
@@ -211,7 +212,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     },
     assistantAddress,
     address: addressOf,
-    records,
+    records: records.messages,
     across,
   })
   const hooks: MailHooks = {
@@ -235,10 +236,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return moved
     },
     handOverPreview: (from, to) => mailbox.handoffs.handOverPreview(addressOf(from), addressOf(to)),
-    openWork: (id) => records.owedBy(addressOf(id)).flatMap((r) => records.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)),
+    openWork: (id) => records.replies.owedBy(addressOf(id)).flatMap((r) => records.messages.message(r.messageId)?.body ?? []).map((b) => firstLineOf(b, 160)),
     sessionChanged: (id) => delivery.poke(id),
     notice: (id, text) => void mailbox.notice(addressOf(id), { body: notice(text), facts: {} }),
-    waiting: (id) => records.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
+    waiting: (id) => records.delivery.pendingFor(addressOf(id), Number.MAX_SAFE_INTEGER).length > 0,
     // The person's warning, once a clock hour for the session, and nothing waits for it
     compactCycles: (id, count) => mailbox.notice(PERSON, { body: WARNING_TEXT.compactCycles(mailbox.labelOf(addressOf(id)), count), facts: { compactCycles: { session: addressOf(id), count } }, dedupeKey: hourlyKey(`compactcycles:${addressOf(id)}`, now()) }),
     turnEnded: (id) => reminders.rested(addressOf(id)),
@@ -289,28 +290,6 @@ function stopReason(why: StopWhy, error: string | undefined): StopReason | null 
   if (why === 'stopped') return { why: 'person' }
   if (why === 'error') return { why: 'error', error: error ?? 'an error' }
   return why === 'limit' ? { why: 'limit' } : null
-}
-
-/** The record methods that may change a field of a row that crosses a link (`MailRowState`): after each, `MailAcross.changed` compares those rows again */
-const MUTATORS = new Set([
-  'insert', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'handledWhy', 'answerHeld',
-  'answerDropped', 'markReleased', 'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
-])
-
-/** The records, telling `changed` after each change (#2067 item 2): the one place every change of the mail passes */
-function watched(records: MailboxRecords, changed: () => void): MailboxRecords {
-  return new Proxy(records, {
-    get(target, key, receiver) {
-      const value: unknown = Reflect.get(target, key, receiver)
-      if (typeof value !== 'function') return value
-      if (typeof key !== 'string' || !MUTATORS.has(key)) return (...args: unknown[]): unknown => Reflect.apply(value, target, args)
-      return (...args: unknown[]): unknown => {
-        const out: unknown = Reflect.apply(value, target, args)
-        changed()
-        return out
-      }
-    },
-  })
 }
 
 /**

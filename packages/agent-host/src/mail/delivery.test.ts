@@ -23,7 +23,7 @@ const send = (w: ReturnType<typeof world>, text: string, needsReply = false, fro
   w.clock.t += 10
   return w.mailbox.send(from, { to, text, needsReply })
 }
-const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU)
+const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU)
 
 describe('delivery', () => {
   it('gives one mail whole and marks it read', async () => {

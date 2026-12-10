@@ -1,5 +1,5 @@
 import type { AgentLook, StoredMessage } from '@cc/protocol'
-import type { HandoffRefused } from '../adapters/contract.js'
+import type { HandoffRefused } from './handoff/port.js'
 import type { RetryLaterReason } from '../adapters/overloaded.js'
 import type { ForkFact } from '../dev-services/git-worktree.js'
 // The sessions module's notes and notices that are no tool's answer, as facts the MCP module words (design §10, `SESSION_TEXTS`)

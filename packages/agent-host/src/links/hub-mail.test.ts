@@ -34,8 +34,8 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     const r = (await call({ sessionId: C1, text: 'the build is green', urgent: true })) as { ok: true; messageId: string; to: string }
     // With the parent's address, which the machine keeps its copy under (#2067 item 2)
     expect(r).toEqual({ ok: true, messageId: expect.any(String), to: 'h1', address: addressOf(H1) })
-    expect(hub.store.mailbox.message(r.messageId)).toMatchObject({ sender: addressOf(`m1.${C1}`), body: 'the build is green', needsReply: true })
-    expect(hub.store.mailbox.recipient(r.messageId, addressOf(H1))).toBeTruthy()
+    expect(hub.store.mailbox.messages.message(r.messageId)).toMatchObject({ sender: addressOf(`m1.${C1}`), body: 'the build is green', needsReply: true })
+    expect(hub.store.mailbox.messages.recipient(r.messageId, addressOf(H1))).toBeTruthy()
     // The parent reads it from the child by its name on its machine
     expect(hub.mail!.mailbox.labelOf(addressOf(`m1.${C1}`))).toBe('c1 on Remote box')
     expect(await call({ sessionId: C1, text: 'fyi', needsReply: false })).toMatchObject({ ok: true })
@@ -45,11 +45,11 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     const { hub, call, addressOf } = await rig()
     // A reply and the "no longer watched" notice reach the child on its machine (#2067 item 2): the question stays one
     const r = (await call({ sessionId: C1, text: 'which branch?', needsReply: true })) as { ok: true; messageId: string }
-    expect(hub.store.mailbox.message(r.messageId)).toMatchObject({ needsReply: true })
+    expect(hub.store.mailbox.messages.message(r.messageId)).toMatchObject({ needsReply: true })
     hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
     // The notice to the child is passed on (this machine takes no mail, so it is dropped and said in the log), never delivered here
-    await eventually(() => hub.store.mailbox.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
-    await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))
+    await eventually(() => hub.store.mailbox.messages.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
+    await eventually(() => !hub.store.mailbox.delivery.dueRecipients().includes(addressOf(`m1.${C1}`)))
   })
 
   // Until the machine answered this connection's offer it is not reachable for mail: a send is refused as to a machine that is down, nothing kept
@@ -64,13 +64,13 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     link.call = (method, params, timeoutMs) => (methods.push(method), call0(method, params, timeoutMs))
     hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
     // Passed on once the round of receipts it started has run: still owed, and nothing sent to a machine that has not answered
-    await eventually(() => hub.store.mailbox.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
+    await eventually(() => hub.store.mailbox.messages.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
     await hub.mail!.across.sync()
-    expect(hub.store.mailbox.dueRecipients()).toContain(addressOf(`m1.${C1}`))
+    expect(hub.store.mailbox.delivery.dueRecipients()).toContain(addressOf(`m1.${C1}`))
     expect(await hub.mail!.across.send(H1, { to: addressOf(`m1.${C1}`), text: 'early', needsReply: false })).toMatchObject({ ok: false, why: 'link_down', said: { fact: 'away' } })
     release()
     await eventually(() => link.takesMail === false)
-    await eventually(() => !hub.store.mailbox.dueRecipients().includes(addressOf(`m1.${C1}`)))
+    await eventually(() => !hub.store.mailbox.delivery.dueRecipients().includes(addressOf(`m1.${C1}`)))
     expect(methods).not.toContain('host.mail')
   })
 
@@ -80,14 +80,14 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     for (const sessionId of [C2, `m1.${C1}`]) {
       expect(await call({ sessionId, text: 'hello' })).toEqual({ ok: false, why: 'not_yours', text: 'Hub mac did not start this session.' })
     }
-    expect(hub.store.mailbox.feedOf(addressOf(H1), { limit: 10 })).toEqual([])
+    expect(hub.store.mailbox.messages.feedOf(addressOf(H1), { limit: 10 })).toEqual([])
   })
 
   it('answers its own refusal with the reason and words, and writes nothing more', async () => {
     const { hub, call, addressOf } = await rig()
     expect(await call({ sessionId: C1, text: 'once' })).toMatchObject({ ok: true })
     expect(await call({ sessionId: C1, text: 'x'.repeat(BODY_CHARS + 1) })).toEqual({ ok: false, why: 'too_long', text: 'Hub mac refused the message (too_long), so nothing was written.' })
-    expect(hub.store.mailbox.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).filter((m) => m.sender === addressOf(`m1.${C1}`))).toHaveLength(1)
+    expect(hub.store.mailbox.messages.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).filter((m) => m.sender === addressOf(`m1.${C1}`))).toHaveLength(1)
     await expect(call({ sessionId: C1 })).rejects.toThrow('Not a call this computer reads')
   })
 

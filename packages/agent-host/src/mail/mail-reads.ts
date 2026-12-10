@@ -1,4 +1,4 @@
-import type { MailRow, MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { MailRow, MailStore } from '../dev-services/store/mailbox.js'
 import { isPerson, parseAddress } from '../kernel/address.js'
 import type { MailReach } from './reach.js'
 import { shortId } from '../kernel/session-ref.js'
@@ -32,7 +32,7 @@ export type AppMail = {
 
 /** What it reads with: the mailbox's records and reach, its clock, and who the Assistant is */
 type ReadsDeps = {
-  records: MailboxRecords
+  records: MailStore
   reach: Pick<MailReach, 'labelOf' | 'shownId'>
   now: () => number
   /** The Assistant's address, or null while there is none: only the Assistant reads the Assistant's mail */
@@ -50,10 +50,10 @@ export class MailReads {
   read(reader: string, mailId: string): MailRead {
     const m = this.readable(reader, mailId)
     const item = (x: MailRow) => this.item(x, reader)
-    const answered = m.replyTo === null ? undefined : this.d.records.message(m.replyTo)
+    const answered = m.replyTo === null ? undefined : this.d.records.messages.message(m.replyTo)
     const answers = answered && this.mayRead(reader, answered) ? item(answered) : null
-    const replies = this.d.records.repliesTo(m.id).filter((x) => this.mayRead(reader, x)).map(item)
-    if (this.d.records.recipient(m.id, reader)) this.d.records.markRead(reader, [m.id], this.d.now())
+    const replies = this.d.records.messages.repliesTo(m.id).filter((x) => this.mayRead(reader, x)).map(item)
+    if (this.d.records.messages.recipient(m.id, reader)) this.d.records.delivery.markRead(reader, [m.id], this.d.now())
     return { mail: item(m), answers, replies }
   }
 
@@ -62,14 +62,14 @@ export class MailReads {
    * many are left unread. `fits` is the tool's, which words them: what counts is the whole text it delivers (design §5.3)
    */
   unread(reader: string, fits: (items: readonly ReaderMail[]) => boolean): { items: ReaderMail[]; more: number } {
-    const all = this.d.records.unreadFor(reader)
+    const all = this.d.records.delivery.unreadFor(reader)
     const items: ReaderMail[] = []
     for (const { message } of all) {
       const next = this.item(message, reader)
       if (items.length > 0 && !fits([...items, next])) break
       items.push(next)
     }
-    this.d.records.markRead(reader, items.map((i) => i.message.id), this.d.now())
+    this.d.records.delivery.markRead(reader, items.map((i) => i.message.id), this.d.now())
     return { items, more: all.length - items.length }
   }
 
@@ -85,7 +85,7 @@ export class MailReads {
     const rows =
       !filtered && !q.words?.length
         ? this.mine(reader)
-        : this.d.records.search({
+        : this.d.records.messages.search({
             party: q.party ?? reader,
             ...(hidden ? { hidden } : {}),
             ...(q.since !== undefined ? { since: q.since } : {}),
@@ -97,8 +97,8 @@ export class MailReads {
 
   /** The reader's unread mail and the mail waiting for its reply, newest first */
   private mine(reader: string): MailRow[] {
-    const unread = this.d.records.unreadFor(reader).map((p) => p.message)
-    const owed = this.d.records.search({ unansweredBy: reader })
+    const unread = this.d.records.delivery.unreadFor(reader).map((p) => p.message)
+    const owed = this.d.records.messages.search({ unansweredBy: reader })
     const seen = new Set<string>()
     return [...unread, ...owed]
       .filter((m) => !seen.has(m.id) && seen.add(m.id))
@@ -107,11 +107,11 @@ export class MailReads {
 
   /** What app `app` reads of its mail `mailId` (`AppAnswers`); null when it is not mail that app sent */
   appAnswers(app: string, mailId: string): AppAnswers | null {
-    const m = this.d.records.message(mailId.trim())
+    const m = this.d.records.messages.message(mailId.trim())
     if (!m || m.sender !== app) return null
-    const replies = this.d.records.repliesTo(m.id).map((r) => ({ id: r.id, text: r.body, at: r.createdAt, ...(r.facts.choice ? { choice: r.facts.choice } : {}) }))
+    const replies = this.d.records.messages.repliesTo(m.id).map((r) => ({ id: r.id, text: r.body, at: r.createdAt, ...(r.facts.choice ? { choice: r.facts.choice } : {}) }))
     if (replies.length > 0) return { state: 'answered', replies }
-    if (this.d.records.recipients(m.id).some((r) => r.settled === null)) return { state: 'waiting', replies }
+    if (this.d.records.messages.recipients(m.id).some((r) => r.settled === null)) return { state: 'waiting', replies }
     const h = m.facts.handled
     const by = h?.by ? parseAddress(h.by) : null
     return { state: 'handled', ...(h ? { why: h.why } : {}), ...(h?.error ? { error: h.error } : {}), ...(by?.kind === 'session' ? { by: by.sessionId } : {}), replies }
@@ -122,13 +122,13 @@ export class MailReads {
     return {
       me: reader,
       party: (address) => (isPerson(address) ? null : { name: this.d.reach.labelOf(address, reader), id: shortId(this.d.reach.shownId(address, reader)) }),
-      message: (id) => this.d.records.message(id) ?? null,
+      message: (id) => this.d.records.messages.message(id) ?? null,
     }
   }
 
 
   private readable(reader: string, mailId: string): MailRow {
-    const m = this.d.records.message(mailId.trim())
+    const m = this.d.records.messages.message(mailId.trim())
     if (!m || !this.mayRead(reader, m)) throw new MailRefused({ why: 'unknown_message', mailId })
     return m
   }
@@ -137,11 +137,11 @@ export class MailReads {
   mayRead(reader: string, m: MailRow): boolean {
     const assistant = this.d.assistant()
     if (assistant === null || reader === assistant) return true
-    return m.sender !== assistant && !this.d.records.recipient(m.id, assistant)
+    return m.sender !== assistant && !this.d.records.messages.recipient(m.id, assistant)
   }
 
   item(m: MailRow, reader: string): ReaderMail {
-    const to = this.d.records.recipients(m.id)
+    const to = this.d.records.messages.recipients(m.id)
     return { message: m, row: to.find((r) => r.recipient === reader) ?? null, to }
   }
 }

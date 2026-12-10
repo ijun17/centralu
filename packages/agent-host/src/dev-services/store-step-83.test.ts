@@ -94,9 +94,9 @@ describe('store step 83', () => {
     s.upgrade(83)
     expect(raw(s, ids.task)).toEqual({ kind: 'message', needs_reply: 1, reply_to: null, facts: JSON.stringify({ handedOver: true }) })
     expect(raw(s, ids.report)).toEqual({ kind: 'message', needs_reply: 0, reply_to: ids.task, facts: JSON.stringify({ quiet: true }) })
-    expect(s.mailbox.message(ids.task)).toMatchObject({ kind: 'message', needsReply: true, facts: { handedOver: true } })
+    expect(s.mailbox.messages.message(ids.task)).toMatchObject({ kind: 'message', needsReply: true, facts: { handedOver: true } })
     // Still watched: the task's open row waits for its reply as a message's does
-    expect(s.mailbox.watchedFrom(A).map((r) => r.messageId)).toContain(ids.task)
+    expect(s.mailbox.replies.watchedFrom(A).map((r) => r.messageId)).toContain(ids.task)
   })
 
   it('settles a reported row as answered and a gone one done, opens a legacy row a held answer is on or the person still owes, and makes any other legacy row done', () => {
@@ -111,10 +111,10 @@ describe('store step 83', () => {
     expect(settled(s, ids.gone)).toEqual({ settled: 'done', settled_at: 150, answer_id: null })
     expect(settled(s, ids.answered)).toEqual({ settled: 'answered', settled_at: 150, answer_id: 'h1.m_a2' })
     // The person's question still waits on them; the session's old one is no longer owed
-    expect(s.mailbox.search({ unansweredBy: PERSON }).map((m) => m.id)).toEqual([ids.personOwed])
-    expect(s.mailbox.search({ unansweredBy: B }).map((m) => m.id)).toEqual([ids.task])
+    expect(s.mailbox.messages.search({ unansweredBy: PERSON }).map((m) => m.id)).toEqual([ids.personOwed])
+    expect(s.mailbox.messages.search({ unansweredBy: B }).map((m) => m.id)).toEqual([ids.task])
     // A dropped held answer opens its row again, as any held answer's
-    expect(s.mailbox.answerDropped('h1.m_answer')).toBe(1)
+    expect(s.mailbox.replies.answerDropped('h1.m_answer')).toBe(1)
   })
 
   it('leaves nothing for a build of v82 to refuse: it opens the store, runs nothing, and reads each row in a kind and word it writes itself', () => {

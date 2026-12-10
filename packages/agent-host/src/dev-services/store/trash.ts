@@ -2,7 +2,7 @@ import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
 import { type SessionRecords } from './sessions.js'
-import type { MailboxRecords } from './mailbox.js'
+import type { MailMessages } from './mailbox.js'
 import { asObj, filled } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
 import { SESSION_SETTING_OF } from './settings.js'
@@ -66,7 +66,7 @@ export class TrashRecords {
   constructor(
     private readonly db: Database.Database,
     private readonly sessions: SessionRecords,
-    private readonly mailbox: Pick<MailboxRecords, 'purgeParty'>,
+    private readonly mailbox: Pick<MailMessages, 'purgeParty'>,
   ) {}
 
   // ── The trash (#204) ──

@@ -9,7 +9,7 @@
  * Not extracted from docs/ either: the whole 44KB specification would bury the Assistant's context, and for "explain the app to
  * the person" a summary a person chose beats the raw source, so a person updates this file when the docs change. The tool list is
  * the exception (M4 P-4): written by hand it advertised a removed `archive_session` and knew nothing of the control-rail app's
- * tools, so it is rendered from the registry (`GuideSeats`; centralu-tools.ts decides which seat calls what, and is compiled code
+ * tools, so it is rendered from the registry (`GuideSeats`; the role table in roles.ts decides which seat calls what, and is compiled code
  * too), and tool names left in the hand-written text are checked against it by app-guide.test.ts.
  */
 

@@ -106,7 +106,7 @@ export const hostParams = {
   'machines.install': z.object({ machineId: MachineId }),
   /**
    * docs/plans/remote-hub.md §10.5: no keeper there loses a turn in progress; no hello from the new version in 30 s puts the old one
-   * back, failing with its log. Progress: `machine_status` `operation`; `when`: docs/protocol.md §3. Refused like `machines.install`
+   * back, failing with its log. Progress: `machine_status` `operation`; `when`: docs/rpc/machines.md. Refused like `machines.install`
    */
   'machines.update': z.object({ machineId: MachineId, when: z.enum(['idle', 'now']).optional() }),
   /** The update fails saying so; nothing was switched */
@@ -123,7 +123,7 @@ export const hostParams = {
   'machines.autostart': z.object({ machineId: MachineId, on: z.boolean().optional() }),
   /** For the "Update <machine>" prompt. Null when the machine cannot say (unreachable, other protocol, older) */
   'machines.activity': z.object({ machineId: MachineId }),
-  /** The person's say, read by the machine at each start; no boundary against the hub (docs/protocol.md §3 "machines") */
+  /** The person's say, read by the machine at each start; no boundary against the hub (docs/rpc/machines.md) */
   'machines.hubAuto': z.object({ machineId: MachineId, allowed: z.boolean().optional() }),
   /** What would stop if this host stopped now (the `hostBusy` rule); for a hub's `machines.activity` */
   'host.activity': z.object({}),
@@ -148,18 +148,18 @@ export const hostParams = {
   }),
   'host.recall': z.object({ query: z.string(), limit: z.number().int().positive().optional() }),
   /**
-   * docs/protocol.md §3 "host": read by the hub before its start_agent card; `fromHub` reads the switch again
+   * docs/rpc/machines.md: read by the hub before its start_agent card; `fromHub` reads the switch again
    */
   'host.hubAuto': z.object({}),
   /** Restricts what the person allows; no boundary against the hub, which holds this host's token and could ask `auto` outright */
   'host.setHubAuto': z.object({ allowed: z.boolean() }),
-  /** docs/protocol.md §3 "host"; never the values */
+  /** docs/rpc/window.md; never the values */
   // `nonce`: each entry then carries a `check` of it, so the hub tells its own credential from one that reuses its id
   'host.credentials': z.object({ nonce: z.string().min(8).max(64).optional() }),
   /**
    * Stops as a signal would, for `centralu serve --stop`: on Windows a launcher can only be killed, which skips the
    * shutdown. Answers first. Refused under the app's keeper, which would only start it again. `ifIdle` and `forUpdate`:
-   * docs/protocol.md §3 "host", docs/agent-host/lifecycle/continue-after-update.md
+   * docs/rpc/window.md, docs/agent-host/lifecycle/continue-after-update.md
    */
   'host.stop': z.object({ ifIdle: z.boolean().optional(), forUpdate: z.boolean().optional() }),
   /** What a `serve` in the person's Windows sign-in says about taking over; said in hellos and `host_handover`. Null clears it */

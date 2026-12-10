@@ -4,8 +4,8 @@ import { HIDDEN_CHARS } from './plain-line.js'
 import { AppId } from './entities/ids.js'
 import { LinkedAppCallResult, LinkedAppsResult, LinkedApproveResult } from './linked-apps.js'
 
-// The calls a machine makes to its hub (docs/protocol.md §1 "reverse direction", §3 host row); only the host reads
-// them, so the UI's bundle leaves them out (#1648).
+// The calls a machine makes to its hub (docs/protocol.md §1 "reverse direction"; docs/rpc/machines.md, docs/rpc/mail.md,
+// docs/rpc/apps.md); only the host reads them, so the UI's bundle leaves them out (#1648).
 
 /**
  * `host.hubOffer`. The machine calls the hub back on the connection the offer came in on and no other. Without `you`, a

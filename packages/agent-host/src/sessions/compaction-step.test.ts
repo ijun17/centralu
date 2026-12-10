@@ -46,11 +46,11 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
       clock.t += 3_000
       await m.delivery.process(addr(child))
       expect(h.sent.join(' ')).not.toContain(sent.id)
-      expect(w.store.mailbox.recipient(sent.id, addr(child))?.deliveredAt).toBeNull()
+      expect(w.store.mailbox.messages.recipient(sent.id, addr(child))?.deliveredAt).toBeNull()
       h.event({ type: 'compaction', sessionId: child, failed: false })
       h.event({ type: 'turn_complete', sessionId: child })
       // Its end pokes the delivery: the mail goes now, as a turn of its own
-      await w.until(() => h.sent.join(' ').includes(sent.id) && w.store.mailbox.recipient(sent.id, addr(child))?.deliveredAt != null)
+      await w.until(() => h.sent.join(' ').includes(sent.id) && w.store.mailbox.messages.recipient(sent.id, addr(child))?.deliveredAt != null)
     }
   })
 })

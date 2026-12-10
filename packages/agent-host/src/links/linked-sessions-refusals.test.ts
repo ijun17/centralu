@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
+import type { LinkedProject, LinkedSessions } from '../sessions/remote/port.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Qualifier } from './qualifier.js'

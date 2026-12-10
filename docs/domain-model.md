@@ -390,7 +390,7 @@ history: [plans/mailbox.md](plans/mailbox.md)). The mailbox (`mail/mailbox.ts`) 
 
 Where it is stored:
 
-- `mail`: one row per mail (v65, `MailboxRecords` in `dev-services/store/mailbox.ts`). Written and read: `id`, `sender`,
+- `mail`: one row per mail (v65, written by `MailMessages` in `dev-services/store/mail-messages.ts`; the `MailStore` group in `dev-services/store/mailbox.ts` holds every repository of these tables). Written and read: `id`, `sender`,
   `sender_project`, `needs_reply`, `reply_to` (the one mail it answers), `root_id` (the first mail of its reply chain, which
   `read` and the person's Inbox follow), `body`, `facts` (Centralu's: the choice picked, why a mail was handled, …),
   `choices` (v70), `dedupe_key` (one notice per key) and `created_at`. `kind` is `message` or `notice`
@@ -408,7 +408,7 @@ Where it is stored:
   (#2656).
 
 An older build serving the same store during a swap never names these tables (steps v61, v65, v67 and v73 only add), and a session deleted for good
-from the session archive takes its rows in the message tables and its turn records with it. Retention (a message nothing waits on after 30 days, any message after 180, read notices after 14, `MAILBOX_RETENTION`) is `MailboxRecords.sweep`, which the host runs with the delivery's 60 s sweep.
+from the session archive takes its rows in the message tables and its turn records with it. Retention (a message nothing waits on after 30 days, any message after 180, read notices after 14, `MAILBOX_RETENTION`) is `MailMessages.sweep` (`dev-services/store/mail-messages.ts`), which the host runs with the delivery's 60 s sweep.
 
 ## 3. Session state
 

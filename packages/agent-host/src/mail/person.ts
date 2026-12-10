@@ -1,5 +1,5 @@
 import { plainLine, type MailItem as WindowMail, type MailOpened, type MailParty, type NormalizedEvent } from '@cc/protocol'
-import type { MailboxRecords, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
+import type { MailStore, MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { PERSON, parseAddress } from '../kernel/address.js'
 import type { MailReach } from './reach.js'
@@ -45,7 +45,7 @@ const PREVIEW_CHARS = 140
 export class MailPerson {
   constructor(
     private readonly mailbox: Pick<Mailbox, 'reply' | 'handled' | 'announce' | 'texts' | 'reads'>,
-    private readonly records: MailboxRecords,
+    private readonly records: MailStore,
     private readonly host: PersonHost,
   ) {}
 
@@ -54,13 +54,13 @@ export class MailPerson {
    * build kept from them or they dismissed is left out here as in the unread count and the notification (`hiddenFromPerson`)
    */
   inbox(before?: string): { waiting: WindowMail[]; feed: WindowMail[]; older: boolean } {
-    const page = this.records.feedOf(PERSON, { ...(before !== undefined ? { before } : {}), limit: FEED_PAGE + 1 })
+    const page = this.records.messages.feedOf(PERSON, { ...(before !== undefined ? { before } : {}), limit: FEED_PAGE + 1 })
     const shown = (m: MailRow) => {
-      const row = this.records.recipient(m.id, PERSON)
+      const row = this.records.messages.recipient(m.id, PERSON)
       return !row || !hiddenFromPerson(row)
     }
     return {
-      waiting: this.records.search({ unansweredBy: PERSON }).filter(shown).map((m) => this.item(m)),
+      waiting: this.records.messages.search({ unansweredBy: PERSON }).filter(shown).map((m) => this.item(m)),
       feed: page.slice(0, FEED_PAGE).filter(shown).map((m) => this.item(m)),
       older: page.length > FEED_PAGE,
     }
@@ -68,11 +68,11 @@ export class MailPerson {
 
   /** A mail with the one it answers and its replies (the person reads every mail); the person's own row of it is read, and every window hears it */
   read(id: string): MailOpened {
-    const m = this.records.message(id.trim())
+    const m = this.records.messages.message(id.trim())
     if (!m) throw this.refused({ why: 'unknown_message', mailId: id })
-    const answered = m.replyTo === null ? undefined : this.records.message(m.replyTo)
+    const answered = m.replyTo === null ? undefined : this.records.messages.message(m.replyTo)
     this.readBy(m.id)
-    return { mail: this.item(m), answers: answered ? this.item(answered) : null, replies: this.records.repliesTo(m.id).map((r) => this.item(r)) }
+    return { mail: this.item(m), answers: answered ? this.item(answered) : null, replies: this.records.messages.repliesTo(m.id).map((r) => this.item(r)) }
   }
 
   /**
@@ -80,9 +80,9 @@ export class MailPerson {
    * session on another computer that wrote to them is answered there, and this computer keeps its copy (#1987); nothing is written when it is refused
    */
   async answer(id: string, text: string, choice?: number): Promise<{ id: string }> {
-    const m = this.records.message(id.trim())
+    const m = this.records.messages.message(id.trim())
     if (!m) throw this.refused({ why: 'unknown_message', mailId: id })
-    const other = m.sender === PERSON ? this.records.recipients(m.id)[0]?.recipient : m.sender
+    const other = m.sender === PERSON ? this.records.messages.recipients(m.id)[0]?.recipient : m.sender
     const across = this.host.across
     if (other !== undefined && across?.foreign(other)) {
       const r = await across.sendFrom(PERSON, { to: other, text, needsReply: false, replyTo: m.id, ...(choice !== undefined ? { choice } : {}) })
@@ -103,7 +103,7 @@ export class MailPerson {
 
   /** The person read mail `id`, or acted on it: their row of it is read, and every window hears it */
   private readBy(id: string): void {
-    if (this.records.recipient(id, PERSON)?.readAt === null && this.records.markRead(PERSON, [id], Date.now()) > 0) this.mailbox.announce()
+    if (this.records.messages.recipient(id, PERSON)?.readAt === null && this.records.delivery.markRead(PERSON, [id], Date.now()) > 0) this.mailbox.announce()
   }
 
   /** A refusal of the mailbox's, as the window shows it: the sentence the agent's tool says for it (owner 12-05: one sentence for both) */
@@ -129,15 +129,15 @@ export class MailPerson {
 
   /** A new mail as the person's notification names it (`mail_changed.arrived`): one they can read, not their own */
   private arrival(messageId: string): { messageId: string; from: MailParty; needsReply: boolean; preview: string } | undefined {
-    const m = this.records.message(messageId)
-    const row = this.records.recipient(messageId, PERSON)
+    const m = this.records.messages.message(messageId)
+    const row = this.records.messages.recipient(messageId, PERSON)
     if (!m || !row || m.sender === PERSON || hiddenFromPerson(row) || row.held !== null) return undefined
     return { messageId, from: this.party(m.sender), needsReply: m.needsReply, preview: plainLine(m.body, PREVIEW_CHARS) }
   }
 
   /** One mail as the window reads it: its marks are the mail's own (design §8) */
   private item(m: MailRow): WindowMail {
-    const rows = this.records.recipients(m.id)
+    const rows = this.records.messages.recipients(m.id)
     const mine = rows.find((r) => r.recipient === PERSON)
     return {
       id: m.id,

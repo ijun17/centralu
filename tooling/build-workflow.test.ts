@@ -180,6 +180,8 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(tests.slice(run)).toContain('name: linux-test-times-${{ matrix.shard }}\n')
     expect(LINUX_LEFT_OUT).toBe('tooling/styles.test.ts')
     expect(checks).toContain('run: pnpm exec vitest run tooling/styles.test.ts\n')
+    // The quality ratchet over the whole tree (#2747): pre-pr's check reads one branch, and a batch of two can raise a number
+    expect(checks).toContain('run: pnpm quality\n')
     // Both read main's history (the lint allowlists against main's, #1339), and fail when it is missing
     for (const body of [checks, tests]) {
       expect(body).toMatch(/fetch-depth: 0\n {10}filter: blob:none\n/)

@@ -118,7 +118,7 @@ export const MachineReach = z.discriminatedUnion('reachable', [
 ])
 export type MachineReach = z.infer<typeof MachineReach>
 
-/** The fields not noted here are in docs/protocol.md §6 `MachineInfo` and §3's `machines` row */
+/** The fields not noted here are in docs/protocol.md §6 `MachineInfo` and docs/rpc/machines.md */
 export const MachineInfo = z.object({
   id: MachineId,
   name: z.string(),
