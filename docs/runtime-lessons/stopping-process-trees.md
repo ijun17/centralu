@@ -76,7 +76,7 @@ under it, marked by that host, is not"; `host/terminal/strays.test.ts` "what sta
 offered, marked or not"; `host/terminal/strays.test.ts` "a real marked leftover is offered and gone after the
 grace; an unmarked one beside it is neither" (also the measuring again before the kill); `host/os/process-env.test.ts`
 "takes only the asked variable per pid: never another variable, never a process that shows none";
-`host/lifecycle/host-process.test.ts` "the first child the host spawns sees none of the launcher's variables, the token
+`host/lifecycle/host-process-start.test.ts` "the first child the host spawns sees none of the launcher's variables, the token
 least of all (ST16)" (it carries the host's mark).
 Platforms: macOS, Linux.
 

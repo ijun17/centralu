@@ -21,7 +21,7 @@ const workspaceOf = (trusted: boolean): SessionsModules['projects']['files']['wo
 /*
  * The worktree code over a host it reaches only through `WorktreeHost` (#428): the refusals before anything is checked
  * out, and which sessions a cleanup under way holds still. Checking out, setting up and cleaning up are covered over
- * a whole host (manager-worktree.test.ts, worktree sessions).
+ * a whole host (manager-worktree-create.test.ts, worktree sessions).
  */
 
 let root: string

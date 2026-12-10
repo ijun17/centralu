@@ -11,9 +11,8 @@ import type { SessionInfo, ToolName, TrashedSession } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { worktreeRecoveryDir } from './worktree-recovery.js'
 import { testHost } from '../../test-host.js'
-import { createRpcHandler } from '../../rpc.js'
 import { wtRow } from '../manager.test-helpers.js'
-import { adapter, addProject, create, events, project, repo, root, store, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
+import { createRpcHandler, adapter, addProject, create, events, project, repo, root, store, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 

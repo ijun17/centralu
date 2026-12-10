@@ -27,7 +27,7 @@ Happened: a Finder-launched app has stderr on `/dev/null`; a day was lost to cod
 Rule: the stderr copy to `<data>/host.log` starts as soon as the data folder is known, before PATH, the lock and the
 store; the banner (build, Node, pid, db) is the first line.
 Guard: `host/log-file.test.ts` "text written to stderr also remains in the file"; `host/log-file.test.ts` "the startup
-banner states the build, DB, and pid on its own"; `host/lifecycle/host-process.test.ts` "the log is on before PATH and
+banner states the build, DB, and pid on its own"; `host/lifecycle/host-process-start.test.ts` "the log is on before PATH and
 the lock: a refused start says why in host.log, after the banner (HO3)"; `host/lifecycle/start.test.ts` "the log is on
 before the PATH probe, the lock and the store (HO3)", with `StartSequence` throwing at a step `main.ts` takes out of
 `START_ORDER`. *Changed by step 3.*
@@ -73,7 +73,7 @@ down (a stop). Without the flag stdin EOF means nothing. This is the
 only parent-death signal on Windows.
 Guard: `tooling/launcher-serve.test.ts` "takes the host down when the launcher itself is killed, instead of leaving
 it unsupervised"; `scripts/keeper-integration.mjs` check "a SIGKILLed keeper takes its host with it";
-`host/lifecycle/host-process.test.ts` "without --watch-parent the end of stdin means nothing, and a signal still shuts it
+`host/lifecycle/host-process-start.test.ts` "without --watch-parent the end of stdin means nothing, and a signal still shuts it
 down (HO7)" and "with --watch-parent the end of stdin is the parent gone, and the host shuts down (HO7)".
 *Changed by step 3.*
 Platforms: all.

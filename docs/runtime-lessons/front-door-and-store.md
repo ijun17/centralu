@@ -40,7 +40,7 @@ migrates nothing, attaches nothing, and exits untouched if the keeper abandons t
 Removed: went with #1895 step 4 PR 5, which removed the host's standby (`swap-control.ts` `standby`, `Store.inspect`).
 What is left of the rule: a host started with `--standby`, which only a keeper of an earlier build starts, exits 1
 before it touches the data folder, so that keeper's swap fails with its running host untouched
-(`host/lifecycle/host-process.test.ts` "a host started to stand by for a swap exits 1 before it touches the data
+(`host/lifecycle/host-process-start.test.ts` "a host started to stand by for a swap exits 1 before it touches the data
 folder").
 Platforms: macOS, Linux.
 

@@ -10,10 +10,9 @@ import { join } from 'node:path'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { testHost } from '../../test-host.js'
-import { createRpcHandler } from '../../rpc.js'
 import { CwdFiledAdapter } from '../manager.test-helpers.js'
 import { itSymlink } from '../../link.test-helpers.js'
-import { adapter, create, events, project, repo, root, store, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
+import { createRpcHandler, adapter, create, events, project, repo, root, store, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 

@@ -1,7 +1,7 @@
 /**
  * The world of the worktree session tests (`useWorktreeWorld`): the host through RPC with an in-memory adapter
  * (manager.test-helpers.ts), and a git repository copied for each test from one made once, the project on it trusted.
- * What manager-worktree.test.ts, manager-worktree-provision.test.ts and manager-worktree-purge.test.ts share.
+ * What manager-worktree-create.test.ts, manager-worktree-provision.test.ts and manager-worktree-purge.test.ts share.
  */
 import { afterAll, beforeAll, beforeEach } from 'vitest'
 import { execFileSync } from 'node:child_process'
@@ -13,6 +13,8 @@ import type { AgentAdapter } from '../../adapters/contract.js'
 import { Store } from '../../dev-services/store.js'
 import { testHost, type TestHost } from '../../test-host.js'
 import { createRpcHandler } from '../../rpc.js'
+/** The handler a test that starts a host of its own builds, as the world's is built */
+export { createRpcHandler }
 import { FakeAdapter, managerWorld } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'

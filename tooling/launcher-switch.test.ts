@@ -10,7 +10,7 @@ import { beforeHostStart, clockOf, decodeSwitch, lockIsLive, parseServeArgs, pro
 /**
  * The machine's own switch of the install the hub manages (`serve --switch`, serve-switch.mjs, docs/plans/remote-hub.md
  * §10.5a), in a temporary data folder with versions placed as the installer places them. The switch end to end, through
- * real shells and fake versions, is in packages/agent-host/src/links/install-windows.test.ts and update.test.ts
+ * real shells and fake versions, is in packages/agent-host/src/links/install-windows.test.ts and update-switch.test.ts
  */
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '../packaging/npm/centralu/bin/centralu.mjs')

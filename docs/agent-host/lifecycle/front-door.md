@@ -38,7 +38,7 @@ read `stopsForUpdate`, and windows of beta.40 to 52 still read `keepsAgents`.
 
 **No swap** (#1895 step 4). No keeper starts a second host with `--standby`. A host started with `--standby`, which only a keeper of an earlier
 build starts, says it does not stand by (on stdout as well as stderr, where that keeper reads it) and exits 1 before it touches the data folder, so
-that keeper's swap fails and its running host serves on (`lifecycle/host-process.test.ts`). `activate` and `drain` get no answer. Quitting
+that keeper's swap fails and its running host serves on (`lifecycle/host-process-start.test.ts`). `activate` and `drain` get no answer. Quitting
 Centralu completely ends it (`lifecycle/keeper-held.ts`, [updates.md](updates.md)).
 
 **Drain** (`drain.ts`). Every WebSocket RPC and every in-process MCP tool call (the Centralu tools, the
