@@ -220,8 +220,14 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
       setInterval(() => {}, 1000)
     `)
     const driver = join(dir, 'driver.mts')
+    // The command stalls right after Vite starts, as a loaded machine can: a stop sent once Vite is up must still reach it (#2710)
     writeFileSync(driver, `
-      import { launchVite } from ${JSON.stringify(pathToFileURL(join(ROOT, 'scripts/dev-live.mts')).href)}
+      import childProcess from 'node:child_process'
+      import { syncBuiltinESMExports } from 'node:module'
+      const spawn = childProcess.spawn
+      childProcess.spawn = (...a) => { const c = spawn(...a); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300); return c }
+      syncBuiltinESMExports()
+      const { launchVite } = await import(${JSON.stringify(pathToFileURL(join(ROOT, 'scripts/dev-live.mts')).href)})
       const code = await launchVite({ args: ['--port', '1'], cwd: ${JSON.stringify(dir)}, env: { ...process.env, VITE_HOST_URL: 'ws://127.0.0.1:41234', VITE_HOST_TOKEN: ${JSON.stringify(TOKEN)} } }, ${JSON.stringify(fake)})
       console.log('EXIT ' + code + ' PARENT_TOKEN ' + String(process.env.VITE_HOST_TOKEN))
     `)
@@ -259,8 +265,10 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
   ] as const)('passes %s on to Vite and exits with 128 + the signal when Vite dies of it', async (signal, code) => {
     const d = await drive()
     d.child.kill(signal)
-    await d.exited
+    // The forward is proven by the fake's record of the signal, written before it dies; the command exits after it
+    for (let i = 0; i < 400 && d.read().signal === undefined; i++) await new Promise((ok) => setTimeout(ok, 50))
     expect(d.read().signal).toBe(signal)
+    await d.exited
     expect(d.output()).toContain(`EXIT ${code} `)
   }, 30_000 * SLOW)
 })

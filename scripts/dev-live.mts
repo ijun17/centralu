@@ -170,12 +170,14 @@ const FORWARDED: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
 /** Runs Vite from `entry` with `launch`, passes the stop signals on to it, and resolves with its exit code. */
 export function launchVite({ args, cwd, env }: Launch, entry: string = viteEntry()): Promise<number> {
   return new Promise((done) => {
-    const child: ChildProcess = spawn(process.execPath, [entry, ...args], { cwd, env: env as NodeJS.ProcessEnv, stdio: 'inherit' })
+    // The handlers come before Vite: a stop between the two would end this command by default and leave Vite running.
+    // A signal never runs a handler in the middle of this block, so `child` is set by the time one does (#2710)
     const handlers = FORWARDED.map((sig) => {
       const forward = () => child.kill(sig)
       process.on(sig, forward)
       return [sig, forward] as const
     })
+    const child: ChildProcess = spawn(process.execPath, [entry, ...args], { cwd, env: env as NodeJS.ProcessEnv, stdio: 'inherit' })
     const release = () => { for (const [sig, forward] of handlers) process.off(sig, forward) }
     child.on('exit', (code, signal) => { release(); done(codeAfter(code, signal)) })
     child.on('error', (e) => {
