@@ -148,8 +148,8 @@ describe('which data folder the host uses (#973)', () => {
 
   it('without CC_DATA_DIR, takes the folder of a --db store, in development too, and moves no legacy folder into it', () => {
     const db = join('/tmp', 'run', 'store.db')
-    expect(chooseDataDir({}, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null })
-    expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null })
+    expect(chooseDataDir({}, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null, besideDb: true })
+    expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null, besideDb: true })
   })
 
   it('falls back to the home folder, dev apart from the packaged app, with the legacy folder to move', () => {

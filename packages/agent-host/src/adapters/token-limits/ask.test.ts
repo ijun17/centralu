@@ -18,7 +18,7 @@ describe("one request with a person's token to a fixed address (#2459, #2462)", 
     // The header is built here, from the token and its scheme (#2734)
     expect(calls[0]?.init.headers).toEqual({ Authorization: `Bearer ${TOKEN}`, Accept: 'application/json' })
     const over: { url: string; init: RequestInit }[] = []
-    const request = { method: 'GET', token: { scheme: 'token', value: TOKEN }, headers: { Authorization: 'Bearer other', 'User-Agent': 'x' } } as const
+    const request = { method: 'GET', token: { scheme: 'token', value: TOKEN }, headers: { authorization: 'Bearer other', ACCEPT: 'text/html', 'User-Agent': 'x' } } as const
     await askFixed('usage', URL_, request, answering(200, '{}', over))
     expect(over[0]?.init.headers).toEqual({ Authorization: `token ${TOKEN}`, Accept: 'application/json', 'User-Agent': 'x' })
     expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal)

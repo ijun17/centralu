@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { NormalizedEvent, eventEnum } from './events.js'
 
+/** The enums on events dropped whole on a word they do not know, on purpose, by path */
+const DROPPED = [
+  // An unknown step of a view's life is safest dropped: every word closes, reopens or rewrites a view (ui/src/store/apps.ts)
+  'app_view.phase',
+]
+
 /**
  * The enums on events with no fallback yet, by path (#2734): a newer host's word in one drops the whole event in an older
  * window. This list may only shrink; a field leaves it by taking `eventEnum`.
  */
 const HELD = [
-  // An unknown step of a view's life is safest dropped: every word closes, reopens or rewrites a view (ui/src/store/apps.ts)
-  'app_view.phase',
   'user_message.attachments[].kind',
   'approval_request.detail.change',
   'approval_request.detail.difficulty',
@@ -53,8 +57,8 @@ function enumsWithoutFallback(schema: z.core.$ZodType, path: string, found: Set<
 }
 
 describe('an enum on an event has a fallback (#2734, protocol.md §4)', () => {
-  it('every enum on every event takes eventEnum, but those held', () => {
-    expect([...enumsWithoutFallback(NormalizedEvent, '', new Set())].sort()).toEqual([...HELD].sort())
+  it('every enum on every event takes eventEnum, but those dropped on purpose and those held', () => {
+    expect([...enumsWithoutFallback(NormalizedEvent, '', new Set())].sort()).toEqual([...DROPPED, ...HELD].sort())
   })
 
   it('a newer host`s word reads as the fallback, an absent optional one stays absent, and a known word as itself', () => {

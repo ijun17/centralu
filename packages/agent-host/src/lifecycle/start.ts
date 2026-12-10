@@ -61,7 +61,7 @@ export class StartSequence {
 
 export type RefusalIo = {
   stderr: (line: string) => void
-  /** Written synchronously to stdout (descriptor 1) */
+  /** Written to stdout synchronously (`hostStdout.final`) */
   stdout: (line: string) => void
   exit: (code: number) => void
 }

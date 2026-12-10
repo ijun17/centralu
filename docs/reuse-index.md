@@ -90,7 +90,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `nudgeShares` | `(c: Pick<AutoCompact, 'share' \| 'nudgeFirst' \| 'nudgeSecond'>): { first: number second: number }` | The two shares a session is told at, as in force (docs/agent-host/context-compaction.md). | entities/preferences.ts |
 | `offersChoices` | `(mailId: string): string` | The mailbox's refusals of a choice (W21), one sentence for the agent's tool and the window; the tool lists the choices after the first | entities/mail.ts |
 | `offersNoChoices` | `(mailId: string): string` |  | entities/mail.ts |
-| `oneLinePath` | `(text: string): string` | A path on one line, otherwise as written (#428): only what breaks a line goes. | app-frames.ts |
+| `oneLinePath` | `(text: string): string` | A path on one line (#428): only control characters and line separators go, as its spaces and joiners are part of the name | app-frames.ts |
 | `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | app-frames.ts |
 | `osPathBaseName` | `(path: string): string` | The last segment of a native path, under either separator, for code without `node:path` (the mock names a project as the host's `basename` does, on Windows t… | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | Neither id can hold `/`, so the first splits it; a project id never holds `:` (a UUID, or `<machine>.<uuid>`) | app-key.ts |
@@ -119,6 +119,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `repoNameOf` | `(url: string): string` | The folder name a clone of `url` gets by default | paths.ts |
 | `runsOlderCli` | `(running: string \| null \| undefined, installed: string \| null \| undefined): boolean` | Unknown on either side is never older: no restart on a guess | agent-version.ts |
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` |  | app-key.ts |
+| `secretValueProblem` | `(value: string): string \| null` | Why a secret's value cannot be set, or null; the message goes to the screen, so it never carries the value. | entities/apps.ts |
 | `sentenceStart` | `(words: string): string` |  | plain-line.ts |
 | `serverNameProblem` | `(name: string): ServerNameProblem \| null` | The reserved check runs first, trimmed and case-insensitive, so it holds whatever the shape rule allows | app-id.ts |
 | `sessionLiveDefaults` | `(): Pick< SessionInfo, \| 'pendingApproval' \| 'pendingQuestions' \| 'activity' \| 'limit' \| 'usage' \| 'context' \| 'worktreeMerged' \| 'worktreePr' \| 'goal' \| 'backgroundTasks' \| 'agentVersion' >` | The live-only fields' initial values, one list so an added field cannot be left out at one spot that builds a row | commands/sessions.ts |

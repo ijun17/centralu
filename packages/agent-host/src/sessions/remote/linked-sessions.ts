@@ -30,7 +30,6 @@ const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.pro
 /** The longest path a machine's answer is read with */
 const PATH_MAX = 4096
 
-/** A machine's path on one line (`oneLinePath`), cut at `PATH_MAX` */
 function onePath(value: unknown): string {
   const text = oneLinePath(String(value ?? ''))
   return text.length > PATH_MAX ? `${text.slice(0, PATH_MAX)}…` : text

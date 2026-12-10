@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { SECRET_VALUE_MIN_CHARS } from '@cc/protocol'
 import { isObj } from '../../kernel/json-value.js'
 import { PrivateJsonFile, type FileTrouble } from './private-json-file.js'
 
@@ -150,32 +151,14 @@ export class SecretStore {
   }
 }
 
-/**
- * The cap on the length of a value a person enters (E, the secrets section). An API key or token
- * runs to a few hundred characters, a PEM key to a few KiB. Since this value gets passed as an
- * environment variable, a larger cap would enlarge the entire environment the app's command line
- * starts with.
- */
-const SECRET_VALUE_MAX_CHARS = 16 * 1024
-
-/** The shortest value masked, so the shortest accepted: a shorter one would be set and then logged unmasked (#2734) */
-const SECRET_VALUE_MIN_CHARS = 4
+/** The shortest line of a multi-line secret masked on its own: a PEM line is 64, a JSON key's line longer */
+const SECRET_LINE_MIN_CHARS = 16
 
 /**
- * The problem with a value someone wants to set — null if there is none. **Never carries the value
- * in the message**: this message travels all the way to the screen as an RPC error.
- *
- * An empty value is not accepted. Clearing has its own separate `null`, and treating an empty string
- * as "set" would leave the list saying "present" while the app receives an empty variable and fails
- * with "no key". A NUL character cannot be carried in an environment variable (spawn rejects it).
+ * What `redactor` returns. `reach` is the length of the longest text it masks: a reader that has to cut a stream
+ * somewhere keeps that many characters back, so the cut never lands inside a value (#1142). Absent on a plain function.
  */
-export function secretValueProblem(value: string): string | null {
-  if (value.length === 0) return 'Enter a value, or clear the secret instead'
-  if (value.length < SECRET_VALUE_MIN_CHARS) return `A secret needs at least ${SECRET_VALUE_MIN_CHARS} characters`
-  if (value.length > SECRET_VALUE_MAX_CHARS) return `A secret can be at most ${SECRET_VALUE_MAX_CHARS} characters`
-  if (value.includes('\0')) return 'A secret cannot contain a NUL character'
-  return null
-}
+export type Redact = ((text: string) => string) & { reach?: number }
 
 /**
  * Builds a function that replaces secret values with `[redacted:name]`. If there are no values,
@@ -186,15 +169,6 @@ export function secretValueProblem(value: string): string | null {
  * Values shorter than `SECRET_VALUE_MIN_CHARS` are never masked (a store written before that floor may hold one):
  * masking a value like `a` or `1` would turn the whole record into confetti.
  */
-/** The shortest line of a multi-line secret masked on its own: a PEM line is 64, a JSON key's line longer */
-const SECRET_LINE_MIN_CHARS = 16
-
-/**
- * What `redactor` returns. `reach` is the length of the longest text it masks: a reader that has to cut a stream
- * somewhere keeps that many characters back, so the cut never lands inside a value (#1142). Absent on a plain function.
- */
-export type Redact = ((text: string) => string) & { reach?: number }
-
 export function redactor(secrets: Record<string, string>): Redact {
   /*
    * Each value also in its JSON-escaped form (#838): a run record keeps the arguments as JSON (`describeArgs`), where a value

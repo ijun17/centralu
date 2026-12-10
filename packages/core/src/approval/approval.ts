@@ -10,7 +10,7 @@ export type ApprovalRule = {
   matcher: string
 }
 
-// The host's own rule, so a preview shows exactly what the host lets through (#428)
+// The host's own rule, so the window allows exactly what the host lets through (#428)
 export function matchesRule(command: string, matcher: string): boolean {
   return matchesAllowRule(alwaysAllowKey({ kind: 'command', command, cwd: '' }), matcher)
 }

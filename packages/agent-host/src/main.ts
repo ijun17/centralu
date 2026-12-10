@@ -107,7 +107,7 @@ if (values['without-user-settings'] && launch.startedBy !== null) {
  * swap fails and the host it runs keeps serving, untouched. A final refusal, so on stdout too: that keeper puts the last
  * plain lines its standby printed into the reason a failed start check gives, so the earlier window's bar says to quit.
  */
-if (values.standby) refuse('not standing by: this build does not swap hosts; quit Centralu completely to run it')
+if (values.standby) refuse('[agent-host] not standing by: this build does not swap hosts; quit Centralu completely to run it')
 
 /*
  * Control lines on stdin: the keeper's (#280 step 3) and the desktop window's, the host's parent, which stops it for an
@@ -144,22 +144,23 @@ const httpSecret = keeperToken ? deriveHttpSecret(keeperToken) : randomBytes(32)
  */
 start.at('data folder')
 let movedNote: string | null = null
-function openDataDir(db: string | undefined): string {
-  const { dir, legacy } = chooseDataDir(process.env, homedir(), db)
+function openDataDir(db: string | undefined): { dbPath: string; besideDb: boolean } {
+  const { dir, legacy, besideDb } = chooseDataDir(process.env, homedir(), db)
   movedNote = legacy && migrateLegacyDataDir(legacy, dir) ? `[agent-host] data folder moved: ${legacy} -> ${dir}` : null
   mkdirSync(dir, { recursive: true })
   // Pins attachments, the Assistant home, and worktrees to all live under here (dev and prod diverge)
   process.env.CC_DATA_DIR = dir
-  return db ?? join(dir, 'store.db')
+  return { dbPath: db ?? join(dir, 'store.db'), besideDb: besideDb ?? false }
 }
-const dbPath = values.memory ? ':memory:' : openDataDir(values.db)
+const opened = values.memory ? null : openDataDir(values.db)
+const dbPath = opened?.dbPath ?? ':memory:'
 // What this host starts carries its mark from here on, the one the leftover finder knows it by (#1898)
 terminalModule.markOwnChildren(dbPath)
 /*
  * The data folder is its owner's only (#838), before the store or the log opens a file in it. Only the data folder
- * itself: a `--db` outside a `CC_DATA_DIR` that is set is left as it is (a `--db` alone makes its folder the data folder).
+ * itself: a `--db` elsewhere, or alone, names a folder that is a test's or the person's (their home, say), left as it is.
  */
-const privateFolder = privateDataFolderFor(dbPath)
+const privateFolder = opened?.besideDb ? null : privateDataFolderFor(dbPath)
 const madePrivate = privateFolder ? keepDataFolderPrivate(privateFolder) : []
 
 /**

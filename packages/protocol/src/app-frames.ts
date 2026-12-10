@@ -17,7 +17,7 @@ export const HIDDEN_CHARS = new RegExp(HIDDEN, 'u')
 const NOT_ON_ONE_LINE = new RegExp(String.raw`(?:\s|${HIDDEN})+`, 'gu')
 const BREAKS_IN_PATH = new RegExp(`${LINE_BREAKS}+`, 'gu')
 
-/** A path on one line (#428): only line breaks go, as its spaces and joiners are part of the name */
+/** A path on one line (#428): only control characters and line separators go, as its spaces and joiners are part of the name */
 export function oneLinePath(text: string): string {
   return text.replace(BREAKS_IN_PATH, ' ')
 }

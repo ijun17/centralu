@@ -37,7 +37,7 @@ type OptionalEventEnum<T extends readonly string[]> = z.ZodCatch<z.ZodOptional<R
 /**
  * An enum on an event, with the word an older window reads a newer host's unknown word as (protocol.md §4): an event is
  * parsed whole, so without it the word drops the event. `undefined` makes the field optional and an unknown word absent.
- * `events.test.ts` walks every event for an enum without one.
+ * `event-enums.test.ts` walks every event for an enum without one.
  */
 export function eventEnum<const T extends readonly string[]>(values: T, fallback: T[number]): EventEnum<T>
 export function eventEnum<const T extends readonly string[]>(values: T, fallback: undefined): OptionalEventEnum<T>
