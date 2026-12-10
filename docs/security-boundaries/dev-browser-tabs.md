@@ -39,8 +39,8 @@ Settings). This file is that path: what it gives, what holds it, and what it lea
   trust, and the tab drops its key at the next hello that does not restore it and offers the trust again. A stored key
   would be a credential on disk that outlives the tab it was given to.
 - **No card in the tab.** A socket holding the limited credential is sent no card's events (`HostServer.sees`): it
-  cannot answer one, so the events would only redraw cards it has no use for. This does not keep their text from it:
-  `requests.list` is everyday, so any limited caller reads every pending card (#2581).
+  cannot answer one, so the events would only redraw cards it has no use for. Nor can it read them: `requests.list`
+  is `window`, so no limited caller reads a pending card (#2581).
 
 ## What it leaves open
 

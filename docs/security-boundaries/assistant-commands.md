@@ -42,8 +42,7 @@ trusted, and otherwise starts an `ask` child behind the card).
 **Residual:** the hub holds the machine's token, so the switch is the person's say over what Centralu's own
 `sessions start` carries, not a wall against a hub that is not Centralu. An `auto` child there runs as `auto` runs on that
 computer (Codex's `auto` is `danger-full-access` there), with that computer's logins, and an `auto` caller's starts
-there are bounded only as its local ones are (the project's ceiling, unlimited under `auto` unless the person set one,
-and the agent depth), not by a card each. A missing switch reads as on (the default); a damaged one as off. The hub's Settings → Machines sets the switch of
+there are bounded only as its local ones are (by the agent depth), not by a card each. A missing switch reads as on (the default); a damaged one as off. The hub's Settings → Machines sets the switch of
 each linked machine over the link (`host.setHubAuto`), so a machine with no window of its own (`centralu serve`) can be
 set too, and so the hub can also turn back on a switch a person turned off at that machine; the machine still reads it at each start, and setting it from the hub is no boundary against the hub (any
 holder of the token could ask for `auto` outright). A start interrupted between the machine making the child and its

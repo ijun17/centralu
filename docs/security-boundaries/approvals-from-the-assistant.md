@@ -40,7 +40,7 @@ what runs), a name already linked, and an install this computer cannot make.
 **Settings and the session archive from the Assistant** (#1219). `get_preferences` and `set_preferences` change what the
 window's Settings changes, through the window's own calls, so the same schemas and handlers decide. The reversible
 settings (theme, text size, fonts, line height, idle sleep, update checking, moving idle sessions to a new agent CLI) act
-at once. What widens what agents may do (the agent ceiling and depth), trust, approval rules and app
+at once. What widens what agents may do (the agent depth), trust, approval rules and app
 grants have no field: an unknown field is refused by name, and so is `sessionTools`, which is not a setting (sessions
 always read each other, owner decision 2026-10-20); the trust commands below handle trust, rules, grants and the limits,
 each behind its own card where it widens. "Automatic updates" turned on (`autoUpdate`) is a
@@ -69,9 +69,9 @@ name, description, the background work it declares) with control and format char
 bidi override in someone's repository cannot make the card say something it does not; a project's folder is named whole.
 An app's id, which is its folder's name, is quoted too. A project whose machine cannot be reached is refused before any
 card, and so is one whose machine could not list its apps (they are asked of that machine alone, `apps.list` with
-`machine`, so a failure is not read as "no app"). The limits on agents
-(running agents per project, levels that may start agents) bound the
-Assistant's own children too, so every change to them asks, narrowing as well as widening.
+`machine`, so a failure is not read as "no app"). The agent depth
+(levels that may start agents) binds the
+Assistant's own children too, so every change to it asks, narrowing as well as widening.
 
 A program that is not a window and holds the limited credential (#1405) is asked through none of the cards above: its
 irreversible calls raise a **host request**, the host's own card with Allow and Deny only, which only a window holding

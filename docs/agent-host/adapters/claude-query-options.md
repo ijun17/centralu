@@ -13,7 +13,7 @@ its plan (#2063; their cost: [tool-cost.md](../../tool-cost.md) §18).
 `withoutCrossSessionMessaging` wraps the existing options in the Claude adapter, under every preset: `auto` too
 (the mailbox plan's slice 0, §9.6; this narrows #603 for this one control). It merges inline SDK flag settings
 with `crossSessionInbound: 'refuse'`, appends discovery denies `ListAgents` and `ListPeers`,
-and merges `process.env` and any explicit environment with `CLAUDE_CODE_HARBOR_KITE: '0'` last, without `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN`.
+and merges `process.env` and any explicit environment with `CLAUDE_CODE_HARBOR_KITE: '0'` last. An inherited inbox is gone from `process.env` before that ([inter-agent-content.md](../../security-boundaries/inter-agent-content.md)).
 The Claude launch fingerprint (`launchSettingsFingerprint`) is version 3 for `auto`, so a kept `auto` process started before the controls is restarted once by the #589 path.
 The adapter previously selected settings files only through `settingSources`; inline `settings`
 are a separate layer and do not replace that selection, permission options, MCP servers or

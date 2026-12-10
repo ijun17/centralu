@@ -26,13 +26,18 @@ describe('the host process, started for real', () => {
       CC_HOST_SOURCE: 'content',
       CC_FRONT_DOOR: 'ws://127.0.0.1:1',
       CC_SERVE: '1',
+      // What a host started inside a Claude session inherits of it (#2735)
+      CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent-inbox.sock',
+      CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
     })
     await host.ready
     // Compared by name: a failure must not print the test runner's own environment
     const probe = s.probeEnv()
     const names = probe.split('\n').map((line) => line.split('=')[0])
     expect(names.filter((n) => (LAUNCH_VARIABLES as readonly string[]).includes(n!))).toEqual([])
+    expect(names.filter((n) => n!.startsWith('CLAUDE_CODE_MESSAGING_'))).toEqual([])
     expect(probe.includes('launcher-token-not-for-children')).toBe(false)
+    expect(probe.includes('parent-inbox-secret')).toBe(false)
     // #1898: and it carries this host's owner mark, not one the runner inherited from a host it runs under
     expect(probe.split('\n')).toContain(`${OWNER_MARK}=${ownerMarkFor(s.db)}`)
     host.p.kill('SIGTERM')
@@ -76,6 +81,8 @@ describe('the host process, started for real', () => {
       CC_HOST_SOURCE: 'content',
       CC_FRONT_DOOR: 'ws://127.0.0.1:1',
       CC_SERVE: '1',
+      CLAUDE_CODE_MESSAGING_SOCKET: '\\\\.\\pipe\\LOCAL\\parent-inbox',
+      CLAUDE_CODE_MESSAGING_TOKEN: 'parent-inbox-secret',
     })
     const port = await host.ready
     // The window's question "which agents are installed": the host runs `claude --version` and its sign-in check
@@ -88,6 +95,8 @@ describe('the host process, started for real', () => {
       // Compared by name: a failure must not print the test runner's own environment
       expect(Object.keys(seen.env).filter((n) => (LAUNCH_VARIABLES as readonly string[]).includes(n.toUpperCase()))).toEqual([])
       expect(Object.values(seen.env).some((v) => v.includes(token))).toBe(false)
+      expect(Object.keys(seen.env).filter((n) => n.toUpperCase().startsWith('CLAUDE_CODE_MESSAGING_'))).toEqual([])
+      expect(Object.values(seen.env).some((v) => v.includes('parent-inbox-secret'))).toBe(false)
       // #1898: and it carries this host's owner mark
       expect(seen.env[OWNER_MARK]).toBe(ownerMarkFor(s.db))
     }

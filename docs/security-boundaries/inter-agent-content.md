@@ -75,9 +75,10 @@ Every Claude query Centralu builds, under every preset, `auto` included, applies
 `crossSessionInbound: 'refuse'` to drop inbound peer messages, adds `ListAgents` and its alias `ListPeers` to
 `disallowedTools`, and sets `CLAUDE_CODE_HARBOR_KITE=0` in the child environment. `SendMessage` remains available
 because it also continues the session's own background subagents. Existing settings, denies and environment are merged,
-and settings-file selection remains governed by project trust and session kind. The host's own
-`CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN` are dropped from the environment it passes on: a host
-started inside a Claude session would otherwise hand its children that session's inbox address and secret.
+and settings-file selection remains governed by project trust and session kind. The host takes
+`CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN` out of its own environment at start
+(`LAUNCH_VARIABLES`), so nothing it spawns (agents of every tool, terminals, commands, app servers) gets them: a host
+started inside a Claude session would otherwise hand its children that session's inbox address and secret (#2735).
 
 This is not opened by `auto` (it narrows #603 for this one control, as the mailbox plan's slice 0 decided,
 `docs/plans/mailbox.md` §9.6): two `auto` sessions are the same permission class, the CLI's default delivers between

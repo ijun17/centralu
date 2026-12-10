@@ -115,6 +115,9 @@ describe("the launcher's variables (ST16)", () => {
       // What a host inside an agent inherits from that agent's host (#1405): its own agents get their own
       CC_HOST_URL: 'ws://127.0.0.1:4000',
       CC_HOST_CREDENTIAL: 'ccs1:parent:mac',
+      // And what a host inside a Claude session inherits of that session's inbox (#2735)
+      CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent-inbox.sock',
+      CLAUDE_CODE_MESSAGING_TOKEN: 'parent-secret',
       CC_DATA_DIR: '/d',
       PATH: '/bin',
     }
