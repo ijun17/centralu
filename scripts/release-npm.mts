@@ -60,9 +60,8 @@ const MAIN_PKG = join(ROOT, 'packaging/npm/centralu')
 const publish = process.argv.includes('--publish')
 const skipBuild = process.argv.includes('--skip-build')
 /**
- * Skip the verify run (#1042). Passed by release.yml on a tag push only when `guard` found a
- * successful rehearsal on the tagged commit's tree (scripts/release-rehearsal.mjs): that rehearsal ran
- * the same verify on the same files, in every job, on the same runners.
+ * Skip the verify run. Passed by release.yml, whose `verify` jobs run it on the same runner beside the build (#2723), or
+ * are skipped on a tag push whose tree a successful rehearsal verified (#1042, scripts/release-rehearsal.mjs).
  */
 const skipVerify = process.argv.includes('--skip-verify')
 /**
@@ -546,7 +545,7 @@ if (publish) {
 
 // Verified as committed, at the placeholder, and only then stamped (`verifyThenStamp`, release-verify.mjs): the guard
 // tests expect the placeholder, and the beta.38 rehearsal failed 17 of them when the stamp came first.
-if (skipVerify) console.log('\n  --skip-verify: a rehearsal on this tree verified it (release.yml guard)')
+if (skipVerify) console.log('\n  --skip-verify: verified before this (release.yml: its verify jobs, or a rehearsal on this tree)')
 verifyThenStamp({
   scripts: target?.verify ?? ['verify'],
   skipVerify,

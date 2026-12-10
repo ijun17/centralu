@@ -207,18 +207,47 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     expect(down).toMatchObject({ skip: false, why: expect.stringContaining('HTTP 502') })
   })
 
-  it('asks in guard, with read access to the runs, and passes --skip-verify only on "true", to the platform jobs and the shim', () => {
+  it('asks in guard, with read access to the runs, and skips the verify jobs only on "true"', () => {
     const guard = job('guard').join('\n')
     expect(guard).toMatch(/permissions:\n {6}contents: read\n {6}actions: read/)
     expect(guard).toContain('skip_verify: ${{ steps.rehearsal.outputs.skip_verify }}')
     expect(guard).toMatch(/id: rehearsal\n {8}env:\n {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/release-rehearsal\.mjs/)
-    for (const name of ['platform', 'shim']) {
-      const body = job(name).join('\n')
-      expect(body, name).toContain('SKIP_VERIFY: ${{ needs.guard.outputs.skip_verify }}')
-      expect(body, name).toContain('if [ "$SKIP_VERIFY" = "true" ]; then args="$args --skip-verify"; fi')
-    }
+    expect(job('verify').join('\n')).toContain("if: needs.guard.outputs.skip_verify != 'true'")
     const script = readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8')
     expect(script).toContain("const skipVerify = process.argv.includes('--skip-verify')")
     expect(script).toMatch(/verifyThenStamp\(\{\n {2}scripts: target\?\.verify \?\? \['verify'\],\n {2}skipVerify,\n/)
+  })
+
+  // #2723: verify runs in parts beside the builds, and nothing is published before every part on every runner passed
+  it('verifies on each runner a package is built on, and the shim\'s, before anything is published', () => {
+    const rows = (name: string) => {
+      const pairs: [string, string][] = []
+      const body = job(name)
+      for (const [i, l] of body.entries()) {
+        const target = /^\s*- target: (\S+)$/.exec(l)?.[1]
+        const runner = /^\s*runner: (\S+)$/.exec(body[i + 1] ?? '')?.[1]
+        if (target && runner) pairs.push([target, runner])
+      }
+      return pairs
+    }
+    const shimRunner = /^ {4}runs-on: (\S+)$/m.exec(job('shim').join('\n'))?.[1]
+    expect(rows('verify').sort()).toEqual([...rows('platform'), ['shim', shimRunner!] as [string, string]].sort())
+    const verify = job('verify').join('\n')
+    expect(verify).toContain('target: [linux-x64, darwin-arm64, linux-arm64, win32-x64, shim]')
+    expect(verify).toContain('part: [checks, 1, 2, 3]')
+    expect(verify).toContain('run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.part }}/3 --out "$RUNNER_TEMP/verify-tests.txt"')
+    expect(verify).toContain('run: pnpm lint && pnpm depcruise && pnpm typecheck')
+    // Every part of `pnpm verify`: the checks above, styles.test.ts (which the shards leave out) and the shards' tests
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts.verify).toBe('pnpm lint && pnpm depcruise && pnpm typecheck && pnpm test')
+    expect(verify).toContain('run: pnpm exec vitest run tooling/styles.test.ts')
+    const passed = "(needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true'))"
+    for (const name of ['platform', 'shim']) {
+      const body = job(name).join('\n')
+      expect(body, name).toMatch(/needs: \[guard, (verify, platform|verify)\]/)
+      expect(body, name).toContain(passed)
+      expect(body, name).toContain('args="$args --skip-verify"')
+    }
+    expect(job('shim').join('\n')).toContain("needs.platform.result == 'success'")
   })
 })

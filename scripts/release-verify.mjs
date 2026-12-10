@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
  *
  * @param {object} o
  * @param {string[]} o.scripts   pnpm scripts to run, in order (`verify`, or a platform's own list)
- * @param {boolean} o.skipVerify a rehearsal on this tree already verified it (release.yml guard)
+ * @param {boolean} o.skipVerify verified before this (release.yml's verify jobs, or a rehearsal on this tree)
  * @param {string} [o.cwd]
  * @param {boolean} [o.shell]    `pnpm` is a .cmd file on Windows, which node starts only through a shell
  * @param {() => void} o.stamp   stamps the version into the tree and holds it (`holdStamp`)

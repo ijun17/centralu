@@ -124,17 +124,91 @@ jobs:
       - name: Check the pinned Node against its signed SHASUMS256.txt
         run: node scripts/node-pin.mjs
 
-      # `pnpm verify` ran in every platform job and the shim of a tagged run, about 13 minutes,
-      # after the rehearsal had verified the same files on the same runners (#1042, owner decision
-      # 2026-10-18). The rehearsal stays where verify runs on macOS, ubuntu-22.04 and arm64; a tag
-      # push skips it only when GitHub lists a successful rehearsal (a workflow_dispatch run of this
-      # workflow) on a commit with the tagged commit's tree. Asked here, through the API, so a tag
-      # pushed by hand skips nothing it has not earned. A rehearsal never skips: only a tag push asks.
+      # `pnpm verify` ran on every platform's runner and the shim's in a tagged run, after the rehearsal had
+      # verified the same files on the same runners (#1042, owner decision 2026-10-18). The rehearsal stays where
+      # verify runs on macOS, ubuntu-22.04 and arm64; a tag push skips the `verify` jobs only when GitHub lists a
+      # successful rehearsal (a workflow_dispatch run of this workflow) on a commit with the tagged commit's tree.
+      # Asked here, through the API, so a tag pushed by hand skips nothing it has not earned. A rehearsal never
+      # skips: only a tag push asks.
       - name: Find a successful rehearsal on this tree
         id: rehearsal
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/release-rehearsal.mjs
+
+  # `pnpm verify` on each runner a package is built on, and the shim's: the same checks the platform jobs ran before them,
+  # in parts side by side (#2723: run unsharded, darwin's took 27.7 of a 49.5-minute rehearsal, run 48489445914). `checks`
+  # is lint, depcruise, typecheck and styles.test.ts (which tooling/os-tests.ts --linux leaves out); each number a share of
+  # every other test, balanced as build.yml's `verify-tests` splits them. win32-x64 runs the checks release-npm.mts gives it
+  # (`verify`: lint, depcruise, typecheck). No Rust and no apt packages: the suite needs neither (build.yml's verify runs it
+  # without them). Three test shards, not more: with `checks` that is four macOS jobs, and GitHub runs five at once here.
+  verify:
+    name: verify ${{ matrix.target }} (${{ matrix.part }})
+    needs: guard
+    # Matched against "true": anything else verifies
+    if: needs.guard.outputs.skip_verify != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x64, darwin-arm64, linux-arm64, win32-x64, shim]
+        part: [checks, 1, 2, 3]
+        include:
+          - target: linux-x64
+            runner: ubuntu-22.04
+          - target: darwin-arm64
+            runner: macos-15
+          - target: linux-arm64
+            runner: ubuntu-22.04-arm
+          - target: win32-x64
+            runner: windows-2022
+          - target: shim
+            runner: ubuntu-22.04
+        exclude:
+          - target: win32-x64
+            part: 1
+          - target: win32-x64
+            part: 2
+          - target: win32-x64
+            part: 3
+    # As the platform job's own environment (below), so the checks see what they saw there
+    env:
+      CENTRALU_VERSION: ${{ needs.guard.outputs.version }}
+      # styles.test.ts: main's bundle comparison is build.yml's verify job's (#1181)
+      CC_BUNDLE_COMPARED_BY: build.yml verify
+      APPIMAGE_EXTRACT_AND_RUN: 1
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'darwin-arm64' && '11.0' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - if: matrix.part == 'checks'
+        run: pnpm lint && pnpm depcruise && pnpm typecheck
+
+      - if: matrix.part == 'checks' && matrix.target != 'win32-x64'
+        run: pnpm exec vitest run tooling/styles.test.ts
+
+      - name: Pick this shard's tests
+        if: matrix.part != 'checks'
+        run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.part }}/3 --out "$RUNNER_TEMP/verify-tests.txt"
+
+      - name: pnpm test (shard ${{ matrix.part }}/3)
+        if: matrix.part != 'checks'
+        env:
+          CC_TEST_FILES: ${{ runner.temp }}/verify-tests.txt
+        run: pnpm exec vitest run
 
   # One job per platform package, each building on the platform it ships to. A target a hub
   # installs on (one `packaging/remote-runtime.json` pins a Node for) also publishes its host-only
@@ -146,7 +220,9 @@ jobs:
   # "which machine" is not a detail of this matrix, it is the reason there is one.
   platform:
     name: ${{ matrix.target }}
-    needs: guard
+    needs: [guard, verify]
+    # Every target's verify passed, or a successful rehearsal of this tree let a tag push skip them (`skip_verify`)
+    if: ${{ !cancelled() && needs.guard.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true')) }}
     runs-on: ${{ matrix.runner }}
     strategy:
       # A failure on one platform must not cancel the other mid-`npm publish`. The ordering
@@ -257,13 +333,10 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ needs.guard.outputs.dry_run }}
           ALSO_LATEST: ${{ needs.guard.outputs.also_latest }}
-          SKIP_VERIFY: ${{ needs.guard.outputs.skip_verify }}
           TARGET: ${{ matrix.target }}
           # The oldest macOS the app runs on, as build.yml's macOS build states it. release-npm.mts checks every Mach-O
           # file in the staged package against it (scripts/macos-minos.mjs).
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'darwin-arm64' && '11.0' || '' }}
-          # pnpm verify's styles.test.ts: main's bundle comparison is build.yml's verify job's (#1181)
-          CC_BUNDLE_COMPARED_BY: build.yml verify
           # The content signing key (docs/plans/thin-shell.md §4), PKCS#8 PEM. An environment
           # secret of `npm-publish`, so it exists only in a publishing run, behind the same
           # approval as NPM_TOKEN; a rehearsal has no environment and signs with a throwaway key.
@@ -289,8 +362,8 @@ jobs:
           # A publish that writes a content manifest must sign it with a key in
           # packaging/shell/keys.json, and finds out before anything reaches the registry.
           if [ "$DRY_RUN" = "false" ] && [ "$TARGET" = "darwin-arm64" ]; then args="$args --require-content-key"; fi
-          # Matched against "true": anything else verifies
-          if [ "$SKIP_VERIFY" = "true" ]; then args="$args --skip-verify"; fi
+          # The `verify` jobs this job needs did it
+          args="$args --skip-verify"
           echo "pnpm release:npm $args"
           pnpm release:npm $args
 
@@ -318,7 +391,9 @@ jobs:
   # than the last line of defence, which is the right order for the two to be in.
   shim:
     name: centralu (shim)
-    needs: [guard, platform]
+    # Its own verify (`verify shim (…)`) runs beside the platforms from the start; only this publish waits for them
+    needs: [guard, verify, platform]
+    if: ${{ !cancelled() && needs.guard.result == 'success' && needs.platform.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true')) }}
     # No Tauri build happens here, so none of the webkit/AppImage system packages apply.
     # Kept at the same 22.04 image as the Linux platform job anyway: this is the only host
     # where `pnpm verify` has ever run on Linux, and this job runs *after* two irreversible
@@ -346,9 +421,6 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ needs.guard.outputs.dry_run }}
           ALSO_LATEST: ${{ needs.guard.outputs.also_latest }}
-          SKIP_VERIFY: ${{ needs.guard.outputs.skip_verify }}
-          # pnpm verify's styles.test.ts: main's bundle comparison is build.yml's verify job's (#1181)
-          CC_BUNDLE_COMPARED_BY: build.yml verify
         # In a rehearsal this prints a yellow warning that the platform packages are not on
         # the registry at this version, and carries on. That is the truth: the rehearsal
         # published none of them.
@@ -357,7 +429,8 @@ jobs:
           args="--shim-only"
           if [ "$DRY_RUN" = "false" ]; then args="$args --publish"; fi
           if [ "$ALSO_LATEST" = "true" ]; then args="$args --also-latest"; fi
-          if [ "$SKIP_VERIFY" = "true" ]; then args="$args --skip-verify"; fi
+          # The `verify` jobs this job needs did it
+          args="$args --skip-verify"
           echo "pnpm release:npm $args"
           pnpm release:npm $args
 

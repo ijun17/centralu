@@ -934,7 +934,8 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     expect(failed.data.problems).toEqual(['Not every platform job succeeded (linux-x64: failure); the shim may not go out before all of them have.'])
     expect(approvals()).toEqual([])
 
-    patchState((st) => (st.jobs['61'] = SHIM_WAITING))
+    // The verify jobs a tag push skipped, its tree verified by a rehearsal (#2723), are no failure
+    patchState((st) => (st.jobs['61'] = [...SHIM_WAITING, { name: 'verify darwin-arm64 (1)', status: 'completed', conclusion: 'skipped' }]))
     const ok = await call('release', { step: 'approve', path: s.work, confirm: true })
     expect(ok.data.approved, ok.text).toBe(true)
   })
