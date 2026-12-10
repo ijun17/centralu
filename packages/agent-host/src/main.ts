@@ -106,6 +106,7 @@ if (values['without-user-settings'] && launch.startedBy !== null) {
  * swap fails and the host it runs keeps serving, untouched. A final refusal, so on stdout too: that keeper puts the last
  * plain lines its standby printed into the reason a failed start check gives, so the earlier window's bar says to quit.
  */
+if (values.db === '') refuse('[agent-host] --db names no file: give the store a path, or start with --memory')
 if (values.standby) refuse('[agent-host] not standing by: this build does not swap hosts; quit Centralu completely to run it')
 
 /*
@@ -156,11 +157,20 @@ function openMemoryDataDir(): void {
   if (process.env.CC_DATA_DIR) return
   const dir = mkdtempSync(join(tmpdir(), 'centralu-memory-'))
   process.env.CC_DATA_DIR = dir
-  process.once('exit', () => realOs().files.rmSync(dir, { recursive: true, force: true }))
+  process.once('exit', () => {
+    try {
+      realOs().files.rmSync(dir, { recursive: true, force: true })
+    } catch (e) {
+      // A file Windows still holds: the folder stays, named, and the exit goes on
+      console.error(`[agent-host] the in-memory data folder ${dir} was left: ${errorMessage(e)}`)
+    }
+  })
   console.error(`[agent-host] in memory, the data folder is ${dir} until the host exits`)
 }
-if (values.memory) openMemoryDataDir()
-const opened = values.memory ? null : openDataDir(values.db)
+// SQLite reads `:memory:` as a store in memory, not a file, so `--db :memory:` is `--memory`
+const inMemory = values.memory || values.db === ':memory:'
+if (inMemory) openMemoryDataDir()
+const opened = inMemory ? null : openDataDir(values.db)
 const dbPath = opened?.dbPath ?? ':memory:'
 // What this host starts carries its mark from here on, the one the leftover finder knows it by (#1898)
 terminalModule.markOwnChildren(dbPath)

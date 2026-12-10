@@ -49,8 +49,8 @@ selection turns decline consent cards and approvals, so a `sessions` start in th
 What a live run costs: the baseline run (#513) spent about $0.74 of Claude usage at list prices (187 haiku
 requests and 3 sonnet ones, mostly cache reads) and a few minutes of Codex usage on the account's plan.
 
-`prompts.json` is the one set kept. The other sets this document names (`prompts-512*.json`, `prompts-561.json`,
-`prompts-564*.json`) and the run summaries it cites (`measure-tools/baselines/2026-10-12-*.json`) were removed: they
+`prompts.json` is the one set kept. The earlier sets (`prompts-512*.json`, `prompts-561.json`,
+`prompts-564*.json`) and their run summaries (`measure-tools/baselines/2026-10-12-*.json`) were removed: they
 expect or measured tools that no longer exist (`ask_project`, `start_agent`, `create_session`, `read_session`; #2633), so
 a run against them compares nothing. The numbers they gave are in their issues; `git log --diff-filter=D --
 packages/agent-host/scripts/measure-tools` finds the files. A run before and after a change compares two new runs.

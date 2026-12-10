@@ -43,13 +43,21 @@ function enumsWithoutFallback(schema: z.core.$ZodType, path: string, found: Set<
   } else if (schema instanceof z.ZodObject) {
     for (const [key, field] of Object.entries(schema.shape)) enumsWithoutFallback(field, `${path}.${key}`, found)
   } else if (schema instanceof z.ZodUnion) {
+    // Words written as literals are an enum by another name; one literal alone is a fixed value
+    if (schema.options.length > 1 && schema.options.every((o) => o instanceof z.ZodLiteral)) {
+      if (!caught) found.add(path)
+      return found
+    }
     for (const option of schema.options) {
       const type = option instanceof z.ZodObject ? option.shape.type : undefined
       // An event's own branch is named by its type; a union inside one keeps the path it is at
       enumsWithoutFallback(option, path === '' && type instanceof z.ZodLiteral ? String(type.value) : path, found)
     }
   } else if (schema instanceof z.ZodArray) enumsWithoutFallback(schema.element, `${path}[]`, found)
-  else if (schema instanceof z.ZodRecord) enumsWithoutFallback(schema.valueType, `${path}{}`, found)
+  else if (schema instanceof z.ZodRecord) {
+    enumsWithoutFallback(schema.keyType, `${path}{key}`, found)
+    enumsWithoutFallback(schema.valueType, `${path}{}`, found)
+  }
   else if (![z.ZodString, z.ZodNumber, z.ZodBoolean, z.ZodLiteral, z.ZodUnknown].some((leaf) => schema instanceof leaf)) {
     throw new Error(`${path}: a ${schema._zod.def.type} schema the walk does not read`)
   }
@@ -59,6 +67,11 @@ function enumsWithoutFallback(schema: z.core.$ZodType, path: string, found: Set<
 describe('an enum on an event has a fallback (#2734, protocol.md §4)', () => {
   it('every enum on every event takes eventEnum, but those dropped on purpose and those held', () => {
     expect([...enumsWithoutFallback(NormalizedEvent, '', new Set())].sort()).toEqual([...DROPPED, ...HELD].sort())
+  })
+
+  it('reads words written as literals and an enum of record keys, not one literal alone', () => {
+    const shape = z.object({ words: z.union([z.literal('x'), z.literal('y')]), keyed: z.record(z.enum(['k']), z.string()), fixed: z.literal('one') })
+    expect([...enumsWithoutFallback(shape, '', new Set())].sort()).toEqual(['.keyed{key}', '.words'])
   })
 
   it('a newer host`s word reads as the fallback, an absent optional one stays absent, and a known word as itself', () => {

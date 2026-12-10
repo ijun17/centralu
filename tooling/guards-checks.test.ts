@@ -316,6 +316,30 @@ describe('guard/repo-programs', () => {
   })
 })
 
+describe('guard/host-stdout (HO1)', () => {
+  const file = 'packages/agent-host/src/apps/x.ts'
+  it.each([
+    ["process.stdout.write('x')"],
+    ["globalThis.process.stdout.write('x')"],
+    ["console.log('x')"],
+    ["console.info('x')"],
+    ["writeSync(1, 'x')"],
+    ["writeFileSync(1, 'x')"],
+    ["realOs().files.writeSync(1, 'x')"],
+  ])('reports %s', async (code) => {
+    expect((await lines(file, code, 'host-stdout')).length).toBeGreaterThan(0)
+  })
+  it.each([["console.error('x')"], ["process.stderr.write('x')"], ['realOs().files.writeSync(fd, text)'], ["writeSync(2, 'x')"]])('does not report %s', async (code) => {
+    await quiet(file, 'host-stdout', code, "console.log('x')")
+  })
+  it('lets its owner and tests through', async () => {
+    const code = "process.stdout.write('x')"
+    expect(await lines('packages/agent-host/src/lifecycle/start.ts', code, 'host-stdout')).toEqual([])
+    expect(await lines('packages/agent-host/src/x.test.ts', code, 'host-stdout')).toEqual([])
+    expect(await lines('packages/agent-host/src/main.ts', code, 'host-stdout')).toEqual([1])
+  })
+})
+
 describe('guard/held-files', () => {
   const file = 'packages/agent-host/src/apps/x.ts'
   it.each([

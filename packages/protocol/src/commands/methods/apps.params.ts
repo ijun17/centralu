@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AppId, ProjectId, SessionId } from '../../entities.js'
+import { AppId, ProjectId, SECRET_VALUE_MAX_CHARS, SessionId } from '../../entities.js'
 import { machineParam } from '../machine-fields.js'
 
 /** Params of the `apps` methods, parsed by the host (docs/apps/broker-and-rpcs.md "RPCs and events"). Results: ./apps.results.ts */
@@ -143,7 +143,7 @@ export const appsParams = {
     name: z.string(),
     value: z
       .string()
-      .max(16 * 1024)
+      .max(SECRET_VALUE_MAX_CHARS)
       .nullable(),
   }),
   /**

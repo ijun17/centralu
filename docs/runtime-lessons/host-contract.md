@@ -6,8 +6,8 @@ migration announced itself on stdout and left no trace in a Finder-launched app.
 Rule: stdout carries only protocol lines (`ready`; under a keeper `swap`, `activity`) and final
 refusals, written only through `hostStdout` (`host/lifecycle/start.ts`); diagnostics go to stderr; the stderr copy
 to `host.log` never includes stdout.
-Guard: `host/log-file.test.ts` "teeStderrToFile does not touch stdout — the token goes out that way"; the lint
-(`eslint.config.js`) refuses `console.log`, `process.stdout` and a write to descriptor 1 in every other host file.
+Guard: `host/log-file.test.ts` "teeStderrToFile does not touch stdout — the token goes out that way"; `guard/host-stdout`
+(tooling/eslint-guard-stdout.js) refuses `process.stdout`, a stdout console method and a write to descriptor 1 in every other host file.
 Platforms: all.
 
 **HO2. A final refusal is written synchronously to stdout and stops the retries.**

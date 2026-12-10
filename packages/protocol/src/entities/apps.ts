@@ -228,7 +228,7 @@ const HOST_DATA_WORDS: Record<string, string> = {
 }
 
 /** A key or token runs to a few hundred characters, a PEM key to a few KiB; each is an environment variable of the app */
-const SECRET_VALUE_MAX_CHARS = 16 * 1024
+export const SECRET_VALUE_MAX_CHARS = 16 * 1024
 
 /** The shortest value accepted, and so the shortest the host's redactor masks: a shorter one would reach the app's log (#2734) */
 export const SECRET_VALUE_MIN_CHARS = 4

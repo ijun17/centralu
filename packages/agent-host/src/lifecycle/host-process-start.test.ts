@@ -148,10 +148,10 @@ describe('the host process, started for real', () => {
   }, 60_000 * SLOW)
 
   // #2734: as with `--db` alone, a store in memory with no CC_DATA_DIR never falls back to the home folder's data folder
-  it('a --memory host without CC_DATA_DIR keeps its data in a folder of its own, removed when it exits', async () => {
+  it.each([[['--memory']], [['--db', ':memory:']]])('a host in memory (%j) without CC_DATA_DIR keeps its data in a folder of its own, removed when it exits', async (args) => {
     const s = setup()
     const home = join(s.dir, 'home')
-    const host = startHost(s, ['--memory', '--watch-parent'], { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home })
+    const host = startHost(s, [...args, '--watch-parent'], { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home })
     let said = ''
     host.p.stderr.on('data', (d: Buffer) => (said += String(d)))
     await host.ready
@@ -163,6 +163,21 @@ describe('the host process, started for real', () => {
     expect(await host.exited).toBe(0)
     expect(existsSync(dir!)).toBe(false)
     expect(existsSync(join(home, '.centralu'))).toBe(false)
+  }, 60_000 * SLOW)
+
+  // `--db ""` named no store: an earlier build split its data between the working folder and the home folder's
+  it('refuses a --db that names no file, saying why, before it touches anything', () => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--port', '0', '--db', ''], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: env(s, { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home }),
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('--db names no file')
+    expect(existsSync(home)).toBe(false)
   }, 60_000 * SLOW)
 
   it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner (HO3)', () => {

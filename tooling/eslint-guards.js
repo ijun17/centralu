@@ -20,6 +20,7 @@ import { guard, keyOf, nameOf, plain, relativeFile, stringNodes, unwrap } from '
 import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './comments-held.js'
 import { variableOf } from './eslint-const-init.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
+import { stdoutConfigs, stdoutRules } from './eslint-guard-stdout.js'
 
 /** `.split('/')` and `.join('/')`: a path taken apart on a hardcoded separator (#47) */
 const noHandSplit = guard('no-hand-split', { hand: "`.{{method}}('/')` takes a path apart on a hardcoded separator: use wireSegments · wireBaseName · wireJoin from @cc/protocol (#47)" }, (_context, add) => ({
@@ -751,6 +752,7 @@ export const guards = {
     'rpc-declarations': rpcDeclarations,
     comments,
     ...tsRules,
+    ...stdoutRules,
   },
 }
 
@@ -849,6 +851,7 @@ export const guardConfigs = [
   // The folders whose comments have been swept (#2355); each sweep adds its own
   { files: COMMENTS_SWEPT, ignores: COMMENTS_LEFT, rules: { 'guard/comments': 'error' } },
   ...tsConfigs,
+  ...stdoutConfigs,
 ].map((config) => ({ ...config, plugins: { guard: guards } }))
 
 export default guards
