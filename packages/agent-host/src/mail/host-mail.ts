@@ -12,7 +12,6 @@ import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, hourlyKey } from './rules.js'
 import { firstLineOf } from '../kernel/quoting.js'
 import { Mailbox } from './mailbox.js'
-import { watched } from './watched-store.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import { localMail } from './local-mail.js'
 import { mailPorts } from './mail-ports.js'
@@ -102,7 +101,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   const projects = () => store.projects.listProjects()
   // Filled once `across` exists: the reach names a session on another computer through it
   const far: { across?: MailAcross } = {}
-  const records = watched(store.mailbox, () => far.across?.changed())
+  const records = store.mailbox
+  records.tellChanges(() => far.across?.changed())
   const reach = mailReach({
     hostId,
     session: (id) => {
