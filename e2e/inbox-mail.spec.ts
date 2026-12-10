@@ -453,6 +453,25 @@ test('Mail: a pile of mail scrolls inside the panel, and nothing else on screen 
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
 })
 
+// 600px is a rem: it grows with the text zoom, as the rest of the screen does
+test('Mail: on a tall window the panel stops at 600px, at any text zoom, and the list scrolls inside it', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 1400, height: 1200 })
+  for (let i = 0; i < 40; i++) await seed(page, { from: PARSER, body: `Question ${i}` })
+  for (const zoom of [1, 1.25]) {
+    await page.evaluate((z) => (window as any).__store.getState().setPrefs({ textSize: z }), zoom)
+    await page.getByTestId('counter').click()
+    const list = page.getByTestId('inbox-list')
+    await expect(list).toBeVisible()
+    const height = (await page.getByTestId('inbox').boundingBox())!.height
+    expect(height).toBeLessThanOrEqual(600 * zoom + 1)
+    expect(height).toBeGreaterThan(600 * zoom - 2)
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('inbox')).toBeHidden()
+  }
+})
+
 // #2213: with nothing waiting on the person the list says so; every mail is under All mail, folded, newest first
 test('Inbox: with no mail waiting, the list says nothing waits and keeps every mail under All mail, newest first', async ({ page }) => {
   await setup(page)

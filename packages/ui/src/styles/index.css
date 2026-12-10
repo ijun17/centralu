@@ -560,11 +560,16 @@
   ::-webkit-scrollbar-track {
     background: var(--color-scrollbar-track);
   }
+  /* Hidden at rest, its track kept, so nothing moves when it shows: over its scroller or just scrolled (components/scrollShown.ts). No fade: Chromium does not animate a custom thumb (measured, 2026-12-11) */
   ::-webkit-scrollbar-thumb {
-    background: var(--color-scrollbar-thumb);
+    background-color: transparent;
     border: var(--scrollbar-thumb-inset) solid transparent;
     background-clip: content-box;
     border-radius: var(--scrollbar-radius);
+  }
+  [data-pointer-over]::-webkit-scrollbar-thumb,
+  [data-scrolling]::-webkit-scrollbar-thumb {
+    background-color: var(--color-scrollbar-thumb);
   }
   /* The conversation's edges fade where more lies beyond (#1706); useEdgeFade sets the opacity from the scroll position */
   .cc-edge-fade-top,
@@ -590,8 +595,7 @@
     height: 0;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-scrollbar-thumb-hover);
-    background-clip: content-box;
+    background-color: var(--color-scrollbar-thumb-hover);
   }
 }
 

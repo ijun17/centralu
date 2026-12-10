@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { SCROLLING_ATTR } from './scrollShown.js'
 
 /** The thinnest a thumb gets, so a very long conversation still leaves something to grab */
 const MIN_THUMB = 24
@@ -7,7 +8,8 @@ const MIN_THUMB = 24
 /**
  * A scrollbar drawn over the content (docs/design-system.md §7): the scroller hides its own (`.cc-scroll-overlay`) and
  * this thumb floats over its right edge. Put it in a `relative` box the size of the scroller. `onGrab` runs when the
- * thumb is pressed, for a scroller that must know a person took over (the conversation's following).
+ * thumb is pressed, for a scroller that must know a person took over (the conversation's following). It shows as the native
+ * bars do (scrollShown.ts): while the pointer is in that box, just after the person scrolled, and while it is dragged.
  */
 export function OverlayScrollbar({
   scrollRef,
@@ -20,6 +22,8 @@ export function OverlayScrollbar({
 }) {
   const [thumb, setThumb] = useState<{ top: number; height: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [over, setOver] = useState(false)
+  const [scrolling, setScrolling] = useState(false)
   const frame = useRef(0)
 
   const measure = useCallback(() => {
@@ -52,10 +56,21 @@ export function OverlayScrollbar({
     watchChildren()
     const children = new MutationObserver(watchChildren)
     children.observe(el, { childList: true })
+    const mark = new MutationObserver(() => setScrolling(el.hasAttribute(SCROLLING_ATTR)))
+    mark.observe(el, { attributeFilter: [SCROLLING_ATTR] })
+    // The box the thumb shares with the scroller, so moving onto the thumb is still over it
+    const box = el.parentElement ?? el
+    const enter = () => setOver(true)
+    const leave = () => setOver(false)
+    box.addEventListener('pointerenter', enter)
+    box.addEventListener('pointerleave', leave)
     return () => {
       el.removeEventListener('scroll', measure)
       sizes.disconnect()
       children.disconnect()
+      mark.disconnect()
+      box.removeEventListener('pointerenter', enter)
+      box.removeEventListener('pointerleave', leave)
       cancelAnimationFrame(frame.current)
     }
   }, [scrollRef, measure])
@@ -89,10 +104,11 @@ export function OverlayScrollbar({
   return (
     <div
       aria-hidden
-      className="group absolute right-0 z-10 flex w-2.5 justify-center"
+      className={`group absolute right-0 z-10 flex w-2.5 justify-center transition-opacity duration-150 ${over || scrolling || dragging ? 'opacity-100' : 'opacity-0'}`}
       style={{ top: thumb.top, height: thumb.height }}
       onPointerDown={onPointerDown}
       data-testid={testId}
+      data-shown={over || scrolling || dragging || undefined}
     >
       <div
         className={`h-full rounded-full transition-[width,background-color] duration-150 ${

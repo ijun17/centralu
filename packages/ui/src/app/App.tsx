@@ -36,8 +36,8 @@ import { Button } from '../components/Button.jsx'
 import { InboxPill } from '../features/inbox/InboxPill.jsx'
 import { WindowControls } from './WindowControls.jsx'
 import { CloseIcon, GearIcon, StepIcon } from '../components/icons.jsx'
-import { isOsFileDrag, markInternalDrags } from '../features/files/dragPath.js'
 import { lazyComponent } from '../components/lazy.jsx'
+import { useWindowListeners } from './windowListeners.js'
 
 /*
  * Not on the first frame for most launches, so it loads when first opened (components/lazy.tsx). The grid stays in the
@@ -105,36 +105,7 @@ export function App({
     cacheTypography(typography)
   }, [prefsArrived, bodyFont, codeFont, lineHeight, textSize])
 
-  /*
-   * Drag-and-drop is denied across the window (#116): with Tauri's `dragDropEnabled: false` a drop falls to the
-   * webview, which navigates to the file. Capture, so nothing below stops it first; no conditions, as each hands its
-   * other side back to the webview; `dragenter`/`dragover` too, as they answer "can it drop here". Only a floor: the
-   * composer and the session panels still call preventDefault themselves.
-   */
-  useEffect(() => {
-    // Text dragged over a text field is editing. A drag with a file from the OS is still blocked (`isOsFileDrag`, #286):
-    // in WebKit, selected conversation text with a screenshot carries `Files` but is not one
-    const editable = (target: EventTarget | null): boolean => {
-      const el = target instanceof Element ? target : null
-      return !!el?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')
-    }
-    const deny = (e: globalThis.DragEvent) => {
-      if (editable(e.target) && !isOsFileDrag([...(e.dataTransfer?.types ?? [])])) return
-      e.preventDefault()
-    }
-    const opts = { capture: true } as const
-    for (const type of ['dragenter', 'dragover', 'drop'] as const) {
-      window.addEventListener(type, deny, opts)
-    }
-    return () => {
-      for (const type of ['dragenter', 'dragover', 'drop'] as const) {
-        window.removeEventListener(type, deny, opts)
-      }
-    }
-  }, [])
-
-  // So no drop target takes a drag that starts here for a file from the OS (INTERNAL_DRAG_MIME, #286)
-  useEffect(() => markInternalDrags(window), [])
+  useWindowListeners()
 
   useEffect(() => {
     // document.hasFocus() can still be stale at the moment of blur, so focus and blur pass the value already known
