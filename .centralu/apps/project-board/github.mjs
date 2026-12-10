@@ -285,7 +285,12 @@ export function resolveOption(field, value) {
 
 const REPO = /^[\w.-]+\/[\w.-]+$/
 const REF = /^[\w./-]+$/
-const httpStatus = (e) => Number(/HTTP (\d{3})/.exec(`${e?.stderr ?? ''}\n${e?.message ?? ''}`)?.[1] ?? 0)
+/** What GraphQL answers when GitHub failed on its side: an error with no HTTP status, which is a 5xx in all but name (#2758) */
+const GRAPHQL_FAILED = /Something went wrong while executing your query/i
+const httpStatus = (e) => {
+  const text = `${e?.stderr ?? ''}\n${e?.message ?? ''}`
+  return Number(/HTTP (\d{3})/.exec(text)?.[1] ?? (GRAPHQL_FAILED.test(text) ? 500 : 0))
+}
 const firstLine = (e) =>
   String(e?.stderr || e?.message || e)
     .split('\n')
@@ -563,7 +568,8 @@ export async function readIssue(repo, number) {
  * Squash-merges a pull request, only while its head is still `sha` (a push after the checks were
  * read makes GitHub refuse). Never `--auto`: auto-merge would merge on GitHub's own reading of the
  * checks, which is the decision this app exists to make. No author flag, so the commit is the PR
- * author's (GitHub's squash default). Returns null, or the reason GitHub gave.
+ * author's (GitHub's squash default). Returns null, or the reason GitHub gave. GitHub failing (an outage, a 5xx included) is
+ * thrown, not a reason: the queue pauses, backs off and asks again on the same head, and finds it merged if it was (#2758).
  */
 export async function mergePr(repo, number, sha, subject, body) {
   checkRepo(repo)
@@ -574,7 +580,7 @@ export async function mergePr(repo, number, sha, subject, body) {
     })
     return null
   } catch (e) {
-    if (e instanceof GitHubError && FATAL.has(e.kind)) throw e
+    if (isOutage(e)) throw e
     return firstLine(e)
   }
 }
