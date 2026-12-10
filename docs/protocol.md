@@ -268,20 +268,7 @@ The judgement logic (core/approval) decides from `kind` alone — a worked examp
 A method's params and results are zod schemas in `commands/methods/<concept>.params.ts` and `.results.ts`, joined by `methodsOf` in `<concept>.ts`. The host parses the params; a window reads results through `parseRpcResult`. The window's bundle takes the protocol through `@cc/protocol/client`, which leaves the params and the other schemas only the host parses out (#1648); the wire shapes are unchanged.
 
 The methods are declared by the module that runs each (`declare()` in its `rpc.ts`, [architecture.md](architecture.md) §2), which gives its
-rights and its route; [method-rights.md](generated/method-rights.md) and [routes.md](generated/routes.md) are generated from
-those declarations. What a module's methods do beyond their declarations is in that module's file:
-
-- [Sessions](protocol/sessions.md)
-- [The session archive](protocol/sessions-archive.md)
-- [A linked machine's sessions](protocol/sessions-remote.md)
-- [Mail](protocol/mail.md)
-- [Machines](protocol/machines.md)
-- [Apps](protocol/apps.md)
-- [Projects](protocol/projects.md)
-- [A project's files and git](protocol/projects-workspace.md)
-- [Agent CLI versions](protocol/updates.md)
-- [Usage](protocol/usage.md)
-- [The host and the window](protocol/window.md)
+rights and its route. What they do beyond their declarations is in [rpc/](rpc/README.md), one file per module.
 
 The request and response types of the git, fs and workspace RPCs are **1:1 with the port interfaces**. Deliberate duplication — the port is the original contract, and the RPC carries it (a Tauri invoke would be a second carrier, if git or fs ever moved to Rust).
 

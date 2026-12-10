@@ -123,7 +123,7 @@ export const hostParams = {
   'machines.autostart': z.object({ machineId: MachineId, on: z.boolean().optional() }),
   /** For the "Update <machine>" prompt. Null when the machine cannot say (unreachable, other protocol, older) */
   'machines.activity': z.object({ machineId: MachineId }),
-  /** The person's say, read by the machine at each start; no boundary against the hub (docs/protocol/machines.md) */
+  /** The person's say, read by the machine at each start; no boundary against the hub (docs/rpc/machines.md) */
   'machines.hubAuto': z.object({ machineId: MachineId, allowed: z.boolean().optional() }),
   /** What would stop if this host stopped now (the `hostBusy` rule); for a hub's `machines.activity` */
   'host.activity': z.object({}),
@@ -148,7 +148,7 @@ export const hostParams = {
   }),
   'host.recall': z.object({ query: z.string(), limit: z.number().int().positive().optional() }),
   /**
-   * docs/protocol/machines.md: read by the hub before its start_agent card; `fromHub` reads the switch again
+   * docs/rpc/machines.md: read by the hub before its start_agent card; `fromHub` reads the switch again
    */
   'host.hubAuto': z.object({}),
   /** Restricts what the person allows; no boundary against the hub, which holds this host's token and could ask `auto` outright */
