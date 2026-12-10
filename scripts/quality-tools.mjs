@@ -15,9 +15,10 @@ export const CLONE_MIN_TOKENS = 50
 /**
  * jscpd's arguments, its report written to `out`. By default it skips a file over 1000 lines or 100 kB without a word, and
  * writes no report at all when it read no file; the largest files are where copies hide, so the limits are set past any
- * source file.
+ * source file. A .tsx file is read as TypeScript: jscpd's own tsx format tokenizes it as JavaScript, which takes two
+ * different JSX blocks of one shape for a copy (#2767).
  */
-export const jscpdArgs = (out) => ['.', '--pattern', '**/*.{ts,tsx,mts}', '--min-tokens', String(CLONE_MIN_TOKENS), '--max-lines', '100000000', '--max-size', '1gb', '--reporters', 'json', '--output', out, '--silent']
+export const jscpdArgs = (out) => ['.', '--pattern', '**/*.{ts,tsx,mts}', '--formats-exts', 'typescript:ts,mts,tsx', '--min-tokens', String(CLONE_MIN_TOKENS), '--max-lines', '100000000', '--max-size', '1gb', '--reporters', 'json', '--output', out, '--silent']
 
 /**
  * A pair of files jscpd must find a clone in, staged beside the files it compares. It reads no file of fewer than

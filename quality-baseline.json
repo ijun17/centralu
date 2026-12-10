@@ -67,8 +67,8 @@
     "packages/ui": {
       "files": 350,
       "ftaOver60": 42,
-      "clones": 10,
-      "duplicatedPercent": 0.24,
+      "clones": 9,
+      "duplicatedPercent": 0.31,
       "similarFunctions": 2,
       "sameNameHelpers": 20,
       "prosePairs": 26,
@@ -97,7 +97,7 @@
       "packages/protocol/src/index.ts": 620,
       "packages/agent-host/src/adapters/contract.ts": 235,
       "packages/protocol/src/client.ts": 223,
-      "packages/agent-host/src/dev-services/store.ts": 172,
+      "packages/agent-host/src/dev-services/store.ts": 173,
       "packages/agent-host/src/kernel/json-value.ts": 135,
       "packages/ui/src/store/store.ts": 132,
       "packages/agent-host/src/test-host.ts": 96,
@@ -108,7 +108,7 @@
       "packages/agent-host/src/os/real.ts": 65,
       "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 57,
       "packages/platform/src/ports/index.ts": 57,
-      "packages/agent-host/src/os.ts": 54
+      "packages/agent-host/src/kernel/address.ts": 54
     }
   }
 }

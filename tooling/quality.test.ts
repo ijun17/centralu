@@ -12,7 +12,8 @@ import { addedLines, baselineFindings, check, compareBaseline, isQualitySource, 
 // @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
 // @ts-expect-error — a plain .mjs script, as above
-import { CANARY_DIR, jscpdArgs, jscpdResult, stageCanary } from '../scripts/quality-tools.mjs'
+import { CANARY_DIR, jscpdArgs, jscpdReport, jscpdResult, stageCanary } from '../scripts/quality-tools.mjs'
+import { SLOW } from './test-timing.js'
 
 type Clone = { a: { file: string; start: number; end: number }; b: { file: string; start: number; end: number }; fragment: string }
 type Changed = { status: string; path: string }
@@ -340,6 +341,37 @@ describe("jscpd's report", () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  // Cut from a real approval card (#2767): two cards of one shape, their labels, keys and text different, which jscpd's
+  // JavaScript reading of .tsx takes for a 110-token copy
+  it('reads a .tsx file as TypeScript, so two different cards of the same shape are no copy', () => {
+    const cards = [
+    '    <WaitingCard',
+    '      keys={keys === BARE_KEYS ? \'bare\' : \'composer\'}',
+    '    >',
+    '        <NameOnMachine name={text.name} machine={text.machine} />',
+    '        <ActionKey',
+    '          k={keys.allow}',
+    '          onClick={() => onAnswer(\'allow\')}',
+    '          disabled={busy}',
+    '      keys={keys === BARE_KEYS ? \'bare\' : \'composer\'}',
+    '    >',
+    '        Add the folder <NameOnMachine name={text.name} machine={text.machine} />{\' \'}',
+    '        as a project?',
+    '        <ActionKey k={keys.allow} label="Add" onClick={() => onAnswer(\'allow\')} testId="approve-allow" disabled={busy} />',
+    '        <ActionKey k={keys.deny} label="Deny" onClick={() => onAnswer(\'deny\')} testId="approve-deny" disabled={busy} />',
+    ].join('\n')
+    const dir = mkdtempSync(join(tmpdir(), 'cc-jscpd-tsx-'))
+    try {
+      writeFileSync(join(dir, 'cards.tsx'), cards)
+      const report = jscpdReport(dir)
+      // Read, all of it: a jscpd that skipped the file would find no clone either
+      expect(report.sources['cards.tsx']?.lines).toBe(14)
+      expect(report.clones).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 120_000 * SLOW)
 
   it('asks jscpd to read every file, however long: by default it skips one over 1000 lines or 100 kB without a word', () => {
     const args = jscpdArgs('out')
