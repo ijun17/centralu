@@ -147,6 +147,23 @@ describe('the host process, started for real', () => {
     if (posix) expect(statSync(data).mode & 0o777).toBe(0o755)
   }, 60_000 * SLOW)
 
+  // #2734: as with `--db` alone, a store in memory with no CC_DATA_DIR never falls back to the home folder's data folder
+  it('a --memory host without CC_DATA_DIR keeps its data in a folder of its own, removed when it exits', async () => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const host = startHost(s, ['--memory', '--watch-parent'], { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home })
+    let said = ''
+    host.p.stderr.on('data', (d: Buffer) => (said += String(d)))
+    await host.ready
+    const dir = /the data folder is (.+) until the host exits/.exec(said)?.[1]
+    expect(dir).toBeDefined()
+    expect(existsSync(dir!)).toBe(true)
+    host.p.stdin?.end()
+    expect(await host.exited).toBe(0)
+    expect(existsSync(dir!)).toBe(false)
+    expect(existsSync(join(home, '.centralu'))).toBe(false)
+  }, 60_000 * SLOW)
+
   it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner (HO3)', () => {
     const s = setup()
     const owner = acquireInstanceLock(s.db)

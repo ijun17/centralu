@@ -3,9 +3,9 @@ import { readHandedToken } from './lifecycle/handed-token.js'
 import { StartSequence, hostStdout, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
-import { homedir, hostname } from 'node:os'
+import { homedir, hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { errorMessage, type NormalizedEvent } from '@cc/protocol'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import type { HostServer } from './transport/server.js'
@@ -151,6 +151,15 @@ function openDataDir(db: string | undefined): { dbPath: string; besideDb: boolea
   process.env.CC_DATA_DIR = dir
   return { dbPath: db ?? join(dir, 'store.db'), besideDb: besideDb ?? false }
 }
+/** A store in memory and no `CC_DATA_DIR`: a data folder of its own, gone with the host, never the real one (#2734) */
+function openMemoryDataDir(): void {
+  if (process.env.CC_DATA_DIR) return
+  const dir = mkdtempSync(join(tmpdir(), 'centralu-memory-'))
+  process.env.CC_DATA_DIR = dir
+  process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
+  console.error(`[agent-host] in memory, the data folder is ${dir} until the host exits`)
+}
+if (values.memory) openMemoryDataDir()
 const opened = values.memory ? null : openDataDir(values.db)
 const dbPath = opened?.dbPath ?? ':memory:'
 // What this host starts carries its mark from here on, the one the leftover finder knows it by (#1898)
