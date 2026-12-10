@@ -1,4 +1,5 @@
-import { HELD, MAILBOX_RETENTION, MailConflict, MailTargetMissing, ROLE_VIA, WAITING, WATCHED, idList, type MailRow, type MailSql, type MailboxSweepLimits, type NewMail, type NewRecipient, type RecipientRow, type RowKey, type StoredMail, type MailTable } from './mail-table.js'
+import { HELD, ROLE_VIA, WAITING, WATCHED, idList, type MailSql, type MailTable } from './mail-table.js'
+import { MAILBOX_RETENTION, MailConflict, MailTargetMissing, type MailRow, type MailboxSweepLimits, type NewMail, type NewRecipient, type RecipientRow, type RowKey, type StoredMail } from './mail-shapes.js'
 import type { HandledWhy, MailFacts } from './mail-facts.js'
 import { oneRow } from './rows.js'
 
@@ -170,9 +171,8 @@ export class MailMessages {
   /** Rows that have served (the refused records of a project that was trusted or dismissed, §7.4): deleted, and each message left with no row */
   deleteRows(rows: readonly RowKey[]): number {
     return this.t.transaction(() => {
-      const del = this.t.db.prepare(`DELETE FROM mail_recipients WHERE message_id = ? AND recipient = ?`)
       let n = 0
-      for (const r of rows) n += del.run(r.messageId, r.recipient).changes
+      for (const r of rows) n += this.t.dropRecipients([r.messageId], r.recipient)
       this.t.dropOrphans(rows.map((r) => r.messageId))
       return n
     })
@@ -210,9 +210,9 @@ export class MailMessages {
     let messages = 0
     for (;;) {
       const n = this.t.transaction(() => {
-        const ids = idList(pick.all({ waiting: now - l.waitingMs, settled: now - l.settledMs, notice: now - l.readNoticeMs, batch: l.batch }).map((r) => r.id))
-        this.t.db.prepare(`DELETE FROM mail_recipients WHERE message_id IN (SELECT value FROM json_each(?))`).run(ids)
-        return this.t.db.prepare(`DELETE FROM mail WHERE id IN (SELECT value FROM json_each(?))`).run(ids).changes
+        const ids = pick.all({ waiting: now - l.waitingMs, settled: now - l.settledMs, notice: now - l.readNoticeMs, batch: l.batch }).map((r) => r.id)
+        this.t.dropRecipients(ids, null)
+        return this.t.db.prepare(`DELETE FROM mail WHERE id IN (SELECT value FROM json_each(?))`).run(idList(ids)).changes
       })
       messages += n
       if (n === 0) break

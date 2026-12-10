@@ -1,4 +1,5 @@
-import { RECIPIENT_HOLDS, ROLE_VIA, WAITING, WATCHED, idList, isReminder, likePrefix, linkHoldEnds, toRecipient, type HandOverScope, type RecipientRow, type RecipientSql, type MailTable } from './mail-table.js'
+import { RECIPIENT_HOLDS, ROLE_VIA, WAITING, WATCHED, idList, isReminder, likePrefix, linkHoldEnds, toRecipient, type RecipientSql, type MailTable } from './mail-table.js'
+import { type HandOverScope, type RecipientRow } from './mail-shapes.js'
 import { oldSettled } from './old-mail-words.js'
 import type { MailReplies } from './mail-replies.js'
 
@@ -97,7 +98,7 @@ export class MailMoves {
            WHERE recipient = @from AND message_id IN (SELECT value FROM json_each(@ids))`,
         )
         .run({ from, to, ids: idList(ids) })
-      this.t.db.prepare(`DELETE FROM mail_recipients WHERE recipient = ? AND message_id IN (SELECT value FROM json_each(?))`).run(from, idList(ids))
+      this.t.dropRecipients(ids, from)
       for (const id of ids) this.carryRelease(id, from, to)
       return ids
     })
@@ -139,10 +140,9 @@ export class MailMoves {
            held = CASE WHEN held IN ${RECIPIENT_HOLDS} THEN NULL ELSE held END
          WHERE message_id = ? AND recipient = ?`,
       )
-      const drop = this.t.db.prepare(`DELETE FROM mail_recipients WHERE message_id = ? AND recipient = ?`)
       for (const r of rows) {
         move.run(to, r.messageId, r.recipient)
-        drop.run(r.messageId, r.recipient)
+        this.t.dropRecipients([r.messageId], r.recipient)
         this.carryRelease(r.messageId, r.recipient, to)
       }
       return rows.map((r) => r.messageId)

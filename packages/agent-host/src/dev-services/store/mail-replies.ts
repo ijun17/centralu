@@ -1,4 +1,5 @@
-import { AWAITING, WATCHED, linkHoldEnds, type RecipientRow, type Settled, type MailTable } from './mail-table.js'
+import { AWAITING, WATCHED, linkHoldEnds, type MailTable } from './mail-table.js'
+import { type RecipientRow, type Settled } from './mail-shapes.js'
 import type { ReleaseWhy } from './mail-facts.js'
 
 /** The replies rows wait for: settling, a held answer, a release, and the reminder's cover (§10.3) */

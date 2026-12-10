@@ -12,26 +12,8 @@ import { MailMoves } from './mail-moves.js'
  */
 
 export { MailFacts, type ReleaseWhy } from './mail-facts.js'
-export {
-  HIDDEN_HOLDS,
-  MAIL_KINDS,
-  MAILBOX_RETENTION,
-  MailConflict,
-  MailTargetMissing,
-  ROLE_VIA,
-  isRoleVia,
-  type HandOverScope,
-  type MailKind,
-  type MailRow,
-  type MailboxSweepLimits,
-  type NewMail,
-  type NewRecipient,
-  type PendingRow,
-  type RecipientRow,
-  type RowKey,
-  type Settled,
-  type StoredMail,
-} from './mail-table.js'
+export { HIDDEN_HOLDS, ROLE_VIA, isRoleVia } from './mail-table.js'
+export { MAIL_KINDS, MAILBOX_RETENTION, MailConflict, MailTargetMissing, type HandOverScope, type MailKind, type MailRow, type MailboxSweepLimits, type NewMail, type NewRecipient, type PendingRow, type RecipientRow, type RowKey, type Settled, type StoredMail } from './mail-shapes.js'
 export type { MailDeliveryRows, MailMessages, MailMoves, MailReplies }
 
 /** The mail tables, one repository per responsibility; `transaction` is one unit of work across them */

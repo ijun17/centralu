@@ -1,4 +1,5 @@
-import { HIDDEN_SQL, LINK_HOLD, WAITING, idList, isReminder, type PendingRow, type RecipientRow, type MailTable } from './mail-table.js'
+import { HIDDEN_SQL, LINK_HOLD, WAITING, idList, isReminder, type MailTable } from './mail-table.js'
+import { type PendingRow, type RecipientRow } from './mail-shapes.js'
 
 /** Delivery of each row to its recipient (§8): what is due, the tries, and what a turn took in */
 export class MailDeliveryRows {
