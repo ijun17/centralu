@@ -44,7 +44,8 @@ export function cloneFailure(e: unknown, url: string, branch?: string): string {
     return `${url} needs a sign-in this machine does not have saved — sign in to it on that machine (or use an address it can reach), then try again.`
   }
   if (branch && /Remote branch .* not found|couldn't find remote ref/i.test(stderr)) return `The repository has no branch "${branch}".`
-  if (/Could not resolve host|Could not resolve hostname|Name or service not known|Connection refused|timed out/i.test(stderr)) {
+  // A refused connect is "Connection refused" from curl 7 and "Couldn't connect to server" from curl 8 ("Could not" on Windows)
+  if (/Could not resolve host|Could not resolve hostname|Name or service not known|Connection refused|Could(?:n't| not) connect to server|timed out/i.test(stderr)) {
     return `This machine could not reach the host of ${url}.`
   }
   if (/not found|does not appear to be a git repository|returned error: 404/i.test(stderr)) {
