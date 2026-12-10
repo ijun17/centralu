@@ -34,10 +34,16 @@ export function flagSetting(settings: SettingAccess, key: string, byDefault: boo
   }
 }
 
-/** A whole number from 0 up stored as its text (a seq, a count); null for nothing stored and for anything else */
-export function storedWholeNumber(raw: string | null): number | null {
+/** A number from 0 up stored as its text (a total, a cost); null for nothing stored and for anything else, blank text too, which `Number` reads as 0 */
+export function storedAmount(raw: string | null): number | null {
   const n = Number(raw)
-  return raw !== null && raw.trim() !== '' && Number.isSafeInteger(n) && n >= 0 ? n : null
+  return raw !== null && raw.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null
+}
+
+/** `storedAmount` that is also a whole number (a seq, a count) */
+export function storedWholeNumber(raw: string | null): number | null {
+  const n = storedAmount(raw)
+  return n !== null && Number.isSafeInteger(n) ? n : null
 }
 
 /** What a list setting reaches of the store */
@@ -121,7 +127,7 @@ const OLD_SETTING_KEYS: ReadonlyMap<string, string> = new Map([
 export class SettingsRecords {
   constructor(private readonly db: Database.Database) {}
 
-  saveCommands(tool: string, cwd: string, commands: unknown): void {
+  saveCommands(tool: string, cwd: string, commands: readonly CommandInfo[]): void {
     this.db
       .prepare(
         `INSERT INTO command_cache (tool, cwd, commands, updated_at) VALUES (?, ?, ?, ?)
@@ -181,6 +187,11 @@ export class SettingsRecords {
    */
   appSetting(key: string): string | null {
     return this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(key)?.value ?? null
+  }
+
+  /** The setting read by `storedAmount` */
+  amountSetting(key: string): number | null {
+    return storedAmount(this.appSetting(key))
   }
 
   /** The setting read by `storedWholeNumber` */

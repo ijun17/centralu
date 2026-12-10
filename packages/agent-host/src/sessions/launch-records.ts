@@ -51,10 +51,8 @@ export class LaunchRecords {
    */
   runningCostFor(sessionId: string, resumed: boolean): NonNullable<CreateSessionOpts['runningCost']> {
     const key = `running_cost:${sessionId}`
-    const raw = resumed ? this.host.store.settings.appSetting(key) : null
-    const last = raw === null ? null : Number(raw)
     return {
-      last: last !== null && Number.isFinite(last) && last >= 0 ? last : null,
+      last: resumed ? this.host.store.settings.amountSetting(key) : null,
       keep: (total) => this.host.store.settings.setAppSetting(key, String(total)),
     }
   }
