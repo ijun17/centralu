@@ -278,6 +278,24 @@ function AgentStartCard({
   )
 }
 
+/** A project's name as a readout, and the machine it is on when it is not this one */
+function NameOnMachine({ name, machine }: { name: string; machine: string | null }) {
+  return (
+    <>
+      <span className="readout">{name}</span>
+      {machine ? (
+        <>
+          {' '}
+          on{' '}
+          <span className="readout" data-testid="approval-machine">
+            {machine}
+          </span>
+        </>
+      ) : null}
+    </>
+  )
+}
+
 /** create_project (#515): the full path is what is agreed to, and nothing exists until Create. No "always": one folder */
 function ProjectCreateCard({
   detail,
@@ -300,16 +318,7 @@ function ProjectCreateCard({
     >
       <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
         {detail.source ? 'Clone a repository as the new project' : 'Make a new project'}{' '}
-        <span className="readout">{text.name}</span>
-        {text.machine ? (
-          <>
-            {' '}
-            on{' '}
-            <span className="readout" data-testid="approval-machine">
-              {text.machine}
-            </span>
-          </>
-        ) : null}
+        <NameOnMachine name={text.name} machine={text.machine} />
         ?
       </p>
       {detail.source && (
@@ -373,16 +382,7 @@ function ProjectAddCard({
       subtitle="The Assistant wants to add a folder as a project, and waits"
     >
       <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
-        Add the folder <span className="readout">{text.name}</span>
-        {text.machine ? (
-          <>
-            {' '}
-            on{' '}
-            <span className="readout" data-testid="approval-machine">
-              {text.machine}
-            </span>
-          </>
-        ) : null}{' '}
+        Add the folder <NameOnMachine name={text.name} machine={text.machine} />{' '}
         as a project?
       </p>
       <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted" data-testid="approval-path">
