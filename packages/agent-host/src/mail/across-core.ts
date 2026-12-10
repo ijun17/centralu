@@ -88,9 +88,17 @@ export type Route = { kind: 'here' } | { kind: 'machine'; machineId: string; ses
 /** A send whose answer did not come back: it may have been written on the other side (`MailAcross.unsure`) */
 export type Unsure = { sender: string; to: string; fields: Kept; computer: string; at: number }
 
-/** Whether two sends say the same: a send again of an unsure one goes under its id only then (`idFor`) */
+/**
+ * Whether two sends say the same: a send again of an unsure one goes under its id only then (`idFor`). The choices count, in their order: a pick
+ * crosses as its number, which each side reads against its own copy's list
+ */
 const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
-  a.text === b.text && a.replyTo === b.replyTo && a.needsReply === b.needsReply && (a.urgent ?? false) === (b.urgent ?? false)
+  a.text === b.text &&
+  a.replyTo === b.replyTo &&
+  a.needsReply === b.needsReply &&
+  (a.urgent ?? false) === (b.urgent ?? false) &&
+  JSON.stringify(a.choices ?? null) === JSON.stringify(b.choices ?? null) &&
+  a.choice === b.choice
 
 /** How long, and how many, unsure sends are kept: a copy is kept for one only while it is likely to be heard of */
 const UNSURE_MS = DAY_MS
@@ -225,9 +233,9 @@ export class AcrossCore {
 
   /**
    * The id a send to `to` goes under: the one of an unsure send of the same message by the same sender (its words, what it
-   * answers, whether it is urgent and wants a reply), so the other side takes it as the message it may have, else a new
-   * one, kept as unsure until the other side answers. A send again that changes any of them is another message: under the
-   * same id the other side would keep the first, and its urgency or question would be lost (#2067)
+   * answers, whether it is urgent and wants a reply, its choices or the one it picks), so the other side takes it as the message
+   * it may have, else a new one, kept as unsure until the other side answers. A send again that changes any of them is another
+   * message: under the same id the other side would keep the first, and its urgency, question or choices would be lost (#2067)
    */
   protected idFor(sender: string, to: string, fields: Kept, computer: string): string {
     const now = this.now()
