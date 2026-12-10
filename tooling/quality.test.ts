@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
-import { addedLines, baselineFindings, check, isQualitySource, likenessCounts, sealedFrontDoors, tightenBaseline } from '../scripts/quality.mjs'
+import { addedLines, baselineFindings, check, compareBaseline, isQualitySource, likenessCounts, sealedFrontDoors, tightenBaseline } from '../scripts/quality.mjs'
 // @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
 // @ts-expect-error — a plain .mjs script, as above
@@ -190,9 +190,11 @@ describe('the quality check of a change', () => {
   })
 })
 
+/** A baseline of one package and one hub, with the numbers given over */
+const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
+const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ tools: {}, packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
+
 describe('the baseline\'s rules', () => {
-  const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
-  const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
   const result = (over: { ftaDelta?: Record<string, number>; likeness?: Record<string, number>; fanOut?: number; reached?: string[] } = {}) => ({
     ftaDelta: over.ftaDelta ?? {},
     likeness: Object.fromEntries(Object.entries({ similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, ...over.likeness }).map(([k, v]) => [k, { 'packages/a': v }])),
@@ -254,8 +256,6 @@ describe('the baseline\'s rules', () => {
 })
 
 describe('pnpm quality --tighten, which the merge queue runs on a conflict in the baseline (#2744)', () => {
-  const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
-  const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ tools: {}, packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
   const inDir = (kept: object, body: (dir: string, read: () => unknown) => void) => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-quality-tighten-'))
     try {
@@ -281,6 +281,19 @@ describe('pnpm quality --tighten, which the merge queue runs on a conflict in th
         expect(read()).toEqual(baseline())
       })
     }
+  })
+})
+
+describe('pnpm quality, which CI runs over the whole tree (#2747)', () => {
+  it('fails when a number rises over the file, a hub\'s fan-out and a new package included', () => {
+    const grown = { ...baseline(), packages: { ...baseline().packages, 'packages/b': pkg() } }
+    for (const measured of [baseline({ ftaOver60: 4 }), baseline({}, { 'packages/a/src/hub.ts': 21 }), grown]) expect(compareBaseline(baseline(), measured)).toBe(1)
+    expect(compareBaseline(null, baseline())).toBe(1)
+  })
+
+  it('passes a tree that matches the file or is under it', () => {
+    expect(compareBaseline(baseline(), baseline())).toBe(0)
+    expect(compareBaseline(baseline(), baseline({ clones: 1, files: 12 }, { 'packages/a/src/hub.ts': 18 }))).toBe(0)
   })
 })
 

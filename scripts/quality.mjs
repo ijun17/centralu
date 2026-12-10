@@ -3,7 +3,7 @@
 //
 // open_pr runs main's copy of this folder (scripts/pre-pr.mjs): import nothing from outside `scripts/`.
 //
-//   node scripts/quality.mjs              the whole repository's numbers against the baseline; exit 1 when one differs
+//   node scripts/quality.mjs              the whole repository's numbers against the baseline; exit 1 when one rises
 //   node scripts/quality.mjs --baseline   rewrites quality-baseline.json from the whole repository
 //   node scripts/quality.mjs --tighten    the same, unless a ratcheted number rises: then exit 1 and nothing written
 //   node scripts/quality.mjs --reuse-index   rewrites docs/reuse-index.md
@@ -442,6 +442,26 @@ export function tightenBaseline(dir, measured) {
   return writeBaseline(dir, measured)
 }
 
+/**
+ * The whole tree against the baseline: prints each number that differs, and answers 1 when one the file ratchets rises or
+ * there is no file. CI's `verify` runs it on a pull request and on the merge queue's batch (#2747), so a rise fails before it
+ * lands; a lowered number fails nothing, as two pull requests that each lower one merge into a tree under the file.
+ */
+export function compareBaseline(kept, measured) {
+  if (!kept) {
+    console.error(`There is no ${BASELINE_FILE}: pnpm quality --baseline writes it.`)
+    return 1
+  }
+  const [was, now] = [ratcheted(kept), ratcheted(measured)]
+  const moved = Object.keys({ ...was, ...now }).filter((key) => was[key] !== now[key])
+  for (const k of moved) console.log(`${k}: ${was[k] ?? '-'} in ${BASELINE_FILE}, ${now[k] ?? '-'} measured`)
+  const up = raises(kept, measured)
+  for (const line of up) console.error(line)
+  if (!moved.length) console.log(`${BASELINE_FILE} matches the repository.`)
+  else if (!up.length) console.log(`No number rises over ${BASELINE_FILE}; pnpm quality --tighten writes the lowered ones.`)
+  return up.length ? 1 : 0
+}
+
 const keptBaseline = (dir) => {
   const kept = readText(dir)(BASELINE_FILE)
   return kept ? JSON.parse(kept) : null
@@ -453,7 +473,7 @@ function writeBaseline(dir, measured) {
   return 0
 }
 
-/** What each argument does; none compares the repository with the baseline, and fails when a number differs */
+/** What each argument does; none compares the repository with the baseline ({@link compareBaseline}) */
 const MODES = {
   '--tighten': (dir) => tightenBaseline(dir, measureCheckout(dir)),
   '--reuse-index': (dir) => {
@@ -462,13 +482,7 @@ const MODES = {
     return 0
   },
   '--baseline': (dir) => writeBaseline(dir, measureCheckout(dir)),
-  compare: (dir) => {
-    const [was, now] = [ratcheted(keptBaseline(dir)), ratcheted(measureCheckout(dir))]
-    const moved = Object.keys({ ...was, ...now }).filter((k) => was[k] !== now[k])
-    for (const k of moved) console.log(`${k}: ${was[k] ?? '-'} in ${BASELINE_FILE}, ${now[k] ?? '-'} measured`)
-    console.log(moved.length ? `${moved.length} number(s) differ: pnpm quality --baseline writes them (a raise needs its reason in Verified).` : `${BASELINE_FILE} matches the repository.`)
-    return moved.length ? 1 : 0
-  },
+  compare: (dir) => compareBaseline(keptBaseline(dir), measureCheckout(dir)),
 }
 
 function main(argv) {
