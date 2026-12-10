@@ -87,6 +87,8 @@ if (args[0] === 'issue' && args[1] === 'view') {
 } else if (args[0] === 'pr' && args[1] === 'merge') {
   if (st.prs[args[2]] && st.prs[args[2]].isDraft) fail('Pull request #' + args[2] + ' is still a draft (HTTP 405)')
   if (st.mergeError) fail(st.mergeError)
+  // GitHub failing on its side for the first n merge calls
+  if (st.mergeFails && st.mergeFails.n > 0) { st.mergeFails.n--; save(); fail(st.mergeFails.text) }
   write(['merge', args[2], args])
   // GitHub's own merge queue: gh exits 0 and nothing is merged yet
   if (st.mergeNoop) process.exit(0)
