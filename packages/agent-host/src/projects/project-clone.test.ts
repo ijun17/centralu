@@ -28,11 +28,16 @@ describe('why a clone failed, in one sentence', () => {
   it('names a missing branch, an unreachable host, a missing repository, a missing git and a clone that took too long', () => {
     expect(cloneFailure({ stderr: 'warning: Could not find remote branch nope to clone.\nfatal: Remote branch nope not found in upstream origin' }, url, 'nope')).toBe('The repository has no branch "nope".')
     expect(cloneFailure({ stderr: 'fatal: unable to access: Could not resolve host: host' }, url)).toMatch(/could not reach/)
-    // A host that refuses, as each curl words it: 7.81 (Ubuntu 22.04), 8 (macOS, Ubuntu 24.04), and Git for Windows
+    // A host that refuses, as each curl words it: 7.81 (Ubuntu 22.04), 8 (macOS, Ubuntu 24.04), and Git for Windows; then one with no way to it
     for (const stderr of [
       "fatal: unable to access 'https://127.0.0.1:1/shop.git/': Failed to connect to 127.0.0.1 port 1 after 0 ms: Connection refused",
       "fatal: unable to access 'https://127.0.0.1:1/shop.git/': Failed to connect to 127.0.0.1 port 1 after 0 ms: Couldn't connect to server",
       "fatal: unable to access 'https://127.0.0.1:1/shop.git/': Failed to connect to 127.0.0.1 port 1 after 2085 ms: Could not connect to server",
+      // A host with no way to it: curl 7.76 (git 2.52, Oracle Linux 9) to an unused address on its subnet, then OpenSSH 9.9p1 there
+      // to the same address, and OpenSSH 9.6p1 (Ubuntu 24.04) and Git for Windows' 9.9p1 to an IPv6 address with no route
+      "fatal: unable to access 'https://10.0.0.251/x.git/': Failed to connect to 10.0.0.251 port 443: No route to host",
+      'ssh: connect to host 10.0.0.251 port 22: No route to host\nfatal: Could not read from remote repository.',
+      'ssh: connect to host 2001:db8::1 port 22: Network is unreachable\nfatal: Could not read from remote repository.',
     ]) {
       expect(cloneFailure({ stderr }, url), stderr).toBe('This machine could not reach the host of https://host/a.git.')
     }
