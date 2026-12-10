@@ -384,8 +384,13 @@ So a new card kind that has to reach released windows rides on `other` with an `
 as the apply and handoff cards do; a kind of its own is for a card a generic one can stand in for.
 
 **Words on events.** An enum carried on an event drops the event when a newer host widens it, unless it has a
-fallback. Those with one: a notice's `level` and `audience` (#304, #342), an interruption's `reason` (#698), a
-background task's `kind` (#290), the update `phase` (#844, read as `updating`, which shows the host's `error` text).
+fallback (§4, `eventEnum`; `event-enums.test.ts` lists those still without one, and `app_view.phase`, dropped on
+purpose). Those with one: a notice's `level` and `audience` (#304, #342), an interruption's `reason` (#698), a
+background task's `kind` (#290), the update `phase` (#844, read as `updating`, which shows the host's `error` text),
+and since #2734 a `state_change`'s `state` (`unchanged`: the session keeps its state and its open cards), a
+`session_live` `reason`, a plan step's `status` (`pending`), a context reading's `exactness` (`estimate`), a
+compaction's `trigger`, `settings_changed.by` (`tool`) and a worktree PR's `state` (`open`). A window released before
+a field took its fallback still drops an event with a word it does not know there.
 A window from before beta.18 drops every `update_status` while the host waits for npm (`waiting_for_npm`), and its
 update line stays where it was.
 
