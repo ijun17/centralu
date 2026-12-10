@@ -17,12 +17,10 @@ import { AcrossReceipts } from './across-receipts.js'
  * once: which one an address calls on is read off the address.
  */
 
-/** A send across: its fields, and what only the recipient's side reads (the person's Inbox shows a subject and a question's choices) */
+/** A send across: its fields */
 type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; choices?: string[]; choice?: number }
 /** The fields of a send that cross, but its words, which `Way.params` takes */
 type Fields = Omit<Kept, 'question' | 'text'>
-/** What only the recipient's side reads, on a hub's side: the person's Inbox shows a subject and a question's choices */
-type Extra = { subject?: string; choices?: string[] }
 /** How a send reaches the other side (`MailAcross.way`) */
 type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; from: { hubId: string } | { machineId: string }; params(id: string, text: string): HostMailParams | HubMailParams }
 
@@ -92,13 +90,16 @@ export class MailAcross extends AcrossReceipts {
   /** `send` from any sender here: a session, or on a hub the person, whose answer in the Inbox goes to a machine's session that wrote to them (#1987) */
   async sendFrom(sender: string, input: SendInput): Promise<AcrossSent> {
     if (!input.text.trim()) return { ok: false, why: 'empty', said: { fact: 'empty' } }
-    const fields = { text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.choice !== undefined ? { choice: input.choice } : {}) }
-    const kept: Kept = fields
-    // The choices go with the mail; the copy here keeps them too (`wrote`)
-    const extra = input.choices ? { choices: input.choices } : {}
+    const kept: Kept = {
+      text: input.text,
+      needsReply: input.needsReply,
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+      ...(input.choices ? { choices: input.choices } : {}),
+      ...(input.choice !== undefined ? { choice: input.choice } : {}),
+    }
     const sessionId = sessionIdOf(sender)
-    if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept, extra) : { ok: false, why: 'bad_address', said: { fact: 'no_session' } }
-    const way = this.way(sender, input.to, fields, extra)
+    if (input.to === 'parent') return sessionId ? this.toParent(sessionId, sender, kept) : { ok: false, why: 'bad_address', said: { fact: 'no_session' } }
+    const way = this.way(sender, input.to, kept)
     if ('why' in way) return { ok: false, ...way }
     if (!way.peer.reachable) return unreachable(way.peer)
     const id = this.idFor(sender, input.to, kept, way.peer.name)
@@ -127,7 +128,7 @@ export class MailAcross extends AcrossReceipts {
    * How mail from `sender` reaches `to` on another host: the side it is on, the call, and its params under an id and with the words that go. Or why
    * it cannot, with nothing written
    */
-  private way(sender: string, to: string, fields: Fields, extra: Extra): Way | { why: string; said: AcrossFact } {
+  private way(sender: string, to: string, fields: Fields): Way | { why: string; said: AcrossFact } {
     const route = this.route(to)
     if (!route || route.kind === 'here') return { why: 'bad_address', said: { fact: 'no_session' } }
     if (route.kind === 'machine') {
@@ -138,7 +139,7 @@ export class MailAcross extends AcrossReceipts {
         method: 'host.mail',
         from: { machineId: route.machineId },
         // The machine shows the sender as it reads here, with this computer's name
-        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, ...extra, text, id }) satisfies HostMailParams,
+        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, text, id }) satisfies HostMailParams,
       }
     }
     const sessionId = sessionIdOf(sender)
@@ -149,7 +150,7 @@ export class MailAcross extends AcrossReceipts {
       peer: h,
       method: 'hub.mail',
       from: { hubId: route.hubId },
-      params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...fields, ...extra, text, id }) satisfies HubMailParams,
+      params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...fields, text, id }) satisfies HubMailParams,
     }
   }
 
@@ -164,7 +165,7 @@ export class MailAcross extends AcrossReceipts {
   }
 
   /** A session a hub started here, to the session there that started it: through that hub only, which knows who that is */
-  private async toParent(sessionId: string, sender: string, kept: Kept, extra: Extra): Promise<AcrossSent> {
+  private async toParent(sessionId: string, sender: string, kept: Kept): Promise<AcrossSent> {
     const { question: _question, ...fields } = kept
     const started = this.startedBy(sessionId)
     if (!started) return { ok: false, why: 'elsewhere', said: { fact: 'parent_unknown' } }
@@ -173,7 +174,7 @@ export class MailAcross extends AcrossReceipts {
     if (!h) return { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } }
     // Its address there is the hub's to say: a second send of the same words reuses the id, and the hub takes it as the one it has
     const id = this.idFor(sender, 'parent', kept, name)
-    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, ...extra, id } satisfies HubMailParams))
+    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, id } satisfies HubMailParams))
     if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }
     return this.wrote(sender, r.ok ? r.address : null, kept, name, r)
   }

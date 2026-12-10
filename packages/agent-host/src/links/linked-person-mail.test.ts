@@ -308,3 +308,21 @@ describe('the hubs that offered mail, kept for the next start (`MAIL_HUBS_KEY`)'
     expect(a.personTarget('s', false)).toEqual({ several: true })
   })
 })
+
+describe("the person's answer to a machine session's question with choices (the machine's copy keeps them)", () => {
+  it('a pick by number is taken there, and reaches the session as the choice it names', async () => {
+    const { machine, person } = await rig()
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], needsReply: true }))
+    const answer = await person.answer(id, 'elm', 2)
+    const read = (await tool(machine, W1, 'read', { mailId: answer.id })).text
+    expect(read).toContain('It picks choice 2: "elm".')
+  })
+
+  it('none of them, with words of its own (choice 0), is taken there with those words', async () => {
+    const { machine, person } = await rig()
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], needsReply: true }))
+    const answer = await person.answer(id, 'ash, neither of those', 0)
+    const read = (await tool(machine, W1, 'read', { mailId: answer.id })).text
+    expect(read).toContain('> ash, neither of those\nIt picks none of the choices.')
+  })
+})

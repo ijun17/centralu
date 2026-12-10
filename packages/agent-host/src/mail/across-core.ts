@@ -96,8 +96,11 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
 const UNSURE_MS = DAY_MS
 const UNSURE_MAX = 500
 
-/** What a send across keeps in its copy here: the fields that cross, and that its sender marked it as a question (#2348, `MailFacts.question`), which only this side reads */
-export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; question?: true; choice?: number }
+/**
+ * What a send across keeps in its copy here: the fields that cross, its choices among them (a reply to the copy picks from them), and that its
+ * sender marked it as a question (#2348, `MailFacts.question`), which only this side reads
+ */
+export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; choices?: string[]; question?: true; choice?: number }
 
 /** The other side's answer to one call (`AcrossCore.ask`): written there, or refused; `maybe`: it may have been written there */
 export type Answer = { ok: true; messageId: string; to: string; address: string } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
