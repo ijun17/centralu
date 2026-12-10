@@ -7,6 +7,7 @@ import { runProgram } from './system.mjs'
 import { tmpdir } from 'node:os'
 import { CANCELED_NOTE, LOST_RUNNER_NOTE, shutdownAt } from './run-failure.mjs'
 import { short } from './util.mjs'
+import { doneStatus } from './ci.mjs'
 import { now as clock } from './clock.mjs'
 
 const GH_TIMEOUT_MS = 30_000
@@ -500,7 +501,7 @@ export async function readWorkflowChecks(repo, sha, { workflows, event, branch, 
         if (!prs.some((p) => p.number === pr.number && p.base?.ref === pr.baseRefName && p.head?.sha === sha && p.head?.ref === pr.headRefName)) continue
       }
       const old = runs.get(run.id)
-      if (!old || (run.run_attempt ?? 1) >= (old.run_attempt ?? 1)) runs.set(run.id, run)
+      if (!old || (run.run_attempt ?? 1) >= (old.run_attempt ?? 1)) runs.set(run.id, { ...run, status: doneStatus(run) })
     }
   }
   const suites = new Set([...runs.values()].map((r) => r.check_suite_id).filter(Boolean))
@@ -517,7 +518,7 @@ export async function readChecks(repo, sha) {
     const runs = r?.check_runs ?? []
     for (const c of runs) {
       const job = /\/job\/(\d+)/.exec(c.html_url ?? '')?.[1] ?? (c.app?.slug === 'github-actions' ? String(c.id) : null)
-      out.push({ kind: 'run', appSlug: c.app?.slug, suiteId: c.check_suite?.id, name: c.name, status: c.status, conclusion: c.conclusion, id: c.id, jobId: job, url: c.html_url ?? null, at: c.started_at ?? c.completed_at ?? null })
+      out.push({ kind: 'run', appSlug: c.app?.slug, suiteId: c.check_suite?.id, name: c.name, status: doneStatus(c), conclusion: c.conclusion, id: c.id, jobId: job, url: c.html_url ?? null, at: c.started_at ?? c.completed_at ?? null })
     }
     if (runs.length < 100) break
   }
@@ -923,7 +924,7 @@ const WORKFLOW = /^[\w.-]+\.ya?ml$/
 
 const runOf = (w) => ({
   id: w.id,
-  status: w.status,
+  status: doneStatus(w),
   conclusion: w.conclusion ?? null,
   event: w.event,
   headBranch: w.head_branch ?? null,
@@ -955,7 +956,7 @@ export async function workflowRun(repo, runId) {
 export async function runJobs(repo, runId) {
   checkRepo(repo)
   const r = await restJson(`repos/${repo}/actions/runs/${Number(runId)}/jobs?per_page=100`)
-  return (r?.jobs ?? []).map((j) => ({ name: j.name, status: j.status, conclusion: j.conclusion ?? null, url: j.html_url ?? null }))
+  return (r?.jobs ?? []).map((j) => ({ name: j.name, status: doneStatus(j), conclusion: j.conclusion ?? null, url: j.html_url ?? null }))
 }
 
 /**
@@ -969,7 +970,7 @@ export async function runJobSteps(repo, runId) {
   return (r?.jobs ?? []).map((j) => ({
     id: j.id ?? null,
     name: j.name,
-    status: j.status,
+    status: doneStatus(j),
     conclusion: j.conclusion ?? null,
     steps: (j.steps ?? []).map((s) => ({ name: s.name, conclusion: s.conclusion ?? null })),
   }))

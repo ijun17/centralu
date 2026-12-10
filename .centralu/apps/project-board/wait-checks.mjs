@@ -1,3 +1,5 @@
+import { doneStatus } from './ci.mjs'
+
 // Kept separate from the CLI so long waits and retry boundaries can use a simulated clock.
 export const DEFAULT_TIMEOUT_MS = 90 * 60_000
 const REGISTRATION_GRACE_MS = 2 * 60_000
@@ -73,7 +75,7 @@ export async function waitForChecks({ repo, ref, timeoutMs = DEFAULT_TIMEOUT_MS,
       if (blocked) return finish(3, `approval/action required: ${blocked.name ?? 'workflow'} (${blocked.status === 'completed' ? blocked.conclusion : blocked.status})${blocked.html_url ? ` — ${blocked.html_url}` : ''}.`)
       // Read checks only after workflows settle, except when no workflow has registered yet.
       // That case needs a check snapshot too before the registration grace can declare it empty.
-      if (workflows.some((run) => run.status !== 'completed')) {
+      if (workflows.some((run) => doneStatus(run) !== 'completed')) {
         await pause(pollMs)
         continue
       }
@@ -95,7 +97,7 @@ export async function waitForChecks({ repo, ref, timeoutMs = DEFAULT_TIMEOUT_MS,
         await pause(pollMs)
         continue
       }
-      const pending = checks.filter((c) => !['completed', 'success', 'failure', 'cancelled', 'timed_out', 'neutral', 'skipped', 'error', 'action_required'].includes(c.status ?? c.state))
+      const pending = checks.filter((c) => !['completed', 'success', 'failure', 'cancelled', 'timed_out', 'neutral', 'skipped', 'error', 'action_required'].includes(doneStatus(c) ?? c.state))
       if (pending.length) {
         await pause(pollMs)
         continue

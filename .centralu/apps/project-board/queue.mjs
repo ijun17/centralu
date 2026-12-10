@@ -57,7 +57,10 @@ export const POLL_MS = { waiting: 15_000, ci: 90_000, acted: 60_000, attention: 
 const NO_CI_MS = 15 * 60_000
 /** How long the full tier the queue started on a branch it cannot batch may take to report before it says so (#1509 item 4) */
 export const FULL_START_MS = 15 * 60_000
-/** A required check not reported while nothing else runs (a renamed job, a path-filtered workflow). */
+/**
+ * A required check not reported while nothing else runs (a renamed job, a path-filtered workflow), or still pending once every
+ * run on the head finished: long past the slowest job's own end to report, so nothing is coming
+ */
 const MISSING_MS = 20 * 60_000
 /** Green, but GitHub has not said CLEAN for this long (UNSTABLE, HAS_HOOKS, UNKNOWN). */
 const UNCLEAN_MS = 30 * 60_000
@@ -421,16 +424,25 @@ export function decideRun({ subject, head, checks, runs = [], failures = {}, now
         return attention('no-ci', `${n}: no CI run has started on ${short(head)} in ${Math.round(NO_CI_MS / 60_000)} minutes. Push again, or start the build on GitHub; the queue carries on once checks report.`)
       return { state: 'ci', patch: { noCiSince: since } }
     }
-    // A required check not reported while nothing runs will not report by itself
+    // A required check not reported while nothing runs will not report by itself; nor will one that still reads pending
+    // once its run has finished (GitHub left such a check in_progress with no end, batch 792)
     const missing = checks.rows.filter((r) => r.state === 'missing')
-    const running = checks.rows.some((r) => r.state === 'pending') || runs.some((r) => r.status !== 'completed')
-    if (!missing.length || running) return { state: 'ci', patch: { noCiSince: null, missingSince: null } }
+    // A pending check is stuck only when its own run has finished; one of a run not read here (a full run beside the pull
+    // request's) is still running
+    const ended = new Set(runs.filter((r) => r.status === 'completed' && r.suite).map((r) => r.suite))
+    const pending = checks.rows.filter((r) => r.state === 'pending')
+    const stuck = pending.filter((r) => ended.has(r.check?.suiteId))
+    const running = runs.some((r) => r.status !== 'completed') || pending.length > stuck.length
+    if ((!missing.length && !stuck.length) || running) return { state: 'ci', patch: { noCiSince: null, missingSince: null } }
     const since = subject.head === head && subject.missingSince ? subject.missingSince : at
-    if (now - Date.parse(since) > MISSING_MS)
-      return attention(
-        'missing-check',
-        `${n}: required check${missing.length === 1 ? '' : 's'} ${missing.map((r) => `"${r.name}"`).join(', ')} never reported on ${short(head)}, and nothing else is running (a renamed job, or a workflow its paths filter skipped). Fix the workflow or the required set, then push.`,
-      )
+    if (now - Date.parse(since) > MISSING_MS) {
+      const names = (rows) => rows.map((r) => `"${r.name}"`).join(', ')
+      const said = [
+        missing.length && `required check${missing.length === 1 ? '' : 's'} ${names(missing)} never reported on ${short(head)}, and nothing else is running (a renamed job, or a workflow its paths filter skipped). Fix the workflow or the required set, then push.`,
+        stuck.length && `required check${stuck.length === 1 ? '' : 's'} ${names(stuck)} still ${stuck.length === 1 ? 'reads' : 'read'} pending on ${short(head)} though ${stuck.length === 1 ? 'its run' : 'their runs'} finished: GitHub's record of it never ended.${subject.steps ? '' : ' Rerun that job on GitHub, or push again.'}`,
+      ].filter(Boolean)
+      return attention('missing-check', `${n}: ${said.join(' And ')}`)
+    }
     return { state: 'ci', patch: { noCiSince: null, missingSince: since } }
   }
 

@@ -232,7 +232,11 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   builds) is no failure: back on its own CI it is rerun every time, under its own `reruns.queue`,
   and uses up none of the head's reruns (#1527). No run on a head
   for 15 minutes, or a required check never reported for 20 minutes while nothing else runs (a renamed
-  job, a path-filtered workflow) → attention. A head that moved starts over (reruns, required set,
+  job, a path-filtered workflow), or one still pending 20 minutes after its own run finished (GitHub
+  left a job `in_progress` with no end, batch 792) → attention; a batch is dropped to its members' own CI.
+  A check run, job or workflow run that has a conclusion is completed whatever its status says
+  (`doneStatus`, ci.mjs: GitHub sets a conclusion only then, and has kept `in_progress` beside a
+  `success`); a run that never gets one is ended by GitHub's own job time limit, so there is no run clock. A head that moved starts over (reruns, required set,
   clocks, attention). Green and **CLEAN only** (an unattended queue is strict: UNSTABLE, HAS_HOOKS and
   UNKNOWN wait, and after 30 minutes → attention; one exception, #1015: UNSTABLE when every check on
   the head passed or belongs to a run of a CI workflow that a successful run on the same head made
