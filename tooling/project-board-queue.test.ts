@@ -1234,8 +1234,8 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
       'pnpm comments:tighten',
       'pnpm exec eslint -c tooling/eslint-guard-pass.js --quiet .',
     ])
-    // Timing data: main's version is taken as it is, nothing is run for it
-    expect(conflictPlan(['tooling/test-durations.json'], LISTS)).toMatchObject({ handoff: false, commands: [] })
+    // Timing data has no command to regenerate it: a conflict goes to the author, never main's copy in silence
+    expect(conflictPlan(['tooling/test-durations.json'], LISTS)).toMatchObject({ handoff: true, other: ['tooling/test-durations.json'] })
     expect(conflictPlan(['pnpm-lock.yaml'], LISTS).commands).toEqual([['pnpm', 'install', '--lockfile-only', '--ignore-scripts']])
     // The lint allowlists (#1423): main's version, lowered by `pnpm lint:tighten`, then checked; nothing else is run for them
     expect(conflictPlan(['tooling/lint-allowlist/packages-ui.txt', 'tooling/lint-allowlist/e2e.txt'], LISTS)).toMatchObject({ handoff: false })

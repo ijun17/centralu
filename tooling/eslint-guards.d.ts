@@ -10,6 +10,6 @@ export const COMMENTS_UNSWEPT_HOST_FOLDERS: string[]
 /** The share of comment lines, in whole percent, guard/comments holds a source file to unless tooling/comments-held.js holds it higher */
 export const COMMENT_SHARE_PCT: number
 /** A file's lines that hold only a comment, and its lines that hold code or a comment, for a TypeScript or JavaScript text */
-export function commentShareOf(text: string, file?: string): { comment: number; lines: number }
-/** The share guard/comments holds a text to, in whole percent; null for a test file or one too short for a share to say much */
-export function commentPctOf(text: string, file: string): number | null
+export function commentShareOf(text: string, file?: string): { comment: number; lines: number } | null
+/** The share guard/comments holds a text to, in whole percent: null for a test file or one too short for a share to say much, undefined when it does not parse */
+export function commentPctOf(text: string, file: string): number | null | undefined

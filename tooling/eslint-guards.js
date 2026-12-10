@@ -492,15 +492,18 @@ export function commentShare(source) {
   return { comment: comment.size, lines: code.size + comment.size }
 }
 
-/** `commentShare` of a TypeScript or JavaScript text, outside a lint run; `file` names its kind (`.tsx` parses JSX) */
+/** `commentShare` of a TypeScript or JavaScript text, outside a lint run; `file` names its kind (`.tsx` parses JSX). Null when it does not parse */
 export function commentShareOf(text, file = 'x.ts') {
-  let share = { comment: 0, lines: 0 }
+  let share = null
   const rule = { create: (context) => ({ Program: () => void (share = commentShare(context.sourceCode)) }) }
   new Linter().verify(text, [{ files: ['**/*.{ts,tsx,mts,cts,js,mjs,cjs}'], languageOptions: { parser: tseslint.parser }, plugins: { share: { rules: { of: rule } } }, rules: { 'share/of': 'error' } }], file)
   return share
 }
-/** The share guard/comments holds a TypeScript or JavaScript text to, in whole percent; null where it holds none (`heldPct`) */
-export const commentPctOf = (text, file) => heldPct(commentShareOf(text, file), file)
+/** The share guard/comments holds a text to, in whole percent: null where it holds none (`heldPct`), undefined when it does not parse */
+export const commentPctOf = (text, file) => {
+  const share = commentShareOf(text, file)
+  return share === null ? undefined : heldPct(share, file)
+}
 const isTestFile = (file) => /\.test\.|test-helpers\./.test(file)
 const at = (line) => ({ loc: { start: { line, column: 0 }, end: { line, column: 0 } } })
 const comments = guard(

@@ -1007,7 +1007,7 @@ describe('guard/comments (#2355)', () => {
       Object.keys(COMMENT_SHARE_HELD.files).map((f) => [f, commentPctOf(readFileSync(join(ROOT, f), 'utf8'), f)]),
     )
     expect(COMMENT_SHARE_HELD.files).toEqual(now)
-    expect(Object.values(now).filter((pct) => pct === null || pct <= COMMENT_SHARE_PCT)).toEqual([])
+    expect(Object.values(now).filter((pct) => (pct ?? 0) <= COMMENT_SHARE_PCT)).toEqual([])
   })
   it('reads only the folders whose comments are swept', async () => {
     expect(await lines('packages/core/src/x.ts', 'f()\n// It used to wait.', 'comments')).toEqual([2])

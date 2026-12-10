@@ -4,12 +4,13 @@
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import tseslint from 'typescript-eslint'
 import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './comments-held.js'
 import { COMMENT_SHARE_PCT, commentPctOf, guardConfigs } from './eslint-guards.js'
+import { isMain } from '../scripts/is-main.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const COMMENTS_HELD = 'tooling/comments-held.js'
@@ -19,10 +20,15 @@ export type Held = { left: readonly string[]; share: Readonly<Record<string, num
 /** What tooling/comments-held.js holds as this process loaded it */
 export const heldNow = (): Held => ({ left: COMMENTS_LEFT, share: COMMENT_SHARE_HELD.files })
 
-/** The share guard/comments holds a file to now (`commentPctOf`); null when the file is gone or held to none */
-export function shareOf(root: string, file: string): number | null {
-  const path = join(root, file)
-  return existsSync(path) ? commentPctOf(readFileSync(path, 'utf8'), file) : null
+/** Which of `files` git tracks in `root`: a file only on disk is no file of the repository */
+function trackedOf(root: string, files: readonly string[]): Set<string> {
+  const listed = files.length > 0 ? execFileSync('git', ['ls-files', '--', ...files], { cwd: root, encoding: 'utf8' }) : ''
+  return new Set(listed.split('\n').filter((f) => f && existsSync(join(root, f))))
+}
+
+/** The share guard/comments holds a file to now (`commentPctOf`): null when it is not tracked or held to none, undefined when it does not parse */
+function shareOf(root: string, file: string, tracked: ReadonlySet<string>): number | null | undefined {
+  return tracked.has(file) ? commentPctOf(readFileSync(join(root, file), 'utf8'), file) : null
 }
 
 /** The files of `files` guard/comments finds nothing in, read as the rule reads them once a file leaves COMMENTS_LEFT */
@@ -44,14 +50,19 @@ export async function clearedOf(root: string, files: readonly string[]): Promise
 }
 
 /**
- * `held` with every share lowered to `shareNow` (taken out when it is null, or at the guard's own share or under), and
- * every left file taken out that is gone or `cleared`. A share above its line is kept and named in `raised`.
+ * `held` with every share lowered to `shareNow` (taken out when it is null, or at the guard's own share or under; kept when
+ * undefined, a text that does not parse), and every left file taken out that is gone or `cleared`. A share above its line is
+ * kept and named in `raised`.
  */
-export function tighten(held: Held, shareNow: (file: string) => number | null, cleared: ReadonlySet<string>, gone: (file: string) => boolean): { next: Held; raised: string[] } {
+export function tighten(held: Held, shareNow: (file: string) => number | null | undefined, cleared: ReadonlySet<string>, gone: (file: string) => boolean): { next: Held; raised: string[] } {
   const raised: string[] = []
   const share: Record<string, number> = {}
   for (const [file, line] of Object.entries(held.share)) {
     const now = shareNow(file)
+    if (now === undefined) {
+      share[file] = line
+      continue
+    }
     if (now === null || now <= COMMENT_SHARE_PCT) continue
     if (now > line) raised.push(`${file}: ${now}% of comment lines, over its line of ${line}`)
     share[file] = Math.min(now, line)
@@ -97,16 +108,15 @@ export function formatHeld(held: Held): string {
 
 /** Writes the tightened file into `root`; answers the raises, and writes nothing when there is one */
 export async function tightenFile(root: string, held: Held): Promise<string[]> {
-  const listed = held.left.length > 0 ? execFileSync('git', ['ls-files', '--', ...held.left], { cwd: root, encoding: 'utf8' }) : ''
-  const tracked = new Set(listed.split('\n').filter(Boolean))
-  const present = held.left.filter((f) => tracked.has(f) && existsSync(join(root, f)))
+  const tracked = trackedOf(root, [...held.left, ...Object.keys(held.share)])
+  const present = held.left.filter((f) => tracked.has(f))
   const cleared = new Set(await clearedOf(root, present))
-  const { next, raised } = tighten(held, (f) => shareOf(root, f), cleared, (f) => !present.includes(f))
+  const { next, raised } = tighten(held, (f) => shareOf(root, f, tracked), cleared, (f) => !tracked.has(f))
   if (raised.length === 0) writeFileSync(join(root, COMMENTS_HELD), formatHeld(next))
   return raised
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const raised = await tightenFile(ROOT, heldNow())
   for (const r of raised) console.error(r)
   if (raised.length > 0) console.error(`${COMMENTS_HELD} is not written: a raise is a review's to judge, not the queue's`)

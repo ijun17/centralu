@@ -44,7 +44,6 @@ export const MECHANICAL_FILES = [
   'docs/reuse-index.md',
   'quality-baseline.json',
   'tooling/comments-held.js',
-  'tooling/test-durations.json',
 ]
 
 /** The pid of a process that has ended. */
