@@ -633,15 +633,10 @@ jobs:
       # This shard's share of them, split by each file's measured time (tooling/test-durations.json), not by count:
       # by count, the two longest files (875 and 861 s) fell in one shard, 19.1 minutes against 11.4 (#1599).
       # Computed here rather than once in a job of its own: that job would make every shard wait for its setup (#1599).
-      # On a merge queue batch, only those its files can affect (`changed`, #2729); a shard left none skips its tests.
       - name: Pick the tests that touch the OS
-        id: pick
-        env:
-          CC_CHANGED_FILES: ${{ needs.changes.outputs.changed }}
-        run: pnpm exec tsx tooling/os-tests.ts --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\os-tests.txt"
+        run: pnpm exec tsx tooling/os-tests.ts --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\os-tests.txt"
 
       - name: pnpm test (shard ${{ matrix.shard }}/${{ matrix.shards }})
-        if: steps.pick.outputs.tests != '0'
         # Never the real data folder, on any OS (AGENTS.md).
         env:
           CC_DATA_DIR: ${{ runner.temp }}\centralu-data
@@ -777,17 +772,13 @@ jobs:
       # The tests that reach the OS, by the rule Windows picks by (tooling/os-tests.ts), and the tests that make folders in the
       # temp folder (`--macos`); the rest run once, on Linux, in `verify`'s test shards (`verify-tests`). Within the host, the
       # protocol and tooling/ (`MAC_TESTS`). This shard's share, split by the Mac's own measured times (tooling/test-durations.json).
-      # On a merge queue batch, only those its files can affect (`changed`, #2729)
       - name: Pick the tests that touch the OS
-        id: pick
         if: needs.changes.outputs.host_tests == 'true'
-        env:
-          CC_CHANGED_FILES: ${{ needs.changes.outputs.changed }}
-        run: pnpm exec tsx tooling/os-tests.ts --macos --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"
+        run: pnpm exec tsx tooling/os-tests.ts --macos --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"
 
       - name: 'pnpm test (host, protocol, launcher: the tests that touch the OS)'
         id: full
-        if: needs.changes.outputs.host_tests == 'true' && steps.pick.outputs.tests != '0'
+        if: needs.changes.outputs.host_tests == 'true'
         env:
           CC_DATA_DIR: ${{ runner.temp }}/centralu-data
           # The tests picked above (vitest.config.ts)
@@ -1329,22 +1320,19 @@ jobs:
           echo "node $have (pinned ${{ steps.pin.outputs.node }})"
           [ "$have" = "${{ steps.pin.outputs.node }}" ] || { echo "::error::the tests would run on Node $have, not the pinned ${{ steps.pin.outputs.node }}"; exit 1; }
 
-      # The row's share of them (vitest.config.ts `CC_TEST_FILES`); on a merge queue batch, only those its files can affect
-      # (`changed`, #2729), and a row left none skips its tests
+      # A sharded row's share of them (vitest.config.ts `CC_TEST_FILES`); an unsharded row runs them all
       - name: Pick this shard's tests
-        id: pick
+        if: matrix.shards > 1
         shell: bash
-        env:
-          CC_CHANGED_FILES: ${{ needs.changes.outputs.changed }}
-        run: pnpm exec tsx tooling/os-tests.ts --remote-node --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"
+        run: pnpm exec tsx tooling/os-tests.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"
 
       - name: pnpm test (host, protocol, launcher)
-        if: steps.pick.outputs.tests != '0'
         shell: bash
         env:
           # Never the real data folder, on any OS (AGENTS.md)
           CC_DATA_DIR: ${{ runner.temp }}/centralu-data
-          CC_TEST_FILES: ${{ runner.temp }}/remote-node-tests.txt
+          # The shard's list, above; empty for the row that runs them all
+          CC_TEST_FILES: ${{ matrix.shards > 1 && format('{0}/remote-node-tests.txt', runner.temp) || '' }}
         # And the key-pairing vector (#1711): the remote Node differs from Node 22 in node:crypto. The list in os-tests.ts
         # (`REMOTE_NODE_TESTS`) is these same five.
         # The JSON report is each file's time on this runner: the Windows shards keep it (below), and it refreshes

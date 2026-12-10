@@ -41,8 +41,8 @@ export function changedFiles(base: string, cwd = process.cwd()): string[] {
 
 /**
  * The changed files a CI batch names in CC_CHANGED_FILES (build.yml's `changes` answer `changed`,
- * .github/scripts/ci-changes.mjs): a JSON list of repository paths, read by `--affected` and tooling/os-tests.ts
- * --reaching. Null when empty or unset: the whole list runs.
+ * .github/scripts/ci-changes.mjs): a JSON list of repository paths, read by `--affected`. Null when empty or unset:
+ * the branch's own diff is used.
  */
 export function changedFilesOf(text: string | undefined): string[] | null {
   if (!text) return null
@@ -51,28 +51,8 @@ export function changedFilesOf(text: string | undefined): string[] | null {
   return value
 }
 
-/** A file an import can name: what an import walk follows, and the only kind of file that can name another for `namingFiles` */
-export const CODE_FILE = /\.(ts|tsx|mts|cts|mjs|cjs|js|jsx)$/
-
-/** The repository's files, tracked or new (not ignored), with `/` */
-export function repositoryFiles(cwd = process.cwd()): string[] {
-  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    .split('\0')
-    .filter(Boolean)
-}
-
-/**
- * The code files among `files` (the repository's paths) that hold `file`'s file name whole (`release.mjs`, not
- * `prerelease.mjs`): where code a test imports is also started or read by its path. Null when another tracked file has the
- * same name, as a text naming it cannot say which. Text cannot see a path built from parts (`join(dir, name)`), so this only
- * ever adds to what imports reach: a file the import walk cannot see is never narrowed by text (#2740 review).
- */
-export function namingFiles(file: string, files: readonly string[], read: (file: string) => string): string[] | null {
-  const name = basename(file)
-  if (files.some((f) => f !== file && basename(f) === name)) return null
-  const holds = new RegExp(`(?<![\\w.-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`)
-  return files.filter((f) => f !== file && CODE_FILE.test(f) && holds.test(read(f)))
-}
+/** A file an import can name: what an import walk follows */
+const CODE_FILE = /\.(ts|tsx|mts|cts|mjs|cjs|js|jsx)$/
 
 /** Whether a changed list holds a file the specs' import walk cannot see (one that is not code): every spec is affected then */
 export const unseenByImports = (changed: readonly string[]): boolean => changed.some((f) => !CODE_FILE.test(f))

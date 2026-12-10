@@ -219,14 +219,11 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
   // Linux (`verify`) runs them all
   it('runs on Windows the tests the OS layer picks, each shard its time-balanced half, and every test on Linux', () => {
     const unit = job('windows-tests-unit').body
-    const pick = unit.indexOf('run: pnpm exec tsx tooling/os-tests.ts --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\\os-tests.txt"\n')
+    const pick = unit.indexOf('run: pnpm exec tsx tooling/os-tests.ts --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\\os-tests.txt"\n')
     const test = unit.indexOf('run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="${{ runner.temp }}\\vitest-times.json"\n')
     expect(pick).toBeGreaterThan(-1)
     expect(test).toBeGreaterThan(pick)
     expect(unit.slice(pick, test)).toContain('CC_TEST_FILES: ${{ runner.temp }}\\os-tests.txt\n')
-    // A merge queue batch's shard runs the tests its files can affect (#2729), and skips its tests when none are left
-    expect(unit.slice(0, pick)).toMatch(/id: pick\n {8}env:\n {10}CC_CHANGED_FILES: \$\{\{ needs\.changes\.outputs\.changed \}\}\n {8}$/)
-    expect(unit.slice(pick, test)).toContain("if: steps.pick.outputs.tests != '0'\n")
     // The shard's list is already its half: vitest's own --shard would halve it again
     expect(unit).not.toMatch(/vitest run[^\n]*--shard/)
     // Each shard keeps its file times, which refresh tooling/test-durations.json, even when a test failed
@@ -262,15 +259,13 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     const quick = mac.slice(mac.indexOf('id: quick'), mac.indexOf('id: full'))
     const full = mac.slice(mac.indexOf('id: full'))
     expect(quick).toContain("if: needs.changes.outputs.host_tests == 'off'")
-    expect(mac).toContain("if: needs.changes.outputs.host_tests == 'true'\n")
+    expect(full).toContain("if: needs.changes.outputs.host_tests == 'true'")
     // Only the tests that reach the OS, picked as Windows picks them (plus the temp-folder tests), within the host, the
     // protocol, common and tooling/ (`MAC_TESTS`): the pure ones run on Linux
     expect([...MAC_TESTS]).toEqual(['packages/agent-host', 'packages/protocol', 'packages/common', 'tooling/'])
     expect(full).toContain('CC_TEST_FILES: ${{ runner.temp }}/os-tests.txt\n')
     // The full set: this shard's share by the Mac's measured times (#2697), not vitest's count; the quick set by count (#2167)
-    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"\n')
-    expect(mac).toContain('CC_CHANGED_FILES: ${{ needs.changes.outputs.changed }}\n')
-    expect(full).toContain("if: needs.changes.outputs.host_tests == 'true' && steps.pick.outputs.tests != '0'")
+    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"\n')
     expect(mac.indexOf('os-tests.ts --macos')).toBeLessThan(mac.indexOf('id: full'))
     expect(full).not.toMatch(/vitest run[^\n]*--shard/)
     expect(quick).toContain('pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} ')
@@ -725,9 +720,9 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
   })
 
   // #2729, the owner's decision of 2026-12-10: a batch waits only for the checks its files can affect
-  it('answers on a batch run the groups by the files, the changed files for the OS tests, and whether the scenarios narrow', () => {
+  it('answers on a batch run the groups by the files, the changed files for the scenarios, and whether they narrow', () => {
     const at = (files: string[]) => outputs('batch', classify(files), files)
-    // A host change: every group its files reach, the tests narrowed to it, and every scenario (the host reaches the screen)
+    // A host change: every group its files reach, and every scenario (the host reaches the screen)
     expect(at(['packages/agent-host/src/rpc.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', changed: '["packages/agent-host/src/rpc.ts"]', e2e_affected: 'false' })
     // A tool's change reaches no screen file: the scenarios that import it, and no bundle, keeper or content verify
     expect(at(['tooling/os-tests.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', code: 'true', changed: '["tooling/os-tests.ts"]', e2e_affected: 'true' })
@@ -738,7 +733,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     expect(at(['docs/a.md'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', changed: '[]', e2e_affected: 'true' })
     // A file that makes everything run: the whole lists and every scenario
     expect(at(['package.json', 'tooling/os-tests.ts'])).toMatchObject({ bundle: 'true', changed: '', e2e_affected: 'false' })
-    // A list longer than an environment variable holds on Windows: the whole lists, and so every scenario
+    // A list too long for an environment variable: every scenario
     const many = Array.from({ length: 2000 }, (_, i) => `tooling/t${i}.ts`)
     expect(JSON.stringify(many).length).toBeGreaterThan(CHANGED_MAX)
     expect(at(many)).toMatchObject({ changed: '', e2e_affected: 'false' })
@@ -1331,14 +1326,12 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
     expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
-  it("picks each row's tests with os-tests.ts, a merge queue batch's narrowed to what its files can affect", () => {
+  it("picks a shard's tests with os-tests.ts, and runs the whole set when not sharded", () => {
     const pick = remote.steps.find((s) => s.name === "Pick this shard's tests")!
-    expect(pick.if).toBeUndefined()
-    expect(pick.run).toBe('pnpm exec tsx tooling/os-tests.ts --remote-node --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"')
-    expect(pick.env!.CC_CHANGED_FILES).toBe('${{ needs.changes.outputs.changed }}')
+    expect(pick.if).toBe('matrix.shards > 1')
+    expect(pick.run).toBe('pnpm exec tsx tooling/os-tests.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"')
     const tests = remote.steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
-    expect(tests.if).toBe("steps.pick.outputs.tests != '0'")
-    expect(tests.env!.CC_TEST_FILES).toBe('${{ runner.temp }}/remote-node-tests.txt')
+    expect(tests.env!.CC_TEST_FILES).toBe("${{ matrix.shards > 1 && format('{0}/remote-node-tests.txt', runner.temp) || '' }}")
     // The paths vitest filters by are the ones os-tests.ts lists for a shard: the two cannot drift apart
     expect(tests.run!.replace(/^pnpm exec vitest run /, '').split(' --reporter')[0]!.split(' ')).toEqual([...REMOTE_NODE_TESTS])
     expect(remote.steps.indexOf(pick)).toBeLessThan(remote.steps.indexOf(tests))

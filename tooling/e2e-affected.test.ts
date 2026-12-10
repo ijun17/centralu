@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, namingFiles, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
+import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
 
 /* `pnpm e2e --affected` (tooling/e2e-affected.ts): which specs, and what a run that picks none says. */
@@ -184,20 +184,10 @@ describe('the affected specs', () => {
     })
   })
 
-  // #2740 review: text cannot see a path built from parts, so a file the import walk cannot see narrows nothing, and a
-  // name another file shares names neither
-  it('are every spec when a changed file is not code, and name a file only by its whole name, never a shared one', () => {
+  // #2740 review: a file read by its path is not followed by the import walk, so a changed file that is not code makes every spec affected
+  it('are every spec when a changed file is not code', () => {
     expect(unseenByImports(['e2e/lone.spec.ts', 'tooling/x.ts'])).toBe(false)
     expect(unseenByImports(['e2e/lone.spec.ts', 'e2e/fixtures/answers.golden.txt'])).toBe(true)
-    const texts: Record<string, string> = {
-      'tooling/runs.ts': "spawn('node', ['scripts/release.mjs'])",
-      'tooling/pre.ts': "import './prerelease.mjs'",
-      'tooling/twin.ts': "read('a/load.jsonl')",
-    }
-    const files = ['scripts/release.mjs', 'scripts/prerelease.mjs', 'a/load.jsonl', 'b/load.jsonl', ...Object.keys(texts)]
-    const read = (f: string) => texts[f] ?? ''
-    expect(namingFiles('scripts/release.mjs', files, read)).toEqual(['tooling/runs.ts'])
-    expect(namingFiles('a/load.jsonl', files, read)).toBeNull()
   })
 
   it('are each run by a filter that matches that file and no other, on either separator', () => {

@@ -9,9 +9,10 @@
 //           asking for it on a branch, or the main guard's bisect). Inside the full tier the files still leave out what they cannot affect.
 //   batch   a manual run that asks for the quick tier (input `tier: quick`), off main: the merge queue's batches
 //           (#2729, the owner's decision of 2026-12-10). The checks its files can affect, and nothing else: `verify`
-//           always; the jobs a group below names, by the files; inside the OS test jobs only the tests a changed file
-//           reaches (`changed`, tooling/os-tests.ts --reaching: by import, the whole list where imports cannot tell), and in the UI scenarios and ux tasks every spec
-//           when the files reach the screen, else the specs that import a changed file (`e2e_affected`). The rest of
+//           always; the jobs a group below names, by the files, the OS test jobs with their whole lists (what a test
+//           starts by its path cannot be read from its source completely, #2740 review; the lists shrink as fewer tests touch the OS, #2730);
+//           and in the UI scenarios and ux tasks every spec when the files reach the screen or a file is not code, else
+//           the specs that import a changed file (`changed`, `e2e_affected`). The rest of
 //           the full tier (Windows lint and types, the `full tier` job) runs on main after the batch lands.
 //   none    a draft pull request (#1066): `changes` alone. A stack's lower PRs are drafts
 //           (CONTRIBUTING.md): the top's run, and the merge queue's batch, are what prove the
@@ -49,7 +50,7 @@
 // full run has (the WebKit UI scenarios, the Windows lint and types, the `full tier` job), and `off`
 // on a quick or batch one. `quick` is `true` on all three: `verify`, the Windows unit tests and the macOS tests; `off`, with every
 // other answer, for a draft. `batch` is `true` on a batch run alone. On it, `changed` is the changed files but documents as a JSON
-// list, which the OS test jobs narrow their lists by, or empty when they run their whole lists (the files not known, a
+// list, which the UI scenarios and ux tasks pick their specs by, or empty when they run every spec (the files not known, a
 // file that makes everything run, a list too long for an environment variable); `e2e_affected` is `true` when the files
 // reach no screen file (`screenFiles`), so the scenarios and ux tasks run only the specs that import a changed file.
 //
@@ -174,8 +175,8 @@ export function tierOf({ files, onMain = false, dispatch = false, dispatchTier =
 }
 
 /**
- * The longest `changed` answer, in characters: the OS test jobs read it from an environment variable, and Windows holds one
- * to 32,767. Longer, the jobs run their whole lists.
+ * The longest `changed` answer, in characters: the UI scenario and ux task jobs read it from an environment variable, and
+ * Linux holds one string to 128 KiB (MAX_ARG_STRLEN). Longer, they run every spec.
  */
 export const CHANGED_MAX = 16_000
 

@@ -735,7 +735,7 @@ the required set: it judges main's runs and its probes by their conclusion, and 
 - **What a batch's run checks is CI's to decide** (#2729, the owner's decision of 2026-12-10: a batch waits for the checks
   its files can affect, and main's own run checks the rest after it lands). Every batch is started with `tier: quick` (`dispatchInputs`), and `build.yml` answers
   such a run with the checks its files can affect (`.github/scripts/ci-changes.mjs`, the batch tier; docs/releasing.md "What
-  CI does"): `verify` always, and the other jobs, the OS tests within them and the UI scenarios as far as the files reach.
+  CI does"): `verify` always, and the other jobs as far as the files reach (the OS test jobs with their whole lists), and within the UI scenarios the specs the files reach.
   **This app keeps no list of paths of its own** (`tooling/build-workflow.test.ts` holds its source free of them). The batch
   lands from that run as from a quick run (`quickLanded`, `ci.quickChecks`); a batch with **no `tier`** at all (made by an
   older board, a watch command that ran for days) lands only from a run whose full tier passed (`needsFull`, `gateGreen`).
