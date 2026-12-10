@@ -109,8 +109,11 @@ script rehearses by default and why nothing publishes automatically.
   `tooling/build-workflow.test.ts` checks by walking what `e2e/` and `apps/web` import and read: every scenario loads the
   whole app, so no import walk sees that reach), else the specs that import a changed file (`pnpm e2e --affected` with the
   files `changes` names), every spec when one of them is not code (a file read by its path, which no import walk sees).
-  What the scenarios start by a path (the host's `main.ts`, the web server script, Vite's config) is a screen or build
-  file, so a change to it runs every spec. Left to main: the Windows lint and types
+  What the scenarios start by a path (the host's `main.ts`, `e2e/fixtures/linked-host-main.ts` and the test helpers it
+  runs, the web server script, Vite's config and the tools it loads) is a screen or build file, and so is the runner that
+  picks the specs (`tooling/with-e2e-lock.ts` and what it imports): a change to one runs every spec, never none.
+  `tooling/build-workflow.test.ts` walks what the fixtures start and what the runner imports, and fails on a file of
+  either that `screenFiles` leaves out. Left to main: the Windows lint and types
   (the same lint and tsc `verify` runs on Linux, on the same files) and the `full tier` job. Main's push run therefore
   runs every job after a batch lands: the batch never passed `full tier`, so it stands for no push run (below, "Main's run
   on a tree a batch passed"). The main guard is the net for what the batch left out, as it is for every landing. The

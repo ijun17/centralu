@@ -94,17 +94,25 @@ const HOST_PRODUCT = [/^packages\/(agent-host|protocol|common)\//]
  * `e2e/` and `apps/web` import or name; tooling/build-workflow.test.ts walks it again, so a new such file that is not
  * listed here or above fails there): the desktop shell's TypeScript that the harness pages mount (`apps/desktop/src`),
  * the two shell files the scenarios read as text, the project board's screen and its bundled runtime that fixtures
- * serve in a real frame, the script that runs every dev server (`.centralu/tiers.json`, e2e-harness, counts it), and
- * the one test helper a scenario's second host runs (`e2e/fixtures/linked-host-main.ts`), a test file that is
- * still part of what the scenarios exercise.
+ * serve in a real frame, the script that runs every dev server (`.centralu/tiers.json`, e2e-harness, counts it), the
+ * tools Vite's config loads to build the window, and the test helpers the hosts a fixture starts by its path run
+ * (`e2e/fixtures/linked-host-main.ts`, the replay host): no spec imports them for that run, so the import walk of
+ * `pnpm e2e --affected` cannot see that a change to one reaches a scenario (#2740 review).
  */
 const SCREEN_INPUTS = [
-  /^packages\/agent-host\/src\/links\/scripted-agent\.test-helpers\.ts$/,
+  /^packages\/agent-host\/src\/(links\/scripted-agent|adapters\/frames\/(replay-agent|replay|scenarios|fakes)|adapters\/(claude|codex)\/recorded|adapters\/claude\/own-answers|adapters\/codex\/no-git|mail\/(mail|host-mail|mail-tool|mail-texts|messages|old-wake|delivery)|apps\/apps|machines\/machines|usage\/usage)\.test-helpers\.ts$/,
+  /^tooling\/pure-calls\.mjs$/,
   /^apps\/desktop\/src\//,
   /^apps\/desktop\/src-tauri\/(tauri\.conf\.json|src\/traffic_lights\.rs)$/,
   /^\.centralu\/apps\/project-board\/(ui\/|runtime\/mcp-app\.js$)/,
   /^scripts\/e2e-web-server\.mjs$/,
 ]
+/**
+ * The runner of the UI scenarios and ux tasks (`pnpm e2e`, `pnpm ux`: package.json's tooling/with-e2e-lock.ts) and what it
+ * imports: it picks the specs a batch runs, so a change to it alone runs every spec rather than none (#2740 review).
+ * tooling/build-workflow.test.ts holds the runner's imports to this list.
+ */
+const E2E_RUNNER = [/^tooling\/(with-e2e-lock|e2e-affected|e2e-lock|dev-server-checkout)\.ts$/]
 /** What the builds, the type checker or CI itself read, wherever it sits: a change to one runs everything */
 const EVERYTHING = [
   /(^|\/)tsconfig[^/]*\.json$/,
@@ -139,8 +147,8 @@ export function classify(files) {
  * The files of a change that can alter what the UI scenarios (e2e, both browsers) see (2026-10-26, #1538): the part of
  * `code` that is behaviour. The window and the host and protocol it talks to, outside their tests, and what the
  * scenarios otherwise render or read (`SCREEN_INPUTS`); the scenarios and
- * their fixtures (`e2e/`) themselves; and whatever makes `classify` run everything (the builds, the lockfile, CI
- * itself). Not documents, and not a unit test or a tool's own tests (`tooling/`): those are in `code`, but no
+ * their fixtures (`e2e/`) themselves; the runner that picks their specs (`E2E_RUNNER`); and whatever makes `classify`
+ * run everything (the builds, the lockfile, CI itself). Not documents, and not a unit test or a tool's own tests (`tooling/`): those are in `code`, but no
  * scenario can see them. `null` when the files are not known.
  *
  * This is the one definition of "a change to the screen": a batch that holds one runs every UI scenario and ux task
@@ -149,7 +157,7 @@ export function classify(files) {
  */
 export function screenFiles(files) {
   if (files === null) return null
-  return files.filter((f) => !matches(DOCS, f) && (matches(EVERYTHING, f) || f.startsWith('e2e/') || matches(SCREEN_INPUTS, f) || (!matches(TESTS, f) && (matches(WINDOW, f) || matches(HOST_PRODUCT, f)))))
+  return files.filter((f) => !matches(DOCS, f) && (matches(EVERYTHING, f) || f.startsWith('e2e/') || matches(SCREEN_INPUTS, f) || matches(E2E_RUNNER, f) || (!matches(TESTS, f) && (matches(WINDOW, f) || matches(HOST_PRODUCT, f)))))
 }
 
 /** Whether a change reaches the screen (see `screenFiles`); files that are not known are taken to. */

@@ -1118,10 +1118,31 @@ describe('every file the UI scenarios render or read reaches the screen (#1538)'
     expect(reached.size).toBeGreaterThan(500)
   })
 
-  it('names every file it reaches, except documents and tests, as a change to the screen', () => {
+  /** What `from` import at any depth, themselves included */
+  const importClosure = (from: string[]): Set<string> => {
+    const seen = new Set<string>()
+    const queue = [...from]
+    for (let f = queue.shift(); f !== undefined; f = queue.shift()) {
+      if (seen.has(f) || !CODE.test(f)) continue
+      seen.add(f)
+      queue.push(...imports(f, readFileSync(join(ROOT, f), 'utf8')))
+    }
+    return seen
+  }
+
+  // #2740 review: a batch's import walk (`pnpm e2e --affected`, specsReaching) sees a test helper or tool only through a
+  // spec's imports. One the scenarios reach otherwise (in what a fixture starts by its path, e2e/fixtures/linked-host-main.ts,
+  // or what Vite's config loads) is a screen file, or a change to it alone would run no spec
+  it('names every file it reaches, except documents and the tests a spec imports, as a change to the screen', () => {
     // Strings a fixture shows as data (a command line in heavy-store.ts) and never reads: the only other reached files left out
     const TEXT_ONLY = new Set(['apps/desktop/src-tauri/Cargo.toml'])
-    const files = [...reached.keys()].filter((f) => !isDoc(f) && !isTest(f) && !TEXT_ONLY.has(f) && !AFTER_THE_RUN.has(f))
+    const bySpecs = importClosure([...tracked].filter((f) => f.startsWith('e2e/') && SPEC.test(f)))
+    // The code a fixture names by its path, which it starts as a process of its own (`node --import tsx <path>`)
+    const fixtures = [...tracked].filter((f) => f.startsWith('e2e/') && !SPEC.test(f) && CODE.test(f))
+    const started = importClosure(fixtures.flatMap((f) => named(f, readFileSync(join(ROOT, f), 'utf8')).files.filter((x) => CODE.test(x) && x !== f)))
+    expect(started.has('e2e/fixtures/linked-host-main.ts'), 'the walk sees the host a fixture starts by its path').toBe(true)
+    const walked = (f: string) => bySpecs.has(f) && !started.has(f)
+    const files = [...reached.keys()].filter((f) => !isDoc(f) && !(isTest(f) && walked(f)) && !/\.test\.(ts|tsx|mts|mjs)$/.test(f) && !TEXT_ONLY.has(f) && !AFTER_THE_RUN.has(f))
     const hit = new Set(screenFiles(files) as string[])
     const missed = files.filter((f) => !hit.has(f)).map((f) => `${f} (${reached.get(f)})`)
     expect(missed).toEqual([])
@@ -1163,6 +1184,18 @@ describe('every file the UI scenarios render or read reaches the screen (#1538)'
     const unlisted = hits.filter(([f, text]) => !LISTED.some(([lf, start]) => lf === f && text.startsWith(start))).map(([f, text]) => `${f}: ${text}`)
     expect(unlisted).toEqual([])
     for (const [f, start] of LISTED) expect(hits.some(([hf, text]) => hf === f && text.startsWith(start)), `${f}: ${start} is still there (remove the entry when the call goes)`).toBe(true)
+  })
+
+  // #2740 review: the runner picks a batch's specs, so a change to it alone runs every spec, never none
+  it('counts the scenarios\' runner and everything it imports as a change to the screen', () => {
+    const script = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts.e2e as string
+    const runner = script.split(' ').find((w) => w.endsWith('.ts'))!
+    expect(runner).toBe('tooling/with-e2e-lock.ts')
+    const files = [...importClosure([runner])].filter((f) => !f.startsWith('packages/') && !f.startsWith('node_modules/'))
+    expect(files).toContain('tooling/e2e-affected.ts')
+    expect(files.filter((f) => !screenChanged([f]))).toEqual([])
+    expect(outputs('batch', classify(['tooling/e2e-affected.ts']), ['tooling/e2e-affected.ts'])).toMatchObject({ code: 'true', e2e_affected: 'false' })
+    expect(outputs('batch', classify(['.github/scripts/e2e-shard.sh']), ['.github/scripts/e2e-shard.sh'])).toMatchObject({ code: 'true', e2e_affected: 'false' })
   })
 
   it('counts what .centralu/tiers.json calls the e2e harness: its paths are changes to the screen', () => {
