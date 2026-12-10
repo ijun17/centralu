@@ -477,7 +477,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
           '        id: libraries',
           '        timeout-minutes: 3',
           '        continue-on-error: true',
-          `        run: pnpm exec playwright install-deps ${browser}`,
+          `        run: bash .github/scripts/apt-deb-cache.sh install "$RUNNER_TEMP/apt-debs" || pnpm exec playwright install-deps ${browser}`,
           '',
           `      - name: Install ${Browser} system libraries, second try`,
           "        if: steps.libraries.outcome == 'failure'",
@@ -527,6 +527,8 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(script).toContain('echo "count=$(count "$dir")" >> "$GITHUB_OUTPUT"')
     // Neither direction may fail a job: a cache that cannot be used leaves the install as slow as it was
     expect(script).toMatch(/^exit 0$/m)
+    // A hit installs the cached files without reading the package lists (1 min 50 s on a slow mirror), and only them
+    expect(script).toContain('apt-get install -y --no-install-recommends --no-download "$dir"/*.deb')
     for (const id of ['e2e', 'e2e-chromium', 'ux-tasks']) {
       const body = job(id).body
       const at = (text: string) => body.indexOf(text)

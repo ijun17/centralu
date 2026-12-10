@@ -9,22 +9,41 @@
 # cache was saved is downloaded alone: a stale or partial cache costs a few downloads, never a wrong install, because
 # apt checks every file's size and hash against the lists.
 #
+# Reading the package lists is not small on a slow mirror either: `apt-get update` took 1 min 50 s for 14 MB of lists
+# (131 kB/s) and then hit the try's limit in a WebKit shard, with every .deb at hand. So with a cache hit the install is
+# the cached files themselves, offline (`install`); the lists are read only when that cannot be done. The files are then
+# trusted as the cache is: written only by this repository's own runs (each branch's for itself, main's for all), keyed by
+# the runner image and Playwright's version, after an install that checked them against the lists it read.
+#
+#   apt-deb-cache.sh install DIR   install DIR/*.deb and nothing from the network; exits 1 (the caller then installs as
+#                                  before) when DIR holds none or a package needs something they do not hold
 #   apt-deb-cache.sh restore DIR   copy DIR/*.deb into /var/cache/apt/archives (a cache miss leaves DIR empty or absent)
 #   apt-deb-cache.sh save DIR      copy /var/cache/apt/archives/*.deb into DIR, for the cache action to save, and
 #                                  write count=<how many> to $GITHUB_OUTPUT
 #
-# Neither fails the job: a cache that cannot be filled or used leaves the install as slow as it was.
+# restore and save never fail the job: a cache that cannot be filled or used leaves the install as slow as it was.
 set -u
 
 archives=${APT_ARCHIVES:-/var/cache/apt/archives}
 sudo_cmd=${SUDO-sudo}
 mode=${1:-}
 dir=${2:-}
-[ -n "$dir" ] && { [ "$mode" = restore ] || [ "$mode" = save ]; } || { echo "usage: $0 restore|save DIR" >&2; exit 2; }
+[ -n "$dir" ] && { [ "$mode" = install ] || [ "$mode" = restore ] || [ "$mode" = save ]; } || { echo "usage: $0 install|restore|save DIR" >&2; exit 2; }
 
 count() { find "$1" -maxdepth 1 -name '*.deb' 2>/dev/null | wc -l | tr -d ' '; }
 
 case "$mode" in
+  install)
+    [ "$(count "$dir")" -gt 0 ] || { echo "No cached packages: the install reads the package lists"; exit 1; }
+    start=$SECONDS
+    # shellcheck disable=SC2086 # $sudo_cmd is empty or one word
+    if $sudo_cmd env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --no-download "$dir"/*.deb; then
+      echo "Installed the $(count "$dir") cached packages in $((SECONDS - start)) s, without the package lists"
+      exit 0
+    fi
+    echo "::notice::The cached packages could not be installed by themselves; the install reads the package lists"
+    exit 1
+    ;;
   restore)
     # A Docker-style image deletes each package after installing it; the runner images do not. Make sure of it.
     if [ -e /etc/apt/apt.conf.d/docker-clean ]; then

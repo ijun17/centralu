@@ -907,8 +907,9 @@ jobs:
       # dpkg's locks; the second try stops it first (.github/scripts/stop-leftover-apt.sh) and asks mirrors outside Canonical
       # (.github/scripts/apt-fallback-mirror.sh, #2198). Limits and a retry were not enough on 2026-10-26 (#1592, #1597): both tries timed out on the mirror. So the downloaded .deb files are cached,
       # by runner image and Playwright's version, and put back in apt's archive folder before the install; apt then asks
-      # the network for the package lists only (.github/scripts/apt-deb-cache.sh). The cache is saved right after a
-      # successful install, not at the end of the job, so a failed test run does not keep it from filling.
+      # the network for the package lists only (.github/scripts/apt-deb-cache.sh). Those lists took 1 min 50 s on a slow
+      # mirror, so a cache hit installs the cached files alone, offline, and reads the lists only when that fails. The cache
+      # is saved right after a successful install, not at the end of the job, so a failed test run does not keep it from filling.
       - name: Read Playwright's version
         id: playwright
         run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
@@ -936,7 +937,7 @@ jobs:
         id: libraries
         timeout-minutes: 3
         continue-on-error: true
-        run: pnpm exec playwright install-deps webkit
+        run: bash .github/scripts/apt-deb-cache.sh install "$RUNNER_TEMP/apt-debs" || pnpm exec playwright install-deps webkit
 
       - name: Install WebKit system libraries, second try
         if: steps.libraries.outcome == 'failure'
@@ -1041,7 +1042,7 @@ jobs:
         id: libraries
         timeout-minutes: 3
         continue-on-error: true
-        run: pnpm exec playwright install-deps chromium
+        run: bash .github/scripts/apt-deb-cache.sh install "$RUNNER_TEMP/apt-debs" || pnpm exec playwright install-deps chromium
 
       - name: Install Chromium system libraries, second try
         if: steps.libraries.outcome == 'failure'
@@ -1208,7 +1209,7 @@ jobs:
         id: libraries
         timeout-minutes: 3
         continue-on-error: true
-        run: pnpm exec playwright install-deps webkit
+        run: bash .github/scripts/apt-deb-cache.sh install "$RUNNER_TEMP/apt-debs" || pnpm exec playwright install-deps webkit
 
       - name: Install WebKit system libraries, second try
         if: steps.libraries.outcome == 'failure'
