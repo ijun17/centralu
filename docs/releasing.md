@@ -101,18 +101,19 @@ script rehearses by default and why nothing publishes automatically.
   answers the batch tier for such a run: `verify` and its test shards always; the bundles, the keeper end to end and the
   content verifier by the files, as on any full run (`bundle`, `host`); the Windows unit tests, the macOS tests and the
   remote Node's tests narrowed to the tests that import a changed file at any depth (`changed`, `tooling/os-tests.ts
-  --reaching`, whose selection of tests for each OS is unchanged), and the tests that reach a code file holding a
-  changed file's name (a script a test starts by its path; for a Centralu app's file, the app's name, as the runtime runs
-  it from its folder). A changed file the import walk cannot see (one that is not code, code no test imports, a deleted
-  file) reaches only the tests through a file holding its stem (its name up to the first dot, so a helper building the
-  path from it counts), or, when other files share its name, its own path from a folder they lack or its stem as a
-  string; the whole list runs when no file holds it, more than five do, or the stem is a common one (`index`, `config`, `types`: a name code builds into paths), as it does for vitest's config
-  and the setup files it names (every test file runs through them), a build or CI file or files not known (`namingFiles` in
-  `tooling/e2e-affected.ts`, one rule for the OS tests and the scenarios). The UI scenarios in both browsers and the ux
+  --reaching`, whose selection of tests for each OS is unchanged) or start one by its path (`tooling/ts-starts.ts` reads
+  each test's starts from its source; `tooling/os-layer.test.ts` fails on a start it cannot resolve unless
+  `TS_STARTS_BY_HAND` names it, which is why a `.ts` module is followed by imports and starts alone), and for a script
+  (`.mjs`, `.mts`, `.cjs`, `.js`) the tests importing a file that names it whole (`namingFiles` in
+  `tooling/e2e-affected.ts`). The whole list runs when the import walk cannot see a change's reach: a changed file that
+  is not code, code no test imports or a deleted one, a Centralu app's file (run from its folder), a script whose name
+  another file shares or that a file no test imports names, vitest's config and the setup files it names (every test file runs through them), a build or CI file, or files not
+  known. The UI scenarios in both browsers and the ux
   tasks run every spec when the files reach the screen (`screenFiles` in `ci-changes.mjs`, the one definition, which
   `tooling/build-workflow.test.ts` checks by walking what `e2e/` and `apps/web` import and read: every scenario loads the
-  whole app, so no import walk sees that reach), else the specs that import a changed file or a file naming one (`pnpm
-  e2e --affected` with the files `changes` names). Left to main: the Windows lint and types
+  whole app, so no import walk sees that reach), else the specs that import a changed file (`pnpm e2e --affected` with the
+  files `changes` names), every spec when one of them is not code. Text is never what narrows: it cannot see a path built
+  from parts (`join(dir, name)`), so it only adds tests to what imports reach (#2740 review). Left to main: the Windows lint and types
   (the same lint and tsc `verify` runs on Linux, on the same files) and the `full tier` job. Main's push run therefore
   runs every job after a batch lands: the batch never passed `full tier`, so it stands for no push run (below, "Main's run
   on a tree a batch passed"). The main guard is the net for what the batch left out, as it is for every landing. The

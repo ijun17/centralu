@@ -5,8 +5,8 @@
  * depth, differs from where the branch left main, uncommitted and untracked files included (specsReaching); every spec
  * is when the change reaches the config or a file it names (configReached). Not followed, as they name no file TypeScript resolves: a file read without an import (a JSON fixture read from disk),
  * an imported asset (`import url from './a.png'`), a module loaded through `createRequire`, and an `import()` of a path
- * built at run time (a template string). Given CI's list (CC_CHANGED_FILES), a changed file that is not code reaches
- * the specs that reach a code file naming it, and every spec when none does or its name is common (withNamingFiles). Each engine's specs are the ones Playwright lists for it, so a `-webkit.spec.ts`
+ * built at run time (a template string). Given CI's list (CC_CHANGED_FILES), a changed file that is not code makes every
+ * spec affected (unseenByImports). Each engine's specs are the ones Playwright lists for it, so a `-webkit.spec.ts`
  * twin, which a one-engine run leaves out (playwright.config.ts), is left out here too. A spec drives a browser: it
  * imports e2e/ helpers, and only a few of those import the window's or the host's code (the theme, for one), so most
  * changes to the window pick no spec. When none is picked and CI's screen check (screenFiles,
@@ -61,71 +61,21 @@ export function repositoryFiles(cwd = process.cwd()): string[] {
     .filter(Boolean)
 }
 
-/** More files than this naming one: its name says too little to narrow on (`namingFiles`) */
-export const NAMING_FILES_MAX = 5
-/** Names (without the extension) many files carry and code builds into paths, so a text that has one points at no one file */
-const COMMON_NAMES = new Set(['index', 'config', 'types', 'main', 'package', 'tsconfig', 'readme', 'settings', 'data', 'fixture', 'test'])
-
 /**
- * The code files among `files` (the repository's paths) whose text names `file`: where a change the import walk cannot
- * follow (a fixture read from disk, a script a test starts by its path) is read from, so a batch's run (#2729) runs the
- * tests that reach those instead of every test. A text names it when it holds its stem (its file name up to the first dot,
- * so a helper that builds `${stem}.golden.txt` counts); when other files of the repository share its file name, its path
- * from the nearest folder none of them has (`antigravity-1.5.2/signed-out.jsonl`), since a stem or a name points at
- * any of them and a helper building the path from parts is not seen; a file of a Centralu
- * app is named by the app's name (`appOf`). With `by: 'name'` the whole file name is asked instead of the stem (the
- * scripts a reached file is also started as). Null when that does not narrow it, and the whole list runs: no file names
- * it (it may be found by a pattern or a folder walk), its twins leave no folder of its own, its stem is a common one
- * (COMMON_NAMES), or more than `max` files name it. The one rule of the OS tests' narrowing (tooling/os-tests.ts
- * --reaching) and the scenarios' (`--affected` given CC_CHANGED_FILES).
+ * The code files among `files` (the repository's paths) that hold `file`'s file name whole (`release.mjs`, not
+ * `prerelease.mjs`): where code a test imports is also started or read by its path. Null when another tracked file has the
+ * same name, as a text naming it cannot say which. Text cannot see a path built from parts (`join(dir, name)`), so this only
+ * ever adds to what imports reach: a file the import walk cannot see is never narrowed by text (#2740 review).
  */
-export function namingFiles(file: string, files: readonly string[], read: (file: string) => string, o: { max?: number; by?: 'stem' | 'name' } = {}): string[] | null {
-  const app = appOf(file)
+export function namingFiles(file: string, files: readonly string[], read: (file: string) => string): string[] | null {
   const name = basename(file)
-  const stem = name.replace(/\..*$/, '')
-  if (!app && COMMON_NAMES.has(stem.toLowerCase())) return null
-  let word = app ?? (o.by === 'name' ? name : stem)
-  const twins = app ? [] : files.filter((f) => f !== file && basename(f) === name)
-  if (twins.length) {
-    // The path from the nearest folder no twin has: only a text holding that tells them apart
-    const parts = file.split('/')
-    const at = parts.slice(0, -1).findLastIndex((seg) => twins.every((t) => !t.split('/').includes(seg)))
-    if (at < 0) return null
-    word = parts.slice(at).join('/')
-  }
-  const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  // Whole: `update` is not named by `apply-update.ts`. Of twins, a string that is just the stem names it too: a helper
-  // that builds the path from it (`recording('load')`) cannot be told from one building a twin's, so it counts
-  const holds = new RegExp(`(?<![\\w-])${escape(word)}(?![\\w-])${twins.length ? `|['"\`]${escape(stem)}['"\`]` : ''}`)
-  const naming = files.filter((f) => f !== file && CODE_FILE.test(f) && holds.test(read(f)))
-  return naming.length === 0 || naming.length > (o.max ?? NAMING_FILES_MAX) ? null : naming
+  if (files.some((f) => f !== file && basename(f) === name)) return null
+  const holds = new RegExp(`(?<![\\w.-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`)
+  return files.filter((f) => f !== file && CODE_FILE.test(f) && holds.test(read(f)))
 }
 
-/** The app a file of a Centralu app (`.centralu/apps/<app>/`) belongs to: the runtime runs it from its folder by that name, and no test names the file itself */
-const appOf = (file: string): string | null => /^\.centralu\/apps\/([^/]+)\//.exec(file)?.[1] ?? null
-
-/**
- * `changed` (repository paths under `root`) with, for each file that is not code (no import names it), the code files
- * naming it (namingFiles): the files the specs' import walk then looks for. Null when one is named by no file or by a
- * common name: every spec is affected.
- */
-export function withNamingFiles(changed: string[], root: string): string[] | null {
-  const unseen = changed.filter((f) => !CODE_FILE.test(f))
-  if (!unseen.length) return changed
-  const files = repositoryFiles(root)
-  const texts = new Map<string, string>()
-  const read = (f: string): string => {
-    if (!texts.has(f)) texts.set(f, statSync(join(root, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(root, f), 'utf8') : '')
-    return texts.get(f) ?? ''
-  }
-  const reach = [...changed]
-  for (const file of unseen) {
-    const naming = namingFiles(file, files, read)
-    if (!naming) return null
-    reach.push(...naming)
-  }
-  return reach
-}
+/** Whether a changed list holds a file the specs' import walk cannot see (one that is not code): every spec is affected then */
+export const unseenByImports = (changed: readonly string[]): boolean => changed.some((f) => !CODE_FILE.test(f))
 
 /**
  * The argument that keeps one engine's results (traces, error context) in `test-results/<engine>` beside the config

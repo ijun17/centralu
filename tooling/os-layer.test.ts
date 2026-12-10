@@ -15,6 +15,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 import { g, gitAsT } from './git-fixture.test-helpers.js'
 import { baseCommit, renamesSince } from './lint-allowlist.js'
+import { startsTests, tsStarts } from './ts-starts.js'
 import { COLLECT_SECS, DURATIONS, balance, droppedPieces, droppedPiecesSince, everyOsTestsIn, splitFilesAt, splitPieces, type SplitFiles, durationsFromReports, formatDurations, linuxTests, macTests, osSelector, parseDurations, refreshDurations, refreshDurationsFile, remoteNodeTests, repoFiles, tightened, treeAt, vitestFiles, type TimedOs } from './os-tests.js'
 import { SLOW } from './test-timing.js'
 import * as layer from './os-layer.js'
@@ -477,74 +478,105 @@ describe('the tests that run on every OS', () => {
   })
 
   // #2729: a merge queue batch runs the OS tests its files can affect, and the whole list where nothing narrows it
-  // #2740 review: three recordings share a file name across versions, and the replay test builds the path from the stem
-  // (`recording152('load')`); a file naming the other version's path, or only the name, must not narrow it away
-  it("keeps the tests that build a recording's path from its stem when other versions share its file name", async () => {
-    const replay = 'packages/agent-host/src/adapters/antigravity/replay.test.ts'
-    const tests = [replay, 'packages/agent-host/src/adapters/grok/sign-in.test.ts', 'packages/agent-host/src/adapters/acp/history.test.ts']
-    const selector = osSelector()
-    const files = repoFiles()
-    for (const name of ['signed-out', 'history', 'load']) {
-      const recording = `packages/agent-host/src/adapters/antigravity/recordings/antigravity-1.5.2/${name}.jsonl`
-      expect(await selector.reachingTests(tests, [recording], tests, files), recording).toContain(replay)
-    }
-  }, 60_000 * SLOW)
-
-  it('narrows a list to the tests that reach a changed file, by import or by a file naming it, and keeps it whole when nothing narrows it', async () => {
+  // #2729, #2740 review: a merge queue batch runs the OS tests its files can affect by import. Text cannot see a path built
+  // from parts, so it only adds to what imports reach, and anything the walk cannot see runs the whole list
+  it('narrows a list to the tests that import a changed file, and keeps it whole where the import walk cannot see the reach', async () => {
     const [A, B, C, LIB, DEEP, SPAWNED, RUNNER] = ['tooling/zz-a.test.ts', 'tooling/zz-b.test.ts', 'tooling/zz-c.test.ts', 'tooling/zz-lib.ts', 'tooling/zz-deep.ts', 'tooling/zz-spawned.mjs', 'tooling/zz-runner.ts']
-    const many = Array.from({ length: 6 }, (_, i) => [`tooling/zz-many-${i}.ts`, "export const p = 'zz-shared.json'\n"] as const)
     const files = new Map<string, string>([
-      [A, "import { lib } from './zz-lib.js'\nimport { tool } from './zz-tool.js'\nimport { f } from '../e2e/zz-fixture.js'\nexport const a = [lib, tool, f]\n"],
-      ['tooling/zz-tool.ts', 'export const tool = 1\n'],
-      ['e2e/zz-fixture.ts', 'export const f = 1\n'],
-      ['.centralu/apps/zz-app/main.mjs', 'export {}\n'],
-      [B, "export const b = ['node', 'tooling/zz-tool.ts']\nexport const rec = (n: string) => `zz-rec/v2/${n}.jsonl`\nexport const load = rec('zzload')\n"],
-      ['tooling/zz-rec/v1/zzload.jsonl', '{}'],
-      ['tooling/zz-rec/v2/zzload.jsonl', '{}'],
-      [C, "import { run } from './zz-runner.js'\nexport const c = run\n"],
-      [LIB, `import { deep } from './zz-deep.js'\n${many.map(([f], i) => `import { p as p${i} } from './${f.slice('tooling/'.length, -3)}.js'\n`).join('')}export const lib = deep\n`],
+      [A, "import { lib } from './zz-lib.js'\nimport { f } from '../e2e/zz-fixture.js'\nexport const a = [lib, f]\n"],
+      [B, "import { tool } from './zz-tool.js'\nexport const b = tool\n"],
+      [C, "import { run } from './zz-runner.js'\nspawn(process.execPath, ['--import', 'tsx', 'tooling/zz-tool.ts'])\nexport const c = run\n"],
+      [LIB, "import { deep } from './zz-deep.js'\nexport const lib = deep\n"],
       [DEEP, 'export const deep = 1\n'],
-      [SPAWNED, "export const data = 'zz-data.json'\n"],
-      [RUNNER, "export const run = ['node', 'tooling/zz-spawned.mjs', 'index.json', 'zz-app', 'vitest.config.ts', 'vitest-data-dir.ts', 'zzload.jsonl']\n"],
+      // Imported by B, and started by C by its path
+      ['tooling/zz-tool.ts', 'export const tool = 1\n'],
+      // A script C's runner names, and one no test imports that names LIB (a .ts module: followed by imports alone)
+      [RUNNER, "export const run = ['node', 'tooling/zz-started.mjs']\n"],
+      ['tooling/zz-started.mjs', 'export {}\n'],
+      [SPAWNED, "export const s = ['zz-lib.ts', 'zz-started.mjs']\n"],
+      ['e2e/zz-fixture.ts', 'export const f = 1\n'],
+      ['e2e/zz-spec.spec.ts', 'export {}\n'],
       ['tooling/zz-data.json', '{}'],
-      ['tooling/zz-lonely.json', '{}'],
-      ['tooling/zz-shared.json', '{}'],
-      ['tooling/index.json', '{}'],
-      ...many,
+      ['.centralu/apps/zz-app/main.mjs', 'export {}\n'],
+      ['tooling/a/zz-twin.ts', 'export const t = 1\n'],
+      ['tooling/b/zz-twin.ts', 'export const t = 2\n'],
     ])
+    files.set(A, files.get(A)! + "import { t } from './a/zz-twin.js'\nexport const twin = t\n")
     const selector = osSelector(files)
     const reaching = (changed: string[], tests = [A, B, C]) => selector.reachingTests(tests, changed, [A, B, C], [...files.keys(), 'tooling/vitest-data-dir.ts'])
     // A test itself, a module it imports, and one that module imports
     expect(await reaching([A])).toEqual([A])
-    expect(await reaching([LIB])).toEqual([A])
     expect(await reaching([DEEP])).toEqual([A])
     expect(await reaching([B, DEEP])).toEqual([A, B])
     // Of the list given only: a test the job does not run stays out
     expect(await reaching([B], [A])).toEqual([])
-    // Code a test imports, and that another starts by its path: both
-    expect(await reaching(['tooling/zz-tool.ts'])).toEqual([A, B])
-    // A file of the scenarios reaches the tests that import it and no other (vitest does not run the scenarios)
+    // Code a test imports and another starts by its path: both
+    expect(await reaching(['tooling/zz-tool.ts'])).toEqual([B, C])
+    // A .ts module text names but no test starts: its importers only
+    expect(await reaching([LIB])).toEqual([A])
+    // A file of the scenarios that a test imports reaches it; a spec no test imports reaches nothing (vitest does not run them)
     expect(await reaching(['e2e/zz-fixture.ts'])).toEqual([A])
-    expect(await reaching(['e2e/playwright.config.ts'])).toEqual([])
-    // Deleted code is asked as a file the walk cannot see: a test may still start it by its path
-    expect(await reaching(['tooling/zz-gone.ts'])).toEqual([A, B, C])
-    // Of files sharing a name, the ones holding its own path or building it from its stem; not one naming only the name
-    expect(await reaching(['tooling/zz-rec/v2/zzload.jsonl'])).toEqual([B])
-    // Code no test imports (a script a test starts by its path): the tests reaching the code that names it, in turn for a
-    // file only that script names
-    expect(await reaching([SPAWNED])).toEqual([C])
-    expect(await reaching(['tooling/zz-data.json'])).toEqual([C])
-    // A file of a Centralu app: the tests that name the app, which the runtime runs from its folder
-    expect(await reaching(['.centralu/apps/zz-app/main.mjs'])).toEqual([C])
-    // vitest's config and the setup files it names: every test file runs through them
-    expect(await reaching(['vitest.config.ts'])).toEqual([A, B, C])
-    expect(await reaching(['tooling/vitest-data-dir.ts'])).toEqual([A, B, C])
-    // Named by no file, by a common name, or by more files than a handful, and Rust no code names: the whole list
-    expect(await reaching(['tooling/zz-lonely.json'])).toEqual([A, B, C])
-    expect(await reaching(['tooling/index.json'])).toEqual([A, B, C])
-    expect(await reaching(['tooling/zz-shared.json'])).toEqual([A, B, C])
-    expect(await reaching([B, 'apps/desktop/src-tauri/src/zz-none.rs'])).toEqual([A, B, C])
+    expect(await reaching(['e2e/zz-spec.spec.ts'])).toEqual([])
+    // The whole list: a script a file no test imports names, a name another file shares, code no test imports, deleted
+    // code, a file that is not code, a Centralu app's file, vitest's config and the setup files it names
+    for (const changed of ['tooling/zz-started.mjs', SPAWNED, 'tooling/zz-gone.ts', 'tooling/zz-data.json', '.centralu/apps/zz-app/main.mjs', 'vitest.config.ts', 'tooling/vitest-data-dir.ts', 'apps/desktop/src-tauri/src/zz-none.rs']) {
+      expect(await reaching([changed]), changed).toEqual([A, B, C])
+    }
   })
+
+  // #2740 review: a .ts module is followed by imports and starts alone, so every start of TypeScript by a path in a test
+  // or test helper must be one tooling/ts-starts.ts resolves, or one TS_STARTS_BY_HAND names
+  it('resolves every TypeScript a test starts by its path, or has it by hand, and keeps no hand entry the scan does not need', () => {
+    const files = repoFiles()
+    const read = (f: string) => readFileSync(f, 'utf8')
+    const unresolved = files.filter(startsTests).flatMap((f) => tsStarts(f, files, read).filter((s) => !s.files.length).map((s) => ({ file: f, line: s.line })))
+    const byHand = layer.TS_STARTS_BY_HAND.map(({ file, line }) => ({ file, line }))
+    expect(unresolved.filter((u) => !byHand.some((h) => h.file === u.file && h.line === u.line)), 'add each to TS_STARTS_BY_HAND (tooling/os-layer.js) with the files it starts').toEqual([])
+    expect(byHand.filter((h) => !unresolved.some((u) => u.file === h.file && u.line === h.line)), 'the scan resolves these now, or they are gone: take them out').toEqual([])
+  }, 60_000 * SLOW)
+
+  it('reads the TypeScript a test starts: by a path, a constant, an imported one, a script it writes first; not git, not a pattern', () => {
+    const texts: Record<string, string> = {
+      'tooling/a.test.ts': [
+        "import { MAIN } from './a.test-helpers.js'",
+        "spawn(process.execPath, ['--import', 'tsx', MAIN])",
+        "const SCRIPT = join(import.meta.dirname, '..', 'scripts', 'run.mts')",
+        "spawnSync(process.execPath, ['--import', 'tsx', SCRIPT])",
+        "const child = join(dir, 'child.mts')",
+        "writeFileSync(child, `import { x } from ${JSON.stringify(join(import.meta.dirname, 'lib.ts'))}`)",
+        "execFile(process.execPath, ['--import', 'tsx', child], () => {})",
+        "spawnSync('git', ['cat-file', '-e', 'HEAD:tooling/lib.ts'])",
+        "/x/.exec('tooling/lib.ts')",
+        "spawn(process.execPath, ['--import', 'tsx', somewhere])",
+      ].join('\n'),
+      'tooling/a.test-helpers.ts': "export const MAIN = 'packages/x/main.ts'\n",
+    }
+    const files = [...Object.keys(texts), 'packages/x/main.ts', 'scripts/run.mts', 'tooling/lib.ts']
+    const starts = tsStarts('tooling/a.test.ts', files, (f) => texts[f] ?? '')
+    expect(starts.map((s) => [s.line, s.files])).toEqual([
+      [2, ['packages/x/main.ts']],
+      [4, ['scripts/run.mts']],
+      [7, ['tooling/lib.ts']],
+      [10, []],
+    ])
+  })
+
+  // #2740 review: inputs text matching narrowed wrongly (paths built from parts or shared names) run the whole list
+  it('keeps the whole list for the files the review found text narrowing wrongly on', async () => {
+    // Over every test vitest runs, as the jobs ask: a file naming the change is then reached by some test
+    const tests = await vitestFiles()
+    const selector = osSelector()
+    const files = repoFiles()
+    for (const changed of [
+      'apps/desktop/src-tauri/shell/Cargo.toml',
+      'apps/desktop/content-verify/src/place.rs',
+      'packages/agent-host/src/adapters/claude/transcripts/claude-code-2.1.296/provenance.jsonl',
+      'tooling/lint-allowlist/packages-ui.txt',
+      ...['signed-out', 'history', 'load'].map((n) => `packages/agent-host/src/adapters/antigravity/recordings/antigravity-1.5.2/${n}.jsonl`),
+    ]) {
+      expect(await selector.reachingTests(tests, [changed], tests, files), changed).toEqual(tests)
+    }
+  }, 60_000 * SLOW)
 
   it('names the tests cut from a picked one that are not picked themselves, and no other new test', () => {
     const text = (n: number) => 'x\n'.repeat(n)

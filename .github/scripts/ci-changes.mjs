@@ -10,7 +10,7 @@
 //   batch   a manual run that asks for the quick tier (input `tier: quick`), off main: the merge queue's batches
 //           (#2729, the owner's decision of 2026-12-10). The checks its files can affect, and nothing else: `verify`
 //           always; the jobs a group below names, by the files; inside the OS test jobs only the tests a changed file
-//           reaches (`changed`, tooling/os-tests.ts --reaching: by import, or through a file naming it), and in the UI scenarios and ux tasks every spec
+//           reaches (`changed`, tooling/os-tests.ts --reaching: by import, the whole list where imports cannot tell), and in the UI scenarios and ux tasks every spec
 //           when the files reach the screen, else the specs that import a changed file (`e2e_affected`). The rest of
 //           the full tier (Windows lint and types, the `full tier` job) runs on main after the batch lands.
 //   none    a draft pull request (#1066): `changes` alone. A stack's lower PRs are drafts

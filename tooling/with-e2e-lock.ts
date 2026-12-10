@@ -24,7 +24,7 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
-import { AFFECTED, changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, reachesScreen, readListing, runAffected, specFilter, specsReaching, withNamingFiles, withoutShard, type Engine, type Listing } from './e2e-affected.js'
+import { AFFECTED, changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, reachesScreen, readListing, runAffected, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { acquireLock, passesSignalOn, runsInTurn, signalExit, withoutSeparator, type Held } from './e2e-lock.js'
 import { tellMainServer } from './dev-server-checkout.js'
 
@@ -136,14 +136,14 @@ const code = changed
   ? await (async () => {
       const root = process.cwd()
       const changedPaths = changed.map((f) => resolve(root, f))
-      // A list CI gives holds no documents. A branch's own does, and a document no code names would run every spec
-      const reach = given ? withNamingFiles(changed, root) : changed
-      if (!reach) console.error('e2e: a changed file that is not code is named by no code file, or by a common name: every spec is affected.')
+      // A list CI gives holds no documents. A branch's own does, and a document would run every spec
+      const everySpec = given !== null && unseenByImports(given)
+      if (everySpec) console.error('e2e: a changed file is not code, so no import walk sees what reads it: every spec is affected.')
       return runAffected({
         base: base ?? 'main',
         config: () => configReached(resolve(root, configOf(commandArgs)), changedPaths, root).map((f) => relative(root, f)),
         list: listing,
-        pick: (specs) => (reach ? specsReaching(specs, reach.map((f) => resolve(root, f)), root) : specs),
+        pick: (specs) => (everySpec ? specs : specsReaching(specs, changedPaths, root)),
         run: (engine, specs) => runOnce([engineOutput(commandArgs, engine), ...(specs ?? []).map(specFilter)], { E2E_BROWSER: engine }),
         stopCode: () => (passedOn === null ? null : signalExit(passedOn)),
         screen: () => reachesScreen(changed, root),

@@ -48,9 +48,10 @@ import { fileURLToPath } from 'node:url'
 import { Linter, type Rule } from 'eslint'
 import tseslint from 'typescript-eslint'
 import { CODE_FILE as CODE, changedFilesOf, namingFiles, repositoryFiles } from './e2e-affected.js'
+import { startsTests, tsStarts } from './ts-starts.js'
 import plugin, { loadedSpecifier } from './eslint-platform-checks.js'
 import { baseCommit, renamesSince, type Rename } from './lint-allowlist.js'
-import { EVERY_OS_TESTS, OS_ALLOWLIST, inOsLayer, isChecked, isRepoApp, parseOsAllowlist } from './os-layer.js'
+import { EVERY_OS_TESTS, OS_ALLOWLIST, TS_STARTS_BY_HAND, inOsLayer, isChecked, isRepoApp, parseOsAllowlist } from './os-layer.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -160,6 +161,9 @@ const workingTree = (root: string): Tree => ({
 })
 
 const WORKING_TREE = workingTree(ROOT)
+
+/** Code a process can start by its path (`node x.mjs`): the files a test may also start rather than import */
+const STARTED = /\.(mjs|mts|cjs|js)$/
 
 /** The config every vitest run of the repository loads */
 const VITEST_CONFIG = 'vitest.config.ts'
@@ -289,9 +293,13 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
    */
   const selectMacTests = (tests: readonly string[]): Promise<string[]> => filterYielding(tests, (t) => whyEveryOs(t) !== null || reachesTempFolder(t))
 
-  /** A file and every repository file it imports, at any depth */
+  const closures = new Map<string, Set<string>>()
+  /** A file and every repository file it imports, at any depth (once per file: the tree a selector reads does not change) */
   function importClosure(file: string): Set<string> {
+    const known = closures.get(file)
+    if (known) return known
     const seen = new Set<string>([file])
+    closures.set(file, seen)
     const queue = [file]
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       for (const spec of scanFile(next).imports) {
@@ -307,42 +315,66 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
 
   /**
    * The tests of `tests` a change can affect (#2729, a merge queue batch): those that are, or import at any depth, a file
-   * of `changed`, or a code file of `files` naming one (namingFiles: a script a test also starts or reads by its path).
-   * A changed file the import walk cannot see (one that is not code: a fixture read from disk, a stylesheet, Rust; or
-   * code that no test of `all` imports) reaches only the tests that reach a file naming it, in turn; all of `tests` when
-   * one is named by no file or by a common name, and when a change reaches what every test file runs through: vitest's
-   * config, the setup files it names, and what they import (`harness`). A UI scenario (`e2e/`) reaches the tests that
-   * import it and nothing more: vitest does not run them. A deleted file is asked as one the walk cannot see; `changed`
-   * holds no documents.
+   * of `changed`, or start one by its path (`reachClosure`: tooling/ts-starts.ts, held complete by tooling/os-layer.test.ts,
+   * is why a .ts module is followed by imports and starts alone), and those reaching a script that names a changed one
+   * whole (namingFiles: a .mjs/.mts/.cjs/.js file a test also starts by a path it builds). All of `tests` when the import walk cannot see a change's reach: a changed file that is not code,
+   * code that no test of `all` imports or that is deleted, a file of a Centralu app (run from its folder), a name another
+   * tracked file shares, a file naming it that no test imports, or vitest's config, the setup files it names and what
+   * they import (`harness`, which every test file runs through). Text cannot see a path built from parts, so it only adds
+   * to what imports reach. Code under `e2e/` that no test imports reaches nothing: vitest does not run the scenarios.
+   * `changed` holds no documents.
    */
   async function reachingTests(tests: readonly string[], changed: readonly string[], all: readonly string[], files: readonly string[]): Promise<string[]> {
-    const closures = new Map<string, Set<string>>()
+    const tested = new Map<string, Set<string>>()
     for (const t of all) {
-      if (isFile(t)) closures.set(t, importClosure(t))
+      if (isFile(t)) tested.set(t, reachClosure(t, files))
       await new Promise((done) => setImmediate(done))
     }
     if (changed.some((f) => harness(files).has(f))) return [...tests]
-    const reached = (f: string) => [...closures.values()].some((c) => c.has(f))
+    const reached = (f: string) => [...tested.values()].some((c) => c.has(f))
     const readOrNothing = (f: string) => (isFile(f) ? read(f) : '')
     const hits = new Set<string>()
-    const seen = new Set<string>()
-    // Each changed file, and each file found naming one: `named` when found as naming a file a test imports
-    const queue: { file: string; named: boolean }[] = changed.map((file) => ({ file, named: false }))
-    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-      const { file, named } = next
-      if (seen.has(file)) continue
-      seen.add(file)
-      if (file.startsWith('e2e/') || (CODE.test(file) && reached(file))) {
-        hits.add(file)
-        // The tests that also read or start it by its path, through each code file naming it whole, in turn
-        if (!named && !file.startsWith('e2e/')) queue.push(...(namingFiles(file, files, readOrNothing, { max: Infinity, by: 'name' }) ?? []).map((f) => ({ file: f, named: true })))
-        continue
-      }
+    for (const file of changed) {
+      if (file.startsWith('e2e/') && CODE.test(file) && !reached(file)) continue
+      if (file.startsWith('.centralu/apps/') || !CODE.test(file) || !reached(file)) return [...tests]
+      hits.add(file)
+      if (!STARTED.test(file)) continue
       const naming = namingFiles(file, files, readOrNothing)
-      if (!naming) return [...tests]
-      queue.push(...naming.map((f) => ({ file: f, named: false })))
+      if (!naming || !naming.every(reached)) return [...tests]
+      for (const f of naming) hits.add(f)
     }
-    return tests.filter((t) => [...hits].some((f) => closures.get(t)?.has(f)))
+    return tests.filter((t) => [...hits].some((f) => tested.get(t)?.has(f)))
+  }
+
+  /**
+   * A test's import closure with what it starts by path (tooling/ts-starts.ts, and TS_STARTS_BY_HAND), and what those
+   * import and start, at any depth: what a change can reach a test through. Not the OS selection's own closure, which
+   * reads imports only.
+   */
+  function reachClosure(test: string, files: readonly string[]): Set<string> {
+    const seen = new Set<string>()
+    const queue = [test]
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      if (seen.has(next)) continue
+      seen.add(next)
+      for (const spec of scanFile(next).imports) {
+        const target = resolveImport(next, spec)
+        if (target) queue.push(target)
+      }
+      queue.push(...startedBy(next, files))
+    }
+    return seen
+  }
+
+  const starts = new Map<string, string[]>()
+  /** The files `file` starts by its path, when it is a test or a test helper */
+  function startedBy(file: string, files: readonly string[]): string[] {
+    const known = starts.get(file)
+    if (known) return known
+    const found = startsTests(file) && isFile(file) ? tsStarts(file, files, (f) => (isFile(f) ? read(f) : '')).flatMap((s) => s.files) : []
+    const all = [...found, ...TS_STARTS_BY_HAND.filter((h) => h.file === file).flatMap((h) => h.starts)]
+    starts.set(file, all)
+    return all
   }
 
   /** vitest's config, the files of `files` it names by their path (its setup files), and what each imports at any depth */

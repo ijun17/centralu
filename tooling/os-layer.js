@@ -195,4 +195,12 @@ export const EVERY_OS_TESTS = [
   })),
 ]
 
+/**
+ * The TypeScript a test or test helper starts by its path that tooling/ts-starts.ts cannot resolve from its source, by
+ * hand: `{ file, line, starts, why }`, `starts` the repository paths it runs. A batch's OS test selection follows these as
+ * imports; tooling/os-layer.test.ts fails on a start the scan cannot resolve that is not here, and on an entry here whose
+ * start the scan resolves now or no longer finds.
+ */
+export const TS_STARTS_BY_HAND = []
+
 export const REPO_ROOT = ROOT

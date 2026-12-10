@@ -15,4 +15,6 @@ export declare function readOsAllowlist(root?: string): string[]
 export declare function parseOsAllowlist(text: string): string[]
 export declare function mayTouchOs(file: string, allowlist: ReadonlySet<string>): boolean
 export declare const EVERY_OS_TESTS: ReadonlyArray<{ file: string; why: string }>
+/** TypeScript a test starts by its path that tooling/ts-starts.ts cannot resolve, by hand */
+export declare const TS_STARTS_BY_HAND: ReadonlyArray<{ file: string; line: number; starts: readonly string[]; why: string }>
 export declare const REPO_ROOT: string

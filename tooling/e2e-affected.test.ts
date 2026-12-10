@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, specFilter, specsReaching, withNamingFiles, withoutShard, type Engine, type Listing } from './e2e-affected.js'
+import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, namingFiles, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
 
 /* `pnpm e2e --affected` (tooling/e2e-affected.ts): which specs, and what a run that picks none says. */
@@ -184,39 +184,20 @@ describe('the affected specs', () => {
     })
   })
 
-  // #2729: a file no import names reaches the specs that reach a code file naming it; every spec when none, or many, do
-  it('follow a changed file that is not code to the code files that name it, and are every spec when its name narrows nothing', () => {
-    inTemp((repo) => {
-      execFileSync('git', ['init', '-q'], { cwd: repo, env: { ...process.env, ...NO_GIT_MAINTENANCE } })
-      const many = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`e2e/helpers/many-${i}.ts`, "export const p = 'shared.txt'\n"]))
-      write(repo, {
-        'tsconfig.json': JSON.stringify({ compilerOptions: { module: 'ESNext', moduleResolution: 'bundler' } }),
-        'e2e/fixtures/answers.golden.txt': 'yes\n',
-        'e2e/fixtures/shared.txt': 'x\n',
-        'e2e/fixtures/lonely.txt': 'x\n',
-        'e2e/fixtures/index.json': '{}',
-        'e2e/helpers/golden.ts': "export const golden = new URL('../fixtures/answers.golden.txt', import.meta.url)\nexport const index = 'index.json'\n",
-        'e2e/golden.spec.ts': "import { golden } from './helpers/golden.js'\nexport const g = golden\n",
-        'e2e/lone.spec.ts': 'export {}\n',
-        ...many,
-      })
-      const specs = ['golden.spec.ts', 'lone.spec.ts'].map((f) => join(repo, 'e2e', f))
-      const picked = (...changed: string[]) => {
-        const reach = withNamingFiles(changed, repo)
-        return reach && specsReaching(specs, reach.map((f) => join(repo, f)), repo).map((f) => f.slice(join(repo, 'e2e').length + 1))
-      }
-      expect(withNamingFiles(['e2e/lone.spec.ts'], repo)).toEqual(['e2e/lone.spec.ts'])
-      expect(picked('e2e/fixtures/answers.golden.txt')).toEqual(['golden.spec.ts'])
-      expect(picked('e2e/fixtures/answers.golden.txt', 'e2e/lone.spec.ts')).toEqual(['golden.spec.ts', 'lone.spec.ts'])
-      // Named by no file, by a common name, or by more files than a handful: no narrowing
-      expect(picked('e2e/fixtures/lonely.txt')).toBeNull()
-      expect(picked('e2e/fixtures/index.json')).toBeNull()
-      expect(picked('e2e/fixtures/shared.txt')).toBeNull()
-      expect(picked('e2e/fixtures/answers.golden.txt', 'e2e/fixtures/lonely.txt')).toBeNull()
-      // A file sharing its name with another, with no folder of its own to be told apart by: no narrowing
-      write(repo, { 'e2e/fixtures/old/answers.golden.txt': 'no\n' })
-      expect(picked('e2e/fixtures/answers.golden.txt')).toBeNull()
-    })
+  // #2740 review: text cannot see a path built from parts, so a file the import walk cannot see narrows nothing, and a
+  // name another file shares names neither
+  it('are every spec when a changed file is not code, and name a file only by its whole name, never a shared one', () => {
+    expect(unseenByImports(['e2e/lone.spec.ts', 'tooling/x.ts'])).toBe(false)
+    expect(unseenByImports(['e2e/lone.spec.ts', 'e2e/fixtures/answers.golden.txt'])).toBe(true)
+    const texts: Record<string, string> = {
+      'tooling/runs.ts': "spawn('node', ['scripts/release.mjs'])",
+      'tooling/pre.ts': "import './prerelease.mjs'",
+      'tooling/twin.ts': "read('a/load.jsonl')",
+    }
+    const files = ['scripts/release.mjs', 'scripts/prerelease.mjs', 'a/load.jsonl', 'b/load.jsonl', ...Object.keys(texts)]
+    const read = (f: string) => texts[f] ?? ''
+    expect(namingFiles('scripts/release.mjs', files, read)).toEqual(['tooling/runs.ts'])
+    expect(namingFiles('a/load.jsonl', files, read)).toBeNull()
   })
 
   it('are each run by a filter that matches that file and no other, on either separator', () => {
