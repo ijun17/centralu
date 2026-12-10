@@ -7,6 +7,7 @@ import { runProgram } from './system.mjs'
 import { tmpdir } from 'node:os'
 import { CANCELED_NOTE, LOST_RUNNER_NOTE, shutdownAt } from './run-failure.mjs'
 import { short } from './util.mjs'
+import { doneStatus } from './ci.mjs'
 import { now as clock } from './clock.mjs'
 
 const GH_TIMEOUT_MS = 30_000
@@ -291,12 +292,6 @@ const firstLine = (e) =>
     .split('\n')
     .map((l) => l.replace(/^gh:\s*/, '').trim())
     .find(Boolean) ?? 'no message'
-/**
- * A check run's or job's status as it is: one with a conclusion has completed, as GitHub sets a conclusion only then. GitHub
- * has been seen to keep `in_progress` beside a `success` and a `completed_at` (a job of batch 792, 2026-12-10), and a reader of
- * the status alone waited for it for ever
- */
-const doneStatus = (c) => (c.conclusion ? 'completed' : c.status)
 // Failures that say nothing about the thing asked for: gh cannot reach GitHub at all, or may not for now.
 export const FATAL = new Set(['network', 'auth', 'gh-missing', 'rate'])
 
@@ -492,7 +487,7 @@ export async function readWorkflowChecks(repo, sha, { workflows, event, branch, 
         if (!prs.some((p) => p.number === pr.number && p.base?.ref === pr.baseRefName && p.head?.sha === sha && p.head?.ref === pr.headRefName)) continue
       }
       const old = runs.get(run.id)
-      if (!old || (run.run_attempt ?? 1) >= (old.run_attempt ?? 1)) runs.set(run.id, run)
+      if (!old || (run.run_attempt ?? 1) >= (old.run_attempt ?? 1)) runs.set(run.id, { ...run, status: doneStatus(run) })
     }
   }
   const suites = new Set([...runs.values()].map((r) => r.check_suite_id).filter(Boolean))
@@ -914,7 +909,7 @@ const WORKFLOW = /^[\w.-]+\.ya?ml$/
 
 const runOf = (w) => ({
   id: w.id,
-  status: w.status,
+  status: doneStatus(w),
   conclusion: w.conclusion ?? null,
   event: w.event,
   headBranch: w.head_branch ?? null,

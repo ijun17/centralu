@@ -37,7 +37,9 @@ if (a[1].includes('/actions/runs?')) {
     : (scenario === 'cancelled' && workflowPolls < 2) || a[1].includes('/def5678/') ? 'cancelled'
     : process.env.FAKE_CONCLUSION
   const check = { status: 'completed', conclusion }
-  const checks = scenario === 'moving' && n === 0 ? [{ status: 'in_progress' }] : process.env.FAKE_PENDING && n === 0 ? [] : process.env.FAKE_PENDING && n === 1 ? [{ status: 'in_progress' }] : [check, check]
+  // Batch 792: GitHub kept a check in_progress beside its conclusion
+  const checks = scenario === 'stale' ? [{ status: 'in_progress', conclusion: 'success' }, check]
+    : scenario === 'moving' && n === 0 ? [{ status: 'in_progress' }] : process.env.FAKE_PENDING && n === 0 ? [] : process.env.FAKE_PENDING && n === 1 ? [{ status: 'in_progress' }] : [check, check]
   process.stdout.write(JSON.stringify({ check_runs: checks }))
 } else if (a[1].endsWith('/status')) process.stdout.write(JSON.stringify({ statuses: [] }))
 else if (a[1].includes('/commits/')) {
@@ -85,6 +87,12 @@ describe('wait-checks', { timeout: 30_000 * SLOW }, () => {
     const r = run(['--ref', 'main'], 'success', false, true)
     expect(r.status).toBe(0)
     expect(r.calls().filter((a) => a[1]?.includes('/check-runs'))).toHaveLength(3)
+    expect(r.stdout.trim()).toBe('ijun17/centralu@main (abc1234): 2/2 checks passed.')
+  })
+
+  it('reads a check with a conclusion as ended, whatever its status says', () => {
+    const r = run(['--ref', 'main'], 'success', false, false, 'stale')
+    expect(r.status).toBe(0)
     expect(r.stdout.trim()).toBe('ijun17/centralu@main (abc1234): 2/2 checks passed.')
   })
 

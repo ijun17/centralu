@@ -425,18 +425,21 @@ export function decideRun({ subject, head, checks, runs = [], failures = {}, now
       return { state: 'ci', patch: { noCiSince: since } }
     }
     // A required check not reported while nothing runs will not report by itself; nor will one that still reads pending
-    // once every run on the head has finished (GitHub left such a check in_progress with no end, batch 792)
+    // once its run has finished (GitHub left such a check in_progress with no end, batch 792)
     const missing = checks.rows.filter((r) => r.state === 'missing')
-    const finished = runs.length > 0 && runs.every((r) => r.status === 'completed')
-    const stuck = finished ? checks.rows.filter((r) => r.state === 'pending') : []
-    const running = runs.some((r) => r.status !== 'completed') || (!finished && checks.rows.some((r) => r.state === 'pending'))
+    // A pending check is stuck only when its own run has finished; one of a run not read here (a full run beside the pull
+    // request's) is still running
+    const ended = new Set(runs.filter((r) => r.status === 'completed' && r.suite).map((r) => r.suite))
+    const pending = checks.rows.filter((r) => r.state === 'pending')
+    const stuck = pending.filter((r) => ended.has(r.check?.suiteId))
+    const running = runs.some((r) => r.status !== 'completed') || pending.length > stuck.length
     if ((!missing.length && !stuck.length) || running) return { state: 'ci', patch: { noCiSince: null, missingSince: null } }
     const since = subject.head === head && subject.missingSince ? subject.missingSince : at
     if (now - Date.parse(since) > MISSING_MS) {
       const names = (rows) => rows.map((r) => `"${r.name}"`).join(', ')
       const said = [
         missing.length && `required check${missing.length === 1 ? '' : 's'} ${names(missing)} never reported on ${short(head)}, and nothing else is running (a renamed job, or a workflow its paths filter skipped). Fix the workflow or the required set, then push.`,
-        stuck.length && `required check${stuck.length === 1 ? '' : 's'} ${names(stuck)} still ${stuck.length === 1 ? 'reads' : 'read'} pending on ${short(head)} though every run there finished: GitHub's record of it never ended. Rerun that job on GitHub, or push again.`,
+        stuck.length && `required check${stuck.length === 1 ? '' : 's'} ${names(stuck)} still ${stuck.length === 1 ? 'reads' : 'read'} pending on ${short(head)} though ${stuck.length === 1 ? 'its run' : 'their runs'} finished: GitHub's record of it never ended.${subject.steps ? '' : ' Rerun that job on GitHub, or push again.'}`,
       ].filter(Boolean)
       return attention('missing-check', `${n}: ${said.join(' And ')}`)
     }

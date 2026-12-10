@@ -182,6 +182,13 @@ export function workflowCheckNames(text) {
   return { names: [...new Set(names)], unresolved: [...new Set(unresolved)], jobs: byJob }
 }
 
+/**
+ * A check run's, job's or workflow run's status as it is: one with a conclusion has completed, as GitHub sets a conclusion only then. GitHub
+ * has been seen to keep `in_progress` beside a `success` and a `completed_at` (a job of batch 792, 2026-12-10), and a reader of
+ * the status alone waited for it for ever
+ */
+export const doneStatus = (c) => (c.conclusion ? 'completed' : c.status)
+
 // --- What the reported checks add up to -----------------------------------------------------------
 
 const PASSED = new Set(['success', 'neutral', 'skipped'])

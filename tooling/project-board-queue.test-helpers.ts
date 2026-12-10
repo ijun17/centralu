@@ -25,7 +25,7 @@ export const SHA2 = 'beef000000000000000000000000000000000000'
 export const A = 'a'.repeat(40)
 export const B = 'b'.repeat(40)
 export const C = 'c'.repeat(40)
-export type Row = { name: string; status: string; conclusion: string | null; id?: number; jobId?: string; kind: 'run'; at?: string }
+export type Row = { name: string; status: string; conclusion: string | null; id?: number; jobId?: string; kind: 'run'; at?: string; suiteId?: number }
 export const check = (name: string, conclusion: string | null, extra: Partial<Row> = {}): Row => ({ kind: 'run', name, status: conclusion === null ? 'in_progress' : 'completed', conclusion, ...extra })
 export const NOW = Date.parse('2026-10-17T10:00:00Z')
 export const PROJECT = JSON.parse(readFileSync(join(REPO_ROOT, '.centralu/apps/project-board/project.json'), 'utf8'))

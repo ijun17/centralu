@@ -491,14 +491,36 @@ describe('what the merge queue decides for one poll', () => {
 
   // Batch 792 (2026-12-10): every run on the head finished, one check stayed pending with no end, and the queue waited for ever
   it('says when a required check still reads pending after every run on the head finished, instead of waiting for ever', () => {
-    const stuck = checksOf([check('verify', 'success'), check('windows tests', null)])
-    const first = decideCi({ item: fresh(), pr: openPr(), checks: stuck, runs: [run('success')], defaultBranch: 'main', now: NOW, ref })
+    const stuck = checksOf([check('verify', 'success', { suiteId: 51 }), check('windows tests', null, { suiteId: 51 })])
+    const done = [{ ...run('success'), suite: 51 }]
+    const first = decideCi({ item: fresh(), pr: openPr(), checks: stuck, runs: done, defaultBranch: 'main', now: NOW, ref })
     expect(first).toMatchObject({ state: 'ci', patch: { missingSince: new Date(NOW).toISOString() } })
-    const later = decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: [run('success')], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })
+    const later = decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: done, defaultBranch: 'main', now: NOW + 21 * 60_000, ref })
     expect(later).toMatchObject({ state: 'attention', reason: { kind: 'missing-check' } })
     expect(later.reason.text).toContain('"windows tests" still reads pending')
     // While its run goes on, a pending check is only running: no clock
-    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: [run(null)], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
+    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: [{ ...run(null), suite: 51 }], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
+  })
+
+  // #2760 review: the runs read are one per workflow, the pull request's first; a full run beside it on the head still goes
+  it("keeps waiting on a check pending in a run beside the pull request's, which still goes", () => {
+    const at = (m: number) => `2026-10-17T08:${String(m).padStart(2, '0')}:00Z`
+    const runs = latestRuns(
+      [
+        { id: 1, workflow_id: 7, event: 'pull_request', head_branch: 'feat/b77', status: 'completed', conclusion: 'success', created_at: at(0), check_suite_id: 51 },
+        { id: 2, workflow_id: 7, event: 'workflow_dispatch', head_branch: 'feat/b77', status: 'in_progress', conclusion: null, created_at: at(30), check_suite_id: 52 },
+      ],
+      { headRefName: 'feat/b77' },
+    )
+    expect(runs.map((r: { id: number }) => r.id)).toEqual([1])
+    const checks = checksOf([
+      check('verify', 'success', { suiteId: 51, at: at(1) }),
+      check('windows tests', 'success', { suiteId: 51, at: at(2) }),
+      check('verify', 'success', { suiteId: 52, at: at(31) }),
+      check('windows tests', null, { suiteId: 52, at: at(32) }),
+    ])
+    const first = decideCi({ item: fresh(), pr: openPr(), checks, runs, defaultBranch: 'main', now: NOW, ref })
+    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks, runs, defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci' })
   })
 
   it('counts a pull request found merged as landed only when it merged into the default branch', () => {
