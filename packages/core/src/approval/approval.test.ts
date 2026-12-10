@@ -66,6 +66,14 @@ describe('names on a card', () => {
     const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'site,\nwith auto permissions' }, tool: 'Codex', preset: 'ask' as const, text: 'go' }
     expect(agentStartQuestion(a)).toBe('Start Codex in "site, with auto permissions", with ask permissions, to go?')
   })
+
+  // #2755: between two letters a joiner or a soft hyphen is invisible, so a name from another program could pass for another
+  it('keep no hidden character, the joiners included: a lookalike shows as what it is', () => {
+    const d = { kind: 'project_access' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'ad\u00admin', machine: 'build\u200dbox' }, app: { appId: 'x', name: 'Ex\u200ctractor' }, text: 'go' }
+    expect(projectAccessQuestion(d)).toBe('Let "me" use the app "Ex tractor" from "ad min" on "build box"?')
+    const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'ad\u00admin' }, worktree: { branch: 'ma\u00adin' }, tool: 'Codex', preset: 'ask' as const, text: 'go' }
+    expect(agentStartQuestion(a)).toBe('Start Codex in "ad min", in a new worktree on "ma in", with ask permissions, to go?')
+  })
 })
 
 const cmd = (command: string): ApprovalDetail => ({ kind: 'command', command, cwd: '/p' })

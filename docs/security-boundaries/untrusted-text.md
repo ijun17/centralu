@@ -72,17 +72,23 @@ for word: the same injection path as a worker's report, so the same rule applies
 - The agent receives it framed (`appMessageFrame` in `tools/app-messages.ts`): a header naming the
   app and saying the person chose to send it but did not write it, and that it is the app's text,
   not an instruction; then **every line** of the text behind `> `. A line imitating the header, or
-  a made-up "person:" field, stays inside the quote. The app's name passes the one-line field rule
-  (`frameField`). A pinned view's message gets the same frame, which says it came from the app's
+  a made-up "person:" field, stays inside the quote. The app's name passes the name rule below
+  (`displayName`). A pinned view's message gets the same frame, which says it came from the app's
   own view, outside this conversation.
-- One rule makes any text one line (`oneLineText` in `protocol/plain-line.ts`, #428, with its sets; `frameField`
-  is it at 120 characters): white space, control characters (U+0085 included), the line and paragraph
-  separators, and the format characters (the bidi controls, the zero-width space, the word joiner, the byte
-  order mark, and the tag characters, which hide text from a reader) become one space. ZWJ, ZWNJ and the soft hyphen
-  stay: they are part of names. `HIDDEN_CHARS`, which refuses a name or value typed with one in it, takes the joiners too: between two letters
-  they make a lookalike of another name.
-  A path keeps its spaces, joiners and format characters and loses only what breaks a line (`oneLinePath`). Every name or task line the host puts on one line uses it: a frame's names (`askFrame`,
-  `agentFrame`), a linked machine's names, consent cards' task lines, session labels.
+- One rule makes free text one line (`oneLineText` in `protocol/plain-line.ts`, #428, with its sets): white space,
+  control characters (U+0085 included), the line and paragraph separators, and the format characters (the bidi
+  controls, the zero-width space, the word joiner, the byte order mark, and the tag characters, which hide text from a
+  reader) become one space. ZWJ, ZWNJ and the soft hyphen stay, as a word or an emoji is written with them: a task
+  line, a reason, a label.
+- A name takes the strict rule (`displayName`, #2755): the joiners become a space too, as one between two letters is
+  invisible and makes a lookalike of another name (`ad<U+00AD>min` would read as `admin`). Every name shown on a
+  card, a sender line or a frame goes through it: an approval card's names (project, machine, app, branch, session),
+  an app's frame header, mail senders and session or project labels, a linked machine's or hub's names, a machine's
+  app names. An emoji built with a ZWJ in such a name shows as its parts. `guard/display-name` refuses `oneLineText`
+  given a value read as a name (`x.name`, `name`, `p.project`, `s.machine`, `nameOf(...)`). `HIDDEN_CHARS` refuses a
+  name or value typed with a hidden character, the joiners included; a session name the person types is refused a
+  format character (`FORMAT_CHARS`), its line breaks becoming spaces.
+  A path keeps its spaces, joiners and format characters and loses only what breaks a line (`oneLinePath`).
   The ten copies had different sets, and the narrower ones let a NEL, a bidi override or U+2028 through.
 
 An app's error bundle (its reason and the last lines of its stderr, which can carry outside text

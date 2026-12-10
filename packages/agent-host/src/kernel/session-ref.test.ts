@@ -11,6 +11,8 @@ describe('naming a session', () => {
   it('shows a session as its name and short id, and a short id reads back', () => {
     const w = world()
     expect(sessionLabel({ id: CHILD, name: 'fix tests' })).toBe('"fix tests" (c2000000)')
+    // #2755: a joiner between two letters would make it pass for another session's name
+    expect(sessionLabel({ id: CHILD, name: 'fix te\u00adsts' })).toBe('"fix te sts" (c2000000)')
     const r = resolve(w.dir, shortId(CHILD), all)
     expect(r.ok && r.session.id).toBe(CHILD)
   })

@@ -2732,7 +2732,7 @@ row opens there read-only ([linked-mail.md](linked-mail.md) §11, #2268).
 
 ## 15. What the agent sees: every sentence
 
-`<id>`, `<relation>`, `<name>`, `<project>` and `<address>` are host fields, quoted with `frameField` where they are
+`<id>`, `<relation>`, `<name>`, `<project>` and `<address>` are host fields, quoted with `displayName` where they are
 names. Each call is written in its version-2 form; a version-1 process is told the same calls in its own form (§11.3).
 
 | # | Where | Text |

@@ -6,8 +6,11 @@ const HIDDEN = String.raw`${LINE_BREAKS}|(?![\u00ad\u200c\u200d])${FORMAT}`
 /** What a typed name or value may not carry: the joiners too, as one between letters makes a lookalike of another name */
 export const HIDDEN_CHARS = new RegExp(`${LINE_BREAKS}|${FORMAT}`, 'u')
 
+/** A format character: what a session name the person types may not carry, while its line breaks become spaces (#2755) */
+export const FORMAT_CHARS = new RegExp(FORMAT, 'u')
+
 /** The refusal of a session name typed with one, on the host and its mock alike */
-export const SESSION_NAME_HIDDEN = 'Session name cannot contain invisible or control characters'
+export const SESSION_NAME_HIDDEN = 'Session name cannot contain invisible characters'
 
 const NOT_ON_ONE_LINE = new RegExp(String.raw`(?:\s|${HIDDEN})+`, 'gu')
 const NOT_IN_A_NAME = new RegExp(String.raw`(?:\s|${LINE_BREAKS}|${FORMAT})+`, 'gu')

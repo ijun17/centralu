@@ -1,5 +1,5 @@
 import type { Attachment, PermissionPreset, CreateSessionParams, SessionInfo, MessageImage, ToolName } from '@cc/protocol/client'
-import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, HIDDEN_CHARS, SESSION_NAME_HIDDEN } from '@cc/protocol/client'
+import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN } from '@cc/protocol/client'
 import type { AgentPort } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
 import type { MockClock } from './clock.js'
@@ -332,7 +332,7 @@ export class SessionsMock {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
       // Refused and put on one line as the host does (session-settings.ts rename, #838, #2755)
-      if (HIDDEN_CHARS.test(name.trim())) throw mockError(SESSION_NAME_HIDDEN)
+      if (FORMAT_CHARS.test(name)) throw mockError(SESSION_NAME_HIDDEN)
       const next = displayName(name)
       if (!next) throw mockError('Session name cannot be empty')
       s.name = next

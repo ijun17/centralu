@@ -29,7 +29,7 @@ import { broadcastAppChanges } from '../../agent-host/src/apps/app-change-events
 import { storeRunLedger } from '../../agent-host/src/apps/app-run-ledger.js'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../../agent-host/src/adapters/contract.js'
 import type { ApprovalDecision, NormalizedEvent, ToolName } from '@cc/protocol'
-import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, REGISTRY_UNREACHABLE, agentDepthOf } from '@cc/protocol'
+import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, REGISTRY_UNREACHABLE, SESSION_NAME_HIDDEN, agentDepthOf } from '@cc/protocol'
 
 /** The defaults as a fresh install reads them: the host has carried the notification switches into the record on the first read (#1306) */
 const DEFAULT_UI_PREFERENCES = { ...UI_DEFAULTS, notifyPolicy: DEFAULT_NOTIFY_POLICY }
@@ -575,6 +575,9 @@ describe.each([
       await waitFor(async () => (await sessionNamed(s.id))?.name !== 'New session')
       expect((await sessionNamed(s.id))!.name).toBe(`first line second ${'x'.repeat(22)}…`)
       await h.platform.agents.rename(s.id, 'two\nlines')
+      expect((await sessionNamed(s.id))!.name).toBe('two lines')
+      // #2755: a joiner typed between two letters would make it pass for another name, so it is refused, and the name stays
+      await expect(h.platform.agents.rename(s.id, 'ad\u00admin')).rejects.toThrow(SESSION_NAME_HIDDEN)
       expect((await sessionNamed(s.id))!.name).toBe('two lines')
     })
 
