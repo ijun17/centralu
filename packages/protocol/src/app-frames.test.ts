@@ -29,16 +29,18 @@ describe("frameField — the frame's one-line field (#120)", () => {
 // #2734: one set for every one-line rule; each character on its side of it
 describe('the one set of what a line does not show', () => {
   const hidden = ['\u0000', '\n', '\u0085', '\u2028', '\u2029', '\u202e', '\u2066', '\u061c', '\u200b', '\u2060', '\ufeff', '\u2061', '\u{e0041}']
-  const shown = ['a', ' ', '\u00a0', '\u200d', '\u200c', '\u00ad', '\u0645', '👩']
+  // A name is written with them; between two letters they make a lookalike of another name
+  const joiners = ['\u200d', '\u200c', '\u00ad']
+  const shown = ['a', ' ', '\u00a0', '\u0645', '👩']
 
-  it('HIDDEN_CHARS refuses what hides and lets the joiners a name is written with through', () => {
-    for (const c of hidden) expect(HIDDEN_CHARS.test(`a${c}b`), JSON.stringify(c)).toBe(true)
+  it('HIDDEN_CHARS refuses in a typed name what hides, and the joiners too', () => {
+    for (const c of [...hidden, ...joiners]) expect(HIDDEN_CHARS.test(`a${c}b`), JSON.stringify(c)).toBe(true)
     for (const c of shown) expect(HIDDEN_CHARS.test(`a${c}b`), JSON.stringify(c)).toBe(false)
   })
 
-  it('oneLineText takes out exactly what HIDDEN_CHARS refuses, and white space', () => {
+  it('oneLineText takes out what hides and white space, and keeps the joiners a name is written with', () => {
     for (const c of hidden) expect(oneLineText(`a${c}b`), JSON.stringify(c)).toBe('a b')
-    for (const c of shown.filter((c) => !/\s/.test(c))) expect(oneLineText(`a${c}b`), JSON.stringify(c)).toBe(`a${c}b`)
+    for (const c of [...joiners, ...shown].filter((c) => !/\s/.test(c))) expect(oneLineText(`a${c}b`), JSON.stringify(c)).toBe(`a${c}b`)
   })
 
   it('oneLinePath takes out only what breaks a line: a path keeps its spaces, joiners and format characters', () => {

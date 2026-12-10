@@ -9,10 +9,11 @@ export function frameField(value: string): string {
 
 const LINE_BREAKS = String.raw`[\p{Cc}\p{Zl}\p{Zp}]`
 // The one set a line does not show (untrusted-text.md "Text an app sends"): ZWJ, ZWNJ and the soft hyphen are part of names
-const HIDDEN = String.raw`${LINE_BREAKS}|(?![\u00ad\u200c\u200d])[\p{Cf}\u{e0000}-\u{e007f}]`
+const FORMAT = String.raw`[\p{Cf}\u{e0000}-\u{e007f}]`
+const HIDDEN = String.raw`${LINE_BREAKS}|(?![\u00ad\u200c\u200d])${FORMAT}`
 
-/** A character a one-line text may not carry: a card or a list line would not show what it hides */
-export const HIDDEN_CHARS = new RegExp(HIDDEN, 'u')
+/** What a typed name or value may not carry: the joiners too, as one between letters makes a lookalike of another name */
+export const HIDDEN_CHARS = new RegExp(`${LINE_BREAKS}|${FORMAT}`, 'u')
 
 const NOT_ON_ONE_LINE = new RegExp(String.raw`(?:\s|${HIDDEN})+`, 'gu')
 const BREAKS_IN_PATH = new RegExp(`${LINE_BREAKS}+`, 'gu')

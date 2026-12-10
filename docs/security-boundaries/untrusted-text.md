@@ -79,7 +79,8 @@ for word: the same injection path as a worker's report, so the same rule applies
   is it at 120 characters): white space, control characters (U+0085 included), the line and paragraph
   separators, and the format characters (the bidi controls, the zero-width space, the word joiner, the byte
   order mark, and the tag characters, which hide text from a reader) become one space. ZWJ, ZWNJ and the soft hyphen
-  stay: they are part of names. `HIDDEN_CHARS` is the same set, for refusing a name or value typed with one in it.
+  stay: they are part of names. `HIDDEN_CHARS`, which refuses a name or value typed with one in it, takes the joiners too: between two letters
+  they make a lookalike of another name.
   A path keeps its spaces, joiners and format characters and loses only what breaks a line (`oneLinePath`). Every name or task line the host puts on one line uses it: a frame's names (`askFrame`,
   `agentFrame`), a linked machine's names, consent cards' task lines, session labels.
   The ten copies had different sets, and the narrower ones let a NEL, a bidi override or U+2028 through.
