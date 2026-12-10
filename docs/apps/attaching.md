@@ -35,7 +35,7 @@ for the Assistant the user folder, where an MCP server the person approved for i
 (two agent tools and the host's `run_status`), with 0, 3 and 10 trusted root apps: given to the
 Assistant as servers, Codex 6,800 / 9,179 / 14,733 characters and 11 / 20 / 41 tools, Claude 6,800 / 7,004 / 7,483 (the
 names alone); reached on demand, the same 6,800 in every case (`sessions/assistant-app-cost.test.ts`,
-[tool-cost.md](../tool-cost.md) §12).
+#1205).
 An app's tool list is the last one read, so starting a session does not start every app. If none has been read yet,
 `app find {app}` for that app starts it and waits up to 15 s, then answers with what it has (`TOOL_LIST_WAIT_MS` in
 `apps/app-call-bounds.ts`, through `withTimeout`, #428).
@@ -133,7 +133,7 @@ path for app servers in `server-requests.ts`, the thread restart after an attach
 approval branches for app tools (`appToolUnasked`, the request hook's app branch, `appToolOf`), `SERVER_NAME_MAX`, and the
 bridge RPCs `apps.sessionTools`/`apps.sessionCall`. Apps' own MCP servers stay: they are the host's backend.
 
-**Measured** ([tool-cost.md](../tool-cost.md) §16): each role's tool list is the same size with 0, 3 or 10 apps on both
+**Measured** (#2231): each role's tool list is the same size with 0, 3 or 10 apps on both
 CLIs.
 
 ## Approval (decision 5) and what an app may declare

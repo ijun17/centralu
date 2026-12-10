@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { SECRET_VALUE_MIN_CHARS } from '@cc/protocol'
 import { isObj } from '../../kernel/json-value.js'
 import { PrivateJsonFile, type FileTrouble } from './private-json-file.js'
 
@@ -150,38 +151,6 @@ export class SecretStore {
   }
 }
 
-/**
- * The cap on the length of a value a person enters (E, the secrets section). An API key or token
- * runs to a few hundred characters, a PEM key to a few KiB. Since this value gets passed as an
- * environment variable, a larger cap would enlarge the entire environment the app's command line
- * starts with.
- */
-const SECRET_VALUE_MAX_CHARS = 16 * 1024
-
-/**
- * The problem with a value someone wants to set — null if there is none. **Never carries the value
- * in the message**: this message travels all the way to the screen as an RPC error.
- *
- * An empty value is not accepted. Clearing has its own separate `null`, and treating an empty string
- * as "set" would leave the list saying "present" while the app receives an empty variable and fails
- * with "no key". A NUL character cannot be carried in an environment variable (spawn rejects it).
- */
-export function secretValueProblem(value: string): string | null {
-  if (value.length === 0) return 'Enter a value, or clear the secret instead'
-  if (value.length > SECRET_VALUE_MAX_CHARS) return `A secret can be at most ${SECRET_VALUE_MAX_CHARS} characters`
-  if (value.includes('\0')) return 'A secret cannot contain a NUL character'
-  return null
-}
-
-/**
- * Builds a function that replaces secret values with `[redacted:name]`. If there are no values,
- * returns the identity function.
- *
- * Longer values are replaced first — if one secret is a substring of another (a token and its
- * prefix), replacing the shorter one first would leave the remainder of the longer one exposed.
- * Values shorter than 4 characters are never masked: masking a value like `a` or `1` would turn the
- * whole record into confetti, and a value that short is not meaningful as a secret anyway.
- */
 /** The shortest line of a multi-line secret masked on its own: a PEM line is 64, a JSON key's line longer */
 const SECRET_LINE_MIN_CHARS = 16
 
@@ -191,6 +160,15 @@ const SECRET_LINE_MIN_CHARS = 16
  */
 export type Redact = ((text: string) => string) & { reach?: number }
 
+/**
+ * Builds a function that replaces secret values with `[redacted:name]`. If there are no values,
+ * returns the identity function.
+ *
+ * Longer values are replaced first — if one secret is a substring of another (a token and its
+ * prefix), replacing the shorter one first would leave the remainder of the longer one exposed.
+ * Values shorter than `SECRET_VALUE_MIN_CHARS` are never masked (a store written before that floor may hold one):
+ * masking a value like `a` or `1` would turn the whole record into confetti.
+ */
 export function redactor(secrets: Record<string, string>): Redact {
   /*
    * Each value also in its JSON-escaped form (#838): a run record keeps the arguments as JSON (`describeArgs`), where a value
@@ -201,7 +179,7 @@ export function redactor(secrets: Record<string, string>): Redact {
    * shorter than `SECRET_LINE_MIN_CHARS` is left out, as a short value is: `}` or an empty line would mask half the log.
    */
   const pairs = Object.entries(secrets)
-    .filter(([, v]) => v.length >= 4)
+    .filter(([, v]) => v.length >= SECRET_VALUE_MIN_CHARS)
     .flatMap(([name, v]): [string, string][] => {
       const escaped = JSON.stringify(v).slice(1, -1)
       const forms: [string, string][] = escaped === v ? [[name, v]] : [[name, v], [name, escaped]]

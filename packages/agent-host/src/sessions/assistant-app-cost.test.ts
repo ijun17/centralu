@@ -18,7 +18,7 @@ import { PROJECT_HELPERS } from '../projects/projects.test-helpers.js'
  *
  * Each root app here is the template's (packages/agent-host/app-template/server.mjs): the agent sees `show`
  * and `increment` (`reset` is the screen's alone), and the host adds `run_status`. Counted as the model is sent them
- * (`definitionChars`, the same count as tool-cost.ts). The before and after figures are in docs/tool-cost.md §16.
+ * (`definitionChars`, the same count as tool-cost.ts). The before and after figures are on #2231.
  */
 
 const TEMPLATE_TOOLS = [

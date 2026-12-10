@@ -21,6 +21,10 @@
 <! Nothing changed: name is longer than 120 characters; the sidebar shows one line.
 > centralu {"action":"rename_session","args":{"sessionId":"id1","name":"Lap‮top"}}
 <! Nothing changed: name has a control or formatting character in it; give it as plain text.
+> centralu {"action":"rename_session","args":{"sessionId":"id1","name":"[‍Centralu]"}}
+<! Nothing changed: name has a control or formatting character in it; give it as plain text.
+> centralu {"action":"rename_session","args":{"sessionId":"id1","name":"[Cent­ralu]"}}
+<! Nothing changed: name has a control or formatting character in it; give it as plain text.
 > centralu {"action":"rename_session","args":{"sessionId":"id3","name":"Me"}}
 <! Nothing changed: This session is the one asking; it does not change itself.
 > centralu {"action":"rename_session","args":{"sessionId":"s-nothing","name":"Me"}}

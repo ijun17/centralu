@@ -4,7 +4,7 @@ import { ClaudeAdapter } from './claude/index.js'
 import { CodexAdapter } from './codex/index.js'
 import { GrokAdapter } from './grok/index.js'
 import { OpenCodeAdapter } from './opencode/index.js'
-import type { AgentAdapter } from './contract.js'
+import type { AgentAdapter, ShippedAdapter } from './contract.js'
 import type { SandboxGit } from './codex/sandbox.js'
 
 /**
@@ -12,9 +12,9 @@ import type { SandboxGit } from './codex/sandbox.js'
  * with `agents.detect`), so neither the shared protocol nor a screen lists them, and a new tool changes only this list. One
  * function gives the descriptor tests the whole set, the only place their rules (distinct marks, real commands) can be checked.
  */
-export function createAdapters(opts: { openUrl?: (url: string) => void; claudeUserSettings?: boolean; git: SandboxGit }): Map<ToolName, AgentAdapter> {
+export function createAdapters(opts: { openUrl?: (url: string) => void; claudeUserSettings?: boolean; git: SandboxGit }): Map<ToolName, ShippedAdapter> {
   // `openUrl`: the host's way to open an address for the person outside its work (Antigravity's sign-in, `main.ts`); `git`: its git (`runGit`)
-  const all: AgentAdapter[] = [
+  const all: ShippedAdapter[] = [
     new ClaudeAdapter({ userSettings: opts.claudeUserSettings ?? true }),
     new CodexAdapter({ git: opts.git }),
     new OpenCodeAdapter(),

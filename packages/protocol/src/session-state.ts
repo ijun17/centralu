@@ -100,7 +100,7 @@ export function canTransition(from: SessionState, to: SessionState): boolean {
 export function nextStateFor(event: NormalizedEvent): SessionState | null {
   switch (event.type) {
     case 'state_change':
-      return event.state
+      return event.state === 'unchanged' ? null : event.state
     // Output (message_delta, tool_call, tool_result) moves nothing: it also arrives after a turn ended, and read as
     // work it would leave a session working with nothing to end it (docs/domain-model.md §3, #1830).
     case 'approval_request':

@@ -5,8 +5,10 @@ const ASK_MS = 5_000
 
 export type FixedRequest = {
   method: 'GET' | 'POST'
-  /** Carries the person's token: sent to `url`'s origin and nowhere else */
-  headers: Readonly<Record<string, string>>
+  /** The person's token and its scheme (GitHub's API takes `token`): sent as `Authorization` to `url`'s origin and nowhere else */
+  token: { scheme: 'Bearer' | 'token'; value: string }
+  /** Any other header the provider needs; `Authorization` and `Accept` are this function's, in any case of their names */
+  headers?: Readonly<Record<string, string>>
   body?: string
 }
 
@@ -18,7 +20,9 @@ export async function askFixed(what: string, url: string, request: FixedRequest,
   let status: number
   let text: string
   try {
-    const res = await fetchFn(url, { ...request, headers: { ...request.headers }, redirect: 'error', signal: AbortSignal.timeout(ASK_MS) })
+    const own = Object.entries(request.headers ?? {}).filter(([name]) => !/^(?:authorization|accept)$/i.test(name))
+    const headers = { ...Object.fromEntries(own), Authorization: `${request.token.scheme} ${request.token.value}`, Accept: 'application/json' }
+    const res = await fetchFn(url, { method: request.method, headers, body: request.body, redirect: 'error', signal: AbortSignal.timeout(ASK_MS) })
     status = res.status
     text = await res.text()
   } catch (e) {

@@ -486,9 +486,9 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
     the answer as the person's message that names the question (`replyTo`); a window that cannot draw choices still shows the question and takes the answer.
   - **The CLI's own choice tool stays on** in every Claude session, the ones with the mail tool too (owner 2026-12-05: Centralu
     does not turn an agent CLI's own tools off; #1630 had turned it off for them). Its question is the session's choice card, as
-    in a session without Centralu's tools; it costs about 4,240 characters in every request (docs/tool-cost.md §19). The mail
+    in a session without Centralu's tools; it costs about 4,240 characters in every request (#1630). The mail
     tool's `send` says to ask the person with kind: "question" (a test pins it), within the ceiling, which did not rise
-    (docs/tool-cost.md #1630). Codex's `request_user_input` exists only in its
+    (#1630). Codex's `request_user_input` exists only in its
     plan mode and behind a feature flag, neither of which Centralu turns on, so it has nothing to switch off.
     Approvals stay cards: they hold a tool call.
   - **Every mail to the person raises an OS notification**, of any kind (`mail_changed.arrived`, through the same port and
@@ -499,7 +499,7 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
     the turn. Cline's `ask_followup_question` takes a question and an optional list of 2 to 5 options and waits for the
     reply. Taken: short options, and a free answer always possible. Not taken: holding the turn (the reason for this
     decision), and a description per option or several picked: each word of the tool rides in every Codex request
-    (docs/tool-cost.md, #1630), and the window does not draw them yet.
+    (#1630), and the window does not draw them yet.
 
 ### 1.6 Out of scope here
 
@@ -2537,7 +2537,7 @@ schema: z.object({
 
 Measured from today's 811-character definition, the estimate is about 690. `MAIL_BUDGET_CHARS` drops 820 → the
 measured length rounded up to the next 20 in M3b. The reader seat's ceilings fall by the difference
-(`docs/tool-cost.md` §13; `orchestrator-tools.test.ts` holds them).
+(#1347; `orchestrator-tools.test.ts` holds them).
 
 | Action | Arguments | Does |
 |---|---|---|
@@ -2789,7 +2789,7 @@ the host on messages with a window that lists no mail (N8). M4 of round 1 is dro
 - A test that a slice adds for a behaviour change fails on main. The slice says which.
 - `pnpm verify` passes.
 - Documents change in the same PR: `docs/domain-model.md` §2.5, `docs/stored-shapes.md`, `docs/agent-host/lifecycle/turn-endings-and-mail.md`,
-  `docs/security-boundaries/README.md`, `docs/tool-cost.md` §13 and `docs/protocol.md`, wherever the slice changes what they
+  `docs/security-boundaries/README.md`, `docs/tool-cost.md` and `docs/protocol.md`, wherever the slice changes what they
   say.
 - Code comments that cite this file's old section numbers are updated to these.
 - Tests that start a host use `CC_DATA_DIR` pointed at a temporary folder.
@@ -3424,7 +3424,7 @@ a session by its name, §11.1) came to the one tool. What follows is the slice a
 - `mail/tool.ts`: the five actions, the S4 to S11 texts, `parent` and `assistant` as
   words (read by `SessionRefs`, §11.1), `sessions` (S7, from `MailToolHost.sessions`), and the version-1 mapping kept for `mailArgs` 1.
 - `mail/frame.ts`: the calls each process is told of come from `mailCalls(mailArgs, form)`.
-- `docs/tool-cost.md` §13.
+- `docs/tool-cost.md`.
 
 **Must not change.** The service, the delivery, the store, the person's methods. A version-1 process's calls and the
 texts it is told.

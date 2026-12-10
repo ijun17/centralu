@@ -13,7 +13,7 @@ budgets), `adapters/tool-titles.ts` (the titles of tool calls on screen).
 ## Why this shape
 
 Every word of a tool definition rides in every request, and every tool costs about 55 tokens before its first word (its
-name and schema envelope; [tool-cost.md](../tool-cost.md) §8). A shape with one tool per operation grows with each feature
+name and schema envelope; #522, #523). A shape with one tool per operation grows with each feature
 and makes the same parts again for each tool: hand-written descriptions and schemas, five separate searches (sessions,
 past conversations, mail, apps, commands), session ids resolved in three places, refusals written as strings that named
 tools by hand, and permissions checked by tool name.
@@ -25,7 +25,7 @@ now is in [tool-cost.md](../tool-cost.md) "Budgets".
 
 | Decision | Why |
 |---|---|
-| Four tools with an action each, not one tool per operation | A tool's envelope costs more than its words, so merging beats trimming (tool-cost.md §8). An action's details are read only when needed, through `help` |
+| Four tools with an action each, not one tool per operation | A tool's envelope costs more than its words, so merging beats trimming (#522, #523). An action's details are read only when needed, through `help` |
 | The description names each action and its arguments in one line; `help` gives the rest | The model needs to know an action exists to call it; types, descriptions and examples are needed only for the action it calls |
 | Everything an agent reads of a tool is generated from one spec | The description, schema, `help`, a wrong call's answer and every call an answer names cannot drift apart |
 | Permissions are rules about the target, in one role table | A check keyed on a tool's name breaks when tools merge, and five profiles spread one rule (who may act on whom) over five places (#2234) |
@@ -92,7 +92,7 @@ type Role = {
   tools: Partial<Record<ToolName, readonly string[] | 'all'>>  // shown, and so callable
   reads(me, target): boolean                                  // sessions read and find, conversation search, what a notice quotes
   acts(me, target): boolean                                   // sessions stop and archive
-  startsIn(me, projectId): 'yes' | 'consent'                  // sessions start in a project
+  startsIn: 'any' | 'own'                                     // sessions start in any project, or only in its own
 }
 ```
 

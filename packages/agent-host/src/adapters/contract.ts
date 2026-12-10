@@ -472,8 +472,8 @@ export interface AgentAdapter {
   /**
    * What the installed tool offers, against what this adapter blocks, drops or works around (#270,
    * `contract/surface.ts`). The weekly drift run reads it for every registered adapter and files an issue for what is
-   * new, so the tool gaining a command or a message type the adapter does not know is heard of. Optional like the rest
-   * of the contract, for test doubles; every adapter the registry ships has one (`descriptors.test.ts`).
+   * new, so the tool gaining a command or a message type the adapter does not know is heard of. Optional for test
+   * doubles; `ShippedAdapter` requires it of every adapter the registry ships.
    */
   readonly surface?: AdapterSurface
 
@@ -580,3 +580,6 @@ export interface AgentAdapter {
    */
   settle?(): Promise<void>
 }
+
+/** An adapter this build ships (`createAdapters`): it has a surface, so the drift run watches every one (#270) */
+export type ShippedAdapter = AgentAdapter & { readonly surface: AdapterSurface }

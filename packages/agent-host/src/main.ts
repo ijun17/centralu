@@ -1,11 +1,11 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
-import { StartSequence, refuse } from './lifecycle/start.js'
+import { StartSequence, hostStdout, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
-import { hostname } from 'node:os'
+import { homedir, hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { mkdirSync, writeSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { errorMessage, type NormalizedEvent } from '@cc/protocol'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import type { HostServer } from './transport/server.js'
@@ -103,16 +103,11 @@ if (values['without-user-settings'] && launch.startedBy !== null) {
 /*
  * A host started to stand by for a swap (#280 step 3): only a keeper of an earlier build starts one, next to the host it
  * runs. This build swaps nothing (#1895): it goes before it touches the data folder or takes the lock, so that keeper's
- * swap fails and the host it runs keeps serving, untouched. The reason goes to stdout too, written at once: that keeper
- * puts the last plain lines its standby printed into the reason a failed start check gives, so the earlier window's bar
- * says to quit.
+ * swap fails and the host it runs keeps serving, untouched. A final refusal, so on stdout too: that keeper puts the last
+ * plain lines its standby printed into the reason a failed start check gives, so the earlier window's bar says to quit.
  */
-if (values.standby) {
-  const reason = 'not standing by: this build does not swap hosts; quit Centralu completely to run it'
-  console.error(`[agent-host] ${reason}`)
-  writeSync(1, `${reason}\n`)
-  process.exit(1)
-}
+if (values.db === '') refuse('[agent-host] --db names no file: give the store a path, or start with --memory')
+if (values.standby) refuse('[agent-host] not standing by: this build does not swap hosts; quit Centralu completely to run it')
 
 /*
  * Control lines on stdin: the keeper's (#280 step 3) and the desktop window's, the host's parent, which stops it for an
@@ -149,22 +144,44 @@ const httpSecret = keeperToken ? deriveHttpSecret(keeperToken) : randomBytes(32)
  */
 start.at('data folder')
 let movedNote: string | null = null
-function defaultDbPath(): string {
-  const { dir, legacy } = chooseDataDir()
+function openDataDir(db: string | undefined): { dbPath: string; privateRoot: string } {
+  const { dir, legacy, besideDb } = chooseDataDir(process.env, homedir(), db)
+  // The folder #838 makes private: the default one stays the real data folder when a `--db` alone names a store in it
+  const privateRoot = besideDb ? chooseDataDir(process.env, homedir()).dir : dir
   movedNote = legacy && migrateLegacyDataDir(legacy, dir) ? `[agent-host] data folder moved: ${legacy} -> ${dir}` : null
   mkdirSync(dir, { recursive: true })
   // Pins attachments, the Assistant home, and worktrees to all live under here (dev and prod diverge)
   process.env.CC_DATA_DIR = dir
-  return join(dir, 'store.db')
+  return { dbPath: db ?? join(dir, 'store.db'), privateRoot }
 }
-const dbPath = values.memory ? ':memory:' : (values.db ?? defaultDbPath())
+/** A store in memory and no `CC_DATA_DIR`: a data folder of its own, gone with the host, never the real one (#2734) */
+function openMemoryDataDir(): void {
+  if (process.env.CC_DATA_DIR) return
+  const dir = mkdtempSync(join(tmpdir(), 'centralu-memory-'))
+  process.env.CC_DATA_DIR = dir
+  process.once('exit', () => {
+    try {
+      realOs().files.rmSync(dir, { recursive: true, force: true })
+    } catch (e) {
+      // A file Windows still holds: the folder stays, named, and the exit goes on
+      console.error(`[agent-host] the in-memory data folder ${dir} was left: ${errorMessage(e)}`)
+    }
+  })
+  console.error(`[agent-host] in memory, the data folder is ${dir} until the host exits`)
+}
+// SQLite reads `:memory:` as a store in memory, not a file, so `--db :memory:` is `--memory`
+const inMemory = values.memory || values.db === ':memory:'
+if (inMemory) openMemoryDataDir()
+const opened = inMemory ? null : openDataDir(values.db)
+const dbPath = opened?.dbPath ?? ':memory:'
 // What this host starts carries its mark from here on, the one the leftover finder knows it by (#1898)
 terminalModule.markOwnChildren(dbPath)
 /*
  * The data folder is its owner's only (#838), before the store or the log opens a file in it. Only the data folder
- * itself: a `--db` elsewhere (a test's temp folder, a folder of the person's) is left as it is.
+ * itself: a `--db` elsewhere names a folder that is a test's or the person's (their home, say), left as it is; one alone
+ * naming a store in the default folder still makes that folder private, however the path is written.
  */
-const privateFolder = privateDataFolderFor(dbPath)
+const privateFolder = opened ? privateDataFolderFor(opened.dbPath, opened.privateRoot) : null
 const madePrivate = privateFolder ? keepDataFolderPrivate(privateFolder) : []
 
 /**
@@ -483,7 +500,7 @@ try {
 
 start.at('ready')
 // This line is parsed by the supervisor (the path through which port and token are handed off)
-console.log(JSON.stringify({ ready: true, port, token, db: dbPath }))
+hostStdout.line(JSON.stringify({ ready: true, port, token, db: dbPath }))
 // On Windows every stop reads the process table: its reader is started now, once the host is ready, and not at the first
 // stop, when a starved machine takes 2-3 s to start it (#2178). Only the long-lived host keeps one; a tool or a test reads once
 warmProcessTable()
@@ -492,7 +509,7 @@ warmProcessTable()
  * the keeper. Said in the shape keepers of earlier builds read (`swap.stopsForUpdate`; this build's keeper takes any `swap`
  * line as the same), and `keepsAgents: false` for the windows of beta.40 to 52, which still show what a swap would cost
  */
-if (launch.underKeeper) console.log(JSON.stringify({ swap: { keepsAgents: false, stopsForUpdate: true } }))
+if (launch.underKeeper) hostStdout.line(JSON.stringify({ swap: { keepsAgents: false, stopsForUpdate: true } }))
 /*
  * User-folder apps become projects in place (#1141, user-app-adoption.ts) once this host is ready: a host failing before
  * ready never leaves copies marked as moved behind it. One that appears later (an approved MCP server) follows.
@@ -541,11 +558,7 @@ void mgr.launches.refreshToolDefinitions()
  * stdout is otherwise the ready line's alone.
  */
 if (launch.underKeeper) {
-  stopActivity = hostUpdates.activityReport(
-    activity,
-    // The same stream as the ready line, so the two keep their order
-    (line) => void process.stdout.write(`${line}\n`),
-  )
+  stopActivity = hostUpdates.activityReport(activity, hostStdout.line)
 }
 
 /*

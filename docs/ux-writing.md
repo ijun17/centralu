@@ -190,8 +190,6 @@ the sidebar's tooltip and the note above the composer alike (`components/primiti
   (`inbox/Inbox.tsx`), "Nothing restarts until you apply it." (`settings/UpdateLine.tsx`), "Faster
   answers spend more of your usage." (`session/SessionSettings.tsx`).
 - No "please", no exclamation marks, no "we".
-- Spelling is British ("Customise…", "Accent colour", `settings/ThemeSection.tsx`), while dates and times
-  are American ("3:42 PM", "October 18") (settled in section 3).
 
 ## 2. When a string is added
 

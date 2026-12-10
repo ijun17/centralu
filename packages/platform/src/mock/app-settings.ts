@@ -1,4 +1,4 @@
-import { appKeyOf, noSuchAppText, sameApp } from '@cc/protocol/client'
+import { appKeyOf, noSuchAppText, sameApp, secretValueProblem } from '@cc/protocol/client'
 import type { AppPermission, AppUsage } from '@cc/protocol/client'
 import type { AppRegistry } from './app-registry.js'
 import type { Emit } from './event-bus.js'
@@ -33,14 +33,15 @@ export class AppSettingsMock {
       else delete a.off
       this.emit({ type: 'external_apps_changed' })
     },
-    /** As `ExternalApps.updateSecret`: declared names only, an empty value refused, the list says only present/absent */
+    /** As `ExternalApps.updateSecret`: declared names only, a value as `secretValueProblem` allows, the list says only present/absent */
     setSecret: async (appId: string, projectId: string | null, name: string, value: string | null, machine?: string): Promise<void> => {
       const a = this.registry.externalAppList.find((x) => sameApp(x, { appId, projectId, machine }))
       if (!a) throw new Error(noSuchAppText({ projectId, appId }))
       const slot = a.secrets?.find((s) => s.name === name)
       if (value !== null) {
         if (!slot) throw new Error(`This app does not declare a secret named ${name}`)
-        if (value.length === 0) throw new Error('Enter a value, or clear the secret instead')
+        const problem = secretValueProblem(value)
+        if (problem) throw new Error(problem)
       }
       this.secretWrites.push({ appId, projectId, name, value })
       if (slot) slot.set = value !== null

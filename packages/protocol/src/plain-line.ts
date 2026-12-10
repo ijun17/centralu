@@ -1,7 +1,33 @@
-import { oneLineText } from './app-frames.js'
+const LINE_BREAKS = String.raw`[\p{Cc}\p{Zl}\p{Zp}]`
+// The one set a line does not show (untrusted-text.md "Text an app sends"): ZWJ, ZWNJ and the soft hyphen are part of names
+const FORMAT = String.raw`[\p{Cf}\u{e0000}-\u{e007f}]`
+const HIDDEN = String.raw`${LINE_BREAKS}|(?![\u00ad\u200c\u200d])${FORMAT}`
 
-/** Control and format characters (bidi overrides among them), and line and paragraph separators: a card or a list line would not show what they hide */
-export const HIDDEN_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+/** What a typed name or value may not carry: the joiners too, as one between letters makes a lookalike of another name */
+export const HIDDEN_CHARS = new RegExp(`${LINE_BREAKS}|${FORMAT}`, 'u')
+
+const NOT_ON_ONE_LINE = new RegExp(String.raw`(?:\s|${HIDDEN})+`, 'gu')
+const BREAKS_IN_PATH = new RegExp(`${LINE_BREAKS}+`, 'gu')
+
+/** A path on one line (#428): only control characters and line separators go, as its spaces and joiners are part of the name */
+export function oneLinePath(text: string): string {
+  return text.replace(BREAKS_IN_PATH, ' ')
+}
+
+/**
+ * The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL
+ * through. Not for a path, whose spaces are its own. An object is no text (not `[object Object]`)
+ */
+export function oneLineText(value: unknown, max = Infinity): string {
+  const text =
+    typeof value === 'string'
+      ? value
+      : typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint'
+        ? String(value)
+        : ''
+  const flat = text.replace(NOT_ON_ONE_LINE, ' ').trim()
+  return flat.length > max ? flat.slice(0, max) + '…' : flat
+}
 
 /** A line's own marks: a fence, a heading, a quote, a list bullet or number, a task box */
 const LINE_MARKS = /^\s*(?:`{3,}|~{3,}|#{1,6}\s+|>\s?|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)+/

@@ -7,7 +7,7 @@ the host's log. It was `0755` with `store.db` and `host.log` `0644`, readable by
 start the host makes it its owner's only (`keepDataFolderPrivate` in `data-dir.ts`, before the store or the log opens):
 the folder `0700`, and `store.db`, its WAL and SHM files and the host's logs `0600` when they are wider; a new
 `host.log` is created `0600`. Only what the owner owns and what is not a link is changed, only for the data folder
-itself (a `--db` elsewhere is left alone), and not on Windows, whose profile folder's ACL is already per user.
+itself (the folder of a `--db`, elsewhere or alone, is left alone), and not on Windows, whose profile folder's ACL is already per user.
 
 The copy of the store kept before a breaking step (`store.before-<step>.db`, #2304,
 [agent-host/store-migrations.md](../agent-host/store-migrations.md#migration-steps-expand-then-contract-292) rule 7)

@@ -226,3 +226,21 @@ const HOST_DATA_WORDS: Record<string, string> = {
   'sessions.list': "the names and states of its project's sessions (sessions.list)",
   'git.status': "its project's branch and changed files (git.status)",
 }
+
+/** A key or token runs to a few hundred characters, a PEM key to a few KiB; each is an environment variable of the app */
+export const SECRET_VALUE_MAX_CHARS = 16 * 1024
+
+/** The shortest value accepted, and so the shortest the host's redactor masks: a shorter one would reach the app's log (#2734) */
+export const SECRET_VALUE_MIN_CHARS = 4
+
+/**
+ * Why a secret's value cannot be set, or null; the message goes to the screen, so it never carries the value. An empty
+ * one is no value (clearing is `null`), and an environment variable cannot carry a NUL.
+ */
+export function secretValueProblem(value: string): string | null {
+  if (value.length === 0) return 'Enter a value, or clear the secret instead'
+  if (value.length < SECRET_VALUE_MIN_CHARS) return `A secret needs at least ${SECRET_VALUE_MIN_CHARS} characters`
+  if (value.length > SECRET_VALUE_MAX_CHARS) return `A secret can be at most ${SECRET_VALUE_MAX_CHARS} characters`
+  if (value.includes('\0')) return 'A secret cannot contain a NUL character'
+  return null
+}

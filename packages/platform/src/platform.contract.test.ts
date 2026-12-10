@@ -1316,6 +1316,7 @@ describe('Platform contract: app secrets (web + real host)', () => {
 
       await expect(platform.apps.setSecret('keys', project.id, 'NOPE', VALUE)).rejects.toThrow('This app does not declare a secret named NOPE')
       await expect(platform.apps.setSecret('keys', project.id, 'API_KEY', '')).rejects.toThrow('Enter a value, or clear the secret instead')
+      await expect(platform.apps.setSecret('keys', project.id, 'API_KEY', 'abc')).rejects.toThrow('A secret needs at least 4 characters')
       await platform.apps.setSecret('keys', project.id, 'API_KEY', null)
       expect(await slots()).toEqual([{ name: 'API_KEY', set: false }])
     } finally {

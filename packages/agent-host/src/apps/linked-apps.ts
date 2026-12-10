@@ -8,6 +8,7 @@ import { qualify, splitQualified } from '../links/machine-ids.js'
 import type { AppsPeer } from '../links/linked-hubs.js'
 import { DETACHED_KEEP_MS, RUN_STATUS_TOOL, TOOL_LIST_WAIT_MS } from './app-call-bounds.js'
 import { later } from '../kernel/later.js'
+import { call } from '../kernel/call-shape.js'
 
 /** How long an app call refused while its host was away is still named to its session once the host is back (docs/plans/remote-hub.md §13.6): older, the session has moved on */
 export const LINK_HOLD_MS = 10 * 60_000
@@ -285,15 +286,15 @@ export class LinkedApps {
     }
     // Called now, it is no longer one that was not called (`back`)
     this.refusedAway.get(peer.id)?.sessions.get(sessionId)?.delete(opts.name ?? ref.appId)
-    const call = randomUUID()
+    const callId = randomUUID()
     let runId = ''
-    const cancel = () => void peer.call('appCancel', { call }, this.deps.lookupMs ?? LOOKUP_MS).catch(() => {})
+    const cancel = () => void peer.call('appCancel', { call: callId }, this.deps.lookupMs ?? LOOKUP_MS).catch(() => {})
     opts.signal?.addEventListener('abort', cancel, { once: true })
     const into = this.openInto(peer.id, sessionId)
     try {
       for (let wait = Math.min(FIRST_MS, this.deps.chunkMs ?? CHUNK_MS); ; wait = this.deps.chunkMs ?? CHUNK_MS) {
         if (opts.signal?.aborted) return { runId, status: 'cancelled', result: null, error: 'The call was cancelled', durationMs: 0 }
-        const params = { call, session: sessionId, projectId: app.projectId, appId: ref.appId, tool, args, waitMs: wait, ...(opts.notListed ? { notListed: true as const } : {}) }
+        const params = { call: callId, session: sessionId, projectId: app.projectId, appId: ref.appId, tool, args, waitMs: wait, ...(opts.notListed ? { notListed: true as const } : {}) }
         let raw: unknown
         try {
           raw = await peer.call('appCall', params, wait + SLACK_MS)
@@ -305,7 +306,7 @@ export class LinkedApps {
           // The link's own words are left out: they may say "may or may not" already, and the agent needs it once
           const lost = `The link to ${peer.name} was lost during the call, so ${what} may or may not have done this.`
           if (!runId) return failed(runId, `${lost} Its run id there is not known: check what it did before calling it again.`)
-          const status = `app(action="call", app=${JSON.stringify(opts.name ?? ref.appId)}, tool="${RUN_STATUS_TOOL}", args={"run_id": ${JSON.stringify(runId)}})`
+          const status = call('app', 'call', { app: opts.name ?? ref.appId, tool: RUN_STATUS_TOOL, input: { run_id: runId } })
           return failed(runId, `${lost} Do not call it again: once the link is back, ${status} gives its result.`)
         }
         const r = LinkedAppCallResult.safeParse(raw)

@@ -40,7 +40,7 @@ stood between the first two of the paragraph above, and it was read as "Centralu
 and does not direct them": ordinary sessions got Centralu's tools with no instructions (#320), and only the
 assistant was told to look at Centralu first (#512). The owner replaced it with the rule above, so ordinary
 sessions and the Assistant now carry it in their one system prompt ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "One system prompt"; what it costs in every
-request and what it changes: [tool-cost.md](tool-cost.md) §11). Recorded rather than deleted, as in §1.5.
+request and what it changes: #564). Recorded rather than deleted, as in §1.5.
 
 Every time a feature is added or changed, ask against this standard: does it block the person or make things visible, does it conserve human attention or waste it?
 
@@ -177,7 +177,7 @@ If the user has set the CLI to global bypass (auto-approve), approval request ev
 
 - **Keyboard first**: with an approval request focused, `y` allow / `n` deny / `a` always allow. No mouse needed. Buttons shown alongside.
 - **Answering while typing**: with the keyboard in that session's composer, `y`/`n`/`a` are letters of the message, so the card takes `⌘⇧Y` allow / `⌘⇧D` deny / `⌘⇧L` always allow (session scope) there instead (`Ctrl+⇧Y`, `Ctrl+⇧D`, `Ctrl+⇧L` on Windows and Linux), and its buttons show those keys for as long as the composer has the keyboard. Outside a text field the bare letters answer as before. Keys an input method is composing with answer nothing. The combos were chosen not to take a key that already means something there (2026-10-12): `⌘Enter` is the send key when "send with ⌘Enter" is on, `⌘⌫` / `Ctrl+Backspace` delete text, `⌘⇧A` is the next waiting item, `Ctrl+Y` and `⌘⇧Z` redo, and `Ctrl+Alt` is AltGr on many Windows layouts. The card's buttons stay one click away, so the combos are an extra, not the only way (`approve-while-typing` ux tasks).
-- **The scope and expressiveness of "always allow"**: show the scope as you press — the default is **session scope**, with a modifier (⌥a) for project scope. Record which scope it was saved at on the approval card. Allow pattern rules (e.g. `npm test*`), but when registering one, **preview the list of commands in the current session's history that match that pattern**. Full rules can be inspected and deleted in settings. Rather than limiting expressiveness, make the consequences visible.
+- **The scope and expressiveness of "always allow"**: show the scope as you press — the default is **session scope**, with a modifier (⌥a) for project scope. Record which scope it was saved at on the approval card. Full rules can be inspected and deleted in settings. Centralu's "always allow" is an **exact match of the whole command**, by design (#838): a pattern rule (e.g. `npm test*`) belongs in each agent tool's own permission settings (Claude Code's allow rules, for example), which the tool enforces itself, so Centralu keeps no pattern rules and no match preview (owner, 2026-12-10, #2482).
 - **Approval requests from unfocused sessions**: the inbox counter in the top bar carries them — it says how many are waiting, its list names them, and clicking one lands you on that session, where the card is answered with y/n/a. There was a global banner across the top of the window that let you allow in place (with a "needs review" state for requests the strip could not show enough of: file edits, multi-file operations, truncated commands). It was removed 2026-09-10: appearing and disappearing **shifted the whole window**, and the line you were reading — or the button you were reaching for — moved with it. An alert that displaces the work it interrupts costs more than the jump it saves.
 - **Answering from a row** (owner, 2026-10-14, [#543](https://github.com/ijun17/centralu/issues/543) items 1 and 2): a session waiting on an approval shows what it asks on its waiting-list row (the sidebar's row has no line for it, owner, 2026-11-02, #1740; the session's mark there is lighter while it waits): a verb and the command or path, cut to the row's width, the card's whole text in the tooltip. Where the card's question is a plain yes or no that one line states whole (a command, an edit of one file) the line has **Allow** and **Deny**, which answer without opening the session; in the waiting list, `y` and `n` answer the row under the cursor, and its buttons print them. Any other card (starting an agent, reaching another project, an edit of several files, an app's permission, an update, a new project, a request the app cannot read), or a question pending beside the approval, shows **Open** instead, and so does a request whose line could hide something (#683 review): a command that is empty (a network approval), runs several lines, sends input to a running terminal, asks for network access or runs outside the sandbox; an edit that names no file, deletes or moves one, or lies outside the session's folder; and a command that does not fit on the row whole. A path shows its file's name first, then its folder relative to the session's folder. The card prints what the request says beyond its line (the network host, the sandbox, the reason, a delete or a move). The waiting list's `y` and `n` press the row's own buttons, and only while nothing covers the list (the palette, a dialog), no field has the keyboard and no input method is composing. The row's "always allow" is not offered: what it remembers is the card's to show. The answer is the card's own, with the request id the row was drawn from, so a request the host has since replaced is refused rather than answered; and for half a second after the rows change (an approval comes or goes, a session is added or removed) no row answers, so a row that slid under the pointer or the cursor is not answered by a click meant for the one that was there.
 - **Approval queue**: when several approvals pile up, handle them in sequence from the inbox (FR-15). Handling one leaves the person on that session; `⌘⇧A` moves to the next waiting one.
@@ -232,7 +232,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
 **What shipped is the limit-window view, not a cost dashboard.** The usage panel shows **subscription limit windows** per tool — Claude's 5-hour + weekly windows, Codex's weekly window — rendered as an array so a tool growing a new window does not require a UI change. Extra-payment credits are out of scope.
 
 - **Hitting the limit is a first-class state** (you meet it often in real use): when a session hits a rate limit, show the session state as `limited` and, as far as the tool provides it, the **expected reset time** in the session header and the inbox.
-- The original weekly **cost** dashboard (daily bars, per-project/model breakdown, estimated cost) remains open. The research still holds if it is built: weekly aggregation is impossible through the SDK (per-turn usage only, no plan-limit API for subscription accounts), so **log parsing is the only path** — `~/.claude/projects/**` JSONL and `~/.codex/sessions/**` token_count events, cached in SQLite with incremental parsing. Whether the hour it costs is worth it is a dogfooding-era judgement call, not a settled commitment.
+- A weekly **cost** dashboard is not built (owner, 2026-11-23, #2482).
 
 #### FR-10. Restore on restart
 
@@ -312,7 +312,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   framed as someone else's. A linked machine that does not answer in time is named under "Not searched", so one slow
   link does not hold up every session's call. It stops and archives only the sessions it started; the `centralu` tool
   stays with the Assistant. The rule of §1.2 rides in every session as one short system prompt, said once; it rides in
-  every request, so it was measured and cut ([tool-cost.md](tool-cost.md) §17). It is always on (owner decision
+  every request, so it was measured and cut ([tool-cost.md](tool-cost.md) §5). It is always on (owner decision
   2026-10-20): the Settings switch "Let sessions look at other sessions" is gone.
 - **A session can have another project do a task** (#371 part B, owner decision 2026-10-05):
   `sessions start { task, project }` starts a session in that project, which works with that project's own agent,
@@ -437,7 +437,7 @@ The whole control loop must turn without a mouse. The v1 default shortcuts:
 | Focus / leave the input box | `Enter` / `Esc` |
 | Switch tab (conversation/files/git/viewer) | `⌘⇧1`~`⌘⇧4` |
 
-- Shortcuts are changeable in settings. Conflict detection.
+- The command palette shows the table of shortcuts (owner, 2026-11-23, #2482).
 - Every key here is an extra for someone who knows it, never the only way. Each core task has a path that is
   visible on screen (owner, 2026-10-12), and the task-cost numbers judge a task by that path
   (docs/ux-metrics.md, "Discoverable paths first"): the search field at the top of the sidebar opens the palette, and the project you are in
@@ -867,7 +867,7 @@ contents below are kept as written (they record what was decided, and against wh
 Shipped during M2.5 so far, driven by real use: the Assistant redesign (FR-11 — #13, #30), codex verbosity
 (#54), external file-tree changes (#34), History as its own tab (FR-4), the 5-step text scale, the sticky
 user-message banner, and the standing-render fix measured in §7.1. Of the original M3 list, the Assistant
-and the worktree option are done; the weekly cost dashboard remains open (FR-9).
+and the worktree option are done; the weekly cost dashboard was dropped (FR-9).
 
 **2026-09-25: M4 (apps) is under way beside M2.5** — see M4 below.
 
@@ -907,7 +907,7 @@ On top of what is left, this milestone also solves what blocks real use (launchi
 - Git panel: Changes/History/Branches + IDE line jump (FR-4), then commit/staging/push (the part settled for v1.5)
 - File tree + code viewer (FR-5, 6)
 - Attachments/image paste (FR-13)
-- Command palette ⌘K, shortcut settings (FR-17 completed), OS notification policy
+- Command palette ⌘K, OS notification policy
 
 ### M2.5 (in progress) — improvements after using it myself
 
@@ -916,7 +916,6 @@ This is the one point where a human judges (decided 2026-08-15).
 
 ### M3 — intelligence
 
-- Weekly usage **cost** dashboard (FR-9 — the limit-window view shipped earlier; the cost view is what remains)
 - ~~Assistant session~~ (completed 2026-08-25 during M2.5, redesigned — see FR-11)
 - ~~Worktree option~~ (completed 2026-08-19 — FR-2's lower-priority option), per-project default presets, ~~performance tuning~~ (§7.1 measured 2026-08-26)
 
@@ -974,7 +973,7 @@ sessions, if one is wanted, is built as an external app). The inbox (FR-15) stay
 
 ## 10. Open questions (next to be decided)
 
-1. How the unit price table for usage cost estimation is maintained (hardcoded vs a locally updatable table)
+None open. The unit price table for a cost estimate went with the cost dashboard (FR-9, #2482).
 
 ### Closed questions (decided in v0.4)
 
@@ -983,7 +982,7 @@ sessions, if one is wanted, is built as an external app). The inbox (FR-15) stay
 
 - Front end → **React**. Idle energy is decided by the render policy (§7.1), so framework lightness is not the deciding factor; ecosystem and agent-driven-development friendliness take priority.
 - The Assistant's `sessions start` → **starts at once, in the preset it names or its own** (agent-host/tool-profiles.md "Roles"; its read, find and send actions are automatic too).
-- "Always allow" rules → **patterns allowed + a match preview at registration + rule management in settings**. Make the consequences visible instead of limiting expressiveness.
+- "Always allow" rules → **an exact match of the whole command + rule management in settings**; pattern rules are the agent tool's own (FR-3, #2482).
 - `waiting_input` notification → **silent by default (badge only)**; the "all done" notification was retired on 2026-10-20 (#1429).
 
 ---

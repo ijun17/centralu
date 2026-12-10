@@ -613,8 +613,8 @@ Development here starts real hosts, agents and apps on a machine where Centralu 
 running, possibly the very session doing the work.
 
 - **Never touch real data.** Tests and scripts point `CC_DATA_DIR` at a temporary folder, never
-  `~/.centralu`. When a host is started with `--db`, set `CC_DATA_DIR` too, or user-folder
-  apps, attachments and worktrees still land in the real folder.
+  `~/.centralu`. A host given `--db` alone makes the folder of that file its data folder, sweeps included (the oldest attachments
+  past 500 MB are removed), so name a folder of its own; one given `--memory` alone keeps its data in a temporary folder of its own.
 - **Tests leave nothing in the temporary folder.** Each test file runs with a temporary folder of its own as its
   `tmpdir()`, removed when the file ends, and the run fails, naming what is left, if one cannot be removed
   (`tooling/vitest-data-dir.ts`, #1957). Make folders under `tmpdir()` and leave them to that; remove one inside a test only

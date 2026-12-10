@@ -1,4 +1,4 @@
-import { writeSync } from 'node:fs'
+import { realOs } from '../os/real.js'
 
 /**
  * The host's start, as data (docs/plans/runtime-unification.md step 3): every row is a step `main.ts` takes, in this order, and
@@ -59,16 +59,21 @@ export class StartSequence {
   }
 }
 
+/** The host's stdout, its only writer (HO1, docs/runtime-lessons/host-contract.md): protocol lines, and final refusals synchronously (HO2) */
+export const hostStdout = {
+  line: (text: string): void => void process.stdout.write(`${text}\n`),
+  final: (text: string): void => void realOs().files.writeSync(1, `${text}\n`),
+}
+
 export type RefusalIo = {
   stderr: (line: string) => void
-  /** Written synchronously to stdout (descriptor 1) */
   stdout: (line: string) => void
   exit: (code: number) => void
 }
 
 const realIo: RefusalIo = {
   stderr: (line) => console.error(line),
-  stdout: (line) => void writeSync(1, `${line}\n`),
+  stdout: hostStdout.final,
   exit: (code) => process.exit(code),
 }
 

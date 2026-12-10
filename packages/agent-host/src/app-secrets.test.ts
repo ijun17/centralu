@@ -190,6 +190,10 @@ describe("an entered value becomes the app's environment on its next startup", (
     make()
     await expect(setSecret('NOT_DECLARED', VALUE)).rejects.toThrow('This app does not declare a secret named NOT_DECLARED')
     await expect(setSecret('API_KEY', '')).rejects.toThrow('Enter a value, or clear the secret instead')
+    // Shorter than the redactor masks: it would reach the app's log as written (#2734); the shortest masked is accepted
+    await expect(setSecret('API_KEY', 'abc')).rejects.toThrow('A secret needs at least 4 characters')
+    await setSecret('API_KEY', 'abcd')
+    await setSecret('API_KEY', null)
     // A value that is too long is blocked first by the RPC's shape check — that message carries no value either
     const long = VALUE.repeat(1000)
     const err = await setSecret('API_KEY', long).then(

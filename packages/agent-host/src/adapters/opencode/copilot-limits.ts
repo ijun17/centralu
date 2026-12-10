@@ -61,6 +61,6 @@ export function copilotLimits(answer: unknown): ProviderLimits {
  */
 export async function readCopilotLimits(now: number, signIn: CopilotSignIn, fetchFn: typeof fetch = fetch): Promise<ProviderLimits> {
   if (signIn.expires > 0 && signIn.expires <= now) throw new LimitsFailure('expired', 'token past its expires')
-  const headers = { Authorization: `token ${signIn.access}`, Accept: 'application/json', 'User-Agent': APP_NAME }
-  return copilotLimits(await askFixed('copilot_internal/user', COPILOT_URL, { method: 'GET', headers }, fetchFn))
+  const request = { method: 'GET', token: { scheme: 'token', value: signIn.access }, headers: { 'User-Agent': APP_NAME } } as const
+  return copilotLimits(await askFixed('copilot_internal/user', COPILOT_URL, request, fetchFn))
 }

@@ -116,7 +116,8 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(lost.isError).toBe(true)
     // Said once, with the whole call that asks about it, under the name the agent calls the app by
     expect(text(lost).match(/may or may not/g)).toHaveLength(1)
-    expect(text(lost)).toContain(`app(action="call", app="board", tool="run_status", args={"run_id": "${runId}"})`)
+    // The app tool's own shape (`call`, kernel/call-shape.ts): its arguments under `args`, the tool's under `input`
+    expect(text(lost)).toContain(`app(action="call", args={app: "board", tool: "run_status", input: {"run_id":"${runId}"}})`)
 
     await eventually(() => hub.machine().status !== 'connected')
     const r = await live.call('app-board', 'peek', {})

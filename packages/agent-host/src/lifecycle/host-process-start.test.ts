@@ -4,8 +4,8 @@
  */
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acquireInstanceLock } from '../dev-services/instance-lock.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
@@ -104,26 +104,94 @@ describe('the host process, started for real', () => {
     expect(await host.exited).toBe(0)
   }, 60_000 * SLOW)
 
-  /*
-   * The worktrees are in the data folder, beside their recovery snapshots, wherever `--db` puts the store: a folder planted
-   * in `CC_DATA_DIR/worktrees` is what the start's sweep reads (its project is not registered, so it is kept and named)
+  /**
+   * Starts a host on the store `db` with a worktree root planted at `worktrees` (its project is not registered, so the
+   * start's sweep keeps it and names it), waits for that line in the store's host.log and ends the host
    */
-  it('a --db outside the data folder leaves the worktree root in the data folder', async () => {
-    const s = setup()
-    const elsewhere = join(s.dir, 'elsewhere')
-    mkdirSync(elsewhere)
+  async function sweptLog(s: ReturnType<typeof setup>, db: string, worktrees: string, extra: Record<string, string> = {}) {
     const project = randomUUID()
-    mkdirSync(join(s.dir, 'worktrees', project, randomUUID()), { recursive: true })
-    const host = startHost({ ...s, db: join(elsewhere, 'store.db') }, ['--watch-parent'])
+    mkdirSync(join(worktrees, project, randomUUID()), { recursive: true })
+    const host = startHost({ ...s, db }, ['--watch-parent'], extra)
     await host.ready
-    const log = () => (existsSync(join(elsewhere, 'host.log')) ? readFileSync(join(elsewhere, 'host.log'), 'utf8') : '')
-    const said = `kept 1 folder(s) in ${join(s.dir, 'worktrees', project)} that no session owns`
+    const file = join(dirname(db), 'host.log')
+    const log = () => (existsSync(file) ? readFileSync(file, 'utf8') : '')
+    const said = `kept 1 folder(s) in ${join(worktrees, project)} that no session owns`
     // The sweep's line, written as the start reads the folder: waited for, within the start's own bound
     for (const deadline = Date.now() + 30_000 * SLOW; !log().includes(said) && Date.now() < deadline; ) await settle(50)
     host.p.stdin?.end()
     expect(await host.exited).toBe(0)
     expect(log()).toContain(said)
+  }
+
+  // The worktrees are in the data folder, beside their recovery snapshots, wherever a `--db` outside it puts the store
+  it('a --db outside the data folder leaves the worktree root in the data folder', async () => {
+    const s = setup()
+    const elsewhere = join(s.dir, 'elsewhere')
+    mkdirSync(elsewhere)
+    await sweptLog(s, join(elsewhere, 'store.db'), join(s.dir, 'worktrees'))
     expect(existsSync(join(elsewhere, 'worktrees'))).toBe(false)
+  }, 60_000 * SLOW)
+
+  /*
+   * #2734: with no CC_DATA_DIR, the folder of `--db` is the data folder; HOME is a temp folder, so a fallback lands there.
+   * The folder is the one named, a test's or the person's: its modes stay (#838 makes only the data folder private)
+   */
+  it('a --db without CC_DATA_DIR keeps the worktree root beside its store, not in the home folder, and leaves its modes', async () => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const data = join(s.dir, 'elsewhere')
+    mkdirSync(data, { mode: 0o755 })
+    chmodSync(data, 0o755)
+    await sweptLog(s, join(data, 'store.db'), join(data, 'worktrees'), { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home })
+    expect(existsSync(join(home, '.centralu'))).toBe(false)
+    if (posix) expect(statSync(data).mode & 0o777).toBe(0o755)
+  }, 60_000 * SLOW)
+
+  // A `--db` alone naming a store in the real data folder, written another way, still makes that folder private (#838)
+  it.skipIf(!posix)('a --db without CC_DATA_DIR naming a store in the default data folder makes that folder private', async () => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const data = join(home, '.centralu')
+    mkdirSync(data, { recursive: true, mode: 0o755 })
+    chmodSync(data, 0o755)
+    const host = startHost({ ...s, db: join(data, '.', 'store.db') }, ['--watch-parent'], { CC_DATA_DIR: '', CC_DEV: '', HOME: home })
+    await host.ready
+    host.p.stdin?.end()
+    expect(await host.exited).toBe(0)
+    expect(statSync(data).mode & 0o777).toBe(0o700)
+  }, 60_000 * SLOW)
+
+  // #2734: as with `--db` alone, a store in memory with no CC_DATA_DIR never falls back to the home folder's data folder
+  it.each([[['--memory']], [['--db', ':memory:']]])('a host in memory (%j) without CC_DATA_DIR keeps its data in a folder of its own, removed when it exits', async (args) => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const host = startHost(s, [...args, '--watch-parent'], { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home })
+    let said = ''
+    host.p.stderr.on('data', (d: Buffer) => (said += String(d)))
+    await host.ready
+    const dir = /the data folder is (.+) until the host exits/.exec(said)?.[1]
+    expect(dir).toBeDefined()
+    // What the host writes as it starts lands there: the themes folder's schema (themes.start, before the ready line)
+    expect(existsSync(join(dir!, 'themes', 'theme.schema.json'))).toBe(true)
+    host.p.stdin?.end()
+    expect(await host.exited).toBe(0)
+    expect(existsSync(dir!)).toBe(false)
+    expect(existsSync(join(home, '.centralu'))).toBe(false)
+  }, 60_000 * SLOW)
+
+  // `--db ""` named no store: an earlier build split its data between the working folder and the home folder's
+  it('refuses a --db that names no file, saying why, before it touches anything', () => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--port', '0', '--db', ''], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: env(s, { CC_DATA_DIR: '', CC_DEV: '', HOME: home, USERPROFILE: home }),
+    })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('--db names no file')
+    expect(existsSync(home)).toBe(false)
   }, 60_000 * SLOW)
 
   it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner (HO3)', () => {

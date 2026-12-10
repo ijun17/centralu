@@ -60,8 +60,8 @@ export function dataRoot(): string {
 /**
  * The folder session worktrees are made in (`<root>/<project id>/<session id>`): `worktrees` in the data folder, so dev
  * and the packaged app never touch each other's, and a host or test given `CC_DATA_DIR` never makes one in the real
- * `~/.centralu`. In the data folder, not beside the store: a `--db` named elsewhere moves the store and what the host
- * keeps beside it (docs/agent-host/delegation/child-workspace.md "Where worktrees are, and what a start sweeps" lists
+ * `~/.centralu`. In the data folder, not beside the store: a `--db` named outside a `CC_DATA_DIR` moves the store and what
+ * the host keeps beside it (docs/agent-host/delegation/child-workspace.md "Where worktrees are, and what a start sweeps" lists
  * them), and a worktree stays beside its recovery snapshots (`worktreeRecoveryFolder`), which a restore by hand reads together.
  */
 export function worktreesFolder(): string {
@@ -130,18 +130,19 @@ export function isAssistantAgentFolder(path: string): boolean {
 /**
  * Which folder this host keeps its data in (#973), and which legacy folder (if any) is moved into it first.
  *
- * One rule: `CC_DATA_DIR` when it is set, else `~/.centralu` (`~/.centralu-dev` when `CC_DEV=1`). The legacy folder
- * is moved only into the default folder: a folder the person or a test chose is theirs, and moving the real
- * `~/.control-center` into a temporary folder would take the conversations out of the home folder. (legacy-name)
- *
- * Before this the host built the folder from the home folder alone and overwrote `CC_DATA_DIR` with it, so
- * `CC_DATA_DIR=/tmp/x pnpm host` opened the real `~/.centralu/store.db`.
+ * One rule: `CC_DATA_DIR` when it is set, else the folder of the store file `db` (`--db`) when one is named, else
+ * `~/.centralu` (`~/.centralu-dev` when `CC_DEV=1`). A `--db` alone thus keeps attachments, the Assistant home and
+ * worktrees beside its store, never in the real data folder (#2734); `besideDb` says so, and its modes are left as
+ * they are unless it is the default folder (`privateDataFolderFor`). The legacy folder is moved only into the default folder: a folder the person or a
+ * test chose is theirs, and moving the real `~/.control-center` into a temporary folder would take the conversations out of the home folder. (legacy-name)
  */
 export function chooseDataDir(
   env: { CC_DATA_DIR?: string; CC_DEV?: string } = process.env,
   home: string = homedir(),
-): { dir: string; legacy: string | null } {
+  db?: string,
+): { dir: string; legacy: string | null; besideDb?: true } {
   if (env.CC_DATA_DIR) return { dir: env.CC_DATA_DIR, legacy: null }
+  if (db) return { dir: dirname(resolve(db)), legacy: null, besideDb: true }
   // Packaged when run from the bundled output, dev when run from source (the supervisor tells this)
   const isDev = env.CC_DEV === '1'
   return {

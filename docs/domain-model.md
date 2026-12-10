@@ -120,7 +120,7 @@ Diagrams are UML in Mermaid. `<<kind>>` marks what a session is created as; `<<r
 | Window | The Tauri shell (Rust) and the webview showing the React UI | `apps/desktop/src-tauri/`, `packages/ui/` | client |
 | Host | The Node process that owns sessions, the store and apps. One per data folder (ownership lock) | `packages/agent-host/src/main.ts`; `dev-services/instance-lock.ts` | server, backend, sidecar (only the direct path is) |
 | Store | The host's SQLite database, `<data>/store.db`; the only writer is the host | `packages/agent-host/src/dev-services/store.ts`; [generated/schema.md](generated/schema.md) | |
-| Data folder | `~/.centralu` (`~/.centralu-dev` in development; `CC_DATA_DIR` overrides, also without `--db`; the legacy folder is moved only into the default one) | `packages/agent-host/src/data-dir.ts` (`chooseDataDir`) | |
+| Data folder | `~/.centralu` (`~/.centralu-dev` in development; `CC_DATA_DIR` overrides, also without `--db`; without it, a `--db` names its own folder and `--memory` makes a temporary one; the legacy folder is moved only into the default one) | `packages/agent-host/src/data-dir.ts` (`chooseDataDir`) | |
 | Keeper | Its own executable, `centralu-keeper`, shipped next to the window's and started detached from it (until 0.1.0-beta.11, the window's executable started as `centralu --keeper`, which since #461 refuses unless a debug window asked). Starts and supervises the host and owns the front door; the host's children are the host's own (#1895). macOS release builds, and macOS debug builds with `CC_USE_KEEPER=1` (Linux too until #1895 step 4 PR 7) | `apps/desktop/src-tauri/keeper/` (crate `centralu-keeper-core`, no Tauri), started by `src-tauri/src/sidecar/`; [architecture.md](architecture.md) §4.1 | daemon |
 | Front door | The keeper's one loopback port and token, relaying bytes to whichever host is current, so clients never see a host's own port | `apps/desktop/src-tauri/keeper/src/keeper/front_door.rs`; [architecture.md](architecture.md) §4.2 | proxy |
 | Per-build copy | `<data>/hosts/<build>/`: the copy of a build's host that a keeper runs, so a rebuild cannot mix two builds | `apps/desktop/src-tauri/keeper/src/keeper/source.rs` | |
@@ -161,11 +161,11 @@ classDiagram
     commands
   }
   class Session {
-    kind : worker | orchestrator | coordinator
+    kind : worker | assistant | coordinator
     tool
     state : SessionState
     live
-    permissionPreset : safe | normal | edits | auto
+    permissionPreset : ask | auto
     appId?
     parentSessionId?
     askedBy?
@@ -189,7 +189,7 @@ classDiagram
   }
   Project "0..1" o-- "*" Session : runs
   Session "1" --> "0..1" Worktree : works in
-  Session <|-- Assistant : kind orchestrator, no project
+  Session <|-- Assistant : kind assistant, no project
   Session <|-- Coordinator : kind coordinator
   Session <|-- DelegatedSession : askedBy set
   Session "1" --> "*" StartedAgent : parentSessionId, a worktree child in the sidebar

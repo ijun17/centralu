@@ -42,6 +42,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | One row is one message. | transcript-rows.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | A recorded event or a turn's end splits the stream; an unrecorded one (activity, usage_update) blends in. | transcript-rows.ts |
 | `errorMessage` | `(e: unknown): string` | A caught value's text (docs/architecture.md §2): a thrown value need not be an Error, and one from another realm still has a string `message`. | error-message.ts |
+| `eventEnum` | `<const T extends readonly string[]>(values: T, fallback: T[number] \| undefined): EventEnum<T> \| OptionalEventEnum<T>` |  | events.ts |
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does. | paths.ts |
 | `formatThemeFile` | `(content: ThemeFileContent): string` | The text of a theme file the app writes: `$schema` first, so an editor offers completion | theme.ts |
 | `frameField` | `(value: string): string` | A party's string in a frame's one-line header (#120): a newline in it could draw a fake `Person:` field | app-frames.ts |
@@ -89,7 +90,8 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `nudgeShares` | `(c: Pick<AutoCompact, 'share' \| 'nudgeFirst' \| 'nudgeSecond'>): { first: number second: number }` | The two shares a session is told at, as in force (docs/agent-host/context-compaction.md). | entities/preferences.ts |
 | `offersChoices` | `(mailId: string): string` | The mailbox's refusals of a choice (W21), one sentence for the agent's tool and the window; the tool lists the choices after the first | entities/mail.ts |
 | `offersNoChoices` | `(mailId: string): string` |  | entities/mail.ts |
-| `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | app-frames.ts |
+| `oneLinePath` | `(text: string): string` | A path on one line (#428): only control characters and line separators go, as its spaces and joiners are part of the name | plain-line.ts |
+| `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | plain-line.ts |
 | `osPathBaseName` | `(path: string): string` | The last segment of a native path, under either separator, for code without `node:path` (the mock names a project as the host's `basename` does, on Windows t… | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | Neither id can hold `/`, so the first splits it; a project id never holds `:` (a UUID, or `<machine>.<uuid>`) | app-key.ts |
 | `parseClientFrame` | `(raw: unknown)` |  | client-frames.ts |
@@ -117,6 +119,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `repoNameOf` | `(url: string): string` | The folder name a clone of `url` gets by default | paths.ts |
 | `runsOlderCli` | `(running: string \| null \| undefined, installed: string \| null \| undefined): boolean` | Unknown on either side is never older: no restart on a guess | agent-version.ts |
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` |  | app-key.ts |
+| `secretValueProblem` | `(value: string): string \| null` | Why a secret's value cannot be set, or null; the message goes to the screen, so it never carries the value. | entities/apps.ts |
 | `sentenceStart` | `(words: string): string` |  | plain-line.ts |
 | `serverNameProblem` | `(name: string): ServerNameProblem \| null` | The reserved check runs first, trimmed and case-insensitive, so it holds whatever the shape rule allows | app-id.ts |
 | `sessionLiveDefaults` | `(): Pick< SessionInfo, \| 'pendingApproval' \| 'pendingQuestions' \| 'activity' \| 'limit' \| 'usage' \| 'context' \| 'worktreeMerged' \| 'worktreePr' \| 'goal' \| 'backgroundTasks' \| 'agentVersion' >` | The live-only fields' initial values, one list so an added field cannot be left out at one spot that builds a row | commands/sessions.ts |
@@ -224,7 +227,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `partyName` | `(p: MailParty): string` |  | inbox/mail-party.ts |
 | `pendingProposals` | `(lists: { mcpProposals: readonly { name: string; at?: number }[]; skillProposals: readonly { name: string; at?: number }[] }): PendingProposal[]` |  | inbox/inbox.ts |
 | `percentOf` | `(rate: number): string` | Keep one decimal for every partial rate, without presenting a rounded rate as zero or perfect. | usage/cache.ts |
-| `previewMatches` | `(matcher: string, history: readonly string[]): string[]` |  | approval/approval.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | None when the probe told nothing: the person chooses by hand | machines/add-machine.ts |
 | `probeProblem` | `(probe: MachineProbe): MachineProblem \| null` |  | machines/add-machine.ts |
 | `projectAccessQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): string` | One sentence on the card, the conversation row and a notification (#371). | approval/approval.ts |

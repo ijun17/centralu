@@ -141,7 +141,7 @@ each gives null for anything else, blank text included, so the caller's default 
 | Shape | Where | Owner | Parser | Added | Removed | Broken | Tests |
 |---|---|---|---|---|---|---|---|
 | RPC results | every `res` frame | protocol | `parseRpcResult` `protocol/src/commands.ts:52` → `parseTolerant` `protocol/src/tolerant.ts:24`; called in `platform/src/web/rpc-client.ts:401` | undeclared fields dropped; an unreadable value is kept as sent, alone | defaults applied (a field the protocol adds has a default, protocol.md §4) | a frame that is not JSON is dropped; an answer that does not read rejects the call, naming the method | `tolerant.test.ts`, `rpc-client.test.ts`, `e2e/older-host.spec.ts` |
-| Events | every `event` frame | protocol | `parseServerFrame` `protocol/src/envelope.ts:130`, a strict parse | an unknown event type is dropped (protocol.md); an unknown word in a field without a `.catch` (`state_change.state`, `session_live.reason`, …) drops the whole event, with no word ✗3 ([Left](#left)) | defaults applied | dropped | `protocol.test.ts` "forward compatibility" |
+| Events | every `event` frame | protocol | `parseServerFrame` `protocol/src/envelope.ts:130`, a strict parse | an unknown event type is dropped (protocol.md); an unknown word in a field without a fallback (`app_view.phase` and the others `protocol/src/event-enums.test.ts` holds) drops the whole event, with no word ✗3 ([Left](#left)); one with a fallback (`eventEnum`) reads as it | defaults applied | dropped | `protocol.test.ts` "forward compatibility" |
 | A new session's record | `session_created.session` | ui store | `parseTolerant(SessionInfo, …)` `ui/src/store/events/sessions.ts:89` | read as `sessions.list` reads it: undeclared fields dropped, an unreadable value kept as sent, alone; the session is added | defaults applied | a payload that is not a session record is not added | `store-sessions.test.ts` |
 | A linked machine's app view | `apps.viewDocument` answered by a remote | agent-host links | `linkedViews` `agent-host/src/apps/linked-views.ts:32`, `parseTolerant` | read tolerantly; an origin mode the hub does not know is `opaque`, the one that shares nothing | defaults applied | an answer without the app, address or document is an error that says to update both computers | `linked-views.test.ts` |
 | The handshake | `hello_ok` | protocol | `parseServerFrame` | strict: an unreadable `hello_ok` is dropped and the handshake times out | defaults applied | dropped | `e2e/older-host.spec.ts` (older only) |
@@ -184,11 +184,10 @@ What this inventory found and the pull requests of #384 do not change, with the 
   and a value that is not JSON is replaced without a word. The cost is a setting the person enters again, not a
   permission.
 - **An event with a word this build does not know is dropped whole.** Events are parsed strictly
-  (`parseServerFrame`); a field that may grow a word carries a `.catch` (the notice level, the interruption reason,
-  a background task's status), and the rest do not. Read piecewise, the event would hand the screen's reducers a
+  (`parseServerFrame`); an enum on an event takes `eventEnum` with its fallback (the notice level, a session's state),
+  and those not yet are held in a list that only shrinks (`protocol/src/event-enums.test.ts`). Read piecewise, the event would hand the screen's reducers a
   state or a reason they have no branch for, which is a worse failure than a missed update: the next read of the
-  session list (tolerant) carries the value. A field that a newer build may widen gets its `.catch` when it is
-  added, under protocol.md §4.
+  session list (tolerant) carries the value. A field gets its fallback when it is added, under protocol.md §4.
 - **Data no part of this build reads, left for a later cleanup:** `app-imports.json` (the marks an earlier build kept of the apps it
   imported, unread since the review gate went) and `app_settings.app_shared:<appKey>` (an app an earlier build shared with a
   linked hub). Deleting them is a step of its own.

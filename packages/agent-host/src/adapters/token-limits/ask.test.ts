@@ -6,7 +6,7 @@ import { answering } from './fetch.test-helpers.js'
 const TOKEN = 'header.payload-that-is-secret.signature'
 const URL_ = 'https://limits.example/usage'
 
-const ask = (fetchFn: typeof fetch) => askFixed('usage', URL_, { method: 'GET', headers: { Authorization: `Bearer ${TOKEN}` } }, fetchFn)
+const ask = (fetchFn: typeof fetch) => askFixed('usage', URL_, { method: 'GET', token: { scheme: 'Bearer', value: TOKEN } }, fetchFn)
 
 describe("one request with a person's token to a fixed address (#2459, #2462)", () => {
   it('sends the headers to that address only, refusing redirects, and answers the JSON', async () => {
@@ -14,7 +14,13 @@ describe("one request with a person's token to a fixed address (#2459, #2462)", 
     await expect(ask(answering(200, '{"a":1}', calls))).resolves.toEqual({ a: 1 })
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe(URL_)
-    expect(calls[0]?.init).toMatchObject({ method: 'GET', redirect: 'error', headers: { Authorization: `Bearer ${TOKEN}` } })
+    expect(calls[0]?.init).toMatchObject({ method: 'GET', redirect: 'error' })
+    // The header is built here, from the token and its scheme (#2734)
+    expect(calls[0]?.init.headers).toEqual({ Authorization: `Bearer ${TOKEN}`, Accept: 'application/json' })
+    const over: { url: string; init: RequestInit }[] = []
+    const request = { method: 'GET', token: { scheme: 'token', value: TOKEN }, headers: { authorization: 'Bearer other', ACCEPT: 'text/html', 'User-Agent': 'x' } } as const
+    await askFixed('usage', URL_, request, answering(200, '{}', over))
+    expect(over[0]?.init.headers).toEqual({ Authorization: `token ${TOKEN}`, Accept: 'application/json', 'User-Agent': 'x' })
     expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal)
   })
 

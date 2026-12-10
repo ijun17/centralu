@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { NormalizedEvent } from '@cc/protocol'
+import { NormalizedEvent } from '@cc/protocol'
 import { applyEvent, initialSession, markRead, rename } from './reducer.js'
 
 const NOW = 1_000_000
@@ -33,6 +33,15 @@ describe('replaying an event sequence', () => {
     const s = replay(TURN.slice(0, 3))
     expect(s.state).toBe('waiting_approval')
     expect(s.pendingApproval?.requestId).toBe('r1')
+  })
+
+  it("a newer host's state this window does not know keeps the session and its open card", () => {
+    const unknown = NormalizedEvent.parse({ type: 'state_change', sessionId: 's1', state: 'some_new_state' })
+    const before = replay(TURN.slice(0, 3))
+    const s = applyEvent(before, unknown, NOW + 1)
+    expect(s.state).toBe('waiting_approval')
+    expect(s.pendingApproval?.requestId).toBe('r1')
+    expect(s.waitingSince).toBe(before.waitingSince)
   })
 
   it('a resolved for a different requestId does not clear pending', () => {

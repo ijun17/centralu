@@ -95,6 +95,9 @@ describe('rename_session', () => {
       [{ sessionId: s.id, name: '   ' }, /Give name/],
       [{ sessionId: s.id, name: 'x'.repeat(121) }, /longer than 120 characters/],
       [{ sessionId: s.id, name: 'Lap‮top' }, /control or formatting character/],
+      // A joiner or a soft hyphen between letters makes a lookalike of another name (#2734)
+      [{ sessionId: s.id, name: '[\u200dCentralu]' }, /control or formatting character/],
+      [{ sessionId: s.id, name: '[Cent\u00adralu]' }, /control or formatting character/],
       [{ sessionId: orc.id, name: 'Me' }, /does not change itself/],
       // A session is named by its id, as every tool names one: a word that is no id, and an id no session has
       [{ sessionId: 's-nothing', name: 'Me' }, /^Not run: a session is named by its id/],

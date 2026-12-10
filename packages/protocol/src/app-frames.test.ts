@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { frameField, oneLineText } from './app-frames.js'
+import { frameField } from './app-frames.js'
+import { oneLineText } from './plain-line.js'
 
 describe("frameField — the frame's one-line field (#120)", () => {
   it('collapses control and format characters to a single space, and truncates at 120 characters', () => {
@@ -24,4 +25,3 @@ describe("frameField — the frame's one-line field (#120)", () => {
     )
   })
 })
-
