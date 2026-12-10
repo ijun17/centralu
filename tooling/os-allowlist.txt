@@ -296,6 +296,9 @@ packages/agent-host/src/sessions/tool-profiles.test.ts
 packages/agent-host/src/sessions/trash-commands.test.ts
 packages/agent-host/src/sessions/trash.test.ts
 packages/agent-host/src/sessions/trust-commands.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree-provision.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree-purge.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree.test-helpers.ts
 packages/agent-host/src/sessions/worktree/manager-worktree.test.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.test.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.ts
