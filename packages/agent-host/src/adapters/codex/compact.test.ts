@@ -151,6 +151,20 @@ describe('codex /compact — runs as a function', () => {
     await h.dispose()
   })
 
+  it('stop drops what waited behind a compact as a warning that gives the person back their words, not another sender’s (#2696)', async () => {
+    const events: unknown[] = []
+    const h = await session((e) => events.push(e))
+    h.send('/compact')
+    await tick()
+    h.send('mine', { origin: { kind: 'human' } })
+    h.send('from another session')
+    h.interrupt()
+    expect(events.filter((e) => (e as { type: string }).type === 'notice' || (e as { type: string }).type === 'error')).toEqual([
+      expect.objectContaining({ type: 'notice', level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] }),
+    ])
+    await h.dispose()
+  })
+
   it('stop drops a compact-queued note and stops a note whose turn/start was still in flight', async () => {
     const h = await session()
     h.send('/compact')
