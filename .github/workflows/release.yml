@@ -136,7 +136,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/release-rehearsal.mjs
 
-  # `pnpm verify` on each runner a package is built on, and the shim's: the same checks the platform jobs ran before them,
+  # `pnpm verify` on each runner a package is built on, and the shim's (what each publish has to have passed, #1042),
   # in parts side by side (#2723: run unsharded, darwin's took 27.7 of a 49.5-minute rehearsal, run 48489445914). `checks`
   # is lint, depcruise, typecheck and styles.test.ts (which tooling/os-tests.ts --linux leaves out); each number a share of
   # every other test, balanced as build.yml's `verify-tests` splits them. win32-x64 runs the checks release-npm.mts gives it
@@ -403,9 +403,9 @@ jobs:
     needs: [guard, verify, platform]
     if: ${{ !cancelled() && needs.guard.result == 'success' && needs.platform.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true')) }}
     # No Tauri build happens here, so none of the webkit/AppImage system packages apply.
-    # Kept at the same 22.04 image as the Linux platform job anyway: this is the only host
-    # where `pnpm verify` has ever run on Linux, and this job runs *after* two irreversible
-    # publishes — the wrong place to be the first to try a newer image.
+    # Kept at the same 22.04 image as the Linux platform job anyway: its verify ran on it, and
+    # this job runs *after* two irreversible publishes, the wrong place to be the first to try a
+    # newer image.
     runs-on: ubuntu-22.04
     environment: ${{ needs.guard.outputs.dry_run == 'false' && 'npm-publish' || '' }}
     env:

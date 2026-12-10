@@ -71,15 +71,23 @@ const COMMON_NAMES = new Set(['index', 'config', 'types', 'main', 'package', 'ts
  * follow (a fixture read from disk, a script a test starts by its path) is read from, so a batch's run (#2729) runs the
  * tests that reach those instead of every test. Null when that does not narrow it, and the whole list runs: no file names
  * it (it may be found by a pattern or a folder walk), its name is a common one (COMMON_NAMES), or more than
- * NAMING_FILES_MAX files hold it. A path built from parts (`${name}.golden.txt`) is not seen. The one rule of the OS
+ * NAMING_FILES_MAX files hold it (`max`). A path built from parts (`${name}.golden.txt`) is not seen. The one rule of the OS
  * tests' narrowing (tooling/os-tests.ts --reaching) and the scenarios' (`--affected` given CC_CHANGED_FILES).
  */
-export function namingFiles(file: string, code: readonly string[], read: (file: string) => string): string[] | null {
-  const name = basename(file)
+export function namingFiles(file: string, code: readonly string[], read: (file: string) => string, max = NAMING_FILES_MAX): string[] | null {
+  const name = nameOf(file)
   if (COMMON_NAMES.has(name.replace(/\..*$/, '').toLowerCase())) return null
-  const naming = code.filter((f) => f !== file && CODE_FILE.test(f) && read(f).includes(name))
-  return naming.length === 0 || naming.length > NAMING_FILES_MAX ? null : naming
+  // The name whole: `update.ts` is not named by `apply-update.ts`
+  const whole = new RegExp(`(?<![\\w.-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`)
+  const naming = code.filter((f) => f !== file && CODE_FILE.test(f) && whole.test(read(f)))
+  return naming.length === 0 || naming.length > max ? null : naming
 }
+
+/**
+ * The name a text uses for `file`: its file name, or for a file of a Centralu app (`.centralu/apps/<app>/`) the app's,
+ * since the external-app runtime runs an app from its folder by the app's id and no test names the file itself.
+ */
+const nameOf = (file: string): string => /^\.centralu\/apps\/([^/]+)\//.exec(file)?.[1] ?? basename(file)
 
 /**
  * `changed` (repository paths under `root`) with, for each file that is not code (no import names it), the code files
@@ -276,8 +284,8 @@ export function noSpecLines(base: string, screen: boolean): string[] {
 }
 
 /**
- * Whether `files` (relative to `cwd`, the repository's root) reach the screen: CI's one definition, asked as the merge
- * queue asks it (`ci-changes.mjs --screen`, the files on stdin). An answer that cannot be had is taken to say yes: the run
+ * Whether `files` (relative to `cwd`, the repository's root) reach the screen: CI's one definition, asked of
+ * `ci-changes.mjs --screen` (the files on stdin). An answer that cannot be had is taken to say yes: the run
  * then only names a filter.
  */
 export function reachesScreen(files: string[], cwd = process.cwd()): boolean {

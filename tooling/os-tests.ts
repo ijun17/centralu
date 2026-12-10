@@ -161,6 +161,9 @@ const workingTree = (root: string): Tree => ({
 
 const WORKING_TREE = workingTree(ROOT)
 
+/** The config every vitest run of the repository loads */
+const VITEST_CONFIG = 'vitest.config.ts'
+
 /** The files of `commit` in the repository at `root` */
 export function treeAt(commit: string, root = ROOT): Tree {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -304,10 +307,12 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
 
   /**
    * The tests of `tests` a change can affect (#2729, a merge queue batch): those that are, or import at any depth, a file
-   * of `changed`. A changed file the import walk cannot see (one that is not code: a fixture read from disk, a stylesheet,
-   * Rust; or code that no test of `all` imports: a script a test starts by its path) reaches the tests that reach a code
-   * file of `files` naming it (namingFiles), in turn; all of `tests` when one is named by no file or by a common name. The
-   * UI scenarios (`e2e/`, which vitest does not run) and deleted code reach nothing; `changed` holds no documents.
+   * of `changed`, or a code file of `files` naming one (namingFiles: a script a test also starts or reads by its path).
+   * A changed file the import walk cannot see (one that is not code: a fixture read from disk, a stylesheet, Rust; or
+   * code that no test of `all` imports) reaches only the tests that reach a file naming it, in turn; all of `tests` when
+   * one is named by no file or by a common name, and when a change reaches what every test file runs through: vitest's
+   * config, the setup files it names, and what they import (`harness`). A UI scenario (`e2e/`) reaches the tests that
+   * import it and nothing more: vitest does not run them. Deleted code reaches nothing; `changed` holds no documents.
    */
   async function reachingTests(tests: readonly string[], changed: readonly string[], all: readonly string[], files: readonly string[]): Promise<string[]> {
     const closures = new Map<string, Set<string>>()
@@ -315,16 +320,20 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
       if (isFile(t)) closures.set(t, importClosure(t))
       await new Promise((done) => setImmediate(done))
     }
+    if (changed.some((f) => harness(files).has(f))) return [...tests]
     const reached = (f: string) => [...closures.values()].some((c) => c.has(f))
     const readOrNothing = (f: string) => (isFile(f) ? read(f) : '')
     const hits = new Set<string>()
     const seen = new Set<string>()
-    const queue = changed.filter((f) => !f.startsWith('e2e/'))
+    const queue = [...changed]
     for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
       if (seen.has(file)) continue
       seen.add(file)
-      if (CODE.test(file) && (reached(file) || !isFile(file))) {
+      if (file.startsWith('e2e/') || (CODE.test(file) && (reached(file) || !isFile(file)))) {
         hits.add(file)
+        // And the tests that also read or start it by its path, through a file naming it: no further, and never the whole
+        // list, as its imports already reach some
+        if (!file.startsWith('e2e/') && isFile(file)) for (const f of namingFiles(file, files, readOrNothing, Infinity) ?? []) hits.add(f)
         continue
       }
       const naming = namingFiles(file, files, readOrNothing)
@@ -332,6 +341,13 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
       queue.push(...naming)
     }
     return tests.filter((t) => [...hits].some((f) => closures.get(t)?.has(f)))
+  }
+
+  /** vitest's config, the files of `files` it names by their path (its setup files), and what each imports at any depth */
+  function harness(files: readonly string[]): Set<string> {
+    const config = read(VITEST_CONFIG)
+    const named = files.filter((f) => CODE.test(f) && !/\.test\.[a-z]+$/.test(f) && config.includes(`./${f}`))
+    return new Set([VITEST_CONFIG, ...named].flatMap((f) => [...importClosure(f)]))
   }
 
   /** The checked files that import an OS module outside the layer: what the allowlist holds */

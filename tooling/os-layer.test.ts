@@ -481,13 +481,16 @@ describe('the tests that run on every OS', () => {
     const [A, B, C, LIB, DEEP, SPAWNED, RUNNER] = ['tooling/zz-a.test.ts', 'tooling/zz-b.test.ts', 'tooling/zz-c.test.ts', 'tooling/zz-lib.ts', 'tooling/zz-deep.ts', 'tooling/zz-spawned.mjs', 'tooling/zz-runner.ts']
     const many = Array.from({ length: 6 }, (_, i) => [`tooling/zz-many-${i}.ts`, "export const p = 'zz-shared.json'\n"] as const)
     const files = new Map<string, string>([
-      [A, "import { lib } from './zz-lib.js'\nexport const a = lib\n"],
-      [B, "export const b = 1\n"],
+      [A, "import { lib } from './zz-lib.js'\nimport { tool } from './zz-tool.js'\nimport { f } from '../e2e/zz-fixture.js'\nexport const a = [lib, tool, f]\n"],
+      ['tooling/zz-tool.ts', 'export const tool = 1\n'],
+      ['e2e/zz-fixture.ts', 'export const f = 1\n'],
+      ['.centralu/apps/zz-app/main.mjs', 'export {}\n'],
+      [B, "export const b = ['node', 'tooling/zz-tool.ts']\n"],
       [C, "import { run } from './zz-runner.js'\nexport const c = run\n"],
       [LIB, `import { deep } from './zz-deep.js'\n${many.map(([f], i) => `import { p as p${i} } from './${f.slice('tooling/'.length, -3)}.js'\n`).join('')}export const lib = deep\n`],
       [DEEP, 'export const deep = 1\n'],
       [SPAWNED, "export const data = 'zz-data.json'\n"],
-      [RUNNER, "export const run = ['node', 'tooling/zz-spawned.mjs', 'index.json']\n"],
+      [RUNNER, "export const run = ['node', 'tooling/zz-spawned.mjs', 'index.json', 'zz-app', 'vitest.config.ts', 'vitest-data-dir.ts']\n"],
       ['tooling/zz-data.json', '{}'],
       ['tooling/zz-lonely.json', '{}'],
       ['tooling/zz-shared.json', '{}'],
@@ -495,7 +498,7 @@ describe('the tests that run on every OS', () => {
       ...many,
     ])
     const selector = osSelector(files)
-    const reaching = (changed: string[], tests = [A, B, C]) => selector.reachingTests(tests, changed, [A, B, C], [...files.keys()])
+    const reaching = (changed: string[], tests = [A, B, C]) => selector.reachingTests(tests, changed, [A, B, C], [...files.keys(), 'tooling/vitest-data-dir.ts'])
     // A test itself, a module it imports, and one that module imports
     expect(await reaching([A])).toEqual([A])
     expect(await reaching([LIB])).toEqual([A])
@@ -503,13 +506,21 @@ describe('the tests that run on every OS', () => {
     expect(await reaching([B, DEEP])).toEqual([A, B])
     // Of the list given only: a test the job does not run stays out
     expect(await reaching([B], [A])).toEqual([])
-    // The scenarios (vitest does not run them) and deleted code reach nothing
+    // Code a test imports, and that another starts by its path: both
+    expect(await reaching(['tooling/zz-tool.ts'])).toEqual([A, B])
+    // A file of the scenarios reaches the tests that import it and no other (vitest does not run the scenarios); deleted code nothing
+    expect(await reaching(['e2e/zz-fixture.ts'])).toEqual([A])
     expect(await reaching(['e2e/playwright.config.ts'])).toEqual([])
     expect(await reaching(['tooling/zz-gone.ts'])).toEqual([])
     // Code no test imports (a script a test starts by its path): the tests reaching the code that names it, in turn for a
     // file only that script names
     expect(await reaching([SPAWNED])).toEqual([C])
     expect(await reaching(['tooling/zz-data.json'])).toEqual([C])
+    // A file of a Centralu app: the tests that name the app, which the runtime runs from its folder
+    expect(await reaching(['.centralu/apps/zz-app/main.mjs'])).toEqual([C])
+    // vitest's config and the setup files it names: every test file runs through them
+    expect(await reaching(['vitest.config.ts'])).toEqual([A, B, C])
+    expect(await reaching(['tooling/vitest-data-dir.ts'])).toEqual([A, B, C])
     // Named by no file, by a common name, or by more files than a handful, and Rust no code names: the whole list
     expect(await reaching(['tooling/zz-lonely.json'])).toEqual([A, B, C])
     expect(await reaching(['tooling/index.json'])).toEqual([A, B, C])

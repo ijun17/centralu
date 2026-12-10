@@ -242,6 +242,9 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     expect(shardsOf('darwin-arm64')).toBe(2)
     expect(verify).toMatch(/exclude:\n\s+- target: darwin-arm64\n\s+part: 3\n/)
     expect(verify).toContain('run: pnpm lint && pnpm depcruise && pnpm typecheck')
+    // The checks are the ones scripts/release-npm.mts gives win32-x64, the one list of them
+    const win32 = /verify: \[([^\]]*)\]/.exec(readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8'))?.[1] ?? ''
+    expect(win32.split(',').map((s) => `pnpm ${s.trim().replace(/'/g, '')}`).join(' && ')).toBe('pnpm lint && pnpm depcruise && pnpm typecheck')
     // Every part of `pnpm verify`: the checks above, styles.test.ts (which the shards leave out) and the shards' tests
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts.verify).toBe('pnpm lint && pnpm depcruise && pnpm typecheck && pnpm test')

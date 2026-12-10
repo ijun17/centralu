@@ -26,8 +26,8 @@
 // the queue tells its session why (queue.mjs decideCi).
 //
 // Which tier a batch runs (project.json `ci.landTier`): with `full`, the full tier. With `quick`, the fast tier, which the
-// workflow runs for a batch as the checks its files can affect (#2729, the owner's decision of 2026-12-10, in place of
-// #1538's heavy jobs for a change to the screen). Which tier a batch runs is written on it (`tier`, queue-batch.mjs) and
+// workflow runs for a batch as the checks its files can affect (#2729, the owner's decision of 2026-12-10: a batch waits
+// for those, and main's own run checks the rest after it lands). Which tier a batch runs is written on it (`tier`, queue-batch.mjs) and
 // said in what the queue tells: the batch's line, its events, the message a member's session gets.
 //
 // A batch that stops only because the default branch moved while it ran (something landed outside the queue, a release

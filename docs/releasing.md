@@ -101,10 +101,12 @@ script rehearses by default and why nothing publishes automatically.
   answers the batch tier for such a run: `verify` and its test shards always; the bundles, the keeper end to end and the
   content verifier by the files, as on any full run (`bundle`, `host`); the Windows unit tests, the macOS tests and the
   remote Node's tests narrowed to the tests that import a changed file at any depth (`changed`, `tooling/os-tests.ts
-  --reaching`, whose selection of tests for each OS is unchanged). A changed file the import walk cannot see (one that
-  is not code, code no test imports) reaches the tests that reach a code file holding its file name, and the whole list
-  runs when no file holds it, more than five do, or the name is a common one (`index`, `config`, `types`: a name code
-  builds into paths), as it does for a build or CI file or files not known (`namingFiles` in
+  --reaching`, whose selection of tests for each OS is unchanged), and the tests that reach a code file holding a
+  changed file's name (a script a test starts by its path; for a Centralu app's file, the app's name, as the runtime runs
+  it from its folder). A changed file the import walk cannot see (one that is not code, code no test imports) reaches
+  only the tests through a file holding its name, and the whole list runs when no file holds it, more than five do, or
+  the name is a common one (`index`, `config`, `types`: a name code builds into paths), as it does for vitest's config
+  and the setup files it names (every test file runs through them), a build or CI file or files not known (`namingFiles` in
   `tooling/e2e-affected.ts`, one rule for the OS tests and the scenarios). The UI scenarios in both browsers and the ux
   tasks run every spec when the files reach the screen (`screenFiles` in `ci-changes.mjs`, the one definition, which
   `tooling/build-workflow.test.ts` checks by walking what `e2e/` and `apps/web` import and read: every scenario loads the
