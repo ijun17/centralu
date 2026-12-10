@@ -157,7 +157,8 @@ describe('the host process, started for real', () => {
     await host.ready
     const dir = /the data folder is (.+) until the host exits/.exec(said)?.[1]
     expect(dir).toBeDefined()
-    expect(existsSync(dir!)).toBe(true)
+    // What the host writes as it starts lands there: the themes folder's schema (themes.start, before the ready line)
+    expect(existsSync(join(dir!, 'themes', 'theme.schema.json'))).toBe(true)
     host.p.stdin?.end()
     expect(await host.exited).toBe(0)
     expect(existsSync(dir!)).toBe(false)
