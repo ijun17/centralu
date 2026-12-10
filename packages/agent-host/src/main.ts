@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { homedir, hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { errorMessage, type NormalizedEvent } from '@cc/protocol'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 import type { HostServer } from './transport/server.js'
@@ -156,7 +156,7 @@ function openMemoryDataDir(): void {
   if (process.env.CC_DATA_DIR) return
   const dir = mkdtempSync(join(tmpdir(), 'centralu-memory-'))
   process.env.CC_DATA_DIR = dir
-  process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
+  process.once('exit', () => realOs().files.rmSync(dir, { recursive: true, force: true }))
   console.error(`[agent-host] in memory, the data folder is ${dir} until the host exits`)
 }
 if (values.memory) openMemoryDataDir()
