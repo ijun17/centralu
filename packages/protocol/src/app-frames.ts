@@ -7,13 +7,8 @@ export function frameField(value: string): string {
   return oneLineText(value, 120)
 }
 
-/** What breaks a line: control characters (NEL among them) and the line and paragraph separators */
 const LINE_BREAKS = String.raw`[\p{Cc}\p{Zl}\p{Zp}]`
-/**
- * The one set of what a line does not show (untrusted-text.md "Text an app sends"): what breaks it, and the format
- * characters (bidi controls, zero-width space, word joiner, the tag characters that hide text from a reader), except
- * ZWJ, ZWNJ and the soft hyphen, which are part of names
- */
+// The one set a line does not show (untrusted-text.md "Text an app sends"): ZWJ, ZWNJ and the soft hyphen are part of names
 const HIDDEN = String.raw`${LINE_BREAKS}|(?![\u00ad\u200c\u200d])[\p{Cf}\u{e0000}-\u{e007f}]`
 
 /** A character a one-line text may not carry: a card or a list line would not show what it hides */
@@ -22,10 +17,7 @@ export const HIDDEN_CHARS = new RegExp(HIDDEN, 'u')
 const NOT_ON_ONE_LINE = new RegExp(String.raw`(?:\s|${HIDDEN})+`, 'gu')
 const BREAKS_IN_PATH = new RegExp(`${LINE_BREAKS}+`, 'gu')
 
-/**
- * A path on one line, otherwise as written (#428): only what breaks a line goes. A path is not a label: its runs of
- * spaces and its joiners are part of the name, and `oneLineText` would name a folder that does not exist.
- */
+/** A path on one line (#428): only line breaks go, as its spaces and joiners are part of the name */
 export function oneLinePath(text: string): string {
   return text.replace(BREAKS_IN_PATH, ' ')
 }
