@@ -183,7 +183,6 @@ function queueView({ all = false } = {}) {
       prs: (b.steps?.length ? b.steps : b.members).map((m) => m.pr),
       landed: b.landed ?? 0,
       tier: b.tier ?? null,
-      tierWhy: b.tierWhy ?? null,
       head: b.head ?? null,
       run: b.run ?? null,
       why: b.why ?? null,

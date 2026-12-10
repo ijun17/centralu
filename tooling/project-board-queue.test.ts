@@ -7,7 +7,7 @@ import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.
 import { fakeBrokerHost } from '../packages/agent-host/src/apps/external/test-helpers.js'
 import { SLOW } from './test-timing.js'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
-import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, screenLanded, shardsComplete, unexpandedSkip, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
+import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
 // @ts-expect-error -- a plain .mjs module of the board app, without types
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
@@ -25,7 +25,7 @@ import { GitError, isNetworkFailure } from '../.centralu/apps/project-board/git.
 // @ts-expect-error — plain .mjs of a Centralu app
 import { GitHubError, countsTowardLimit, isOutage } from '../.centralu/apps/project-board/github.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
-import { batchCandidates, batchLine, decideLanding, dispatchInputs, endBatch, formBatch, gateGreen, gathering, heavyRan, markBatchless, MOVED_CAP, needsFull, onlyCancelledByBatch, rebatchAfterMove, splitBatch, tierToRun } from '../.centralu/apps/project-board/batch.mjs'
+import { batchCandidates, batchLine, decideLanding, dispatchInputs, endBatch, formBatch, gateGreen, gathering, markBatchless, MOVED_CAP, needsFull, onlyCancelledByBatch, rebatchAfterMove, splitBatch, tierToRun } from '../.centralu/apps/project-board/batch.mjs'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
 import { REPO_ROOT, R, SHA, SHA2, A, B, C, type Row, check, NOW, PROJECT, LISTS, MECHANICAL_FILES, deadPid, ghCheck, green, ghRun, ghPr, type Gh, ghState, appRef, root, rt, IDLE_SERVER, runtime, call, patchGh, writes, ghCalls, filesNamed, queueOnDisk, notices, pollUntil, until, polls, stateOf, morePolls, itemsOnDisk, forgetApp, seedQueue } from './project-board-queue.test-helpers.js'
 
@@ -1104,7 +1104,7 @@ describe('a batch stopped because main moved is batched again, not sent to its o
     // Its next poll says it, as for any batch of one that ended without landing it, and names the tier it ran
     const d = decideCi({ item: { ...q.items[0], head: A }, pr: openPr({ headRefOid: A }), checks: evaluateChecks({ required: ['verify'], reported: [check('verify', 'success')] }), runs: [run('success')], defaultBranch: 'main', now: NOW, ref, fullTier: 'full tier', canBatch: true, landTier: 'quick' })
     expect(d.reason.kind).toBe('full-tier')
-    expect(d.reason.text).toContain("lands from its batch's run (the fast tier, or the full tier when the batch changes the screen), but its batch of one ran the fast tier and ended without landing it: Batch queue/batch-1 stopped before #1")
+    expect(d.reason.text).toContain("lands from its batch's run (the fast tier: the checks the batch's files can affect), but its batch of one ran the fast tier and ended without landing it: Batch queue/batch-1 stopped before #1")
   })
 
   it('counts restarts per head: a pull request pushed again starts over, and so does one queued again', () => {
@@ -1150,150 +1150,39 @@ describe('a batch stopped because main moved is batched again, not sent to its o
  * A batch that holds a change to the screen runs the heavy jobs (the e2e shards, both browsers) before it lands; the
  * other batches land after the fast tier (the owner, 2026-10-26, #1538).
  */
-describe('which tier a batch must run before it lands, and what lands from a run (#1538)', () => {
-  const names = ['changes', 'full tier', 'verify', 'windows tests (vitest 1/2)', 'e2e (webkit 1/2)', 'e2e (webkit 2/2)', 'e2e (chromium 1/2)', 'e2e (chromium 2/2)']
-  const E2E = ['e2e (webkit *)', 'e2e (chromium *)']
-  const SCREEN = { judge: 'x', checks: E2E, steps: ['pnpm e2e (shard *)'], inputs: { tier: 'full', everything: 'false' } }
+describe('which tier a batch must run before it lands, and what lands from a run', () => {
+  const names = ['changes', 'full tier', 'verify', 'windows tests (vitest 1/2)']
   const rows = (over: Record<string, string> = {}) => names.filter((n) => over[n] !== 'absent').map((n) => check(n, over[n] ?? 'success'))
   const checksOf2 = (over: Record<string, string> = {}) => evaluateChecks({ required: names, reported: rows(over) })
   const finished = [{ status: 'completed', conclusion: 'success' }]
-  /** The jobs of a run in which every heavy job ran its scenarios, as GitHub lists them with their steps */
-  const realJobs = () => [
-    ...['webkit', 'chromium'].flatMap((b) => [1, 2].map((n) => ({ name: `e2e (${b} ${n}/2)`, conclusion: 'success', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: `pnpm e2e (shard ${n}/2)`, conclusion: 'success' }] }))),
-    { name: 'verify', steps: [{ name: 'Set up job', conclusion: 'success' }] },
-  ]
-  const gate = (over: Record<string, string>, extra: Record<string, unknown> = {}) =>
-    gateGreen({ full: true, landTier: 'quick', checks: checksOf2(over), runs: finished, fullTier: 'full tier', screen: SCREEN, jobs: realJobs(), ...extra })
+  const gate = (over: Record<string, string>, extra: Record<string, unknown> = {}) => gateGreen({ full: true, checks: checksOf2(over), runs: finished, fullTier: 'full tier', ...extra })
 
-  it('runs the fast tier, the full tier when the batch changes the screen or cannot be judged, and says so in what it starts the workflow with', () => {
-    const inputs = { tier: 'full', everything: 'false' }
-    expect(tierToRun({ tiers: true, landTier: 'quick', judged: 'quick' })).toBe('quick')
-    expect(tierToRun({ tiers: true, landTier: 'quick', judged: 'full' })).toBe('full')
-    // Batches not judged: the fast tier. The full tier landing: always full. No tiers: none
-    expect(tierToRun({ tiers: true, landTier: 'quick', judged: null })).toBe('quick')
-    expect(tierToRun({ tiers: true, landTier: 'full', judged: 'quick' })).toBe('full')
-    expect(tierToRun({ tiers: false, landTier: 'quick', judged: 'full' })).toBeNull()
-    expect(dispatchInputs({ tiers: true, landTier: 'quick', tier: 'quick', screenInputs: inputs })).toEqual({ tier: 'quick' })
-    expect(dispatchInputs({ tiers: true, landTier: 'quick', tier: 'full', screenInputs: inputs })).toEqual(inputs)
-    expect(dispatchInputs({ tiers: true, landTier: 'full', tier: 'full', screenInputs: inputs })).toBeUndefined()
-    expect(dispatchInputs({ tiers: false, landTier: 'quick', tier: null, screenInputs: inputs })).toBeUndefined()
+  it('runs the fast tier landing after it, the full tier otherwise, and starts the workflow with the quick tier for a batch (#2729)', () => {
+    expect(tierToRun({ tiers: true, landTier: 'quick' })).toBe('quick')
+    expect(tierToRun({ tiers: true, landTier: 'full' })).toBe('full')
+    expect(tierToRun({ tiers: false, landTier: 'quick' })).toBeNull()
+    expect(dispatchInputs({ tiers: true, landTier: 'quick' })).toEqual({ tier: 'quick' })
+    expect(dispatchInputs({ tiers: true, landTier: 'full' })).toBeUndefined()
+    expect(dispatchInputs({ tiers: false, landTier: 'quick' })).toBeUndefined()
     expect(needsFull({ tiers: true, landTier: 'quick', b: { tier: 'quick' } })).toBe(false)
     expect(needsFull({ tiers: true, landTier: 'quick', b: { tier: 'full' } })).toBe(true)
-    // A batch from before the field existed (an older board's, a watch command that ran for days) is not known to be quiet:
-    // it counts as changing the screen, under either landing tier
+    // A batch from before the field existed (an older board's, a watch command that ran for days) is not known to be quick
     expect(needsFull({ tiers: true, landTier: 'quick', b: {} })).toBe(true)
     expect(needsFull({ tiers: true, landTier: 'quick', b: { tier: null } })).toBe(true)
     expect(needsFull({ tiers: true, landTier: 'full', b: {} })).toBe(true)
     expect(needsFull({ tiers: false, landTier: 'full', b: { tier: 'full' } })).toBe(false)
   })
 
-  it('lands a batch that changes the screen only from a run where the full tier passed and every heavy job was reported and succeeded', () => {
+  it('lands a batch that needs a full run only from a run where the full tier passed, waiting while it may still come', () => {
     expect(gate({})).toEqual({ lands: true })
-    // The run was the quick tier: the heavy jobs never ran
-    expect(gate({ 'full tier': 'skipped', 'e2e (webkit 1/2)': 'absent', 'e2e (webkit 2/2)': 'absent', 'e2e (chromium 1/2)': 'absent', 'e2e (chromium 2/2)': 'absent' })).toEqual({ drop: 'tier' })
-    // The full tier's check is still to come
-    expect(gateGreen({ full: true, landTier: 'quick', checks: checksOf2({ 'full tier': 'absent' }), runs: [{ status: 'in_progress', conclusion: null }], fullTier: 'full tier', screen: SCREEN })).toEqual({ wait: true })
-    // Skipped, left out by the files, or never reported: not a pass for a heavy job
-    expect(gate({ 'e2e (chromium 1/2)': 'skipped' })).toEqual({ drop: 'heavy' })
-    expect(gate({ 'e2e (webkit 1/2)': 'skipped' })).toEqual({ drop: 'heavy' })
-    expect(gate({ 'e2e (webkit 1/2)': 'absent' })).toEqual({ drop: 'heavy' })
-    expect(gate({ 'e2e (webkit 1/2)': 'failure' })).toEqual({ drop: 'heavy' })
-    // A run that concluded badly on something outside the required rows
-    expect(gate({}, { runs: [{ status: 'completed', conclusion: 'failure' }] })).toEqual({ drop: 'heavy' })
+    expect(gate({ 'full tier': 'skipped' })).toEqual({ drop: 'tier' })
+    expect(gate({ 'full tier': 'absent' })).toEqual({ drop: 'tier' })
+    // The full tier's check is still to come while the run goes on
+    expect(gate({ 'full tier': 'absent' }, { runs: [{ status: 'in_progress', conclusion: null }] })).toEqual({ wait: true })
+    // A run in progress with the check skipped is answered: the full tier did not run
+    expect(gate({ 'full tier': 'skipped' }, { runs: [{ status: 'in_progress', conclusion: null }] })).toEqual({ drop: 'tier' })
     // The batches that need no full run are not asked for any of it
     expect(gate({ 'full tier': 'skipped' }, { full: false })).toEqual({ lands: true })
-    // Landing only from the full tier (landTier full) asks for the full tier, and for no heavy job by name
-    expect(gate({ 'e2e (webkit 1/2)': 'skipped' }, { landTier: 'full', screen: null })).toEqual({ lands: true })
-    expect(gate({ 'full tier': 'skipped' }, { landTier: 'full', screen: null })).toEqual({ drop: 'tier' })
-  })
-
-  // All the checks are done a moment before GitHub marks the run completed: a normal window. The first version dropped the
-  // batch there (a lost full run, and a false "alone" for its session): it waits, as it does for a check still to come
-  it('waits while the run is not completed, though every check has reported', () => {
-    const inProgress = [{ status: 'in_progress', conclusion: null }]
-    expect(gate({}, { runs: inProgress })).toEqual({ wait: true })
-    expect(gate({}, { runs: [...finished, ...inProgress] })).toEqual({ wait: true })
-    // Once it is completed it lands (or not) on what it reported
-    expect(gate({}, { runs: finished })).toEqual({ lands: true })
-    expect(gate({ 'e2e (chromium 1/2)': 'skipped' }, { runs: finished })).toEqual({ drop: 'heavy' })
-    // A run that never completes does not land: only waiting, never landing, from a run in progress
-    expect(gate({ 'e2e (chromium 1/2)': 'skipped' }, { runs: inProgress })).not.toHaveProperty('lands')
-  })
-
-  // The stand-in of a shard the files left out reports a check of the shard's own name and succeeds (build.yml,
-  // e2e-chromium-skipped: it only echoes). The branch decides `code` with its own ci-changes.mjs, main's decides the screen, so a
-  // change that breaks `classify` can switch the real shards off and leave the stand-ins to pass
-  it('does not take the stand-in of a left-out shard for the shard: the job must have run the scenarios', () => {
-    const standIn = { name: 'e2e (chromium 1/2)', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Run echo "Only documents changed (.github/scripts/ci-changes.mjs)"', conclusion: 'success' }] }
-    const jobs = realJobs().map((j) => (j.name === standIn.name ? standIn : j))
-    // Every check reports success, by the names alone
-    expect(gate({}, { jobs: null })).toEqual({ jobs: true })
-    expect(gate({}, { jobs })).toEqual({ drop: 'heavy' })
-    expect(heavyRan(realJobs(), SCREEN)).toBe(true)
-    expect(heavyRan(jobs, SCREEN)).toBe(false)
-    // A shard whose scenarios step failed or was skipped is no pass, nor is a browser with no job at all
-    expect(heavyRan(realJobs().map((j) => (j.name === 'e2e (webkit 1/2)' ? { ...j, steps: [{ name: 'pnpm e2e (shard 1/2)', conclusion: 'skipped' }] } : j)), SCREEN)).toBe(false)
-    expect(heavyRan(realJobs().filter((j) => !j.name.includes('chromium')), SCREEN)).toBe(false)
-    // One stand-in among real shards of the same browser is still a hole
-    expect(heavyRan(realJobs().map((j) => (j.name === 'e2e (webkit 2/2)' ? { ...standIn, name: j.name } : j)), SCREEN)).toBe(false)
-  })
-
-  /*
-   * queue/batch-220 (#1562, run 40247598237, 2026-10-26): all ten shards ran their scenarios and passed, and the batch was
-   * dropped. build.yml's stand-in for the Chromium shards (e2e-chromium-skipped) is skipped on every run where the shards
-   * run, and GitHub reports a matrix job skipped before its matrix was expanded under its unexpanded name,
-   * `e2e (chromium ${{ matrix.shard }}/${{ matrix.shards }})`, which `e2e (chromium *)` matches. Its job list, as recorded:
-   */
-  const RUN_220 = JSON.parse(readFileSync(join(REPO_ROOT, 'tooling/fixtures/project-board/run-40247598237-jobs.json'), 'utf8')) as { jobs: { name: string; status: string; conclusion: string; steps: { name: string; conclusion: string | null }[] }[] }
-  const REAL_SCREEN = JSON.parse(readFileSync(join(REPO_ROOT, '.centralu/apps/project-board/project.json'), 'utf8')).ci.screen
-  const template = (n: string) => n.includes('${{')
-  const SHARD = /^e2e \((webkit|chromium) \d+\/\d+\)$/
-  /** The run's checks: the required set is the workflow's jobs with their matrix filled in (no unexpanded name), every job reported */
-  const checks220 = (jobs = RUN_220.jobs) => evaluateChecks({ required: RUN_220.jobs.map((j) => j.name).filter((n) => !template(n)), reported: jobs.map((j) => check(j.name, j.conclusion)) })
-  const gate220 = (jobs = RUN_220.jobs) => gateGreen({ full: true, landTier: 'quick', checks: checks220(jobs), runs: finished, fullTier: 'full tier', screen: REAL_SCREEN, jobs })
-
-  it('lands the batch of run 40247598237: a stand-in skipped under its unexpanded matrix name is not a shard', () => {
-    // What was recorded: every shard of both browsers ran its scenarios, and the stand-in was skipped under its template name
-    expect(RUN_220.jobs.filter((j) => SHARD.test(j.name))).toHaveLength(10)
-    expect(RUN_220.jobs.find((j) => j.name === 'e2e (chromium ${{ matrix.shard }}/${{ matrix.shards }})')).toMatchObject({ conclusion: 'skipped', steps: [] })
-    expect(screenLanded(checks220(), finished, 'full tier', REAL_SCREEN.checks)).toBe(true)
-    expect(heavyRan(RUN_220.jobs, REAL_SCREEN)).toBe(true)
-    expect(gate220()).toEqual({ lands: true })
-  })
-
-  it('still wants every shard of the matrix build.yml declares, with the stand-in ignored', () => {
-    // The job names carry build.yml's matrix (`shards: [M]`, `shard: [1..M]`; tooling/build-workflow.test.ts holds its rows
-    // to the count), and the recorded run is one of 5 shards
-    const yml = readFileSync(join(REPO_ROOT, '.github/workflows/build.yml'), 'utf8')
-    for (const browser of ['webkit', 'chromium']) {
-      const job = yml.split(/\n(?= {2}[\w-]+:\n)/).find((block) => block.includes(`name: e2e (${browser} \${{ matrix.shard }}/\${{ matrix.shards }})`) && !block.includes("if: needs.changes.outputs.code == 'false'"))!
-      expect(job).toMatch(/shards: \[\d+\]/)
-      const count = 5
-      expect(RUN_220.jobs.filter((j) => j.name.startsWith(`e2e (${browser} `) && !template(j.name)).map((j) => j.name).sort()).toEqual(Array.from({ length: count }, (_, i) => `e2e (${browser} ${i + 1}/${count})`))
-    }
-    const without = (name: string) => RUN_220.jobs.filter((j) => j.name !== name)
-    const patched = (name: string, over: object) => RUN_220.jobs.map((j) => (j.name === name ? { ...j, ...over } : j))
-    // A shard GitHub never created is a hole, though every job reported succeeded
-    expect(heavyRan(without('e2e (webkit 3/5)'), REAL_SCREEN)).toBe(false)
-    expect(screenLanded(checks220(without('e2e (webkit 3/5)')), finished, 'full tier', REAL_SCREEN.checks)).toBe(false)
-    // Also with no stand-in in the list at all: only the count says a shard is missing
-    const noStandIn = without('e2e (chromium ${{ matrix.shard }}/${{ matrix.shards }})').filter((j) => j.name !== 'e2e (webkit 3/5)')
-    expect(heavyRan(noStandIn, REAL_SCREEN)).toBe(false)
-    expect(screenLanded(evaluateChecks({ required: ['full tier'], reported: noStandIn.map((j) => check(j.name, j.conclusion)) }), finished, 'full tier', REAL_SCREEN.checks)).toBe(false)
-    // A shard whose scenarios were skipped, a shard skipped under its real name, a stand-in that ran: none is a pass
-    expect(heavyRan(patched('e2e (chromium 2/5)', { steps: [{ name: 'pnpm e2e (shard 2/5)', conclusion: 'skipped' }] }), REAL_SCREEN)).toBe(false)
-    expect(gate220(patched('e2e (chromium 2/5)', { conclusion: 'skipped' }))).toEqual({ drop: 'heavy' })
-    expect(gate220(patched('e2e (chromium ${{ matrix.shard }}/${{ matrix.shards }})', { conclusion: 'success', steps: [{ name: 'Run echo "Only documents changed"', conclusion: 'success' }] }))).toEqual({ drop: 'heavy' })
-    // Only the stand-ins: the shards were left out, whatever their names
-    expect(gate220(RUN_220.jobs.filter((j) => !SHARD.test(j.name)))).toEqual({ drop: 'heavy' })
-    // Shard numbers of two counts, or one past the count
-    expect(shardsComplete(['e2e (webkit 1/2)', 'e2e (webkit 2/2)'])).toBe(true)
-    expect(shardsComplete(['e2e (webkit 1/2)', 'e2e (webkit 2/3)'])).toBe(false)
-    expect(shardsComplete(['e2e (webkit 1/2)', 'e2e (webkit 3/2)'])).toBe(false)
-    expect(shardsComplete(['keeper e2e'])).toBe(true)
-    expect(unexpandedSkip('e2e (chromium ${{ matrix.shard }}/${{ matrix.shards }})', 'skipped')).toBe(true)
-    expect(unexpandedSkip('e2e (chromium ${{ matrix.shard }}/${{ matrix.shards }})', 'success')).toBe(false)
-    expect(unexpandedSkip('e2e (chromium 1/5)', 'skipped')).toBe(false)
   })
 
   it('names the tier a batch ran in its line, and the tier of a batch of one that ended without landing in the session\'s message', () => {

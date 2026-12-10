@@ -541,8 +541,8 @@ export function decideCi({ item, pr, checks, runs = [], failures = {}, defaultBr
   return { state: 'ci', action: { type: 'merge' }, patch: { uncleanSince: null, missingSince: null } }
 }
 
-/** What a batch lands from, for the texts: the tier `ci.landTier` names, and the heavy jobs a change to the screen adds (#1538) */
-export const landsFrom = (landTier) => (landTier === 'quick' ? "lands from its batch's run (the fast tier, or the full tier when the batch changes the screen)" : 'lands only from a full run')
+/** What a batch lands from, for the texts: the tier `ci.landTier` names */
+export const landsFrom = (landTier) => (landTier === 'quick' ? "lands from its batch's run (the fast tier: the checks the batch's files can affect)" : 'lands only from a full run')
 /** "ran the fast tier and " for a batch of one that is known to have run it, else nothing (texts about its end) */
 const ranBatch = (alone) => (alone?.tier ? `ran the ${alone.tier === 'full' ? 'full' : 'fast'} tier and ` : '')
 
@@ -566,12 +566,6 @@ export function lowerFailureCounts(run, provedAt) {
 }
 
 /**
- * With two tiers (`fullTier`, the full tier's check name): whether a head's own CI is a finished run
- * that did not run the full tier and passed what it ran. Every run on it completed, its full tier's
- * check did not pass (skipped, or never reported by an older workflow), and no required check it
- * reported failed or is still going; the checks a quick run leaves out are not reported at all.
- */
-/**
  * Whether a batch's run lands under `ci.landTier: quick` (#1259): its quick tier passed as a pull request's own
  * does (`quickGreen`), and more strictly, since this decides a landing: the full tier's check reported, skipped (a
  * run with no such check at all is not known to be the quick tier), every run concluded well (a run that failed on a
@@ -593,48 +587,11 @@ export function quickLanded(checks, runs, fullTier, quickChecks = []) {
 }
 
 /**
- * Whether a batch that changes the screen has run the heavy jobs (#1538): the full tier ran (its check passed), every
- * run concluded well, and **each check named in `ci.screen.checks`** (`*` for any run of characters: the e2e shards of
- * both browsers) was reported and succeeded, every check its name matches. Skipped is not a pass here, whatever it
- * counts for in the required set: a shard the files left out, or one a broken `changes` switched off, is exactly
- * what must not let a batch land after the fast tier alone. No names, nothing lands.
+ * With two tiers (`fullTier`, the full tier's check name): whether a head's own CI is a finished run
+ * that did not run the full tier and passed what it ran. Every run on it completed, its full tier's
+ * check did not pass (skipped, or never reported by an older workflow), and no required check it
+ * reported failed or is still going; the checks a quick run leaves out are not reported at all.
  */
-export function screenLanded(checks, runs, fullTier, screenChecks = []) {
-  if (!screenChecks?.length || !fullTier || ranTier(checks, fullTier) !== 'full') return false
-  if (!runs?.length || !runs.every((r) => r.status === 'completed' && OK_CONCLUSIONS.has(r.conclusion))) return false
-  const all = [...checks.rows, ...(checks.others ?? [])].filter((r) => !unexpandedSkip(r.name, r.check?.conclusion))
-  const succeeded = (r) => !!r.check && (r.check.kind === 'status' ? r.check.state === 'success' : r.check.status === 'completed' && r.check.conclusion === 'success')
-  return screenChecks.every((pattern) => {
-    const named = all.filter((r) => onFlakyList(r.name, [pattern]))
-    return named.length > 0 && named.every(succeeded) && shardsComplete(named.map((r) => r.name))
-  })
-}
-
-/**
- * A matrix job GitHub skipped before it expanded the matrix: it reports its name unexpanded (`e2e (chromium ${{
- * matrix.shard }}/${{ matrix.shards }})`) and skipped. build.yml's `…-skipped` stand-in of a matrix job is one on every
- * run where the real shards run (its `if:` is the other answer), so it says nothing about the shards: it is not one of
- * them, neither a pass nor a hole (queue/batch-220, run 40247598237: all ten shards passed and the batch was dropped for
- * it). A job whose matrix was expanded and then skipped has its real name, and still counts as not run.
- */
-export const unexpandedSkip = (name, conclusion) => String(name ?? '').includes('${{') && conclusion === 'skipped'
-
-/**
- * Whether the shards a heavy check's pattern names are all of them: names that end in `N/M)` (build.yml's matrix,
- * `shard: [1..M]`, `shards: [M]`) must be 1 to M, of one M. A shard GitHub never created is a hole however the others
- * did. Names without a shard number have nothing to count.
- */
-export function shardsComplete(names) {
-  const nums = names.map((n) => /(\d+)\/(\d+)\)$/.exec(n))
-  if (nums.every((m) => !m)) return true
-  if (nums.some((m) => !m)) return false
-  const of = new Set(nums.map((m) => Number(m[2])))
-  if (of.size !== 1) return false
-  const count = [...of][0]
-  const got = new Set(nums.map((m) => Number(m[1])))
-  return got.size === count && [...got].every((k) => k >= 1 && k <= count)
-}
-
 export function quickGreen(checks, runs, fullTier) {
   if (!fullTier || ranTier(checks, fullTier) === 'full') return false
   if (!runs?.length || runs.some((r) => r.status !== 'completed')) return false

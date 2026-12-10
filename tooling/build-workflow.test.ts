@@ -8,9 +8,9 @@ import { parseDocument } from 'yaml'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
-import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf, onFlakyList } from '../.centralu/apps/project-board/run-failure.mjs'
+import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
-import { onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
+import { dispatchInputs, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS, REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
 // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
 import { CHANGED_MAX, changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
@@ -870,12 +870,11 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
 })
 
 /*
- * Which changes reach the screen (#1538, the owner's decision of 2026-10-26): the merge queue runs the heavy jobs (the
- * e2e shards, chromium and webkit) before it lands a batch holding one, and the fast tier alone for the others. The one
- * definition is `screenFiles` in ci-changes.mjs, beside the mapping of files to jobs; the queue asks it (`--screen`) and
- * keeps no list of paths of its own.
+ * Which changes reach the screen (#1538): every UI scenario and ux task runs for a merge queue batch holding one, and only
+ * the specs that import a changed file for the others (#2729, `e2e_affected`). The one definition is `screenFiles` in
+ * ci-changes.mjs, beside the mapping of files to jobs; `pnpm e2e --affected` asks it too (`--screen`).
  */
-describe('which changes reach the screen, for the merge queue (.github/scripts/ci-changes.mjs, #1538)', () => {
+describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)', () => {
   const SCRIPT = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
   /** One of each kind of file the mapping tells apart: the window, the host and protocol, scenarios, tests, tools, build config, documents */
   const SAMPLES = {
@@ -958,38 +957,24 @@ describe('which changes reach the screen, for the merge queue (.github/scripts/c
     }
   })
 
-  it('answers the merge queue from a list of file names on stdin, as the default branch\'s own copy of the script', () => {
+  it('answers from a list of file names on stdin', () => {
     const ask = (files: unknown) => JSON.parse(execFileSync(process.execPath, [SCRIPT, '--screen'], { input: JSON.stringify(files), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }))
     expect(ask(['docs/a.md', 'packages/ui/src/App.tsx'])).toEqual({ screen: true, file: 'packages/ui/src/App.tsx', count: 2 })
     expect(ask(['docs/a.md', 'tooling/x.test.ts'])).toEqual({ screen: false, file: null, count: 2 })
     expect(() => ask({ not: 'a list' })).toThrow()
   })
 
-  it('is the only list of paths the merge queue uses: its source names none of the window, the host or the scenarios', () => {
-    for (const file of ['queue-screen.mjs', 'batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs']) {
+  it('is the only list of paths: the merge queue names none, and starts a batch with the input CI reads as a batch (#2729)', () => {
+    for (const file of ['batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs']) {
       const text = readFileSync(new URL(`../.centralu/apps/project-board/${file}`, import.meta.url), 'utf8')
       expect(text, file).not.toMatch(/packages\/(ui|platform|core|agent-host|protocol)\/|apps\/web\/|\be2e\//)
     }
-    // project.json names the judge and the heavy checks, and the checks are jobs build.yml has
     const project = JSON.parse(readFileSync(new URL('../.centralu/apps/project-board/project.json', import.meta.url), 'utf8'))
-    expect(project.ci.screen.judge).toBe('.github/scripts/ci-changes.mjs')
-    const jobNames = workflowCheckNames(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).names as string[]
-    for (const pattern of project.ci.screen.checks as string[]) {
-      expect(jobNames.some((n) => onFlakyList(n, [pattern])), pattern).toBe(true)
-    }
-    // A job's name is no proof that it ran the scenarios: the stand-in of a left-out shard reports the same name and only echoes.
-    // The step the real shards run them in is what tells the two apart, so both must keep a step the queue's pattern matches,
-    // and the stand-in must not
-    const jobBlock = (id: string) => workflow.split(new RegExp(`^ {2}${id}:\\n`, 'm'))[1]?.split(/^ {2}\S/m)[0] ?? ''
-    const stepNames = (id: string) => [...jobBlock(id).matchAll(/^ {6}- (?:name|run): (.+)$/gm)].map((m) => m[1]!.replace(/\$\{\{[^}]*\}\}/g, '1'))
-    for (const id of ['e2e', 'e2e-chromium']) {
-      expect(stepNames(id).some((s) => onFlakyList(s, project.ci.screen.steps)), `${id} runs the scenarios in a step ${project.ci.screen.steps.join(', ')} names`).toBe(true)
-    }
-    expect(jobBlock('e2e-chromium-skipped')).toContain('echo')
-    expect(stepNames('e2e-chromium-skipped').some((s) => onFlakyList(s, project.ci.screen.steps))).toBe(false)
-    // The inputs it starts a run with are the workflow's own: the full tier, and the files leaving out what they cannot affect
-    expect(project.ci.screen.inputs).toEqual({ tier: 'full', everything: 'false' })
-    expect(workflow).toMatch(/everything:\n(?: {8}[^\n]*\n)*? {8}type: boolean/)
+    expect(project.ci.landTier).toBe('quick')
+    expect(project.ci.screen).toBeUndefined()
+    expect(dispatchInputs({ tiers: true, landTier: project.ci.landTier })).toEqual({ tier: 'quick' })
+    expect(tierOf({ files: ['packages/ui/src/App.tsx'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('batch')
+    expect(workflow).toContain('DISPATCH_TIER: ${{ inputs.tier }}')
   })
 })
 

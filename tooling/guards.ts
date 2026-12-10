@@ -183,7 +183,6 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/project-board-queue-guard.test.ts',
     'tooling/project-board-queue-integrate.test.ts',
     'tooling/project-board-queue-model.test.ts',
-    'tooling/project-board-queue-screen.test.ts',
     'tooling/project-board-risk.test.ts',
     'tooling/project-board-system.test.ts',
     'tooling/project-board-wait-checks.test.ts',

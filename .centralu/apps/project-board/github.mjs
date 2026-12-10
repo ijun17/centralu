@@ -637,18 +637,6 @@ export async function containsCommit(repo, ancestor, head) {
 export const COMPARE_FILES_MAX = 300
 
 /**
- * The files `head` adds to `base` (GitHub's comparison from their merge base), a renamed file under both names, as
- * ci-changes.mjs reads a change (`--no-renames`). `null` when they are not known: the comparison or its file list is
- * missing, or long enough that GitHub may have cut it.
- */
-export async function readCompareFiles(repo, base, head) {
-  checkRepo(repo)
-  const c = await restJson(`repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, { missing: [404] })
-  if (!c || !Array.isArray(c.files) || c.files.length >= COMPARE_FILES_MAX) return null
-  return c.files.flatMap((f) => [f.filename, f.previous_filename]).filter((f) => typeof f === 'string' && f)
-}
-
-/**
  * How far `base` is ahead of `head` (GitHub's comparison, #2121): the commits of `base` that `head` lacks, and the files they
  * change (null when GitHub did not list them). Null when the comparison is missing: a `head` GitHub does not know, a local
  * commit nobody pushed.
