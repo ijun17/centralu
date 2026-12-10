@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { MailStore } from '../dev-services/store/mailbox.js'
-import { watched } from './watched-store.js'
+import { watched } from './mail-watched.js'
 
 describe('the watched mail store', () => {
   // A store with a repository MailStore does not name: the watch must not depend on the list of repositories
   const store = () => {
     const calls: string[] = []
-    const repo = { insert: (x: number) => (calls.push(`insert ${x}`), x + 1), message: () => (calls.push('message'), 'm') }
-    return { calls, store: { messages: repo, other: { settle: () => calls.push('settle') }, transaction: <T>(fn: () => T) => fn() } as unknown as MailStore }
+    const messages = { insert: (x: number) => (calls.push(`insert ${x}`), x + 1), message: () => (calls.push('message'), 'm') }
+    return { calls, store: { messages, other: { settle: () => calls.push('settle') }, transaction: <T>(fn: () => T) => fn() } }
   }
 
   it('tells after each mutator of every repository it holds, whatever its name, and not after a read', () => {
     const { calls, store: raw } = store()
     let told = 0
-    const w = watched(raw, () => told++) as unknown as { messages: { insert(x: number): number; message(): string }; other: { settle(): void } }
+    const w = watched(raw, () => told++)
     expect(w.messages.insert(1)).toBe(2)
     expect(told).toBe(1)
     expect(w.messages.message()).toBe('m')

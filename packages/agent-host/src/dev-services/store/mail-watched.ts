@@ -1,6 +1,4 @@
-import type { MailStore } from '../dev-services/store/mailbox.js'
-
-/** The record methods that may change a field of a row that crosses a link (`MailRowState`): after each, `MailAcross.changed` compares those rows again */
+/** The record methods that may change a field of a row that crosses a link (`MailRowState`): after each, the mail store's listener (`MailStore.onChange`) is told */
 const MUTATORS = new Set([
   'insert', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'handledWhy', 'answerHeld',
   'answerDropped', 'markReleased', 'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
@@ -25,7 +23,7 @@ function watch(repository: object, changed: () => void): object {
  * The mail store, telling `changed` after each change (#2067 item 2): the one place every change of the mail passes. Every
  * repository the store holds is watched as it is read, whatever its name, so one added to `MailStore` cannot be missed
  */
-export function watched(store: MailStore, changed: () => void): MailStore {
+export function watched<S extends object>(store: S, changed: () => void): S {
   const repositories = new Map<PropertyKey, object>()
   return new Proxy(store, {
     get(target, key, receiver) {
