@@ -326,10 +326,19 @@ describe('guard/host-stdout (HO1)', () => {
     ["writeSync(1, 'x')"],
     ["writeFileSync(1, 'x')"],
     ["realOs().files.writeSync(1, 'x')"],
+    ["import { stdout } from 'node:process'"],
+    ["import { stdout as out } from 'process'"],
+    ["import * as p from 'node:process'; p.stdout.write('x')"],
+    ["import p from 'process'; p.stdout.write('x')"],
+    ['const { stdout } = process'],
+    ["createWriteStream('', { fd: 1 })"],
+    ["console.count('x')"],
+    ["console.group('x')"],
+    ["console.timeLog('x')"],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'host-stdout')).length).toBeGreaterThan(0)
   })
-  it.each([["console.error('x')"], ["process.stderr.write('x')"], ['realOs().files.writeSync(fd, text)'], ["writeSync(2, 'x')"]])('does not report %s', async (code) => {
+  it.each([["console.error('x')"], ["process.stderr.write('x')"], ['realOs().files.writeSync(fd, text)'], ["writeSync(2, 'x')"], ["import { env } from 'node:process'"], ['const { stderr } = process'], ["createWriteStream('', { fd: 2 })"], ["console.warn('x')"]])('does not report %s', async (code) => {
     await quiet(file, 'host-stdout', code, "console.log('x')")
   })
   it('lets its owner and tests through', async () => {
