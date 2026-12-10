@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
-import { C1, H1, W1, hubHost, machineHost, remoteChild } from './reverse-link.test-helpers.js'
+import { C1, H1, W1, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
 import { startedByHubKey } from './starting-hub.js'
 import { sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
@@ -127,6 +127,25 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const answer = replyTo(hub, at(hub, `m1.${W1}`), id)
     expect(machine.store.mailbox.message(answer)).toMatchObject({ sender: at(hub, H1), replyTo: id, body: 'main' })
     await eventually(() => machine.store.mailbox.recipient(id, at(hub, H1))?.settled === 'answered')
+  })
+
+  // #2727: one hub links both machines, and m2 was shown m1's session as a bare m1.<id>, which it cannot send to
+  it("a machine's session is shown another machine's session under the hub's label, and its answer by that form arrives", async () => {
+    const machine = await machineHost({ sessions: ['w1'], mail: true })
+    const second = await machineHost({ sessions: ['w2'], mail: true })
+    const hub = await hubHost(machine.port, { mail: true, second: second.port })
+    await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
+    await eventually(() => machine.hubs.mailHubs().length === 1 && second.hubs.mailHubs().length === 1)
+    await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
+    const label = second.hubs.mailHubs()[0]!.label
+    const W2 = sid('w2')
+    const sent = await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.m2.${W2.slice(0, 8)}`, text: 'which branch?', needsReply: false })
+    const shown = `${label}.m1.${W1.slice(0, 8)}`
+    // m2's session reads who wrote it in the one form it can send to
+    expect((await tool(second, W2, 'read', { mailId: idOf(sent) })).text).toContain(`(${shown})`)
+    const back = await tool(second, W2, 'send', { to: shown, text: 'main', needsReply: false })
+    expect(back.text).toMatch(/^Sent /)
+    expect(machine.store.mailbox.recipient(idOf(back), at(machine, W1))).toBeDefined()
   })
 
   it("a machine's answer to a hub this machine no longer has a link to names that hub by its name, not its id", async () => {
