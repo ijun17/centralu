@@ -12,9 +12,9 @@ instead of for as long as the tool keeps its file; deleting the session for good
 That record does not move the boundary of [#73](https://github.com/ijun17/centralu/issues/73): full tool output from
 one session reaching another session's prompt is the privilege path it closed. So the record stays in the store:
 
-- **Readers get the card unless they ask for the record by name.** `Store.loadMessages` and `loadMessagesFrom` drop
-  `input` and `output` in SQLite (`json_remove`) unless called with `{ full: true }`, and nothing calls them that way
-  yet. Every reader that hands stored messages to someone else goes through them: `sessions read`, a `sessions find` match's
+- **Readers get the card.** `Store.loadMessages`, `loadMessagesFrom` and `loadSubagentMessages` drop `input` and
+  `output` in SQLite (`json_remove`), with no way to ask for them; `toolCallInput` alone reads a call's input (a
+  background task's command). Every reader that hands stored messages to someone else goes through them: `sessions read`, a `sessions find` match's
   context and the report-back, the handoff record and handoff note, the Assistant's memory, an app
   agent's final answer, the UI's history pages (`messages.load`, `trash.read`). Each of these also names the fields it
   copies (`summary.title`, the string `summary`, `text`), so a leak would take both layers failing.
