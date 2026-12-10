@@ -93,8 +93,8 @@ export interface ToolWire {
 }
 
 /** One input to a tool that takes input mid-turn: its words, and its receipt when the sender tracks it (`sendTracked`) */
-/** `name`: the host's id for an untracked input, which the tool names back when the turn it opens runs for it (#1639) */
-export type MidTurnInput = { readonly text: string; readonly receipt: InputReceipt | null; readonly name?: string }
+/** `name`: the host's id for an untracked input, which the tool names back (#1639); `mine`: the person typed it, given back if a Stop drops it (#2696) */
+export type MidTurnInput = { readonly text: string; readonly receipt: InputReceipt | null; readonly name?: string; readonly mine?: true }
 
 /** How a turn the tool named ended, as it said: the core says it to the host and settles the inputs bound to it */
 export type ToolTurnEnding = { how: 'complete' | 'interrupted' } | { how: 'failed'; error: ProtocolErrorOf }

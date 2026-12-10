@@ -198,7 +198,9 @@ Implementation rules:
   message(s) were still queued when the session closed and were not delivered — please resend"), never dropped: the
   screen already shows it as sent. Codex closed while a lazy resume was still waking used to drop the messages sent
   meanwhile without a word (both places that spoke for them stood aside for each other); `dispose` now says them, and a
-  resume that fails or outlives its cap names them inside the one error that retires the handle.
+  resume that fails or outlives its cap names them inside the one error that retires the handle. What the person's Stop
+  drops is said with `stopUndelivered` instead: a warning notice carrying the person's own words back (#2696,
+  [input-stop-and-delete.md](../delegation/input-stop-and-delete.md)).
   Open cards are a `PendingCards`: every way a card goes (answered, withdrawn by the CLI, the turn stopped, the handle
   closed) goes through `take` or `release`, which removes it before it is closed, and the adapter says
   `approval_resolved` / `question_resolved` there. A turn is said stopped only once the tool confirms the

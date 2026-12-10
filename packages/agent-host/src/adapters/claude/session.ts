@@ -12,7 +12,7 @@ import { startToolProcess } from '../core/tool-process.js'
 import { withStderrTail } from '../../kernel/stream-text.js'
 import { ClaudeStreamNormalizer } from './normalize.js'
 import { noCodeIntelligenceSettings } from './lsp-plugins.js'
-import { adapterNotice, couldNotStop, undeliveredError } from '../session-kit.js'
+import { adapterNotice, couldNotStop, stopUndelivered, undeliveredError } from '../session-kit.js'
 import { MidTurnLedger } from '../core/mid-turn-ledger.js'
 import { ClaudeCards } from './session-cards.js'
 import { ClaudeServers } from './session-servers.js'
@@ -34,6 +34,9 @@ function isGoalCommand(text: string): boolean {
 
 /** Claude names no turns and runs one at a time: its running turn's name in the ledger */
 const CLAUDE_TURN = 'claude'
+
+/** What the person typed of an input (`origin` human: nothing of Centralu's around it), which a Stop gives back (#2696); null for any other */
+const mineOf = (input: ClaudeInput): string | null => (input.origin?.kind === 'human' ? input.text : null)
 
 /** What a tracked input fails with, and a background agent's card says, when the process ends under them */
 const PROCESS_LOST = 'The session process ended before this agent reported back'
@@ -71,8 +74,11 @@ export class ClaudeSession implements SessionHandle {
   private queue: ClaudeInput[] = []
   /** The turns (from the message or the CLI's own start to the result), the receipts, the Stop and the exit (§4.3 of session-core.md) */
   private readonly ledger: MidTurnLedger
-  /** Person messages already handed to the SDK, so an interrupt receipt can report cancellations. */
-  private personInputs = new Set<string>()
+  /**
+   * Person messages already handed to the SDK, so an interrupt receipt can report cancellations: by id, the text when the person
+   * typed it (`origin` human), which a Stop gives back to the composer (#2696), else null
+   */
+  private personInputs = new Map<string, string | null>()
   /**
    * Quiet inputs (the mailbox's mail that must not wake) not yet answered. The CLI answers each with a `result` 40 to 160 ms later
    * though no turn ran (measured on 2.1.296), and that is no finished turn: it is not shown as one
@@ -260,7 +266,7 @@ export class ClaudeSession implements SessionHandle {
         const sentAs = next.sentAs ?? next.uuid
         this.turnStart.wrote(sentAs)
         // A quiet input starts no turn and has no result to settle it, so nothing waits for it
-        if (!next.parentNote && !next.quiet) this.personInputs.add(next.uuid)
+        if (!next.parentNote && !next.quiet) this.personInputs.set(next.uuid, mineOf(next))
         yield {
           type: 'user' as const,
           parent_tool_use_id: null,
@@ -389,8 +395,8 @@ export class ClaudeSession implements SessionHandle {
       const named = result.user_message_uuids ?? (result.user_message_uuid ? [result.user_message_uuid] : [])
       // The CLI reads its inputs in the order they were written, so one a later input's result names was read before it: what is left ahead of it was answered by a
       // result that named nothing (a Stop's, say) or was cancelled. Left in, it would count as queued for ever and hold every later host note back
-      const first = [...this.personInputs].findIndex((id) => named.includes(id))
-      if (first > 0) for (const id of [...this.personInputs].slice(0, first)) this.personInputs.delete(id)
+      const first = [...this.personInputs.keys()].findIndex((id) => named.includes(id))
+      if (first > 0) for (const id of [...this.personInputs.keys()].slice(0, first)) this.personInputs.delete(id)
       for (const id of named) this.personInputs.delete(id)
     }
     let completedInputs: string[] | undefined
@@ -673,11 +679,10 @@ export class ClaudeSession implements SessionHandle {
   /** What a Stop releases besides the turn, after the tracked inputs failed */
   private releaseForStop(cancelQueued: boolean): void {
     this.turnStart.stop()
-    const held = (cancelQueued ? this.queue.filter((input) => !input.parentNote && !input.quiet).length : 0) +
-      this.raceRetry.held.filter((input) => !input.parentNote).length
+    const held = [...(cancelQueued ? this.queue.filter((input) => !input.parentNote && !input.quiet) : []), ...this.raceRetry.held.filter((input) => !input.parentNote)]
     // Mail that must not wake stays: it starts nothing, and nobody would send it again
     if (cancelQueued) this.queue = this.queue.filter((input) => input.quiet)
-    this.reportUndelivered(held)
+    this.reportUndelivered(held.length, held.flatMap((input) => mineOf(input) ?? []))
     /*
      * This also stops any app calls this session made (M4 A-5). The SDK makes no promise about
      * whether the CLI sends a cancellation to a tool call when it interrupts a turn — we cut it
@@ -706,9 +711,10 @@ export class ClaudeSession implements SessionHandle {
     const cancelled = (response as { cancelled?: unknown } | undefined)?.cancelled
     if (Array.isArray(cancelled)) {
       const ids = cancelled.filter((id): id is string => typeof id === 'string').map((id) => this.raceRetry.ownId(id))
-      let count = 0
-      for (const id of ids) if (this.personInputs.delete(id)) count++
-      this.reportUndelivered(count)
+      const dropped = ids.filter((id) => this.personInputs.has(id))
+      const mine = dropped.flatMap((id) => this.personInputs.get(id) ?? [])
+      for (const id of dropped) this.personInputs.delete(id)
+      this.reportUndelivered(dropped.length, mine)
       // Quiet mail goes with the rest (measured on 2.1.296): it goes again, quiet, under a new id. It is the mailbox's, delivered already
       for (const id of ids) {
         const quiet = this.quietInputs.get(id)
@@ -751,8 +757,9 @@ export class ClaudeSession implements SessionHandle {
     this.ledger.endSaid([ended], undefined, null)
   }
 
-  private reportUndelivered(count: number): void {
-    if (count) this.emit(undeliveredError(this.sessionId, count, 'were still queued when the turn stopped'))
+  private reportUndelivered(count: number, mine: readonly string[]): void {
+    const said = stopUndelivered(this.sessionId, count, mine)
+    if (said) this.emit(said)
   }
 
   /**

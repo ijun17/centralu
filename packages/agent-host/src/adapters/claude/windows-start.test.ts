@@ -179,17 +179,18 @@ describe('where a Windows Claude session starts from (#353)', () => {
    * #1640, measured on CLI 2.1.296: a plain interrupt answers `still_queued` with a message sent while the turn wrote its answer, and the CLI
    * runs it as a new turn right after the Stop; with `cancelQueued` it answers `cancelled` and runs nothing. A Stop is a stop
    */
-  it('stop empties what the CLI holds queued with no note waiting: the message is shown not delivered and runs no turn after it', async () => {
+  it('stop empties what the CLI holds queued with no note waiting: the message is said not delivered, goes back to the person, and runs no turn after it', async () => {
     const { handle, cli, events } = await session(adapter())
     handle.send('write a long essay')
     await cli.input.next()
-    handle.send('then say PINEAPPLE')
+    handle.send('then say PINEAPPLE', { origin: { kind: 'human' } })
     cli.cancelled = [(await cli.input.next()).value!.uuid]
     handle.interrupt()
     await tick()
     expect(cli.interrupts).toEqual([{ cancelQueued: true }])
-    expect(events.filter((e) => e.type === 'error')).toEqual([
-      expect.objectContaining({ error: expect.objectContaining({ message: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' }) }),
+    // A warning, not an error (#2696): the Stop was the person's, and an error would hold the session in `error` past the turn's end
+    expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+      { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['then say PINEAPPLE'] },
     ])
     cli.end()
     await handle.dispose()
@@ -340,8 +341,24 @@ describe('where a Windows Claude session starts from (#353)', () => {
     await rejected
     await tick()
     expect(cli.interrupts).toEqual([{ cancelQueued: true }])
-    expect(events.filter((e) => e.type === 'error')).toEqual([
-      expect.objectContaining({ error: expect.objectContaining({ message: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' }) }),
+    // Not typed by the person (no `origin`): said, and nothing goes back to the composer
+    expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+      { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' },
+    ])
+    cli.end()
+    await handle.dispose()
+  })
+
+  it('a Stop gives the person back their own words from the local queue, not an agent’s', async () => {
+    const { handle, cli, events } = await session(adapter())
+    handle.send('original')
+    await cli.input.next()
+    handle.send('mine', { origin: { kind: 'human' } })
+    handle.send('from another session')
+    handle.interrupt()
+    await tick()
+    expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
+      { type: 'notice', sessionId: 's1', level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] },
     ])
     cli.end()
     await handle.dispose()

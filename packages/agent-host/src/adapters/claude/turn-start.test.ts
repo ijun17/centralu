@@ -101,7 +101,7 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     await handle.dispose()
   })
 
-  it('a Stop while the resent message waits in the CLI says it was not delivered', async () => {
+  it('a Stop while the resent message waits in the CLI says it was not delivered, and gives the person their words back', async () => {
     const { handle, events } = await ran('race-stop')
     cli.answer = (input, say) => {
       // The resend: the CLI holds it, and the Stop cancels it by the id it was sent under
@@ -114,7 +114,8 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
     handle.send('hello again', { origin: { kind: 'human' } })
     await vi.waitFor(() => expect(cli.cancelled).toHaveLength(1))
     handle.interrupt()
-    await vi.waitFor(() => expect(events.some((e) => e.type === 'error' && /^1 message\(s\) were still queued/.test(e.error.message))).toBe(true))
+    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: 'notice', level: 'warning', text: expect.stringMatching(/^1 message\(s\) were still queued when the turn stopped/), undelivered: ['hello again'] })))
+    expect(events.some((e) => e.type === 'error')).toBe(false)
     expect(handle.queuedInputs!()).toBe(0)
     await handle.dispose()
   })

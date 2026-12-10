@@ -2,6 +2,7 @@ import { SessionInfo, gridWithSuccessor, parseTolerant, type NormalizedEvent } f
 import { sessionPanelId, withPanel } from '@cc/core'
 import type { StoreGet, StoreSet } from '../state.js'
 import { forgetSessions, liveEventWatchers, replayPendingEvents, sessionFromInfo } from '../sessionList.js'
+import { withUndelivered } from '../sessions/send.js'
 
 export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSet, get: StoreGet): boolean {
   // A conversation continued in the tool's own terminal is in the store already: re-read whole, not mixed in by row
@@ -46,6 +47,10 @@ export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSe
     }
     return true
   }
+
+  // A Stop left the person's own messages undelivered: they go back to the composer, said live only (#2696)
+  const back = e.type === 'notice' ? e.undelivered : undefined
+  if (back?.length && get().sessions[sessionId]) set((s) => ({ drafts: withUndelivered(s.drafts, sessionId, back) }))
   return false
 }
 

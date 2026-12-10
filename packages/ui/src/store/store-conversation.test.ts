@@ -740,6 +740,50 @@ describe('restoring written text after a send failure', () => {
   })
 })
 
+// #2696: what a Stop dropped of the person's own messages comes back where they type, and the session rests where the Stop left it
+describe('messages a Stop left undelivered', () => {
+  const dropped = (sessionId: string, undelivered?: string[]): NormalizedEvent => ({
+    type: 'notice', sessionId, level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', ...(undelivered ? { undelivered } : {}),
+  })
+
+  it('go into an empty composer as they are, and the session rests in waiting_input', async () => {
+    const s = 'ud-s1'
+    const mock = new MockPlatform()
+    mock.sessions.set(s, sessionInfo(s))
+    await useStore.getState().attach(mock)
+    useStore.getState().dispatchEvent({ sessionId: s, type: 'state_change', state: 'working' })
+
+    useStore.getState().dispatchEvent(dropped(s, ['first', 'second']))
+    useStore.getState().dispatchEvent({ sessionId: s, type: 'state_change', state: 'waiting_input', reason: 'interrupted' })
+
+    expect(useStore.getState().drafts[s]?.text).toBe('first\n\nsecond')
+    expect(useStore.getState().sessions[s]!.state).toBe('waiting_input')
+  })
+
+  it('go after what the person has written, after a blank line', async () => {
+    const s = 'ud-s2'
+    const mock = new MockPlatform()
+    mock.sessions.set(s, sessionInfo(s))
+    await useStore.getState().attach(mock)
+    useStore.getState().setDraft(s, { text: 'already typing', attachments: [] })
+
+    useStore.getState().dispatchEvent(dropped(s, ['mine']))
+
+    expect(useStore.getState().drafts[s]?.text).toBe('already typing\n\nmine')
+  })
+
+  it('leave the composer alone when none of them was the person’s', async () => {
+    const s = 'ud-s3'
+    const mock = new MockPlatform()
+    mock.sessions.set(s, sessionInfo(s))
+    await useStore.getState().attach(mock)
+
+    useStore.getState().dispatchEvent(dropped(s))
+
+    expect(useStore.getState().drafts[s]).toBeUndefined()
+  })
+})
+
 // #158: a second answer before the first one's result reaches the screen is a vanished request on the host, and
 // records a command that already ran as Denied.
 describe('an approval is sent only once per request (#158)', () => {

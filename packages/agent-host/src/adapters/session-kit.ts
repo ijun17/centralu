@@ -33,6 +33,17 @@ export function undeliveredError(sessionId: string, count: number, when: string)
 }
 
 /**
+ * What the person's Stop left undelivered (#2696): a warning, not an error, since the Stop was theirs and the session is fine, and
+ * an error would keep the session in `error` past the turn's end. `mine`: the texts the person wrote of those, which the window
+ * puts back in the composer. Null when nothing was left
+ */
+export function stopUndelivered(sessionId: string, count: number, mine: readonly string[]): NormalizedEvent | null {
+  if (count === 0) return null
+  const text = undeliveredText(count, 'were still queued when the turn stopped')
+  return { type: 'notice', sessionId, level: 'warning', text, ...(mine.length > 0 ? { undelivered: [...mine] } : {}) }
+}
+
+/**
  * The cards a session has open (approvals, questions), by request id. A card is **never released silently**: the
  * screen keeps a card until it hears `approval_resolved` / `question_resolved`, and an id the handle no longer holds
  * makes its buttons do nothing. So every way a card goes — answered, withdrawn by the CLI, the turn stopped, the

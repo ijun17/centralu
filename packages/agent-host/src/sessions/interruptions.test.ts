@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AdapterCapabilities, Interruption, NormalizedEvent, ToolName } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
+import { stopUndelivered } from '../adapters/session-kit.js'
 import { Store } from '../dev-services/store.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 import type { UpdateResumeFolder } from '../updates/updates.test-helpers.js'
@@ -278,6 +279,19 @@ describe('a turn its tool interrupted (#698)', () => {
     a.claude.handles.get(s.id)!.emit({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
     expect(info(a, s.id).interruption ?? null).toBeNull()
     expect(interruptions(s.id)).toEqual([])
+  })
+
+  it('a Stop that dropped a queued message rests where its last event says, in the list and the store (#2696)', async () => {
+    const a = host()
+    const project = await trustedProject(a.mgr, root)
+    const s = await a.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })
+    await a.mgr.inputs.send(s.id, 'go')
+    const h = a.claude.handles.get(s.id)!
+    // What the adapters say for it, in the order they say it: the drop during the Stop, then the stopped turn's end
+    h.emit(stopUndelivered(s.id, 1, ['then this'])!)
+    h.emit({ type: 'state_change', sessionId: s.id, state: 'waiting_input', reason: 'interrupted' })
+    expect(info(a, s.id).state).toBe('waiting_input')
+    expect(store.sessions.listSessions().find((x) => x.id === s.id)?.state).toBe('waiting_input')
   })
 })
 

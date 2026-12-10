@@ -77,7 +77,7 @@ type NormalizedEvent =
   | { type: 'conversation_reset'; sessionId, trigger? }       // #304: the tool started a fresh conversation (Claude's /clear); a marker, and the gauge empties
   | { type: 'notice';           sessionId, level: 'info'|'warning'|'error', text, oncePerSession?,
       from?, label?, audience?: 'you'|'centralu', summary?, items?, hint?,
-      mail?: { messageId }[] }  // #304: text the tool wants read, one line; #342: made readable; #2333: a mail line's messages
+      mail?: { messageId }[], undelivered?: string[] }  // #304: text the tool wants read, one line; #342: made readable; #2333: a mail line's messages; #2696: a Stop's dropped words
   // in-turn progress (display-only, never persisted)
   | { type: 'activity';         sessionId, activity|null }      // compacting / reviewing / retrying (codex reconnecting, claude api_retry)
   | { type: 'plan_update';      sessionId, steps: {text, status}[] }  // #58: codex turn/plan/updated, claude's TodoWrite or task list (#843), a snapshot
@@ -191,6 +191,10 @@ reached nobody. Three shapes carry them:
 - A mail delivery's line (`from: 'Centralu'`, `label: 'mail'`) names the mail it delivered in `mail`, so the window folds
   the line open to them and reads each with `mail.read` (#2333). Optional, and malformed reads as absent:
   an older host's line, a row stored before it and the mailbox's other lines name none, and the line does not fold.
+- A Stop's line saying what it left undelivered carries the person's own words among them in `undelivered`, and the
+  window puts them back in that session's composer when the event arrives live (#2696; the rule:
+  [input-stop-and-delete.md](agent-host/delegation/input-stop-and-delete.md)). Optional; an older host sends none, and
+  an older window ignores it.
 - `settings_changed` with `by: 'tool'` is a switch the tool made by itself — Claude Code's refusal fallback, another
   Codex client changing the thread. A notice in the conversation says what and why; the event updates the model shown.
 - Every saved `agents.updateSettings` is broadcast as `settings_changed` with the full snapshot, `permissionPreset` included (#659). The
