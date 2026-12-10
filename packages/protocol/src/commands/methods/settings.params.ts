@@ -8,7 +8,7 @@ export const settingsParams = {
   'approvals.deleteRule': z.object({ id: z.number() }),
   'workspace.load': z.object({}),
   /**
-   * docs/protocol.md §3 "grid". In an auto-flow grid order is layout, so adding, removing and reordering are all one
+   * docs/rpc/window.md. In an auto-flow grid order is layout, so adding, removing and reordering are all one
    * "make the list look like this". `tagged`: a host up to 0.1.0-beta.45 needs it to answer panels.
    */
   'grid.get': z.object({ tagged: z.literal(true).optional() }),

@@ -105,7 +105,7 @@ export const projectsParams = {
    */
   'projects.delete': z.object({ projectId: ProjectId }),
   /**
-   * docs/protocol.md §3 "project folder on delete". `may_move`: the project is an app folder registered in place, which
+   * docs/rpc/projects.md. `may_move`: the project is an app folder registered in place, which
    * the host may move to `app-trash/`; `around_may_move`: it lies inside one whose own project is gone; `unsure`: it cannot
    * be told from such a folder, and counts as at it. "May": the move also waits for the trash and any other project there.
    */

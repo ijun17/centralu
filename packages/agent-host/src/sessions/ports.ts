@@ -7,6 +7,12 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
 import type { CompactOutcome } from './context/port.js'
 
+/*
+ * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are
+ * local-ports.ts. Every call is for `caller`, a session id; the role table's rules are the MCP module's, what a start, a stop
+ * or an archive rests on (level, trust, consent, star) is checked once inside it.
+ */
+
 export type OrchestratedSession = {
   sessionId: string
   name: string
@@ -93,12 +99,6 @@ export type SessionReads = {
   }>
 }
 
-
-/*
- * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are
- * local-ports.ts. Every call is for `caller`, a session id; the role table's rules are the MCP module's, what a start, a stop
- * or an archive rests on (level, trust, consent, star) is checked once inside it.
- */
 
 /** A removal staged to be finished or undone (a purge's recovery folder, #647): `commit` once what it waits for is done, `abort` puts it back */
 export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<void> }

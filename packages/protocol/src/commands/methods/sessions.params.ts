@@ -127,14 +127,14 @@ export const sessionsParams = {
   'agents.capabilities': z.object({ tool: ToolName, ...machineParam }),
   'agents.detect': z.object({ ...machineParam }),
   /**
-   * docs/protocol.md §3 "tool setup". A second call while one runs joins it; the host never starts one itself (no
+   * docs/rpc/window.md. A second call while one runs joins it; the host never starts one itself (no
    * download at startup).
    */
   'agents.installTool': z.object({ tool: ToolName, ...machineParam }),
   /** What it had downloaded is removed */
   'agents.cancelInstallTool': z.object({ tool: ToolName, ...machineParam }),
   /**
-   * This host's machine only (docs/protocol.md §3 "tool setup"): the tool's redirect goes to the loopback of the machine
+   * This host's machine only (docs/rpc/window.md): the tool's redirect goes to the loopback of the machine
    * it runs on. Antigravity: ACP `authenticate`, waited up to 5 minutes.
    */
   'agents.signIn': z.object({ tool: ToolName }),
@@ -221,7 +221,7 @@ export const sessionsParams = {
    */
   'agents.account': z.object({ tool: ToolName, ...machineParam }),
   /**
-   * docs/protocol.md §3 "trash". The Assistant's trash commands make these calls too, a purge only after the person's
+   * docs/rpc/sessions-archive.md. The Assistant's trash commands make these calls too, a purge only after the person's
    * card. `bytes` is shown because nothing deletes the archive itself. `unreached`: machines not read this time.
    */
   'trash.list': z.object({}),

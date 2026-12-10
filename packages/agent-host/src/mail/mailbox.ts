@@ -106,7 +106,7 @@ export class Mailbox {
   /**
    * The sender's copy of a message another host took (docs/plans/linked-mail.md §6): written only once that host answered with the message's
    * id, under the same id, so a reply there and here names one message. Its one row is the foreign recipient's, delivered at hand-over; the
-   * recipient's host pushes what becomes of it (`MailStore.mergeAcross`). A reply takes the sender's own mark off what it answers.
+   * recipient's host pushes what becomes of it (`MailMoves.mergeAcross`, as `records.moves`). A reply takes the sender's own mark off what it answers.
    */
   sentAcross(
     sender: string,

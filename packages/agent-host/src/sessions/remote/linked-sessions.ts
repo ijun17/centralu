@@ -59,8 +59,7 @@ export type Outcome<T = object> = ({ ok: true } & T) | AcrossRefusal
 export type AcrossRefusal = { ok: false; said: AcrossFact }
 
 /**
- * The sessions of the machines this host links to, for its Assistant (#82, docs/plans/remote-hub.md §12;
- * sessions/remote/linked-sessions.ts). Every id it gives and takes is machine-qualified (`<machine>.<id>`). Only the hub's
+ * The sessions of the machines this host links to, for its Assistant (#82, docs/plans/remote-hub.md §12; `linkedSessions` below). Every id it gives and takes is machine-qualified (`<machine>.<id>`). Only the hub's
  * Assistant reaches through it: a manager, a lead and an ordinary session keep their own machine's view
  */
 export type LinkedSessions = {

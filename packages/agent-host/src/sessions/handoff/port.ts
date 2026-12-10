@@ -1,6 +1,6 @@
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { HandoffRefused, HandoffResult } from './handoff-flow.js'
-export type { HandoffRefused, HandoffResult }
+export type { HandoffRefused }
 import type { HandoffChildren, HandoffChildrenHost } from './handoff-children.js'
 import type { HandoffFlow, HandoffFlowHost } from './handoff-flow.js'
 import type { HandoffNotes, HandoffNotesHost } from './handoff-notes.js'

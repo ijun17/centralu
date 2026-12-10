@@ -1,7 +1,7 @@
 import { HIDDEN_SQL, LINK_HOLD, WAITING, idList, isReminder, type PendingRow, type RecipientRow, type MailTable } from './mail-table.js'
 
 /** Delivery of each row to its recipient (§8): what is due, the tries, and what a turn took in */
-export class MailDelivery {
+export class MailDeliveryRows {
   constructor(private readonly t: MailTable) {}
 
   /**
@@ -106,8 +106,12 @@ export class MailDelivery {
     return this.t.update('told_at = ?', [at], recipient, [messageId], 'told_at IS NULL') > 0
   }
 
-  /** The rows delivered to `recipient` in its turn `turnSeq`, settled or not, with their messages, oldest first */
-  inTurn(recipient: string, turnSeq: number): PendingRow[] {
-    return this.t.withMessages(this.t.rows(`r.recipient = ? AND r.turn_seq = ? ORDER BY m.created_at, m.id`, recipient, turnSeq))
+  /**
+   * Centralu's notices that no delivery has begun to give whose fact `fact` is `value` (any value when null): a card's in a session (`$.card.session`,
+   * mailbox.md §10.6.4) or the folder move's (`$.folderMove`), taken back once the card or the wait no longer stands
+   */
+  undeliveredNotices(fact: '$.card.session' | '$.folderMove', value: string | null): PendingRow[] {
+    const of = `json_extract(m.facts, '${fact}')`
+    return this.t.withMessages(this.t.rows(`m.sender = 'centralu' AND m.kind = 'notice' AND r.delivered_at IS NULL AND r.attempt_at IS NULL AND json_valid(m.facts) AND ${of} = COALESCE(?, ${of}) ORDER BY m.created_at, m.id`, value))
   }
 }

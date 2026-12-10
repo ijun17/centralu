@@ -1,6 +1,5 @@
 import { scriptLabel } from '../transport/script-label.js'
 import { frameField, oneLineText, type SessionInfo, type StoredMessage } from '@cc/protocol'
-
 import { durationText } from '../timing.js'
 import type { MessageRecords } from '../dev-services/store/messages.js'
 import { clipPreview, lastResponse } from './turn-answer.js'

@@ -312,7 +312,8 @@ function watched(records: MailStore, changed: () => void): MailStore {
         }
       },
     })
-  return { ...records, messages: watch(records.messages), delivery: watch(records.delivery), replies: watch(records.replies), moves: watch(records.moves), turns: watch(records.turns) }
+  // Written out, not spread: a repository added to MailStore fails the type check here until it is watched
+  return { messages: watch(records.messages), delivery: watch(records.delivery), replies: watch(records.replies), moves: watch(records.moves), transaction: (fn) => records.transaction(fn) }
 }
 
 /**

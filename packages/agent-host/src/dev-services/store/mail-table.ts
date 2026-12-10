@@ -7,7 +7,7 @@ import { MailFacts, RELEASE_WHY, type ReleaseWhy } from './mail-facts.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
 /*
- * The mail tables' shapes, the SQL every repository of them shares, and the reads under them (mailbox.ts). A word this
+ * The mail tables' shapes, the SQL every repository of them shares, and the reads under them (`MailTable`). A word this
  * build does not know reads as a default (docs/stored-shapes.md): a kind as `notice`, a `settled` word as `done`, a release
  * reason as null; an earlier build's words are rewritten on open (`old-mail-words.ts`), and `facts` read key by key (`factsFrom`).
  */
@@ -194,7 +194,7 @@ export const ROLE_VIA = 'assistant'
 export const isRoleVia = (via: unknown): boolean => via === ROLE_VIA
 
 /** Holds about one recipient's delivery: let go when a row moves to another recipient, for delivery to judge again */
-export const RECIPIENT_HOLD_WORDS = ['uncertain', 'failed', 'loop', 'policy'] as const
+const RECIPIENT_HOLD_WORDS = ['uncertain', 'failed', 'loop', 'policy'] as const
 /** `RECIPIENT_HOLD_WORDS` as an SQL list, for `held IN ...` */
 export const RECIPIENT_HOLDS = `(${RECIPIENT_HOLD_WORDS.map((w) => `'${w}'`).join(', ')})`
 

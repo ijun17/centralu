@@ -1,10 +1,9 @@
 import type Database from 'better-sqlite3'
 import { MailTable } from './mail-table.js'
 import { MailMessages } from './mail-messages.js'
-import { MailDelivery } from './mail-delivery.js'
+import { MailDeliveryRows } from './mail-delivery.js'
 import { MailReplies } from './mail-replies.js'
 import { MailMoves } from './mail-moves.js'
-import { MailTurns } from './mail-turns.js'
 
 /*
  * Mail without threads (#1684, docs/plans/mailbox.md §5, §6, store step v65): messages addressed to parties, and each
@@ -33,16 +32,14 @@ export {
   type Settled,
   type StoredMail,
 } from './mail-table.js'
-export type { TurnRecord } from './mail-turns.js'
-export type { MailDelivery, MailMessages, MailMoves, MailReplies, MailTurns }
+export type { MailDeliveryRows, MailMessages, MailMoves, MailReplies }
 
 /** The mail tables, one repository per responsibility; `transaction` is one unit of work across them */
 export type MailStore = {
   readonly messages: MailMessages
-  readonly delivery: MailDelivery
+  readonly delivery: MailDeliveryRows
   readonly replies: MailReplies
   readonly moves: MailMoves
-  readonly turns: MailTurns
   transaction<T>(fn: () => T): T
 }
 
@@ -51,10 +48,9 @@ export function mailStoreOf(db: Database.Database): MailStore {
   const replies = new MailReplies(t)
   return {
     messages: new MailMessages(t),
-    delivery: new MailDelivery(t),
+    delivery: new MailDeliveryRows(t),
     replies,
     moves: new MailMoves(t, replies),
-    turns: new MailTurns(t),
     transaction: (fn) => t.transaction(fn),
   }
 }

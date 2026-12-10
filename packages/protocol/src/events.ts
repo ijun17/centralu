@@ -469,7 +469,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   z.object({ ...appScoped, type: z.literal('machine_status'), machine: MachineInfo }),
   // A hub keeps it on `MachineInfo.handover` and passes it on to no one. Null: none pending
   z.object({ ...appScoped, type: z.literal('host_handover'), handover: HostHandover.nullable() }),
-  // A full credential other than the hub's own said hello here (docs/protocol.md §3 `host.credentials`); the host has
+  // A full credential other than the hub's own said hello here (docs/rpc/window.md `host.credentials`); the host has
   // recorded it in its file before the socket got its rights
   z.object({
     ...appScoped,

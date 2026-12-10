@@ -237,7 +237,7 @@ export function assistantFolderMove(store: Store, adapters: Iterable<AgentAdapte
 /** Takes back the notices of a wait no delivery has begun to give, once the move finished; `changed` tells the Inbox */
 export function withdrawFolderMoveNotices(records: MailStore, changed: () => void): void {
   const rows = records.transaction(() => {
-    const gone = records.turns.undeliveredNotices('$.folderMove', null)
+    const gone = records.delivery.undeliveredNotices('$.folderMove', null)
     if (gone.length) records.messages.deleteRows(gone.map(({ row }) => ({ messageId: row.messageId, recipient: row.recipient })))
     return gone.length
   })

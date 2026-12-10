@@ -2,7 +2,6 @@ import { launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { Interruption, SessionInfo, ToolName } from '@cc/protocol'
 import type { TurnProgress } from '../transcript-view.js'
-
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'

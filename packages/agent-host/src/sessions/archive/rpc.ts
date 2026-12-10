@@ -8,7 +8,7 @@ import { session, MERGE, fields, messages } from '../../links/routes.js'
  * The session archive (#204; "trash" until #1404, kept in the method names because the protocol only grows).
  * These are the person's: these handlers are reached over the UI's socket and, for the central
  * Assistant's trash commands (#1219, `trash-flow.ts`), through the router; its deletes for good wait for the
- * person's card. The other agents' tools (`centralu-tools.ts`) and the apps' broker (`broker.ts`, `host_data`)
+ * person's card. The other agents' tools (the role table, `tools/roles.ts`) and the apps' broker (`broker.ts`, `host_data`)
  * have no verb for any of it. Reading runs for the limited credential; deleting for good asks.
  */
 
