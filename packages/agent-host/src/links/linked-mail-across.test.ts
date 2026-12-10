@@ -119,6 +119,9 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
   it("a hub session's reply to mail a machine's session sent it by its short id goes through, and the machine's copy learns it", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.${H1.slice(0, 8)}`, text: 'which branch?', needsReply: true }))
+    // Read there: the machine's copy learns it, as the hub's row names the session whole
+    await tool(hub, H1, 'read', { mailId: id })
+    await eventually(() => machine.store.mailbox.recipient(id, at(hub, H1))?.readAt != null)
     const a = await tool(hub, H1, 'reply', { mailId: id, text: 'main' })
     expect(a.text).toBe(`Replied to ${id} from "w1 on Remote box" (m1.${W1.slice(0, 8)}).`)
     const answer = replyTo(hub, at(hub, `m1.${W1}`), id)
@@ -398,6 +401,33 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     expect(reply.text).toMatch(/^Replied to /)
     expect(hub.store.mailbox.message(question!.id)).toMatchObject({ sender: at(hub, H1), body: 'which port?' })
     expect(hub.store.mailbox.message(replyTo(hub, at(hub, H1), question!.id))).toMatchObject({ replyTo: question!.id, body: '8080' })
+  })
+
+  // #2703: the hub's reply names the session whole; the unsure send, given the short id, is adopted under that address
+  it("a hub session's reply to mail sent it by its short id whose answer was lost goes through, and the machine keeps its copy", async () => {
+    const { machine, hub } = await rig()
+    const real = mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: machine.hubs, settings: machine.store.settings })
+    let lose = true
+    machine.mail!.across.linkUp({
+      ...real,
+      hub: (id) => {
+        const h = real.hub!(id)
+        return h && { ...h, call: async (method: string, params: unknown) => {
+          const r = await h.call(method, params)
+          if (method === 'hub.mail' && lose) {
+            lose = false
+            throw new Error('The link is closed before the hub answered; it may or may not have done this')
+          }
+          return r
+        } }
+      },
+    })
+    const short = `${machine.hubs.mailHubs()[0]!.label}.${H1.slice(0, 8)}`
+    expect((await tool(machine, W1, 'send', { to: short, text: 'which port?', needsReply: true })).isError).toBe(true)
+    const [question] = hub.store.mailbox.feedOf(at(hub, H1), { limit: 10 })
+    expect((await tool(hub, H1, 'reply', { mailId: question!.id, text: '8080' })).text).toMatch(/^Replied to /)
+    expect(machine.store.mailbox.recipient(question!.id, at(hub, H1))).toBeDefined()
+    expect(machine.store.mailbox.message(replyTo(machine, at(machine, W1), question!.id))).toMatchObject({ replyTo: question!.id, body: '8080' })
   })
 
   it('a reply to a message this side has no record of says what most likely happened', async () => {

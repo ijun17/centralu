@@ -1,8 +1,8 @@
 import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams } from '@cc/protocol'
-import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
+import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Refusal } from './port.js'
-import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
+import { completes, unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -113,15 +113,14 @@ export class MailAcross extends AcrossReceipts {
    */
   private completed(named: string, answered: string, from: { hubId: string } | { machineId: string }): string {
     const here = 'hubId' in from ? this.fromHubNames(from.hubId, answered) : this.machineSession(from.machineId, answered)
-    const a = parseAddress(named)
-    const b = parseAddress(here)
-    return a?.kind === 'session' && b?.kind === 'session' && a.host === b.host && b.sessionId.startsWith(a.sessionId) ? here : named
+    return completes(named, here) ? here : named
   }
 
   /** On a hub, a session address machine `machineId` gives in its own names, as this hub names it (`<machine>.<id>`) */
   private machineSession(machineId: string, address: string): string {
     const p = parseAddress(address)
-    return p?.kind === 'session' ? this.d.mailbox.sessionAddress(`${machineId}.${p.sessionId}`) : address
+    const id = p?.kind === 'session' ? `${machineId}.${p.sessionId}` : null
+    return id !== null && isSessionId(id) ? this.d.mailbox.sessionAddress(id) : address
   }
 
   /**

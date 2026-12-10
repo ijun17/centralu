@@ -2,7 +2,8 @@ import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
 import type { MailboxRecords } from '../dev-services/store/mailbox.js'
 import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
 import { withoutStop } from '../kernel/tool-answers.js'
-import { PERSON, PERSON_ID, inHubTerms, parseAddress, sessionAddress } from '../kernel/address.js'
+import { PERSON, PERSON_ID, inHubTerms, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
+import { idCompletes } from '../kernel/session-ref.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
@@ -104,6 +105,27 @@ export type Answer = { ok: true; messageId: string; to: string; address: string 
 /** A send to a side not connected now: not sent */
 export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
 
+/**
+ * Whether `full` is the session `named` names, as the host that has it named it back (#2703): the same address, or the same host and
+ * machine (`<machine>.`) with `named`'s id, short or whole, completed (`idCompletes`). Never another party (`person`), another
+ * machine's session or another id: a peer's answer cannot point a copy elsewhere
+ */
+export function completes(named: string, full: string): boolean {
+  if (named === full) return true
+  const a = parseAddress(named)
+  const b = parseAddress(full)
+  if (a?.kind !== 'session' || b?.kind !== 'session' || a.host !== b.host) return false
+  const [aOn, aId] = machineAndId(a.sessionId)
+  const [bOn, bId] = machineAndId(b.sessionId)
+  return aOn === bOn && idCompletes(aId, bId)
+}
+
+/** A session id as its machine's prefix (`m1.`, or none) and its own id */
+function machineAndId(sessionId: string): [string, string] {
+  const dot = sessionId.indexOf('.')
+  return dot < 0 ? ['', sessionId] : [sessionId.slice(0, dot + 1), sessionId.slice(dot + 1)]
+}
+
 export class AcrossCore {
   protected peers: AcrossPeers | null = null
   /** The names of sessions on the other side, as last heard (from a message or a search) */
@@ -193,7 +215,9 @@ export class AcrossCore {
     const you = this.peers?.hub?.(hubId)?.you
     const p = parseAddress(address)
     if (!you || p?.kind !== 'session' || p.host !== hubId || !p.sessionId.startsWith(`${you}.`)) return address
-    return this.d.mailbox.sessionAddress(p.sessionId.slice(you.length + 1))
+    const own = p.sessionId.slice(you.length + 1)
+    // Not an id at all (`<you>.`, `<you>..x`): left in the hub's names, so it names nothing here
+    return isSessionId(own) ? this.d.mailbox.sessionAddress(own) : address
   }
 
   /**
@@ -229,9 +253,10 @@ export class AcrossCore {
    */
   protected adopt(messageId: string, recipient: string): void {
     const u = this.unsure.get(messageId)
-    if (!u || u.to !== recipient || this.d.records.message(messageId)) return
+    // Kept under the address the other side names it by: the sender may have given its id short (#2703)
+    if (!u || !completes(u.to, recipient) || this.d.records.message(messageId)) return
     try {
-      this.d.mailbox.sentAcross(u.sender, { id: messageId, to: u.to, ...u.fields })
+      this.d.mailbox.sentAcross(u.sender, { id: messageId, to: recipient, ...u.fields })
     } catch (e) {
       this.d.log?.(`[mail] the copy of ${messageId}, which ${u.computer} took, could not be kept here: ${errorMessage(e)}`)
     }

@@ -78,6 +78,12 @@ export const SHORT_ID_CHARS = 8
 const UUID_PART = /^[0-9a-f-]+$/i
 const FULL_ID_CHARS = 36
 
+/** Whether `whole`, a session's full id, is the one `given` names as results show an id, whole or short, read as `resolve` reads it (any case) */
+export function idCompletes(given: string, whole: string): boolean {
+  const g = given.toLowerCase()
+  return whole.length === FULL_ID_CHARS && UUID_PART.test(whole) && (g.length === SHORT_ID_CHARS || g.length === FULL_ID_CHARS) && UUID_PART.test(g) && whole.toLowerCase().startsWith(g)
+}
+
 /** `9b3e10f2`, or `lab.9b3e10f2` for a session on another machine */
 export function shortId(id: string): string {
   const dot = id.lastIndexOf('.')
