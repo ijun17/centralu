@@ -119,8 +119,8 @@ type Role = {
   the caller, whose reply comes back the same way. The caller is
   recorded as its starter (`starterOf`: `askedBy` names a same-project starter only), so it may stop or archive it; mail
   to it is plain mail, as to any session (#2633). What would refuse the start (an untrusted target, the caller's level) is said before the card.
-- How many sessions may run, and how many levels of sessions a project may have, are the person's settings (agent limits,
-  [Levels](#levels)), not a role's.
+- How many levels of sessions a project may have is the person's setting ([Levels](#levels)), not a role's; nothing
+  limits how many sessions run at once.
 
 A session's role is `roleOf` in `tools/roles.ts`: the Assistant's kind is `assistant`, every other session's is `session`.
 Store step 80 clears the row facts older builds read their profiles from ([store-migrations.md](store-migrations.md)).

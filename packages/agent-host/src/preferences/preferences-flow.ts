@@ -144,7 +144,7 @@ const FOLDED_GROUPS_MAX = 500
 /**
  * The Assistant's preference commands (#1219): `get_preferences` reads every setting Settings shows, `set_preferences` changes
  * the reversible ones the window offers. Each is the window's own call through the router: the method's own schema, the same
- * handler. What the window keeps for itself, or that widens what agents may do (agent ceiling, depth, trust, approval rules)
+ * handler. What the window keeps for itself, or that widens what agents may do (agent depth, trust, approval rules)
  * has no field here: the trust commands (`trust-flow.ts`) change those, each behind its own card where it widens. "Let sessions
  * look at other sessions" is always on (owner decision 2026-10-20), so neither command names it. Reversible means no card, with
  * two exceptions. Turning off the notification for an approval (the one that says a card waits) asks first, and so does the
