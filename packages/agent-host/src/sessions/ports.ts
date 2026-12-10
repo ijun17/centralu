@@ -7,7 +7,7 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
 import type { CompactOutcome } from './context/port.js'
 import type { TurnProgress } from './transcript-view.js'
-import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
+import type { OrchestratedSession, RecallHit } from '../kernel/linked-sessions.js'
 
 // The sessions and the apps as the MCP module calls them (design §10), implemented here by local-ports.ts. Every call is for `caller`, a session id;
 // the role table's rules are the MCP module's, what a start, a stop or an archive rests on (level, trust, consent, star) is checked once inside it

@@ -10,7 +10,7 @@ import type {
 } from '@cc/protocol/client'
 
 /**
- * Hosts on other computers reached over the person's own ssh (#82, docs/plans/remote-hub.md, docs/protocol.md §3).
+ * Hosts on other computers reached over the person's own ssh (#82, docs/plans/remote-hub.md, docs/rpc/machines.md).
  * Adding one is the consent to reach it (plan §3.2).
  */
 export interface MachinesPort {

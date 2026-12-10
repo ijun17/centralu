@@ -1,5 +1,5 @@
 import type { GitSource, Interruption, PermissionPreset, RpcResult, SessionInfo, ToolName } from '@cc/protocol'
-import type { AcrossFact } from '../../kernel/across-fact.js'
+import type { AcrossFact } from './across-fact.js'
 
 // The sessions of this host and the machines it links to: a contract of the modules on both sides of a link, so it sits under all of them
 

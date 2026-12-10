@@ -39,7 +39,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | assembly | updates | 1 |
 | assembly | usage | 1 |
 | assembly | window | 1 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 57 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 43 |
 | base/agents | base/transport | 5 |
@@ -79,7 +79,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | base/agents | 1 |
 | mail | base/kernel | 36 |
 | mail | base/link | 7 |
-| mail | base/store | 19 |
+| mail | base/store | 20 |
 | mail | base/transport | 1 |
 | mail | projects | 1 |
 | mail | sessions | 2 |
@@ -87,8 +87,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | sessions/remote | 1 |
 | mail | window | 1 |
 | mcp | apps | 7 |
-| mcp | base/agents | 21 |
-| mcp | base/kernel | 96 |
+| mcp | base/agents | 20 |
+| mcp | base/kernel | 97 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -116,8 +116,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | sessions | 1 |
 | preferences | window | 2 |
 | projects | apps | 4 |
-| projects | base/agents | 2 |
-| projects | base/kernel | 14 |
+| projects | base/kernel | 16 |
 | projects | base/lifecycle | 2 |
 | projects | base/link | 1 |
 | projects | base/os | 11 |
@@ -135,8 +134,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects/workspace | projects | 1 |
 | projects/workspace | window | 1 |
 | sessions | apps | 5 |
-| sessions | base/agents | 27 |
-| sessions | base/kernel | 31 |
+| sessions | base/agents | 26 |
+| sessions | base/kernel | 34 |
 | sessions | base/lifecycle | 17 |
 | sessions | base/link | 4 |
 | sessions | base/os | 11 |
@@ -168,8 +167,8 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | sessions | 18 |
 | sessions/archive | window | 5 |
 | sessions/assistant | apps | 2 |
-| sessions/assistant | base/agents | 2 |
-| sessions/assistant | base/kernel | 3 |
+| sessions/assistant | base/agents | 1 |
+| sessions/assistant | base/kernel | 4 |
 | sessions/assistant | base/lifecycle | 1 |
 | sessions/assistant | base/link | 1 |
 | sessions/assistant | base/store | 2 |
@@ -202,8 +201,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/handoff | mail | 1 |
 | sessions/handoff | sessions | 13 |
 | sessions/handoff | window | 1 |
-| sessions/remote | base/agents | 6 |
-| sessions/remote | base/kernel | 7 |
+| sessions/remote | base/kernel | 13 |
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 3 |
 | sessions/remote | machines | 1 |
@@ -319,7 +317,7 @@ other's port is no cycle.
 | apps | sessions port | 3 |
 | apps | window | 2 |
 | apps port | apps | 19 |
-| base/agents | base/kernel | 58 |
+| base/agents | base/kernel | 57 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 43 |
 | base/agents | base/transport | 5 |

@@ -12,6 +12,7 @@ import { mailReach, type MailReach } from './reach.js'
 import { WARNING_TEXT, hourlyKey } from './rules.js'
 import { firstLineOf } from '../kernel/quoting.js'
 import { Mailbox } from './mailbox.js'
+import { watched } from './watched-store.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import { localMail } from './local-mail.js'
 import { mailPorts } from './mail-ports.js'
@@ -289,31 +290,6 @@ function stopReason(why: StopWhy, error: string | undefined): StopReason | null 
   if (why === 'stopped') return { why: 'person' }
   if (why === 'error') return { why: 'error', error: error ?? 'an error' }
   return why === 'limit' ? { why: 'limit' } : null
-}
-
-/** The record methods that may change a field of a row that crosses a link (`MailRowState`): after each, `MailAcross.changed` compares those rows again */
-const MUTATORS = new Set([
-  'insert', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'handledWhy', 'answerHeld',
-  'answerDropped', 'markReleased', 'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
-])
-
-/** The records, telling `changed` after each change (#2067 item 2): the one place every change of the mail passes */
-function watched(records: MailStore, changed: () => void): MailStore {
-  const watch = <T extends object>(repository: T): T =>
-    new Proxy(repository, {
-      get(target, key, receiver) {
-        const value: unknown = Reflect.get(target, key, receiver)
-        if (typeof value !== 'function') return value
-        if (typeof key !== 'string' || !MUTATORS.has(key)) return (...args: unknown[]): unknown => Reflect.apply(value, target, args)
-        return (...args: unknown[]): unknown => {
-          const out: unknown = Reflect.apply(value, target, args)
-          changed()
-          return out
-        }
-      },
-    })
-  // Written out, not spread: a repository added to MailStore fails the type check here until it is watched
-  return { messages: watch(records.messages), delivery: watch(records.delivery), replies: watch(records.replies), moves: watch(records.moves), transaction: (fn) => records.transaction(fn) }
 }
 
 /**

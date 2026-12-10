@@ -32,7 +32,6 @@ import type { ToolRecords } from './folder-records.js'
  * **Capability is expressed through optional methods**, never a flag beside them as well: the two drift apart silently.
  */
 
-export * from './contract/linked-sessions.js'
 export * from './contract/session-apps.js'
 export * from './contract/process.js'
 export * from './contract/surface.js'

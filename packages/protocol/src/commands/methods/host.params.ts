@@ -106,7 +106,7 @@ export const hostParams = {
   'machines.install': z.object({ machineId: MachineId }),
   /**
    * docs/plans/remote-hub.md §10.5: no keeper there loses a turn in progress; no hello from the new version in 30 s puts the old one
-   * back, failing with its log. Progress: `machine_status` `operation`; `when`: docs/protocol.md §3. Refused like `machines.install`
+   * back, failing with its log. Progress: `machine_status` `operation`; `when`: docs/rpc/machines.md. Refused like `machines.install`
    */
   'machines.update': z.object({ machineId: MachineId, when: z.enum(['idle', 'now']).optional() }),
   /** The update fails saying so; nothing was switched */

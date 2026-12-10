@@ -1,7 +1,8 @@
 # What the RPC methods do, by module
 
 A method's name, params, results, rights and route are in its declaration (`declare()` in the `rpc.ts` of the module that runs it,
-[architecture.md](../architecture.md) §2), and the documents generated from the declarations: [method-rights.md](../generated/method-rights.md)
+[architecture.md](../architecture.md) §2), its params and results also as zod schemas in
+`packages/protocol/src/commands/methods/<concept>.params.ts` and `.results.ts`, and the documents generated from the declarations: [method-rights.md](../generated/method-rights.md)
 and [routes.md](../generated/routes.md). Each file here holds what those do not say, for one module, so a change to one module's
 methods edits its own file. The rules every method keeps are [protocol.md](../protocol.md) §4.
 
