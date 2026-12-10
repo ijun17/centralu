@@ -8,7 +8,7 @@ added there reaches a new session and a wake alike (`sessions/sleep.test.ts`).
 Its `spawnClaudeCodeProcess` callback sends the SDK's flags and environment to either the local
 spawn or the keeper; a fresh keeper replacement therefore receives the same options.
 The environment also carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, so every session has the task-list tools whose calls are
-its plan (#2063; their cost: [tool-cost.md](../../tool-cost.md) §18).
+its plan (#2063, which measured their cost).
 
 `withoutCrossSessionMessaging` wraps the existing options in the Claude adapter, under every preset: `auto` too
 (the mailbox plan's slice 0, §9.6; this narrows #603 for this one control). It merges inline SDK flag settings

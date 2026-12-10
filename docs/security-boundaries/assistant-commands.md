@@ -83,7 +83,7 @@ out someone typing, as its own auto-apply does), and remembers nothing, except t
 
 **The `centralu` tool** (#512, #2633). The Assistant's commands are not tools of their own: they are actions of one
 tool, `centralu`, which only the Assistant's role is shown ([tool-matrix.md](tool-matrix.md)), so their definitions do
-not ride in every request ([tool-cost.md](../tool-cost.md) §9). Its `help` lists the commands and gives one's arguments;
+not ride in every request (#512). Its `help` lists the commands and gives one's arguments;
 any other action is a command's name, run with its `args` through the same runner a command has always had, so each
 command keeps its gates and its card (`runCommand` in `sessions/centralu-commands.ts`). It is a Centralu tool
 (`mcp__centralu__centralu`), allowed under every preset like the rest. An ordinary session that calls it is refused

@@ -40,7 +40,7 @@ stood between the first two of the paragraph above, and it was read as "Centralu
 and does not direct them": ordinary sessions got Centralu's tools with no instructions (#320), and only the
 assistant was told to look at Centralu first (#512). The owner replaced it with the rule above, so ordinary
 sessions and the Assistant now carry it in their one system prompt ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "One system prompt"; what it costs in every
-request and what it changes: [tool-cost.md](tool-cost.md) §11). Recorded rather than deleted, as in §1.5.
+request and what it changes: #564). Recorded rather than deleted, as in §1.5.
 
 Every time a feature is added or changed, ask against this standard: does it block the person or make things visible, does it conserve human attention or waste it?
 
@@ -312,7 +312,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   framed as someone else's. A linked machine that does not answer in time is named under "Not searched", so one slow
   link does not hold up every session's call. It stops and archives only the sessions it started; the `centralu` tool
   stays with the Assistant. The rule of §1.2 rides in every session as one short system prompt, said once; it rides in
-  every request, so it was measured and cut ([tool-cost.md](tool-cost.md) §17). It is always on (owner decision
+  every request, so it was measured and cut ([tool-cost.md](tool-cost.md) §5). It is always on (owner decision
   2026-10-20): the Settings switch "Let sessions look at other sessions" is gone.
 - **A session can have another project do a task** (#371 part B, owner decision 2026-10-05):
   `sessions start { task, project }` starts a session in that project, which works with that project's own agent,

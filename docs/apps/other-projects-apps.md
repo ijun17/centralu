@@ -31,7 +31,7 @@ lasts across restarts; nothing restarts on any CLI (#2231). `apps.reach` answers
 attach and has not: its agent reaches it with nothing for the person to do; and `untrusted` for one it attached whose
 project has lost trust since (so for a project session's too), since trusting the project again is the fix.
 An Assistant that had root apps given to it by #1141 reads, once, before its first turn under #1205, that they are
-reached on demand and how to find them (`rootAppsNotice`, [tool-cost.md](../tool-cost.md) §12). A user-folder app the
+reached on demand and how to find them (`rootAppsNotice`, #1205). A user-folder app the
 Assistant had seen, when its folder becomes a project in place (#1141), stays attached to it as an attachment of its
 own, under the name it called it by (`UserAppAdoptionRecords.carry`).
 

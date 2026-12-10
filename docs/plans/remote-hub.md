@@ -1347,7 +1347,7 @@ Assistant's other acts are commands of its `centralu` tool ([tool-profiles.md](.
   away (a compromised server must not reach the Mac, §3.2), so the hub fences everything a machine hands its
   orchestrator: names on one line, ids of the id shape, each line of a conversation one line.
 - **The tools keep their words.** Their descriptions ride in every request (`RESIDENT_BUDGET_CHARS` per role,
-  [tool-cost.md §17](../tool-cost.md#17-budgets)); the results name the machine, and the descriptions stay. Step 2
+  [tool-cost.md §5](../tool-cost.md#5-budgets)); the results name the machine, and the descriptions stay. Step 2
   added one optional argument, `create_project`'s `machine`.
 
 ### 12.2 Steps
