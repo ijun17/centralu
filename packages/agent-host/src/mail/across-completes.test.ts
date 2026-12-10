@@ -52,17 +52,23 @@ describe('an answer a peer crafted never fails the send nor moves the copy (#270
 
   it("on a hub, a machine's address too long to be one of its sessions here", async () => {
     const { a, kept, answer } = host((call) => ({ selfName: () => 'Hub', machine: (id) => ({ id, name: 'Box', reachable: true, mail: true, call }) }))
-    answer.address = at('host-m1', 'a'.repeat(64))
     const named = at(HERE, 'm1.68310000')
-    expect(await a.sendFrom(at(HERE, 'w1'), { to: named, text: 'hello', needsReply: true })).toMatchObject({ ok: true })
-    expect(kept).toEqual([named])
+    // The machine's own address of the session, completed, and then one too long to be a session of it here
+    answer.address = at('host-m1', FULL)
+    await a.sendFrom(at(HERE, 'w1'), { to: named, text: 'hello', needsReply: true })
+    answer.address = at('host-m1', 'a'.repeat(64))
+    expect(await a.sendFrom(at(HERE, 'w1'), { to: named, text: 'again', needsReply: true })).toMatchObject({ ok: true })
+    expect(kept).toEqual([at(HERE, `m1.${FULL}`), named])
   })
 
   it.each([['m1.'], ['m1..x'], ['m1.-x']])("on a machine, the hub's name of this machine's own session that is no id: %s", async (own) => {
     const { a, kept, answer } = host((call) => ({ selfName: () => 'Box', hub: () => ({ name: 'Hub', reachable: true, you: 'm1', call }) }))
-    answer.address = at(HUB, own)
     const named = at(HUB, '68310000')
-    expect(await a.send('w1', { to: named, text: 'hello', needsReply: true })).toMatchObject({ ok: true })
-    expect(kept).toEqual([named])
+    // The hub's session, completed, and then a name of this machine's own that is no id
+    answer.address = at(HUB, FULL)
+    await a.send('w1', { to: named, text: 'hello', needsReply: true })
+    answer.address = at(HUB, own)
+    expect(await a.send('w1', { to: named, text: 'again', needsReply: true })).toMatchObject({ ok: true })
+    expect(kept).toEqual([at(HUB, FULL), named])
   })
 })
