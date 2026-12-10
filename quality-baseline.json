@@ -21,7 +21,7 @@
       "duplicatedPercent": 0.2,
       "similarFunctions": 3,
       "sameNameHelpers": 57,
-      "prosePairs": 64,
+      "prosePairs": 63,
       "classListPairs": 0
     },
     "packages/common": {
@@ -51,14 +51,14 @@
       "duplicatedPercent": 0.09,
       "similarFunctions": 0,
       "sameNameHelpers": 7,
-      "prosePairs": 17,
+      "prosePairs": 16,
       "classListPairs": 0
     },
     "packages/protocol": {
       "files": 82,
       "ftaOver60": 4,
       "clones": 4,
-      "duplicatedPercent": 0.89,
+      "duplicatedPercent": 0.88,
       "similarFunctions": 0,
       "sameNameHelpers": 5,
       "prosePairs": 0,
@@ -94,7 +94,7 @@
       "packages/agent-host/src/sessions/host-tenure.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 617,
+      "packages/protocol/src/index.ts": 618,
       "packages/agent-host/src/adapters/contract.ts": 261,
       "packages/protocol/src/client.ts": 223,
       "packages/agent-host/src/dev-services/store.ts": 170,
@@ -105,7 +105,7 @@
       "packages/agent-host/src/temp-dir.test-helpers.ts": 88,
       "packages/agent-host/src/rpc.ts": 83,
       "packages/agent-host/src/kernel/rpc-error.ts": 76,
-      "packages/agent-host/src/os/real.ts": 64,
+      "packages/agent-host/src/os/real.ts": 65,
       "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 57,
       "packages/platform/src/ports/index.ts": 57,
       "packages/agent-host/src/os.ts": 54

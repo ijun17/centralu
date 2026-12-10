@@ -4,7 +4,7 @@
 Happened: the ready line carries the token, so stdout must never reach a file; the opposite failure also happened: a
 migration announced itself on stdout and left no trace in a Finder-launched app.
 Rule: stdout carries only protocol lines (`ready`; under a keeper `swap`, `activity`) and final
-refusals, written only through `hostStdout` (`host/lifecycle/stdout.ts`); diagnostics go to stderr; the stderr copy
+refusals, written only through `hostStdout` (`host/lifecycle/start.ts`); diagnostics go to stderr; the stderr copy
 to `host.log` never includes stdout.
 Guard: `host/log-file.test.ts` "teeStderrToFile does not touch stdout — the token goes out that way"; the lint
 (`eslint.config.js`) refuses `console.log`, `process.stdout` and a write to descriptor 1 in every other host file.

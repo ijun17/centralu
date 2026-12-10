@@ -28,11 +28,11 @@ export const TYPED_FILES = [
 ]
 export const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*test-helpers.ts', 'e2e/**/*']
 
-/** Descriptor 1 is the host's stdout; only lifecycle/stdout.ts writes it (HO1). Spread into every host block that sets this rule */
+/** Descriptor 1 is the host's stdout; only lifecycle/start.ts writes it (HO1). Spread into every host block that sets this rule */
 const HOST_STDOUT_SYNTAX = [
   {
     selector: "CallExpression[arguments.0.value=1]:matches([callee.name='writeSync'], [callee.property.name='writeSync'])",
-    message: "The host's stdout carries the handshake only: write it through hostStdout (lifecycle/stdout.ts, HO1)",
+    message: "The host's stdout carries the handshake only: write it through hostStdout (lifecycle/start.ts, HO1)",
   },
 ]
 
@@ -232,7 +232,7 @@ export default tseslint.config(
   },
   {
     files: [`${HOST}src/**/*.ts`],
-    ignores: [...TEST_FILES, `${HOST}src/lifecycle/stdout.ts`],
+    ignores: [...TEST_FILES, `${HOST}src/lifecycle/start.ts`],
     rules: {
       'no-restricted-properties': ['error', { object: 'process', property: 'stdout', message: HOST_STDOUT_SYNTAX[0].message }],
       'no-restricted-syntax': ['error', ...HOST_STDOUT_SYNTAX],
@@ -343,7 +343,7 @@ export default tseslint.config(
        * and rewrote 349,825 rows into 57,709 leaving no trace it had run.
        *
        * stdout is not merely unused here — it is *reserved* for the handshake the supervisor parses
-       * for the port and auth token, written only through lifecycle/stdout.ts (HO1), which is also
+       * for the port and auth token, written only through lifecycle/start.ts (HO1), which is also
        * why the tee must never be widened to include stdout: that would copy the token into a
        * plaintext file.
        */

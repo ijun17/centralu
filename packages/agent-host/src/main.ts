@@ -1,7 +1,6 @@
 import { takeLaunchEnv } from './lifecycle/launch-env.js'
 import { readHandedToken } from './lifecycle/handed-token.js'
-import { StartSequence, refuse } from './lifecycle/start.js'
-import { hostStdout } from './lifecycle/stdout.js'
+import { StartSequence, hostStdout, refuse } from './lifecycle/start.js'
 import { parseArgs } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { homedir, hostname } from 'node:os'
