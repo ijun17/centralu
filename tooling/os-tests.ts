@@ -47,7 +47,7 @@ import { posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Linter, type Rule } from 'eslint'
 import tseslint from 'typescript-eslint'
-import { changedFilesOf } from './e2e-affected.js'
+import { CODE_FILE as CODE, changedFilesOf, namingFiles, repositoryFiles } from './e2e-affected.js'
 import plugin, { loadedSpecifier } from './eslint-platform-checks.js'
 import { baseCommit, renamesSince, type Rename } from './lint-allowlist.js'
 import { EVERY_OS_TESTS, OS_ALLOWLIST, inOsLayer, isChecked, isRepoApp, parseOsAllowlist } from './os-layer.js'
@@ -149,8 +149,6 @@ const CONFIG: Linter.Config[] = [
     rules: { 'local/os-imports': ['error', { everywhere: true }], 'local/platform-checks': 'error', 'scan/imports': 'error', 'scan/temp-folder': 'error' },
   },
 ]
-
-const CODE = /\.(ts|tsx|mts|cts|mjs|cjs|js|jsx)$/
 
 /** The repository's files as a selection reads them: the working tree's, or a commit's (`treeAt`) */
 export type Tree = { read: (file: string) => string; isFile: (file: string) => boolean }
@@ -306,21 +304,34 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
 
   /**
    * The tests of `tests` a change can affect (#2729, a merge queue batch): those that are, or import at any depth, a file
-   * of `changed`. All of `tests` when the import walk cannot see a change's reach: a changed file that is not code (a
-   * fixture read from disk, a stylesheet, Rust), or code that no test of `all` imports (a script a test starts by its
-   * path). The UI scenarios (`e2e/`, which vitest does not run) are left out of that question; `changed` holds no documents.
+   * of `changed`. A changed file the import walk cannot see (one that is not code: a fixture read from disk, a stylesheet,
+   * Rust; or code that no test of `all` imports: a script a test starts by its path) reaches the tests that reach a code
+   * file of `files` naming it (namingFiles), in turn; all of `tests` when one is named by no file or by a common name. The
+   * UI scenarios (`e2e/`, which vitest does not run) and deleted code reach nothing; `changed` holds no documents.
    */
-  async function reachingTests(tests: readonly string[], changed: readonly string[], all: readonly string[]): Promise<string[]> {
-    const relevant = changed.filter((f) => !f.startsWith('e2e/'))
-    if (relevant.some((f) => !CODE.test(f))) return [...tests]
+  async function reachingTests(tests: readonly string[], changed: readonly string[], all: readonly string[], files: readonly string[]): Promise<string[]> {
     const closures = new Map<string, Set<string>>()
     for (const t of all) {
       if (isFile(t)) closures.set(t, importClosure(t))
       await new Promise((done) => setImmediate(done))
     }
     const reached = (f: string) => [...closures.values()].some((c) => c.has(f))
-    if (relevant.some((f) => isFile(f) && !reached(f))) return [...tests]
-    return tests.filter((t) => relevant.some((f) => closures.get(t)?.has(f)))
+    const readOrNothing = (f: string) => (isFile(f) ? read(f) : '')
+    const hits = new Set<string>()
+    const seen = new Set<string>()
+    const queue = changed.filter((f) => !f.startsWith('e2e/'))
+    for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+      if (seen.has(file)) continue
+      seen.add(file)
+      if (CODE.test(file) && (reached(file) || !isFile(file))) {
+        hits.add(file)
+        continue
+      }
+      const naming = namingFiles(file, files, readOrNothing)
+      if (!naming) return [...tests]
+      queue.push(...naming)
+    }
+    return tests.filter((t) => [...hits].some((f) => closures.get(t)?.has(f)))
   }
 
   /** The checked files that import an OS module outside the layer: what the allowlist holds */
@@ -333,10 +344,7 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
 const repo = osSelector()
 
 /** The repository's files, tracked or new (not ignored), with `/` */
-export function repoFiles(): string[] {
-  const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  return out.split('\0').filter((f) => f !== '' && repo.isFile(f))
-}
+export const repoFiles = (): string[] => repositoryFiles(ROOT).filter((f) => repo.isFile(f))
 
 /**
  * The test files vitest runs (vitest.config.ts's projects), with `/`: all of them, or those `listed` names (a file
@@ -692,7 +700,7 @@ async function main(argv: string[]) {
   const os: TimedOs = argv.includes('--macos') ? 'macos' : argv.includes('--linux') ? 'linux' : 'windows'
   const whole = argv.includes('--remote-node') ? remoteNodeTests(all) : os === 'linux' ? linuxTests(all) : os === 'macos' ? macTests(await repo.selectMacTests(all)) : await repo.selectTests(all)
   const changed = argv.includes('--reaching') ? changedFilesOf(process.env.CC_CHANGED_FILES) : null
-  const picked = changed ? await repo.reachingTests(whole, changed, all) : whole
+  const picked = changed ? await repo.reachingTests(whole, changed, all, repoFiles()) : whole
   if (changed) console.error(`tests a change of ${changed.length} file(s) can affect: ${picked.length} of ${whole.length}`)
   const why = argv.includes('--why') && !argv.includes('--remote-node') && os !== 'linux'
   let mine = picked

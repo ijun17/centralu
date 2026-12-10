@@ -5,7 +5,8 @@
  * depth, differs from where the branch left main, uncommitted and untracked files included (specsReaching); every spec
  * is when the change reaches the config or a file it names (configReached). Not followed, as they name no file TypeScript resolves: a file read without an import (a JSON fixture read from disk),
  * an imported asset (`import url from './a.png'`), a module loaded through `createRequire`, and an `import()` of a path
- * built at run time (a template string). Each engine's specs are the ones Playwright lists for it, so a `-webkit.spec.ts`
+ * built at run time (a template string). Given CI's list (CC_CHANGED_FILES), a changed file that is not code reaches
+ * the specs that reach a code file naming it, and every spec when none does or its name is common (withNamingFiles). Each engine's specs are the ones Playwright lists for it, so a `-webkit.spec.ts`
  * twin, which a one-engine run leaves out (playwright.config.ts), is left out here too. A spec drives a browser: it
  * imports e2e/ helpers, and only a few of those import the window's or the host's code (the theme, for one), so most
  * changes to the window pick no spec. When none is picked and CI's screen check (screenFiles,
@@ -48,6 +49,59 @@ export function changedFilesOf(text: string | undefined): string[] | null {
   const value: unknown = JSON.parse(text)
   if (!Array.isArray(value) || !value.every((f): f is string => typeof f === 'string')) throw new Error('CC_CHANGED_FILES: expected a JSON list of file paths')
   return value
+}
+
+/** A file an import can name: what an import walk follows, and the only kind of file that can name another for `namingFiles` */
+export const CODE_FILE = /\.(ts|tsx|mts|cts|mjs|cjs|js|jsx)$/
+
+/** The repository's files, tracked or new (not ignored), with `/` */
+export function repositoryFiles(cwd = process.cwd()): string[] {
+  return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    .split('\0')
+    .filter(Boolean)
+}
+
+/** More files than this naming one: its name says too little to narrow on (`namingFiles`) */
+export const NAMING_FILES_MAX = 5
+/** Names (without the extension) many files carry and code builds into paths, so a text that has one points at no one file */
+const COMMON_NAMES = new Set(['index', 'config', 'types', 'main', 'package', 'tsconfig', 'readme', 'settings', 'data', 'fixture', 'test'])
+
+/**
+ * The code files of `code` (repository paths) whose text holds `file`'s file name: where a change the import walk cannot
+ * follow (a fixture read from disk, a script a test starts by its path) is read from, so a batch's run (#2729) runs the
+ * tests that reach those instead of every test. Null when that does not narrow it, and the whole list runs: no file names
+ * it (it may be found by a pattern or a folder walk), its name is a common one (COMMON_NAMES), or more than
+ * NAMING_FILES_MAX files hold it. A path built from parts (`${name}.golden.txt`) is not seen. The one rule of the OS
+ * tests' narrowing (tooling/os-tests.ts --reaching) and the scenarios' (`--affected` given CC_CHANGED_FILES).
+ */
+export function namingFiles(file: string, code: readonly string[], read: (file: string) => string): string[] | null {
+  const name = basename(file)
+  if (COMMON_NAMES.has(name.replace(/\..*$/, '').toLowerCase())) return null
+  const naming = code.filter((f) => f !== file && CODE_FILE.test(f) && read(f).includes(name))
+  return naming.length === 0 || naming.length > NAMING_FILES_MAX ? null : naming
+}
+
+/**
+ * `changed` (repository paths under `root`) with, for each file that is not code (no import names it), the code files
+ * naming it (namingFiles): the files the specs' import walk then looks for. Null when one is named by no file or by a
+ * common name: every spec is affected.
+ */
+export function withNamingFiles(changed: string[], root: string): string[] | null {
+  const unseen = changed.filter((f) => !CODE_FILE.test(f))
+  if (!unseen.length) return changed
+  const code = repositoryFiles(root).filter((f) => CODE_FILE.test(f))
+  const texts = new Map<string, string>()
+  const read = (f: string): string => {
+    if (!texts.has(f)) texts.set(f, statSync(join(root, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(root, f), 'utf8') : '')
+    return texts.get(f) ?? ''
+  }
+  const reach = [...changed]
+  for (const file of unseen) {
+    const naming = namingFiles(file, code, read)
+    if (!naming) return null
+    reach.push(...naming)
+  }
+  return reach
 }
 
 /**

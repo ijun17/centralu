@@ -101,12 +101,15 @@ script rehearses by default and why nothing publishes automatically.
   answers the batch tier for such a run: `verify` and its test shards always; the bundles, the keeper end to end and the
   content verifier by the files, as on any full run (`bundle`, `host`); the Windows unit tests, the macOS tests and the
   remote Node's tests narrowed to the tests that import a changed file at any depth (`changed`, `tooling/os-tests.ts
-  --reaching`, whose selection of tests for each OS is unchanged), the whole list when the import walk cannot see a
-  change's reach (a changed file that is not code, code no test imports, a build or CI file, the files not known); the UI
-  scenarios in both browsers and the ux tasks every spec when the files reach the screen (`screenFiles` in
-  `ci-changes.mjs`, the one definition, which `tooling/build-workflow.test.ts` checks by walking what `e2e/` and
-  `apps/web` import and read: every scenario loads the whole app, so no import walk sees that reach), else the specs that
-  import a changed file (`pnpm e2e --affected` with the files `changes` names). Left to main: the Windows lint and types
+  --reaching`, whose selection of tests for each OS is unchanged). A changed file the import walk cannot see (one that
+  is not code, code no test imports) reaches the tests that reach a code file holding its file name, and the whole list
+  runs when no file holds it, more than five do, or the name is a common one (`index`, `config`, `types`: a name code
+  builds into paths), as it does for a build or CI file or files not known (`namingFiles` in
+  `tooling/e2e-affected.ts`, one rule for the OS tests and the scenarios). The UI scenarios in both browsers and the ux
+  tasks run every spec when the files reach the screen (`screenFiles` in `ci-changes.mjs`, the one definition, which
+  `tooling/build-workflow.test.ts` checks by walking what `e2e/` and `apps/web` import and read: every scenario loads the
+  whole app, so no import walk sees that reach), else the specs that import a changed file or a file naming one (`pnpm
+  e2e --affected` with the files `changes` names). Left to main: the Windows lint and types
   (the same lint and tsc `verify` runs on Linux, on the same files) and the `full tier` job. Main's push run therefore
   runs every job after a batch lands: the batch never passed `full tier`, so it stands for no push run (below, "Main's run
   on a tree a batch passed"). The main guard is the net for what the batch left out, as it is for every landing. The
