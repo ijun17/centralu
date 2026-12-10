@@ -103,9 +103,10 @@ script rehearses by default and why nothing publishes automatically.
   remote Node's tests narrowed to the tests that import a changed file at any depth (`changed`, `tooling/os-tests.ts
   --reaching`, whose selection of tests for each OS is unchanged), and the tests that reach a code file holding a
   changed file's name (a script a test starts by its path; for a Centralu app's file, the app's name, as the runtime runs
-  it from its folder). A changed file the import walk cannot see (one that is not code, code no test imports) reaches
-  only the tests through a file holding its name, and the whole list runs when no file holds it, more than five do, or
-  the name is a common one (`index`, `config`, `types`: a name code builds into paths), as it does for vitest's config
+  it from its folder). A changed file the import walk cannot see (one that is not code, code no test imports, a deleted
+  file) reaches only the tests through a file holding its stem (its name up to the first dot, so a helper building the
+  path from it counts), or, when other files share its name, its own path from a folder they lack or its stem as a
+  string; the whole list runs when no file holds it, more than five do, or the stem is a common one (`index`, `config`, `types`: a name code builds into paths), as it does for vitest's config
   and the setup files it names (every test file runs through them), a build or CI file or files not known (`namingFiles` in
   `tooling/e2e-affected.ts`, one rule for the OS tests and the scenarios). The UI scenarios in both browsers and the ux
   tasks run every spec when the files reach the screen (`screenFiles` in `ci-changes.mjs`, the one definition, which
@@ -480,11 +481,15 @@ the tag scheme** (`brand.ts` importing the version); the version-bump path of re
 ### What the job graph guarantees
 
 ```
-guard ──┬── linux-x64 (ubuntu-22.04) ──────┐
-        ├── linux-arm64 (ubuntu-22.04-arm) ─┤
-        ├── darwin-arm64 (macos-15) ────────┤
-        └── win32-x64 (windows-2022) ───────┴── centralu (shim)
+guard ── verify (each target × part) ──┬── linux-x64 (ubuntu-22.04) ──────┐
+                                       ├── linux-arm64 (ubuntu-22.04-arm) ─┤
+                                       ├── darwin-arm64 (macos-15) ────────┤
+                                       └── win32-x64 (windows-2022) ───────┴── centralu (shim)
 ```
+
+`verify` is one matrix: `pnpm verify` in parts on each target's runner and the shim's (#2723). Every platform job and
+the shim need all of it, so nothing is built for a release or published before every part on every runner passed
+(skipped only on a tag a green rehearsal of the same tree already verified, #1042).
 
 The shim pins its platform packages at an *exact* version, so it may only go out once every
 one of them is already on the registry. `needs` on the matrix job means **every** entry

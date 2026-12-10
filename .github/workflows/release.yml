@@ -180,9 +180,9 @@ jobs:
             part: 2
           - target: win32-x64
             part: 3
-    # As the platform job's own environment (below), so the checks see what they saw there
+    # As the platform job's own environment (below), so the checks see what they saw there; without CENTRALU_VERSION,
+    # which release-verify.mjs (`withoutVersion`, #1501) took out so verify sees the checkout as it is, unstamped
     env:
-      CENTRALU_VERSION: ${{ needs.guard.outputs.version }}
       # styles.test.ts: main's bundle comparison is build.yml's verify job's (#1181)
       CC_BUNDLE_COMPARED_BY: build.yml verify
       APPIMAGE_EXTRACT_AND_RUN: 1
@@ -399,7 +399,7 @@ jobs:
   # than the last line of defence, which is the right order for the two to be in.
   shim:
     name: centralu (shim)
-    # Its own verify (`verify shim (…)`) runs beside the platforms from the start; only this publish waits for them
+    # Its own verify (`verify shim (…)`) runs with the other targets' from the start; this job waits for them and the platforms
     needs: [guard, verify, platform]
     if: ${{ !cancelled() && needs.guard.result == 'success' && needs.platform.result == 'success' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && needs.guard.outputs.skip_verify == 'true')) }}
     # No Tauri build happens here, so none of the webkit/AppImage system packages apply.

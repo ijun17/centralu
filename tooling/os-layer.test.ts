@@ -477,6 +477,19 @@ describe('the tests that run on every OS', () => {
   })
 
   // #2729: a merge queue batch runs the OS tests its files can affect, and the whole list where nothing narrows it
+  // #2740 review: three recordings share a file name across versions, and the replay test builds the path from the stem
+  // (`recording152('load')`); a file naming the other version's path, or only the name, must not narrow it away
+  it("keeps the tests that build a recording's path from its stem when other versions share its file name", async () => {
+    const replay = 'packages/agent-host/src/adapters/antigravity/replay.test.ts'
+    const tests = [replay, 'packages/agent-host/src/adapters/grok/sign-in.test.ts', 'packages/agent-host/src/adapters/acp/history.test.ts']
+    const selector = osSelector()
+    const files = repoFiles()
+    for (const name of ['signed-out', 'history', 'load']) {
+      const recording = `packages/agent-host/src/adapters/antigravity/recordings/antigravity-1.5.2/${name}.jsonl`
+      expect(await selector.reachingTests(tests, [recording], tests, files), recording).toContain(replay)
+    }
+  }, 60_000 * SLOW)
+
   it('narrows a list to the tests that reach a changed file, by import or by a file naming it, and keeps it whole when nothing narrows it', async () => {
     const [A, B, C, LIB, DEEP, SPAWNED, RUNNER] = ['tooling/zz-a.test.ts', 'tooling/zz-b.test.ts', 'tooling/zz-c.test.ts', 'tooling/zz-lib.ts', 'tooling/zz-deep.ts', 'tooling/zz-spawned.mjs', 'tooling/zz-runner.ts']
     const many = Array.from({ length: 6 }, (_, i) => [`tooling/zz-many-${i}.ts`, "export const p = 'zz-shared.json'\n"] as const)
@@ -485,12 +498,14 @@ describe('the tests that run on every OS', () => {
       ['tooling/zz-tool.ts', 'export const tool = 1\n'],
       ['e2e/zz-fixture.ts', 'export const f = 1\n'],
       ['.centralu/apps/zz-app/main.mjs', 'export {}\n'],
-      [B, "export const b = ['node', 'tooling/zz-tool.ts']\n"],
+      [B, "export const b = ['node', 'tooling/zz-tool.ts']\nexport const rec = (n: string) => `zz-rec/v2/${n}.jsonl`\nexport const load = rec('zzload')\n"],
+      ['tooling/zz-rec/v1/zzload.jsonl', '{}'],
+      ['tooling/zz-rec/v2/zzload.jsonl', '{}'],
       [C, "import { run } from './zz-runner.js'\nexport const c = run\n"],
       [LIB, `import { deep } from './zz-deep.js'\n${many.map(([f], i) => `import { p as p${i} } from './${f.slice('tooling/'.length, -3)}.js'\n`).join('')}export const lib = deep\n`],
       [DEEP, 'export const deep = 1\n'],
       [SPAWNED, "export const data = 'zz-data.json'\n"],
-      [RUNNER, "export const run = ['node', 'tooling/zz-spawned.mjs', 'index.json', 'zz-app', 'vitest.config.ts', 'vitest-data-dir.ts']\n"],
+      [RUNNER, "export const run = ['node', 'tooling/zz-spawned.mjs', 'index.json', 'zz-app', 'vitest.config.ts', 'vitest-data-dir.ts', 'zzload.jsonl']\n"],
       ['tooling/zz-data.json', '{}'],
       ['tooling/zz-lonely.json', '{}'],
       ['tooling/zz-shared.json', '{}'],
@@ -508,10 +523,13 @@ describe('the tests that run on every OS', () => {
     expect(await reaching([B], [A])).toEqual([])
     // Code a test imports, and that another starts by its path: both
     expect(await reaching(['tooling/zz-tool.ts'])).toEqual([A, B])
-    // A file of the scenarios reaches the tests that import it and no other (vitest does not run the scenarios); deleted code nothing
+    // A file of the scenarios reaches the tests that import it and no other (vitest does not run the scenarios)
     expect(await reaching(['e2e/zz-fixture.ts'])).toEqual([A])
     expect(await reaching(['e2e/playwright.config.ts'])).toEqual([])
-    expect(await reaching(['tooling/zz-gone.ts'])).toEqual([])
+    // Deleted code is asked as a file the walk cannot see: a test may still start it by its path
+    expect(await reaching(['tooling/zz-gone.ts'])).toEqual([A, B, C])
+    // Of files sharing a name, the ones holding its own path or building it from its stem; not one naming only the name
+    expect(await reaching(['tooling/zz-rec/v2/zzload.jsonl'])).toEqual([B])
     // Code no test imports (a script a test starts by its path): the tests reaching the code that names it, in turn for a
     // file only that script names
     expect(await reaching([SPAWNED])).toEqual([C])

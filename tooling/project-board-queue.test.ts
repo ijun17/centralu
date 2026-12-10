@@ -1147,8 +1147,8 @@ describe('a batch stopped because main moved is batched again, not sent to its o
 })
 
 /*
- * A batch that holds a change to the screen runs the heavy jobs (the e2e shards, both browsers) before it lands; the
- * other batches land after the fast tier (the owner, 2026-10-26, #1538).
+ * Every batch runs the fast tier (the checks its files can affect, ci-changes.mjs) before it lands; main's own run checks
+ * the rest after it (the owner, 2026-12-10, #2729).
  */
 describe('which tier a batch must run before it lands, and what lands from a run', () => {
   const names = ['changes', 'full tier', 'verify', 'windows tests (vitest 1/2)']

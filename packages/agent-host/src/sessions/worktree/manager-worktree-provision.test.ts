@@ -7,11 +7,13 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, s
 import { join } from 'node:path'
 import type { SessionInfo } from '@cc/protocol'
 import { itSymlink, linkDir } from '../../link.test-helpers.js'
-import { create, events, project, repo, root, store, useWorktreeWorld, wtMgr, wtRpc } from './manager-worktree.test-helpers.js'
+import { create, events, project, repo, root, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 
 describe('worktree sessions: provisioning and merges', () => {
+  useWorktreeRepo()
+
   it('provisioning (#69): files get copied, and setup runs inside the worktree with deterministic variables', async () => {
     // A gitignored file — the kind that git worktree add never brings along.
     writeFileSync(join(repo, '.env.local'), 'SECRET=1\n')

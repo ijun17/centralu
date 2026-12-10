@@ -213,6 +213,9 @@ describe('the affected specs', () => {
       expect(picked('e2e/fixtures/index.json')).toBeNull()
       expect(picked('e2e/fixtures/shared.txt')).toBeNull()
       expect(picked('e2e/fixtures/answers.golden.txt', 'e2e/fixtures/lonely.txt')).toBeNull()
+      // A file sharing its name with another, with no folder of its own to be told apart by: no narrowing
+      write(repo, { 'e2e/fixtures/old/answers.golden.txt': 'no\n' })
+      expect(picked('e2e/fixtures/answers.golden.txt')).toBeNull()
     })
   })
 

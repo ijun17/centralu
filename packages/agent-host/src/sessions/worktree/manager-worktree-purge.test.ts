@@ -12,11 +12,13 @@ import type { AgentAdapter } from '../../adapters/contract.js'
 import { worktreeRecoveryDir } from './worktree-recovery.js'
 import { testHost } from '../../test-host.js'
 import { wtRow } from '../manager.test-helpers.js'
-import { createRpcHandler, adapter, addProject, create, events, project, repo, root, store, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
+import { createRpcHandler, adapter, addProject, create, events, project, repo, root, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 
 describe('worktree sessions: deletion and recovery', () => {
+  useWorktreeRepo()
+
   describe('a recovery snapshot an earlier build kept goes with its entry, and a crashed purge is repaired (#608, #647)', () => {
     const makeChild = async (branch: string) => {
       const parent = await create(false)

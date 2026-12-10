@@ -34,15 +34,17 @@ export let template = ''
 
 export const addProject = () => trustedProject(rpc, tmpdir())
 
-/** The host, and the repository and project the `worktree sessions` tests start from, made before each test */
+/** The host each test of the file starts from, made before each test */
 export function useWorktreeWorld(): void {
   // Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
   useWarmProcessTable()
   beforeEach(() => {
     ;({ store, adapter, events, rpc } = managerWorld())
   })
+}
 
-
+/** The repository and the trusted project on it, made for each test of the describe block that calls this */
+export function useWorktreeRepo(): void {
   // The repository every test starts from, made once and copied: a `git init` and a commit per test were most of the setup
   beforeAll(() => {
     template = mkdtempSync(join(tmpdir(), 'cc-mgr-wt-template-'))

@@ -9,8 +9,8 @@
 // "Title (#N)" within 72 characters, no attribution lines, never force anything.
 //
 // Two tiers of CI (project.json `ci.fullTier`, 2026-10-18): a pull request's own run is the quick tier,
-// which lands nothing. An item lands from a run on what lands (the full tier, or the fast tier under `ci.landTier` quick, and the
-// heavy jobs too when its batch changes the screen, #1538): a batch (queue-batch.mjs), a batch
+// which lands nothing. An item lands from a run on what lands (the full tier, or under `ci.landTier` quick the fast tier: the
+// checks its batch's files can affect, #2729): a batch (queue-batch.mjs), a batch
 // of one included, or its own head's full run (one a person started on its
 // branch). An item whose quick tier passed waits for a batch; one that cannot be batched, or whose
 // batch of one ended without landing it, needs its session.

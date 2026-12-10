@@ -312,7 +312,8 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
    * code that no test of `all` imports) reaches only the tests that reach a file naming it, in turn; all of `tests` when
    * one is named by no file or by a common name, and when a change reaches what every test file runs through: vitest's
    * config, the setup files it names, and what they import (`harness`). A UI scenario (`e2e/`) reaches the tests that
-   * import it and nothing more: vitest does not run them. Deleted code reaches nothing; `changed` holds no documents.
+   * import it and nothing more: vitest does not run them. A deleted file is asked as one the walk cannot see; `changed`
+   * holds no documents.
    */
   async function reachingTests(tests: readonly string[], changed: readonly string[], all: readonly string[], files: readonly string[]): Promise<string[]> {
     const closures = new Map<string, Set<string>>()
@@ -325,20 +326,21 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
     const readOrNothing = (f: string) => (isFile(f) ? read(f) : '')
     const hits = new Set<string>()
     const seen = new Set<string>()
-    const queue = [...changed]
-    for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    // Each changed file, and each file found naming one: `named` when found as naming a file a test imports
+    const queue: { file: string; named: boolean }[] = changed.map((file) => ({ file, named: false }))
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      const { file, named } = next
       if (seen.has(file)) continue
       seen.add(file)
-      if (file.startsWith('e2e/') || (CODE.test(file) && (reached(file) || !isFile(file)))) {
+      if (file.startsWith('e2e/') || (CODE.test(file) && reached(file))) {
         hits.add(file)
-        // And the tests that also read or start it by its path, through a file naming it: no further, and never the whole
-        // list, as its imports already reach some
-        if (!file.startsWith('e2e/') && isFile(file)) for (const f of namingFiles(file, files, readOrNothing, Infinity) ?? []) hits.add(f)
+        // The tests that also read or start it by its path, through each code file naming it whole, in turn
+        if (!named && !file.startsWith('e2e/')) queue.push(...(namingFiles(file, files, readOrNothing, { max: Infinity, by: 'name' }) ?? []).map((f) => ({ file: f, named: true })))
         continue
       }
       const naming = namingFiles(file, files, readOrNothing)
       if (!naming) return [...tests]
-      queue.push(...naming)
+      queue.push(...naming.map((f) => ({ file: f, named: false })))
     }
     return tests.filter((t) => [...hits].some((f) => closures.get(t)?.has(f)))
   }

@@ -218,7 +218,7 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     expect(script).toMatch(/verifyThenStamp\(\{\n {2}scripts: target\?\.verify \?\? \['verify'\],\n {2}skipVerify,\n/)
   })
 
-  // #2723: verify runs in parts beside the builds, and nothing is published before every part on every runner passed
+  // #2723: verify runs in parts side by side, before the builds, and nothing is published before every part on every runner passed
   it('verifies on each runner a package is built on, and the shim\'s, before anything is published', () => {
     const rows = (name: string) => {
       const pairs: [string, string][] = []
@@ -242,6 +242,8 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     expect(shardsOf('darwin-arm64')).toBe(2)
     expect(verify).toMatch(/exclude:\n\s+- target: darwin-arm64\n\s+part: 3\n/)
     expect(verify).toContain('run: pnpm lint && pnpm depcruise && pnpm typecheck')
+    // Verify sees the checkout unstamped, as release-verify.mjs's `withoutVersion` (#1501) gave it: no CENTRALU_VERSION
+    expect(verify).not.toContain('CENTRALU_VERSION')
     // The checks are the ones scripts/release-npm.mts gives win32-x64, the one list of them
     const win32 = /verify: \[([^\]]*)\]/.exec(readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8'))?.[1] ?? ''
     expect(win32.split(',').map((s) => `pnpm ${s.trim().replace(/'/g, '')}`).join(' && ')).toBe('pnpm lint && pnpm depcruise && pnpm typecheck')

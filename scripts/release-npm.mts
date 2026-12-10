@@ -60,7 +60,7 @@ const MAIN_PKG = join(ROOT, 'packaging/npm/centralu')
 const publish = process.argv.includes('--publish')
 const skipBuild = process.argv.includes('--skip-build')
 /**
- * Skip the verify run. Passed by release.yml, whose `verify` jobs run it on the same runner beside the build (#2723), or
+ * Skip the verify run. Passed by release.yml, whose `verify` jobs run it on the same runner before the build (#2723), or
  * are skipped on a tag push whose tree a successful rehearsal verified (#1042, scripts/release-rehearsal.mjs).
  */
 const skipVerify = process.argv.includes('--skip-verify')

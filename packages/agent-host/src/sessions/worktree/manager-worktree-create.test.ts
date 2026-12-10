@@ -12,11 +12,13 @@ import type { AgentAdapter } from '../../adapters/contract.js'
 import { testHost } from '../../test-host.js'
 import { CwdFiledAdapter } from '../manager.test-helpers.js'
 import { itSymlink } from '../../link.test-helpers.js'
-import { createRpcHandler, adapter, create, events, project, repo, root, store, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
+import { createRpcHandler, adapter, create, events, project, repo, root, store, useWorktreeRepo, useWorktreeWorld, wtMgr, wtRoot, wtRpc } from './manager-worktree.test-helpers.js'
 
 useWorktreeWorld()
 
 describe('worktree sessions', () => {
+  useWorktreeRepo()
+
   it('launches in the worktree when on, and in the project directory when off', async () => {
     const plain = await create(false)
     expect(plain.worktree).toBeNull()

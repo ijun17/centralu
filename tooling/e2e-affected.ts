@@ -67,27 +67,42 @@ export const NAMING_FILES_MAX = 5
 const COMMON_NAMES = new Set(['index', 'config', 'types', 'main', 'package', 'tsconfig', 'readme', 'settings', 'data', 'fixture', 'test'])
 
 /**
- * The code files of `code` (repository paths) whose text holds `file`'s file name: where a change the import walk cannot
+ * The code files among `files` (the repository's paths) whose text names `file`: where a change the import walk cannot
  * follow (a fixture read from disk, a script a test starts by its path) is read from, so a batch's run (#2729) runs the
- * tests that reach those instead of every test. Null when that does not narrow it, and the whole list runs: no file names
- * it (it may be found by a pattern or a folder walk), its name is a common one (COMMON_NAMES), or more than
- * NAMING_FILES_MAX files hold it (`max`). A path built from parts (`${name}.golden.txt`) is not seen. The one rule of the OS
- * tests' narrowing (tooling/os-tests.ts --reaching) and the scenarios' (`--affected` given CC_CHANGED_FILES).
+ * tests that reach those instead of every test. A text names it when it holds its stem (its file name up to the first dot,
+ * so a helper that builds `${stem}.golden.txt` counts); when other files of the repository share its file name, its path
+ * from the nearest folder none of them has (`antigravity-1.5.2/signed-out.jsonl`), since a stem or a name points at
+ * any of them and a helper building the path from parts is not seen; a file of a Centralu
+ * app is named by the app's name (`appOf`). With `by: 'name'` the whole file name is asked instead of the stem (the
+ * scripts a reached file is also started as). Null when that does not narrow it, and the whole list runs: no file names
+ * it (it may be found by a pattern or a folder walk), its twins leave no folder of its own, its stem is a common one
+ * (COMMON_NAMES), or more than `max` files name it. The one rule of the OS tests' narrowing (tooling/os-tests.ts
+ * --reaching) and the scenarios' (`--affected` given CC_CHANGED_FILES).
  */
-export function namingFiles(file: string, code: readonly string[], read: (file: string) => string, max = NAMING_FILES_MAX): string[] | null {
-  const name = nameOf(file)
-  if (COMMON_NAMES.has(name.replace(/\..*$/, '').toLowerCase())) return null
-  // The name whole: `update.ts` is not named by `apply-update.ts`
-  const whole = new RegExp(`(?<![\\w.-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`)
-  const naming = code.filter((f) => f !== file && CODE_FILE.test(f) && whole.test(read(f)))
-  return naming.length === 0 || naming.length > max ? null : naming
+export function namingFiles(file: string, files: readonly string[], read: (file: string) => string, o: { max?: number; by?: 'stem' | 'name' } = {}): string[] | null {
+  const app = appOf(file)
+  const name = basename(file)
+  const stem = name.replace(/\..*$/, '')
+  if (!app && COMMON_NAMES.has(stem.toLowerCase())) return null
+  let word = app ?? (o.by === 'name' ? name : stem)
+  const twins = app ? [] : files.filter((f) => f !== file && basename(f) === name)
+  if (twins.length) {
+    // The path from the nearest folder no twin has: only a text holding that tells them apart
+    const parts = file.split('/')
+    const at = parts.slice(0, -1).findLastIndex((seg) => twins.every((t) => !t.split('/').includes(seg)))
+    if (at < 0) return null
+    word = parts.slice(at).join('/')
+  }
+  const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // Whole: `update` is not named by `apply-update.ts`. Of twins, a string that is just the stem names it too: a helper
+  // that builds the path from it (`recording('load')`) cannot be told from one building a twin's, so it counts
+  const holds = new RegExp(`(?<![\\w-])${escape(word)}(?![\\w-])${twins.length ? `|['"\`]${escape(stem)}['"\`]` : ''}`)
+  const naming = files.filter((f) => f !== file && CODE_FILE.test(f) && holds.test(read(f)))
+  return naming.length === 0 || naming.length > (o.max ?? NAMING_FILES_MAX) ? null : naming
 }
 
-/**
- * The name a text uses for `file`: its file name, or for a file of a Centralu app (`.centralu/apps/<app>/`) the app's,
- * since the external-app runtime runs an app from its folder by the app's id and no test names the file itself.
- */
-const nameOf = (file: string): string => /^\.centralu\/apps\/([^/]+)\//.exec(file)?.[1] ?? basename(file)
+/** The app a file of a Centralu app (`.centralu/apps/<app>/`) belongs to: the runtime runs it from its folder by that name, and no test names the file itself */
+const appOf = (file: string): string | null => /^\.centralu\/apps\/([^/]+)\//.exec(file)?.[1] ?? null
 
 /**
  * `changed` (repository paths under `root`) with, for each file that is not code (no import names it), the code files
@@ -97,7 +112,7 @@ const nameOf = (file: string): string => /^\.centralu\/apps\/([^/]+)\//.exec(fil
 export function withNamingFiles(changed: string[], root: string): string[] | null {
   const unseen = changed.filter((f) => !CODE_FILE.test(f))
   if (!unseen.length) return changed
-  const code = repositoryFiles(root).filter((f) => CODE_FILE.test(f))
+  const files = repositoryFiles(root)
   const texts = new Map<string, string>()
   const read = (f: string): string => {
     if (!texts.has(f)) texts.set(f, statSync(join(root, f), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(root, f), 'utf8') : '')
@@ -105,7 +120,7 @@ export function withNamingFiles(changed: string[], root: string): string[] | nul
   }
   const reach = [...changed]
   for (const file of unseen) {
-    const naming = namingFiles(file, code, read)
+    const naming = namingFiles(file, files, read)
     if (!naming) return null
     reach.push(...naming)
   }
