@@ -422,6 +422,10 @@ jobs:
         run: pnpm depcruise
       - if: ${{ !cancelled() }}
         run: pnpm typecheck
+      # The whole tree against quality-baseline.json (#2747): a number over the file fails here, on a pull request and on the
+      # merge queue's batch, before it lands (docs/quality-ratchet.md)
+      - if: ${{ !cancelled() }}
+        run: pnpm quality
 
       - name: The app's JS against main's
         if: ${{ !cancelled() }}
