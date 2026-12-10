@@ -54,7 +54,48 @@ export function projectAccessQuestion(d: Extract<ApprovalDetail, { kind: 'projec
  * words ("toolkit to read nothing? Allow").
  */
 function quoted(name: string): string {
-  return JSON.stringify(displayName(name, 120))
+  return JSON.stringify(cardName(name))
+}
+
+/**
+ * A name as a card shows it, in its sentences and under them (#2755): one line with no hidden character, so a name
+ * reads the same everywhere on the card; `(no name)` when nothing is left of it. The card renders only what is built
+ * here, never a name field of the detail.
+ */
+export function cardName(name: string): string {
+  return displayName(name, 120) || '(no name)'
+}
+
+/** What the project-access card says under its question: what Always remembers, and a target the person has not trusted */
+export function projectAccessNotes(d: Extract<ApprovalDetail, { kind: 'project_access' }>): { remembered: string; untrusted: string | null } {
+  return {
+    remembered: d.to.machine
+      ? 'Nothing is remembered for a project on another machine: it asks each time.'
+      : `Always is remembered for ${cardName(d.from.name)} → ${cardName(d.to.name)}; revoke it in Settings.`,
+    untrusted:
+      d.to.trusted === false
+        ? `You have not trusted ${cardName(d.to.name)}. The session there reads none of its settings or instruction files and runs none of its apps, but it works on that project's files under your own permission settings.`
+        : null,
+  }
+}
+
+/** What the card of an agent started on another machine says under its question */
+export function agentStartNote(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string {
+  return `It opens on ${d.machine ? cardName(d.machine) : 'another machine'}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`
+}
+
+/** The names a new-project or add-a-folder card shows as readouts, and its line under them */
+export function projectCardText(d: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' }>): { name: string; machine: string | null; branch: string | null; note: string } {
+  const machine = d.machine ? cardName(d.machine) : null
+  const source = d.kind === 'project_create' ? d.source : undefined
+  return {
+    name: cardName(d.name),
+    machine,
+    branch: source?.branch ? cardName(source.branch) : null,
+    note: source
+      ? `It is cloned with ${machine ? `${machine}'s` : "this machine's"} own git and saved sign-ins, without its submodules, and added to the sidebar. Nothing is made unless you choose Create.`
+      : 'An empty folder is made there and added to the sidebar. Nothing is made unless you choose Create.',
+  }
 }
 
 /** One sentence on the card, the conversation row and a notification (#561); the permissions are the caller's, its most */
@@ -80,9 +121,10 @@ export function centraluUpdateQuestion(d: Extract<ApprovalDetail, { kind: 'centr
 
 /** The full path is the whole of what is agreed to, so it is in the sentence wherever it stands (#515) */
 export function projectCreateQuestion(d: Extract<ApprovalDetail, { kind: 'project_create' }>): string {
-  const where = d.machine ? `${d.path} on ${d.machine}` : d.path
-  if (d.source) return `Clone ${d.source.git}${d.source.branch ? ` (${d.source.branch})` : ''} into ${where} and add it as the project ${d.name}?`
-  return `Make the empty folder ${where} and add it as the project ${d.name}?`
+  const { name, machine, branch } = projectCardText(d)
+  const where = machine ? `${d.path} on ${machine}` : d.path
+  if (d.source) return `Clone ${d.source.git}${branch ? ` (${branch})` : ''} into ${where} and add it as the project ${name}?`
+  return `Make the empty folder ${where} and add it as the project ${name}?`
 }
 
 /** Printed under the command and in a row's tooltip (#683) */

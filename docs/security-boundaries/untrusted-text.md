@@ -84,7 +84,9 @@ for word: the same injection path as a worker's report, so the same rule applies
   invisible and makes a lookalike of another name (`ad<U+00AD>min` would read as `admin`). Every name shown on a
   card, a sender line or a frame goes through it: an approval card's names (project, machine, app, branch, session),
   an app's frame header, mail senders and session or project labels, a linked machine's or hub's names, a machine's
-  app names. An emoji built with a ZWJ in such a name shows as its parts. `guard/display-name` refuses `oneLineText`
+  app names, and on an approval card every line under its question too (core builds them: `cardName`,
+  `projectAccessNotes`, `projectCardText`; a name with nothing left of it is `(no name)`). An emoji built with a ZWJ in such a name shows as its parts. It takes out what is invisible, not
+  what looks like another script's letter: a Cyrillic а in `pаyroll` still reads as `payroll`. `guard/display-name` refuses `oneLineText`
   given a value read as a name (`x.name`, `name`, `p.project`, `s.machine`, `nameOf(...)`). `HIDDEN_CHARS` refuses a
   name or value typed with a hidden character, the joiners included; a session name the person types is refused a
   format character (`FORMAT_CHARS`), its line breaks becoming spaces. A name made from text (a session's automatic name, an

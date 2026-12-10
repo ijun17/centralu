@@ -1,4 +1,4 @@
-import { HubMailResult, errorMessage, oneLineText } from '@cc/protocol'
+import { HubMailResult, displayName, errorMessage, oneLineText } from '@cc/protocol'
 import type { MailStore } from '../dev-services/store/mailbox.js'
 import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
 import { withoutStop } from '../kernel/tool-answers.js'
@@ -289,14 +289,14 @@ export class AcrossCore {
     const r = parsed.data
     const why = (!r.ok && reasonWord(r.why)) || 'refused'
     if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text }
-    return { ok: true, messageId: oneLineText(r.messageId, 200), to: oneLineText(r.to, 120), address: r.address }
+    return { ok: true, messageId: oneLineText(r.messageId, 200), to: displayName(r.to, 120), address: r.address }
   }
 
   /** A session here as the other side's answer names it, to `reader` there in its terms; written whatever its label */
   protected label(to: string, reader?: string): string {
     if (to === PERSON) return 'the person'
     try {
-      return oneLineText(this.d.reach.labelOf(to, reader), 120)
+      return displayName(this.d.reach.labelOf(to, reader), 120)
     } catch {
       return to
     }

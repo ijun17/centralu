@@ -48,3 +48,30 @@ describe('the start-agent card', () => {
     expect(html).not.toContain('data-testid="approve-always-project"')
   })
 })
+
+// #2755: a joiner or a soft hyphen between two letters is invisible; every line of a card shows a name as core builds it
+describe('names on every line of a card', () => {
+  const hidden = /[\u00ad\u200c\u200d]/
+  it('shows each with no joiner: the question, what Always remembers, the untrusted note, the readouts and the notes', () => {
+    const cards: ApprovalDetail[] = [
+      { kind: 'project_access', from: { id: 'a', name: 'ad\u00admin' }, to: { id: 'b', name: 'tool\u200dkit', trusted: false }, text: 'go' },
+      { ...here, machine: 'build\u00adbox' },
+      { kind: 'project_create', name: 'ap\u00adi', path: '/srv/api', machine: 'build\u00adbox', source: { git: 'https://x/api.git', branch: 'ma\u00adin' } },
+      { kind: 'project_add', name: 'ap\u00adi', path: '/srv/api', machine: 'build\u00adbox', exists: true, folder: true, git: false, origin: null, text: 'add it' },
+    ]
+    for (const detail of cards) {
+      const { text } = render(detail)
+      expect(text, detail.kind).not.toMatch(hidden)
+    }
+    expect(render(cards[0]!).text).toContain('Always is remembered for ad min → tool kit')
+    expect(render(cards[0]!).text).toContain('You have not trusted tool kit.')
+    expect(render(cards[1]!).text).toContain('It opens on build box,')
+    expect(render(cards[2]!).text).toContain('(branch ma in)')
+    expect(render(cards[2]!).text).toContain("It is cloned with build box's own git")
+    expect(render(cards[3]!).text).toMatch(/Add the folder ap i on build box as a project\?/)
+  })
+
+  it('names a name with nothing left of it', () => {
+    expect(render({ kind: 'project_access', from: { id: 'a', name: '\u200d' }, to: { id: 'b', name: 'kit' }, text: 'go' }).text).toContain('Let "(no name)" use apps from "kit"?')
+  })
+})

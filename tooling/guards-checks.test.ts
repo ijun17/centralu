@@ -360,11 +360,22 @@ describe('guard/display-name (#2755)', () => {
     ['oneLineText(this.nameOf(to), 200)'],
     ['oneLineText(w.branch)'],
     ['oneLineText(`${r.name} on ${r.machine}`, 120)'],
+    ['oneLineText(this.d.reach.labelOf(to, reader), 120)'],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'display-name')).length).toBeGreaterThan(0)
   })
   it.each([['displayName(p.name, 120)'], ['oneLineText(s.state, 40)'], ['oneLineText(errorMessage(e))'], ['oneLineText(task.text)']])('does not report %s', async (code) => {
     await quiet(file, 'display-name', code, 'oneLineText(p.name)')
+  })
+  it('refuses an approval card a name field of its detail rendered as it came, and lets the names core builds through', async () => {
+    const card = 'packages/ui/src/features/approval/X.tsx'
+    expect(await lines(card, 'const a = <p>{detail.to.name}</p>', 'display-name')).toEqual([1])
+    expect(await lines(card, 'const a = <p>{`on ${detail.machine}`}</p>', 'display-name')).toEqual([1])
+    expect(await lines(card, 'const a = <p>{detail?.source?.branch}</p>', 'display-name')).toEqual([1])
+    expect(await lines(card, 'const a = <p>{text.name}{detail.path}</p>', 'display-name')).toEqual([])
+    expect(await lines(card, 'const a = detail.to.machine && <p>{notes.remembered}</p>', 'display-name')).toEqual([])
+    // Elsewhere in the window a detail's field is not this rule's
+    expect(await lines('packages/ui/src/features/x/X.tsx', 'const a = <p>{detail.to.name}</p>', 'display-name')).toEqual([])
   })
   it('lets tests through, and reads every package', async () => {
     const code = 'oneLineText(p.name)'

@@ -73,6 +73,8 @@ describe('names on a card', () => {
     expect(projectAccessQuestion(d)).toBe('Let "me" use the app "Ex tractor" from "ad min" on "build box"?')
     const a = { kind: 'agent_start' as const, project: { id: 'p', name: 'ad\u00admin' }, worktree: { branch: 'ma\u00adin' }, tool: 'Codex', preset: 'ask' as const, text: 'go' }
     expect(agentStartQuestion(a)).toBe('Start Codex in "ad min", in a new worktree on "ma in", with ask permissions, to go?')
+    const made = { kind: 'project_create' as const, name: 'ap\u00adi', path: '/srv/api', machine: 'b\u200dox', source: { git: 'https://x/api.git', branch: 'ma\u00adin' } }
+    expect(projectCreateQuestion(made)).toBe('Clone https://x/api.git (ma in) into /srv/api on b ox and add it as the project ap i?')
   })
 })
 
