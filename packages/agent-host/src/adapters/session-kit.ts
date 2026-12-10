@@ -40,7 +40,9 @@ export function undeliveredError(sessionId: string, count: number, when: string)
 export function stopUndelivered(sessionId: string, count: number, mine: readonly string[]): NormalizedEvent | null {
   if (count === 0) return null
   const text = undeliveredText(count, 'were still queued when the turn stopped')
-  return { type: 'notice', sessionId, level: 'warning', text, ...(mine.length > 0 ? { undelivered: [...mine] } : {}) }
+  // As the tool was given them (`withAttachmentPaths`), less the blank lines an attachment-only message starts with
+  const back = mine.map((m) => m.replace(/^\n+/, '')).filter((m) => m !== '')
+  return { type: 'notice', sessionId, level: 'warning', text, ...(back.length > 0 ? { undelivered: back } : {}) }
 }
 
 /**

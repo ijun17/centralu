@@ -460,6 +460,19 @@ describe('the ledger, case by case', () => {
     expect(said(w.events)).toEqual(['working', 'stop dropped', 'waiting:interrupted'])
     await w.session.dispose()
   })
+
+  it('gives back a dropped message as the tool was given it, its files as @path lines, an attachment-only one without a blank start (#2696)', async () => {
+    const w = world('acp')
+    await w.session.ready
+    w.session.send('one')
+    w.session.send('see this', { origin: { kind: 'human' }, attachments: [{ kind: 'file', path: 'src/a.ts', name: 'a.ts' }] })
+    w.session.send('', { origin: { kind: 'human' }, attachments: [{ kind: 'image', path: '/tmp/shot.png', name: 'shot.png' }] })
+    w.session.interrupt()
+    w.wire.end({ how: 'interrupted' })
+    await settle()
+    expect(w.events.find((e) => e.type === 'notice')).toMatchObject({ undelivered: ['see this\n\n@src/a.ts', '@/tmp/shot.png'] })
+    await w.session.dispose()
+  })
 })
 
 describe('a tool whose Stop ends its process (agy, session-core.md §8)', () => {

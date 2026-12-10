@@ -772,15 +772,17 @@ describe('messages a Stop left undelivered', () => {
     expect(useStore.getState().drafts[s]?.text).toBe('already typing\n\nmine')
   })
 
-  it('leave the composer alone when none of them was the person’s', async () => {
+  it('take only the person’s words: a drop with none of theirs, or an empty one, adds nothing to what came back', async () => {
     const s = 'ud-s3'
     const mock = new MockPlatform()
     mock.sessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
 
+    useStore.getState().dispatchEvent(dropped(s, ['', 'mine']))
     useStore.getState().dispatchEvent(dropped(s))
+    useStore.getState().dispatchEvent(dropped(s, ['']))
 
-    expect(useStore.getState().drafts[s]).toBeUndefined()
+    expect(useStore.getState().drafts[s]?.text).toBe('mine')
   })
 })
 

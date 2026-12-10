@@ -711,10 +711,17 @@ export class ClaudeSession implements SessionHandle {
     const cancelled = (response as { cancelled?: unknown } | undefined)?.cancelled
     if (Array.isArray(cancelled)) {
       const ids = cancelled.filter((id): id is string => typeof id === 'string').map((id) => this.raceRetry.ownId(id))
-      const dropped = ids.filter((id) => this.personInputs.has(id))
-      const mine = dropped.flatMap((id) => this.personInputs.get(id) ?? [])
-      for (const id of dropped) this.personInputs.delete(id)
-      this.reportUndelivered(dropped.length, mine)
+      // One pass that forgets as it counts: an id the receipt names twice is one message
+      let count = 0
+      const mine: string[] = []
+      for (const id of ids) {
+        const text = this.personInputs.get(id)
+        if (text === undefined) continue
+        this.personInputs.delete(id)
+        count++
+        if (text !== null) mine.push(text)
+      }
+      this.reportUndelivered(count, mine)
       // Quiet mail goes with the rest (measured on 2.1.296): it goes again, quiet, under a new id. It is the mailbox's, delivered already
       for (const id of ids) {
         const quiet = this.quietInputs.get(id)

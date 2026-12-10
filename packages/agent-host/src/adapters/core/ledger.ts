@@ -1,6 +1,6 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
-import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
+import { INTERRUPTED_BY_TOOL, withAttachmentPaths, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
 import { stopNotEnded, stopUndelivered, undeliveredError } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
@@ -247,7 +247,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     turn.stopAsked = true
     // What waits behind the turn never runs after the person's Stop (#1640): said not delivered, as Claude and Codex say it
     const dropped = this.takeQueue('were still queued when the turn stopped')
-    const said = stopUndelivered(this.sessionId, dropped.length, dropped.flatMap((q) => (q.mine ? [q.input.text] : [])))
+    const said = stopUndelivered(this.sessionId, dropped.length, dropped.flatMap((q) => (q.mine ? [withAttachmentPaths(q.input.text, q.input.attachments)] : [])))
     if (said) this.emit(said)
     this.wire.interrupt?.()
     this.wire.releaseCards()

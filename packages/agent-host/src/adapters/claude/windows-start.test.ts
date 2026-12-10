@@ -196,6 +196,22 @@ describe('where a Windows Claude session starts from (#353)', () => {
     await handle.dispose()
   })
 
+  it('a receipt that names a cancelled message twice says it once (#2696)', async () => {
+    const { handle, cli, events } = await session(adapter())
+    handle.send('write a long essay')
+    await cli.input.next()
+    handle.send('then say PINEAPPLE', { origin: { kind: 'human' } })
+    const id = (await cli.input.next()).value!.uuid
+    cli.cancelled = [id, id]
+    handle.interrupt()
+    await tick()
+    expect(events.filter((e) => e.type === 'notice')).toEqual([
+      expect.objectContaining({ text: expect.stringMatching(/^1 message\(s\)/), undelivered: ['then say PINEAPPLE'] }),
+    ])
+    cli.end()
+    await handle.dispose()
+  })
+
   it('mail that must not wake, which the Stop cancelled with the rest, goes again quiet: it is nobody’s to resend', async () => {
     const { handle, cli, events } = await session(adapter())
     handle.send('write a long essay')

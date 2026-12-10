@@ -55,6 +55,9 @@ describe('what an adapter says itself', () => {
     expect(stopUndelivered('s', 2, ['mine'])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] })
     expect(stopUndelivered('s', 1, [])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' })
     expect(stopUndelivered('s', 0, [])).toBeNull()
+    // An attachment-only message has no words before its @path lines, and an empty one goes nowhere
+    expect(stopUndelivered('s', 2, ['\n\n@/tmp/shot.png', ''])).toMatchObject({ undelivered: ['@/tmp/shot.png'] })
+    expect(stopUndelivered('s', 1, [''])).not.toHaveProperty('undelivered')
     expect(couldNotStop('s', new Error('gone'))).toEqual({
       type: 'error',
       sessionId: 's',
