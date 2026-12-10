@@ -15,8 +15,8 @@
       "classListPairs": 6
     },
     "packages/agent-host": {
-      "files": 659,
-      "ftaOver60": 71,
+      "files": 665,
+      "ftaOver60": 70,
       "clones": 14,
       "duplicatedPercent": 0.2,
       "similarFunctions": 3,
@@ -94,8 +94,8 @@
       "packages/agent-host/src/sessions/host-tenure.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 617,
-      "packages/agent-host/src/adapters/contract.ts": 261,
+      "packages/protocol/src/index.ts": 618,
+      "packages/agent-host/src/adapters/contract.ts": 251,
       "packages/protocol/src/client.ts": 223,
       "packages/agent-host/src/dev-services/store.ts": 170,
       "packages/agent-host/src/kernel/json-value.ts": 135,
