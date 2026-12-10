@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import type { StoredMessage } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from './store.js'
+import { storedRows } from './stored-rows.test-helpers.js'
 
 const session = (s: Store, id: string) =>
   s.sessions.upsertSession({
@@ -70,7 +71,7 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     s.close()
   })
 
-  it('a tool step reads as its card unless the reader asks for the record by name (#221)', () => {
+  it('a tool step reads as its card, its record kept on disk (#221)', () => {
     const s = seeded()
     steps(s)
     const tools = (rows: StoredMessage[]) => rows.filter((r) => r.kind === 'tool_call' || r.kind === 'tool_result').map((r) => r.payload)
@@ -78,7 +79,7 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
       { type: 'tool_call', sessionId: 's1', callId: 'sub1', summary: { tool: 'Grep', title: 'Grep: zebracorn', paths: [] } },
       { type: 'tool_result', sessionId: 's1', callId: 'sub1', ok: true, summary: OUTPUT.slice(0, 300) },
     ])
-    expect(tools(s.messages.loadSubagentMessages('s1', AGENT, { full: true }))).toMatchObject([{ input: { pattern: 'zebracorn' } }, { output: OUTPUT }])
+    expect(tools(storedRows(s, 's1', AGENT))).toMatchObject([{ input: { pattern: 'zebracorn' } }, { output: OUTPUT }])
     s.close()
   })
 
@@ -86,8 +87,8 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     const s = seeded()
     s.messages.appendMessages(conversation)
     steps(s)
-    expect(s.messages.loadMessages('s1', 200, undefined, { full: true })).toEqual(conversation)
-    expect(s.messages.loadMessagesFrom('s1', 0, 200, { full: true })).toEqual(conversation)
+    expect(s.messages.loadMessages('s1', 200)).toEqual(conversation)
+    expect(s.messages.loadMessagesFrom('s1', 0, 200)).toEqual(conversation)
     expect(s.sessions.listSessions().find((x) => x.id === 's1')?.lastSeq).toBe(2)
     expect(s.messages.nextSeq('s1')).toBe(3)
     // Not indexed, its words included: the parent's own report is what is searchable
@@ -150,7 +151,7 @@ describe('v41 — the table for subagent steps (#222)', () => {
     const s = new Store(file)
     expect(s.migrationsRun).toBe(43) // v41, then v42 (#288), v43 (#306), v44 and v45 (#371), v46 and v47 (#82), v48 (#561), v49 (#646), v50 (#673), v51 (#676), v52 (#677), v53 (#698), v54, v55 (#844), v56 (#423), v57 (#378), v58 (#418), v59 (#1134), v60 (#550), v61 (#1347), v62 (#1452), v63 (#1492), v64 (#1623), v65 (#1684), v66 (#1899), v67 (M3a-person), v68 and v69 (#2133), v70 (#1630), v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80 (#2633), v81 (#2633), v82 (#2633), v83 (#2633)
     expect(s.schemaVersion).toBe(s.latestKnownVersion)
-    expect(s.messages.loadMessages('s1', 200, undefined, { full: true })).toEqual(conversation)
+    expect(s.messages.loadMessages('s1', 200)).toEqual(conversation)
     expect(steps(s)).toEqual([1, 2, 3, 4])
     s.close()
     // And it runs once

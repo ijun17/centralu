@@ -1,8 +1,8 @@
 /**
  * #221: tool calls are kept whole and are not in the search index.
  *
- * The store keeps a tool call's `input` and a tool result's `output` (the whole record), hands them out only to a
- * reader that asks by name, and indexes what the person and the agent said — never a tool call.
+ * The store keeps a tool call's `input` and a tool result's `output` (the whole record), hands out only their cards
+ * (a call's input to `toolCallInput` alone), and indexes what the person and the agent said — never a tool call.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import type { StoredMessage } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from './store.js'
+import { storedRows } from './stored-rows.test-helpers.js'
 
 const session = (s: Store, id: string) =>
   s.sessions.upsertSession({
@@ -72,7 +73,7 @@ describe('the search index holds what was said, not the tool calls (#221)', () =
 })
 
 describe('the store keeps the whole record and reads back the card (#221)', () => {
-  it('a tool call keeps its input and a result its output, and a reader gets them only by asking', () => {
+  it('a tool call keeps its input and a result its output, and a reader gets only the card', () => {
     const s = seeded()
     s.messages.appendMessages(conversation('s1'))
     const card = (rows: StoredMessage[]) => rows.filter((r) => r.kind === 'tool_call' || r.kind === 'tool_result').map((r) => r.payload)
@@ -85,9 +86,7 @@ describe('the store keeps the whole record and reads back the card (#221)', () =
       ])
     }
     // What is on disk: the whole of it
-    for (const rows of [s.messages.loadMessages('s1', 200, undefined, { full: true }), s.messages.loadMessagesFrom('s1', 0, 20, { full: true })]) {
-      expect(card(rows)).toMatchObject([{ input: INPUT }, { output: OUTPUT }])
-    }
+    expect(card(storedRows(s, 's1'))).toMatchObject([{ input: INPUT }, { output: OUTPUT }])
     // Nothing else changes shape: the words are read as they were written
     expect(s.messages.loadMessages('s1').filter((r) => r.kind !== 'tool_call' && r.kind !== 'tool_result')).toEqual(
       conversation('s1').filter((r) => r.kind !== 'tool_call' && r.kind !== 'tool_result'),

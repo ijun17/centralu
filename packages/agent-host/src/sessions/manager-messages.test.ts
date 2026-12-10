@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import type { NormalizedEvent, SessionInfo, StoredMessage } from '@cc/protocol'
 import { NormalizedEvent as NormalizedEventSchema } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
+import { storedRows } from '../dev-services/stored-rows.test-helpers.js'
 import type { TestHost } from '../test-host.js'
 import { normalizeNotification } from '../adapters/codex/normalize.js'
 import { createRpcHandler } from '../rpc.js'
@@ -476,7 +477,7 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
 
   it('the store keeps it, and the UI gets the card: neither the live broadcast nor a history page carries it', async () => {
     const { a } = await setup()
-    const full = store.messages.loadMessages(a.id, 50, undefined, { full: true }).filter((r) => r.kind === 'tool_call' || r.kind === 'tool_result')
+    const full = storedRows(store, a.id).filter((r) => r.kind === 'tool_call' || r.kind === 'tool_result')
     expect(full.map((r) => r.payload)).toMatchObject([{ input }, { output }])
 
     const sent = events.filter((e) => e.type === 'tool_call' || e.type === 'tool_result')
@@ -574,7 +575,7 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
 
   it('the store keeps every step whole under the launch call, numbered within that launch', async () => {
     const { a } = await setup()
-    const full = store.messages.loadSubagentMessages(a.id, AGENT, { full: true })
+    const full = storedRows(store, a.id, AGENT)
     expect(full.map((r) => [r.seq, r.role, r.kind])).toEqual([
       [1, 'assistant', 'reasoning'],
       [2, 'system', 'tool_call'],
@@ -588,7 +589,7 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
 
   it('the conversation is the parent\'s alone: no row, no seq, and the parent\'s paragraph is not split', async () => {
     const { a, before, lastSeq } = await setup()
-    const rows = store.messages.loadMessages(a.id, 50, undefined, { full: true })
+    const rows = storedRows(store, a.id)
     expect(leaks(rows)).toEqual([])
     // The person's message, the fake adapter's echo of it, the Agent card, and the parent's paragraph in one row
     expect(rows.map((r) => `${r.role}:${r.kind}`)).toEqual(['user:text', 'assistant:text', 'system:tool_call', 'assistant:text'])

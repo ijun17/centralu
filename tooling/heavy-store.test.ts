@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { NormalizedEvent } from '@cc/protocol'
 import { seedHeavyStore, type SeedSummary } from '../e2e/fixtures/heavy-store.js'
 import { Store } from '../packages/agent-host/src/dev-services/store.js'
+import { storedRows } from '../packages/agent-host/src/dev-services/stored-rows.test-helpers.js'
 import { SLOW } from './test-timing.js'
 
 /**
@@ -28,7 +29,7 @@ function digest(s: SeedSummary): string {
   try {
     const h = createHash('sha256')
     for (const session of s.sessions) {
-      for (const m of store.messages.loadMessagesFrom(session.id, 0, 1_000_000, { full: true })) {
+      for (const m of storedRows(store, session.id)) {
         h.update(JSON.stringify(m))
       }
     }
