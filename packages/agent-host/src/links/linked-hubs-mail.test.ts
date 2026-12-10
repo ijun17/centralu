@@ -141,6 +141,30 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     expect(calls).toEqual([])
   })
 
+  // #2703: a copy kept under the short id the sender used matched no reply or receipt from the hub, which names the session whole
+  it("keeps its copy under the session the hub completed a short id to, and under the id it used when the hub names another", async () => {
+    const FULL = (lead: string) => `session:${MAC.id}/${lead}-0000-4000-8000-000000000000`
+    const answer = { address: '' }
+    const kept: string[] = []
+    const hubs = new LinkedHubs({ call: async () => ({ ok: true, messageId: `${MAC.id}.m_01JX0000000000000000000001`, to: 'h1', address: answer.address }) })
+    offer(hubs)
+    const a = new MailAcross({
+      hostId: 'hub-0000000f',
+      mailbox: { sessionAddress: (id: string) => `session:hub-0000000f/${id}`, mintId: () => 'hub-0000000f.m_01JX0000000000000000000000', sentAcross: (_from: string, m: { to: string }) => kept.push(m.to) } as never,
+      records: { message: () => undefined } as never,
+      reach: { labelOf: () => 'child', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (a) => a },
+      ownEntries: () => [],
+      soon: () => {},
+    })
+    a.linkUp(mailPeers({ hostId: 'hub-0000000f', selfName: () => 'Box', hubs, settings: { appSetting: () => null } }))
+    const short = `session:${MAC.id}/68310000`
+    answer.address = FULL('68310000')
+    expect(await a.send('c1', { to: short, text: 'which branch?', needsReply: true })).toMatchObject({ ok: true, address: FULL('68310000') })
+    answer.address = FULL('77310000')
+    await a.send('c1', { to: short, text: 'and the tag?', needsReply: true })
+    expect(kept).toEqual([FULL('68310000'), short])
+  })
+
   it('a hub that offers mail with its switch off takes mail; off without mail forgets it', async () => {
     const calls: string[] = []
     const hubs = new LinkedHubs({ call: async (_c, method) => (calls.push(method), method === 'hub.mail' ? { ok: true, messageId: 'msg-1', to: 'h1', address: '' } : {}) })

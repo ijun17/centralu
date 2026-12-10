@@ -115,6 +115,17 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     expect(machine.store.mailbox.recipient(idOf(back), at(machine, W1))).toBeDefined()
   })
 
+  // #2703: the machine kept its copy under the short id, which no reply or receipt from the hub, naming the session whole, matched
+  it("a hub session's reply to mail a machine's session sent it by its short id goes through, and the machine's copy learns it", async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.${H1.slice(0, 8)}`, text: 'which branch?', needsReply: true }))
+    const a = await tool(hub, H1, 'reply', { mailId: id, text: 'main' })
+    expect(a.text).toBe(`Replied to ${id} from "w1 on Remote box" (m1.${W1.slice(0, 8)}).`)
+    const answer = replyTo(hub, at(hub, `m1.${W1}`), id)
+    expect(machine.store.mailbox.message(answer)).toMatchObject({ sender: at(hub, H1), replyTo: id, body: 'main' })
+    await eventually(() => machine.store.mailbox.recipient(id, at(hub, H1))?.settled === 'answered')
+  })
+
   it("a machine's answer to a hub this machine no longer has a link to names that hub by its name, not its id", async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'is the build green?', needsReply: true }))
