@@ -162,6 +162,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | Helper | Signature | What it does | Module |
 |---|---|---|---|
 | `addPanel` | `(ids: readonly string[], id: string): string[]` |  | grid/layout.ts |
+| `agentStartNote` | `(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string` | What the card of an agent started on another machine says under its question | approval/approval.ts |
 | `agentStartQuestion` | `(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string` | One sentence on the card, the conversation row and a notification (#561); the permissions are the caller's, its most | approval/approval.ts |
 | `answersInPlace` | `(detail: ApprovalDetail, otherPending = 0): boolean` | Allow and Deny on a waiting-list row: only a plain yes or no that one line states whole (docs/product-spec.md FR-3 "Answering from a row"). | approval/approval.ts |
 | `appArrivalCandidates` | `(arrivals: readonly AppArrival[]): InboxCandidate[]` | Unread `waiting_input`, like a finished turn, so Done clears them | inbox/inbox.ts |
@@ -181,6 +182,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `cacheTooltipLine` | `(cache: CacheStats \| undefined): string \| null` | "Cache hit 94.0% · last 5 h" over the first window | usage/cache.ts |
 | `cacheWindowName` | `(w: Pick<CacheWindowStats, 'label' \| 'since'>, countingSince: string): string` | "since 14:02" when the host started inside the window (its counts live in memory), so two hours never read as five | usage/cache.ts |
 | `cacheWriteShare` | `(w: Pick<CacheWindowStats, 'cacheReadCost' \| 'cacheWriteCost'>): number \| null` | Weighted by price ratio to uncached input, not money (#1492): by tokens a write hides its cost (96% hit by tokens was about 43% of the cost). | usage/cache.ts |
+| `cardName` | `(name: string): string` | A name as a card shows it, in its sentences and under them (#2755): one line with no hidden character, so a name reads the same everywhere on the card; `(no … | approval/approval.ts |
 | `centraluUpdateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'centralu_update' }>): string` |  | approval/approval.ts |
 | `columnsFor` | `(width: number, height: number, count: number): number` | Of the column counts that keep panels at least MIN_PANEL_W wide (§5.4: a divided screen shows nothing), the one leaving the fewest empty cells, a tie going t… | grid/layout.ts |
 | `countWaiting` | `(sessions: readonly InboxCandidate[]): WaitingCounts` |  | inbox/inbox.ts |
@@ -229,7 +231,9 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `percentOf` | `(rate: number): string` | Keep one decimal for every partial rate, without presenting a rounded rate as zero or perfect. | usage/cache.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | None when the probe told nothing: the person chooses by hand | machines/add-machine.ts |
 | `probeProblem` | `(probe: MachineProbe): MachineProblem \| null` |  | machines/add-machine.ts |
+| `projectAccessNotes` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): { remembered: string; untrusted: string \| null }` | What the project-access card says under its question: what Always remembers, and a target the person has not trusted | approval/approval.ts |
 | `projectAccessQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): string` | One sentence on the card, the conversation row and a notification (#371). | approval/approval.ts |
+| `projectCardText` | `(d: Extract<ApprovalDetail, { kind: 'project_create' \| 'project_add' }>): { name: string; machine: string \| null; branch: string \| null; note: string }` | The names a new-project or add-a-folder card shows as readouts, and its line under them | approval/approval.ts |
 | `projectCreateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_create' }>): string` | The full path is the whole of what is agreed to, so it is in the sentence wherever it stands (#515) | approval/approval.ts |
 | `proposalCandidates` | `(pending: readonly PendingProposal[]): InboxCandidate[]` |  | inbox/inbox.ts |
 | `rebuildBreakdown` | `(causes: Readonly<Record<string, number>> \| undefined, expiredIdleMs?: { min: number; max: number }): string` | "3 cache expired (idle 6–64 min) · 1 model change", most first; a cause this build does not know shows its name | usage/cache.ts |
