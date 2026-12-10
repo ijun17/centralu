@@ -32,6 +32,7 @@ export class PermissionRecords {
       .run(r.scope, r.projectId ?? null, r.sessionId ?? null, r.matcher, r.decision, Date.now())
   }
 
+  /** Newest first; rules made in the same millisecond by the order they were made, so two reads list them alike (#2701) */
   listApprovalRules(): ApprovalRuleRow[] {
     return this.db
       .prepare<unknown[], ApprovalRuleRow>(
@@ -39,7 +40,7 @@ export class PermissionRecords {
                 created_at as createdAt
          FROM approval_rules
          WHERE session_id IS NULL OR session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL)
-         ORDER BY created_at DESC`,
+         ORDER BY created_at DESC, id DESC`,
       )
       .all()
   }

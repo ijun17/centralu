@@ -1,5 +1,5 @@
 /** T1-2 done criteria: whether the schema is actually applied and CRUD works */
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -238,6 +238,14 @@ describe('Store (dev sqlite)', () => {
     const rules = s.permissions.listApprovalRules()
     expect(rules).toHaveLength(1)
     expect(rules[0]!.matcher).toBe('npm test*')
+  })
+
+  it('lists rules made in the same millisecond newest first too', () => {
+    const s = seeded()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    for (const matcher of ['git status', 'npm test*', 'ls']) s.permissions.addApprovalRule({ scope: 'project', projectId: 'p1', matcher, decision: 'allow' })
+    now.mockRestore()
+    expect(s.permissions.listApprovalRules().map((r) => r.matcher)).toEqual(['ls', 'npm test*', 'git status'])
   })
 })
 
