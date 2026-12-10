@@ -67,7 +67,7 @@ describe('names on every line of a card', () => {
     expect(render(cards[0]!).text).toContain('You have not trusted tool kit.')
     expect(render(cards[1]!).text).toContain('It opens on build box,')
     expect(render(cards[2]!).text).toContain('(branch ma in)')
-    expect(render(cards[2]!).text).toContain("It is cloned with build box's own git")
+    expect(render(cards[2]!).text).toContain('It is cloned with build box&#x27;s own git')
     expect(render(cards[3]!).text).toMatch(/Add the folder ap i on build box as a project\?/)
   })
 
