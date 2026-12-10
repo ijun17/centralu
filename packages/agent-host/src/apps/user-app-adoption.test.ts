@@ -716,7 +716,7 @@ describe('what is not moved, and when', () => {
   // Read as text: the adoption awaits only file moves and the app runtime, which nothing outside the host can hold pending
   it('runs once the host is ready, where the steps a swap left for later run, not while it starts', () => {
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
-    const ready = main.indexOf('console.log(JSON.stringify({ ready: true')
+    const ready = main.indexOf('hostStdout.line(JSON.stringify({ ready: true')
     expect(ready).toBeGreaterThan(0)
     const runs = [...main.matchAll(/apps\.adoption\.run\(\)/g)].map((m) => m.index!)
     expect(runs.length).toBeGreaterThan(0)
