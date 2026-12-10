@@ -364,7 +364,10 @@ describe("jscpd's report", () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-jscpd-tsx-'))
     try {
       writeFileSync(join(dir, 'cards.tsx'), cards)
-      expect(jscpdReport(dir).clones).toEqual([])
+      const report = jscpdReport(dir)
+      // Read, all of it: a jscpd that skipped the file would find no clone either
+      expect(report.sources['cards.tsx']?.lines).toBe(14)
+      expect(report.clones).toEqual([])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
