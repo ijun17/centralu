@@ -278,6 +278,14 @@ function AgentStartCard({
   )
 }
 
+/** What a card asking for one project folder takes: no "always", one folder */
+type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
+  detail: Extract<ApprovalDetail, { kind: K }>
+  busy: boolean
+  keys: AnswerKeys
+  onAnswer: (decision: 'allow' | 'deny') => void
+}
+
 /** A project's name as a readout, and the machine it is on when it is not this one */
 function NameOnMachine({ name, machine }: { name: string; machine: string | null }) {
   return (
@@ -297,17 +305,7 @@ function NameOnMachine({ name, machine }: { name: string; machine: string | null
 }
 
 /** create_project (#515): the full path is what is agreed to, and nothing exists until Create. No "always": one folder */
-function ProjectCreateCard({
-  detail,
-  busy,
-  keys,
-  onAnswer,
-}: {
-  detail: Extract<ApprovalDetail, { kind: 'project_create' }>
-  busy: boolean
-  keys: AnswerKeys
-  onAnswer: (decision: 'allow' | 'deny') => void
-}) {
+function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_create'>) {
   const text = projectCardText(detail)
   return (
     <WaitingCard
@@ -361,17 +359,7 @@ function ProjectCreateCard({
 }
 
 /** add_project (#1220): what the folder's own machine found there is what is agreed to. No "always": one folder, once */
-function ProjectAddCard({
-  detail,
-  busy,
-  keys,
-  onAnswer,
-}: {
-  detail: Extract<ApprovalDetail, { kind: 'project_add' }>
-  busy: boolean
-  keys: AnswerKeys
-  onAnswer: (decision: 'allow' | 'deny') => void
-}) {
+function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_add'>) {
   const found = !detail.exists ? 'Nothing is there' : detail.folder ? 'A folder that exists' : 'Not a folder'
   const text = projectCardText(detail)
   return (
