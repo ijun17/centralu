@@ -272,7 +272,7 @@ Drawn by: design-system.md §8, design-system.md §11.
 
 `packages/ui/src/features/inbox/InboxPanel.tsx`
 
-The Inbox's panel, its list and the pane beside it: `InboxPanel` (`features/inbox/InboxPanel.tsx`), with `InboxHeader` and `InboxPane`: `layout` `wide` (the list 320px, the pane the rest of 880px), `narrow` (the list alone, 560px) or `covered` (the pane over the list); the pane stands over a box of its own, so the list, not the conversation, sizes the panel, from 420px up (§6)
+The Inbox's panel, its list and the pane beside it: `InboxPanel` (`features/inbox/InboxPanel.tsx`), with `InboxHeader` and `InboxPane`: `layout` `wide` (the list 320px, the pane the rest of 880px), `narrow` (the list alone, 560px) or `covered` (the pane over the list); the pane stands over a box of its own, so the list, not the conversation, sizes the panel, from 420px up to 600px (§6)
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|

@@ -271,7 +271,8 @@ export function Inbox() {
         aria-label="Inbox"
         // Leaving, it takes no keys and no focus (focusReturn.ts)
         inert={leaving}
-        className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 max-h-[calc(100vh/var(--text-zoom)-3.5rem)] focus:outline-none`}
+        // At most 600px tall, never past the window (docs/design-system.md §6): a dropdown, not a screen
+        className={`${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'} absolute left-0 top-full z-40 mt-1 max-h-[min(37.5rem,calc(100vh/var(--text-zoom)-3.5rem))] focus:outline-none`}
         style={room === null ? undefined : { maxWidth: room }}
         data-testid="inbox"
         header={<InboxHeader count={items.length + mailWaiting(mail)} choices={choices} done={onRow?.kind !== 'mail'} />}

@@ -18,7 +18,7 @@ export const INBOX_LAYOUTS = ['wide', 'narrow', 'covered'] as const
 /**
  * The Inbox's panel (design §8, B17): a 14px card, its rows rounded inside a 4px inset, the row the keys are on filled (no edge
  * bar). Wide, the list keeps 320px and the pane takes the rest; the pane sits over a box of its own, so what it holds never sizes
- * the panel: the list does, from 420px up to the panel's most. `className` places it.
+ * the panel: the list does, from 420px up to the panel's most (600px, `Inbox.tsx`). `className` places it.
  */
 export function InboxPanel({
   layout,
