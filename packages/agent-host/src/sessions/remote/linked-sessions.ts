@@ -1,4 +1,4 @@
-import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
+import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage, displayName } from '@cc/protocol'
 import type { AcrossRefusal, LinkedProject, LinkedSessions, OrchestratedSession, ProjectNeed, RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
@@ -132,7 +132,7 @@ export function linkedSessions(
     if (!r.ok) return r
     const p = RpcMethods[method].result.safeParse(r.raw)
     if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
-    return { ok: true as const, projectId: p.data.id, name: oneLineText(p.data.name), path: onePath(p.data.path) }
+    return { ok: true as const, projectId: p.data.id, name: displayName(p.data.name), path: onePath(p.data.path) }
   }
   /** A machine's answer within `lookupMs` (#700): past it, an error that says so (`notWithin`) */
   const boundedAsk = (m: MirroredMachine, method: MachineRead, params: unknown): Promise<unknown> => withTimeout(m.ask(method, params), lookupMs, notWithin)
@@ -144,7 +144,7 @@ export function linkedSessions(
     if (!tool.success) return null
     return {
       id: p.id,
-      name: oneLineText(p.name),
+      name: displayName(p.name),
       path: onePath(p.path),
       defaultTool: tool.data,
       machine: m.name,
@@ -169,8 +169,8 @@ export function linkedSessions(
       const s = r.data
       out.push({
         sessionId: m.q.id(s.sessionId),
-        name: oneLineText(s.name),
-        project: oneLineText(s.project),
+        name: displayName(s.name),
+        project: displayName(s.project),
         state: oneLineText(s.state, 40),
         tool: oneLineText(s.tool, 40),
         ...(s.merged ? { merged: true } : {}),
@@ -201,13 +201,13 @@ export function linkedSessions(
    */
   const lastKnown = (m: MirroredMachine): OrchestratedSession[] => {
     const projects = new Map<string, string>()
-    for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, oneLineText(p.name))
+    for (const p of m.lastKnown('projects') ?? []) if (isObj(p) && typeof p.id === 'string') projects.set(p.id, displayName(p.name))
     const out: OrchestratedSession[] = []
     for (const s of m.lastKnown('sessions') ?? []) {
       if (!isObj(s) || m.hides(s) || typeof s.id !== 'string' || !SessionId.safeParse(s.id).success) continue
       out.push({
         sessionId: m.q.id(s.id),
-        name: oneLineText(s.name),
+        name: displayName(s.name),
         project: options.listedProject(projectIdOf(s), (id) => projects.get(id)),
         state: oneLineText(s.state, 40),
         tool: oneLineText(s.tool, 40),
@@ -430,7 +430,7 @@ export function linkedSessions(
       const project = facts.data.project
       return {
         ok: true,
-        facts: { ...facts.data, path: onePath(facts.data.path), origin: facts.data.origin === null ? null : oneLineText(facts.data.origin, 500), project: project ? { id: project.id, name: oneLineText(project.name) } : null },
+        facts: { ...facts.data, path: onePath(facts.data.path), origin: facts.data.origin === null ? null : oneLineText(facts.data.origin, 500), project: project ? { id: project.id, name: displayName(project.name) } : null },
       }
     },
 
@@ -455,7 +455,7 @@ export function linkedSessions(
       return [...machines()].flatMap((m) =>
         [...(m.lastKnown('sessions') ?? []), ...(m.allUnshown())].flatMap((s) =>
           isObj(s) && typeof s.id === 'string'
-            ? [{ id: m.q.id(s.id), name: oneLineText(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, parentSessionId: typeof s.parentSessionId === 'string' ? m.q.id(s.parentSessionId) : null, ...(s.starred === true ? { starred: true } : {}), ...(typeof s.lastActive === 'number' ? { lastActive: s.lastActive } : {}) }]
+            ? [{ id: m.q.id(s.id), name: displayName(s.name), project: typeof s.projectId === 'string' ? s.projectId : null, state: oneLineText(s.state, 40), machine: m.name, isAssistant: isAssistantKind(s.kind), startedBy: typeof s.askedBy === 'string' ? m.q.id(s.askedBy) : null, parentSessionId: typeof s.parentSessionId === 'string' ? m.q.id(s.parentSessionId) : null, ...(s.starred === true ? { starred: true } : {}), ...(typeof s.lastActive === 'number' ? { lastActive: s.lastActive } : {}) }]
             : [],
         ),
       )
@@ -469,9 +469,9 @@ export function linkedSessions(
       if (!isObj(s)) return null
       const projectName = options.listedProject(projectIdOf(s), (id) => {
         const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === id)
-        return isObj(p) ? oneLineText(p.name) : undefined
+        return isObj(p) ? displayName(p.name) : undefined
       })
-      return { name: oneLineText(s.name), project: `${projectName} on ${m.name}`, projectName }
+      return { name: displayName(s.name), project: `${projectName} on ${m.name}`, projectName }
     },
 
     async list() {
@@ -518,7 +518,7 @@ export function linkedSessions(
           const center = !around ? null : Math.min(toolMode === 'none' ? all.slice(0, spot).filter((l) => !isToolLine(l)).length : spot, kept.length - 1)
           const lines = fitMachineLines(kept, budgetOf(opts?.maxChars), center, options.texts)
           const { name, trusted } = r.data
-          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: oneLineText(name) } : {}), trusted }
+          return { state: oneLineText(r.data.state, 40), lines: lines.map(fencedLine), ...(name !== undefined ? { name: displayName(name) } : {}), trusted }
         },
       )
       if (!r.ok) return r
@@ -542,8 +542,8 @@ export function linkedSessions(
               if (!h.success || !SessionId.safeParse(h.data.sessionId).success || !Number.isSafeInteger(h.data.seq)) continue
               out.push({
                 sessionId: m.q.id(h.data.sessionId),
-                session: oneLineText(h.data.session),
-                project: oneLineText(h.data.project),
+                session: displayName(h.data.session),
+                project: displayName(h.data.project),
                 snippet: h.data.snippet,
                 seq: h.data.seq,
                 ...(h.data.at ? { at: oneLineText(h.data.at, 40) } : {}),

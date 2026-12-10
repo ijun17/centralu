@@ -131,8 +131,8 @@ command, a path, the first 2,000 characters of a result, the same for both tools
 (a Write's content, an Edit's both sides, Codex's file changes with their diffs) and `output` is the whole text it
 answered, images excluded (they are attachments, #40). The host stores the event as it came and strips `input` and
 `output` from everything it sends — the event stream and the history pages (`messages.load`, `trash.read`) — so on this
-wire the two fields are always absent. They are declared here because the stored payload is this event, and a reader of
-the store that asks for them by name (`Store.loadMessages(…, { full: true })`) gets this shape. Why they stay behind:
+wire the two fields are always absent. They are declared here because the stored payload is this event; the store keeps them and gives no reader
+more than the card (`toolCallInput` alone reads a call's input). Why they stay behind:
 [security-boundaries/untrusted-text.md](security-boundaries/untrusted-text.md#tool-output-in-the-store).
 
 `ToolSummary.readOnly` is no longer set or read ([#428](https://github.com/ijun17/centralu/issues/428)). It was a
@@ -384,8 +384,13 @@ So a new card kind that has to reach released windows rides on `other` with an `
 as the apply and handoff cards do; a kind of its own is for a card a generic one can stand in for.
 
 **Words on events.** An enum carried on an event drops the event when a newer host widens it, unless it has a
-fallback. Those with one: a notice's `level` and `audience` (#304, #342), an interruption's `reason` (#698), a
-background task's `kind` (#290), the update `phase` (#844, read as `updating`, which shows the host's `error` text).
+fallback (§4, `eventEnum`; `event-enums.test.ts` lists those still without one, and `app_view.phase`, dropped on
+purpose). Those with one: a notice's `level` and `audience` (#304, #342), an interruption's `reason` (#698), a
+background task's `kind` (#290), the update `phase` (#844, read as `updating`, which shows the host's `error` text),
+an assistant message's `role` (`assistant`), a `state_change`'s `state` (`unchanged`: the session keeps its state and its open cards), a
+`session_live` `reason`, a plan step's `status` (`pending`), a context reading's `exactness` (`estimate`), a
+compaction's `trigger`, `settings_changed.by` (`tool`) and a worktree PR's `state` (`open`). A window released before
+a field took its fallback still drops an event with a word it does not know there.
 A window from before beta.18 drops every `update_status` while the host waits for npm (`waiting_for_npm`), and its
 update line stays where it was.
 

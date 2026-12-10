@@ -1,4 +1,4 @@
-import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type ToolDefaults } from '@cc/protocol'
+import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type ToolDefaults, displayName } from '@cc/protocol'
 
 /** The pure part of starting an agent (#561): the names and the model a child starts on */
 
@@ -86,6 +86,5 @@ export function distinguishingText(task: string, siblings: readonly string[]): s
 
 /** The short name a caller gave (#861), on one line and at most 40 characters; absent when it gave none */
 export function givenAgentName(name: string | undefined): string | undefined {
-  const flat = oneLineText(name ?? '')
-  return flat ? oneLineText(flat, 40) : undefined
+  return displayName(name ?? '', 40) || undefined
 }

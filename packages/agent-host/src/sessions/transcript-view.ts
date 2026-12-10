@@ -1,5 +1,5 @@
 import { scriptLabel } from '../transport/script-label.js'
-import { frameField, oneLineText, type SessionInfo, type StoredMessage } from '@cc/protocol'
+import { displayName, oneLineText, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import { durationText } from '../timing.js'
 import type { MessageRecords } from '../dev-services/store/messages.js'
 import { clipPreview, lastResponse } from './turn-answer.js'
@@ -52,8 +52,8 @@ export function authorOf(payload: unknown): MessageAuthor {
   if (payload === null || typeof payload !== 'object') return { kind: 'person' }
   const p = payload as { from?: { name?: unknown }; fromApp?: { name?: unknown }; fromScript?: { credential?: unknown } }
   if (p.fromScript && typeof p.fromScript === 'object') return { kind: 'script', name: scriptLabel(typeof p.fromScript.credential === 'string' ? p.fromScript.credential : '') }
-  if (p.fromApp && typeof p.fromApp === 'object') return { kind: 'app', name: frameField(String(p.fromApp.name ?? '')) }
-  if (p.from && typeof p.from === 'object') return { kind: 'session', name: frameField(String(p.from.name ?? '')) }
+  if (p.fromApp && typeof p.fromApp === 'object') return { kind: 'app', name: displayName(String(p.fromApp.name ?? ''), 120) }
+  if (p.from && typeof p.from === 'object') return { kind: 'session', name: displayName(String(p.from.name ?? ''), 120) }
   return { kind: 'person' }
 }
 

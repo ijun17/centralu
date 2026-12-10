@@ -12,28 +12,18 @@ import { INDEXED_KINDS, indexedText } from './search-index.js'
 const OUT_OF_TRASH = `session_id NOT IN (SELECT id FROM sessions WHERE deleted_at IS NOT NULL)`
 
 /**
- * How a stored message is read back (`loadMessages`, `loadMessagesFrom`, and a subagent's steps, `loadSubagentMessages`).
+ * How a stored message is read back (`loadMessages`, `loadMessagesFrom`, `loadUserRowsFrom`, `loadSubagentMessages`): a
+ * tool call or result as its card, `summary` and nothing more; its `input` and `output` stay on disk as the record
+ * (#221), read only by `toolCallInput`. Every reader hands what it reads to someone else: the UI (a history page),
+ * another session's prompt (`sessions` read, `recall`, the Assistant's memory), a successor (the handoff record). Full
+ * tool output reaching another session's prompt is the privilege path #73 closed, and an agent `cat`-ing a large file
+ * must not ride every page load.
  *
- *   full   include a tool call's `input` and a tool result's `output` — the whole record (#221)
- *
- * Without `full` a tool message reads as its card: `summary` and nothing more. That is the default because every
- * reader today hands what it reads to someone else: the UI (a history page), another session's prompt
- * (`sessions` read, `recall`, the Assistant's memory), a successor (the handoff record). Full tool output reaching
- * another session's prompt is the privilege path #73 closed, and an agent `cat`-ing a large file must not ride every
- * page load. A reader that needs the record asks for it by name here, where the question gets asked.
+ * The fields are dropped by SQLite (`json_remove`) rather than after `JSON.parse`, so a page never pulls a megabyte of
+ * tool output into the host only to throw it away. A payload that is not JSON is passed through as it is:
+ * `json_remove` refuses it, and that refusal would fail the whole page (#850).
  */
-export type ReadOpts = { full?: boolean }
-
-/**
- * The payload column as `ReadOpts` asks for it. The fields are dropped by SQLite (`json_remove`) rather than after
- * `JSON.parse`, so a page never pulls a megabyte of tool output into the host only to throw it away. A payload that is
- * not JSON is passed through as it is: `json_remove` refuses it, and that refusal would fail the whole page (#850).
- */
-function payloadColumn(opts: ReadOpts): string {
-  return opts.full
-    ? 'payload'
-    : `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
-}
+const CARD_PAYLOAD = `CASE WHEN kind IN ('tool_call', 'tool_result') AND json_valid(payload) THEN json_remove(payload, '$.input', '$.output') ELSE payload END as payload`
 
 /**
  * Stored rows as messages. **A payload that is not JSON reads as `{}` and the row keeps its place** (#850): one bad row
@@ -155,10 +145,10 @@ export class MessageRecords {
    * answered, rows a transcript import writes per reply), so they are not joined: joining runs two replies into one
    * paragraph with no space, like "…still running.All six reviews are in."
    */
-  loadMessages(sessionId: string, limit = 200, beforeSeq?: number, opts: ReadOpts = {}): StoredMessage[] {
+  loadMessages(sessionId: string, limit = 200, beforeSeq?: number): StoredMessage[] {
     const raw = this.db
       .prepare<unknown[], (StoredMessage & { payload: string })>(
-        `SELECT session_id as sessionId, seq, role, kind, ${payloadColumn(opts)}, ts FROM messages
+        `SELECT session_id as sessionId, seq, role, kind, ${CARD_PAYLOAD}, ts FROM messages
          WHERE session_id = ? AND (? IS NULL OR seq < ?) ORDER BY seq DESC LIMIT ?`,
       )
       .all(sessionId, beforeSeq ?? null, beforeSeq ?? null, limit)
@@ -198,10 +188,10 @@ export class MessageRecords {
    * The conversation **after** afterSeq — loadMessages's forward-going counterpart (#66).
    * Reads "what was said next" from a spot recall handed back. Same rule: one row is one message (#77).
    */
-  loadMessagesFrom(sessionId: string, afterSeq: number, limit = 20, opts: ReadOpts = {}): StoredMessage[] {
+  loadMessagesFrom(sessionId: string, afterSeq: number, limit = 20): StoredMessage[] {
     const raw = this.db
       .prepare<unknown[], (StoredMessage & { payload: string })>(
-        `SELECT session_id as sessionId, seq, role, kind, ${payloadColumn(opts)}, ts FROM messages
+        `SELECT session_id as sessionId, seq, role, kind, ${CARD_PAYLOAD}, ts FROM messages
          WHERE session_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
       )
       .all(sessionId, afterSeq, limit)
@@ -212,7 +202,7 @@ export class MessageRecords {
   loadUserRowsFrom(sessionId: string, afterSeq: number): StoredMessage[] {
     const raw = this.db
       .prepare<unknown[], (StoredMessage & { payload: string })>(
-        `SELECT session_id as sessionId, seq, role, kind, ${payloadColumn({})}, ts FROM messages
+        `SELECT session_id as sessionId, seq, role, kind, ${CARD_PAYLOAD}, ts FROM messages
          WHERE session_id = ? AND seq > ? AND role = 'user' ORDER BY seq ASC`,
       )
       .all(sessionId, afterSeq)
@@ -263,17 +253,17 @@ export class MessageRecords {
    * is the step's number within that launch.
    *
    * The only reader of `subagent_messages`, and it names one launch card: nothing reads a session's subagent steps by
-   * the way. A tool step reads as its card unless `full` is asked for, the same as `loadMessages`. Steps moved to the
+   * the way. A tool step reads as its card, the same as `loadMessages`. Steps moved to the
    * trash without their session (#418, `SubagentStepRecords`) are not read.
    */
   loadSubagentMessages(
     sessionId: string,
     parentCallId: string,
-    opts: ReadOpts & { afterSeq?: number; limit?: number } = {},
+    opts: { afterSeq?: number; limit?: number } = {},
   ): StoredMessage[] {
     const raw = this.db
       .prepare<unknown[], (StoredMessage & { payload: string })>(
-        `SELECT session_id as sessionId, seq, role, kind, ${payloadColumn(opts)}, ts FROM subagent_messages
+        `SELECT session_id as sessionId, seq, role, kind, ${CARD_PAYLOAD}, ts FROM subagent_messages
          WHERE session_id = ? AND parent_call_id = ? AND seq > ? AND trashed_at IS NULL ORDER BY seq ASC LIMIT ?`,
       )
       .all(sessionId, parentCallId, opts.afterSeq ?? 0, opts.limit ?? -1)

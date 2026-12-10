@@ -1,4 +1,4 @@
-import { agentLook, atRest, isAssistantKind, oneLineText, type BackgroundTask, type DirectoryEntry } from '@cc/protocol'
+import { agentLook, atRest, isAssistantKind, type BackgroundTask, type DirectoryEntry, displayName } from '@cc/protocol'
 
 /**
  * Finding the recipient across machines (#2067 item 3, docs/plans/linked-mail.md §8): one directory of sessions, this
@@ -41,9 +41,9 @@ export function entryOf(
 ): FoundEntry {
   return {
     address: o.address,
-    name: oneLineText(s.name, 120),
-    project: o.project === null ? null : oneLineText(o.project, 80),
-    machine: o.machine === null ? null : oneLineText(o.machine, 80),
+    name: displayName(s.name, 120),
+    project: o.project === null ? null : displayName(o.project, 80),
+    machine: o.machine === null ? null : displayName(o.machine, 80),
     role: roleOf(s),
     state: agentLook(s),
     busy: !atRest(s),

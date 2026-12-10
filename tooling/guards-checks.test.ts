@@ -349,6 +349,41 @@ describe('guard/host-stdout (HO1)', () => {
   })
 })
 
+describe('guard/display-name (#2755)', () => {
+  const file = 'packages/agent-host/src/tools/x.ts'
+  it.each([
+    ['oneLineText(p.name)'],
+    ['oneLineText(name, 80)'],
+    ["oneLineText(s.project ?? 'none')"],
+    ['oneLineText(m?.machine)'],
+    ["oneLineText(String(p.from.name ?? ''))"],
+    ['oneLineText(this.nameOf(to), 200)'],
+    ['oneLineText(w.branch)'],
+    ['oneLineText(`${r.name} on ${r.machine}`, 120)'],
+    ['oneLineText(this.d.reach.labelOf(to, reader), 120)'],
+  ])('reports %s', async (code) => {
+    expect((await lines(file, code, 'display-name')).length).toBeGreaterThan(0)
+  })
+  it.each([['displayName(p.name, 120)'], ['oneLineText(s.state, 40)'], ['oneLineText(errorMessage(e))'], ['oneLineText(task.text)']])('does not report %s', async (code) => {
+    await quiet(file, 'display-name', code, 'oneLineText(p.name)')
+  })
+  it('refuses an approval card a name field of its detail rendered as it came, and lets the names core builds through', async () => {
+    const card = 'packages/ui/src/features/approval/X.tsx'
+    expect(await lines(card, 'const a = <p>{detail.to.name}</p>', 'display-name')).toEqual([1])
+    expect(await lines(card, 'const a = <p>{`on ${detail.machine}`}</p>', 'display-name')).toEqual([1])
+    expect(await lines(card, 'const a = <p>{detail?.source?.branch}</p>', 'display-name')).toEqual([1])
+    expect(await lines(card, 'const a = <p>{text.name}{detail.path}</p>', 'display-name')).toEqual([])
+    expect(await lines(card, 'const a = detail.to.machine && <p>{notes.remembered}</p>', 'display-name')).toEqual([])
+    // Elsewhere in the window a detail's field is not this rule's
+    expect(await lines('packages/ui/src/features/x/X.tsx', 'const a = <p>{detail.to.name}</p>', 'display-name')).toEqual([])
+  })
+  it('lets tests through, and reads every package', async () => {
+    const code = 'oneLineText(p.name)'
+    expect(await lines('packages/agent-host/src/tools/x.test.ts', code, 'display-name')).toEqual([])
+    expect(await lines('packages/core/src/approval/x.ts', code, 'display-name')).toEqual([1])
+  })
+})
+
 describe('guard/held-files', () => {
   const file = 'packages/agent-host/src/apps/x.ts'
   it.each([

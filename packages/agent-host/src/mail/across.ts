@@ -1,4 +1,4 @@
-import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams } from '@cc/protocol'
+import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams, displayName } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Refusal } from './port.js'
@@ -47,7 +47,7 @@ export class MailAcross extends AcrossReceipts {
     const unsent = new Map<string, { id: string; name: string }[]>()
     for (const row of rows) {
       const m = this.d.records.messages.message(row.messageId)
-      if (m) unsent.set(m.sender, [...(unsent.get(m.sender) ?? []), { id: m.id, name: oneLineText(this.nameOf(row.recipient), 200) }])
+      if (m) unsent.set(m.sender, [...(unsent.get(m.sender) ?? []), { id: m.id, name: displayName(this.nameOf(row.recipient), 200) }])
     }
     this.d.records.delivery.markLinkHeldTold(rows, this.now())
     for (const [sender, mail] of unsent) {
@@ -67,7 +67,7 @@ export class MailAcross extends AcrossReceipts {
     const started = this.peers?.startingHub?.(sessionId) ?? null
     if (started) {
       if (this.peers?.hub?.(started.id)) return { address: sessionAddress(started.id, PERSON_ID) }
-      const name = oneLineText(started.name, 120) || 'the computer that started this session'
+      const name = displayName(started.name, 120) || 'the computer that started this session'
       return { refused: { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } } }
     }
     const hubs = this.peers?.hubs?.() ?? []
@@ -171,7 +171,7 @@ export class MailAcross extends AcrossReceipts {
     const started = this.startedBy(sessionId)
     if (!started) return { ok: false, why: 'elsewhere', said: { fact: 'parent_unknown' } }
     const h = this.peers?.hub?.(started.id)
-    const name = h?.name ?? (oneLineText(started.name, 120) || 'the computer that started this session')
+    const name = h?.name ?? (displayName(started.name, 120) || 'the computer that started this session')
     if (!h) return { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } }
     // Its address there is the hub's to say: a second send of the same words reuses the id, and the hub takes it as the one it has
     const id = this.idFor(sender, 'parent', kept, name)
@@ -209,7 +209,7 @@ export class MailAcross extends AcrossReceipts {
   async fromMachine(machine: { id: string; name: string }, p: HubMailParams): Promise<HubMailResult> {
     this.computers.set(machine.id, machine.name)
     const sender = this.d.mailbox.sessionAddress(`${machine.id}.${p.sessionId}`)
-    if (p.name) this.names.set(sender, `${oneLineText(p.name, 120)} on ${machine.name}`)
+    if (p.name) this.names.set(sender, `${displayName(p.name, 120)} on ${machine.name}`)
     // A machine's notice is its Centralu's, read as that computer's words (`write`)
     else if (p.notice && p.sessionId === CENTRALU) this.names.set(sender, `Centralu on ${machine.name}`)
     let to: string
@@ -246,7 +246,7 @@ export class MailAcross extends AcrossReceipts {
     const party = parseAddress(from)
     if (from !== CENTRALU && (party?.kind !== 'session' || party.host !== hub.id)) return { ok: false, why: 'not_allowed', text: `${hub.name} may send mail only from its own side.` }
     // The hub names the sender with its computer (`<name> on <computer>`)
-    if (from !== CENTRALU) this.names.set(from, p.name ? oneLineText(p.name, 200) : `a session on ${hub.name}`)
+    if (from !== CENTRALU) this.names.set(from, p.name ? displayName(p.name, 200) : `a session on ${hub.name}`)
     const to = this.shared(this.d.mailbox.sessionAddress(p.to))
     return this.write(from, to, p)
   }
@@ -286,7 +286,7 @@ export class MailAcross extends AcrossReceipts {
         return { ok: true, messageId: m?.id ?? 'notice', to: this.d.reach.labelOf(to), address: to }
       }
       if (p.notice && !this.d.records.moves.sentToward(to, sideOf(from))) {
-        return { ok: false, why: 'not_allowed', text: `${oneLineText(this.nameOf(from), 200)} may send a notice only to a session that mailed it, and ${this.label(to, from)} did not, so nothing was written.` }
+        return { ok: false, why: 'not_allowed', text: `${displayName(this.nameOf(from), 200)} may send a notice only to a session that mailed it, and ${this.label(to, from)} did not, so nothing was written.` }
       }
       const id = p.id ? { id: p.id } : {}
       const sent =

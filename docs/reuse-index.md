@@ -40,12 +40,12 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | Every count of changed files (#850): a partly staged file is two rows, Staged and Changes, but one file, and counting rows in one place made the sidebar and … | git.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | The one context share (#1553, docs/agent-host/context-compaction.md): used / the model's full window, so the compaction point is a mark on it. | session-state.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | One row is one message. | transcript-rows.ts |
+| `displayName` | `(value: unknown, max = Infinity): string` | A name shown on a card, a sender line or a frame's header (#2755, #120): a session's, a project's, an app's, a machine's, a branch's. | plain-line.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | A recorded event or a turn's end splits the stream; an unrecorded one (activity, usage_update) blends in. | transcript-rows.ts |
 | `errorMessage` | `(e: unknown): string` | A caught value's text (docs/architecture.md §2): a thrown value need not be an Error, and one from another realm still has a string `message`. | error-message.ts |
 | `eventEnum` | `<const T extends readonly string[]>(values: T, fallback: T[number] \| undefined): EventEnum<T> \| OptionalEventEnum<T>` |  | events.ts |
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does. | paths.ts |
 | `formatThemeFile` | `(content: ThemeFileContent): string` | The text of a theme file the app writes: `$schema` first, so an editor offers completion | theme.ts |
-| `frameField` | `(value: string): string` | A party's string in a frame's one-line header (#120): a newline in it could draw a fake `Person:` field | app-frames.ts |
 | `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | The one rule for host, Assistant and mock. | theme.ts |
 | `gitRemoteKey` | `(url: string): string \| null` | One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), so a linked machine finds a checkout of the caller… | paths.ts |
 | `gitSourceError` | `(url: string): string \| null` | Why `url` cannot be cloned (#515, owner decision), or null; shared so host, dialog and mock refuse alike. | paths.ts |
@@ -91,7 +91,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `offersChoices` | `(mailId: string): string` | The mailbox's refusals of a choice (W21), one sentence for the agent's tool and the window; the tool lists the choices after the first | entities/mail.ts |
 | `offersNoChoices` | `(mailId: string): string` |  | entities/mail.ts |
 | `oneLinePath` | `(text: string): string` | A path on one line (#428): only control characters and line separators go, as its spaces and joiners are part of the name | plain-line.ts |
-| `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | plain-line.ts |
+| `oneLineText` | `(value: unknown, max = Infinity): string` | Free text on one line: a task line, a label, a reason. | plain-line.ts |
 | `osPathBaseName` | `(path: string): string` | The last segment of a native path, under either separator, for code without `node:path` (the mock names a project as the host's `basename` does, on Windows t… | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | Neither id can hold `/`, so the first splits it; a project id never holds `:` (a UUID, or `<machine>.<uuid>`) | app-key.ts |
 | `parseClientFrame` | `(raw: unknown)` |  | client-frames.ts |
@@ -162,6 +162,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | Helper | Signature | What it does | Module |
 |---|---|---|---|
 | `addPanel` | `(ids: readonly string[], id: string): string[]` |  | grid/layout.ts |
+| `agentStartNote` | `(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string` | What the card of an agent started on another machine says under its question | approval/approval.ts |
 | `agentStartQuestion` | `(d: Extract<ApprovalDetail, { kind: 'agent_start' }>): string` | One sentence on the card, the conversation row and a notification (#561); the permissions are the caller's, its most | approval/approval.ts |
 | `answersInPlace` | `(detail: ApprovalDetail, otherPending = 0): boolean` | Allow and Deny on a waiting-list row: only a plain yes or no that one line states whole (docs/product-spec.md FR-3 "Answering from a row"). | approval/approval.ts |
 | `appArrivalCandidates` | `(arrivals: readonly AppArrival[]): InboxCandidate[]` | Unread `waiting_input`, like a finished turn, so Done clears them | inbox/inbox.ts |
@@ -181,6 +182,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `cacheTooltipLine` | `(cache: CacheStats \| undefined): string \| null` | "Cache hit 94.0% · last 5 h" over the first window | usage/cache.ts |
 | `cacheWindowName` | `(w: Pick<CacheWindowStats, 'label' \| 'since'>, countingSince: string): string` | "since 14:02" when the host started inside the window (its counts live in memory), so two hours never read as five | usage/cache.ts |
 | `cacheWriteShare` | `(w: Pick<CacheWindowStats, 'cacheReadCost' \| 'cacheWriteCost'>): number \| null` | Weighted by price ratio to uncached input, not money (#1492): by tokens a write hides its cost (96% hit by tokens was about 43% of the cost). | usage/cache.ts |
+| `cardName` | `(name: string): string` | A name as a card shows it, in its sentences and under them (#2755): one line with no hidden character, so a name reads the same everywhere on the card; `(no … | approval/approval.ts |
 | `centraluUpdateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'centralu_update' }>): string` |  | approval/approval.ts |
 | `columnsFor` | `(width: number, height: number, count: number): number` | Of the column counts that keep panels at least MIN_PANEL_W wide (§5.4: a divided screen shows nothing), the one leaving the fewest empty cells, a tie going t… | grid/layout.ts |
 | `countWaiting` | `(sessions: readonly InboxCandidate[]): WaitingCounts` |  | inbox/inbox.ts |
@@ -229,7 +231,9 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `percentOf` | `(rate: number): string` | Keep one decimal for every partial rate, without presenting a rounded rate as zero or perfect. | usage/cache.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | None when the probe told nothing: the person chooses by hand | machines/add-machine.ts |
 | `probeProblem` | `(probe: MachineProbe): MachineProblem \| null` |  | machines/add-machine.ts |
+| `projectAccessNotes` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): { remembered: string; untrusted: string \| null }` | What the project-access card says under its question: what Always remembers, and a target the person has not trusted | approval/approval.ts |
 | `projectAccessQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): string` | One sentence on the card, the conversation row and a notification (#371). | approval/approval.ts |
+| `projectCardText` | `(d: Extract<ApprovalDetail, { kind: 'project_create' \| 'project_add' }>): { name: string; machine: string \| null; branch: string \| null; note: string }` | The names a new-project or add-a-folder card shows as readouts, and its line under them | approval/approval.ts |
 | `projectCreateQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_create' }>): string` | The full path is the whole of what is agreed to, so it is in the sentence wherever it stands (#515) | approval/approval.ts |
 | `proposalCandidates` | `(pending: readonly PendingProposal[]): InboxCandidate[]` |  | inbox/inbox.ts |
 | `rebuildBreakdown` | `(causes: Readonly<Record<string, number>> \| undefined, expiredIdleMs?: { min: number; max: number }): string` | "3 cache expired (idle 6–64 min) · 1 model change", most first; a cause this build does not know shows its name | usage/cache.ts |

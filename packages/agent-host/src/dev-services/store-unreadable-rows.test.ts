@@ -43,7 +43,6 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     const page = s.messages.loadMessages('s1', 10)
     expect(page.map((m) => m.seq)).toEqual([1, 2, 3, 4])
     expect(page.map((m) => m.payload)).toEqual([{ text: 'one' }, {}, {}, { text: 'four' }])
-    expect(s.messages.loadMessages('s1', 10, undefined, { full: true }).map((m) => m.payload)[2]).toEqual({})
     expect(s.messages.loadMessagesFrom('s1', 1).map((m) => m.payload)).toEqual([{}, {}, { text: 'four' }])
   })
 

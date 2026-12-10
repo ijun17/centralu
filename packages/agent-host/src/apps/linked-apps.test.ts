@@ -85,6 +85,18 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(linked.infos(H1).map((a) => [a.projectId, a.appId, a.root])).toEqual([['m1.p', 'board', true]])
   })
 
+  // #2755: a machine's app manifest names it; a joiner between two letters would make it pass for another app
+  it("names a machine's app with no joiner in its name", async () => {
+    const answer = { apps: [{ projectId: 'p', project: 'remote-project', appId: 'board', name: 'Bo\u00adard', description: '', root: true, tools: null }] }
+    const linked = new LinkedApps()
+    linked.peers.set({
+      machines: () => [{ id: 'm1', name: 'Remote box', reachable: true, answers: true, gives: false, call: async () => answer }],
+      startedBy: () => null,
+    })
+    await linked.refresh(H1)
+    expect(linked.infos(H1).map((a) => a.name)).toEqual(['Bo ard'])
+  })
+
   it('is not offered, and is refused there, once the person turns it off on the machine from the hub window (§13.7)', async () => {
     const { machine, hub, access, live } = await world()
     await access.refreshLinked(H1)

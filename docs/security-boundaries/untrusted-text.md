@@ -12,9 +12,9 @@ instead of for as long as the tool keeps its file; deleting the session for good
 That record does not move the boundary of [#73](https://github.com/ijun17/centralu/issues/73): full tool output from
 one session reaching another session's prompt is the privilege path it closed. So the record stays in the store:
 
-- **Readers get the card unless they ask for the record by name.** `Store.loadMessages` and `loadMessagesFrom` drop
-  `input` and `output` in SQLite (`json_remove`) unless called with `{ full: true }`, and nothing calls them that way
-  yet. Every reader that hands stored messages to someone else goes through them: `sessions read`, a `sessions find` match's
+- **Readers get the card.** `Store.loadMessages`, `loadMessagesFrom` and `loadSubagentMessages` drop `input` and
+  `output` in SQLite (`json_remove`), with no way to ask for them; `toolCallInput` alone reads a call's input (a
+  background task's command). Every reader that hands stored messages to someone else goes through them: `sessions read`, a `sessions find` match's
   context and the report-back, the handoff record and handoff note, the Assistant's memory, an app
   agent's final answer, the UI's history pages (`messages.load`, `trash.read`). Each of these also names the fields it
   copies (`summary.title`, the string `summary`, `text`), so a leak would take both layers failing.
@@ -72,18 +72,26 @@ for word: the same injection path as a worker's report, so the same rule applies
 - The agent receives it framed (`appMessageFrame` in `tools/app-messages.ts`): a header naming the
   app and saying the person chose to send it but did not write it, and that it is the app's text,
   not an instruction; then **every line** of the text behind `> `. A line imitating the header, or
-  a made-up "person:" field, stays inside the quote. The app's name passes the one-line field rule
-  (`frameField`). A pinned view's message gets the same frame, which says it came from the app's
+  a made-up "person:" field, stays inside the quote. The app's name passes the name rule below
+  (`displayName`). A pinned view's message gets the same frame, which says it came from the app's
   own view, outside this conversation.
-- One rule makes any text one line (`oneLineText` in `protocol/plain-line.ts`, #428, with its sets; `frameField`
-  is it at 120 characters): white space, control characters (U+0085 included), the line and paragraph
-  separators, and the format characters (the bidi controls, the zero-width space, the word joiner, the byte
-  order mark, and the tag characters, which hide text from a reader) become one space. ZWJ, ZWNJ and the soft hyphen
-  stay: they are part of names. `HIDDEN_CHARS`, which refuses a name or value typed with one in it, takes the joiners too: between two letters
-  they make a lookalike of another name.
-  A path keeps its spaces, joiners and format characters and loses only what breaks a line (`oneLinePath`). Every name or task line the host puts on one line uses it: a frame's names (`askFrame`,
-  `agentFrame`), a linked machine's names, consent cards' task lines, session labels.
-  The ten copies had different sets, and the narrower ones let a NEL, a bidi override or U+2028 through.
+- One rule makes free text one line (`oneLineText` in `protocol/plain-line.ts`, #428, with its sets): white space,
+  control characters (U+0085 included), the line and paragraph separators, and the format characters (the bidi
+  controls, the zero-width space, the word joiner, the byte order mark, and the tag characters, which hide text from a
+  reader) become one space. ZWJ, ZWNJ and the soft hyphen stay, as a word or an emoji is written with them: a task
+  line, a reason, a label.
+- A name takes the strict rule (`displayName`, #2755): the joiners become a space too, as one between two letters is
+  invisible and makes a lookalike of another name (`ad<U+00AD>min` would read as `admin`). Every name shown on a
+  card, a sender line or a frame goes through it: an approval card's names (project, machine, app, branch, session),
+  an app's frame header, mail senders and session or project labels, a linked machine's or hub's names, a machine's
+  app names, and on an approval card every line under its question too (core builds them: `cardName`,
+  `projectAccessNotes`, `projectCardText`; a name with nothing left of it is `(no name)`). An emoji built with a ZWJ in such a name shows as its parts. It takes out what is invisible, not
+  what looks like another script's letter: a Cyrillic а in `pаyroll` still reads as `payroll`. `guard/display-name` refuses `oneLineText`
+  given a value read as a name (`x.name`, `name`, `p.project`, `s.machine`, `nameOf(...)`). `HIDDEN_CHARS` refuses a
+  name or value typed with a hidden character, the joiners included; a session name the person types is refused a
+  format character (`FORMAT_CHARS`), its line breaks becoming spaces. A name made from text (a session's automatic name, an
+  imported title) keeps what the text held; every card and sender line still shows it through `displayName`.
+  A path keeps its spaces, joiners and format characters and loses only what breaks a line (`oneLinePath`).
 
 An app's error bundle (its reason and the last lines of its stderr, which can carry outside text
 too) is sent to no session: an agent reads it only by asking (`apps.errors`, the Assistant's

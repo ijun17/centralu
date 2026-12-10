@@ -1,4 +1,4 @@
-import { oneLineText } from '@cc/protocol'
+import { displayName } from '@cc/protocol'
 import { call } from '../kernel/call-shape.js'
 import { shortId } from '../kernel/session-ref.js'
 import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/port.js'
@@ -41,9 +41,9 @@ const STATES: Record<MovedState, string> = {
 }
 
 function movedLabel(c: MovedChild): string {
-  if (c.app) return `app "${oneLineText(c.name, 120)}"`
-  if (c.message) return `mail message "${oneLineText(c.name, 120)}"`
-  return `"${oneLineText(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
+  if (c.app) return `app "${displayName(c.name, 120)}"`
+  if (c.message) return `mail message "${displayName(c.name, 120)}"`
+  return `"${displayName(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
 }
 
 /** The section a handoff note opens with when children, mail or apps moved (#693, #1638): what they are, and what can be done with each */

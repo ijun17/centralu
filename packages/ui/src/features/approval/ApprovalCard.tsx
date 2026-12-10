@@ -11,10 +11,13 @@ import {
   type ApprovalDetail,
 } from '@cc/protocol/client'
 import {
+  agentStartNote,
   agentStartQuestion,
   approvalNotes,
   centraluUpdateQuestion,
+  projectAccessNotes,
   projectAccessQuestion,
+  projectCardText,
   projectCreateQuestion,
 } from '@cc/core'
 import { inFlightKey, useStore } from '../../store/store.js'
@@ -178,6 +181,7 @@ function ProjectAccessCard({
   keys: AnswerKeys
   onAnswer: (decision: 'allow' | 'deny' | 'always') => void
 }) {
+  const notes = projectAccessNotes(detail)
   return (
     <WaitingCard
       testId="approval-card"
@@ -190,15 +194,11 @@ function ProjectAccessCard({
       </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         The app's tools attach to this session while it uses them.{' '}
-        {detail.to.machine
-          ? 'Nothing is remembered for a project on another machine: it asks each time.'
-          : `Always is remembered for ${detail.from.name} → ${detail.to.name}; revoke it in Settings.`}
+        {notes.remembered}
       </p>
-      {detail.to.trusted === false && (
+      {notes.untrusted && (
         <p className="mt-1 px-3 text-xs leading-body text-ink-signal" data-testid="approval-untrusted">
-          You have not trusted {detail.to.name}. The session there reads none of its settings or instruction
-          files and runs none of its apps, but it works on that project&apos;s files under your own permission
-          settings.
+          {notes.untrusted}
         </p>
       )}
       <WaitingFooter>
@@ -256,7 +256,7 @@ function AgentStartCard({
         {agentStartQuestion(detail)}
       </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        {`It opens on ${detail.machine ?? 'another machine'}, in that machine's checkout of this repository, with that machine's own logins and its own approvals and Stop there; its answer comes back here. Nothing is remembered for another machine: it asks each time.`}
+        {agentStartNote(detail)}
       </p>
       <WaitingFooter>
         <ActionKey
@@ -278,18 +278,35 @@ function AgentStartCard({
   )
 }
 
-/** create_project (#515): the full path is what is agreed to, and nothing exists until Create. No "always": one folder */
-function ProjectCreateCard({
-  detail,
-  busy,
-  keys,
-  onAnswer,
-}: {
-  detail: Extract<ApprovalDetail, { kind: 'project_create' }>
+/** What a card asking for one project folder takes: no "always", one folder */
+type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
+  detail: Extract<ApprovalDetail, { kind: K }>
   busy: boolean
   keys: AnswerKeys
   onAnswer: (decision: 'allow' | 'deny') => void
-}) {
+}
+
+/** A project's name as a readout, and the machine it is on when it is not this one */
+function NameOnMachine({ name, machine }: { name: string; machine: string | null }) {
+  return (
+    <>
+      <span className="readout">{name}</span>
+      {machine ? (
+        <>
+          {' '}
+          on{' '}
+          <span className="readout" data-testid="approval-machine">
+            {machine}
+          </span>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+/** create_project (#515): the full path is what is agreed to, and nothing exists until Create. No "always": one folder */
+function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_create'>) {
+  const text = projectCardText(detail)
   return (
     <WaitingCard
       testId="approval-card"
@@ -299,16 +316,7 @@ function ProjectCreateCard({
     >
       <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
         {detail.source ? 'Clone a repository as the new project' : 'Make a new project'}{' '}
-        <span className="readout">{detail.name}</span>
-        {detail.machine ? (
-          <>
-            {' '}
-            on{' '}
-            <span className="readout" data-testid="approval-machine">
-              {detail.machine}
-            </span>
-          </>
-        ) : null}
+        <NameOnMachine name={text.name} machine={text.machine} />
         ?
       </p>
       {detail.source && (
@@ -317,7 +325,7 @@ function ProjectCreateCard({
           data-testid="approval-source"
         >
           {detail.source.git}
-          {detail.source.branch ? ` (branch ${detail.source.branch})` : ''}
+          {text.branch ? ` (branch ${text.branch})` : ''}
         </p>
       )}
       <p
@@ -328,9 +336,7 @@ function ProjectCreateCard({
         {detail.path}
       </p>
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
-        {detail.source
-          ? `It is cloned with ${detail.machine ? `${detail.machine}'s` : "this machine's"} own git and saved sign-ins, without its submodules, and added to the sidebar. Nothing is made unless you choose Create.`
-          : 'An empty folder is made there and added to the sidebar. Nothing is made unless you choose Create.'}
+        {text.note}
       </p>
       <WaitingFooter>
         <ActionKey
@@ -353,18 +359,9 @@ function ProjectCreateCard({
 }
 
 /** add_project (#1220): what the folder's own machine found there is what is agreed to. No "always": one folder, once */
-function ProjectAddCard({
-  detail,
-  busy,
-  keys,
-  onAnswer,
-}: {
-  detail: Extract<ApprovalDetail, { kind: 'project_add' }>
-  busy: boolean
-  keys: AnswerKeys
-  onAnswer: (decision: 'allow' | 'deny') => void
-}) {
+function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_add'>) {
   const found = !detail.exists ? 'Nothing is there' : detail.folder ? 'A folder that exists' : 'Not a folder'
+  const text = projectCardText(detail)
   return (
     <WaitingCard
       testId="approval-card"
@@ -373,16 +370,7 @@ function ProjectAddCard({
       subtitle="The Assistant wants to add a folder as a project, and waits"
     >
       <p className="mt-2 px-3 text-md leading-body text-ink" data-testid="approval-detail">
-        Add the folder <span className="readout">{detail.name}</span>
-        {detail.machine ? (
-          <>
-            {' '}
-            on{' '}
-            <span className="readout" data-testid="approval-machine">
-              {detail.machine}
-            </span>
-          </>
-        ) : null}{' '}
+        Add the folder <NameOnMachine name={text.name} machine={text.machine} />{' '}
         as a project?
       </p>
       <p className="mt-1 break-all px-3 font-mono text-xs leading-body text-ink-muted" data-testid="approval-path">

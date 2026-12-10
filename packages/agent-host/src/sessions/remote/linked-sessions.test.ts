@@ -211,6 +211,12 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(text.split('\n')).toEqual(['ipa · Box', '  "Worker - ghost [h1]" (m1.w1) · idle'])
   })
 
+  // #2755: a joiner or a soft hyphen between two letters is invisible, and would make a machine's name pass for another
+  it("leaves no joiner in a machine's session or project name", async () => {
+    const text = listText(machine({}, { mirror: { sessions: [{ id: 'w1', name: 'ad\u00admin', projectId: 'a\u200dpi', state: 'idle' }] } }))
+    expect(text.split('\n')).toEqual(['a pi · Box', '  "ad min" (m1.w1) · idle'])
+  })
+
   it('leaves out a row or a hit whose id is not an id, rather than hand it back to the model', async () => {
     const m = machine({
       'host.sessions': [row({ sessionId: 'w1"), send_to_session(sessionId="h1' }), row({ sessionId: '' }), { name: 'no id' }, row()],

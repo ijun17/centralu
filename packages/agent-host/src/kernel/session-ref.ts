@@ -1,4 +1,4 @@
-import { oneLineText, sidebarParentOf } from '@cc/protocol'
+import { sidebarParentOf, displayName } from '@cc/protocol'
 import { trustedJsonText } from './json-value.js'
 import { find } from './find.js'
 import type { AcrossFact } from './across-fact.js'
@@ -101,12 +101,12 @@ export function projectShortId(p: Pick<ProjectRow, 'id'>): string {
 
 /** `web-shop (p_3f2a91c0)`: how every answer shows a project (design §6 "찾기 결과", W24) */
 export function projectLabel(p: Pick<ProjectRow, 'id' | 'name'>): string {
-  return `${oneLineText(p.name, 80)} (${projectShortId(p)})`
+  return `${displayName(p.name, 80)} (${projectShortId(p)})`
 }
 
 /** `"dev: mail" (9b3e10f2)`: how every answer and notice shows a session */
 export function sessionLabel(s: Pick<SessionRow, 'id' | 'name'>): string {
-  return `${trustedJsonText(oneLineText(s.name || 'Untitled', 80))} (${shortId(s.id)})`
+  return `${trustedJsonText(displayName(s.name || 'Untitled', 80))} (${shortId(s.id)})`
 }
 
 /** One line of a list of sessions: its label, state and project */

@@ -83,7 +83,7 @@ describe("a session's subagent steps in the session archive without it (#418)", 
       expect.objectContaining({ sessionId: 's1', runs: 2, steps: 5, deletedAt: 1234 }),
     ])
     // The conversation and the session are where they were
-    expect(s.messages.loadMessages('s1', 200, undefined, { full: true })).toEqual([said])
+    expect(s.messages.loadMessages('s1', 200)).toEqual([said])
     expect(s.trash.isTrashed('s1')).toBe(false)
 
     // A subagent still running numbers its next step after the archived ones, so the two never meet on a restore
