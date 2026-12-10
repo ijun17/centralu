@@ -115,7 +115,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/agent-host/src/apps/external/errors.ts': 47,
     'packages/agent-host/src/apps/external/placement.ts': 38,
     'packages/agent-host/src/apps/external/runtime-types.ts': 62,
-    'packages/agent-host/src/apps/external/secrets.ts': 43,
+    'packages/agent-host/src/apps/external/secrets.ts': 41,
     'packages/agent-host/src/apps/external/visibility.ts': 50,
     'packages/agent-host/src/dev-services/data-folder.ts': 50,
     'packages/agent-host/src/dev-services/git-attrib.ts': 39,
