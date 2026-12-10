@@ -362,6 +362,22 @@ describe('a question with choices asked across: the asking side keeps them in it
     expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain('It picks choice 2: "elm".')
   })
 
+  it('sent again with the same choices in the same order, a send whose answer was lost stays one mail', async () => {
+    const { machine, person } = await rig()
+    losesNextHubMail(machine)
+    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], needsReply: true })).isError).toBe(true)
+    await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], needsReply: true })
+    expect(person.inbox().waiting.map((m) => m.choices)).toEqual([['oak', 'elm']])
+  })
+
+  it('an empty list of choices and none are one: sent again without them, a send whose answer was lost stays one mail', async () => {
+    const { machine, person } = await rig()
+    losesNextHubMail(machine)
+    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: [], needsReply: true })).isError).toBe(true)
+    await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', needsReply: true })
+    expect(person.inbox().waiting.map((m) => m.body)).toEqual(['which tree?'])
+  })
+
   it('sent again with other choices, a send whose answer was lost is another mail: each pick is read against its own list', async () => {
     const { machine, person } = await rig()
     losesNextHubMail(machine)

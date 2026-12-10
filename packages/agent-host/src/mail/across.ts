@@ -94,7 +94,8 @@ export class MailAcross extends AcrossReceipts {
       text: input.text,
       needsReply: input.needsReply,
       ...(input.replyTo ? { replyTo: input.replyTo } : {}),
-      ...(input.choices ? { choices: input.choices } : {}),
+      // None given and an empty list are one: the mailbox writes both as a mail without choices (`Mailbox.send`)
+      ...(input.choices?.length ? { choices: input.choices } : {}),
       ...(input.choice !== undefined ? { choice: input.choice } : {}),
     }
     const sessionId = sessionIdOf(sender)
