@@ -421,8 +421,10 @@ describe('the real OS is made of the layer modules', () => {
   it(
     'runSync: ENOBUFS past maxBuffer with the output kept, and bytes as written when asked',
     () => {
-      const big = os.processes.runSync(process.execPath, ['-e', "process.stdout.write('x'.repeat(70000))"], {
+      // The child stays alive after writing, so only the maxBuffer kill ends it: one that exits on its own can do so first
+      const big = os.processes.runSync(process.execPath, ['-e', "process.stdout.write('x'.repeat(70000)); setInterval(() => {}, 1000)"], {
         maxBuffer: 65_536,
+        timeoutMs: 20_000 * SLOW,
       })
       expect({
         code: big.code,
