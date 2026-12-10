@@ -85,11 +85,13 @@ export async function graphql(query, variables = {}) {
     args.push(typeof v === 'string' ? '-f' : '-F', `${k}=${v}`)
   }
   let out
+  let status = 0
   try {
     out = await runGh(args)
   } catch (e) {
     if (!(e instanceof GitHubError) || !e.stdout) throw e
     out = e.stdout
+    status = e.status
     const errors = parseJson(out)?.errors
     if (!Array.isArray(errors) || errors.length === 0) throw e
   }
@@ -99,6 +101,8 @@ export async function graphql(query, variables = {}) {
     const text = json.errors.map((x) => `${x.type ?? ''} ${x.message ?? ''}`.trim()).join('\n')
     const err = classify(text)
     if (err.kind === 'github' && json.errors.some((x) => x.type === 'NOT_FOUND')) err.kind = 'not-found'
+    // The status gh printed, else the one GraphQL's own words carry: the same reading as any other call's
+    err.status = status || httpStatus({ stderr: text })
     throw err
   }
   return json.data
@@ -287,9 +291,14 @@ const REPO = /^[\w.-]+\/[\w.-]+$/
 const REF = /^[\w./-]+$/
 /** What GraphQL answers when GitHub failed on its side: an error with no HTTP status, which is a 5xx in all but name (#2758) */
 const GRAPHQL_FAILED = /Something went wrong while executing your query/i
+/**
+ * The HTTP status in gh's own words (its stderr), 0 when it printed none. Never the error's message: that starts with the
+ * command line, whose arguments (a pull request's subject and body) may quote any status or failure sentence
+ */
 const httpStatus = (e) => {
-  const text = `${e?.stderr ?? ''}\n${e?.message ?? ''}`
-  return Number(/HTTP (\d{3})/.exec(text)?.[1] ?? (GRAPHQL_FAILED.test(text) ? 500 : 0))
+  if (e instanceof GitHubError && e.status) return e.status
+  const said = String(e?.stderr ?? '')
+  return Number(/HTTP (\d{3})/.exec(said)?.[1] ?? (GRAPHQL_FAILED.test(said) ? 500 : 0))
 }
 const firstLine = (e) =>
   String(e?.stderr || e?.message || e)

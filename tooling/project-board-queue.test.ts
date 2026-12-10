@@ -2274,6 +2274,18 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     await until((x) => stateOf(x) === 'merged', 'the merge on the next try')
     expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77'])
     expect(notices().map((e) => e.text).join(' ')).not.toContain('refused')
+    expect(notices().filter((e) => e.kind === 'attention')).toEqual([])
+    expect([itemsOnDisk()[0]!.outages ?? 0, itemsOnDisk()[0]!.errors ?? 0]).toEqual([0, 0])
+  })
+
+  // #2759 review: gh's error message starts with the command line, and the squash's body is the pull request's own text
+  it('keeps a refusal a refusal when the pull request quotes GitHub failing', async () => {
+    const quoting = 'It came back "GraphQL: Something went wrong while executing your query" and HTTP 502.'
+    runtime(ghState({ prs: { '77': ghPr(77, { body: ghPr(77).body.replace('Because.', quoting) }) }, mergeError: 'GraphQL: Pull Request is not mergeable (HTTP 405)' }))
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    const q = await until((x) => stateOf(x) === 'attention', 'attention')
+    expect(q.queue[0].reason).toMatchObject({ kind: 'refused' })
+    expect(q.pause).toBeFalsy()
   })
 
   it('counts a lower closed when gh lost the answer to the close, and deletes its branch', async () => {
