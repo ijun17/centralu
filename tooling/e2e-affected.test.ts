@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { changedFiles, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, specFilter, specsReaching, type Engine, type Listing } from './e2e-affected.js'
+import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, specFilter, specsReaching, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
 
 /* `pnpm e2e --affected` (tooling/e2e-affected.ts): which specs, and what a run that picks none says. */
@@ -34,6 +34,19 @@ function write(dir: string, files: Record<string, string>): void {
 }
 
 describe('the affected specs', () => {
+  // #2729: a CI batch names its changed files, and each of a job's shards runs its share of the same picked specs
+  it("reads CI's changed files, and lists every spec whatever shard the command names", () => {
+    expect(changedFilesOf('["e2e/a.ts","packages/x.ts"]')).toEqual(['e2e/a.ts', 'packages/x.ts'])
+    expect(changedFilesOf('[]')).toEqual([])
+    expect(changedFilesOf('')).toBeNull()
+    expect(changedFilesOf(undefined)).toBeNull()
+    expect(() => changedFilesOf('{"a":1}')).toThrow('CC_CHANGED_FILES')
+    expect(() => changedFilesOf('[1]')).toThrow('CC_CHANGED_FILES')
+    expect(withoutShard(['test', '--shard=2/10', '--reporter=list'])).toEqual(['test', '--reporter=list'])
+    expect(withoutShard(['test', '--shard', '2/10', 'x.spec'])).toEqual(['test', 'x.spec'])
+    expect(withoutShard(['test', '--config', 'c.ts'])).toEqual(['test', '--config', 'c.ts'])
+  })
+
   it.each([
     ['e2e', 'darwin', undefined, ['chromium', 'webkit']],
     ['e2e', 'linux', undefined, ['chromium', 'webkit']],

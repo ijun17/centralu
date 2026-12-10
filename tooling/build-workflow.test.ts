@@ -13,7 +13,7 @@ import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failu
 import { onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS, REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
 // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
-import { changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { CHANGED_MAX, changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 // Like release-workflow.test.ts, inspect the workflow without adding a YAML dependency.
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
@@ -122,8 +122,6 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       bundle: 'bundle',
       'content-verify': 'host',
       'windows-tests': 'full',
-      // WebKit e2e on every full run, documents only included (owner decisions of 2026-10-11 and 2026-10-18)
-      e2e: 'full',
       'e2e-chromium': 'code',
       'ux-tasks': 'code',
       'host-tests-remote-node': 'host_tests',
@@ -131,11 +129,14 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       'keeper-linux': 'host',
     })
     expect(jobs.some((j) => j.id === 'e2e-skipped')).toBe(false)
-    for (const id of Object.keys(gated)) expect(job(id).body).toMatch(/^ {4}needs: changes$/m)
+    // WebKit e2e on every full run, documents only included (owner decisions of 2026-10-11 and 2026-10-18), and on a merge
+    // queue batch that changes more than documents (#2729), as Chromium's
+    expect(job('e2e').body).toMatch(/^ {4}if: needs\.changes\.outputs\.full == 'true' \|\| \(needs\.changes\.outputs\.batch == 'true' && needs\.changes\.outputs\.code == 'true'\)$/m)
+    for (const id of [...Object.keys(gated), 'e2e']) expect(job(id).body).toMatch(/^ {4}needs: changes$/m)
     // Every job but `changes`, the report (which waits on the e2e jobs), the fail fast (which waits on `verify`) and the
     // macOS shards' result (gated with `!cancelled()`, below) has a gate: nothing else runs on a draft
     const ungated = jobs.filter((j) => !gate(j.body)).map((j) => j.id)
-    expect(ungated.sort()).toEqual(['changes', 'e2e-report', 'fail-fast', 'macos-tests-result'])
+    expect(ungated.sort()).toEqual(['changes', 'e2e', 'e2e-report', 'fail-fast', 'macos-tests-result'])
     expect(job('changes').body).toMatch(/^ {6}quick: \$\{\{ steps\.classify\.outputs\.quick \}\}$/m)
     expect(job('e2e-report').body).toMatch(/^ {4}needs: \[e2e, e2e-chromium\]$/m)
     expect(job('changes').body).toMatch(/^ {6}full: \$\{\{ steps\.classify\.outputs\.full \}\}$/m)
@@ -218,11 +219,14 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
   // Linux (`verify`) runs them all
   it('runs on Windows the tests the OS layer picks, each shard its time-balanced half, and every test on Linux', () => {
     const unit = job('windows-tests-unit').body
-    const pick = unit.indexOf('run: pnpm exec tsx tooling/os-tests.ts --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\\os-tests.txt"\n')
+    const pick = unit.indexOf('run: pnpm exec tsx tooling/os-tests.ts --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "${{ runner.temp }}\\os-tests.txt"\n')
     const test = unit.indexOf('run: pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="${{ runner.temp }}\\vitest-times.json"\n')
     expect(pick).toBeGreaterThan(-1)
     expect(test).toBeGreaterThan(pick)
     expect(unit.slice(pick, test)).toContain('CC_TEST_FILES: ${{ runner.temp }}\\os-tests.txt\n')
+    // A merge queue batch's shard runs the tests its files can affect (#2729), and skips its tests when none are left
+    expect(unit.slice(0, pick)).toMatch(/id: pick\n {8}env:\n {10}CC_CHANGED_FILES: \$\{\{ needs\.changes\.outputs\.changed \}\}\n {8}$/)
+    expect(unit.slice(pick, test)).toContain("if: steps.pick.outputs.tests != '0'\n")
     // The shard's list is already its half: vitest's own --shard would halve it again
     expect(unit).not.toMatch(/vitest run[^\n]*--shard/)
     // Each shard keeps its file times, which refresh tooling/test-durations.json, even when a test failed
@@ -258,13 +262,15 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     const quick = mac.slice(mac.indexOf('id: quick'), mac.indexOf('id: full'))
     const full = mac.slice(mac.indexOf('id: full'))
     expect(quick).toContain("if: needs.changes.outputs.host_tests == 'off'")
-    expect(full).toContain("if: needs.changes.outputs.host_tests == 'true'")
+    expect(mac).toContain("if: needs.changes.outputs.host_tests == 'true'\n")
     // Only the tests that reach the OS, picked as Windows picks them (plus the temp-folder tests), within the host, the
     // protocol, common and tooling/ (`MAC_TESTS`): the pure ones run on Linux
     expect([...MAC_TESTS]).toEqual(['packages/agent-host', 'packages/protocol', 'packages/common', 'tooling/'])
     expect(full).toContain('CC_TEST_FILES: ${{ runner.temp }}/os-tests.txt\n')
     // The full set: this shard's share by the Mac's measured times (#2697), not vitest's count; the quick set by count (#2167)
-    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"\n')
+    expect(mac).toContain('run: pnpm exec tsx tooling/os-tests.ts --macos --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/os-tests.txt"\n')
+    expect(mac).toContain('CC_CHANGED_FILES: ${{ needs.changes.outputs.changed }}\n')
+    expect(full).toContain("if: needs.changes.outputs.host_tests == 'true' && steps.pick.outputs.tests != '0'")
     expect(mac.indexOf('os-tests.ts --macos')).toBeLessThan(mac.indexOf('id: full'))
     expect(full).not.toMatch(/vitest run[^\n]*--shard/)
     expect(quick).toContain('pnpm exec vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }} ')
@@ -380,7 +386,8 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     }
     // The script runs the replay's share and the rest's, each with the reporters and a blob name of its own
     const shard = readFileSync(new URL('../.github/scripts/e2e-shard.sh', import.meta.url), 'utf8')
-    expect(shard).toContain('pnpm e2e --shard="$shard/$shards" --reporter=list,blob,./e2e/flaky-report.ts --trace=retain-on-failure')
+    expect(shard).toContain('pnpm e2e "${affected[@]}" --shard="$shard/$shards" --reporter=list,blob,./e2e/flaky-report.ts --trace=retain-on-failure')
+    expect(shard).toContain('[ "${E2E_AFFECTED:-}" = true ] && affected=(--affected)')
     expect(shard).toContain('name="report-$shard.zip"')
     expect(shard).toContain('name="report-$shard-replay.zip"')
     expect(shard).toMatch(/for part in skip only/)
@@ -660,8 +667,9 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     // A build or CI change is still the quick tier: the full one runs in the merge queue's batch
     expect(tierOf({ files: ['.github/workflows/build.yml'] }).tier).toBe('quick')
     expect(tierOf({ files: null, onMain: true }).tier).toBe('full')
-    // The merge queue's batch asks for the quick tier (#1259); a commit on main still runs in full
-    expect(tierOf({ files: ['packages/ui/src/a.ts'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('quick')
+    // The merge queue's batch asks for the quick tier (#1259) and runs the checks its files can affect (#2729); a commit on
+    // main, or a batch whose files are not known, still runs in full
+    expect(tierOf({ files: ['packages/ui/src/a.ts'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('batch')
     expect(tierOf({ files: null, onMain: true, dispatch: true, dispatchTier: 'quick' }).tier).toBe('full')
     expect(tierOf({ files: null, dispatch: true, dispatchTier: 'quick' }).tier).toBe('full')
     expect(tierOf({ files: ['docs/a.md'], dispatch: true }).tier).toBe('full')
@@ -684,7 +692,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     expect(tierOf({ files: ['packages/agent-host/src/rpc.ts'], draft: true }).tier).toBe('none')
     expect(tierOf({ files: ['packages/agent-host/src/rpc.ts'], draft: false }).tier).toBe('quick')
     expect(tierOf({ files: null, onMain: true, draft: true }).tier).toBe('full')
-    expect(outputs('none', classify(['packages/agent-host/src/rpc.ts']))).toEqual({ quick: 'off', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off' })
+    expect(outputs('none', classify(['packages/agent-host/src/rpc.ts']))).toEqual({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', changed: '', e2e_affected: 'off' })
   })
 
   it('reads a draft from the event file, and reads anything else as not a draft', () => {
@@ -704,12 +712,36 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
 
   it('answers off for every group on a quick run, so neither a job nor its stand-in runs', () => {
     const host = classify(['packages/agent-host/src/rpc.ts'])
-    expect(outputs('quick', host)).toEqual({ quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off' })
-    expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true' })
-    expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false' })
-    // Every answer a job's gate reads is one `changes` gives (`fail_fast` is written beside the groups, see failFastOf)
+    expect(outputs('quick', host)).toEqual({ quick: 'true', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', changed: '', e2e_affected: 'off' })
+    expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', changed: '', e2e_affected: 'off' })
+    expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', changed: '', e2e_affected: 'off' })
+    // Every answer a job's gate reads is one `changes` gives (`fail_fast` is written beside the groups, see failFastOf);
+    // `changed` is a list the test jobs read, never a gate
     const gates = new Set([...workflow.matchAll(/needs\.changes\.outputs\.(\w+) == '(true|false)'/g)].map((m) => m[1]))
-    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)), 'fail_fast'].sort())
+    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)).filter((k) => k !== 'changed'), 'fail_fast'].sort())
+    for (const key of Object.keys(outputs('full', host))) expect(workflow, key).toContain(`      ${key}: \${{ steps.classify.outputs.${key} }}\n`)
+  })
+
+  // #2729, the owner's decision of 2026-12-10: a batch waits only for the checks its files can affect
+  it('answers on a batch run the groups by the files, the changed files for the OS tests, and whether the scenarios narrow', () => {
+    const at = (files: string[]) => outputs('batch', classify(files), files)
+    // A host change: every group its files reach, the tests narrowed to it, and every scenario (the host reaches the screen)
+    expect(at(['packages/agent-host/src/rpc.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', changed: '["packages/agent-host/src/rpc.ts"]', e2e_affected: 'false' })
+    // A tool's change reaches no screen file: the scenarios that import it, and no bundle, keeper or content verify
+    expect(at(['tooling/os-tests.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', code: 'true', changed: '["tooling/os-tests.ts"]', e2e_affected: 'true' })
+    // The scenarios themselves are screen files (a host a scenario starts by its path is one no import reaches): every spec
+    expect(at(['e2e/fixtures/theme.ts'])).toMatchObject({ code: 'true', changed: '["e2e/fixtures/theme.ts"]', e2e_affected: 'false' })
+    // Documents are no group's, and no test's input
+    expect(at(['docs/a.md', 'tooling/os-tests.ts'])).toMatchObject({ changed: '["tooling/os-tests.ts"]' })
+    expect(at(['docs/a.md'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', changed: '[]', e2e_affected: 'true' })
+    // A file that makes everything run: the whole lists and every scenario
+    expect(at(['package.json', 'tooling/os-tests.ts'])).toMatchObject({ bundle: 'true', changed: '', e2e_affected: 'false' })
+    // A list longer than an environment variable holds on Windows: the whole lists, and so every scenario
+    const many = Array.from({ length: 2000 }, (_, i) => `tooling/t${i}.ts`)
+    expect(JSON.stringify(many).length).toBeGreaterThan(CHANGED_MAX)
+    expect(at(many)).toMatchObject({ changed: '', e2e_affected: 'false' })
+    const few = many.slice(0, 10)
+    expect(at(few)).toMatchObject({ changed: JSON.stringify(few), e2e_affected: 'true' })
   })
 
   it('runs everything when the changed files are not known', () => {
@@ -778,15 +810,16 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     const f = fixture()
     const script = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
     const event = `${f.dir}-event.json`
-    const answer = (everything = '', draft = false) => {
+    const answer = (everything = '', draft = false, tier = '') => {
       const out = `${f.dir}-github-output.txt`
       writeFileSync(out, '')
       writeFileSync(event, JSON.stringify({ pull_request: { draft } }))
-      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything }, stdio: 'pipe' })
+      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier }, stdio: 'pipe' })
       return Object.fromEntries(readFileSync(out, 'utf8').trim().split('\n').map((l) => l.split('=')))
     }
-    const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', fail_fast: 'false' }
-    const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', fail_fast: 'false' }
+    const none = { batch: 'off', changed: '', e2e_affected: 'off' }
+    const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', ...none, fail_fast: 'false' }
+    const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', ...none, fail_fast: 'false' }
     try {
       f.git('update-ref', 'refs/remotes/origin/main', 'main')
       f.git('checkout', '-q', '-b', 'docs')
@@ -799,7 +832,14 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       // A manual run on the same commit: everything, or what the files need when `everything` is unticked
       // (the only runs where a failed verify cancels the rest)
       expect(answer('true')).toEqual({ ...all, fail_fast: 'true' })
-      expect(answer('false')).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', fail_fast: 'true' })
+      expect(answer('false')).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', ...none, fail_fast: 'true' })
+      // The merge queue's batch (#2729): its files, though `everything` keeps its default
+      f.git('checkout', '-q', 'docs')
+      f.commit({ 'tooling/x.ts': 'export {}' }, 'a tool')
+      f.merge('docs', 'main')
+      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true' }
+      expect(answer('true', false, 'quick')).toEqual(batch)
+      expect(answer('false', false, 'quick')).toEqual(batch)
       // A commit on main
       f.git('checkout', '-q', 'main')
       f.commit({ 'docs/b.md': 'docs' }, 'docs on main')
@@ -1304,12 +1344,14 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
     expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
-  it("picks a shard's tests with os-tests.ts, and runs the whole set when not sharded", () => {
+  it("picks each row's tests with os-tests.ts, a merge queue batch's narrowed to what its files can affect", () => {
     const pick = remote.steps.find((s) => s.name === "Pick this shard's tests")!
-    expect(pick.if).toBe('matrix.shards > 1')
-    expect(pick.run).toBe('pnpm exec tsx tooling/os-tests.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"')
+    expect(pick.if).toBeUndefined()
+    expect(pick.run).toBe('pnpm exec tsx tooling/os-tests.ts --remote-node --reaching --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"')
+    expect(pick.env!.CC_CHANGED_FILES).toBe('${{ needs.changes.outputs.changed }}')
     const tests = remote.steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
-    expect(tests.env!.CC_TEST_FILES).toBe("${{ matrix.shards > 1 && format('{0}/remote-node-tests.txt', runner.temp) || '' }}")
+    expect(tests.if).toBe("steps.pick.outputs.tests != '0'")
+    expect(tests.env!.CC_TEST_FILES).toBe('${{ runner.temp }}/remote-node-tests.txt')
     // The paths vitest filters by are the ones os-tests.ts lists for a shard: the two cannot drift apart
     expect(tests.run!.replace(/^pnpm exec vitest run /, '').split(' --reporter')[0]!.split(' ')).toEqual([...REMOTE_NODE_TESTS])
     expect(remote.steps.indexOf(pick)).toBeLessThan(remote.steps.indexOf(tests))

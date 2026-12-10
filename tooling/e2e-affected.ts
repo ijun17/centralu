@@ -39,12 +39,32 @@ export function changedFiles(base: string, cwd = process.cwd()): string[] {
 }
 
 /**
+ * The changed files a CI batch names in CC_CHANGED_FILES (build.yml's `changes` answer `changed`,
+ * .github/scripts/ci-changes.mjs): a JSON list of repository paths, read by `--affected` and tooling/os-tests.ts
+ * --reaching. Null when empty or unset: the whole list runs.
+ */
+export function changedFilesOf(text: string | undefined): string[] | null {
+  if (!text) return null
+  const value: unknown = JSON.parse(text)
+  if (!Array.isArray(value) || !value.every((f): f is string => typeof f === 'string')) throw new Error('CC_CHANGED_FILES: expected a JSON list of file paths')
+  return value
+}
+
+/**
  * The argument that keeps one engine's results (traces, error context) in `test-results/<engine>` beside the config
  * (`--config` or `-c`), where Playwright would put them: each run empties its output folder first, so one shared folder
  * would keep only the last engine's.
  */
 export function engineOutput(args: string[], engine: string): string {
   return `--output=${join(dirname(configOf(args)), 'test-results', engine)}`
+}
+
+/**
+ * A command line without Playwright's `--shard` (`--shard=i/n` or `--shard i/n`): the listing `--affected` picks from is every
+ * spec, so that each shard of a CI job picks the same ones and then runs its own share of them.
+ */
+export function withoutShard(args: string[]): string[] {
+  return args.filter((a, i) => !a.startsWith('--shard=') && a !== '--shard' && args[i - 1] !== '--shard')
 }
 
 /** The config a Playwright command line names (`--config`, `--config=` or `-c`), as given; Playwright's default without one. */

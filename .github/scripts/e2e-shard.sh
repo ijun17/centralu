@@ -8,16 +8,20 @@
 #
 # Both runs happen even when the first fails, and the script fails when either did. Each keeps a blob report of its own
 # name, in a folder of its own (a run empties the blob folder it starts in, so the second would delete the first's),
-# which `e2e report` merges with the other shards'. The engine is E2E_BROWSER, set by the job.
+# which `e2e report` merges with the other shards'. The engine is E2E_BROWSER, set by the job. With E2E_AFFECTED=true (a
+# merge queue batch that reaches no screen file, #2729), only the specs that import a file of CC_CHANGED_FILES run
+# (`pnpm e2e --affected`), each shard its share of them.
 set -u
 shard="${1:?usage: e2e-shard.sh <shard> <shards>}"
 shards="${2:?usage: e2e-shard.sh <shard> <shards>}"
+affected=()
+[ "${E2E_AFFECTED:-}" = true ] && affected=(--affected)
 
 status=0
 for part in skip only; do
   name="report-$shard.zip"
   [ "$part" = only ] && name="report-$shard-replay.zip"
   E2E_REPLAY="$part" PLAYWRIGHT_BLOB_OUTPUT_DIR="blob-report/$part" PLAYWRIGHT_BLOB_OUTPUT_NAME="$name" \
-    pnpm e2e --shard="$shard/$shards" --reporter=list,blob,./e2e/flaky-report.ts --trace=retain-on-failure || status=$?
+    pnpm e2e "${affected[@]}" --shard="$shard/$shards" --reporter=list,blob,./e2e/flaky-report.ts --trace=retain-on-failure || status=$?
 done
 exit "$status"

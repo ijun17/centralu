@@ -24,7 +24,7 @@
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
-import { AFFECTED, changedFiles, configOf, configReached, engineOutput, mergeBase, reachesScreen, readListing, runAffected, specFilter, specsReaching, type Engine, type Listing } from './e2e-affected.js'
+import { AFFECTED, changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, reachesScreen, readListing, runAffected, specFilter, specsReaching, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { acquireLock, passesSignalOn, runsInTurn, signalExit, withoutSeparator, type Held } from './e2e-lock.js'
 import { tellMainServer } from './dev-server-checkout.js'
 
@@ -35,8 +35,11 @@ if (program !== 'playwright' && program !== 'node') {
   process.exit(2)
 }
 const affected = program === 'playwright' && args.includes(AFFECTED)
-const base = affected ? mergeBase() : null
-if (affected && !base) {
+// CI's batch names the changed files (`changed`, .github/scripts/ci-changes.mjs); anywhere else the branch's diff from main
+const given = affected ? changedFilesOf(process.env.CC_CHANGED_FILES) : null
+const base = affected && !given ? mergeBase() : null
+const changed = given ?? (base ? changedFiles(base, process.cwd()) : null)
+if (affected && !changed) {
   console.error(`e2e: ${AFFECTED} needs origin/main in this checkout, to know what the branch changed`)
   process.exit(2)
 }
@@ -115,7 +118,7 @@ function runOnce(more: string[] = [], env: Record<string, string> = {}): Promise
  */
 function listing(engine: Engine | null): Promise<Listing | { why: string }> {
   return new Promise((resolve) => {
-    const list = spawn(process.execPath, [...argv, '--list', '--reporter=json'], { stdio: ['ignore', 'pipe', 'pipe'], env: engine ? { ...process.env, E2E_BROWSER: engine } : process.env })
+    const list = spawn(process.execPath, [...withoutShard(argv), '--list', '--reporter=json'], { stdio: ['ignore', 'pipe', 'pipe'], env: engine ? { ...process.env, E2E_BROWSER: engine } : process.env })
     let out = ''
     let err = ''
     list.stdout.on('data', (d: Buffer) => (out += d.toString()))
@@ -129,13 +132,12 @@ ${err.trim()}` } : listed)
   })
 }
 
-const code = base
+const code = changed
   ? await (async () => {
       const root = process.cwd()
-      const changed = changedFiles(base, root)
       const changedPaths = changed.map((f) => resolve(root, f))
       return runAffected({
-        base,
+        base: base ?? 'main',
         config: () => configReached(resolve(root, configOf(commandArgs)), changedPaths, root).map((f) => relative(root, f)),
         list: listing,
         pick: (specs) => specsReaching(specs, changedPaths, root),

@@ -30,6 +30,9 @@
  *                                                        every test the host's tests on the remote's Node run
  *                                                        (`REMOTE_NODE_TESTS`), not only those that touch the OS; with
  *                                                        --shard, balanced as above (the Windows job runs two shards)
+ *   … --reaching                                         with any of the above: only the tests a change can affect
+ *                                                        (`reachingTests`), the files in CC_CHANGED_FILES (a JSON list);
+ *                                                        the count is `tests` on $GITHUB_OUTPUT
  *   tsx tooling/os-tests.ts --offenders                  the checked files that touch the OS outside the layer
  *   tsx tooling/os-tests.ts --tighten                    takes off the allowlist every line the code no longer needs
  *                                                        (`pnpm os:tighten`); never adds one
@@ -39,11 +42,12 @@
  *                                                        `linuxTests`, `refreshDurations`)
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Linter, type Rule } from 'eslint'
 import tseslint from 'typescript-eslint'
+import { changedFilesOf } from './e2e-affected.js'
 import plugin, { loadedSpecifier } from './eslint-platform-checks.js'
 import { baseCommit, renamesSince, type Rename } from './lint-allowlist.js'
 import { EVERY_OS_TESTS, OS_ALLOWLIST, inOsLayer, isChecked, isRepoApp, parseOsAllowlist } from './os-layer.js'
@@ -276,21 +280,7 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
   const selectTests = (tests: readonly string[]): Promise<string[]> => filterYielding(tests, (t) => whyEveryOs(t) !== null)
 
   /** Does this test, or a module it imports (a script, a helper), make or resolve a folder in the OS temp folder? */
-  function reachesTempFolder(test: string): boolean {
-    const seen = new Set<string>([test])
-    const queue = [test]
-    for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-      if (scanFile(file).usesTempFolder) return true
-      for (const spec of scanFile(file).imports) {
-        const target = resolveImport(file, spec)
-        if (target && !seen.has(target)) {
-          seen.add(target)
-          queue.push(target)
-        }
-      }
-    }
-    return false
-  }
+  const reachesTempFolder = (test: string): boolean => [...importClosure(test)].some((f) => scanFile(f).usesTempFolder)
 
   /**
    * The tests the macOS job runs on a full run: those that run on every OS, and the tests that make or resolve folders in
@@ -298,11 +288,46 @@ export function osSelector(virtual: ReadonlyMap<string, string> = new Map(), tre
    */
   const selectMacTests = (tests: readonly string[]): Promise<string[]> => filterYielding(tests, (t) => whyEveryOs(t) !== null || reachesTempFolder(t))
 
+  /** A file and every repository file it imports, at any depth */
+  function importClosure(file: string): Set<string> {
+    const seen = new Set<string>([file])
+    const queue = [file]
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      for (const spec of scanFile(next).imports) {
+        const target = resolveImport(next, spec)
+        if (target && !seen.has(target)) {
+          seen.add(target)
+          queue.push(target)
+        }
+      }
+    }
+    return seen
+  }
+
+  /**
+   * The tests of `tests` a change can affect (#2729, a merge queue batch): those that are, or import at any depth, a file
+   * of `changed`. All of `tests` when the import walk cannot see a change's reach: a changed file that is not code (a
+   * fixture read from disk, a stylesheet, Rust), or code that no test of `all` imports (a script a test starts by its
+   * path). The UI scenarios (`e2e/`, which vitest does not run) are left out of that question; `changed` holds no documents.
+   */
+  async function reachingTests(tests: readonly string[], changed: readonly string[], all: readonly string[]): Promise<string[]> {
+    const relevant = changed.filter((f) => !f.startsWith('e2e/'))
+    if (relevant.some((f) => !CODE.test(f))) return [...tests]
+    const closures = new Map<string, Set<string>>()
+    for (const t of all) {
+      if (isFile(t)) closures.set(t, importClosure(t))
+      await new Promise((done) => setImmediate(done))
+    }
+    const reached = (f: string) => [...closures.values()].some((c) => c.has(f))
+    if (relevant.some((f) => isFile(f) && !reached(f))) return [...tests]
+    return tests.filter((t) => relevant.some((f) => closures.get(t)?.has(f)))
+  }
+
   /** The checked files that import an OS module outside the layer: what the allowlist holds */
   const offenders = async (files: readonly string[]): Promise<string[]> =>
     (await filterYielding(files, (f) => isChecked(f) && CODE.test(f) && !inOsLayer(f) && scanFile(f).touchesOs)).sort()
 
-  return { scanFile, resolveImport, whyEveryOs, selectTests, selectMacTests, offenders, isFile }
+  return { scanFile, resolveImport, whyEveryOs, selectTests, selectMacTests, reachingTests, offenders, isFile }
 }
 
 const repo = osSelector()
@@ -665,18 +690,22 @@ async function main(argv: string[]) {
   if (shardArg !== undefined && (!shard || Number(shard[1]) < 1 || Number(shard[1]) > Number(shard[2]))) throw new Error(`--shard ${shardArg}: expected i/n with 1 <= i <= n`)
   const all = await vitestFiles()
   const os: TimedOs = argv.includes('--macos') ? 'macos' : argv.includes('--linux') ? 'linux' : 'windows'
-  const picked = argv.includes('--remote-node') ? remoteNodeTests(all) : os === 'linux' ? linuxTests(all) : os === 'macos' ? macTests(await repo.selectMacTests(all)) : await repo.selectTests(all)
+  const whole = argv.includes('--remote-node') ? remoteNodeTests(all) : os === 'linux' ? linuxTests(all) : os === 'macos' ? macTests(await repo.selectMacTests(all)) : await repo.selectTests(all)
+  const changed = argv.includes('--reaching') ? changedFilesOf(process.env.CC_CHANGED_FILES) : null
+  const picked = changed ? await repo.reachingTests(whole, changed, all) : whole
+  if (changed) console.error(`tests a change of ${changed.length} file(s) can affect: ${picked.length} of ${whole.length}`)
   const why = argv.includes('--why') && !argv.includes('--remote-node') && os !== 'linux'
+  let mine = picked
   if (shard) {
     const durations = readDurations()[os]
     const lists = balance(picked, durations, Number(shard[2]), COLLECT_SECS[os])
-    const mine = lists[Number(shard[1]) - 1] ?? []
-    writeFileSync(out, mine.join('\n') + '\n')
+    mine = lists[Number(shard[1]) - 1] ?? []
     const secs = lists.map((l) => Math.round(l.reduce((sum, t) => sum + (durations[t] ?? 0) + COLLECT_SECS[os], 0)))
     console.error(`shard ${shardArg}: ${mine.length} test files; ${os} seconds per shard, loading included: ${secs.join(', ')}`)
-  } else {
-    writeFileSync(out, picked.join('\n') + '\n')
   }
+  writeFileSync(out, mine.join('\n') + '\n')
+  // The step that runs the list skips an empty one: vitest fails when it finds no test file
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `tests=${mine.length}\n`)
   if (why) for (const t of picked) console.error(`${t}: ${repo.whyEveryOs(t)}`)
   const byPackage = new Map<string, [number, number]>()
   for (const t of all) {
