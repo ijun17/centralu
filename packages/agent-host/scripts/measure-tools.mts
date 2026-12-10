@@ -3,7 +3,7 @@
  * writes per request and which event caused a rebuild, tool selection, first-try argument validity,
  * and how much tool results add over a longer session. One repeatable run, so a change to how tools
  * are exposed (#419, #512) is decided on a before and an after. How to run it and read it, and the
- * baseline: docs/tool-cost.md.
+ * budgets: docs/tool-cost.md.
  *
  *   pnpm measure:tools                      dry: no model calls (definitions, and the real Claude CLI's
  *                                           requests against a fake API: the prefix through app calls,

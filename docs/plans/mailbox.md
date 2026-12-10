@@ -488,7 +488,7 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
     does not turn an agent CLI's own tools off; #1630 had turned it off for them). Its question is the session's choice card, as
     in a session without Centralu's tools; it costs about 4,240 characters in every request (#1630). The mail
     tool's `send` says to ask the person with kind: "question" (a test pins it), within the ceiling, which did not rise
-    (docs/tool-cost.md #1630). Codex's `request_user_input` exists only in its
+    (#1630). Codex's `request_user_input` exists only in its
     plan mode and behind a feature flag, neither of which Centralu turns on, so it has nothing to switch off.
     Approvals stay cards: they hold a tool call.
   - **Every mail to the person raises an OS notification**, of any kind (`mail_changed.arrived`, through the same port and
