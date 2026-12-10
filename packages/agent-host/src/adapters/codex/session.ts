@@ -421,8 +421,8 @@ export class CodexSession implements SessionHandle {
     return this.startInputs
   }
 
-  send(text: string, opts?: { id?: string; attachments?: readonly Attachment[] }): void {
-    this.ledger.send(withAttachmentPaths(text, opts?.attachments), opts?.id)
+  send(text: string, opts?: { origin?: InputOrigin; id?: string; attachments?: readonly Attachment[] }): void {
+    this.ledger.send(withAttachmentPaths(text, opts?.attachments), opts?.id, opts?.origin)
   }
 
   /** Inputs waiting to start a turn: behind a compact or review turn, or written and not answered (`MidTurnLedger.waiting`) */

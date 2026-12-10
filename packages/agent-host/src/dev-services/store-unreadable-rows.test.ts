@@ -146,6 +146,17 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     said.mockRestore()
   })
 
+  // The cache goes to the window as `agents.commands`: what does not read as a command is not passed on
+  it.each([
+    ['not a list', '{"name":"/x"}', null],
+    ['no element a command', '["/x", 3]', null],
+    ['one command among others', '[{"name":"/ok"}, {"name":7}, "/x"]', [{ name: '/ok', description: '', argumentHint: '' }]],
+  ])('a cached command list that is %s reads as the commands in it, or as no cache', (_name, stored, read) => {
+    const s = seeded()
+    dbOf(s).prepare(`INSERT INTO command_cache (tool, cwd, commands, updated_at) VALUES ('claude', '/p', ?, 1)`).run(stored)
+    expect(s.settings.loadCommands('claude', '/p')).toEqual(read)
+  })
+
   /*
    * A project's remembered model and effort per tool (#107) is one JSON column, rewritten on every pick. It was rebuilt
    * from this build's reading, so a pick dropped what a newer build kept next to a tool's model and effort, and a

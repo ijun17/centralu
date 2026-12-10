@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PendingCards, adapterNotice, couldNotStop, undeliveredError } from './session-kit.js'
+import { PendingCards, adapterNotice, couldNotStop, stopUndelivered, undeliveredError } from './session-kit.js'
 
 /*
  * The bookkeeping both adapters share (#428). The adapters' own tests run these through real handles; this pins the
@@ -51,6 +51,13 @@ describe('what an adapter says itself', () => {
       sessionId: 's',
       error: { code: 'internal', message: '2 message(s) were still queued when the session closed and were not delivered — please resend', retryable: false },
     })
+    // What the person's Stop dropped is a warning carrying the person's own words, and nothing when nothing was dropped (#2696)
+    expect(stopUndelivered('s', 2, ['mine'])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] })
+    expect(stopUndelivered('s', 1, [])).toEqual({ type: 'notice', sessionId: 's', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' })
+    expect(stopUndelivered('s', 0, [])).toBeNull()
+    // An attachment-only message has no words before its @path lines, and an empty one goes nowhere
+    expect(stopUndelivered('s', 2, ['\n\n@/tmp/shot.png', ''])).toMatchObject({ undelivered: ['@/tmp/shot.png'] })
+    expect(stopUndelivered('s', 1, [''])).not.toHaveProperty('undelivered')
     expect(couldNotStop('s', new Error('gone'))).toEqual({
       type: 'error',
       sessionId: 's',

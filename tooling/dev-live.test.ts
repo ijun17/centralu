@@ -211,10 +211,12 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
         writeFileSync(record + '.tmp', JSON.stringify({ pid: process.pid, token: process.env.VITE_HOST_TOKEN, url: process.env.VITE_HOST_URL, args: process.argv.slice(2), ...extra }))
         renameSync(record + '.tmp', record)
       }
-      write()
+      // Its handlers come before the first record: the test takes that record as ready and sends the signal, which,
+      // before them, would end it by default with no record of it (#2710)
       for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
         process.on(sig, () => { write({ signal: sig }); process.removeAllListeners(sig); process.kill(process.pid, sig) })
       }
+      write()
       setInterval(() => {}, 1000)
     `)
     const driver = join(dir, 'driver.mts')

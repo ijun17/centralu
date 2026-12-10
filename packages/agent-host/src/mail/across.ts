@@ -1,8 +1,8 @@
 import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams } from '@cc/protocol'
-import { CENTRALU, PERSON, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
+import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Refusal } from './port.js'
-import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
+import { completes, unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -24,7 +24,7 @@ type Fields = Omit<Kept, 'question' | 'text'>
 /** What only the recipient's side reads, on a hub's side: the person's Inbox shows a subject and a question's choices */
 type Extra = { subject?: string; choices?: string[] }
 /** How a send reaches the other side (`MailAcross.way`) */
-type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; params(id: string, text: string): HostMailParams | HubMailParams }
+type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; from: { hubId: string } | { machineId: string }; params(id: string, text: string): HostMailParams | HubMailParams }
 
 /** A message id another host picked: its host's id and a ulid (`messageIdOf`), never one of this host's */
 const FOREIGN_ID = /^[^\s/]{1,120}\.m_[0-9A-Za-z]{10,40}$/
@@ -103,7 +103,24 @@ export class MailAcross extends AcrossReceipts {
     if (!way.peer.reachable) return unreachable(way.peer)
     const id = this.idFor(sender, input.to, kept, way.peer.name)
     const r = this.settle(id, await this.ask(way.peer, way.method, way.params(id, input.text)))
-    return this.wrote(sender, input.to, kept, way.peer.name, r)
+    return this.wrote(sender, r.ok ? this.completed(input.to, r.address, way.from) : input.to, kept, way.peer.name, r)
+  }
+
+  /**
+   * The session `named` names, as the host that has it answered (`HubMailResult.address`, in `from`'s names), so one session
+   * has one address on both sides: a short id the sender used is completed there, never here, and a copy kept under the
+   * short one matched no reply or receipt from that side (#2703). Anything but the same session, its id completed, is `named`
+   */
+  private completed(named: string, answered: string, from: { hubId: string } | { machineId: string }): string {
+    const here = 'hubId' in from ? this.fromHubNames(from.hubId, answered) : this.machineSession(from.machineId, answered)
+    return completes(named, here) ? here : named
+  }
+
+  /** On a hub, a session address machine `machineId` gives in its own names, as this hub names it (`<machine>.<id>`) */
+  private machineSession(machineId: string, address: string): string {
+    const p = parseAddress(address)
+    const id = p?.kind === 'session' ? `${machineId}.${p.sessionId}` : null
+    return id !== null && isSessionId(id) ? this.d.mailbox.sessionAddress(id) : address
   }
 
   /**
@@ -119,6 +136,7 @@ export class MailAcross extends AcrossReceipts {
       return {
         peer: m,
         method: 'host.mail',
+        from: { machineId: route.machineId },
         // The machine shows the sender as it reads here, with this computer's name
         params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, ...extra, text, id }) satisfies HostMailParams,
       }
@@ -130,6 +148,7 @@ export class MailAcross extends AcrossReceipts {
     return {
       peer: h,
       method: 'hub.mail',
+      from: { hubId: route.hubId },
       params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...fields, ...extra, text, id }) satisfies HubMailParams,
     }
   }
@@ -210,7 +229,7 @@ export class MailAcross extends AcrossReceipts {
       const m = this.peers?.machine?.(route.machineId)
       if (!m) return { ok: false, why: 'link_down', text: `No machine linked to ${this.selfName()} now goes by ${route.machineId}, and no computer that links yours does either, so nothing was sent.` }
       const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
-      return r.ok ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: to } : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
+      return r.ok ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }) } : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
     }
     return this.write(sender, to, p)
   }

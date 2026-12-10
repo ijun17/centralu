@@ -132,8 +132,6 @@ function shower(): (text: string) => string {
     t = t.replace(/<tmp>[^\s"'`]*/g, (path) => path.replace(/-[A-Za-z0-9]{6}(?=[\\/.]|$)/g, '-XXXXXX'))
     // A temporary folder named as a project: the test's own (`cc-…`) or the run's (tooling/vitest-tmp-root.ts, vitest-data-dir.ts)
     t = t.replace(/\b((?:cc|cr|ct)-(?:[a-z]+-)?)[A-Za-z0-9]{6}\b/g, '$1XXXXXX')
-    // What git says of a clone it could not make: its own words, timed, and worded by the git of each OS
-    t = t.replace(/(git clone failed: )[^\n]*/g, '$1<git>')
     // What differs by machine: git's default branch, and a file's size where Windows checks out CRLF
     t = t.replace(/the branch "(?:main|master)"/g, 'the branch "<default>"').replace(/\b\d+ bytes\b/g, '<n> bytes')
     t = t.replace(/\b\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z?)?/g, '<date>')

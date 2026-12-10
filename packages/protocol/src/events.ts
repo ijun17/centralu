@@ -329,6 +329,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     items: z.array(z.string()).optional(),
     hint: z.string().optional(),
     mail: z.array(MailDelivered).optional().catch(undefined),
+    /** The person's own messages a Stop left undelivered, which the window puts back in that session's composer (#2696) */
+    undelivered: z.array(z.string()).optional().catch(undefined),
   }),
   // The predecessor's note, pinned in a session born from a handoff: the first message carries only the note's path, and
   // a note cannot be made again once its author is gone. `note` is never broadcast (it can run to megabytes)

@@ -1,10 +1,11 @@
 import type Database from 'better-sqlite3'
 import { isObj, type Obj } from '../../kernel/json-value.js'
-import { parseJson } from '../../kernel/json.js'
+import { CommandInfo } from '@cc/protocol'
+import { parseJson, readJsonList } from '../../kernel/json.js'
 
 /**
  * The settings one session keeps, as a condition on `app_settings` with `@sessionId` bound: every key of the shape
- * `<name>:<sessionId>` (`agent_depth:`, `tool_prefix:`, …). A key built for one session takes that
+ * `<name>:<sessionId>` (`fresh_start:`, `tool_prefix:`, …). A key built for one session takes that
  * shape, and the trash's purge deletes them all by it (`TrashRecords.purgeSession`), so a key added later goes with
  * its session without the purge having to learn its name.
  *
@@ -31,6 +32,18 @@ export function flagSetting(settings: SettingAccess, key: string, byDefault: boo
     },
     write: (on) => settings.setAppSetting(key, String(on)),
   }
+}
+
+/** A number from 0 up stored as its text (a total, a cost); null for nothing stored and for anything else, blank text too, which `Number` reads as 0 */
+export function storedAmount(raw: string | null): number | null {
+  const n = Number(raw)
+  return raw !== null && raw.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null
+}
+
+/** `storedAmount` that is also a whole number (a seq, a count) */
+export function storedWholeNumber(raw: string | null): number | null {
+  const n = storedAmount(raw)
+  return n !== null && Number.isSafeInteger(n) ? n : null
 }
 
 /** What a list setting reaches of the store */
@@ -114,7 +127,7 @@ const OLD_SETTING_KEYS: ReadonlyMap<string, string> = new Map([
 export class SettingsRecords {
   constructor(private readonly db: Database.Database) {}
 
-  saveCommands(tool: string, cwd: string, commands: unknown): void {
+  saveCommands(tool: string, cwd: string, commands: readonly CommandInfo[]): void {
     this.db
       .prepare(
         `INSERT INTO command_cache (tool, cwd, commands, updated_at) VALUES (?, ?, ?, ?)
@@ -123,13 +136,13 @@ export class SettingsRecords {
       .run(tool, cwd, JSON.stringify(commands), Date.now())
   }
 
-  loadCommands<T>(tool: string, cwd: string): T | null
-  // The caller names the list it expects (`CommandInfo[]`); a cache another build wrote is returned as it is
-  loadCommands(tool: string, cwd: string): unknown {
+  /** The cached commands; null when none was cached or none of them reads, so the tool is asked as for no cache */
+  loadCommands(tool: string, cwd: string): CommandInfo[] | null {
     const row = this.db
       .prepare<unknown[], { commands: string }>(`SELECT commands FROM command_cache WHERE tool = ? AND cwd = ?`)
       .get(tool, cwd)
-    return parseJson(row?.commands) ?? null
+    const commands = readJsonList(row?.commands, CommandInfo)
+    return commands.length > 0 ? commands : null
   }
 
   /**
@@ -174,6 +187,16 @@ export class SettingsRecords {
    */
   appSetting(key: string): string | null {
     return this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(key)?.value ?? null
+  }
+
+  /** The setting read by `storedAmount` */
+  amountSetting(key: string): number | null {
+    return storedAmount(this.appSetting(key))
+  }
+
+  /** The setting read by `storedWholeNumber` */
+  wholeNumberSetting(key: string): number | null {
+    return storedWholeNumber(this.appSetting(key))
   }
 
   setAppSetting(key: string, value: string): void {

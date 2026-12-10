@@ -464,6 +464,14 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: '2 messages from a session of your project and Centralu',
     mail: [{ messageId: 'm_1' }, { messageId: 'm_2' }],
   },
+  // What the person's Stop left undelivered, with their own words for the composer (#2696)
+  {
+    type: 'notice',
+    sessionId: 's1',
+    level: 'warning',
+    text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend',
+    undelivered: ['first', 'second'],
+  },
   // A broadcast never carries note, so the golden shape has none
   { type: 'handoff', sessionId: 's1', from: 'Mea' },
   { type: 'history_synced', sessionId: 's1', added: 2 },
@@ -839,6 +847,33 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
       (e) => (e as { type: string; from?: string }).type === 'notice' && 'from' in (e as object),
     )
     expect(parseEventLenient(raw)).toEqual(raw)
+  })
+
+  // `before` is the notice of a build without `undelivered`: an older window reads the line and leaves the words
+  it("keeps a Stop's undelivered words through parsing, reads a malformed list as none, and an older build still parses the notice (#2696)", () => {
+    const raw = GOLDEN_EVENTS_V1.find((e) => 'undelivered' in (e as object))
+    expect(parseEventLenient(raw)).toEqual(raw)
+    const r = parseEventLenient({ type: 'notice', sessionId: 's1', level: 'warning', text: 'x', undelivered: 'first' })
+    expect(r).toMatchObject({ type: 'notice', text: 'x' })
+    expect(r && 'undelivered' in r ? r.undelivered : undefined).toBeUndefined()
+    const before = z.object({
+      type: z.literal('notice'),
+      sessionId: z.string(),
+      level: z.enum(['info', 'warning', 'error']).catch('info'),
+      text: z.string(),
+      oncePerSession: z.boolean().optional(),
+      from: z.string().optional(),
+      label: z.string().optional(),
+      audience: z.enum(['you', 'centralu']).optional().catch(undefined),
+      summary: z.string().optional(),
+      items: z.array(z.string()).optional(),
+      hint: z.string().optional(),
+      mail: z.array(z.object({ messageId: z.string() })).optional().catch(undefined),
+    })
+    for (const sent of GOLDEN_EVENTS_V1.filter((e) => (e as { type: string }).type === 'notice')) {
+      const parsed = before.safeParse(sent)
+      expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true)
+    }
   })
 
   it('reads a notice audience a newer host invented as absent, keeping the rest (#342)', () => {

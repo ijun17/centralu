@@ -263,7 +263,6 @@ packages/agent-host/src/sessions/host-leaving.test.ts @typescript-eslint/no-unne
 packages/agent-host/src/sessions/interruption-watch.ts @typescript-eslint/consistent-type-assertions 1
 packages/agent-host/src/sessions/interruption-watch.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/interruptions.test.ts @typescript-eslint/no-floating-promises 1
-packages/agent-host/src/sessions/launch-records.ts @typescript-eslint/no-unsafe-type-assertion 1
 packages/agent-host/src/sessions/manager-handoff.test.ts @typescript-eslint/no-unnecessary-type-assertion 4
 packages/agent-host/src/sessions/manager-resume.test.ts @typescript-eslint/no-unnecessary-type-assertion 1
 packages/agent-host/src/sessions/preferences-commands.test.ts @typescript-eslint/no-unnecessary-type-assertion 3

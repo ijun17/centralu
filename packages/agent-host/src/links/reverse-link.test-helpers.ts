@@ -212,11 +212,12 @@ export async function machineHost(
  * `mail`: the hub's mail is wired (`wireHostMail`), and it takes mail from the sessions it started on the machine (#2067):
  * `true` as this build, `'before'` as a build from before `hub.mail` (asks only, no `mail` in its offer). `origin`: its
  * project is a checkout of that repository, so with the machine's of the same one start_agent can start a child there.
- * `store`: the store of a hub that ran before, for one started again on it: its project, session and machine are there already
+ * `store`: the store of a hub that ran before, for one started again on it: its project, session and machine are there already.
+ * `second`: the port of a second machine, linked as `m2` ("Second box")
  */
 export async function hubHost(
   machinePort: number,
-  o: { name?: string; reverse?: boolean; project?: string; preset?: SessionInfo['permissionPreset']; mail?: true | 'before' | 'delivered'; children?: readonly object[]; origin?: string; apps?: true; deps?: Partial<MachineDeps>; store?: Store } = {},
+  o: { name?: string; reverse?: boolean; project?: string; preset?: SessionInfo['permissionPreset']; mail?: true | 'before' | 'delivered'; children?: readonly object[]; origin?: string; apps?: true; deps?: Partial<MachineDeps>; store?: Store; second?: number } = {},
 ) {
   const store = o.store ?? new Store()
   const projectName = o.project ?? 'hub-project'
@@ -237,6 +238,7 @@ export async function hubHost(
   const apps = o.apps ? hostApps(store, mgr) : null
   const registry = storeRegistry(store)
   if (!o.store) registry.add({ id: 'm1', name: 'Remote box', sshTarget: 'box', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
+  if (!o.store && o.second !== undefined) registry.add({ id: 'm2', name: 'Second box', sshTarget: 'box2', remote: { shell: 'posix' }, addedAt: 2, acceptedVersions: null })
   const reverse: Partial<MachineDeps> =
     o.reverse === false
       ? {}
@@ -288,7 +290,7 @@ export async function hubHost(
     registry,
     projectDeletes: storeProjectDeletes(store),
     tellPerson: () => {},
-    tunnelFor: () => new DirectTunnel(() => lineFor(machinePort)),
+    tunnelFor: (record) => new DirectTunnel(() => lineFor(record.id === 'm2' && o.second !== undefined ? o.second : machinePort)),
     retryMs: [50, 200],
     client: { maxBackoffMs: 100 },
     ...(o.origin ? { ownerOf: (sessionId: string) => mgr.remote.linkedHost.remoteAgentParent(sessionId) } : {}),

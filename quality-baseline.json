@@ -21,7 +21,7 @@
       "duplicatedPercent": 0.29,
       "similarFunctions": 3,
       "sameNameHelpers": 57,
-      "prosePairs": 65,
+      "prosePairs": 64,
       "classListPairs": 0
     },
     "packages/common": {
@@ -80,7 +80,7 @@
       "packages/agent-host/src/main.ts": 31,
       "packages/agent-host/src/sessions/wire.ts": 47,
       "packages/ui/src/app/App.tsx": 40,
-      "packages/ui/src/features/settings/Settings.tsx": 39,
+      "packages/ui/src/features/settings/Settings.tsx": 38,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
       "packages/agent-host/src/rpc.ts": 21,

@@ -81,7 +81,7 @@ export class ToolQueries {
     const key = `${m.tool}:${cwd}`
     // Looked up in memory first, then on disk. The list has to survive the host being turned off and
     // back on, so slash commands still work for a sleeping session
-    const cached = this.commandCache.get(key) ?? this.host.store.settings.loadCommands<CommandInfo[]>(m.tool, cwd) ?? undefined
+    const cached = this.commandCache.get(key) ?? this.host.store.settings.loadCommands(m.tool, cwd) ?? undefined
     if (cached) remember(this.commandCache, key, cached)
 
     const handle = this.host.handles.get(sessionId)

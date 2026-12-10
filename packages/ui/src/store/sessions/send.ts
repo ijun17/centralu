@@ -99,6 +99,14 @@ function draftsWith(
   }
 }
 
+/** The person's messages a Stop left undelivered (#2696), back in the composer: as they are in an empty draft, after a blank line otherwise */
+export function withUndelivered(drafts: Record<string, Draft>, sessionId: string, texts: readonly string[]): Record<string, Draft> {
+  const back = texts.filter((t) => t !== '').join('\n\n')
+  if (!back) return drafts
+  const cur = drafts[sessionId] ?? EMPTY_DRAFT
+  return { ...drafts, [sessionId]: { ...cur, text: cur.text ? `${cur.text}\n\n${back}` : back } }
+}
+
 function restoreDraft(
   set: (fn: (s: AppState) => Partial<AppState>) => void,
   sessionId: string,

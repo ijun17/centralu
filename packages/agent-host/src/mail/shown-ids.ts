@@ -14,9 +14,9 @@ export type RefComputers = {
 
 /**
  * How the host a text is read on names sessions, as far as this host knows it: `here` its own sessions' host, the hubs that link it (by label, and
- * its id there), whether another machine of such a hub goes without that hub's label, and `of`, an address of this host's as that host has it
+ * its id there), and `of`, an address of this host's as that host has it
  */
-type View = { here: string | null; hubs: readonly { id: string; label: string; you: string | null }[]; bare(machine: string): boolean; of(address: string): string }
+type View = { here: string | null; hubs: readonly { id: string; label: string; you: string | null }[]; of(address: string): string }
 
 /** Whether `v` has a shape `ShownIds.shown` prints for a session: its id, behind at most two computers (`<label>.<machine>.<id>`) */
 export function isShownId(v: string, computers = 2): boolean {
@@ -30,8 +30,8 @@ export class ShownIds {
 
   /**
    * How a tool prints `address`, in the form `ref` reads back: a session here by its id, one on another computer as `<computer>.<id>`
-   * (a hub by its label; another machine of a hub under that hub's label too while several hubs link this one, or one of this host's
-   * machines has its id), the person as `person`. An app's address stays as it is. A hub this computer no longer links has no label left:
+   * (a hub by its label; another machine of a hub always under that hub's label, `<label>.<machine>.<id>`, the one form
+   * `MailAcross.shownAddress` reads, #2727), the person as `person`. An app's address stays as it is. A hub this computer no longer links has no label left:
    * its id stands in, and reads back as no session. `reader`: a session on the other side of a link that reads the text, for which it is
    * printed as its host reads it back (`viewOf`)
    */
@@ -45,7 +45,6 @@ export class ShownIds {
     const dot = p.sessionId.indexOf('.')
     const machine = p.sessionId.slice(0, dot)
     if (dot > 0 && hub?.you === machine) return p.sessionId.slice(dot + 1)
-    if (dot > 0 && hub && v.bare(machine)) return p.sessionId
     return `${hub?.label ?? p.host}.${p.sessionId}`
   }
 
@@ -63,12 +62,12 @@ export class ShownIds {
       const dot = r.sessionId.indexOf('.')
       const machine = r.sessionId.slice(0, dot)
       const label = c.label()
-      if (r.host === this.d.hostId && dot > 0 && label && c.machine(machine)) return { here: null, hubs: [{ id: r.host, label, you: machine }], bare: () => false, of: (a) => a }
+      if (r.host === this.d.hostId && dot > 0 && label && c.machine(machine)) return { here: null, hubs: [{ id: r.host, label, you: machine }], of: (a) => a }
       const hub = hubs.find((h) => h.id === r.host)
       const of = (a: string) => (hub ? inHubTerms(a, hub.id, hub.you ? { host: this.d.hostId, id: hub.you } : undefined) : a)
-      if (hub && dot > 0 && machine !== hub.you && hub.offered) return { here: null, hubs: [{ id: hub.id, label: hub.offered, you: machine }], bare: () => false, of }
-      if (hub) return { here: hub.id, hubs: [], bare: () => false, of }
+      if (hub && dot > 0 && machine !== hub.you && hub.offered) return { here: null, hubs: [{ id: hub.id, label: hub.offered, you: machine }], of }
+      if (hub) return { here: hub.id, hubs: [], of }
     }
-    return { here: this.d.hostId, hubs, bare: (m) => hubs.length === 1 && !c.machine(m), of: (a) => a }
+    return { here: this.d.hostId, hubs, of: (a) => a }
   }
 }

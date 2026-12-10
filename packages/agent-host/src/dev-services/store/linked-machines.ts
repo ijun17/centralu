@@ -2,7 +2,7 @@ import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import { isObj } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
-import { type SettingsRecords } from './settings.js'
+import { storedWholeNumber, type SettingsRecords } from './settings.js'
 
 /** One linked machine as stored (#82, v46): the registry's record (links/links.ts `MachineRecord`) */
 export type LinkedMachineRow = {
@@ -156,8 +156,8 @@ export class LinkedMachineRecords {
   private slotHighWater(): number {
     const raw = this.settings.appSetting(LINK_SLOT_KEY)
     if (raw === null) return 0
-    const n = Number(raw)
-    if (raw.trim() !== '' && Number.isSafeInteger(n) && n >= 0) return n
+    const n = storedWholeNumber(raw)
+    if (n !== null) return n
     console.error(`[store] app_settings.${LINK_SLOT_KEY} holds ${JSON.stringify(raw.slice(0, 40))}, not a slot; the next linked machine takes the slot after the highest in use`)
     return 0
   }

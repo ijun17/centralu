@@ -33,11 +33,15 @@ for (const width of [1280, 900, 480, 360]) {
     const cards = page.getByTestId('tool-card')
     await expect(cards).toHaveCount(3)
     for (let i = 0; i < 3; i++) {
-      const card = cards.nth(i)
-      const box = (await card.boundingBox())!
-      // The chevron is the card's last control, drawn inside the card's right edge
-      const chevron = card.locator('svg').last()
-      const c = (await chevron.boundingBox())!
+      // The card and its chevron (its last control) in one frame: the stream places its rows by their estimated size and
+      // moves them once measured, so two reads apart can see the card before such a move and the chevron after it (#2726)
+      const { box, c } = await cards.nth(i).evaluate((card) => {
+        const rect = (el: Element) => {
+          const { x, y, width, height } = el.getBoundingClientRect()
+          return { x, y, width, height }
+        }
+        return { box: rect(card), c: rect([...card.querySelectorAll('svg')].at(-1)!) }
+      })
       expect(c.x + c.width, `card ${i} chevron inside the card`).toBeLessThanOrEqual(box.x + box.width + 0.5)
       // It stands level with the middle of the header, as one row of controls does: a wrapped header leaves it on a line under the words
       expect(Math.abs(c.y + c.height / 2 - (box.y + box.height / 2)), `card ${i} chevron level with the header`).toBeLessThanOrEqual(3)

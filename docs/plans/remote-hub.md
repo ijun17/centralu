@@ -100,8 +100,8 @@ approval rule integers, pids) need the prefix too.
   suffixed (`studio-2`) when one of its own machines has that id (`labelHere`): worked out from
   the kept offer and its stored machines at each read, never stored itself. Text that hub writes
   for it still says `studio.<id>`, which reads here as its own machine's session, where there is
-  none: refused. Another machine of that hub goes under the label too when one of its own
-  machines has that machine's id. A machine added or removed later with the id of such a label
+  none: refused. Another machine of that hub always goes under the label, `<label>.<machine>.<id>`
+  ([tool-profiles.md "Naming a session"](../agent-host/tool-profiles.md#naming-a-session), #2727). A machine added or removed later with the id of such a label
   moves the label (`studio-2` back to `studio`), and the ids shown before are refused from then
   on. A suffixed label can be the one another hub offered: both answer to it, refused as
   ambiguous.

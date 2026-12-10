@@ -36,7 +36,13 @@ message sent while the turn wrote its answer queued, and the CLI runs it right a
 older than that protocol is interrupted plainly, as before. Codex removes what waits behind a compact or review
 (not while an adopted conversation opens: that Stop stops nothing yet) and interrupts a turn named by an in-flight
 response after Stop; an ACP tool drops the prompts it queued. Each reports the messages dropped as **not
-delivered**, asking the person to resend them. Mail that must not wake (a quiet input) is never the person's to
+delivered**, asking the person to resend them, as a warning `notice` (`stopUndelivered`, `adapters/session-kit.ts`), not
+an error (#2696): the Stop was the person's and the session is fine, and an error said during the Stop would hold the
+session in `error` past the stopped turn's `waiting_input`, which the state table does not let it leave. The person's
+own messages among them (typed in the window: `origin` human) ride on the notice (`undelivered`), and the window puts
+them back in that session's composer: as they are in an empty draft, after a blank line otherwise. Another session's,
+an app's or the mailbox's input is not given back. Other drops (a session closing, a tool exiting, a resume that fails)
+stay errors. Mail that must not wake (a quiet input) is never the person's to
 resend: Claude's `cancel_queued` cancels it with the rest, so it goes again, quiet. A turn error instead cancels only parent notes, via the SDK's optional
 `cancelAsyncMessage` / `cancel_async_message`, and preserves the person's local/SDK queue. Without that SDK
 method the CLI queue is left intact. SDK cancellation

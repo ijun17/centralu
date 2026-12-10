@@ -176,6 +176,18 @@ describe('tightening the lists', () => {
     ])
   })
 
+  it('keeps the lines a move already carried to the new path, lowered to what it holds', () => {
+    const carried = tighten(
+      list([['new.ts', UNSAFE, 2], ['new.ts', BANG, 3]]),
+      list([['new.ts', UNSAFE, 2], ['new.ts', BANG, 1]]),
+      new Set(['new.ts']),
+      (file) => file === 'new.ts',
+      [{ from: 'old.ts', to: 'new.ts' }],
+    )
+    expect(carried.allow).toEqual(list([['new.ts', UNSAFE, 2], ['new.ts', BANG, 1]]))
+    expect(carried.moves).toEqual([])
+  })
+
   it('counts only the files whose findings are known: not one that failed to parse, or one ESLint ignored', () => {
     const broken = { ...result('packages/a/src/broken.ts', [{ ...message(null), fatal: true }]), fatalErrorCount: 1 }
     const ignored = result('packages/a/src/ignored.ts', [{ ...message(null, 1), message: 'File ignored because of a matching ignore pattern.' }])

@@ -13,6 +13,7 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, HistoryEvent, HistoryM
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
+import { freshStartKey } from './session-start.js'
 import { CwdFiledAdapter, FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
@@ -1100,6 +1101,19 @@ describe('when the resume identifier does not exist yet', () => {
       id: string
     }
     await call('agents.send', { sessionId: s.id, text: 'leftover words' })
+
+    const r = (await m.processes.restartSession(s.id)) as { resumed: boolean; reason?: string }
+    expect(r.resumed).toBe(false)
+    expect(r.reason).toMatch(/Lost this session's resume id/)
+  })
+
+  // A boundary is written when a session changes tool; one that does not read (docs/stored-shapes.md rule 3) excuses nothing
+  it('a fresh-start boundary that is not a number excuses no history since', async () => {
+    const { m, call } = setup()
+    const p = (await trustedProject(call, tmpdir())) as { id: string }
+    const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
+    await call('agents.send', { sessionId: s.id, text: 'leftover words' })
+    store.settings.setAppSetting(freshStartKey(s.id), 'not a seq')
 
     const r = (await m.processes.restartSession(s.id)) as { resumed: boolean; reason?: string }
     expect(r.resumed).toBe(false)

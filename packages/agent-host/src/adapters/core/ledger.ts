@@ -1,8 +1,8 @@
 import type { Attachment, NormalizedEvent } from '@cc/protocol'
 import { withStderrTail } from '../../kernel/stream-text.js'
-import { INTERRUPTED_BY_TOOL, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
+import { INTERRUPTED_BY_TOOL, withAttachmentPaths, type AgentProcess, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts } from '../input-receipts.js'
-import { stopNotEnded, undeliveredError } from '../session-kit.js'
+import { stopNotEnded, stopUndelivered, undeliveredError } from '../session-kit.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 import { isMissingProgram, SessionProcess, toolNotInstalled, type ToolStart } from './tool-process.js'
 
@@ -21,8 +21,8 @@ export const STOP_CONFIRM_MS = 10_000
 /** What a session is doing; the queue drains only in `ready` */
 type Phase = 'opening' | 'ready' | 'closed'
 
-/** One input: its receipt's id, the name the host gave it (`turnInputs`), and what the wire writes */
-type Queued = { input: TurnInput; named: string | null }
+/** One input: its receipt's id, the name the host gave it (`turnInputs`), and what the wire writes; `mine`: the person typed it (#2696) */
+type Queued = { input: TurnInput; named: string | null; mine?: true }
 
 type Turn = {
   input: Queued
@@ -127,7 +127,7 @@ export class CoreSession<W extends ToolWire = ToolWire> {
       this.receipts.fail([receipt.id], new Error(`${this.wire.label} session is closed`))
       return receipt.done
     }
-    this.queue.push({ input: { id: receipt.id, text, compact, ...(attachments?.length ? { attachments } : {}) }, named })
+    this.queue.push({ input: { id: receipt.id, text, compact, ...(attachments?.length ? { attachments } : {}) }, named, ...(origin?.kind === 'human' ? { mine: true as const } : {}) })
     if (this.turn && this.wire.turns.interruptForInput && origin?.kind === 'human') {
       this.interruptForInput()
     } else {
@@ -246,7 +246,9 @@ export class CoreSession<W extends ToolWire = ToolWire> {
     if (!turn || this.phase !== 'ready') return
     turn.stopAsked = true
     // What waits behind the turn never runs after the person's Stop (#1640): said not delivered, as Claude and Codex say it
-    this.dropQueue('were still queued when the turn stopped')
+    const dropped = this.takeQueue('were still queued when the turn stopped')
+    const said = stopUndelivered(this.sessionId, dropped.length, dropped.flatMap((q) => (q.mine ? [withAttachmentPaths(q.input.text, q.input.attachments)] : [])))
+    if (said) this.emit(said)
     this.wire.interrupt?.()
     this.wire.releaseCards()
     if (!turn.stopTimer) {
@@ -345,10 +347,15 @@ export class CoreSession<W extends ToolWire = ToolWire> {
   }
 
   private dropQueue(when: string): void {
-    const count = this.queue.length
-    if (count === 0) return
-    this.receipts.fail(this.queue.splice(0).map((q) => q.input.id), new Error(`${count} message(s) ${when}`))
-    this.emit(undeliveredError(this.sessionId, count, when))
+    const count = this.takeQueue(when).length
+    if (count > 0) this.emit(undeliveredError(this.sessionId, count, when))
+  }
+
+  /** Empties the queue, failing each input's receipt with why it did not run */
+  private takeQueue(when: string): Queued[] {
+    const taken = this.queue.splice(0)
+    if (taken.length > 0) this.receipts.fail(taken.map((q) => q.input.id), new Error(`${taken.length} message(s) ${when}`))
+    return taken
   }
 
   async dispose(): Promise<void> {

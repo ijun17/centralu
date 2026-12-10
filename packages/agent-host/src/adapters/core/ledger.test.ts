@@ -167,6 +167,8 @@ function said(events: readonly NormalizedEvent[]): string[] {
     if (e.type === 'turn_complete') return ['complete']
     if (e.type === 'session_live') return [`live:${e.reason ?? ''}`]
     if (e.type === 'error') return [e.error.code === 'adapter_crashed' ? 'crashed' : e.error.message.includes('still queued') ? 'undelivered' : `error:${e.error.retryable}`]
+    // What a Stop drops is a warning (#2696): an error would hold the session in `error` past the turn's end
+    if (e.type === 'notice' && e.text.includes('still queued')) return ['stop dropped']
     return []
   })
 }
@@ -197,7 +199,7 @@ class Model {
         if (this.phase !== 'ready' || !this.running) break
         this.stopAsked = true
         // What waits behind the turn is dropped, not run after the Stop (#1640)
-        if (this.queue.length) this.said.push('undelivered')
+        if (this.queue.length) this.said.push('stop dropped')
         for (const q of this.queue.splice(0)) this.outcome.set(q, 'fail')
         // `agy`: SIGINT ends the process, and its exit ends the turn it stopped
         if (this.kind === 'agy') {
@@ -442,6 +444,35 @@ describe('the ledger, case by case', () => {
     await expect(w.session.sendTracked('late')).rejects.toThrow('Tool session is closed')
     expect(w.events).toEqual([])
   })
+
+  it('a Stop says what it dropped as a warning, gives the person back their own words and not another sender’s, and rests in waiting_input (#2696)', async () => {
+    const w = world('acp')
+    await w.session.ready
+    w.session.send('one')
+    w.session.send('mine', { origin: { kind: 'human' } })
+    w.session.send('from another session')
+    w.session.interrupt()
+    w.wire.end({ how: 'interrupted' })
+    await settle()
+    expect(w.events.filter((e) => e.type === 'notice')).toEqual([
+      { type: 'notice', sessionId: expect.any(String), level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['mine'] },
+    ])
+    expect(said(w.events)).toEqual(['working', 'stop dropped', 'waiting:interrupted'])
+    await w.session.dispose()
+  })
+
+  it('gives back a dropped message as the tool was given it, its files as @path lines, an attachment-only one without a blank start (#2696)', async () => {
+    const w = world('acp')
+    await w.session.ready
+    w.session.send('one')
+    w.session.send('see this', { origin: { kind: 'human' }, attachments: [{ kind: 'file', path: 'src/a.ts', name: 'a.ts' }] })
+    w.session.send('', { origin: { kind: 'human' }, attachments: [{ kind: 'image', path: '/tmp/shot.png', name: 'shot.png' }] })
+    w.session.interrupt()
+    w.wire.end({ how: 'interrupted' })
+    await settle()
+    expect(w.events.find((e) => e.type === 'notice')).toMatchObject({ undelivered: ['see this\n\n@src/a.ts', '@/tmp/shot.png'] })
+    await w.session.dispose()
+  })
 })
 
 describe('a tool whose Stop ends its process (agy, session-core.md §8)', () => {
@@ -463,7 +494,7 @@ describe('a tool whose Stop ends its process (agy, session-core.md §8)', () => 
     expect(w.wire.writes).toEqual(['one@p1', 'three@p2'])
     expect(w.wire.launches).toEqual([null, { externalId: 'conv-1' }])
     expect(w.wire.opens).toEqual([null, { externalId: 'conv-1' }])
-    expect(said(w.events)).toEqual(['working', 'undelivered', 'waiting:interrupted', 'working'])
+    expect(said(w.events)).toEqual(['working', 'stop dropped', 'waiting:interrupted', 'working'])
     await w.session.dispose()
   })
 

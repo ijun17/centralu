@@ -206,7 +206,9 @@ module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/
 A session is named by its id (`session-ref.ts`):
 
 - **Short id**: the first 8 characters of its UUID; a session on another machine is `<machine>.<short id>`. A short id
-  without a machine looks only at this machine's sessions, so it never matches another machine's.
+  without a machine looks only at this machine's sessions, so it never matches another machine's. On a linked machine,
+  the hub's sessions are `<hub label>.<short id>` and the hub's other machines' `<hub label>.<machine>.<short id>`,
+  always under the hub's label, the one form it reads back (`ShownIds.shown`, `MailAcross.shownAddress`, #2727).
 - **Shown** as `"name" (short id)` (`label`), in every answer, notice and list, so what a model copies reads back.
 - **Resolved** by `resolve`: live and archived sessions here, the linked machines' sessions, and the handoff record. A
   handed-off session comes with the session that took over. A session the caller's role does not read is answered as one

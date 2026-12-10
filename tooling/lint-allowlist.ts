@@ -85,7 +85,7 @@ export const eslintOptions = (cwd: string): ESLint.Options => ({ cwd, ...LINT_OP
 export const ASSERTIONS: Readonly<Record<string, number>> = {
   'apps/desktop': 3,
   'apps/web': 6,
-  'packages/agent-host': 298,
+  'packages/agent-host': 297,
   'packages/core': 1,
   'packages/platform': 3,
   'packages/protocol': 0,
@@ -358,7 +358,9 @@ export function tighten(
   exists: (file: string) => boolean,
   renames: readonly Rename[] = [],
 ): { allow: Allowlist; moves: Move[] } {
-  const moved = alongRenames(allow, renames)
+  // A rename whose old path the lists no longer name was carried with the move (`pnpm module-move` rewrites them): the
+  // lines under its new path are its own, not a stale line to replace (#2708)
+  const moved = alongRenames(allow, renames.filter(({ from }) => allow.has(from)))
   const out: Allowlist = new Map()
   for (const [file, rules] of moved) {
     if (!exists(file)) continue

@@ -1,8 +1,8 @@
 import type { NormalizedEvent } from '@cc/protocol'
-import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver } from '../contract.js'
+import { INTERRUPTED_BY_TOOL, type EventSink, type InputObserver, type InputOrigin } from '../contract.js'
 import { InputReceipts, type InputReceipt } from '../input-receipts.js'
 import { isUuid } from '../../kernel/uuid.js'
-import { stopNotConfirmed, stopNotEnded, undeliveredError } from '../session-kit.js'
+import { stopNotConfirmed, stopNotEnded, stopUndelivered, undeliveredError } from '../session-kit.js'
 import { STOP_CONFIRM_MS } from './ledger.js'
 import type { MidTurnInput, MidTurnWire, ToolTurnEnding } from './seam.js'
 
@@ -85,8 +85,8 @@ export class MidTurnLedger {
   }
 
   /** `id`: the host's name for the input (a UUID), which the turn that opens for it names back (#1639) */
-  send(text: string, id?: string): void {
-    this.enqueue({ text, receipt: null, ...(id !== undefined && isUuid(id) ? { name: id } : {}) })
+  send(text: string, id?: string, origin?: InputOrigin): void {
+    this.enqueue({ text, receipt: null, ...(id !== undefined && isUuid(id) ? { name: id } : {}), ...(origin?.kind === 'human' ? { mine: true as const } : {}) })
   }
 
   /** `id`: the host's name for the input, which becomes its receipt's id when it is a UUID, so the tool names it back */
@@ -355,8 +355,9 @@ export class MidTurnLedger {
      * What waits behind a compact or review never runs after the Stop (#1640): said not delivered. Not while the conversation opens:
      * the turn a Stop is for is not known yet, so nothing is stopped, and what was sent goes into the turn the tool is running
      */
-    const dropped = this.phase === 'opening' ? 0 : this.takeQueued()
-    if (dropped > 0) this.emit(undeliveredError(this.sessionId, dropped, 'were still queued when the turn stopped'))
+    const dropped = this.phase === 'opening' ? [] : this.queue.splice(0)
+    const said = stopUndelivered(this.sessionId, dropped.length, dropped.flatMap((q) => (q.mine ? [q.text] : [])))
+    if (said) this.emit(said)
     if (this.phase === 'ready' && this.running === null && this.unanswered === 0 && this.queue.length === 0) {
       this.wire.idleStop?.(tracked)
       this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })

@@ -11,7 +11,13 @@ other, on this computer or on one linked to it, both ways (owner decision 2026-1
 session by one call to that computer (`MailAcross.send`): a machine calls the hub (`hub.mail`, on the connection the hub
 offered on), a hub calls the machine (`host.mail`), and mail between two machines goes through the hub. The recipient's
 host writes it with its own send, its checks and guards, and answers with the message id; only then does the sender's
-host keep a copy under the same id (`Mailbox.sentAcross`), which its delivery never tries. Each change to a row
+host keep a copy under the same id (`Mailbox.sentAcross`), which its delivery never tries. The copy names the recipient
+by the address the recipient's host answered with, its id whole, when that is the session the sender named: a short id
+is completed only where the session is, and a copy under the short one would match no reply or receipt from there
+(#2703). One rule (`completes`, mail/across-core.ts) decides it, for a copy written on the answer and for one adopted
+when the other side's row or reply comes first: the same host and machine, and an id short or whole, in any case, that
+the answer completes. An answer naming anything else (another party, machine or id) leaves the address the sender gave.
+Each change to a row
 of such a message is pushed to the other side (`*.mailRows`, merged forward only: the recipient's host decides
 delivered, read, answered and handled, the sender's host withdrawn), and a Centralu notice to a session on the other
 side is passed on as a notice. Addresses on the wire are the hub's
