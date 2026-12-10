@@ -2268,7 +2268,8 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
 
   // #2758: GitHub answered the squash with its GraphQL failure, and the pull request waited for a person to queue it again
   it('asks again on the same head when GitHub fails the merge call, and lands it with no attention', async () => {
-    runtime(ghState({ mergeFails: { n: 1, text: 'GraphQL: Something went wrong while executing your query. Please include `ABCD:1234` when reporting this issue.' } }))
+    // A clock that steps 20 minutes a poll is past the outage's pause at the next one
+    runtime(ghState({ mergeFails: { n: 1, text: 'GraphQL: Something went wrong while executing your query. Please include `ABCD:1234` when reporting this issue.' } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge on the next try')
     expect(writes().map((w) => w.slice(0, 2).join(' '))).toEqual(['merge 77', 'delete feat/b77'])
