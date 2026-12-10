@@ -344,13 +344,13 @@ export function check({ ts, paths, read, readBase, changed, diff, cruise, tools 
 
 const WRITE = `Change ${BASELINE_FILE} in this pull request`
 
-/** A number the change raises over the base's baseline needs its reason. A package new to the file raises each of its numbers. */
-function raises(before, after) {
+/** A number the change raises over the base's baseline needs its reason. A package new to the file raises each of its numbers; `keys` picks which are read. */
+function raises(before, after, keys = () => true) {
   if (!before) return []
   const [was, now] = [ratcheted(before), ratcheted(after)]
   const isRaise = (key) => (key in was ? now[key] > was[key] : key.startsWith('packages.') && now[key] > 0)
   return Object.keys(now)
-    .filter(isRaise)
+    .filter((key) => keys(key) && isRaise(key))
     .map((key) => `${BASELINE_FILE}: ${key} rises from ${was[key] ?? 'nothing'} to ${now[key]}. A raise needs its reason: exempt quality-baseline with it, and it goes into Verified.`)
 }
 
@@ -386,17 +386,31 @@ function exactCounts(after, likeness, ours) {
   return { findings, notes }
 }
 
+/**
+ * Each hub the file keeps whose fan-out, read from every module the cruise found (`rows`), is over the file's: a hub only
+ * sheds imports. Read from every module, not the measured top `HUBS`, so a hub that gained imports while others pushed it
+ * out of the top still counts (#2752). pre-pr's check and the whole tree's both use it
+ */
+export function hubRises(kept, rows) {
+  const measured = Object.fromEntries(rows.map((r) => [r.source, r.fanOut]))
+  return Object.entries(kept?.hubs?.fanOut ?? {})
+    .filter(([m, v]) => (measured[m] ?? 0) > v)
+    .map(([m, v]) => `${m} imports ${measured[m]} of the repository's modules, over the baseline's ${v}: a hub may only shed imports. Move what it gained into a module of its own.`)
+}
+
 /** A hub may only shed imports; one that sheds some has the lower number written */
 function hubs(after, rows) {
   const measured = Object.fromEntries(rows.map((r) => [r.source, r.fanOut]))
-  return Object.entries(after.hubs?.fanOut ?? {}).flatMap(([m, v]) => {
+  const shed = Object.entries(after.hubs?.fanOut ?? {}).flatMap(([m, v]) => {
     const now = measured[m]
     if (now === undefined) return [`${WRITE}: ${m} is gone, so it leaves hubs.fanOut (pnpm quality --baseline picks the next hub).`]
-    if (now > v) return [`${m} imports ${now} of the repository's modules, over the baseline's ${v}: a hub may only shed imports. Move what it gained into a module of its own.`]
-    if (now < v) return [`${WRITE}: ${m}'s fan-out is down to ${now}.`]
-    return []
+    return now < v ? [`${WRITE}: ${m}'s fan-out is down to ${now}.`] : []
   })
+  return [...hubRises(after, rows), ...shed]
 }
+
+/** What a measured tree raises over the file `kept`: a package's ratcheted number, or a kept hub's fan-out among all `rows` */
+const treeRises = (kept, measured, rows) => [...raises(kept, measured, (key) => key.startsWith('packages.')), ...hubRises(kept, rows)]
 
 /**
  * The baseline's own rules: a number the change raises needs its reason (an exemption of the check, which goes into Verified);
@@ -426,14 +440,18 @@ export function readText(dir) {
 
 /** The checkout's files: tracked ones, and new ones not ignored */
 const checkoutFiles = (dir) => git(dir, ['ls-files', '--cached', '--others', '--exclude-standard']).split('\n').filter(Boolean)
-const measureCheckout = (dir) => measure({ paths: checkoutFiles(dir), read: readText(dir), ts: typescriptOf(dir), cruise: depcruise(dir), doors: sealedFrontDoors(dir) })
+/** The checkout measured as the baseline holds it, and every module's fan-out (`fans`), which the hubs' check reads */
+const measureCheckout = (dir) => {
+  const cruise = depcruise(dir)
+  return { measured: measure({ paths: checkoutFiles(dir), read: readText(dir), ts: typescriptOf(dir), cruise, doors: sealedFrontDoors(dir) }), rows: fans(cruise) }
+}
 
 /**
  * Rewrites the baseline in `dir` from `measured` when no number it holds rises; else writes nothing and answers 1. The merge
  * queue runs it on a conflict in the file (#2744): two lowerings merge, and a raise is left to the pull request's review.
  */
-export function tightenBaseline(dir, measured) {
-  const up = raises(keptBaseline(dir), measured)
+export function tightenBaseline(dir, measured, rows) {
+  const up = treeRises(keptBaseline(dir), measured, rows)
   if (up.length) {
     console.error(`${BASELINE_FILE} is not written: the merged tree raises what it holds, which a review decides.`)
     for (const line of up) console.error(line)
@@ -447,7 +465,7 @@ export function tightenBaseline(dir, measured) {
  * there is no file. CI's `verify` runs it on a pull request and on the merge queue's batch (#2747), so a rise fails before it
  * lands; a lowered number fails nothing, as two pull requests that each lower one merge into a tree under the file.
  */
-export function compareBaseline(kept, measured) {
+export function compareBaseline(kept, measured, rows) {
   if (!kept) {
     console.error(`There is no ${BASELINE_FILE}: pnpm quality --baseline writes it.`)
     return 1
@@ -455,7 +473,7 @@ export function compareBaseline(kept, measured) {
   const [was, now] = [ratcheted(kept), ratcheted(measured)]
   const moved = Object.keys({ ...was, ...now }).filter((key) => was[key] !== now[key])
   for (const k of moved) console.log(`${k}: ${was[k] ?? '-'} in ${BASELINE_FILE}, ${now[k] ?? '-'} measured`)
-  const up = raises(kept, measured)
+  const up = treeRises(kept, measured, rows)
   for (const line of up) console.error(line)
   if (!moved.length) console.log(`${BASELINE_FILE} matches the repository.`)
   else if (!up.length) console.log(`No number rises over ${BASELINE_FILE}; pnpm quality --tighten writes the lowered ones.`)
@@ -475,14 +493,20 @@ function writeBaseline(dir, measured) {
 
 /** What each argument does; none compares the repository with the baseline ({@link compareBaseline}) */
 const MODES = {
-  '--tighten': (dir) => tightenBaseline(dir, measureCheckout(dir)),
+  '--tighten': (dir) => {
+    const { measured, rows } = measureCheckout(dir)
+    return tightenBaseline(dir, measured, rows)
+  },
   '--reuse-index': (dir) => {
     writeFileSync(join(dir, REUSE_INDEX), reuseIndex(typescriptOf(dir), checkoutFiles(dir), readText(dir)))
     console.log(`Wrote ${REUSE_INDEX}`)
     return 0
   },
-  '--baseline': (dir) => writeBaseline(dir, measureCheckout(dir)),
-  compare: (dir) => compareBaseline(keptBaseline(dir), measureCheckout(dir)),
+  '--baseline': (dir) => writeBaseline(dir, measureCheckout(dir).measured),
+  compare: (dir) => {
+    const { measured, rows } = measureCheckout(dir)
+    return compareBaseline(keptBaseline(dir), measured, rows)
+  },
 }
 
 function main(argv) {
