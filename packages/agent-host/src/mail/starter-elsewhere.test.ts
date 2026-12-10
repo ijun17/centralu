@@ -13,7 +13,7 @@ const HUB = 'hub-bbbbbbbb'
 const taskIn = (w: ReturnType<typeof hostWorld>) => {
   let n = 0
   return (to: string, sender: string, origin: MailRow['origin']) =>
-    w.store.mailbox.insert(
+    w.store.mailbox.messages.insert(
       {
         id: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ${++n}`, sender, senderProject: null, kind: 'message', body: 'work', origin, needsReply: true, replyTo: null, causeId: null,
         depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, legacyThread: null, createdAt: w.clock.t + n,
@@ -46,10 +46,10 @@ describe("the parent a hub's start_agent gives a session on this machine (#2520)
     const task = taskIn(w)
     const mine = task(at('m1.x'), at('a'), 'start_agent')
     const others = task(at('m1.y'), at('w'), 'start_agent')
-    w.store.mailbox.settle(mine.id, at('m1.x'), 'answered', w.clock.t)
+    w.store.mailbox.replies.settle(mine.id, at('m1.x'), 'answered', w.clock.t)
     w.mail.handoffs.handOver(at('a'), at('b'), 'all', [at('m1.x'), at('m1.y')])
-    expect(w.store.mailbox.message(mine.id)?.sender).toBe(at('b'))
-    expect(w.store.mailbox.message(others.id)?.sender).toBe(at('w'))
+    expect(w.store.mailbox.messages.message(mine.id)?.sender).toBe(at('b'))
+    expect(w.store.mailbox.messages.message(others.id)?.sender).toBe(at('w'))
     expect(w.mail.handoffs.takeMoves()).toEqual([{ from: at('a'), to: at('b'), ids: [mine.id] }])
     w.stop()
   })

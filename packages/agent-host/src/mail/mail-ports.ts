@@ -1,4 +1,4 @@
-import type { MailboxRecords } from '../dev-services/store/mailbox.js'
+import type { MailMessages } from '../dev-services/store/mailbox.js'
 import { PERSON } from '../kernel/address.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
@@ -13,7 +13,7 @@ export type MailPortsHost = {
   caller(sessionId: string): MailCaller | undefined
   assistantAddress(): string | null
   address(sessionId: string): string
-  records: Pick<MailboxRecords, 'message' | 'recipient' | 'recipients' | 'roleVia'>
+  records: Pick<MailMessages, 'message' | 'recipient' | 'recipients' | 'roleVia'>
   /** Absent when this host links no computer */
   across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
 }

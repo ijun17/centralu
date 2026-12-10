@@ -15,7 +15,7 @@ describe("a hub's handoff on the machine its original's mail came from (#2530)",
     const w = hostWorld()
     let n = 0
     const sent = (sender: string, readAt: number | null = null) =>
-      w.store.mailbox.insert(
+      w.store.mailbox.messages.insert(
         {
           id: `${HOST}.m_01JZZZZZZZZZZZZZZZZZZZZZZ${++n}`, sender, senderProject: null, kind: sender === CENTRALU ? 'notice' : 'message', body: 'Done with A.', origin: 'mail',
           needsReply: false, replyTo: null, causeId: null, depth: 0, urgent: false, facts: {}, choices: null, subject: null, dedupeKey: null, legacyThread: null, createdAt: w.clock.t + n,
@@ -25,8 +25,8 @@ describe("a hub's handoff on the machine its original's mail came from (#2530)",
     const note = sent(at('a'))
     const others = [sent(CENTRALU), sent(sessionAddress('hub-cccccccc', 'z')), sent(at('b'), w.clock.t)]
     expect(w.mail.handoffs.moveAcross(FROM, TO, [note, ...others])).toBe(1)
-    expect(w.store.mailbox.recipients(note).map((r) => r.recipient)).toEqual([TO])
-    for (const id of others) expect(w.store.mailbox.recipients(id).map((r) => r.recipient)).toEqual([FROM])
+    expect(w.store.mailbox.messages.recipients(note).map((r) => r.recipient)).toEqual([TO])
+    for (const id of others) expect(w.store.mailbox.messages.recipients(id).map((r) => r.recipient)).toEqual([FROM])
     w.stop()
   })
 })

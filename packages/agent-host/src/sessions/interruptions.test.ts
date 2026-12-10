@@ -158,11 +158,11 @@ async function parentAndChild(h: ReturnType<typeof host>) {
 }
 
 /** Centralu's notices in `session`'s mailbox */
-const noticesTo = (session: string) => store.mailbox.feedOf(addressOf(session), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
+const noticesTo = (session: string) => store.mailbox.messages.feedOf(addressOf(session), { limit: 500 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
 /** The mail that started `child`, from `parent`, and its row for the child */
 const taskTo = (parent: string, child: string) => {
-  const task = store.mailbox.feedOf(addressOf(child), { limit: 50 }).find((m) => m.sender === addressOf(parent) && m.needsReply)!
-  return { task, row: store.mailbox.recipient(task.id, addressOf(child))! }
+  const task = store.mailbox.messages.feedOf(addressOf(child), { limit: 50 }).find((m) => m.sender === addressOf(parent) && m.needsReply)!
+  return { task, row: store.mailbox.messages.recipient(task.id, addressOf(child))! }
 }
 /** What the start does on its first timer tick (an update's Continue) has run; this waits past it */
 const startNoticesRan = () => new Promise<void>((r) => setTimeout(() => setImmediate(r), 0))

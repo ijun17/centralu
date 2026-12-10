@@ -11,7 +11,7 @@ import { ChildOwnershipRecords } from './store/child-ownership.js'
 import { GridRecords } from './store/grid.js'
 import { HandoffMarkers } from './store/handoff-markers.js'
 import { LinkedMachineRecords } from './store/linked-machines.js'
-import { MailboxRecords } from './store/mailbox.js'
+import { mailStoreOf, type MailStore } from './store/mailbox.js'
 import { UserAppAdoptionRecords } from './store/user-app-adoption.js'
 import { MessageRecords } from './store/messages.js'
 import { MigrationRunner } from './store/migrate-runner.js'
@@ -68,7 +68,7 @@ export class Store extends MigrationRunner {
   readonly keptRuns: KeptRuns
   readonly children: ChildOwnershipRecords
   /** Mail without threads: messages and each recipient's row (#1684, v65) */
-  readonly mailbox: MailboxRecords
+  readonly mailbox: MailStore
   readonly machines: LinkedMachineRecords
   /** Limit readings and tokens per hour, kept for the usage history (docs/agent-host/usage.md "Usage over time") */
   readonly usage: UsageRecords
@@ -94,8 +94,8 @@ export class Store extends MigrationRunner {
     this.appRuns = new AppRunRecords(this.db)
     this.keptRuns = new KeptRuns(this.db)
     this.children = new ChildOwnershipRecords(this.db)
-    this.mailbox = new MailboxRecords(this.db)
-    this.trash = new TrashRecords(this.db, this.sessions, this.mailbox)
+    this.mailbox = mailStoreOf(this.db)
+    this.trash = new TrashRecords(this.db, this.sessions, this.mailbox.messages)
     this.machines = new LinkedMachineRecords(this.db, this.settings)
     this.adoption = new UserAppAdoptionRecords(this.db, this.settings)
     this.usage = new UsageRecords(this.db)

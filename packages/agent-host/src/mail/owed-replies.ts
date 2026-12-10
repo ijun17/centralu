@@ -1,4 +1,4 @@
-import type { MailRow, MailboxRecords, RecipientRow } from '../dev-services/store/mailbox.js'
+import type { MailRow, MailStore, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { HandledWhy, ReleaseWhy } from '../dev-services/store/mail-facts.js'
 import { isPerson, parseAddress, senderKind } from '../kernel/address.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
@@ -6,7 +6,7 @@ import type { ReaderMail, MailView } from './port.js'
 
 /** What it reads and writes with: the mailbox's records, words, clock and transaction, and how it shows a mail to a reader */
 type OwedDeps = {
-  records: MailboxRecords
+  records: MailStore
   texts: MailTexts
   now: () => number
   run: <T>(fn: () => T) => T
@@ -35,10 +35,10 @@ export class OwedReplies {
    * that got its mail last in a ring of sessions is reminded
    */
   unanswered(recipient: string): { row: RecipientRow; item: ReaderMail }[] {
-    return this.d.records.awaitingAnswer(recipient).flatMap((row) => {
-      const m = this.d.records.message(row.messageId)
+    return this.d.records.replies.awaitingAnswer(recipient).flatMap((row) => {
+      const m = this.d.records.messages.message(row.messageId)
       if (!m) return []
-      const asked = this.d.records.search({ unansweredFrom: recipient, since: row.deliveredAt ?? m.createdAt, limit: 1 })
+      const asked = this.d.records.messages.search({ unansweredFrom: recipient, since: row.deliveredAt ?? m.createdAt, limit: 1 })
       return asked.length > 0 ? [] : [{ row, item: this.d.item(m, recipient) }]
     })
   }
@@ -52,16 +52,16 @@ export class OwedReplies {
   reminded(recipient: string, rows: readonly { row: RecipientRow }[]): void {
     const now = this.d.now()
     this.d.run(() => {
-      for (const { row } of rows) this.d.records.countReminder(row.messageId, recipient, now)
+      for (const { row } of rows) this.d.records.replies.countReminder(row.messageId, recipient, now)
     })
   }
 
   /** Two reminders went unanswered: the mail is marked handled for its reader, and its sender told (W18) */
   handledAfterReminders(recipient: string, row: RecipientRow): void {
-    const m = this.d.records.message(row.messageId)
+    const m = this.d.records.messages.message(row.messageId)
     if (!m) return
     this.d.run(() => {
-      if (this.d.records.settle(m.id, recipient, 'done', this.d.now()) === 0) return
+      if (this.d.records.replies.settle(m.id, recipient, 'done', this.d.now()) === 0) return
       this.d.changed(m, [recipient])
       this.toldSender(m, { why: 'reminders' }, (by) => this.d.texts.unansweredAfterReminders(m, by), recipient)
     })
@@ -77,15 +77,15 @@ export class OwedReplies {
     const owed = reason.why === 'person' || reason.why === 'stoppedBy'
     const release = STOP_RELEASES[reason.why]
     this.d.run(() => {
-      for (const row of this.d.records.owedBy(session)) {
-        const m = this.d.records.message(row.messageId)
+      for (const row of this.d.records.replies.owedBy(session)) {
+        const m = this.d.records.messages.message(row.messageId)
         if (!m) continue
         if (owed && senderKind(m.sender) === 'app') continue
         // Left owed, its sender is told once (review L2): a session stopped again before it answers tells nobody again
-        if (owed && !this.d.records.markStopTold(m.id, session, this.d.now())) continue
+        if (owed && !this.d.records.delivery.markStopTold(m.id, session, this.d.now())) continue
         if (!owed) {
-          if (this.d.records.settle(m.id, session, 'done', this.d.now()) === 0) continue
-          if (release && row.deliveredAt === null) this.d.records.markReleased(m.id, session, this.d.now(), release)
+          if (this.d.records.replies.settle(m.id, session, 'done', this.d.now()) === 0) continue
+          if (release && row.deliveredAt === null) this.d.records.replies.markReleased(m.id, session, this.d.now(), release)
           this.d.changed(m, [session])
         }
         const told = reason.why === 'stoppedBy' ? { ...reason, you: m.sender === reason.by } : reason
@@ -97,9 +97,9 @@ export class OwedReplies {
   /** `session` was archived with no session taking over from it: the mail it sent that waits for a reply is withdrawn, and each reader told (design §12) */
   senderArchived(session: string): void {
     this.d.run(() => {
-      for (const m of this.d.records.search({ unansweredFrom: session })) {
-        for (const row of this.d.records.recipients(m.id)) {
-          if (row.settled !== null || this.d.records.settle(m.id, row.recipient, 'withdrawn', this.d.now()) === 0) continue
+      for (const m of this.d.records.messages.search({ unansweredFrom: session })) {
+        for (const row of this.d.records.messages.recipients(m.id)) {
+          if (row.settled !== null || this.d.records.replies.settle(m.id, row.recipient, 'withdrawn', this.d.now()) === 0) continue
           this.d.changed(m, [row.recipient])
           this.noticeAbout(row.recipient, (by) => this.d.texts.senderArchived(m, by), session)
         }
@@ -112,7 +112,7 @@ export class OwedReplies {
    * it takes no mail (design §7, §12)
    */
   toldSender(m: MailRow, why: HandledWhy, body: (about: { name: string; id: string }) => string, about: string): void {
-    if (senderKind(m.sender) === 'app') this.d.records.handledWhy(m.id, why)
+    if (senderKind(m.sender) === 'app') this.d.records.messages.handledWhy(m.id, why)
     else this.noticeAbout(m.sender, body, about)
   }
 

@@ -40,12 +40,12 @@ export function wireHostMail(
 export function mailReader(store: Store) {
   const box = store.mailbox
   return {
-    row: (messageId: string, recipient: string): RecipientRow | undefined => box.recipient(messageId, recipient),
-    message: (id: string) => box.message(id),
+    row: (messageId: string, recipient: string): RecipientRow | undefined => box.messages.recipient(messageId, recipient),
+    message: (id: string) => box.messages.message(id),
     /** Every row addressed to `recipient` with its message */
     to: (recipient: string): { message: MailRow; row: RecipientRow }[] =>
-      box.feedOf(recipient, { limit: 500 }).flatMap((m) => {
-        const r = box.recipient(m.id, recipient)
+      box.messages.feedOf(recipient, { limit: 500 }).flatMap((m) => {
+        const r = box.messages.recipient(m.id, recipient)
         return r ? [{ message: m, row: r }] : []
       }),
   }

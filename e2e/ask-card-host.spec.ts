@@ -23,7 +23,7 @@ test('a written answer in the reply box reaches the session as the answer to tha
     seedSession(store, PROJECT, SESSION, 'alpha')
     // The session asks the person, with two choices, as its mail tool writes a question
     const at = Date.now() - 5_000
-    store.mailbox.insert(
+    store.mailbox.messages.insert(
       {
         id: QUESTION,
         sender: asker,

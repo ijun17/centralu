@@ -23,7 +23,7 @@ const send = (w: ReturnType<typeof world>, text: string, needsReply = false, fro
   w.clock.t += 10
   return w.mailbox.send(from, { to, text, needsReply })
 }
-const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU).map((m) => m.body)
+const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU).map((m) => m.body)
 
 describe('MAIL_TEXTS', () => {
   it('W7: one mail whole, its head and its body quoted', async () => {
@@ -68,8 +68,8 @@ describe('MAIL_TEXTS', () => {
     const withdrawn = send(w, 'Still needed?', true)
     const handled = send(w, 'Seen this?', true)
     const open = send(w, 'Which one?', true)
-    w.store.mailbox.settle(withdrawn.id, B, 'withdrawn', w.clock.t)
-    w.store.mailbox.settle(handled.id, B, 'done', w.clock.t)
+    w.store.mailbox.replies.settle(withdrawn.id, B, 'withdrawn', w.clock.t)
+    w.store.mailbox.replies.settle(handled.id, B, 'done', w.clock.t)
     w.endTurn('b')
     await w.advance(0)
     expect(w.to('b')[1]!.input.text).toBe(
