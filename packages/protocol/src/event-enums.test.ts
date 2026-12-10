@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { NormalizedEvent, eventEnum } from './events.js'
+import { nextStateFor } from './session-state.js'
 
 /** The enums on events dropped whole on a word they do not know, on purpose, by path */
 const DROPPED = [
@@ -81,8 +82,9 @@ describe('an enum on an event has a fallback (#2734, protocol.md §4)', () => {
     expect(state.parse({ s: 'idle', o: 'b' })).toEqual({ s: 'idle', o: 'b' })
   })
 
-  it('an older window keeps a state_change with a state it does not know, as a wait', () => {
+  it('an older window keeps a state_change with a state it does not know, as no change', () => {
     const e = NormalizedEvent.parse({ type: 'state_change', sessionId: 's1', state: 'some_new_state' })
-    expect(e).toMatchObject({ type: 'state_change', state: 'waiting_input' })
+    expect(e).toMatchObject({ type: 'state_change', state: 'unchanged' })
+    expect(nextStateFor(e)).toBeNull()
   })
 })

@@ -80,7 +80,7 @@ export function endsStreamRow(e: NormalizedEvent): boolean {
     e.type === 'message_image' ||
     e.type === 'turn_complete' ||
     e.type === 'error' ||
-    (e.type === 'state_change' && e.state !== 'working')
+    (e.type === 'state_change' && e.state !== 'working' && e.state !== 'unchanged')
   )
 }
 

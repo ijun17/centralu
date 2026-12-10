@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
+import { nextStateFor, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { Store } from '../../dev-services/store.js'
 import { HostCards, type HostAsk, type HostCardsHost } from './host-cards.js'
 
@@ -30,10 +30,10 @@ beforeEach(() => {
     presetAsks: () => !open,
     applyStateHint: (e, m) => {
       if (e.type === 'approval_request') Object.assign(m, { pendingApproval: { requestId: e.requestId, detail: e.detail }, state: 'waiting_approval' })
-      if (e.type === 'state_change') m.state = e.state
+      if (e.type === 'state_change') m.state = nextStateFor(e) ?? m.state
     },
     settleState: (m, e) => {
-      m.state = e.state
+      m.state = nextStateFor(e) ?? m.state
       events.push(e)
     },
     onEvent: (e) => {

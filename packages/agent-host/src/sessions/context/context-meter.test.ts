@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
+import { nextStateFor, type NormalizedEvent, type SessionInfo } from '@cc/protocol'
 import { ContextMeter, ESTIMATE_GAP_MS } from './context-meter.js'
 import { managerWorld, projectDirs } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
@@ -18,7 +18,7 @@ function world() {
   /** An event as the pipeline hands it over: stale readings are asked first, then the state moves, then the meter hears it */
   const feed = (e: NormalizedEvent, perRequest = false): NormalizedEvent | null => {
     if (e.type === 'context_update' && meter.stale(e)) return null
-    if (e.type === 'state_change') m.state = e.state
+    if (e.type === 'state_change') m.state = nextStateFor(e) ?? m.state
     if (e.type === 'context_update') m.context = { used: e.used, window: e.window, exactness: e.exactness }
     const estimate = meter.observe(e, m, perRequest)
     if (estimate?.type === 'context_update') m.context = { used: estimate.used, window: estimate.window, exactness: estimate.exactness }

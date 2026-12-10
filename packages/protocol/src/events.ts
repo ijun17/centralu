@@ -244,8 +244,9 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     ...base,
     ...endsTurn,
     type: z.literal('state_change'),
-    // A newer host's state is most likely a new kind of wait: an idle, unread row until the next sessions.list says
-    state: eventEnum(SessionState.options, 'waiting_input'),
+    // A newer host's state this window does not know changes nothing (`nextStateFor`): read as any known state it could
+    // move the session off an open card and close it
+    state: eventEnum([...SessionState.options, 'unchanged'], 'unchanged'),
     reason: z.string().optional(),
   }),
   // How every window but the caller's learns that `SessionInfo.live` changed
