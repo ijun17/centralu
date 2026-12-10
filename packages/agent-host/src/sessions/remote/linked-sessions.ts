@@ -1,4 +1,4 @@
-import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
+import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, HIDDEN_CHARS, oneLineText, oneLinePath, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
 import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../../adapters/contract.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
@@ -27,19 +27,12 @@ const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.pro
  * are JSON-quoted by the renderer, as a worker's text already is (#121).
  */
 
-/** What breaks a line, or is not text, as `oneLineText` reads it: control and format characters, and the line separators */
-const NOT_ONE_LINE = /[\p{Cc}\p{Cf}\u2028\u2029]/u
-
 /** The longest path a machine's answer is read with */
 const PATH_MAX = 4096
 
-/**
- * A machine's path on one line, otherwise as the machine wrote it (#428): only what breaks a line goes (control
- * characters, U+2028, U+2029). A path is not a label: its runs of spaces and its joiners (a ZWJ in a folder's emoji
- * name) are part of the name, and `oneLineText` would show the Assistant a folder that does not exist.
- */
+/** A machine's path on one line (`oneLinePath`), cut at `PATH_MAX` */
 function onePath(value: unknown): string {
-  const text = String(value ?? '').replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+  const text = oneLinePath(String(value ?? ''))
   return text.length > PATH_MAX ? `${text.slice(0, PATH_MAX)}…` : text
 }
 
@@ -51,7 +44,7 @@ function isToolLine(line: string): boolean {
 
 /** A machine's line of a conversation: kept when it is one line, as the machine's code makes it; quoted as one otherwise */
 function fencedLine(line: string): string {
-  return NOT_ONE_LINE.test(line) ? trustedJsonText(line) : line
+  return HIDDEN_CHARS.test(line) ? trustedJsonText(line) : line
 }
 
 /** A machine past its lookup bound, as the fact failed() reads */

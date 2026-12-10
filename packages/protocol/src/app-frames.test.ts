@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameField, oneLineText } from './app-frames.js'
+import { HIDDEN_CHARS, frameField, oneLinePath, oneLineText } from './app-frames.js'
 
 describe("frameField — the frame's one-line field (#120)", () => {
   it('collapses control and format characters to a single space, and truncates at 120 characters', () => {
@@ -25,3 +25,23 @@ describe("frameField — the frame's one-line field (#120)", () => {
   })
 })
 
+
+// #2734: one set for every one-line rule; each character on its side of it
+describe('the one set of what a line does not show', () => {
+  const hidden = ['\u0000', '\n', '\u0085', '\u2028', '\u2029', '\u202e', '\u2066', '\u061c', '\u200b', '\u2060', '\ufeff', '\u2061', '\u{e0041}']
+  const shown = ['a', ' ', '\u00a0', '\u200d', '\u200c', '\u00ad', '\u0645', '👩']
+
+  it('HIDDEN_CHARS refuses what hides and lets the joiners a name is written with through', () => {
+    for (const c of hidden) expect(HIDDEN_CHARS.test(`a${c}b`), JSON.stringify(c)).toBe(true)
+    for (const c of shown) expect(HIDDEN_CHARS.test(`a${c}b`), JSON.stringify(c)).toBe(false)
+  })
+
+  it('oneLineText takes out exactly what HIDDEN_CHARS refuses, and white space', () => {
+    for (const c of hidden) expect(oneLineText(`a${c}b`), JSON.stringify(c)).toBe('a b')
+    for (const c of shown.filter((c) => !/\s/.test(c))) expect(oneLineText(`a${c}b`), JSON.stringify(c)).toBe(`a${c}b`)
+  })
+
+  it('oneLinePath takes out only what breaks a line: a path keeps its spaces, joiners and format characters', () => {
+    expect(oneLinePath('/a  b/👩\u200d💻\u202e/c\nd\u2028e\u0085f')).toBe('/a  b/👩\u200d💻\u202e/c d e f')
+  })
+})
