@@ -1,5 +1,6 @@
 import { freemem, totalmem } from 'node:os'
 import { relative } from 'node:path'
+import { isMainThread } from 'node:worker_threads'
 import { afterEach, expect } from 'vitest'
 import { STALL_FAIL_MS, STALL_REPORT_MS, StallWatch, stallMessage } from './vitest-stall-watch.js'
 
@@ -10,7 +11,13 @@ import { STALL_FAIL_MS, STALL_REPORT_MS, StallWatch, stallMessage } from './vite
  */
 const realSetInterval = globalThis.setInterval
 const hrtime = process.hrtime.bigint.bind(process.hrtime)
-// Vitest's default pool forks a process per worker, so the process's CPU time is the worker's
+// The process's CPU time is the worker's only when the worker is a process of its own: vitest's
+// default forks pool. In a thread pool every worker would read the others' CPU too
+if (!isMainThread)
+  throw new Error(
+    "tooling/vitest-stall-setup.ts: this worker is a thread (pool 'threads' or 'vmThreads'), so the process's CPU " +
+      "time is not the worker's and a stall line would misjudge it. Use the 'forks' pool.",
+  )
 const cpuUsage = process.cpuUsage.bind(process)
 const MB = 1024 * 1024
 const writeError = console.error.bind(console)

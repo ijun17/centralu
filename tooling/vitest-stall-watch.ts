@@ -24,7 +24,9 @@ export interface Stall {
   ms: number
   /** The test running when the loop was let go, or the file while it is collected */
   where: string
-  /** CPU time this worker used over the late tick: near `ms` when it was computing, near 0 when it did not run */
+  /** Time since the worker's previous turn: the gap plus the tick it was due after */
+  spanMs: number
+  /** CPU time this worker used over `spanMs`: near it when it was computing, near 0 when it did not run */
   cpuMs: number
   /** The machine's memory when the gap was reported */
   memory: { freeMb: number; totalMb: number }
@@ -61,12 +63,13 @@ export class StallWatch {
   tick(): void {
     const now = this.o.now()
     const cpu = this.o.cpuMs()
-    const held = now - this.last - this.o.everyMs
+    const spanMs = now - this.last
+    const held = spanMs - this.o.everyMs
     const cpuMs = cpu - this.lastCpu
     this.last = now
     this.lastCpu = cpu
     if (held < this.o.reportMs) return
-    const stall = { ms: held, where: this.o.where(), cpuMs, memory: this.o.memory() }
+    const stall = { ms: held, where: this.o.where(), spanMs, cpuMs, memory: this.o.memory() }
     this.o.report(stall)
     if (held >= this.o.failMs && (!this.worst || held > this.worst.ms)) this.worst = stall
   }
@@ -91,16 +94,17 @@ export function stallMessage(s: Stall): string {
   const memory = `Free memory then: ${s.memory.freeMb} of ${s.memory.totalMb} MB.`
   const vitest = `Vitest stops waiting for its own messages after 60 s ("Timeout calling onTaskUpdate", #368)`
   const held = `the worker's event loop was held for ${seconds(s.ms)} at once in ${s.where}. `
-  // Less CPU than half the gap: the worker spent most of it not running
-  if (s.cpuMs >= s.ms / 2)
+  const used = `${seconds(s.cpuMs)} of CPU over the ${seconds(s.spanMs)} since its last turn`
+  // Less CPU than half the span: the worker spent most of it not running
+  if (s.cpuMs >= s.spanMs / 2)
     return (
       held +
-      `The worker was computing: it used ${seconds(s.cpuMs)} of CPU in that time. ${memory} ${vitest}: ` +
+      `The worker was computing: it used ${used}. ${memory} ${vitest}: ` +
       'give the loop a turn (await a setImmediate) between long synchronous steps.'
     )
   return (
     held +
-    `The worker was not running: it used only ${seconds(s.cpuMs)} of CPU in that time, so it waited in a ` +
+    `The worker was not running: it used only ${used}, so it waited in a ` +
     `synchronous call (a child process, a file) or the machine stopped it. ${memory} ${vitest}.`
   )
 }
