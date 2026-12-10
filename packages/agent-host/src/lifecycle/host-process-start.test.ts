@@ -126,6 +126,24 @@ describe('the host process, started for real', () => {
     expect(existsSync(join(elsewhere, 'worktrees'))).toBe(false)
   }, 60_000 * SLOW)
 
+  // #2734: with no CC_DATA_DIR, the folder of `--db` is the data folder; HOME is a temp folder, so a fallback lands there
+  it('a --db without CC_DATA_DIR keeps the worktree root beside its store, not in the home folder', async () => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const data = join(s.dir, 'elsewhere')
+    const project = randomUUID()
+    mkdirSync(join(data, 'worktrees', project, randomUUID()), { recursive: true })
+    const host = startHost({ ...s, db: join(data, 'store.db') }, ['--watch-parent'], { CC_DATA_DIR: '', HOME: home, USERPROFILE: home })
+    await host.ready
+    const log = () => (existsSync(join(data, 'host.log')) ? readFileSync(join(data, 'host.log'), 'utf8') : '')
+    const said = `kept 1 folder(s) in ${join(data, 'worktrees', project)} that no session owns`
+    for (const deadline = Date.now() + 30_000 * SLOW; !log().includes(said) && Date.now() < deadline; ) await settle(50)
+    host.p.stdin?.end()
+    expect(await host.exited).toBe(0)
+    expect(log()).toContain(said)
+    expect(existsSync(join(home, '.centralu'))).toBe(false)
+  }, 60_000 * SLOW)
+
   it('the log is on before PATH and the lock: a refused start says why in host.log, after the banner (HO3)', () => {
     const s = setup()
     const owner = acquireInstanceLock(s.db)

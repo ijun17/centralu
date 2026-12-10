@@ -6,7 +6,7 @@ costs the most when missed, and says which document holds the rules for what you
 ## Never
 
 - Write to the real data folder (`~/.centralu`). Point `CC_DATA_DIR` at a temporary folder for
-  anything that starts a host, also when you pass `--db`.
+  anything that starts a host.
 - Stop a process you did not start. No `pkill`/`killall` by name: the installed Centralu app,
   its keeper and its host match the same names, and your own session may be running under them.
 - Trigger an OS permission prompt (screen capture, camera, protected folders) without asking.

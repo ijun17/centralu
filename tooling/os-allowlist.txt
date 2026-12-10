@@ -182,7 +182,6 @@ packages/agent-host/src/lifecycle/host-process-resume.test.ts
 packages/agent-host/src/lifecycle/host-process-start.test.ts
 packages/agent-host/src/lifecycle/host-process-system-end.test.ts
 packages/agent-host/src/lifecycle/host-process.test-helpers.ts
-packages/agent-host/src/lifecycle/start.ts
 packages/agent-host/src/lifecycle/stopped-mark.ts
 packages/agent-host/src/lifecycle/work-job.test-helpers.ts
 packages/agent-host/src/lifecycle/work-job.test.ts

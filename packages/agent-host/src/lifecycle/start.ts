@@ -1,4 +1,4 @@
-import { writeSync } from 'node:fs'
+import { hostStdout } from './stdout.js'
 
 /**
  * The host's start, as data (docs/plans/runtime-unification.md step 3): every row is a step `main.ts` takes, in this order, and
@@ -68,7 +68,7 @@ export type RefusalIo = {
 
 const realIo: RefusalIo = {
   stderr: (line) => console.error(line),
-  stdout: (line) => void writeSync(1, `${line}\n`),
+  stdout: hostStdout.final,
   exit: (code) => process.exit(code),
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { chmodSync, existsSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 
 /**
@@ -142,6 +142,14 @@ describe('which data folder the host uses (#973)', () => {
   it('uses CC_DATA_DIR when it is set, in development too, and moves no legacy folder into it', () => {
     expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me')).toEqual({ dir: '/tmp/x', legacy: null })
     expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x', CC_DEV: '1' }, '/home/me')).toEqual({ dir: '/tmp/x', legacy: null })
+    // A --db does not move a CC_DATA_DIR that is set
+    expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me', join('/elsewhere', 'store.db'))).toEqual({ dir: '/tmp/x', legacy: null })
+  })
+
+  it('without CC_DATA_DIR, takes the folder of a --db store, in development too, and moves no legacy folder into it', () => {
+    const db = join('/tmp', 'run', 'store.db')
+    expect(chooseDataDir({}, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null })
+    expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me', db)).toEqual({ dir: resolve('/tmp', 'run'), legacy: null })
   })
 
   it('falls back to the home folder, dev apart from the packaged app, with the legacy folder to move', () => {

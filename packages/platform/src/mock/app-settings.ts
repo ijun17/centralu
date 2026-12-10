@@ -41,6 +41,7 @@ export class AppSettingsMock {
       if (value !== null) {
         if (!slot) throw new Error(`This app does not declare a secret named ${name}`)
         if (value.length === 0) throw new Error('Enter a value, or clear the secret instead')
+        if (value.length < 4) throw new Error('A secret needs at least 4 characters')
       }
       this.secretWrites.push({ appId, projectId, name, value })
       if (slot) slot.set = value !== null

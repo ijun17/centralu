@@ -28,6 +28,14 @@ export const TYPED_FILES = [
 ]
 export const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*test-helpers.ts', 'e2e/**/*']
 
+/** Descriptor 1 is the host's stdout; only lifecycle/stdout.ts writes it (HO1). Spread into every host block that sets this rule */
+const HOST_STDOUT_SYNTAX = [
+  {
+    selector: "CallExpression[arguments.0.value=1]:matches([callee.name='writeSync'], [callee.property.name='writeSync'])",
+    message: "The host's stdout carries the handshake only: write it through hostStdout (lifecycle/stdout.ts, HO1)",
+  },
+]
+
 /** The layer rules originate in docs/architecture.md §2. This is the machine-enforced version. */
 export default tseslint.config(
   // What no pass reads is tooling/eslint-ignores.js; the .cjs files only the guard pass does
@@ -222,6 +230,14 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: [`${HOST}src/**/*.ts`],
+    ignores: [...TEST_FILES, `${HOST}src/lifecycle/stdout.ts`],
+    rules: {
+      'no-restricted-properties': ['error', { object: 'process', property: 'stdout', message: HOST_STDOUT_SYNTAX[0].message }],
+      'no-restricted-syntax': ['error', ...HOST_STDOUT_SYNTAX],
+    },
+  },
   /*
    * A host module's index.ts is its front door (docs/architecture.md §2): it names its port's types, wire() and the RPC methods it
    * declares (`DECLARATIONS`, which rpc.ts gathers), nothing else. `export *` would pass every inner file through the door, and
@@ -238,6 +254,7 @@ export default tseslint.config(
         { selector: "ExportNamedDeclaration[exportKind='value'] > ExportSpecifier[exportKind='value']:not([exported.name='wire']):not([exported.name='DECLARATIONS'])", message: "A module's index.ts exports its port's types, wire() and DECLARATIONS only" },
         { selector: "ExportNamedDeclaration[source.value!='./port.js'] > ExportSpecifier[exportKind='type']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
         { selector: "ExportNamedDeclaration[exportKind='type'][source.value!='./port.js']", message: "A module's index.ts passes on its port's types (from './port.js') only" },
+        ...HOST_STDOUT_SYNTAX,
       ],
     },
   },
@@ -259,6 +276,7 @@ export default tseslint.config(
         { selector: 'NewExpression:not(ArrowFunctionExpression NewExpression)', message: 'The assembly makes nothing itself: a module wire makes it' },
         { selector: ':matches(AssignmentExpression, UpdateExpression):not(ArrowFunctionExpression *)', message: 'The assembly sets nothing: a value made later goes through a `later` cell (kernel/later.ts)' },
         { selector: "CallExpression[callee.object.name='Object'][callee.property.name=/^(assign|defineProperty|defineProperties)$/]", message: 'The assembly sets nothing: a value made later goes through a `later` cell (kernel/later.ts)' },
+        ...HOST_STDOUT_SYNTAX,
       ],
     },
   },
@@ -324,16 +342,16 @@ export default tseslint.config(
        * That already happened once: the v21 migration announced itself with `console.log`
        * and rewrote 349,825 rows into 57,709 leaving no trace it had run.
        *
-       * stdout is not merely unused here — it is *reserved*. `main.ts` prints exactly one
-       * line to it, the handshake the Tauri supervisor parses for the port and auth token,
-       * which is also why the tee must never be widened to include stdout: that would copy
-       * the token into a plaintext file. main.ts is exempted below for that one line.
+       * stdout is not merely unused here — it is *reserved* for the handshake the supervisor parses
+       * for the port and auth token, written only through lifecycle/stdout.ts (HO1), which is also
+       * why the tee must never be widened to include stdout: that would copy the token into a
+       * plaintext file.
        */
       'no-console': ['error', { allow: ['error', 'warn'] }],
     },
   },
   {
-    files: ['packages/agent-host/src/main.ts', 'packages/agent-host/**/*.test.ts', 'packages/agent-host/scripts/**'],
+    files: ['packages/agent-host/**/*.test.ts', 'packages/agent-host/scripts/**'],
     rules: { 'no-console': 'off' },
   },
   { files: ['**/*.test.ts', '**/*.test.tsx', 'e2e/**/*'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },

@@ -130,18 +130,19 @@ export function isAssistantAgentFolder(path: string): boolean {
 /**
  * Which folder this host keeps its data in (#973), and which legacy folder (if any) is moved into it first.
  *
- * One rule: `CC_DATA_DIR` when it is set, else `~/.centralu` (`~/.centralu-dev` when `CC_DEV=1`). The legacy folder
- * is moved only into the default folder: a folder the person or a test chose is theirs, and moving the real
- * `~/.control-center` into a temporary folder would take the conversations out of the home folder. (legacy-name)
- *
- * Before this the host built the folder from the home folder alone and overwrote `CC_DATA_DIR` with it, so
- * `CC_DATA_DIR=/tmp/x pnpm host` opened the real `~/.centralu/store.db`.
+ * One rule: `CC_DATA_DIR` when it is set, else the folder of the store file `db` (`--db`) when one is named, else
+ * `~/.centralu` (`~/.centralu-dev` when `CC_DEV=1`). A `--db` alone thus keeps attachments, the Assistant home and
+ * worktrees beside its store, never in the real data folder (#2734). The legacy folder is moved only into the default
+ * folder: a folder the person or a test chose is theirs, and moving the real `~/.control-center` into a temporary
+ * folder would take the conversations out of the home folder. (legacy-name)
  */
 export function chooseDataDir(
   env: { CC_DATA_DIR?: string; CC_DEV?: string } = process.env,
   home: string = homedir(),
+  db?: string,
 ): { dir: string; legacy: string | null } {
   if (env.CC_DATA_DIR) return { dir: env.CC_DATA_DIR, legacy: null }
+  if (db) return { dir: dirname(resolve(db)), legacy: null }
   // Packaged when run from the bundled output, dev when run from source (the supervisor tells this)
   const isDev = env.CC_DEV === '1'
   return {

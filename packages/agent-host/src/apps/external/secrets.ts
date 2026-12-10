@@ -158,6 +158,9 @@ export class SecretStore {
  */
 const SECRET_VALUE_MAX_CHARS = 16 * 1024
 
+/** The shortest value masked, so the shortest accepted: a shorter one would be set and then logged unmasked (#2734) */
+const SECRET_VALUE_MIN_CHARS = 4
+
 /**
  * The problem with a value someone wants to set — null if there is none. **Never carries the value
  * in the message**: this message travels all the way to the screen as an RPC error.
@@ -168,6 +171,7 @@ const SECRET_VALUE_MAX_CHARS = 16 * 1024
  */
 export function secretValueProblem(value: string): string | null {
   if (value.length === 0) return 'Enter a value, or clear the secret instead'
+  if (value.length < SECRET_VALUE_MIN_CHARS) return `A secret needs at least ${SECRET_VALUE_MIN_CHARS} characters`
   if (value.length > SECRET_VALUE_MAX_CHARS) return `A secret can be at most ${SECRET_VALUE_MAX_CHARS} characters`
   if (value.includes('\0')) return 'A secret cannot contain a NUL character'
   return null
@@ -179,8 +183,8 @@ export function secretValueProblem(value: string): string | null {
  *
  * Longer values are replaced first — if one secret is a substring of another (a token and its
  * prefix), replacing the shorter one first would leave the remainder of the longer one exposed.
- * Values shorter than 4 characters are never masked: masking a value like `a` or `1` would turn the
- * whole record into confetti, and a value that short is not meaningful as a secret anyway.
+ * Values shorter than `SECRET_VALUE_MIN_CHARS` are never masked (a store written before that floor may hold one):
+ * masking a value like `a` or `1` would turn the whole record into confetti.
  */
 /** The shortest line of a multi-line secret masked on its own: a PEM line is 64, a JSON key's line longer */
 const SECRET_LINE_MIN_CHARS = 16
@@ -201,7 +205,7 @@ export function redactor(secrets: Record<string, string>): Redact {
    * shorter than `SECRET_LINE_MIN_CHARS` is left out, as a short value is: `}` or an empty line would mask half the log.
    */
   const pairs = Object.entries(secrets)
-    .filter(([, v]) => v.length >= 4)
+    .filter(([, v]) => v.length >= SECRET_VALUE_MIN_CHARS)
     .flatMap(([name, v]): [string, string][] => {
       const escaped = JSON.stringify(v).slice(1, -1)
       const forms: [string, string][] = escaped === v ? [[name, v]] : [[name, v], [name, escaped]]
