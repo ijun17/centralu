@@ -31,7 +31,7 @@ export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
     handler: async (_p: unknown, { prefs }) => prefs.uiPreferences(),
   }),
   declare('prefs.set', {
-    rights: { asks: prefsWiden, when: 'it sets the agent ceiling or depth, or turns approval notifications or their sound off' },
+    rights: { asks: prefsWiden, when: 'it sets the agent depth, or turns approval notifications or their sound off' },
     route: HUB,
     handler: async (p, { hubs, machines, prefs }, ctx) => {
       // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect

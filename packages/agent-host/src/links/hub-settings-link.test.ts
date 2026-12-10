@@ -15,7 +15,7 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
 /**
- * The agent settings a hub governs on a linked machine (`HUB_SETTINGS`): when agents compact (#1376), depth and ceiling (#2621).
+ * The agent settings a hub governs on a linked machine (`HUB_SETTINGS`): when agents compact (#1376) and the agent depth (#2621).
  * The person's settings live on the hub, a machine starts and judges its own sessions from its own preferences, so the hub
  * tells every machine its settings at connect and when they change, and a session's menu asks the machine what its next start passes. Real hosts in one process, as reverse-asks.test.ts has them.
  */

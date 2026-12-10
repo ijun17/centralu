@@ -56,7 +56,8 @@ type ServeFrom = { hub?: string; ssh?: string }
 
 /**
  * The variables `takeLaunchEnv` reads or removes. Nothing the host spawns may see them: `CC_HOST_URL` and `CC_HOST_CREDENTIAL`
- * are what a host gives its own agents, and a host started inside one must not hand its agents the parent's
+ * are what a host gives its own agents, and a host started inside one must not hand its agents the parent's; nor a Claude
+ * session's inbox (docs/security-boundaries/inter-agent-content.md "Claude's independent-session messaging (#569)")
  */
 export const LAUNCH_VARIABLES = [
   'CC_KEEPER',
@@ -71,6 +72,8 @@ export const LAUNCH_VARIABLES = [
   'CC_SERVE_STATE',
   'CC_HOST_URL',
   'CC_HOST_CREDENTIAL',
+  'CLAUDE_CODE_MESSAGING_SOCKET',
+  'CLAUDE_CODE_MESSAGING_TOKEN',
 ] as const
 
 const VERSION_RE = /^\d+\.\d+\.\d+[0-9A-Za-z.+-]{0,40}$/

@@ -882,7 +882,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   private linkUp(client: RemoteClient): void {
     // Who this hub is (#550); said at every connect, its answer awaited by a call that needs it
     void this.offerAsks(client)
-    // And the agent settings this hub governs: when agents compact, depth and ceiling (#1376, #2621)
+    // And the agent settings this hub governs: when agents compact and the agent depth (#1376, #2621)
     void this.offerHubSettings(client)
     // Who else holds full access there, kept current while the link is up (#1405)
     this.watchCredentials(client)

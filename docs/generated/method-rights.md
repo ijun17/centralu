@@ -107,7 +107,6 @@ With the limited credential: runs.
 - `projects.list`
 - `projects.origin`
 - `projects.reorder`
-- `requests.list`
 - `sessions.list`
 - `sessions.markRead`
 - `sessions.rename`
@@ -171,7 +170,7 @@ Asks only for some parameters (everyday otherwise):
 - `agents.updateSettings`, when it sets a preset other than `ask`
 - `apps.setOff`, when it turns the app back on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
-- `prefs.set`, when it sets the agent ceiling or depth, or turns approval notifications or their sound off
+- `prefs.set`, when it sets the agent depth, or turns approval notifications or their sound off
 - `updates.apply`, when the person's Automatic updates are off, or something is running (a turn, a card waiting, background work, a terminal or a command)
 - `updates.setAuto`, when it turns automatic updates on
 - `updates.setAutoApply`, when it turns automatic applying on
@@ -205,6 +204,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `mail.inbox`
 - `mail.read`
 - `requests.answer`
+- `requests.list`
 - `sessions.clearError`
 - `sessions.stopContinue`
 - `ui.reportCrash`

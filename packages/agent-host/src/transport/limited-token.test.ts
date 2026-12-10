@@ -336,6 +336,19 @@ describe('a limited call that asks the person, over the sockets (#1405 slice 3)'
     expect(purged).toEqual(['s1'])
   })
 
+  it('lists the waiting cards to the window only: another program is refused their parameters (#2581)', async () => {
+    const { port, requests } = await startWithRequests()
+    const win = await windowHello(port, ['host_requests'])
+    const script = await hello(port, limitedToken(TOKEN))
+    send(script, 'p', 'trash.purge', { sessionId: 's1' })
+    await win.wait(() => requests.list().length === 1)
+    const other = await hello(port, limitedToken(TOKEN))
+    expect((await other.call('requests.list', {})).error?.data).toEqual({ refused: 'rights', rights: 'window' })
+    const listed = await send(win, 'l', 'requests.list', {})(win.wait)
+    expect(listed.result).toEqual(requests.list())
+    expect(listed.result).toHaveLength(1)
+  })
+
   it('is withdrawn when the program disconnects: the window hears it, and nothing runs', async () => {
     const { port, purged, requests } = await startWithRequests()
     const win = await windowHello(port, ['host_requests'])

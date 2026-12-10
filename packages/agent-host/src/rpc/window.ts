@@ -16,7 +16,8 @@ type WindowContext = Pick<RpcServices, 'requests'> & {
 
 export const DECLARATIONS: readonly Declaration<WindowContext>[] = [
   declare('requests.list', {
-    rights: 'everyday',
+    /** Every waiting card with another program's parameters: the window's to read, as it alone answers them */
+    rights: 'window',
     // The hub's own windows answer the hub's own host (#665); a linked machine's events never ask them
     // Host requests are this host's own (#1405): a linked machine's limited callers are refused there, not carded here
     route: HUB,
