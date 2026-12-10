@@ -1,6 +1,6 @@
 import { taskMailOf, type AutoThere, type RemoteStartTexts } from '../start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText } from '@cc/protocol'
+import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText, displayName } from '@cc/protocol'
 import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
@@ -115,7 +115,7 @@ export class RemoteAgents {
   /** A child started here on a linked machine, by its name and machine as one name (`MailSessionsHost.linkedChild`) */
   named(sessionId: string): { name: string } | undefined {
     const r = this.of(sessionId)
-    return r && { name: oneLineText(`${r.name} on ${r.machine}`, 120) }
+    return r && { name: displayName(`${r.name} on ${r.machine}`, 120) }
   }
 
   /**

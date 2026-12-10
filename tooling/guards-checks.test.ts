@@ -359,6 +359,7 @@ describe('guard/display-name (#2755)', () => {
     ["oneLineText(String(p.from.name ?? ''))"],
     ['oneLineText(this.nameOf(to), 200)'],
     ['oneLineText(w.branch)'],
+    ['oneLineText(`${r.name} on ${r.machine}`, 120)'],
   ])('reports %s', async (code) => {
     expect((await lines(file, code, 'display-name')).length).toBeGreaterThan(0)
   })

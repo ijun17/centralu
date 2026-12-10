@@ -86,6 +86,5 @@ export function distinguishingText(task: string, siblings: readonly string[]): s
 
 /** The short name a caller gave (#861), on one line and at most 40 characters; absent when it gave none */
 export function givenAgentName(name: string | undefined): string | undefined {
-  const flat = displayName(name ?? '')
-  return flat ? oneLineText(flat, 40) : undefined
+  return displayName(name ?? '', 40) || undefined
 }

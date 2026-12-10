@@ -87,9 +87,9 @@ for word: the same injection path as a worker's report, so the same rule applies
   app names. An emoji built with a ZWJ in such a name shows as its parts. `guard/display-name` refuses `oneLineText`
   given a value read as a name (`x.name`, `name`, `p.project`, `s.machine`, `nameOf(...)`). `HIDDEN_CHARS` refuses a
   name or value typed with a hidden character, the joiners included; a session name the person types is refused a
-  format character (`FORMAT_CHARS`), its line breaks becoming spaces.
+  format character (`FORMAT_CHARS`), its line breaks becoming spaces. A name made from text (a session's automatic name, an
+  imported title) keeps what the text held; every card and sender line still shows it through `displayName`.
   A path keeps its spaces, joiners and format characters and loses only what breaks a line (`oneLinePath`).
-  The ten copies had different sets, and the narrower ones let a NEL, a bidi override or U+2028 through.
 
 An app's error bundle (its reason and the last lines of its stderr, which can carry outside text
 too) is sent to no session: an agent reads it only by asking (`apps.errors`, the Assistant's
