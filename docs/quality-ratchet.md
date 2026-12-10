@@ -73,7 +73,7 @@ reason, leaves `quality`'s findings on the code:
     either is a note: the file fell behind main (two pull requests that lowered the same number merge into one), not this
     change's doing;
   - each hub's fan-out.
-- **A hub gaining imports** fails: a hub may only shed them. Fan-in is recorded only: a module many files reuse is the point.
+- **A hub gaining imports** fails: a hub may only shed them. Each hub the file keeps is read among every module, so one pushed out of the measured top still counts (#2752). Fan-in is recorded only: a module many files reuse is the point.
 
 `clones` and `duplicatedPercent` need jscpd over the whole repository. They are written by `pnpm quality --baseline` (about a
 minute), which rewrites the whole file. `pnpm quality` alone prints the numbers that differ from the file, and exits 1 when one it ratchets rises. CI's `verify` runs it on
