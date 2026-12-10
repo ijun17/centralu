@@ -13,7 +13,7 @@ const withShare = (comments: number, code: number) =>
   [...Array.from({ length: code }, (_, i) => `export const a${i} = ${i}`), ...Array.from({ length: comments }, (_, i) => `// note ${i}`)].join('\n') + '\n'
 
 describe('tooling/comments-held.js (#2744)', () => {
-  it('is what `pnpm comments:tighten` writes, so the merge queue rewriting it on main changes nothing', () => {
+  it('is in the form `pnpm comments:tighten` writes, so the queue rewriting it reorders nothing', () => {
     expect(readFileSync(join(ROOT, COMMENTS_HELD), 'utf8').replace(/\r\n/g, '\n')).toBe(formatHeld(heldNow()))
   })
 
@@ -43,6 +43,7 @@ describe('tooling/comments-held.js (#2744)', () => {
       write(`${SRC}/forty.ts`, withShare(40, 60))
       write(`${SRC}/fifty.ts`, withShare(50, 50))
       gitAsT(repo, 'add', '-A')
+      write(`${SRC}/untracked.ts`, 'f()\n// It used to wait.\n')
     })
     afterEach(() => rmSync(repo, { recursive: true, force: true }))
 

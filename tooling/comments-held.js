@@ -162,7 +162,6 @@ export const COMMENT_SHARE_HELD = {
     'packages/protocol/src/app-id.ts': 40,
     'packages/protocol/src/call-budget.ts': 36,
     'packages/protocol/src/commands/methods/apps.params.ts': 47,
-    'packages/protocol/src/commands/methods/assistant.params.ts': 41,
     'packages/protocol/src/commands/methods/host.params.ts': 55,
     'packages/protocol/src/commands/methods/projects.params.ts': 47,
     'packages/protocol/src/commands/methods/sessions.params.ts': 42,

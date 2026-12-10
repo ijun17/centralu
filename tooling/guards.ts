@@ -80,7 +80,7 @@ export const GUARDS: readonly Guard[] = [
   // The platforms the folder's host-only packages are held to
   { test: 'tooling/host-package.test.ts', tests: 'is exactly the platforms', reads: ['packaging/remote-runtime.json'] },
   // Each exception names a tracked file: another pull request that deletes or renames one fails it
-  { test: 'tooling/guards-checks.test.ts', tests: 'has exceptions that only shrink', reads: ['tooling/guard-exceptions.js'] },
+  { test: 'tooling/guards-checks.test.ts', tests: 'has exceptions that only shrink|guard/comments', reads: ['tooling/guard-exceptions.js', 'tooling/comments-held.js'] },
   // The modules the app's build reaches from its entries, held to what may load first and to the calls left out of what ships
   { test: 'tooling/startup-bundle.test.ts', tests: 'startup bundle', reads: ['tooling/window-build.test-helpers.ts'] },
   { test: 'tooling/pure-calls.test.ts', tests: 'the window bundle', reads: ['tooling/pure-calls.mjs', 'tooling/window-build.test-helpers.ts'] },
@@ -125,6 +125,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/ci-same-tree.test.ts',
     'tooling/claude-permission-probe.test.ts',
     'tooling/codex-agent-card.test.ts',
+    'tooling/comments-tighten.test.ts',
     'tooling/conpty-files.test.ts',
     'tooling/content-manifest.test.ts',
     'tooling/dependency-cruiser.test.ts',

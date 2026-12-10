@@ -5,7 +5,7 @@
  * It reads no comment as configuration (`noInlineConfig`): no `eslint rule: off` comment, no `eslint-disable`, in any file
  * kind or position (a JSX comment, the last line of a block), can turn a rule of this pass off, and a rule cannot switch
  * itself or another off. A unit test could not be skipped by a comment; these rules are the same guards, so they cannot
- * be either. What a rule lets through is a line of tooling/guard-exceptions.js (or the rule's own `EXCEPTIONS`), with its
+ * be either. What a rule lets through is a line of tooling/guard-exceptions.js (tooling/comments-held.js for guard/comments, or the rule's own `EXCEPTIONS`), with its
  * reason, that only shrinks.
  *
  * The pass has its own configuration (`pnpm lint` runs it after the main one; the main configuration, eslint.config.js,

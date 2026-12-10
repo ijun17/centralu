@@ -334,7 +334,7 @@ rule (`tooling/eslint-guards.js`), which `pnpm lint` runs after the main pass in
 (`tooling/eslint-guard-pass.js`) that reads no comment as configuration: no `eslint-disable`, no
 `/* eslint rule: off */`, in any file, can turn one off, and a rule cannot switch itself off. `eslint` run by
 itself, and an editor, do not run it. What a rule lets through is a line of `tooling/guard-exceptions.js`
-(or the rule's own `EXCEPTIONS`) with its reason and the count it may hold, per kind of finding; a count
+(`tooling/comments-held.js` for `guard/comments`, or the rule's own `EXCEPTIONS`) with its reason and the count it may hold, per kind of finding; a count
 that is too high or too low fails, and `tooling/guards-checks.test.ts` caps the list. A word the archive wording lets through
 (`ARCHIVE_ALLOWED`) that no file of the whole run uses any more fails `pnpm lint`. A new guard is
 a rule there, tried on virtual files that fail without it, not a test that walks the tree.

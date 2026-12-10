@@ -53,7 +53,7 @@
         { "files": ["docs/design-system/catalog.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:design"]] },
         { "files": ["docs/reuse-index.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "quality", "--reuse-index"]] },
         { "files": ["quality-baseline.json"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "quality", "--tighten"]] },
-        { "files": ["tooling/comments-held.js"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "comments:tighten"]] },
+        { "files": ["tooling/comments-held.js"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "comments:tighten"], ["pnpm", "exec", "eslint", "-c", "tooling/eslint-guard-pass.js", "--quiet", "."]] },
         { "files": ["tooling/test-durations.json"], "run": [] }
       ],
       "never": [

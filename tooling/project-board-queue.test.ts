@@ -1232,6 +1232,7 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
       'pnpm quality --reuse-index',
       'pnpm quality --tighten',
       'pnpm comments:tighten',
+      'pnpm exec eslint -c tooling/eslint-guard-pass.js --quiet .',
     ])
     // Timing data: main's version is taken as it is, nothing is run for it
     expect(conflictPlan(['tooling/test-durations.json'], LISTS)).toMatchObject({ handoff: false, commands: [] })

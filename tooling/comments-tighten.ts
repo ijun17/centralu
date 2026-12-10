@@ -9,42 +9,42 @@ import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import tseslint from 'typescript-eslint'
 import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './comments-held.js'
-import { COMMENT_SHARE, commentShareOf, guardConfigs } from './eslint-guards.js'
+import { COMMENT_SHARE_PCT, commentPctOf, guardConfigs } from './eslint-guards.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const COMMENTS_HELD = 'tooling/comments-held.js'
 
 export type Held = { left: readonly string[]; share: Readonly<Record<string, number>> }
 
-/** What the file holds now */
+/** What tooling/comments-held.js holds as this process loaded it */
 export const heldNow = (): Held => ({ left: COMMENTS_LEFT, share: COMMENT_SHARE_HELD.files })
 
-/** A file's share of comment lines in whole percent, as the guard rounds it; null when the file is gone */
+/** The share guard/comments holds a file to now (`commentPctOf`); null when the file is gone or held to none */
 export function shareOf(root: string, file: string): number | null {
   const path = join(root, file)
-  if (!existsSync(path)) return null
-  const { comment, lines } = commentShareOf(readFileSync(path, 'utf8'), file)
-  return Math.round((100 * comment) / lines)
+  return existsSync(path) ? commentPctOf(readFileSync(path, 'utf8'), file) : null
 }
 
 /** The files of `files` guard/comments finds nothing in, read as the rule reads them once a file leaves COMMENTS_LEFT */
 export async function clearedOf(root: string, files: readonly string[]): Promise<string[]> {
+  if (files.length === 0) return []
   const bare = new ESLint({
     cwd: root,
     overrideConfigFile: true,
     overrideConfig: [
-      { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser } },
+      { files: ['**/*.{ts,tsx,mts,cts}'], languageOptions: { parser: tseslint.parser } },
       { linterOptions: { noInlineConfig: true } },
       // The block that switches the rule on, as the guard pass has it, without the files it leaves
       ...guardConfigs.filter((c) => 'guard/comments' in c.rules).map(({ ignores: _left, ...c }) => c),
     ],
   })
   const results = await bare.lintFiles(files.map((f) => join(root, f)))
-  return results.filter((r) => !r.messages.some((m) => m.ruleId === 'guard/comments')).map((r) => relative(root, r.filePath).split(sep).join('/'))
+  // A file that does not parse is not cleared: the rule never read it
+  return results.filter((r) => r.fatalErrorCount === 0 && !r.messages.some((m) => m.ruleId === 'guard/comments')).map((r) => relative(root, r.filePath).split(sep).join('/'))
 }
 
 /**
- * `held` with every share lowered to `shareNow` (taken out when the file is gone or at the guard's own share or under), and
+ * `held` with every share lowered to `shareNow` (taken out when it is null, or at the guard's own share or under), and
  * every left file taken out that is gone or `cleared`. A share above its line is kept and named in `raised`.
  */
 export function tighten(held: Held, shareNow: (file: string) => number | null, cleared: ReadonlySet<string>, gone: (file: string) => boolean): { next: Held; raised: string[] } {
@@ -52,7 +52,7 @@ export function tighten(held: Held, shareNow: (file: string) => number | null, c
   const share: Record<string, number> = {}
   for (const [file, line] of Object.entries(held.share)) {
     const now = shareNow(file)
-    if (now === null || now <= Math.round(100 * COMMENT_SHARE)) continue
+    if (now === null || now <= COMMENT_SHARE_PCT) continue
     if (now > line) raised.push(`${file}: ${now}% of comment lines, over its line of ${line}`)
     share[file] = Math.min(now, line)
   }
@@ -80,11 +80,11 @@ export function formatHeld(held: Held): string {
     ']',
     '',
     '/**',
-    ' * The source files `guard/comments` holds above its 35% share of comment lines, each at its share now. Most are',
+    ` * The source files \`guard/comments\` holds above its ${COMMENT_SHARE_PCT}% share of comment lines, each at its share now. Most are`,
     ' * type declarations whose fields each keep one line the type cannot say (what absence means, what an older peer does, a',
     ' * unit, a security consequence); the rest keep platform facts, races or measured numbers. The guard holds each number as a',
     ' * ceiling, and tooling/guards-checks.test.ts fails until a change that brings a file down lowers its line (at or under',
-    ' * 35%, removes it).',
+    ` * ${COMMENT_SHARE_PCT}%, removes it).`,
     ' */',
     'export const COMMENT_SHARE_HELD = {',
     '  files: {',
