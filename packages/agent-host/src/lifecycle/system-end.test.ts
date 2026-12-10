@@ -10,7 +10,7 @@ const join = (...parts: string[]) => realOs().paths.path.join(...parts)
 
 /*
  * #1397: a host writes that the system is ending when it is told so, and nothing else; the next start reads it. These are the
- * notice's rules; sessions/system-end.test.ts is what a start does with it, host-process.test.ts the real host.
+ * notice's rules; sessions/system-end.test.ts is what a start does with it, host-process-system-end.test.ts the real host.
  */
 
 const notice = () => {
