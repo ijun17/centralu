@@ -1,3 +1,4 @@
+import { freemem, totalmem } from 'node:os'
 import { relative } from 'node:path'
 import { afterEach, expect } from 'vitest'
 import { STALL_FAIL_MS, STALL_REPORT_MS, StallWatch, stallMessage } from './vitest-stall-watch.js'
@@ -9,6 +10,9 @@ import { STALL_FAIL_MS, STALL_REPORT_MS, StallWatch, stallMessage } from './vite
  */
 const realSetInterval = globalThis.setInterval
 const hrtime = process.hrtime.bigint.bind(process.hrtime)
+// Vitest's default pool forks a process per worker, so the process's CPU time is the worker's
+const cpuUsage = process.cpuUsage.bind(process)
+const MB = 1024 * 1024
 const writeError = console.error.bind(console)
 const EVERY_MS = 1_000
 // Lower bounds for tooling/vitest-stall-watch.test.ts, which runs a probe that holds its loop for a second or two
@@ -21,6 +25,11 @@ const watch = new StallWatch({
     const file = testPath ? relative(process.cwd(), testPath) : 'a test file'
     return currentTestName ? `"${currentTestName}" (${file})` : `${file} while it was collected`
   },
+  cpuMs: () => {
+    const { user, system } = cpuUsage()
+    return (user + system) / 1000
+  },
+  memory: () => ({ freeMb: Math.round(freemem() / MB), totalMb: Math.round(totalmem() / MB) }),
   everyMs: EVERY_MS,
   reportMs: bound('CC_STALL_REPORT_MS', STALL_REPORT_MS),
   failMs: bound('CC_STALL_FAIL_MS', STALL_FAIL_MS),
