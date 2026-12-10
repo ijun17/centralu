@@ -42,6 +42,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | One row is one message. | transcript-rows.ts |
 | `endsStreamRow` | `(e: NormalizedEvent): boolean` | A recorded event or a turn's end splits the stream; an unrecorded one (activity, usage_update) blends in. | transcript-rows.ts |
 | `errorMessage` | `(e: unknown): string` | A caught value's text (docs/architecture.md §2): a thrown value need not be an Error, and one from another realm still has a string `message`. | error-message.ts |
+| `eventEnum` | `<const T extends readonly string[]>(values: T, fallback: T[number] \| undefined): EventEnum<T> \| OptionalEventEnum<T>` |  | events.ts |
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does. | paths.ts |
 | `formatThemeFile` | `(content: ThemeFileContent): string` | The text of a theme file the app writes: `$schema` first, so an editor offers completion | theme.ts |
 | `frameField` | `(value: string): string` | A party's string in a frame's one-line header (#120): a newline in it could draw a fake `Person:` field | app-frames.ts |
@@ -89,6 +90,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `nudgeShares` | `(c: Pick<AutoCompact, 'share' \| 'nudgeFirst' \| 'nudgeSecond'>): { first: number second: number }` | The two shares a session is told at, as in force (docs/agent-host/context-compaction.md). | entities/preferences.ts |
 | `offersChoices` | `(mailId: string): string` | The mailbox's refusals of a choice (W21), one sentence for the agent's tool and the window; the tool lists the choices after the first | entities/mail.ts |
 | `offersNoChoices` | `(mailId: string): string` |  | entities/mail.ts |
+| `oneLinePath` | `(text: string): string` | A path on one line, otherwise as written (#428): only what breaks a line goes. | app-frames.ts |
 | `oneLineText` | `(value: unknown, max = Infinity): string` | The one reduction of a name, a task line or a label to one line: a narrower copy lets a bidi override or a NEL through. | app-frames.ts |
 | `osPathBaseName` | `(path: string): string` | The last segment of a native path, under either separator, for code without `node:path` (the mock names a project as the host's `basename` does, on Windows t… | paths.ts |
 | `parseAppKey` | `(key: string): { projectId: string \| null; appId: string; machine?: string } \| null` | Neither id can hold `/`, so the first splits it; a project id never holds `:` (a UUID, or `<machine>.<uuid>`) | app-key.ts |
@@ -224,7 +226,6 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `partyName` | `(p: MailParty): string` |  | inbox/mail-party.ts |
 | `pendingProposals` | `(lists: { mcpProposals: readonly { name: string; at?: number }[]; skillProposals: readonly { name: string; at?: number }[] }): PendingProposal[]` |  | inbox/inbox.ts |
 | `percentOf` | `(rate: number): string` | Keep one decimal for every partial rate, without presenting a rounded rate as zero or perfect. | usage/cache.ts |
-| `previewMatches` | `(matcher: string, history: readonly string[]): string[]` |  | approval/approval.ts |
 | `probeChoices` | `(alias: string, probe: MachineProbe, linked: SshHost['linked']): MachineChoice[]` | None when the probe told nothing: the person chooses by hand | machines/add-machine.ts |
 | `probeProblem` | `(probe: MachineProbe): MachineProblem \| null` |  | machines/add-machine.ts |
 | `projectAccessQuestion` | `(d: Extract<ApprovalDetail, { kind: 'project_access' }>): string` | One sentence on the card, the conversation row and a notification (#371). | approval/approval.ts |

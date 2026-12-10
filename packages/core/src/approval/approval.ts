@@ -30,10 +30,6 @@ export function findMatchingRule(
   )
 }
 
-export function previewMatches(matcher: string, history: readonly string[]): string[] {
-  return [...new Set(history.filter((c) => matchesRule(c, matcher)))]
-}
-
 /**
  * The whole command: a widened `rm -rf*` would allow `rm -rf /`, and `cmd*` is opened by `cmd; rm -rf /` (#838).
  * `''` for a command ending in `*`, which an older host reads as a prefix.

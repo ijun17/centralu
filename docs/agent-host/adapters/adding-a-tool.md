@@ -1,9 +1,10 @@
 # Procedure for adding a new tool (C3 — the reason this document exists)
 
 1. Create `adapters/<tool>/` and implement `AgentAdapter` (event conversion + detect + capability).
-2. Add the tool to `ToolName` and give it a `TOOL_META` entry in `@cc/protocol` — display
-   name, one-glyph mark, install command, login command. Then register the adapter in the
-   `adapters` Map in `main.ts`.
+2. Give the adapter its `descriptor` (`ToolDescriptor` in `@cc/protocol`): display name, one-glyph mark, install
+   command, login command; a window reads it from `agents.detect`, and `ToolName` is any name. Then add the adapter to
+   the list in `createAdapters` (`adapters/registry.ts`), which takes only a `ShippedAdapter`: one with a `surface`
+   (step 4).
 3. **Record real runs before writing the adapter's tests (required, except what no real run sends or cheaply can; see
    the end of this step).** Contract tests replay recorded raw frames → NormalizedEvent snapshot verification;
    hand-written frames are not enough, because they hold what the author believed
@@ -136,8 +137,8 @@
    `agents.installTool` and `agents.signIn` through it and pushes its changes as `tool_setup` events. Every tool
    reports `DetectResult.setup` or gets one from its two booleans, so the screens read one shape for all
    ([plans/antigravity-acp.md](../../plans/antigravity-acp.md) §8).
-5. Done. **ui, core and platform are unchanged**, and protocol changes only by the two
-   entries in step 2. (If more was needed, that is not the adapter's fault but the protocol
+5. Done. **ui, core, platform and protocol are unchanged**: the adapter introduces itself
+   (step 2). (If more was needed, that is not the adapter's fault but the protocol
    lacking a concept — consider extending the protocol first)
 
 This claim used to be stronger and untrue: it said protocol was unchanged too, while in
@@ -146,11 +147,11 @@ three separate `TOOL_LABEL` maps, inline `tool === 'codex' ? … : …` ternarie
 and the host, the badge letter, the install and login commands, and four literal
 `['claude', 'codex']` arrays. The behavioural half of the boundary was always clean; the
 presentational half leaked, which is the wrong way round, because it meant the cost of a new
-tool was paid in small edits that this directory gave no hint about. `TOOL_META` exists so
-that the sentence above can be true (#74).
+tool was paid in small edits that this directory gave no hint about. The descriptor exists so
+that the sentence above can be true (#74, #59).
 
-**Capability never goes in `TOOL_META`.** What a tool *can do* is declared by its adapter
-(`AdapterCapabilities`, `ModelOption`) and discovered at runtime; `TOOL_META` holds only how
+**Capability never goes in the descriptor.** What a tool *can do* is declared by its adapter
+(`AdapterCapabilities`, `ModelOption`) and discovered at runtime; the descriptor holds only how
 to present it. Mixing the two is how a knob ends up having to be taught to the UI twice.
 
 **A model's id is stored as given (#1989).** A full id such as `claude-opus-5-5` is a pin: Claude's list names it by the alias
