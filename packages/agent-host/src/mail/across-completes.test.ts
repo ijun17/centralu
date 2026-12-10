@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { completes } from './across-core.js'
 import { MailAcross } from './mail.test-helpers.js'
+import { sessionAddress } from '../kernel/address.js'
 import type { AcrossPeers } from './across-core.js'
 
 /**
@@ -33,12 +34,12 @@ describe('completes: an answered address is the session the sender named (#2703)
 })
 
 describe('an answer a peer crafted never fails the send nor moves the copy (#2703)', () => {
-  /** This host's mail across, whose peer answers every send with `address`; the copies it keeps, by the address they name */
+  /** This host's mail across, whose peer answers every send with `address`, on the mailbox's own check of an id; the copies it keeps, by the address they name */
   function host(peers: (call: (method: string, params: unknown) => Promise<unknown>) => AcrossPeers) {
     const kept: string[] = []
     const a = new MailAcross({
       hostId: HERE,
-      mailbox: { sessionAddress: (id: string) => at(HERE, id), mintId: () => `${HERE}.m_01JX0000000000000000000000`, sentAcross: (_from: string, m: { to: string }) => kept.push(m.to) } as never,
+      mailbox: { sessionAddress: (id: string) => sessionAddress(HERE, id), mintId: () => `${HERE}.m_01JX0000000000000000000000`, sentAcross: (_from: string, m: { to: string }) => kept.push(m.to) } as never,
       records: { message: () => undefined } as never,
       reach: { labelOf: () => 'w1', projectOf: () => null, untrusted: () => false, projectLabel: (p) => p, mayWrite: () => null, isAssistant: () => false, gone: () => false, shownId: (x) => x },
       ownEntries: () => [],
