@@ -279,7 +279,9 @@ async function shimGate(s, cfg, all, jobs, tagSha, version, registry) {
   const final = []
   const pending = []
   const others = all.filter((j) => !jobs.includes(j.name))
-  const failed = others.filter((j) => j.status === 'completed' && j.conclusion !== 'success')
+  // Skipped: the verify jobs of a tag push whose tree a rehearsal verified (release.yml `skip_verify`); a platform job
+  // skipped cannot be one, since the shim needs every platform to have succeeded
+  const failed = others.filter((j) => j.status === 'completed' && j.conclusion !== 'success' && j.conclusion !== 'skipped')
   const unfinished = others.filter((j) => j.status !== 'completed')
   if (failed.length) final.push(`Not every platform job succeeded (${list(failed.map((j) => `${j.name}: ${j.conclusion}`))}); the shim may not go out before all of them have.`)
   if (unfinished.length) pending.push(`Platform jobs still running: ${list(unfinished.map((j) => j.name))}.`)

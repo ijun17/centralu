@@ -11,7 +11,7 @@ import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { emptyQueue, pushEvent, quickLanded, normalize, watchState } from '../.centralu/apps/project-board/queue.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { evaluateChecks } from '../.centralu/apps/project-board/ci.mjs'
-import { REPO_ROOT, R, SHA, SHA2, A, B, C, type Row, check, NOW, ghCheck, green, ghRun, ghPr, type Gh, ghState, root, rt, fake, IDLE_SERVER, TIERS, NO_BATCH, FAST_LAND, REAL_QUICK, runtime, call, gh, patchGh, writes, ghCalls, queueFile, queueOnDisk, notices, until, polls, stateOf, morePolls, suiteCheck, ownRun, ownChecks, BATCH_HEAD, batchRun, batchChecks, batchState, batchesOnDisk, batchEvents, short2, watch, seedQueue, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
+import { R, SHA, SHA2, A, B, C, type Row, check, NOW, ghCheck, green, ghRun, ghPr, type Gh, ghState, root, rt, fake, IDLE_SERVER, TIERS, NO_BATCH, FAST_LAND, REAL_QUICK, runtime, call, gh, patchGh, writes, ghCalls, queueFile, queueOnDisk, notices, until, polls, stateOf, morePolls, suiteCheck, ownRun, ownChecks, BATCH_HEAD, batchRun, batchChecks, batchState, batchesOnDisk, batchEvents, short2, watch, seedQueue, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
 describe('the merge queue batches pull requests waiting for CI into one run (#962)', { timeout: 240_000 * SLOW }, () => {
   it('builds queue/batch-1 from main, runs CI on it once, cancels their own waiting runs, and lands each in order on the tested tree', async () => {
@@ -1009,114 +1009,37 @@ describe('the merge queue batches a pull request again when main moved under its
 })
 
 /*
- * #1538: a batch that holds a change to the screen runs the heavy jobs (the e2e shards, chromium and webkit) before it
- * lands; the other batches land after the fast tier. Which files change the screen is .github/scripts/ci-changes.mjs's
- * to say, read from the default branch: the real script is on the fake main here.
+ * #2729: every batch is started as the quick tier, which build.yml runs for a batch as the checks its files can affect, and
+ * lands from that run, whatever its files touch; the full tier runs on main after it lands.
  */
-describe('the merge queue runs the heavy jobs before landing a batch that changes the screen (#1538)', { timeout: 240_000 * SLOW }, () => {
-  const CI_CHANGES = readFileSync(join(REPO_ROOT, '.github/scripts/ci-changes.mjs'), 'utf8')
-  const SCREEN = { judge: '.github/scripts/ci-changes.mjs', checks: ['e2e (webkit *)', 'e2e (chromium *)'], steps: ['pnpm e2e (shard *)'], inputs: { tier: 'full', everything: 'false' } }
-  const ENV = { ...REAL_QUICK, PROJECT_BOARD_CI_SCREEN: JSON.stringify(SCREEN) }
-  const WORKFLOW_E2E = [
-    'jobs:',
-    ...['changes', 'full tier', 'verify', 'verify (vitest 1/3)', 'verify (vitest 2/3)', 'verify (vitest 3/3)', 'windows tests (vitest 1/2)', 'windows tests (vitest 2/2)', 'e2e (webkit 1/1)', 'e2e (chromium 1/1)'].flatMap((n, i) => [`  j${i}:`, `    name: ${n}`]),
-    '',
-  ].join('\n')
+describe('the merge queue lands every batch after the checks its files can affect (#2729)', { timeout: 240_000 * SLOW }, () => {
   const ONE = `batch-${SHA}`
-  /** What a batch's run reports: the fast tier's checks, and on a full run the full tier's and the e2e shards of both browsers */
-  const reports = (suite: number, { full = true, e2e = 'success', verify = 'success' }: { full?: boolean; e2e?: string | null; verify?: string } = {}) => [
+  /** What a batch's run reports: the fast tier's checks */
+  const reports = (suite: number) => [
     suiteCheck('changes', 'success', suite * 10 + 5, suite),
-    suiteCheck('full tier', full ? 'success' : 'skipped', suite * 10, suite),
-    suiteCheck('verify', verify, suite * 10 + 1, suite),
+    suiteCheck('full tier', 'skipped', suite * 10, suite),
+    suiteCheck('verify', 'success', suite * 10 + 1, suite),
     ...[1, 2, 3].map((i) => suiteCheck(`verify (vitest ${i}/3)`, 'success', suite * 100 + 50 + i, suite)),
     suiteCheck('windows tests (vitest 1/2)', 'success', suite * 10 + 2, suite),
     suiteCheck('windows tests (vitest 2/2)', 'success', suite * 10 + 3, suite),
     suiteCheck('macos tests', 'success', suite * 10 + 4, suite),
-    ...(full ? [suiteCheck('e2e (webkit 1/1)', e2e, suite * 10 + 6, suite), suiteCheck('e2e (chromium 1/1)', e2e, suite * 10 + 7, suite)] : []),
   ]
   const batchRun = (conclusion: string | null) => ghRun(conclusion, 1, ONE, { id: 950, head_branch: 'queue/batch-1', event: 'workflow_dispatch', check_suite_id: 6000 })
-  const state = (reported: any[], patch: Gh = {}, conclusion: string | null = 'success') =>
+  const state = (reported: any[]) =>
     ghState({
-      workflow: WORKFLOW_E2E,
-      files: { '.github/scripts/ci-changes.mjs': CI_CHANGES },
       checks: { [SHA]: [ghCheck('full tier', 'skipped', 10), ghCheck('verify', 'success', 11), ghCheck('windows tests (vitest 1/2)', 'success', 12)] },
-      on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [batchRun(conclusion)] }, checks: { [ONE]: reported } } },
-      ...patch,
+      on: { 'dispatch:queue/batch-1': { runs: { [ONE]: [batchRun('success')] }, checks: { [ONE]: reported } } },
     })
-  const told = () => notices().filter((e) => e.kind === 'attention')
 
-  it('runs the full tier with the heavy jobs for a batch that changes the screen, waits for them, and lands it, saying the tier it ran', async () => {
-    // The shards are still running when CI first reads the run
-    runtime(state(reports(6000, { e2e: null }), { batchFiles: ['docs/a.md', 'packages/ui/src/App.tsx'] }, null), ENV)
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until(() => batchesOnDisk()[0]?.state === 'ci', 'the batch to run')
-    expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'full', everything: 'false' } }])
-    await morePolls(6)
-    // Required and awaited: nothing lands while the shards run
-    expect(writes().map(short2)).not.toContain('merge 77')
-    expect(batchesOnDisk()[0]).toMatchObject({ state: 'ci', tier: 'full', tierWhy: 'it changes the screen (packages/ui/src/App.tsx)' })
-    expect((await call('merge_queue')).data.batches[0].line).toBe('Batch queue/batch-1: #77 — CI at batch-c, the full tier')
-    patchGh((s) => {
-      s.runs[ONE] = [batchRun('success')]
-      s.checks[ONE] = reports(6000)
-    })
-    await until((x) => stateOf(x) === 'merged', 'the merge')
-    expect(batchEvents().some((t) => t.includes('CI started on batch-c, to run the full tier: it changes the screen (packages/ui/src/App.tsx).'))).toBe(true)
-    expect(batchEvents().some((t) => t.includes('passed CI (run 950, the full tier)'))).toBe(true)
-    expect(writes().find((w) => w[0] === 'status')).toEqual(['status', SHA, 'success', 'merge-queue', 'Passed the full tier of CI in queue/batch-1'])
-    expect(notices().map((e) => e.text)).toEqual(['Merge queue: merged #77 (feat(apps): change 77) as abcdef1, "feat(apps): change 77 (#77)". Tested in batch queue/batch-1 with nothing else, in the full tier.'])
-  })
-
-  it('lands a batch that changes nothing the UI scenarios see from the fast tier, as before, saying so', async () => {
-    runtime(state(reports(6000, { full: false }), { batchFiles: ['docs/a.md', 'tooling/x.test.ts', 'packages/ui/src/App.test.tsx', '.centralu/apps/project-board/queue.mjs'] }), ENV)
+  it('starts a batch as the quick tier and lands it from that run, saying the tier it ran', async () => {
+    runtime(state(reports(6000)), REAL_QUICK)
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until((x) => stateOf(x) === 'merged', 'the merge')
     expect(gh().dispatched).toEqual([{ ref: 'queue/batch-1', inputs: { tier: 'quick' } }])
-    expect(batchesOnDisk()[0]).toMatchObject({ tier: 'quick', tierWhy: 'it changes nothing the UI scenarios see (4 files)' })
-    expect(batchEvents().some((t) => t.includes('to run the fast tier: it changes nothing the UI scenarios see (4 files).'))).toBe(true)
+    expect(batchesOnDisk()[0]).toMatchObject({ tier: 'quick' })
+    expect(batchesOnDisk()[0].tierWhy).toBeUndefined()
+    expect(batchEvents().some((t) => t.includes('CI started on batch-c, to run the fast tier.'))).toBe(true)
     expect(notices()[0]!.text).toContain('Tested in batch queue/batch-1 with nothing else, in the fast tier.')
-  })
-
-  it('counts a renamed file under both names as a change to the screen', async () => {
-    runtime(state(reports(6000), { batchFiles: [{ filename: 'docs/moved.md', previous_filename: 'packages/ui/src/old.tsx' }] }), ENV)
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'merged', 'the merge')
-    expect(gh().dispatched[0].inputs).toEqual({ tier: 'full', everything: 'false' })
-  })
-
-  it('does not land a batch that changes the screen from a run where a heavy job was skipped, or never reported: it tells the session', async () => {
-    runtime(state(reports(6000, { e2e: 'skipped' }), { batchFiles: ['packages/ui/src/App.tsx'] }), ENV)
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'attention', 'attention')
-    expect(writes().map(short2)).not.toContain('merge 77')
-    expect(told()).toHaveLength(1)
-    expect(told()[0]!.text).toContain('its batch of one ran the full tier and ended without landing it: batch queue/batch-1: its run passed, but not every heavy job (e2e (webkit *), e2e (chromium *)) was reported, succeeded and ran its scenarios (the step pnpm e2e (shard *)), and it changes the screen (packages/ui/src/App.tsx), so nothing lands from it.')
-  })
-
-  it('does not land a batch that changes the screen from a run that was only the fast tier, whatever CI ran', async () => {
-    const quickWorkflow = ['jobs:', ...['changes', 'full tier', 'verify', 'windows tests (vitest 1/2)', 'windows tests (vitest 2/2)'].flatMap((n, i) => [`  j${i}:`, `    name: ${n}`]), ''].join('\n')
-    runtime(state(reports(6000, { full: false }), { batchFiles: ['packages/ui/src/App.tsx'], workflow: quickWorkflow }), ENV)
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'attention', 'attention')
-    expect(writes().map(short2)).not.toContain('merge 77')
-    expect(told()[0]!.text).toContain('its run passed without running the full tier (the "full tier" check did not pass), and nothing lands from less (it changes the screen (packages/ui/src/App.tsx))')
-  })
-
-  // The judge not on main, or not answering, is covered by the pure cases in project-board-queue-screen.test.ts; GitHub's file limit is only here
-  it('runs the heavy jobs for a batch whose changed files GitHub lists too many of to be sure', async () => {
-    runtime(state(reports(6000), { batchFiles: Array.from({ length: 300 }, (_, i) => `docs/${i}.md`) }), ENV)
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'merged', 'the merge')
-    expect(gh().dispatched[0].inputs).toEqual({ tier: 'full', everything: 'false' })
-    expect(batchesOnDisk()[0].tierWhy).toContain('the files it changes are not known')
-  })
-
-  it('keeps running the full tier for every batch under ci.landTier full, and asks for nothing more', async () => {
-    runtime(state(reports(6000), { batchFiles: ['docs/a.md'] }), { ...TIERS, PROJECT_BOARD_CI_SCREEN: JSON.stringify(SCREEN) })
-    await call('queue_merge', { pr: 77, owner: 'tester' })
-    await until((x) => stateOf(x) === 'merged', 'the merge')
-    expect(gh().dispatched[0].inputs).toBeNull()
-    expect(batchesOnDisk()[0]).toMatchObject({ tier: 'full', tierWhy: null })
   })
 })
 

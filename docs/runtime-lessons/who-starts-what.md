@@ -153,11 +153,11 @@ Rule: the token is never an argument, and since #538 not in the host's environme
 `CC_HOST_TOKEN_ON_STDIN` once and deletes them from `process.env` before any child is spawned; app processes get no `CC_*` and
 no `CENTRALU_*` except their own id and data folder; a detached remote launcher is given no token.
 Guard: `tooling/launcher-serve.test.ts` "hands the token over on stdin, never in the environment or on the command
-line"; `host/lifecycle/host-process.test.ts` "takes the token from the first line on stdin, and stdin still watches
+line"; `host/lifecycle/host-process-start.test.ts` "takes the token from the first line on stdin, and stdin still watches
 the parent after it (#538)"; `keeper/host_proc/tests.rs` `the_token_is_the_first_line_on_the_hosts_stdin_and_never_printed`;
 `keeper/keeper/server/tests.rs` `a_host_gets_the_token_on_stdin`;
 `tooling/launcher-serve.test.ts` "carries only the data folder, the host entry and the managed mark to a detached
-launcher, never the token"; `host/lifecycle/host-process.test.ts` "the first child the host spawns sees none of the
+launcher, never the token"; `host/lifecycle/host-process-start.test.ts` "the first child the host spawns sees none of the
 launcher's variables, the token least of all (ST16)" (a real host whose login-shell probe records its environment);
 `host/lifecycle/start.test.ts` "are read once and taken out of the environment"; `host/apps/external/lifecycle.test.ts`
 "receives its data folder (created for it) and only its declared secrets, never the host's own variables" (with the

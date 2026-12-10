@@ -319,7 +319,7 @@ export const COMMENTS_LEFT = [
   'packages/agent-host/src/dev-services/store/migrations/v13-v27.ts',
   'packages/agent-host/src/terminal/strays.test.ts',
   'packages/agent-host/src/terminal/terminal.test.ts',
-  'packages/agent-host/src/lifecycle/host-process.test.ts',
+  'packages/agent-host/src/lifecycle/host-process-start.test.ts',
   'packages/agent-host/src/links/links.test.ts',
   'packages/agent-host/src/links/stored.test.ts',
   'packages/agent-host/src/main.ts',

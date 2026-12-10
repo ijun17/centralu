@@ -25,18 +25,16 @@
 // and one whose batch of one ended without landing it is not batched again on that head (`alone`):
 // the queue tells its session why (queue.mjs decideCi).
 //
-// Which tier a batch runs (project.json `ci.landTier`, `ci.screen`): with `full`, the full tier. With `quick`, the fast tier,
-// unless the batch holds a change to the screen (#1538, the owner's decision of 2026-10-26): then the heavy jobs (the e2e
-// shards, both browsers) run too, and the batch lands only when they were reported and succeeded. Which tier a batch
-// runs is written on it (`tier`, queue-batch.mjs) and said in what the queue tells: the batch's line, its events, the
-// message a member's session gets.
+// Which tier a batch runs (project.json `ci.landTier`): with `full`, the full tier. With `quick`, the fast tier, which the
+// workflow runs for a batch as the checks its files can affect (#2729, the owner's decision of 2026-12-10: a batch waits
+// for those, and main's own run checks the rest after it lands). Which tier a batch runs is written on it (`tier`, queue-batch.mjs) and
+// said in what the queue tells: the batch's line, its events, the message a member's session gets.
 //
 // A batch that stops only because the default branch moved while it ran (something landed outside the queue, a release
 // bump) is not its members' fault: they are batched again on the new default branch, without `alone`, and with no message
 // to a session, at most MOVED_CAP times per head (#1548).
 import { ranTier } from './ci.mjs'
-import { onFlakyList } from './run-failure.mjs'
-import { ACTIVE, BATCH_ACTIVE, findItem, pushEvent, queueOrder, screenLanded, shardsComplete, unexpandedSkip } from './queue.mjs'
+import { ACTIVE, BATCH_ACTIVE, findItem, pushEvent, queueOrder } from './queue.mjs'
 import { sameRepo, short } from './util.mjs'
 
 const BRANCH_PREFIX = 'queue/batch-'
@@ -48,52 +46,27 @@ export const NOT_STARTED = new Set(['queued', 'waiting', 'requested', 'pending']
 const OK_CONCLUSIONS = new Set(['success', 'neutral', 'skipped'])
 /** How many times a pull request is batched again on the same head because the default branch moved under its batch (#1548) */
 export const MOVED_CAP = 3
+/** The tier a batch must run before it lands: without tiers none; with `landTier` full the full tier; with quick the quick one */
+export const tierToRun = ({ tiers, landTier }) => (!tiers ? null : landTier !== 'quick' ? 'full' : 'quick')
 /**
- * The tier a batch must run before it lands (#1538): without tiers none; with `landTier` full the full tier; with quick the
- * fast tier, or the full tier (the heavy jobs too) when the batch changes the screen (`judged`, queue-screen.mjs: its
- * tier, null when batches are not judged).
+ * What the workflow is started with for a batch landing after the fast tier: the quick tier, which build.yml runs for a batch
+ * as the checks its files can affect (#2729, .github/scripts/ci-changes.mjs `batch`)
  */
-export const tierToRun = ({ tiers, landTier, judged = null }) => (!tiers ? null : landTier !== 'quick' ? 'full' : (judged ?? 'quick'))
-/** What the workflow is started with for a batch of that tier: `screenInputs` (ci.screen.inputs) for the heavy one, the quick tier otherwise */
-export const dispatchInputs = ({ tiers, landTier, tier, screenInputs }) => (tiers && landTier === 'quick' ? (tier === 'full' ? screenInputs : { tier: 'quick' }) : undefined)
+export const dispatchInputs = ({ tiers, landTier }) => (tiers && landTier === 'quick' ? { tier: 'quick' } : undefined)
 /**
- * Whether a batch lands only from a full run: with the full tier landing, or unless it was judged not to change the screen.
- * A batch with no `tier` (made by a board from before this field, a watch command that has run for days) is not known to
- * be quiet, so it counts as changing the screen: it fails closed.
+ * Whether a batch lands only from a full run: with the full tier landing. A batch with no `tier` (made by a board from
+ * before this field, a watch command that has run for days) is not known to be quick, so it fails closed.
  */
 export const needsFull = ({ tiers, landTier, b }) => !!tiers && (landTier !== 'quick' || b.tier !== 'quick')
 /**
- * What a run that is green by the usual rules lands as (#1538), for a batch that `needsFull`: the full tier ran (its check
- * passed), and, landing after the fast tier, each heavy check (`screen.checks`) was reported and succeeded, and ran the
- * scenarios: a job of that name whose step `screen.steps` did not run and succeed is a stand-in that only echoes (the shards
- * a broken `changes` left out), not a pass. Answers `{ lands }`, `{ wait }` (a check, or the run itself, is still to
- * come: all checks can be done a moment before GitHub marks the run completed), `{ jobs: true }` (everything else holds;
- * the run's jobs with their steps are needed to look at the heavy ones: pass them as `jobs`) or `{ drop: 'tier' | 'heavy' }`
- * (what is missing). Nothing needs more than the usual rules when the batch needs no full run.
+ * What a run that is green by the usual rules lands as, for a batch that `needsFull`: the full tier ran (its check passed).
+ * Answers `{ lands }`, `{ wait }` (the check, or the run itself, is still to come) or `{ drop: 'tier' }`.
  */
-export function gateGreen({ full, landTier, checks, runs, fullTier, screen = null, jobs = null }) {
+export function gateGreen({ full, checks, runs, fullTier }) {
   if (!full) return { lands: true }
-  const running = runs.some((r) => r.status !== 'completed')
   const ran = ranTier(checks, fullTier)
-  if (ran !== 'full') return ran === null && running ? { wait: true } : { drop: 'tier' }
-  if (landTier !== 'quick' || !screen?.checks?.length) return { lands: true }
-  if (running) return { wait: true }
-  if (!screenLanded(checks, runs, fullTier, screen.checks)) return { drop: 'heavy' }
-  if (jobs === null) return { jobs: true }
-  return heavyRan(jobs, screen) ? { lands: true } : { drop: 'heavy' }
-}
-/**
- * Whether each heavy job (`screen.checks`) did its work: every job of a run whose name one of them matches has a step
- * `screen.steps` matches that succeeded, and each pattern names at least one such job. A stand-in job (the same name,
- * a step that only echoes) has none. A matrix stand-in skipped under its unexpanded name is none of them (`unexpandedSkip`),
- * and every shard of the matrix must be there (`shardsComplete`).
- */
-export function heavyRan(jobs, screen) {
-  const real = jobs.filter((j) => !unexpandedSkip(j.name, j.conclusion))
-  return screen.checks.every((pattern) => {
-    const named = real.filter((j) => onFlakyList(j.name, [pattern]))
-    return named.length > 0 && named.every((j) => (j.steps ?? []).some((s) => s.conclusion === 'success' && onFlakyList(s.name, screen.steps))) && shardsComplete(named.map((j) => j.name))
-  })
+  if (ran === 'full') return { lands: true }
+  return ran === null && runs.some((r) => r.status !== 'completed') ? { wait: true } : { drop: 'tier' }
 }
 /** The tiers by the names the queue's texts use */
 const TIER_NAME = { quick: 'fast tier', full: 'full tier' }

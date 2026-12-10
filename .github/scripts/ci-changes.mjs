@@ -7,20 +7,25 @@
 //           problems cheaply. Every other job is left out, and reports nothing.
 //   full    everything else: a commit already on main, a manual run (workflow_dispatch: a person
 //           asking for it on a branch, or the main guard's bisect). Inside the full tier the files still leave out what they cannot affect.
-//           A manual run that asks for the quick tier (input `tier: quick`) runs the quick tier
-//           instead (#1259): the merge queue's batches, unless it is on main.
+//   batch   a manual run that asks for the quick tier (input `tier: quick`), off main: the merge queue's batches
+//           (#2729, the owner's decision of 2026-12-10). The checks its files can affect, and nothing else: `verify`
+//           always; the jobs a group below names, by the files, the OS test jobs with their whole lists (what a test
+//           starts by its path cannot be read from its source completely, #2740 review; the lists shrink as fewer tests touch the OS, #2730);
+//           and in the UI scenarios and ux tasks every spec when the files reach the screen or a file is not code, else
+//           the specs that import a changed file (`changed`, `e2e_affected`). The rest of
+//           the full tier (Windows lint and types, the `full tier` job) runs on main after the batch lands.
 //   none    a draft pull request (#1066): `changes` alone. A stack's lower PRs are drafts
 //           (CONTRIBUTING.md): the top's run, and the merge queue's batch, are what prove the
 //           stack, and a lower's own run only queued behind them. Marked ready for review (a lower
 //           that became a top), it runs the quick tier again.
 //           Also a push to main whose exact tree a full run has already passed (#2625, `passedOnTree`): a manual run of
-//           this workflow (a merge queue batch, a bisect probe) that succeeded with its `full tier` job passed. The same
+//           this workflow (a bisect probe, a person's full run; never a batch, which runs the batch tier) that succeeded with its `full tier` job passed. The same
 //           tree is the same files, so that run is this commit's full tier, provided main's previous commit passed its
 //           own run (`passedOnTree` says why). Anything less runs the full tier: a batch that ran the quick tier, a tree one
 //           file apart, a run not finished, a parent red or still running, an answer GitHub did not give.
 //
 // What lands on what (#1259, the owner's decision of 2026-10-19): the merge queue lands a pull request
-// after the fast tier, its own quick run and its batch's quick run on what lands
+// after the fast tier, its own quick run and its batch's run on what lands
 // (.centralu/apps/project-board/batch.mjs, project.json `ci.landTier`); the full tier runs on main after
 // it lands, and a red main is bisected and reverted (the board's main guard). The full tier's `full tier`
 // job is how the two are told apart: it passes only on a full run.
@@ -34,16 +39,20 @@
 //               window (docs/architecture.md §2), and none of them read any other test
 //   host_tests  anything but documents outside the window and e2e/: the host's tests on the Node
 //               remotes run (packages/agent-host, packages/protocol, packages/common, tooling/launcher-)
-//   code        anything but documents: the UI scenarios in Chromium and the UX tasks
+//   code        anything but documents: the UI scenarios in Chromium and the UX tasks; on a batch run,
+//               in WebKit too
 //
-// Each is `true` or `false` on a full run (`false` runs the job's stand-in, which reports its checks
+// Each is `true` or `false` on a full or batch run (`false` runs the job's stand-in, which reports its checks
 // as passed), and `off` on a quick one (neither runs). `fail_fast` (2026-10-19, the owner's decision) is `true` on a
 // manual run alone, the merge queue's batches: there a failed `verify` cancels the rest of the run (build.yml's
 // `fail fast` job), since no other job can make that run land. `false` on every other run, and on a manual run that is on main, or
 // whose files are not known. `full` is `true` on a full run: the jobs every
 // full run has (the WebKit UI scenarios, the Windows lint and types, the `full tier` job), and `off`
-// on a quick one. `quick` is `true` on both: `verify`, the Windows unit tests and the macOS tests; `off`, with every
-// other answer, for a draft.
+// on a quick or batch one. `quick` is `true` on all three: `verify`, the Windows unit tests and the macOS tests; `off`, with every
+// other answer, for a draft. `batch` is `true` on a batch run alone. On it, `changed` is the changed files but documents as a JSON
+// list, which the UI scenarios and ux tasks pick their specs by, or empty when they run every spec (the files not known, a
+// file that makes everything run, a list too long for an environment variable); `e2e_affected` is `true` when the files
+// reach no screen file (`screenFiles`), so the scenarios and ux tasks run only the specs that import a changed file.
 //
 // Which files: everything a commit adds to main. A commit already on main (a push to main, every
 // commit of a rebase merge) runs everything: per-commit filtering, with newer pushes cancelling
@@ -85,17 +94,25 @@ const HOST_PRODUCT = [/^packages\/(agent-host|protocol|common)\//]
  * `e2e/` and `apps/web` import or name; tooling/build-workflow.test.ts walks it again, so a new such file that is not
  * listed here or above fails there): the desktop shell's TypeScript that the harness pages mount (`apps/desktop/src`),
  * the two shell files the scenarios read as text, the project board's screen and its bundled runtime that fixtures
- * serve in a real frame, the script that runs every dev server (`.centralu/tiers.json`, e2e-harness, counts it), and
- * the one test helper a scenario's second host runs (`e2e/fixtures/linked-host-main.ts`), a test file that is
- * still part of what the scenarios exercise.
+ * serve in a real frame, the script that runs every dev server (`.centralu/tiers.json`, e2e-harness, counts it), the
+ * tools Vite's config loads to build the window, and the test helpers the hosts a fixture starts by its path run
+ * (`e2e/fixtures/linked-host-main.ts`, the replay host): no spec imports them for that run, so the import walk of
+ * `pnpm e2e --affected` cannot see that a change to one reaches a scenario (#2740 review).
  */
 const SCREEN_INPUTS = [
-  /^packages\/agent-host\/src\/links\/scripted-agent\.test-helpers\.ts$/,
+  /^packages\/agent-host\/src\/(links\/scripted-agent|adapters\/frames\/(replay-agent|replay|scenarios|fakes)|adapters\/(claude|codex)\/recorded|adapters\/claude\/own-answers|adapters\/codex\/no-git|mail\/(mail|host-mail|mail-tool|mail-texts|messages|old-wake|delivery)|apps\/apps|machines\/machines|usage\/usage)\.test-helpers\.ts$/,
+  /^tooling\/pure-calls\.mjs$/,
   /^apps\/desktop\/src\//,
   /^apps\/desktop\/src-tauri\/(tauri\.conf\.json|src\/traffic_lights\.rs)$/,
   /^\.centralu\/apps\/project-board\/(ui\/|runtime\/mcp-app\.js$)/,
   /^scripts\/e2e-web-server\.mjs$/,
 ]
+/**
+ * The runner of the UI scenarios and ux tasks (`pnpm e2e`, `pnpm ux`: package.json's tooling/with-e2e-lock.ts) and what it
+ * imports: it picks the specs a batch runs, so a change to it alone runs every spec rather than none (#2740 review).
+ * tooling/build-workflow.test.ts holds the runner's imports to this list.
+ */
+const E2E_RUNNER = [/^tooling\/(with-e2e-lock|e2e-affected|e2e-lock|dev-server-checkout)\.ts$/]
 /** What the builds, the type checker or CI itself read, wherever it sits: a change to one runs everything */
 const EVERYTHING = [
   /(^|\/)tsconfig[^/]*\.json$/,
@@ -130,18 +147,17 @@ export function classify(files) {
  * The files of a change that can alter what the UI scenarios (e2e, both browsers) see (2026-10-26, #1538): the part of
  * `code` that is behaviour. The window and the host and protocol it talks to, outside their tests, and what the
  * scenarios otherwise render or read (`SCREEN_INPUTS`); the scenarios and
- * their fixtures (`e2e/`) themselves; and whatever makes `classify` run everything (the builds, the lockfile, CI
- * itself). Not documents, and not a unit test or a tool's own tests (`tooling/`): those are in `code`, but no
+ * their fixtures (`e2e/`) themselves; the runner that picks their specs (`E2E_RUNNER`); and whatever makes `classify`
+ * run everything (the builds, the lockfile, CI itself). Not documents, and not a unit test or a tool's own tests (`tooling/`): those are in `code`, but no
  * scenario can see them. `null` when the files are not known.
  *
- * This is the one definition of "a change to the screen". The merge queue does not keep a path list of its own: it
- * asks this function, read from the default branch (`node .github/scripts/ci-changes.mjs --screen`, the files as a JSON
- * list on stdin), when it decides how far a batch is tested before it lands (project.json `ci.screen`). A test holds
- * it inside `code`: a change that reaches the screen is always one the UI scenarios run for.
+ * This is the one definition of "a change to the screen": a batch that holds one runs every UI scenario and ux task
+ * (`e2e_affected` false), and `pnpm e2e --affected` asks it too (`--screen`, the files as a JSON list on stdin). A test
+ * holds it inside `code`: a change that reaches the screen is always one the UI scenarios run for.
  */
 export function screenFiles(files) {
   if (files === null) return null
-  return files.filter((f) => !matches(DOCS, f) && (matches(EVERYTHING, f) || f.startsWith('e2e/') || matches(SCREEN_INPUTS, f) || (!matches(TESTS, f) && (matches(WINDOW, f) || matches(HOST_PRODUCT, f)))))
+  return files.filter((f) => !matches(DOCS, f) && (matches(EVERYTHING, f) || f.startsWith('e2e/') || matches(SCREEN_INPUTS, f) || matches(E2E_RUNNER, f) || (!matches(TESTS, f) && (matches(WINDOW, f) || matches(HOST_PRODUCT, f)))))
 }
 
 /** Whether a change reaches the screen (see `screenFiles`); files that are not known are taken to. */
@@ -156,9 +172,9 @@ export const screenChanged = (files) => screenFiles(files)?.length !== 0
 export function tierOf({ files, onMain = false, dispatch = false, dispatchTier = 'full', draft = false, passed = null }) {
   if (onMain && !dispatch && passed) return { tier: 'none', why: `run ${passed.id} on ${passed.branch} passed the full tier on this exact tree (${passed.url})` }
   if (onMain) return { tier: 'full', why: 'the commit is on main' }
-  // A manual run that asks for the quick tier (#1259): the merge queue's batch
+  // A manual run that asks for the quick tier (#1259): the merge queue's batch, which runs the checks its files can affect (#2729)
   if (dispatch && dispatchTier === 'quick' && files !== null) {
-    return { tier: 'quick', why: 'a manual run that asked for the quick tier, as the merge queue starts for a batch' }
+    return { tier: 'batch', why: 'a manual run that asked for the quick tier, as the merge queue starts for a batch: the checks its files can affect' }
   }
   if (dispatch) return { tier: 'full', why: 'a manual run (workflow_dispatch)' }
   if (files === null) return { tier: 'full', why: 'the changed files are not known' }
@@ -166,10 +182,26 @@ export function tierOf({ files, onMain = false, dispatch = false, dispatchTier =
   return { tier: 'quick', why: 'a pull request: the full tier runs in the merge queue' }
 }
 
-/** The answers build.yml's jobs read, as strings: see the header. */
-export function outputs(tier, needs) {
+/**
+ * The longest `changed` answer, in characters: the UI scenario and ux task jobs read it from an environment variable, and
+ * Linux holds one string to 128 KiB (MAX_ARG_STRLEN). Longer, they run every spec.
+ */
+export const CHANGED_MAX = 16_000
+
+/** The answers build.yml's jobs read, as strings: see the header. `files`: what the run changes, null when not known. */
+export function outputs(tier, needs, files = null) {
   const full = tier === 'full'
-  return { quick: tier === 'none' ? 'off' : 'true', full: full ? 'true' : 'off', ...Object.fromEntries(GROUPS.map((g) => [g, full ? String(needs[g]) : 'off'])) }
+  const batch = tier === 'batch'
+  const listed = batch && files !== null && !files.some((f) => matches(EVERYTHING, f)) ? JSON.stringify(files.filter((f) => !matches(DOCS, f))) : ''
+  const changed = listed.length <= CHANGED_MAX ? listed : ''
+  return {
+    quick: tier === 'none' ? 'off' : 'true',
+    full: full ? 'true' : 'off',
+    batch: batch ? 'true' : 'off',
+    ...Object.fromEntries(GROUPS.map((g) => [g, full || batch ? String(needs[g]) : 'off'])),
+    changed,
+    e2e_affected: batch ? String(changed !== '' && !screenChanged(files)) : 'off',
+  }
 }
 
 /**
@@ -253,7 +285,7 @@ const ghApi = (path) => jsonOf('gh', ['api', path])
  * successful push run of its own: `{ run: { id, branch, url } }`, or `{ run: null, why }`, and then the full tier runs.
  *
  * The parent's own run must have passed because a manual run judges its files against where it left main, and leaves out the
- * jobs they cannot affect (`everything: false`, as the merge queue's batches that run the full tier are started): a job red on
+ * jobs they cannot affect (`everything: false`): a job red on
  * main and left out there would come back green here, and the main guard would stop looking for what broke it. A parent whose
  * run is green was itself checked in full, or skipped by this same rule, so each skip stands on a green main.
  * `api(path)` answers GitHub's REST JSON; a call that fails is a `why`.
@@ -283,7 +315,7 @@ function passedRun({ onMain, dispatch, repo, cwd = process.cwd() }) {
   return found.run
 }
 
-/** `--screen`: the merge queue's question (see `screenFiles`). Reads a JSON list of file names on stdin, answers `{ screen, file, count }`. */
+/** `--screen`: whether files reach the screen (see `screenFiles`). Reads a JSON list of file names on stdin, answers `{ screen, file, count }`. */
 function screenMain() {
   const files = JSON.parse(readFileSync(0, 'utf8'))
   if (!Array.isArray(files) || !files.every((f) => typeof f === 'string')) throw new Error('a JSON list of file names was expected on stdin')
@@ -301,13 +333,13 @@ function main() {
   // A push to main: a full run that already passed its exact tree is its full tier (#2625)
   const passed = passedRun({ onMain: changed.onMain === true, dispatch, repo: process.env.PASSED_RUNS_REPO })
   const { tier, why } = tierOf({ files: changed.files, onMain: changed.onMain === true, dispatch, dispatchTier, draft: !dispatch && draftOf(process.env.GITHUB_EVENT_PATH), passed })
-  // A manual run builds everything unless it asks otherwise (`everything` unticked)
-  const files = process.env.EVERYTHING === 'true' ? null : changed.files
+  // A manual run of the full tier builds everything unless it asks otherwise (`everything` unticked); a batch is its files
+  const files = process.env.EVERYTHING === 'true' && tier !== 'batch' ? null : changed.files
   const failFast = failFastOf({ files: changed.files, onMain: changed.onMain === true, dispatch })
-  const lines = [...Object.entries(outputs(tier, classify(files))).map(([k, v]) => `${k}=${v}`), `fail_fast=${failFast}`]
+  const lines = [...Object.entries(outputs(tier, classify(files), files)).map(([k, v]) => `${k}=${v}`), `fail_fast=${failFast}`]
   console.log(`The ${tier} tier: ${why}.`)
   if (failFast) console.log('A failed verify cancels the rest of this run (a manual run).')
-  if (tier === 'full') console.log(files === null ? `Every job runs: ${process.env.EVERYTHING === 'true' ? 'a manual run asked for everything' : changed.why}.` : `${files.length} changed file(s), ${changed.why}:\n${files.map((f) => `  ${f}`).join('\n')}`)
+  if (tier === 'full' || tier === 'batch') console.log(files === null ? `Every job runs: ${process.env.EVERYTHING === 'true' ? 'a manual run asked for everything' : changed.why}.` : `${files.length} changed file(s), ${changed.why}:\n${files.map((f) => `  ${f}`).join('\n')}`)
   console.log(lines.join('\n'))
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`)
 }

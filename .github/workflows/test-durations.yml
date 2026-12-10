@@ -64,7 +64,7 @@ jobs:
           UNIT_SHARDS: 1 2 3 4
           REMOTE_NODE_SHARDS: 1 2 3
           MAC_SHARDS: 1 2
-          LINUX_SHARDS: 1 2 3
+          LINUX_SHARDS: 1 2 3 4
         run: |
           mkdir -p "$RUNNER_TEMP/times"
           gh run list --workflow build.yml --branch main --event push --status success --limit 30 --json databaseId,headSha,createdAt > "$RUNNER_TEMP/runs.json"

@@ -14,7 +14,7 @@ import { removeTree } from '../temp-dir.test-helpers.js'
 
 /**
  * The setup and helpers the install-windows tests share: this computer as the Windows machine a hub installs on and updates (plan §10.2, §10.5): the
- * counterpart of the `sh` suites in install.test.ts and update.test.ts. The hub's command is its real
+ * counterpart of the `sh` suites in install.test.ts and update-switch.test.ts. The hub's command is its real
  * `powershell -EncodedCommand`, run through cmd.exe as Windows OpenSSH runs it, so the PowerShell
  * install scripts, System32's `curl.exe` and `tar.exe`, `remote-install.mjs` on Windows, and the
  * managed `centralu.cmd` launcher all run for real (windows-remote.test-helpers.ts says what is a stand-in).

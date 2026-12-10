@@ -218,13 +218,12 @@ describe('CI finds main\'s record among main\'s own runs, page by page', () => {
     expect(workflow.split(/^ {2}windows-tests-unit:\n/m)[1]!.split(/^ {2}\S/m)[0]).toContain('CC_BUNDLE_COMPARED_BY: verify')
   })
 
-  it('every release job that runs pnpm verify says build.yml compares (the shim job too; beta.30 rehearsal)', () => {
+  it('the release job that runs styles.test.ts says build.yml compares (on every runner and the shim\'s; beta.30 rehearsal)', () => {
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-    // The jobs that run the release script, which runs pnpm verify unless told to skip it
-    for (const job of ['platform', 'shim']) {
-      const body = release.split(new RegExp(`^ {2}${job}:\\n`, 'm'))[1]!.split(/^ {2}\S/m)[0]!
-      expect(body, job).toContain('pnpm release:npm')
-      expect(body, job).toContain('CC_BUNDLE_COMPARED_BY: build.yml verify')
-    }
+    const body = (job: string) => release.split(new RegExp(`^ {2}${job}:\\n`, 'm'))[1]!.split(/^ {2}\S/m)[0]!
+    // `verify` runs pnpm verify's parts on each release runner (#2723); the jobs that run the release script skip it
+    expect(body('verify')).toContain('run: pnpm exec vitest run tooling/styles.test.ts')
+    expect(body('verify')).toContain('CC_BUNDLE_COMPARED_BY: build.yml verify')
+    for (const job of ['platform', 'shim']) expect(body(job), job).toContain('args="$args --skip-verify"')
   })
 })

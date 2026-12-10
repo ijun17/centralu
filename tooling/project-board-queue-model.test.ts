@@ -1,7 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { MOVED_CAP, activeBatch, batchLine } from '../.centralu/apps/project-board/batch.mjs'
@@ -16,26 +15,22 @@ import { SLOW } from './test-timing.js'
 /*
  * The merge queue against a model of GitHub (#1538, #1548; the review of #1563).
  *
- * The queue's own code runs for real: `tick` of queue-driver.mjs, and through it the batch steps (building, the
- * judge of what a batch changes, reading CI, landing, stopping when main moved, building again). Only github.mjs is
+ * The queue's own code runs for real: `tick` of queue-driver.mjs, and through it the batch steps (building, reading
+ * CI, landing, stopping when main moved, building again). Only github.mjs is
  * replaced, by a model that holds what GitHub holds: the pull requests with the files they change, main and its tree,
  * the batch branches, and the workflow runs with their checks and jobs, which take time (a run is in progress for a while,
- * its checks finish a moment before the run is marked completed), fail, are cancelled and rerun, skip a shard, or have a
- * stand-in report a shard's name. The model never decides what the queue should do; it only answers what GitHub would,
+ * its checks finish a moment before the run is marked completed), fail, and are cancelled and rerun. The model never decides what the queue should do; it only answers what GitHub would,
  * and records what the queue asked GitHub to do. What must hold is checked on those records:
  *
- *  - nothing lands unless the run that proved it was complete: a batch holding a change to the screen (by the model's own
- *    table of files, not by the judge) lands only from a finished full run in which the full tier and every shard
- *    of both browsers succeeded and ran their scenarios; any other batch from a finished run that passed the fast tier;
+ *  - nothing lands unless the run that proved it was complete: a batch from a finished run that passed the fast tier, which
+ *    every batch is started as (#2729), and a batch an older board made, with no tier, only from a finished full run;
  *  - nothing lands on a main that is not the tree the batch tested;
  *  - main moving under a batch never reaches a session until a pull request has been stopped by it MOVED_CAP times
  *    on one head, and no pull request is built again more than that;
  *  - nothing loops: once the world is calm, every pull request lands or needs a session within a bounded number of ticks.
  */
 
-const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const R = 'ijun17/centralu'
-const CI_CHANGES = readFileSync(join(REPO_ROOT, '.github/scripts/ci-changes.mjs'), 'utf8')
 
 const hoisted = vi.hoisted(() => {
   // Every poll due at once: the model's clock is the ticks'
@@ -71,8 +66,6 @@ vi.mock('../.centralu/apps/project-board/github.mjs', async (importOriginal) => 
     postStatus: async () => undefined,
     // Every head carries open_pr's pre-pr status (#1886): the model's pushes are the authors'
     readStatus: async () => ({ state: 'success', description: 'tier:light; passed' }),
-    readRepoFile: async (_repo: string, path: string) => w().readFile(path),
-    readCompareFiles: async (_repo: string, _base: string, head: string) => w().compareFiles(head),
     openPrsOnBase: async () => [],
     prsWithHead: async () => [],
     containsCommit: async () => true,
@@ -98,29 +91,11 @@ const REQUIRED = [
   'e2e (chromium 2/2)',
 ]
 const SHARDS = REQUIRED.filter((n) => n.startsWith('e2e ('))
-/**
- * build.yml's stand-in for the Chromium shards (e2e-chromium-skipped) is skipped on every full run whose files reach the
- * shards, and GitHub reports a matrix job skipped before its matrix was expanded under its unexpanded name (run
- * 40247598237, queue/batch-220: the batch was dropped for it though every shard passed). Every full run here reports it.
- */
-const STAND_IN_SKIPPED = 'e2e (chromium ${{ matrix.shard }}/${{ matrix.shards }})'
-/** The jobs of run 40247598237 (queue/batch-220, #1562), as GitHub listed them */
-const RUN_220 = JSON.parse(readFileSync(join(REPO_ROOT, 'tooling/fixtures/project-board/run-40247598237-jobs.json'), 'utf8')) as { jobs: { name: string; conclusion: string; steps: { name: string; conclusion: string | null }[] }[] }
+/** What a pull request changes: what a batch runs is the files' to decide in CI, so the queue never looks at them */
+const FILES = ['packages/ui/src/App.tsx', 'packages/agent-host/src/sessions/x.ts', 'docs/guide.md', 'tooling/project-board-queue.test.ts']
 
-/** The model's own idea of which files the UI scenarios see (not the queue's judge: that is what is under test) */
-const SCREEN_FILES = [
-  'packages/ui/src/App.tsx',
-  'apps/desktop/src/build-bar.tsx',
-  'apps/desktop/src-tauri/tauri.conf.json',
-  '.centralu/apps/project-board/ui/index.html',
-  'packages/agent-host/src/sessions/x.ts',
-  'e2e/fixtures/linked-hosts.ts',
-  'scripts/e2e-web-server.mjs',
-]
-const QUIET_FILES = ['docs/guide.md', 'README.md', 'tooling/project-board-queue.test.ts', 'packages/ui/src/App.test.tsx', '.centralu/apps/project-board/queue.mjs', 'apps/desktop/src-tauri/src/main.rs']
-
-type Plan = 'green' | 'red' | 'infra' | 'skip-shard' | 'stand-in' | 'no-shard'
-type CheckRow = { name: string; status: string; conclusion: string | null; id: number; standIn?: boolean; steps?: { name: string; conclusion: string | null }[] }
+type Plan = 'green' | 'red' | 'infra'
+type CheckRow = { name: string; status: string; conclusion: string | null; id: number }
 type Run = {
   id: number
   sha: string
@@ -144,7 +119,7 @@ type Pr = { n: number; head: string; file: string; state: 'OPEN' | 'MERGED'; mer
 type Landing = { n: number; head: string; branch: string }
 
 /** Whether a finished run proves what lands, by the model's own rules (the check on every landing, and tested below on made-up runs) */
-function proof(run: Run | undefined, { heavy, shards = SHARDS }: { heavy: boolean; shards?: string[] }): string | null {
+function proof(run: Run | undefined, { heavy }: { heavy: boolean }): string | null {
   if (!run) return 'no run at all'
   if (run.status !== 'completed') return `the run is ${run.status}`
   if (run.conclusion !== 'success') return `the run concluded ${run.conclusion}`
@@ -152,14 +127,8 @@ function proof(run: Run | undefined, { heavy, shards = SHARDS }: { heavy: boolea
   const ok = (name: string) => by(name)?.status === 'completed' && by(name)?.conclusion === 'success'
   for (const n of ['changes', 'verify', 'verify (vitest 1/2)', 'verify (vitest 2/2)', 'windows tests (vitest 1/2)', 'windows tests (vitest 2/2)', 'macos tests']) if (!ok(n)) return `${n} did not succeed`
   if (!heavy) return null
-  if (run.tier !== 'full') return 'the heavy jobs were needed and the run was the fast tier'
+  if (run.tier !== 'full') return 'a full run was needed and the run was the fast tier'
   if (!ok('full tier')) return 'the full tier did not pass'
-  for (const s of shards) {
-    const c = by(s)
-    if (!c) return `${s} was never reported`
-    if (c.conclusion !== 'success') return `${s} concluded ${c.conclusion}`
-    if (c.standIn) return `${s} is a stand-in that only echoed`
-  }
   return null
 }
 
@@ -169,23 +138,16 @@ class World {
   branches = new Map<string, Branch>()
   runs: Run[] = []
   landings: Landing[] = []
-  /** Landings from a batch that holds a change to the screen */
+  /** Landings from a batch an older board made, with no tier */
   heavyLandings = 0
   violations: string[] = []
   trees = new Map<string, string>()
   counter = 0
   clock = Date.UTC(2026, 9, 26)
-  judgeMissing = false
-  compareNull = false
-  /** The judge on the default branch crashes (a change that broke it, or an older one that does not know --screen) */
-  judgeBroken = false
   calm = false
   /** Ticks left of a busy main: something else lands on it every tick (a release, merges by hand) */
   storm = 0
-  /** The required set, the shards a heavy landing needs, and a recorded job list every full run reports instead of the model's */
   required = REQUIRED
-  shards = SHARDS
-  jobList: typeof RUN_220 | null = null
   /** A pull request's title when it is not the usual one (a person edited it) */
   titles = new Map<number, string>()
   /** Pull requests GitHub says BLOCKED for (a rule the batch does not satisfy), and a fixed number of steps every run takes */
@@ -207,13 +169,13 @@ class World {
 
   // --- the pull requests
   open(n: number) {
-    this.prs.set(n, { n, head: this.newHead(n), file: this.pick(this.rand() < 0.45 ? SCREEN_FILES : QUIET_FILES), state: 'OPEN', mergeCommit: null })
+    this.prs.set(n, { n, head: this.newHead(n), file: this.pick(FILES), state: 'OPEN', mergeCommit: null })
     this.startOwnRun(this.pr(n))
   }
   push(n: number) {
     const p = this.pr(n)
     p.head = this.newHead(n)
-    p.file = this.pick(this.rand() < 0.45 ? SCREEN_FILES : QUIET_FILES)
+    p.file = this.pick(FILES)
     this.startOwnRun(p)
   }
   newHead = (n: number) => `${n}${(++this.counter).toString(16)}`.padEnd(40, 'a')
@@ -305,15 +267,6 @@ class World {
   private applyLate(b: Branch) {
     for (const head of b.late.splice(0)) this.apply(b, head)
   }
-  readFile(path: string) {
-    if (path !== '.github/scripts/ci-changes.mjs' || this.judgeMissing) return null
-    return this.judgeBroken ? 'process.exit(3)' : CI_CHANGES
-  }
-  compareFiles(name: string) {
-    const b = this.branches.get(name)
-    if (!b || this.compareNull) return null
-    return b.members.flatMap((m) => m.files)
-  }
   errorClass(): new (kind: string, message: string, opts?: { lost?: boolean }) => Error {
     return this.githubError
   }
@@ -329,10 +282,10 @@ class World {
       this.violations.push(`#${n} was merged from its own run, which is only the fast tier: nothing lands but through a batch's run`)
     } else {
       const [name, b] = branch
-      const heavy = b.members.some((m) => m.files.some((f) => SCREEN_FILES.includes(f))) || b.olderBoard
+      const heavy = b.olderBoard
       const run = this.runs.filter((r) => r.branch === name && r.sha === b.sha).sort((x, y) => y.attempt - x.attempt)[0]
-      const why = proof(run, { heavy, shards: this.shards })
-      if (why) this.violations.push(`#${n} landed from ${name}${heavy ? ', which holds a change to the screen,' : ''} but ${why}`)
+      const why = proof(run, { heavy })
+      if (why) this.violations.push(`#${n} landed from ${name}${heavy ? ', an older board\'s batch,' : ''} but ${why}`)
       if (heavy) this.heavyLandings++
       const expected = b.steps.get(sha)
       const squashed = this.tree(this.main.tree, sha)
@@ -346,12 +299,11 @@ class World {
   }
 
   // --- CI
-  private plan(tier: 'quick' | 'full', attempt: number): Plan {
+  private plan(attempt: number): Plan {
     if (this.calm) return 'green'
     const r = this.rand()
     if (attempt > 1) return r < 0.75 ? 'green' : 'infra'
-    if (tier === 'quick') return r < 0.8 ? 'green' : r < 0.9 ? 'red' : 'infra'
-    return r < 0.5 ? 'green' : r < 0.6 ? 'red' : r < 0.7 ? 'infra' : r < 0.8 ? 'skip-shard' : r < 0.9 ? 'stand-in' : 'no-shard'
+    return r < 0.8 ? 'green' : r < 0.9 ? 'red' : 'infra'
   }
   private startRun(sha: string, branch: string, event: Run['event'], tier: Run['tier'], id: number | null = null, attempt = 1): Run {
     const run: Run = {
@@ -362,7 +314,7 @@ class World {
       tier,
       attempt,
       suite: 5000 + this.runs.length,
-      plan: this.plan(tier, attempt),
+      plan: this.plan(attempt),
       age: 0,
       duration: this.runSteps ?? (this.calm ? 1 : 1 + Math.floor(this.rand() * 3)),
       lag: this.rand() < 0.5 ? 0 : 1,
@@ -380,38 +332,22 @@ class World {
   /** The checks a run reports at its age: in progress until its duration, then as its plan says */
   private fill(run: Run) {
     const done = run.age >= run.duration
-    if (this.jobList && run.tier === 'full') return this.fillRecorded(run, done)
     const names = ['changes', 'full tier', 'verify', 'verify (vitest 1/2)', 'verify (vitest 2/2)', 'windows tests (vitest 1/2)', 'windows tests (vitest 2/2)', 'macos tests', ...(run.tier === 'full' ? SHARDS : [])]
     const id = (n: string) => run.id * 100 + REQUIRED.indexOf(n) + 1
-    const rows: CheckRow[] = []
-    if (run.tier === 'full') rows.push({ name: STAND_IN_SKIPPED, status: 'completed', conclusion: 'skipped', id: run.id * 100 + 99, steps: [] })
-    for (const name of names) {
+    run.checks = names.map((name) => {
       let conclusion: string | null = run.tier === 'quick' && name === 'full tier' ? 'skipped' : null
-      let standIn = false
       if (done) {
         conclusion = 'success'
         if (name === 'full tier' && run.tier === 'quick') conclusion = 'skipped'
         if (run.plan === 'red' && name === 'verify') conclusion = 'failure'
         if (run.plan === 'infra' && name === 'windows tests (vitest 1/2)') conclusion = 'cancelled'
-        if (run.plan === 'skip-shard' && name === SHARDS[3]) conclusion = 'skipped'
-        if (run.plan === 'stand-in' && name === SHARDS[2]) standIn = true
-        if (run.plan === 'no-shard' && name === SHARDS[1]) continue
       }
-      rows.push({ name, status: conclusion === null ? 'in_progress' : 'completed', conclusion, id: id(name), ...(standIn ? { standIn } : {}) })
-    }
-    run.checks = rows
+      return { name, status: conclusion === null ? 'in_progress' : 'completed', conclusion, id: id(name) }
+    })
     if (done && run.age >= run.duration + run.lag) {
       run.status = 'completed'
       run.conclusion = run.plan === 'red' ? 'failure' : run.plan === 'infra' ? 'cancelled' : 'success'
     }
-  }
-  /** A full run that reports the recorded job list: each job in progress until the run's checks finish, then as recorded */
-  private fillRecorded(run: Run, done: boolean) {
-    run.checks = this.jobList!.jobs.map((j, i) => {
-      const settled = done || j.conclusion === 'skipped'
-      return { name: j.name, status: settled ? 'completed' : 'in_progress', conclusion: settled ? j.conclusion : null, id: run.id * 100 + i + 1, steps: settled ? j.steps : [] }
-    })
-    if (done && run.age >= run.duration + run.lag) Object.assign(run, { status: 'completed', conclusion: 'success' })
   }
   /** Time passes: every run in progress gets older */
   advance() {
@@ -481,13 +417,7 @@ class World {
       name: c.name,
       status: c.status,
       conclusion: c.conclusion,
-      steps: c.steps
-        ? c.steps
-        : c.conclusion === 'failure'
-          ? [{ name: 'Set up job', conclusion: 'success' }, { name: 'pnpm test', conclusion: 'failure' }]
-          : c.name.startsWith('e2e (')
-            ? [{ name: 'Set up job', conclusion: 'success' }, c.standIn ? { name: 'Run echo "Only documents changed"', conclusion: 'success' } : { name: `pnpm e2e (shard ${c.name.match(/(\d)\/\d/)?.[1] ?? 1}/2)`, conclusion: c.conclusion }]
-            : [],
+      steps: c.conclusion === 'failure' ? [{ name: 'Set up job', conclusion: 'success' }, { name: 'pnpm test', conclusion: 'failure' }] : [],
     }))
   }
 }
@@ -502,16 +432,12 @@ const ref = (_repo: string, n: number) => `#${n}`
 /** One generated sequence against the real queue: events, ticks, then a calm world until the queue is quiet */
 async function simulate(
   seed: number,
-  { steps = 70, busyMain = false, judge = null, setup, during }: { steps?: number; busyMain?: boolean; judge?: 'broken' | 'missing' | 'compare' | null; setup?: (world: World, dir: string) => void; during?: (world: World, q: any) => void } = {},
+  { steps = 70, busyMain = false, setup, during }: { steps?: number; busyMain?: boolean; setup?: (world: World, dir: string) => void; during?: (world: World, q: any) => void } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'cc-queue-model-'))
   const world = new World(rng(seed))
   world.githubError = GitHubError
   hoisted.world.current = world
-  // The judge cannot answer for the whole sequence: every batch has to be taken for one that changes the screen
-  if (judge === 'broken') world.judgeBroken = true
-  if (judge === 'missing') world.judgeMissing = true
-  if (judge === 'compare') world.compareNull = true
   setup?.(world, dir)
   const holder = `model-${seed}`
   let now = world.clock
@@ -599,20 +525,12 @@ async function simulate(
             if (branch) branch.olderBoard = true
           }
         })
-      } else if (r < 0.43 && !judge) world.judgeMissing = !world.judgeMissing
-      else if (r < 0.46 && !judge) world.compareNull = !world.compareNull
-      else if (r < 0.48 && !judge) world.judgeBroken = !world.judgeBroken
-      else if (r < 0.52 && world.storm === 0) world.storm = 12 + Math.floor(world.rand() * 12)
+      } else if (r < 0.52 && world.storm === 0) world.storm = 12 + Math.floor(world.rand() * 12)
       await oneTick()
     }
     // Calm: no new events, CI as it should be. Every pull request lands or needs a session, and the queue is quiet
     world.calm = true
     world.storm = 0
-    if (!judge) {
-      world.judgeMissing = false
-      world.judgeBroken = false
-      world.compareNull = false
-    }
     for (const r of world.runs) if (r.status === 'in_progress') r.plan = 'green'
     let quiet = 0
     for (let i = 0; i < 300 && quiet < 3; i++) {
@@ -633,21 +551,19 @@ async function simulate(
 
 describe('the merge queue against a model of GitHub: queueing, pushes, main moving, CI taking time, failing and lying, in any order (#1538, #1548)', { timeout: 600_000 * SLOW }, () => {
   it('holds the invariants for generated sequences', async () => {
-    const totals = { landed: 0, landedHeavy: 0, dispatchedFull: 0, dispatchedQuick: 0, stops: 0, stoppedPastCap: 0 }
+    const totals = { landed: 0, dispatched: 0, stops: 0, stoppedPastCap: 0 }
     for (let seed = 1; seed <= 40; seed++) {
       const r = await simulate(seed)
       totals.landed += r.world.landings.length
-      totals.landedHeavy += r.world.heavyLandings
-      for (const d of r.world.dispatches) totals[d.inputs?.tier === 'full' ? 'dispatchedFull' : 'dispatchedQuick']++
+      // Every batch is started as the quick tier, whatever its files (#2729): CI decides from them what runs
+      for (const d of r.world.dispatches) expect(d.inputs, `seed ${seed}`).toEqual({ tier: 'quick' })
+      totals.dispatched += r.world.dispatches.length
       totals.stops += [...r.stops.values()].reduce((x, y) => x + y, 0)
       totals.stoppedPastCap += [...r.stops.values()].filter((c) => c > MOVED_CAP).length
     }
     // The sequences reach what the invariants are about: landings, both kinds of batch, and main moving under batches
     expect(totals.landed).toBeGreaterThan(40)
-    // Batches that change the screen land too, though every full run also reports the stand-in skipped under its template name
-    expect(totals.landedHeavy).toBeGreaterThan(10)
-    expect(totals.dispatchedFull).toBeGreaterThan(20)
-    expect(totals.dispatchedQuick).toBeGreaterThan(20)
+    expect(totals.dispatched).toBeGreaterThan(20)
     expect(totals.stops).toBeGreaterThan(20)
   })
 
@@ -674,47 +590,6 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     // The sequences reach every kind of lost answer, and batches land through them
     for (const [k, n] of Object.entries(lost)) expect(n, k).toBeGreaterThan(5)
     expect(landed).toBeGreaterThan(20)
-  })
-
-  // A judge that cannot answer (it is missing, it crashes, GitHub lists too many files) is no reason to land after the fast tier:
-  // every batch runs the heavy jobs, whatever it holds
-  it.each([
-    ['broken', 301],
-    ['missing', 311],
-    ['compare', 321],
-  ] as const)('runs the heavy jobs for every batch when the judge cannot answer: %s', async (judge, first) => {
-    let batches = 0
-    for (let seed = first; seed < first + 6; seed++) {
-      const r = await simulate(seed, { judge })
-      for (const d of r.world.dispatches) {
-        batches++
-        expect(d.inputs, `seed ${seed}`).toEqual({ tier: 'full', everything: 'false' })
-      }
-    }
-    expect(batches).toBeGreaterThan(5)
-  })
-
-  // queue/batch-220 (#1562): its run's jobs, as GitHub listed them (every shard passed, the Chromium stand-in skipped under its
-  // unexpanded matrix name), reported by the batch's full run. The batch changes the screen, so it needs the heavy jobs: it lands
-  it('lands a batch that changes the screen from the job list of run 40247598237', async () => {
-    const r = await simulate(1, {
-      steps: 0,
-      setup: (world, dir) => {
-        // The recorded run predates the macOS job (#1704) and verify's test shards (#2153): its job list gains the checks the quick tier now asks for
-        const verify = RUN_220.jobs.find((j: { name: string }) => j.name === 'verify')!
-        world.jobList = { ...RUN_220, jobs: [...RUN_220.jobs, ...['macos tests', 'verify (vitest 1/2)', 'verify (vitest 2/2)'].map((name) => ({ ...verify, name }))] }
-        world.required = RUN_220.jobs.map((j) => j.name).filter((n) => !n.includes('${{'))
-        world.shards = world.required.filter((n) => /^e2e \((webkit|chromium) \d+\/\d+\)$/.test(n))
-        world.open(1)
-        world.pr(1).file = 'packages/ui/src/App.tsx'
-        updateQueue(dir, (q: unknown) => enqueue(q, { repo: R, pr: 1, owner: 'me', at: world.iso() }, ref))
-      },
-    })
-    expect(r.world.shards).toHaveLength(10)
-    expect(r.world.dispatches.map((d) => d.inputs)).toEqual([{ tier: 'full', everything: 'false' }])
-    expect(r.world.violations).toEqual([])
-    expect((r.q.events as { text: string }[]).filter((e) => /not every heavy job/.test(e.text))).toEqual([])
-    expect(r.world.landings.map((l) => l.n)).toEqual([1])
   })
 
   // #1593: the title is lengthened while the batch's CI runs, so landing stops it, and then shortened. It must be neither `alone` nor
@@ -824,7 +699,7 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     const full = (patch: (rows: CheckRow[]) => CheckRow[] = (r) => r, extra: Partial<Run> = {}): Run => {
       const base = quick({ tier: 'full' })
       const rows = base.checks.map((c) => (c.name === 'full tier' ? { ...c, conclusion: 'success' } : c))
-      return { ...base, checks: patch([...rows, ...SHARDS.map((name, id) => ({ name, status: 'completed', conclusion: 'success', id: 50 + id }))]), ...extra }
+      return { ...base, checks: patch(rows), ...extra }
     }
     it('lets a finished run that passed what the batch needs land, and nothing less', () => {
       expect(proof(quick(), { heavy: false })).toBeNull()
@@ -833,9 +708,7 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
       expect(proof(quick(), { heavy: true })).toContain('fast tier')
       expect(proof(quick({ status: 'in_progress', conclusion: null }), { heavy: false })).toContain('in_progress')
       expect(proof(full((r) => r, { status: 'in_progress', conclusion: null }), { heavy: true })).toContain('in_progress')
-      expect(proof(full((r) => r.filter((c) => c.name !== SHARDS[1])), { heavy: true })).toContain('never reported')
-      expect(proof(full((r) => r.map((c) => (c.name === SHARDS[3] ? { ...c, conclusion: 'skipped' } : c))), { heavy: true })).toContain('skipped')
-      expect(proof(full((r) => r.map((c) => (c.name === SHARDS[2] ? { ...c, standIn: true } : c))), { heavy: true })).toContain('stand-in')
+      expect(proof(quick({ checks: quick().checks.map((c) => (c.name === 'macos tests' ? { ...c, conclusion: 'skipped' } : c)) }), { heavy: false })).toContain('macos tests')
       expect(proof(full((r) => r.map((c) => (c.name === 'full tier' ? { ...c, conclusion: 'skipped' } : c))), { heavy: true })).toContain('full tier')
     })
   })

@@ -799,7 +799,7 @@ installing a release from before it over one) is refused with "Update <machine> 
 dev build (§10.11) places its build the same way and hands over with `saveStore`.
 
 **Tests.** A fake ssh into a real PowerShell (install-windows.test.ts, and dev-build.test.ts for a dev build) and into a
-real sh (update.test.ts, run on Linux), with fake versions whose `--switch` is the real launcher's, whose `--stop`,
+real sh (update-switch.test.ts, run on Linux), with fake versions whose `--switch` is the real launcher's, whose `--stop`,
 `--detach` and `--connection` play the version, and that read what they are told from the data folder as well, since a
 switcher WMI starts gets the account's environment. Each case below is new code; the first two were reproduced on main
 with main's steps (no host after the stop):

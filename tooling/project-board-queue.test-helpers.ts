@@ -218,9 +218,8 @@ if (args[0] === 'issue' && args[1] === 'view') {
 } else if (path && /\/actions\/jobs\/\d+\/logs$/.test(path)) {
   out((st.logs ?? {})[path.split('/')[5]] ?? '')
 } else if (path && path.includes('/compare/')) {
-  // A batch branch's files, as the test gives them (batchFiles), for the queue's question whether it changes the screen
   const key = path.split('/compare/')[1]
-  const files = (st.compareFiles ?? {})[key] ?? (key.includes('queue%2Fbatch-') ? st.batchFiles : undefined)
+  const files = (st.compareFiles ?? {})[key]
   if (st.compareError) fail(st.compareError)
   // GitHub that accepts and does not answer (#2121): compareHangs, until the file it names exists (the test lets it answer
   // by writing it, so no wall-clock bound decides the test), and at most a minute, so the process ends on its own. Only
@@ -380,8 +379,6 @@ export const REAL_QUICK = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOA
  * merge in the checkout this app is committed in, whose remote is the real GitHub.
  */
 export const NO_CHECKOUT = { PROJECT_BOARD_QUEUE_CHECKOUT: '' }
-/** No judging of batches for a change to the screen unless a test asks for it (#1538): this repository's project.json sets it */
-export const NO_SCREEN = { PROJECT_BOARD_CI_SCREEN: 'off' }
 /** No main guard unless a test asks for it (#1259): it reads main's runs on its own clock */
 export const NO_GUARD = { PROJECT_BOARD_QUEUE_GUARD: 'off' }
 /** The board's own code is not compared with main unless a test asks for it (#2121): it would read the checkout the tests run from */
@@ -393,7 +390,7 @@ export function runtime(state?: Gh, env: Record<string, string> = {}, path: stri
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
-    env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_GUARD, ...NO_CODE_CHECK, ...NO_SCREEN, ...NO_GIT_MAINTENANCE, ...env }, path),
+    env: fake.env({ ...FAST, ...NO_TIERS, ...NO_CHECKOUT, ...NO_GUARD, ...NO_CODE_CHECK, ...NO_GIT_MAINTENANCE, ...env }, path),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, connectTimeoutMs: 10_000 },
   })
   rt.refresh()

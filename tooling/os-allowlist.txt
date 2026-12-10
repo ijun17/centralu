@@ -178,7 +178,10 @@ packages/agent-host/src/keeper/children-client.ts
 packages/agent-host/src/kernel/cli-version.ts
 packages/agent-host/src/lifecycle/endings.test.ts
 packages/agent-host/src/lifecycle/endings.ts
-packages/agent-host/src/lifecycle/host-process.test.ts
+packages/agent-host/src/lifecycle/host-process-resume.test.ts
+packages/agent-host/src/lifecycle/host-process-start.test.ts
+packages/agent-host/src/lifecycle/host-process-system-end.test.ts
+packages/agent-host/src/lifecycle/host-process.test-helpers.ts
 packages/agent-host/src/lifecycle/start.ts
 packages/agent-host/src/lifecycle/stopped-mark.ts
 packages/agent-host/src/lifecycle/work-job.test-helpers.ts
@@ -208,7 +211,10 @@ packages/agent-host/src/machines/install.ts
 packages/agent-host/src/machines/remote-install.mjs
 packages/agent-host/src/machines/ssh-config.test.ts
 packages/agent-host/src/machines/ssh-config.ts
-packages/agent-host/src/machines/update.test.ts
+packages/agent-host/src/machines/update-interrupted.test.ts
+packages/agent-host/src/machines/update-rollback.test.ts
+packages/agent-host/src/machines/update-switch.test.ts
+packages/agent-host/src/machines/update.test-helpers.ts
 packages/agent-host/src/main.ts
 packages/agent-host/src/preferences/opened-settings.test.ts
 packages/agent-host/src/preferences/themes.test.ts
@@ -290,7 +296,10 @@ packages/agent-host/src/sessions/tool-profiles.test.ts
 packages/agent-host/src/sessions/trash-commands.test.ts
 packages/agent-host/src/sessions/trash.test.ts
 packages/agent-host/src/sessions/trust-commands.test.ts
-packages/agent-host/src/sessions/worktree/manager-worktree.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree-create.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree-provision.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree-purge.test.ts
+packages/agent-host/src/sessions/worktree/manager-worktree.test-helpers.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.test.ts
 packages/agent-host/src/sessions/worktree/worktree-dependencies.ts
 packages/agent-host/src/sessions/worktree/worktree-sessions.test.ts

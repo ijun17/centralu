@@ -8,12 +8,12 @@ import { parseDocument } from 'yaml'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
-import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf, onFlakyList } from '../.centralu/apps/project-board/run-failure.mjs'
+import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
-import { onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
+import { dispatchInputs, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS, REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
 // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
-import { changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { CHANGED_MAX, changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 // Like release-workflow.test.ts, inspect the workflow without adding a YAML dependency.
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
@@ -122,8 +122,6 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       bundle: 'bundle',
       'content-verify': 'host',
       'windows-tests': 'full',
-      // WebKit e2e on every full run, documents only included (owner decisions of 2026-10-11 and 2026-10-18)
-      e2e: 'full',
       'e2e-chromium': 'code',
       'ux-tasks': 'code',
       'host-tests-remote-node': 'host_tests',
@@ -131,11 +129,14 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       'keeper-linux': 'host',
     })
     expect(jobs.some((j) => j.id === 'e2e-skipped')).toBe(false)
-    for (const id of Object.keys(gated)) expect(job(id).body).toMatch(/^ {4}needs: changes$/m)
+    // WebKit e2e on every full run, documents only included (owner decisions of 2026-10-11 and 2026-10-18), and on a merge
+    // queue batch that changes more than documents (#2729), as Chromium's
+    expect(job('e2e').body).toMatch(/^ {4}if: needs\.changes\.outputs\.full == 'true' \|\| \(needs\.changes\.outputs\.batch == 'true' && needs\.changes\.outputs\.code == 'true'\)$/m)
+    for (const id of [...Object.keys(gated), 'e2e']) expect(job(id).body).toMatch(/^ {4}needs: changes$/m)
     // Every job but `changes`, the report (which waits on the e2e jobs), the fail fast (which waits on `verify`) and the
     // macOS shards' result (gated with `!cancelled()`, below) has a gate: nothing else runs on a draft
     const ungated = jobs.filter((j) => !gate(j.body)).map((j) => j.id)
-    expect(ungated.sort()).toEqual(['changes', 'e2e-report', 'fail-fast', 'macos-tests-result'])
+    expect(ungated.sort()).toEqual(['changes', 'e2e', 'e2e-report', 'fail-fast', 'macos-tests-result'])
     expect(job('changes').body).toMatch(/^ {6}quick: \$\{\{ steps\.classify\.outputs\.quick \}\}$/m)
     expect(job('e2e-report').body).toMatch(/^ {4}needs: \[e2e, e2e-chromium\]$/m)
     expect(job('changes').body).toMatch(/^ {6}full: \$\{\{ steps\.classify\.outputs\.full \}\}$/m)
@@ -380,7 +381,8 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     }
     // The script runs the replay's share and the rest's, each with the reporters and a blob name of its own
     const shard = readFileSync(new URL('../.github/scripts/e2e-shard.sh', import.meta.url), 'utf8')
-    expect(shard).toContain('pnpm e2e --shard="$shard/$shards" --reporter=list,blob,./e2e/flaky-report.ts --trace=retain-on-failure')
+    expect(shard).toContain('pnpm e2e "${affected[@]}" --shard="$shard/$shards" --reporter=list,blob,./e2e/flaky-report.ts --trace=retain-on-failure')
+    expect(shard).toContain('[ "${E2E_AFFECTED:-}" = true ] && affected=(--affected)')
     expect(shard).toContain('name="report-$shard.zip"')
     expect(shard).toContain('name="report-$shard-replay.zip"')
     expect(shard).toMatch(/for part in skip only/)
@@ -470,7 +472,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
           '        id: libraries',
           '        timeout-minutes: 3',
           '        continue-on-error: true',
-          `        run: pnpm exec playwright install-deps ${browser}`,
+          `        run: bash .github/scripts/apt-deb-cache.sh install "$RUNNER_TEMP/apt-debs" || pnpm exec playwright install-deps ${browser}`,
           '',
           `      - name: Install ${Browser} system libraries, second try`,
           "        if: steps.libraries.outcome == 'failure'",
@@ -520,6 +522,8 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
     expect(script).toContain('echo "count=$(count "$dir")" >> "$GITHUB_OUTPUT"')
     // Neither direction may fail a job: a cache that cannot be used leaves the install as slow as it was
     expect(script).toMatch(/^exit 0$/m)
+    // A hit installs the cached files without reading the package lists (1 min 50 s on a slow mirror), and only them
+    expect(script).toContain('apt-get install -y --no-install-recommends --no-download "$dir"/*.deb')
     for (const id of ['e2e', 'e2e-chromium', 'ux-tasks']) {
       const body = job(id).body
       const at = (text: string) => body.indexOf(text)
@@ -660,8 +664,9 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     // A build or CI change is still the quick tier: the full one runs in the merge queue's batch
     expect(tierOf({ files: ['.github/workflows/build.yml'] }).tier).toBe('quick')
     expect(tierOf({ files: null, onMain: true }).tier).toBe('full')
-    // The merge queue's batch asks for the quick tier (#1259); a commit on main still runs in full
-    expect(tierOf({ files: ['packages/ui/src/a.ts'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('quick')
+    // The merge queue's batch asks for the quick tier (#1259) and runs the checks its files can affect (#2729); a commit on
+    // main, or a batch whose files are not known, still runs in full
+    expect(tierOf({ files: ['packages/ui/src/a.ts'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('batch')
     expect(tierOf({ files: null, onMain: true, dispatch: true, dispatchTier: 'quick' }).tier).toBe('full')
     expect(tierOf({ files: null, dispatch: true, dispatchTier: 'quick' }).tier).toBe('full')
     expect(tierOf({ files: ['docs/a.md'], dispatch: true }).tier).toBe('full')
@@ -684,7 +689,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     expect(tierOf({ files: ['packages/agent-host/src/rpc.ts'], draft: true }).tier).toBe('none')
     expect(tierOf({ files: ['packages/agent-host/src/rpc.ts'], draft: false }).tier).toBe('quick')
     expect(tierOf({ files: null, onMain: true, draft: true }).tier).toBe('full')
-    expect(outputs('none', classify(['packages/agent-host/src/rpc.ts']))).toEqual({ quick: 'off', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off' })
+    expect(outputs('none', classify(['packages/agent-host/src/rpc.ts']))).toEqual({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', changed: '', e2e_affected: 'off' })
   })
 
   it('reads a draft from the event file, and reads anything else as not a draft', () => {
@@ -704,12 +709,36 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
 
   it('answers off for every group on a quick run, so neither a job nor its stand-in runs', () => {
     const host = classify(['packages/agent-host/src/rpc.ts'])
-    expect(outputs('quick', host)).toEqual({ quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off' })
-    expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true' })
-    expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false' })
-    // Every answer a job's gate reads is one `changes` gives (`fail_fast` is written beside the groups, see failFastOf)
+    expect(outputs('quick', host)).toEqual({ quick: 'true', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', changed: '', e2e_affected: 'off' })
+    expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', changed: '', e2e_affected: 'off' })
+    expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', changed: '', e2e_affected: 'off' })
+    // Every answer a job's gate reads is one `changes` gives (`fail_fast` is written beside the groups, see failFastOf);
+    // `changed` is a list the test jobs read, never a gate
     const gates = new Set([...workflow.matchAll(/needs\.changes\.outputs\.(\w+) == '(true|false)'/g)].map((m) => m[1]))
-    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)), 'fail_fast'].sort())
+    expect([...gates].sort()).toEqual([...Object.keys(outputs('full', host)).filter((k) => k !== 'changed'), 'fail_fast'].sort())
+    for (const key of Object.keys(outputs('full', host))) expect(workflow, key).toContain(`      ${key}: \${{ steps.classify.outputs.${key} }}\n`)
+  })
+
+  // #2729, the owner's decision of 2026-12-10: a batch waits only for the checks its files can affect
+  it('answers on a batch run the groups by the files, the changed files for the scenarios, and whether they narrow', () => {
+    const at = (files: string[]) => outputs('batch', classify(files), files)
+    // A host change: every group its files reach, and every scenario (the host reaches the screen)
+    expect(at(['packages/agent-host/src/rpc.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', changed: '["packages/agent-host/src/rpc.ts"]', e2e_affected: 'false' })
+    // A tool's change reaches no screen file: the scenarios that import it, and no bundle, keeper or content verify
+    expect(at(['tooling/os-tests.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', code: 'true', changed: '["tooling/os-tests.ts"]', e2e_affected: 'true' })
+    // The scenarios themselves are screen files (a host a scenario starts by its path is one no import reaches): every spec
+    expect(at(['e2e/fixtures/theme.ts'])).toMatchObject({ code: 'true', changed: '["e2e/fixtures/theme.ts"]', e2e_affected: 'false' })
+    // Documents are no group's, and no test's input
+    expect(at(['docs/a.md', 'tooling/os-tests.ts'])).toMatchObject({ changed: '["tooling/os-tests.ts"]' })
+    expect(at(['docs/a.md'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', changed: '[]', e2e_affected: 'true' })
+    // A file that makes everything run: the whole lists and every scenario
+    expect(at(['package.json', 'tooling/os-tests.ts'])).toMatchObject({ bundle: 'true', changed: '', e2e_affected: 'false' })
+    // A list too long for an environment variable: every scenario
+    const many = Array.from({ length: 2000 }, (_, i) => `tooling/t${i}.ts`)
+    expect(JSON.stringify(many).length).toBeGreaterThan(CHANGED_MAX)
+    expect(at(many)).toMatchObject({ changed: '', e2e_affected: 'false' })
+    const few = many.slice(0, 10)
+    expect(at(few)).toMatchObject({ changed: JSON.stringify(few), e2e_affected: 'true' })
   })
 
   it('runs everything when the changed files are not known', () => {
@@ -778,15 +807,16 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     const f = fixture()
     const script = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
     const event = `${f.dir}-event.json`
-    const answer = (everything = '', draft = false) => {
+    const answer = (everything = '', draft = false, tier = '') => {
       const out = `${f.dir}-github-output.txt`
       writeFileSync(out, '')
       writeFileSync(event, JSON.stringify({ pull_request: { draft } }))
-      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything }, stdio: 'pipe' })
+      execFileSync(process.execPath, [script], { cwd: f.dir, env: { ...process.env, GITHUB_OUTPUT: out, GITHUB_EVENT_PATH: event, EVERYTHING: everything, DISPATCH_TIER: tier }, stdio: 'pipe' })
       return Object.fromEntries(readFileSync(out, 'utf8').trim().split('\n').map((l) => l.split('=')))
     }
-    const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', fail_fast: 'false' }
-    const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', fail_fast: 'false' }
+    const none = { batch: 'off', changed: '', e2e_affected: 'off' }
+    const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', ...none, fail_fast: 'false' }
+    const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', ...none, fail_fast: 'false' }
     try {
       f.git('update-ref', 'refs/remotes/origin/main', 'main')
       f.git('checkout', '-q', '-b', 'docs')
@@ -799,7 +829,14 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       // A manual run on the same commit: everything, or what the files need when `everything` is unticked
       // (the only runs where a failed verify cancels the rest)
       expect(answer('true')).toEqual({ ...all, fail_fast: 'true' })
-      expect(answer('false')).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', fail_fast: 'true' })
+      expect(answer('false')).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', ...none, fail_fast: 'true' })
+      // The merge queue's batch (#2729): its files, though `everything` keeps its default
+      f.git('checkout', '-q', 'docs')
+      f.commit({ 'tooling/x.ts': 'export {}' }, 'a tool')
+      f.merge('docs', 'main')
+      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true' }
+      expect(answer('true', false, 'quick')).toEqual(batch)
+      expect(answer('false', false, 'quick')).toEqual(batch)
       // A commit on main
       f.git('checkout', '-q', 'main')
       f.commit({ 'docs/b.md': 'docs' }, 'docs on main')
@@ -830,12 +867,11 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
 })
 
 /*
- * Which changes reach the screen (#1538, the owner's decision of 2026-10-26): the merge queue runs the heavy jobs (the
- * e2e shards, chromium and webkit) before it lands a batch holding one, and the fast tier alone for the others. The one
- * definition is `screenFiles` in ci-changes.mjs, beside the mapping of files to jobs; the queue asks it (`--screen`) and
- * keeps no list of paths of its own.
+ * Which changes reach the screen (#1538): every UI scenario and ux task runs for a merge queue batch holding one, and only
+ * the specs that import a changed file for the others (#2729, `e2e_affected`). The one definition is `screenFiles` in
+ * ci-changes.mjs, beside the mapping of files to jobs; `pnpm e2e --affected` asks it too (`--screen`).
  */
-describe('which changes reach the screen, for the merge queue (.github/scripts/ci-changes.mjs, #1538)', () => {
+describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)', () => {
   const SCRIPT = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
   /** One of each kind of file the mapping tells apart: the window, the host and protocol, scenarios, tests, tools, build config, documents */
   const SAMPLES = {
@@ -918,38 +954,24 @@ describe('which changes reach the screen, for the merge queue (.github/scripts/c
     }
   })
 
-  it('answers the merge queue from a list of file names on stdin, as the default branch\'s own copy of the script', () => {
+  it('answers from a list of file names on stdin', () => {
     const ask = (files: unknown) => JSON.parse(execFileSync(process.execPath, [SCRIPT, '--screen'], { input: JSON.stringify(files), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }))
     expect(ask(['docs/a.md', 'packages/ui/src/App.tsx'])).toEqual({ screen: true, file: 'packages/ui/src/App.tsx', count: 2 })
     expect(ask(['docs/a.md', 'tooling/x.test.ts'])).toEqual({ screen: false, file: null, count: 2 })
     expect(() => ask({ not: 'a list' })).toThrow()
   })
 
-  it('is the only list of paths the merge queue uses: its source names none of the window, the host or the scenarios', () => {
-    for (const file of ['queue-screen.mjs', 'batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs']) {
+  it('is the only list of paths: the merge queue names none, and starts a batch with the input CI reads as a batch (#2729)', () => {
+    for (const file of ['batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs']) {
       const text = readFileSync(new URL(`../.centralu/apps/project-board/${file}`, import.meta.url), 'utf8')
       expect(text, file).not.toMatch(/packages\/(ui|platform|core|agent-host|protocol)\/|apps\/web\/|\be2e\//)
     }
-    // project.json names the judge and the heavy checks, and the checks are jobs build.yml has
     const project = JSON.parse(readFileSync(new URL('../.centralu/apps/project-board/project.json', import.meta.url), 'utf8'))
-    expect(project.ci.screen.judge).toBe('.github/scripts/ci-changes.mjs')
-    const jobNames = workflowCheckNames(readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')).names as string[]
-    for (const pattern of project.ci.screen.checks as string[]) {
-      expect(jobNames.some((n) => onFlakyList(n, [pattern])), pattern).toBe(true)
-    }
-    // A job's name is no proof that it ran the scenarios: the stand-in of a left-out shard reports the same name and only echoes.
-    // The step the real shards run them in is what tells the two apart, so both must keep a step the queue's pattern matches,
-    // and the stand-in must not
-    const jobBlock = (id: string) => workflow.split(new RegExp(`^ {2}${id}:\\n`, 'm'))[1]?.split(/^ {2}\S/m)[0] ?? ''
-    const stepNames = (id: string) => [...jobBlock(id).matchAll(/^ {6}- (?:name|run): (.+)$/gm)].map((m) => m[1]!.replace(/\$\{\{[^}]*\}\}/g, '1'))
-    for (const id of ['e2e', 'e2e-chromium']) {
-      expect(stepNames(id).some((s) => onFlakyList(s, project.ci.screen.steps)), `${id} runs the scenarios in a step ${project.ci.screen.steps.join(', ')} names`).toBe(true)
-    }
-    expect(jobBlock('e2e-chromium-skipped')).toContain('echo')
-    expect(stepNames('e2e-chromium-skipped').some((s) => onFlakyList(s, project.ci.screen.steps))).toBe(false)
-    // The inputs it starts a run with are the workflow's own: the full tier, and the files leaving out what they cannot affect
-    expect(project.ci.screen.inputs).toEqual({ tier: 'full', everything: 'false' })
-    expect(workflow).toMatch(/everything:\n(?: {8}[^\n]*\n)*? {8}type: boolean/)
+    expect(project.ci.landTier).toBe('quick')
+    expect(project.ci.screen).toBeUndefined()
+    expect(dispatchInputs({ tiers: true, landTier: project.ci.landTier })).toEqual({ tier: 'quick' })
+    expect(tierOf({ files: ['packages/ui/src/App.tsx'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('batch')
+    expect(workflow).toContain('DISPATCH_TIER: ${{ inputs.tier }}')
   })
 })
 
@@ -1096,10 +1118,31 @@ describe('every file the UI scenarios render or read reaches the screen (#1538)'
     expect(reached.size).toBeGreaterThan(500)
   })
 
-  it('names every file it reaches, except documents and tests, as a change to the screen', () => {
+  /** What `from` import at any depth, themselves included */
+  const importClosure = (from: string[]): Set<string> => {
+    const seen = new Set<string>()
+    const queue = [...from]
+    for (let f = queue.shift(); f !== undefined; f = queue.shift()) {
+      if (seen.has(f) || !CODE.test(f)) continue
+      seen.add(f)
+      queue.push(...imports(f, readFileSync(join(ROOT, f), 'utf8')))
+    }
+    return seen
+  }
+
+  // #2740 review: a batch's import walk (`pnpm e2e --affected`, specsReaching) sees a test helper or tool only through a
+  // spec's imports. One the scenarios reach otherwise (in what a fixture starts by its path, e2e/fixtures/linked-host-main.ts,
+  // or what Vite's config loads) is a screen file, or a change to it alone would run no spec
+  it('names every file it reaches, except documents and the tests a spec imports, as a change to the screen', () => {
     // Strings a fixture shows as data (a command line in heavy-store.ts) and never reads: the only other reached files left out
     const TEXT_ONLY = new Set(['apps/desktop/src-tauri/Cargo.toml'])
-    const files = [...reached.keys()].filter((f) => !isDoc(f) && !isTest(f) && !TEXT_ONLY.has(f) && !AFTER_THE_RUN.has(f))
+    const bySpecs = importClosure([...tracked].filter((f) => f.startsWith('e2e/') && SPEC.test(f)))
+    // The code a fixture names by its path, which it starts as a process of its own (`node --import tsx <path>`)
+    const fixtures = [...tracked].filter((f) => f.startsWith('e2e/') && !SPEC.test(f) && CODE.test(f))
+    const started = importClosure(fixtures.flatMap((f) => named(f, readFileSync(join(ROOT, f), 'utf8')).files.filter((x) => CODE.test(x) && x !== f)))
+    expect(started.has('e2e/fixtures/linked-host-main.ts'), 'the walk sees the host a fixture starts by its path').toBe(true)
+    const walked = (f: string) => bySpecs.has(f) && !started.has(f)
+    const files = [...reached.keys()].filter((f) => !isDoc(f) && !(isTest(f) && walked(f)) && !/\.test\.(ts|tsx|mts|mjs)$/.test(f) && !TEXT_ONLY.has(f) && !AFTER_THE_RUN.has(f))
     const hit = new Set(screenFiles(files) as string[])
     const missed = files.filter((f) => !hit.has(f)).map((f) => `${f} (${reached.get(f)})`)
     expect(missed).toEqual([])
@@ -1141,6 +1184,18 @@ describe('every file the UI scenarios render or read reaches the screen (#1538)'
     const unlisted = hits.filter(([f, text]) => !LISTED.some(([lf, start]) => lf === f && text.startsWith(start))).map(([f, text]) => `${f}: ${text}`)
     expect(unlisted).toEqual([])
     for (const [f, start] of LISTED) expect(hits.some(([hf, text]) => hf === f && text.startsWith(start)), `${f}: ${start} is still there (remove the entry when the call goes)`).toBe(true)
+  })
+
+  // #2740 review: the runner picks a batch's specs, so a change to it alone runs every spec, never none
+  it('counts the scenarios\' runner and everything it imports as a change to the screen', () => {
+    const script = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts.e2e as string
+    const runner = script.split(' ').find((w) => w.endsWith('.ts'))!
+    expect(runner).toBe('tooling/with-e2e-lock.ts')
+    const files = [...importClosure([runner])].filter((f) => !f.startsWith('packages/') && !f.startsWith('node_modules/'))
+    expect(files).toContain('tooling/e2e-affected.ts')
+    expect(files.filter((f) => !screenChanged([f]))).toEqual([])
+    expect(outputs('batch', classify(['tooling/e2e-affected.ts']), ['tooling/e2e-affected.ts'])).toMatchObject({ code: 'true', e2e_affected: 'false' })
+    expect(outputs('batch', classify(['.github/scripts/e2e-shard.sh']), ['.github/scripts/e2e-shard.sh'])).toMatchObject({ code: 'true', e2e_affected: 'false' })
   })
 
   it('counts what .centralu/tiers.json calls the e2e harness: its paths are changes to the screen', () => {

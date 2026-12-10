@@ -5,7 +5,8 @@
  * depth, differs from where the branch left main, uncommitted and untracked files included (specsReaching); every spec
  * is when the change reaches the config or a file it names (configReached). Not followed, as they name no file TypeScript resolves: a file read without an import (a JSON fixture read from disk),
  * an imported asset (`import url from './a.png'`), a module loaded through `createRequire`, and an `import()` of a path
- * built at run time (a template string). Each engine's specs are the ones Playwright lists for it, so a `-webkit.spec.ts`
+ * built at run time (a template string). Given CI's list (CC_CHANGED_FILES), a changed file that is not code makes every
+ * spec affected (unseenByImports). Each engine's specs are the ones Playwright lists for it, so a `-webkit.spec.ts`
  * twin, which a one-engine run leaves out (playwright.config.ts), is left out here too. A spec drives a browser: it
  * imports e2e/ helpers, and only a few of those import the window's or the host's code (the theme, for one), so most
  * changes to the window pick no spec. When none is picked and CI's screen check (screenFiles,
@@ -39,12 +40,38 @@ export function changedFiles(base: string, cwd = process.cwd()): string[] {
 }
 
 /**
+ * The changed files a CI batch names in CC_CHANGED_FILES (build.yml's `changes` answer `changed`,
+ * .github/scripts/ci-changes.mjs): a JSON list of repository paths, read by `--affected`. Null when empty or unset:
+ * the branch's own diff is used.
+ */
+export function changedFilesOf(text: string | undefined): string[] | null {
+  if (!text) return null
+  const value: unknown = JSON.parse(text)
+  if (!Array.isArray(value) || !value.every((f): f is string => typeof f === 'string')) throw new Error('CC_CHANGED_FILES: expected a JSON list of file paths')
+  return value
+}
+
+/** A file an import can name: what an import walk follows */
+const CODE_FILE = /\.(ts|tsx|mts|cts|mjs|cjs|js|jsx)$/
+
+/** Whether a changed list holds a file the specs' import walk cannot see (one that is not code): every spec is affected then */
+export const unseenByImports = (changed: readonly string[]): boolean => changed.some((f) => !CODE_FILE.test(f))
+
+/**
  * The argument that keeps one engine's results (traces, error context) in `test-results/<engine>` beside the config
  * (`--config` or `-c`), where Playwright would put them: each run empties its output folder first, so one shared folder
  * would keep only the last engine's.
  */
 export function engineOutput(args: string[], engine: string): string {
   return `--output=${join(dirname(configOf(args)), 'test-results', engine)}`
+}
+
+/**
+ * A command line without Playwright's `--shard` (`--shard=i/n` or `--shard i/n`): the listing `--affected` picks from is every
+ * spec, so that each shard of a CI job picks the same ones and then runs its own share of them.
+ */
+export function withoutShard(args: string[]): string[] {
+  return args.filter((a, i) => !a.startsWith('--shard=') && a !== '--shard' && args[i - 1] !== '--shard')
 }
 
 /** The config a Playwright command line names (`--config`, `--config=` or `-c`), as given; Playwright's default without one. */
@@ -202,8 +229,8 @@ export function noSpecLines(base: string, screen: boolean): string[] {
 }
 
 /**
- * Whether `files` (relative to `cwd`, the repository's root) reach the screen: CI's one definition, asked as the merge
- * queue asks it (`ci-changes.mjs --screen`, the files on stdin). An answer that cannot be had is taken to say yes: the run
+ * Whether `files` (relative to `cwd`, the repository's root) reach the screen: CI's one definition, asked of
+ * `ci-changes.mjs --screen` (the files on stdin). An answer that cannot be had is taken to say yes: the run
  * then only names a filter.
  */
 export function reachesScreen(files: string[], cwd = process.cwd()): boolean {

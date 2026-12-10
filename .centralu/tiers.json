@@ -90,7 +90,10 @@
       "tier": "deep",
       "paths": [
         "packages/agent-host/src/links/**",
-        "packages/agent-host/src/machines/{autostart,hub-auto,install,ssh-config,update}{,.test}.ts",
+        "packages/agent-host/src/machines/{autostart,hub-auto,install,ssh-config,update}.ts",
+        "packages/agent-host/src/machines/{autostart,hub-auto,install,ssh-config}.test.ts",
+        "packages/agent-host/src/machines/update{-switch,-interrupted,-rollback}.test.ts",
+        "packages/agent-host/src/machines/update.test-helpers.ts",
         "packages/agent-host/scripts/{dev-build,remote-dev}{,.test}.ts",
         "packages/agent-host/src/preferences/hub-settings.ts",
         "packages/agent-host/src/updates/update-ended.ts",

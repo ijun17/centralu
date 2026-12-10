@@ -44,14 +44,12 @@ import {
   readRequired,
   readWorkflowChecks,
   rerunRun,
-  runJobSteps,
   setPrBase,
 } from './github.mjs'
 import { ACTIVE, attentionText, BATCH_ACTIVE, decideRun, ERROR_LIMIT, findItem, longSubject, noticeKey, OUTAGE_LIMIT, pushEvent, quickLanded, squashSubject, SUBJECT_MAX, supersededSuites } from './queue.mjs'
 import { afterMerge, batchable, failingLine, land, latestRuns, permissionsOf, pollMs, runFailures, takeLease, updateQueue } from './queue-driver.mjs'
 import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
-import { judgeBatch, screenOn } from './queue-screen.mjs'
 import { short } from './util.mjs'
 import { systemNow } from './clock.mjs'
 
@@ -70,7 +68,7 @@ const TIERS = CI.fullTier !== null
 const KEEP_MIN = TIERS ? 1 : 2
 const list = (b, prs, ref) => prs.map((p) => ref(b.repo, p)).join(', ')
 /** Starts CI on a batch's branch, once it shows `sha` (#2201), with the inputs the batch's tier needs */
-const startCi = (repo, branch, sha, tier) => dispatchOn(repo, CI.workflows, branch, sha, dispatchInputs({ tiers: TIERS, landTier: CI.landTier, tier, screenInputs: CI.screen?.inputs }))
+const startCi = (repo, branch, sha) => dispatchOn(repo, CI.workflows, branch, sha, dispatchInputs({ tiers: TIERS, landTier: CI.landTier }))
 
 /** What a tick does for batches: `{ batch }` (the running one is due), `{ form }` (a new one), or null. */
 export function batchWork(q, now) {
@@ -251,15 +249,12 @@ async function build(b, ctx) {
       batchless: false,
       then: back,
     })
-  // The tier it must run before it lands (#1538): the fast tier, or the heavy jobs too when it changes the screen. With
-  // `landTier` full, always the full tier. Judged on the branch as built, by the default branch's own mapping of files to jobs
-  const judged = screenOn() ? await judgeBatch(repo, defaultBranch, b.branch) : null
-  const tier = tierToRun({ tiers: TIERS, landTier: CI.landTier, judged: judged?.tier })
-  const tierWhy = judged?.why ?? null
+  // The tier it must run before it lands: the fast tier, which a batch runs as the checks its files can affect (#2729); with
+  // `landTier` full, the full tier
+  const tier = tierToRun({ tiers: TIERS, landTier: CI.landTier })
   if (!renew()) return { yielded: true }
   try {
-    // Landing after the fast tier (#1259): the batch runs the quick tier on what lands, the heavy jobs too when it changes the screen
-    await startCi(repo, b.branch, steps.at(-1).sha, tier)
+    await startCi(repo, b.branch, steps.at(-1).sha)
   } catch (e) {
     if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
     // No workflow_dispatch trigger, or not allowed: no batches for a while, and say why
@@ -305,7 +300,6 @@ async function build(b, ctx) {
       base: main,
       steps,
       tier,
-      tierWhy,
       members: steps.map((s) => ({ pr: s.pr, head: s.head })),
       head: last.sha,
       tree: last.tree,
@@ -319,7 +313,7 @@ async function build(b, ctx) {
     const off =
       (conflicts.length ? ` ${list(fb, conflicts, ref)} conflicted with the ones before, and go${conflicts.length === 1 ? 'es on with its' : ' on with their'} own CI.` : '') +
       (refused.length ? ` GitHub would not merge ${list(fb, refused, ref)} into it; ${refused.length === 1 ? 'it goes on with its' : 'they go on with their'} own CI.` : '')
-    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}${tier ? `, to run ${tierPhrase({ tier })}${tierWhy ? `: ${tierWhy}` : ''}` : ''}.${runs}${off}`, at)
+    batchEvent(fq, fb, `Batch ${fb.branch}: ${list(fb, steps.map((s) => s.pr), ref)} merged onto ${defaultBranch} at ${short(main.sha)}; CI started on ${short(last.sha)}${tier ? `, to run ${tierPhrase({ tier })}` : ''}.${runs}${off}`, at)
   })
   return { state: 'ci' }
 }
@@ -384,8 +378,7 @@ async function runCi(b, ctx) {
    * a run with no full tier check at all, one that concluded badly, or one where a check named in ci.quickChecks
    * was not reported or did not succeed, is left to decideRun (`quickLanded`).
    */
-  // The tier this batch must run (#1538): the fast tier unless it holds a change to the screen. A batch from before this
-  // field has none: `landTier` decides, as before
+  // The tier this batch must run: a batch from before this field has none, and lands only from a full run
   const needFull = needsFull({ tiers: TIERS, landTier: CI.landTier, b })
   const quickLanding = TIERS && !needFull && quickLanded(checks, runs, CI.fullTier, CI.quickChecks)
   const d = quickLanding ? { state: 'green' } : decideRun({ subject: b, head: b.head, checks, runs, failures, now, n })
@@ -407,7 +400,7 @@ async function runCi(b, ctx) {
     if (strays.length) {
       if (!renew()) return { yielded: true }
       await cancelStray(repo, strays)
-      await startCi(repo, b.branch, b.head, b.tier)
+      await startCi(repo, b.branch, b.head)
       save((fq, fb) => {
         fb.redispatched = at
         batchEvent(fq, fb, `Batch ${fb.branch}: CI started on another commit than the batch's ${short(fb.head)} (GitHub did not show the branch there yet), so it was started again.`, at)
@@ -418,26 +411,15 @@ async function runCi(b, ctx) {
     save((fq, fb) => Object.assign(fb, { required, ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
-  // The full tier where nothing lands from less (`ci.landTier: full`, or a batch that changes the screen), and then the heavy jobs
-  const gateOf = (jobs) => (d.state === 'green' ? gateGreen({ full: needFull, landTier: CI.landTier, checks, runs, fullTier: CI.fullTier, screen: CI.screen, jobs }) : { lands: true })
-  let gate = gateOf(null)
-  if (gate.jobs) {
-    // Everything else holds: look at the heavy jobs themselves. A job of a shard's name is no proof by its name, since the
-    // stand-in of a left-out shard reports the same name and succeeds (the review of #1563)
-    const jobs = []
-    for (const r of runs) jobs.push(...(await runJobSteps(repo, r.id)))
-    gate = gateOf(jobs)
-  }
+  // The full tier where nothing lands from less (`ci.landTier: full`)
+  const gate = d.state === 'green' ? gateGreen({ full: needFull, checks, runs, fullTier: CI.fullTier }) : { lands: true }
   if (gate.wait) {
     // A check still to come waits
     save((fq, fb) => Object.assign(fb, { required, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
   if (gate.drop === 'tier')
-    return drop(b, ctx, `its run passed without running the full tier (the "${CI.fullTier}" check did not pass), and nothing lands from less${b.tierWhy ? ` (${b.tierWhy})` : ''}. Look at the changes job of its run (.github/scripts/ci-changes.mjs).`)
-  // Skipped, left out or never reported is not a pass for the heavy jobs (#1538)
-  if (gate.drop === 'heavy')
-    return drop(b, ctx, `its run passed, but not every heavy job (${CI.screen.checks.join(', ')}) was reported, succeeded and ran its scenarios (the step ${CI.screen.steps.join(' or ')}), and ${b.tierWhy ?? 'it may change the screen'}, so nothing lands from it.`)
+    return drop(b, ctx, `its run passed without running the full tier (the "${CI.fullTier}" check did not pass), and nothing lands from less. Look at the changes job of its run (.github/scripts/ci-changes.mjs).`)
   if (d.state === 'green') {
     const run = runs[0] ?? null
     save((fq, fb) => {
