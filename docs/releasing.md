@@ -95,17 +95,22 @@ script rehearses by default and why nothing publishes automatically.
   **A change lands after the fast tier** (#1259, owner decision 2026-10-19): the merge queue lands a
   pull request through a batch built on main whose manual run asks for the quick tier (input
   `tier: quick`; a commit on main still runs in full), a batch of one included, and
-  the full tier runs on main once it has landed. **A batch that changes the screen runs the heavy jobs
-  first** (#1538, owner decision 2026-10-26): when it holds a change the UI scenarios can see (the window, the
-  host and the protocol outside their tests, the scenarios, the build, and the other files the scenarios render
-  or read: `screenFiles` in `ci-changes.mjs`, the one definition, which the queue reads from main and keeps no
-  copy of, and which `tooling/build-workflow.test.ts` checks by walking what `e2e/` and `apps/web` import
-  and read), the queue starts its run as the full tier (`tier: full`, `everything: false`, so the files
-  still leave out what they cannot affect) and lands it only when the run is completed and the e2e shards of both
-  browsers were reported, succeeded and ran their scenarios (the step `pnpm e2e (shard …)`: the stand-in of a
-  left-out shard reports the shard's name too) (project.json `ci.screen`); a batch that cannot be judged, or has
-  no recorded tier (an older board's), counts as changing the screen. The other batches land after the fast tier as above, and the
-  main guard stays the net for them. The board says which tier a batch ran (its line, its events, the message a
+  the full tier runs on main once it has landed. **A batch waits only for the checks its files can affect**
+  (#2729, owner decision 2026-12-10, in place of #1538's full tier for a batch that changed the screen; batches
+  of 2026-12-09 took 9 to 24 minutes, the last job always a Windows, macOS or remote Node test shard). `ci-changes.mjs`
+  answers the batch tier for such a run: `verify` and its test shards always; the bundles, the keeper end to end and the
+  content verifier by the files, as on any full run (`bundle`, `host`); the Windows unit tests, the macOS tests and the
+  remote Node's tests narrowed to the tests that import a changed file at any depth (`changed`, `tooling/os-tests.ts
+  --reaching`, whose selection of tests for each OS is unchanged), the whole list when the import walk cannot see a
+  change's reach (a changed file that is not code, code no test imports, a build or CI file, the files not known); the UI
+  scenarios in both browsers and the ux tasks every spec when the files reach the screen (`screenFiles` in
+  `ci-changes.mjs`, the one definition, which `tooling/build-workflow.test.ts` checks by walking what `e2e/` and
+  `apps/web` import and read: every scenario loads the whole app, so no import walk sees that reach), else the specs that
+  import a changed file (`pnpm e2e --affected` with the files `changes` names). Left to main: the Windows lint and types
+  (the same lint and tsc `verify` runs on Linux, on the same files) and the `full tier` job. Main's push run therefore
+  runs every job after a batch lands: the batch never passed `full tier`, so it stands for no push run (below, "Main's run
+  on a tree a batch passed"). The main guard is the net for what the batch left out, as it is for every landing. The
+  board starts every batch the same way (`tier: quick`) and keeps no list of paths. The board says which tier a batch ran (its line, its events, the message a
   session gets). A batch that stops only because main moved while it ran (a merge outside the queue) is
   batched again on the new main by itself, up to 3 times per head (#1548). When main's full run fails, the board's main guard finds the culprit among the commits
   since the last fully green one, reverts it in a pull request at the front of the queue and files an issue. A run that failed only in a setup step (a browser install, a
@@ -223,9 +228,12 @@ script rehearses by default and why nothing publishes automatically.
   files are not known all keep every job to its end. The job cancels its own run by id and leaves the concurrency groups alone.
 - `.github/workflows/release.yml` — **the release.** A `v*` tag push publishes every
   package, in order, from one run. `workflow_dispatch` rehearses the same thing without a
-  tag (`dry_run`, default on). See below. A tag push skips `pnpm verify` in its platform jobs
-  and the shim when a rehearsal passed on the same tree (#1042, owner decision 2026-10-18:
-  about 13 minutes): `guard` asks GitHub for a successful `workflow_dispatch` run of
+  tag (`dry_run`, default on). See below. `pnpm verify` runs on each platform's runner and the shim's in the
+  `verify` jobs, in parts side by side (lint and types, then the tests in shards: two on macOS, whose five runners
+  are shared with CI, three elsewhere; #2723: unsharded in the platform jobs, darwin's took 27.7 minutes of a 49.5-minute
+  rehearsal), and every platform job and the shim's publish wait for all of them: what a release verifies is unchanged,
+  only when. A tag push skips the `verify` jobs when a rehearsal passed on the same tree (#1042, owner decision 2026-10-18):
+  `guard` asks GitHub for a successful `workflow_dispatch` run of
   `release.yml` on a commit whose tree is the tagged commit's (`scripts/release-rehearsal.mjs`),
   so a tag pushed by hand skips nothing it has not earned, and anything GitHub does not answer
   runs verify. The rehearsal stays the one place verify runs on macOS, ubuntu-22.04 and arm64.
@@ -242,14 +250,14 @@ the tag is for.
 A push to main whose exact tree (`git rev-parse HEAD^{tree}`) a manual run of `build.yml` already passed in the full tier runs
 `changes` alone, and every other job skips, as for a draft (#2625). Both must hold:
 - **The run that stands for it** concluded `success`, is a manual run of `build.yml` in this repository on a commit with that
-  very tree, and its `full tier` job passed in its latest attempt. In practice that is a merge queue batch that changed the
-  screen, landing a batch of one or the last pull request of a batch while main stood still, or a main guard bisect probe.
-- **Main's previous commit** (the first parent) has a push run of its own that concluded `success`. A batch that runs the
-  full tier is started with `everything: false`, so it leaves out the jobs its files cannot affect, judged against where it
+  very tree, and its `full tier` job passed in its latest attempt. In practice that is a main guard bisect probe or a person's
+  full run on a branch: a merge queue batch runs the batch tier, which never passes `full tier` (#2729).
+- **Main's previous commit** (the first parent) has a push run of its own that concluded `success`. A manual full run may be
+  started with `everything: false`, so it leaves out the jobs its files cannot affect, judged against where it
   left main. A job red on main and left out there would come back green on the skip, and the main guard would stop looking for
   what broke it. With a green parent (checked in full, or skipped by this same rule), every skip stands on a green main.
 
-Anything else runs the full tier as before: a batch that passed only the quick tier, a tree one file apart (an earlier pull
+Anything else runs the full tier as before: a batch (the batch tier), a tree one file apart (an earlier pull
 request of the same batch, or main moved under it), a run still going or red, a parent red or still running, an API that did
 not answer. `changes` asks the Actions API (`passedOnTree` in `ci-changes.mjs`, with `actions: read` on that job only) and
 says in its log why the full tier runs. It reads the newest 100 successful manual runs; a batch older than that is not found, and
@@ -849,8 +857,8 @@ target, with three differences, each commented where it is made:
   release builds what it publishes.
 - It runs `pnpm lint`, `pnpm depcruise` and `pnpm typecheck` instead of `pnpm verify`. The
   unit tests have known failures on Windows (the W2 list in #307). The full `pnpm verify`
-  runs on the same commit in every other platform job and in the shim job, and the shim
-  cannot go out unless they all pass. Drop this exception when the W2 list is empty.
+  runs on the same commit on every other platform's runner and the shim's (the `verify` jobs), and
+  no package goes out unless they all pass. Drop this exception when the W2 list is empty.
 - Its checks read the PE header instead of a code signature and exec bit: `MZ` and `PE\0\0`
   (the file is what we think it is), the subsystem is GUI (a console-subsystem exe would open
   a console window on every start), the machine is x86-64, and `main.mjs`, `conpty.node`

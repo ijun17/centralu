@@ -235,7 +235,12 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     const verify = job('verify').join('\n')
     expect(verify).toContain('target: [linux-x64, darwin-arm64, linux-arm64, win32-x64, shim]')
     expect(verify).toContain('part: [checks, 1, 2, 3]')
-    expect(verify).toContain('run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.part }}/3 --out "$RUNNER_TEMP/verify-tests.txt"')
+    expect(verify).toContain('run: pnpm exec tsx tooling/os-tests.ts --linux --shard ${{ matrix.part }}/${{ matrix.shards }} --out "$RUNNER_TEMP/verify-tests.txt"')
+    // Each target's numbered parts are 1 to its `shards`: 3, and 2 on macOS (five macOS runners at once, shared with CI)
+    const shardsOf = (target: string) => Number(new RegExp(`- target: ${target}\\n\\s+runner: \\S+\\n\\s+shards: (\\d+)`).exec(verify)?.[1])
+    expect(['linux-x64', 'linux-arm64', 'shim'].map(shardsOf)).toEqual([3, 3, 3])
+    expect(shardsOf('darwin-arm64')).toBe(2)
+    expect(verify).toMatch(/exclude:\n\s+- target: darwin-arm64\n\s+part: 3\n/)
     expect(verify).toContain('run: pnpm lint && pnpm depcruise && pnpm typecheck')
     // Every part of `pnpm verify`: the checks above, styles.test.ts (which the shards leave out) and the shards' tests
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> }

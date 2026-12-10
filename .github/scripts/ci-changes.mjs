@@ -18,7 +18,7 @@
 //           stack, and a lower's own run only queued behind them. Marked ready for review (a lower
 //           that became a top), it runs the quick tier again.
 //           Also a push to main whose exact tree a full run has already passed (#2625, `passedOnTree`): a manual run of
-//           this workflow (a merge queue batch, a bisect probe) that succeeded with its `full tier` job passed. The same
+//           this workflow (a bisect probe, a person's full run; never a batch, which runs the batch tier) that succeeded with its `full tier` job passed. The same
 //           tree is the same files, so that run is this commit's full tier, provided main's previous commit passed its
 //           own run (`passedOnTree` says why). Anything less runs the full tier: a batch that ran the quick tier, a tree one
 //           file apart, a run not finished, a parent red or still running, an answer GitHub did not give.
@@ -142,10 +142,9 @@ export function classify(files) {
  * itself). Not documents, and not a unit test or a tool's own tests (`tooling/`): those are in `code`, but no
  * scenario can see them. `null` when the files are not known.
  *
- * This is the one definition of "a change to the screen". The merge queue does not keep a path list of its own: it
- * asks this function, read from the default branch (`node .github/scripts/ci-changes.mjs --screen`, the files as a JSON
- * list on stdin), when it decides how far a batch is tested before it lands (project.json `ci.screen`). A test holds
- * it inside `code`: a change that reaches the screen is always one the UI scenarios run for.
+ * This is the one definition of "a change to the screen": a batch that holds one runs every UI scenario and ux task
+ * (`e2e_affected` false), and `pnpm e2e --affected` asks it too (`--screen`, the files as a JSON list on stdin). A test
+ * holds it inside `code`: a change that reaches the screen is always one the UI scenarios run for.
  */
 export function screenFiles(files) {
   if (files === null) return null
@@ -277,7 +276,7 @@ const ghApi = (path) => jsonOf('gh', ['api', path])
  * successful push run of its own: `{ run: { id, branch, url } }`, or `{ run: null, why }`, and then the full tier runs.
  *
  * The parent's own run must have passed because a manual run judges its files against where it left main, and leaves out the
- * jobs they cannot affect (`everything: false`, as the merge queue's batches that run the full tier are started): a job red on
+ * jobs they cannot affect (`everything: false`): a job red on
  * main and left out there would come back green here, and the main guard would stop looking for what broke it. A parent whose
  * run is green was itself checked in full, or skipped by this same rule, so each skip stands on a green main.
  * `api(path)` answers GitHub's REST JSON; a call that fails is a `why`.
@@ -307,7 +306,7 @@ function passedRun({ onMain, dispatch, repo, cwd = process.cwd() }) {
   return found.run
 }
 
-/** `--screen`: the merge queue's question (see `screenFiles`). Reads a JSON list of file names on stdin, answers `{ screen, file, count }`. */
+/** `--screen`: whether files reach the screen (see `screenFiles`). Reads a JSON list of file names on stdin, answers `{ screen, file, count }`. */
 function screenMain() {
   const files = JSON.parse(readFileSync(0, 'utf8'))
   if (!Array.isArray(files) || !files.every((f) => typeof f === 'string')) throw new Error('a JSON list of file names was expected on stdin')
