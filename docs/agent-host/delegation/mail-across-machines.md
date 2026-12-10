@@ -14,7 +14,10 @@ host writes it with its own send, its checks and guards, and answers with the me
 host keep a copy under the same id (`Mailbox.sentAcross`), which its delivery never tries. The copy names the recipient
 by the address the recipient's host answered with, its id whole, when that is the session the sender named: a short id
 is completed only where the session is, and a copy under the short one would match no reply or receipt from there
-(#2703, `MailAcross.completed`). Each change to a row
+(#2703). One rule (`completes`, mail/across-core.ts) decides it, for a copy written on the answer and for one adopted
+when the other side's row or reply comes first: the same host and machine, and an id short or whole, in any case, that
+the answer completes. An answer naming anything else (another party, machine or id) leaves the address the sender gave.
+Each change to a row
 of such a message is pushed to the other side (`*.mailRows`, merged forward only: the recipient's host decides
 delivered, read, answered and handled, the sender's host withdrawn), and a Centralu notice to a session on the other
 side is passed on as a notice. Addresses on the wire are the hub's
