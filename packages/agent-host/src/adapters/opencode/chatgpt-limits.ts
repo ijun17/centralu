@@ -63,7 +63,6 @@ export function chatGptLimits(answer: unknown): ProviderLimits {
 /** One read with OpenCode's ChatGPT token; one past its `expires` asks nothing, as the service would only refuse it */
 export async function readChatGptLimits(now: number, signIn: ChatGptSignIn, fetchFn: typeof fetch = fetch): Promise<ProviderLimits> {
   if (signIn.expires <= now) throw new LimitsFailure('expired', 'token past its expires')
-  const headers: Record<string, string> = { Authorization: `Bearer ${signIn.access}`, Accept: 'application/json' }
-  if (signIn.accountId) headers[ACCOUNT_HEADER] = signIn.accountId
-  return chatGptLimits(await askFixed('wham', WHAM_URL, { method: 'GET', headers }, fetchFn))
+  const headers: Record<string, string> = signIn.accountId ? { [ACCOUNT_HEADER]: signIn.accountId } : {}
+  return chatGptLimits(await askFixed('wham', WHAM_URL, { method: 'GET', token: { scheme: 'Bearer', value: signIn.access }, headers }, fetchFn))
 }

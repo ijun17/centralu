@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMain } from './is-main.mjs'
-import type { AgentAdapter, SurfaceEnv } from '../packages/agent-host/src/adapters/contract.js'
+import type { ShippedAdapter, SurfaceEnv } from '../packages/agent-host/src/adapters/contract.js'
 import { createAdapters } from '../packages/agent-host/src/adapters/registry.js'
 import { runGit } from '../packages/agent-host/src/dev-services/git-exec.js'
 import { execTool } from '../packages/agent-host/src/tool-run.js'
@@ -34,7 +34,7 @@ const ADAPTERS = fileURLToPath(new URL('../packages/agent-host/src/adapters/', i
 export type Gh = (args: readonly string[], input?: string) => Promise<string>
 
 export type DriftDeps = {
-  adapters: ReadonlyMap<string, Pick<AgentAdapter, 'surface'>>
+  adapters: ReadonlyMap<string, Pick<ShippedAdapter, 'surface'>>
   env: SurfaceEnv
   record?: boolean
   fileIssue?: boolean
@@ -86,11 +86,6 @@ export async function runSurfaceDrift(deps: DriftDeps): Promise<number> {
       continue
     }
     const surface = adapter.surface
-    if (!surface) {
-      log(`[surface] ${tool}: declares no surface, so nothing watches what it offers (adapters/contract/surface.ts)`)
-      failed++
-      continue
-    }
     try {
       const reading = surface.read(await surface.gather(deps.env))
       if (deps.record) {

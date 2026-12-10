@@ -46,7 +46,7 @@ function fakeGh(open: { number: number; body: string }[] = []) {
   return { gh, calls }
 }
 
-const drift = async (surface: AdapterSurface | undefined, opts: { fileIssue?: boolean; record?: boolean; gh?: Gh; write?: (p: string, t: string) => void } = {}) => {
+const drift = async (surface: AdapterSurface, opts: { fileIssue?: boolean; record?: boolean; gh?: Gh; write?: (p: string, t: string) => void } = {}) => {
   const lines: string[] = []
   const code = await runSurfaceDrift({ adapters: new Map([['codex', { surface }]]), env, today: '2026-10-25', log: (l) => lines.push(l), ...opts })
   return { code, out: lines.join('\n') }
@@ -134,12 +134,6 @@ describe('the surface drift run', () => {
   it('reads each --skip tool:reason, keeping a colon inside the reason', () => {
     expect([...skippedTools(['--file-issue', '--skip', 'agy:no runner: yet (#1)', '--skip', 'other'])]).toEqual([['agy', 'no runner: yet (#1)'], ['other', 'skipped']])
     expect(skippedTools(['--record']).size).toBe(0)
-  })
-
-  it('goes red for a shipped adapter that declares no surface', async () => {
-    const { code, out } = await drift(undefined)
-    expect(code).toBe(1)
-    expect(out).toContain('declares no surface')
   })
 
   it('goes red when the issue cannot be filed, since then nobody hears of the findings', async () => {
