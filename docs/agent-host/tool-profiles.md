@@ -92,7 +92,7 @@ type Role = {
   tools: Partial<Record<ToolName, readonly string[] | 'all'>>  // shown, and so callable
   reads(me, target): boolean                                  // sessions read and find, conversation search, what a notice quotes
   acts(me, target): boolean                                   // sessions stop and archive
-  startsIn(me, projectId): 'yes' | 'consent'                  // sessions start in a project
+  startsIn: 'any' | 'own'                                     // sessions start in any project, or only in its own
 }
 ```
 

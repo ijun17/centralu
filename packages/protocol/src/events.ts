@@ -30,6 +30,21 @@ import { TurnWho } from './turn-who.js'
 /** Normalized events, adapter → app (docs/protocol.md §2); per-tool differences stop at the adapter */
 const base = { sessionId: z.string() }
 
+const enumOf = <const T extends readonly string[]>(values: T) => z.enum(values)
+type EventEnum<T extends readonly string[]> = z.ZodCatch<ReturnType<typeof enumOf<T>>>
+type OptionalEventEnum<T extends readonly string[]> = z.ZodCatch<z.ZodOptional<ReturnType<typeof enumOf<T>>>>
+
+/**
+ * An enum on an event, with the word an older window reads a newer host's unknown word as (protocol.md §4): an event is
+ * parsed whole, so without it the word drops the event. `undefined` makes the field optional and an unknown word absent.
+ * `events.test.ts` walks every event for an enum without one.
+ */
+export function eventEnum<const T extends readonly string[]>(values: T, fallback: T[number]): EventEnum<T>
+export function eventEnum<const T extends readonly string[]>(values: T, fallback: undefined): OptionalEventEnum<T>
+export function eventEnum<const T extends readonly string[]>(values: T, fallback: T[number] | undefined): EventEnum<T> | OptionalEventEnum<T> {
+  return fallback === undefined ? enumOf(values).optional().catch(undefined) : enumOf(values).catch(fallback)
+}
+
 const endsTurn = { turn: TurnWho.optional() }
 
 // An event of no session keeps `sessionId`, optional: a branch without the key would make `e.sessionId` a type error
@@ -73,7 +88,7 @@ const MessageDelta = z.object({
   ...base,
   ...persistedSeq,
   type: z.literal('message_delta'),
-  role: z.enum(['assistant']),
+  role: eventEnum(['assistant'], 'assistant'),
   text: z.string(),
   ...MessageId,
 })
@@ -126,7 +141,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   z.object({
     ...base,
     type: z.literal('plan_update'),
-    steps: z.array(z.object({ text: z.string(), status: z.enum(['pending', 'inProgress', 'completed']) })),
+    steps: z.array(z.object({ text: z.string(), status: eventEnum(['pending', 'inProgress', 'completed'], 'pending') })),
   }),
   // Not recorded: the tool_result carries it all again, and the first chunk can be gone before the stream attaches
   // (measured). A Claude subagent's steps come here too, one line each, on its launching call: find the card by callId,
@@ -229,7 +244,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     ...base,
     ...endsTurn,
     type: z.literal('state_change'),
-    state: SessionState,
+    // A newer host's state is most likely a new kind of wait: an idle, unread row until the next sessions.list says
+    state: eventEnum(SessionState.options, 'waiting_input'),
     reason: z.string().optional(),
   }),
   // How every window but the caller's learns that `SessionInfo.live` changed
@@ -238,7 +254,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     type: z.literal('session_live'),
     live: z.boolean(),
     /** `restart_failed`: the host replaced the process and the new one did not come up */
-    reason: z.enum(['asleep', 'restart_failed', 'crashed']).optional(),
+    reason: eventEnum(['asleep', 'restart_failed', 'crashed'], undefined),
   }),
   z.object({
     ...base,
@@ -255,7 +271,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     type: z.literal('context_update'),
     used: z.number(),
     window: z.number(),
-    exactness: z.enum(['exact', 'estimate']),
+    exactness: eventEnum(['exact', 'estimate'], 'estimate'),
     /** What the tool resolved the model name to: Claude's alias or the project's default names other models over time */
     model: z.string().optional(),
     /**
@@ -300,7 +316,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
      * Claude's `compact_metadata.trigger`: `manual` is a `/compact` (the person's or Centralu's), `auto` the tool's at its
      * threshold, never taken as Centralu's. Codex does not say; its adapter says `manual` inside the session's compact turn
      */
-    trigger: z.enum(['manual', 'auto']).optional(),
+    trigger: eventEnum(['manual', 'auto'], undefined),
   }),
   // Claude Code's `/clear` (measured: this, then an `init` with a new `session_id`); per the SDK, plan-mode exit and other
   // fresh-session flows too, with another `trigger`. A marker (docs/protocol.md §2)
@@ -318,12 +334,12 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     ...base,
     ...persistedSeq,
     type: z.literal('notice'),
-    level: z.enum(['info', 'warning', 'error']).catch('info'),
+    level: eventEnum(['info', 'warning', 'error'], 'info'),
     text: z.string(),
     oncePerSession: z.boolean().optional(),
     from: z.string().optional(),
     label: z.string().optional(),
-    audience: z.enum(['you', 'centralu']).optional().catch(undefined),
+    audience: eventEnum(['you', 'centralu'], undefined),
     summary: z.string().optional(),
     /** What the explanation names, one per line (the settings Codex ignored) */
     items: z.array(z.string()).optional(),
@@ -357,7 +373,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     /** Absent from an older host and on a tool's own switch, which never touches it: the receiver keeps its value */
     permissionPreset: PermissionPreset.optional(),
     /** Absent: the Assistant. `tool`: the tool switched by itself (docs/protocol.md §2) */
-    by: z.enum(['tool', 'assistant']).optional(),
+    // An unknown word is not the Assistant's, which absent means
+    by: eventEnum(['tool', 'assistant'], 'tool').optional(),
     /** A client's `agents.updateSettings`: no toast. A flag, not a `by` word, which an older build fails to parse (§2) */
     person: z.boolean().optional(),
   }),
@@ -383,7 +400,7 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
   z.object({
     ...base,
     type: z.literal('worktree_pr'),
-    pr: z.object({ number: z.number(), state: z.enum(['open', 'merged', 'closed']), url: z.string() }),
+    pr: z.object({ number: z.number(), state: eventEnum(['open', 'merged', 'closed'], 'open'), url: z.string() }),
   }),
   // Null: cleared or achieved, as the tool judges. Codex announces it; Claude's CLI does not to a headless session
   // (measured), so its adapter reads the /goal replies, Stop hook feedback and goal-driven turn ends

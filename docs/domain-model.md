@@ -161,11 +161,11 @@ classDiagram
     commands
   }
   class Session {
-    kind : worker | orchestrator | coordinator
+    kind : worker | assistant | coordinator
     tool
     state : SessionState
     live
-    permissionPreset : safe | normal | edits | auto
+    permissionPreset : ask | auto
     appId?
     parentSessionId?
     askedBy?
@@ -189,7 +189,7 @@ classDiagram
   }
   Project "0..1" o-- "*" Session : runs
   Session "1" --> "0..1" Worktree : works in
-  Session <|-- Assistant : kind orchestrator, no project
+  Session <|-- Assistant : kind assistant, no project
   Session <|-- Coordinator : kind coordinator
   Session <|-- DelegatedSession : askedBy set
   Session "1" --> "*" StartedAgent : parentSessionId, a worktree child in the sidebar
