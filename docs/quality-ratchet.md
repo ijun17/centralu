@@ -76,7 +76,9 @@ reason, leaves `quality`'s findings on the code:
 - **A hub gaining imports** fails: a hub may only shed them. Fan-in is recorded only: a module many files reuse is the point.
 
 `clones` and `duplicatedPercent` need jscpd over the whole repository. They are written by `pnpm quality --baseline` (about a
-minute), which rewrites the whole file. `pnpm quality` alone prints the numbers that differ from the file, and exits 1 when one does.
+minute), which rewrites the whole file. `pnpm quality` alone prints the numbers that differ from the file, and exits 1 when one it ratchets rises. CI's `verify` runs it on
+every pull request and merge queue batch (#2747): pre-pr's check reads one branch, and two that each pass it can merge into a tree
+over the file. A lowered number fails nothing there; the next `--tighten` writes it.
 `pnpm quality --tighten` writes the file the same way unless a number it ratchets (not `files`, `duplicatedPercent` or `classListPairs`) rises, and then exits 1 and writes nothing: the
 merge queue runs it on a conflict in the file (#2744), so two pull requests that each lower a number merge, and a raise stays
 with its pull request's review.
