@@ -489,6 +489,18 @@ describe('what the merge queue decides for one poll', () => {
     expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: running, runs: [run(null)], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
   })
 
+  // Batch 792 (2026-12-10): every run on the head finished, one check stayed pending with no end, and the queue waited for ever
+  it('says when a required check still reads pending after every run on the head finished, instead of waiting for ever', () => {
+    const stuck = checksOf([check('verify', 'success'), check('windows tests', null)])
+    const first = decideCi({ item: fresh(), pr: openPr(), checks: stuck, runs: [run('success')], defaultBranch: 'main', now: NOW, ref })
+    expect(first).toMatchObject({ state: 'ci', patch: { missingSince: new Date(NOW).toISOString() } })
+    const later = decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: [run('success')], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })
+    expect(later).toMatchObject({ state: 'attention', reason: { kind: 'missing-check' } })
+    expect(later.reason.text).toContain('"windows tests" still reads pending')
+    // While its run goes on, a pending check is only running: no clock
+    expect(decideCi({ item: fresh(first.patch), pr: openPr(), checks: stuck, runs: [run(null)], defaultBranch: 'main', now: NOW + 21 * 60_000, ref })).toMatchObject({ state: 'ci', patch: { missingSince: null } })
+  })
+
   it('counts a pull request found merged as landed only when it merged into the default branch', () => {
     expect(decideBefore({ item: fresh(), permissions: maintainer, pr: openPr({ state: 'MERGED' }), defaultBranch: 'main', ref })).toEqual({ state: 'merged', landed: true })
     expect(decideBefore({ item: fresh(), permissions: maintainer, pr: openPr({ state: 'MERGED', baseRefName: 'feat/low' }), defaultBranch: 'main', ref })).toEqual({ state: 'merged', landed: false })
@@ -1585,6 +1597,14 @@ describe('the project board app: the merge queue', { timeout: 60_000 * SLOW }, (
     expect(r.text).toContain('queue_merge — changes, model')
     expect(r.text).toContain('merge_queue — reads, model+app')
     expect(r.text).toContain('unqueue — changes, model+app')
+  })
+
+  // Batch 792 (2026-12-10): GitHub kept a job in_progress beside its success and completed_at; a conclusion means it ended
+  it('reads a check run with a conclusion as completed, whatever its status says, and merges', async () => {
+    const [verify, windows] = green()
+    runtime(ghState({ checks: { [SHA]: [verify, { ...windows, status: 'in_progress', completed_at: '2026-10-17T08:05:00Z' }] } }))
+    await call('queue_merge', { pr: 77, owner: 'tester' })
+    await until((x) => stateOf(x) === 'merged', 'the merge')
   })
 
   it('merges a green pull request on its own: squash on the head it read, "Title (#N)", no attribution, branch deleted, and says so', async () => {

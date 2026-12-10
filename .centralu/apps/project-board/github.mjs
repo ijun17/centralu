@@ -291,6 +291,12 @@ const firstLine = (e) =>
     .split('\n')
     .map((l) => l.replace(/^gh:\s*/, '').trim())
     .find(Boolean) ?? 'no message'
+/**
+ * A check run's or job's status as it is: one with a conclusion has completed, as GitHub sets a conclusion only then. GitHub
+ * has been seen to keep `in_progress` beside a `success` and a `completed_at` (a job of batch 792, 2026-12-10), and a reader of
+ * the status alone waited for it for ever
+ */
+const doneStatus = (c) => (c.conclusion ? 'completed' : c.status)
 // Failures that say nothing about the thing asked for: gh cannot reach GitHub at all, or may not for now.
 export const FATAL = new Set(['network', 'auth', 'gh-missing', 'rate'])
 
@@ -503,7 +509,7 @@ export async function readChecks(repo, sha) {
     const runs = r?.check_runs ?? []
     for (const c of runs) {
       const job = /\/job\/(\d+)/.exec(c.html_url ?? '')?.[1] ?? (c.app?.slug === 'github-actions' ? String(c.id) : null)
-      out.push({ kind: 'run', appSlug: c.app?.slug, suiteId: c.check_suite?.id, name: c.name, status: c.status, conclusion: c.conclusion, id: c.id, jobId: job, url: c.html_url ?? null, at: c.started_at ?? c.completed_at ?? null })
+      out.push({ kind: 'run', appSlug: c.app?.slug, suiteId: c.check_suite?.id, name: c.name, status: doneStatus(c), conclusion: c.conclusion, id: c.id, jobId: job, url: c.html_url ?? null, at: c.started_at ?? c.completed_at ?? null })
     }
     if (runs.length < 100) break
   }
@@ -940,7 +946,7 @@ export async function workflowRun(repo, runId) {
 export async function runJobs(repo, runId) {
   checkRepo(repo)
   const r = await restJson(`repos/${repo}/actions/runs/${Number(runId)}/jobs?per_page=100`)
-  return (r?.jobs ?? []).map((j) => ({ name: j.name, status: j.status, conclusion: j.conclusion ?? null, url: j.html_url ?? null }))
+  return (r?.jobs ?? []).map((j) => ({ name: j.name, status: doneStatus(j), conclusion: j.conclusion ?? null, url: j.html_url ?? null }))
 }
 
 /**
@@ -954,7 +960,7 @@ export async function runJobSteps(repo, runId) {
   return (r?.jobs ?? []).map((j) => ({
     id: j.id ?? null,
     name: j.name,
-    status: j.status,
+    status: doneStatus(j),
     conclusion: j.conclusion ?? null,
     steps: (j.steps ?? []).map((s) => ({ name: s.name, conclusion: s.conclusion ?? null })),
   }))
