@@ -25,7 +25,7 @@ export type MailStore = {
   readonly moves: MailMoves
   transaction<T>(fn: () => T): T
   /** Who is told after each change of a row that crosses a link (the host's mail, `hostMail`): one, until another takes its place */
-  onChange(listener: () => void): void
+  tellChanges(listener: () => void): void
 }
 
 /** The mail tables, watched as they are made (`watched`): no writer, the store's own included, reaches a repository that tells no one */
@@ -39,7 +39,7 @@ export function mailStoreOf(db: Database.Database): MailStore {
     replies,
     moves: new MailMoves(t, replies),
     transaction: (fn) => t.transaction(fn),
-    onChange: (l) => {
+    tellChanges: (l) => {
       listener = l
     },
   }

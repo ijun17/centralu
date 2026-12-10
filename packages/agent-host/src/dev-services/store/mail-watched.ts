@@ -1,7 +1,11 @@
-/** The record methods that may change a field of a row that crosses a link (`MailRowState`): after each, the mail store's listener (`MailStore.onChange`) is told */
-const MUTATORS = new Set([
-  'insert', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'handledWhy', 'answerHeld',
-  'answerDropped', 'markReleased', 'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
+/**
+ * The record methods that may change a field of a row that crosses a link (`MailRowState`, or the sender it is routed by): after each, the
+ * mail store's listener (`MailStore.tellChanges`) is told. Every other method of a repository is a read or changes no such field, as
+ * mail-watched.test.ts lists them
+ */
+export const MUTATORS = new Set([
+  'insert', 'repoint', 'markAttempt', 'markDelivered', 'markRead', 'failedTry', 'takeBack', 'undeliver', 'deleteRows', 'settle', 'handledWhy',
+  'answerHeld', 'answerDropped', 'markReleased', 'moveRows', 'moveRole', 'purgeParty', 'sweep', 'mergeAcross',
 ])
 
 function watch(repository: object, changed: () => void): object {

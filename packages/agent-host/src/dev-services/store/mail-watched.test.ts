@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { watched } from './mail-watched.js'
+import { MailDeliveryRows } from './mail-delivery.js'
+import { MailMessages } from './mail-messages.js'
+import { MailMoves } from './mail-moves.js'
+import { MailReplies } from './mail-replies.js'
+import { MUTATORS, watched } from './mail-watched.js'
 
 describe('the watched mail store', () => {
   // A store with a repository MailStore does not name: the watch must not depend on the list of repositories
@@ -27,5 +31,28 @@ describe('the watched mail store', () => {
   it('passes the transaction through', () => {
     const { store: raw } = store()
     expect(watched(raw, () => {}).transaction(() => 7)).toBe(7)
+  })
+})
+
+/**
+ * Every other method of the mail repositories: reads, and writes of no field a crossing row carries. A method that is on neither list fails
+ * the test below until it is put on one, so a new writer cannot be left untold
+ */
+const TELLS_NOTHING = new Set([
+  // Reads
+  'isTargetMissing', 'answersItself', 'message', 'recipients', 'recipient', 'feedOf', 'repliesTo', 'search', 'firstOf', 'pendingFor', 'unreadFor',
+  'dueRecipients', 'interrupted', 'linkHeldUntold', 'undeliveredNotices', 'watchedFrom', 'awaitingAnswer', 'owedBy', 'awaitingRecipients',
+  'sentToward', 'acrossRows', 'movable',
+  // Writes of fields no crossing row carries: the reminder count and the told stamp
+  'countReminder', 'markLinkHeldTold', 'markStopTold',
+  // Written only inside a mutator (moveRows, moveRole), which tells
+  'carryRelease',
+])
+
+describe("the mail repositories' methods", () => {
+  it('are each a mutator that tells, or on the list of those that tell nothing', () => {
+    const methods = [MailMessages, MailDeliveryRows, MailReplies, MailMoves].flatMap((c) => Object.getOwnPropertyNames(c.prototype).filter((n) => n !== 'constructor'))
+    expect(methods.filter((n) => !MUTATORS.has(n) && !TELLS_NOTHING.has(n))).toEqual([])
+    expect([...MUTATORS, ...TELLS_NOTHING].filter((n) => !methods.includes(n))).toEqual([])
   })
 })

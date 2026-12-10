@@ -102,7 +102,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   // Filled once `across` exists: the reach names a session on another computer through it
   const far: { across?: MailAcross } = {}
   const records = store.mailbox
-  records.onChange(() => far.across?.changed())
+  records.tellChanges(() => far.across?.changed())
   const reach = mailReach({
     hostId,
     session: (id) => {
