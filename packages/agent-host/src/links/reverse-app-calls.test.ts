@@ -292,7 +292,7 @@ describe("a started agent uses its parent project's apps on the hub (#1938, §13
       expect(lost.isError).toBe(true)
       expect(text(lost).match(/may or may not/g)).toEqual(['may or may not'])
       expect(text(lost)).toContain('The link to Hub mac was lost during the call, so App board on Hub mac may or may not have done this.')
-      const status = `app(action="call", app="board", tool="run_status", args={"run_id": "${runId}"})`
+      const status = `app(action="call", args={app: "board", tool: "run_status", input: {"run_id":"${runId}"}})`
       if (holdFrom === 2) expect(text(lost)).toContain(`Do not call it again: once the link is back, ${status} gives its result.`)
       else expect(text(lost)).toContain('Its run id there is not known: check what it did before calling it again.')
     }
