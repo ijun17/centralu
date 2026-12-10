@@ -1,5 +1,4 @@
- * read as a name, by the name it is read under (`x.name`, `name`, `p.project`, `s.machine`, ..., a call of `nameOf`),
- * also behind `??`, `||`, `String()` or `?.`./**
+/**
  * `guard/display-name` (#2755, docs/security-boundaries/untrusted-text.md): a name shown on a card, a sender line or a
  * frame goes through `displayName`, which leaves no hidden character in it, the joiners included. `oneLineText` keeps
  * the joiners, so a name read through it can pass for another (`ad<U+00AD>min`). Refused: `oneLineText` given a value
