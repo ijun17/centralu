@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
-import { addedLines, baselineFindings, check, isQualitySource, likenessCounts, sealedFrontDoors } from '../scripts/quality.mjs'
+import { addedLines, baselineFindings, check, isQualitySource, likenessCounts, sealedFrontDoors, tightenBaseline } from '../scripts/quality.mjs'
 // @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
 // @ts-expect-error — a plain .mjs script, as above
@@ -250,6 +250,37 @@ describe('the baseline\'s rules', () => {
       findings: [],
       notes: ['packages/a has 3 prosePairs, not the baseline\'s 2, and this change neither touches nor reaches it: quality-baseline.json is behind main (pnpm quality --baseline on main writes it).'],
     })
+  })
+})
+
+describe('pnpm quality --tighten, which the merge queue runs on a conflict in the baseline (#2744)', () => {
+  const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
+  const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ tools: {}, packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
+  const inDir = (kept: object, body: (dir: string, read: () => unknown) => void) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc-quality-tighten-'))
+    try {
+      writeFileSync(join(dir, 'quality-baseline.json'), `${JSON.stringify(kept, null, 2)}\n`)
+      body(dir, () => JSON.parse(readFileSync(join(dir, 'quality-baseline.json'), 'utf8')))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it('writes the measured numbers when none rises: lowered ones, and the recorded ones as they are', () => {
+    inDir(baseline(), (dir, read) => {
+      const measured = baseline({ clones: 1, sameNameHelpers: 3, files: 12, duplicatedPercent: 0.9 }, { 'packages/a/src/hub.ts': 18 })
+      expect(tightenBaseline(dir, measured)).toBe(0)
+      expect(read()).toEqual(measured)
+    })
+  })
+
+  it('writes nothing and fails when a number rises, a hub\'s fan-out included', () => {
+    for (const measured of [baseline({ clones: 1, prosePairs: 3 }), baseline({}, { 'packages/a/src/hub.ts': 21 })]) {
+      inDir(baseline(), (dir, read) => {
+        expect(tightenBaseline(dir, measured)).toBe(1)
+        expect(read()).toEqual(baseline())
+      })
+    }
   })
 })
 

@@ -5,6 +5,7 @@
 //
 //   node scripts/quality.mjs              the whole repository's numbers against the baseline; exit 1 when one differs
 //   node scripts/quality.mjs --baseline   rewrites quality-baseline.json from the whole repository
+//   node scripts/quality.mjs --tighten    the same, unless a number rises: then exit 1 and nothing written
 //   node scripts/quality.mjs --reuse-index   rewrites docs/reuse-index.md
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -427,8 +428,23 @@ export function readText(dir) {
 const checkoutFiles = (dir) => git(dir, ['ls-files', '--cached', '--others', '--exclude-standard']).split('\n').filter(Boolean)
 const measureCheckout = (dir) => measure({ paths: checkoutFiles(dir), read: readText(dir), ts: typescriptOf(dir), cruise: depcruise(dir), doors: sealedFrontDoors(dir) })
 
+/**
+ * Rewrites the baseline in `dir` from `measured` when no number it holds rises; else writes nothing and answers 1. The merge
+ * queue runs it on a conflict in the file (#2744): two lowerings merge, and a raise is left to the pull request's review.
+ */
+export function tightenBaseline(dir, measured) {
+  const kept = readText(dir)(BASELINE_FILE)
+  const up = raises(kept ? JSON.parse(kept) : null, measured)
+  for (const line of up) console.error(line)
+  if (up.length) return 1
+  writeFileSync(join(dir, BASELINE_FILE), `${JSON.stringify(measured, null, 2)}\n`)
+  console.log(`Wrote ${BASELINE_FILE}`)
+  return 0
+}
+
 /** What each argument does; none compares the repository with the baseline, and fails when a number differs */
 const MODES = {
+  '--tighten': (dir) => tightenBaseline(dir, measureCheckout(dir)),
   '--reuse-index': (dir) => {
     writeFileSync(join(dir, REUSE_INDEX), reuseIndex(typescriptOf(dir), checkoutFiles(dir), readText(dir)))
     console.log(`Wrote ${REUSE_INDEX}`)

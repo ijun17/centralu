@@ -412,7 +412,7 @@ export const TIGHTENED_TIER = 'light'
  * The lists of what a guard lets through, whose numbers and entries only ever go down. Lowering one comes with any change that
  * removes a site (tooling/guards-checks.test.ts fails until it is lowered), and would make a light change deep under guards.
  */
-const EXCEPTION_LISTS = new Set(['tooling/guard-exceptions.js'])
+const EXCEPTION_LISTS = new Set(['tooling/guard-exceptions.js', 'tooling/comments-held.js'])
 /**
  * Its exports whose numbers are ceilings and whose entries are allowances: lowering one or taking one out lets less through.
  * Only a change inside these is judged; another export (its lists of lines, or a later one that holds a floor) stays deep.

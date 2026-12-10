@@ -77,6 +77,9 @@ reason, leaves `quality`'s findings on the code:
 
 `clones` and `duplicatedPercent` need jscpd over the whole repository. They are written by `pnpm quality --baseline` (about a
 minute), which rewrites the whole file. `pnpm quality` alone prints the numbers that differ from the file, and exits 1 when one does.
+`pnpm quality --tighten` writes the file the same way unless a number it holds rises, and then exits 1 and writes nothing: the
+merge queue runs it on a conflict in the file (#2744), so two pull requests that each lower a number merge, and a raise stays
+with its pull request's review.
 
 `duplicatedPercent` is recorded only: it moves when lines are added anywhere in the package.
 

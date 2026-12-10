@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { Linter } from 'eslint'
 import tseslint from 'typescript-eslint'
 import { guard, keyOf, nameOf, plain, relativeFile, stringNodes, unwrap } from './eslint-guard-kit.js'
-import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './guard-exceptions.js'
+import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './comments-held.js'
 import { variableOf } from './eslint-const-init.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
 
@@ -477,7 +477,7 @@ function listsRunIn(text) {
 }
 const HEADER_LINES = 3
 const COMMENT_BLOCK_LINES = 10
-const COMMENT_SHARE = 0.35
+export const COMMENT_SHARE = 0.35
 /** Below this many lines a file's share says little: two comments in a six-line file are a third of it */
 const SHARE_FROM_LINES = 30
 /** A file's lines that hold only a comment, and its lines that hold code or a comment: the share `guard/comments` holds */

@@ -13,6 +13,7 @@ import { onlyTightens, RULES_FILE, tierOfChange, TIGHTENED_TIER } from '../scrip
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LIST = 'tooling/guard-exceptions.js'
+const HELD = 'tooling/comments-held.js'
 const BEFORE = [
   'export const EXCEPTIONS = {',
   "  'no-hand-split': {",
@@ -71,8 +72,8 @@ describe('pnpm tier on a change to the list', () => {
     mkdirSync(dirname(join(repo, path)), { recursive: true })
     writeFileSync(join(repo, path), text)
   }
-  const change = (text: string) => {
-    write(LIST, text)
+  const change = (text: string, list = LIST) => {
+    write(list, text)
     write('packages/agent-host/src/x.ts', 'export const x = 2\n')
     git('add', '-A')
     git('commit', '-q', '-m', 'change')
@@ -84,6 +85,7 @@ describe('pnpm tier on a change to the list', () => {
     git('init', '-q', '-b', 'main')
     write(RULES_FILE, readFileSync(join(ROOT, RULES_FILE), 'utf8'))
     write(LIST, BEFORE)
+    write(HELD, BEFORE)
     write('packages/agent-host/src/x.ts', 'export const x = 1\n')
     git('add', '-A')
     git('commit', '-q', '-m', 'main')
@@ -101,5 +103,10 @@ describe('pnpm tier on a change to the list', () => {
     const raised = change(BEFORE.replace("'packages/a.ts': 38", "'packages/a.ts': 39"))
     expect(raised.tier).toBe('deep')
     expect(raised.because.map((f: { path: string }) => f.path)).toEqual([LIST])
+  })
+
+  it('judges tooling/comments-held.js, which comments:tighten writes, the same way (#2744)', () => {
+    expect(change(BEFORE.replace("'packages/a.ts': 38", "'packages/a.ts': 37"), HELD).tier).toBe('light')
+    expect(change(BEFORE.replace("'packages/a.ts': 38", "'packages/a.ts': 39"), HELD).tier).toBe('deep')
   })
 })

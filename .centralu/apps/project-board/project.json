@@ -31,6 +31,14 @@
       "mechanical": [
         { "files": ["pnpm-lock.yaml"], "run": [["pnpm", "install", "--lockfile-only", "--ignore-scripts"]] },
         { "files": ["docs/generated/schema.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:schema"]] },
+        { "files": ["docs/generated/method-rights.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:rights"]] },
+        { "files": ["docs/generated/routes.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:routes"]] },
+        { "files": ["docs/generated/module-graph.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:modules"]] },
+        { "files": ["docs/design-system/catalog.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "docs:design"]] },
+        { "files": ["docs/reuse-index.md"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "quality", "--reuse-index"]] },
+        { "files": ["quality-baseline.json"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "quality", "--tighten"]] },
+        { "files": ["tooling/comments-held.js"], "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "comments:tighten"]] },
+        { "files": ["tooling/test-durations.json"], "run": [] },
         {
           "files": ["packages/agent-host/src/dev-services/store-migrations*.golden.json"],
           "run": [["pnpm", "install", "--frozen-lockfile", "--ignore-scripts"], ["pnpm", "exec", "vitest", "run", "--update", "packages/agent-host/src/dev-services/store-migrations.test.ts"]]
