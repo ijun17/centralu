@@ -1,6 +1,6 @@
 import type { StartAgentOpts } from './agent-choices.js'
-import type { ChildRunResult } from './start-agent-flow.js'
-export type { ChildRunResult, StartAgentOpts }
+import type { ChildRunResult } from '../ports.js'
+export type { StartAgentOpts }
 import type { ChildOwnership } from './child-ownership.js'
 import type { AgentStartFlowHost } from './start-agent-flow.js'
 import type { SessionsModules } from '../other-modules.js'

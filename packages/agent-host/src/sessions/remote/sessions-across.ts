@@ -1,5 +1,5 @@
 import type { StartTexts } from '../start-facts.js'
-import type { LinkedSessions } from './linked-sessions.js'
+import type { LinkedSessions } from '../../adapters/contract.js'
 import { levelRefusal } from '../levels.js'
 import type { SessionsPort, StartOutcome, StartPlace } from '../ports.js'
 import { localSessions, type LocalPortsHost } from '../local-ports.js'

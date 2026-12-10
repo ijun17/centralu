@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LinkedSessions } from '../sessions/remote/port.js'
+import type { LinkedSessions } from '../adapters/contract.js'
 import { PROJECT_LOOKUP_TEXTS } from '../tools/project-texts.js'
 import { projectNamed as lookup } from './project-lookup.js'
 

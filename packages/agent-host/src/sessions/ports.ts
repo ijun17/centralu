@@ -1,73 +1,61 @@
 import type { AttachRefused } from '../apps/port.js'
-import type { AgentDifficulty, Interruption, SessionInfo, ToolName } from '@cc/protocol'
+import type { AgentDifficulty, Interruption, SessionInfo } from '@cc/protocol'
 import type { SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
 import type { LinkedProject } from './remote/port.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
 import type { CompactOutcome } from './context/port.js'
+import type { TurnProgress } from './transcript-view.js'
+import type { OrchestratedSession, RecallHit } from '../adapters/contract.js'
 
-/*
- * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are
- * local-ports.ts. Every call is for `caller`, a session id; the role table's rules are the MCP module's, what a start, a stop
- * or an archive rests on (level, trust, consent, star) is checked once inside it.
- */
+// The sessions and the apps as the MCP module calls them (design §10), implemented here by local-ports.ts. Every call is for `caller`, a session id;
+// the role table's rules are the MCP module's, what a start, a stop or an archive rests on (level, trust, consent, star) is checked once inside it
 
-export type OrchestratedSession = {
-  sessionId: string
-  name: string
-  project: string
-  state: string
-  /** Whether the worktree branch has landed on trunk (#69) — how the sessions module decides "finished" on its own */
-  merged?: boolean
-  /** The PR for this branch (#76 stage 3) — measured via gh. Distinguishes "waiting on review" from "just in progress" */
-  pr?: { number: number; state: string }
-  /** A `ToolName` for the hub's own sessions; a linked machine's is whatever that build calls its tool */
-  tool: ToolName | (string & {})
-  preview: string
-  /** When it last moved — decides which session is the "current conversation" */
-  lastActive?: string
-  /** The linked machine it runs on, by the name the person gave it (#82 phase 4); absent for this computer's own */
-  machine?: string
-  /** Why its last turn did not run to its end (#698), until it works again */
-  interruption?: Interruption
-  /** Its card is a question, not an approval: `state` says waiting_approval for both (#428) */
-  waitingOn?: 'question'
-}
+/** What start_agent and agent_session come back with (#561), rendered for the model by runCentraluTool:
+ *   done      the turn the caller gave it ended; `answer` is its final text, cut in the middle when long
+ *   working   still running past the wait's bound (or not waited on)
+ *   at_rest   nothing the caller gave it is running (agent_session status/wait); `answer` is its last final text
+ *   asking    the turn the caller gave it waits on a card, which only the person answers (#2633)
+ *   busy      the session is busy with a turn that is not the caller's: nothing was sent, the choices are listed (#677)
+ *   stopped   agent_session stop ended the turn
+ *   deleted   agent_session delete put a child in the session archive; worktree children also report branch cleanup
+ *   pending   no session yet (#673): the start waits on the person's card; `sessionId` is the request's handle, which agent_session
+ *             follows (status, wait) or withdraws (stop) until the person answers */
+export type ChildRunResult =
+  | ({
+      ok: true
+      sessionId: string
+      sessionName: string
+      tool: string
+      notice?: string
+      /** The mail a start gave the child its task as (#2633), which needs the child's reply */
+      taskMail?: string
+    } & (
+      /** `cleanUp` (#690): the caller's own child, its work over, so the answer names its delete. Not for a session it only observes
+       * or reads under `auto`, a turn cut short, or a report still owed over its background work */
+      | { state: 'done'; answer: string; readable: string[]; outside: string[]; cleanUp?: boolean }
+      | { state: 'working'; progress?: TurnProgress }
+      | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
+      | { state: 'stopped' }
+      | { state: 'pending' }
+      | { state: 'deleted'; branch?: undefined; setAside?: undefined; warning?: undefined; note?: undefined }
+      | { state: 'deleted'; branch: string; warning?: string; note?: string; setAside: { changedFiles: number; commits: number } }
+    ))
+  | { ok: false; error: string }
 
-/** One `recall` hit: where it was said, and the seq that opens it with `sessions` read */
-export type RecallHit = {
-  sessionId: string
-  session: string
-  project: string
-  snippet: string
-  /** Pass this as `sessions` read's around to jump straight to that passage */
-  seq: number
-  at?: string
-  /** The linked machine it was said on (#82 phase 4); absent for this computer's own */
-  machine?: string
-  /** Said in the reader's handoff predecessor, or one before it (#1487), archived or not: not the reader's own words */
-  predecessor?: true
-}
-
-/**
- * What a session reads of the others (sessions/session-reads.ts): the sessions port's reads, and what a hub's window reads of a
- * linked machine
- */
+/** What a session reads of the others (sessions/session-reads.ts): the sessions port's reads, and what a hub's window reads of a linked machine */
 export type SessionReads = {
-  /** Sessions this app currently manages, as a hub's window lists a linked machine's (`LinkedHost`); no tool lists them this way (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
+  /** Sessions this app manages, as a hub's window lists a linked machine's (`LinkedHost`; no tool lists them so): the Assistant and archived ones left out; `project` narrows by name or id */
   listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
   /** A session's recent conversation (FR-11): the one check of a report against what was said, which `sessions` find cannot be */
   readSession(
     sessionId: string,
     limit?: number,
     opts?: {
-      /** A seq given by recall. Reads around that point — a direct path to the found passage */
+      /** A seq given by recall: reads around the found passage */
       around?: number
-      /**
-       * What to show of a tool call (#1480): `none` leaves them out, `titles` one line each (the default, and `false`),
-       * `full` expands the body too (`true`): a full script's text would bury the conversation
-       */
+      /** Tool calls (#1480): `none` leaves them out, `titles` (default, `false`) one line each, `full` (`true`) the body too, which can bury the conversation */
       tools?: boolean | 'none' | 'titles' | 'full'
       /** The most characters the lines come to in all (12,000 by default, 2,000 to 40,000): the newest lines that fit (#1480) */
       maxChars?: number
@@ -127,19 +115,16 @@ export type ArchiveOutcome =
 /** What a stop or an archive did */
 export type ActOutcome = Exclude<ArchiveOutcome, { state: 'done' }> | { state: 'done'; session: { id: string; name: string }; note?: string }
 
-/**
- * Where a start goes, looked up once (sessions-across.ts): a project here (null: none) or a linked machine's. `anywhere`: the caller's role
- * starts in any project (the Assistant); any other caller's `here` is its own project, and a `there` must be a checkout of it
- */
+/** Where a start goes, looked up once (sessions-across.ts): `here` null for none. `anywhere`: the caller's role starts in any project (the Assistant);
+ * any other caller's `here` is its own project, and a `there` must be a checkout of it */
 export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject; anywhere: boolean }
 
-/** The facts a sidebar lists: projects and their sessions placed as the sidebar places them */
 export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
 
-/** One implementation of the sessions (design §10): local-ports.ts or remote-sessions.ts, made one port by sessions-across.ts */
 export type SettingsChange = { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null }
 export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
 
+/** One implementation of the sessions (design §10): local-ports.ts or remote-sessions.ts, made one port by sessions-across.ts */
 export type SessionsImpl = Pick<SessionsPort, 'read' | 'stop' | 'archive' | 'updateSettings'> & {
   sidebar(): Promise<Sidebar>
   /** Its hits, one list per store, each in its own rank: ranks of two stores do not compare */
@@ -178,8 +163,7 @@ export type AppsPort = {
   live(caller: string): SessionAppTools | null
   /** The apps it can use besides its own: other projects' shared apps and the person's */
   find(caller: string, words?: readonly string[]): Promise<AppsFound>
-  /** Reaches one of those, so it is among its live apps from then on */
-  /** `unknown`: no app has that name, so the caller is shown the names like it */
+  /** Reaches one of those, among its live apps from then on; `unknown`: no app has that name, so the caller is shown the names like it */
   reach(caller: string, app: string): Promise<{ ok: true; server: string } | AttachRefused>
   check(caller: string, app?: string): Promise<{ ok: true; checked: AppChecked } | { ok: false; text: string; notEditable?: true }>
 }

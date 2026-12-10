@@ -4,7 +4,7 @@ import { RemoteAgents } from './remote-agents.js'
 import { sessionsAcross } from './sessions-across.js'
 import type { RemoteDeps, SessionRemote } from './port.js'
 
-export type { AcrossHost, LinkedHostHost, LinkedSessions, RemoteAgentsHost, RemoteDeps, SessionRemote } from './port.js'
+export type { AcrossHost, LinkedHostHost, RemoteAgentsHost, RemoteDeps, SessionRemote } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
 /** The linked machines' sessions, built once for the host (docs/architecture.md §2) */

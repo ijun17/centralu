@@ -1,4 +1,4 @@
-import type { OrchestratedSession, RecallHit } from '../ports.js'
+import type { OrchestratedSession, RecallHit } from '../../adapters/contract.js'
 import type { RemoteAgents } from './remote-agents.js'
 import { isAssistantOrCoordinator } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
