@@ -12,7 +12,6 @@ import { gitAsT as git } from './git-fixture.test-helpers.js'
 import { assertLocalVersion, chooseLocalVersion, MAX_LOCAL_MANIFEST_BYTES, nextReleaseVersion, readReleaseBase, validateLocalManifest } from '../scripts/local-manifest.mjs'
 // @ts-expect-error — plain JavaScript, shared with release-npm and bundle.mjs
 import { stampedFiles } from '../scripts/stamp-version.mjs'
-// @ts-expect-error — plain JavaScript, as above
 import { isMain } from '../scripts/is-main.mjs'
 
 const dirs: string[] = []

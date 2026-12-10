@@ -30,7 +30,6 @@ import { createHash } from 'node:crypto'
 import { chmodSync, chownSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, lstatSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-// @ts-expect-error — plain .mjs, as the other scripts import theirs
 import { isMain } from './is-main.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')

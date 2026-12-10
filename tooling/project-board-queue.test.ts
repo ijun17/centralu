@@ -1225,7 +1225,17 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
       'pnpm exec vitest run tooling/type-aware-lint.test.ts',
       'pnpm os:tighten',
       'pnpm exec vitest run tooling/os-layer.test.ts',
+      'pnpm docs:rights',
+      'pnpm docs:routes',
+      'pnpm docs:modules',
+      'pnpm docs:design',
+      'pnpm quality --reuse-index',
+      'pnpm quality --tighten',
+      'pnpm comments:tighten',
+      'pnpm exec eslint -c tooling/eslint-guard-pass.js --quiet .',
     ])
+    // Timing data has no command to regenerate it: a conflict goes to the author, never main's copy in silence
+    expect(conflictPlan(['tooling/test-durations.json'], LISTS)).toMatchObject({ handoff: true, other: ['tooling/test-durations.json'] })
     expect(conflictPlan(['pnpm-lock.yaml'], LISTS).commands).toEqual([['pnpm', 'install', '--lockfile-only', '--ignore-scripts']])
     // The lint allowlists (#1423): main's version, lowered by `pnpm lint:tighten`, then checked; nothing else is run for them
     expect(conflictPlan(['tooling/lint-allowlist/packages-ui.txt', 'tooling/lint-allowlist/e2e.txt'], LISTS)).toMatchObject({ handoff: false })
@@ -1267,6 +1277,21 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
     }
     // Every never pattern names a tracked file
     for (const pattern of LISTS.never) expect(conflictPlan(tracked, { mechanical: [], never: [pattern] }).never.length, pattern).toBeGreaterThan(0)
+  })
+
+  it('regenerates every document a pnpm script generates, with that script (#2744)', () => {
+    const tracked = execFileSync('git', ['ls-files', '--', '*.md'], { cwd: REPO_ROOT, encoding: 'utf8' }).split('\n').filter(Boolean)
+    const generated = tracked.flatMap((file) => {
+      const head = readFileSync(join(REPO_ROOT, file), 'utf8').split('\n').slice(0, 4).join(' ')
+      const by = /Generated (?:from .*? )?by `pnpm ([^`]+)`/.exec(head)
+      return by ? [{ file, command: `pnpm ${by[1]}` }] : []
+    })
+    expect(generated.length).toBeGreaterThanOrEqual(6)
+    for (const { file, command } of generated) {
+      const plan = conflictPlan([file], LISTS)
+      expect(plan.handoff, file).toBe(false)
+      expect(plan.commands.map((c: string[]) => c.join(' ')), file).toContain(command)
+    }
   })
 
   it('runs the commands with only what they need from the environment, no token or key of the queue', () => {

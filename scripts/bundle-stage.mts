@@ -34,7 +34,6 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-// @ts-expect-error — plain .mjs, as the other scripts import theirs
 import { isMain } from './is-main.mjs'
 
 import { MANIFEST_NAME, throwawayKey, verifyContent, writeContentManifest, type SigningKey, type TrustedKey } from './content-manifest.mjs'

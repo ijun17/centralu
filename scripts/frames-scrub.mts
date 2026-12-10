@@ -31,7 +31,6 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
-// @ts-expect-error — plain .mjs, as the other scripts import theirs
 import { isMain } from './is-main.mjs'
 
 type Frame = { t: number; dir: string; msg?: unknown; line?: string; raw?: string }

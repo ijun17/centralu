@@ -33,7 +33,6 @@ import net from 'node:net'
 import { constants as osConstants, homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-// @ts-expect-error — plain .mjs, as the other scripts import theirs
 import { isMain } from './is-main.mjs'
 import { readFileSync } from 'node:fs'
 

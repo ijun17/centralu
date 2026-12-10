@@ -5,6 +5,7 @@
 //
 //   node scripts/quality.mjs              the whole repository's numbers against the baseline; exit 1 when one differs
 //   node scripts/quality.mjs --baseline   rewrites quality-baseline.json from the whole repository
+//   node scripts/quality.mjs --tighten    the same, unless a ratcheted number rises: then exit 1 and nothing written
 //   node scripts/quality.mjs --reuse-index   rewrites docs/reuse-index.md
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -427,21 +428,42 @@ export function readText(dir) {
 const checkoutFiles = (dir) => git(dir, ['ls-files', '--cached', '--others', '--exclude-standard']).split('\n').filter(Boolean)
 const measureCheckout = (dir) => measure({ paths: checkoutFiles(dir), read: readText(dir), ts: typescriptOf(dir), cruise: depcruise(dir), doors: sealedFrontDoors(dir) })
 
+/**
+ * Rewrites the baseline in `dir` from `measured` when no number it holds rises; else writes nothing and answers 1. The merge
+ * queue runs it on a conflict in the file (#2744): two lowerings merge, and a raise is left to the pull request's review.
+ */
+export function tightenBaseline(dir, measured) {
+  const up = raises(keptBaseline(dir), measured)
+  if (up.length) {
+    console.error(`${BASELINE_FILE} is not written: the merged tree raises what it holds, which a review decides.`)
+    for (const line of up) console.error(line)
+    return 1
+  }
+  return writeBaseline(dir, measured)
+}
+
+const keptBaseline = (dir) => {
+  const kept = readText(dir)(BASELINE_FILE)
+  return kept ? JSON.parse(kept) : null
+}
+
+function writeBaseline(dir, measured) {
+  writeFileSync(join(dir, BASELINE_FILE), `${JSON.stringify(measured, null, 2)}\n`)
+  console.log(`Wrote ${BASELINE_FILE}`)
+  return 0
+}
+
 /** What each argument does; none compares the repository with the baseline, and fails when a number differs */
 const MODES = {
+  '--tighten': (dir) => tightenBaseline(dir, measureCheckout(dir)),
   '--reuse-index': (dir) => {
     writeFileSync(join(dir, REUSE_INDEX), reuseIndex(typescriptOf(dir), checkoutFiles(dir), readText(dir)))
     console.log(`Wrote ${REUSE_INDEX}`)
     return 0
   },
-  '--baseline': (dir) => {
-    writeFileSync(join(dir, BASELINE_FILE), `${JSON.stringify(measureCheckout(dir), null, 2)}\n`)
-    console.log(`Wrote ${BASELINE_FILE}`)
-    return 0
-  },
+  '--baseline': (dir) => writeBaseline(dir, measureCheckout(dir)),
   compare: (dir) => {
-    const kept = readText(dir)(BASELINE_FILE)
-    const [was, now] = [ratcheted(kept ? JSON.parse(kept) : null), ratcheted(measureCheckout(dir))]
+    const [was, now] = [ratcheted(keptBaseline(dir)), ratcheted(measureCheckout(dir))]
     const moved = Object.keys({ ...was, ...now }).filter((k) => was[k] !== now[k])
     for (const k of moved) console.log(`${k}: ${was[k] ?? '-'} in ${BASELINE_FILE}, ${now[k] ?? '-'} measured`)
     console.log(moved.length ? `${moved.length} number(s) differ: pnpm quality --baseline writes them (a raise needs its reason in Verified).` : `${BASELINE_FILE} matches the repository.`)

@@ -1,18 +1,18 @@
 /**
  * The `guard/*` lint rules (tooling/eslint-guards.js): guards that were unit tests reading every source file of a
  * folder (#1606). Each is tried on virtual files: what it reports, what only looks like it, which files it reads, and
- * the exception lines (tooling/guard-exceptions.js) that let a file through.
+ * the exception lines (tooling/guard-exceptions.js, tooling/comments-held.js) that let a file through.
  */
-import { ESLint } from 'eslint'
-import tseslint from 'typescript-eslint'
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { join, relative, sep } from 'node:path'
+import { join } from 'node:path'
 import { readdirSync, readFileSync } from 'node:fs'
 import { guardLinter, virtualFileLinter } from './eslint-virtual.test-helpers.js'
-import { ARCHIVE_ALLOWED, COMMENT_SHARE_HELD, COMMENTS_LEFT, EXCEPTIONS } from './guard-exceptions.js'
-import { COMMENTS_SWEPT_HOST_FOLDERS, COMMENTS_UNSWEPT_HOST_FOLDERS, commentShareOf, guardConfigs, guards } from './eslint-guards.js'
+import { ARCHIVE_ALLOWED, EXCEPTIONS } from './guard-exceptions.js'
+import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './comments-held.js'
+import { clearedOf } from './comments-tighten.js'
+import { COMMENT_SHARE_PCT, COMMENTS_SWEPT_HOST_FOLDERS, COMMENTS_UNSWEPT_HOST_FOLDERS, commentPctOf, commentShareOf, guardConfigs, guards } from './eslint-guards.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const eslint = guardLinter()
@@ -1004,13 +1004,10 @@ describe('guard/comments (#2355)', () => {
   })
   it('lists each held file at its share now: a file brought down lowers its line, or leaves the list at 35% or under', () => {
     const now = Object.fromEntries(
-      Object.keys(COMMENT_SHARE_HELD.files).map((f) => {
-        const { comment, lines } = commentShareOf(readFileSync(join(ROOT, f), 'utf8'), f)
-        return [f, Math.round((100 * comment) / lines)]
-      }),
+      Object.keys(COMMENT_SHARE_HELD.files).map((f) => [f, commentPctOf(readFileSync(join(ROOT, f), 'utf8'), f)]),
     )
     expect(COMMENT_SHARE_HELD.files).toEqual(now)
-    expect(Object.values(now).filter((pct) => pct <= 35)).toEqual([])
+    expect(Object.values(now).filter((pct) => (pct ?? 0) <= COMMENT_SHARE_PCT)).toEqual([])
   })
   it('reads only the folders whose comments are swept', async () => {
     expect(await lines('packages/core/src/x.ts', 'f()\n// It used to wait.', 'comments')).toEqual([2])
@@ -1030,18 +1027,6 @@ describe('guard/comments (#2355)', () => {
     expect([...COMMENTS_LEFT].sort()).toEqual(tracked.sort())
   })
   it('lists in COMMENTS_LEFT only files that still have a finding, so a file that is cleared leaves the list', async () => {
-    const bare = new ESLint({
-      cwd: ROOT,
-      overrideConfigFile: true,
-      overrideConfig: [
-        { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser } },
-        { linterOptions: { noInlineConfig: true } },
-        // The block that switches the rule on, as the guard pass has it, without the files it leaves
-        ...guardConfigs.filter((c) => 'guard/comments' in c.rules).map(({ ignores: _left, ...c }) => c),
-      ],
-    })
-    const results = await bare.lintFiles(COMMENTS_LEFT.map((f) => join(ROOT, f)))
-    const clean = results.filter((r) => !r.messages.some((m) => m.ruleId === 'guard/comments')).map((r) => relative(ROOT, r.filePath).split(sep).join('/'))
-    expect(clean).toEqual([])
+    expect(await clearedOf(ROOT, COMMENTS_LEFT)).toEqual([])
   })
 })

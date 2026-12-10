@@ -40,6 +40,7 @@ describe('the repository-wide guards', () => {
     expect(changedGuards([change('tooling/doc-refs.ts', 'a', 'b')])).toEqual(DOC_REFS)
     // An exception added for a file another pull request deletes or renames fails there
     expect(changedGuards([change('tooling/guard-exceptions.js', 'a', 'b')])).toEqual(['tooling/guards-checks.test.ts'])
+    expect(changedGuards([change('tooling/comments-held.js', 'a', 'b')])).toEqual(['tooling/guards-checks.test.ts'])
     // Every registered adapter is held to what these say: another pull request that adds an adapter fails a tighter one
     expect(changedGuards([change('packages/platform/src/mock/tools.ts', 'a', 'b')])).toEqual(['tooling/mock-capability-parity.test.ts'])
     expect(changedGuards([change('.github/workflows/drift.yml', 'a', 'b')])).toEqual(['tooling/drift-workflow.test.ts'])

@@ -12,13 +12,13 @@
       "similarFunctions": 0,
       "sameNameHelpers": 0,
       "prosePairs": 0,
-      "classListPairs": 3
+      "classListPairs": 6
     },
     "packages/agent-host": {
-      "files": 563,
-      "ftaOver60": 67,
-      "clones": 16,
-      "duplicatedPercent": 0.29,
+      "files": 659,
+      "ftaOver60": 71,
+      "clones": 14,
+      "duplicatedPercent": 0.2,
       "similarFunctions": 3,
       "sameNameHelpers": 57,
       "prosePairs": 64,
@@ -35,7 +35,7 @@
       "classListPairs": 0
     },
     "packages/core": {
-      "files": 23,
+      "files": 22,
       "ftaOver60": 1,
       "clones": 0,
       "duplicatedPercent": 0,
@@ -47,8 +47,8 @@
     "packages/platform": {
       "files": 66,
       "ftaOver60": 6,
-      "clones": 2,
-      "duplicatedPercent": 0.27,
+      "clones": 1,
+      "duplicatedPercent": 0.09,
       "similarFunctions": 0,
       "sameNameHelpers": 7,
       "prosePairs": 17,
@@ -57,58 +57,58 @@
     "packages/protocol": {
       "files": 82,
       "ftaOver60": 4,
-      "clones": 5,
-      "duplicatedPercent": 1.06,
+      "clones": 4,
+      "duplicatedPercent": 0.89,
       "similarFunctions": 0,
       "sameNameHelpers": 5,
       "prosePairs": 0,
       "classListPairs": 0
     },
     "packages/ui": {
-      "files": 340,
+      "files": 348,
       "ftaOver60": 42,
-      "clones": 12,
-      "duplicatedPercent": 0.35,
+      "clones": 9,
+      "duplicatedPercent": 0.24,
       "similarFunctions": 2,
       "sameNameHelpers": 20,
       "prosePairs": 26,
-      "classListPairs": 236
+      "classListPairs": 266
     }
   },
   "hubs": {
     "fanOut": {
-      "packages/agent-host/src/main.ts": 31,
       "packages/agent-host/src/sessions/wire.ts": 47,
       "packages/ui/src/app/App.tsx": 40,
-      "packages/ui/src/features/settings/Settings.tsx": 38,
       "packages/platform/src/mock/index.ts": 39,
       "packages/ui/src/features/files/fileIcon.ts": 38,
-      "packages/agent-host/src/rpc.ts": 21,
-      "packages/agent-host/src/sessions/session-start.ts": 25,
+      "packages/ui/src/features/settings/Settings.tsx": 38,
       "packages/protocol/src/client.ts": 34,
       "packages/protocol/src/index.ts": 34,
-      "packages/agent-host/src/apps/external/runtime.ts": 32,
-      "packages/agent-host/src/sessions/session-events.ts": 26,
-      "packages/agent-host/src/adapters/codex/session.ts": 28,
+      "packages/agent-host/src/apps/external/runtime.ts": 33,
+      "packages/agent-host/src/main.ts": 31,
+      "packages/agent-host/src/links/links.test.ts": 30,
       "packages/ui/src/store/store.ts": 29,
-      "packages/agent-host/src/adapters/claude/index.ts": 26
+      "packages/agent-host/src/adapters/codex/session.ts": 28,
+      "packages/agent-host/src/assembly.ts": 27,
+      "packages/agent-host/src/dev-services/store.ts": 27,
+      "packages/agent-host/src/sessions/host-tenure.ts": 27
     },
     "fanIn": {
-      "packages/protocol/src/index.ts": 359,
-      "packages/protocol/src/client.ts": 236,
-      "packages/agent-host/src/adapters/contract.ts": 145,
-      "packages/ui/src/store/store.ts": 134,
-      "packages/agent-host/src/kernel/json-value.ts": 108,
-      "packages/core/src/index.ts": 95,
-      "packages/platform/src/ports/index.ts": 58,
-      "packages/agent-host/src/kernel/rpc-error.ts": 52,
-      "packages/agent-host/src/timing.ts": 50,
-      "packages/ui/src/components/Button.tsx": 50,
-      "packages/ui/src/components/icons.tsx": 48,
-      "packages/ui/src/app/PlatformProvider.tsx": 46,
-      "packages/agent-host/src/os.ts": 43,
-      "packages/agent-host/src/os/real.ts": 43,
-      "packages/agent-host/src/dev-services/store.ts": 39
+      "packages/protocol/src/index.ts": 617,
+      "packages/agent-host/src/adapters/contract.ts": 261,
+      "packages/protocol/src/client.ts": 223,
+      "packages/agent-host/src/dev-services/store.ts": 170,
+      "packages/agent-host/src/kernel/json-value.ts": 135,
+      "packages/ui/src/store/store.ts": 132,
+      "packages/agent-host/src/test-host.ts": 96,
+      "packages/core/src/index.ts": 92,
+      "packages/agent-host/src/temp-dir.test-helpers.ts": 88,
+      "packages/agent-host/src/rpc.ts": 83,
+      "packages/agent-host/src/kernel/rpc-error.ts": 76,
+      "packages/agent-host/src/os/real.ts": 64,
+      "packages/agent-host/src/sessions/trusted-project.test-helpers.ts": 57,
+      "packages/platform/src/ports/index.ts": 57,
+      "packages/agent-host/src/os.ts": 54
     }
   }
 }

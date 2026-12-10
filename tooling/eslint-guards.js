@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { Linter } from 'eslint'
 import tseslint from 'typescript-eslint'
 import { guard, keyOf, nameOf, plain, relativeFile, stringNodes, unwrap } from './eslint-guard-kit.js'
-import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './guard-exceptions.js'
+import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './comments-held.js'
 import { variableOf } from './eslint-const-init.js'
 import { tsConfigs, tsRules } from './eslint-guards-ts.js'
 
@@ -477,9 +477,12 @@ function listsRunIn(text) {
 }
 const HEADER_LINES = 3
 const COMMENT_BLOCK_LINES = 10
-const COMMENT_SHARE = 0.35
+/** The share of comment lines, in whole percent, guard/comments holds a source file to unless tooling/comments-held.js holds it higher */
+export const COMMENT_SHARE_PCT = 35
 /** Below this many lines a file's share says little: two comments in a six-line file are a third of it */
 const SHARE_FROM_LINES = 30
+/** A `commentShare` in whole percent as the rule holds it: null for a test file, or one too short for a share to say much */
+const heldPct = ({ comment, lines }, file) => (isTestFile(file) || lines < SHARE_FROM_LINES ? null : Math.round((100 * comment) / lines))
 /** A file's lines that hold only a comment, and its lines that hold code or a comment: the share `guard/comments` holds */
 export function commentShare(source) {
   const code = new Set()
@@ -489,12 +492,17 @@ export function commentShare(source) {
   return { comment: comment.size, lines: code.size + comment.size }
 }
 
-/** `commentShare` of a TypeScript or JavaScript text, outside a lint run; `file` names its kind (`.tsx` parses JSX) */
+/** `commentShare` of a TypeScript or JavaScript text, outside a lint run; `file` names its kind (`.tsx` parses JSX). Null when it does not parse */
 export function commentShareOf(text, file = 'x.ts') {
-  let share = { comment: 0, lines: 0 }
+  let share = null
   const rule = { create: (context) => ({ Program: () => void (share = commentShare(context.sourceCode)) }) }
   new Linter().verify(text, [{ files: ['**/*.{ts,tsx,mts,cts,js,mjs,cjs}'], languageOptions: { parser: tseslint.parser }, plugins: { share: { rules: { of: rule } } }, rules: { 'share/of': 'error' } }], file)
   return share
+}
+/** The share guard/comments holds a text to, in whole percent: null where it holds none (`heldPct`), undefined when it does not parse */
+export const commentPctOf = (text, file) => {
+  const share = commentShareOf(text, file)
+  return share === null ? undefined : heldPct(share, file)
 }
 const isTestFile = (file) => /\.test\.|test-helpers\./.test(file)
 const at = (line) => ({ loc: { start: { line, column: 0 }, end: { line, column: 0 } } })
@@ -538,12 +546,10 @@ const comments = guard(
           if (n > HEADER_LINES) add(at(g.start), 'header', { n }, 'header')
         } else if (n > COMMENT_BLOCK_LINES) add(at(g.start), 'block', { n, max: COMMENT_BLOCK_LINES }, 'block')
       }
-      if (isTestFile(context.filename)) return
-      const { comment, lines } = commentShare(source)
-      if (lines < SHARE_FROM_LINES) return
-      const pct = Math.round((100 * comment) / lines)
+      const pct = heldPct(commentShare(source), context.filename)
+      if (pct === null) return
       const held = COMMENT_SHARE_HELD.files[relativeFile(context)]
-      const max = held ?? Math.round(100 * COMMENT_SHARE)
+      const max = held ?? COMMENT_SHARE_PCT
       if (pct > max) add(at(1), 'share', { pct, max }, 'share')
     },
   }),

@@ -334,7 +334,7 @@ rule (`tooling/eslint-guards.js`), which `pnpm lint` runs after the main pass in
 (`tooling/eslint-guard-pass.js`) that reads no comment as configuration: no `eslint-disable`, no
 `/* eslint rule: off */`, in any file, can turn one off, and a rule cannot switch itself off. `eslint` run by
 itself, and an editor, do not run it. What a rule lets through is a line of `tooling/guard-exceptions.js`
-(or the rule's own `EXCEPTIONS`) with its reason and the count it may hold, per kind of finding; a count
+(`tooling/comments-held.js` for `guard/comments`, or the rule's own `EXCEPTIONS`) with its reason and the count it may hold, per kind of finding; a count
 that is too high or too low fails, and `tooling/guards-checks.test.ts` caps the list. A word the archive wording lets through
 (`ARCHIVE_ALLOWED`) that no file of the whole run uses any more fails `pnpm lint`. A new guard is
 a rule there, tried on virtual files that fail without it, not a test that walks the tree.
@@ -554,7 +554,7 @@ a test (`x.test.ts`) takes the tier of the file it tests (`x.ts`). A symbolic li
 
 That is a speed check, not a trust boundary. The light review still reads the new file for what it reaches (the disk, the network, other processes) and for checks that check nothing. A relative module it imports can do anything: an existing one was reviewed at its own tier.
 
-A change to `tooling/guard-exceptions.js` that only tightens it is at most light too (#2618): within its ceilings, `EXCEPTIONS` and `COMMENT_SHARE_HELD`, each changed line lowers an entry's own number (`'key': N`, `count: N`), or whole entries go. Anything added, raised or reworded, a `count` taken out of its entry, and any change to its other lists stays deep (`COMMENTS_LEFT`'s lines and an inline `counts: { … }` included, though they tighten too).
+A change to `tooling/guard-exceptions.js` or `tooling/comments-held.js` that only tightens it is at most light too (#2618): within their ceilings, `EXCEPTIONS` and `COMMENT_SHARE_HELD`, each changed line lowers an entry's own number (`'key': N`, `count: N`), or whole entries go. Anything added, raised or reworded, a `count` taken out of its entry, and any change to its other lists stays deep (`COMMENTS_LEFT`'s lines and an inline `counts: { … }` included, though they tighten too).
 
 An edit to a test file that was there, and any helpers, setup, config or fixture file, keep their tier: a line slipped into a test, or a hook or mock added above it, weakens the test without removing a line. Any other file, Rust included, keeps the tier of its name. No rules, rules that cannot be
 read, or a skipped `pnpm pre-pr` make it deep.
@@ -671,7 +671,7 @@ running, possibly the very session doing the work.
   comment block over 10, a source file over 35% comment lines, and a
   paragraph that runs two list items into its text (`Holds: - a - b`, `1. x 2. y`: one item per line); a file
   over that share when its folder was swept may not go above its line in `COMMENT_SHARE_HELD`
-  (tooling/guard-exceptions.js).
+  (tooling/comments-held.js, which `pnpm comments:tighten` lowers and the merge queue regenerates on a conflict).
 - **A comment that promises later work names the issue that carries it** (#2488): a `TODO`, "a later
   release removes …" or "not supported yet" has `#N` or "dropped: <why>" in the same sentence, so
   closing an issue cannot lose the work without a trace. `guard/promises` (tooling/promises.ts)

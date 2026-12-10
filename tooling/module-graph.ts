@@ -11,6 +11,7 @@ import { cruise, type ICruiseResult } from 'dependency-cruiser'
 import config from './dependency-cruiser.cjs'
 import { baseCommit } from './lint-allowlist.js'
 import { HOST, MAP, isTest, type ModuleMap } from './modules.js'
+import { isMain } from '../scripts/is-main.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const DOC = 'docs/generated/module-graph.md'
@@ -165,6 +166,6 @@ export function mainDoc(root = ROOT, ref = 'origin/main'): string | null {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   writeFileSync(resolve(ROOT, DOC), renderModuleGraph(MAP, await cruiseHost()))
 }
