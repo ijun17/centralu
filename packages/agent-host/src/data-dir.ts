@@ -133,7 +133,7 @@ export function isAssistantAgentFolder(path: string): boolean {
  * One rule: `CC_DATA_DIR` when it is set, else the folder of the store file `db` (`--db`) when one is named, else
  * `~/.centralu` (`~/.centralu-dev` when `CC_DEV=1`). A `--db` alone thus keeps attachments, the Assistant home and
  * worktrees beside its store, never in the real data folder (#2734); `besideDb` says so, and its modes are left as
- * they are (`privateDataFolderFor`). The legacy folder is moved only into the default folder: a folder the person or a
+ * they are unless it is the default folder (`privateDataFolderFor`). The legacy folder is moved only into the default folder: a folder the person or a
  * test chose is theirs, and moving the real `~/.control-center` into a temporary folder would take the conversations out of the home folder. (legacy-name)
  */
 export function chooseDataDir(

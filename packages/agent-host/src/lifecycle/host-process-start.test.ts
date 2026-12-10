@@ -147,6 +147,20 @@ describe('the host process, started for real', () => {
     if (posix) expect(statSync(data).mode & 0o777).toBe(0o755)
   }, 60_000 * SLOW)
 
+  // A `--db` alone naming a store in the real data folder, written another way, still makes that folder private (#838)
+  it.skipIf(!posix)('a --db without CC_DATA_DIR naming a store in the default data folder makes that folder private', async () => {
+    const s = setup()
+    const home = join(s.dir, 'home')
+    const data = join(home, '.centralu')
+    mkdirSync(data, { recursive: true, mode: 0o755 })
+    chmodSync(data, 0o755)
+    const host = startHost({ ...s, db: join(data, '.', 'store.db') }, ['--watch-parent'], { CC_DATA_DIR: '', CC_DEV: '', HOME: home })
+    await host.ready
+    host.p.stdin?.end()
+    expect(await host.exited).toBe(0)
+    expect(statSync(data).mode & 0o777).toBe(0o700)
+  }, 60_000 * SLOW)
+
   // #2734: as with `--db` alone, a store in memory with no CC_DATA_DIR never falls back to the home folder's data folder
   it.each([[['--memory']], [['--db', ':memory:']]])('a host in memory (%j) without CC_DATA_DIR keeps its data in a folder of its own, removed when it exits', async (args) => {
     const s = setup()

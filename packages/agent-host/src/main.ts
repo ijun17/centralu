@@ -144,13 +144,15 @@ const httpSecret = keeperToken ? deriveHttpSecret(keeperToken) : randomBytes(32)
  */
 start.at('data folder')
 let movedNote: string | null = null
-function openDataDir(db: string | undefined): { dbPath: string; besideDb: boolean } {
+function openDataDir(db: string | undefined): { dbPath: string; privateRoot: string } {
   const { dir, legacy, besideDb } = chooseDataDir(process.env, homedir(), db)
+  // The folder #838 makes private: the default one stays the real data folder when a `--db` alone names a store in it
+  const privateRoot = besideDb ? chooseDataDir(process.env, homedir()).dir : dir
   movedNote = legacy && migrateLegacyDataDir(legacy, dir) ? `[agent-host] data folder moved: ${legacy} -> ${dir}` : null
   mkdirSync(dir, { recursive: true })
   // Pins attachments, the Assistant home, and worktrees to all live under here (dev and prod diverge)
   process.env.CC_DATA_DIR = dir
-  return { dbPath: db ?? join(dir, 'store.db'), besideDb: besideDb ?? false }
+  return { dbPath: db ?? join(dir, 'store.db'), privateRoot }
 }
 /** A store in memory and no `CC_DATA_DIR`: a data folder of its own, gone with the host, never the real one (#2734) */
 function openMemoryDataDir(): void {
@@ -176,9 +178,10 @@ const dbPath = opened?.dbPath ?? ':memory:'
 terminalModule.markOwnChildren(dbPath)
 /*
  * The data folder is its owner's only (#838), before the store or the log opens a file in it. Only the data folder
- * itself: a `--db` elsewhere, or alone, names a folder that is a test's or the person's (their home, say), left as it is.
+ * itself: a `--db` elsewhere names a folder that is a test's or the person's (their home, say), left as it is; one alone
+ * naming a store in the default folder still makes that folder private, however the path is written.
  */
-const privateFolder = opened?.besideDb ? null : privateDataFolderFor(dbPath)
+const privateFolder = opened ? privateDataFolderFor(opened.dbPath, opened.privateRoot) : null
 const madePrivate = privateFolder ? keepDataFolderPrivate(privateFolder) : []
 
 /**
