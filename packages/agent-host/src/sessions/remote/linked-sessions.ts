@@ -1,5 +1,6 @@
 import { HOST_DEFAULT_PRESET, HostReadSessionResult, RpcMethods, HostRecallHit, HostSessionRow, Interruption, oneLineText, SessionId, ToolName, isAssistantKind, errorMessage } from '@cc/protocol'
-import { type AcrossRefusal, type LinkedProject, type LinkedSessions, type OrchestratedSession, type ProjectNeed, type RecallHit } from '../../adapters/contract.js'
+import type { GitSource, PermissionPreset, RpcResult, SessionInfo } from '@cc/protocol'
+import type { OrchestratedSession, RecallHit } from '../ports.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
 import type { SessionTexts } from '../session-texts.js'
@@ -9,6 +10,136 @@ import { LOOKUP_MS, awayFact, findMachine, qualifiedMachine, type LinkPort, type
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../../kernel/json-value.js'
 import { durationText, withTimeout } from '../../timing.js'
 import { isStarred, reasonWord, refusedReason, rpcError } from '../../kernel/rpc-error.js'
+
+/** What an act that looks projects up needs: the project it names (`ref`, as `matchProjects` reads it), or the machine it is about */
+export type ProjectNeed = {
+  ref?: string
+  machineId?: string
+  /**
+   * `ref` matched no project the caller can see, here or on a machine that is up (#1547): try every machine that is down,
+   * as the mirror of one may lack a project made since. Not for a name that is qualified with a machine. A down machine is
+   * waited for once per window, so a later call inside it is answered at once and names the machine as not asked
+   */
+  anyDown?: boolean
+  /** With `anyDown`: the answer of the lookup that found nothing, so only the machines that are down are tried now */
+  prior?: ProjectLookup
+}
+
+/**
+ * What a lookup of projects answers: the projects, the machines it could not ask (`away`), and every machine it saw, up
+ * or not and with projects or not (`machines`), which a name qualified with a machine's id is told from a bare name by (#1547)
+ */
+type ProjectLookup = {
+  projects: LinkedProject[]
+  away: { machine: string; machineId: string; said: AcrossFact }[]
+  machines: { machine: string; machineId: string }[]
+}
+
+/** A project on a linked machine, as the hub's Assistant names it (#82 phase 4) */
+export type LinkedProject = {
+  id: string
+  name: string
+  path: string
+  defaultTool: ToolName | null
+  /** The machine's name as the person gave it, and its id (what a qualified project name starts with) */
+  machine: string
+  machineId: string
+  /** Whether the person trusts the project on that machine (#382). Absent from a machine that predates it: not saying, which is not "not trusted" */
+  trusted?: boolean
+  /** Set when the machine cannot be asked just now: why, as a fact the tools word. The project is then what the headers mirror last held */
+  away?: AcrossFact
+}
+
+/**
+ * Done, or why not as facts (`AcrossFact`): the machine away, not linked, older, its refusal's code, no such session or project there. The tools word
+ * them (design §10); a machine's own sentence never reaches an agent as the answer
+ */
+export type Outcome<T = object> = ({ ok: true } & T) | AcrossRefusal
+
+export type AcrossRefusal = { ok: false; said: AcrossFact }
+
+/**
+ * The sessions of the machines this host links to, for its Assistant (#82, docs/plans/remote-hub.md §12;
+ * sessions/remote/linked-sessions.ts). Every id it gives and takes is machine-qualified (`<machine>.<id>`). Only the hub's
+ * Assistant reaches through it: a manager, a lead and an ordinary session keep their own machine's view
+ */
+export type LinkedSessions = {
+  /** The machines' sessions as their mirrors hold them, ids qualified `<machine>.<id>`: what a short id of another machine resolves among */
+  mirrored(): { id: string; name: string; project: string | null; state: string; machine: string; isAssistant: boolean; startedBy: string | null; parentSessionId: string | null; starred?: boolean; lastActive?: number }[]
+  /** A machine's session's model, effort or verbosity (`agents.updateSettings` there); the answer in the hub's terms */
+  updateSettings(
+    sessionId: string,
+    s: { model?: string | null; effort?: string | null; verbosity?: string | null },
+  ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }>>
+  /**
+   * Every linked machine's projects (#700), for a start or an app that names one. A machine that cannot be asked contributes what the headers
+   * mirror last held, each project marked `away` with why, and is named in `away` whether or not the mirror held
+   * anything: a project there is reported as unreachable, never as missing. `need` is what the act is about (#1532): a
+   * machine it needs that is down is tried to connect, bounded, before it is listed; one it does not need is never waited for
+   */
+  projects(need?: ProjectNeed): Promise<ProjectLookup>
+  /**
+   * A new session in a machine's project, under `preset` (`ask` when none is given; the caller caps it, #838), named
+   * if a name is given. For start_agent's child there (#1038): its model and effort, a new worktree on `worktreeBranch`,
+   * and the agent depth it is kept at (`CreateSessionParams.agentDepth`); `callerPreset`, the preset its caller carries
+   * there (#1273, `CreateSessionParams.fromHub`), `auto` only once the machine said it takes it (`hubAuto`). `preset` in
+   * the answer: what the machine started it under, as it says; `worktreeBase`: where its new worktree forked from, in the
+   * words of a local start's answer (#1488), left out by a machine from before it
+   */
+  createSession(
+    project: LinkedProject,
+    opts: { tool?: ToolName; name?: string; preset?: PermissionPreset; model?: string; effort?: string; worktreeBranch?: string; agentDepth?: number; callerPreset?: PermissionPreset },
+  ): Promise<Outcome<{ sessionId: string; name: string; preset?: PermissionPreset; worktreeBase?: string }>>
+  /**
+   * Whether a machine runs an `auto` caller's child under `auto` too (#1273, `host.hubAuto` there): its "Allow auto from
+   * a linked computer" switch
+   */
+  hubAuto(machineId: string): Promise<Outcome<{ allowed: boolean }>>
+  /**
+   * A machine project's `origin` remote, as git there has it (`projects.origin`, #1038); null with none
+   */
+  origin(project: LinkedProject): Promise<Outcome<{ origin: string | null }>>
+  /** Stops a machine's session's running turn (`agents.interrupt` there, #1038); `by`: the mail address of the session that stops it */
+  interrupt(sessionId: string, by?: string): Promise<Outcome>
+  /** Moves a machine's session to that machine's session archive, its worktree left in place (`agents.deleteSession` there, #1038); `starred`: the person's star there kept it */
+  deleteSession(sessionId: string): Promise<Outcome | { ok: false; starred: true }>
+  /** A linked machine by its id or the name the person gave it, case aside */
+  machineNamed(ref: string): { id: string; name: string } | null
+  /** Whether the machine with this id is still linked: a removed machine is not (#723) */
+  machineLinked(machineId: string): boolean
+  /**
+   * Where `projects.create` would make the folder on that machine, or why it would refuse: `refusal` is that machine's fact
+   * (`projects.createPreview`'s `refusal`; from a machine that sends none, its `error` as the cause)
+   */
+  previewProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ name: string; path: string }> | { ok: false; error: string }>
+  createProject(machineId: string, spec: { name: string; parent?: string; source?: GitSource }): Promise<Outcome<{ projectId: string; name: string; path: string }>>
+  /**
+   * What a folder on that machine is, as its host reads it (`projects.inspect` there, #1220). A machine on a Centralu
+   * from before it is named as too old
+   */
+  inspectFolder(machineId: string, path: string): Promise<Outcome<{ facts: RpcResult<'projects.inspect'> }>>
+  /** Registers an existing folder there as a project: that machine's `projects.add`, as its group's Add project calls it (#1220) */
+  addProject(machineId: string, path: string): Promise<Outcome<{ projectId: string; name: string; path: string }>>
+  /**
+   * What an ordinary session's reader view needs of a machine's session (#984, #1941), from the headers mirror and the
+   * sessions the hub keeps without showing them: whether its project is trusted there (one with no project is). Null
+   * for the machine's assistant, and when the hub holds no row of it, which the reader treats as not readable.
+   */
+  readerFacts(sessionId: string): { trusted: boolean } | null
+  /** A machine's session as the hub last knew it (the headers mirror): its name, its project's as shown (`<name> on <machine>`), and its project's own (`projectName`) */
+  describe(sessionId: string): { name: string; project: string; projectName: string } | null
+  /** Every linked machine's sessions, the hub's view of each (its Assistant left out) */
+  list(): Promise<OrchestratedSession[]>
+  /** The name of the linked machine a qualified id names, or null for an id of this host */
+  machineOf(sessionId: string): string | null
+  read(
+    sessionId: string,
+    limit?: number,
+    opts?: { around?: number; tools?: boolean | 'none' | 'titles' | 'full'; maxChars?: number; before?: number; from?: number },
+  ): Promise<Outcome<{ lines: string[]; state: string; name?: string; trusted?: boolean }>>
+  /** Each machine's hits in its own rank order, one list per machine, and the machines that could not be searched, as `<name> (<why>)` */
+  recall(query: string, limit?: number): Promise<{ hits: RecallHit[][]; notSearched: AcrossFact[] }>
+}
 
 /** A machine's last-known session row's project id, which arrives unchecked */
 const projectIdOf = (s: Record<string, unknown>): string | null => (typeof s.projectId === 'string' ? s.projectId : null)

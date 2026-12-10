@@ -4,7 +4,7 @@ import { shortId } from '../kernel/session-ref.js'
 import type { HandedOffBy, MovedChild, MovedState, SessionTexts, StaleId } from '../sessions/port.js'
 import { cardDenied, cardWithdrawn, plainQuoted } from '../kernel/tool-answers.js'
 import { trustedJsonText } from '../kernel/json-value.js'
-import type { HandoffRefused } from '../adapters/contract.js'
+import type { HandoffRefused } from '../sessions/handoff/port.js'
 
 /*
  * A handoff's words (#693, #2360): what moved to the new session and what it can do with each, what the original and the

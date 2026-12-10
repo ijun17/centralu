@@ -1,18 +1,57 @@
 import { launchRefusal } from '@cc/protocol'
 import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
-import type { SessionInfo, ToolName } from '@cc/protocol'
-import type { ChildRunResult, StartAgentOpts } from '../../adapters/contract.js'
+import type { Interruption, SessionInfo, ToolName } from '@cc/protocol'
+import type { TurnProgress } from '../transcript-view.js'
+
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
-import { AgentChoices, type AgentChoicesHost } from './agent-choices.js'
+import { AgentChoices, type AgentChoicesHost, type StartAgentOpts } from './agent-choices.js'
 import { ASSISTANT_PLACE, assistantPlace } from '../start-agent-terms.js'
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 import type { SessionStarts } from '../session-start.js'
 import type { SessionsModules } from '../other-modules.js'
+
+/**
+ * What start_agent and agent_session come back with (#561) — rendered for the model by runCentraluTool.
+ *
+ *   done      the turn the caller gave it ended; `answer` is its final text, cut in the middle when long
+ *   working   still running past the wait's bound (or not waited on)
+ *   at_rest   nothing the caller gave it is running (agent_session status/wait); `answer` is its last final text
+ *   asking    the turn the caller gave it waits on a card, which only the person answers (#2633)
+ *   busy      the session is busy with a turn that is not the caller's: nothing was sent, the choices are listed (#677)
+ *   stopped   agent_session stop ended the turn
+ *   deleted   agent_session delete put a child in the session archive; worktree children also report branch cleanup
+ *   pending   no session yet (#673): the start waits on the person's card. `sessionId` is the request's handle, which
+ *             agent_session follows (status, wait) or withdraws (stop) until the person answers
+ */
+export type ChildRunResult =
+  | ({
+      ok: true
+      sessionId: string
+      sessionName: string
+      tool: string
+      notice?: string
+      /** The mail a start gave the child its task as (#2633), which needs the child's reply */
+      taskMail?: string
+    } & (
+      /**
+       * `cleanUp` (#690): the caller's own child, its work over, so the answer names its delete. Not for a session it
+       * only observes or reads under `auto`, a turn cut short, or a report still owed over its background work
+       */
+      | { state: 'done'; answer: string; readable: string[]; outside: string[]; cleanUp?: boolean }
+      | { state: 'working'; progress?: TurnProgress }
+      | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
+      | { state: 'stopped' }
+      /** No session yet (#673): the person has not answered the card */
+      | { state: 'pending' }
+      | { state: 'deleted'; branch?: undefined; setAside?: undefined; warning?: undefined; note?: undefined }
+      | { state: 'deleted'; branch: string; warning?: string; note?: string; setAside: { changedFiles: number; commits: number } }
+    ))
+  | { ok: false; error: string }
 
 /** A child made and given its task: it works, and its reply comes to its starter by mail (design §5.3) */
 type AgentChildMade = { child: { id: string; name: string; tool: string }; notice: string | undefined; taskMail: string }

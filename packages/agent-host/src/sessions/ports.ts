@@ -1,10 +1,98 @@
 import type { AttachRefused } from '../apps/port.js'
-import type { AgentDifficulty, SessionInfo } from '@cc/protocol'
-import type { LinkedProject, RecallHit, SessionAppTools, SessionReads, SessionToolCalls } from '../adapters/contract.js'
+import type { AgentDifficulty, Interruption, SessionInfo, ToolName } from '@cc/protocol'
+import type { SessionAppTools, SessionToolCalls } from '../adapters/contract.js'
+import type { LinkedProject } from './remote/port.js'
 import type { RoleName } from '../adapters/contract/tool-contract.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
 import type { CompactOutcome } from './context/port.js'
+
+export type OrchestratedSession = {
+  sessionId: string
+  name: string
+  project: string
+  state: string
+  /** Whether the worktree branch has landed on trunk (#69) — how the sessions module decides "finished" on its own */
+  merged?: boolean
+  /** The PR for this branch (#76 stage 3) — measured via gh. Distinguishes "waiting on review" from "just in progress" */
+  pr?: { number: number; state: string }
+  /** A `ToolName` for the hub's own sessions; a linked machine's is whatever that build calls its tool */
+  tool: ToolName | (string & {})
+  preview: string
+  /** When it last moved — decides which session is the "current conversation" */
+  lastActive?: string
+  /** The linked machine it runs on, by the name the person gave it (#82 phase 4); absent for this computer's own */
+  machine?: string
+  /** Why its last turn did not run to its end (#698), until it works again */
+  interruption?: Interruption
+  /** Its card is a question, not an approval: `state` says waiting_approval for both (#428) */
+  waitingOn?: 'question'
+}
+
+/** One `recall` hit: where it was said, and the seq that opens it with `sessions` read */
+export type RecallHit = {
+  sessionId: string
+  session: string
+  project: string
+  snippet: string
+  /** Pass this as `sessions` read's around to jump straight to that passage */
+  seq: number
+  at?: string
+  /** The linked machine it was said on (#82 phase 4); absent for this computer's own */
+  machine?: string
+  /** Said in the reader's handoff predecessor, or one before it (#1487), archived or not: not the reader's own words */
+  predecessor?: true
+}
+
+/**
+ * What a session reads of the others (sessions/session-reads.ts): the sessions port's reads, and what a hub's window reads of a
+ * linked machine
+ */
+export type SessionReads = {
+  /** Sessions this app currently manages, as a hub's window lists a linked machine's (`LinkedHost`); no tool lists them this way (excludes the Assistant itself and archived sessions); `project` narrows by name or id */
+  listSessions(opts?: { project?: string }): Promise<OrchestratedSession[]>
+  /** A session's recent conversation (FR-11): the one check of a report against what was said, which `sessions` find cannot be */
+  readSession(
+    sessionId: string,
+    limit?: number,
+    opts?: {
+      /** A seq given by recall. Reads around that point — a direct path to the found passage */
+      around?: number
+      /**
+       * What to show of a tool call (#1480): `none` leaves them out, `titles` one line each (the default, and `false`),
+       * `full` expands the body too (`true`): a full script's text would bury the conversation
+       */
+      tools?: boolean | 'none' | 'titles' | 'full'
+      /** The most characters the lines come to in all (12,000 by default, 2,000 to 40,000): the newest lines that fit (#1480) */
+      maxChars?: number
+      /** Lines older than this seq, back from it: the read on a budget's note names for what it left out before its first line (#1480) */
+      before?: number
+      /** Lines from this seq on, forward: the read on a budget's note names for what it left out after its last line (#1480) */
+      from?: number
+    },
+  ): Promise<{
+    ok: boolean
+    error?: string
+    lines?: string[]
+    state?: string
+    /** Its project is not trusted, told to a trusted reader that reached it (#984): its text may be planted */
+    untrusted?: boolean
+    /** The session read is the reader's handoff predecessor, or one before it (#1487): its lines are not the reader's own */
+    predecessor?: string
+    /** Its name as its machine has it: a linked machine's session the hub does not mirror (one archived there) */
+    name?: string
+  }>
+  /** Past conversations across projects: no memory is kept apart, since a distilled summary freezes while its original changes */
+  recall(
+    query: string,
+    limit?: number,
+  ): Promise<{
+    hits: RecallHit[]
+    /** Linked machines that could not be searched just now, each with why (#82: one that is off says so instead of finding nothing) */
+    notSearched?: AcrossFact[]
+  }>
+}
+
 
 /*
  * The sessions and the apps as the MCP module calls them (design §10): interfaces only. The local implementations are

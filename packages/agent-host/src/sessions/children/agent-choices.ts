@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { listedModel, type ModelOption } from '@cc/protocol'
-import type { StartAgentOpts } from '../../adapters/contract.js'
+import { listedModel, type AgentDifficulty, type ModelOption } from '@cc/protocol'
 import { gitSummary } from '../../dev-services/git.js'
 import { gitValidBranchName } from '../../dev-services/git-worktree.js'
 import type { SessionCore } from '../session-core.js'
@@ -9,6 +8,26 @@ import type { ToolQueries } from '../tool-queries.js'
 import { agentBranch } from '../start-agent.js'
 import { START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 import type { SessionsModules } from '../other-modules.js'
+
+/**
+ * start_agent's arguments (#561): the task; the tool, model and effort when the caller picks them; a new worktree (part 2);
+ * and code intelligence (#686), off for a child unless `lsp` is true
+ */
+export type StartAgentOpts = {
+  task: string
+  tool?: string
+  model?: string
+  effort?: string
+  /** #729: without `model`, the person's model for this tool and difficulty (prefs.agentModels) */
+  difficulty?: AgentDifficulty
+  worktree?: boolean
+  branch?: string
+  lsp?: boolean
+  /** A short name for the new session (#861), shown in the sidebar; a new worktree's branch is made from it */
+  name?: string
+  /** Another project of this computer to start it in: the Assistant's only (the role table) */
+  project?: { id: string }
+}
 
 /** What the choices read of the sessions */
 export type AgentChoicesHost = Pick<SessionCore, 'adapters'> &

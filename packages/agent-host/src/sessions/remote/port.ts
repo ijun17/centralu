@@ -8,6 +8,7 @@ import type { AcrossHost } from './sessions-across.js'
 import type { SessionsModules } from '../other-modules.js'
 
 export type { AcrossHost, LinkedHostHost, RemoteAgentsHost }
+export type { AcrossRefusal, LinkedProject, LinkedSessions, Outcome, ProjectNeed } from './linked-sessions.js'
 
 /** The linked machines' sessions as the core and the assembly take them (docs/architecture.md §2) */
 export type SessionRemote = {

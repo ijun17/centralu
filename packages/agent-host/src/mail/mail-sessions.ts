@@ -1,6 +1,6 @@
 import type { AgentTools, SessionCore, SessionEvents, StopWhy } from '../sessions/port.js'
 import type { SessionInfo } from '@cc/protocol'
-import type { BusyAnswer } from '../adapters/contract.js'
+
 import { cardOrTurn, errorMessage } from '@cc/protocol'
 import type { MailSessions, ReceiverState } from './delivery.js'
 import type { HandedOverMessage } from './handoff.js'
@@ -11,6 +11,9 @@ import type { HandOverScope } from '../dev-services/store/mailbox.js'
 import type { LinkedMail } from './across-core.js'
 import type { SessionContext } from '../sessions/context/port.js'
 import { later } from '../kernel/later.js'
+
+export type BusyAnswer =
+  | { state: 'mailed'; sessionId: string; sessionName: string; messageId: string; /** A note that owes no answer (#2258): nobody is told when its turn ends */ note?: true }
 
 /** What the mailbox hears from the sessions module (#1347): a session gone or stopped, a session that may now take mail, a turn that ended */
 export type MailHooks = {

@@ -1,4 +1,4 @@
-import type { LinkedProject, LinkedSessions } from '../adapters/contract.js'
+import type { LinkedProject, LinkedSessions } from '../sessions/remote/port.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { find } from '../kernel/find.js'
 import { awayFor, matchProjects } from './project-match.js'

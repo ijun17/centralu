@@ -3,10 +3,13 @@
  * each module the members its host names; the MCP's ports are ports.ts.
  */
 export type { AskChange } from './change-card.js'
+export type { ChildRunResult } from './children/port.js'
+export type { LinkedSessions } from './remote/port.js'
+export type { TurnProgress } from './transcript-view.js'
 export type { StopWhy } from './interruptions.js'
 export type { LevelsAllowed } from './levels.js'
 export type { LocalPortsTexts } from './local-ports.js'
-export type { ActOutcome, AgentTools, AppChecked, AppsPort, SessionsPort, StartOpts, StartOutcome } from './ports.js'
+export type { ActOutcome, AgentTools, AppChecked, AppsPort, OrchestratedSession, RecallHit, SessionReads, SessionsPort, StartOpts, StartOutcome } from './ports.js'
 export type { SessionAppWiring } from './session-app-wiring.js'
 export type { TurnInputs } from './turn-inputs.js'
 export type { ToolQueries } from './tool-queries.js'

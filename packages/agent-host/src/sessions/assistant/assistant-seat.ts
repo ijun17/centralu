@@ -1,6 +1,6 @@
 import type { SessionInfo } from '@cc/protocol'
 import type { ProjectRegistry, SessionProjects } from '../../projects/port.js'
-import type { LinkedSessions } from '../../adapters/contract.js'
+import type { LinkedSessions } from '../port.js'
 import type { Store } from '../../dev-services/store.js'
 import type { SessionTexts } from '../session-texts.js'
 import { staleSessionHint } from '../stale-session-id.js'

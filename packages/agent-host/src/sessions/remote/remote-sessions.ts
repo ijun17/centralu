@@ -1,5 +1,6 @@
 import type { NormalizedEvent } from '@cc/protocol'
-import type { AcrossRefusal, LinkedSessions, RecallHit } from '../../adapters/contract.js'
+import type { AcrossRefusal, LinkedSessions } from './linked-sessions.js'
+import type { RecallHit } from '../ports.js'
 import { listedSession, shortId, type SessionDirectory, type SessionRow } from '../../kernel/session-ref.js'
 import { startOutcome } from '../local-ports.js'
 import type { RemoteAgents } from './remote-agents.js'
