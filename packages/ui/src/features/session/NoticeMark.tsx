@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronIcon, MarkIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
-import { MailMark } from './MailMark.jsx'
+import { MailMark, SentToYou } from './MailMark.jsx'
 import { audienceShown, audienceText, type NoticeLine } from '../../store/store.js'
 
 /** `a \`b\` c` with the quoted part set apart, the way Codex and the host quote a file or a setting */
@@ -20,6 +20,7 @@ function quoted(text: string): ReactNode[] {
  */
 export function NoticeMark({ notice }: { notice: NoticeLine }) {
   // The line a mail delivery leaves, and the messages it opens to (#2332, #2333)
+  if (notice.mail && notice.audience === 'you' && notice.summary) return <SentToYou body={notice.summary} />
   if (notice.mail) return <MailMark text={notice.body} delivered={notice.delivered} />
   const shown = audienceShown(notice)
   return (

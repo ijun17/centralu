@@ -12,6 +12,7 @@ import { useStore } from '../../store/store.js'
 import { ReplyBox } from '../session/ReplyBox.js'
 import { CompactHeader } from '../session/SessionHeader.js'
 import { Markdown } from '../session/Markdown.js'
+import { MailAskCard } from '../session/MailAskCard.js'
 import { choicesLabel } from './mailLabels.js'
 import { mailPane } from './inboxList.js'
 import { replyMode } from './replyMode.js'
@@ -27,6 +28,16 @@ export function MailView({ mail: m, replies, onOpenSession, onBack }: { mail: Ma
   const done = useStore((s) => s.doneMail)
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => (sessionId === null ? undefined : s.sessions[sessionId]))
+  // Mockup (mail-kinds §4): an open ask from a session here is the same card as at the foot of its conversation
+  if (waits && session && m.sender.sessionId === session.id)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view">
+        <CompactHeader session={session} onOpenSession={() => onOpenSession(session.id)} onBack={onBack} />
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+          <MailAskCard mail={m} />
+        </div>
+      </div>
+    )
   return (
     // The session panel's colours: its floor behind, its bubbles for who said what (`bubbleLook`)
     <div className="flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view">

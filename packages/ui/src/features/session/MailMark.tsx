@@ -5,6 +5,7 @@ import { FromArrowIcon, MailIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
 import { Button } from '../../components/Button.jsx'
 import { bubbleLook } from '../../components/bubble.js'
+import { Markdown } from './Markdown.jsx'
 import { useStore } from '../../store/store.js'
 import type { DeliveredMail } from '../../store/state/mail.js'
 
@@ -90,6 +91,23 @@ function Delivered({ read }: { read: Read }) {
           {gone === 1 ? '1 message is no longer kept' : `${gone} messages are no longer kept`}
         </p>
       )}
+    </div>
+  )
+}
+
+/**
+ * Mockup (mail-kinds §4): a mail this session sent the person, drawn open where it was sent. The mail capsule says it is mail and
+ * to whom; under it the whole body through `Markdown`, in the agent's own bubble side, from the event itself (no read).
+ */
+export function SentToYou({ body }: { body: string }) {
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="mail-to-you">
+      <MarkLine icon={<MailIcon size={12} />} data-mark="mail">
+        <span data-testid="notice-summary">Mail to you</span>
+      </MarkLine>
+      <div className={`max-w-[85%] self-start break-words rounded-bubble border px-3 py-2 text-md ${bubbleLook('theirs')}`}>
+        <Markdown text={body} projectRoot={null} />
+      </div>
     </div>
   )
 }

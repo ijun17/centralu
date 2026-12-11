@@ -1,6 +1,7 @@
 /* eslint-disable agent/agent-adapter-checks -- The seeded demo depicts named CLIs, including their sessions and usage fixtures. */
 import type { CacheStats } from '@cc/protocol/client'
 import type { MockPlatform } from './index.js'
+import { mockSessionParty } from './mail.js'
 
 /**
  * A seeded scene to look at by hand (`?demo`): projects, sessions, conversations, git and usage filled in, and an answer
@@ -8,7 +9,7 @@ import type { MockPlatform } from './index.js'
  */
 
 /** `?demo=<name>` */
-const DEMO_SCENES = ['focus', 'grid'] as const
+const DEMO_SCENES = ['focus', 'grid', 'mail'] as const
 export type DemoScene = (typeof DEMO_SCENES)[number]
 
 export function isDemoScene(v: string): v is DemoScene {
@@ -234,6 +235,8 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
     ],
   )
 
+  if (scene === 'mail') return seedMailScene(mock, centralu.id)
+
   if (scene === 'grid') {
     const extra = await session(mock, centralu.id, 'claude', 'Put together the release notes')
     // At rest: the mock keeps the host's rules (#428), so "working" would put a second panel mid-response
@@ -398,4 +401,65 @@ function installResponder(mock: MockPlatform): void {
     setTimeout(() => mock.emit({ type: 'message_delta', sessionId, role: 'assistant', text: line }), 400)
     setTimeout(() => mock.emit({ type: 'turn_complete', sessionId }), 800)
   }
+}
+
+/** Mockup (mail-kinds §4): a note to the person drawn open where it was sent, and two open asks as cards, one with choices */
+async function seedMailScene(mock: MockPlatform, projectId: string): Promise<void> {
+  const line = (sessionId: string, body: string) =>
+    mock.emit({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'mail', audience: 'you', text: `To the person: ${JSON.stringify(body.split('\n')[0])}`, summary: body })
+
+  const notes = await session(mock, projectId, 'claude', 'Release notes for beta 36')
+  talk(mock, notes.id, [
+    ['user', 'Draft the release notes for beta 36 and send them to me when they are ready.'],
+    ['assistant', 'Reading the merged pull requests since beta 35.'],
+  ])
+  tool(mock, notes.id, 'mail-a', 'Bash', 'git log --oneline beta-35..main', '42 commits')
+  talk(mock, notes.id, [['assistant', 'The draft is ready. I sent it to you by mail.']])
+  line(
+    notes.id,
+    [
+      '## Beta 36 release notes (draft)',
+      '',
+      '**Mail kinds.** Every mail is now an *ask*, an *answer* or a *note*:',
+      '',
+      '- An ask waits for its answer and reminds its recipient while it is owed.',
+      '- An answer ends the ask it answers; a note never needs a reply.',
+      '- Older machines still understand all three.',
+      '',
+      'Also: the Inbox pane shows only what a row waits on. Full list in `CHANGELOG.md`.',
+    ].join('\n'),
+  )
+  mock.emit({ type: 'turn_complete', sessionId: notes.id })
+
+  const plan = await session(mock, projectId, 'claude', 'Plan the store migration')
+  talk(mock, plan.id, [
+    ['user', 'Plan the migration that moves mail receipts into their own table.'],
+    ['assistant', 'Step 41 adds the table; step 42 copies the rows. One thing I cannot decide for you.'],
+  ])
+  const askText = [
+    'How long should the old `receipts` column stay after the copy?',
+    '',
+    'Older builds read it, so dropping it in the same release breaks a downgrade. Keeping it costs about 2 MB per 10,000 mails.',
+  ].join('\n')
+  line(plan.id, askText)
+  talk(mock, plan.id, [['assistant', 'I asked you about the old column; I am writing step 41 meanwhile.']])
+  mock.emit({ type: 'turn_complete', sessionId: plan.id })
+  mock.seedMail({ from: mockSessionParty(plan.id, 'Plan the store migration'), body: askText })
+
+  const retain = await session(mock, projectId, 'codex', 'Pick the retention default')
+  talk(mock, retain.id, [
+    ['user', 'Pick a default for how long finished sessions are kept.'],
+    ['assistant', 'I measured the store on three machines. Three defaults make sense; the choice is yours.'],
+  ])
+  const choiceText = 'Which default should finished sessions be kept for?\n\nThe median store grows **18 MB a month** with sessions kept forever.'
+  line(retain.id, choiceText)
+  mock.emit({ type: 'turn_complete', sessionId: retain.id })
+  mock.seedMail({
+    from: mockSessionParty(retain.id, 'Pick the retention default'),
+    body: choiceText,
+    choices: ['30 days', '90 days (recommended)', 'Forever, with a size warning'],
+  })
+
+  const saved = (await mock.workspace.load()) ?? {}
+  await mock.workspace.save({ ...saved, view: 'focus', focusedSessionId: notes.id })
 }

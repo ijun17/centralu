@@ -394,7 +394,16 @@ export type NoticeLine = {
 function noticeLine(e: Extract<NormalizedEvent, { type: 'notice' }>): NoticeLine | null {
   if (!e.from) return null
   // A row stored before #2332 starts with the ✉ the host wrote then; the capsule's icon stands for it now (the old comma stays)
-  if (e.from === 'Centralu' && e.label === 'mail') return { head: '', from: e.from, body: e.text.replace(/^✉\s*/, ''), mail: true, ...(e.mail?.length ? { delivered: e.mail } : {}) }
+  if (e.from === 'Centralu' && e.label === 'mail')
+    return {
+      head: '',
+      from: e.from,
+      body: e.text.replace(/^✉\s*/, ''),
+      mail: true,
+      ...(e.mail?.length ? { delivered: e.mail } : {}),
+      // A mail to the person, drawn open where it was sent (mail-kinds §4)
+      ...(e.audience === 'you' && e.summary ? { audience: 'you' as const, summary: e.summary } : {}),
+    }
   return {
     head: e.label ? `${e.from} · ${e.label}` : e.from,
     from: e.from,

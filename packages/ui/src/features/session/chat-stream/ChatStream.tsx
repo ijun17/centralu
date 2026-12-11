@@ -8,6 +8,7 @@ import { bubbleLook } from '../../../components/bubble.js'
 import { OverlayScrollbar } from '../../../components/OverlayScrollbar.jsx'
 import { ApprovalCard } from '../../approval/ApprovalCard.jsx'
 import { QuestionCard } from '../../approval/QuestionCard.jsx'
+import { MailAskCard } from '../MailAskCard.jsx'
 import { ChatRow, SaidAt } from '../chat-rows/ChatRow.jsx'
 import { ActivityRow } from './ActivityRow.jsx'
 import { FoldLine } from './FoldLine.jsx'
@@ -294,6 +295,9 @@ export function ChatStream({
     [chat, runs, folds],
   )
   const answerEnds = useMemo(() => answerEndsOf(chat), [chat])
+  // Mockup (mail-kinds §4): this session's open asks to the person, read from the Inbox's waiting list
+  const waitingMail = useStore((s) => s.mail?.waiting)
+  const asks = useMemo(() => (waitingMail ?? []).filter((m) => m.sender.sessionId === sessionId), [waitingMail, sessionId])
 
   return (
     /* The box the overlay scrollbar is placed in: the scroller's own size, so the thumb floats over its right edge */
@@ -455,6 +459,10 @@ export function ChatStream({
             requestId={q.requestId}
             questions={q.questions}
           />
+        ))}
+
+        {asks.map((m) => (
+          <MailAskCard key={m.id} mail={m} />
         ))}
 
         {working && <ActivityRow sessionId={sessionId} activity={activity} />}
