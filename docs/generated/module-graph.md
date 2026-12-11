@@ -186,7 +186,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/children | base/kernel | 1 |
 | sessions/children | base/lifecycle | 1 |
 | sessions/children | base/os | 3 |
-| sessions/children | sessions | 17 |
+| sessions/children | sessions | 18 |
 | sessions/context | base/agents | 1 |
 | sessions/context | base/kernel | 4 |
 | sessions/context | base/lifecycle | 3 |
