@@ -554,7 +554,7 @@ describe('starting another agent in the same project', () => {
       let release!: () => void
       const gate = new Promise<void>((resolve) => { release = resolve })
       const dispose = vi.spyOn(handleOf(c)!, 'dispose').mockImplementation(() => gate)
-      const trash = vi.spyOn(w.store.trash, 'trashSession')
+      const trash = vi.spyOn(w.store.trash, 'moveToTrash')
       const rpc = createRpcHandler(w.mgr, w.adapters)
       const parent = () => archiveBy(w.mgr, s, c)
       const sidebar = () => rpc('agents.deleteSession', { sessionId: c })
