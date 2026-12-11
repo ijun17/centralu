@@ -16,11 +16,14 @@ export function ConfirmHandoff({
   dead,
   backgroundTasks,
   working,
+  assistant = false,
   onConfirm,
   onCancel,
 }: {
   name: string
   tool: ToolName
+  /** The Assistant (#2783): its successor takes the role, so the one before is always archived and there is no choice to keep it */
+  assistant?: boolean
   /** It cannot respond (an error or a rate limit, #78): the receiving tool defaults to the other one */
   dead: boolean
   /** Background tasks running now (#290, ambient left out): each one's end wakes a kept original (#1477) */
@@ -46,7 +49,7 @@ export function ConfirmHandoff({
   return (
     <Modal onClose={onCancel} testId="confirm-handoff">
       <div className="w-[400px] max-w-[calc(90vw/var(--text-zoom))] rounded-lg border border-line bg-surface-side p-4 shadow-(--shadow-modal)">
-        <p className="text-md text-ink">Hand off to a fresh session?</p>
+        <p className="text-md text-ink">{assistant ? 'Hand off the Assistant to a fresh one?' : 'Hand off to a fresh session?'}</p>
         <p className="mt-1.5 truncate text-sm text-ink-muted">{name}</p>
 
         {/* Where the note comes from (#694) */}
@@ -98,20 +101,22 @@ export function ConfirmHandoff({
         ) : (
           <KeepNote backgroundTasks={backgroundTasks} />
         )}
-        <label
-          className={`mt-2 flex cursor-pointer items-start gap-2 text-xs ${
-            'text-ink-muted hover:text-ink'
-          }`}
-          data-testid="handoff-delete-toggle"
-        >
-          <input
-            type="checkbox"
-            className="mt-0.5 accent-ink-muted"
-            checked={deleteOld}
-            onChange={(e) => setDeleteOld(e.target.checked)}
-          />
-          <span>Archive this session after the handoff</span>
-        </label>
+        {!assistant && (
+          <label
+            className={`mt-2 flex cursor-pointer items-start gap-2 text-xs ${
+              'text-ink-muted hover:text-ink'
+            }`}
+            data-testid="handoff-delete-toggle"
+          >
+            <input
+              type="checkbox"
+              className="mt-0.5 accent-ink-muted"
+              checked={deleteOld}
+              onChange={(e) => setDeleteOld(e.target.checked)}
+            />
+            <span>Archive this session after the handoff</span>
+          </label>
+        )}
 
         <div className="mt-4 flex justify-end gap-2">
           <button className="rounded-md px-2 py-1 text-sm text-ink-faint hover:text-ink" onClick={onCancel}>

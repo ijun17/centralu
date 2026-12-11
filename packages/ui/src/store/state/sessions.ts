@@ -104,6 +104,8 @@ export type SessionsSlice = {
     sessionId: string,
     opts: { tool: ToolName; deleteOld: boolean },
   ): Promise<void>
+  /** The person's reset of the Assistant (#2784): a new, empty one with its settings; the screen follows it on `session_handed_off` */
+  resetAssistant(): Promise<void>
   updateSessionSettings(
     sessionId: string,
     s: {
