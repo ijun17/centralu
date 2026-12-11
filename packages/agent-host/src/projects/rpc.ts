@@ -5,7 +5,6 @@ import type { ExternalApps } from '../apps/port.js'
 import type { DeleteOutlook, SessionProjects } from './port.js'
 import { project, MERGE, fields, projectInfo } from '../links/routes.js'
 import { rpcError } from '../kernel/rpc-error.js'
-import type { RpcServices } from '../rpc/whole-host.js'
 import { isObj } from '../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
 
@@ -15,7 +14,9 @@ import { RpcMethods } from '@cc/protocol'
  * What the handlers reach: the projects, and what a project's add, delete or trust change tells besides (the services of
  * rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
  */
-type ProjectsContext = Pick<RpcServices, 'hubs'> & {
+type ProjectsContext = {
+  /** The hub that offered itself on a connection (`RpcServices.hubs`): the one a place is made for (#2677) */
+  hubs?: { on?(client: number): { id: string; name: string } | undefined }
   readonly projects: Pick<SessionProjects, 'registry' | 'creation' | 'deletion' | 'files'>
   externalApps?: Pick<ExternalApps, 'refresh'>
   terminals?: Pick<TerminalService, 'closeCwd'>

@@ -125,7 +125,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | sessions | 3 |
 | projects | sessions/cards | 1 |
 | projects | terminal | 1 |
-| projects | window | 4 |
+| projects | window | 3 |
 | projects/workspace | base/agents | 1 |
 | projects/workspace | base/kernel | 2 |
 | projects/workspace | base/link | 1 |
@@ -281,7 +281,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | preferences | mcp | 1 |
 | module-front-door | preferences | window | 3 |
 | module-front-door | projects | mcp | 1 |
-| module-front-door | projects | window | 5 |
+| module-front-door | projects | window | 3 |
 | module-front-door | projects/workspace | window | 1 |
 | module-front-door | sessions | mcp | 24 |
 | module-front-door | sessions | window | 53 |
@@ -377,7 +377,7 @@ other's port is no cycle.
 | projects | sessions | 1 |
 | projects | sessions port | 3 |
 | projects | terminal | 1 |
-| projects | window | 5 |
+| projects | window | 4 |
 | projects port | projects | 9 |
 | projects port | projects/workspace port | 1 |
 | projects/workspace port | projects | 2 |

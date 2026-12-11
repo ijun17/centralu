@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { basename, join } from 'node:path'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
@@ -295,6 +296,97 @@ describe('create_project (the Assistant)', () => {
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
     expect((await second).isError).toBe(true)
     expect(existsSync(join(centralu, 'two'))).toBe(false)
+  })
+})
+
+/**
+ * A place (#2677): a project a linked hub has this machine make of one of its own, as `places.make` makes it: a new clone on a new branch
+ * in the machine's worktrees folder, named as the hub's project, trusted, with its record of the hub and project it was made from. The
+ * clone itself is of a local fixture here (`ProjectCreation.clonePlace`), an address the real clone refuses. Its own host, whose
+ * worktrees folder is under the temp root
+ */
+describe('places.make', () => {
+  const HUB = { id: 'hub-1', name: 'Mac' }
+  /** The connection the hub offered itself on */
+  const LINK = 7
+  const spec = { project: { id: 'p-hub', name: 'shop' }, git: 'https://github.com/me/shop.git', branch: 'centralu/fix-login-1a2b' }
+  let worktrees: string
+  let placeStore: Store
+  let host: TestHost
+  let call: ReturnType<typeof createRpcHandler>
+  type Made = { id: string; name: string; path: string; trusted: boolean; placeOf?: unknown; base: string }
+
+  beforeEach(() => {
+    worktrees = join(root, 'worktrees')
+    const source = join(root, 'source')
+    mkdirSync(source)
+    const git = (cwd: string, args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe', encoding: 'utf8' })
+    git(source, ['init', '-q', '-b', 'main'])
+    writeFileSync(join(source, 'README.md'), 'shop\n')
+    git(source, ['add', 'README.md'])
+    git(source, ['commit', '-q', '-m', 'one'])
+    placeStore = new Store()
+    const adapters = new Map<ToolName, AgentAdapter>()
+    host = testHost(placeStore, adapters, () => {}, undefined, { worktreeRoot: worktrees })
+    host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', source, into])
+    call = createRpcHandler(host, adapters, { hubs: { offer: () => {}, on: (client) => (client === LINK ? HUB : undefined) } })
+  })
+  afterEach(async () => {
+    await host.tenure.disposeAll()
+    placeStore.close()
+  })
+
+  it("makes a clone on a new branch in the worktrees folder, named as the hub's project, trusted, recorded as made from it", async () => {
+    const info = (await call('places.make', spec, { client: LINK })) as Made
+    expect(info.name).toBe('shop')
+    expect(info.path.startsWith(join(worktrees, 'places'))).toBe(true)
+    expect(basename(info.path)).toBe('shop')
+    expect(info.trusted).toBe(true)
+    expect(info.placeOf).toEqual({ hubId: 'hub-1', projectId: 'p-hub' })
+    expect(info.base).toMatch(/^main at [0-9a-f]{7,}$/)
+    expect(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: info.path, encoding: 'utf8' }).trim()).toBe(spec.branch)
+    expect(readdirSync(info.path)).toContain('README.md')
+    // As every project is listed, the record with it
+    expect(await call('projects.list', {})).toEqual([expect.objectContaining({ id: info.id, placeOf: { hubId: 'hub-1', projectId: 'p-hub' } })])
+  })
+
+  it('makes a new place each time, never one made before', async () => {
+    const one = (await call('places.make', spec, { client: LINK })) as Made
+    const two = (await call('places.make', spec, { client: LINK })) as Made
+    expect(two.id).not.toBe(one.id)
+    expect(two.path).not.toBe(one.path)
+  })
+
+  it('is refused on a connection no hub offered itself on, and makes nothing', async () => {
+    await expect(call('places.make', spec, { client: 8 })).rejects.toThrow('Only a linked computer makes a place here')
+    await expect(call('places.make', spec)).rejects.toThrow('Only a linked computer makes a place here')
+    expect(existsSync(worktrees)).toBe(false)
+    expect(placeStore.projects.listProjects()).toEqual([])
+  })
+
+  it('leaves nothing behind when the clone fails: no folder, no project, no record', async () => {
+    host.projects.creation.clonePlace = async () => {
+      throw new Error('There is no repository at https://github.com/me/shop.git (or it is private and needs a sign-in).')
+    }
+    await expect(call('places.make', spec, { client: LINK })).rejects.toThrow('There is no repository')
+    expect(readdirSync(join(worktrees, 'places'))).toEqual([])
+    expect(placeStore.projects.listProjects()).toEqual([])
+  })
+
+  it('refuses a branch that is not one, and an address it does not clone, before making anything', async () => {
+    await expect(call('places.make', { ...spec, branch: 'no..dots' }, { client: LINK })).rejects.toThrow('is not a branch name')
+    await expect(call('places.make', { ...spec, git: 'ext::sh -c touch% /tmp/x' }, { client: LINK })).rejects.toThrow()
+    expect(existsSync(worktrees)).toBe(false)
+  })
+
+  it('keeps its record only for a place, and deletes it with the project', async () => {
+    const info = (await call('places.make', spec, { client: LINK })) as Made
+    placeStore.projects.addProject({ id: 'own', path: join(root, 'own'), name: 'own' })
+    expect(placeStore.projects.placeOf('own')).toBeUndefined()
+    expect(placeStore.projects.placeOf(info.id)).toEqual({ hubId: 'hub-1', projectId: 'p-hub' })
+    await call('projects.delete', { projectId: info.id })
+    expect(placeStore.projects.placeOf(info.id)).toBeUndefined()
+    expect(placeStore.settings.appSetting(`place_of:${info.id}`)).toBeNull()
   })
 })
 
