@@ -296,7 +296,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           so a side panel never makes React recreate it (PinnedApps) */}
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col p-2">
-          <Body app={app} pv={pv} frame={frame} onRestart={() => void onRestart()} onMessage={onMessage} />
+          <Body app={app} pv={pv} held={mode === 'hidden'} frame={frame} onRestart={() => void onRestart()} onMessage={onMessage} />
           {ask && <MessageAsk appTitle={app?.title ?? pv.appId} projectId={pv.projectId} ask={ask} onAnswer={(id) => void answer(id)} />}
         </div>
         {visible && runsOpen && <RunsPanel appId={pv.appId} projectId={pv.projectId} machine={pv.machine} />}
@@ -313,12 +313,14 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
 function Body({
   app,
   pv,
+  held,
   frame,
   onRestart,
   onMessage,
 }: {
   app: ExternalCatalogApp | undefined
   pv: PinnedView
+  held: boolean
   frame: React.RefObject<AppFrameHandle | null>
   onRestart: () => void
   onMessage: (m: AppFrameMessage) => Promise<boolean>
@@ -358,6 +360,7 @@ function Body({
           instanceId={pv.instanceId}
           toolInput={pv.toolInput}
           toolResult={pv.toolResult}
+          held={held}
           onMessage={onMessage}
           loading={<Skeleton label={`Opening ${title}…`} />}
           className="flex min-h-0 flex-1 flex-col"

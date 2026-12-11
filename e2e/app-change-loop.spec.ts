@@ -275,12 +275,10 @@ test('a pinned view and an inline view open together do not wake each other — 
   console.log(`pinned view + inline view: show ran ${settled} times to open, then over the next ${WATCH_MS}ms, ${more} more times`)
   expect(more).toBeLessThanOrEqual(2)
 
-  // The inline view changes the value — the hidden pinned view receives the notification and re-reads, while the view that made the change already knows from its own response
+  // The inline view changes the value: the view that made the change already knows from its own response
   const before = { pinned: await viewShows(page, pinned), inline: await viewShows(page, inline) }
   await inlineView(page).locator('#increment').click()
   await expect(inlineView(page).locator('#count')).toHaveText('1')
-  await expect(pinnedView(page, pid).locator('#count')).toHaveText('1')
-  await expect.poll(() => viewShows(page, pinned)).toBe(before.pinned + 1)
   /*
    * The view that made the change never re-reads. Seen through the next change, an agent's: the
    * inline view re-reads for that one and draws its answer, and a view's calls reach the host in
@@ -290,6 +288,12 @@ test('a pinned view and an inline view open together do not wake each other — 
   await host.agentIncrements(sid)
   await expect(inlineView(page).locator('#count')).toHaveText('2')
   expect(await viewShows(page, inline)).toBe(before.inline + 1)
+  // The pinned view is hidden meanwhile and hears neither change (#2792); shown again, it re-reads once for both
+  expect(await viewShows(page, pinned)).toBe(before.pinned)
+  await expect(pinnedView(page, pid).locator('#count')).toHaveText('0')
+  await page.getByTestId(`app-row-${pid}/${APP}`).click()
+  await expect(pinnedView(page, pid).locator('#count')).toHaveText('2')
+  await expect.poll(() => viewShows(page, pinned)).toBe(before.pinned + 1)
 })
 
 test('even an app whose read tool is missing readOnlyHint has the mutual-wakeup loop between two views capped at 4 calls per second per app', async ({ page }) => {
@@ -297,13 +301,22 @@ test('even an app whose read tool is missing readOnlyHint has the mutual-wakeup 
   const { pid, sid } = await projectAndSession(page)
   host = await startHost(page, pid, { unannotatedShow: true })
   await page.evaluate((l) => (window as any).__mock.setExternalApps(l), host.list())
-  await openPinned(page, pid)
+  // Two views in sight: a hidden pinned view hears no change (#2792), so it could not take part in the loop
   await openInline(page, host, sid)
+  await page.evaluate(
+    (e) => (window as any).__mock.emit(e),
+    { type: 'tool_call', sessionId: sid, callId: 'toolu_show2', summary: { tool: `mcp__app-${APP}__show`, title: 'show', paths: [] } },
+  )
+  await host.agentShows(sid, 'toolu_show2')
+  await expect(page.getByTestId('inline-view').getByTestId('app-frame')).toHaveCount(2)
+  for (const f of await page.getByTestId('inline-view').getByTestId('app-frame').all()) await expect(f).toHaveAttribute('data-phase', 'ready')
 
   const settled = host.showRuns()
   await page.waitForTimeout(WATCH_MS)
   const more = host.showRuns() - settled
-  console.log(`unannotated show, pinned view + inline view: over ${WATCH_MS}ms, show ran ${more} times`)
+  console.log(`unannotated show, two inline views: over ${WATCH_MS}ms, show ran ${more} times`)
+  // Not 0: a guard that measured no loop would pass with nothing capping it
+  expect(more).toBeGreaterThan(0)
   /*
    * A broadcast is capped at one per app per 250ms. At most two views re-read per broadcast (when
    * the owners are mixed), so over 3 seconds the ceiling is (3000/250 + 1) × 2 = 26. Measured at

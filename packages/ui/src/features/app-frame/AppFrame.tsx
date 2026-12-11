@@ -47,6 +47,11 @@ export type AppFrameProps = {
    */
   changeSignal?: number
   /**
+   * Out of sight: changes wait, and one notification on showing covers them all. Each re-read and redraw costs renderer
+   * memory and time, for a screen nobody sees (#2792).
+   */
+  held?: boolean
+  /**
    * The view's `ui/message`; the parent decides where it goes. Missing, or returning `false`, answers with rejection: a pinned
    * view's person may cancel the session pick, and the view must not believe it was sent.
    */
@@ -148,7 +153,7 @@ type Phase = 'loading' | 'reconnecting' | 'ready' | 'error' | 'closed'
 type LinkAsk = { url: string; answer: (open: boolean) => void }
 
 export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFrame(
-  { appId, projectId = null, machine = null, instanceId, toolInput, toolResult, toolCancelled, changeSignal, onMessage, onFailed, fill = false, loading, className },
+  { appId, projectId = null, machine = null, instanceId, toolInput, toolResult, toolCancelled, changeSignal, held = false, onMessage, onFailed, fill = false, loading, className },
   ref,
 ) {
   const platform = usePlatform()
@@ -413,7 +418,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
 
   useEffect(() => {
     const b = bridgeRef.current
-    if (phase !== 'ready' || !b || signal === undefined) return
+    if (phase !== 'ready' || !b || signal === undefined || held) return
     const last = sent.current.change
     if (last === signal) return
     sent.current.change = signal
@@ -422,7 +427,7 @@ export const AppFrame = forwardRef<AppFrameHandle, AppFrameProps>(function AppFr
     // change, and one extra read beats a stale value.
     if (by === instanceId && signal === (last ?? 0) + 1) return
     void b.notification({ method: CHANGED_NOTIFICATION, params: {} })
-  }, [phase, signal, by, instanceId])
+  }, [phase, signal, by, instanceId, held])
 
   useImperativeHandle(
     ref,
