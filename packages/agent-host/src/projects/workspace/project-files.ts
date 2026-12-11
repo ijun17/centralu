@@ -14,6 +14,7 @@ import { boundGit } from '../../dev-services/git-exec.js'
 import { gitCheckout, gitStage, gitCommit, gitPush, GitWriteRuns } from '../../dev-services/git-write.js'
 import {
   importFile,
+  isFileIn,
   listDir,
   moveEntry,
   readTextFile,
@@ -22,7 +23,7 @@ import {
   resolveTarget,
 } from '../../dev-services/fs.js'
 import { DirWatchers, type WatchHolder } from '../../dev-services/watch.js'
-import { invalidateFileIndex, searchFiles, type FileHit } from '../../dev-services/file-search.js'
+import { invalidateFileIndex, filesEndingWith, searchFiles, type FileHit } from '../../dev-services/file-search.js'
 import { attachCommitSessions } from '../../dev-services/git-attrib.js'
 import { pathParts } from '../../dev-services/path-guard.js'
 import type { Store } from '../../dev-services/store.js'
@@ -167,6 +168,18 @@ export class ProjectFiles {
   }
   readTextFile(projectId: string, path: string, sessionId?: string) {
     return readTextFile(this.folderOf(projectId, sessionId), path)
+  }
+
+  /** `fs.exists`: a path as it is first, then as a tail of a file of the folder, the order the viewer opens it in */
+  async filesExist(projectId: string, paths: readonly string[], sessionId?: string): Promise<{ exists: boolean[] }> {
+    const folder = this.folderOf(projectId, sessionId)
+    const exists = await Promise.all(paths.map((p) => isFileIn(folder, p)))
+    const missing = paths.filter((_, i) => !exists[i])
+    if (missing.length === 0) return { exists }
+    const hits = await filesEndingWith(this.workspace(projectId, folder).git, missing)
+    const tails = await Promise.all(hits.map(async (paths) => (await Promise.all(paths.map((p) => isFileIn(folder, p)))).includes(true)))
+    let next = 0
+    return { exists: exists.map((found) => found || (tails[next++] ?? false)) }
   }
 
   /**

@@ -75,6 +75,7 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'files.search': { projectId: P, query: 'a' },
   'fs.listDir': { projectId: P, path: '' },
   'fs.readFile': { projectId: P, path: 'a.txt' },
+  'fs.exists': { projectId: P, paths: ['a.txt'] },
   'git.status': { projectId: P },
   'git.log': { projectId: P, limit: 5 },
   'git.branches': { projectId: P },

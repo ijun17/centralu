@@ -68,6 +68,15 @@ describe("a session's files (#1209)", () => {
     await expect(read('only-on-branch.txt')).rejects.toThrow()
   })
 
+  it("says which paths are files in the session's worktree, and in the project's without the session", async () => {
+    const s = await create(true)
+    writeFileSync(join(s.worktree!.path, 'only-on-branch.txt'), 'new\n')
+    const exists = (paths: string[], sessionId?: string) =>
+      rpc('fs.exists', { projectId, paths, ...(sessionId ? { sessionId } : {}) }) as Promise<{ exists: boolean[] }>
+    await expect(exists(['a.txt', 'only-on-branch.txt', join(repo, 'a.txt')], s.id)).resolves.toEqual({ exists: [true, true, false] })
+    await expect(exists(['a.txt', 'only-on-branch.txt'])).resolves.toEqual({ exists: [true, false] })
+  })
+
   it("refuses a path outside the session's worktree, the main checkout included", async () => {
     const s = await create(true)
     const wt = s.worktree!.path

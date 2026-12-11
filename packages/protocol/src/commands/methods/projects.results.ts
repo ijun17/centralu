@@ -33,6 +33,7 @@ export const projectsResults = {
   'fs.listDir': z.array(FsEntry),
   'fs.watch': z.object({ watched: z.number() }),
   'fs.readFile': FsFile,
+  'fs.exists': z.object({ exists: z.array(z.boolean()) }),
   'fs.move': z.object({ path: z.string(), moved: z.boolean() }),
   'fs.importFile': z.object({ path: z.string() }),
   'fs.resolve': z.object({ path: z.string() }),

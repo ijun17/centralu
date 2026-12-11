@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
+import { knownFileForTest } from './knownFiles.js'
 import { FileLink, MarkdownBlock } from './Markdown.jsx'
 
 const render = (fileManagerName: string) =>
@@ -45,23 +46,36 @@ describe("a file link's tooltip names the platform's file manager", () => {
 describe('Markdown link routing (internal, external local, web, unsafe)', () => {
   it('renders external Korean image and archive links as external-file-link buttons without DOM href', () => {
     const md =
-      '[수정본 미리보기](/Users/ijun17/Downloads/자동사냥-배속-배너/미리보기.png) · ' +
-      '[PNG 4종 다운로드](/Users/ijun17/Downloads/자동사냥-배속-배너/상점용-PNG.zip)'
+      '[수정본 미리보기](/Users/me/Downloads/새-폴더/미리보기.png) · ' +
+      '[PNG 4종 다운로드](/Users/me/Downloads/새-폴더/묶음-PNG.zip)'
     const html = renderMd(md)
     expect(html).not.toContain('<a ')
     expect(html).toContain('data-testid="external-file-link"')
-    expect(html).toContain('data-path="/Users/ijun17/Downloads/자동사냥-배속-배너/미리보기.png"')
-    expect(html).toContain('Preview /Users/ijun17/Downloads/자동사냥-배속-배너/미리보기.png · Right-click: Reveal in Finder')
-    expect(html).toContain('data-path="/Users/ijun17/Downloads/자동사냥-배속-배너/상점용-PNG.zip"')
-    expect(html).toContain('Reveal /Users/ijun17/Downloads/자동사냥-배속-배너/상점용-PNG.zip in Finder')
+    expect(html).toContain('data-path="/Users/me/Downloads/새-폴더/미리보기.png"')
+    expect(html).toContain('Preview /Users/me/Downloads/새-폴더/미리보기.png · Right-click: Reveal in Finder')
+    expect(html).toContain('data-path="/Users/me/Downloads/새-폴더/묶음-PNG.zip"')
+    expect(html).toContain('Reveal /Users/me/Downloads/새-폴더/묶음-PNG.zip in Finder')
   })
 
   it('renders file:// links with #L line anchors and Unicode project paths as FileLink buttons', () => {
+    knownFileForTest('p1', null, 'src/Markdown.tsx', true)
+    knownFileForTest('p1', null, 'docs/한글-가이드.md', true)
     const html = renderMd('[Markdown.tsx](file:///Users/me/proj/src/Markdown.tsx#L10-L20) and [가이드](docs/한글-가이드.md)')
     expect(html).not.toContain('<a ')
     expect(html).toContain('data-testid="file-link"')
     expect(html).toContain('Open src/Markdown.tsx at line 10')
     expect(html).toContain('Open docs/한글-가이드.md · Right-click: Reveal in Finder')
+  })
+
+  it('leaves a path the host has not confirmed as the code or words it was, and links one it has', () => {
+    knownFileForTest('p1', null, 'src/there.ts', true)
+    knownFileForTest('p1', null, 'src/gone.ts', false)
+    const html = renderMd('`src/there.ts`, `src/gone.ts`, `src/unasked.ts` and [the gone one](src/gone.ts)')
+    expect(html.match(/data-testid="file-link"/g)).toHaveLength(1)
+    expect(html).toMatch(/data-testid="file-link"[^>]*><code>src\/there\.ts<\/code>/)
+    expect(html).toContain('<code>src/gone.ts</code>')
+    expect(html).toContain('<code>src/unasked.ts</code>')
+    expect(html).toContain('the gone one')
   })
 
   it('supports external local file links in assistant sessions (projectRoot: null) when sessionId is present, but leaves them plain text without sessionId', () => {
@@ -76,10 +90,10 @@ describe('Markdown link routing (internal, external local, web, unsafe)', () => 
   })
 
   it('routes ~/ home links to external-file-link even inside a project session', () => {
-    const html = renderMd('[ZIP](~/Downloads/상점용-PNG.zip) · [Shot](~/Desktop/preview.png)')
+    const html = renderMd('[ZIP](~/Downloads/묶음-PNG.zip) · [Shot](~/Desktop/preview.png)')
     expect(html).not.toContain('data-testid="file-link"')
     expect(html).toContain('data-testid="external-file-link"')
-    expect(html).toContain('data-path="~/Downloads/상점용-PNG.zip"')
+    expect(html).toContain('data-path="~/Downloads/묶음-PNG.zip"')
     expect(html).toContain('data-path="~/Desktop/preview.png"')
   })
 

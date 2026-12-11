@@ -9,6 +9,7 @@ import { useStore } from '../../store/store.js'
 import { requestViewerJump } from '../viewer/jump.js'
 import { isImageLinkPath, localLinkPath, parseFileRef, parseMarkdownFileRef, type FileRef } from './filePath.js'
 import { advanceSplit, piecesOf, type MarkdownSplit } from './markdownBlocks.js'
+import { useKnownFile } from './knownFiles.js'
 import { loadReplyImage, localImagePath } from './localImages.js'
 import { ReplyImage } from './ReplyImage.jsx'
 
@@ -17,9 +18,10 @@ import { ReplyImage } from './ReplyImage.jsx'
  * link); react-markdown renders the partial result without throwing, so it is used as-is. Code and quotes are set
  * apart by background brightness and spacing, not color.
  *
- * `projectRoot` is the session's project directory (null for the assistant): it decides whether a backticked path is a
- * file the person can open (`parseFileRef`). `sessionId` is given only for an agent's reply: a local image or external
- * file link in it is verified by that session's host against the session's replies before reading or revealing.
+ * `projectRoot` is the session's project directory (null for the assistant): it decides whether a backticked path may be
+ * a file the person can open (`parseFileRef`), and the session's host says whether it is one (`knownFiles.ts`).
+ * `sessionId` is given only for an agent's reply: a local image or external file link in it is verified by that
+ * session's host against the session's replies before reading or revealing.
  */
 export const Markdown = memo(function Markdown({
   text: written,
@@ -165,9 +167,9 @@ export const MarkdownBlock = memo(function MarkdownBlock({
             const ref = parseMarkdownFileRef(href, projectRoot)
             if (ref) {
               return (
-                <FileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId}>
+                <CheckedFileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId} plain={children}>
                   {children}
-                </FileLink>
+                </CheckedFileLink>
               )
             }
             const local = sessionId ? localLinkPath(href) : null
@@ -190,11 +192,12 @@ export const MarkdownBlock = memo(function MarkdownBlock({
          */
         code: ({ node: _node, children, ...props }) => {
           const ref = typeof children === 'string' ? parseFileRef(children, projectRoot) : null
-          if (!ref) return <code {...props}>{children}</code>
+          const plain = <code {...props}>{children}</code>
+          if (!ref) return plain
           return (
-            <FileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId}>
+            <CheckedFileLink refInfo={ref} projectId={projectId} sessionId={linkSessionId} plain={plain}>
               <code>{children}</code>
-            </FileLink>
+            </CheckedFileLink>
           )
         },
       }}
@@ -213,6 +216,32 @@ const keepLocalDestinations: UrlTransform = (url, key, node) => {
   if (key === 'src' && node.tagName === 'img' && localImagePath(url) !== null) return url
   if (key === 'href' && node.tagName === 'a' && localLinkPath(url) !== null) return url
   return defaultUrlTransform(url)
+}
+
+/**
+ * A path a reply names, a link once its session's host says the file is in the project (`knownFiles.ts`); until then,
+ * and when it is not, `plain`: the code or words as written. A link is the same size as its words, so nothing moves.
+ */
+function CheckedFileLink({
+  refInfo,
+  projectId,
+  sessionId,
+  plain,
+  children,
+}: {
+  refInfo: FileRef
+  projectId: string | null
+  sessionId: string | null
+  plain: ReactNode
+  children: ReactNode
+}) {
+  const fs = useStore((s) => s.platform?.fs ?? null)
+  if (!useKnownFile(fs, projectId, sessionId, refInfo.path)) return <>{plain}</>
+  return (
+    <FileLink refInfo={refInfo} projectId={projectId} sessionId={sessionId}>
+      {children}
+    </FileLink>
+  )
 }
 
 /**

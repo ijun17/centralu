@@ -7,6 +7,9 @@ import { z } from 'zod'
  */
 export const ATTACHMENT_MAX_BASE64 = Math.ceil((32 * 1048576) / 3) * 4
 
+/** The paths one `fs.exists` asks about: a window sends a longer list in turns, so one call stays one short walk */
+export const FS_EXISTS_MAX_PATHS = 200
+
 /**
  * Shown with the path in place of a broken image. `not_mentioned`: in none of this session's replies, the only paths
  * the call reads; `not_an_image`: not PNG, JPEG, GIF or WebP bytes. A newer reason reaches an older window via

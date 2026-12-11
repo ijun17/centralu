@@ -158,3 +158,53 @@ test('a window on a host without agents.handoff hands off step by step', async (
     ws.cleanup()
   }
 })
+
+/*
+ * A host from before `fs.exists`: the window cannot ask whether a path a reply names is a file, so it links the path as
+ * every window did before the check, rather than leaving every path in the conversation as plain code.
+ */
+test('a window on a host without fs.exists links the paths a reply names, as before', async ({ page }) => {
+  test.setTimeout(60_000)
+  const ws = workspace()
+  withStore(ws.db, (store) => {
+    store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
+    seedSession(store, PROJECT, SESSION, 'alpha')
+    store.messages.appendMessages([{ sessionId: SESSION, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'It is in `src/ghost.ts`.' }, ts: Date.now() }])
+  })
+  const port = await freePort()
+  const relay = new Relay(() => port)
+  const asked: string[] = []
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+
+  await page.routeWebSocket(new RegExp(`:${RECOVERY_RELAY_PORT}/?$`), (route) => {
+    const server = route.connectToServer()
+    route.onMessage((m) => {
+      const f = JSON.parse(String(m)) as { kind?: string; id?: string; method?: string }
+      if (f.kind === 'rpc' && f.method === 'fs.exists') {
+        asked.push(f.method)
+        const message = 'Unknown method: fs.exists. This Centralu host does not have it; the window may be from another build.'
+        route.send(JSON.stringify({ kind: 'res', id: f.id, ok: false, error: { code: 'internal', message, retryable: false } }))
+        return
+      }
+      server.send(m)
+    })
+    server.onMessage((m) => route.send(m))
+  })
+
+  let host!: RealHost
+  try {
+    host = await startHost(ws, port)
+    await relay.listen(RECOVERY_RELAY_PORT)
+    await page.goto('/')
+    await page.getByTestId(`session-row-${SESSION}`).click()
+    await expect(page.getByTestId('file-link')).toHaveText('src/ghost.ts')
+    expect(asked).toEqual(['fs.exists'])
+    await expect(page.getByTestId('app-crashed')).toHaveCount(0)
+    expect(errors).toEqual([])
+  } finally {
+    await relay.close()
+    if (host) await host.kill('SIGTERM')
+    ws.cleanup()
+  }
+})

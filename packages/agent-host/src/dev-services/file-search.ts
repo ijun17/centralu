@@ -161,6 +161,28 @@ function subsequenceScore(haystack: string, needle: string): number | null {
   return Math.min(best * 4, 150)
 }
 
+/** How many files ending with one path are looked at: the viewer offers no more to pick from (CodeViewer.tsx) */
+const TAIL_HITS = 8
+
+/**
+ * For each of `refs`, the files of the index that end with it at a segment boundary: a path an agent wrote from a
+ * subfolder (`Media/X.cs` for `Cli/Media/X.cs`), which the viewer finds the same way (resolve.ts, #39). The index also
+ * lists links, so a caller checks what each one is.
+ */
+export async function filesEndingWith(at: GitAt, refs: readonly string[]): Promise<string[][]> {
+  const files = await indexOf(gitIn(at))
+  return refs.map((ref) => {
+    const tail = `/${ref.normalize('NFC')}`
+    const hits: string[] = []
+    for (const path of files) {
+      if (!path.endsWith(tail)) continue
+      hits.push(path)
+      if (hits.length === TAIL_HITS) break
+    }
+    return hits
+  })
+}
+
 export async function searchFiles(at: GitAt, query: string, limit = 20): Promise<FileHit[]> {
   const files = await indexOf(gitIn(at))
   // The list is kept normalized to NFC — the query also has to be the same shape for Korean to compare correctly (#176)

@@ -12,6 +12,8 @@ export interface FsPort {
   /** Replaces the whole watched set, which is the set expanded on screen (#34); changes come as `fs_changed` events */
   watch(projectId: string, paths: string[]): Promise<{ watched: number }>
   readFile(projectId: string, relPath: string, sessionId?: string): Promise<FsFile>
+  /** Which of `relPaths` are files of the project (`fs.exists`), in order; `sessionId` as `readFile`'s */
+  exists(projectId: string, relPaths: string[], sessionId?: string): Promise<{ exists: boolean[] }>
   /** The host-validated absolute path for native handoff; `sessionId` as `readFile`'s */
   resolve(projectId: string, relPath: string, sessionId?: string): Promise<{ path: string }>
   /**

@@ -97,6 +97,12 @@ export const DECLARATIONS: readonly Declaration<WorkspaceContext>[] = [
       return projects.files.readTextFile(projectId, path, sessionId)
     },
   }),
+  declare('fs.exists', {
+    rights: 'everyday',
+    // As `fs.readFile`'s: the session's folder is on that machine too (#1209)
+    route: project(undefined, (p, q) => ({ ...p, sessionId: q.stripMaybe(p.sessionId, 'The session the files belong to') })),
+    handler: async ({ projectId, paths, sessionId }, { projects }) => projects.files.filesExist(projectId, paths, sessionId),
+  }),
   declare('fs.move', {
     rights: 'everyday',
     route: project(),
