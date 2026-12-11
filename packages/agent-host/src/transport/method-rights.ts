@@ -69,8 +69,8 @@ const changesNotBelow =
   }
 /** `agents.updateSettings`'s run settings and `agents.switchTool`'s tool, each refused from a session not above the target */
 export const SETTINGS_NOT_BELOW = {
-  refuses: changesNotBelow(['model', 'effort', 'serviceTier']),
-  when: 'it sets the model, effort or service tier of its own session or one not below it: only a session above it changes those',
+  refuses: changesNotBelow(['model', 'effort', 'serviceTier', 'verbosity']),
+  when: 'it sets the model, effort, service tier or verbosity of its own session or one not below it: only a session above it changes those',
 }
 export const SWITCH_TOOL_RIGHTS: Rights = { own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it: only a session above it does' } }
 

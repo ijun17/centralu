@@ -92,10 +92,10 @@ function argsJson(a: ActionSpec<unknown>) {
   return { json, required: new Set(json.required ?? []) }
 }
 
-/** A call of `a` with its required arguments only, each to fill or choose: where another tool's answer points to it */
-export function requiredCall(tool: string, a: ActionSpec<unknown>): string {
+/** A call of `a` with its required arguments and `also`, each to fill or choose: where another tool's answer points to it */
+export function requiredCall(tool: string, a: ActionSpec<unknown>, also: readonly string[] = []): string {
   const { json, required } = argsJson(a)
-  return call(tool, a.name, requiredExample(json.properties ?? {}, required))
+  return call(tool, a.name, requiredExample(json.properties ?? {}, new Set([...required, ...also])))
 }
 
 /** One action's usage: its summary, its arguments with their types and descriptions, and an example call */

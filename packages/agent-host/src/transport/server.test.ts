@@ -1492,6 +1492,7 @@ describe("a session's credential setting a session (owner 2026-12-11 and 2026-12
       ['agents.updateSettings', { sessionId: 'sess-1', effort: 'high' }],
       ['agents.updateSettings', { sessionId: 'sess-1', model: null }],
       ['agents.updateSettings', { sessionId: 'sess-1', serviceTier: 'fast' }],
+      ['agents.updateSettings', { sessionId: 'sess-1', verbosity: 'low' }],
       ['agents.updateSettings', { sessionId: 'sess-3', model: 'm' }],
       ['agents.switchTool', { sessionId: 'sess-1', tool: 'codex' }],
       ['agents.switchTool', { sessionId: 'sess-3', tool: 'codex' }],

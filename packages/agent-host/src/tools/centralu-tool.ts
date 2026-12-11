@@ -58,17 +58,23 @@ const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 const commandLine = (c: CommandSpec) => `- ${actionLine(c)}: ${c.summary}`
 const searched = (c: CommandSpec) => [c.name, c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
 
-/** What another tool does, which find points to when a word is its action's name or tag (#2791, owner 11-30 #2633) */
-const OWNED_ELSEWHERE: readonly { tool: string; actions: readonly ActionSpec<ToolContext>[] }[] = [
-  { tool: SESSIONS_TOOL.name, actions: SESSIONS_TOOL.actions.filter((a) => ['start', 'archive', 'stop', 'model', 'read'].includes(a.name)) },
-  { tool: MAIL_TOOL.name, actions: MAIL_TOOL.actions.filter((a) => a.name === 'send') },
+/**
+ * What another tool does, which find points to when a word is its action's name or tag (#2791, owner 11-30 #2633). `also`: an
+ * optional argument the call shows besides the required ones, where those alone are refused (`model` changes nothing without one)
+ */
+const OWNED_ELSEWHERE: readonly { tool: string; name: string; also?: readonly string[] }[] = [
+  ...['start', 'archive', 'stop', 'read'].map((name) => ({ tool: SESSIONS_TOOL.name, name })),
+  { tool: SESSIONS_TOOL.name, name: 'model', also: ['effort'] },
+  { tool: MAIL_TOOL.name, name: 'send' },
 ]
+const TOOL_ACTIONS: Record<string, readonly ActionSpec<ToolContext>[]> = { [SESSIONS_TOOL.name]: SESSIONS_TOOL.actions, [MAIL_TOOL.name]: MAIL_TOOL.actions }
 
 function ownedElsewhere(words: string | readonly string[]): string[] {
   const wanted = new Set(givenWords(words).map((w) => w.toLowerCase()))
-  return OWNED_ELSEWHERE.flatMap(({ tool, actions }) =>
-    actions.filter((a) => [a.name, ...(a.tags ?? [])].some((w) => wanted.has(w))).map((a) => `Another tool does this: ${requiredCall(tool, a)}: ${a.summary}`),
-  )
+  return OWNED_ELSEWHERE.flatMap(({ tool, name, also }) => {
+    const a = TOOL_ACTIONS[tool]?.find((x) => x.name === name)
+    return a && [a.name, ...(a.tags ?? [])].some((w) => wanted.has(w)) ? [`Another tool does this: ${requiredCall(tool, a, also)}: ${a.summary}`] : []
+  })
 }
 
 /**

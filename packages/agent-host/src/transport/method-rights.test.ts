@@ -168,7 +168,7 @@ describe('the method classification (#1405)', () => {
     const host: RightsHost = { followsHub: () => false, updateAtRest: () => false, changeRefused: (caller, target) => !above.has(`${caller}>${target}`) }
     const right = (m: string, params: unknown, session?: string, h: RightsHost | null = host) => limitedRight(METHOD_RIGHTS, m, params, h, session)
     const set = (params: unknown, session?: string, h?: RightsHost | null) => right('agents.updateSettings', params, session, h)
-    for (const field of [{ model: 'm' }, { effort: 'high' }, { serviceTier: 'fast' }, { model: null }]) {
+    for (const field of [{ model: 'm' }, { effort: 'high' }, { serviceTier: 'fast' }, { verbosity: 'low' }, { model: null }]) {
       expect(set({ sessionId: 's1', ...field }, 's1'), `own ${JSON.stringify(field)}`).toBe('own')
       expect(set({ sessionId: 's3', ...field }, 's1'), `not below ${JSON.stringify(field)}`).toBe('own')
       expect(set({ sessionId: 's2', ...field }, 's1'), `below ${JSON.stringify(field)}`).toBe('everyday')
