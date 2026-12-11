@@ -195,7 +195,8 @@ reached nobody. Three shapes carry them:
   its first line in `text` and its whole body in `summary` ([plans/mail-kinds.md](plans/mail-kinds.md) §4); a window
   of an earlier build draws it as any notice.
 - Mail between linked machines says what an answer ends (#2689, [plans/linked-mail.md](plans/linked-mail.md) §13):
-  `ends` on `hub.mail` and `host.mail` (absent reads as an answer, as every earlier build meant a reply), `ended` on
+  `ends` on `hub.mail` and `host.mail` (absent reads as an earlier build meant a reply: an answer to the mail it names
+  only), `ended` on
   their success results (whether the answer ended its ask on the host holding the reader's row; absent from an older
   host, which ended it), and `mailKinds` on `HubOffer` and on
   `host.hubOffer`'s answer, which says the peer reads both. All are additions; to a peer that did not say

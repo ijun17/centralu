@@ -47,9 +47,10 @@ export type Refusal =
   /** A `<computer>.<id>` that names no computer linked to this one */
   | { why: 'unknown_session'; word: string }
 
-/** What a reader of mail outside this module reads it with: an ask still owed, and a mail's quoted first line */
+/** What mail's callers outside this module read it with: an ask still owed, a mail's quoted first line, and what each kind takes */
 export { owes } from './answers.js'
-export { firstLineOf } from './frame.js'
+export { quotedFirstLine } from './frame.js'
+export { kindRefusal } from './rules.js'
 
 export class MailRefused extends Error {
   constructor(readonly refusal: Refusal) {
@@ -78,7 +79,9 @@ export type ReplyWire = { needsReply: boolean; replyTo: string; ends: boolean; c
  * What a reply did: `ended`, the ask an answer ended (null: it went as a note, nothing there waited); `withdrawn`, the caller's own asks that
  * ended with it (rule 3); `text`, the body as stored, a choice's words for an answer by choice alone
  */
-export type Replied = { id: string; to: string; answers: MailRow; text: string; ended: MailRow | null; withdrawn: MailRow[] }
+/** What an answer ended: its ask (null: it went as a note) and the answerer's own asks under it, withdrawn with it (rule 3) */
+export type Ending = { ended: MailRow | null; withdrawn: MailRow[] }
+export type Replied = { id: string; to: string; answers: MailRow; text: string } & Ending
 /** What the tool says after a send or reply: an ask the caller still owes the other side (§1.3) */
 export type Owing = { owed: MailRow | null }
 

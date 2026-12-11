@@ -13,12 +13,12 @@ import { Handoffs } from './handoff.js'
 import { OwedReplies } from './owed-replies.js'
 import type { MailTexts } from './mail-texts.js'
 import { MailReads } from './mail-reads.js'
-import { MailRefused, type Handled, type ReaderMail, type Refusal, type ReplyInput, type ReplyWire } from './port.js'
-import { answerTarget, asksUnder, owes } from './answers.js'
+import { MailRefused, type Handled, type ReaderMail, type Refusal, type ReplyInput, type Ending } from './port.js'
+import { asksUnder, owes, said, type Said } from './answers.js'
 import { UlidMaker, messageIdOf } from '../kernel/ids.js'
 import { MailChanges, type MailChange } from './mail-changes.js'
 import type { MailReach } from './reach.js'
-import { checkedBody, pickedChoice, refuse } from './rules.js'
+import { checkedBody, refuse } from './rules.js'
 
 /*
  * The mailbox (#2633, docs/plans/mail-kinds.md): mail between parties, each an ask, an answer or a note, a reply naming the one mail
@@ -125,13 +125,8 @@ export class Mailbox {
    * and ended it): it ends the sender's own row of the ask here, and the sender's asks under it (rule 3). Only once the other side answered, so
    * an answer that raced a withdrawal there is a note on both sides
    */
-  answeredAcross(sender: string, answerId: string, askId: string): { ended: MailRow | null; withdrawn: MailRow[] } {
-    return this.run(() => {
-      const now = this.now()
-      const ask = this.records.messages.message(askId)
-      const ended = ask && this.records.replies.answer(ask.id, sender, now, answerId) ? ask : null
-      return { ended, withdrawn: ended ? this.withdrawUnder(sender, ended.id, now) : [] }
-    })
+  answeredAcross(sender: string, answerId: string, askId: string): Ending {
+    return this.run(() => this.end(sender, this.records.messages.message(askId), answerId, this.now()))
   }
 
   /** A notice from Centralu. Undefined when its `dedupeKey` was used already. `delivered`: written delivered and read, as the caller puts it into the receiver itself */
@@ -208,22 +203,12 @@ export class Mailbox {
    * mail it is said to and its other side; for an answer, the ask the walk stopped at (`ends`: null when it goes as a note, nothing there
    * waiting) and the choice it picks there, whose words are the text when it gives none; `wire`: the fields it is stored and sent with
    */
-  replyOf(from: string, input: ReplyInput): { target: MailRow; other: string; ends: MailRow | null; text: string; choice?: { n: number; text: string }; wire: ReplyWire } {
+  replyOf(from: string, input: ReplyInput): { target: MailRow; other: string } & Said {
     const target = this.own(from, input.mailId)
     if (target.sender === CENTRALU) throw refused({ why: 'notice', mailId: target.id })
     const other = target.sender === from ? (this.records.messages.recipients(target.id)[0]?.recipient ?? null) : target.sender
     if (other === null) throw refused({ why: 'unknown_message', mailId: target.id })
-    const asks = input.kind === 'ask'
-    if (input.kind !== 'answer') {
-      const choices = asks && input.choices?.length ? { choices: [...input.choices] } : {}
-      return { target, other, ends: null, text: checkedBody(input.text ?? ''), wire: { needsReply: asks, replyTo: target.id, ends: false, ...choices } }
-    }
-    const walked = answerTarget(this.records, from, target)
-    const picked = pickedChoice(walked?.ask, target.id, input.choice)
-    const text = checkedBody(input.text?.trim() ? input.text : (picked?.text ?? ''))
-    const ends = walked?.ends ? walked.ask : null
-    const choice = picked && ends ? picked : undefined
-    return { target, other, ends, text, ...(choice ? { choice } : {}), wire: { needsReply: false, replyTo: ends?.id ?? target.id, ends: ends !== null, ...(choice ? { choice: choice.n } : {}) } }
+    return { target, other, ...said(this.records, from, target, input) }
   }
 
   /**
@@ -231,7 +216,7 @@ export class Mailbox {
    * to), or to the session that took over from it. An answer ends the ask `replyOf` found, and the caller's own asks under it; an ask or a
    * note ends nothing. An app takes only an answer
    */
-  reply(from: string, input: ReplyInput & { id?: string }): { message: StoredMail; answers: MailRow; to: string; ended: MailRow | null; withdrawn: MailRow[] } {
+  reply(from: string, input: ReplyInput & { id?: string }): { message: StoredMail; answers: MailRow; to: string } & Ending {
     const r = this.replyOf(from, input)
     const app = senderKind(r.other) === 'app'
     if (app && input.kind !== 'answer') throw refused({ why: 'app_takes_answers' })
@@ -242,21 +227,19 @@ export class Mailbox {
       const message = this.put(
         {
           ...(input.id ? { id: input.id } : {}),
-          sender: from, kind: 'message', body: r.text, needsReply: r.wire.needsReply, replyTo: r.wire.replyTo, facts: r.choice ? { choice: r.choice } : {},
+          sender: from, kind: 'message', body: r.text, needsReply: r.wire.needsReply, replyTo: r.wire.replyTo, facts: r.facts,
           choices: r.wire.choices ?? null, origin: senderKind(from) === 'person' ? 'person' : 'mail',
         },
         [this.row(to, app ? { dueAt: now, deliveredAt: now, readAt: now } : { dueAt: now })],
       )
-      const ended = r.ends && this.records.replies.answer(r.ends.id, from, now, message.id) ? r.ends : null
-      return { message, answers: r.target, to, ended, withdrawn: ended ? this.withdrawUnder(from, ended.id, now) : [] }
+      return { message, answers: r.target, to, ...this.end(from, r.ends, message.id, now) }
     })
   }
 
-  /** Rule 3: `answerer`'s own open asks under the ask its answer ended are withdrawn with it, as its `handled` withdraws one */
-  private withdrawUnder(answerer: string, ended: string, now: number): MailRow[] {
-    const withdrawn: MailRow[] = []
-    for (const q of asksUnder(this.records, answerer, ended)) if (this.withdraw(q, now).length) withdrawn.push(q)
-    return withdrawn
+  /** Answer `answerId` ends `answerer`'s row of `ask` if it still may, and rule 3 withdraws the answerer's own open asks under it, as its `handled` withdraws one */
+  private end(answerer: string, ask: MailRow | null | undefined, answerId: string, now: number): Ending {
+    if (!ask || !this.records.replies.answer(ask.id, answerer, now, answerId)) return { ended: null, withdrawn: [] }
+    return { ended: ask, withdrawn: asksUnder(this.records, answerer, ask.id).filter((q) => this.withdraw(q, now).length > 0) }
   }
 
   /** The sender takes its ask back from everyone who has not settled it: the recipients it was withdrawn from */

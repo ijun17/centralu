@@ -22,6 +22,10 @@ the design was read; paths are under `packages/agent-host/src/` unless another p
    of several mails, a handoff's result, the remaining "reply" words, argument descriptions): as built; each sits where
    its text already lives, so a change of word is one line.
 
+6. **After the deep review** (orchestrator's rulings): a reply from a peer without `mailKinds` answers only the mail
+   it names, never an ask above it (§5); the copy side's receipt merge (the second one-line fix under "Receipts", §5)
+   is not built, as no case needs it: a late answer ends a `done` row on both sides as it is written.
+
 Design defaults, one line each:
 
 - A note under a note wakes, and the rest total is in memory.

@@ -504,8 +504,10 @@ caller has to watch.
 
 What [mail-kinds.md](mail-kinds.md) §5 decided, as the link carries it. All three fields are optional additions.
 
-- **`ends`** on `hub.mail` and `host.mail`, with `replyTo`: absent or true is an answer, false is an ask
-  (`needsReply: true`) or a note said in reply. It is kept in the sender's copy (`Kept`), in the hub's relay (`pick`)
+- **`ends`** on `hub.mail` and `host.mail`, with `replyTo`: true is an answer, false is an ask (`needsReply: true`)
+  or a note said in reply. Absent, from a peer that does not say `mailKinds`, is a reply as that peer meant it: an
+  answer to the mail it names when that is an ask its sender was sent, and to nothing above it, else a note (so an
+  older machine's reply to a note said under a task leaves the task waiting). It is kept in the sender's copy (`Kept`), in the hub's relay (`pick`)
   and in the retry's sameness test (`sameMessage`). The side that writes the mail reads the kind from it.
 - **`ended`** on the success answer of both calls: whether the answer ended its ask on the host that holds the reader's
   row. The hub's relay and a send made again after its answer was lost both carry it. The sender's copy ends its own row
@@ -516,4 +518,5 @@ What [mail-kinds.md](mail-kinds.md) §5 decided, as the link carries it. All thr
   answer goes as the old reply (`choice: 0` when it answers in words an ask with choices); an ask or a note said in
   reply goes as a new mail headed `Re <id>:`. The sender's copy keeps `reply_to`.
 - **Receipts.** A withdrawal of the person's row merged on the hub tells the windows (`Mailbox.announce`), so a card a
-  machine's session withdrew leaves the hub's screen; the copy side's merge lets `done` become `answered`.
+  machine's session withdrew leaves the hub's screen. The merge itself is unchanged: a late answer ends a `done` row
+  on both sides as it is written (`Mailbox.reply` there, `answeredAcross` on the sender's copy), so no receipt has to.

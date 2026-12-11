@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { forPeer } from './across-core.js'
+import { forPeer } from './kinds-across.js'
 
 /** What a send's kind fields become for a peer (docs/plans/mail-kinds.md §5): all of them for one that reads kinds, today's reply or a new mail for an older one */
 

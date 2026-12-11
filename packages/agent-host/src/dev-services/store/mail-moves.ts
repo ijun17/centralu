@@ -54,17 +54,14 @@ export class MailMoves {
       if (row.settled !== 'withdrawn') return false
       return this.replies.settle(row.messageId, row.recipient, 'withdrawn', row.settledAt ?? Date.now()) > 0
     }
-    // A late answer's receipt turns `done` into `answered` (docs/plans/mail-kinds.md §5, receipts); anything else settled stays as it is
-    const takes = `(settled IS NULL OR settled = 'done' AND @settled = 'answered')`
-    const settled = `CASE WHEN ${takes} THEN COALESCE(@settled, settled) ELSE settled END`
     return (
       this.t.db
         .prepare(
           `UPDATE mail_recipients SET
              delivered_at = COALESCE(@deliveredAt, delivered_at),
              read_at = COALESCE(read_at, @readAt),
-             settled = ${settled}, ${linkHoldEnds(settled)},
-             settled_at = CASE WHEN ${takes} THEN @settledAt ELSE settled_at END,
+             settled = COALESCE(settled, @settled), ${linkHoldEnds('COALESCE(settled, @settled)')},
+             settled_at = CASE WHEN settled IS NULL THEN @settledAt ELSE settled_at END,
              answer_id = COALESCE(answer_id, @answerId),
              released_at = COALESCE(released_at, @releasedAt),
              released_why = COALESCE(released_why, @releasedWhy),
@@ -73,7 +70,6 @@ export class MailMoves {
              AND (delivered_at IS NOT @deliveredAt AND @deliveredAt IS NOT NULL
                OR read_at IS NULL AND @readAt IS NOT NULL
                OR settled IS NULL AND @settled IS NOT NULL
-               OR settled = 'done' AND @settled = 'answered'
                OR answer_id IS NULL AND @answerId IS NOT NULL
                OR released_at IS NULL AND @releasedAt IS NOT NULL)`,
         )

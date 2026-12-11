@@ -1,4 +1,6 @@
 import type { MailRow, MailStore, RecipientRow } from '../dev-services/store/mailbox.js'
+import { MailRefused, type ReplyInput, type ReplyWire } from './port.js'
+import { checkedBody, kindRefusal, pickedChoice } from './rules.js'
 
 /*
  * Which ask an answer ends, and what ends with it (docs/plans/mail-kinds.md §2.2 rules 1 and 3), read over the stored `reply_to` chain.
@@ -36,6 +38,26 @@ export function answerTarget(records: Records, reader: string, target: MailRow):
     if (row) return { ask: m, row, ends: answerable(row) }
   }
   return null
+}
+
+/** A reply as it is said: for an answer, the ask the walk ends (null: it goes as a note) and the choice it picks there (`facts`); its words; its fields */
+export type Said = { ends: MailRow | null; text: string; facts: { choice?: { n: number; text: string } }; wire: ReplyWire }
+
+/** What a reply of `input.kind` from `from` to mail `target` says (§2.2), refused when its kind does not take what it carries (§1.4); an answer's words are its choice's when it gives none */
+export function said(records: Records, from: string, target: MailRow, input: ReplyInput): Said {
+  const wrong = kindRefusal(input.kind, input)
+  if (wrong) throw new MailRefused(wrong)
+  const asks = input.kind === 'ask'
+  if (input.kind !== 'answer') {
+    const choices = asks && input.choices?.length ? { choices: [...input.choices] } : {}
+    return { ends: null, text: checkedBody(input.text ?? ''), facts: {}, wire: { needsReply: asks, replyTo: target.id, ends: false, ...choices } }
+  }
+  const walked = answerTarget(records, from, target)
+  const picked = pickedChoice(walked?.ask, target.id, input.choice)
+  const text = checkedBody(input.text?.trim() ? input.text : (picked?.text ?? ''))
+  const ends = walked?.ends ? walked.ask : null
+  const choice = picked && ends ? picked : undefined
+  return { ends, text, facts: choice ? { choice } : {}, wire: { needsReply: false, replyTo: ends?.id ?? target.id, ends: ends !== null, ...(choice ? { choice: choice.n } : {}) } }
 }
 
 /**

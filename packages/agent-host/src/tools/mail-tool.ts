@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { isPerson, senderKind } from '../kernel/address.js'
-import { MailRefused, type ReaderMail, type MailView, type Owing, type Refusal, type Replied, type ReplyKind } from '../mail/port.js'
+import { kindRefusal, MailRefused, type ReaderMail, type MailView } from '../mail/port.js'
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolRefusal, wordsRefused } from './answer.js'
@@ -11,7 +11,8 @@ import { others, type ToolContext } from './context.js'
 import { resolve, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { archivedRefusal, mailRefusal } from './mail-texts.js'
-import { appName, listLine, mailText, partyText, quotedFirstLine } from './mail-reading.js'
+import { appName, listLine, mailText, partyText } from './mail-reading.js'
+import { replied, sentText, toPerson } from './mail-results.js'
 
 /*
  * The `mail` tool (docs/agent-host/tool-profiles.md "Mail"): every message between agents and to the person. The mailbox keeps
@@ -32,34 +33,6 @@ function withinRead(all: readonly string[]): { lines: string[]; more: number } {
 const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find gave it: "m_01…" (with "<computer>." before it from another computer)')
 
 const CHOICES = z.array(z.string()).optional().describe('answers to pick from by number')
-
-/** §1.4: choices go only with an ask, choice only with an answer, and every mail has words (an answer may pick a choice instead) */
-function kindRefusal(kind: ReplyKind, a: { text?: string | undefined; choice?: number | undefined; choices?: readonly string[] | undefined }): Refusal | null {
-  if (a.choices?.length && kind !== 'ask') return { why: 'choices_need_ask' }
-  if (a.choice !== undefined && kind !== 'answer') return { why: 'choice_needs_answer' }
-  if (!a.text?.trim() && a.choice === undefined) return { why: 'no_text' }
-  return null
-}
-
-/** What a reply did, in the result's words (§1.3) */
-function replied(r: Replied & Owing, kind: ReplyKind, ops: MailView): string {
-  const to = partyText(r.to, ops)
-  const owes = r.owed ? ` ${r.owed.id} ${quotedFirstLine(r.owed)} still waits for your answer.` : ''
-  if (kind === 'ask') {
-    const above = r.owed ? ` ${r.owed.id} stays yours to answer; no reminder of it comes while this waits.` : ''
-    return `Asked ${to} as ${r.id}. You are woken when it answers; meanwhile do other work or end your turn.${above}`
-  }
-  if (kind === 'note') return `Sent to ${to} as ${r.id}, a note. It needs no answer.${owes}`
-  if (!r.ended) return `Sent to ${to} as ${r.id}, a note: nothing there waited for your answer.${owes}`
-  const withdrawn = r.withdrawn.length ? ` Withdrawn with it: ${r.withdrawn.map((q) => `your ${q.id} ${quotedFirstLine(q)}`).join(', ')}.` : ''
-  return `Answered ${r.ended.id} ${quotedFirstLine(r.ended)} from ${partyText(r.ended.sender, ops)} as ${r.id}: it no longer waits on you.${withdrawn}${owes}`
-}
-
-/** After a mail to the person (§1.3): it reads Markdown, and an ask's card is closed by its sender when they answer in the conversation */
-function toPerson(sent: { id: string; to: string }, asks: boolean): string {
-  if (!isPerson(sent.to)) return ''
-  return ` The person reads it as Markdown.${asks ? ` If they answer in the conversation instead of on its card, close it: ${call('mail', 'handled', { mailId: sent.id })}.` : ''}`
-}
 
 const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found' } as const
 type Verb = keyof typeof verbs
@@ -189,18 +162,8 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
         if (wrong) throw new MailRefused(wrong)
         const r = recipient(ctx, a.to, { send: true })
         if ('refused' in r) return r.refused
-        const asks = a.kind === 'ask'
-        const sent = await ops.send({ to: r.to, text: a.text, needsReply: asks, ...(a.choices ? { choices: a.choices } : {}) })
-        // W12; W24 for a session that was handed off
-        const head = r.note
-          ? `Sent to ${partyText(sent.to, ops)} as ${sent.id}: ${r.note}${asks ? ' You are woken when it answers.' : ' It needs no answer.'}`
-          : asks
-            ? `Sent to ${partyText(sent.to, ops)} as ${sent.id}. You are woken when it answers; meanwhile do other work or end your turn.`
-            : `Sent to ${partyText(sent.to, ops)} as ${sent.id}, a note. It needs no answer.`
-        const owes = sent.owed
-          ? ` You still owe it the answer to ${sent.owed.id} ${quotedFirstLine(sent.owed)}: the result goes there as ${call('mail', 'reply', { mailId: sent.owed.id, kind: 'answer', text: FILL })}, a question about it with kind: "ask".`
-          : ''
-        return head + owes + toPerson(sent, asks)
+        const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.kind === 'ask', ...(a.choices ? { choices: a.choices } : {}) })
+        return sentText(sent, a.kind, r.note, ops)
       }),
   }),
   action({
@@ -218,8 +181,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     }),
     run: (a, ctx) =>
       withOps(ctx, 'reply', async (ops) => {
-        const wrong = kindRefusal(a.kind, a)
-        if (wrong) throw new MailRefused(wrong)
         const r = await ops.reply({ mailId: a.mailId, kind: a.kind, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}), ...(a.choices ? { choices: a.choices } : {}) })
         return replied(r, a.kind, ops) + toPerson(r, a.kind === 'ask')
       }),

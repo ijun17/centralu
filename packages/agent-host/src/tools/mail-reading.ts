@@ -1,7 +1,7 @@
 import { sentenceStart, displayName } from '@cc/protocol'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
-import { firstLineOf, owes, type ReaderMail, type MailView } from '../mail/port.js'
+import { owes, quotedFirstLine, type ReaderMail, type MailView } from '../mail/port.js'
 import { quote } from './answer.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import { sessionLabel } from '../kernel/session-ref.js'
@@ -24,7 +24,6 @@ export function appName(address: string, ops: MailView): string {
   return JSON.stringify(displayName(ops.party(address)?.name ?? address, 80))
 }
 
-export const quotedFirstLine = (m: MailRow): string => firstLineOf(m.body)
 
 /** Where a mail stands for the reader, as a list line ends: what it owes or waits for */
 function stateWords(i: ReaderMail, ops: MailView): string {
@@ -42,7 +41,7 @@ function stateWords(i: ReaderMail, ops: MailView): string {
 }
 
 /** A mail's kind (docs/plans/mail-kinds.md §1.5), read from the store, never from `reply_to`: an ask needs an answer; an answer ended one */
-export function kindOf(i: ReaderMail): 'ask' | 'answer' | 'note' {
+export function mailKind(i: ReaderMail): 'ask' | 'answer' | 'note' {
   return i.message.needsReply ? 'ask' : i.answer ? 'answer' : 'note'
 }
 
@@ -62,7 +61,7 @@ export function listLine(i: ReaderMail, ops: MailView): string {
 export function mailText(i: ReaderMail, ops: MailView): string {
   const m = i.message
   if (m.sender === CENTRALU) return m.body
-  const kind = kindOf(i)
+  const kind = mailKind(i)
   // A settled ask needs nothing from its reader, so neither its choices nor a line tell it how to answer
   const open = !settledWords(i)
   const owed = kind === 'ask' && i.row !== null && open
@@ -83,7 +82,7 @@ function headOf(i: ReaderMail, ops: MailView): string {
   const agent = senderKind(m.sender) === 'session' && !isPerson(m.sender) ? ', an agent, not the person' : ''
   const from = app ? `the app ${appName(m.sender, ops)}` : partyText(m.sender, ops)
   if (!i.row) return `[Centralu] Mail from ${from}${agent}, to ${to ? partyText(to, ops) : 'nobody'}. Id: ${m.id}`
-  const kind = kindOf(i)
+  const kind = mailKind(i)
   const said = m.replyTo === null ? undefined : ops.message(m.replyTo)
   const inReply = m.replyTo === null ? '' : `, in reply to ${m.replyTo}${said ? ` ${quotedFirstLine(said)}` : ''}`
   const settled = settledWords(i)

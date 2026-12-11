@@ -34,7 +34,8 @@ export const HubMailParams = z.object({
   /** As the hub names it (`session:<hub id>/<id>`); none: the session that started the sender */
   to: z.string().min(1).max(300).optional(),
   replyTo: z.string().min(1).max(200).optional(),
-  /** With `replyTo` (docs/plans/mail-kinds.md §5): false for an ask (`needsReply`) or a note said in reply; absent: an answer */
+  /** With `replyTo` (docs/plans/mail-kinds.md §5): true for an answer, false for an ask (`needsReply`) or a note said in reply;
+   * absent: a reply as an older peer meant it, an answer to the mail it names only */
   ends: z.boolean().optional(),
   name: z.string().max(500).optional(),
   /** Written as the machine's notice, never the hub's, and only to a session that mailed one of the machine's sessions */

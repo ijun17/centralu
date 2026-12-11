@@ -267,7 +267,7 @@ describe("a mail to the person, in its sender's conversation (§4)", () => {
     expect(answered.text).toMatch(/ The person reads it as Markdown\.$/)
     expect(w.notes[1]).toEqual({ sessionId: 'a', line: { text: 'To the person: "Later"', summary: 'Later', mail: [{ messageId: sentId(answered.text) }] } })
     expect((await w.tool('a', 'send', { to: 'person', kind: 'note', text: 'x', choices: ['a'] })).isError).toBe(true)
-    await w.tool('a', 'send', { to: 'b', kind: 'ask', text: 'Which branch?' })
+    expect((await w.tool('w', 'send', { to: 'parent', kind: 'ask', text: 'Which branch?' })).text).toMatch(/^Sent /)
     expect(w.notes).toHaveLength(2)
   })
 
@@ -280,6 +280,16 @@ describe("a mail to the person, in its sender's conversation (§4)", () => {
     const again = await person.answer(p.id, 'and dev later')
     expect(w.store.mailbox.messages.message(again.id)).toMatchObject({ replyTo: p.id, needsReply: false })
     expect(w.store.mailbox.replies.isAnswer(w.store.mailbox.messages.message(again.id)!)).toBe(false)
+  })
+
+  it('refuses a late pick on an ask already closed, writing nothing, as the same pick across is refused', async () => {
+    const w = world()
+    const person = new MailPerson(w.mail, w.store.mailbox, { session: (id) => ({ name: id, state: 'idle' }) })
+    const p = ask(w, A, PERSON, 'Target main or dev?', ['main', 'dev'])
+    await person.answer(p.id, 'main', 1)
+    const before = w.store.mailbox.messages.repliesTo(p.id).length
+    await expect(person.answer(p.id, '', 2)).rejects.toThrow()
+    expect(w.store.mailbox.messages.repliesTo(p.id)).toHaveLength(before)
   })
 })
 

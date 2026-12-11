@@ -110,6 +110,14 @@ export function checkedBody(text: string): string {
 export const bodyRefusal = (text: string): Extract<Refusal, { why: 'too_long' }> | null =>
   text.length > BODY_CHARS ? { why: 'too_long', limit: BODY_CHARS } : null
 
+/** §1.4: choices go only with an ask, choice only with an answer, and every mail has words (an answer may pick a choice instead) */
+export function kindRefusal(kind: 'answer' | 'ask' | 'note', a: { text?: string | undefined; choice?: number | undefined; choices?: readonly string[] | undefined }): Refusal | null {
+  if (a.choices?.length && kind !== 'ask') return { why: 'choices_need_ask' }
+  if (a.choice !== undefined && kind !== 'answer') return { why: 'choice_needs_answer' }
+  if (!a.text?.trim() && a.choice === undefined) return { why: 'no_text' }
+  return null
+}
+
 /** The choice an answer picks from what its ask offers (docs/plans/mail-kinds.md §2.2 rule 6): none, or a number from the list */
 export function pickedChoice(ask: MailRow | undefined, mailId: string, choice: number | undefined): { n: number; text: string } | undefined {
   if (choice === undefined) return undefined

@@ -1,13 +1,13 @@
 import { HubMailResult, displayName, errorMessage, oneLineText } from '@cc/protocol'
-import type { MailRow, MailStore } from '../dev-services/store/mailbox.js'
+import type { MailStore } from '../dev-services/store/mailbox.js'
+import type { Ending } from './port.js'
 import { isPeerAnswer, reasonWord } from '../kernel/rpc-error.js'
 import { withoutStop } from '../kernel/tool-answers.js'
 import { PERSON, PERSON_ID, inHubTerms, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
-import { idCompletes } from '../kernel/session-ref.js'
 import type { FoundEntry } from './find.js'
 import type { MailReach } from './reach.js'
 import type { Mailbox } from './mailbox.js'
-import type { RefComputers } from './shown-ids.js'
+import { completes, type RefComputers } from './shown-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
@@ -20,9 +20,7 @@ import { DAY_MS } from '../kernel/time-constants.js'
  * What a send across came to: the message id on both sides, the recipient's name and computer, and for an answer the ask it ended here
  * and the sender's asks that ended with it (`Mailbox.sentAcross`); or why not, with nothing written
  */
-export type AcrossSent =
-  | { ok: true; messageId: string; to: string; address: string; computer: string; ended: MailRow | null; withdrawn: MailRow[] }
-  | { ok: false; why: string; said: AcrossFact }
+export type AcrossSent = ({ ok: true; messageId: string; to: string; address: string; computer: string } & Ending) | { ok: false; why: string; said: AcrossFact }
 
 /** One side of a link this host calls: a hub that offered on a connection here, or a machine this hub links */
 export type AcrossPeer = {
@@ -103,7 +101,7 @@ const sameMessage = (a: Unsure['fields'], b: Unsure['fields']): boolean =>
   a.text === b.text &&
   a.replyTo === b.replyTo &&
   a.needsReply === b.needsReply &&
-  (a.ends ?? true) === (b.ends ?? true) &&
+  (a.ends !== false) === (b.ends !== false) &&
   (a.urgent ?? false) === (b.urgent ?? false) &&
   JSON.stringify(a.choices ?? null) === JSON.stringify(b.choices ?? null) &&
   a.choice === b.choice
@@ -118,47 +116,11 @@ const UNSURE_MAX = 500
  */
 export type Kept = { text: string; needsReply: boolean; urgent?: boolean; replyTo?: string; ends?: boolean; choices?: string[]; question?: true; choice?: number }
 
-/**
- * What goes to a peer of a send's fields (docs/plans/mail-kinds.md §5): all of them to one that reads mail kinds. To an older one an answer
- * goes as its reply, with `choice: 0` when it answers an ask with choices in words (it refuses a missing choice); an ask or a note said in
- * reply goes as a new mail headed `Re <id>:`, so it settles nothing there
- */
-export type KindFields = { text: string; replyTo?: string | undefined; ends?: boolean | undefined; choice?: number | undefined }
-export function forPeer(f: KindFields, kinds: boolean | undefined, hasChoices: (id: string) => boolean): { text: string; replyTo?: string; ends?: boolean; choice?: number } {
-  const { text, replyTo, ends, choice } = f
-  const picked = { text, ...(choice !== undefined ? { choice } : {}) }
-  if (replyTo === undefined) return picked
-  if (kinds) return { ...picked, replyTo, ...(ends !== undefined ? { ends } : {}) }
-  if (ends === false) return { ...picked, text: `Re ${replyTo}: ${text}` }
-  return { ...picked, replyTo, ...(choice === undefined && hasChoices(replyTo) ? { choice: 0 } : {}) }
-}
-
 /** The other side's answer to one call (`AcrossCore.ask`): written there, or refused; `maybe`: it may have been written there */
 export type Answer = { ok: true; messageId: string; to: string; address: string; ended?: boolean } | { ok: false; why: string; said: AcrossFact; text?: string; maybe?: boolean }
 
 /** A send to a side not connected now: not sent */
 export const unreachable = (peer: AcrossPeer) => ({ ok: false as const, why: 'link_down', said: peer.away?.() ?? { fact: 'away' as const, computer: peer.name } })
-
-/**
- * Whether `full` is the session `named` names, as the host that has it named it back (#2703): the same address, or the same host and
- * machine (`<machine>.`) with `named`'s id, short or whole, completed (`idCompletes`). Never another party (`person`), another
- * machine's session or another id: a peer's answer cannot point a copy elsewhere
- */
-export function completes(named: string, full: string): boolean {
-  if (named === full) return true
-  const a = parseAddress(named)
-  const b = parseAddress(full)
-  if (a?.kind !== 'session' || b?.kind !== 'session' || a.host !== b.host) return false
-  const [aOn, aId] = machineAndId(a.sessionId)
-  const [bOn, bId] = machineAndId(b.sessionId)
-  return aOn === bOn && idCompletes(aId, bId)
-}
-
-/** A session id as its machine's prefix (`m1.`, or none) and its own id */
-function machineAndId(sessionId: string): [string, string] {
-  const dot = sessionId.indexOf('.')
-  return dot < 0 ? ['', sessionId] : [sessionId.slice(0, dot + 1), sessionId.slice(dot + 1)]
-}
 
 export class AcrossCore {
   protected peers: AcrossPeers | null = null
@@ -312,7 +274,7 @@ export class AcrossCore {
     const r = parsed.data
     const why = (!r.ok && reasonWord(r.why)) || 'refused'
     if (!r.ok) return { ok: false, why, said: { fact: 'refused', computer: peer.name, why }, text: r.text }
-    return { ok: true, messageId: oneLineText(r.messageId, 200), to: displayName(r.to, 120), address: r.address, ...(r.ended !== undefined ? { ended: r.ended } : {}) }
+    return { ...r, messageId: oneLineText(r.messageId, 200), to: displayName(r.to, 120) }
   }
 
   /** A session here as the other side's answer names it, to `reader` there in its terms; written whatever its label */

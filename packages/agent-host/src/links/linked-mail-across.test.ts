@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { runCleanups } from './links-world.test-helpers.js'
 import { C1, H1, W1, hubHost, machineHost, remoteChild, sid } from './reverse-link.test-helpers.js'
 import { startedByHubKey } from './starting-hub.js'
-import { sessionAddress } from '../kernel/address.js'
+import { PERSON, sessionAddress } from '../kernel/address.js'
 import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
@@ -252,6 +252,43 @@ describe('mail kinds across a link (#2689, docs/plans/linked-mail.md §13)', () 
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
   })
 
+  it('an answer that raced a withdrawal there ends nothing here, as the other side said, and the withdrawal arrives after', async () => {
+    const { machine, hub } = await rig()
+    const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'ask', text: 'Fix it' }))
+    await eventually(() => machine.store.mailbox.messages.recipient(T, at(machine, W1)) !== undefined)
+    // The machine has not heard of the withdrawal when its session answers
+    let release = () => {}
+    machine.holdMethod('host.mailRows', new Promise<void>((r) => (release = r)))
+    await tool(hub, H1, 'handled', { mailId: T })
+    const r = await tool(machine, W1, 'reply', { mailId: T, kind: 'answer', text: 'done' })
+    expect(r.text).toContain(', a note: nothing there waited for your answer.')
+    expect(machine.store.mailbox.messages.recipient(T, at(machine, W1))).toMatchObject({ settled: null, answerId: null })
+    release()
+    await eventually(() => machine.store.mailbox.messages.recipient(T, at(machine, W1))?.settled === 'withdrawn')
+    expect(hub.store.mailbox.messages.recipient(T, at(hub, `m1.${W1}`))).toMatchObject({ settled: 'withdrawn', answerId: null })
+  })
+
+  it("a machine session's card withdrawn there leaves the hub's window", async () => {
+    const { machine, hub } = await rig()
+    const P = idOf(await tool(machine, C1, 'send', { to: 'person', kind: 'ask', text: 'May I merge?' }))
+    await eventually(() => hub.store.mailbox.messages.message(P) !== undefined)
+    const seen: string[][] = []
+    const off = hub.mail!.mailbox.onChange((c) => seen.push(c.recipients))
+    await tool(machine, C1, 'handled', { mailId: P })
+    await eventually(() => hub.store.mailbox.messages.recipient(P, PERSON)?.settled === 'withdrawn')
+    off()
+    expect(seen.some((r) => r.includes(PERSON))).toBe(true)
+  })
+
+  it("a send made again after its answer was lost says whether it ended an ask there, as written the first time", async () => {
+    const { hub } = await rig()
+    const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'ask', text: 'Fix it' }))
+    await tool(hub, H1, 'handled', { mailId: T })
+    const answer = { sessionId: W1, to: at(hub, H1), text: 'done', replyTo: T, ends: true, id: 'm1.m_01JRETRYTEST00000000000000' }
+    expect(await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, answer)).toMatchObject({ ok: true, ended: false })
+    expect(await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, answer)).toMatchObject({ ok: true, messageId: answer.id, ended: false })
+  })
+
   it('a late answer to an ask marked handled ends it on both sides', async () => {
     const { machine, hub } = await rig()
     const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
@@ -260,6 +297,25 @@ describe('mail kinds across a link (#2689, docs/plans/linked-mail.md §13)', () 
     expect((await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', text: 'main after all' })).text).toMatch(/^Answered /)
     expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: 'answered' })
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
+  })
+})
+
+describe('mail kinds with a peer that does not read them (#2689, linked-mail.md §13)', () => {
+  it("an older machine's reply to a note said under a task answers the note's sender with a note, and leaves the task waiting", async () => {
+    const { machine, hub } = await rig()
+    ;(hub.links.get('m1') as unknown as { kindsBack: boolean }).kindsBack = false
+    const T = idOf(await tool(hub, H1, 'send', { to: `m1.${W1}`, kind: 'ask', text: 'Fix the login bug' }))
+    const N = idOf(await tool(hub, H1, 'reply', { mailId: T, kind: 'note', text: 'FYI CI is red on main' }))
+    // The note went as a new mail headed with what it is said to, so it ends nothing there either
+    await eventually(() => machine.store.mailbox.messages.message(N) !== undefined)
+    expect(machine.store.mailbox.messages.message(N)).toMatchObject({ body: `Re ${T}: FYI CI is red on main`, replyTo: null })
+    // What an older machine sends for its session's reply to it: replyTo, no `ends`
+    const r = await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, { sessionId: W1, to: at(hub, H1), text: 'ok, thanks', replyTo: N })
+    expect(r).toMatchObject({ ok: true, ended: false })
+    expect(hub.store.mailbox.messages.recipient(T, at(hub, `m1.${W1}`))).toMatchObject({ settled: null, answerId: null })
+    // Its reply to the task itself is still the answer
+    expect(await hub.mail!.across.fromMachine({ id: 'm1', name: 'Remote box' }, { sessionId: W1, to: at(hub, H1), text: 'fixed', replyTo: T })).toMatchObject({ ok: true, ended: true })
+    expect(hub.store.mailbox.messages.recipient(T, at(hub, `m1.${W1}`))).toMatchObject({ settled: 'answered' })
   })
 })
 
@@ -456,6 +512,17 @@ describe('a send that arrived but whose answer was lost (#2067 review)', () => {
     expect(again.text).toMatch(/^Sent /)
     expect(machine.store.mailbox.messages.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.body)).toEqual(['did this arrive?'])
     expect(hub.store.mailbox.messages.recipient(idOf(again), at(hub, `m1.${W1}`))).toBeDefined()
+  })
+
+  it('an answer in the words of a note whose answer was lost is a mail of its own, and it ends the ask', async () => {
+    const { machine, hub } = await rig()
+    const T = idOf(await tool(machine, W1, 'send', { to: `${machine.hubs.mailHubs()[0]!.label}.${H1.slice(0, 8)}`, kind: 'ask', text: 'which branch?' }))
+    losesNextAnswer(hub)
+    expect((await tool(hub, H1, 'reply', { mailId: T, kind: 'note', text: 'main' })).isError).toBe(true)
+    const a = await tool(hub, H1, 'reply', { mailId: T, kind: 'answer', text: 'main' })
+    expect(a.text).toMatch(/^Answered /)
+    expect(machine.store.mailbox.messages.repliesTo(T).map((m) => m.body)).toEqual(['main', 'main'])
+    await eventually(() => machine.store.mailbox.messages.recipient(T, at(hub, H1))?.settled === 'answered')
   })
 
   it("the recipient's reply goes through, and the sender keeps its copy of what it answers", async () => {
