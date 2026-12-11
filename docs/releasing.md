@@ -220,7 +220,7 @@ script rehearses by default and why nothing publishes automatically.
   bundle job (and so the same cache when the image is the same).
 - **The remote Node's Windows host tests** (2026-11-06): `host tests, remote Node` runs the
   whole set on Linux (7 to 10 minutes of tests) and in three shards on Windows, split by each file's
-  measured time (`tooling/os-tests.ts --remote-node --shard`). One Windows job took 13.2 to 18.6
+  measured time (`tooling/test-shards.ts --remote-node --shard`). One Windows job took 13.2 to 18.6
   minutes of tests (the limit, 20, with its setup) and was cancelled at the limit in 18 of the 34
   runs of main from 2026-11-04 to 2026-11-05. Two shards took 6.0 and 9.1 minutes of tests in the
   first full run, once the split had each file's time (below); three from #2697, when the two jobs

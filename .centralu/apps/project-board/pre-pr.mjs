@@ -49,8 +49,8 @@ const COPY_PREFIX = 'cc-board-pre-pr-'
 // pre-pr side by side (outside the write line), and one's clean-up must not take what the other uses
 let calls = 0
 
-/** The last line of the script's stdout that is a JSON object: its answer. */
-function answerOf(stdout) {
+/** The last line of a script's stdout that is a JSON object: its answer. */
+export function answerOf(stdout) {
   const lines = String(stdout ?? '').trim().split('\n').reverse()
   for (const line of lines) {
     try {

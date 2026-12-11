@@ -77,8 +77,8 @@ const checkoutEnv = process.env.PROJECT_BOARD_QUEUE_CHECKOUT
 // and a failed job named here (exact names, `*` for any characters) counts as one: a known-flaky job.
 // PROJECT_BOARD_QUEUE_FLAKY (the list as JSON): for the tests only
 // The main guard (#1259, main-guard.mjs): on where changes land after the fast tier (`ci.landTier` "quick"), unless
-// `queue.guard.enabled` is false. `jobPaths` attributes a failed job to paths (a job name, or the start of a matrix
-// job's, → path prefixes ending in "/" or exact paths): the culprit is then the one commit that touches them.
+// `queue.guard.enabled` is false. `reachScript`: the repository's script that says which commits' files a failed job runs for
+// (`--reach`, main-guard.mjs reachOf); without one, any commit can be a failure's culprit.
 // PROJECT_BOARD_QUEUE_GUARD ("on" or "off"): for the tests only
 const guardConf = config.queue?.guard ?? {}
 const DEFAULT_SETUP_INPUTS = ['.github/**/*', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '**/rust-toolchain*', '**/Cargo.lock']
@@ -111,9 +111,7 @@ export const QUEUE = {
     ? {
         // The queue lands nothing while more of main's full runs than this are unfinished (#1259): each landing adds one
         maxMainRuns: Math.max(1, Number(process.env.PROJECT_BOARD_QUEUE_MAX_MAIN_RUNS) || Number(guardConf.maxMainRuns ?? 3) || 3),
-        jobPaths: Object.fromEntries(
-          Object.entries(guardConf.jobPaths ?? {}).filter(([k, v]) => k && Array.isArray(v) && v.every((p) => typeof p === 'string' && p)),
-        ),
+        reachScript: typeof guardConf.reachScript === 'string' && guardConf.reachScript ? guardConf.reachScript : null,
         // What the steps that set a job up read (#1435): the browser install takes its version from the lockfile, the system
         // libraries come from build.yml, the toolchain from its pin. A commit that changes one of these may be what fails
         // setup, twice, so main's red is hunted when one is among the commits since the last green.

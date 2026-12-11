@@ -11,9 +11,10 @@ import { workflowCheckNames } from '../.centralu/apps/project-board/ci.mjs'
 import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failureOf } from '../.centralu/apps/project-board/run-failure.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { dispatchInputs, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
-import { LINUX_LEFT_OUT, MAC_TESTS, REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
+import { LINUX_LEFT_OUT, MAC_TESTS, timedTests } from './os-tests.js'
+import { REMOTE_NODE_TESTS, balance, remoteNodeTests } from './test-shards.js'
 // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
-import { CHANGED_MAX, changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 // Like release-workflow.test.ts, inspect the workflow without adding a YAML dependency.
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
@@ -124,7 +125,7 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
       'windows-tests': 'full',
       'e2e-chromium': 'code',
       'ux-tasks': 'code',
-      'host-tests-remote-node': 'host_tests',
+      'host-tests-remote-node': 'remote_node',
       keeper: 'host',
       'keeper-linux': 'host',
     })
@@ -612,28 +613,28 @@ describe('CI leaves out the jobs a commit cannot affect, and every check still r
 })
 
 describe('what a commit needs, from the files it changes (.github/scripts/ci-changes.mjs)', () => {
-  const none = { bundle: false, host: false, host_tests: false, code: false }
+  const none = { bundle: false, host: false, host_tests: false, remote_node: false, code: false }
   it.each([
     ['documents only', ['docs/agent-host/README.md', 'README.md', '.github/PULL_REQUEST_TEMPLATE.md'], none],
-    ['host tests only', ['packages/agent-host/src/store.test.ts', 'packages/agent-host/src/fake-exe.test-helpers.ts'], { ...none, host_tests: true, code: true }],
+    ['host tests only', ['packages/agent-host/src/store.test.ts', 'packages/agent-host/src/fake-exe.test-helpers.ts'], { ...none, host_tests: true, remote_node: true, code: true }],
     ['UI scenarios only', ['e2e/control-loop.spec.ts', 'e2e/fixtures/control.ts'], { ...none, code: true }],
-    ['tooling tests', ['tooling/launcher-serve.test.ts', 'vitest.config.ts'], { ...none, host_tests: true, code: true }],
+    ['tooling tests', ['tooling/launcher-serve.test.ts', 'vitest.config.ts'], { ...none, host_tests: true, remote_node: true, code: true }],
     // Read by the keeper's Rust tests too (host_proc/tests.rs), which only the host jobs run
-    ['the Node floor fixture', ['tooling/fixtures/node-floor.json'], { ...none, host: true, host_tests: true, code: true }],
+    ['the Node floor fixture', ['tooling/fixtures/node-floor.json'], { ...none, host: true, host_tests: true, remote_node: true, code: true }],
     ['the window only', ['packages/ui/src/app/App.tsx', 'packages/core/src/grid/grid.ts', 'apps/web/index.html'], { ...none, bundle: true, code: true }],
-    ['the host', ['packages/agent-host/src/rpc.ts'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['the shell', ['apps/desktop/src-tauri/src/main.rs'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['the workflow', ['.github/workflows/build.yml'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['the workflow\'s scripts', ['.github/scripts/ci-changes.mjs'], { bundle: true, host: true, host_tests: true, code: true }],
+    ['the host', ['packages/agent-host/src/rpc.ts'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['the shell', ['apps/desktop/src-tauri/src/main.rs'], { bundle: true, host: true, host_tests: true, remote_node: false, code: true }],
+    ['the workflow', ['.github/workflows/build.yml'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['the workflow\'s scripts', ['.github/scripts/ci-changes.mjs'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
     // What a build or the type checker reads runs everything, even where tests or the window live
-    ['the shared TypeScript config', ['tooling/tsconfig.base.json'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['the window\'s TypeScript config', ['packages/ui/tsconfig.json'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['the lockfile', ['pnpm-lock.yaml'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['a package manifest', ['packages/ui/package.json'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['the web build\'s config', ['apps/web/vite.config.ts'], { bundle: true, host: true, host_tests: true, code: true }],
-    ['the alias map the builds read', ['tooling/aliases.ts'], { bundle: true, host: true, host_tests: true, code: true }],
+    ['the shared TypeScript config', ['tooling/tsconfig.base.json'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['the window\'s TypeScript config', ['packages/ui/tsconfig.json'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['the lockfile', ['pnpm-lock.yaml'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['a package manifest', ['packages/ui/package.json'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['the web build\'s config', ['apps/web/vite.config.ts'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
+    ['the alias map the builds read', ['tooling/aliases.ts'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
     // A document that ships (the app template's) is not a document here
-    ['an app template document', ['packages/agent-host/app-template/AGENTS.md'], { bundle: true, host: true, host_tests: true, code: true }],
+    ['an app template document', ['packages/agent-host/app-template/AGENTS.md'], { bundle: true, host: true, host_tests: true, remote_node: true, code: true }],
     ['nothing', [], none],
   ])('%s', (_what, files, needs) => {
     expect(classify(files)).toEqual(needs)
@@ -691,7 +692,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
     expect(tierOf({ files: ['packages/agent-host/src/rpc.ts'], draft: true }).tier).toBe('none')
     expect(tierOf({ files: ['packages/agent-host/src/rpc.ts'], draft: false }).tier).toBe('quick')
     expect(tierOf({ files: null, onMain: true, draft: true }).tier).toBe('full')
-    expect(outputs('none', classify(['packages/agent-host/src/rpc.ts']))).toEqual({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', changed: '', e2e_affected: 'off' })
+    expect(outputs('none', classify(['packages/agent-host/src/rpc.ts']))).toEqual({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', remote_node: 'off', code: 'off', changed: '', e2e_affected: 'off' })
   })
 
   it('reads a draft from the event file, and reads anything else as not a draft', () => {
@@ -711,9 +712,9 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
 
   it('answers off for every group on a quick run, so neither a job nor its stand-in runs', () => {
     const host = classify(['packages/agent-host/src/rpc.ts'])
-    expect(outputs('quick', host)).toEqual({ quick: 'true', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', changed: '', e2e_affected: 'off' })
-    expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', changed: '', e2e_affected: 'off' })
-    expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', changed: '', e2e_affected: 'off' })
+    expect(outputs('quick', host)).toEqual({ quick: 'true', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', remote_node: 'off', code: 'off', changed: '', e2e_affected: 'off' })
+    expect(outputs('full', host)).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'true', host: 'true', host_tests: 'true', remote_node: 'true', code: 'true', changed: '', e2e_affected: 'off' })
+    expect(outputs('full', classify(['docs/a.md']))).toEqual({ quick: 'true', full: 'true', batch: 'off', bundle: 'false', host: 'false', host_tests: 'false', remote_node: 'false', code: 'false', changed: '', e2e_affected: 'off' })
     // Every answer a job's gate reads is one `changes` gives (`fail_fast` is written beside the groups, see failFastOf);
     // `changed` is a list the test jobs read, never a gate
     const gates = new Set([...workflow.matchAll(/needs\.changes\.outputs\.(\w+) == '(true|false)'/g)].map((m) => m[1]))
@@ -725,14 +726,14 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
   it('answers on a batch run the groups by the files, the changed files for the scenarios, and whether they narrow', () => {
     const at = (files: string[]) => outputs('batch', classify(files), files)
     // A host change: every group its files reach, and every scenario (the host reaches the screen)
-    expect(at(['packages/agent-host/src/rpc.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', changed: '["packages/agent-host/src/rpc.ts"]', e2e_affected: 'false' })
+    expect(at(['packages/agent-host/src/rpc.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'true', host: 'true', host_tests: 'true', remote_node: 'true', code: 'true', changed: '["packages/agent-host/src/rpc.ts"]', e2e_affected: 'false' })
     // A tool's change reaches no screen file: the scenarios that import it, and no bundle, keeper or content verify
-    expect(at(['tooling/os-tests.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', code: 'true', changed: '["tooling/os-tests.ts"]', e2e_affected: 'true' })
+    expect(at(['tooling/os-tests.ts'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', remote_node: 'false', code: 'true', changed: '["tooling/os-tests.ts"]', e2e_affected: 'true' })
     // The scenarios themselves are screen files (a host a scenario starts by its path is one no import reaches): every spec
     expect(at(['e2e/fixtures/theme.ts'])).toMatchObject({ code: 'true', changed: '["e2e/fixtures/theme.ts"]', e2e_affected: 'false' })
     // Documents are no group's, and no test's input
     expect(at(['docs/a.md', 'tooling/os-tests.ts'])).toMatchObject({ changed: '["tooling/os-tests.ts"]' })
-    expect(at(['docs/a.md'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', changed: '[]', e2e_affected: 'true' })
+    expect(at(['docs/a.md'])).toEqual({ quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'false', remote_node: 'false', code: 'false', changed: '[]', e2e_affected: 'true' })
     // A file that makes everything run: the whole lists and every scenario
     expect(at(['package.json', 'tooling/os-tests.ts'])).toMatchObject({ bundle: 'true', changed: '', e2e_affected: 'false' })
     // A list too long for an environment variable: every scenario
@@ -744,7 +745,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
   })
 
   it('runs everything when the changed files are not known', () => {
-    expect(classify(null)).toEqual({ bundle: true, host: true, host_tests: true, code: true })
+    expect(classify(null)).toEqual({ bundle: true, host: true, host_tests: true, remote_node: true, code: true })
   })
 
   /*
@@ -796,7 +797,7 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       f.merge('upper', 'lower')
       const { files } = changedFiles(f.dir, 'main')
       expect(files!.sort()).toEqual(['docs/upper.md', 'packages/agent-host/src/x.ts'])
-      expect(classify(files)).toEqual({ bundle: true, host: true, host_tests: true, code: true })
+      expect(classify(files)).toEqual({ bundle: true, host: true, host_tests: true, remote_node: true, code: true })
       // Its own layer alone (the merge commit against its first parent) would have been documents only
       expect(f.git('diff', '--name-only', 'HEAD^1', 'HEAD')).toBe('docs/upper.md')
     } finally {
@@ -817,8 +818,8 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       return Object.fromEntries(readFileSync(out, 'utf8').trim().split('\n').map((l) => l.split('=')))
     }
     const none = { batch: 'off', changed: '', e2e_affected: 'off' }
-    const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', ...none, fail_fast: 'false' }
-    const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', code: 'true', ...none, fail_fast: 'false' }
+    const off = { quick: 'true', full: 'off', bundle: 'off', host: 'off', host_tests: 'off', remote_node: 'off', code: 'off', ...none, fail_fast: 'false' }
+    const all = { quick: 'true', full: 'true', bundle: 'true', host: 'true', host_tests: 'true', remote_node: 'true', code: 'true', ...none, fail_fast: 'false' }
     try {
       f.git('update-ref', 'refs/remotes/origin/main', 'main')
       f.git('checkout', '-q', '-b', 'docs')
@@ -831,12 +832,12 @@ describe('what a commit needs, from the files it changes (.github/scripts/ci-cha
       // A manual run on the same commit: everything, or what the files need when `everything` is unticked
       // (the only runs where a failed verify cancels the rest)
       expect(answer('true')).toEqual({ ...all, fail_fast: 'true' })
-      expect(answer('false')).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', code: 'false', ...none, fail_fast: 'true' })
+      expect(answer('false')).toEqual({ quick: 'true', full: 'true', bundle: 'false', host: 'false', host_tests: 'false', remote_node: 'false', code: 'false', ...none, fail_fast: 'true' })
       // The merge queue's batch (#2729): its files, though `everything` keeps its default
       f.git('checkout', '-q', 'docs')
       f.commit({ 'tooling/x.ts': 'export {}' }, 'a tool')
       f.merge('docs', 'main')
-      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true' }
+      const batch = { quick: 'true', full: 'off', batch: 'true', bundle: 'false', host: 'false', host_tests: 'true', remote_node: 'false', code: 'true', changed: '["tooling/x.ts"]', e2e_affected: 'true', fail_fast: 'true' }
       expect(answer('true', false, 'quick')).toEqual(batch)
       expect(answer('false', false, 'quick')).toEqual(batch)
       // A commit on main
@@ -963,17 +964,271 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
     expect(() => ask({ not: 'a list' })).toThrow()
   })
 
+  // #2794: the main guard blamed a window-only commit for a host test on Windows; it now asks which commits reach the failed jobs
+  it("names each job's group as its `if:` asks it, and every other job runs for any change", () => {
+    const jobs = (parseDocument(workflow).toJS() as { jobs: Record<string, { name: string; if?: string; strategy?: { matrix?: { target?: string[] } } }> }).jobs
+    const seen = new Set<string>()
+    for (const [id, job] of Object.entries(jobs)) {
+      const asked = /needs\.changes\.outputs\.(bundle|host_tests|host|remote_node|code) == 'true'/.exec(job.if ?? '')?.[1] ?? null
+      // A matrix job is named by its matrix: the targets (bundles), or the text before the matrix part
+      const names = job.name === '${{ matrix.target }}' ? (jobs['bundle-skipped']?.strategy?.matrix?.target ?? []) : [job.name.replace(/\s*\$\{\{.*$/, '').replace(/\($/, '(x)')]
+      for (const name of names) {
+        // A stand-in (`*-skipped`) answers on the other side of the same group, under the same name
+        if (id.endsWith('-skipped')) continue
+        expect(jobGroup(name), `${id}: ${name}`).toBe(asked)
+        if (asked) seen.add(name)
+      }
+    }
+    // Every entry of the list names a job that is there
+    for (const [key] of JOB_GROUPS) expect([...seen].some((n) => n === key || n.startsWith(`${key} `) || n.startsWith(`${key}(`)), key).toBe(true)
+  })
+
+  it('answers which commits reach the failed jobs, from their files on stdin (`--reach`)', () => {
+    const ask = (input: unknown) => JSON.parse(execFileSync(process.execPath, [SCRIPT, '--reach'], { input: JSON.stringify(input), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }))
+    const commits = [
+      { sha: 'ui', files: ['packages/ui/src/App.tsx', 'e2e/inbox.spec.ts', 'docs/a.md'] },
+      { sha: 'host', files: ['packages/agent-host/src/sessions/x.ts'] },
+      { sha: 'docs', files: ['docs/a.md'] },
+    ]
+    expect(ask({ jobs: ['host tests, remote Node (windows-2022 2/3)'], commits })).toEqual({ groups: { 'host tests, remote Node (windows-2022 2/3)': 'remote_node' }, reach: { ui: false, host: true, docs: false } })
+    // A job that runs for any change: every commit can reach it
+    expect(ask({ jobs: ['verify (vitest 1/4)'], commits }).reach).toEqual({ ui: true, host: true, docs: true })
+    expect(ask({ jobs: ['e2e (chromium 1/2)', 'keeper e2e'], commits }).reach).toEqual({ ui: true, host: true, docs: false })
+    expect(reaches(['packages/ui/src/App.tsx'], ['host tests, remote Node (macos-15 1/2)'])).toBe(false)
+    expect(() => ask({ jobs: 'verify' })).toThrow()
+    // The main guard runs this one file alone, copied out of the red commit: it imports nothing of the repository's
+    expect(readFileSync(SCRIPT, 'utf8')).not.toMatch(/^import .* from '\.{1,2}\//m)
+  })
+
   it('is the only list of paths: the merge queue names none, and starts a batch with the input CI reads as a batch (#2729)', () => {
-    for (const file of ['batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs']) {
+    for (const file of ['batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs', 'main-guard.mjs']) {
       const text = readFileSync(new URL(`../.centralu/apps/project-board/${file}`, import.meta.url), 'utf8')
       expect(text, file).not.toMatch(/packages\/(ui|platform|core|agent-host|protocol)\/|apps\/web\/|\be2e\//)
     }
     const project = JSON.parse(readFileSync(new URL('../.centralu/apps/project-board/project.json', import.meta.url), 'utf8'))
     expect(project.ci.landTier).toBe('quick')
     expect(project.ci.screen).toBeUndefined()
+    // The main guard asks the script which commits reach a failed job, and keeps no paths of its own (#2794)
+    expect(project.queue.guard.jobPaths).toBeUndefined()
+    expect(project.queue.guard.reachScript).toBe('.github/scripts/ci-changes.mjs')
     expect(dispatchInputs({ tiers: true, landTier: project.ci.landTier })).toEqual({ tier: 'quick' })
     expect(tierOf({ files: ['packages/ui/src/App.tsx'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('batch')
     expect(workflow).toContain('DISPATCH_TIER: ${{ inputs.tier }}')
+  })
+})
+
+// What the import walks below read: the repository's tracked files, its workspace packages, and how a file names another
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
+const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean))
+const posix = (p: string) => p.split(sep).join('/')
+const norm = (p: string) => posix(join(p))
+const CODE = /\.(m?[jt]sx?|cjs|html|css)$/
+const SPEC = /\.spec\.[mc]?tsx?$/
+const isDoc = (f: string) => f.endsWith('.md') || f.startsWith('docs/')
+const isTest = (f: string) => /\.test\.(ts|tsx|mts|mjs)$/.test(f) || /\.test-helpers\.(ts|mts)$/.test(f) || f.startsWith('tooling/')
+const packages = new Map<string, string>()
+for (const f of tracked) {
+  if (!/^(packages|apps)\/[^/]+\/package\.json$/.test(f)) continue
+  const name = JSON.parse(readFileSync(join(ROOT, f), 'utf8')).name
+  if (typeof name === 'string') packages.set(name, dirname(f))
+}
+
+/** The tracked file a path names, with the extensions a bundler or Node would try */
+const resolveFile = (base: string): string | null => {
+  const b = norm(base)
+  const plain = b.replace(/\.[cm]?js$/, '')
+  for (const c of [b, `${b}.ts`, `${b}.tsx`, `${b}.mts`, `${b}.mjs`, `${b}.js`, `${b}.json`, `${b}/index.ts`, `${b}/index.tsx`, `${plain}.ts`, `${plain}.tsx`, `${plain}.mts`]) if (tracked.has(c)) return c
+  return null
+}
+const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+const SPEC_RE = /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g
+/** The tracked file an import specifier names: a relative path, or a workspace package and what follows its name */
+const specFile = (file: string, spec: string): string | null => {
+  if (spec.startsWith('.')) return resolveFile(join(dirname(file), spec))
+  const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!
+  const dir = packages.get(name)
+  if (!dir) return null
+  const sub = spec.slice(name.length)
+  return (sub ? (resolveFile(join(dir, 'src', sub)) ?? resolveFile(join(dir, sub))) : null) ?? resolveFile(join(dir, 'src', 'index'))
+}
+const imports = (file: string, src: string): string[] =>
+  [...src.matchAll(SPEC_RE)].map((m) => specFile(file, (m[1] ?? m[2] ?? m[3] ?? m[4]!).replace(/\?.*$/, ''))).filter((f): f is string => f !== null)
+/** Paths a file names: `new URL('x', import.meta.url)`, `join/resolve('a', 'b')`, and (not in a spec, whose strings are mostly text) any string that is a path */
+const named = (file: string, src: string): { files: string[]; dirs: string[] } => {
+  const code = stripComments(src)
+  const files: string[] = []
+  const dirs: string[] = []
+  const lookup = (rel: string) => {
+    const clean = rel.replace(/[?#].*$/, '').replace(/^\.\//, '')
+    if (!clean || clean.length > 200) return
+    const isDir = clean.endsWith('/')
+    const bases = [clean, join(dirname(file), clean)]
+    for (let d = dirname(file), i = 0; i < 3 && d !== '.'; i++) bases.push(join((d = dirname(d)), clean))
+    for (const b of bases) {
+      const n = norm(b)
+      const prefix = n.replace(/\/?$/, '/')
+      if (isDir ? [...tracked].some((t) => t.startsWith(prefix)) : tracked.has(n)) {
+        if (isDir) dirs.push(prefix)
+        else files.push(n)
+        return
+      }
+    }
+  }
+  for (const m of code.matchAll(/new URL\(\s*(['"`])([^'"`]+)\1\s*,\s*import\.meta\.url/g)) lookup(m[2]!)
+  for (const m of code.matchAll(/(?:join|resolve)\(([^()]*)\)/g)) {
+    const parts = [...m[1]!.matchAll(/(['"`])([^'"`]*)\1/g)].map((x) => x[2]!).filter(Boolean)
+    if (parts.length > 1) lookup(parts.join('/').replace(/\/+/g, '/'))
+  }
+  if (!SPEC.test(file)) {
+    for (const m of code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)) {
+      for (const part of m[2]!.split(/\s+/)) if (/[./]/.test(part) && part.length < 200) lookup(part)
+    }
+  }
+  return { files, dirs }
+}
+
+/*
+ * Coverage, not a subset (#2794): `remote_node` must name every file the host's tests on the remote's Node import or read, or a
+ * batch would skip them for a change that breaks them, and the main guard would blame no commit for their failure. This walks
+ * from what the job runs (the tests `REMOTE_NODE_TESTS` names, vitest.config.ts and the step's tooling/test-shards.ts): the
+ * imports of every file it reaches, and the paths it builds from literals (`new URL('…', import.meta.url)`, `join`/`resolve` of
+ * a folder it names and literals, `readFileSync('…')`, a one-line path helper called with a literal). A path it computes from a
+ * folder outside the three host packages (the repository's root, most often) is one the walk cannot follow: the file is listed
+ * in `COMPUTED` with what it reads that way, or the walk fails.
+ */
+describe("every file the host's tests on the remote's Node read is a change to them (#2794)", () => {
+  const OWN = /^packages\/(agent-host|protocol|common)\//
+  /** What the job's steps read besides what they run */
+  const STEPS: Record<string, string> = { 'packaging/remote-runtime.json': 'the Node the job pins' }
+  const CWD = 'the working folder of the processes it starts, which are named by their own paths'
+  /** Files that compute paths from a folder outside the three packages: what they read that way, and why nothing else */
+  const COMPUTED: Record<string, { why: string; reads?: string[] }> = {
+    'tooling/test-shards.ts': { why: 'reads the times file and vitest.config.ts under the root', reads: ['tooling/test-durations.json'] },
+    'vitest.config.ts': { why: "checks that each file `CC_TEST_FILES` lists is a file: the list is this job's own tests" },
+    'tooling/aliases.ts': { why: 'maps package names to entry files: a test reads only what it imports, which the walk follows by package name' },
+    'packages/agent-host/scripts/build-app-runtime.mjs': { why: "bundles the app runtime: under the root it reads what it imports (esbuild's inputs), the LICENSE it names, and its cache in node_modules" },
+    'packages/agent-host/src/rpc/method-rights-doc.test.ts': {
+      why: 'reads the host files `NAMED_IN_A_VARIABLE` names, each in the three packages',
+    },
+    'packages/agent-host/src/sessions/assistant-commands.test-helpers.ts': { why: 'the root is a path it masks in the output it compares' },
+    'scripts/frames-canary.mts': { why: 'reads the adapters folder in the host and starts scripts/frames-record.mts, both named' },
+    'packages/agent-host/src/dev-services/instance-lock.test.ts': { why: CWD },
+    'packages/agent-host/src/dev-services/store-copy.test.ts': { why: CWD },
+    'packages/agent-host/src/dev-services/store-durability.test.ts': { why: CWD },
+    'packages/agent-host/src/dev-services/store-min-reader.test.ts': { why: CWD },
+    'packages/agent-host/src/lifecycle/host-process.test-helpers.ts': { why: CWD },
+    'packages/agent-host/src/lifecycle/host-process-resume.test.ts': { why: CWD },
+    'packages/agent-host/src/lifecycle/host-process-start.test.ts': { why: CWD },
+    'packages/agent-host/src/lifecycle/work-job.test.ts': { why: CWD },
+    'packages/agent-host/src/tool-run.test.ts': { why: CWD },
+    'tooling/launcher-install.test.ts': { why: CWD },
+    'tooling/launcher-keys.test.ts': { why: CWD },
+    'tooling/launcher-node-floor.test.ts': { why: CWD },
+    'tooling/launcher-serve.test-helpers.ts': { why: CWD },
+    'tooling/launcher-serve.test.ts': { why: CWD },
+    'tooling/launcher-serve-detach.test.ts': { why: CWD },
+    'tooling/launcher-serve-run.test.ts': { why: CWD },
+  }
+  /** A path in the repository, a folder without its last `/` */
+  const place = (p: string) => norm(p).replace(/(.)\/$/, '$1')
+  const outside = (at: string) => !tracked.has(at) && (at === '.' || at.startsWith('..') || !OWN.test(`${at}/`))
+  const LIT = /^\s*(['"`])([^'"`$]*)\1\s*$/
+  const lit = (arg: string) => LIT.exec(arg)?.[2]
+  /** The folders (or files) each reached file names as a base, by name: its own folder, the working folder, its consts, what it imports */
+  const bases = new Map<string, Map<string, string>>()
+  function basesOf(file: string, code: string): Map<string, string> {
+    const own = new Map([['import.meta.dirname', dirname(file)], ['__dirname', dirname(file)], ['process.cwd()', '.']])
+    for (const m of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+      const theirs = bases.get(specFile(file, m[2]!) ?? '')
+      for (const [name = '', as = name] of m[1]!.split(',').map((x) => x.trim().split(/\s+as\s+/))) if (theirs?.has(name)) own.set(as, theirs.get(name)!)
+    }
+    for (const m of code.matchAll(/(?:const|let)\s+(\w+)\s*=\s*([^\n]+)/g)) {
+      const e = m[2]!.trim()
+      const url = /^(?:fileURLToPath\(|[\w.]*fromFileUrl\()?new URL\(\s*(['"`])([^'"`$]*)\1\s*,\s*import\.meta\.url\s*\)/.exec(e)
+      const call = /^(?:[\w.]*\.)?(?:resolve|join)\(\s*([\w.]+(?:\(\))?)\s*,([^()]*)\)$/.exec(e)
+      const parts = call?.[2]!.split(',').map(lit)
+      if (url) own.set(m[1]!, place(join(dirname(file), url[2]!)))
+      else if (/^dirname\(fileURLToPath\(import\.meta\.url\)\)/.test(e)) own.set(m[1]!, dirname(file))
+      else if (call && own.has(call[1]!) && parts!.every((p) => p !== undefined)) own.set(m[1]!, place(join(own.get(call[1]!)!, ...parts)))
+    }
+    bases.set(file, own)
+    return own
+  }
+  /** The files `file` reads by a path built from literals, and each path it computes from a folder outside the three packages */
+  function reads(file: string, src: string): { files: string[]; computed: string[] } {
+    let code = stripComments(src)
+    const files: string[] = []
+    const computed: string[] = []
+    const at = (p: string) => tracked.has(place(p)) && files.push(place(p))
+    const own = basesOf(file, code)
+    for (const [name, d] of own) {
+      at(d)
+      if (outside(d) && !['import.meta.dirname', '__dirname', 'process.cwd()'].includes(name)) computed.push(`${name} = ${d}`)
+    }
+    // A one-line helper `(p) => …new URL(`<prefix>${p}`, import.meta.url)…`: a call with a literal is a path under <prefix>
+    const helpers = [...code.matchAll(/const\s+(\w+)\s*=\s*\((\w+)(?::\s*string)?\)(?::\s*\w+)?\s*=>[^\n]*?new URL\(\s*(?:`([^`$]*)\$\{\2\}`|\2)\s*,\s*import\.meta\.url/g)]
+    for (const [def, name, , prefix = ''] of helpers) {
+      code = code.replace(def, '')
+      for (const m of code.matchAll(new RegExp(`\\b${name}\\(\\s*([^()]*?)\\s*\\)`, 'g'))) {
+        const l = lit(m[1]!)
+        if (l !== undefined) at(join(dirname(file), prefix + l))
+        else if (outside(place(join(dirname(file), prefix.replace(/[^/]*$/, ''))))) computed.push(m[0])
+      }
+    }
+    for (const m of code.matchAll(/new URL\(\s*([^,()]*?)\s*,\s*import\.meta\.url\s*\)/g)) {
+      const l = lit(m[1]!)
+      if (l !== undefined) at(join(dirname(file), l))
+      else if (outside(place(join(dirname(file), (/^`([^`$]*)/.exec(m[1]!)?.[1] ?? '').replace(/[^/]*$/, ''))))) computed.push(m[0])
+    }
+    for (const m of code.matchAll(/\b(?:resolve|join)\(\s*([\w.]+(?:\(\))?|(['"`])[^'"`$]*\2)\s*(?:,([^()]*))?\)/g)) {
+      const first = lit(m[1]!)
+      const base = first !== undefined ? '.' : own.get(m[1]!)
+      const parts = [...(first !== undefined ? [first] : []), ...(m[3] ? m[3].split(',').map(lit) : [])]
+      if (base === undefined) continue
+      if (parts.every((p) => p !== undefined)) at(join(base, ...parts))
+      else if (first === undefined && outside(base)) computed.push(m[0])
+    }
+    for (const m of code.matchAll(/\b(?:readFileSync|existsSync|readdirSync|readFile)\(\s*(['"`])([^'"`$]+)\1/g)) at(m[2]!)
+    return { files, computed }
+  }
+
+  const roots = [...tracked].filter((f) => (REMOTE_NODE_TESTS.some((p) => f.startsWith(p)) && /\.test\.(ts|tsx|mts|mjs)$/.test(f)) || f === 'vitest.config.ts' || f === 'tooling/test-shards.ts')
+  const reached = new Map<string, string>(Object.entries(STEPS))
+  const computed = new Map<string, string[]>()
+  // Depth first, so that a base a file imports is known before the file
+  const visit = (f: string, why: string) => {
+    if (reached.has(f)) return
+    reached.set(f, why)
+    if (!CODE.test(f)) return
+    const src = readFileSync(join(ROOT, f), 'utf8')
+    for (const i of imports(f, src)) visit(i, `imported by ${f}`)
+    const r = reads(f, src)
+    for (const x of r.files) visit(x, `read by ${f}`)
+    if (r.computed.length > 0) computed.set(f, [...new Set(r.computed)])
+    for (const x of COMPUTED[f]?.reads ?? []) visit(x, `read by ${f}: ${COMPUTED[f]!.why}`)
+  }
+  for (const r of roots) visit(r, 'what the job runs')
+
+  it('finds what is known to be read, so a walk that finds nothing cannot pass for coverage', () => {
+    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/routes.md', 'docs/generated/schema.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts', 'tooling/test-durations.json']) {
+      expect(reached.has(f), f).toBe(true)
+    }
+    expect(reached.size).toBeGreaterThan(1000)
+    // What the job's step runs reads no lint rule or guard list, so a change to one cannot fail it
+    for (const f of ['tooling/os-tests.ts', 'tooling/guard-exceptions.js', 'tooling/lint-allowlist.js']) expect(reached.get(f), f).toBeUndefined()
+  })
+
+  it('names every file it reaches as a change to the job, and no more than it reaches', () => {
+    const missed = [...reached.keys()].filter((f) => !classify([f]).remote_node).map((f) => `${f} (${reached.get(f)})`)
+    expect(missed).toEqual([])
+    // Beyond the three packages, the tests the job names and what runs everything (a bundle's input too), each file the list names
+    // is one the walk reaches: none is kept for nothing
+    const extra = [...tracked].filter((f) => !OWN.test(f) && !REMOTE_NODE_TESTS.some((p) => f.startsWith(p)) && classify([f]).remote_node && !classify([f]).bundle && !reached.has(f))
+    expect(extra).toEqual([])
+  })
+
+  it('follows every path built from a folder outside the three packages, or lists the file that builds it', () => {
+    expect(Object.fromEntries([...computed].map(([f, how]) => [f, COMPUTED[f] ? 'listed' : how.join('; ')]))).toEqual(Object.fromEntries(Object.keys(COMPUTED).map((f) => [f, 'listed'])))
   })
 })
 
@@ -986,82 +1241,6 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
  * `screenFiles` leaves out is a change that would land from the fast tier with no scenario run on it.
  */
 describe('every file the UI scenarios render or read reaches the screen (#1538)', () => {
-  const ROOT = fileURLToPath(new URL('../', import.meta.url))
-  const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean))
-  const posix = (p: string) => p.split(sep).join('/')
-  const norm = (p: string) => posix(join(p))
-  const CODE = /\.(m?[jt]sx?|cjs|html|css)$/
-  const SPEC = /\.spec\.[mc]?tsx?$/
-  const isDoc = (f: string) => f.endsWith('.md') || f.startsWith('docs/')
-  const isTest = (f: string) => /\.test\.(ts|tsx|mts|mjs)$/.test(f) || /\.test-helpers\.(ts|mts)$/.test(f) || f.startsWith('tooling/')
-  const packages = new Map<string, string>()
-  for (const f of tracked) {
-    if (!/^(packages|apps)\/[^/]+\/package\.json$/.test(f)) continue
-    const name = JSON.parse(readFileSync(join(ROOT, f), 'utf8')).name
-    if (typeof name === 'string') packages.set(name, dirname(f))
-  }
-
-  /** The tracked file a path names, with the extensions a bundler or Node would try */
-  const resolveFile = (base: string): string | null => {
-    const b = norm(base)
-    const plain = b.replace(/\.[cm]?js$/, '')
-    for (const c of [b, `${b}.ts`, `${b}.tsx`, `${b}.mts`, `${b}.mjs`, `${b}.js`, `${b}.json`, `${b}/index.ts`, `${b}/index.tsx`, `${plain}.ts`, `${plain}.tsx`, `${plain}.mts`]) if (tracked.has(c)) return c
-    return null
-  }
-  const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  const SPEC_RE = /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g
-  const imports = (file: string, src: string): string[] => {
-    const out: string[] = []
-    for (const m of src.matchAll(SPEC_RE)) {
-      const spec = (m[1] ?? m[2] ?? m[3] ?? m[4]!).replace(/\?.*$/, '')
-      if (spec.startsWith('.')) {
-        const r = resolveFile(join(dirname(file), spec))
-        if (r) out.push(r)
-        continue
-      }
-      const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!
-      const dir = packages.get(name)
-      if (!dir) continue
-      const sub = spec.slice(name.length)
-      const r = (sub ? (resolveFile(join(dir, 'src', sub)) ?? resolveFile(join(dir, sub))) : null) ?? resolveFile(join(dir, 'src', 'index'))
-      if (r) out.push(r)
-    }
-    return out
-  }
-  /** Paths a file names: `new URL('x', import.meta.url)`, `join/resolve('a', 'b')`, and (not in a spec, whose strings are mostly text) any string that is a path */
-  const named = (file: string, src: string): { files: string[]; dirs: string[] } => {
-    const code = stripComments(src)
-    const files: string[] = []
-    const dirs: string[] = []
-    const lookup = (rel: string) => {
-      const clean = rel.replace(/[?#].*$/, '').replace(/^\.\//, '')
-      if (!clean || clean.length > 200) return
-      const isDir = clean.endsWith('/')
-      const bases = [clean, join(dirname(file), clean)]
-      for (let d = dirname(file), i = 0; i < 3 && d !== '.'; i++) bases.push(join((d = dirname(d)), clean))
-      for (const b of bases) {
-        const n = norm(b)
-        const prefix = n.replace(/\/?$/, '/')
-        if (isDir ? [...tracked].some((t) => t.startsWith(prefix)) : tracked.has(n)) {
-          if (isDir) dirs.push(prefix)
-          else files.push(n)
-          return
-        }
-      }
-    }
-    for (const m of code.matchAll(/new URL\(\s*(['"`])([^'"`]+)\1\s*,\s*import\.meta\.url/g)) lookup(m[2]!)
-    for (const m of code.matchAll(/(?:join|resolve)\(([^()]*)\)/g)) {
-      const parts = [...m[1]!.matchAll(/(['"`])([^'"`]*)\1/g)].map((x) => x[2]!).filter(Boolean)
-      if (parts.length > 1) lookup(parts.join('/').replace(/\/+/g, '/'))
-    }
-    if (!SPEC.test(file)) {
-      for (const m of code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)) {
-        for (const part of m[2]!.split(/\s+/)) if (/[./]/.test(part) && part.length < 200) lookup(part)
-      }
-    }
-    return { files, dirs }
-  }
-
   /**
    * Code a run loads only to say something after it, whose answer reaches no page: the walk stops at it. The local report
    * (e2e/flaky-report.ts) asks the board's known-failures reader which failures #368 lists, and prints the answer.
@@ -1361,13 +1540,13 @@ describe('the host tests on the remote Node, on Windows, run in shards (2026-11-
     expect([...new Set(names)].sort()).toEqual(['host tests, remote Node (ubuntu-24.04)', 'host tests, remote Node (windows-2022 1/3)', 'host tests, remote Node (windows-2022 2/3)', 'host tests, remote Node (windows-2022 3/3)'])
   })
 
-  it("picks a shard's tests with os-tests.ts, and runs the whole set when not sharded", () => {
+  it("picks a shard's tests with test-shards.ts, and runs the whole set when not sharded", () => {
     const pick = remote.steps.find((s) => s.name === "Pick this shard's tests")!
     expect(pick.if).toBe('matrix.shards > 1')
-    expect(pick.run).toBe('pnpm exec tsx tooling/os-tests.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"')
+    expect(pick.run).toBe('pnpm exec tsx tooling/test-shards.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"')
     const tests = remote.steps.find((s) => s.name === 'pnpm test (host, protocol, launcher)')!
     expect(tests.env!.CC_TEST_FILES).toBe("${{ matrix.shards > 1 && format('{0}/remote-node-tests.txt', runner.temp) || '' }}")
-    // The paths vitest filters by are the ones os-tests.ts lists for a shard: the two cannot drift apart
+    // The paths vitest filters by are the ones test-shards.ts lists for a shard: the two cannot drift apart
     expect(tests.run!.replace(/^pnpm exec vitest run /, '').split(' --reporter')[0]!.split(' ')).toEqual([...REMOTE_NODE_TESTS])
     expect(remote.steps.indexOf(pick)).toBeLessThan(remote.steps.indexOf(tests))
     expect(remote['timeout-minutes']).toBe(20)

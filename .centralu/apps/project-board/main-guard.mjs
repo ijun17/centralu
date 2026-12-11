@@ -2,11 +2,11 @@
 // "quick"), the full tier runs on main after they land. When main's full run fails, the guard finds the
 // commit that broke it among those since main was last fully green, and acts on it (main-revert.mjs):
 //
-//   one candidate      it is the culprit
-//   by the job's paths  every failed job has paths in project.json queue.guard.jobPaths, and exactly one
-//                       candidate touches them
-//   bisect             otherwise: the full tier on candidate commits (a branch queue/bisect-<sha> at the
-//                       commit and a workflow_dispatch of build.yml on it), halving the range each time
+//   none can reach it   no candidate changed a file the failed jobs run for (`reachOf`): none is blamed, nothing reverted
+//   one candidate       it is the culprit
+//   by what it reaches  the only candidate whose files reach the failed jobs, confirmed with the full tier around it
+//   bisect              otherwise: the full tier on candidate commits (a branch queue/bisect-<sha> at the
+//                        commit and a workflow_dispatch of build.yml on it), halving the range each time
 //
 // Decisions are pure functions here; `guardTick` reads GitHub and the checkout for them and keeps its
 // state in the queue file (`q.guard`), so it carries on in whichever driver holds the lease, and after
@@ -21,6 +21,11 @@ import { pathMatches } from './versions.mjs'
 import { commitWithout, prOfSubject } from './main-revert.mjs'
 import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError, RERUN_STUCK_MS } from './run-failure.mjs'
 import { now as clock } from './clock.mjs'
+import { runProgram } from './system.mjs'
+import { answerOf } from './pre-pr.mjs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 export const GUARD_MS = Number(process.env.PROJECT_BOARD_QUEUE_GUARD_MS) || 2 * 60_000
 /** A bisect probe whose run has not finished after this long ends the hunt (no runner, a stuck run): an issue says so */
@@ -49,28 +54,44 @@ export function mainVerdict(runs) {
   return { green, red, unfinished: runs.filter((r) => r.status !== 'completed').length }
 }
 
-/** Whether a failed job's name falls under a jobPaths key: the key is the name, or its start (a matrix job's shards) */
-const jobMatches = (key, name) => name === key || name.startsWith(`${key} `) || name.startsWith(`${key}(`)
-
 /**
- * The culprit by the failed jobs' paths, or null when that is not unambiguous: every failed job must have
- * paths, exactly one candidate (`{ sha, files }`) touches any of them, and that one touches nothing outside
- * them (a change elsewhere may be what broke it). Only a suspect: the guard confirms it with the full tier on
- * the commit before it (green) and on it (red) before it acts (`nextStep`).
+ * Which candidates can reach the failed jobs (#2794): the red commit's own `queue.guard.reachScript` (.github/scripts/ci-changes.mjs
+ * here: build.yml's jobs by the group of files each runs for, as the merge queue's batches already run them, #2729), run with
+ * `--reach` in a process of its own, as `pre_pr` runs main's script. Answers `{ reach }` (by sha, whether that
+ * commit's files reach any failed job), or null when the commit has no such script or it gave no answer: then every candidate can.
  */
-export function attributeByPaths(candidates, failedJobs, jobPaths = {}) {
-  if (!failedJobs.length) return null
-  const paths = []
-  for (const job of failedJobs) {
-    const key = Object.keys(jobPaths).find((k) => jobMatches(k, job))
-    if (!key) return null
-    paths.push(...jobPaths[key])
+async function reachOf(root, red, jobs, commits) {
+  const script = QUEUE.guard.reachScript
+  if (!script) return null
+  let text
+  try {
+    text = await git(root, ['show', `${red}:${script}`])
+  } catch (e) {
+    // An older commit, from before the script: the guard blames as it did then
+    if (e instanceof GitError) return null
+    throw e
   }
-  const within = (f) => paths.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p))
-  const touching = candidates.filter((c) => c.files.some(within))
-  if (touching.length !== 1 || !touching[0].files.every(within)) return null
-  return touching[0].sha
+  const folder = await mkdtemp(join(tmpdir(), 'cc-board-reach-'))
+  try {
+    // One file alone: a script that imports another of the repository's gives no answer, and every candidate can reach
+    const file = join(folder, 'reach.mjs')
+    await writeFile(file, text)
+    const input = JSON.stringify({ jobs, commits: commits.map((c) => ({ sha: c.sha, files: c.files })) })
+    const { stdout } = await runProgram(process.execPath, [file, '--reach'], { cwd: folder, input, timeoutMs: 60_000, tree: true, windowsHide: true })
+    const answer = answerOf(stdout)
+    const reach = answer?.reach
+    if (!reach || typeof reach !== 'object' || !Object.values(reach).every((v) => typeof v === 'boolean')) return null
+    return { reach }
+  } catch (e) {
+    console.error(`[project-board] main guard: ${script} --reach gave no answer: ${e?.message ?? e}`)
+    return null
+  } finally {
+    await rm(folder, { recursive: true, force: true }).catch(() => {})
+  }
 }
+
+/** The candidates whose files can reach a failed job, by `reachOf`'s answer; all of them without one */
+export const reachable = (commits, answer) => (answer ? commits.filter((c) => answer.reach[c.sha] !== false) : commits)
 
 /**
  * The next commit to run the full tier on, or the culprit. `commits` oldest first, the last one the red
@@ -527,10 +548,21 @@ export async function guardTick({ q, update, now = clock(), renew, act, retract,
     save({ hunt: { ...fresh, outcome: 'explained', endedAt: new Date(now).toISOString() }, hunted: [...hunted, base.red].slice(-50) })
     return { did: 'explained' }
   }
+  // A commit whose files the failed jobs never run for is not their culprit (#2794: a window-only commit blamed for a host test
+  // on Windows, the only one since the last green). The red commit carrying a known culprit is that one's to answer first
+  const answer = endCarries ? null : await reachOf(await topLevel(dir), red.headSha, jobs.names, commits)
+  const able = reachable(commits, answer)
+  if (!able.length) {
+    base.unreached = { shas: commits.map((c) => c.sha), jobs: jobs.names }
+    // `reach` is what a batch would run for those files (main's own full tier runs every job for every commit), so the failure
+    // that came again on its rerun may be a file the script does not count, the runner, or a change from outside: said as such
+    return stop(
+      `no commit since the last green one (${commits.map((c) => short(c.sha)).join(', ')}) changed a file that ${QUEUE.guard.reachScript} counts for ${jobs.names.join(', ')}, so none is blamed and nothing was reverted. It failed again when rerun: look at the failing test, the runner, or a file the script should count for ${jobs.names.length === 1 ? 'this job' : 'these jobs'}.`,
+    )
+  }
   if (commits.length === 1 && !endCarries && !retest) return finish({ hunt: fresh, culprit: commits[0], how: 'the only commit since the last green one', ...ctx })
-  // A suspect by the failed jobs' paths is confirmed with the full tier around it before anything is done about it
-  const byPaths = endCarries ? null : attributeByPaths(commits, jobs.names, QUEUE.guard.jobPaths)
-  const confirm = byPaths ? { index: commits.findIndex((c) => c.sha === byPaths), how: `the only commit since the last green one that touches the paths of ${jobs.names.join(', ')}` } : null
+  // The only one that can reach the failed jobs is a suspect, confirmed with the full tier around it before anything is done about it
+  const confirm = commits.length > 1 && able.length === 1 ? { index: commits.indexOf(able[0]), how: `the only commit since the last green one whose files reach ${jobs.names.join(', ')}` } : null
   return await stepHunt({ hunt: { ...fresh, confirm }, ...ctx })
 }
 

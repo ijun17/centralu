@@ -18,7 +18,8 @@
  *
  *   tsx tooling/os-tests.ts --out <file> [--shard i/n]   the selected tests, one path per line (vitest.config.ts
  *                                                        `CC_TEST_FILES` reads it); with --shard, shard i of n,
- *                                                        balanced by the measured times (`balance`)
+ *                                                        balanced by the measured times (tooling/test-shards.ts
+ *                                                        `balance`, which also picks the remote Node's tests)
  *   tsx tooling/os-tests.ts --macos [--shard i/n] --out <file>
  *                                                        the same for the macOS job's full run: those, and the tests that
  *                                                        make folders in the OS temp folder (`selectMacTests`), within
@@ -26,10 +27,6 @@
  *   tsx tooling/os-tests.ts --linux [--shard i/n] --out <file>
  *                                                        every test `verify`'s shards run (`linuxTests`), balanced by
  *                                                        Linux's times
- *   tsx tooling/os-tests.ts --remote-node [--shard i/n] --out <file>
- *                                                        every test the host's tests on the remote's Node run
- *                                                        (`REMOTE_NODE_TESTS`), not only those that touch the OS; with
- *                                                        --shard, balanced as above (the Windows job runs two shards)
  *   tsx tooling/os-tests.ts --offenders                  the checked files that touch the OS outside the layer
  *   tsx tooling/os-tests.ts --tighten                    takes off the allowlist every line the code no longer needs
  *                                                        (`pnpm os:tighten`); never adds one
@@ -47,18 +44,9 @@ import tseslint from 'typescript-eslint'
 import plugin, { loadedSpecifier } from './eslint-platform-checks.js'
 import { baseCommit, renamesSince, type Rename } from './lint-allowlist.js'
 import { EVERY_OS_TESTS, OS_ALLOWLIST, inOsLayer, isChecked, isRepoApp, parseOsAllowlist } from './os-layer.js'
+import { DURATIONS, TIMED_OS, fallbackWeight, parseDurations, perOs, remoteNodeTests, shardOf, vitestFiles, writeTests, type Durations, type DurationsByOs, type TimedOs } from './test-shards.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-
-/**
- * The tests of the job `host tests, remote Node` (build.yml): the host, its protocol and shared helpers, and the npm
- * launcher's tests and the key-pairing vector's. A path prefix each, as the Linux job passes them to vitest, which
- * tooling/build-workflow.test.ts holds equal to this list. The Windows job runs them in shards (`--remote-node --shard`).
- */
-export const REMOTE_NODE_TESTS = ['packages/agent-host', 'packages/protocol', 'packages/common', 'tooling/launcher-', 'tooling/key-pairing-vector'] as const
-
-/** The tests of `all` that the remote Node's job runs: a path starting with one of `REMOTE_NODE_TESTS`, as vitest's filter reads it */
-export const remoteNodeTests = (all: readonly string[]): string[] => all.filter((t) => REMOTE_NODE_TESTS.some((p) => t.startsWith(p)))
 
 /**
  * The files whose times `tooling/test-durations.json` holds: those the Windows unit shards run (`selected`) and those the
@@ -311,93 +299,6 @@ const repo = osSelector()
 export function repoFiles(): string[] {
   const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   return out.split('\0').filter((f) => f !== '' && repo.isFile(f))
-}
-
-/**
- * The test files vitest runs (vitest.config.ts's projects), with `/`: all of them, or those `listed` names (a file
- * as `CC_TEST_FILES` takes it)
- */
-export async function vitestFiles(listed?: string): Promise<string[]> {
-  const { createVitest } = await import('vitest/node')
-  const env = process.env.CC_TEST_FILES
-  if (listed === undefined) delete process.env.CC_TEST_FILES
-  else process.env.CC_TEST_FILES = listed
-  let vitest: Awaited<ReturnType<typeof createVitest>> | undefined
-  try {
-    // Inside the try: a config that refuses the list throws here, and the variable is still put back
-    vitest = await createVitest('test', { watch: false, run: true, config: `${ROOT}vitest.config.ts` }, {}, {})
-    const specs = await vitest.globTestSpecifications()
-    const files = [...new Set(specs.map((s) => posix.relative(ROOT.replace(/\\/g, '/'), s.moduleId.replace(/\\/g, '/'))))]
-    return files.sort()
-  } finally {
-    await vitest?.close()
-    if (env === undefined) delete process.env.CC_TEST_FILES
-    else process.env.CC_TEST_FILES = env
-  }
-}
-
-/**
- * Each test file's time in seconds, by repository path, on each OS whose shards split by time: Windows (the unit shards
- * and the remote Node's), macOS and Linux (`verify`'s). Read by `balance`; rewritten by `--refresh-durations` from the
- * shards' vitest JSON reports, which build.yml keeps as the `<os>-test-times-*` artifacts of every run (docs/plans/os-layer.md §6.4).
- */
-export const DURATIONS = 'tooling/test-durations.json'
-
-/** The OSes the file times: one OS's times do not stand for another's (a Mac starts processes faster; a test may skip on one) */
-export const TIMED_OS = ['windows', 'macos', 'linux'] as const
-export type TimedOs = (typeof TIMED_OS)[number]
-
-export type Durations = Record<string, number>
-export type DurationsByOs = Record<TimedOs, Durations>
-
-/**
- * What loading a test file costs on top of its tests' time, which a vitest JSON report does not count: a file timed at
- * 0 s still takes this. Measured on run 48224388439, (collect + prepare + setup) / files of each OS's shards: Windows
- * 0.77 to 1.04 s, macOS 0.43, Linux 0.45 to 0.55.
- */
-export const COLLECT_SECS: Record<TimedOs, number> = { windows: 0.9, macos: 0.45, linux: 0.5 }
-
-/** One value per timed OS, each `of` that OS */
-const perOs = <T>(of: (os: TimedOs) => T): Record<TimedOs, T> => ({ windows: of('windows'), macos: of('macos'), linux: of('linux') })
-
-export function parseDurations(text: string): DurationsByOs {
-  const parsed: unknown = JSON.parse(text)
-  const sections = new Map(typeof parsed === 'object' && parsed !== null ? Object.entries(parsed) : [])
-  return perOs((os) => {
-    const files: unknown = sections.get(os)
-    if (typeof files !== 'object' || files === null) throw new Error(`${DURATIONS}: no "${os}"`)
-    const out: Durations = {}
-    for (const [file, secs] of Object.entries(files)) if (typeof secs === 'number' && secs >= 0) out[file] = secs
-    return out
-  })
-}
-
-export const readDurations = (): DurationsByOs => parseDurations(readFileSync(`${ROOT}${DURATIONS}`, 'utf8'))
-
-/** What a test with no measured time weighs: the median of those of `tests` that have one, and at least a second */
-function fallbackWeight(tests: readonly string[], durations: Durations): number {
-  const known = tests.map((t) => durations[t]).filter((d): d is number => d !== undefined).sort((a, b) => a - b)
-  return Math.max(1, known[Math.floor(known.length / 2)] ?? 1)
-}
-
-/**
- * Splits tests into `shards` lists of about equal time: longest first, each to the lightest list so far, ties by path,
- * so that every shard computes the same split. A file weighs its measured time plus `collectSecs`, what loading it
- * costs (`COLLECT_SECS`: without it the files timed at 0 s all fell in one shard, and the remote Node's Windows shards
- * ran 379 and 204 files, run 48224388439). A file with no measured time weighs the median of those that have one, and
- * at least a second: a new test is usually an ordinary one.
- */
-export function balance(tests: readonly string[], durations: Durations, shards: number, collectSecs: number): string[][] {
-  const fallback = fallbackWeight(tests, durations)
-  const weight = (t: string) => (durations[t] ?? fallback) + collectSecs
-  const order = [...tests].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0))
-  const lists = Array.from({ length: shards }, () => ({ files: [] as string[], secs: 0 }))
-  for (const t of order) {
-    const lightest = lists.reduce((min, l) => (l.secs < min.secs ? l : min))
-    lightest.files.push(t)
-    lightest.secs += weight(t)
-  }
-  return lists.map((l) => l.files.sort())
 }
 
 /** A test's path in the repository, from the absolute path a runner reported: from its first top folder of tests */
@@ -659,24 +560,13 @@ async function main(argv: string[]) {
     return
   }
   const out = argv[argv.indexOf('--out') + 1]
-  if (!argv.includes('--out') || !out) throw new Error('usage: tsx tooling/os-tests.ts --out <file> [--shard i/n] [--macos | --remote-node | --linux] | --offenders | --tighten | --refresh-durations <os>=<report>...')
-  const shardArg = argv.includes('--shard') ? argv[argv.indexOf('--shard') + 1] : undefined
-  const shard = shardArg === undefined ? null : /^(\d+)\/(\d+)$/.exec(shardArg)
-  if (shardArg !== undefined && (!shard || Number(shard[1]) < 1 || Number(shard[1]) > Number(shard[2]))) throw new Error(`--shard ${shardArg}: expected i/n with 1 <= i <= n`)
+  if (!argv.includes('--out') || !out) throw new Error('usage: tsx tooling/os-tests.ts --out <file> [--shard i/n] [--macos | --linux] | --offenders | --tighten | --refresh-durations <os>=<report>...')
+  const shard = shardOf(argv)
   const all = await vitestFiles()
   const os: TimedOs = argv.includes('--macos') ? 'macos' : argv.includes('--linux') ? 'linux' : 'windows'
-  const picked = argv.includes('--remote-node') ? remoteNodeTests(all) : os === 'linux' ? linuxTests(all) : os === 'macos' ? macTests(await repo.selectMacTests(all)) : await repo.selectTests(all)
-  const why = argv.includes('--why') && !argv.includes('--remote-node') && os !== 'linux'
-  if (shard) {
-    const durations = readDurations()[os]
-    const lists = balance(picked, durations, Number(shard[2]), COLLECT_SECS[os])
-    const mine = lists[Number(shard[1]) - 1] ?? []
-    writeFileSync(out, mine.join('\n') + '\n')
-    const secs = lists.map((l) => Math.round(l.reduce((sum, t) => sum + (durations[t] ?? 0) + COLLECT_SECS[os], 0)))
-    console.error(`shard ${shardArg}: ${mine.length} test files; ${os} seconds per shard, loading included: ${secs.join(', ')}`)
-  } else {
-    writeFileSync(out, picked.join('\n') + '\n')
-  }
+  const picked = os === 'linux' ? linuxTests(all) : os === 'macos' ? macTests(await repo.selectMacTests(all)) : await repo.selectTests(all)
+  const why = argv.includes('--why') && os !== 'linux'
+  writeTests(out, picked, os, shard)
   if (why) for (const t of picked) console.error(`${t}: ${repo.whyEveryOs(t)}`)
   const byPackage = new Map<string, [number, number]>()
   for (const t of all) {

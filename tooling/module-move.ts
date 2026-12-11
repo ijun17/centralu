@@ -11,7 +11,8 @@ import { join, posix, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { RULES_FILE, globMatches, tierChanges } from './module-move-tier.mjs'
 import { MAP_RULES } from './module-graph.js'
-import { DURATIONS, formatDurations, parseDurations } from './os-tests.js'
+import { formatDurations } from './os-tests.js'
+import { DURATIONS, parseDurations } from './test-shards.js'
 import type { ModuleMap } from './modules.js'
 
 const git = (root: string, ...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 })

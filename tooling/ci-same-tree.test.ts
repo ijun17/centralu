@@ -105,7 +105,7 @@ describe('a push to main skips what a full run already passed on its exact tree 
     const skip = tierOf({ files: null, onMain: true, passed })
     expect(skip.tier).toBe('none')
     expect(skip.why).toContain('run 7 on queue/batch-7')
-    expect(outputs(skip.tier, classify(null))).toEqual({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', code: 'off', changed: '', e2e_affected: 'off' })
+    expect(outputs(skip.tier, classify(null))).toEqual({ quick: 'off', full: 'off', batch: 'off', bundle: 'off', host: 'off', host_tests: 'off', remote_node: 'off', code: 'off', changed: '', e2e_affected: 'off' })
     expect(tierOf({ files: null, onMain: true, passed: null }).tier).toBe('full')
     // The main guard's bisect dispatches on a commit of main: it runs the full tier it asked for
     expect(tierOf({ files: null, onMain: true, dispatch: true, passed }).tier).toBe('full')
