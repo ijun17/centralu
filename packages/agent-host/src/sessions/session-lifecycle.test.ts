@@ -77,7 +77,10 @@ class Adapter implements AgentAdapter {
   /** When set, detect holds until `openDetect()` — the window while a tool switch is confirming */
   detectGate: Promise<void> | null = null
   openDetect: (() => void) | null = null
+  /** How many times the tool was asked whether it is ready */
+  detects = 0
   async detect() {
+    this.detects++
     if (this.detectGate) await this.detectGate
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
@@ -461,6 +464,15 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     expect(claude.last.disposed).toBe(true)
     expect(mgr.table.isLive(id)).toBe(false)
     expect(mgr.table.listSessions().find((x) => x.id === id)!.externalId).toBe(null)
+  })
+
+  it("a tool switch after the window's detect found the tool ready asks the tool nothing more (#2786)", async () => {
+    const id = await newSession()
+    await rpc('agents.detect', {})
+    const asked = codex.detects
+    await rpc('agents.switchTool', { sessionId: id, tool: 'codex' })
+    expect(codex.detects).toBe(asked)
+    expect(mgr.table.sessionOf(id).tool).toBe('codex')
   })
 
   it('switching tools mid-turn leaves meta and the store as idle too — not only the broadcast', async () => {

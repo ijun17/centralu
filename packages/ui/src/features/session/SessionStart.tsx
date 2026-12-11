@@ -25,6 +25,9 @@ export function SessionStart({
   projectId: string
   tool: string
 }) {
+  const offer = useToolOffer(projectId, tool)
+  // Every tool a pick switches to at once has its list read as the screen opens, so the pick shows it with no wait (#2786)
+  const listed = [tool, ...offer.shown.map((t) => t.name).filter((t) => t !== tool && offer.ready(t))]
   return (
     /*
      * Fills the space the empty conversation yields (ChatStream's yieldSpace) and stands near its middle (owner,
@@ -33,15 +36,16 @@ export function SessionStart({
      */
     <div className="flex min-h-0 flex-1 flex-col items-center px-4" data-testid="session-start">
       <div className="min-h-6 flex-[2]" aria-hidden />
-      <ToolSwitch sessionId={sessionId} projectId={projectId} tool={tool} />
+      <ToolSwitch sessionId={sessionId} tool={tool} offer={offer} />
       <div className="flex min-h-0 w-full max-w-[560px] flex-[3] flex-col overflow-y-auto pb-6">
-        <PastConversations sessionId={sessionId} projectId={projectId} tool={tool} />
+        <PastConversations sessionId={sessionId} projectId={projectId} tool={tool} tools={listed} />
       </div>
     </div>
   )
 }
 
-function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; projectId: string; tool: string }) {
+/** Which tools the start screen offers on the project's machine, and why one is held back */
+function useToolOffer(projectId: string, tool: string) {
   const tools = useTools()
   const platform = useStore((s) => s.platform)
   const machine = useProjectMachine(projectId)
@@ -53,9 +57,6 @@ function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; project
   // This computer's live setups over the list, so a sign-in that just succeeded makes the tool pickable at once
   const list = useLiveTools(found.data ?? null, machine)
   useReloadOnReconnect(found.reload)
-  const [busy, setBusy] = useState<ToolName | null>(null)
-  // The tool whose setup line stands under the capsule: a tool Centralu installs or signs in itself, picked before it is ready
-  const [setupFor, setSetupFor] = useState<ToolName | null>(null)
   // A tool that cannot keep what this project asks (an untrusted project, `launchRefusal`) is left out like one not installed
   const trusted = useStore((s) => !!s.projects[projectId]?.trusted)
   // Only a project's ordinary session with no app starts here (SessionView's `starting`): its project's trust is all it asks
@@ -84,6 +85,15 @@ function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; project
     return !!d && (d.setup?.install === 'centralu' || d.setup?.signIn === 'centralu') && !(d.installed && d.loggedIn)
   }
   const shown = tools.filter((t) => t.name === tool || ready(t.name) || needsSetup(t.name))
+  // Still asking the machine: the session's own tool, and a placeholder where the others will stand
+  const asking = found.loading && !found.data && !found.error
+  return { tools, machine, found, list, refusal, ready, needsSetup, shown, asking }
+}
+
+function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: string; offer: ReturnType<typeof useToolOffer> }) {
+  const { tools, machine, found, list, refusal, needsSetup, shown, asking } = offer
+  // The tool whose setup line stands under the capsule: a tool Centralu installs or signs in itself, picked before it is ready
+  const [setupFor, setSetupFor] = useState<ToolName | null>(null)
   /*
    * The tool being set up wears the capsule's selected look while its line stands under it (owner, 2026-10-28); the session's
    * own tool is unchanged all along. Never switched on its own: when the setup finishes the look goes back to the session's
@@ -94,13 +104,10 @@ function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; project
     if (setupFor !== null && !stillNeeds) setSetupFor(null)
   }, [setupFor, stillNeeds])
   const lit = stillNeeds ? setupFor : tool
-  // Still asking the machine: the session's own tool, and a placeholder where the others will stand
-  const asking = found.loading && !found.data && !found.error
 
   // The same session takes the other tool (`agents.switchTool`): nothing was said yet, so nothing is lost, and the slot,
   // its place in the sidebar and a draft already typed all stay
-  const pick = async (t: ToolName) => {
-    if (busy) return
+  const pick = (t: ToolName) => {
     if (t === tool) {
       // The session's own tool again: the look and the line go back to it; a setup already running keeps running
       setSetupFor(null)
@@ -111,13 +118,9 @@ function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; project
       return
     }
     setSetupFor(null)
-    setBusy(t)
-    try {
-      await useStore.getState().switchTool(sessionId, t)
-      useStore.getState().askComposerFocus(sessionId)
-    } finally {
-      setBusy(null)
-    }
+    // The store shows the tool at once and puts the last one back with a toast if the host refuses (#2786)
+    void useStore.getState().switchTool(sessionId, t)
+    useStore.getState().askComposerFocus(sessionId)
   }
 
   return (
@@ -140,16 +143,13 @@ function ToolSwitch({ sessionId, projectId, tool }: { sessionId: string; project
             type="button"
             role="radio"
             aria-checked={on}
-            disabled={busy !== null}
-            onClick={() => void pick(t.name)}
+            onClick={() => pick(t.name)}
             data-testid={`session-start-tool-${t.name}`}
-            className={`rounded-full px-3.5 py-1 text-sm transition-colors disabled:cursor-default ${
-              on
-                ? 'bg-surface-hover text-ink'
-                : 'text-ink-muted hover:bg-surface-hover/50 hover:text-ink disabled:opacity-50 disabled:hover:bg-transparent'
+            className={`rounded-full px-3.5 py-1 text-sm transition-colors ${
+              on ? 'bg-surface-hover text-ink' : 'text-ink-muted hover:bg-surface-hover/50 hover:text-ink'
             } ${needsSetup(t.name) && !on ? 'opacity-50' : ''}`}
           >
-            {busy === t.name ? 'Switching…' : t.label}
+            {t.label}
           </button>
         )
       })}

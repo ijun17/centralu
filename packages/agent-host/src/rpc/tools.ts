@@ -1,7 +1,7 @@
 import { declare, type Declaration } from './declare.js'
 import type { ToolName } from '@cc/protocol'
 import type { RpcServices } from './whole-host.js'
-import type { ToolQueries } from '../sessions/port.js'
+import type { ToolQueries, ToolRegistry } from '../sessions/port.js'
 import { session, HUB } from '../links/routes.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { setupOf } from '../tool-sign-ins.js'
@@ -16,6 +16,8 @@ import type { AgentAdapter, ToolSetupControl } from '../adapters/contract.js'
 type ToolsContext = Pick<RpcServices, 'signIns'> & {
   adapters: ReadonlyMap<ToolName, AgentAdapter>
   readonly toolQueries: Pick<ToolQueries, 'listCommands' | 'listModels'>
+  /** Where each detect is kept, so a tool switch that follows need not spawn the tool again */
+  readonly toolRegistry: Pick<ToolRegistry, 'detect'>
 }
 
 /** A tool's own install and sign-in (#59); a tool installed and signed in from a terminal says so */
@@ -40,9 +42,9 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
     rights: 'everyday',
     route: { kind: 'machine' },
     raw: true,
-    handler: async (_p: unknown, { adapters, signIns }) => Promise.all(
+    handler: async (_p: unknown, { adapters, signIns, toolRegistry }) => Promise.all(
         [...adapters.values()].map(async (a) => {
-          const d = await a.detect()
+          const d = await toolRegistry.detect(a)
           const { installed, loggedIn, detail } = d
           // Every tool in one shape (#59): the header's donut reads `setup.state` for each, whoever installs and signs it in
           const shape = setupOf(d)
