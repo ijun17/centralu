@@ -366,7 +366,8 @@ class AcpWire implements ToolWire {
         }
       }
       const kept = this.deps.shape.onConfigOptions?.(options)
-      if (kept) this.keeping = this.keeping.then(() => kept)
+      // A write that failed is the shape's to say (each logs its own): the session still ends
+      if (kept) this.keeping = this.keeping.then(() => kept).catch(() => {})
     }
   }
 
