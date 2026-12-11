@@ -343,7 +343,7 @@ Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
 change the model or effort of a session you started, or one it started.
 Only the session that started it, the one above that, or the Assistant can change it; never a session its own. A working session takes it when its turn ends; Claude and Codex restart and resume with the same conversation.
 Arguments:
-  - sessionId (string, required): a session's id as find, start or mail showed it (ijun1.s1)
+  - sessionId (string, required): a session's id as find, start or mail showed it (m1.s1)
   - model (string): the model, as start takes it
   - effort (string): the effort, as start takes it
 Example: sessions(action="model", args={sessionId: "s2", effort: "high"})

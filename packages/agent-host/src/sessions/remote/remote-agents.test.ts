@@ -206,7 +206,7 @@ describe("a start in a linked machine's project", () => {
     ])
   })
 
-  // §2 item 6: W20 "in Centralu on ijun1, in a new worktree"
+  // §2 item 6: W20 "in Centralu on m1, in a new worktree"
   it('makes it in a new worktree there when asked, on a branch named from its task', async () => {
     const seen: unknown[] = []
     const reader = machine.reader()
