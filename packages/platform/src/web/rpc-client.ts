@@ -15,6 +15,7 @@ import {
 import { EventCursor } from '@cc/common'
 import type { ConnectionState, Unsubscribe } from '../ports/index.js'
 import { deliver } from '../deliver.js'
+import { HeldEvents, type NextFrame } from './held-events.js'
 
 /** The WS RPC client (protocol.md §1): the one place that lets ui not know WebSocket */
 export type RpcClientOptions = {
@@ -32,6 +33,8 @@ export type RpcClientOptions = {
   maxQueuedBytes?: number
   /** A dev browser tab's key from the person's trust (`host.trustDevTab`), read at each hello: the host restores the trust on the new socket */
   devTabKey?: () => string | null
+  /** When held events go out (`HeldEvents`); the next animation frame by default */
+  nextFrame?: NextFrame
 }
 
 /** `frame`: null once sent over an authenticated socket; only such a call is rejected on a disconnect */
@@ -69,6 +72,8 @@ export class RpcClient {
   private termHandlers = new Set<(e: { terminalId: string; data: string }) => void>()
   private termExitHandlers = new Set<(e: { terminalId: string; exitCode: number | null }) => void>()
   private connHandlers = new Set<(s: ConnectionState) => void>()
+  /** Received events until the next frame; handed on first whenever anything else is (`HeldEvents`) */
+  private readonly held: HeldEvents
   private nextId = 1
   /**
    * Drops repeats and a first-met host's replay, and carries the host lifetime (protocol.md §1). A repeat dispatched
@@ -106,6 +111,8 @@ export class RpcClient {
     // reconnect, two sockets applying each streaming delta twice (measured)
     this.detach(this.ws)
     this.ws = null
+    // The old host's last events, once a call made on hearing them waits for the new one
+    this.held.deliver()
     // Their answers never come, and the onclose that would reject them was just detached
     this.failInFlight('Host restarted')
     this.connect()
@@ -131,6 +138,7 @@ export class RpcClient {
   constructor(private opts: RpcClientOptions) {
     this.opts = { ...opts, url: endpointUrl(opts.url) }
     this.WS = opts.WebSocketImpl ?? WebSocket
+    this.held = new HeldEvents((event, id) => deliver(this.eventHandlers, event, id), opts.nextFrame)
   }
 
   get connectionState(): ConnectionState {
@@ -197,6 +205,9 @@ export class RpcClient {
     this.connectionRights = null
     this.devTrusted = false
     this.clearTimers()
+    // Once the socket is out of service: a call made on hearing them waits for the reconnect, rather than going into the
+    // dead socket and failing as one that may have reached the host
+    this.held.deliver()
     if (this.closed) return
     // Its answer never comes, even after a reconnect; left alone, a session would sit at 'working' for good
     this.failInFlight('Connection lost')
@@ -214,8 +225,10 @@ export class RpcClient {
       return
     }
     const parsed = parseServerFrame(json)
-    if (!parsed.success) return this.salvage(json) // Ignores an unknown frame (forward compatibility)
-    const frame = parsed.data
+    const frame = parsed.success ? parsed.data : null
+    // Terminal output goes to its own readers, in its own order: it need not wait, nor flush what waits
+    if (frame?.kind !== 'event' && frame?.kind !== 'term' && frame?.kind !== 'term_exit') this.held.deliver()
+    if (!frame) return this.salvage(json) // Ignores an unknown frame (forward compatibility)
 
     if ('kind' in frame && frame.kind === 'hello_ok') {
       if (this.ready) return // A repeat changes nothing
@@ -240,7 +253,7 @@ export class RpcClient {
     if (!this.ready) return
     if (frame.kind === 'event') {
       if (!this.cursor.take(frame.seq)) return // A repeat (#82), or a first-met host's old news (#173)
-      deliver(this.eventHandlers, frame.event, this.cursor.eventId(frame.seq))
+      this.held.hold(frame.event, this.cursor.eventId(frame.seq))
       return
     }
     // Terminal output carries no seq (it does not ride the resend buffer — see envelope)
@@ -371,11 +384,13 @@ export class RpcClient {
   }
 
   private emitConn(s: ConnectionState): void {
+    this.held.deliver()
     deliver(this.connHandlers, s)
   }
 
   /** For good (protocol.md §1): a timer left behind would hold the process open until it fires */
   close(): void {
+    this.held.deliver()
     this.closed = true
     this.ready = false
     this.connectionRights = null
