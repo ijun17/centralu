@@ -1,3 +1,4 @@
+import { gitRemoteKey } from '@cc/protocol'
 import { durationText } from '../timing.js'
 import { execFailure } from '../dev-services/exec-error.js'
 import { cloneEnv, runGit } from '../dev-services/git-exec.js'
@@ -33,27 +34,32 @@ export function cloneArgs(url: string, into: string, branch?: string): string[] 
   ]
 }
 
+/** The repository `url` names, as a sentence or a log line may show it: an address can carry a token in its user part */
+export const shownRepository = (url: string): string => gitRemoteKey(url) ?? url
+
 /** A failed clone, said for the person (and the model) in one sentence */
 export function cloneFailure(e: unknown, url: string, branch?: string): string {
+  const shown = shownRepository(url)
   const err = execFailure(e)
   if (err.code === 'ENOENT') return 'git is not installed on this machine, so nothing can be cloned.'
   // `runGit` says so; the tree it ended went with SIGKILL, so a signal alone does not tell a timeout
   if (err.timedOut) return `The clone took longer than ${durationText(CLONE_TIMEOUT_MS)} and was stopped; nothing was kept.`
   const stderr = err.stderr ?? err.message ?? ''
   if (/terminal prompts disabled|could not read (Username|Password)|Authentication failed|Permission denied \(|Host key verification failed|HTTP Basic: Access denied|returned error: 40[13]/i.test(stderr)) {
-    return `${url} needs a sign-in this machine does not have saved — sign in to it on that machine (or use an address it can reach), then try again.`
+    return `${shown} needs a sign-in this machine does not have saved — sign in to it on that machine (or use an address it can reach), then try again.`
   }
   if (branch && /Remote branch .* not found|couldn't find remote ref/i.test(stderr)) return `The repository has no branch "${branch}".`
   // A refused connect is "Connection refused" from curl 7 and "Couldn't connect to server" from curl 8 ("Could not" on Windows);
   // a host with no way to it is "No route to host" or "Network is unreachable", from curl 7 and from ssh
   if (/Could not resolve host|Could not resolve hostname|Name or service not known|Connection refused|Could(?:n't| not) connect to server|No route to host|Network is unreachable|timed out/i.test(stderr)) {
-    return `This machine could not reach the host of ${url}.`
+    return `This machine could not reach the host of ${shown}.`
   }
   if (/not found|does not appear to be a git repository|returned error: 404/i.test(stderr)) {
-    return `There is no repository at ${url} (or it is private and needs a sign-in).`
+    return `There is no repository at ${shown} (or it is private and needs a sign-in).`
   }
   const last = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop()
-  return `git clone failed${last ? `: ${last.replace(/^fatal:\s*/, '')}` : '.'}`
+  // git's own line can quote the address, user part included
+  return `git clone failed${last ? `: ${last.replace(/^fatal:\s*/, '').replace(/(:\/\/)[^/@\s]+@/g, '$1')}` : '.'}`
 }
 
 /** Clones `url` into the empty folder `into`; rejects with `cloneFailure`'s sentence */
