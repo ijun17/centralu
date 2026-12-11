@@ -68,6 +68,8 @@ export type MailFindQuery = { words?: readonly string[]; since?: number; unanswe
 /** A reply's kind (docs/plans/mail-kinds.md §0): an answer ends an ask; an ask must be answered; a note owes nothing */
 export type ReplyKind = 'answer' | 'ask' | 'note'
 export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string; choice?: number; choices?: readonly string[] }
+/** A reply's fields as it is stored and sent to another computer (docs/plans/mail-kinds.md §5): `ends`, whether it is an answer that ends an ask */
+export type ReplyWire = { needsReply: boolean; replyTo: string; ends: boolean; choice?: number; choices?: string[] }
 /**
  * What a reply did: `ended`, the ask an answer ended (null: it went as a note, nothing there waited); `withdrawn`, the caller's own asks that
  * ended with it (rule 3); `text`, the body as stored, a choice's words for an answer by choice alone

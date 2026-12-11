@@ -30,7 +30,7 @@ export const MailItem = z.object({
   body: z.string(),
   choices: MailChoices.optional().catch(undefined),
   replyTo: z.string().nullable().default(null),
-  /** On an answer to an ask with choices: the one it picked; an answer in words has none (`n` 0, "None of these", is only on mail stored before mail kinds) */
+  /** On an answer to an ask with choices: the one it picked; an answer in words has none (an older stored answer may hold `n` 0, "None of these") */
   choice: z.object({ n: z.number(), text: z.string() }).nullable().catch(null).default(null),
   createdAt: z.number(),
   /** Sent to the person, who has not read it */

@@ -86,13 +86,13 @@ export class MailPerson {
     const other = m.sender === PERSON ? this.records.messages.recipients(m.id)[0]?.recipient : m.sender
     // Rule 8 (docs/plans/mail-kinds.md §2.2): the person needs no kind; what they owe is answered, anything else is a note
     const owed = m.needsReply && owes(this.records.messages.recipient(m.id, PERSON))
-    // A window of today sends choice 0 with the person's words on mail with choices: an answer in words (docs/plans/mail-kinds.md §5)
+    // Choice 0, which the window's reply mode sends with the person's words on mail with choices (ui replyMode.ts), is an answer in words (docs/plans/mail-kinds.md §5)
     const input = { mailId: m.id, kind: owed ? ('answer' as const) : ('note' as const), text, ...(choice ? { choice } : {}) }
     const across = this.host.across
     if (other !== undefined && across?.foreign(other)) {
       // Its kind and words as a reply here has them (`replyOf`): a pick alone crosses with the choice's words
       const said = this.worded(() => this.mailbox.replyOf(PERSON, input))
-      const r = await across.sendFrom(PERSON, { to: other, text: said.text, needsReply: false, replyTo: said.replyTo, ends: said.ends !== null, ...(said.choice ? { choice: said.choice.n } : {}) })
+      const r = await across.sendFrom(PERSON, { to: other, text: said.text, ...said.wire })
       if (!r.ok) throw this.refused({ why: 'across', to: other, said: r.said })
       this.readBy(m.id)
       return { id: r.messageId }
@@ -172,7 +172,6 @@ export class MailPerson {
   }
 }
 
-/** A row whose reply is still owed: neither answered nor settled */
 /** A row to the person kept from them: held out (§5.5) or dismissed. A withdrawn one stays: withdrawing takes only its needs-reply mark down (design §5.4) */
 function hiddenFromPerson(r: RecipientRow): boolean {
   return r.held === 'policy' || r.held === 'loop' || r.held === 'dismissed'

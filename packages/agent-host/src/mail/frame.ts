@@ -15,8 +15,11 @@ export function deliveryLine(messages: number, relations: ReadonlySet<string>): 
  */
 export type PersonLine = { text: string; summary: string; mail: MailDelivered[] }
 export function personLine(mailId: string, body: string): PersonLine {
-  return { text: `To the person: ${JSON.stringify(oneLineText(body.split('\n').find((l) => l.trim()) ?? '', 100))}`, summary: body, mail: [{ messageId: mailId }] }
+  return { text: `To the person: ${firstLineOf(body)}`, summary: body, mail: [{ messageId: mailId }] }
 }
+
+/** A mail's first line with words, quoted and cut to a line's length: how a text names a mail beside its id */
+export const firstLineOf = (body: string): string => JSON.stringify(oneLineText(body.split('\n').find((l) => l.trim()) ?? '', 100))
 
 /** A mail a delivery gives, with who it is from in the line's words (`deliveryLine`) */
 export type ListedMail = MailDelivered & { relation: string }

@@ -1,4 +1,6 @@
-import { oneLineText, sentenceStart, displayName } from '@cc/protocol'
+import { sentenceStart, displayName } from '@cc/protocol'
+import { firstLineOf } from '../mail/frame.js'
+import { owes } from '../mail/answers.js'
 import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
 import type { ReaderMail, MailView } from '../mail/port.js'
@@ -10,9 +12,6 @@ import { sessionLabel } from '../kernel/session-ref.js'
  * How a mail reads (W7, W8, W10, W11): who wrote it to whom, where it stands, and the mail whole with its choices and the
  * calls that answer it. The mail tool's reads and the mailbox's notices (`MAIL_TEXTS`, mail-texts.ts) show mail through these.
  */
-
-/** A mail's first line as a list or a notice shows it */
-const FIRST_LINE_CHARS = 100
 
 /** A party as a sentence names it to the reader: a session by its label, the person, the app "x", Centralu */
 export function partyText(address: string, ops: MailView): string {
@@ -27,14 +26,14 @@ export function appName(address: string, ops: MailView): string {
   return JSON.stringify(displayName(ops.party(address)?.name ?? address, 80))
 }
 
-export const quotedFirstLine = (m: MailRow): string => JSON.stringify(oneLineText(m.body.split('\n').find((l) => l.trim()) ?? '', FIRST_LINE_CHARS))
+export const quotedFirstLine = (m: MailRow): string => firstLineOf(m.body)
 
 /** Where a mail stands for the reader, as a list line ends: what it owes or waits for */
 function stateWords(i: ReaderMail, ops: MailView): string {
   const m = i.message
   if (!m.needsReply) return ''
   if (m.sender === ops.me) {
-    const open = i.to.filter((r) => r.settled === null && r.answerId === null)
+    const open = i.to.filter(owes)
     return open.length > 0 ? ', waits for its answer' : i.to.some((r) => r.settled === 'answered') ? ', answered' : ', handled'
   }
   const row = i.row
@@ -67,9 +66,10 @@ export function mailText(i: ReaderMail, ops: MailView): string {
   if (m.sender === CENTRALU) return m.body
   const kind = kindOf(i)
   // A settled ask needs nothing from its reader, so neither its choices nor a line tell it how to answer
-  const owed = kind === 'ask' && i.row !== null && !settledWords(i)
+  const open = !settledWords(i)
+  const owed = kind === 'ask' && i.row !== null && open
   const lines = [headOf(i, ops), quote(m.body)]
-  if (m.choices && owed) lines.push(choicesText(m.choices))
+  if (m.choices && open) lines.push(choicesText(m.choices))
   if (kind === 'answer' && m.facts.choice && m.facts.choice.n > 0) lines.push(`It picks choice ${m.facts.choice.n}: ${JSON.stringify(m.facts.choice.text)}.`)
   if (owed) lines.push(askLine(m))
   if (kind === 'answer' && i.row) lines.push(answerLine(m, ops))

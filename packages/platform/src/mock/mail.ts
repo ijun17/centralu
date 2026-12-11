@@ -97,7 +97,7 @@ export class MailMock {
     },
     answer: async (id, text, choice) => {
       const k = this.must(id)
-      // As `MailPerson.answer`: a choice is one of the mail's by number; 0, which today's window sends with words of its own, is an answer in words
+      // As `MailPerson.answer`: a choice is one of the mail's by number; 0, which the window's reply mode sends with words of its own, is an answer in words
       const { choices } = k.item
       const n = choice ? choice : undefined
       if (!choices && n !== undefined) throw mockError(offersNoChoices(id), 'refused')

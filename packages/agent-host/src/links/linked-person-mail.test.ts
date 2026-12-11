@@ -337,8 +337,8 @@ describe('a question with choices asked across: the asking side keeps them in it
     expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain('It picks choice 2: "elm".')
   })
 
-  // A window of today sends choice 0 with words: an answer in words, which ends the ask and picks none (docs/plans/mail-kinds.md §5)
-  it("an answer in words, as today's window sends it (choice 0), is taken there as words that end the ask and pick none", async () => {
+  // The window's reply mode sends choice 0 with words: an answer in words, which ends the ask and picks none (docs/plans/mail-kinds.md §5)
+  it("an answer in words, as the window's reply mode sends it (choice 0), is taken there as words that end the ask and pick none", async () => {
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], kind: 'ask' }))
     const answer = await person.answer(id, 'ash, neither of those', 0)

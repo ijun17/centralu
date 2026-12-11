@@ -5,7 +5,7 @@ import { MailRefused } from './port.js'
 import type { MailImpl } from './port.js'
 
 /**
- * The mailbox of a linked computer (design §10 "원격 구현 다른 기기의 받는 쪽으로 넘김"): the host there writes the mail or refuses it, and
+ * The mailbox of a linked computer (design §10, the remote implementation hands mail to the receiving side): the host there writes the mail or refuses it, and
  * only then is the caller's copy written here (mail/across.ts). A refusal writes nothing anywhere
  */
 export function remoteMail(across: Pick<MailAcross, 'send'>, mailbox: Pick<Mailbox, 'replyOf'>, address: (sessionId: string) => string): MailImpl {
@@ -23,11 +23,7 @@ export function remoteMail(across: Pick<MailAcross, 'send'>, mailbox: Pick<Mailb
     // The kind is worked out here, where the caller's rows are (`Mailbox.replyOf`); the other side ends the ask only if it still waits there
     reply: async (caller, input) => {
       const r = mailbox.replyOf(address(caller), input)
-      const asks = input.kind === 'ask'
-      const sent = await send(caller, {
-        to: r.other, text: r.text, needsReply: asks, replyTo: r.replyTo, ends: r.ends !== null,
-        ...(r.choice ? { choice: r.choice.n } : {}), ...(asks && input.choices?.length ? { choices: input.choices } : {}),
-      })
+      const sent = await send(caller, { to: r.other, text: r.text, ...r.wire })
       return { ...sent, answers: r.target, text: r.text }
     },
   }
