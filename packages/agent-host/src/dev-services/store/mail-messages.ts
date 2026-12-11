@@ -1,4 +1,4 @@
-import { HELD, ROLE_VIA, WAITING, WATCHED, idList, type MailSql, type MailTable } from './mail-table.js'
+import { HELD, ROLE_VIA, WAITING, WATCHED, idList, owedRow, type MailSql, type MailTable } from './mail-table.js'
 import { MAILBOX_RETENTION, MailConflict, MailTargetMissing, type MailRow, type MailboxSweepLimits, type NewMail, type NewRecipient, type RecipientRow, type RowKey, type StoredMail } from './mail-shapes.js'
 import type { HandledWhy, MailFacts } from './mail-facts.js'
 import { oneRow } from './rows.js'
@@ -142,7 +142,7 @@ export class MailMessages {
       where.push('m.created_at >= @since')
       args.since = q.since
     }
-    const open = `m.needs_reply = 1 AND u.settled IS NULL AND u.answer_id IS NULL`
+    const open = `${WATCHED} AND ${owedRow('u')}`
     if (q.unansweredBy !== undefined) {
       where.push(`EXISTS (SELECT 1 FROM mail_recipients u WHERE u.message_id = m.id AND u.recipient = @by AND ${open})`)
       args.by = q.unansweredBy

@@ -340,7 +340,8 @@ the `waiting` hook (mail/host-mail.ts:242) do not change.
   `choice: 0` when it answers an ask with choices in words (the old side refuses a missing choice, mail/rules.ts:119);
   an ask or a note goes without `replyTo`, its text headed `Re <id>:`. So a new machine's question back through a new
   hub to an old machine arrives there as a new mail, not as a reply that settles the task. The sender's copy keeps
-  `reply_to`.
+  `reply_to`. The `choice: 0` goes to a peer that reads kinds too, which takes it as words: a hub passing a
+  machine's answer on to an older machine keeps no copy of the ask, so only the sender can tell it had choices (#2780).
 - **What an older peer sees.** An answer: exactly today's reply (`replyTo`, text, `choice` when picked; a choice-only
   answer carries the choice's words as its text, set by rule 1 before `across.send`'s empty check, mail/across.ts:92,
   and the schema's `min(1)`). An ask back or a note: a new mail starting `Re <id>:`. From an older peer: a `replyTo`
