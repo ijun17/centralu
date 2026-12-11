@@ -186,20 +186,24 @@ export class MailAcross extends AcrossReceipts {
   private wrote(sender: string, to: string | null, fields: Kept, computer: string, r: Answer): AcrossSent {
     if (!r.ok) return { ok: false, why: r.why, said: r.said }
     const address = to && this.route(to) && this.foreign(to) ? to : null
-    let kept: { ended: MailRow | null; withdrawn: MailRow[] } = { ended: null, withdrawn: [] }
+    let ended: { ended: MailRow | null; withdrawn: MailRow[] } = { ended: null, withdrawn: [] }
     if (address) {
       this.names.set(address, `${r.to} on ${computer}`)
       // Kept already: the other side's row of it came while the answer was on its way
       if (!this.d.records.messages.message(r.messageId)) {
         try {
-          kept = this.d.mailbox.sentAcross(sender, { id: r.messageId, to: address, ...fields, ...(r.ended !== undefined ? { ended: r.ended } : {}) })
+          this.d.mailbox.sentAcross(sender, { id: r.messageId, to: address, ...fields })
         } catch (e) {
           // It arrived there: the copy is what this side lacks, said in the log, never as a failed send
           this.d.log?.(`[mail] the copy of ${r.messageId}, which ${computer} took, could not be kept here: ${errorMessage(e)}`)
         }
       }
     }
-    return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer, ended: kept.ended, withdrawn: kept.withdrawn }
+    // An answer ends its ask here only as the other side said, whoever kept the copy (docs/plans/mail-kinds.md §5)
+    if (address && fields.replyTo && fields.ends !== false && r.ended !== false && this.d.records.messages.message(r.messageId)) {
+      ended = this.d.mailbox.answeredAcross(sender, r.messageId, fields.replyTo)
+    }
+    return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer, ...ended }
   }
 
   /** `forPeer` for this peer: whether a reply carries choices is read off this side's copy of what it answers */

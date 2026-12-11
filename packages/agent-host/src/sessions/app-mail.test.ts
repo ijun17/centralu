@@ -94,7 +94,7 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     expect(agentSessions().map((s) => s.id)).toEqual([sessionId])
   })
 
-  it("the app reads the session's replies to its mail, with the choice picked, oldest first; another app's mail is not its own", async () => {
+  it("the app reads the session's answer to its mail, with the choice picked, and no later note; another app's mail is not its own", async () => {
     plant('project', 'notes', { agent: true })
     plant('project', 'other', {})
     rt.refresh()
@@ -107,9 +107,10 @@ describe('run_agent — a session under the app, whose work is mail from it (des
       state: 'answered',
       replies: [
         { id: first.id, text: 'Short, as asked.', at: expect.any(Number), choice: { n: 1, text: 'Short' } },
-        { id: second.id, text: 'Long after all.', at: expect.any(Number), choice: { n: 2, text: 'Long' } },
       ],
     })
+    // The second ended nothing, so it went as a note, which the app does not read (docs/plans/mail-kinds.md §2.2 rule 7)
+    expect(second.ended).toBeNull()
     // A reply to an app is stored for it to read, never delivered
     expect(store.mailbox.messages.recipient(first.id, `app:${MAIL_HOST}/${projectId}/notes`)).toMatchObject({ deliveredAt: expect.any(Number), readAt: expect.any(Number) })
     expect(await answers('other', mailId)).toMatchObject({ isError: true, text: `answers refused: ${JSON.stringify(mailId)} is not a mail this app sent` })

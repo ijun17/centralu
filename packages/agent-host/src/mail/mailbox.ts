@@ -107,22 +107,30 @@ export class Mailbox {
   /**
    * The sender's copy of a message another host took (docs/plans/linked-mail.md §6): written only once that host answered with the message's
    * id, under the same id, so a reply there and here names one message. Its one row is the foreign recipient's, delivered at hand-over; the
-   * recipient's host pushes what becomes of it (`MailMoves.mergeAcross`, as `records.moves`). An answer that host said `ended` ends the
-   * sender's own row of the ask, and the sender's asks under it (docs/plans/mail-kinds.md §5 `ended`); an older host says nothing, and ended it.
+   * recipient's host pushes what becomes of it (`MailMoves.mergeAcross`, as `records.moves`). What it ends here is `answeredAcross`'s.
    */
-  sentAcross(
-    sender: string,
-    input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; ends?: boolean; ended?: boolean; subject?: string; choices?: MailChoices },
-  ): { stored: MailRow; ended: MailRow | null; withdrawn: MailRow[] } {
+  sentAcross(sender: string, input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices }): MailRow {
     return this.run(() => {
       const now = this.now()
       const target = input.replyTo === undefined ? undefined : this.records.messages.message(input.replyTo)
-      const stored = this.put(
+      return this.put(
         { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, kind: 'message', origin: 'mail', facts: {}, subject: input.subject ?? null, choices: input.choices ?? null },
         [this.row(input.to, { dueAt: now, deliveredAt: now })],
       )
-      const ended = target && input.ends !== false && input.ended !== false && this.records.replies.answer(target.id, sender, now, stored.id) ? target : null
-      return { stored, ended, withdrawn: ended ? this.withdrawUnder(sender, ended.id, now) : [] }
+    })
+  }
+
+  /**
+   * An answer another host took, which that host said ended ask `askId` there (docs/plans/mail-kinds.md §5 `ended`; an older host says nothing,
+   * and ended it): it ends the sender's own row of the ask here, and the sender's asks under it (rule 3). Only once the other side answered, so
+   * an answer that raced a withdrawal there is a note on both sides
+   */
+  answeredAcross(sender: string, answerId: string, askId: string): { ended: MailRow | null; withdrawn: MailRow[] } {
+    return this.run(() => {
+      const now = this.now()
+      const ask = this.records.messages.message(askId)
+      const ended = ask && this.records.replies.answer(ask.id, sender, now, answerId) ? ask : null
+      return { ended, withdrawn: ended ? this.withdrawUnder(sender, ended.id, now) : [] }
     })
   }
 

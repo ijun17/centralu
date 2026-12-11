@@ -30,7 +30,7 @@ const reply = (w: World, from: string, mailId: string, kind: 'answer' | 'ask' | 
   w.clock.t += 10
   return w.mailbox.reply(from, { mailId, kind, text, ...(choice !== undefined ? { choice } : {}) })
 }
-const sentId = (text: string) => / as (\S+?)[.:,]/.exec(text)?.[1] ?? ''
+const sentId = (text: string) => / as (\S+?)[.:,](?: |$)/.exec(text)?.[1] ?? ''
 const reminders = (w: World, id: string) => w.to(id).filter((d) => d.input.line === 'A reminder from Centralu').map((d) => d.input.text)
 /** `id` took what was delivered and its turn ended: its rest starts */
 const rests = async (w: World, id: string) => {
@@ -113,13 +113,13 @@ describe('the ask an answer ends (§2.2 rule 1)', () => {
 
   it('a send to a party the caller owes says where the result goes', async () => {
     const w = world({ texts: MAIL_TEXTS })
-    const task = ask(w, A, B, 'Fix it.')
-    const sent = await w.tool('b', 'send', { to: 'a', kind: 'note', text: 'Done' })
+    const task = ask(w, A, at('w'), 'Fix it.')
+    const sent = await w.tool('w', 'send', { to: 'parent', kind: 'note', text: 'Done' })
     expect(sent.text).toBe(
       `Sent to "alpha" (a) as ${sentId(sent.text)}, a note. It needs no answer. You still owe it the answer to ${task.id} "Fix it.": the result goes there as mail(action="reply", args={mailId: "${task.id}", kind: "answer", text: "…"}), a question about it with kind: "ask".`,
     )
-    const other = await w.tool('b', 'send', { to: 'c', kind: 'note', text: 'FYI' })
-    expect(other.text).toBe(`Sent to "gamma" (c) as ${sentId(other.text)}, a note. It needs no answer.`)
+    const other = await w.tool('w', 'send', { to: 'person', kind: 'note', text: 'FYI' })
+    expect(other.text).toBe(`Sent to the person as ${sentId(other.text)}, a note. It needs no answer. The person reads it as Markdown.`)
   })
 })
 
@@ -249,7 +249,7 @@ describe('the rest clock (§3.1)', () => {
     await w.advance(REMINDER_MS.first - 90_000)
     const fresh = ask(w, C, B, 'And the docs?')
     await rests(w, 'b')
-    await w.advance(2 * 60_000)
+    await w.advance(3 * 60_000)
     expect(reminders(w, 'b')).toEqual([`reminder ${first.id}`])
     expect(w.row(fresh.id, B)).toMatchObject({ reminded: 0 })
   })

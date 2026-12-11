@@ -509,7 +509,7 @@ describe('starting another agent in the same project', () => {
     delivery.stop()
     expect(openTasks(s, c)).toHaveLength(1)
     expect(handleOf(c)!.sent[0]).toContain('It needs your answer.')
-    expect(handleOf(c)!.sent[0]).toContain(`needs its sender's decision first, ask, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "${s.slice(0, 8)}"`)
+    expect(handleOf(c)!.sent[0]).toContain('A question to its sender first: the same call with kind: "ask"; back what you say with evidence.')
   })
 
   // Owner 12-06 (#2633 stop rule): a stop leaves what its busy child had queued owed and waiting; only mail sent after the stop wakes it

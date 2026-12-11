@@ -91,7 +91,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { a, tools } = await setup()
     const r = await act(tools, 'mail', 'send', { to: a.id, text: 'fix the test', kind: 'note' })
     expect(r.isError).toBeFalsy()
-    const id = / as (\S+)\.(?: |$)/.exec(r.text)![1]!
+    const id = / as (\S+?)[.:,](?: |$)/.exec(r.text)![1]!
     expect(mailReader(store).message(id)?.body).toBe('fix the test')
     await deliver(a.id)
     // The turn it wakes into names the message, which its mail read shows

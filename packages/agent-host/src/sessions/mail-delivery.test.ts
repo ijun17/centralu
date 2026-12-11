@@ -66,7 +66,7 @@ describe('a session at rest is woken by mail', () => {
     const h = handleOf(worker.id)
     expect(h.sent).toHaveLength(1)
     // One mail is given whole, its words quoted after Centralu's line, and marked read (W7)
-    expect(h.sent[0]).toContain('[Centralu] Ask from "')
+    expect(h.sent[0]).toContain('[Centralu] Note from "')
     expect(h.sent[0]).toContain(`Id: ${sent.id}`)
     expect(h.sent[0]).toContain('> please land it')
     expect(h.origins[0]).toEqual({ kind: 'channel', server: 'centralu' })

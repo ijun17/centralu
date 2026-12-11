@@ -47,8 +47,9 @@ function remoteWorld(): World {
       try {
         const m = input.replyTo ? there.mail.send(addr(caller), { to: input.to, text: input.text, needsReply: false }) : there.mail.send(addr(caller), input)
         // The copy on the caller's side, as the link writes it once the other side took it
-        const kept = here.mail.sentAcross(addr(caller), { id: m.id, to: input.to, text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.ends !== undefined ? { ends: input.ends } : {}) })
-        return { ok: true as const, messageId: m.id, to: 'beta', address: input.to, computer: 'Box', ...kept }
+        here.mail.sentAcross(addr(caller), { id: m.id, to: input.to, text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}) })
+        const ended = input.replyTo && input.ends !== false ? here.mail.answeredAcross(addr(caller), m.id, input.replyTo) : { ended: null, withdrawn: [] }
+        return { ok: true as const, messageId: m.id, to: 'beta', address: input.to, computer: 'Box', ...ended }
       } catch (e) {
         return { ok: false as const, why: e instanceof MailRefused ? e.refusal.why : 'failed', said: { fact: 'refused' as const, computer: 'Box', why: e instanceof MailRefused ? e.refusal.why : 'failed' } }
       }
@@ -92,13 +93,14 @@ describe.each([
     expect(w.bInbox()).toEqual(['the first'])
   })
 
-  it("writes a reply to one's own mail to its recipient, and takes that mail's mark down (design §5.1)", async () => {
+  // docs/plans/mail-kinds.md §2.2 rule 2: a note ends nothing, on one's own mail too
+  it("writes a note under one's own mail to its recipient, and leaves that mail's mark on", async () => {
     const w = make()
     const own = w.toB('the plan')
     const r = await w.impl.reply('a', { mailId: own, kind: 'note', text: 'and the second' })
     expect(r.to).toBe(B)
     expect(w.bInbox()).toContain('and the second')
-    expect(w.settled(own)).toBe('answered')
+    expect(w.settled(own)).toBeNull()
   })
 })
 

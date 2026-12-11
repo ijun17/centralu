@@ -35,7 +35,7 @@ const world = () => {
   return w
 }
 /** The id a send's or reply's answer names */
-const sentId = (text: string) => /as (\S+)\.(?: |$)/.exec(text)?.[1] ?? ''
+const sentId = (text: string) => / as (\S+?)[.:,](?: |$)/.exec(text)?.[1] ?? ''
 const newest = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 1 })[0]!
 
 describe('an ask', () => {
