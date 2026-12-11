@@ -8,7 +8,7 @@ import { toolDone, toolRefusal } from './answer.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import { others, roleOfCtx, sessionNamed, type ToolContext } from './context.js'
 import { findSessions } from './sessions-find.js'
-import { FIRST_LEVEL, type Standing } from './roles.js'
+import { FIRST_LEVEL, starterIn, type Standing } from './roles.js'
 import { likeHeadings } from './sidebar-list.js'
 import { SINCE_FORMS } from './since.js'
 import { noProjectNamed } from './project-texts.js'
@@ -71,15 +71,16 @@ async function changeModel(args: { sessionId: string; model?: string; effort?: s
   const s = named.session
   const dir = ctx.sessions.directory
   const live = [...dir.here(), ...dir.remote()]
-  // The chain runs through archived sessions too: one archived in the middle leaves its starter above its child
-  const starterOf = (id: string) => (live.find((r) => r.id === id) ?? dir.archived(id).find((r) => r.id === id))?.startedBy ?? null
-  const refused = roleOfCtx(ctx).refusesChange(ctx.me, s, starterOf)
-  if (refused === 'self') return toolRefusal('changed', OWN_MODEL)
+  const refused = roleOfCtx(ctx).refusesChange(ctx.me, s, starterIn(dir))
+  // Only a live starter is one to mail: an archived one runs no turn (owner 2026-12-12, #2749 item 7)
+  const askStarter = (startedBy: string | null | undefined, whose: string) => {
+    const starter = live.find((r) => r.id === startedBy)
+    return starter ? `mail ${whose}, ${call('mail', 'send', { to: shortId(starter.id), kind: 'ask', text: FILL })}, or ask the person.` : 'ask the person.'
+  }
+  if (refused === 'self') return toolRefusal('changed', OWN_MODEL, askStarter(live.find((r) => r.id === ctx.sessionId)?.startedBy, 'the session that started you'))
   if (refused) {
-    // Only a live starter is one to mail: an archived one runs no turn
-    const starter = live.find((r) => r.id === s.startedBy)
-    const ask = starter ? `mail its starter, ${call('mail', 'send', { to: shortId(starter.id), kind: 'ask', text: FILL })}, or ask the person.` : 'ask the person.'
-    return toolRefusal('changed', `${sessionLabel(s)} is not below you: only the session that started it, the one above that, or the Assistant changes its model.`, ask)
+    if (s.startedBy === null) return toolRefusal('changed', `${sessionLabel(s)} is not below you; the person started it: only the person or the Assistant changes its model.`, 'ask the person.')
+    return toolRefusal('changed', `${sessionLabel(s)} is not below you: only the session that started it, the one above that, or the Assistant changes its model.`, askStarter(s.startedBy, 'its starter'))
   }
   if (!args.model && !args.effort) return toolRefusal('changed', 'give model, effort or both.')
   const r = await ctx.sessions.updateSettings(s.id, { ...(args.model ? { model: args.model } : {}), ...(args.effort ? { effort: args.effort } : {}) }, ctx.role === 'assistant' ? 'assistant' : { session: ctx.sessionId })

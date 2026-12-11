@@ -44,7 +44,7 @@ export type Role = {
   startsIn: 'any' | 'own'
 }
 
-type StarterOf = (id: string) => string | null
+export type StarterOf = (id: string) => string | null
 
 /** Why a session's model and effort are not the caller's to change: its own, or not below it */
 export type ChangeRefusal = 'self' | 'notBelow'
@@ -78,6 +78,27 @@ export const ROLES: Record<RoleName, Role> = {
 
 /** Which role a session has: the Assistant's, or every other session's */
 export const roleOf = (isAssistant: boolean): RoleName => (isAssistant ? 'assistant' : 'session')
+
+/** Sessions by id as a directory lists them: live here, on linked machines, and archived (`archived` by id prefix) */
+export type SessionRows = { here(): readonly Target[]; remote?(): readonly Target[]; archived(prefix: string): readonly Target[] }
+
+/** Who started a session, by id: the chain runs through archived sessions too, as one archived in the middle leaves its starter above its child */
+export function starterIn(rows: SessionRows): StarterOf {
+  const live = [...rows.here(), ...(rows.remote?.() ?? [])]
+  return (id) => (live.find((r) => r.id === id) ?? rows.archived(id).find((r) => r.id === id))?.startedBy ?? null
+}
+
+/**
+ * Whether the session `callerId` may change how `targetId` runs (model, effort, service tier, its tool), by the role table: the
+ * one rule the `sessions model` tool and the settings RPCs a session's credential calls both keep. A session not found is not below
+ */
+export function changeRefusalIn(rows: SessionRows, callerId: string, targetId: string): ChangeRefusal | null {
+  if (callerId === targetId) return 'self'
+  const me = rows.here().find((r) => r.id === callerId)
+  const target = [...rows.here(), ...(rows.remote?.() ?? [])].find((r) => r.id === targetId)
+  if (!me || !target) return 'notBelow'
+  return ROLES[roleOf(me.isAssistant)].refusesChange({ id: me.id, projectId: null }, target, starterIn(rows))
+}
 
 /** The actions of `tool` this role is shown, out of all of them; none when it is not shown the tool */
 export function shownActions<A extends { name: string }>(role: RoleName, tool: CentraluToolName, actions: readonly A[]): A[] {

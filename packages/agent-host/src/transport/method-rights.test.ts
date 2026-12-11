@@ -122,7 +122,7 @@ describe('the method classification (#1405)', () => {
 
   // #1508 (owner, 2026-10-24): the hub's automatic updates cover a linked machine's catch-up to the hub's version, and nothing more
   it("runs an idle update of a machine that follows the hub's version, and asks for every other update or machine change", () => {
-    const follows = { followsHub: (id: string) => id === 'm1', updateAtRest: () => false }
+    const follows = { followsHub: (id: string) => id === 'm1', updateAtRest: () => false, changeRefused: () => true }
     const cases: [string, unknown, RightsHost | null, 'asks' | 'everyday'][] = [
       ['machines.update', { machineId: 'm1', when: 'idle' }, follows, 'everyday'],
       // No `when` is `idle`, the default
@@ -148,7 +148,7 @@ describe('the method classification (#1405)', () => {
 
   // #1509 (owner, 2026-10-24): applying asks unless the person's Automatic updates are on and the host is idle; the host would do it itself then
   it('runs updates.apply while Automatic updates are on and the host is idle, and asks otherwise', () => {
-    const rest = (atRest: boolean): RightsHost => ({ followsHub: () => false, updateAtRest: () => atRest })
+    const rest = (atRest: boolean): RightsHost => ({ followsHub: () => false, updateAtRest: () => atRest, changeRefused: () => true })
     expect(limitedRight(METHOD_RIGHTS, 'updates.apply', {}, rest(true))).toBe('everyday')
     expect(limitedRight(METHOD_RIGHTS, 'updates.apply', {}, rest(false))).toBe('asks')
     // A host that gives no state asks
@@ -161,21 +161,32 @@ describe('the method classification (#1405)', () => {
     expect(limitedRight(METHOD_RIGHTS, 'updates.setAuto', { enabled: true }, rest(true))).toBe('asks')
   })
 
-  // Owner 2026-12-11 (#2749): a session never changes its own model or effort, whatever else the call carries
-  it("refuses a session's credential its own model or effort, and nothing else", () => {
-    const right = (params: unknown, session?: string) => limitedRight(METHOD_RIGHTS, 'agents.updateSettings', params, null, session)
-    expect(right({ sessionId: 's1', model: 'm' }, 's1')).toBe('own')
-    expect(right({ sessionId: 's1', effort: 'high' }, 's1')).toBe('own')
-    expect(right({ sessionId: 's1', model: null, permissionPreset: 'auto' }, 's1')).toBe('own')
-    expect(limitedRefusal(METHOD_RIGHTS, 'agents.updateSettings', { sessionId: 's1', model: 'm' }, null, 's1')?.message).toBe(
-      "agents.updateSettings is refused to a session's credential when it sets the model or effort of its own session: a session never changes its own",
+  // Owner 2026-12-11 and 2026-12-12 (#2749): how a session runs is changed only from above it, never by itself; the role table decides
+  it("refuses a session's credential a change of how a session runs unless the role table puts it above, and nothing else", () => {
+    // s1 started s2; nothing started s3
+    const above = new Set(['s1>s2'])
+    const host: RightsHost = { followsHub: () => false, updateAtRest: () => false, changeRefused: (caller, target) => !above.has(`${caller}>${target}`) }
+    const right = (m: string, params: unknown, session?: string, h: RightsHost | null = host) => limitedRight(METHOD_RIGHTS, m, params, h, session)
+    const set = (params: unknown, session?: string, h?: RightsHost | null) => right('agents.updateSettings', params, session, h)
+    for (const field of [{ model: 'm' }, { effort: 'high' }, { serviceTier: 'fast' }, { model: null }]) {
+      expect(set({ sessionId: 's1', ...field }, 's1'), `own ${JSON.stringify(field)}`).toBe('own')
+      expect(set({ sessionId: 's3', ...field }, 's1'), `not below ${JSON.stringify(field)}`).toBe('own')
+      expect(set({ sessionId: 's2', ...field }, 's1'), `below ${JSON.stringify(field)}`).toBe('everyday')
+    }
+    expect(right('agents.switchTool', { sessionId: 's1', tool: 'codex' }, 's1')).toBe('own')
+    expect(right('agents.switchTool', { sessionId: 's3', tool: 'codex' }, 's1')).toBe('own')
+    expect(right('agents.switchTool', { sessionId: 's2', tool: 'codex' }, 's1')).toBe('everyday')
+    expect(limitedRefusal(METHOD_RIGHTS, 'agents.updateSettings', { sessionId: 's3', model: 'm' }, host, 's1')?.message).toBe(
+      "agents.updateSettings is refused to a session's credential when it sets the model, effort or service tier of its own session or one not below it: only a session above it changes those",
     )
-    expect(right({ sessionId: 's1', verbosity: 'low' }, 's1')).toBe('everyday')
-    expect(right({ sessionId: 's2', model: 'm' }, 's1')).toBe('everyday')
-    expect(right({ sessionId: 's1', model: 'm' })).toBe('everyday')
-    expect(right({ model: 'm' })).toBe('everyday')
-    expect(right({ sessionId: 's1', permissionPreset: 'auto' }, 's1')).toBe('asks')
-    expect(limitedRight(METHOD_RIGHTS, 'agents.send', { sessionId: 's1', model: 'm' }, null, 's1')).toBe('everyday')
+    // With no host to read the table, every such change is refused; what is not how it runs is not this rule's
+    expect(set({ sessionId: 's2', model: 'm' }, 's1', null)).toBe('own')
+    expect(set({ sessionId: 's1', verbosity: 'low' }, 's1')).toBe('everyday')
+    expect(set({ sessionId: 's1', permissionPreset: 'auto' }, 's1')).toBe('asks')
+    // Not a session's credential (a script's, or a window's): the rule does not apply
+    expect(set({ sessionId: 's3', model: 'm' })).toBe('everyday')
+    expect(right('agents.switchTool', { sessionId: 's3', tool: 'codex' })).toBe('everyday')
+    expect(limitedRight(METHOD_RIGHTS, 'agents.send', { sessionId: 's1', model: 'm' }, host, 's1')).toBe('everyday')
   })
 
   it('refuses a name that is not a method, including one from the object prototype', () => {

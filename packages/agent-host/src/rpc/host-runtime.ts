@@ -142,7 +142,12 @@ export function windowHost(deps: WindowHostDeps) {
     ...(devTabs ? { devTabs } : {}),
     // What a conditional right reads of this host (method-rights.ts): an idle update of a machine that follows this hub (#1508), and whether applying an update is what Automatic updates would do now (#1509)
     rights: METHOD_RIGHTS,
-    rightsHost: { followsHub: (machineId) => deps.links.followsHub(machineId), updateAtRest: () => deps.updateAtRest() },
+    rightsHost: {
+      followsHub: (machineId) => deps.links.followsHub(machineId),
+      updateAtRest: () => deps.updateAtRest(),
+      // How a session runs is changed only from above it, by the role table the `sessions model` tool keeps too (#2749)
+      changeRefused: (caller, target) => members.tools.changeRefused(caller, target),
+    },
     // A card nobody can see is withdrawn once no window shows them for a while (host-requests.ts)
     onShowing: (count) => requests.showingChanged(count),
     // A session credential names one of this host's sessions, or it is refused at hello (#1405)

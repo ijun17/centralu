@@ -24,7 +24,7 @@ const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [R
 
 /** The recorded session's mailbox: one mail from the docs worker that needs its reply */
 const fakeMailbox: MailPort = {
-  view: () => ({ me: ROW.recipient, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null, owed: () => null }),
+  view: () => ({ me: ROW.recipient, starter: null, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null, owed: () => null }),
   send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? ('sessionId' in input.to ? input.to.sessionId : input.to.shownId) : input.to, owed: null }),
   reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message, text: 'm2', ended: ITEM.message, withdrawn: [], owed: null }),
   handled: async () => ({ how: 'done', mail: ITEM.message }),

@@ -34,7 +34,7 @@ export type AppMail = {
 /** What it reads with: the mailbox's records and reach, its clock, and who the Assistant is */
 type ReadsDeps = {
   records: MailStore
-  reach: Pick<MailReach, 'labelOf' | 'shownId'>
+  reach: Pick<MailReach, 'labelOf' | 'shownId' | 'parentOf'>
   now: () => number
   /** The Assistant's address, or null while there is none: only the Assistant reads the Assistant's mail */
   assistant: () => string | null
@@ -127,6 +127,7 @@ export class MailReads {
   view(reader: string): MailView {
     return {
       me: reader,
+      starter: this.d.reach.parentOf(reader),
       party: (address) => (isPerson(address) ? null : { name: this.d.reach.labelOf(address, reader), id: shortId(this.d.reach.shownId(address, reader)) }),
       message: (id) => this.d.records.messages.message(id) ?? null,
       owed: (other, rootId) => stillOwed(this.d.records, reader, other, rootId),

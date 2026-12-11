@@ -17,6 +17,8 @@ import type { bodyRefusal } from './rules.js'
 /** How a reader names parties: its address, each party's name and the id it writes it with (null for the person), and the mail a reply answers (W8 quotes its first line) */
 export type MailView = {
   me: string
+  /** The address of the session that started the reader (`MailReach.parentOf`), or null */
+  starter: string | null
   party(address: string): { name: string; id: string } | null
   message(id: string): MailRow | null
   /** The oldest ask the reader still owes `other` in conversation `rootId` (`stillOwed`): the Answer frame's last sentence */

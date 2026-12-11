@@ -93,7 +93,9 @@ function headOf(i: ReaderMail, ops: MailView): string {
   const needs = kind === 'ask' ? (settled ? `${sentenceStart(settled)}.` : 'It needs your answer.') : kind === 'note' && !isPerson(m.sender) ? 'It needs no answer.' : ''
   // An app's ask is only ever the task of a session it started (design §7); its other mail, `notify`'s (§12), is a note
   const startedYou = app && kind === 'ask' ? ', which started you' : ''
-  return `[Centralu] ${sentenceStart(kind)} from ${from}${startedYou || agent}${inReply}.${needs ? ` ${needs}` : ''} Id: ${m.id}`
+  // The starter's ask is the work it was started for, at the person's request (owner 2026-12-12, #2777); other agents' mail keeps the warning
+  const byStarter = agent && kind === 'ask' && m.sender === ops.starter ? ", the session that started you at the person's request" : ''
+  return `[Centralu] ${sentenceStart(kind)} from ${from}${startedYou || byStarter || agent}${inReply}.${needs ? ` ${needs}` : ''} Id: ${m.id}`
 }
 
 /**

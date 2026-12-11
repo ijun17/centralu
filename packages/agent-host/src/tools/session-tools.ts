@@ -8,7 +8,7 @@ import type { GuideSeats } from './app-guide.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import type { ToolContext } from './context.js'
 import { sessionRole } from '../adapters/contract/agent-text.js'
-import { roleOf } from './roles.js'
+import { changeRefusalIn, roleOf } from './roles.js'
 import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
 
@@ -59,6 +59,11 @@ export class SessionTools implements AgentTools {
     return () => {
       if (this.unstored.get(m.id) === m) this.unstored.delete(m.id)
     }
+  }
+
+  /** Whether the session `callerId` may not change how `targetId` runs: the role table's rule, for the settings RPCs a session's credential calls */
+  changeRefused(callerId: string, targetId: string): boolean {
+    return changeRefusalIn(this.ports.sessions.directory, callerId, targetId) !== null
   }
 
   rowOf(sessionId: string): ToolsRow | null {

@@ -7,7 +7,7 @@ import { DECLARATIONS as remote } from './remote/index.js'
 import { DECLARATIONS as worktree } from './worktree/index.js'
 import { declare, ack, type Declaration } from '../rpc/declare.js'
 import type { RpcServices } from '../rpc/whole-host.js'
-import { createAbove, ownModel, settingsAbove } from '../transport/method-rights.js'
+import { changesNotBelow, createAbove, settingsAbove } from '../transport/method-rights.js'
 import { session, project, MERGE, sessionInfo, sessionResult, messages, type ScriptTextCall } from '../links/routes.js'
 import { isObj } from '../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
@@ -130,7 +130,9 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     handler: async (p, { processes }) => processes.resumeSession(p.sessionId),
   }),
   declare('agents.switchTool', {
-    rights: 'everyday',
+    rights: {
+      own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it: only a session above it does' },
+    },
     route: session(sessionInfo),
     handler: async ({ sessionId, tool }, { processes }) => {
       return processes.switchTool(sessionId, tool)
@@ -140,7 +142,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     rights: {
       asks: settingsAbove,
       when: 'it sets a preset other than `ask`, or names a hand (`by`, `bySession`), which only a hub sends',
-      own: { refuses: ownModel, when: 'it sets the model or effort of its own session: a session never changes its own' },
+      own: { refuses: changesNotBelow(['model', 'effort', 'serviceTier']), when: 'it sets the model, effort or service tier of its own session or one not below it: only a session above it changes those' },
     },
     route: session(sessionInfo),
     handler: async (p, { remote, sessionSettings }) => {

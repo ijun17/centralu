@@ -11,9 +11,10 @@ export type Rights =
   | 'everyday'
   | 'asks'
   | {
-      readonly asks: (params: unknown, host: RightsHost | null) => boolean
-      readonly when: string
-      readonly own?: { readonly refuses: (params: unknown, session: string) => boolean; readonly when: string }
+      /** Absent: everyday, but for what `own` refuses a session's credential */
+      readonly asks?: (params: unknown, host: RightsHost | null) => boolean
+      readonly when?: string
+      readonly own?: { readonly refuses: (params: unknown, session: string, host: RightsHost | null) => boolean; readonly when: string }
     }
   | 'window'
   | 'link'
@@ -25,6 +26,8 @@ export type RightsHost = {
   followsHub(machineId: string): boolean
   /** Automatic updates are on and nothing runs (`hostBusy`, idle.ts; #1509); false while the host drains for a swap */
   updateAtRest(): boolean
+  /** Whether the session `caller` may not change how `target` runs, by the role table (tools/roles.ts `changeRefusalIn`) */
+  changeRefused(caller: string, target: string): boolean
 }
 
 /**
@@ -52,11 +55,18 @@ export const settingsAbove = (params: unknown): boolean => {
   return 'by' in p || 'bySession' in p || presetAbove(params)
 }
 
-/** A session's credential setting its own model or effort: a session never changes its own (owner 2026-12-11, #2749) */
-export const ownModel = (params: unknown, session: string): boolean => {
-  const p = asObj(params)
-  return p.sessionId === session && ('model' in p || 'effort' in p)
-}
+/**
+ * A session's credential changing how a session runs (`fields`: its model, effort or service tier; its tool) where the role table
+ * says it may not: its own, or one not below it (owner 2026-12-11 and 2026-12-12, #2749). With no host to read the table, every
+ * such change is refused, so none goes through unchecked
+ */
+export const changesNotBelow =
+  (fields: readonly string[]) =>
+  (params: unknown, session: string, host: RightsHost | null): boolean => {
+    const p = asObj(params)
+    if (!fields.some((k) => k in p)) return false
+    return typeof p.sessionId !== 'string' || !host || host.changeRefused(session, p.sessionId)
+  }
 
 /** A switch turned on, or a value that is not plainly `false` */
 export const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
@@ -102,8 +112,8 @@ export function limitedRight(
   const rights = table.get(method)
   if (rights === undefined) return 'unknown'
   if (typeof rights !== 'object') return rights
-  if (session !== undefined && rights.own?.refuses(params, session)) return 'own'
-  return rights.asks(params, host) ? 'asks' : 'everyday'
+  if (session !== undefined && rights.own?.refuses(params, session, host)) return 'own'
+  return rights.asks?.(params, host) ? 'asks' : 'everyday'
 }
 
 /** When a session's credential is refused a method (`Rights.own`); only `limitedRight`'s 'own' reads it, which has one */
@@ -111,7 +121,8 @@ const ownWhen = (rights: Rights | undefined): string => (typeof rights === 'obje
 
 /** Whether `method`'s right depends on its parameters or the host (`{ asks, when }`): a limited call of it that runs went without a card */
 export function conditionalRight(table: MethodRights, method: string): boolean {
-  return typeof table.get(method) === 'object'
+  const rights = table.get(method)
+  return typeof rights === 'object' && rights.asks !== undefined
 }
 
 /**

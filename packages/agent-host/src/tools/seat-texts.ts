@@ -21,8 +21,8 @@ export const MAIL_SESSION_TEXTS: MailSessionTexts = {
   mailNotSent: (session, error) => `Could not send it to "${session}": ${error}`,
 }
 
-/** Said to a session that names itself in `sessions model` (`ChangeRefusal` 'self', tools/roles.ts) */
-export const OWN_MODEL = 'A session does not change its own model or effort; ask the session that started you, or the person.'
+/** Said to a session that names itself in `sessions model` (`ChangeRefusal` 'self', tools/roles.ts); its Instead names a live starter only */
+export const OWN_MODEL = 'a session does not change its own model or effort.'
 
 export const LOCAL_PORTS_TEXTS: LocalPortsTexts = {
   notStopped: 'it could not be stopped.',
