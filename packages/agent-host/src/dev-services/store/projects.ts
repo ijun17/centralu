@@ -5,7 +5,7 @@ import { parseJson, readJsonList } from '../../kernel/json.js'
 import { z } from 'zod'
 import { writeStoreKey } from './store-keys.js'
 
-/** The app setting that records which hub's project a place was made from (#2677, `ProjectRecords.addPlace`) */
+/** The app setting that records which hub's project a place was made from (#2677, `ProjectRecords.beginPlace`) */
 export const placeKey = (projectId: string) => `place_of:${projectId}`
 
 /** The projects table: what a project remembers (its commands, worktree setup, tool defaults, trust) and where it sits in the sidebar */
@@ -27,17 +27,29 @@ export class ProjectRecords {
   }
 
   /**
-   * A place (#2677): a new project row, trusted, and the record of the hub and project it was made from (`place_of:<id>`, an
-   * app setting, so no store step), written together. The trash's project purge deletes the record with the row
+   * A place (#2677) begun: the record of the hub and project it is made from (`place_of:<id>`, an app setting, so no store
+   * step), written before its folder is. Until its row is added it is unfinished (`unfinishedPlaces`). The trash's project
+   * purge deletes the record with the row
    */
-  addPlace(p: { id: string; path: string; name: string }, from: { hub: { id: string; name: string }; project: { id: string; name: string } }): void {
-    this.db.transaction(() => {
-      this.addProject({ ...p, trusted: true })
-      writeStoreKey(this.db, placeKey(p.id), JSON.stringify(from))
-    })()
+  beginPlace(id: string, from: { hub: { id: string; name: string }; project: { id: string; name: string } }): void {
+    writeStoreKey(this.db, placeKey(id), JSON.stringify(from))
   }
 
-  /** The hub and project a place was made from (`addPlace`), as `ProjectInfo.placeOf`; none for any other project or a record that does not read as one */
+  /** The ids of places begun that have no project row: a host stopped while making them, or their making failed */
+  unfinishedPlaces(): string[] {
+    const prefix = placeKey('')
+    return this.db
+      .prepare<unknown[], { key: string }>(`SELECT key FROM app_settings WHERE substr(key, 1, ?) = ? AND substr(key, ?) NOT IN (SELECT id FROM projects)`)
+      .all(prefix.length, prefix, prefix.length + 1)
+      .map((r) => r.key.slice(prefix.length))
+  }
+
+  /** An unfinished place's record let go, once its folder is */
+  forgetPlace(id: string): void {
+    writeStoreKey(this.db, placeKey(id), null)
+  }
+
+  /** The hub and project a place was made from (`beginPlace`), as `ProjectInfo.placeOf`; none for any other project or a record that does not read as one */
   placeOf(projectId: string): { hubId: string; projectId: string } | undefined {
     const row = this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(placeKey(projectId))
     const v = asObj(parseJson(row?.value))

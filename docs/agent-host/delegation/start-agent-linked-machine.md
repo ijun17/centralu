@@ -9,6 +9,8 @@ alone (#2677, owner 2026-12-12): nothing on the machine is taken to be the proje
   project named as the hub's, trusted, with the record `place_of:<id>` of the hub and project it was made from
   (`places.make`, `ProjectCreation.makePlace`). A linked machine is the person's own device, so a place of a trusted
   project is trusted with no card or trust step there; the hub asks only for a project it trusts, after its start gate.
+  That gate is the start's, so `places.make` is a link's method (`rights: 'link'`): the limited credential cannot have
+  a hub make a place of any address directly.
   Every name a session there shows is the project's (the place's folder is named for it), and the start's answer says
   what the place holds: `its worktree is a new clone of <repository>, branch <branch> from <base>: commits not pushed
   from this computer are not in it`. The repository is said by `gitRemoteKey`, never the address, which can carry a token.
@@ -16,12 +18,14 @@ alone (#2677, owner 2026-12-12): nothing on the machine is taken to be the proje
   or argument picks another. A project it cannot copy is refused before anything is asked or made: not a git
   repository, no `origin`, or a local folder as its `origin` (`cannotCopy`).
 - **What a start leaves.** A clone that fails there leaves nothing (the folder goes, no row is written) and is answered
-  in that machine's sentence (`cloneFailed`). A start that fails after its place was made (the session could not be
+  in that machine's sentence (`cloneFailed`), which names the repository, never the address. A host stopped while
+  making a place leaves it to its next start, which removes it (`sweepUnfinishedPlaces`, by its record with no row). A start that fails after its place was made (the session could not be
   made) leaves the place as a project there, as a project made by hand would be. A machine whose build has no
   `places.make` answers that it does not know the method: the start is refused as one of an older Centralu (`older`).
 - **The hub's view.** The place's `ProjectInfo.placeOf` names the hub and its project; the hub passes it on to its
   windows only for a place of its own project (`Qualifier.project`, by `LinkDeps.hubSelf`). Deleting the project on the
-  hub, or removing the link, leaves its places on the machine as that machine's projects, as any project there is.
+  hub, or removing the link, leaves its places on the machine as that machine's projects, as any project there is;
+  `placeOf` then names a hub project that no longer exists, which reads as the machine's own project.
 - **A linked project named.** The Assistant's start in a linked machine's project is made in that project as it is,
   with no card and no place; naming it with another machine is refused (`placeOfLinked`).
 

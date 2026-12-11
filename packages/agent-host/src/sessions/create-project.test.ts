@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import type { NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter } from '../adapters/contract.js'
@@ -371,6 +372,27 @@ describe('places.make', () => {
     await expect(call('places.make', spec, { client: LINK })).rejects.toThrow('There is no repository')
     expect(readdirSync(join(worktrees, 'places'))).toEqual([])
     expect(placeStore.projects.listProjects()).toEqual([])
+    expect(placeStore.projects.unfinishedPlaces()).toEqual([])
+  })
+
+  it('is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder', async () => {
+    const kept = (await call('places.make', spec, { client: LINK })) as Made
+    const deleted = (await call('places.make', spec, { client: LINK })) as Made
+    await call('projects.delete', { projectId: deleted.id })
+    // A host stopped mid-clone: the place's record and part of its clone, and no project
+    const stopped = randomUUID()
+    placeStore.projects.beginPlace(stopped, { hub: HUB, project: spec.project })
+    mkdirSync(join(worktrees, 'places', stopped, 'shop'), { recursive: true })
+    writeFileSync(join(worktrees, 'places', stopped, 'shop', 'README.md'), '')
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    try {
+      expect(existsSync(join(worktrees, 'places', stopped))).toBe(false)
+      expect(placeStore.projects.unfinishedPlaces()).toEqual([])
+      expect(existsSync(kept.path)).toBe(true)
+      expect(existsSync(deleted.path)).toBe(true)
+    } finally {
+      await next.tenure.disposeAll()
+    }
   })
 
   it('refuses a branch that is not one, and an address it does not clone, before making anything', async () => {

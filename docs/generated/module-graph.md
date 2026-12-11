@@ -116,7 +116,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | sessions | 1 |
 | preferences | window | 2 |
 | projects | apps | 4 |
-| projects | base/kernel | 17 |
+| projects | base/kernel | 18 |
 | projects | base/lifecycle | 2 |
 | projects | base/link | 1 |
 | projects | base/os | 12 |

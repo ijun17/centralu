@@ -95,6 +95,8 @@
 
 ## places.make > leaves nothing behind when the clone fails: no folder, no project, no record
 
+## places.make > is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder
+
 ## places.make > refuses a branch that is not one, and an address it does not clone, before making anything
 
 ## places.make > keeps its record only for a place, and deletes it with the project
