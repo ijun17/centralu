@@ -1,8 +1,6 @@
-import { createReadStream } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { codexHome } from './home.js'
-import { readLines } from '../../transport/json-lines.js'
 
 /**
  * The last compact summary of a dead codex process (#78) — **from the rollout file, with no binary involved**: the
@@ -67,38 +65,64 @@ function summaryOf(payload: unknown): string | null {
 }
 
 /**
- * Streams through the rollout sequentially, keeping the **last** compacted item's summary.
- * Since it is a stream, memory use stays at one line's worth even for a 550MB-class file —
- * parsing is done only on lines that contain 'compacted' (most lines pass through with just that
- * one string check).
+ * The **last** compacted item's summary, read from the rollout's end back to it (#2786: streaming a 2.3 GB rollout from the
+ * start took 7.6 s of a handoff). Only lines that contain 'compacted' are parsed; memory stays at one line's worth.
  */
 export async function lastCompactSummary(
   threadId: string,
   sessionsDir?: string,
+  chunkBytes?: number,
 ): Promise<string | null> {
   const path = await findRolloutPath(threadId, sessionsDir)
   if (!path) return null
   try {
-    let last: string | null = null
-    // Not readline, which also ends a line at a U+2028 inside a JSON string (`readLines`)
-    for await (const line of readLines(createReadStream(path))) {
+    for await (const line of linesFromEnd(path, chunkBytes)) {
       if (!line.includes('"compacted"')) continue
       try {
-        const j = JSON.parse(line) as { type?: string; payload?: unknown }
+        const j = JSON.parse(line.toString('utf8')) as { type?: string; payload?: unknown }
         if (j.type !== 'compacted') continue
         // An encrypted compaction supersedes any earlier summary — that one no longer covers the conversation up to here
-        if (isEncrypted(j.payload)) {
-          last = null
-          continue
-        }
+        if (isEncrypted(j.payload)) return null
+        // One too short to be a summary leaves the one before it standing
         const s = summaryOf(j.payload)
-        if (s) last = s
+        if (s) return s
       } catch {
         // A broken line is skipped — it could be the last line the tool left half-written
       }
     }
-    return last
+    return null
   } catch {
     return null
+  }
+}
+
+/**
+ * A file's lines, last first, split at `\n` only (never at a U+2028 inside a JSON string, `readLines`). A line longer than a
+ * chunk is kept as its chunks and joined once, when its start is found
+ */
+async function* linesFromEnd(path: string, chunkBytes = 1 << 20): AsyncGenerator<Buffer> {
+  const file = await open(path, 'r')
+  try {
+    let pos = (await file.stat()).size
+    // The end of the line whose start is further back, its chunks in file order
+    let rest: Buffer[] = []
+    while (pos > 0) {
+      const size = Math.min(chunkBytes, pos)
+      pos -= size
+      const buf = Buffer.alloc(size)
+      await file.read(buf, 0, size, pos)
+      let end = size
+      for (let nl = buf.lastIndexOf(0x0a, end - 1); nl >= 0; nl = end > 0 ? buf.lastIndexOf(0x0a, end - 1) : -1) {
+        const line = Buffer.concat([buf.subarray(nl + 1, end), ...rest])
+        rest = []
+        if (line.length) yield line
+        end = nl
+      }
+      rest = [buf.subarray(0, end), ...rest]
+    }
+    const first = Buffer.concat(rest)
+    if (first.length) yield first
+  } finally {
+    await file.close()
   }
 }

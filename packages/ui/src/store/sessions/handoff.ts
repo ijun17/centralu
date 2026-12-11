@@ -6,8 +6,20 @@ import { sessionFromInfo } from '../sessionList.js'
 
 // Handing a session off to a fresh one (#78, #102, #142).
 
-/** A re-entry guard: a second call on the same session would birth two sessions */
-const handoffInFlight = new Set<string>()
+/**
+ * The row's "Handing off…" mark from the person's confirm (#2786) and the re-entry guard at once: a second call on the same
+ * session would birth two sessions. False when one already runs
+ */
+function claim(set: StoreSet, get: StoreGet, sessionId: string, doing: AppState['replacing'][string]): boolean {
+  if (get().replacing[sessionId]) return false
+  set((st) => ({ replacing: { ...st.replacing, [sessionId]: doing } }))
+  return true
+}
+
+/** The mark taken off: the call ended, refused or not; a session that went is gone from every list by then */
+function release(set: StoreSet, sessionId: string): void {
+  set((st) => ({ replacing: Object.fromEntries(Object.entries(st.replacing).filter(([id]) => id !== sessionId)) }))
+}
 
 /** An older host, or a linked machine of an older build, has no `agents.handoff` (docs/protocol.md §4) */
 const unknownMethod = (e: unknown): boolean => /^Unknown method\b/.test(errorMessage(e))
@@ -30,13 +42,13 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     const project = session?.projectId ? s.projects[session.projectId] : null
     // The Assistant hands off too (#2783); its screen follows the heir on `session_handed_off`
     const assistant = sessionId === s.assistantId
-    if (!s.platform || !session || !(project || assistant) || handoffInFlight.has(sessionId)) return
+    if (!s.platform || !session || !(project || assistant)) return
     // A worktree session cannot hand off yet. A session with worktree children can (#561): they outlive it
     if (session.worktree) {
       set({ toast: 'Worktree sessions cannot hand off yet — merge or delete them first' })
       return
     }
-    handoffInFlight.add(sessionId)
+    if (!claim(set, get, sessionId, 'handoff')) return
     try {
       try {
         /*
@@ -64,21 +76,20 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     } catch (e) {
       set({ toast: `Handoff failed: ${errorMessage(e)}` })
     } finally {
-      handoffInFlight.delete(sessionId)
+      release(set, sessionId)
     }
   },
 
   async resetAssistant() {
     const { platform, assistantId } = get()
-    if (!platform || !assistantId || handoffInFlight.has(assistantId)) return
-    handoffInFlight.add(assistantId)
+    if (!platform || !assistantId || !claim(set, get, assistantId, 'reset')) return
     try {
       const heir = await platform.agents.resetAssistant()
       set((st) => ({ ...withHeir(st, heir), toast: 'The Assistant was reset' }))
     } catch (e) {
       set({ toast: `Reset failed: ${errorMessage(e)}` })
     } finally {
-      handoffInFlight.delete(assistantId)
+      release(set, assistantId)
     }
   },
 })

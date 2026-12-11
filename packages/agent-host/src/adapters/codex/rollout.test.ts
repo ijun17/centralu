@@ -2,7 +2,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findRolloutPath, lastCompactSummary } from './rollout.js'
+
+/** How many chunks the reader took from a rollout */
+let reads = 0
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  const open: typeof real.open = async (...a) => {
+    const file = await real.open(...a)
+    const read = file.read.bind(file)
+    return Object.assign(file, { read: (...r: Parameters<typeof read>) => (reads++, read(...r)) })
+  }
+  return { ...real, open }
+})
+const { findRolloutPath, lastCompactSummary } = await import('./rollout.js')
 
 /**
  * Extracting a dead codex process's compact summary (#78) — pinning the rollout format as
@@ -113,6 +125,30 @@ describe("codex rollout's compact summary (#78)", () => {
   it('an encrypted compaction after a readable one leaves no summary — the older one stopped covering the conversation', async () => {
     put('t-mixed', [compactedLine('', 'older summary. ' + SUMMARY), encryptedLine])
     expect(await lastCompactSummary('t-mixed', dir)).toBeNull()
+  })
+
+  // #2786: read from the end back to the last compaction, so a gigabyte rollout costs its tail
+  it('reads the same summary whatever the chunk, a line and a character split across chunks', async () => {
+    put('t-chunks', [
+      compactedLine('', 'older summary. ' + SUMMARY),
+      JSON.stringify({ type: 'response_item', text: '한국어 응답 '.repeat(30) }),
+      compactedLine('', '마지막 요약. ' + SUMMARY),
+      compactedLine('', 'short'),
+      JSON.stringify({ type: 'response_item' }),
+    ])
+    for (const chunk of [1, 7, 64, 1000, 1 << 20]) {
+      expect(await lastCompactSummary('t-chunks', dir, chunk)).toMatch(/^마지막 요약\. # 1\. Project/)
+    }
+  })
+
+  it('stops at the last compaction: what is before it is never read', async () => {
+    const big = JSON.stringify({ type: 'response_item', text: 'x'.repeat(200_000) })
+    put('t-tail', [...Array.from({ length: 20 }, () => big), compactedLine('', 'tail summary. ' + SUMMARY), JSON.stringify({ type: 'response_item' })])
+    reads = 0
+    expect(await lastCompactSummary('t-tail', dir, 4096)).toContain('tail summary')
+    // 20 lines of 200 kB before it would be about a thousand chunks of 4 kB
+    expect(reads).toBeGreaterThan(0)
+    expect(reads).toBeLessThan(5)
   })
 })
 

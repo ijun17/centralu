@@ -20,6 +20,7 @@ vi.mock('../sidebar/menus/RowMenu.jsx', () => ({ RowMenu: ({ children }: { child
 vi.mock('../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 const { SessionHeaderMenu } = await import('./SessionHeaderMenu.jsx')
 const { AssistantDialogs } = await import('../assistant/AssistantDialogs.jsx')
+const { ReplacingMark } = await import('../sidebar/marks/ReplacingMark.jsx')
 
 const summary = (id: string, over: Parameters<typeof sessionInfo>[1] = {}) => sessionFromInfo(sessionInfo(id, over))
 const assistant = summary('as1', { projectId: null, kind: 'assistant', name: 'Assistant' })
@@ -44,6 +45,15 @@ describe("the header's menu", () => {
     // An Assistant row that is not the one the window shows (an archived one's leftover) gets nothing either
     useStore.setState({ assistantId: 'as2' })
     expect(renderToStaticMarkup(<SessionHeaderMenu session={assistant} />)).toBe('')
+  })
+})
+
+describe('the mark while a handoff or reset runs (#2786)', () => {
+  it('says which, and nothing when none runs', () => {
+    expect(renderToStaticMarkup(<ReplacingMark sessionId="w1" />)).toBe('')
+    useStore.setState({ replacing: { w1: 'handoff', as1: 'reset' } })
+    expect(renderToStaticMarkup(<ReplacingMark sessionId="w1" />)).toContain('Handing off…')
+    expect(renderToStaticMarkup(<ReplacingMark sessionId="as1" />)).toContain('Resetting…')
   })
 })
 

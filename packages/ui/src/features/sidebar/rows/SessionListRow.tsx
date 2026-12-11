@@ -8,6 +8,7 @@ import { MAX_LEVEL, ROW_MENU_PAD, rowButton, rowMenuSpot, type INDENT } from '..
 import { GroupToggle } from './GroupToggle.jsx'
 import { FoldedMark } from '../marks/FoldedMark.jsx'
 import { StarMark } from '../marks/StarMark.jsx'
+import { ReplacingMark } from '../marks/ReplacingMark.jsx'
 import { foldKeys } from './groupFold.js'
 import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
@@ -122,6 +123,7 @@ function SessionListRowView({
           >
             <SessionMarkName s={s} focused={focused} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
             {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
+            <ReplacingMark sessionId={s.id} />
             {childrenFolded && (
               <FoldedMark count={children.length} attention={groupAttention(children)} testId={`children-folded-${s.id}`} />
             )}

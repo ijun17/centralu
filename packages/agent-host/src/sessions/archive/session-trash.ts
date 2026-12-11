@@ -286,7 +286,7 @@ export class SessionTrash {
     // A wait to continue it goes with it (#1415)
     this.host.turnContinue.forget(sessionId)
     this.host.dropSession(sessionId)
-    await this.host.store.trash.trashSession(sessionId, {
+    this.host.store.trash.moveToTrash(sessionId, {
       projectId: m.projectId,
       projectName: project?.name ?? null,
       projectPath: project?.path ?? null,
@@ -297,7 +297,9 @@ export class SessionTrash {
     this.host.appsHub?.sessionGone(sessionId)
     // The work it held in the mailbox moves on (§3.3): a thread it was assigned is open again, one it owned is the person's
     this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
+    // Said before its search index goes (#2786: seconds on a long session): no reader takes a trashed session's index
     this.host.emit({ type: 'session_deleted', sessionId })
+    await this.host.store.trash.dropTrashedIndex(sessionId)
     return true
   }
 
