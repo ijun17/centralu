@@ -130,9 +130,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     handler: async (p, { processes }) => processes.resumeSession(p.sessionId),
   }),
   declare('agents.switchTool', {
-    rights: {
-      own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it: only a session above it does' },
-    },
+    rights: { own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it' } },
     route: session(sessionInfo),
     handler: async ({ sessionId, tool }, { processes }) => {
       return processes.switchTool(sessionId, tool)
