@@ -10,14 +10,14 @@ import { sessionFromInfo } from '../sessionList.js'
  * The row's "Handing off…" mark from the person's confirm (#2786) and the re-entry guard at once: a second call on the same
  * session would birth two sessions. False when one already runs
  */
-function claim(set: StoreSet, get: StoreGet, sessionId: string, doing: AppState['replacing'][string]): boolean {
+function markReplacing(set: StoreSet, get: StoreGet, sessionId: string, doing: AppState['replacing'][string]): boolean {
   if (get().replacing[sessionId]) return false
   set((st) => ({ replacing: { ...st.replacing, [sessionId]: doing } }))
   return true
 }
 
 /** The mark taken off: the call ended, refused or not; a session that went is gone from every list by then */
-function release(set: StoreSet, sessionId: string): void {
+function unmarkReplacing(set: StoreSet, sessionId: string): void {
   set((st) => ({ replacing: Object.fromEntries(Object.entries(st.replacing).filter(([id]) => id !== sessionId)) }))
 }
 
@@ -48,7 +48,7 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
       set({ toast: 'Worktree sessions cannot hand off yet — merge or delete them first' })
       return
     }
-    if (!claim(set, get, sessionId, 'handoff')) return
+    if (!markReplacing(set, get, sessionId, 'handoff')) return
     try {
       try {
         /*
@@ -76,20 +76,20 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
     } catch (e) {
       set({ toast: `Handoff failed: ${errorMessage(e)}` })
     } finally {
-      release(set, sessionId)
+      unmarkReplacing(set, sessionId)
     }
   },
 
   async resetAssistant() {
     const { platform, assistantId } = get()
-    if (!platform || !assistantId || !claim(set, get, assistantId, 'reset')) return
+    if (!platform || !assistantId || !markReplacing(set, get, assistantId, 'reset')) return
     try {
       const heir = await platform.agents.resetAssistant()
       set((st) => ({ ...withHeir(st, heir), toast: 'The Assistant was reset' }))
     } catch (e) {
       set({ toast: `Reset failed: ${errorMessage(e)}` })
     } finally {
-      release(set, assistantId)
+      unmarkReplacing(set, assistantId)
     }
   },
 })
