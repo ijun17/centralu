@@ -155,6 +155,7 @@ With the limited credential: waits for the person's card in the window and runs 
 - `machines.remove`
 - `machines.rollback`
 - `machines.uninstall`
+- `places.make`
 - `projects.add`
 - `projects.create`
 - `projects.delete`

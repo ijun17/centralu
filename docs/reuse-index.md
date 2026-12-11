@@ -47,7 +47,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `folderNameError` | `(name: string, windows: boolean): string \| null` | Why `name` cannot be a new project's folder name, or null; shared so the dialog and the mock refuse what the host does. | paths.ts |
 | `formatThemeFile` | `(content: ThemeFileContent): string` | The text of a theme file the app writes: `$schema` first, so an editor offers completion | theme.ts |
 | `freeThemeId` | `(name: string, isTaken: (id: string) => boolean): string` | The one rule for host, Assistant and mock. | theme.ts |
-| `gitRemoteKey` | `(url: string): string \| null` | One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), so a linked machine finds a checkout of the caller… | paths.ts |
+| `gitRemoteKey` | `(url: string): string \| null` | One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), which an answer shows in place of the address, whi… | paths.ts |
 | `gitSourceError` | `(url: string): string \| null` | Why `url` cannot be cloned (#515, owner decision), or null; shared so host, dialog and mock refuse alike. | paths.ts |
 | `gridWithSuccessor` | `(panels: readonly GridPanel[], from: string, to: string): GridPanel[] \| null` | A handoff's successor takes its original's panel (#78): the grid with `to` where `from` stood, or null when `from` has none | entities/grid.ts |
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | The successor's first message gives the note's path, not the note (#102): a long note as a first message broke Codex (measured). | handoff.ts |
