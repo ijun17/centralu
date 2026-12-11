@@ -92,10 +92,13 @@ export class SessionRecords {
   assistantId(): string | null {
     /*
      * A trashed session has no project (see `trashSession`), so without the filter a trashed project assistant
-     * would answer here as the central one.
+     * would answer here as the central one. The newest wins: a handoff or reset of the Assistant (#2783, #2784) makes its
+     * successor before it archives the one before, and from then on the successor is the Assistant (`SessionTable.assistantId`).
      */
     const row = this.db
-      .prepare<unknown[], { id: string }>(`SELECT id FROM sessions WHERE is_assistant = 1 AND project_id IS NULL AND deleted_at IS NULL LIMIT 1`)
+      .prepare<unknown[], { id: string }>(
+        `SELECT id FROM sessions WHERE is_assistant = 1 AND project_id IS NULL AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+      )
       .get()
     return row?.id ?? null
   }

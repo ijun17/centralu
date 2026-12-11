@@ -37,6 +37,8 @@ export type TrashedRow = {
   bytes: number
   /** The tool knows this conversation by an id of its own — there is a file of the tool's to keep or delete */
   hasConversationFile: boolean
+  /** It was the Assistant, whose handoff note has a folder of its own (#2783) */
+  isAssistant: boolean
   record: TrashRecord
   worktree: { path: string; branch: string } | null
 }
@@ -258,13 +260,14 @@ export class TrashRecords {
    */
   listTrash(): TrashedRow[] {
     const rows = this.db
-      .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile'> & {
+      .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile' | 'isAssistant'> & {
       hasConversationFile: number
+      isAssistant: number
       trash: string | null
       worktreePath: string | null
       worktreeBranch: string | null
     })>(
-        `SELECT s.id, s.name, s.tool, s.deleted_at as deletedAt, s.trash as trash,
+        `SELECT s.id, s.name, s.tool, s.deleted_at as deletedAt, s.trash as trash, s.is_assistant as isAssistant,
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
                 (s.external_id IS NOT NULL OR s.imported_from IS NOT NULL) as hasConversationFile,
                 COUNT(m.seq) as messages,
@@ -277,9 +280,10 @@ export class TrashRecords {
          ORDER BY s.deleted_at DESC, s.rowid DESC`,
       )
       .all()
-    return rows.map(({ trash, worktreePath, worktreeBranch, hasConversationFile, ...r }) => ({
+    return rows.map(({ trash, worktreePath, worktreeBranch, hasConversationFile, isAssistant, ...r }) => ({
       ...r,
       hasConversationFile: !!hasConversationFile,
+      isAssistant: !!isAssistant,
       record: parseTrashRecord(trash),
       worktree: worktreePath ? { path: worktreePath, branch: worktreeBranch ?? '' } : null,
     }))

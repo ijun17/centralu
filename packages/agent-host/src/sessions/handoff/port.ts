@@ -8,16 +8,16 @@ import type { SessionsModules } from '../other-modules.js'
 
 /** The handoff (docs/architecture.md §2), as the other modules take it from `wire()` */
 export type SessionHandoff = {
-  /** The Assistant's handoff_session and the window's handoff */
-  readonly handoffFlow: Pick<HandoffFlow, 'handoff' | 'forWindow'>
+  /** The Assistant's handoff_session, the window's handoff and its reset of the Assistant */
+  readonly handoffFlow: Pick<HandoffFlow, 'handoff' | 'forWindow' | 'resetAssistant'>
   /** The note's record, the heir a handoff left, what a successor may read, and the sweep of notes nobody owns */
   readonly handoffNotes: Pick<HandoffNotes, 'exportHandoffRecord' | 'handoffHeir' | 'handoffReadDirs' | 'sweepOrphanHandoffNotes'>
   /** The original's children and attached apps, given to the successor */
   readonly handoffChildren: Pick<HandoffChildren, 'moveChildren' | 'carriedApps'>
-  /** Writes a session's handoff note where it lives, without yielding; answers its path */
-  writeNote(projectId: string, sessionId: string, text: string): string
+  /** Writes a session's handoff note in its seat's folder (`noteSeat`), without yielding; answers its path */
+  writeNote(seat: string, sessionId: string, text: string): string
   /** What a session's handoff note takes on disk */
-  noteBytes(projectId: string, sessionId: string): Promise<number>
+  noteBytes(seat: string, sessionId: string): Promise<number>
   /** The Assistant's handoff_session: the session it names, if its seat may act on it (`seatTarget`), handed off by `handoffFlow` */
   handoffSession(callerId: string, spec: { sessionId: string; tool?: ToolName; instructions?: string }, signal?: AbortSignal): Promise<HandoffResult>
 }

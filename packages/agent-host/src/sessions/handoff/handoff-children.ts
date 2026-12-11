@@ -43,12 +43,12 @@ export class HandoffChildren {
    * still in use), with what else is owed: the mail they still owe a reply to, another project's answer not yet read, a start
    * request whose card still stands. `scope` is whether the original goes, and so what of its mail moves: `kept` (the original
    * stays: the mail those children sent it moves, the rest stays with it to read and answer), `goes` (the window removes it
-   * next: all its unsettled mail moves too), `removed` (it is being removed now, see below). Everything stored moves in one
+   * next: all its unsettled mail moves too), `removed` (it is being removed now, see below), `reset` (#2784: as `removed`, its own line). Everything stored moves in one
    * transaction (`Store.moveChildren`), then the host's memory with no await between, so a host that takes over after a swap
    * reads one owner either way. An original that stays is told what went where, in one line with `handedOffBy`'s words when
    * the Assistant handed it off (#694, #2360), and a call of its own still waiting on one of them ends with where it went.
    */
-  moveChildren(from: string, to: string, scope: 'kept' | 'goes' | 'removed', handedOffBy?: HandedOffBy): MovedChild[] {
+  moveChildren(from: string, to: string, scope: 'kept' | 'goes' | 'removed' | 'reset', handedOffBy?: HandedOffBy): MovedChild[] {
     // **No permission check here.** The caller must have established that the new session may take over the original: the person's handoff
     // (the window's RPC), or the Assistant's handoff_session (#694), which reaches this through `createSession` only after `HandoffFlow` has
     // checked its authority over the original. Any other agent-facing path must check its own authority the same way before it does.
@@ -62,7 +62,7 @@ export class HandoffChildren {
     }
     // Its children on linked machines go to the heir too (#1038), and the tasks it gave them with its mail below (#1948 step 6)
     const remote = this.host.remoteAgents.moveCaller(from, to)
-    const removed = scope === 'removed'
+    const removed = scope === 'removed' || scope === 'reset'
     const stateOf = (s: SessionInfo): MovedState => {
       // A card first, as the busy rule reads it (`busyWith`): a question blocks the session as an approval does
       const card = busyWith(s)
@@ -81,9 +81,9 @@ export class HandoffChildren {
       const state = stateOf(s)
       sessions.push(id)
       const project = s.projectId !== original.projectId ? (projects.get(s.projectId ?? '') ?? s.projectId ?? '') : undefined
-      // What the new session can actually do with it, by what moved (#693)
-      const can: MovedCan = project !== undefined ? 'read' : s.askedBy === from ? 'stop' : 'none'
-      const folded = state === 'finished' && project === undefined && s.askedBy === from
+      // What the new session can actually do with it, by what moved (#693). The Assistant has no project: each child of its sits in one
+      const can: MovedCan = project !== undefined && original.projectId ? 'read' : s.askedBy === from ? 'stop' : 'none'
+      const folded = state === 'finished' && can === 'stop'
       moved.push({ handle: id, name: this.host.nameOf(id), state, can, ...(project !== undefined ? { project } : {}), ...(folded ? { folded: true } : {}) })
     }
     /*
@@ -132,10 +132,11 @@ export class HandoffChildren {
     // `removed`: the original is being removed now (`trashSessionOnce`). Its children go to the session that inherited its handoff
     // (`askedBy`/`parentSessionId`, with the tasks, reports and delegations that are theirs), since an orphan is worse; that session
     // is told in its conversation (its note was read long ago), and the original, about to go, is told nothing.
-    if (scope === 'removed') {
+    if (removed) {
+      const fact = { original: { name: original.name, id: from }, moved }
       this.host.onEvent({
         type: 'notice', sessionId: to, level: 'info', from: 'Centralu', label: 'handoff',
-        text: this.host.sessionTexts.heirTold({ original: { name: original.name, id: from }, moved }),
+        text: scope === 'reset' ? this.host.sessionTexts.resetTold(fact) : this.host.sessionTexts.heirTold(fact),
       })
     } else tellOriginal(moved)
     console.error(`[agent-host] handoff ${from.slice(0, 8)} -> ${to.slice(0, 8)} (${scope}): moved ${sessions.length} session(s), ${threads.length} mail message(s)`)

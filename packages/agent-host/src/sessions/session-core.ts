@@ -89,9 +89,13 @@ export class SessionTable {
     return h
   }
 
-  /** The Assistant's session, null on a host without one */
+  /** The Assistant's session, null on a host without one: the newest, as the store answers it (`Store.sessions.assistantId`) */
   assistantId(): string | null {
-    return [...this.rows.values()].find((m) => isAssistantKind(m.kind))?.id ?? null
+    let newest: SessionInfo | null = null
+    for (const m of this.rows.values()) {
+      if (isAssistantKind(m.kind) && !m.projectId && (!newest || m.createdAt >= newest.createdAt)) newest = m
+    }
+    return newest?.id ?? null
   }
 }
 

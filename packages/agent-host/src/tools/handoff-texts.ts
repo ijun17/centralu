@@ -132,6 +132,11 @@ export function staleId({ doing, trashed, heir, named }: StaleId): string {
 export const heirTold: SessionTexts['heirTold'] = ({ original, moved }) =>
   `“${original.name}” [${original.id}], which handed over to this session, was archived. This session follows what it still had from now on: ${moved.map(item).join('; ')}.`
 
+/** The new Assistant's one line when the person reset the one before (#2784) and what it had moved */
+export const resetTold: SessionTexts['resetTold'] = ({ original, moved }) =>
+  `The person reset the Assistant. What the previous one had is yours from now on: ${moved.map(item).join('; ')}. ` +
+  `Its conversation is archived; ${call('sessions', 'read', { sessionId: shortId(original.id) })} reads it.`
+
 /** Why a handoff was refused, as the Assistant's handoff_session answers it and the window's handoff shows it */
 export function handoffRefused(r: HandoffRefused): string {
   switch (r.why) {

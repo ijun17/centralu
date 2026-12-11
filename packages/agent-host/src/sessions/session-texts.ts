@@ -100,6 +100,7 @@ export type SessionTexts = {
   /** The original's one line on what moved where ('' when there is nothing to say) */
   originalTold(fact: { handedOffBy: HandedOffBy | null; heir: { name: string; id: string }; moved: readonly MovedChild[] }): string
   heirTold(fact: { original: { name: string; id: string }; moved: readonly MovedChild[] }): string
+  resetTold(fact: { original: { name: string; id: string }; moved: readonly MovedChild[] }): string
   /** What the Assistant reads in place of another session's message */
   sessionMessage(from: { sessionId: string; name: string }): string
   rootApps: string

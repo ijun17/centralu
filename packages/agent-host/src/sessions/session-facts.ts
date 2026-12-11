@@ -33,6 +33,14 @@ export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<Sessio
   return f.kind === 'worker' && !!f.projectId && !appOwned && f.builder !== true
 }
 
+/** The Assistant's handoff note folder (#2783): it has no project, and the name is no project id, so the two never meet */
+export const ASSISTANT_NOTE_SEAT = 'assistant'
+
+/** Which note folder a session hands off from: its project's, the Assistant's own, or null for one that never hands off */
+export function noteSeat(projectId: string | null, assistant: boolean): string | null {
+  return projectId ?? (assistant ? ASSISTANT_NOTE_SEAT : null)
+}
+
 /** What decides a session's code intelligence (#686): whether it is a child, and the caller's choice for it */
 export type CodeIntelligenceFacts = Pick<SessionFacts, 'kind' | 'appId'> & {
   askedBy: string | null

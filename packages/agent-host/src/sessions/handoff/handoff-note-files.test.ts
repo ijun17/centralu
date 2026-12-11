@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { handoffNoteBytes, handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote, writeHandoffNoteSync } from './handoff-note-files.js'
+import { noteSeat } from '../session-facts.js'
 import { itSymlink, linkDir } from '../../link.test-helpers.js'
 
 /**
@@ -25,6 +26,20 @@ describe('where a note lives (#142)', () => {
     expect(path).toBe(join(data, 'handoff', 'p1', 's1.md'))
     expect(handoffNotePath('p1', 's1')).toBe(path)
     expect(readFileSync(path, 'utf8')).toBe('note')
+  })
+
+  // #2783: the Assistant has no project; its notes have a folder of their own, which the sweep walks too
+  it("the Assistant's in a folder of its own, which only the Assistant gets and the sweep keeps clean", async () => {
+    const seat = noteSeat(null, true)!
+    expect(noteSeat('p1', true)).toBe('p1')
+    expect(noteSeat(null, false)).toBeNull()
+    const path = await writeHandoffNote(seat, 's1', 'note')
+    expect(path).toBe(join(data, 'handoff', 'assistant', 's1.md'))
+    await writeHandoffNote(seat, 'gone', 'orphaned')
+    await sweepHandoffNotes((id) => id === 's1')
+    expect(readdirSync(handoffNoteDir(seat))).toEqual(['s1.md'])
+    await sweepHandoffNotes(() => false, seat)
+    expect(readdirSync(handoffNoteDir(seat))).toEqual([])
   })
 
   it('an id that is a path is denied a spot — neither the project id nor the session id', () => {

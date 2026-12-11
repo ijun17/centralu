@@ -460,6 +460,20 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(owner(child)).toBe(olderHeir)
   })
 
+  // #2778: the starter chain reads archived rows, so one left naming the original cut the heir off from what it started
+  it("gives the heir the original's archived children too, and leaves another session's archived child", async () => {
+    const h = host()
+    const { project, parent } = await parentOf(h)
+    const child = await settledChild(h, parent)
+    const other = (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
+    const theirs = await settledChild(h, other, 'Their notes')
+    await h.mgr.archive.trash.trashSession(child)
+    await h.mgr.archive.trash.trashSession(theirs)
+    const heir = await handOff(h, project, parent)
+    expect(store.trash.trashedSession(child)?.session.askedBy).toBe(heir)
+    expect(store.trash.trashedSession(theirs)?.session.askedBy).toBe(other)
+  })
+
   it('leaves the children of a removed session that never handed over where they are', async () => {
     const h = host()
     const { parent } = await parentOf(h)

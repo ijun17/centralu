@@ -1,9 +1,10 @@
 import type { SessionCore } from '../session-core.js'
 import type { CreateSessionOpts } from '../../adapters/contract.js'
 import { handoffNoteDir, handoffNotePath, sweepHandoffNotes, writeHandoffNote } from './handoff-note-files.js'
+import { noteSeat } from '../session-facts.js'
 import { asObj } from '../../kernel/json-value.js'
 import { rpcError } from '../../kernel/rpc-error.js'
-import { agentLook, errorMessage, liveBackgroundTasks } from '@cc/protocol'
+import { agentLook, errorMessage, isAssistantKind, liveBackgroundTasks, type SessionInfo } from '@cc/protocol'
 import type { RecordChild, SessionTexts } from '../session-texts.js'
 import type { SessionAppWiringHost } from '../session-app-wiring.js'
 
@@ -42,14 +43,15 @@ export class HandoffNotes {
   }
 
   /**
-   * The note folder a successor reads from (#142) — only a project session that inherited a handoff
-   * gets it, and only that one project's folder. Each adapter uses it its own way
+   * The note folder a successor reads from (#142) — only a session that inherited a handoff gets it, and only its own
+   * seat's folder (`noteSeat`). Each adapter uses it its own way
    * (`CreateSessionOpts.readableDirs`: only Claude uses it, Codex does not restrict reads at all).
    */
-  handoffReadDirs(projectId: string | null | undefined, inherits: boolean): Pick<CreateSessionOpts, 'readableDirs'> {
-    if (!inherits || !projectId) return {}
+  handoffReadDirs(m: Pick<SessionInfo, 'projectId' | 'kind'>, inherits: boolean): Pick<CreateSessionOpts, 'readableDirs'> {
+    const seat = noteSeat(m.projectId, isAssistantKind(m.kind))
+    if (!inherits || !seat) return {}
     try {
-      return { readableDirs: [handoffNoteDir(projectId)] }
+      return { readableDirs: [handoffNoteDir(seat)] }
     } catch {
       // A projectId that is not a real id — there is no folder to open. The note gets read on request instead
       return {}
@@ -66,7 +68,7 @@ export class HandoffNotes {
    * `.centralu/handoff` belongs to the user's own repository, so a single symlink could point it at the repository root or
    * outside it (measured: a startup cleanup once deleted a README.md). A note in that old location is never looked at.
    */
-  async sweepOrphanHandoffNotes(projectId?: string): Promise<void> {
+  async sweepOrphanHandoffNotes(seat?: string): Promise<void> {
     /*
      * Ownership is asked per note, at the moment that note is judged, not snapshotted before the folder is read. The sweep
      * awaits the listing and each delete, and in that time a handoff can finish and its predecessor be deleted (the last step
@@ -79,7 +81,7 @@ export class HandoffNotes {
         // A session in the session archive still owns its note (#204); only purging lets it go
         this.host.store.trash.trashedIds().has(owner) ||
         this.host.store.handoffs.handoffPredecessors().has(owner),
-      projectId,
+      seat,
     )
   }
 
@@ -103,7 +105,8 @@ export class HandoffNotes {
    */
   async exportHandoffRecord(sessionId: string, toTool?: string): Promise<{ text: string; path: string }> {
     const m = this.host.sessionOf(sessionId)
-    if (!m.projectId) throw rpcError('Only project sessions can hand off')
+    const seat = noteSeat(m.projectId, isAssistantKind(m.kind))
+    if (!seat) throw rpcError('Only project sessions and the Assistant can hand off')
     const rows = this.host.store.messages.loadMessages(sessionId, 1_000_000)
     // Pivot = the last **successful** compaction marker — a failed compaction folded nothing at all
     let pivotSeq: number | null = null
@@ -121,7 +124,7 @@ export class HandoffNotes {
       const p = asObj(r.payload)
       if (r.kind !== 'marker' || p.type !== 'handoff' || typeof p.fromSessionId !== 'string' || !p.fromSessionId) continue
       try {
-        previousNote = handoffNotePath(m.projectId, p.fromSessionId)
+        previousNote = handoffNotePath(seat, p.fromSessionId)
       } catch {
         // A marker that names no real session names no note
         previousNote = null
@@ -138,6 +141,6 @@ export class HandoffNotes {
     const background = liveBackgroundTasks(m.backgroundTasks ?? []).map((t) => ({ id: t.id, kind: t.kind, description: t.description, ...(t.timer ? { timer: true } : {}) }))
     const text = this.host.sessionTexts.handoffRecord({ name: m.name, tool: m.tool, toTool, summary, rows, pivotSeq, previousNote, lineage: this.host.sessionTexts.lineage(this.lineageOf(sessionId)), children, background })
     // Written into the data folder (#142) — nothing at all is written into the user's own repository
-    return { text, path: await writeHandoffNote(m.projectId, sessionId, text) }
+    return { text, path: await writeHandoffNote(seat, sessionId, text) }
   }
 }

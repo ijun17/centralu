@@ -14,6 +14,7 @@ import {
 } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
 import { conversationRemover, SessionPurge, type SessionPurgeHost } from './session-purge.js'
+import { noteSeat } from '../session-facts.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
@@ -34,7 +35,7 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle'
   readonly emit: (e: NormalizedEvent) => void
   forgetCommits: (sessionId: string) => void
   /** What a session's handoff note takes on disk (`SessionHandoff.noteBytes`) */
-  handoffNoteBytes: (projectId: string, sessionId: string) => Promise<number>
+  handoffNoteBytes: (seat: string, sessionId: string) => Promise<number>
   /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
   readonly cardRests: { forget(sessionId: string): void }
   readonly handles: ReadonlyMap<string, SessionHandle>
@@ -331,10 +332,11 @@ export class SessionTrash {
       this.host.store.trash.listTrash().map(async (r): Promise<TrashedSession> => {
         const { record } = r
         const live = record.projectId ? projects.get(record.projectId) : undefined
+        const seat = noteSeat(record.projectId, r.isAssistant)
         const files =
           (await attachmentBytes(r.id).catch(() => 0)) +
           (await this.host.worktreeRecoveryBytes(r.id).catch(() => 0)) +
-          (record.projectId ? await this.host.handoffNoteBytes(record.projectId, r.id).catch(() => 0) : 0)
+          (seat ? await this.host.handoffNoteBytes(seat, r.id).catch(() => 0) : 0)
         return {
           id: r.id,
           name: r.name,
