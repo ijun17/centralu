@@ -785,7 +785,7 @@ export class HostServer {
        * a linked machine's session is judged on this host, where it started, and never relayed
        */
       if (limited) {
-        const refusal = limitedRefusal(this.opts.rights, method, params, this.opts.rightsHost ?? null)
+        const refusal = limitedRefusal(this.opts.rights, method, params, this.opts.rightsHost ?? null, session)
         if (refusal?.rights === 'asks' && this.opts.onAsk) {
           try {
             const result = await this.opts.onAsk(

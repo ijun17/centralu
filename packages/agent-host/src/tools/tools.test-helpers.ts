@@ -24,8 +24,8 @@ export const HEIR = 'f6000000-0000-4000-8000-000000000007'
 
 const row = (id: string, name: string, o: Partial<SessionRow> = {}): SessionRow => ({ id, name, project: 'p1', state: 'idle', isAssistant: false, startedBy: null, ...o })
 
-/** The Assistant; a parent with two children; another session of the same name as a child; an archived one handed off to its heir */
-export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; more?: readonly SessionRow[] } = {}) {
+/** The Assistant; a parent with two children; another session of the same name as a child; an archived one handed off to its heir; `gone`: more archived ones */
+export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; more?: readonly SessionRow[]; gone?: readonly SessionRow[] } = {}) {
   const here = [
     row(ASSISTANT, 'Assistant', { isAssistant: true, project: null }),
     row(PARENT, 'parent'),
@@ -35,7 +35,7 @@ export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; m
     row(HEIR, 'release notes'),
     ...(o.more ?? []),
   ].map((s) => (o.starred?.includes(s.id) ? { ...s, starred: true } : s))
-  const archived = [row(ARCHIVED, 'release notes', { archived: true })]
+  const archived = [row(ARCHIVED, 'release notes', { archived: true }), ...(o.gone ?? [])]
   const dir: SessionDirectory = {
     here: () => here,
     archived: (prefix) => archived.filter((s) => s.id.startsWith(prefix)),

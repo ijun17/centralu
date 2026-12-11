@@ -94,6 +94,9 @@ describe('the method classification (#1405)', () => {
       ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'safe' }, 'asks'],
       ['agents.updateSettings', { sessionId: 's1', permissionPreset: 'ask' }, 'everyday'],
       ['agents.updateSettings', { sessionId: 's1', model: 'm' }, 'everyday'],
+      // A hand is a hub's to name (#2749)
+      ['agents.updateSettings', { sessionId: 's1', model: 'm', by: 'assistant' }, 'asks'],
+      ['agents.updateSettings', { sessionId: 's1', model: 'm', bySession: 's2' }, 'asks'],
       ['apps.setOff', { off: true }, 'everyday'],
       ['apps.setOff', { off: false }, 'asks'],
       ['apps.setOff', {}, 'asks'],
@@ -156,6 +159,23 @@ describe('the method classification (#1405)', () => {
     // Turning the switch on stays the person's: this is the apply, not the setting
     expect(limitedRight(METHOD_RIGHTS, 'updates.setAutoApply', { enabled: true }, rest(true))).toBe('asks')
     expect(limitedRight(METHOD_RIGHTS, 'updates.setAuto', { enabled: true }, rest(true))).toBe('asks')
+  })
+
+  // Owner 2026-12-11 (#2749): a session never changes its own model or effort, whatever else the call carries
+  it("refuses a session's credential its own model or effort, and nothing else", () => {
+    const right = (params: unknown, session?: string) => limitedRight(METHOD_RIGHTS, 'agents.updateSettings', params, null, session)
+    expect(right({ sessionId: 's1', model: 'm' }, 's1')).toBe('own')
+    expect(right({ sessionId: 's1', effort: 'high' }, 's1')).toBe('own')
+    expect(right({ sessionId: 's1', model: null, permissionPreset: 'auto' }, 's1')).toBe('own')
+    expect(limitedRefusal(METHOD_RIGHTS, 'agents.updateSettings', { sessionId: 's1', model: 'm' }, null, 's1')?.message).toBe(
+      "agents.updateSettings is refused to a session's credential when it sets the model or effort of its own session: a session never changes its own",
+    )
+    expect(right({ sessionId: 's1', verbosity: 'low' }, 's1')).toBe('everyday')
+    expect(right({ sessionId: 's2', model: 'm' }, 's1')).toBe('everyday')
+    expect(right({ sessionId: 's1', model: 'm' })).toBe('everyday')
+    expect(right({ model: 'm' })).toBe('everyday')
+    expect(right({ sessionId: 's1', permissionPreset: 'auto' }, 's1')).toBe('asks')
+    expect(limitedRight(METHOD_RIGHTS, 'agents.send', { sessionId: 's1', model: 'm' }, null, 's1')).toBe('everyday')
   })
 
   it('refuses a name that is not a method, including one from the object prototype', () => {

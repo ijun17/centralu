@@ -10,8 +10,8 @@ one system prompt. What earlier runs found is in their issues and commits (the b
 other agents #561, Centralu's features first #564, the Assistant's tool list #1205, the mailbox's tool #1347, apps
 through one tool #2231, Claude's task list #2063 and question tool #1630).
 
-**Now** (#2633): a session is served `mail`, `sessions` and `app`, 4,463 characters with its prompt lines (3,791 of
-generated definitions + 672 of prompt); the Assistant those and `centralu`, 6,413 (4,617 + 1,796). Both are at their
+**Now** (#2633, #2749): a session is served `mail`, `sessions` and `app`, 4,647 characters with its prompt lines (3,975
+of generated definitions + 672 of prompt); the Assistant those and `centralu`, 6,594 (4,798 + 1,796). Both are at their
 ceilings ([§5 "Budgets"](#5-budgets)).
 
 ## 1. Running it
@@ -150,10 +150,10 @@ fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 4,463 | 4,463 = 3,791 + 672 | `mail`, `sessions`, `app` |
-| `assistant` | 6,413 | 6,413 = 4,617 + 1,796 | those and `centralu` |
+| `session` | 4,647 | 4,647 = 3,975 + 672 | `mail`, `sessions`, `app` |
+| `assistant` | 6,594 | 6,594 = 4,798 + 1,796 | those and `centralu` |
 
-Where the characters are (measured 2026-12-05; a definition is its description, its schema and the frame around them:
+Where the characters are (measured 2026-12-05, `sessions` and `centralu` 2026-12-11; a definition is its description, its schema and the frame around them:
 the tool's full name, the keys and JSON's escapes):
 
 | Part | Text | Description | Schema | Frame | Total |
@@ -161,9 +161,9 @@ the tool's full name, the keys and JSON's escapes):
 | System prompt, every session | W1 | | | | 672 |
 | System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 1,124 |
 | `mail` | W3 | 1,101 | 280 | 75 | 1,456 |
-| `sessions` | W4, with the level sentence of a level-1 session | 1,110 | 290 | 74 | 1,474 |
+| `sessions` | W4, with the level sentence of a level-1 session | 1,285 | 298 | 75 | 1,658 |
 | `app` | W5 | 523 | 271 | 67 | 861 |
-| `centralu` (the Assistant) | W6 | 529 | 225 | 72 | 826 |
+| `centralu` (the Assistant) | W6 | 526 | 225 | 72 | 823 |
 
 Every text is the design's W1–W6 word for word. The design estimated about 1,000 tokens for a session and 1,500 for the
 Assistant from drafts of 2,815 and 4,207 characters (prompt, descriptions and schema); the texts it settled on are
@@ -171,6 +171,8 @@ longer than those drafts (W1, W3, W4 and W5 alone are 3,406 characters), so the 
 below the texts the design chose. Nothing outside the design's texts is served but the schema (`{action, args}`, where
 zod writes `args` as an object with string property names or a string) and the frame. The ceilings were 3,300 and 4,700;
 the owner raised them to what the texts cost now, choosing to release #2633 first and trim the texts afterwards (12-06).
+The owner raised them again by what #2749 adds (12-11: 4,463 → 4,647 and 6,413 → 6,594): `start`'s `model` and `effort`,
+its summary naming it the subagent to start, and the `model` action; the trim stays the line-by-line review's (#2749 item 5).
 
 **Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
 characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines

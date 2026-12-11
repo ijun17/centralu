@@ -423,6 +423,8 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     permissionPreset: 'ask',
     by: 'assistant',
   },
+  // A session's `sessions model` on a session it started (#2749)
+  { type: 'settings_changed', sessionId: 's1', model: 'opus', effort: 'high', verbosity: null, bySession: 's0' },
   // Claude Code's /clear, as measured
   { type: 'conversation_reset', sessionId: 's1', seq: 21, trigger: 'clear' },
   { type: 'conversation_reset', sessionId: 's1' },

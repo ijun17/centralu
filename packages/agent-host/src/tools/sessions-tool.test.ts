@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { shortId } from '../kernel/session-ref.js'
 import { START_TEXTS } from './start-texts.js'
+import { OWN_MODEL } from './seat-texts.js'
 import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 
 /**
@@ -169,6 +170,100 @@ describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
   it('is listed first in its project, marked', async () => {
     const r = await run(PARENT, { action: 'find' }, {}, [OTHER])
     expect(r.text.split('\n')).toContain('  ★ "fix tests" (d4000000) · resting')
+  })
+})
+
+describe('sessions model (#2749): only a session above it, or the Assistant, never itself', () => {
+  const GRANDCHILD = 'c4000000-0000-4000-8000-000000000008'
+  const GREAT = 'c5000000-0000-4000-8000-000000000009'
+  const ORPHAN = 'c6000000-0000-4000-8000-00000000000a'
+  const THERE = 'm1.c7000000-0000-4000-8000-00000000000b'
+  const THERE_CHILD = 'm1.c8000000-0000-4000-8000-00000000000c'
+  const rows = (id: string, name: string, startedBy: string | null) => ({ id, name, project: 'p1', state: 'idle', isAssistant: false, startedBy })
+  const changed = async () => ({ ok: true })
+  const change = (from: string, sessionId: string, args: Record<string, unknown> = { effort: 'high' }, given: GivenPorts['sessions'] = { updateSettings: changed }) => {
+    const calls: Calls = []
+    const w = world({
+      more: [rows(GRANDCHILD, 'grandchild', CHILD), rows(GREAT, 'great', GRANDCHILD), rows(ORPHAN, 'orphan', 'c9000000-0000-4000-8000-0000000000ff')],
+      // A linked machine's child of the parent, and that child's own child there, as the hub's mirror holds them
+      remote: [{ ...rows(THERE, 'there', PARENT), machine: 'm1' }, { ...rows(THERE_CHILD, 'there child', THERE), machine: 'm1' }],
+    })
+    return runTool(contextFor(from, w, { sessions: given }, calls), 'sessions', { action: 'model', args: { sessionId, ...args } }).then((r) => ({ ...r, calls }))
+  }
+
+  it.each([
+    ['its starter', PARENT, CHILD],
+    ["its starter's starter", PARENT, GRANDCHILD],
+    ["its starter's starter across a linked machine", PARENT, THERE_CHILD],
+  ])('lets %s change it, as a session’s hand', async (_, from, target) => {
+    const r = await change(from, target)
+    expect(r).toMatchObject({ text: expect.stringMatching(/^Changed: ".*" \(.*\)\. The person's window shows it too\.$/) })
+    expect(r.isError).toBeFalsy()
+    expect(r.calls).toEqual([{ name: 'updateSettings', args: [target, { effort: 'high' }, { session: from }] }])
+  })
+
+  it('lets the Assistant change a session it did not start, as its own hand', async () => {
+    const r = await change(ASSISTANT, OTHER, { model: 'opus' })
+    expect(r.isError).toBeFalsy()
+    expect(r.calls).toEqual([{ name: 'updateSettings', args: [OTHER, { model: 'opus' }, 'assistant'] }])
+  })
+
+  it.each([
+    ['three levels down', PARENT, GREAT, GRANDCHILD],
+    ['a sibling', CHILD, SIBLING, PARENT],
+    ['its own starter', CHILD, PARENT, null],
+    ["one whose chain's link is not known", PARENT, ORPHAN, null],
+  ])('refuses %s, and changes nothing', async (_, from, target, starter) => {
+    const r = await change(from, target)
+    expect(r.isError).toBe(true)
+    expect(r.text).toMatch(/^Not changed: ".*" \(.*\) is not below you: only the session that started it, the one above that, or the Assistant changes its model\.\nInstead: /)
+    if (starter) expect(r.text).toContain(`mail its starter, mail(action="send", args={to: "${shortId(starter)}"`)
+    expect(r.calls).toEqual([])
+  })
+
+  // Archiving the session in the middle keeps the chain: its starter still changes its child, here and across a link
+  it.each([
+    ['here', 'b9000000-0000-4000-8000-0000000000a1', 'c9000000-0000-4000-8000-0000000000a2'],
+    ['on a linked machine', 'm1.b9000000-0000-4000-8000-0000000000a3', 'm1.c9000000-0000-4000-8000-0000000000a4'],
+  ])('reads the chain through an archived session in the middle, %s, and never says to mail it', async (_, middle, leaf) => {
+    const at = (id: string) => (id.startsWith('m1.') ? { machine: 'm1' } : {})
+    const calls: Calls = []
+    const w = world({
+      gone: [{ ...rows(middle, 'middle', PARENT), ...at(middle), archived: true }],
+      ...(leaf.startsWith('m1.') ? { remote: [{ ...rows(leaf, 'leaf', middle), machine: 'm1' }] } : { more: [rows(leaf, 'leaf', middle)] }),
+    })
+    const as = (from: string) => runTool(contextFor(from, w, { sessions: { updateSettings: changed } }, calls), 'sessions', { action: 'model', args: { sessionId: leaf, effort: 'high' } })
+    expect((await as(PARENT)).isError).toBeFalsy()
+    expect(calls).toEqual([{ name: 'updateSettings', args: [leaf, { effort: 'high' }, { session: PARENT }] }])
+    const other = await as(CHILD)
+    expect(other.text).toMatch(/is not below you: .*\nInstead: ask the person\.$/)
+    expect(other.text).not.toContain(shortId(middle))
+    expect(calls).toHaveLength(1)
+  })
+
+  it("refuses a session started by the person, saying to ask the person (no starter to mail)", async () => {
+    const r = await change(PARENT, OTHER)
+    expect(r.text).toMatch(/is not below you: .*\nInstead: ask the person\.$/)
+    expect(r.calls).toEqual([])
+  })
+
+  it.each([CHILD, ASSISTANT])('refuses %s changing itself', async (self) => {
+    const r = await change(self, self)
+    expect(r).toMatchObject({ isError: true, text: `Not changed: ${OWN_MODEL}` })
+    expect(r.calls).toEqual([])
+  })
+
+  it('refuses a call that names neither a model nor an effort', async () => {
+    const r = await change(PARENT, CHILD, {})
+    expect(r).toMatchObject({ isError: true, text: 'Not changed: give model, effort or both.' })
+    expect(r.calls).toEqual([])
+  })
+
+  it("says a working session's change waits for its turn, and words the port's refusal", async () => {
+    const later = await change(PARENT, CHILD, { model: 'opus' }, { updateSettings: async () => ({ ok: true, deferred: true }) })
+    expect(later.text).toBe('Changed: "fix tests" (c2000000), from when the turn now running ends. The person\'s window shows it too.')
+    const wrong = await change(PARENT, CHILD, { model: 'opux' }, { updateSettings: async () => ({ ok: false, error: 'Claude has no model "opux". Its models: opus.' }) })
+    expect(wrong).toMatchObject({ isError: true, text: 'Not changed: Claude has no model "opux". Its models: opus.' })
   })
 })
 

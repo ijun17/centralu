@@ -35,9 +35,25 @@ export type Role = {
   reads(me: Seat, target: Target): boolean
   /** sessions stop and archive */
   acts(me: Seat, target: Target): boolean
+  /**
+   * sessions model: why it may not change the target's model and effort, or null when it may. `starterOf`: who started a
+   * session, by id (null for the person or one not known), to look one level up
+   */
+  refusesChange(me: Seat, target: Target, starterOf: StarterOf): ChangeRefusal | null
   /** Where it starts sessions: in any project, or only in its own (the same project on a linked machine too; owner 12-05 B-21) */
   startsIn: 'any' | 'own'
 }
+
+type StarterOf = (id: string) => string | null
+
+/** Why a session's model and effort are not the caller's to change: its own, or not below it */
+export type ChangeRefusal = 'self' | 'notBelow'
+
+/** A session never changes its own model or effort, in either role (owner 2026-12-11, #2749); `below`: whose else the role changes */
+const changesBelow =
+  (below: (me: Seat, target: Target, starterOf: StarterOf) => boolean) =>
+  (me: Seat, target: Target, starterOf: StarterOf): ChangeRefusal | null =>
+    target.id === me.id ? 'self' : below(me, target, starterOf) ? null : 'notBelow'
 
 const EVERY_TOOL = { mail: 'all', sessions: 'all', app: 'all' } as const
 
@@ -46,6 +62,7 @@ export const ROLES: Record<RoleName, Role> = {
     tools: { ...EVERY_TOOL, centralu: 'all' },
     reads: () => true,
     acts: () => true,
+    refusesChange: changesBelow(() => true),
     startsIn: 'any',
   },
   session: {
@@ -53,6 +70,8 @@ export const ROLES: Record<RoleName, Role> = {
     // The Assistant's conversation is the person's own talk with it
     reads: (_me, t) => !t.isAssistant,
     acts: (me, t) => t.startedBy === me.id,
+    // Its parent or its parent's parent (owner 2026-12-11, #2749); a link not known ends the chain
+    refusesChange: changesBelow((me, t, starterOf) => t.startedBy !== null && (t.startedBy === me.id || starterOf(t.startedBy) === me.id)),
     startsIn: 'own',
   },
 }

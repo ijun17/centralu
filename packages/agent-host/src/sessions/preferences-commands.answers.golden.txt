@@ -1033,7 +1033,7 @@ Example: centralu(action="set_preferences")
 < centralu: manage Centralu. Call a command as centralu(action="<command>", args={…}).
 - updates: update_centralu, apply_agent_versions, agent_status, agent_models
 - projects: create_project, add_project, list_projects, set_project_trust, project_git_status, search_project_files
-- sessions: update_session_settings, rename_session, star, unstar, clear_background_tasks, handoff_session
+- sessions: rename_session, star, unstar, clear_background_tasks, handoff_session
 - archive: list_archive, restore_subagent_steps, archive_subagent_steps, delete_archived, delete_all_archived
 - machines: list_machines, add_machine, install_machine, remove_machine, reconnect_machine, set_machine_auto_reconnect, set_machine_autostart, disconnect_machine, rollback_machine, uninstall_machine, machine_activity, list_ssh_hosts
 - apps: list_app_versions, restore_app_version, restart_app, check_app, list_app_runs, list_app_errors, app_usage, remove_app, list_app_grants, forget_app_answer, propose_mcp_server

@@ -37,6 +37,12 @@ inside an agent takes both variables out of its own environment at start (`LAUNC
 its own. The shared system prompt does not mention it:
 its resident budget has no room, and `keeper.sock` hands out only the limited credential anyway.
 
+One call is narrower for a session's credential: its own session's model or effort (`agents.updateSettings`, the `own`
+list in [method-rights.md](../generated/method-rights.md); owner 2026-12-11, #2749) is refused, since a session never
+changes its own. Only that case is closed over RPC: another session's model and effort stay everyday for the limited
+credential, as for the window, though `sessions model` lets a session change only those below it. It keeps an agent's own
+script from changing its own, and is no wall: the same process can present the limited credential, or another session's.
+
 **Where it is judged:** in the transport, before the router, on the host where the call starts. A limited call naming a
 linked machine's session is refused on the hub and never relayed; the machine does not judge again, since it cannot tell
 a relayed call's origin.

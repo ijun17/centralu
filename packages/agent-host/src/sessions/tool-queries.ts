@@ -14,6 +14,8 @@ import { withTimeout } from '../timing.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
 import type { SessionCore } from './session-core.js'
 import type { SessionsModules } from './other-modules.js'
+import { sameByList, type SameModel } from './start-agent.js'
+import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
 
 /** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000
@@ -355,5 +357,13 @@ export class ToolQueries {
     } catch {
       return null
     }
+  }
+
+  /**
+   * The comparison `agentChoice` needs for a start (#2265): by `tool`'s list, read within the check's bound (#660), only for a
+   * model named without an effort, the one case that compares names; otherwise none is read and nothing waits
+   */
+  async sameModelFor(asked: { model?: string; effort?: string }, tool: ToolName): Promise<SameModel | undefined> {
+    return asked.model && !asked.effort ? sameByList((await this.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS))?.models) : undefined
   }
 }

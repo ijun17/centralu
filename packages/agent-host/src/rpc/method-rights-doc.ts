@@ -42,5 +42,8 @@ export function renderMethodRightsDoc(): string {
     }
     out.push('')
   }
+  const own = rows.flatMap(([m, r]) => (typeof r === 'object' && r.own ? [[m, r.own.when] as const] : []))
+  out.push('## own', '', "Refused to a session's credential, whatever its class above says:", '')
+  out.push(...own.sort(([a], [b]) => a.localeCompare(b)).map(([m, when]) => `- ${named(m)}, when ${when}`), '')
   return out.join('\n')
 }

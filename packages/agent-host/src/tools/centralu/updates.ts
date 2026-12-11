@@ -62,7 +62,7 @@ export const UPDATES = [
   }),
   command('updates', {
     name: 'agent_models',
-    about: 'Lists the models an agent CLI offers, with the efforts each takes (the ids update_session_settings accepts). Reads only.',
+    about: 'Lists the models an agent CLI offers, with the efforts each takes (the ids sessions start and model accept). Reads only.',
     args: z.object({ tool: z.string().describe('The tool, as agent_status names it.') }),
     run: ({ tool }, ctx) => flowAnswer(ctx.housekeeping.agentModels(tool)),
   }),
@@ -94,6 +94,6 @@ export const AGENT_HOUSEKEEPING_TEXTS = {
     if (!r.supported) return `${shown(name)} does not list its models${r.reason ? `: ${plainQuoted(r.reason, 200)}` : ''}.`
     if (!r.models.length) return `${shown(name)} lists no model.`
     const rows = r.models.slice(0, 40).map((m) => `- ${shown(m.id)}: ${plainQuoted(m.label, 80)}${m.efforts.length ? `; efforts ${m.efforts.map((e) => plainQuoted(e, 40)).join(', ')}` : ''}`)
-    return [`The models ${shown(name)} offers (update_session_settings takes an id):`, ...rows, ...(r.models.length > 40 ? [`- and ${r.models.length - 40} more`] : [])].join('\n')
+    return [`The models ${shown(name)} offers (sessions start and model take an id):`, ...rows, ...(r.models.length > 40 ? [`- and ${r.models.length - 40} more`] : [])].join('\n')
   },
 } satisfies Partial<HousekeepingTexts>

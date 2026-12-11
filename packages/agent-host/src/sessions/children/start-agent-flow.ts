@@ -4,10 +4,11 @@ import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ChildRunResult } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
+import type { ToolQueries } from '../tool-queries.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
 import { AgentChoices, type AgentChoicesHost, type StartAgentOpts } from './agent-choices.js'
-import { ASSISTANT_PLACE, assistantPlace } from '../start-agent-terms.js'
+import { ASSISTANT_PLACE, assistantPlace, START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
@@ -25,6 +26,7 @@ export type AgentStartFlowHost = AgentChoicesHost &
   AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
   Pick<ToolRegistry, 'firstTool'> &
+  Pick<ToolQueries, 'sameModelFor'> &
   Pick<SessionStarts, 'createSession'> & {
     /*
      * Typed here, each as its owner declares it: each owner's file imports back into this one through session-events.ts and
@@ -96,15 +98,23 @@ export class AgentStartFlow {
     if (outside && !runsOutside(tool)) {
       return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, [...this.host.adapters.keys()].filter(runsOutside)) })
     }
-    // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
+    /*
+     * The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107). A model
+     * named alone finds the person's effort for it by the tool's list, so an alias meets its id (#2265); the list's wait
+     * and the check's below share one bound (#660)
+     */
+    const listAsked = Date.now()
+    const same = await this.host.sameModelFor(opts, tool)
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
+      undefined, same,
     )
     // A setting's choice is checked as a named one is: a model retired since it was picked is refused with the list.
     // The caller never named it, so the remedy it reads is to tell the person or name a model, not to leave it out
-    const checked = await this.agentChoiceError(
+    const checked = await this.choices.agentChoiceError(
       tool, difficulty ? model : opts.model, difficulty ? effort : opts.effort, model,
       difficulty ? this.host.startTexts.startSettingRemedy(difficulty) : undefined,
+      Math.max(0, START_AGENT_MODEL_CHECK_MS - (Date.now() - listAsked)),
     )
     if (checked.error) {
       // Only what the setting chose: an effort the caller named with a difficulty is the caller's own
@@ -209,8 +219,8 @@ export class AgentStartFlow {
     return this.choices.agentWorktreeBranch(...a)
   }
 
-  /** `AgentChoices.agentChoiceError` (agent-choices.ts), kept on the flow for its callers */
-  private agentChoiceError(...a: Parameters<AgentChoices['agentChoiceError']>): ReturnType<AgentChoices['agentChoiceError']> {
-    return this.choices.agentChoiceError(...a)
+  /** A model or effort `tool` does not offer, as a start refuses it; null when it does, or when its list is not at hand in time */
+  async choiceError(tool: string, model: string | undefined, effort: string | undefined, onModel: string | undefined): Promise<string | null> {
+    return (await this.choices.agentChoiceError(tool, model, effort, onModel)).error
   }
 }

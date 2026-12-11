@@ -21,10 +21,12 @@ export const MAIL_SESSION_TEXTS: MailSessionTexts = {
   mailNotSent: (session, error) => `Could not send it to "${session}": ${error}`,
 }
 
+/** Said to a session that names itself in `sessions model` (`ChangeRefusal` 'self', tools/roles.ts) */
+export const OWN_MODEL = 'A session does not change its own model or effort; ask the session that started you, or the person.'
+
 export const LOCAL_PORTS_TEXTS: LocalPortsTexts = {
   notStopped: 'it could not be stopped.',
   notRunningHere: 'it is not running here.',
   callerGoneLower: 'this session is gone.',
-  ownSettings: 'The person changes its own settings',
   noSuchSession: (id) => `No such session: ${id}`,
 }

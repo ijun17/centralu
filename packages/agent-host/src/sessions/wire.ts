@@ -347,6 +347,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return archive.trash
     },
     modelsWithin: (...a) => toolQueries.modelsWithin(...a),
+    sameModelFor: (...a) => toolQueries.sameModelFor(...a),
     listModels: (...a) => toolQueries.listModels(...a),
     moveChildren: (...a) => handoffs.handoffChildren.moveChildren(...a),
     notBeingRemoved: (...a) => access.notBeingRemoved(...a),
@@ -357,6 +358,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     sessionReads: (callerId, hubView) => module.sessionReads(callerId, hubView),
     archive: (_callerId, sessionId) => archive.archive(sessionId),
     startAgent: (...a) => children.start(...a),
+    choiceError: (...a) => children.choiceError(...a),
     onEvent: (e: NormalizedEvent, from?: SessionHandle | null) => events.onEvent(e, from),
     get proposals() {
       return assistantSlot.proposals

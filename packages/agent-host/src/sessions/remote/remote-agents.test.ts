@@ -110,6 +110,7 @@ function agents(): RemoteAgents {
     presetAsks,
     emit: () => {},
     adapters: new Map(),
+    sameModelFor: async () => undefined,
     hostCards: { askHost: async () => 'allow' },
     ...more,
   } as unknown as RemoteAgentsHost

@@ -47,7 +47,8 @@ start can no longer be followed is refused.
   computer or a linked one. Only a trusted project starts sessions (#2643). A preset named in the start, the settings
   menu, a handoff or a fork always wins and is never raised.
 - **A client that names none** (a script) gets `ask` (`HOST_DEFAULT_PRESET`). Naming anything but `ask` with the limited
-  credential asks the person first, an unknown value included (`presetAbove`, `transport/method-rights.ts`).
+  credential asks the person first, an unknown value included (`presetAbove`, `transport/method-rights.ts`; a session's
+  settings through `settingsAbove`, which also asks for a hand only a hub names).
 - **A child** gets its caller's preset, never above it (`presetWithin`); a carded child runs at the card's preset. A child
   on a linked machine runs `ask` (`REMOTE_PRESET`), or `auto` for an `auto` caller where that machine's own switch takes it.
 - **A value this build does not know** reads as `ask` (`UNKNOWN_PRESET`, `readPreset`): a stored `safe`, `normal` or

@@ -690,6 +690,20 @@ describe('resets, notices and switches the tool made (#304)', () => {
     expect(useStore.getState().toast).toMatch(/Assistant changed/)
   })
 
+  it('a change a session above it made names that session; one this window does not list is "A session" (#2749)', async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('n-5', sessionInfo('n-5', { model: 'opus' }))
+    mock.sessions.set('n-6', sessionInfo('n-6', { name: 'Release lead' }))
+    await useStore.getState().attach(mock)
+    useStore.setState({ toast: null })
+
+    mock.emit({ type: 'settings_changed', sessionId: 'n-5', model: 'haiku', effort: null, verbosity: null, serviceTier: null, bySession: 'n-6' })
+    expect(useStore.getState().toast).toMatch(/^Release lead changed .*: model haiku$/)
+
+    mock.emit({ type: 'settings_changed', sessionId: 'n-5', model: 'sonnet', effort: null, verbosity: null, serviceTier: null, bySession: 'gone-1' })
+    expect(useStore.getState().toast).toMatch(/^A session changed .*: model sonnet$/)
+  })
+
   // A window other than the caller (or any window, when an agent made the change) learns it from the host's events. The
   // mock emits what the host emits for `agents.updateSettings`.
   it('a settings change another client made shows the new model and permission preset, without the Assistant toast (#659)', async () => {

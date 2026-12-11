@@ -91,7 +91,7 @@ export type SessionReads = {
 /** A removal staged to be finished or undone (a purge's recovery folder, #647): `commit` once what it waits for is done, `abort` puts it back */
 export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<void> }
 
-export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
+export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; model?: string; effort?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
 /** `said`: why a linked machine's session could not be read, as facts (`AcrossRefusal`), which the tools word */
 export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>> & { said?: AcrossFact }
@@ -122,6 +122,10 @@ export type StartPlace = { here: { id: string; name: string } | null; there?: Li
 export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
 
 export type SettingsChange = { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null }
+/** Whose hand changed a session's settings: the person's window, the Assistant, or a session above it (`sessions model`) */
+export type SettingsHand = 'person' | AgentHand
+/** An agent's hand: the Assistant, or a session above the one it changes */
+export type AgentHand = 'assistant' | { session: string }
 export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
 
 /** One implementation of the sessions (design §10): local-ports.ts or remote-sessions.ts, made one port by sessions-across.ts */
@@ -142,8 +146,13 @@ export type SessionsPort = {
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string): Promise<ActOutcome>
   compact(caller: string, focus?: string, then?: string): CompactOutcome
-  /** A session's settings (#30), here or on its machine; no preset in `SettingsChange`, so none approves for another; never the caller's own */
-  updateSettings(caller: string, sessionId: string, s: SettingsChange): Promise<SettingsChanged>
+  /**
+   * A session's settings (#30), here or on its machine; no preset in `SettingsChange`, so none approves for another. Who
+   * may change whose, never the caller's own, is the role table's alone (`Role.refusesChange`); `hand` is whose the screen
+   * shows and whether the change is remembered as the project's choice. A linked machine's session is not checked against
+   * a model list here
+   */
+  updateSettings(sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>
 }
 
 export type AppsFound =

@@ -28,6 +28,18 @@ refusal rules below, under both presets:
    the person's choice for that difficulty, to tell them; one that could not be checked says so, not to start again
    without it, since the caller never named it.
 
+   **A named model** (#2749) wins over `difficulty`; a named effort wins over every other. A model named without an effort
+   takes the effort the person set for that model in Settings → Agents, at the highest difficulty that names it (heavy,
+   then standard, then light; owner 12-11), else the project's remembered effort when the remembered model is the one
+   named, else the model's default (#2265). "The one named" is read by the tool's list (`sameByList`, start-agent.ts): an
+   alias (`opus`) and the id it resolves to now (`claude-opus-5-5`, `ModelOption.resolved`) are one model; with no list
+   in the check's bound, ids ignoring case. A start on a linked machine reads the same inputs, the project's remembered
+   choice only for a named model's effort (with nothing named, that machine picks), and compares by this host's own list
+   for the tool: the hub does not read that machine's list, and the person's Settings → Agents choices were picked from
+   this host's list, so an alias meets them as this host resolves it. A hub without the tool, or without its list in the
+   bound, compares ids ignoring case. Only a model named without an effort reads the list (`ToolQueries.sameModelFor`), so only such a
+   linked start can wait, at most the check's bound (`START_AGENT_MODEL_CHECK_MS`), before its card.
+
    The words on `difficulty` and `worktree` are the loose guidance #729 asked for (an agent may ignore them, and a
    project's AGENTS.md wins): light for lookups, small fixes and reviews, heavy for design, security and data loss; a
    worktree for edits that end in a pull request, none for research or edits the person watches live. They are in the

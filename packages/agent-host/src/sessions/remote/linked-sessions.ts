@@ -313,9 +313,9 @@ export function linkedSessions(
 
   return {
 
-    async updateSettings(sessionId, s) {
+    async updateSettings(sessionId, s, bySession) {
       // The machine refuses a session it hides from the hub (its Assistant) as one it does not share (`directedFromHub`)
-      const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.updateSettings', { sessionId, ...s, by: 'assistant' }), m }))
+      const r = await viaSession(sessionId, async (m) => ({ raw: await port.call('agents.updateSettings', { sessionId, ...s, by: 'assistant', ...(bySession ? { bySession } : {}) }), m }))
       if (!r.ok) return r
       // The machine's answer, read with the method's result schema (data from outside the process)
       const info = RpcMethods['agents.updateSettings'].result.safeParse(r.raw)

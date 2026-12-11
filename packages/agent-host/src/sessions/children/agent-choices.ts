@@ -70,6 +70,8 @@ export class AgentChoices {
     model: string | undefined,
     /** What to do if the first turn fails on a name that could not be checked; the caller's own names can be left out */
     remedy = this.host.startTexts.startWithoutIt,
+    /** How long to wait for a list not yet read: what is left of the call's one bound (#660) */
+    within = START_AGENT_MODEL_CHECK_MS,
   ): Promise<{ error: string | null; on?: 'model' | 'effort'; unchecked?: string }> {
     if (!askedModel && !askedEffort) return { error: null }
     /*
@@ -92,7 +94,7 @@ export class AgentChoices {
       }
       return null
     }
-    let got = await this.host.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS)
+    let got = await this.host.modelsWithin(tool, within)
     if (!got) return notChecked('late')
     if (got.models.length === 0) return notChecked('empty')
     let wrong = mismatch(got.models)

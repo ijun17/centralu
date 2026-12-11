@@ -1,12 +1,31 @@
-import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type ToolDefaults, displayName } from '@cc/protocol'
+import { AgentDifficulty, APP_SLUG, listedModel, oneLineText, type AgentModels, type ModelOption, type ToolDefaults, displayName } from '@cc/protocol'
 
 /** The pure part of starting an agent (#561): the names and the model a child starts on */
 
+/** Highest first: when several difficulties name one model with different efforts, the highest one's is the person's (#2265) */
+const HIGHEST_FIRST = [...AgentDifficulty.options].reverse()
+
+export type SameModel = (a: string, b: string) => boolean
+const sameId: SameModel = (a, b) => a.toLowerCase() === b.toLowerCase()
+
 /**
- * The model and effort a child starts on (#107, #729): a model the caller named (its effort, else the remembered one for
- * that model); else a difficulty's model the person chose in Settings (`difficulty` returned so the card says so); else the
- * project's remembered choice; else the tool's default. A difficulty with no model chosen falls through, and `fellBack`
- * says so (#2350).
+ * Whether two names are one model by a tool's list (#2265): an alias (`opus`) and the id it resolves to now
+ * (`claude-opus-5-5`, `ModelOption.resolved`) are. Undefined with no list: `agentChoice` then compares ids ignoring case
+ */
+export function sameByList(models: readonly ModelOption[] | undefined): SameModel | undefined {
+  if (!models?.length) return undefined
+  const key = (name: string) => {
+    const m = listedModel(models, name) ?? models.find((x) => sameId(x.id, name))
+    return (m?.resolved ?? m?.id ?? name).toLowerCase()
+  }
+  return (a, b) => key(a) === key(b)
+}
+
+/**
+ * The model and effort a child starts on (#107, #729): a model the caller named (its effort; else, when a Settings
+ * difficulty names that model, that setting's effort or none, #2265; else the remembered one for that model); else a difficulty's model the person
+ * chose in Settings (`difficulty` returned so the card says so); else the project's remembered choice; else the tool's
+ * default. A difficulty with no model chosen falls through, and `fellBack` says so (#2350).
  */
 export function agentChoice(
   asked: { model?: string; effort?: string; difficulty?: AgentDifficulty },
@@ -15,6 +34,8 @@ export function agentChoice(
   toolLabel: string,
   /** What runs when no model is settled here: the tool's default, or for a linked machine's child, what that machine picks */
   noModel = `${toolLabel}'s default model`,
+  /** Whether two names are one model: by the tool's list where it is at hand (`sameByList`), else ids ignoring case */
+  same: SameModel = sameId,
 ): { model?: string; effort?: string; difficulty?: AgentDifficulty; fellBack?: string } {
   const picked = !asked.model && asked.difficulty ? byDifficulty?.[asked.difficulty] : undefined
   if (picked) {
@@ -22,7 +43,9 @@ export function agentChoice(
     return { model: picked.model, ...(effort ? { effort } : {}), difficulty: asked.difficulty }
   }
   const model = asked.model ?? remembered?.model ?? undefined
-  const effort = asked.effort ?? (!asked.model || asked.model === remembered?.model ? (remembered?.effort ?? undefined) : undefined)
+  const named = asked.model
+  const set = named ? HIGHEST_FIRST.map((d) => byDifficulty?.[d]).find((c) => !!c && same(c.model, named)) : undefined
+  const effort = asked.effort ?? (set ? set.effort : !named || (remembered?.model && same(remembered.model, named)) ? (remembered?.effort ?? undefined) : undefined)
   const fellBack = !asked.model && asked.difficulty
     ? `no ${asked.difficulty} model is set for ${toolLabel}; it runs on ${model ? `"${model}"` : noModel}`
     : undefined

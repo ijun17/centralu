@@ -82,6 +82,8 @@ export type LinkedSessions = {
   updateSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null },
+    /** The hub's session that changes it (`sessions model`, #2749); absent: the hub's Assistant */
+    bySession?: string,
   ): Promise<Outcome<{ info: SessionInfo & { applied?: string } }>>
   /** Every machine's projects (#700). One that cannot be asked gives its mirror's last ones, each marked `away`, and is named in `away`: unreachable, never missing.
    * `need` (#1532): a down machine the act needs is tried to connect, bounded, before it is listed; one it does not need is never waited for */

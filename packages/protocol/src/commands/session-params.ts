@@ -56,5 +56,7 @@ export const UpdateSettingsParams = z.object({
    * Absent: a person's client, no toast. A hub's Assistant tool sends `assistant`, toasted as the Assistant's
    */
   by: z.enum(['assistant']).optional(),
+  /** A hub's session above it, sent with `by` (docs/protocol.md §2, #2749) */
+  bySession: z.string().optional(),
 })
 export type UpdateSettingsParams = z.infer<typeof UpdateSettingsParams>
