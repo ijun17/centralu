@@ -33,6 +33,21 @@ describe('find and help', () => {
     expect(r.text).toContain('Next: centralu(action="add_machine", args={sshTarget: "…"}); its arguments: centralu(action="help", args={action: "add_machine"}).')
   })
 
+  // #2791: what the sessions or mail tool does is pointed to first, by its action's name or tag, the commands still listed
+  it.each([
+    [['start', 'session', 'subagent'], 'Another tool does this: sessions(action="start", args={task: "…"}): a new session; this is the subagent to start when asked for one.'],
+    [['archive', 'session'], 'Another tool does this: sessions(action="archive", args={sessionId: "…"}): move a finished session to the archive'],
+    [['Message'], 'Another tool does this: mail(action="send", args={to: "…", kind: "ask", text: "…"}): a new ask or note'],
+  ])('points %j to the tool that does it, before the commands', async (words, line) => {
+    const text = (await run({}, 'find', { words })).text
+    expect(text.startsWith(line)).toBe(true)
+  })
+
+  it('answers with the other tool alone when no command matches, and adds nothing for a word no action is named by', async () => {
+    expect((await run({}, 'find', { words: 'spawn' })).text).toMatch(/^Another tool does this: sessions\(action="start", args=\{task: "…"\}\): [^\n]+$/)
+    expect((await run({}, 'find', { words: ['link', 'machine'] })).text).not.toContain('Another tool')
+  })
+
   it('answers a find that matches nothing with the areas', async () => {
     expect((await run({}, 'find', { words: 'zzz' })).text).toContain(`The areas: ${AREAS.join(', ')}.`)
   })

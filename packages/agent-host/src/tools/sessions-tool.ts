@@ -166,6 +166,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       lsp: z.boolean().optional().describe('give it code intelligence (language servers); off for a child by default'),
     }),
     example: { task: 'Summarize README.md in three lines.', difficulty: 'light' },
+    tags: ['subagent', 'spawn', 'agent'],
     run: (a, ctx) => startSession(a, ctx),
   }),
   action({

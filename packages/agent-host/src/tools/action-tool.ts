@@ -18,6 +18,8 @@ export type ActionSpec<C> = {
   detail?: string
   args: z.ZodObject<z.ZodRawShape>
   example?: CallArgs
+  /** Words a search should find it by that its text lacks, added where a search missed it */
+  tags?: readonly string[]
   run(args: unknown, ctx: C): Promise<ToolOutput> | ToolOutput
 }
 
@@ -84,11 +86,21 @@ type FieldJson = z.infer<typeof FieldJson>
 type TypeJson = z.infer<typeof TypeJson>
 const SchemaJson = z.object({ properties: z.record(z.string(), FieldJson).optional(), required: z.array(z.string()).optional() })
 
-/** One action's usage: its summary, its arguments with their types and descriptions, and an example call */
-export function usage(tool: string, a: ActionSpec<unknown>): string {
+function argsJson(a: ActionSpec<unknown>) {
   const read = SchemaJson.safeParse(z.toJSONSchema(a.args, { io: 'input' }))
   const json = read.success ? read.data : {}
-  const required = new Set(json.required ?? [])
+  return { json, required: new Set(json.required ?? []) }
+}
+
+/** A call of `a` with its required arguments only, each to fill or choose: where another tool's answer points to it */
+export function requiredCall(tool: string, a: ActionSpec<unknown>): string {
+  const { json, required } = argsJson(a)
+  return call(tool, a.name, requiredExample(json.properties ?? {}, required))
+}
+
+/** One action's usage: its summary, its arguments with their types and descriptions, and an example call */
+export function usage(tool: string, a: ActionSpec<unknown>): string {
+  const { json, required } = argsJson(a)
   const typeOf = (p: TypeJson & { anyOf?: TypeJson[] }): string =>
     p.anyOf ? p.anyOf.map(typeOf).join(' | ') : p.enum ? p.enum.map((v) => JSON.stringify(v)).join(' | ') : p.type === 'array' ? `${p.items?.type ?? 'any'}[]` : Array.isArray(p.type) ? p.type.join(' | ') : (p.type ?? 'any')
   const fields = Object.entries(json.properties ?? {}).map(
