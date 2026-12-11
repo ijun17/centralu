@@ -118,7 +118,7 @@ export function usage(tool: string, a: ActionSpec<unknown>): string {
 function requiredExample(properties: Record<string, FieldJson>, required: ReadonlySet<string>): CallArgs {
   const one = (p: FieldJson): CallArgs[string] => {
     if (p.enum?.length && typeof p.enum[0] === 'string') return p.enum[0]
-    if (p.type === 'array') return [FILL]
+    if (p.type === 'array') return ['…']
     return FILL
   }
   return Object.fromEntries(Object.entries(properties).filter(([k]) => required.has(k)).map(([k, p]) => [k, one(p)]))
