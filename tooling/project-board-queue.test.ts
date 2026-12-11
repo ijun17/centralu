@@ -2463,6 +2463,8 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     at(again)
     at(again + STALL_MS / MIN - 1)
     expect(stalls(q)).toHaveLength(4)
+    at(again + STALL_MS / MIN + 1)
+    expect(stalls(q)).toHaveLength(6)
   })
 
   it('names the last error, and leaves a failure counted toward its own limit to that limit', () => {
