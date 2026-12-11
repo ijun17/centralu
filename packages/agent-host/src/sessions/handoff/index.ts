@@ -1,5 +1,6 @@
 import { HandoffChildren } from './handoff-children.js'
-import { HandoffFlow, loggedHandoffRefusal } from './handoff-flow.js'
+import { HandoffFlow } from './handoff-flow.js'
+import { loggedHandoffRefusal } from './handoff-refusal.js'
 import { handoffNoteBytes, writeHandoffNoteSync } from './handoff-note-files.js'
 import { HandoffNotes } from './handoff-notes.js'
 import type { HandoffDeps, SessionHandoff } from './port.js'
