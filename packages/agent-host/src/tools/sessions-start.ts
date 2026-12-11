@@ -39,7 +39,7 @@ const EFFORT = z.string().optional().describe("reasoning effort as the model lis
 export const START_ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'create_sub',
-    summary: 'a new session that works for you, in your project and under you in the sidebar; this is the subagent to start when asked for one. The task goes to it as mail that needs its reply.',
+    summary: 'a new session that works for you, in your project and under you in the sidebar; this is the subagent to start when asked for one.',
     args: z.object({
       task: TASK,
       machine: z.string().optional().describe('a linked machine, by name: the session works there in a new worktree of your project'),
@@ -57,7 +57,7 @@ export const START_ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'create',
-    summary: 'a new session at the top level of a project, on the machine that holds it. The task goes to it as mail that needs its reply.',
+    summary: 'a new session at the top level of a project, on the machine that holds it.',
     args: z.object({
       project: z.string().describe('a project, by its name or id as find lists it'),
       task: TASK,

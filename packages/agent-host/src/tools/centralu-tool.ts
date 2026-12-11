@@ -39,7 +39,8 @@ const SPEC: ToolSpec<ToolContext> = {
 /** find {words}, as the description lists it (W6) */
 const FIND = action({
   name: 'find',
-  summary: 'commands for what you want to do. Give a list of short words, synonyms included.',
+  summary: 'commands for what you want to do.',
+  detail: 'Give a list of short words, synonyms included.',
   args: z.object({ words: findWords() }),
   example: { words: ['link', 'machine', 'remote', 'ssh'] },
   run: ({ words }: { words: string | string[] }, _ctx: ToolContext) => (wordsTooLong(words) ? wordsRefused('found') : findCommands(words)),
@@ -49,9 +50,8 @@ export const CENTRALU_DESCRIPTION = [
   SPEC.purpose,
   'Actions:',
   `- ${actionLine(FIND)}: ${FIND.summary}`,
-  '- help {area?, action?}: the areas, one area\'s commands, or one command\'s arguments.',
-  '- <command> {its args}: any command by name. A command that cannot be undone asks the person first.',
-  `Areas: ${AREAS.join(', ')}.`,
+  '- help: the areas, one area\'s commands, or one command\'s arguments.',
+  '- <command> {its args}: any command by name.',
 ].join('\n')
 
 const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('centralu', action, args)
@@ -85,7 +85,7 @@ function findCommands(words: string | readonly string[], lead?: string): ToolOut
   const hits = find(words, COMMANDS, searched)
   const elsewhere = ownedElsewhere(words)
   const [first] = hits
-  if (!first) return { text: [...elsewhere, `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}.`} The areas: ${AREAS.join(', ')}.`, `Next: ${centraluCall('help', { area: FILL })} lists one area's commands.`].join('\n') }
+  if (!first) return { text: [...elsewhere, `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}. A string is matched whole: give short words in a list, synonyms included, as ${centraluCall('find', { words: ['link', 'machine', 'ssh'] })}.`} The areas: ${AREAS.join(', ')}.`, `Next: ${centraluCall('help', { area: FILL })} lists one area's commands.`].join('\n') }
   const [arg] = Object.keys(first.args.shape)
   const example: CallArgs = arg ? { [arg]: FILL } : {}
   return {

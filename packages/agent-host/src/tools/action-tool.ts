@@ -63,7 +63,11 @@ export const actionLine = (a: ActionSpec<unknown>) => [a.name, argLine(a.args)].
  * no types (`?` marks one that may be left out). The types, values and defaults are help's: they are read when needed
  */
 export function toolDescription<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], standing: Standing = FIRST_LEVEL): string {
-  return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${actionLine(a)}: ${a.summary}`).join('\n')}`
+  const required = (a: ActionSpec<C>) => {
+    const keys = Object.entries(a.args.shape).filter(([, f]) => !z.safeParse(f as z.core.$ZodType, undefined).success).map(([k]) => k)
+    return keys.length ? `${a.name} {${keys.join(', ')}}` : a.name
+  }
+  return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${required(a)}: ${a.summary}`).join('\n')}`
 }
 
 /** The input schema every tool has: the actions it shows this seat, plus help */

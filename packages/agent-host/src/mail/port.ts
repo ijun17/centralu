@@ -19,6 +19,8 @@ export type MailView = {
   me: string
   /** The address of the session that started the reader (`MailReach.parentOf`), or null */
   starter: string | null
+  /** Whether the reader is the Assistant */
+  assistant?: boolean
   party(address: string): { name: string; id: string } | null
   message(id: string): MailRow | null
   /** The oldest ask the reader still owes `other` in conversation `rootId` (`stillOwed`): the Answer frame's last sentence */

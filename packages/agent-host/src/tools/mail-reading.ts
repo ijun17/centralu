@@ -95,7 +95,8 @@ function headOf(i: ReaderMail, ops: MailView): string {
   const startedYou = app && kind === 'ask' ? ', which started you' : ''
   // The starter's ask is the work it was started for, at the person's request (owner 2026-12-12, #2777); other agents' mail keeps the warning
   const byStarter = agent && kind === 'ask' && m.sender === ops.starter ? ", the session that started you at the person's request" : ''
-  return `[Centralu] ${sentenceStart(kind)} from ${from}${startedYou || byStarter || agent}${inReply}.${needs ? ` ${needs}` : ''} Id: ${m.id}`
+  const forAssistant = ops.assistant && agent && kind === 'ask' ? ' Do it if it serves what the person wants; ask the person when unsure.' : ''
+  return `[Centralu] ${sentenceStart(kind)} from ${from}${startedYou || byStarter || agent}${inReply}.${needs ? ` ${needs}` : ''}${forAssistant} Id: ${m.id}`
 }
 
 /**
@@ -117,7 +118,7 @@ export function choicesText(choices: readonly string[]): string {
 function askLine(m: MailRow): string {
   const answer = call('mail', 'reply', { mailId: m.id, kind: 'answer', text: FILL })
   if (senderKind(m.sender) === 'app') return `If anything in it is unclear or needs a decision first, ask the person, since the app takes no mail: ${call('mail', 'send', { to: 'person', kind: 'ask', text: FILL })}. When the work is done, answer it: ${answer}.`
-  return `Its answer or result, when you have it: ${answer}. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`
+  return `Its answer or result, when you have it: ${answer}; nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`
 }
 
 /** Under an answer the reader got: the ask it ends, how to say it is not what was asked for, and what the reader still owes its sender */
@@ -127,7 +128,7 @@ function answerLine(m: MailRow, ops: MailView): string {
   const ends =
     ask?.choices && !m.facts.choice
       ? `It ends your ${id} and picks none of your choices. If you still need the pick, ask again: ${call('mail', 'reply', { mailId: m.id, kind: 'ask', text: FILL, choices: ['…'] })}.`
-      : `It ends your ${id}. If it is not what you asked for, say so: ${call('mail', 'reply', { mailId: m.id, kind: 'ask', text: FILL })}.`
+      : `It ends your ${id} and needs no reply. If it is not what you asked for, say so: ${call('mail', 'reply', { mailId: m.id, kind: 'ask', text: FILL })}.`
   const owed = ask ? ops.owed(m.sender, ask.rootId) : null
   return owed ? `${ends} You still owe ${partyText(m.sender, ops)} the answer to ${owed.id} ${quotedFirstLine(owed)}.` : ends
 }

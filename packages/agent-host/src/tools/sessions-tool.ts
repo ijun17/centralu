@@ -89,7 +89,7 @@ function actedText(r: ActOutcome, verb: string, s: { id: string; name: string },
   }
   const who = sessionLabel(r.session)
   if (verb === 'stopped') return toolDone(`Stopped ${who}.`, { next: `${sessionsCall('archive', { sessionId: shortId(r.session.id) })} once you no longer need it.` })
-  return toolDone(`Archived ${who}; it stays readable.${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { sessionId: shortId(r.session.id) })} still reads it.` })
+  return toolDone(`Archived ${who}; it stays readable by its id, though find no longer lists or searches it.${r.note ? ` ${r.note}` : ''}`, { next: `${sessionsCall('read', { sessionId: shortId(r.session.id) })} still reads it.` })
 }
 
 const n = () => z.number().int().min(0)
@@ -98,7 +98,8 @@ const STOP_OR_ARCHIVE = z.object({ sessionId: SESSION_ID })
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
-    summary: 'projects and their sessions, as in the sidebar, and matches in past conversations. With no args: every project and its sessions not archived.',
+    summary: 'projects and their sessions, as in the sidebar, and matches in past conversations.',
+    detail: 'With no args: every project and its sessions not archived.',
     args: z.object({
       words: findWords().optional(),
       project: z.string().optional().describe("one project, by its name or id as the list shows it"),
@@ -109,7 +110,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'read',
-    summary: "a session's turns with its tool calls, archived ones too.",
+    summary: "a session's turns with its tool calls.",
     args: z.object({
       sessionId: SESSION_ID,
       turns: n().optional().describe('how many turns, 2 by default'),
@@ -124,7 +125,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   ...START_ACTIONS,
   action({
     name: 'model',
-    summary: 'change the model or effort of a session you started, or one it started.',
+    summary: "change a session's model or effort.",
     detail:
       'Only the session that started it, the one above that, or the Assistant can change it; never a session its own. ' +
       'A working session takes it when its turn ends; Claude and Codex restart and resume with the same conversation.',
@@ -135,14 +136,14 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({ name: 'stop', summary: 'stop its current turn.', args: STOP_OR_ARCHIVE, example: { sessionId: '9b3e10f2' }, run: (a, ctx) => actOn('stop', a, ctx) }),
   action({
     name: 'archive',
-    summary: 'move a finished session to the archive; it stays readable.',
+    summary: 'move a finished session to the archive.',
     args: STOP_OR_ARCHIVE,
     example: { sessionId: '9b3e10f2' },
     run: (a, ctx) => actOn('archive', a, ctx),
   }),
   action({
     name: 'compact',
-    summary: 'compact this conversation once this turn ends: when your work is finished and answered, or before unrelated work.',
+    summary: 'compact this conversation: when your work is finished and answered, or before unrelated work.',
     args: z.object({
       focus: z.string().optional().describe('what the summary keeps'),
       then: z.string().optional().describe('your next step, sent as your next turn once compacted; end your turn after the call'),
@@ -157,7 +158,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
 
 const OPENING = 'Use this to see and run sessions, across projects.'
 const GIVING =
-  'Give work to a resting session (mail it with kind: "ask") or to a child you start. ' +
   'For long work, another tool or model, a worktree, or work the person will follow, start a child rather than using your own subagent tool.'
 
 /**
@@ -165,13 +165,13 @@ const GIVING =
  * and how deep it may go; a child, which does its own work, whether start is open to it
  */
 export function sessionsPurpose({ level, levels, byApp }: Standing): string {
-  if (level === 1) return `${OPENING} ${GIVING} You are at level 1 of your project (started by the person); the person lets sessions start children down to level ${levels}.`
+  if (level === 1) return `${OPENING} ${GIVING}`
   const own = 'As a child, do the work yourself:'
   if (level === null) return `${OPENING} Your level could not be read, so you are held at the deepest the person allows, and create_sub fails for you. ${own} start no subagents of your own and give no work to other sessions, unless your task says to.`
   if (level >= levels) {
     return `${OPENING} You are at level ${level} of your project${byApp ? ' (started by an app)' : ''}, the deepest the person allows, so create_sub fails for you. ${own} start no subagents of your own and give no work to other sessions, unless your task says to.`
   }
-  return `${OPENING} You are at level ${level} of your project${byApp ? ' (started by an app)' : ''}; the person lets sessions start children down to level ${levels}. ${own} start no subagents, Centralu's or your own, and give no work to other sessions, unless your task says to.`
+  return `${OPENING} ${own} start no subagents, Centralu's or your own, and give no work to other sessions, unless your task says to.`
 }
 
 export const SESSIONS_TOOL: ToolSpec<ToolContext> = {

@@ -115,7 +115,7 @@ function checkedText(c: AppChecked): string {
     ...problems.map(line),
     ...(warnings.length ? [`${counted(warnings.length, 'warning')}:`, ...warnings.map(line)] : []),
     problems.length
-      ? `Next: fix them and call ${appCall('check')} again; when it reports none, tell the person in one line what changed.`
+      ? `Next: fix them (${appCall('guide')} has the rules an app follows) and call ${appCall('check')} again; when it reports none, tell the person in one line what changed.`
       : 'Next: tell the person in one line what changed.',
   ].join('\n')
 }
@@ -123,7 +123,7 @@ function checkedText(c: AppChecked): string {
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
-    summary: "the apps you can use. With app: that app's tools.",
+    summary: 'the apps you can use.',
     args: z.object({ words: findWords().optional(), app: z.string().optional().describe("one app's name, as find lists it: its tools and their arguments") }),
     run: (a, ctx) => findApps(a, ctx),
   }),
@@ -136,13 +136,13 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'guide',
-    summary: 'how to build or change an app. Read it before you do.',
+    summary: 'how to build or change an app.',
     args: z.object({}),
     run: (_a, ctx) => ({ text: appGuide(ctx.guide(), ctx.appsModule.appPlaces()) }),
   }),
   action({
     name: 'check',
-    summary: 'restart an app you can edit and report its problems. With no app: the app in this folder.',
+    summary: 'restart an app and report its problems.',
     args: z.object({ app: z.string().optional().describe('the app; the one in this folder if left out') }),
     run: async (a, ctx) => {
       const r = await ctx.apps.check(ctx.sessionId, a.app)

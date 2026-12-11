@@ -22,7 +22,8 @@ export function startedText(r: Started): string {
   const task = `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.`
   // Whole, never cut (owner 12-05 Q5)
   const note = r.note ? `\nNote: ${oneLineText(r.note)}` : ''
-  return `Started ${sessionLabel(r.session)}${where}${r.top ? ', at the top level of that project.' : ', as your child.'} ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
+  const id = shortId(r.session.id)
+  return `Started ${sessionLabel(r.session)}${where}${r.top ? ', at the top level of that project.' : ', as your child.'} ${task} To see how it is going without interrupting it: ${call('sessions', 'read', { sessionId: id })}. For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): ${call('sessions', 'archive', { sessionId: id })}.${note}`
 }
 
 /** What a start that has no session yet answers: a card stands; the notice when it starts is W20 (`startedText`) */
