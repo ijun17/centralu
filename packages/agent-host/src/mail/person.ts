@@ -86,7 +86,8 @@ export class MailPerson {
     const other = m.sender === PERSON ? this.records.messages.recipients(m.id)[0]?.recipient : m.sender
     // Rule 8 (docs/plans/mail-kinds.md §2.2): the person needs no kind; what they owe is answered, anything else is a note
     const owed = m.needsReply && owes(this.records.messages.recipient(m.id, PERSON))
-    const input = { mailId: m.id, kind: owed ? ('answer' as const) : ('note' as const), text, ...(choice !== undefined ? { choice } : {}) }
+    // A window of today sends choice 0 with the person's words on mail with choices: an answer in words (docs/plans/mail-kinds.md §5)
+    const input = { mailId: m.id, kind: owed ? ('answer' as const) : ('note' as const), text, ...(choice ? { choice } : {}) }
     const across = this.host.across
     if (other !== undefined && across?.foreign(other)) {
       // Its kind and words as a reply here has them (`replyOf`): a pick alone crosses with the choice's words

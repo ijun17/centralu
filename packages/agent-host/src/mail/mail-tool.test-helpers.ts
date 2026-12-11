@@ -36,13 +36,14 @@ export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailP
 
 /**
  * A call written in the mail tool's arguments before #2633 (`thread`, `kind: "note"`, `inbox`), as the tool takes it now: for the link tests
- * that step 8 of #2633 rewrites with the remote mailbox. A send needs a reply unless it was a note
+ * that step 8 of #2633 rewrites with the remote mailbox. A send is an ask unless it was a note; a reply an answer unless it names its kind
  */
 export function mailInput(args: Record<string, unknown>): { action: string; args: Record<string, unknown> } {
   const { action, thread, kind, urgent: _urgent, cite: _cite, subject: _subject, ...rest } = args
   const a = typeof action === 'string' ? action : ''
   if (a === 'inbox') return { action: 'find', args: {} }
   const out: Record<string, unknown> = { ...rest, ...(typeof thread === 'string' ? { mailId: thread } : {}) }
-  if (a === 'send') out.needsReply = kind !== 'note'
+  if (a === 'send') out.kind = kind === 'note' ? 'note' : 'ask'
+  if (a === 'reply') out.kind = typeof kind === 'string' ? kind : 'answer'
   return { action: a, args: out }
 }

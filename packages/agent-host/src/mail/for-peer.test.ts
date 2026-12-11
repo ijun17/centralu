@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest'
+import { forPeer } from './across-core.js'
+
+/** What a send's kind fields become for a peer (docs/plans/mail-kinds.md §5): all of them for one that reads kinds, today's reply or a new mail for an older one */
+
+const withChoices = (id: string) => id === 'h.m_choices'
+
+describe('forPeer', () => {
+  it('gives a peer that reads kinds every field, and a new mail as it is to any peer', () => {
+    expect(forPeer({ text: 'q', replyTo: 'h.m_1', ends: false }, true, withChoices)).toEqual({ text: 'q', replyTo: 'h.m_1', ends: false })
+    expect(forPeer({ text: 'q' }, false, withChoices)).toEqual({ text: 'q' })
+  })
+
+  it('gives an older peer an answer as its reply, with choice 0 when it answers an ask with choices in words', () => {
+    expect(forPeer({ text: 'main', replyTo: 'h.m_1', ends: true }, false, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_1' })
+    expect(forPeer({ text: 'main', replyTo: 'h.m_choices', ends: true }, undefined, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_choices', choice: 0 })
+    expect(forPeer({ text: 'main', replyTo: 'h.m_choices', choice: 2 }, false, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_choices', choice: 2 })
+  })
+
+  it('gives an older peer an ask or a note said in reply as a new mail headed with what it was said to, so it settles nothing there', () => {
+    expect(forPeer({ text: 'Which branch?', replyTo: 'h.m_1', ends: false }, false, withChoices)).toEqual({ text: 'Re h.m_1: Which branch?' })
+  })
+})

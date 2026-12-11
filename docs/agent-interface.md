@@ -22,9 +22,9 @@ and inserted text are part of the conversation and may be compacted away.
 | 2. Tool description | kept | what the tool can do (so the agent uses Centralu instead of its own subagents or work by hand) and the tool's rules that must not be lost. Action and argument names only, no types (`?` marks optional) |
 | 3. `help` | may go | what is long or can be lost: each argument's meaning, form, type, values, default and an example |
 | 4. A call's result | may go | what happened and the next step: what is better understood after the call |
-| 5. Text Centralu inserts | may go | always starts `[Centralu]`, so it never reads as the person's typing. Mail: `[Centralu] Mail from "x" (…), an agent, not the person. …`, others' words to judge. A notice: `[Centralu] Notice: …`, a fact Centralu checked, needing no reply |
+| 5. Text Centralu inserts | may go | always starts `[Centralu]`, so it never reads as the person's typing. Mail: `[Centralu] Ask from "x" (…), an agent, not the person. …` (its kind: Ask, Answer or Note), others' words to judge. A notice: `[Centralu] Notice: …`, a fact Centralu checked, needing no reply |
 
-One thing lives in one layer. The exceptions are where a mistake is costly or frequent: `needsReply`, and the mark that a
+One thing lives in one layer. The exceptions are where a mistake is costly or frequent: a mail's `kind`, and the mark that a
 message's sender is not the person.
 
 The texts themselves (W1–W25) are the design's; the code holds them in `packages/agent-host/src/tools/`, and the
@@ -50,8 +50,9 @@ mailbox and session modules pass facts only (`MailTexts`, `SessionTexts`).
 
 - **No value the code knows is asked for**: a reply's recipient comes from the mail it answers, the sender is filled in,
   `start`'s project and machine default to the caller's.
-- **No mistake is prevented by shape**: `needsReply` has no default, so the agent always decides it; `choices` with
-  `needsReply: false` is a valid call (the reader may pick, and need not answer).
+- **A mistake is made loud, not impossible**: `kind` has no default, so the agent always decides it; an answer where
+  none was meant names the ask it ended on both sides, and one `reply` of kind `"ask"` undoes it
+  ([plans/mail-kinds.md](plans/mail-kinds.md) §0).
 - **An unknown name runs nothing**: a project, session, app or command not found is answered with the names like it.
 - **Wrong arguments** are answered with that action's `help`.
 - **An id is taken only as a result showed it** (short or whole); a name or the start of an id is answered with
@@ -64,7 +65,7 @@ mailbox and session modules pass facts only (`MailTexts`, `SessionTexts`).
 1. **Few deterministic rules.** An agent's output varies from run to run; rigid frames in code around it caused the
    problems they were meant to prevent. Code enforces two things only: **security and permissions** (project trust, the
    card for what cannot be undone, who may read, stop and archive whom, the star, how deep agents start agents) and
-   **delivery facts** (whether mail arrived, the needs-reply mark, the reminder when a reader rests owing a reply, telling a
+   **delivery facts** (whether mail arrived, an ask's mark, the reminder when a reader rests owing an answer, telling a
    sender when its mail was handled without a reply or its reader stopped, whether a session works or rests). Everything
    else (when to ask, whom to give work to, whether to archive a finished child, what to base an answer on) is said to the
    agent in results and mail.
@@ -76,7 +77,7 @@ mailbox and session modules pass facts only (`MailTexts`, `SessionTexts`).
 ## Measuring
 
 Once the texts are settled, they are run once against about 15 cases mined from real transcripts: *bad* (mistakes seen:
-an agent's own subagents, `needsReply` left out, progress mail, work given to a guessed project, a child starting
+an agent's own subagents, `kind` left out or wrong (a note, a question back, a correction, an app's task, a late answer, the person answering in the composer), progress mail, work given to a guessed project, a child starting
 children, a reply to a notice), *guard* (right behaviour kept) and *control* (ordinary work). The run uses the real Claude
 CLI against a fake MCP server whose descriptions are these texts and whose results are scripted, and touches no real
 Centralu or project. Only failing cases change a text, and only they are run again. The transcripts are the evidence

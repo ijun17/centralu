@@ -38,13 +38,13 @@ now is in [tool-cost.md](../tool-cost.md) "Budgets".
 
 | Tool | Who | Actions |
 |---|---|---|
-| `mail` | every session | `find {words?, since?, unanswered?, sessionId?}` · `read {mailId?}`: one mail, or your unread mail · `send {to, text, needsReply, choices?}` · `reply {mailId, text, choice?}` · `handled {mailId}` ([Mail](#mail)) |
+| `mail` | every session | `find {words?, since?, unanswered?, sessionId?}` · `read {mailId?}`: one mail, or your unread mail · `send {to, kind, text, choices?}` · `reply {mailId, kind, text?, choice?, choices?}` · `handled {mailId}` ([Mail](#mail)) |
 | `sessions` | every session | `find {words?, project?, since?}` · `read {sessionId, turns?, before?, around?, from?, full?}` · `start {task, project?, worktree?, tool?, difficulty?, model?, effort?, machine?, name?, lsp?}` · `model {sessionId, model?, effort?}` · `stop {sessionId}` · `archive {sessionId}` · `compact {focus?, then?}` |
 | `app` | every session | `find {words?, app?}`: the apps you can use, or one app's tools · `call {app, tool, input?}` · `guide` · `check {app?}` |
 | `centralu` | the Assistant | `find {words}` · `help {area?, action?}` · a command by name with its args ([The centralu tool](#the-centralu-tool)) |
 
 Every tool also has `help {action?}`. Its purpose sentence says when to use it; for example `sessions`: "Use this to see
-and run sessions, across projects. Give work to a resting session (mail it with needsReply: true) or to a child you
+and run sessions, across projects. Give work to a resting session (mail it with kind: "ask") or to a child you
 start." The descriptions are the design's texts W3–W6 word for word (`tools/*-tool.ts`).
 
 - **`sessions find`** merges the session list with the search of past conversations ([Finding sessions](#finding-sessions)).
@@ -178,26 +178,29 @@ a mail records the one mail it answers, and `read {mailId}` follows that link bo
 no task, no report, no turn. The mailbox holds the rules and the facts; every word an agent reads about mail is the MCP
 module's (`MailTexts`, `tools/mail-texts.ts`). The plan and its history: [plans/mailbox.md](../plans/mailbox.md).
 
-- **Needs a reply.** `send` always says `needsReply`; there is no default, so the sender always decides. The mark is per
-  recipient, and a reply from that recipient or `handled` by either side takes it off. `reply` goes to the other side of
-  the mail it answers and has no `needsReply`: a question before answering is a new `send`. A reply may follow a reply,
-  from either side, as often as needed.
-- **Choices.** `choices` is a numbered list; a reply to mail with choices picks one by `choice`, and 0 ("None of these")
-  needs a text. `choices` with `needsReply: false` is valid: the reader may pick and need not answer. The number and the
-  choice's words are stored together.
+- **Kinds** ([plans/mail-kinds.md](../plans/mail-kinds.md)). Every mail has a `kind`, required: `send` takes `"ask"` or
+  `"note"`, `reply` also `"answer"`. An ask's mark is per recipient; only that recipient's answer or `handled` by either
+  side takes it off, and an ask or a note ends nothing. An answer ends the first ask the caller was sent from `mailId` up
+  the reply chain, if it still waits (or was marked handled); otherwise it goes as a note and the result says so. The
+  caller's own open asks under the ask it ended are withdrawn with it. `reply` goes to the other side of `mailId`; a
+  question back is a `reply` of kind `"ask"`. The wire and the store keep `needsReply` (an ask is `needsReply`).
+- **Choices.** `choices` is a numbered list and goes only with an ask; an answer picks one by `choice` (from 1) or
+  answers in words. The number and the choice's words are stored together; an answer by choice alone takes the
+  choice's words as its text.
 - **Who reads what.** The Assistant reads all mail; any other reader all but the Assistant's, the same rule as reading
   sessions (`MailReads.mayRead`). `reply` and `handled` take only mail the caller sent or got.
 - **Delivery.** Every mail wakes its reader. All the mail waiting for a session goes to it in one input as soon as it can
   take one: at rest, or in a turn its tool takes input into, as the person's typing does (`mail/delivery.ts`). One mail
   comes whole (W7, W8, read when delivered); two or more come as a list, one line each (W9), read with `read`. A mail's
   body holds at most 19,000 characters, so a delivered mail with Centralu's lines stays within a read's 20,000. An app
-  takes no delivery: it reads the replies to its mail itself.
-- **The unanswered reminder** (`mail/reminders.ts`, `mail/owed-replies.ts`). A session that rests with mail it must answer
-  is reminded 5 minutes after it came to rest (W17, not stored), again 20 minutes after that reminder's turn ended, and 20
-  minutes later the mail is marked handled for it and its sender told (W18). One reminder names every mail waiting. A mail
-  is left out while its reader, after it got it, has sent mail that needs a reply and has none yet: in a ring of sessions
-  the one that got its mail last is reminded, so the ring never stalls (the cycle rule). The person and apps are never
-  reminded.
+  takes no delivery: it reads the answers to its mail itself, and only an answer may be said to it.
+- **The unanswered reminder** (`mail/reminders.ts`, `mail/owed-replies.ts`; [plans/mail-kinds.md](../plans/mail-kinds.md)
+  §3). A session that rests with an ask it must answer is reminded after 5 minutes of rest in all (W17, not stored; rest
+  is summed over its rests, in memory), again after 20 more, and after 20 more the ask is marked handled for it and its
+  sender told (W18). One reminder names every ask waiting, each after it has itself been with its reader 5 minutes, and
+  the reader's open asks to the person. An ask is set aside while its reader has an open ask sent after it got it that
+  is under it, or to the person who has not written to the reader since, or, for a task, a new conversation with
+  another agent. The person and apps are never reminded.
 - **Handled.** `handled` by the reader takes the mark off and tells the sender (W16); by the sender it withdraws the mail
   and tells no one. A reader that errs, hits a usage limit, is archived or deleted owing replies has them marked handled
   and each sender told why (W19). One the person or another session stopped still owes them (owner 12-06): each sender is

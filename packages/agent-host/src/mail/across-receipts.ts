@@ -197,7 +197,7 @@ export class AcrossReceipts extends AcrossCore {
           this.changed()
         }
         if (this.d.records.moves.mergeAcross(row, side)) {
-          // A card a machine's session withdrew leaves the person's screen here (docs/plans/mail-kinds.md §5 "Receipts")
+          // A card a machine's session withdrew leaves the person's screen here (docs/plans/mail-kinds.md §5, receipts)
           if (isPerson(recipient)) this.d.mailbox.announce(message?.rootId)
           // What this side now has is what the other side told: not told back. A row that also changed here while the link was down (a withdrawal
           // here, a read there) holds more than the other side told, and that part is still owed to it

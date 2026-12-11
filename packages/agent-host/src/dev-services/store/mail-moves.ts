@@ -54,7 +54,7 @@ export class MailMoves {
       if (row.settled !== 'withdrawn') return false
       return this.replies.settle(row.messageId, row.recipient, 'withdrawn', row.settledAt ?? Date.now()) > 0
     }
-    // A late answer's receipt turns `done` into `answered` (docs/plans/mail-kinds.md §5 "Receipts"); anything else settled stays as it is
+    // A late answer's receipt turns `done` into `answered` (docs/plans/mail-kinds.md §5, receipts); anything else settled stays as it is
     const takes = `(settled IS NULL OR settled = 'done' AND @settled = 'answered')`
     const settled = `CASE WHEN ${takes} THEN COALESCE(@settled, settled) ELSE settled END`
     return (

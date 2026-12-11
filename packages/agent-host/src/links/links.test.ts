@@ -2397,7 +2397,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const id = onM1(ORCH)
     // The hub does not know it, so the machine answers, which shares no Assistant
     expect(await tool('sessions', 'read', { sessionId: id })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
-    const sent = await tool('mail', 'send', { to: id, text: 'do it', needsReply: true })
+    const sent = await tool('mail', 'send', { to: id, text: 'do it', kind: 'ask' })
     // The machine answers mail to it as to a session it does not have (its fact `gone`)
     expect(sent).toMatchObject({ isError: true, text: expect.stringContaining('an archived session gets no mail') })
     // Named, never by an address
@@ -2444,19 +2444,19 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
   it('mails a machine’s session as the hub’s assistant: mail there that needs a reply and starts its turn, or a note that needs none (#1948 step 6)', async () => {
     const { tool, given, answered } = await rig()
-    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'run the backup', needsReply: true })
+    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'run the backup', kind: 'ask' })
     expect(sent.text).toMatch(/^Sent to "w1 on Remote box" \(m1\.a1000001\) as \S+\. You are woken when it answers/)
     const id = / as (\S+)\. /.exec(sent.text)![1]!
     // The machine's delivery holds it under the same id, and wakes the session on it
     expect(given(W1)[0]).toMatchObject({ id, kind: 'message', needsReply: true, body: 'run the backup' })
     await eventually(() => answered(W1, id))
-    await tool('mail', 'send', { to: onM1(W1), text: 'and again', needsReply: false })
+    await tool('mail', 'send', { to: onM1(W1), text: 'and again', kind: 'note' })
     expect(given(W1)[0]).toMatchObject({ kind: 'message', needsReply: false, body: 'and again' })
   })
 
   it('reaches a machine’s session that has children (a former worktree manager, #561): its turn starts on the mail (step 2)', async () => {
     const { tool, answered } = await rig({ worktreeChild: true })
-    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'merge the branch', needsReply: true })
+    const sent = await tool('mail', 'send', { to: onM1(W1), text: 'merge the branch', kind: 'ask' })
     const id = / as (\S+)\. /.exec(sent.text)?.[1]
     expect(id).toBeDefined()
     await eventually(() => answered(W1, id!))
