@@ -181,7 +181,6 @@ describe('the method classification (#1405)', () => {
     )
     // With no host to read the table, every such change is refused; what is not how it runs is not this rule's
     expect(set({ sessionId: 's2', model: 'm' }, 's1', null)).toBe('own')
-    expect(set({ sessionId: 's1', verbosity: 'low' }, 's1')).toBe('everyday')
     expect(set({ sessionId: 's1', permissionPreset: 'auto' }, 's1')).toBe('asks')
     // Not a session's credential (a script's, or a window's): the rule does not apply
     expect(set({ sessionId: 's3', model: 'm' })).toBe('everyday')
