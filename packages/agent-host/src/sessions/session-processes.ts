@@ -27,7 +27,7 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
   Pick<SessionEventsHost, 'notBeingRemoved'> &
   Pick<MailSessionsHost, 'events'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
-  Pick<ToolRegistry, 'refusal'> & {
+  Pick<ToolRegistry, 'refusal' | 'usable'> & {
     /** A session's process brought up, for a new session or a wake (session-start.ts) */
     readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>
     /** Refuses a process swap while the host lets its sessions go (#839) */
@@ -188,7 +188,7 @@ export class SessionProcesses {
      * Swapping without checking first would leave the old process already dead while the new one
      * fails to come up — a spot with no way back and no idea why.
      */
-    const d = await adapter.detect()
+    const d = await this.host.usable(adapter)
     if (!d.installed || !d.loggedIn) {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }

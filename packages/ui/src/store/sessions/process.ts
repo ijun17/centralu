@@ -26,6 +26,9 @@ async function withResuming(set: StoreSet, sessionId: string, run: () => Promise
   }
 }
 
+/** Each session's latest tool pick, counted, so an answer to an earlier one is not shown over it */
+const picks = new Map<string, number>()
+
 export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => ({
   async resumeSession(sessionId) {
     const platform = get().platform
@@ -146,28 +149,45 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
 
   async switchTool(sessionId, tool) {
     const platform = get().platform
+    const before = get().sessions[sessionId]
     if (!platform) return false
+    // Only the last pick's answer is shown: an earlier one landing after it would flip the screen back
+    const pick = (picks.get(sessionId) ?? 0) + 1
+    picks.set(sessionId, pick)
+    const last = () => picks.get(sessionId) === pick
+    /*
+     * Shown switched at once (#2786): the host's answer takes a detect, and the screen should not wait on it. The
+     * model and its settings go with the tool, as the host lets them go (`manager.switchTool`)
+     */
+    const shown = { tool, model: null, effort: null, verbosity: null, serviceTier: null }
+    set(ifSessionStill(sessionId, (st, cur) => ({ sessions: { ...st.sessions, [sessionId]: { ...cur, ...shown } } })))
     try {
       const info = await platform.agents.switchTool(sessionId, tool)
-      set((s) => ({
-        sessions: s.sessions[sessionId]
-          ? {
-              ...s.sessions,
-              [sessionId]: {
-                ...s.sessions[sessionId]!,
-                tool: info.tool,
-                // The host decides the model and its settings (`manager.switchTool`); the menu follows it
-                model: info.model,
-                effort: info.effort,
-                verbosity: info.verbosity,
-                serviceTier: info.serviceTier,
-                live: false,
-              },
-            }
-          : s.sessions,
-      }))
+      if (!last()) return true
+      set(ifSessionStill(sessionId, (st, cur) => ({
+        sessions: {
+          ...st.sessions,
+          [sessionId]: {
+            ...cur,
+            tool: info.tool,
+            // The host decides the model and its settings (`manager.switchTool`); the menu follows it
+            model: info.model,
+            effort: info.effort,
+            verbosity: info.verbosity,
+            serviceTier: info.serviceTier,
+            live: false,
+          },
+        },
+      })))
       return true
     } catch (e) {
+      // Put back as it was, unless a later pick or the host since moved it off the tool shown
+      if (before && last()) {
+        const { tool: t, model, effort, verbosity, serviceTier } = before
+        set(ifSessionStill(sessionId, (st, cur) =>
+          cur.tool === tool ? { sessions: { ...st.sessions, [sessionId]: { ...cur, tool: t, model, effort, verbosity, serviceTier } } } : {},
+        ))
+      }
       set({ toast: `Could not switch the agent: ${errorMessage(e)}` })
       return false
     }
