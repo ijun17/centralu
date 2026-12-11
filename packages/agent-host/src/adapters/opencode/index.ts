@@ -84,7 +84,7 @@ export function openCodeProfile(deps: OpenCodeProfileDeps = {}): AcpProfile {
     infersCompaction: true,
     // The menu is safe to offer: a pick never becomes the person's default. A new
     // `session/new`, in the same process or another, opened on the default again (measured on 1.19.4 and 2.4.2)
-    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: (options) => void offered.onConfigOptions(options) },
+    shape: { refusalOf: openCodeRefusal, readCall: readOpenCodeCall, supportsModelOption: true, onConfigOptions: (options) => offered.onConfigOptions(options) },
     listModels: () => offered.list(),
     listUsage,
     localUsage,

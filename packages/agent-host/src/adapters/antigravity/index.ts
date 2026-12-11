@@ -156,7 +156,7 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
       interruptForInput: true,
       onConfigOptions: (options) => {
         const models = toModelOptions(options)
-        if (models.length > 0) void saveAgyModels(setup.home, models).catch(() => {})
+        return models.length > 0 ? saveAgyModels(setup.home, models).catch(() => {}) : undefined
       },
       // Sent on session/new, load and resume
       sessionMeta: (opts) => {

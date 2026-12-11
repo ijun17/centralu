@@ -783,6 +783,25 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
+  // #2794: a test removed its data folder while the model list of a session it had just opened was still being written there
+  it('ends a session only once what its shape keeps of the offered options is written', async () => {
+    let written!: () => void
+    const keeping = new Promise<void>((resolve) => (written = resolve))
+    const keptProfile: AcpProfile = { ...profile, shape: { supportsModelOption: true, onConfigOptions: () => keeping } }
+    const w = world(scriptWithModels, {}, keptProfile)
+    const s = await w.start()
+    let gone = false
+    const exited = new Promise((r) => w.peers[0]!.once('exit', r))
+    const disposed = s.dispose().then(() => (gone = true))
+    // The process has ended, and the rest of the end has had its turns: still not gone while the write goes on
+    await exited
+    for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r))
+    expect(gone).toBe(false)
+    written()
+    await disposed
+    expect(gone).toBe(true)
+  })
+
   it('dispatches set_config_option on updateSettings', async () => {
     const w = world(scriptWithModels, {}, modelProfile)
     const s = await w.start()
