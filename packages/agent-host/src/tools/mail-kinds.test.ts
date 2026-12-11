@@ -238,13 +238,15 @@ describe('the rest clock (§3.1)', () => {
     expect(reminders(w, 'b')).toEqual([`reminder ${task.id}`])
   })
 
-  it('counts a machine’s sleep as one sweep', async () => {
+  it('counts a machine’s sleep as one sweep, and its rest after it in full', async () => {
     const w = world()
-    ask(w, A, B, 'Fix it.')
+    const task = ask(w, A, B, 'Fix it.')
     await rests(w, 'b')
     w.clock.t += 60 * 60_000
     await w.advance(60_000)
     expect(reminders(w, 'b')).toEqual([])
+    await w.advance(REMINDER_MS.first)
+    expect(reminders(w, 'b')).toEqual([`reminder ${task.id}`])
   })
 
   it('names a fresh ask only after its own first interval with its reader', async () => {
