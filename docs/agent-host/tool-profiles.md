@@ -334,7 +334,9 @@ The Assistant's `centralu` tool runs the commands that manage Centralu: updates,
 the archive, linked machines, apps' versions and runs, preferences and limits. Its action is a command's name, so it has
 no enum, and its description names the areas, never the commands (about 49 of them would cost every request). Each
 command is an `ActionSpec` with its area and tags (`tools/centralu/`, one module per area); `find {words}` searches their
-names, summaries, areas and tags with the one `find`, and answers with no match by listing the areas; `help {area?,
+names, summaries, areas and tags with the one `find`, and answers with no match by listing the areas. A word that is
+the name or a tag of an action another tool owns (`sessions` start, archive, stop, model, read; `mail` send) puts a line
+naming that call first, `Another tool does this: …`, so a search here is not led to unrelated commands (#2791); `help {area?,
 action?}` gives the areas, one area's commands, or one command's arguments. A command that cannot be undone asks the
 person first, on a card. `star` and `unstar {sessionId}` are commands of the `sessions` area ([Stars](#stars)).
 
