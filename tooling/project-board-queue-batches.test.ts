@@ -506,7 +506,7 @@ describe('the merge queue lands only from a full run, with two tiers of CI', { t
     await until(() => batchesOnDisk()[0]?.state === 'ci', 'the batch running')
     // What it waits on, for a stall's notice (#2764): the run as read, and the required checks not finished
     await until(() => batchesOnDisk()[0]?.ci?.runs?.length > 0, "the batch's run read")
-    expect(batchesOnDisk()[0].ci).toMatchObject({ runs: [{ status: expect.any(String) }], pending: expect.arrayContaining(['full tier', 'verify']) })
+    expect(batchesOnDisk()[0].ci).toEqual({ runs: [{ id: 950, status: expect.any(String) }], pending: ['verify', 'windows tests'] })
     patchGh((st) => (st.prs['77'] = ghPr(77, { isDraft: true, mergeStateStatus: 'DRAFT' })))
     await until(() => batchesOnDisk()[0]?.state === 'dropped', 'the batch dropped')
     // Marked ready again: the same head, nothing pushed
