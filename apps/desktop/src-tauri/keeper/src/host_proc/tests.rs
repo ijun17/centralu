@@ -853,22 +853,20 @@ fn the_waits_for_a_host_cover_its_own_shutdown_bound() {
 
 #[test]
 fn a_bundle_starts_with_the_heap_flags_its_bundle_info_names_and_no_others() {
+    // The launcher's test reads the same cases (`nodeFlagsOf`, tooling/launcher-serve.test.ts)
+    let cases: serde_json::Value = serde_json::from_str(include_str!("../../../../../../tooling/fixtures/node-flags.json")).unwrap();
     let dir = std::env::temp_dir().join(format!("cc-node-flags-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let main = dir.join("main.mjs");
-    let args = |flags: serde_json::Value| {
-        std::fs::write(dir.join("bundle-info.json"), serde_json::json!({ "protocolVersion": 2, "nodeFlags": flags }).to_string()).unwrap();
-        bundled_args(&main, &["--extra".into()])
-    };
-    let rest = |a: &[String]| a.iter().position(|x| x.ends_with("main.mjs")).map(|i| a[i..].to_vec());
-    let a = args(serde_json::json!(["--max-semi-space-size=1"]));
-    assert_eq!(a[0], "--max-semi-space-size=1");
-    assert_eq!(rest(&a).unwrap(), [main.to_string_lossy().to_string(), "--port".into(), "0".into(), "--watch-parent".into(), "--extra".into()]);
-    let a = args(serde_json::json!(["--optimize-for-size", "--max-old-space-size=512", "--import", "--require=/tmp/x.js", "--max-semi-space-size=1;x", "--max-semi-space-size=", "-e", 3]));
-    assert_eq!(a[..2], ["--optimize-for-size".to_string(), "--max-old-space-size=512".into()]);
-    assert!(a[2].ends_with("main.mjs"), "{a:?}");
-    assert!(args(serde_json::json!("--max-semi-space-size=1"))[0].ends_with("main.mjs"));
+    let script_and_own = [main.to_string_lossy().to_string(), "--port".into(), "0".into(), "--watch-parent".into(), "--extra".into()];
+    for case in cases["cases"].as_array().unwrap() {
+        std::fs::write(dir.join("bundle-info.json"), serde_json::json!({ "protocolVersion": 2, "nodeFlags": case["nodeFlags"] }).to_string()).unwrap();
+        let args = bundled_args(&main, &["--extra".into()]);
+        let kept: Vec<String> = case["kept"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+        assert_eq!(args[..kept.len()], kept[..], "{case}");
+        assert_eq!(args[kept.len()..], script_and_own[..], "{case}");
+    }
     std::fs::remove_file(dir.join("bundle-info.json")).unwrap();
-    assert!(bundled_args(&main, &[])[0].ends_with("main.mjs"));
+    assert_eq!(bundled_args(&main, &["--extra".into()]), script_and_own);
     std::fs::remove_dir_all(&dir).unwrap();
 }

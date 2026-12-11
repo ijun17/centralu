@@ -699,19 +699,16 @@ describe('how the host is started', () => {
     expect(hostCommand('node', 'C:\\h\\main.mjs', { port: 9000, dataDir: 'C:\\d', platform: 'win32' }).detached).toBe(false)
   })
 
-  it("starts a bundle with the V8 flags its bundle-info.json names, and only flags that size the heap (#2792)", () => {
+  it("starts a bundle with the V8 flags its bundle-info.json names, and only the semi-space size (#2792)", () => {
     const dir = tempDir()
     const entry = join(dir, 'main.mjs')
     const flags = (nodeFlags: unknown) => {
       writeFileSync(join(dir, 'bundle-info.json'), JSON.stringify({ protocolVersion: 2, nodeFlags }))
       return hostCommand('node', entry, { port: 1, dataDir: '/d', platform: 'linux' }).args.slice(0, -6)
     }
-    expect(flags(['--max-semi-space-size=1'])).toEqual(['--max-semi-space-size=1'])
-    expect(flags(['--optimize-for-size', '--max-old-space-size=512', '--import', '--require=/tmp/x.js', '--max-semi-space-size=1;x', '-e', 3])).toEqual([
-      '--optimize-for-size',
-      '--max-old-space-size=512',
-    ])
-    expect(flags('--max-semi-space-size=1')).toEqual([])
+    // The keeper's test reads the same cases (host_proc::node_flags, keeper/src/host_proc/tests.rs)
+    const { cases } = JSON.parse(readFileSync(new URL('./fixtures/node-flags.json', import.meta.url), 'utf8')) as { cases: { nodeFlags: unknown; kept: string[] }[] }
+    for (const c of cases) expect(flags(c.nodeFlags), JSON.stringify(c)).toEqual(c.kept)
     // What a release ships passes whole: a flag the launchers drop would leave perf:memory measuring a host nobody starts
     writeFileSync(join(dir, 'bundle-info.json'), bundleInfoText({ root: ROOT, buildId: 'x' }))
     expect(HOST_NODE_FLAGS.length).toBeGreaterThan(0)

@@ -187,9 +187,10 @@ export function hostCommand(execPath, entry, { port, dataDir, platform }) {
 
 /**
  * The V8 flags a bundled host asks to run with (`nodeFlags` in its `bundle-info.json`, #2792): they size its heap, and only
- * the command line can. Only the flags that size the heap pass, with a number: one that takes a value as the next
- * argument (`--import`) would take the host's script as its value, and others could name a module for Node to load. None
- * for a host run from source, or a bundle from before the field. The keeper keeps the same list (`host_proc::node_flags`).
+ * the command line can. Only `--max-semi-space-size=<n>`, the one flag a bundle ships, passes: one that takes a value as
+ * the next argument (`--import`) would take the host's script as its value, and others could name a module for Node to
+ * load. None for a host run from source, or a bundle from before the field. The keeper keeps the same rule
+ * (`host_proc::node_flags`), and both tests read one set of cases (tooling/fixtures/node-flags.json).
  */
 export function nodeFlagsOf(entry) {
   try {
@@ -199,7 +200,7 @@ export function nodeFlagsOf(entry) {
     return []
   }
 }
-const NODE_FLAG = /^(--(max-semi-space-size|max-old-space-size)=\d+|--optimize-for-size)$/
+const NODE_FLAG = /^--max-semi-space-size=\d+$/
 
 /** The port from the host's ready line (`{"ready":true,"port":…,"token":…}`), null for any other line */
 export function readyPort(line) {

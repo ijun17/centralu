@@ -685,9 +685,10 @@ pub fn bundled_args(main_mjs: &Path, extra: &[String]) -> Vec<String> {
 }
 
 /// The V8 flags a bundled host asks to run with, `nodeFlags` in its `bundle-info.json` (#2792): they size its heap, and
-/// only the command line can. Only the flags that size the heap pass, with a number: one that takes a value as the next
-/// argument (`--import`) would take the host's script as its value, and others could name a module for Node to load.
-/// The launcher keeps the same list (`nodeFlagsOf`, packaging/npm/centralu/bin/serve-host.mjs).
+/// only the command line can. Only `--max-semi-space-size=<n>`, the one flag a bundle ships, passes: a flag that takes a
+/// value as the next argument (`--import`) would take the host's script as its value, and others could name a module for
+/// Node to load. The launcher keeps the same rule (`nodeFlagsOf`, packaging/npm/centralu/bin/serve-host.mjs), and both
+/// tests read one set of cases (tooling/fixtures/node-flags.json).
 pub fn node_flags(host_dir: &Path) -> Vec<String> {
     let Some(info) = std::fs::read_to_string(host_dir.join("bundle-info.json"))
         .ok()
@@ -696,9 +697,7 @@ pub fn node_flags(host_dir: &Path) -> Vec<String> {
         return Vec::new();
     };
     let sized = |f: &str| {
-        ["--max-semi-space-size=", "--max-old-space-size="].iter().any(|p| {
-            f.strip_prefix(p).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        }) || f == "--optimize-for-size"
+        f.strip_prefix("--max-semi-space-size=").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
     };
     info.get("nodeFlags")
         .and_then(|v| v.as_array())
