@@ -20,6 +20,8 @@ import { MailRefused, type SessionMail } from '../mail/port.js'
 /** Why app check has no app to check, as an agent reads it; the MCP module words it (`APP_CHECK_TEXTS`, tools/app-call-texts.ts) */
 export type AppCheckTexts = {
   noAppToCheck: string
+  /** Two or more apps in the folder and none named (#2790): their ids, to name one */
+  severalToCheck(appIds: readonly string[]): string
   notEditable(given: string): string
 }
 
@@ -64,7 +66,7 @@ export class AppSessions {
 
   /**
    * The app `app check` restarts for a session: one it can edit, which is an app in its folder (design §6 "app check").
-   * Without a word, the only one in its folder; otherwise the refusal it reads
+   * Without a word, the only one in its folder (none, or two or more, is refused, the latter with their ids); otherwise the refusal it reads
    */
   editableApp(cwd: string, word?: string): AppRef | { refused: string; notEditable?: true } {
     const all = (this.host.appsHub?.rt?.list() ?? []).filter((a) => !a.machine)
@@ -72,8 +74,10 @@ export class AppSessions {
     const given = word?.trim() ?? ''
     const want = given.toLowerCase()
     if (!want) {
-      const one = editable.length === 1 ? editable[0] : undefined
-      return one ? { projectId: one.projectId, appId: one.appId } : { refused: this.host.appCheckTexts.noAppToCheck }
+      const [one, ...more] = editable
+      if (!one) return { refused: this.host.appCheckTexts.noAppToCheck }
+      if (more.length) return { refused: this.host.appCheckTexts.severalToCheck(editable.map((a) => a.appId)) }
+      return { projectId: one.projectId, appId: one.appId }
     }
     const named = (a: ExternalAppInfo) => a.appId.toLowerCase() === want || (a.name ?? '').trim().toLowerCase() === want
     const hit = editable.find(named)

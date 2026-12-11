@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
-import { call, type CallArgs } from '../kernel/call-shape.js'
+import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 
 /*
@@ -94,7 +94,23 @@ export function usage(tool: string, a: ActionSpec<unknown>): string {
   const fields = Object.entries(json.properties ?? {}).map(
     ([k, p]) => `  - ${k} (${typeOf(p)}${required.has(k) ? ', required' : ''})${p.description ? `: ${p.description}` : ''}`,
   )
-  return [`## ${a.name}`, a.summary, ...(a.detail ? [a.detail] : []), fields.length ? `Arguments:\n${fields.join('\n')}` : 'Arguments: none.', `Example: ${call(tool, a.name, a.example ?? {})}`].join('\n')
+  const example = a.example ?? requiredExample(json.properties ?? {}, required)
+  return [`## ${a.name}`, a.summary, ...(a.detail ? [a.detail] : []), fields.length ? `Arguments:\n${fields.join('\n')}` : 'Arguments: none.', `Example: ${call(tool, a.name, example)}`].join('\n')
+}
+
+/**
+ * An action with no example of its own shows a call with every required argument (#2789): a bare call there was one the action
+ * refuses, and a wrong call's refusal shows this usage. A value to choose is the first one; any other is the caller's to fill
+ */
+function requiredExample(properties: Record<string, FieldJson>, required: ReadonlySet<string>): CallArgs {
+  const one = (p: FieldJson): CallArgs[string] => {
+    if (p.enum?.length && typeof p.enum[0] === 'string') return p.enum[0]
+    if (p.type === 'number' || p.type === 'integer') return 1
+    if (p.type === 'boolean') return true
+    if (p.type === 'array') return ['…']
+    return FILL
+  }
+  return Object.fromEntries(Object.entries(properties).filter(([k]) => required.has(k)).map(([k, p]) => [k, one(p)]))
 }
 
 /** `help {action?}`: every shown action's usage, or one's */

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { RESIDENT_BUDGET_CHARS, residentCost } from './tool-cost.js'
 import { ROLE_NAMES } from './roles.js'
 import { runTool, servedTools } from './runner.js'
+import { usage } from './action-tool.js'
+import { APP_TOOL } from './app-tool.js'
+import { COMMANDS } from './centralu-tool.js'
+import { MAIL_TOOL } from './mail-tool.js'
+import { SESSIONS_TOOL } from './sessions-tool.js'
 import { ASSISTANT, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
 
 /** What each role is served, what it costs, and the one door every call comes in by (docs/agent-host/tool-profiles.md "Roles") */
@@ -69,5 +74,18 @@ describe('a call', () => {
     const r = await call(PARENT, 'sessions', { action: 'compact', args: { focus: 'the review', then: null } })
     expect(r.isError).toBeFalsy()
     expect(r.calls[0]?.args).toEqual([PARENT, 'the review', undefined])
+  })
+})
+
+// #2789: an example is a call the action takes, so a wrong call's refusal (which shows the usage) never points at another wrong one
+describe('every action’s example', () => {
+  const specs = [['mail', MAIL_TOOL.actions], ['sessions', SESSIONS_TOOL.actions], ['app', APP_TOOL.actions], ['centralu', COMMANDS]] as const
+  it.each(specs.flatMap(([tool, actions]) => actions.map((a) => [tool, a.name, a] as const)))('%s %s gives every required argument', (tool, _name, a) => {
+    const example = /Example: \w+\(action="[^"]+"(?:, args=\{(.*)\})?\)$/.exec(usage(tool, a))
+    expect(example, 'an example line').not.toBeNull()
+    const required = a.args.safeParse({})
+    if (required.success) return
+    const given = new Set([...(example![1] ?? '').matchAll(/(?:^|, )(\w+): /g)].map((m) => m[1]))
+    for (const issue of required.error.issues) if (issue.path.length) expect(given, `${tool} ${a.name} names ${String(issue.path[0])}`).toContain(String(issue.path[0]))
   })
 })

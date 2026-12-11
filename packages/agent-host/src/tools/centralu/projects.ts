@@ -30,7 +30,7 @@ export const PROJECTS = [
     name: 'create_project',
     about:
       'Makes a new project: an empty folder, or a clone of git, in ~/Centralu or in parent. The person approves a clone, or any folder in parent, on a card first; ' +
-      'the call waits for the answer.',
+      'you are told when they answer.',
     asks: (a) => (a.name ? `to create the project ${trustedJsonText(a.name)}` : 'to create a project'),
     args: z.object({
       name: z.string().optional().describe("Folder and project name; with git, the repository's if omitted."),
@@ -61,7 +61,7 @@ export const PROJECTS = [
     name: 'add_project',
     about:
       'Adds a folder that already exists, on this computer or a linked machine, as a project. The person approves it on a card ' +
-      'showing the machine, the full path and whether it is a git repository; the call waits for the answer. A missing path, a file ' +
+      'showing the machine, the full path and whether it is a git repository; you are told when they answer. A missing path, a file ' +
       'or a folder that is already a project is refused first.',
     asks: (a) => `to add ${trustedJsonText(a.path)} as a project`,
     args: z.object({
@@ -85,7 +85,7 @@ export const PROJECTS = [
   }),
   command('projects', {
     name: 'set_project_trust',
-    about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either waits for the person's card.",
+    about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either asks the person on a card first.",
     asks: (a) => `to ${a.trusted ? 'trust' : 'stop trusting'} ${trustedJsonText(a.project)}`,
     args: z.object({ project: PROJECT, trusted: z.boolean() }),
     run: ({ project, trusted }, ctx) => flowAnswer(ctx.trust.projectTrust(ctx.sessionId, project, trusted, ctx.signal)),
