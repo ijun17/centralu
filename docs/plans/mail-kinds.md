@@ -69,7 +69,7 @@ Actions:
 - handled {mailId}: a mail you got that needs nothing from you (its sender is told), or one you sent that no longer needs an answer.
 ```
 
-**Resident cost.** Measured with the build in `tool-cost.test.ts` (`RESIDENT_BUDGET_CHARS`): no ceiling is raised.
+**Resident cost.** Measured with the build (`tools/runner.test.ts`, `RESIDENT_BUDGET_CHARS`): both roles are 3 characters under their ceilings, `mail` unchanged and `sessions` 3 shorter; no ceiling is raised.
 
 ### 1.2 Help (layer 3)
 

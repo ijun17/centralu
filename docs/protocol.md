@@ -196,7 +196,8 @@ reached nobody. Three shapes carry them:
   of an earlier build draws it as any notice.
 - Mail between linked machines says what an answer ends (#2689, [plans/linked-mail.md](plans/linked-mail.md) §13):
   `ends` on `hub.mail` and `host.mail` (absent reads as an answer, as every earlier build meant a reply), `ended` on
-  their success results (the message the answer ended, or `null`), and `mailKinds` on `HubOffer` and on
+  their success results (whether the answer ended its ask on the host holding the reader's row; absent from an older
+  host, which ended it), and `mailKinds` on `HubOffer` and on
   `host.hubOffer`'s answer, which says the peer reads both. All are additions; to a peer that did not say
   `mailKinds`, a host sends an answer as the reply that peer knows and an ask or a note as a new mail.
   `mail.answer`'s `choice` 0 still reads as an answer in words, which is what today's window sends.

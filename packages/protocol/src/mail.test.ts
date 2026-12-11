@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MailItem } from './entities/mail.js'
 import { RpcMethods } from './commands.js'
+import { HubMethods } from './machines-hub.js'
 
 describe("a hub's offer (#2268)", () => {
   it("an offer's answer names the machine's id in mail with no more room than any other id", () => {
@@ -9,6 +10,28 @@ describe("a hub's offer (#2268)", () => {
     expect(answer.safeParse({ ok: true, host: 'x'.repeat(201) }).success).toBe(false)
     // An older machine says none
     expect(answer.parse({ ok: true, mail: true })).not.toHaveProperty('host')
+  })
+})
+
+describe('mail kinds between linked machines (#2689, docs/plans/mail-kinds.md §5)', () => {
+  const offer = { hub: { id: 'hub-0000000a', name: 'Hub mac', label: 'hub-mac' }, mail: true, you: 'm1' }
+  const sent = { sessionId: 's1', to: 'h1', text: 'main' }
+  const ok = { ok: true, messageId: 'm1', to: 'h1', address: 'session:h/h1' }
+
+  it('reads `mailKinds`, `ends` and `ended` when a peer sends them', () => {
+    expect(HubMethods['hub.mail'].params.parse({ ...sent, ends: false }).ends).toBe(false)
+    expect(RpcMethods['host.mail'].params.parse({ ...sent, from: 'session:h/h1', ends: true }).ends).toBe(true)
+    expect(HubMethods['hub.mail'].result.parse({ ...ok, ended: false })).toMatchObject({ ended: false })
+    expect(RpcMethods['host.mail'].result.parse({ ...ok, ended: true })).toMatchObject({ ended: true })
+    expect(RpcMethods['host.hubOffer'].params.parse({ ...offer, mailKinds: true }).mailKinds).toBe(true)
+    expect(RpcMethods['host.hubOffer'].result.parse({ ok: true, mail: true, mailKinds: true })).toMatchObject({ mailKinds: true })
+  })
+
+  it('reads an older peer, which sends none of them', () => {
+    expect(HubMethods['hub.mail'].params.parse(sent)).not.toHaveProperty('ends')
+    expect(HubMethods['hub.mail'].result.parse(ok)).not.toHaveProperty('ended')
+    expect(RpcMethods['host.hubOffer'].params.parse(offer)).not.toHaveProperty('mailKinds')
+    expect(RpcMethods['host.hubOffer'].result.parse({ ok: true, mail: true })).not.toHaveProperty('mailKinds')
   })
 })
 

@@ -10,9 +10,9 @@ one system prompt. What earlier runs found is in their issues and commits (the b
 other agents #561, Centralu's features first #564, the Assistant's tool list #1205, the mailbox's tool #1347, apps
 through one tool #2231, Claude's task list #2063 and question tool #1630).
 
-**Now** (#2633, #2749): a session is served `mail`, `sessions` and `app`, 4,647 characters with its prompt lines (3,975
-of generated definitions + 672 of prompt); the Assistant those and `centralu`, 6,594 (4,798 + 1,796). Both are at their
-ceilings ([§5 "Budgets"](#5-budgets)).
+**Now** (#2633, #2749): a session is served `mail`, `sessions` and `app`, 4,644 characters with its prompt lines (3,972
+of generated definitions + 672 of prompt); the Assistant those and `centralu`, 6,591 (4,795 + 1,796). Both are 3 under
+their ceilings ([§5 "Budgets"](#5-budgets)).
 
 ## 1. Running it
 
@@ -150,18 +150,18 @@ fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 4,647 | 4,647 = 3,975 + 672 | `mail`, `sessions`, `app` |
-| `assistant` | 6,594 | 6,594 = 4,798 + 1,796 | those and `centralu` |
+| `session` | 4,647 | 4,644 = 3,972 + 672 | `mail`, `sessions`, `app` |
+| `assistant` | 6,594 | 6,591 = 4,795 + 1,796 | those and `centralu` |
 
-Where the characters are (measured 2026-12-05, `sessions` and `centralu` 2026-12-11; a definition is its description, its schema and the frame around them:
+Where the characters are (measured 2026-12-05, `mail`, `sessions` and `centralu` 2026-12-11; a definition is its description, its schema and the frame around them:
 the tool's full name, the keys and JSON's escapes):
 
 | Part | Text | Description | Schema | Frame | Total |
 |---|---|---|---|---|---|
 | System prompt, every session | W1 | | | | 672 |
 | System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 1,124 |
-| `mail` | W3 | 1,101 | 280 | 75 | 1,456 |
-| `sessions` | W4, with the level sentence of a level-1 session | 1,285 | 298 | 75 | 1,658 |
+| `mail` | W3 | 1,095 | 280 | 81 | 1,456 |
+| `sessions` | W4, with the level sentence of a level-1 session | 1,280 | 298 | 77 | 1,655 |
 | `app` | W5 | 523 | 271 | 67 | 861 |
 | `centralu` (the Assistant) | W6 | 526 | 225 | 72 | 823 |
 
