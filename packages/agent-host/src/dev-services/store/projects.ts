@@ -3,6 +3,7 @@ import type { ProjectInfo, SavedCommand, ToolDefaults } from '@cc/protocol'
 import { asObj, filled, isObj } from '../../kernel/json-value.js'
 import { parseJson, readJsonList } from '../../kernel/json.js'
 import { z } from 'zod'
+import { writeStoreKey } from './store-keys.js'
 
 /** The app setting that records which hub's project a place was made from (#2677, `ProjectRecords.addPlace`) */
 export const placeKey = (projectId: string) => `place_of:${projectId}`
@@ -31,8 +32,8 @@ export class ProjectRecords {
    */
   addPlace(p: { id: string; path: string; name: string }, from: { hub: { id: string; name: string }; project: { id: string; name: string } }): void {
     this.db.transaction(() => {
-      this.db.prepare(`INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, 1)`).run(p.id, p.path, p.name, Date.now())
-      this.db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(placeKey(p.id), JSON.stringify(from))
+      this.addProject({ ...p, trusted: true })
+      writeStoreKey(this.db, placeKey(p.id), JSON.stringify(from))
     })()
   }
 

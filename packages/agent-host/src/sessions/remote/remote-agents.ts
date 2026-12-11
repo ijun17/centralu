@@ -166,6 +166,9 @@ export class RemoteAgents {
     else if (place.here) {
       const copy = cloneOfOrigin(await this.modules().projects.files.projectRemote(place.here.id))
       if ('cannot' in copy) return { ok: false, error: this.texts.cannotCopy(machine.name, copy.cannot) }
+      // The machine is reached before anything is asked (#1341, #1532): one that is away is answered at once, and only it is waited for
+      const away = (await reader.projects({ machineId: machine.id })).away.find((a) => a.machineId === machine.id)
+      if (away) return { ok: false, error: this.texts.away(machine.name, away.said) }
       found = { placeOf: place.here, copy }
     } else return { ok: false, error: this.texts.machineNeedsProject }
     // The Assistant's start in a linked machine's project asks nothing

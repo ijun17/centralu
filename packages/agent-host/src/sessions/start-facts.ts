@@ -110,6 +110,8 @@ export type RemoteStartTexts = {
   placeNote(key: string, branch: string, base: string): string
   /** A project on a linked machine named with another machine: a place is made only of a project of this computer */
   placeOfLinked(project: string, machine: string): string
+  /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
+  away(machine: string, said: AcrossFact): string
   /** The task mail to the child did not go */
   taskRefused(said: AcrossFact): string
 }

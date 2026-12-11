@@ -50,6 +50,7 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   cloneFailed: (machine, key, cause) => `${machine} could not clone ${key}, so nothing was started there: ${withoutStop(cause)}.`,
   placeNote: (key, branch, base) => `its worktree is a new clone of ${key}, branch ${branch} from ${base}: commits not pushed from this computer are not in it`,
   placeOfLinked: (project, machine) => `A new worktree on another machine is made only of a project on this computer, and ${JSON.stringify(project)} is on ${machine}. Start the session in it without machine.`,
+  away: (machine, said) => machineAwayRefusal(machine, said, 'nothing was started there'),
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }
 

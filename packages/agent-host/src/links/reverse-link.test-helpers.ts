@@ -101,7 +101,10 @@ export async function machineHost(
   o: { sessions?: readonly string[]; elsewhere?: readonly string[]; mailTimeoutMs?: number; fromHub?: readonly string[]; mail?: boolean | 'delivered'; origin?: string; apps?: true | 'before'; claude?: () => AgentAdapter } = {},
 ) {
   const store = new Store()
-  store.projects.addProject({ id: 'p-remote', path: projectFolder('remote-project', o.origin), name: 'remote-project', trusted: true })
+  const own = projectFolder('remote-project', o.origin)
+  store.projects.addProject({ id: 'p-remote', path: own, name: 'remote-project', trusted: true })
+  /** Its worktrees and the places a hub has it make (#2677), whose clone is of its own project: the real clone refuses a local address */
+  const worktreeRoot = folder()
   for (const name of o.sessions ?? ['w1']) seedSession(store, 'p-remote', sid(name), 'worker', `ext-${name}`, { name })
   if (o.elsewhere?.length) store.projects.addProject({ id: 'p-else', path: projectFolder('else-project'), name: 'else-project', trusted: true })
   for (const name of o.elsewhere ?? []) seedSession(store, 'p-else', sid(name), 'worker', `ext-${name}`, { name })
@@ -114,7 +117,8 @@ export async function machineHost(
     // `claude`: Claude Code's sessions run in this adapter (the real one over a fake CLI, #2318) rather than the scripted agent
     const adapters = scriptedAdapters()
     if (o.claude) adapters.set('claude', o.claude())
-    const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, { updateResume })
+    const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, { updateResume, worktreeRoot })
+    if (o.origin) mgr.projects.creation.clonePlace = async (_git, into) => void fixtureGit(worktreeRoot, ['clone', '-q', '--', own, into])
     const hubs = new LinkedHubs({
       call: (client, method, params, opts) => server.call(client, method, params, opts),
       record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub),
