@@ -49,7 +49,6 @@ export function ChatStream({
   bottomPeek = false,
   bottomPad,
   yieldSpace = false,
-  asks,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
   chat: ChatItem[]
@@ -59,8 +58,6 @@ export function ChatStream({
   projectRoot: string | null
   working: boolean
   activity: SessionSummary['activity']
-  /** What another screen puts where the waiting cards stand, after them (the Inbox's mail waiting on the person) */
-  asks?: ReactNode
   /**
    * A raised composer covers the bottom — this reserves margin so the last line is
    * never permanently hidden under it. It also says the pane is folded: the pinned copy of the last user
@@ -460,8 +457,6 @@ export function ChatStream({
           />
         ))}
 
-        {asks}
-
         {working && <ActivityRow sessionId={sessionId} activity={activity} />}
       </div>
       {/* Under the pinned question (z-10) and the thumb, over the rows; they take no pointer, so selecting and scrolling pass through */}
@@ -502,7 +497,7 @@ const BUBBLE_EDGE: Record<BubblePart, string> = {
   last: 'rounded-b-bubble border border-t-0 pb-3',
 }
 
-function AnswerBubble({ part, at, children }: { part: BubblePart | null; at?: number; children: ReactNode }) {
+export function AnswerBubble({ part, at, children }: { part: BubblePart | null; at?: number; children: ReactNode }) {
   if (!part) return <>{children}</>
   const ends = part === 'last' || part === 'solo'
   return (

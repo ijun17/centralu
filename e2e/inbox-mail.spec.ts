@@ -124,18 +124,19 @@ test('Mail: words in the reply box answer a mail with choices too, picking none 
   await expect(page.getByTestId(`mail-ask-choices-${id}-2`)).toHaveAttribute('aria-pressed', 'false')
 })
 
-// B17: the mail a session sent is answered in that session's pane, its conversation above, the mail at its foot, the reply box its composer
-test('Inbox: a session’s mail shows in that session’s pane: the mail, its choices and Done at the foot, the reply box under it', async ({ page }) => {
+// #2728: the mail a session sent shows alone under that session's header: never its conversation, the reply box the mail's
+test('Inbox: a session’s mail shows under that session’s header: the mail, its choices, Done and the reply box, and none of its conversation', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'Lexer')
   const id = await seed(page, { from: sessionParty(sid, 'Lexer'), body: 'Keep the old flag?', choices: ['Keep it', 'Remove it'] })
   await page.getByTestId('counter').click()
   await expect(right(page).getByTestId('pane-compact-name')).toHaveText('Lexer')
-  const card = right(page).getByTestId(`mail-ask-${id}`)
-  await expect(card).toContainText('Keep the old flag?')
-  await expect(card).not.toContainText('Waiting on you')
-  await expect(page.getByTestId(`mail-ask-from-${id}`)).toContainText('Lexer')
-  // The reply box is the mail's, not the session's composer
+  await expect(right(page).getByTestId('mail-message')).toContainText('Keep the old flag?')
+  await expect(right(page).getByTestId(`mail-ask-choices-${id}`)).toBeVisible()
+  await expect(right(page).getByTestId(`mail-done-${id}`)).toBeVisible()
+  // The session's conversation and composer are not here
+  await expect(right(page).getByTestId('chat-stream')).toHaveCount(0)
+  await expect(right(page).getByTestId('msg-user')).toHaveCount(0)
   await expect(right(page).getByTestId('mail-reply')).toBeVisible()
   await expect(right(page).getByTestId('prompt-input')).toHaveCount(0)
   // Tab takes the keyboard to it from the list
@@ -147,7 +148,7 @@ test('Inbox: a session’s mail shows in that session’s pane: the mail, its ch
   await expect(page.getByTestId(`mail-waiting-${id}`)).toHaveCount(0)
 })
 
-test('Inbox: a session row shows that session’s pane beside the list, with its own composer, and marks nothing read there', async ({ page }) => {
+test('Inbox: a finished turn’s row shows only that turn’s last answer beside the list, and marks nothing read there (#2728)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'Finished task')
   // Another session in front, so the focus view does not read this one
@@ -159,8 +160,10 @@ test('Inbox: a session row shows that session’s pane beside the list, with its
   }, sid)
   await page.getByTestId('counter').click()
   await expect(right(page).getByTestId('pane-compact-name')).toHaveText('Finished task')
-  await expect(right(page)).toContainText('All done, the tests pass.')
-  await expect(right(page).getByTestId('prompt-input')).toBeVisible()
+  await expect(right(page).getByTestId('last-answer')).toContainText('All done, the tests pass.')
+  // Only the answer: not the person's message before it, nor the session's composer
+  await expect(right(page).getByTestId('msg-user')).toHaveCount(0)
+  await expect(right(page).getByTestId('prompt-input')).toHaveCount(0)
   // Read there for longer than the focus view's 3 seconds, the finished turn stays listed until Done
   await page.waitForTimeout(3500)
   await expect(page.getByTestId(`inbox-item-${sid}`)).toBeVisible()
@@ -177,7 +180,7 @@ test('Inbox: narrow, opening a row covers the list with its pane, Back and Esc g
   await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'narrow')
   await expect(page.getByTestId('inbox-right')).toHaveCount(0)
   await page.getByTestId(`mail-waiting-${id}`).click()
-  await expect(right(page).getByTestId(`mail-ask-${id}`)).toBeVisible()
+  await expect(right(page).getByTestId('mail-message')).toContainText('Keep the old flag?')
   await expect(page.getByTestId('inbox-list')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('inbox-list')).toBeVisible()
@@ -223,7 +226,7 @@ test('Inbox: y and n answer the cursor’s approval on its card in the pane when
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers.map((a: { decision: string }) => a.decision))).toEqual(['deny'])
 })
 
-test('Inbox: Tab goes round inside it, into the pane at its text box, through the pane and the list, and never behind it (B17)', async ({ page }) => {
+test('Inbox: Tab goes round inside it, into the pane, through the pane and the list, and never behind it (B17)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'Cleaner')
   await newSession(page, 'alpha', 'In front')
@@ -235,19 +238,20 @@ test('Inbox: Tab goes round inside it, into the pane at its text box, through th
       const el = document.activeElement
       return { inbox: !!el?.closest('[data-testid="inbox"]'), list: !!el?.closest('[data-testid="inbox-list"]'), id: el?.getAttribute('data-testid') ?? el?.tagName ?? '' }
     })
+  // With no text box in the pane, its first control: the header's Open session
   await page.keyboard.press('Tab')
-  expect(await where()).toEqual({ inbox: true, list: false, id: 'prompt-input' })
+  expect(await where()).toEqual({ inbox: true, list: false, id: 'pane-open-session' })
   const round: { inbox: boolean; list: boolean; id: string }[] = []
-  for (let i = 0; i < 40 && round.at(-1)?.id !== 'prompt-input'; i++) {
+  for (let i = 0; i < 40 && round.at(-1)?.id !== 'pane-open-session'; i++) {
     await page.keyboard.press('Tab')
     round.push(await where())
   }
-  // Through the pane (its card's Allow) and the list, back to the box, and never anything behind the Inbox
+  // Through the pane (its card's Allow) and the list, back to the first, and never anything behind the Inbox
   expect(round.every((w) => w.inbox)).toBe(true)
   expect(round.map((w) => w.id)).toContain('approve-allow')
   expect(round.some((w) => w.list)).toBe(true)
-  expect(round.at(-1)?.id).toBe('prompt-input')
-  // Shift+Tab goes back round the other way: from the box to the list's last control
+  expect(round.at(-1)?.id).toBe('pane-open-session')
+  // Shift+Tab goes back round the other way: from the pane's first control to the list's last
   await page.keyboard.press('Shift+Tab')
   expect(await where()).toMatchObject({ inbox: true, list: true })
 })
@@ -619,10 +623,11 @@ test('A mail line in a conversation folds open to the mails it delivered, reads 
   await toggle.click()
   await expect(shown).toHaveCount(1)
   expect(await page.evaluate(() => (window as any).__reads as number)).toBe(2)
-  // The Inbox opens on that mail: a mail between two sessions shows in the pane of the one it went to
+  // The Inbox opens on that mail: a mail between two sessions shows under the header of the one it went to, the mail alone
   await page.getByTestId('mail-line-inbox').click()
   await expect(right(page).getByTestId('pane-header-compact')).toBeVisible()
-  await expect(right(page).locator('[data-mark="mail"]').first()).toBeVisible()
+  await expect(right(page).getByTestId('mail-message')).toContainText('The draft is ready.')
+  await expect(right(page).locator('[data-mark="mail"]')).toHaveCount(0)
 })
 
 test('A button inside a fold that is opening stays where it ends when focus brings it into view, so a press there lands on it (#2407)', async ({ page }) => {

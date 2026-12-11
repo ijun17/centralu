@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '../../../store/store.js'
-import { answerEnds, bubbleOf, dayBreaks, joinsNext } from './answerBubble.js'
+import { answerEnds, bubbleOf, dayBreaks, joinsNext, lastAnswer } from './answerBubble.js'
 
 // The agent's answer as a bubble (docs/design-system.md §7): what splits it, where its time goes, the day dividers
 
@@ -71,5 +71,25 @@ describe('dayBreaks', () => {
 
   it('draws no divider in a conversation with no times', () => {
     expect(dayBreaks([user(), said(), call()]).size).toBe(0)
+  })
+})
+
+describe('lastAnswer (the Inbox pane of a finished turn, #2728)', () => {
+  it('is the last bubble: its rows together, not the bubble a tool call split off before it, nor the call', () => {
+    const before = said()
+    const a = said()
+    const b = said()
+    expect(lastAnswer([user(), before, call(), a, b])).toEqual([a, b])
+  })
+
+  it('is the last bubble when the turn ended on a call after it', () => {
+    const a = said()
+    expect(lastAnswer([user(), a, call(), thought()])).toEqual([a])
+  })
+
+  it('is none when the turn said nothing in words since the person spoke, though an earlier turn did', () => {
+    expect(lastAnswer([user(), said(), user(), call()])).toEqual([])
+    expect(lastAnswer([user()])).toEqual([])
+    expect(lastAnswer([])).toEqual([])
   })
 })

@@ -192,7 +192,7 @@ export function SessionHeader({
 }
 
 /**
- * The header of a pane put inside another screen (`SessionPane` header "compact"): which session, of which project, and the
+ * The header of a session's piece shown inside another screen (the Inbox's pane): which session, of which project, and the
  * way to its own screen, and narrow, the way back to the list it covers. Nothing that moves the window or changes the session:
  * those stay on its own screen.
  */

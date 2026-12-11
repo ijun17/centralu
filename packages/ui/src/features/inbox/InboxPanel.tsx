@@ -1,13 +1,11 @@
-import { useLayoutEffect, useMemo, useState, type ComponentPropsWithRef, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useState, type ComponentPropsWithRef, type ReactNode, type RefObject } from 'react'
 import { EDGE } from '../../components/anchored.js'
 import { focusablesIn, trapTarget } from '../../components/dialogFocus.js'
 import { Kbd } from '../../components/primitives.jsx'
-import { useStore } from '../../store/store.js'
-import { SessionPane } from '../session/SessionView.jsx'
-import { mailPane, type PaneShows } from './inboxList.js'
+import { EmptyState } from '../../components/EmptyState.jsx'
+import type { PaneShows } from './inboxList.js'
 import { MailView } from './MailView.jsx'
-import { replyMode } from './replyMode.js'
-import { WaitingMail } from './WaitingMail.jsx'
+import { SessionWait } from './SessionWait.jsx'
 
 /** The panel's width with the pane beside the list (design C, B17): the list's 320px and the pane's room; InboxPanel's `w-[880px]` is this */
 export const INBOX_WIDE = 880
@@ -75,33 +73,23 @@ export function InboxHeader({ count, choices, done }: { count: number; choices: 
 }
 
 /**
- * What the pane beside the list shows (B17): a session's pane for its row; for a mail, the pane of the session it is between the
- * person and, the mail's reply box its composer when the mail is to the person, and the mail at its foot while it waits on them;
- * a mail with no session here, as one mail. Nothing to show leaves the floor.
+ * What the pane beside the list shows (B17, #2728): a session row, only what it waits on (`SessionWait`); a mail, that mail and its
+ * replies (`MailView`). Never a session's whole conversation: Open session goes there. A row with no session says where it opens.
+ * What it shows fades in as it changes (design-system §9), and takes the pointer and keys at once.
  */
 export function InboxPane({ shows, onOpenSession, onBack }: { shows: PaneShows | null; onOpenSession: (id: string) => void; onBack?: () => void }) {
-  const answer = useStore((s) => s.answerMail)
-  const m = shows?.kind === 'mail' ? shows.mail : null
-  const pane = m ? mailPane(m) : null
-  const sessionId = shows?.kind === 'session' ? shows.id : (pane?.sessionId ?? null)
-  const here = useStore((s) => sessionId !== null && !!s.sessions[sessionId])
-  // One mode per mail, so the composer is not handed a new one on every draw
-  const reply = useMemo(() => (m && pane?.reply ? replyMode(m, answer) : undefined), [m, pane?.reply, answer])
-  if (sessionId !== null && here) {
-    return (
-      <SessionPane
-        key={sessionId}
-        sessionId={sessionId}
-        header="compact"
-        onOpenSession={() => onOpenSession(sessionId)}
-        onBack={onBack}
-        composer={reply}
-        asks={m && pane?.waits ? <WaitingMail key={m.id} mail={m} /> : undefined}
-      />
-    )
-  }
-  if (m && shows?.kind === 'mail') return <MailView key={m.id} mail={m} replies={shows.replies} onBack={onBack} />
-  return <div className="flex-1 bg-surface-floor" />
+  const key = shows?.kind === 'session' ? `s:${shows.id}` : shows?.kind === 'mail' ? `m:${shows.mail.id}` : 'none'
+  return (
+    <div key={key} className="cc-fade flex min-h-0 flex-1 flex-col">
+      {shows?.kind === 'session' ? (
+        <SessionWait sessionId={shows.id} onOpenSession={() => onOpenSession(shows.id)} onBack={onBack} />
+      ) : shows?.kind === 'mail' ? (
+        <MailView mail={shows.mail} replies={shows.replies} onOpenSession={onOpenSession} onBack={onBack} />
+      ) : (
+        <EmptyState form="pane" className="flex-1 bg-surface-floor" testId="inbox-pane-empty" title="Opens on its own screen" hint="Press ↵ to open it" />
+      )}
+    </div>
+  )
 }
 
 function Hint({ keys, word }: { keys: string[]; word: string }) {

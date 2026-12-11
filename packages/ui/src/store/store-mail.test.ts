@@ -99,6 +99,29 @@ describe('a mail in the Inbox', () => {
     expect(useStore.getState().mailOpen).toBeNull()
   })
 
+  it('shows the mail asked last: a read that comes back after a later ask, or after closing, shows nothing (#2728)', async () => {
+    const platform = attached()
+    const a = platform.seedMail({ from: worker, body: 'First' })
+    const b = platform.seedMail({ from: worker, body: 'Second' })
+    // Each read waits for the test to let it go, in the order the test picks
+    const held = new Map<string, () => void>()
+    const read = platform.mail.read.bind(platform.mail)
+    vi.spyOn(platform.mail, 'read').mockImplementation((id) => new Promise((resolve) => held.set(id, () => resolve(read(id)))))
+    const first = useStore.getState().openMail(a)
+    const second = useStore.getState().openMail(b)
+    held.get(b)!()
+    await second
+    held.get(a)!()
+    await first
+    expect(useStore.getState().mailOpen?.mail.id).toBe(b)
+
+    const third = useStore.getState().openMail(a)
+    useStore.getState().closeMail()
+    held.get(a)!()
+    await third
+    expect(useStore.getState().mailOpen).toBeNull()
+  })
+
   it('a pick sends its number, and a mail answered with words picks none of its choices', async () => {
     const platform = attached()
     const asked = platform.seedMail({ from: worker, body: 'Which?', choices: ['main', 'dev'] })
@@ -160,7 +183,7 @@ describe('the OS notification for mail (#1630)', () => {
   })
 })
 
-describe('a reply written in a session pane’s reply box (ComposerMode "reply")', () => {
+describe('a reply written in a mail’s reply box (ReplyBox)', () => {
   it('is kept per mail apart from the sessions’ drafts, through the Inbox closing and opening, and an empty one is dropped', () => {
     const st = () => useStore.getState()
     st().setReplyDraft('m1', { text: 'Half a reply', attachments: [] })

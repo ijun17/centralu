@@ -4,10 +4,9 @@ import type { MailItem, MailParty } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { MailView } from './MailView.js'
-import { WaitingMail } from './WaitingMail.js'
 import { mailPane } from './inboxList.js'
 
-// The person's mail as the Inbox's pane draws it (design §8, B17): a session's mail at the foot of its pane, any other mail alone, a reply and Done on one mail
+// The person's mail as the Inbox's pane draws it (design §8, #2728): the mail and its replies, a reply and Done on one mail
 
 const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const CENTRALU: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
@@ -22,27 +21,27 @@ const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join:
 function view(m: MailItem): string {
   return renderToStaticMarkup(
     <PlatformProvider platform={platform}>
-      <MailView mail={m} replies={[]} />
+      <MailView mail={m} replies={[]} onOpenSession={() => {}} />
     </PlatformProvider>,
   )
 }
 
-describe('which pane shows a mail (B17)', () => {
-  it('a session’s mail to the person: that session’s pane, the reply box, and the mail at its foot while it waits', () => {
+describe('what a mail’s pane holds (B17)', () => {
+  it('a session’s mail to the person: that session’s header, the reply box, and Done while it waits', () => {
     expect(mailPane(mail('m1'))).toEqual({ sessionId: 's1', reply: true, waits: true })
     expect(mailPane(mail('m1', { needsReply: false }))).toEqual({ sessionId: 's1', reply: true, waits: false })
   })
 
-  it('the person’s own mail: the session it went to, as a conversation, with no reply box', () => {
+  it('the person’s own mail: the header of the session it went to, with no reply box', () => {
     expect(mailPane(mail('m1', { sender: PERSON, to: PARSER }))).toEqual({ sessionId: 's1', reply: false, waits: false })
   })
 
-  it('Centralu’s notice: no session, and no reply', () => {
+  it('Centralu’s notice: no session header, and no reply', () => {
     expect(mailPane(mail('m1', { sender: CENTRALU, needsReply: false }))).toEqual({ sessionId: null, reply: false, waits: false })
   })
 })
 
-describe('a mail shown alone', () => {
+describe('a mail’s pane', () => {
   it('that waits on the person takes their words and Done, with no needs-reply switch', () => {
     const html = view(mail('m1'))
     expect(html).toContain('data-testid="mail-reply"')
@@ -65,14 +64,26 @@ describe('a mail shown alone', () => {
   })
 })
 
-describe('a mail waiting at the foot of its sender’s pane', () => {
-  it('says who sent it, offers its choices and Done, and leaves the words to the pane’s reply box', () => {
-    const html = renderToStaticMarkup(<WaitingMail mail={mail('m1', { choices: ['main', 'dev'] })} />)
-    expect(html).toContain('data-testid="mail-ask-from-m1"')
-    expect(html).not.toContain('Waiting on you')
-    expect(html).toContain('Choose one')
-    expect(html).toContain('>main<')
-    expect(html).toContain('data-testid="mail-done-m1"')
-    for (const gone of ['mail-ask-answer-m1', 'mail-ask-send-m1', 'mail-open-m1']) expect(html).not.toContain(`data-testid="${gone}"`)
+describe('a mail and its replies (#2728)', () => {
+  it('draws the mail, then each direct reply in order, each on its side, and the mail’s choices under the mail', () => {
+    const m = mail('m1', { choices: ['main', 'dev'] })
+    const mine = mail('r1', { sender: PERSON, to: PARSER, replyTo: 'm1', needsReply: false, body: 'Did WebKit pass?' })
+    const theirs = mail('r2', { replyTo: 'm1', needsReply: false, body: 'Yes, 212 passed.' })
+    const html = renderToStaticMarkup(
+      <PlatformProvider platform={platform}>
+        <MailView mail={m} replies={[mine, theirs]} onOpenSession={() => {}} />
+      </PlatformProvider>,
+    )
+    const at = (id: string) => html.indexOf(`data-testid="mail-bubble-${id}"`)
+    expect(at('m1')).toBeGreaterThanOrEqual(0)
+    expect([at('m1') < at('r1'), at('r1') < at('r2')]).toEqual([true, true])
+    // The choices belong to the mail: drawn before the first reply
+    expect(html.indexOf('data-testid="mail-ask-choices-m1"')).toBeLessThan(at('r1'))
+    expect(html).toContain('Did WebKit pass?')
+    expect(html).toContain('Yes, 212 passed.')
+  })
+
+  it('with no replies, the mail alone', () => {
+    expect(view(mail('m1'))).not.toContain('data-testid="mail-bubble-r')
   })
 })

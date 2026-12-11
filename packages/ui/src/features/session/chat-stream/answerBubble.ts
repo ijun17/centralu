@@ -50,6 +50,18 @@ export function answerEnds(chat: readonly ChatItem[]): Set<number> {
   return ends
 }
 
+/** The rows of the conversation's last answer bubble, what a finished turn's Inbox pane shows (#2728); empty when the agent said nothing in words */
+export function lastAnswer(chat: readonly ChatItem[]): readonly ChatItem[] {
+  let end = chat.length - 1
+  while (end >= 0 && !inBubble(chat[end])) {
+    if (chat[end]?.kind === 'user') return []
+    end--
+  }
+  let start = end
+  while (start > 0 && inBubble(chat[start - 1])) start--
+  return end < 0 ? [] : chat.slice(start, end + 1)
+}
+
 /*
  * Where a new day begins (owner, 2026-10-18, as a chat app does): the first row with a time, and every row whose
  * day differs from the last time before it. Rows with no time never start one. Index → the day's name.

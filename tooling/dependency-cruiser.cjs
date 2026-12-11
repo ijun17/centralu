@@ -266,8 +266,8 @@ module.exports = {
       to: { path: '^apps/', pathNot: ['^apps/web/src/design/'] },
     },
     {
-      name: 'inbox-shows-a-conversation-through-session-pane',
-      comment: 'The Inbox shows a conversation through SessionPane (features/session/SessionView.tsx) only: taking the stream, its rows or the composer directly would grow a second copy of the conversation screen.',
+      name: 'inbox-draws-conversations-through-session-components',
+      comment: "The Inbox draws a conversation's pieces through the session feature's own components (LastAnswer, CompactHeader, ReplyBox), never the stream, its rows or the composer directly: that would grow a second copy of the conversation screen.",
       severity: 'error',
       from: { path: '^packages/ui/src/features/inbox/' },
       to: { path: '^packages/ui/src/features/session/(chat-stream/|chat-rows/|Composer)' },

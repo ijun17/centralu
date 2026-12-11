@@ -39,7 +39,7 @@ export function MailRow({ mail: m }: { mail: MailItem }) {
 /**
  * A mail waiting on the person's reply, as a row of the inbox's Waiting (design §8), drawn by `Inbox`: who sent it and their project, as a
  * session row names it, its age, and its first line; every such mail waits on the person, so it says no state. Its words, choices and
- * Done are on the right, in the sender's pane (`WaitingMail`).
+ * Done are in the pane beside the list (`MailView`).
  */
 export function WaitingMailRow({ mail: m, active, leaving, onClick }: { mail: MailItem; active: boolean; leaving: boolean; onClick: () => void }) {
   const project = useStore((s) => {

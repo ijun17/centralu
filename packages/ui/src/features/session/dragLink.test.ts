@@ -75,17 +75,19 @@ describe('which drags the composer and the pane take', () => {
   })
 })
 
-describe('what a reply box takes (ComposerMode "reply"): a mail carries no file, and a path’s @ mention is a session’s', () => {
+describe('what a reply box takes (ReplyBox): a mail carries no file, and a path’s @ mention is a session’s', () => {
   it('its card takes text and links, and no OS file or tree path, which the session’s composer takes', () => {
     for (const types of [['text/plain'], ['text/uri-list', 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([true, true])
     for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect([composerTakes(types, true), composerTakes(types, false)]).toEqual([false, true])
   })
 
-  it('its pane takes a link from outside the window, and no file', () => {
-    expect([paneTakes(['text/uri-list', 'text/plain'], true), paneTakes(['text/uri-list', 'text/plain'], false)]).toEqual([true, true])
-    for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect([paneTakes(types, true), paneTakes(types, false)]).toEqual([false, true])
-    // A selection dragged inside the window lands on the card only, in either mode
-    expect([paneTakes(['text/plain'], true), paneTakes(['text/plain'], false)]).toEqual([false, false])
+})
+
+describe('what a session pane takes for its composer', () => {
+  it('a link from outside the window and a file; a selection dragged inside the window lands on the card only', () => {
+    expect(paneTakes(['text/uri-list', 'text/plain'])).toBe(true)
+    for (const types of [['Files'], [PATH_MIME, 'text/plain']]) expect(paneTakes(types)).toBe(true)
+    expect(paneTakes(['text/plain'])).toBe(false)
   })
 })
 
