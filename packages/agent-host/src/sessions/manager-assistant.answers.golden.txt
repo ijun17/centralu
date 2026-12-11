@@ -104,13 +104,15 @@ Instead: sessions(action="find", args={words: "Assistant"}) lists the sessions y
 <! Wrong arguments for sessions start.
 
 ## start
-a child session. The task goes to it as mail that needs its reply.
+a new session; this is the subagent to start when asked for one. The task goes to it as mail that needs its reply.
 Arguments:
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
   - project (string): a project, by its name or id as find lists it; yours if left out
   - worktree (boolean): in a new worktree of your project
   - tool (string): the agent CLI (claude, codex, …); the project default if left out
   - difficulty ("light" | "standard" | "heavy"): light, standard or heavy: picks the model the person set for it
+  - model (string): a model id or alias as the tool lists it; wins over difficulty
+  - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
   - machine (string): a linked machine, by name
   - name (string): a short name for it
   - lsp (boolean): give it code intelligence (language servers); off for a child by default
@@ -230,7 +232,7 @@ The lists below are generated from the role table.
 - mail: Use this for every message between agents, and to the person
 - sessions: Use this to see and run sessions, across projects
 - app: Use this for Centralu apps: programs that run inside Centralu, with tools agents call and screens the person uses
-- centralu: Use this to manage Centralu: updates, projects, sessions' settings, stars and the archive, linked machines, apps' versions and runs, preferences and limits.
+- centralu: Use this to manage Centralu: updates, projects, sessions' names, stars and the archive, linked machines, apps' versions and runs, preferences and limits.
 Actions:
 - find {words}: commands for what you want to do
 
@@ -264,8 +266,8 @@ asks).
 - When an agent wants to do something risky, an approval card appears — y (allow) / n (deny) /
   a (always allow in this session), ⌥a (always allow in this project).
 - "Always allow" is saved as a rule and can be cleared from Settings → Permissions.
-- Only the person changes this preset — the Assistant's settings tool (update_session_settings)
-  has no such field. (If it did, switching the preset to Auto would open a back door around
+- Only the person changes this preset — an agent's settings call (sessions model) has no such
+  field. (If it did, switching the preset to Auto would open a back door around
   approval.)
 
 # Session settings (the menu below the input box)
@@ -307,15 +309,37 @@ how to build or change an app. Read it before you do.
 Arguments: none.
 Example: app(action="guide")
 
-## the Assistant's app guide and settings (#30) > update_session_settings — changes, and is reported to the screen as an event (no change without a trace)
-> centralu {"action":"update_session_settings","args":{"sessionId":"id1","effort":"high"}}
+## the Assistant's app guide and settings (#30) > sessions model — the Assistant's change is saved, told to the screen as its own, and remembered as the project's choice
+> sessions {"action":"model","args":{"sessionId":"id1","effort":"high"}}
 < Changed: "New session" (id1). The person's window shows it too.
 
-## the Assistant's app guide and settings (#30) > update_session_settings — does not interrupt a working session's turn, and applies once it ends (#164)
-> centralu {"action":"update_session_settings","args":{"sessionId":"id1","effort":"low"}}
+## the Assistant's app guide and settings (#30) > sessions model — a session's change of its child and grandchild names it to the screen and is not the project's choice
+> sessions {"action":"model","args":{"sessionId":"id1","effort":"low"}}
+< Changed: "New session" (id1). The person's window shows it too.
+> sessions {"action":"model","args":{"sessionId":"id3","effort":"low"}}
+< Changed: "New session" (id3). The person's window shows it too.
+> sessions {"action":"model","args":{"sessionId":"id5","effort":"high"}}
+<! Not changed: "New session" (id5) is not below you: only the session that started it, the one above that, or the Assistant changes its model.
+Instead: ask the person.
+> sessions {"action":"model","args":{"sessionId":"id1","effort":"high"}}
+<! Not changed: A session does not change its own model or effort; ask the session that started you, or the person.
+
+## the Assistant's app guide and settings (#30) > sessions model — does not interrupt a working session's turn, and applies once it ends (#164)
+> sessions {"action":"model","args":{"sessionId":"id1","effort":"low"}}
 < Changed: "New session" (id1), from when the turn now running ends. The person's window shows it too.
 
-## the Assistant's app guide and settings (#30) > update_session_settings schema has no permission preset — blocking backdoor approval
+## the Assistant's app guide and settings (#30) > sessions model schema has no permission preset — blocking backdoor approval
+> sessions {"action":"help","args":{"action":"model"}}
+< sessions: see and run sessions. Call it as sessions(action="<action>", args={…}).
+
+## model
+change the model or effort of a session you started, or one it started.
+Only the session that started it, the one above that, or the Assistant can change it; never a session its own. A working session takes it when its turn ends; Claude and Codex restart and resume with the same conversation.
+Arguments:
+  - sessionId (string, required): a session's id as find, start or mail showed it (ijun1.s1)
+  - model (string): the model, as start takes it
+  - effort (string): the effort, as start takes it
+Example: sessions(action="model", args={sessionId: "s2", effort: "high"})
 
 ## assistant skills — propose -> approve -> load into prompt (#71) > only an approved skill is loaded into the role prompt, and deleting removes it immediately
 > centralu {"action":"propose_skill","args":{"name":"weekly-report","content":"Every Friday: go through the sessions and write a summary of the week.","why":"a repeated request"}}
