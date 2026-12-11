@@ -244,7 +244,6 @@ export class HandoffFlow {
     const target = this.host.sessionOf(sessionId)
     // The Assistant hands off too (#2783), and its successor takes the role, so the one before always goes
     const assistant = this.host.assistantSlot.assistantPeek()?.id === sessionId
-    if (!target.projectId && !assistant) throw rpcError(HANDOFF_FROM_ELSEWHERE)
     return this.replace(target, opts.tool, { assistant, keeps: true, deleteOld: assistant || opts.deleteOld, personsPick })
   }
 
@@ -273,18 +272,20 @@ export class HandoffFlow {
     how: { assistant: boolean; keeps: boolean; deleteOld: boolean; personsPick: boolean },
   ): Promise<SessionInfo> {
     const sessionId = target.id
+    const { projectId } = target
+    const seat = how.assistant
+      ? ({ projectId: null, kind: ASSISTANT_KIND, cwd: assistantHome() } as const)
+      : projectId && { projectId, cwd: this.modules().projects.registry.cwdOf(projectId) }
+    if (!seat) throw rpcError(HANDOFF_FROM_ELSEWHERE)
     const refused = this.refusal(target, how.assistant)
     if (refused) throw rpcError(this.host.sessionTexts.handoffRefused(refused))
-    const projectId = how.assistant ? null : target.projectId
     // Claimed before anything is awaited, and held until the whole handoff ends
     this.running.add(sessionId)
     try {
       const note = how.keeps ? await this.host.exportHandoffRecord(sessionId, tool) : null
       const info = await this.host.createSession({
-        ...(projectId
-          ? { projectId, cwd: this.modules().projects.registry.cwdOf(projectId) }
-          : { projectId: null, kind: ASSISTANT_KIND, cwd: assistantHome() }),
-        ...heirSettings(target, tool, projectId ? await this.remembered(projectId, tool) : { model: null, effort: null }),
+        ...seat,
+        ...heirSettings(target, tool, seat.projectId ? await this.remembered(seat.projectId, tool) : { model: null, effort: null }),
         ...(note
           ? {
               initialPrompt: handoffOpening(target.name, note.text, note.path),
