@@ -60,13 +60,36 @@ class FakeWebSocket {
   }
 }
 
+/** Events go out as they arrive unless a test drives the frames (`frames`): the tests of everything else read them at once */
 function makeClient(opts?: Partial<Omit<RpcClientOptions, 'url' | 'token' | 'WebSocketImpl'>>): RpcClient {
   return new RpcClient({
     url: 'ws://127.0.0.1:1/',
     token: 't',
     WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+    nextFrame: (deliver) => {
+      deliver()
+      return () => {}
+    },
     ...opts,
   })
+}
+
+/** Frames by hand: `next()` runs the frame the client asked for, if any */
+function frames() {
+  let due: (() => void) | null = null
+  return {
+    nextFrame: (deliver: () => void) => {
+      due = deliver
+      return () => {
+        due = null
+      }
+    },
+    next: () => {
+      const run = due
+      due = null
+      run?.()
+    },
+  }
 }
 
 /** The id of the last rpc frame sent */
@@ -789,6 +812,77 @@ describe('RpcClient — a dev browser tab’s key (#2469)', () => {
 
     FakeWebSocket.last.drop()
     expect(rpc.trustedDev).toBe(false)
+    rpc.close()
+  })
+})
+
+describe('RpcClient — received events go out once per frame (#2792)', () => {
+  const ev = (seq: number) => ({ kind: 'event', seq, event: { type: 'message_delta', sessionId: 's1', role: 'assistant', text: `e${seq}` } })
+
+  function client() {
+    const f = frames()
+    const rpc = makeClient({ nextFrame: f.nextFrame })
+    const log: string[] = []
+    rpc.onEvent((e) => log.push((e as { text: string }).text))
+    rpc.onConnectionChange((s) => log.push(s))
+    rpc.connect()
+    FakeWebSocket.last.ready()
+    log.length = 0
+    return { rpc, log, ws: FakeWebSocket.last, next: f.next }
+  }
+
+  it('holds what arrives until the frame, then hands it all on in order', () => {
+    const { rpc, log, ws, next } = client()
+    for (const n of [1, 2, 3]) ws.receive(ev(n))
+    expect(log).toEqual([])
+    next()
+    expect(log).toEqual(['e1', 'e2', 'e3'])
+    ws.receive(ev(4))
+    next()
+    expect(log).toEqual(['e1', 'e2', 'e3', 'e4'])
+    rpc.close()
+  })
+
+  it('hands on the events before an answer that came after them, so no answer is read ahead of its events', async () => {
+    const { rpc, log, ws } = client()
+    const call = rpc.call('sessions.list', {}).then(() => log.push('answer'))
+    ws.receive(ev(1))
+    ws.receive(ev(2))
+    ws.receive({ kind: 'res', id: lastRpcId(ws), ok: true, result: [] })
+    expect(log).toEqual(['e1', 'e2'])
+    await call
+    expect(log).toEqual(['e1', 'e2', 'answer'])
+    rpc.close()
+  })
+
+  it('hands on the events before an unreadable answer, a lost socket and a close', () => {
+    const { rpc, log, ws } = client()
+    const call = rpc.call('sessions.list', {}).catch(() => {})
+    ws.receive(ev(1))
+    ws.receive({ kind: 'res', id: lastRpcId(ws), ok: 'not a boolean' })
+    expect(log).toEqual(['e1'])
+    ws.receive(ev(2))
+    ws.drop()
+    expect(log).toEqual(['e1', 'e2', 'disconnected'])
+    void call
+    rpc.close()
+
+    const second = client()
+    second.ws.receive(ev(1))
+    second.rpc.close()
+    expect(second.log).toEqual(['e1'])
+  })
+
+  it('lets terminal output through without handing on what waits', () => {
+    const { rpc, log, ws, next } = client()
+    const output: string[] = []
+    rpc.onTerminalOutput((t) => output.push(t.data))
+    ws.receive(ev(1))
+    ws.receive({ kind: 'term', terminalId: 't1', data: 'ls' })
+    expect(output).toEqual(['ls'])
+    expect(log).toEqual([])
+    next()
+    expect(log).toEqual(['e1'])
     rpc.close()
   })
 })

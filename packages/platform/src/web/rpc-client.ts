@@ -32,6 +32,8 @@ export type RpcClientOptions = {
   maxQueuedBytes?: number
   /** A dev browser tab's key from the person's trust (`host.trustDevTab`), read at each hello: the host restores the trust on the new socket */
   devTabKey?: () => string | null
+  /** Runs `deliver` when held events go out, answering its cancel; the next animation frame by default (`nextFrame`) */
+  nextFrame?: (deliver: () => void) => () => void
 }
 
 /** `frame`: null once sent over an authenticated socket; only such a call is rejected on a disconnect */
@@ -53,6 +55,18 @@ type Pending = {
 const DEFAULT_MAX_PENDING_CALLS = 512
 const DEFAULT_MAX_QUEUED_BYTES = 64 * 1024 * 1024
 
+/** The longest received events wait where no frame comes: a hidden window draws none */
+const HELD_EVENTS_MAX_MS = 100
+
+function nextFrame(run: () => void): () => void {
+  const timer = setTimeout(run, HELD_EVENTS_MAX_MS)
+  const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : null
+  return () => {
+    clearTimeout(timer)
+    if (frame !== null) cancelAnimationFrame(frame)
+  }
+}
+
 /** Every error a call rejects with, the host's and the client's own */
 const rpcError = (message: string, code: string, retryable: boolean) => Object.assign(new Error(message), { code, retryable })
 
@@ -69,6 +83,15 @@ export class RpcClient {
   private termHandlers = new Set<(e: { terminalId: string; data: string }) => void>()
   private termExitHandlers = new Set<(e: { terminalId: string; exitCode: number | null }) => void>()
   private connHandlers = new Set<(s: ConnectionState) => void>()
+  /**
+   * Received events, waiting for the next frame to go out together (protocol.md §1, #2792). Each socket message is a
+   * task of its own and React draws once per task: with 9 sessions streaming, a frame's worth at once takes a third off
+   * the main thread's work (e2e/perf-socket.spec.ts). Any other frame and any connection change delivers them first,
+   * so nothing overtakes an event the host sent before it: an answer read before its events would take a history page,
+   * then append its deltas again.
+   */
+  private held: { event: NormalizedEvent; id: string | undefined }[] = []
+  private cancelFrame: (() => void) | null = null
   private nextId = 1
   /**
    * Drops repeats and a first-met host's replay, and carries the host lifetime (protocol.md §1). A repeat dispatched
@@ -94,6 +117,7 @@ export class RpcClient {
     // each would drop the socket, reject the calls in flight and force a resync
     const url = endpointUrl(next)
     if (this.opts.url === url && this.opts.token === token) return
+    this.deliverHeld()
     this.opts = { ...this.opts, url, token }
     this.attempt = 0
     // A new host numbers events from the start: the next hello is a first contact
@@ -191,6 +215,7 @@ export class RpcClient {
   /** The socket is gone (closed, or it never finished the handshake): reject what is unknowable and retry */
   private lost(ws: WebSocket): void {
     if (this.ws !== ws) return
+    this.deliverHeld()
     this.detach(ws)
     this.ws = null
     this.ready = false
@@ -214,8 +239,10 @@ export class RpcClient {
       return
     }
     const parsed = parseServerFrame(json)
-    if (!parsed.success) return this.salvage(json) // Ignores an unknown frame (forward compatibility)
-    const frame = parsed.data
+    const frame = parsed.success ? parsed.data : null
+    // Terminal output goes to its own readers, in its own order: it need not wait, nor flush what waits
+    if (frame?.kind !== 'event' && frame?.kind !== 'term' && frame?.kind !== 'term_exit') this.deliverHeld()
+    if (!frame) return this.salvage(json) // Ignores an unknown frame (forward compatibility)
 
     if ('kind' in frame && frame.kind === 'hello_ok') {
       if (this.ready) return // A repeat changes nothing
@@ -240,7 +267,8 @@ export class RpcClient {
     if (!this.ready) return
     if (frame.kind === 'event') {
       if (!this.cursor.take(frame.seq)) return // A repeat (#82), or a first-met host's old news (#173)
-      deliver(this.eventHandlers, frame.event, this.cursor.eventId(frame.seq))
+      if (this.held.push({ event: frame.event, id: this.cursor.eventId(frame.seq) }) === 1)
+        this.cancelFrame = (this.opts.nextFrame ?? nextFrame)(() => this.deliverHeld())
       return
     }
     // Terminal output carries no seq (it does not ride the resend buffer — see envelope)
@@ -371,11 +399,22 @@ export class RpcClient {
   }
 
   private emitConn(s: ConnectionState): void {
+    this.deliverHeld()
     deliver(this.connHandlers, s)
+  }
+
+  private deliverHeld(): void {
+    this.cancelFrame?.()
+    this.cancelFrame = null
+    const batch = this.held
+    if (!batch.length) return
+    this.held = []
+    for (const { event, id } of batch) deliver(this.eventHandlers, event, id)
   }
 
   /** For good (protocol.md §1): a timer left behind would hold the process open until it fires */
   close(): void {
+    this.deliverHeld()
     this.closed = true
     this.ready = false
     this.connectionRights = null
