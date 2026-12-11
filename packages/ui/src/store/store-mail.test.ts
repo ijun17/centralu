@@ -152,6 +152,20 @@ describe('a mail in the Inbox', () => {
     expect(useStore.getState().mailOpen).toBeNull()
     expect(useStore.getState().toast).toBe('Could not open this mail: There is no mail mock.m_gone.')
   })
+
+  it('a read that fails after a later ask says nothing: only the mail still asked for reports its failure (#2728)', async () => {
+    const platform = attached()
+    const b = platform.seedMail({ from: worker, body: 'Second' })
+    const read = platform.mail.read.bind(platform.mail)
+    let fail: (e: Error) => void = () => {}
+    vi.spyOn(platform.mail, 'read').mockImplementation((id) => (id === b ? read(id) : new Promise((_, reject) => (fail = reject))))
+    const first = useStore.getState().openMail('mock.m_left')
+    await useStore.getState().openMail(b)
+    fail(new Error('link down'))
+    await first
+    expect(useStore.getState().toast).toBeNull()
+    expect(useStore.getState().mailOpen?.mail.id).toBe(b)
+  })
 })
 
 describe('a mail line folded open in a conversation (#2333)', () => {
