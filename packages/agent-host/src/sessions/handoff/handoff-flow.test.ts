@@ -472,3 +472,27 @@ describe("the Assistant's handoff and reset", () => {
     expect(created).toHaveLength(1)
   })
 })
+
+// #2798: a host that stopped between the successor's start and the archive left two Assistants
+describe("the end of an Assistant's replace a host left part way", () => {
+  it('ends it at the start as a replace ends: the older goes, unstarred, its work and role to the newest; other sessions stay', async () => {
+    meta.set('loose', target({ id: 'loose', projectId: null }))
+    await flowOf().finishAssistantReplace()
+    expect(steps).toEqual([])
+
+    meta.set('orch-old', target({ id: 'orch-old', name: 'Assistant', kind: 'orchestrator', projectId: null, starred: true }))
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const trash = host.trash.trashSession
+    host.trash.trashSession = async (...a) => (await held, trash(...a))
+    const flow = flowOf()
+    const finishing = flow.finishAssistantReplace()
+    // A reset while it runs would archive the heir the role then goes to
+    await expect(flow.resetAssistant()).rejects.toThrow('"Assistant" is already being handed off.')
+    release()
+    await finishing
+    expect(steps).toEqual([
+      'move orch-old -> orch reset', 'grid orch-old -> orch', 'handed off orch-old -> orch', 'star orch-old false', 'archive orch-old worktree:false external:true', 'role orch',
+    ])
+  })
+})

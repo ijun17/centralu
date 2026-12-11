@@ -10,7 +10,7 @@ import { testHost, type TestHost } from '../test-host.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 import { ASSISTANT_NOTE_SEAT } from './session-facts.js'
-import { dataRoot } from '../data-dir.js'
+import { assistantHome, dataRoot } from '../data-dir.js'
 import { shortId } from '../kernel/session-ref.js'
 
 /**
@@ -452,6 +452,20 @@ describe("the person's handoff and reset of the Assistant", () => {
     expect(more).toEqual([])
     expect(line).toMatch(/^The person reset the Assistant\. What the previous one had is yours from now on: .*Write the lexer/)
     expect(line).toContain(`sessions(action="read", args={sessionId: "${shortId(orch)}"})`)
+  })
+
+  it('ends at the next start a reset the host stopped in: the older is archived and its child and role go to the newest (#2798)', async () => {
+    const { orch, child } = await busyAssistant()
+    // The successor stood, and the host stopped before the rest of the replace
+    const heir = await mgr.starts.createSession({ projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', permissionPreset: 'auto' })
+    await mgr.tenure.disposeAll()
+    mgr = testHost(store, adapters, (_e: NormalizedEvent) => {}, undefined, { worktreeRoot: join(root, 'worktrees') })
+    wireHostMail(mgr, store)
+    await eventually(() => expect(store.trash.isTrashed(orch)).toBe(true))
+    expect(mgr.assistantSlot.assistantPeek()?.id).toBe(heir.id)
+    expect(store.trash.isTrashed(heir.id)).toBe(false)
+    expect(info(child).askedBy).toBe(heir.id)
+    expect(handoffLines(heir.id)).toEqual([expect.stringMatching(/^The person reset the Assistant\. .*Write the lexer/)])
   })
 
   it('resets one that had nothing going with no line at all', async () => {

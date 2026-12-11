@@ -1,5 +1,5 @@
 import type { SessionInfo, ToolName } from '@cc/protocol'
-import type { HandoffRefused, HandoffResult } from './handoff-flow.js'
+import type { HandoffRefused, HandoffResult } from './handoff-refusal.js'
 export type { HandoffRefused }
 import type { HandoffChildren, HandoffChildrenHost } from './handoff-children.js'
 import type { HandoffFlow, HandoffFlowHost } from './handoff-flow.js'
@@ -8,8 +8,8 @@ import type { SessionsModules } from '../other-modules.js'
 
 /** The handoff (docs/architecture.md §2), as the other modules take it from `wire()` */
 export type SessionHandoff = {
-  /** The Assistant's handoff_session, the window's handoff and its reset of the Assistant */
-  readonly handoffFlow: Pick<HandoffFlow, 'handoff' | 'forWindow' | 'resetAssistant'>
+  /** The Assistant's handoff_session, the window's handoff, its reset of the Assistant, and the end of one a host left part way */
+  readonly handoffFlow: Pick<HandoffFlow, 'handoff' | 'forWindow' | 'resetAssistant' | 'finishAssistantReplace'>
   /** The note's record, the heir a handoff left, what a successor may read, and the sweep of notes nobody owns */
   readonly handoffNotes: Pick<HandoffNotes, 'exportHandoffRecord' | 'handoffHeir' | 'handoffReadDirs' | 'sweepOrphanHandoffNotes'>
   /** The original's children and attached apps, given to the successor */

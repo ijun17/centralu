@@ -1,30 +1,13 @@
 import { ASSISTANT_KIND, busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import type { ChangeAsker } from '../change-card.js'
 import type { HandedOffBy, SessionTexts } from '../session-texts.js'
-import { isOrdinary } from '../session-facts.js'
+import { isAssistantRow, isOrdinary } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
 import type { HandoffChildren } from './handoff-children.js'
 import { assistantHome } from '../../data-dir.js'
-
-/**
- * Why a handoff was refused, which the tool words: the caller itself, a linked machine's session, no such session (`hint`: the
- * stale-id hint), one already being handed off, not an ordinary session, in a worktree, background work, a turn running (`busy`: the card it
- * waits on, question or approval, or its state), the person's no or a withdrawn card, gone meanwhile, the caller left
- * auto, the presets changed before the successor, or a failure's own words
- */
-export type HandoffRefused =
-  | { why: 'self' | 'remote' | 'withdrawn' }
-  | { why: 'unknown'; id: string; hint: string }
-  | { why: 'running' | 'notOrdinary' | 'worktree' | 'background' | 'denied' | 'gone' | 'presetChanged'; name: string }
-  | { why: 'midTurn'; sessionId: string; name: string; busy: string }
-  | { why: 'failed'; error: string }
-
-/** What handoff_session answers (#694): refused, or done (the successor is `sessionId`, named as the original `from`) */
-export type HandoffResult =
-  | { ok: false; refused: HandoffRefused }
-  | { ok: true; sessionId: string; sessionName: string; tool: ToolName; from: string; path: string }
+import { loggedHandoffRefusal, type HandoffRefused, type HandoffResult } from './handoff-refusal.js'
 
 /**
  * What the handoff flow reaches of the sessions (#428), each member read when used: the sessions module builds it with
@@ -74,11 +57,11 @@ export type HandoffFlowHost = {
   readonly assistantSlot: { assistantPeek(): SessionInfo | null; roleFollows(assistantId: string): void }
 }
 
-/** A handoff's refusal, logged with who asked and for which session */
-export function loggedHandoffRefusal(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false } {
-  console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${JSON.stringify(refused)}`)
-  return { ok: false, refused }
-}
+/** How a replace goes: in the Assistant's seat or a project's, the original's record kept as a note, the original archived, the pick remembered */
+type ReplaceHow = { assistant: boolean; keeps: boolean; deleteOld: boolean; personsPick: boolean }
+
+/** The Assistant's reset (#2784): no note, the one before archived */
+const RESET: ReplaceHow = { assistant: true, keeps: false, deleteOld: true, personsPick: false }
 
 /**
  * The Assistant's handoff_session (#694): a session is handed to a fresh one, which starts from a note, as the window's session
@@ -183,19 +166,23 @@ export class HandoffFlow {
     // "Always" counts only for a call that went through every check: a refused one grants nothing
     if (always) this.always.add(callerId)
 
-    // Claimed before anything is awaited, and held until the whole handoff ends
-    this.running.add(now.id)
-    try {
+    return this.holding(now.id, async () => {
       // Read again with the log: a caller the table asks now, its preset or the session's changed meanwhile, was never asked
       if (uncarded && this.asks(callerId, now, `${SESSION_HANDOFF} of ${now.id} (to ${tool})`)) {
         return loggedHandoffRefusal(callerId, now.id, { why: 'presetChanged', name: now.name })
       }
       const note = await this.host.exportHandoffRecord(now.id, tool)
       return await this.succeed(callerId, now, tool, note, instructions, uncarded)
-    } catch (e) {
-      return { ok: false, refused: { why: 'failed', error: errorMessage(e) } }
+    }).catch((e: unknown): HandoffResult => ({ ok: false, refused: { why: 'failed', error: errorMessage(e) } }))
+  }
+
+  /** `work` with `sessionId` claimed (`refusal`: 'running'), from before anything is awaited until it ends */
+  private async holding<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
+    this.running.add(sessionId)
+    try {
+      return await work()
     } finally {
-      this.running.delete(now.id)
+      this.running.delete(sessionId)
     }
   }
 
@@ -250,7 +237,7 @@ export class HandoffFlow {
   async resetAssistant(): Promise<SessionInfo> {
     const target = this.host.assistantSlot.assistantPeek()
     if (!target) throw rpcError('There is no Assistant to reset')
-    return this.replace(target, target.tool, { assistant: true, keeps: false, deleteOld: true, personsPick: false })
+    return this.replace(target, target.tool, RESET)
   }
 
   /**
@@ -265,7 +252,7 @@ export class HandoffFlow {
   private async replace(
     target: SessionInfo,
     tool: ToolName,
-    how: { assistant: boolean; keeps: boolean; deleteOld: boolean; personsPick: boolean },
+    how: ReplaceHow,
   ): Promise<SessionInfo> {
     const sessionId = target.id
     const { projectId } = target
@@ -276,8 +263,7 @@ export class HandoffFlow {
     const refused = this.refusal(target, how.assistant)
     if (refused) throw rpcError(this.host.sessionTexts.handoffRefused(refused))
     // Claimed before anything is awaited, and held until the whole handoff ends
-    this.running.add(sessionId)
-    try {
+    return this.holding(sessionId, async () => {
       const note = how.keeps ? await this.host.exportHandoffRecord(sessionId, tool) : null
       const info = await this.host.createSession({
         ...seat,
@@ -292,20 +278,42 @@ export class HandoffFlow {
         ...(how.personsPick ? { personsPick: true as const } : {}),
       })
       this.host.rename(info.id, target.name)
-      if (!note) this.children.moveChildren(sessionId, info.id, 'reset')
-      // The stored grid every window reads, then the event each window moves the panel on its screen by
-      this.host.layout.handedOff(sessionId, info.id)
-      this.host.emit({ type: 'session_handed_off', sessionId, to: info.id })
-      if (how.deleteOld) {
-        // The person chose to replace it, so its star, which the successor took over, does not hold it (#2633); read now, after the record was built
-        if (this.host.meta.get(sessionId)?.starred) this.host.setStarred(sessionId, false)
-        await this.host.trash.trashSession(sessionId, false, true)
-      }
-      if (how.assistant) this.host.assistantSlot.roleFollows(info.id)
+      await this.retire(sessionId, info.id, how)
       return this.host.meta.get(info.id) ?? info
-    } finally {
-      this.running.delete(sessionId)
+    })
+  }
+
+  /**
+   * How a replace ends once the successor stands: without a note (a reset) the work moves to it here, it takes the original's
+   * place on screen, the original goes with `deleteOld`, and an Assistant's role follows
+   */
+  private async retire(sessionId: string, heirId: string, how: ReplaceHow): Promise<void> {
+    if (!how.keeps) this.children.moveChildren(sessionId, heirId, 'reset')
+    // The stored grid every window reads, then the event each window moves the panel on its screen by
+    this.host.layout.handedOff(sessionId, heirId)
+    this.host.emit({ type: 'session_handed_off', sessionId, to: heirId })
+    if (how.deleteOld) {
+      // The person chose to replace it, so its star, which the successor took over, does not hold it (#2633); read now, after the record was built
+      if (this.host.meta.get(sessionId)?.starred) this.host.setStarred(sessionId, false)
+      await this.host.trash.trashSession(sessionId, false, true)
     }
+    if (how.assistant) this.host.assistantSlot.roleFollows(heirId)
+  }
+
+  /**
+   * A replace of the Assistant the last host left part way (#2798): the successor stood and the one before was not archived.
+   * Ended as `retire` ends every replace, at this host's start, when no replace runs (#106). After a handoff, whose
+   * successor took the children as it started, nothing is left to move
+   */
+  async finishAssistantReplace(): Promise<void> {
+    const heir = this.host.assistantSlot.assistantPeek()
+    if (!heir) return
+    // Held as every replace holds its original: a reset of the heir meanwhile would leave the role with an archived one
+    await this.holding(heir.id, async () => {
+      for (const m of this.host.meta.values()) {
+        if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, RESET)
+      }
+    })
   }
 
   private remembered(projectId: string, tool: ToolName): Promise<ToolDefaults> {

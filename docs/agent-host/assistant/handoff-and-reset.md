@@ -27,7 +27,11 @@ which is also the guard against a second call); a refusal takes it off with the 
 `assistant`, the Assistant's screen and the starter of its children would each name one of them. While the two stand
 for a moment (the successor is made before the archive), `assistantId` reads the newest (`Store.sessions.assistantId`,
 `SessionTable.assistantId`), so mail sent in that moment already reaches the successor. A host that stops in that
-moment leaves both standing, and nothing finishes the replace on the next start yet (#2798).
+moment leaves both standing; the next host's start ends the replace as a replace ends (`HandoffFlow.finishAssistantReplace`,
+#2798): the older ones are archived, what they still had moves to the newest (with the reset's line when anything moved),
+and the role follows it. No replace of the last host runs at a start (the instance lock is taken before it, and the
+note sweep relies on the same, #106), and while this one runs it holds the newest as every replace holds its original: a
+reset or handoff of it meanwhile is refused as one already running, so the role never goes to one just archived.
 
 **Why a reset moves the work.** The children's reports and the open mail are addressed to the Assistant the person keeps
 working with; left with an archived one, a report would wait for a reader that never comes. The line the new Assistant

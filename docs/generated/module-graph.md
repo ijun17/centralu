@@ -406,7 +406,7 @@ other's port is no cycle.
 | sessions/cards port | sessions | 3 |
 | sessions/children port | sessions | 5 |
 | sessions/context port | sessions | 5 |
-| sessions/handoff port | sessions | 4 |
+| sessions/handoff port | sessions | 5 |
 | sessions/remote port | sessions | 8 |
 | sessions/worktree port | sessions | 3 |
 | terminal | projects port | 1 |
