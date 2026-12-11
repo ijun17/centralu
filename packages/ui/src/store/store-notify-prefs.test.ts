@@ -126,8 +126,9 @@ describe('the notification switches live in the host (#1306)', () => {
     })
     const saving = useStore.getState().setPrefs({ foldedGroups: ['session:a'] })
     const savingTwo = useStore.getState().setPrefs({ foldedGroups: ['session:a', 'session:b'] })
+    // Shown at once (#2786); the read waits for the saves, so it cannot put the older record over them
     await useStore.getState().refreshPrefs()
-    expect(useStore.getState().prefs.foldedGroups).toEqual([])
+    expect(useStore.getState().prefs.foldedGroups).toEqual(['session:a', 'session:b'])
     release()
     await Promise.all([saving, savingTwo])
     await tick()

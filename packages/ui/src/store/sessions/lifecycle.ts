@@ -1,17 +1,15 @@
 import { APP_ARRIVAL_ID_PREFIX, isAppArrivalId } from '@cc/core'
 import { NEW_SESSION_PRESET, errorMessage, usableDefaults } from '@cc/protocol/client'
-import { markRead as markReadPure, rename as renamePure } from '@cc/core'
+import { markRead as markReadPure, rename as renamePure, type SessionSummary } from '@cc/core'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
-import { ifSessionStill, inOrder, stillInOrder } from '../patch.js'
+import { ifSessionStill, inOrder, omitKey, stillInOrder } from '../patch.js'
 import { writingProject } from '../projects.js'
+import { shownFirst, type Field } from '../shownFirst.js'
 import { replayPendingEvents, sessionFromInfo } from '../sessionList.js'
 import { bumpChatKeysAbove, messagesToChat, nextChatKey, type ChatItem } from '../transcript.js'
 
 /** Where an archived session went; the toast has no action, as nothing brings a session back */
 const archivedToast = (name: string) => `Archived ${name} · Settings → Archive keeps it`
-
-/** Projects with a one-click start (`startSessionNow`) in flight: a re-entry guard, nothing to draw from it */
-const startingNow = new Set<string>()
 
 /**
  * Never overwrites (#172): the host broadcasts `session_created`, `handoff` and `user_message` before the response, so
@@ -27,6 +25,18 @@ function withOpeningPrompt(
   return {
     ...chat,
     [id]: [...have, { kind: 'user', seq: nextChatKey(), text, pending: true, at: Date.now() }],
+  }
+}
+
+/** A session's field as `shownFirst` writes it: absent once the session is gone, when nothing is written */
+function sessionField<V>(set: StoreSet, get: StoreGet, sessionId: string, name: string, read: (s: SessionSummary) => V, put: (s: SessionSummary, v: V) => SessionSummary, gone: V): Field<V> {
+  return {
+    key: `session:${sessionId}:${name}`,
+    read: () => {
+      const s = get().sessions[sessionId]
+      return s ? read(s) : gone
+    },
+    write: (v) => set(ifSessionStill(sessionId, (st, cur) => ({ sessions: { ...st.sessions, [sessionId]: put(cur, v) } }))),
   }
 }
 
@@ -64,10 +74,14 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     const project = get().projects[projectId]
     const platform = get().platform
     // A second click while the first is still starting would make a second session
-    if (!project || !platform || startingNow.has(projectId)) return
-    startingNow.add(projectId)
+    if (!project || !platform || get().startingSessions[projectId] !== undefined) return
+    let tool = project.defaultTool ?? get().tools[0]?.name ?? ''
+    // Shown at once with the remembered tool (#2786): the detect, the models and the create below take up to a second
+    const had = Object.values(get().sessions).flatMap((x) => (x.projectId === projectId ? [x.id] : []))
+    const starting = (t: string | null) =>
+      set((s) => ({ startingSessions: t === null ? omitKey(s.startingSessions, projectId) : { ...s.startingSessions, [projectId]: { tool: t, had } } }))
+    starting(tool)
     try {
-      let tool = project.defaultTool ?? get().tools[0]?.name ?? ''
       // The host checks no login when it creates a session, so the dialog's rule applies here: a tool that cannot run
       // gives way, and with none the dialog says why. Failing to ask is not "unusable".
       const found = await platform.agents.detect(project.machine ?? null).catch(() => [])
@@ -79,6 +93,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
         const other = found.find((x) => x.installed && x.loggedIn)?.name
         if (!other) return get().openNewSession(projectId)
         tool = other
+        starting(tool)
       }
       const created = await get().createSession(projectId, { tool })
       // What comes next is the first instruction (#528): the composer takes the keyboard, as it does after the dialog's Start
@@ -87,7 +102,7 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
       get().openNewSession(projectId)
       get().setToast(`Could not start a session: ${errorMessage(e)}`)
     } finally {
-      startingNow.delete(projectId)
+      starting(null)
     }
   },
 
@@ -188,37 +203,26 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     return []
   },
 
-  /** The host first, the screen after (#5): a failed optimistic name would revert unexplained at the next list read */
   async rename(sessionId, name) {
     const next = name.trim()
     if (!next) {
       set({ toast: 'Session name cannot be empty' })
       return
     }
-    try {
-      await get().platform!.agents.rename(sessionId, next)
-    } catch (e) {
-      set({ toast: `Could not rename: ${errorMessage(e)}` })
-      return
-    }
-    set(
-      ifSessionStill(sessionId, (s, cur) => ({
-        sessions: { ...s.sessions, [sessionId]: renamePure(cur, next) },
-      })),
-    )
+    const platform = get().platform
+    if (!platform) return
+    const field = sessionField(set, get, sessionId, 'name', (s) => s.name, renamePure, '')
+    await shownFirst(field, next, () => platform.agents.rename(sessionId, next)).catch((e: unknown) => set({ toast: `Could not rename: ${errorMessage(e)}` }))
   },
 
-  /** The host first, the screen after, as `rename`; the host's session_starred tells the other windows */
+  /** As `rename`; the host's session_starred tells the other windows */
   async setStarred(sessionId, starred) {
     const platform = get().platform
     if (!platform) return
-    try {
-      await platform.agents.setStarred(sessionId, starred)
-    } catch (e) {
-      set({ toast: `Could not ${starred ? 'star' : 'unstar'} it: ${errorMessage(e)}` })
-      return
-    }
-    set(ifSessionStill(sessionId, (s, cur) => ({ sessions: { ...s.sessions, [sessionId]: { ...cur, starred } } })))
+    const field = sessionField(set, get, sessionId, 'starred', (s) => s.starred, (s, v) => ({ ...s, starred: v }), false)
+    await shownFirst(field, starred, () => platform.agents.setStarred(sessionId, starred)).catch((e: unknown) =>
+      set({ toast: `Could not ${starred ? 'star' : 'unstar'} it: ${errorMessage(e)}` }),
+    )
   },
 
   async markRead(sessionId) {

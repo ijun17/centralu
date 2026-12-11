@@ -146,6 +146,28 @@ describe('a mail in the Inbox', () => {
     expect(useStore.getState().toast).toBe('Could not mark that done: link down')
   })
 
+  it('Done takes the mail off the list before the host answers, and a refusal puts it back where it stood (#2786)', async () => {
+    const platform = attached()
+    const first = platform.seedMail({ from: worker, body: 'One?' })
+    const second = platform.seedMail({ from: worker, body: 'Two?' })
+    await useStore.getState().loadMail()
+    await vi.waitFor(() => expect(useStore.getState().mail?.waiting.map((m) => m.id)).toEqual([second, first]))
+    let refuse: (e: Error) => void = () => {}
+    platform.mail.done = () => new Promise((_, no) => (refuse = no))
+
+    await useStore.getState().openMail(second)
+    const doing = useStore.getState().doneMail(second)
+    expect(useStore.getState().mail?.waiting.map((m) => m.id)).toEqual([first])
+    expect(useStore.getState().mail?.feed.find((m) => m.id === second)?.needsReply).toBe(false)
+    expect(useStore.getState().mailOpen?.mail.needsReply).toBe(false)
+    refuse(new Error('link down'))
+    expect(await doing).toBe(false)
+
+    expect(useStore.getState().mail?.waiting.map((m) => m.id)).toEqual([second, first])
+    expect(useStore.getState().mail?.feed.find((m) => m.id === second)?.needsReply).toBe(true)
+    expect(useStore.getState().mailOpen?.mail.needsReply).toBe(true)
+  })
+
   it('says what failed when a mail cannot be opened', async () => {
     attached()
     await useStore.getState().openMail('mock.m_gone')

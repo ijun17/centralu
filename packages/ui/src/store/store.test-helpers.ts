@@ -97,6 +97,7 @@ export function resetStore() {
     subagentSteps: {},
     foldOpen: {},
     resuming: {},
+    startingSessions: {},
     wakeError: {},
     wakeLocked: {},
     notices: [],
