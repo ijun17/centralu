@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { isolatedListeners } from './isolated-listeners.js'
-import { errorMessage, DEFAULT_UI_PREFERENCES, notifyPolicyOf, parseUiPreferences } from '@cc/protocol/client'
+import { errorMessage } from '@cc/protocol/client'
 import type {
   ToolStatus,
   ExternalAppInfo,
@@ -13,6 +13,7 @@ import type {
 } from '@cc/protocol/client'
 import { gridSessionIds, type ProjectArrangement } from '@cc/core'
 import { defaultLayout } from './panelLayout.js'
+import { preferenceActions, preferenceState } from './preferences.js'
 import { closeLayer, EMPTY_NAV, sameScreen, visit } from './navHistory.js'
 export { audienceShown, audienceText, lastTurnRefusedModel, messagesToChat } from './transcript.js'
 export type { ChatAttachment, ChatItem, NoticeLine } from './transcript.js'
@@ -23,7 +24,6 @@ export type { CommandRun } from './state/projects.js'
 export type { AppState, Draft, InlineView, PinnedView } from './state.js'
 export { gridAppViewKey, isApp } from './appKeys.js'
 import { screenOf } from './screens.js'
-import { cachedThemeFiles } from '../app/theme.js'
 export {
   evidenceProjectOf,
   gridScreenAppKeys,
@@ -57,7 +57,7 @@ import { updateActions } from './updates.js'
 import { mailActions } from './mail.js'
 export { appliedVersionsText } from './updates.js'
 import { historyActions } from './history.js'
-import { connectionActions, goodThemes, restoringWorkspace } from './connection.js'
+import { connectionActions, restoringWorkspace } from './connection.js'
 import { projectActions } from './projects.js'
 import { lifecycleActions } from './sessions/lifecycle.js'
 import { processActions } from './sessions/process.js'
@@ -128,21 +128,6 @@ function stampToasts(set: StoreSet): StoreSet {
     }, replace)) as StoreSet
 }
 
-/**
- * This window's preference saves in flight (#1306). Its own `prefs_changed` comes back too, and a read during a save
- * could put an older record over the change (#666), so the read waits for the saves.
- */
-let prefsSaves = 0
-let prefsRefreshWaiting = false
-
-function prefsSaved(get: () => { refreshPrefs(): Promise<void> }): void {
-  prefsSaves--
-  if (prefsSaves === 0 && prefsRefreshWaiting) {
-    prefsRefreshWaiting = false
-    void get().refreshPrefs()
-  }
-}
-
 export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
   const set = stampToasts(rawSet)
   return {
@@ -179,13 +164,12 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     appArrivals: [],
     appsSeen: {},
     themeFiles: [] as ThemeFileEntry[],
-    // What the last run showed stands in for a custom theme whose file is broken when the window starts (`cachedThemeFiles`)
-    lastGoodThemes: cachedThemeFiles(),
     skillProposals: [] as { name: string; content: string; why?: string; at?: number }[],
     history: {},
     subagentSteps: {},
     foldOpen: {},
     resuming: {},
+    startingSessions: {},
     wakeError: {},
     wakeLocked: {},
     panelOpen: true,
@@ -241,7 +225,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     machines: {} as Record<string, MachineInfo>,
     machineAgentVersions: {} as Record<string, AgentVersions>,
     settingsRequest: null as { category: string; at: number } | null,
-    prefs: DEFAULT_UI_PREFERENCES,
+    ...preferenceState(),
 
     async loadSleepPolicy() {
       const platform = get().platform
@@ -263,79 +247,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
       }
     },
 
-    async refreshThemes() {
-      const platform = get().platform
-      if (!platform) return
-      try {
-        const themeFiles = await platform.themes.list()
-        set((st) => ({ themeFiles, lastGoodThemes: goodThemes(st.lastGoodThemes, themeFiles) }))
-      } catch {
-        /* the folder could not be read this time — the screen keeps what it has */
-      }
-    },
-
-    async refreshPrefs() {
-      const platform = get().platform
-      if (!platform) return
-      // A save of this window's is on its way: the read waits for it
-      if (prefsSaves > 0) {
-        prefsRefreshWaiting = true
-        return
-      }
-      try {
-        const prefs = parseUiPreferences(await platform.prefs.load())
-        // A save started meanwhile: this read may be older, so it is read again after
-        if (prefsSaves > 0) {
-          prefsRefreshWaiting = true
-          return
-        }
-        // A host from before the switches answers without them: the window keeps the ones it has (the snapshot's, #2168)
-        set((s) => ({ prefs: { ...prefs, notifyPolicy: prefs.notifyPolicy ?? s.prefs.notifyPolicy } }))
-      } catch {
-        /* the host did not answer this time — the screen keeps what it has */
-      }
-    },
-
-    async setPrefs(patch) {
-      const platform = get().platform
-      if (!platform) return
-      prefsSaves++
-      try {
-        const saved = parseUiPreferences(await platform.prefs.save(patch))
-        // Only what this patch wrote (#666): a host from before a field answers without it, and a fold saved meanwhile
-        // may be missing from its record
-        set((s) => ({
-          prefs: {
-            ...s.prefs,
-            ...Object.fromEntries(
-              Object.keys(patch)
-                .filter((k) => k in saved)
-                .map((k) => [k, saved[k as keyof typeof saved]]),
-            ),
-          },
-        }))
-      } catch (e) {
-        // The screen is left as is — leaving a failed setting turned on means it quietly reverts the next time it is turned on
-        set({ toast: `Could not save that: ${errorMessage(e)}` })
-      } finally {
-        prefsSaved(get)
-      }
-    },
-
-    setNotifyPolicy(notifyPolicy) {
-      const before = notifyPolicyOf(get().prefs)
-      set((s) => ({ prefs: { ...s.prefs, notifyPolicy } }))
-      // The host keeps them (#1306): only the switches that changed
-      const changed = Object.fromEntries(Object.entries(notifyPolicy).filter(([k, v]) => before[k as keyof typeof before] !== v))
-      const platform = get().platform
-      if (!platform || Object.keys(changed).length === 0) return
-      prefsSaves++
-      platform.prefs
-        .save({ notifyPolicy: changed })
-        .catch((e: unknown) => set({ toast: `Could not save that: ${errorMessage(e)}` }))
-        .finally(() => prefsSaved(get))
-    },
-
+    ...preferenceActions(set, get),
     ...connectionActions(set, get),
     ...eventActions(set, get),
     ...focusActions(set, get),

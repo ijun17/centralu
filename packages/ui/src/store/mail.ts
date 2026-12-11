@@ -1,16 +1,31 @@
 import { errorMessage, notifyPolicyOf, ProtocolErrorCode } from '@cc/protocol/client'
-import type { NormalizedEvent } from '@cc/protocol/client'
+import type { MailItem, NormalizedEvent } from '@cc/protocol/client'
 import { mailNotification } from '@cc/core'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from './state.js'
 import { alertPerson } from './events/notices.js'
 import { coalescedRead } from './single-flight.js'
 import { withDraft } from './patch.js'
+import { shownFirst, type Field } from './shownFirst.js'
 
-// The person's mailbox (design §8): the host owns every fact, and nothing is drawn ahead of its answer.
+// The person's mailbox (design §8): the host owns every fact. Only Done is drawn ahead of its answer, and put back on a refusal.
 
 // An error with the protocol's code, not a link that dropped, timed out or never sent the call
 const hostAnswered = (e: unknown): boolean => e instanceof Error && 'code' in e && ProtocolErrorCode.safeParse(e.code).success
+
+/** Mail `id` shown as waiting on the person or not: in the waiting list, newest first, and its needs-reply mark in the feed and the pane */
+function waits(s: AppState, id: string, needsReply: boolean): Partial<AppState> {
+  const mark = (m: MailItem) => (m.id === id ? { ...m, needsReply } : m)
+  const item = s.mail?.feed.find((m) => m.id === id) ?? s.mail?.waiting.find((m) => m.id === id)
+  const others = s.mail?.waiting.filter((m) => m.id !== id) ?? []
+  // Newest first, as the host lists them; mails of one moment keep the feed's order
+  const at = (m: MailItem) => s.mail?.feed.findIndex((f) => f.id === m.id) ?? -1
+  const waiting = needsReply && item ? [...others, mark(item)].sort((a, b) => b.createdAt - a.createdAt || at(a) - at(b)) : others
+  return {
+    mail: s.mail && { ...s.mail, waiting, feed: s.mail.feed.map(mark) },
+    mailOpen: s.mailOpen?.mail.id === id ? { ...s.mailOpen, mail: mark(s.mailOpen.mail) } : s.mailOpen,
+  }
+}
 
 type MailActions = Pick<AppState, 'loadMail' | 'loadOlderMail' | 'openMail' | 'closeMail' | 'readDeliveredMail' | 'answerMail' | 'doneMail' | 'setReplyDraft'>
 
@@ -116,8 +131,14 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       return act('send that', (platform) => platform.mail.answer(id, text, choice))
     },
 
-    doneMail(id) {
-      return act('mark that done', (platform) => platform.mail.done(id))
+    async doneMail(id) {
+      // Off the waiting list at once; a refusal puts it back in its place, newest first, with the host's words
+      const waiting: Field<boolean> = {
+        key: `mail:${id}:waits`,
+        read: () => !!get().mail?.waiting.some((m) => m.id === id),
+        write: (v) => set((s) => waits(s, id, v)),
+      }
+      return act('mark that done', (platform) => shownFirst(waiting, false, () => platform.mail.done(id)))
     },
 
     setReplyDraft(mailId, draft) {

@@ -182,6 +182,23 @@ describe('sidebar group folding (#666)', () => {
     expect(folded()).toEqual(['session:a'])
   })
 
+  it('a switch shows at once; a refused one goes back and says so, and a later change is not undone (#2786)', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const was = useStore.getState().prefs.sessionTools
+    const fails: ((e: Error) => void)[] = []
+    mock.prefs.save = () => new Promise((_, reject) => fails.push(reject))
+
+    const saving = useStore.getState().setPrefs({ sessionTools: !was, textSize: 1.2 })
+    expect(useStore.getState().prefs).toMatchObject({ sessionTools: !was, textSize: 1.2 })
+    useStore.setState((s) => ({ prefs: { ...s.prefs, textSize: 1.4 } }))
+    fails[0]!(new Error('offline'))
+    await saving
+
+    expect(useStore.getState().prefs).toMatchObject({ sessionTools: was, textSize: 1.4 })
+    expect(useStore.getState().toast).toBe('Could not save that: offline')
+  })
+
   it('a setting whose answer was written before a fold was saved does not bring the old folds back', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)

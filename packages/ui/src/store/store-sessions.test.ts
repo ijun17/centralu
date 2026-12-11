@@ -83,7 +83,7 @@ describe('inheriting stored session settings (issue #37)', () => {
   })
 })
 
-// A failed rename never shows as done on screen; it says so in a toast.
+// A rename shows at once; a refused one goes back to the old name and says so in a toast (#2786).
 describe('renaming a session (issue #5)', () => {
   it('a success changes the name and locks auto-naming', async () => {
     const mock = new MockPlatform()
@@ -106,6 +106,34 @@ describe('renaming a session (issue #5)', () => {
     await useStore.getState().rename('rn-s2', 'new name')
 
     expect(useStore.getState().sessions['rn-s2']!.name).toBe('old name')
+    expect(useStore.getState().toast).toMatch(/Could not rename/)
+  })
+
+  it('shows the new name before the host answers (#2786)', async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('rn-s4', sessionInfo('rn-s4', { name: 'old name' }))
+    await useStore.getState().attach(mock)
+    mock.agents.rename = () => new Promise(() => {})
+
+    void useStore.getState().rename('rn-s4', 'new name')
+
+    expect(useStore.getState().sessions['rn-s4']).toMatchObject({ name: 'new name', autoNamed: false })
+  })
+
+  it('a refusal does not undo a name the host set since', async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('rn-s5', sessionInfo('rn-s5', { name: 'old name' }))
+    await useStore.getState().attach(mock)
+    let refuse: (e: Error) => void = () => {}
+    mock.agents.rename = () => new Promise((_, no) => (refuse = no))
+
+    const renaming = useStore.getState().rename('rn-s5', 'mine')
+    expect(useStore.getState().sessions['rn-s5']!.name).toBe('mine')
+    useStore.setState((st) => ({ sessions: { ...st.sessions, 'rn-s5': { ...st.sessions['rn-s5']!, name: 'theirs' } } }))
+    refuse(new Error('gone'))
+    await renaming
+
+    expect(useStore.getState().sessions['rn-s5']!.name).toBe('theirs')
     expect(useStore.getState().toast).toMatch(/Could not rename/)
   })
 
@@ -776,5 +804,77 @@ describe('the next waiting item (#2176)', () => {
     const before = useStore.getState().focusedSessionId
     useStore.getState().openNextWaiting()
     expect(useStore.getState().focusedSessionId).toBe(before)
+  })
+})
+
+describe('a star (#2786)', () => {
+  it('shows at once, and a refused one goes back with a toast', async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('st-s1', sessionInfo('st-s1'))
+    await useStore.getState().attach(mock)
+    let refuse: (e: Error) => void = () => {}
+    mock.agents.setStarred = () => new Promise((_, no) => (refuse = no))
+
+    const starring = useStore.getState().setStarred('st-s1', true)
+    expect(useStore.getState().sessions['st-s1']!.starred).toBe(true)
+    refuse(new Error('link down'))
+    await starring
+
+    expect(useStore.getState().sessions['st-s1']!.starred).toBe(false)
+    expect(useStore.getState().toast).toBe('Could not star it: link down')
+  })
+})
+
+describe('two stars refused in a row (#2786)', () => {
+  it('leave the star as the host holds it, not as the first one showed it', async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('st-s2', sessionInfo('st-s2'))
+    await useStore.getState().attach(mock)
+    const refusals: ((e: Error) => void)[] = []
+    mock.agents.setStarred = () => new Promise((_, no) => refusals.push(no))
+
+    const star = useStore.getState().setStarred('st-s2', true)
+    const unstar = useStore.getState().setStarred('st-s2', false)
+    const starAgain = useStore.getState().setStarred('st-s2', true)
+    expect(useStore.getState().sessions['st-s2']!.starred).toBe(true)
+    for (const no of refusals) no(new Error('link down'))
+    await Promise.all([star, unstar, starAgain])
+
+    expect(useStore.getState().sessions['st-s2']!.starred).toBe(false)
+  })
+})
+
+describe('the one-click start (#2786)', () => {
+  it('stands a pending row with the remembered tool until the session comes, then gives way to it', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const p = await trustedProject(useStore, '/tmp/pending-ok')
+    let create: () => void = () => {}
+    const real = mock.agents.createSession.bind(mock.agents)
+    mock.agents.createSession = (params) => new Promise((go) => (create = () => go(real(params))))
+
+    const starting = useStore.getState().startSessionNow(p.id)
+    expect(useStore.getState().startingSessions[p.id]?.tool).toBe(useStore.getState().projects[p.id]?.defaultTool ?? useStore.getState().tools[0]?.name)
+    await vi.waitFor(() => expect(create).not.toBe(undefined))
+    await vi.waitFor(() => {
+      create()
+      expect(Object.values(useStore.getState().sessions).some((x) => x.projectId === p.id)).toBe(true)
+    })
+    await starting
+    expect(useStore.getState().startingSessions[p.id]).toBeUndefined()
+  })
+
+  it('takes the pending row away when the host refuses, and says why', async () => {
+    const mock = new MockPlatform()
+    await useStore.getState().attach(mock)
+    const p = await trustedProject(useStore, '/tmp/pending-no')
+    mock.agents.createSession = async () => {
+      throw new Error('no room')
+    }
+
+    await useStore.getState().startSessionNow(p.id)
+
+    expect(useStore.getState().startingSessions[p.id]).toBeUndefined()
+    expect(useStore.getState().toast).toBe('Could not start a session: no room')
   })
 })

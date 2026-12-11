@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { setup } from './fixtures/control.js'
-import { startSession } from './fixtures/new-session.js'
+import { startSession, trustProjects } from './fixtures/new-session.js'
 
 /**
  * A new session's empty screen (SessionStart): the project menu's New session starts a session at once, and before its first message
@@ -264,4 +264,45 @@ test('an earlier pick answered after a later one does not flip the screen back',
   expect((await stored(page, id))?.tool).toBe('claude')
   await page.evaluate(() => (window as any).__answers[1]())
   await expect.poll(async () => (await stored(page, id))?.tool).toBe('claude')
+})
+
+/*
+ * #2786: the project menu's New session puts a pending row in the sidebar at once, with the tool the project remembers,
+ * while the host makes the session; the session's own row takes its place, or a refusal takes it away with a toast.
+ */
+test("New session stands a pending row until the session's own row takes its place", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await trustProjects(page, ['alpha'])
+  await page.evaluate(() => {
+    const w = window as any
+    const real = w.__mock.agents.createSession
+    w.__mock.agents.createSession = (params: unknown) => new Promise((go) => (w.__create = () => go(real(params))))
+  })
+  await page.getByTestId('project-menu-alpha').click()
+  await page.getByTestId('new-session-alpha').click()
+  const pending = page.locator('[data-testid^="pending-session-"]')
+  await expect(pending).toBeVisible()
+  await expect(pending).toContainText('New session')
+  await page.waitForFunction(() => typeof (window as any).__create === 'function')
+  await page.evaluate(() => (window as any).__create())
+  await expect(page.getByTestId('session-start')).toBeVisible()
+  await expect(pending).toHaveCount(0)
+})
+
+test('a New session the host refuses takes the pending row away and says why', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await trustProjects(page, ['alpha'])
+  await recordToasts(page)
+  await page.evaluate(() => {
+    const w = window as any
+    w.__mock.agents.createSession = () =>
+      new Promise((_, no) => (w.__refuse = () => no(new Error('no room'))))
+  })
+  await page.getByTestId('project-menu-alpha').click()
+  await page.getByTestId('new-session-alpha').click()
+  await expect(page.locator('[data-testid^="pending-session-"]')).toBeVisible()
+  await page.waitForFunction(() => typeof (window as any).__refuse === 'function')
+  await page.evaluate(() => (window as any).__refuse())
+  await expect(page.locator('[data-testid^="pending-session-"]')).toHaveCount(0)
+  await expect.poll(() => toasts(page)).toEqual(['Could not start a session: no room'])
 })

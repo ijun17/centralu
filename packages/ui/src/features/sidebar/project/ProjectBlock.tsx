@@ -11,6 +11,7 @@ import { useDropLine, dropLine } from '../dragDrop.js'
 import { Fold } from '../../../components/Fold.jsx'
 import { TrustAsk } from './TrustAsk.jsx'
 import { AppRows } from '../apps/AppRows.jsx'
+import { PendingSessionRow } from '../rows/PendingSessionRow.jsx'
 import { ProjectHeader } from './ProjectHeader.jsx'
 import { ProjectSessionList } from './ProjectSessionList.jsx'
 import { ProjectSessionDialogs } from './ProjectSessionDialogs.jsx'
@@ -18,6 +19,8 @@ import { ProjectSessionDialogs } from './ProjectSessionDialogs.jsx'
 export function ProjectBlock({ projectId }: { projectId: string }) {
   const project = useStore((s) => s.projects[projectId])
   const sessions = useSessionsOf(projectId)
+  // A one-click start on its way: its row stands under the sessions until the host answers (#2786)
+  const starting = useStore((s) => s.startingSessions[projectId])
   // In the store: the first-run screen opens this dialog too
   const newSessionOpen = useStore((s) => s.newSessionFor === projectId)
   const openNewSession = useStore((s) => s.openNewSession)
@@ -90,7 +93,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
       {/*
         The rows slide (#1605); with no rows, no gap under the header
       */}
-      <Fold open={!folded} instant={!workspaceReady} className={sessions.length > 0 || projectApps.length > 0 ? 'pt-1.5' : undefined} testId={`project-rows-${project.name}`}>
+      <Fold open={!folded} instant={!workspaceReady} className={sessions.length > 0 || !!starting?.tool || projectApps.length > 0 ? 'pt-1.5' : undefined} testId={`project-rows-${project.name}`}>
         <ProjectSessionList
           projectId={projectId}
           sessions={sessions}
@@ -102,6 +105,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
           setHandingOff={setHandingOff}
           setConfirming={setConfirming}
         />
+        <PendingSessionRow projectId={projectId} sessions={sessions} />
         <AppRows apps={projectApps} sessionsByApp={groupedSessions.byApp} testId={`project-apps-${project.name}`} />
       </Fold>
 

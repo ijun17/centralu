@@ -33,6 +33,8 @@ export type SessionsSlice = {
    * selecting it alone does not. Waking on send only would add process startup to the first reply's wait.
    */
   resuming: Record<string, boolean>
+  /** Projects whose one-click start (`startSessionNow`) is on its way: its tool and the sessions there before, for the pending row */
+  startingSessions: Record<string, { tool: ToolName; had: readonly string[] }>
   /** Why waking failed, said in the note unless the conversation's own line gives it (`saidByLine`, #2360). */
   wakeError: Record<string, { reason: string; saidByLine?: true }>
   /**
