@@ -1,10 +1,10 @@
 import { memo, type Dispatch, type SetStateAction } from 'react'
-import { isMirrored, isUnread, type SessionSummary } from '@cc/core'
+import { isUnread, type SessionSummary } from '@cc/core'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
 import { DotsIcon } from '../../../components/icons.jsx'
 import { groupAttention } from '../fold.js'
-import { MAX_LEVEL, ROW_MENU_PAD, ROW_PAD, ROW_PAD_IDLE, type INDENT } from '../layout.js'
+import { MAX_LEVEL, ROW_MENU_PAD, rowButton, rowMenuSpot, type INDENT } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
 import { FoldedMark } from '../marks/FoldedMark.jsx'
 import { StarMark } from '../marks/StarMark.jsx'
@@ -12,7 +12,7 @@ import { foldKeys } from './groupFold.js'
 import { SessionRow } from './SessionRow.jsx'
 import { SessionNameInput } from './SessionNameInput.jsx'
 import { SessionMenu } from '../menus/SessionMenu.jsx'
-import { ToolMark } from '../marks/ToolMark.jsx'
+import { SessionMarkName } from './SessionChildRow.jsx'
 import { treeRows, type TreeRow } from '../tree.js'
 
 /**
@@ -74,7 +74,6 @@ function SessionListRowView({
   const focusSession = useStore((s) => s.focusSession)
   const renameSession = useStore((s) => s.rename)
   const setGroupsFolded = useStore((s) => s.setGroupsFolded)
-  const machines = useStore((s) => s.machines)
   const unread = isUnread(s)
   const focused = focusedSessionId === s.id
   const groupKey = childrenGroupKey(s.id)
@@ -119,17 +118,9 @@ function SessionListRowView({
             // Unread (FR-16) is the name's brightness; the attribute lets tests see it without asserting a class
             data-unread={(unread && !focused) || undefined}
             // ROW_MENU_PAD clears the hover menu button: a name hidden under it is worse than truncated
-            className={`flex w-full items-center gap-2 py-1.5 ${ROW_MENU_PAD} text-left text-md transition-colors ${
-              focused
-                ? `rounded-r-md border-l-2 border-l-ink-muted bg-surface-hover/40 ${ROW_PAD} text-ink`
-                : `rounded-md ${ROW_PAD_IDLE} text-ink-muted hover:bg-surface-hover/25 hover:text-ink hover:ring-1 hover:ring-inset hover:ring-line`
-            }`}
+            className={rowButton(focused, ROW_MENU_PAD)}
           >
-            {/*
-              One mark: the letter is the tool, the border the state
-            */}
-            <ToolMark tool={s.tool} state={s.state} asleep={!s.live && !isMirrored(s, machines)} interruption={s.interruption ?? null} openQuestions={s.pendingQuestions.length} unread={isUnread(s)} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
-            <span className={`truncate ${unread && !focused ? 'text-ink' : ''}`}>{s.name}</span>
+            <SessionMarkName s={s} focused={focused} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
             {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
             {childrenFolded && (
               <FoldedMark count={children.length} attention={groupAttention(children)} testId={`children-folded-${s.id}`} />
@@ -169,13 +160,8 @@ function SessionListRowView({
           {/*
             One labeled menu, not icons (SessionMenu)
           */}
-          {/*
-            right-3 matches the project header's px-3: the two ⋯ buttons share a column
-          */}
           <span
-            className={`absolute right-3 top-1/2 flex -translate-y-1/2 items-center transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 ${
-              sessionMenu?.id === s.id ? 'opacity-100' : 'opacity-0'
-            }`}
+            className={rowMenuSpot(sessionMenu?.id === s.id)}
             data-testid={`session-actions-${s.id}`}
           >
             {/* No tooltip, as the project's ⋯ */}

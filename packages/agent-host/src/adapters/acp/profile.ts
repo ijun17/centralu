@@ -132,7 +132,8 @@ export type AcpToolShape = {
   /** Session-scoped model and effort options (`session/set_config_option`) */
   readonly supportsModelOption?: boolean
   readonly interruptForInput?: boolean
-  onConfigOptions?(options: readonly ConfigOption[]): void
+  /** What the tool offers, kept as it likes; resolves once that is written, which a session's dispose waits for */
+  onConfigOptions?(options: readonly ConfigOption[]): Promise<void> | void
   /** Extra `_meta` fields attached to `session/new`, `session/load`, and `session/resume` requests */
   sessionMeta?(opts: CreateSessionOpts): Record<string, unknown> | undefined
 }

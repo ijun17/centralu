@@ -9,7 +9,7 @@ import { isRemoteUserApp, type ExternalCatalogApp } from '../../../store/app-cat
 import { MachineBadge, MachineBadgePlaceholder } from '../../machines/MachineTag.jsx'
 import { APP_MIME, projectItemMime } from '../reorder.js'
 import { groupAttention } from '../fold.js'
-import { INDENT, ROW_PAD, ROW_PAD_IDLE } from '../layout.js'
+import { INDENT, rowButton } from '../layout.js'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { FoldedMark } from '../marks/FoldedMark.jsx'
 import { foldKeys } from '../rows/groupFold.js'
@@ -106,11 +106,7 @@ export function AppRow({
         data-status={app.info.status}
         aria-current={active ? 'page' : undefined}
         title={app.status.reason ?? app.info.description ?? undefined}
-        className={`flex w-full items-center gap-2 py-1.5 ${busy ? 'pr-9' : 'pr-3'} text-left text-md transition-colors ${
-          active
-            ? `rounded-r-md border-l-2 border-l-ink-muted bg-surface-hover/40 ${ROW_PAD} text-ink`
-            : `rounded-md ${ROW_PAD_IDLE} text-ink-muted hover:bg-surface-hover/25 hover:text-ink hover:ring-1 hover:ring-inset hover:ring-line`
-        }`}
+        className={rowButton(active, busy ? 'pr-9' : 'pr-3')}
       >
         {/* The tool chip's width (17px), so names start in one column */}
         <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>

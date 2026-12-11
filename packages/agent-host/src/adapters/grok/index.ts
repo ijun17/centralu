@@ -77,7 +77,7 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
       quotaSpent: grokQuotaSpent,
       ownNotifications: GROK_OWN_NOTIFICATIONS,
       supportsModelOption: true,
-      onConfigOptions: (options) => void offered.onConfigOptions(options),
+      onConfigOptions: (options) => offered.onConfigOptions(options),
       sessionMeta: (opts) => {
         const rules = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
         return rules ? { rules } : undefined

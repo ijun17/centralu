@@ -172,7 +172,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/ui/src/features/session/autocompleteState.ts': 38,
     'packages/ui/src/features/session/dragLink.ts': 47,
     'packages/ui/src/features/session/guiCommands.ts': 41,
-    'packages/ui/src/features/sidebar/layout.ts': 53,
+    'packages/ui/src/features/sidebar/layout.ts': 43,
     'packages/ui/src/store/state/appViews.ts': 48,
     'packages/ui/src/store/state/apps.ts': 47,
     'packages/ui/src/store/state/assistant.ts': 41,

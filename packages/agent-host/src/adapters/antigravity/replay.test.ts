@@ -23,7 +23,10 @@ const recording = agyRecording
 const recording152 = (name: string) => agyRecording(name, '1.5.2')
 
 const data: { done(): void }[] = []
-afterEach(() => {
+/** Every session a test opened, ended before its data folder goes: one a test left open (it failed, or ended the replay early) may still be writing there (#2794) */
+const opened: { dispose(): Promise<void> }[] = []
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((h) => h.dispose().catch(() => {})))
   for (const d of data.splice(0)) d.done()
 })
 
@@ -66,7 +69,9 @@ async function turn(w: ReturnType<typeof world>, handle: Awaited<ReturnType<Anti
 }
 
 async function open(w: ReturnType<typeof world>, preset: PermissionPreset = 'ask', resume?: string, more: Partial<CreateSessionOpts> = {}) {
-  return w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', preset, { ...(resume ? { resumeExternalId: resume } : {}), ...more }), w.emit))
+  const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', preset, { ...(resume ? { resumeExternalId: resume } : {}), ...more }), w.emit))
+  opened.push(handle)
+  return handle
 }
 
 describe('Antigravity in the registry', () => {
@@ -307,6 +312,7 @@ describe('Antigravity 1.5.2, the release Centralu installs, replayed (#2048)', (
   it('history: the folder lists the closed conversation, and a new process reads its words back by its load (#2612)', async () => {
     const w = world(recording152('history'))
     const handle = await w.orMismatch(w.adapter.createSession(sessionOpts('agy-replay', 'ask', { cwd: '<cwd>', model: 'gemini-3.8-flash-low' }), w.emit))
+    opened.push(handle)
     await turn(w, handle, 'Reply with exactly: noted', 'allow')
     await handle.dispose()
     const listed = await w.orMismatch(w.adapter.listExternalSessions('<cwd>', 20))
