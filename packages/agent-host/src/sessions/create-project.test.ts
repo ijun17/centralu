@@ -367,7 +367,7 @@ describe('places.make', () => {
 
   it('leaves nothing behind when the clone fails: no folder, no project, no record', async () => {
     host.projects.creation.clonePlace = async () => {
-      throw new Error('There is no repository at https://github.com/me/shop.git (or it is private and needs a sign-in).')
+      throw new Error('There is no repository at github.com/me/shop (or it is private and needs a sign-in).')
     }
     await expect(call('places.make', spec, { client: LINK })).rejects.toThrow('There is no repository')
     expect(readdirSync(join(worktrees, 'places'))).toEqual([])
