@@ -1,4 +1,5 @@
 import { AgentDifficulty, APP_SLUG, listedModel, oneLineText, type AgentModels, type ModelOption, type ToolDefaults, displayName } from '@cc/protocol'
+import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
 
 /** The pure part of starting an agent (#561): the names and the model a child starts on */
 
@@ -19,6 +20,18 @@ export function sameByList(models: readonly ModelOption[] | undefined): SameMode
     return (m?.resolved ?? m?.id ?? name).toLowerCase()
   }
   return (a, b) => key(a) === key(b)
+}
+
+/**
+ * The comparison `agentChoice` needs for a start (#2265): by `tool`'s list, read within the check's bound (#660), only for a
+ * model named without an effort, the one case that compares names; otherwise none is read and nothing waits
+ */
+export async function sameModelFor(
+  asked: { model?: string; effort?: string },
+  tool: string,
+  modelsWithin: (tool: string, ms: number) => Promise<{ models: ModelOption[] } | null>,
+): Promise<SameModel | undefined> {
+  return asked.model && !asked.effort ? sameByList((await modelsWithin(tool, START_AGENT_MODEL_CHECK_MS))?.models) : undefined
 }
 
 /**

@@ -7,8 +7,7 @@ import { readJsonObjects } from '../../kernel/json.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
 import type { SessionCore } from '../session-core.js'
 import type { ChildRunResult, StartOpts, StartPlace } from '../ports.js'
-import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, sameByList } from '../start-agent.js'
-import { START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
+import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, sameModelFor } from '../start-agent.js'
 import type { ToolQueries } from '../tool-queries.js'
 import type { SessionsModules } from '../other-modules.js'
 
@@ -183,7 +182,7 @@ export class RemoteAgents {
      */
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
     const remembered = opts.model && place.here ? this.host.store.projects.projectToolDefaults(place.here.id)[tool] : undefined
-    const same = opts.model && !opts.effort ? sameByList((await this.host.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS))?.models) : undefined
+    const same = await sameModelFor(opts, tool, (t, ms) => this.host.modelsWithin(t, ms))
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, remembered, this.modules().preferences.store.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name), same,
     )

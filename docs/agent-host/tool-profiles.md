@@ -92,7 +92,7 @@ type Role = {
   tools: Partial<Record<ToolName, readonly string[] | 'all'>>  // shown, and so callable
   reads(me, target): boolean                                  // sessions read and find, conversation search, what a notice quotes
   acts(me, target): boolean                                   // sessions stop and archive
-  changes(me, target, starterOf): boolean                     // sessions model; starterOf looks one level up
+  refusesChange(me, target, starterOf): 'self' | 'notBelow' | null  // sessions model; starterOf looks one level up
   startsIn: 'any' | 'own'                                     // sessions start in any project, or only in its own
 }
 ```
@@ -119,7 +119,9 @@ type Role = {
   starter, that starter's starter, or the Assistant, and never for the session itself, which would otherwise pick its own
   cost. The chain is read from the rows `sessions find` lists (`startedBy`, here and in the linked machines' mirror), two
   links at most; a link not in them refuses. A session's change is not remembered as the project's choice, which is the
-  person's and the Assistant's, and its toast names the session (`settings_changed.bySession`).
+  person's and the Assistant's, and its toast names the session (`settings_changed.bySession`). The role table is the one
+  place this is decided for the tool (`Role.refusesChange`, 'self' for the session itself); beside it, a session's
+  credential is refused its own model and effort over RPC too (the `own` list, [method-rights.md](../generated/method-rights.md)).
 - **A start in another project** is the Assistant's only (owner 12-05 B-21): any other session that names another project
   is refused with one sentence that says to mail the Assistant. A linked machine's project counts as the caller's own when
   it is a checkout of the same repository (the same `origin`). A start in an untrusted project is refused (#2654). The session made there is given the task as mail from

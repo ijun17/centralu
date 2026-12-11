@@ -26,10 +26,7 @@ address (`CC_HOST_URL`, `CC_HOST_CREDENTIAL`; `hostAccessEnv`, in the Claude CLI
 environment, and so in what they run), so a script an agent writes calls the host the sanctioned way instead of reading
 a token from somewhere. One naming a session this host does not have is refused at hello. It is **attribution, not
 proof**: an agent's environment is readable by every process of the same user for as long as it runs ("The front door" in [keeper.md](keeper.md#the-front-door)), so a process can present another session's credential. Its rights are the same either way; all it can fake is
-the session a card names, which says "which says it runs under the session". One call is narrower for it: its own
-session's model or effort (`agents.updateSettings`, the `own` list in [method-rights.md](../generated/method-rights.md);
-owner 2026-12-11, #2749) is refused, since a session never changes its own. That keeps an agent's own script from it,
-and is no wall: the same process can present the limited credential, or another session's. The name is weak in two more ways: a
+the session a card names, which says "which says it runs under the session". The name is weak in two more ways: a
 session's name can be changed by any limited caller (`sessions.rename` is everyday), and on a serve host whoever reads
 `serve.json`'s key can derive a session credential for any session ([remote-host.md](remote-host.md)). Beside it, a Codex
 session's bridge process holds `CC_BRIDGE_TOKEN` (`ccb1`) in its environment, readable the same way, and that one gives
@@ -39,6 +36,12 @@ adopted after an update has none (a process's environment is fixed when it start
 inside an agent takes both variables out of its own environment at start (`LAUNCH_VARIABLES`), so its agents get only
 its own. The shared system prompt does not mention it:
 its resident budget has no room, and `keeper.sock` hands out only the limited credential anyway.
+
+One call is narrower for a session's credential: its own session's model or effort (`agents.updateSettings`, the `own`
+list in [method-rights.md](../generated/method-rights.md); owner 2026-12-11, #2749) is refused, since a session never
+changes its own. Only that case is closed over RPC: another session's model and effort stay everyday for the limited
+credential, as for the window, though `sessions model` lets a session change only those below it. It keeps an agent's own
+script from changing its own, and is no wall: the same process can present the limited credential, or another session's.
 
 **Where it is judged:** in the transport, before the router, on the host where the call starts. A limited call naming a
 linked machine's session is refused on the hub and never relayed; the machine does not judge again, since it cannot tell

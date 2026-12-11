@@ -106,6 +106,9 @@ export function limitedRight(
   return rights.asks(params, host) ? 'asks' : 'everyday'
 }
 
+/** When a session's credential is refused a method (`Rights.own`); only `limitedRight`'s 'own' reads it, which has one */
+const ownWhen = (rights: Rights | undefined): string => (typeof rights === 'object' && rights.own ? rights.own.when : '')
+
 /** Whether `method`'s right depends on its parameters or the host (`{ asks, when }`): a limited call of it that runs went without a card */
 export function conditionalRight(table: MethodRights, method: string): boolean {
   return typeof table.get(method) === 'object'
@@ -135,10 +138,8 @@ export function limitedRefusal(
       return { rights, message: `${method} is for a computer linked to this one, not for the limited credential` }
     case 'bridge':
       return { rights, message: `${method} is a session's own tool channel, not for the limited credential` }
-    case 'own': {
-      const r = table.get(method)
-      return { rights, message: `${method} is refused to a session's credential when ${typeof r === 'object' ? r.own?.when : 'it names its own session'}` }
-    }
+    case 'own':
+      return { rights, message: `${method} is refused to a session's credential when ${ownWhen(table.get(method))}` }
     case 'unknown':
       return { rights, message: `Unknown method ${method}` }
   }

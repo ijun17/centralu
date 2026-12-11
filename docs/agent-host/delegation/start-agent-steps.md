@@ -37,7 +37,8 @@ refusal rules below, under both presets:
    choice only for a named model's effort (with nothing named, that machine picks), and compares by this host's own list
    for the tool: the hub does not read that machine's list, and the person's Settings → Agents choices were picked from
    this host's list, so an alias meets them as this host resolves it. A hub without the tool, or without its list in the
-   bound, compares ids ignoring case.
+   bound, compares ids ignoring case. Only a model named without an effort reads the list (`sameModelFor`), so only such a
+   linked start can wait, at most the check's bound (`START_AGENT_MODEL_CHECK_MS`), before its card.
 
    The words on `difficulty` and `worktree` are the loose guidance #729 asked for (an agent may ignore them, and a
    project's AGENTS.md wins): light for lookups, small fixes and reviews, heavy for design, security and data loss; a
