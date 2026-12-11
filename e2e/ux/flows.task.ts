@@ -353,7 +353,8 @@ uxTask({
     await u.until('the choices', () => expect(choices).toBeVisible())
     await u.click(choices, { among: page.locator('[data-testid^="mail-ask-choices-"] button') })
   },
-  goal: async (page) => expect(page.locator('[data-testid^="mail-ask-"]')).toHaveCount(0),
+  // Answered: no mail waits on the person
+  goal: async (page) => expect(page.locator('[data-testid^="mail-waiting-"]')).toHaveCount(0),
   budget: { operators: 9, M: 2, seconds: 6.0 },
 })
 
@@ -375,7 +376,8 @@ uxTask({
     await u.fill(page.getByTestId('mail-reply'), 'Neither: ask the owner')
     await u.click(page.getByTestId('mail-send'))
   },
-  goal: async (page) => expect(page.locator('[data-testid^="mail-ask-"]')).toHaveCount(0),
+  // Answered: no mail waits on the person
+  goal: async (page) => expect(page.locator('[data-testid^="mail-waiting-"]')).toHaveCount(0),
   budget: { operators: 38, M: 2, seconds: 15.0 },
 })
 

@@ -54,14 +54,14 @@ test('a written answer in the reply box reaches the session as the answer to tha
     await relay.listen(RECOVERY_RELAY_PORT)
     await page.goto('/')
     await page.getByTestId('counter').click()
-    // The session is this host's: its pane beside the list, the mail at its foot, the reply box under it
-    const card = page.getByTestId('inbox-right').getByTestId(`mail-ask-${QUESTION}`)
-    await expect(card).toBeVisible()
+    // The mail beside the list, under its session's header, the reply box under it (#2728)
+    await expect(page.getByTestId('inbox-right').getByTestId(`mail-bubble-${QUESTION}`)).toBeVisible()
     const box = page.getByTestId('inbox-right').getByLabel('Your reply')
     // Neither choice: words of the person's own, sent with Enter
     await box.fill('Both, in one line each')
     await box.press('Enter')
-    await expect(card).toHaveCount(0)
+    // Answered: its row leaves the list
+    await expect(page.getByTestId(`mail-waiting-${QUESTION}`)).toHaveCount(0)
 
     const { result } = await hostCall(port, 'mail.read', { id: QUESTION })
     const view = result as { mail: { needsReply: boolean; answered: boolean }; replies: { body: string; replyTo: string | null; sender: { kind: string }; choice: { n: number } | null }[] }
