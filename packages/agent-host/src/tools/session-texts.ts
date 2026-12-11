@@ -6,7 +6,7 @@ import { RATE_LIMITED, SERVER_OVERLOADED } from '../adapters/overloaded.js'
 import { appMessageFrame } from './app-messages.js'
 import { buildHandoffRecord, shiftPartLines } from './handoff-record.js'
 import { scriptMessageFrame } from './script-messages.js'
-import { handoffRefused, heirTold, movedWork, originalTold, resetTold, staleId } from './handoff-texts.js'
+import { handoffCard, handoffRefused, heirTold, movedWork, originalTold, resetTold, staleId } from './handoff-texts.js'
 import { quittingNow } from '../kernel/tool-answers.js'
 import { worktreeSetupNotice } from './start-texts.js'
 
@@ -123,6 +123,7 @@ export const SESSION_TEXTS: SessionTexts = {
   handoffRecord: buildHandoffRecord,
   shiftPartLines,
   assistantFrom: (name) => `The Assistant (${JSON.stringify(name)})`,
+  handoffCard,
   appMessageFrame,
   scriptMessageFrame,
 }

@@ -120,6 +120,7 @@ export type SessionTexts = {
   shiftPartLines(note: string, by: number): string
   /** Who gives a handoff's instructions: the Assistant, by its name */
   assistantFrom(name: string): string
+  handoffCard(fact: { name: string; tool: string; preset: string; instructions: string | undefined }): string
   appMessageFrame(app: AppMessageSource, text: string, via?: AppViewPlace): string
   scriptMessageFrame(credential: string, text: string): string
 }

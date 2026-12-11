@@ -59,6 +59,6 @@ describe("the Assistant's questions", () => {
     const html = renderToStaticMarkup(<AssistantDialogs session={assistant} ask="handoff" onDone={() => {}} />)
     expect(html).toContain('Hand off the Assistant to a fresh one?')
     expect(html).toContain('this session is archived')
-    expect(html).not.toContain('handoff-delete-toggle')
+    expect(/<label[^>]*data-testid="handoff-delete-toggle"[^>]*>/.exec(html)![0]).toContain('hidden=""')
   })
 })

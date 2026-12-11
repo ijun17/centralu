@@ -101,22 +101,22 @@ export function ConfirmHandoff({
         ) : (
           <KeepNote backgroundTasks={backgroundTasks} />
         )}
-        {!assistant && (
-          <label
-            className={`mt-2 flex cursor-pointer items-start gap-2 text-xs ${
-              'text-ink-muted hover:text-ink'
-            }`}
-            data-testid="handoff-delete-toggle"
-          >
-            <input
-              type="checkbox"
-              className="mt-0.5 accent-ink-muted"
-              checked={deleteOld}
-              onChange={(e) => setDeleteOld(e.target.checked)}
-            />
-            <span>Archive this session after the handoff</span>
-          </label>
-        )}
+        <label
+          // The Assistant's one before always goes: no choice to keep it (#2783)
+          hidden={assistant}
+          className={`mt-2 flex cursor-pointer items-start gap-2 text-xs ${
+            'text-ink-muted hover:text-ink'
+          }`}
+          data-testid="handoff-delete-toggle"
+        >
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-ink-muted"
+            checked={deleteOld}
+            onChange={(e) => setDeleteOld(e.target.checked)}
+          />
+          <span>Archive this session after the handoff</span>
+        </label>
 
         <div className="mt-4 flex justify-end gap-2">
           <button className="rounded-md px-2 py-1 text-sm text-ink-faint hover:text-ink" onClick={onCancel}>
