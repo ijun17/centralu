@@ -60,13 +60,16 @@ export const settingsAbove = (params: unknown): boolean => {
  * says it may not: its own, or one not below it (owner 2026-12-11 and 2026-12-12, #2749). With no host to read the table, every
  * such change is refused, so none goes through unchecked
  */
-export const changesNotBelow =
+const changesNotBelow =
   (fields: readonly string[]) =>
   (params: unknown, session: string, host: RightsHost | null): boolean => {
     const p = asObj(params)
     if (!fields.some((k) => k in p)) return false
     return typeof p.sessionId !== 'string' || !host || host.changeRefused(session, p.sessionId)
   }
+/** `agents.updateSettings`'s run settings and `agents.switchTool`'s tool, each refused from a session not above the target */
+export const settingsNotBelow = changesNotBelow(['model', 'effort', 'serviceTier'])
+export const toolNotBelow = changesNotBelow(['tool'])
 
 /** A switch turned on, or a value that is not plainly `false` */
 export const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
