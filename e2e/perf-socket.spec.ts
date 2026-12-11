@@ -59,7 +59,7 @@ test('9 sessions streaming over the socket, one of them open', async ({ page, br
     await cdp?.send('Performance.enable')
     const taskSeconds = async () => {
       if (!cdp) return 0
-      const { metrics } = (await cdp.send('Performance.getMetrics')) as { metrics: { name: string; value: number }[] }
+      const { metrics } = await cdp.send('Performance.getMetrics')
       return metrics.find((m) => m.name === 'TaskDuration')?.value ?? 0
     }
     const frames = page.evaluate((ms) => {
