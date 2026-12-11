@@ -18,6 +18,11 @@ For the Assistant the successor stands in its seat (no project, the Assistant's 
 before is archived, takes the role: mail sent to `assistant` and not settled goes to it (`AssistantSlot.roleFollows`).
 The window follows it on `session_handed_off`, which moves `assistantId` before the archive removes the one before.
 
+**While it runs** (#2786). The host answers after the archive, so from the person's confirm until the call ends the
+session's row and header carry a quiet "Handing off…" or "Resetting…" capsule (`ReplacingMark`, the store's `replacing`,
+which is also the guard against a second call); a refusal takes it off with the toast. The window's row goes at
+`session_deleted`, which the archive says before it drops the session's search index.
+
 **Why the one before always goes.** The host has one Assistant. Two standing would split the role: the mail to
 `assistant`, the Assistant's screen and the starter of its children would each name one of them. While the two stand
 for a moment (the successor is made before the archive), `assistantId` reads the newest (`Store.sessions.assistantId`,
