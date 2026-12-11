@@ -310,7 +310,7 @@ export class HandoffFlow {
     if (!heir) return
     // Held as every replace holds its original: a reset of the heir meanwhile would leave the role with an archived one
     await this.holding(heir.id, async () => {
-      for (const m of [...this.host.meta.values()]) {
+      for (const m of this.host.meta.values()) {
         if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, RESET)
       }
     })
