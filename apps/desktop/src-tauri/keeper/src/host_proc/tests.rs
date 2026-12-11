@@ -850,3 +850,25 @@ fn the_waits_for_a_host_cover_its_own_shutdown_bound() {
     // The stop for good: the line, then the usual way (`stop_by_line`), well inside what a quit waits for (60 s, `STOP_TIMEOUT`)
     assert!(STOP_WAIT + STOP_GRACE < Duration::from_secs(30), "{:?}", STOP_WAIT + STOP_GRACE);
 }
+
+#[test]
+fn a_bundle_starts_with_the_heap_flags_its_bundle_info_names_and_no_others() {
+    let dir = std::env::temp_dir().join(format!("cc-node-flags-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let main = dir.join("main.mjs");
+    let args = |flags: serde_json::Value| {
+        std::fs::write(dir.join("bundle-info.json"), serde_json::json!({ "protocolVersion": 2, "nodeFlags": flags }).to_string()).unwrap();
+        bundled_args(&main, &["--extra".into()])
+    };
+    let rest = |a: &[String]| a.iter().position(|x| x.ends_with("main.mjs")).map(|i| a[i..].to_vec());
+    let a = args(serde_json::json!(["--max-semi-space-size=1"]));
+    assert_eq!(a[0], "--max-semi-space-size=1");
+    assert_eq!(rest(&a).unwrap(), [main.to_string_lossy().to_string(), "--port".into(), "0".into(), "--watch-parent".into(), "--extra".into()]);
+    let a = args(serde_json::json!(["--optimize-for-size", "--max-old-space-size=512", "--import", "--require=/tmp/x.js", "--max-semi-space-size=1;x", "--max-semi-space-size=", "-e", 3]));
+    assert_eq!(a[..2], ["--optimize-for-size".to_string(), "--max-old-space-size=512".into()]);
+    assert!(a[2].ends_with("main.mjs"), "{a:?}");
+    assert!(args(serde_json::json!("--max-semi-space-size=1"))[0].ends_with("main.mjs"));
+    std::fs::remove_file(dir.join("bundle-info.json")).unwrap();
+    assert!(bundled_args(&main, &[])[0].ends_with("main.mjs"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

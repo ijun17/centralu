@@ -698,6 +698,22 @@ describe('how the host is started', () => {
     expect(hostCommand('node', 'C:\\h\\main.mjs', { port: 9000, dataDir: 'C:\\d', platform: 'win32' }).detached).toBe(false)
   })
 
+  it("starts a bundle with the V8 flags its bundle-info.json names, and only flags that size the heap (#2792)", () => {
+    const dir = tempDir()
+    const entry = join(dir, 'main.mjs')
+    const flags = (nodeFlags: unknown) => {
+      writeFileSync(join(dir, 'bundle-info.json'), JSON.stringify({ protocolVersion: 2, nodeFlags }))
+      return hostCommand('node', entry, { port: 1, dataDir: '/d', platform: 'linux' }).args.slice(0, -6)
+    }
+    expect(flags(['--max-semi-space-size=1'])).toEqual(['--max-semi-space-size=1'])
+    expect(flags(['--optimize-for-size', '--max-old-space-size=512', '--import', '--require=/tmp/x.js', '--max-semi-space-size=1;x', '-e', 3])).toEqual([
+      '--optimize-for-size',
+      '--max-old-space-size=512',
+    ])
+    expect(flags('--max-semi-space-size=1')).toEqual([])
+    expect(hostCommand('node', join(dir, 'elsewhere', 'main.mjs'), { port: 1, dataDir: '/d', platform: 'linux' }).args[0]).toBe(join(dir, 'elsewhere', 'main.mjs'))
+  })
+
   it('loads TypeScript only for a source entry', () => {
     expect(hostCommand('node', '/src/main.ts', { port: 1, dataDir: '/d', platform: 'darwin' }).args.slice(0, 3)).toEqual([
       '--import',
