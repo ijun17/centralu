@@ -74,9 +74,6 @@ export type HandoffFlowHost = {
   readonly assistantSlot: { assistantPeek(): SessionInfo | null; roleFollows(assistantId: string): void }
 }
 
-/** Whether a reset of the Assistant (#2784) gives the new one its children and open mail; when false they stay with the archived one */
-const RESET_MOVES_WORK = true
-
 /** A handoff's refusal, logged with who asked and for which session */
 export function loggedHandoffRefusal(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false } {
   console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${JSON.stringify(refused)}`)
@@ -104,7 +101,7 @@ export class HandoffFlow {
   constructor(
     private readonly host: HandoffFlowHost,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
-    /** A reset gives the new Assistant what the one before had (`RESET_MOVES_WORK`) */
+    /** A reset gives the new Assistant what the one before had: its children and open mail */
     private readonly children: Pick<HandoffChildren, 'moveChildren'>,
   ) {}
 
@@ -248,7 +245,7 @@ export class HandoffFlow {
 
   /**
    * The person's reset of the Assistant (`assistant.reset`, #2784): a new, empty Assistant with the same settings takes its
-   * place, and the one before is archived. `RESET_MOVES_WORK` says whether what it had (its children and open mail) moves along
+   * place, what the one before had (its children and open mail) moves along, and the one before is archived
    */
   async resetAssistant(): Promise<SessionInfo> {
     const target = this.host.assistantSlot.assistantPeek()
@@ -295,7 +292,7 @@ export class HandoffFlow {
         ...(how.personsPick ? { personsPick: true as const } : {}),
       })
       this.host.rename(info.id, target.name)
-      if (!note && RESET_MOVES_WORK) this.children.moveChildren(sessionId, info.id, 'reset')
+      if (!note) this.children.moveChildren(sessionId, info.id, 'reset')
       // The stored grid every window reads, then the event each window moves the panel on its screen by
       this.host.layout.handedOff(sessionId, info.id)
       this.host.emit({ type: 'session_handed_off', sessionId, to: info.id })

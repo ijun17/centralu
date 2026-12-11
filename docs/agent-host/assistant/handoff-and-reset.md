@@ -9,7 +9,7 @@ archive it, which left its children and open mail with a session nobody works in
 | Call | `agents.handoff` with the Assistant's id | `assistant.reset` |
 | The new Assistant starts from | A note built from the record, as any handoff's | Nothing: an empty conversation |
 | Its settings | The one before's when the tool stays, else none of the tool's own (`heirSettings`); its preset always | The one before's, same tool |
-| The one before's children and open mail | Moved, listed in the note (scope `goes`) | Moved when `RESET_MOVES_WORK` (scope `reset`), and the new one is told in one line (`resetTold`); with nothing moved, no line |
+| The one before's children and open mail | Moved, listed in the note (scope `goes`) | Moved (scope `reset`), and the new one is told in one line (`resetTold`); with nothing moved, no line |
 | The one before | Archived, always: there is no choice to keep it | Archived |
 
 **One path.** Both are `HandoffFlow.replace` (`sessions/handoff/handoff-flow.ts`), the window's handoff: the successor,
@@ -21,11 +21,12 @@ The window follows it on `session_handed_off`, which moves `assistantId` before 
 **Why the one before always goes.** The host has one Assistant. Two standing would split the role: the mail to
 `assistant`, the Assistant's screen and the starter of its children would each name one of them. While the two stand
 for a moment (the successor is made before the archive), `assistantId` reads the newest (`Store.sessions.assistantId`,
-`SessionTable.assistantId`), so mail sent in that moment already reaches the successor.
+`SessionTable.assistantId`), so mail sent in that moment already reaches the successor. A host that stops in that
+moment leaves both standing, and nothing finishes the replace on the next start yet (#2798).
 
 **Why a reset moves the work.** The children's reports and the open mail are addressed to the Assistant the person keeps
-working with; left with an archived one, a report would wait for a reader that never comes. `RESET_MOVES_WORK` and the
-line the new Assistant reads (`resetTold`, `tools/handoff-texts.ts`) are each in one place.
+working with; left with an archived one, a report would wait for a reader that never comes. The line the new Assistant
+reads is `resetTold` (`tools/handoff-texts.ts`).
 
 **The note's folder.** A handoff note lives in its project's folder (`<data>/handoff/<project id>/`); the Assistant has
 no project, so its notes have a folder of their own, `<data>/handoff/assistant/` (`noteSeat`, `sessions/session-facts.ts`).
