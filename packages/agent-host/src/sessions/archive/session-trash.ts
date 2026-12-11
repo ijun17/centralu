@@ -314,9 +314,11 @@ export class SessionTrash {
   private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
     /*
      * A delete still running is waited for (#839): the session is in the session archive before its last steps, and the
-     * windows list it there from `session_deleted` on, while its search index still goes (#2786)
+     * windows list it there from `session_deleted` on, while its search index still goes (#2786). Awaited only then: any
+     * await before `trashBusy` is set lets a delete in between
      */
-    await this.trashing.get(sessionId)?.catch(() => undefined)
+    const archiving = this.trashing.get(sessionId)
+    if (archiving) await archiving.catch(() => undefined)
     if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.host.worktrees.worktreeCleanup.has(sessionId)) {
       throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     }
