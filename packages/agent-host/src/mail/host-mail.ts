@@ -15,6 +15,7 @@ import { Mailbox } from './mailbox.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import { localMail } from './local-mail.js'
 import { mailPorts } from './mail-ports.js'
+import { owedAbove, stillOwed } from './answers.js'
 import { remoteMail } from './remote-mail.js'
 import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
@@ -176,7 +177,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return r.kind === 'ready' && Number.isFinite(at) ? { ...r, stoppedAt: at } : r
     },
     deliver: (id, input, late) => live.deliver(id, input, late),
-    note: (id, text) => live.note(id, text),
+    note: (id, line) => live.note(id, line),
   }
   const delivery = new MailDelivery(
     records,
@@ -192,6 +193,11 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   )
   const reminders = new MailReminders(mailbox, records, {
     now,
+    sweepEveryMs: delivery.sweepEveryMs,
+    personWroteSince: (address, since) => {
+      const party = parseAddress(address)
+      return party?.kind === 'session' && store.messages.personWroteSince(party.sessionId, since)
+    },
     // A session of this host; another computer's is reminded by its own host
     rest: (address) => {
       const party = parseAddress(address)
@@ -203,7 +209,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       return party?.kind === 'session' ? delivery.remind(party.sessionId, text) : false
     },
   })
-  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, records.messages, addressOf), {
+  const mail: MailPort = mailPorts(localMail(mailbox, addressOf), remoteMail(across, mailbox, addressOf), {
     caller: (id) => {
       const s = sessions.sessionInfo(id)
       // Its parent: the session that started it, in this project or (recorded apart) another
@@ -214,6 +220,12 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     address: addressOf,
     records: records.messages,
     across,
+    note: (id, line) => live.note(id, line),
+    stillOwed: (reader, other, rootId) => stillOwed(records, reader, other, rootId),
+    owedAbove: (reader, mailId) => {
+      const m = records.messages.message(mailId)
+      return m ? owedAbove(records, reader, m) : null
+    },
   })
   const hooks: MailHooks = {
     address: addressOf,

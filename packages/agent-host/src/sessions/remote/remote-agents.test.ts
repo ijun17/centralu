@@ -74,7 +74,7 @@ class Mail {
       send: async (callerId, childId, text) => {
         if (this.refusal) return { ok: false, why: 'link_down', said: this.refusal }
         this.sent.push({ callerId, childId, text })
-        return { ok: true, messageId: `hub.m_${++this.n}`, to: 'Child', address: childId, computer: 'Box' }
+        return { ok: true, messageId: `hub.m_${++this.n}`, to: 'Child', address: childId, computer: 'Box', ended: null, withdrawn: [] }
       },
       gone: (childId) => void this.gone.push(childId),
     }

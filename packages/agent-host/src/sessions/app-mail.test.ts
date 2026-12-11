@@ -101,8 +101,8 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     const { sessionId, mailId } = await started('Which length?', { choices: ['Short', 'Long'] })
     expect((await answers('notes', mailId)).structured).toEqual({ state: 'waiting', replies: [] })
 
-    const first = await mail.hooks.mail!.reply(sessionId, { mailId, text: 'Short, as asked.', choice: 1 })
-    const second = await mail.hooks.mail!.reply(sessionId, { mailId, text: 'Long after all.', choice: 2 })
+    const first = await mail.hooks.mail!.reply(sessionId, { mailId, kind: 'answer', text: 'Short, as asked.', choice: 1 })
+    const second = await mail.hooks.mail!.reply(sessionId, { mailId, kind: 'answer', text: 'Long after all.', choice: 2 })
     expect((await answers('notes', mailId)).structured).toEqual({
       state: 'answered',
       replies: [

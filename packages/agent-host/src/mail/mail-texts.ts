@@ -17,8 +17,8 @@ export type MailTexts = {
   handledWithoutReply(mail: MailRow, by: { name: string; id: string } | null): string
   /** W7 to W11: mail given to its reader in one input, one mail whole or a list of several */
   delivered(items: readonly ReaderMail[], view: MailView): string
-  /** W17: the reader rested without replying to these */
-  reminder(items: readonly ReaderMail[], view: MailView): string
+  /** W17: the reader rested without answering these; `toPerson`: its open asks to the person, which it may close (docs/plans/mail-kinds.md §1.5) */
+  reminder(items: readonly ReaderMail[], view: MailView, toPerson: readonly MailRow[]): string
   /** W18: `by` did not answer `mail` after two reminders, so Centralu marked it handled */
   unansweredAfterReminders(mail: MailRow, by: { name: string; id: string }): string
   /** W19: `by` stopped without answering `mail`, so Centralu marked it handled */

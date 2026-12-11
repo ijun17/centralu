@@ -21,6 +21,31 @@ export class MailReplies {
       .run({ messageId, recipient, how, at, answerId: answerId ?? null }).changes
   }
 
+  /**
+   * `recipient`'s answer ends its row of ask `messageId` (docs/plans/mail-kinds.md §2.2 rule 1): an owed row, or one marked `done`, since a
+   * late answer is still the answer. Returns whether it ended it
+   */
+  answer(messageId: string, recipient: string, at: number, answerId: string): boolean {
+    return (
+      this.t.db
+        .prepare(
+          `UPDATE mail_recipients SET settled = 'answered', settled_at = @at, answer_id = @answerId, ${linkHoldEnds(`'answered'`)}
+            WHERE message_id = @messageId AND recipient = @recipient
+              AND ((settled IS NULL AND answer_id IS NULL) OR settled = 'done')
+              AND EXISTS (SELECT 1 FROM mail m WHERE m.id = @messageId AND ${WATCHED})`,
+        )
+        .run({ messageId, recipient, at, answerId }).changes > 0
+    )
+  }
+
+  /**
+   * Whether a row of the mail `m` replies to names `m` as the answer that ended it: what makes a mail an answer (§1.5). An answer's `reply_to` is
+   * the ask it ended, so the read is by that ask's key, never a scan of `answer_id`
+   */
+  isAnswer(m: { id: string; replyTo: string | null }): boolean {
+    return m.replyTo !== null && this.t.db.prepare(`SELECT 1 FROM mail_recipients WHERE message_id = ? AND answer_id = ? LIMIT 1`).get(m.replyTo, m.id) !== undefined
+  }
+
   /** The recipient's answer is held for the person: the row keeps it and stays open (D8) */
   answerHeld(messageId: string, recipient: string, answerId: string): void {
     this.t.db.prepare(`UPDATE mail_recipients SET answer_id = ? WHERE message_id = ? AND recipient = ? AND settled IS NULL`).run(answerId, messageId, recipient)

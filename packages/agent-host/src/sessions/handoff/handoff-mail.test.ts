@@ -91,7 +91,7 @@ const at = addressOf
 /** A question from one session to others, as the `mail` tool sends it (needs a reply) */
 const ask = (h: Host, from: string, to: string[], text: string) => h.m.mailbox.send(at(from), { to: at(to[0]!), text, needsReply: true })
 /** An answer to a message, as the `mail` tool's reply sends it */
-const answer = (h: Host, from: string, to: string, text: string) => h.m.mailbox.reply(at(from), { mailId: to, text }).message
+const answer = (h: Host, from: string, to: string, text: string) => h.m.mailbox.reply(at(from), { mailId: to, kind: 'answer', text }).message
 /** Work given by mail: a task, delivered and read as a delegation writes it */
 const give = (h: Host, from: string, to: string, text: string) => h.m.mailbox.send(from === PERSON ? PERSON : at(from), { to: at(to), text, needsReply: true })
 /** Whether the message waits for `recipient`'s delivery (due by the time the debounce is over) */
@@ -101,7 +101,7 @@ const taskTo = (child: string, sender: string) => read.to(at(child)).filter((x) 
 /** The child replies to the mail that started it, as the `mail` tool's reply does: its result */
 const replies = async (h: Host, child: string, text: string) => {
   const [task] = read.to(at(child)).filter((x) => x.message.needsReply)
-  return h.m.mailbox.reply(at(child), { mailId: task!.message.id, text }).to
+  return h.m.mailbox.reply(at(child), { mailId: task!.message.id, kind: 'answer', text }).to
 }
 /** The note's line for a moved message, as `movedMessage` words it */
 const unreadLine = (firstLine: string, id: string) =>

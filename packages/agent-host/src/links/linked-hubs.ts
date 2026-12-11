@@ -27,7 +27,7 @@ export type AppsPeer = {
  */
 
 /** `mail`: it takes mail from the sessions it started here */
-type Hub = { id: string; name: string; label: string | null; client: number | null; mail: boolean; apps: boolean; you: string | null; upAt: number; offered: boolean }
+type Hub = { id: string; name: string; label: string | null; client: number | null; mail: boolean; apps: boolean; kinds: boolean; you: string | null; upAt: number; offered: boolean }
 // `upAt`: the last time its link was known up (an offer, or the end of the connection it offered on). `offered`: it offered on
 // this run; a hub kept from an earlier run (`MAIL_HUBS_KEY`) has not, and stands only for mail to the person until it does
 
@@ -92,7 +92,7 @@ export class LinkedHubs {
     const read = KeptMailHubs.safeParse(kept)
     // One down past `KEPT_MAIL_HUB_MS` is forgotten at its first use (`peer`)
     for (const h of read.success ? read.data : []) {
-      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, mail: true, apps: false, you: h.you, upAt: h.at, offered: false })
+      this.hubs.set(h.id, { id: h.id, name: h.name || h.id, label: h.label, client: null, mail: true, apps: false, kinds: false, you: h.you, upAt: h.at, offered: false })
     }
   }
 
@@ -150,7 +150,7 @@ export class LinkedHubs {
     }
     const prev = this.hubs.get(o.hub.id)
     const name = displayName(o.hub.name, 120) || o.hub.id
-    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, you: o.you ?? null, upAt: Date.now(), offered: true })
+    this.hubs.set(o.hub.id, { id: o.hub.id, name, label: o.hub.label ?? null, client, mail, apps, kinds: o.mailKinds === true, you: o.you ?? null, upAt: Date.now(), offered: true })
     if (mail || prev?.mail) this.keepMailHubs()
     const waiting = this.waiting.get(client)
     this.waiting.delete(client)
@@ -211,7 +211,7 @@ export class LinkedHubs {
    * it offered on and no other. `you`: this machine's id there, which a hub that offers no mail does not say. `label`: the
    * prefix its own sessions go under here (`labelHere`, remote-hub.md §3.3); `offered`: the one it offered, which its other machines use
    */
-  peer(hubId: string): { id: string; name: string; label: string; offered: string | null; reachable: boolean; you: string | null; call(method: string, params: unknown): Promise<unknown> } | undefined {
+  peer(hubId: string): { id: string; name: string; label: string; offered: string | null; reachable: boolean; you: string | null; kinds: boolean; call(method: string, params: unknown): Promise<unknown> } | undefined {
     const h = this.hubs.get(hubId)
     if (!h) return undefined
     if (this.expired(h) && h.mail) {
@@ -229,6 +229,7 @@ export class LinkedHubs {
       offered: h.label,
       reachable: h.client !== null,
       you: h.you,
+      kinds: h.kinds,
       call: (method, params) => {
         const client = this.hubs.get(hubId)?.client
         if (client === null || client === undefined) return Promise.reject(new Error(`${h.name} is ${NOT_REACHABLE}`))

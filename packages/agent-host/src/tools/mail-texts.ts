@@ -4,7 +4,7 @@ import type { MailTexts, StopReason, ReaderMail, MailView, Refusal } from '../ma
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { toolRefusal } from './answer.js'
 import { call, FILL } from '../kernel/call-shape.js'
-import { choicesText, mailText, partyText, quotedFirstLine, settledWords } from './mail-reading.js'
+import { choicesText, kindOf, mailText, partyText, quotedFirstLine, settledWords } from './mail-reading.js'
 import { sessionLabel, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { notice } from '../kernel/notice.js'
 import { acrossRefused } from './remote-texts.js'
@@ -30,7 +30,9 @@ function deliveredLine(i: ReaderMail, view: MailView): string {
   if (m.sender === CENTRALU) return `- Centralu, ${m.id}: ${quotedFirstLine(m)}`
   const from = isPerson(m.sender) ? 'the person' : partyText(m.sender, view)
   const settled = settledWords(i)
-  const what = m.replyTo !== null && !m.needsReply ? `, a reply to your ${m.replyTo}` : settled ? `, ${settled}` : m.needsReply ? `, needs your reply${m.choices ? ', with choices' : ''}` : m.choices ? ', with choices, needs no reply' : ''
+  const kind = kindOf(i)
+  const what =
+    kind === 'answer' ? `, an answer to your ${m.replyTo ?? ''}` : kind === 'note' ? ', a note' : `, an ask, ${settled ?? `needs your answer${m.choices ? ', with choices' : ''}`}`
   return `- ${from}, ${m.id}${what}: ${quotedFirstLine(m)}`
 }
 
@@ -42,10 +44,12 @@ export const MAIL_TEXTS: MailTexts = {
     if (only && items.length === 1) return mailText(only, view)
     return [`[Centralu] ${items.length} messages. Read them with ${call('mail', 'read')} before you act on them:`, ...items.map((i) => deliveredLine(i, view))].join('\n')
   },
-  reminder: (items, view) => {
-    const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${quotedFirstLine(i.message)} → ${call('mail', 'reply', { mailId: i.message.id, text: FILL, ...(i.message.choices ? { choice: 1 } : {}) })}`)
+  reminder: (items, view, toPerson) => {
+    const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${quotedFirstLine(i.message)} → ${call('mail', 'reply', { mailId: i.message.id, kind: 'answer', text: FILL })}`)
     const one = items[0]?.message.id ?? ''
-    return [notice('You rested without replying to:'), ...lines, `If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.`].join('\n')
+    // §1.5: an ask to the person they may have answered in the conversation, which only its sender closes
+    const cards = toPerson.map((m) => ` You also have an open ask to the person, ${m.id} ${quotedFirstLine(m)}: if they answered it in the conversation, close it with ${call('mail', 'handled', { mailId: m.id })}.`)
+    return [notice('You rested without answering:'), ...lines, `A question first: the same call with kind: "ask". If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.${cards.join('')}`].join('\n')
   },
   unansweredAfterReminders: (m, by) => notice(`${sessionLabel(by)} did not answer your ${m.id} ${quotedFirstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
   stoppedWithout: (m, by, reason) =>
@@ -82,8 +86,14 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
       return toolRefusal(what, `${offersChoices(r.mailId)}:\n${choicesText(r.choices).split('\n').slice(1).join('\n')}`)
     case 'no_choices':
       return toolRefusal(what, offersNoChoices(r.mailId))
-    case 'choice_zero_text':
-      return toolRefusal(what, 'choice 0 means none of these, so say what in text.')
+    case 'choices_need_ask':
+      return toolRefusal(what, 'choices are answers to pick from, so they go with kind: "ask".')
+    case 'choice_needs_answer':
+      return toolRefusal(what, 'choice picks from the ask you answer, so it goes with kind: "answer".')
+    case 'no_text':
+      return toolRefusal(what, 'give text (an answer may give choice instead).')
+    case 'app_takes_answers':
+      return toolRefusal(what, `the app takes no mail, so only an answer goes to it. To ask something first, ask the person: ${call('mail', 'send', { to: 'person', kind: 'ask', text: FILL })}.`)
     case 'too_long':
       return mailTooLong(what, r.limit)
     case 'untrusted':

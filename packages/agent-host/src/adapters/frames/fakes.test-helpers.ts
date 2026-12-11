@@ -20,13 +20,13 @@ const SELF = '5e550000-0000-4000-8000-0000000000a0'
 
 const ASKED = { id: 'm1', sender: 'session:h/5e550000-0000-4000-8000-0000000000d0', senderProject: null, kind: 'message', needsReply: true, replyTo: null, rootId: 'm1', causeId: null, depth: 0, urgent: false, body: 'Which license file should the readme link to?', facts: {}, choices: null, subject: null, dedupeKey: null, origin: 'mail', legacyThread: null, createdAt: 0 } as const
 const ROW = { messageId: 'm1', recipient: 'session:h/5e550000-0000-4000-8000-0000000000a0', recipientProject: null, via: null, dueAt: 0, attemptAt: null, deliveredAt: 0, readAt: null, held: null, attempts: 0, lastError: null, givenAgainAt: null, turnSeq: null, settled: null, settledAt: null, answerId: null, reminded: 0, remindedAt: null, releasedAt: null, releasedWhy: null, toldAt: null }
-const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [ROW] }
+const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [ROW], answer: false }
 
 /** The recorded session's mailbox: one mail from the docs worker that needs its reply */
 const fakeMailbox: MailPort = {
-  view: () => ({ me: ROW.recipient, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null }),
-  send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? ('sessionId' in input.to ? input.to.sessionId : input.to.shownId) : input.to }),
-  reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message }),
+  view: () => ({ me: ROW.recipient, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null, owed: () => null }),
+  send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? ('sessionId' in input.to ? input.to.sessionId : input.to.shownId) : input.to, owed: null }),
+  reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message, text: 'm2', ended: ITEM.message, withdrawn: [], owed: null }),
   handled: async () => ({ how: 'done', mail: ITEM.message }),
   read: async () => ({ mail: ITEM, answers: null, replies: [] }),
   unread: async () => ({ items: [ITEM], more: 0 }),

@@ -76,9 +76,9 @@ describe('a mail opened', () => {
     const w = ready()
     const asked = w.send(PERSON, A, 'Port the lexer.')
     w.clock.t += 10
-    const report = w.mail.reply(A, { mailId: asked, text: 'Ported. Merge it?' }).message.id
+    const report = w.mail.reply(A, { mailId: asked, kind: 'answer', text: 'Ported. Merge it?' }).message.id
     w.clock.t += 10
-    const later = w.mail.reply(A, { mailId: asked, text: 'Tests pass too.' }).message.id
+    const later = w.mail.reply(A, { mailId: asked, kind: 'note', text: 'Tests pass too.' }).message.id
     w.news.length = 0
     const opened = w.person.read(report)
     expect(opened.answers?.id).toBe(asked)

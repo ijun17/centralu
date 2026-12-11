@@ -17,6 +17,8 @@ export const HubOffer = z.object({
   mail: z.boolean().optional(),
   you: MachineId.optional(),
   apps: z.boolean().optional(),
+  /** It sends and reads mail kinds (`ends`, `ended`; docs/plans/mail-kinds.md §5); absent: an older hub, whose mail is downgraded for it */
+  mailKinds: z.boolean().optional(),
 })
 export type HubOffer = z.infer<typeof HubOffer>
 /**
@@ -32,6 +34,8 @@ export const HubMailParams = z.object({
   /** As the hub names it (`session:<hub id>/<id>`); none: the session that started the sender */
   to: z.string().min(1).max(300).optional(),
   replyTo: z.string().min(1).max(200).optional(),
+  /** With `replyTo` (docs/plans/mail-kinds.md §5): false for an ask (`needsReply`) or a note said in reply; absent: an answer */
+  ends: z.boolean().optional(),
   name: z.string().max(500).optional(),
   /** Written as the machine's notice, never the hub's, and only to a session that mailed one of the machine's sessions */
   notice: z.boolean().optional(),
@@ -40,14 +44,15 @@ export const HubMailParams = z.object({
   /** With `to: 'person'` (#1987); an older hub refuses `person` as `bad_address` */
   subject: z.string().max(500).optional(),
   choices: z.array(z.string().max(500)).max(10).optional(),
-  /** On a reply to mail with choices (#2633): the number picked, 0 for none of them */
+  /** On an answer to an ask with choices (#2633): the number picked; 0 from an older peer is an answer in words */
   choice: z.number().int().min(0).max(10).optional(),
 })
 export type HubMailParams = z.infer<typeof HubMailParams>
 /** A refusal writes nothing; `not_yours`: this hub did not start that session (another hub may have) */
 export const HubMailResult = z.union([
-  // `address`: the recipient as the hub names it, which the sender's copy is kept under
-  z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300) }),
+  // `address`: the recipient as the hub names it, which the sender's copy is kept under. `ended`: whether an answer ended its ask on the
+  // host that holds the reader's row (docs/plans/mail-kinds.md §5); absent from an older host, which ended it
+  z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300), ended: z.boolean().optional() }),
   z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) }),
 ])
 export type HubMailResult = z.infer<typeof HubMailResult>
@@ -63,6 +68,8 @@ export const HostMailParams = z.object({
   needsReply: z.boolean().optional(),
   urgent: z.boolean().optional(),
   replyTo: z.string().min(1).max(200).optional(),
+  /** As `HubMailParams.ends` */
+  ends: z.boolean().optional(),
   notice: z.boolean().optional(),
   /** As `HubMailParams.id` */
   id: z.string().min(1).max(200).optional(),

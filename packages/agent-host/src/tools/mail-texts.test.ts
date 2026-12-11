@@ -47,7 +47,7 @@ describe('MAIL_TEXTS', () => {
     w.clock.t += 10
     const name = w.mailbox.send(C, { to: B, text: 'Which name reads better?', needsReply: false, choices: ['x', 'y'] })
     w.clock.t += 10
-    const reply = w.mailbox.reply(A, { mailId: asked.id, text: 'Yes, go.' }).message
+    const reply = w.mailbox.reply(A, { mailId: asked.id, kind: 'answer', text: 'Yes, go.' }).message
     await w.advance(0)
     expect(w.to('b').map((d) => d.input.text)).toEqual([
       [

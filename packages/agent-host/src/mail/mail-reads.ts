@@ -5,6 +5,7 @@ import { shortId } from '../kernel/session-ref.js'
 import { find } from '../kernel/find.js'
 import { MailRefused, type ReaderMail, type MailRead, type MailView } from './port.js'
 import type { AppRef } from '../apps/port.js'
+import { stillOwed } from './answers.js'
 
 /** `find`'s filters, as the mailbox reads them: `party` an address, `since` a time */
 export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
@@ -109,9 +110,14 @@ export class MailReads {
   appAnswers(app: string, mailId: string): AppAnswers | null {
     const m = this.d.records.messages.message(mailId.trim())
     if (!m || m.sender !== app) return null
-    const replies = this.d.records.messages.repliesTo(m.id).map((r) => ({ id: r.id, text: r.body, at: r.createdAt, ...(r.facts.choice ? { choice: r.facts.choice } : {}) }))
+    // Only answers (docs/plans/mail-kinds.md §2.2 rule 7): the mails its rows name as the answer that ended them
+    const rows = this.d.records.messages.recipients(m.id)
+    const replies = rows
+      .flatMap((row) => (row.answerId === null ? [] : [this.d.records.messages.message(row.answerId)]))
+      .filter((r): r is MailRow => r !== undefined)
+      .map((r) => ({ id: r.id, text: r.body, at: r.createdAt, ...(r.facts.choice ? { choice: r.facts.choice } : {}) }))
     if (replies.length > 0) return { state: 'answered', replies }
-    if (this.d.records.messages.recipients(m.id).some((r) => r.settled === null)) return { state: 'waiting', replies }
+    if (rows.some((r) => r.settled === null)) return { state: 'waiting', replies }
     const h = m.facts.handled
     const by = h?.by ? parseAddress(h.by) : null
     return { state: 'handled', ...(h ? { why: h.why } : {}), ...(h?.error ? { error: h.error } : {}), ...(by?.kind === 'session' ? { by: by.sessionId } : {}), replies }
@@ -123,6 +129,7 @@ export class MailReads {
       me: reader,
       party: (address) => (isPerson(address) ? null : { name: this.d.reach.labelOf(address, reader), id: shortId(this.d.reach.shownId(address, reader)) }),
       message: (id) => this.d.records.messages.message(id) ?? null,
+      owed: (other, rootId) => stillOwed(this.d.records, reader, other, rootId),
     }
   }
 
@@ -142,6 +149,6 @@ export class MailReads {
 
   item(m: MailRow, reader: string): ReaderMail {
     const to = this.d.records.messages.recipients(m.id)
-    return { message: m, row: to.find((r) => r.recipient === reader) ?? null, to }
+    return { message: m, row: to.find((r) => r.recipient === reader) ?? null, to, answer: this.d.records.replies.isAnswer(m) }
   }
 }
