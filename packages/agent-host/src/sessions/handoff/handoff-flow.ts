@@ -307,8 +307,14 @@ export class HandoffFlow {
   async finishAssistantReplace(): Promise<void> {
     const heir = this.host.assistantSlot.assistantPeek()
     if (!heir) return
-    for (const m of [...this.host.meta.values()]) {
-      if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, RESET)
+    // Claimed as every replace claims it: a reset of the heir meanwhile would leave the role with an archived one
+    this.running.add(heir.id)
+    try {
+      for (const m of [...this.host.meta.values()]) {
+        if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, RESET)
+      }
+    } finally {
+      this.running.delete(heir.id)
     }
   }
 

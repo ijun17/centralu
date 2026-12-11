@@ -481,7 +481,16 @@ describe("the end of an Assistant's replace a host left part way", () => {
     expect(steps).toEqual([])
 
     meta.set('orch-old', target({ id: 'orch-old', name: 'Assistant', kind: 'orchestrator', projectId: null, starred: true }))
-    await flowOf().finishAssistantReplace()
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const trash = host.trash.trashSession
+    host.trash.trashSession = async (...a) => (await held, trash(...a))
+    const flow = flowOf()
+    const finishing = flow.finishAssistantReplace()
+    // A reset while it runs would archive the heir the role then goes to
+    await expect(flow.resetAssistant()).rejects.toThrow('"Assistant" is already being handed off.')
+    release()
+    await finishing
     expect(steps).toEqual([
       'move orch-old -> orch reset', 'grid orch-old -> orch', 'handed off orch-old -> orch', 'star orch-old false', 'archive orch-old worktree:false external:true', 'role orch',
     ])
