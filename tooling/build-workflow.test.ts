@@ -13,7 +13,7 @@ import { CRATES_STEP, REPORT_STEP, SHARDS_STEP, classifyRun, jobFailure as failu
 import { dispatchInputs, onlyCancelledByBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { LINUX_LEFT_OUT, MAC_TESTS, REMOTE_NODE_TESTS, balance, remoteNodeTests, timedTests } from './os-tests.js'
 // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
-import { CHANGED_MAX, changedFiles, classify, draftOf, failFastOf, outputs, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
+import { CHANGED_MAX, JOB_GROUPS, changedFiles, classify, draftOf, failFastOf, jobGroup, outputs, reaches, screenChanged, screenFiles, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 // Like release-workflow.test.ts, inspect the workflow without adding a YAML dependency.
 const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
@@ -963,14 +963,51 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
     expect(() => ask({ not: 'a list' })).toThrow()
   })
 
+  // #2794: the main guard blamed a window-only commit for a host test on Windows; it now asks which commits reach the failed jobs
+  it("names each job's group as its `if:` asks it, and every other job runs for any change", () => {
+    const jobs = (parseDocument(workflow).toJS() as { jobs: Record<string, { name: string; if?: string; strategy?: { matrix?: { target?: string[] } } }> }).jobs
+    const seen = new Set<string>()
+    for (const [id, job] of Object.entries(jobs)) {
+      const asked = /needs\.changes\.outputs\.(bundle|host_tests|host|code) == 'true'/.exec(job.if ?? '')?.[1] ?? null
+      // A matrix job is named by its matrix: the targets (bundles), or the text before the matrix part
+      const names = job.name === '${{ matrix.target }}' ? (jobs['bundle-skipped']?.strategy?.matrix?.target ?? []) : [job.name.replace(/\s*\$\{\{.*$/, '').replace(/\($/, '(x)')]
+      for (const name of names) {
+        // A stand-in (`*-skipped`) answers on the other side of the same group, under the same name
+        if (id.endsWith('-skipped')) continue
+        expect(jobGroup(name), `${id}: ${name}`).toBe(asked)
+        if (asked) seen.add(name)
+      }
+    }
+    // Every entry of the list names a job that is there
+    for (const [key] of JOB_GROUPS) expect([...seen].some((n) => n === key || n.startsWith(`${key} `) || n.startsWith(`${key}(`)), key).toBe(true)
+  })
+
+  it('answers which commits reach the failed jobs, from their files on stdin (`--reach`)', () => {
+    const ask = (input: unknown) => JSON.parse(execFileSync(process.execPath, [SCRIPT, '--reach'], { input: JSON.stringify(input), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }))
+    const commits = [
+      { sha: 'ui', files: ['packages/ui/src/App.tsx', 'e2e/inbox.spec.ts', 'docs/a.md'] },
+      { sha: 'host', files: ['packages/agent-host/src/sessions/x.ts'] },
+      { sha: 'docs', files: ['docs/a.md'] },
+    ]
+    expect(ask({ jobs: ['host tests, remote Node (windows-2022 2/3)'], commits })).toEqual({ groups: { 'host tests, remote Node (windows-2022 2/3)': 'host_tests' }, reach: { ui: false, host: true, docs: false } })
+    // A job that runs for any change: every commit can reach it
+    expect(ask({ jobs: ['verify (vitest 1/4)'], commits }).reach).toEqual({ ui: true, host: true, docs: true })
+    expect(ask({ jobs: ['e2e (chromium 1/2)', 'keeper e2e'], commits }).reach).toEqual({ ui: true, host: true, docs: false })
+    expect(reaches(['packages/ui/src/App.tsx'], ['host tests, remote Node (macos-15 1/2)'])).toBe(false)
+    expect(() => ask({ jobs: 'verify' })).toThrow()
+  })
+
   it('is the only list of paths: the merge queue names none, and starts a batch with the input CI reads as a batch (#2729)', () => {
-    for (const file of ['batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs']) {
+    for (const file of ['batch.mjs', 'queue-batch.mjs', 'queue.mjs', 'config.mjs', 'ci-tools.mjs', 'main-guard.mjs']) {
       const text = readFileSync(new URL(`../.centralu/apps/project-board/${file}`, import.meta.url), 'utf8')
       expect(text, file).not.toMatch(/packages\/(ui|platform|core|agent-host|protocol)\/|apps\/web\/|\be2e\//)
     }
     const project = JSON.parse(readFileSync(new URL('../.centralu/apps/project-board/project.json', import.meta.url), 'utf8'))
     expect(project.ci.landTier).toBe('quick')
     expect(project.ci.screen).toBeUndefined()
+    // The main guard asks the script which commits reach a failed job, and keeps no paths of its own (#2794)
+    expect(project.queue.guard.jobPaths).toBeUndefined()
+    expect(project.queue.guard.reachScript).toBe('.github/scripts/ci-changes.mjs')
     expect(dispatchInputs({ tiers: true, landTier: project.ci.landTier })).toEqual({ tier: 'quick' })
     expect(tierOf({ files: ['packages/ui/src/App.tsx'], dispatch: true, dispatchTier: 'quick' }).tier).toBe('batch')
     expect(workflow).toContain('DISPATCH_TIER: ${{ inputs.tier }}')

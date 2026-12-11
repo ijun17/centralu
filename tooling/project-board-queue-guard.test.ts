@@ -8,7 +8,7 @@ import { g, GIT_ENV, githubStandIn } from './git-fixture.test-helpers.js'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
-import { attributeByPaths, BLAME_KEEP_MS, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, passedAfterBlame, rememberBlame, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
+import { BLAME_KEEP_MS, reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, passedAfterBlame, rememberBlame, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { blameRestedOnMore } from '../.centralu/apps/project-board/main-revert.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
@@ -102,9 +102,14 @@ describe('the watch command: the queuing session hears about its items', { timeo
  * Main as the guard finds it: a green commit, then `commits` (each changing its files), the last one red; pushed to a
  * bare repository standing for GitHub's, which the checkout fetches from (as the conflict tests' checkout does).
  */
-function mainRepo(commits: { subject: string; files: string[] }[]) {
+/** Main's history: a green base, then `commits`. `reach`: the base holds the repository's own ci-changes.mjs, which the guard asks what a commit reaches */
+function mainRepo(commits: { subject: string; files: string[] }[], { reach = false } = {}) {
   const { origin, work } = githubStandIn(root)
   writeFileSync(join(work, 'README.md'), 'base\n')
+  if (reach) {
+    mkdirSync(join(work, '.github', 'scripts'), { recursive: true })
+    writeFileSync(join(work, '.github', 'scripts', 'ci-changes.mjs'), readFileSync(join(REPO_ROOT, '.github', 'scripts', 'ci-changes.mjs')))
+  }
   g(work, 'add', '-A')
   g(work, 'commit', '-q', '-m', 'green base')
   const green = g(work, 'rev-parse', 'HEAD')
@@ -159,14 +164,12 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     expect(mainVerdict([r(3, 'c', 'completed', 'success'), r(2, 'b', 'completed', 'failure'), r(1, 'a', 'queued', null)])).toMatchObject({ green: 'c', red: null, unfinished: 1 })
   })
 
-  it('suspects by paths only a commit wholly inside them, the only one touching them; and a suspect is blamed only between a green and a red probe', () => {
+  it('suspects only a commit whose files reach the failed jobs, and blames a suspect only between a green and a red probe', () => {
     const c = (sha: string, files: string[]) => ({ sha, files })
-    const paths = { 'keeper e2e': ['apps/desktop/', 'pnpm-lock.yaml'] }
-    expect(attributeByPaths([c('a', ['docs/x.md']), c('b', ['apps/desktop/k.rs'])], ['keeper e2e (linux)'], paths)).toBe('b')
-    // It also changed something outside the paths, or another commit touches them too, or a failed job has none: no suspect
-    expect(attributeByPaths([c('a', ['docs/x.md']), c('b', ['apps/desktop/k.rs', 'packages/ui/a.ts'])], ['keeper e2e'], paths)).toBe(null)
-    expect(attributeByPaths([c('a', ['pnpm-lock.yaml']), c('b', ['apps/desktop/k.rs'])], ['keeper e2e'], paths)).toBe(null)
-    expect(attributeByPaths([c('a', ['docs/x.md']), c('b', ['apps/desktop/k.rs'])], ['keeper e2e', 'verify'], paths)).toBe(null)
+    const answer = { groups: { 'keeper e2e': 'host' }, reach: { a: false, b: true } }
+    expect(reachable([c('a', ['docs/x.md']), c('b', ['apps/desktop/k.rs'])], answer).map((x: { sha: string }) => x.sha)).toEqual(['b'])
+    // No answer (no script at the red commit, or none from it): every candidate can reach
+    expect(reachable([c('a', []), c('b', [])], null).map((x: { sha: string }) => x.sha)).toEqual(['a', 'b'])
     const commits = ['a', 'b', 'c', 'd'].map((sha) => c(sha, []))
     const confirm = { index: 2, how: 'by paths' }
     expect(nextStep({ commits, good: -1, bad: 3, confirm })).toMatchObject({ index: 1 })
@@ -208,6 +211,40 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reverting', culprit: { sha: repo.shas[0] } })
     // No bisect: the only candidate needs no probe (a batch for the revert the queue lands is its own run)
     expect((gh().dispatched ?? []).filter((d: { ref: string }) => d.ref.startsWith('queue/bisect-'))).toEqual([])
+  })
+
+  // #2794 (2026-12-11): a host test failed on Windows after #2785, which changed only the window, its scenarios and documents; it
+  // was the only commit since the last green one, so it was blamed and a revert opened
+  it("blames no commit whose files the failed job never runs for: the issue says so, and nothing is reverted", async () => {
+    const repo = mainRepo([{ subject: 'fix(inbox): follow-ups (#85)', files: ['packages/ui/src/inbox.tsx', 'e2e/inbox.spec.ts', 'docs/x.md'] }], { reach: true })
+    seedQueue([{ repo: R, pr: 85, lowers: [], owner: 'tester', state: 'merged', commit: repo.shas[0], title: 'fix(inbox): follow-ups', updatedAt: new Date().toISOString(), reruns: {} }])
+    guardRuntime(repo, {
+      branchRuns: { main: [mainRun(990, repo.shas[0]!, 'failure'), mainRun(980, repo.green, 'success')] },
+      jobs: { 990: [failedJob(31, 'host tests, remote Node (windows-2022 2/3)')] },
+      logs: { '31': 'FAIL unit packages/agent-host/src/adapters/antigravity/replay.test.ts > a replay the adapter departs from\nError: ENOTEMPTY' },
+    })
+    await call('merge_queue')
+    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the issue and the notice')
+    expect(issues()[0]!.title).toBe(`Main is red at ${repo.shas[0]!.slice(0, 7)}, not attributable to ${repo.shas[0]!.slice(0, 7)}`)
+    expect(issues()[0]!.body).toContain('changed a file that host tests, remote Node (windows-2022 2/3) runs for (host_tests), so the failure is not theirs and nothing was reverted')
+    expect(issues()[0]!.body).toContain('Reported it here; nothing was reverted.')
+    expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reported', unreached: { shas: [repo.shas[0]] } })
+    expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([])
+  })
+
+  it('still blames and reverts a commit whose files the failed job runs for', async () => {
+    const repo = mainRepo([{ subject: 'fix(host): a change 86 (#86)', files: ['packages/agent-host/src/sessions/x.ts'] }], { reach: true })
+    seedQueue([{ repo: R, pr: 86, lowers: [], owner: 'tester', state: 'merged', commit: repo.shas[0], title: 'fix(host): a change 86', updatedAt: new Date().toISOString(), reruns: {} }])
+    guardRuntime(repo, {
+      branchRuns: { main: [mainRun(990, repo.shas[0]!, 'failure'), mainRun(980, repo.green, 'success')] },
+      jobs: { 990: [failedJob(31, 'host tests, remote Node (windows-2022 2/3)')] },
+      logs: { '31': 'FAIL unit packages/agent-host/src/sessions/x.test.ts > starts\nAssertionError: expected 1 to be 2' },
+    })
+    await call('merge_queue')
+    await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the issue and the notice')
+    expect(issues()[0]!.title).toBe('Main is red since #86 fix(host): a change 86')
+    expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reverting', culprit: { sha: repo.shas[0], how: 'the only commit since the last green one' } })
+    expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([['pr-create', `revert/${repo.shas[0]!.slice(0, 12)}`, 'revert: fix(host): a change 86']])
   })
 
   /** A probe's branch, and a dispatch of it answered with a finished run on its commit */

@@ -108,7 +108,11 @@ function redIssue({ red, culprit, how, why, did, ref }) {
   const infra = !culprit && red.kind === 'infrastructure'
   const title = infra
     ? `Main is red at ${short(red.red)}: an infrastructure failure, not reverted`
-    : culprit ? `Main is red since ${pr ? `${ref(config.repository, pr)} ` : `${short(culprit.sha)} `}${culprit.subject.replace(PR_SUFFIX, '')}`.slice(0, 120) : `Main is red at ${short(red.red)}; the culprit was not found`
+    : culprit
+      ? `Main is red since ${pr ? `${ref(config.repository, pr)} ` : `${short(culprit.sha)} `}${culprit.subject.replace(PR_SUFFIX, '')}`.slice(0, 120)
+      : red.unreached
+        ? `Main is red at ${short(red.red)}, not attributable to ${red.unreached.shas.map(short).join(', ')}`.slice(0, 120)
+        : `Main is red at ${short(red.red)}; the culprit was not found`
   const body = [
     `## What failed`,
     '',

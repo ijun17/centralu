@@ -144,6 +144,43 @@ export function classify(files) {
 }
 
 /**
+ * The `classify` group each of build.yml's jobs runs under (its `if:` asks that output), by the job's name or the start of a
+ * matrix job's names. A job not listed runs whatever the files changed (`verify` and its shards, the Windows and macOS tests,
+ * the `full tier` job): any change can reach it. tooling/build-workflow.test.ts holds this to build.yml.
+ */
+export const JOB_GROUPS = [
+  ['linux-x64', 'bundle'],
+  ['linux-arm64', 'bundle'],
+  ['darwin-arm64', 'bundle'],
+  ['windows-x64', 'bundle'],
+  ['content verify', 'host'],
+  ['keeper e2e', 'host'],
+  ['host tests, remote Node', 'host_tests'],
+  ['e2e (webkit', 'code'],
+  ['e2e (chromium', 'code'],
+  ['ux tasks', 'code'],
+]
+
+/** The group a job of build.yml runs under (`JOB_GROUPS`), or null for one that runs whatever the files */
+export function jobGroup(name) {
+  const hit = JOB_GROUPS.find(([key]) => name === key || name.startsWith(`${key} `) || name.startsWith(`${key}(`))
+  return hit ? hit[1] : null
+}
+
+/**
+ * Whether a change of `files` can reach any of `jobs` (build.yml's job names): one with no group always can, one with a group
+ * when `classify` answers it for the files. The main guard asks it (`--reach`) of each commit a red main could blame, and
+ * leaves out one that cannot reach what failed, as the merge queue's batches already run only what their files reach (#2729).
+ */
+export const reaches = (files, jobs) => {
+  const needs = classify(files)
+  return jobs.some((job) => {
+    const group = jobGroup(job)
+    return group === null || needs[group] === true
+  })
+}
+
+/**
  * The files of a change that can alter what the UI scenarios (e2e, both browsers) see (2026-10-26, #1538): the part of
  * `code` that is behaviour. The window and the host and protocol it talks to, outside their tests, and what the
  * scenarios otherwise render or read (`SCREEN_INPUTS`); the scenarios and
@@ -323,8 +360,22 @@ function screenMain() {
   console.log(JSON.stringify({ screen: hits.length > 0, file: hits[0] ?? null, count: files.length }))
 }
 
+/**
+ * `--reach`: which commits can reach the failed jobs (see `reaches`). Reads `{ jobs, commits: [{ sha, files }] }` on stdin, answers
+ * `{ groups: { <job>: <group or null> }, reach: { <sha>: boolean } }`.
+ */
+function reachMain() {
+  const input = JSON.parse(readFileSync(0, 'utf8'))
+  const names = (list) => Array.isArray(list) && list.every((f) => typeof f === 'string')
+  if (!names(input?.jobs) || !Array.isArray(input.commits) || !input.commits.every((c) => typeof c?.sha === 'string' && names(c.files)))
+    throw new Error('{ jobs, commits: [{ sha, files }] } was expected on stdin')
+  const groups = Object.fromEntries(input.jobs.map((j) => [j, jobGroup(j)]))
+  console.log(JSON.stringify({ groups, reach: Object.fromEntries(input.commits.map((c) => [c.sha, reaches(c.files, input.jobs)])) }))
+}
+
 function main() {
   if (process.argv.includes('--screen')) return screenMain()
+  if (process.argv.includes('--reach')) return reachMain()
   // A manual run sets the workflow_dispatch input; a push or a pull request leaves it empty
   const dispatch = process.env.EVERYTHING === 'true' || process.env.EVERYTHING === 'false'
   const changed = changedFiles()

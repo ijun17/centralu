@@ -933,11 +933,16 @@ looked into).
   their subjects and files, read from the checkout (`QUEUE.conflicts.checkout`, fetched into
   `refs/centralu-guard`; the checkout's branches and work are not touched). No green commit known, or
   no checkout: the guard reports the red without a culprit.
-- **The culprit**, in order: the only candidate; else a **suspect by the failed jobs' paths**
-  (`queue.guard.jobPaths`: a job's name, or the start of a matrix job's, → path prefixes or exact
-  paths; `keeper e2e` lists the host's build inputs too, `host tests, remote Node` the Node version
-  file, the lockfile and `packages/core`), when every failed job has paths, exactly one candidate
-  touches them and it touches nothing outside them; a suspect is **confirmed** before anything is done
+- **What the failed jobs reach** (#2794): a candidate whose files none of the failed jobs runs for is not their culprit. The red
+  commit's own `queue.guard.reachScript` (`.github/scripts/ci-changes.mjs --reach`, run in a process of its own on the
+  candidates' files) answers it from build.yml's job groups (`JOB_GROUPS`: the `classify` output each job's `if:` asks), as the
+  merge queue's batches already run only what their files reach (#2729). A job with no group (`verify` and its shards, the
+  Windows and macOS tests, the `full tier` job) runs for any change, so any candidate reaches it. When no candidate reaches
+  what failed, none is blamed: the issue (`Main is red at <sha>, not attributable to <shas>`) says so and nothing is reverted;
+  the failed jobs were rerun once before (the first failure of a test is, above), and a failure hunted without that rerun
+  (`repeats`) is filed the same. No script at the red commit, or no answer from it: every candidate can reach (as before).
+- **The culprit**, in order: the only candidate (that reaches); else a **suspect by what it reaches**, the only candidate whose
+  files reach the failed jobs; a suspect is **confirmed** before anything is done
   about it, with the full tier on the commit before it (must pass) and on it (must fail), and when
   either answers otherwise the hunt bisects what is left (`refuted` names the suspect); else
   **bisect**: the full tier (`tier: full`) on the middle candidate, on a branch `queue/bisect-<sha>`
