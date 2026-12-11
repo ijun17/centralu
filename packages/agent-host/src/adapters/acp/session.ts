@@ -224,6 +224,8 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
       this.opts.apps?.close()
       this.wire.dropReplay()
       await this.wire.removeSignInWatch()
+      // Gone means nothing the session started still writes into the data folder (#2794)
+      await this.wire.kept()
     }
   }
 }
@@ -257,6 +259,8 @@ class AcpWire implements ToolWire {
   private replay: ReplayedHistory | null = null
   /** The lines this process kept of it: a later process of the session keeps its own, which this one's end leaves */
   private keptReplay: HistoryMessage[] | null = null
+  /** What the tool's shape is writing of what the agent offered (`onConfigOptions`): done before the session is */
+  private keeping: Promise<void> = Promise.resolve()
   /** Centralu's text for a tool with no system prompt, sent before the first prompt of a new conversation, then null */
   private lead: string | null = null
   private canClose = false
@@ -327,6 +331,10 @@ class AcpWire implements ToolWire {
     this.keptReplay = null
   }
 
+  kept(): Promise<void> {
+    return this.keeping
+  }
+
   async removeSignInWatch(): Promise<void> {
     await this.deps.signInWanted?.remove()
   }
@@ -357,7 +365,8 @@ class AcpWire implements ToolWire {
           effort: this.currentEffort,
         }
       }
-      this.deps.shape.onConfigOptions?.(options)
+      const kept = this.deps.shape.onConfigOptions?.(options)
+      if (kept) this.keeping = this.keeping.then(() => kept)
     }
   }
 
