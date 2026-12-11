@@ -116,7 +116,6 @@ import { budgetOf, memoryBudgets } from './memory-budget.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
-import { nodeFlagsOf } from '../packaging/npm/centralu/bin/serve-host.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
@@ -156,8 +155,13 @@ const { values } = parseArgs({
   },
 })
 if (values.host !== 'bundle' && values.host !== 'source') throw new Error(`unknown host ${values.host}: use bundle or source`)
-/** The bundled host this checkout builds (packages/agent-host/scripts/bundle.mjs), as the app ships it */
+/** The bundled host this checkout builds (`pnpm bundle:host`), as the app ships it */
 const BUNDLED_HOST = join(root, 'apps/desktop/src-tauri/resources/host/main.mjs')
+/** The V8 flags the bundle asks for (`nodeFlags` in its bundle-info.json), which the keeper and the launcher start it with */
+function bundledNodeFlags(): string[] {
+  const flags: unknown = JSON.parse(readFileSync(join(root, 'apps/desktop/src-tauri/resources/host/bundle-info.json'), 'utf8')).nodeFlags
+  return Array.isArray(flags) ? flags.filter((f): f is string => typeof f === 'string') : []
+}
 const profile = values.profile as StoreProfile
 // WebKit's processes are told apart by their macOS names (roleOf); anywhere else every footprint would read 0
 const engines = (values.engines ?? (process.platform === 'darwin' ? 'webkit,chromium' : 'chromium')).split(',').map((name) => {
@@ -801,7 +805,7 @@ async function startHost(
   const child = spawn(
     process.execPath,
     [
-      ...(values.host === 'bundle' ? [...nodeFlagsOf(BUNDLED_HOST), BUNDLED_HOST] : ['--import', 'tsx', 'packages/agent-host/src/main.ts']),
+      ...(values.host === 'bundle' ? [...bundledNodeFlags(), BUNDLED_HOST] : ['--import', 'tsx', 'packages/agent-host/src/main.ts']),
       '--port',
       String(port),
       '--db',
@@ -1325,8 +1329,9 @@ async function measureEngine(
 
 if (values.host === 'bundle') {
   console.error('building the host bundle')
-  const built = spawnSync(process.execPath, [join(root, 'packages/agent-host/scripts/bundle.mjs')], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
-  if (built.status !== 0) throw new Error('the host bundle did not build (packages/agent-host/scripts/bundle.mjs)')
+  // Through pnpm (a shell on Windows, which starts no `.cmd` without one), so the run builds what `pnpm bundle:host` builds
+  const built = spawnSync('pnpm', ['bundle:host'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' })
+  if (built.status !== 0) throw new Error('the host bundle did not build (pnpm bundle:host)')
 }
 const results = []
 for (const engine of engines) results.push(await measureEngine(engine))
