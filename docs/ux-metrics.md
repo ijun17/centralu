@@ -200,6 +200,30 @@ the budget in the same pull request and say why in its description; if a change 
 cheaper, lower the budget so the gain is kept. Update `e2e/ux/baseline.json` with the CI run's
 `ux-report` artifact when the numbers move.
 
+## Memory budget
+
+What Centralu itself holds in memory, the person's agents aside, is part of what using it costs (#2792). Counted:
+the window's processes (WebKit's content, GPU and network processes, or Chromium's renderers, GPU, browser and
+utility processes) and the host. Not counted: the agent CLIs a session runs and what they start, and the processes of
+apps the person installed. `pnpm perf:memory` sums the counted processes' footprint (what Activity Monitor shows; private
+bytes on Windows) at every step and fails the run when a step is over its budget, reading the numbers from this table:
+
+| Budget | MB | Held at |
+|---|---:|---|
+| settled | 400 | every step with sessions open and none streaming, and each step's `-settled` sample once its streams stop |
+| streaming | 700 | samples taken while sessions stream (`stream-*`, `background-*`, `revisit-*`, `appview-*`) |
+
+The settled budget is the owner's (2026-12-12). Streaming has a ceiling of its own because a repaint keeps the GPU
+process's backing stores for as long as anything on screen moves, about 130 MB more on WebKit. It is set just above
+what WebKit measured once the host had its heap flags and smaller script (678 MB two minutes into a stream, owner
+profile, 2026-12-12), so it cannot creep up, and comes down as the window's work does. On that day the settled steps
+measured 295 (the app up) to 540 MB (the six-panel grid): the settled budget is a target the window's work is still
+reaching, and the run fails until it does.
+
+The harness is not the app in two ways, both small: its browser's own UI process (20-27 MB) stands in for the app's
+shell (about 40 MB), and the keeper (2 MB) is not started. WebKit is measured on macOS and Chromium on Windows, and a
+budget holds for both. Where the memory went on 2026-12-12, by process and inside each: #2792.
+
 ## Baseline (2026-10-12)
 
 WebKit on Linux (the CI run), 1280 × 840 (the desktop app's default window), the `?demo` scene.

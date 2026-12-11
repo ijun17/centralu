@@ -74,6 +74,7 @@ import {
 } from '../packaging/npm/centralu/bin/serve.mjs'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { hostDirIn } from '../packaging/npm/centralu/bin/platform.mjs'
+import { bundleInfoText, HOST_NODE_FLAGS } from '../packages/agent-host/scripts/bundle-host.mjs'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { renameRetrying, replaceFile } from '../packaging/npm/centralu/bin/serve-util.mjs'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
@@ -696,6 +697,23 @@ describe('how the host is started', () => {
     expect(plan.args).toEqual(['/h/main.mjs', '--port', '9000', '--db', join('/d', 'store.db'), '--watch-parent'])
     expect(plan.detached).toBe(true)
     expect(hostCommand('node', 'C:\\h\\main.mjs', { port: 9000, dataDir: 'C:\\d', platform: 'win32' }).detached).toBe(false)
+  })
+
+  it("starts a bundle with the V8 flags its bundle-info.json names, and only the semi-space size (#2792)", () => {
+    const dir = tempDir()
+    const entry = join(dir, 'main.mjs')
+    const flags = (nodeFlags: unknown) => {
+      writeFileSync(join(dir, 'bundle-info.json'), JSON.stringify({ protocolVersion: 2, nodeFlags }))
+      return hostCommand('node', entry, { port: 1, dataDir: '/d', platform: 'linux' }).args.slice(0, -6)
+    }
+    // The keeper's test reads the same cases (host_proc::node_flags, keeper/src/host_proc/tests.rs)
+    const { cases } = JSON.parse(readFileSync(new URL('./fixtures/node-flags.json', import.meta.url), 'utf8')) as { cases: { nodeFlags: unknown; kept: string[] }[] }
+    for (const c of cases) expect(flags(c.nodeFlags), JSON.stringify(c)).toEqual(c.kept)
+    // What a release ships passes whole: a flag the launchers drop would leave perf:memory measuring a host nobody starts
+    writeFileSync(join(dir, 'bundle-info.json'), bundleInfoText({ root: ROOT, buildId: 'x' }))
+    expect(HOST_NODE_FLAGS.length).toBeGreaterThan(0)
+    expect(hostCommand('node', entry, { port: 1, dataDir: '/d', platform: 'linux' }).args.slice(0, -6)).toEqual(HOST_NODE_FLAGS)
+    expect(hostCommand('node', join(dir, 'elsewhere', 'main.mjs'), { port: 1, dataDir: '/d', platform: 'linux' }).args[0]).toBe(join(dir, 'elsewhere', 'main.mjs'))
   })
 
   it('loads TypeScript only for a source entry', () => {

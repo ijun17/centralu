@@ -850,3 +850,23 @@ fn the_waits_for_a_host_cover_its_own_shutdown_bound() {
     // The stop for good: the line, then the usual way (`stop_by_line`), well inside what a quit waits for (60 s, `STOP_TIMEOUT`)
     assert!(STOP_WAIT + STOP_GRACE < Duration::from_secs(30), "{:?}", STOP_WAIT + STOP_GRACE);
 }
+
+#[test]
+fn a_bundle_starts_with_the_heap_flags_its_bundle_info_names_and_no_others() {
+    // The launcher's test reads the same cases (`nodeFlagsOf`, tooling/launcher-serve.test.ts)
+    let cases: serde_json::Value = serde_json::from_str(include_str!("../../../../../../tooling/fixtures/node-flags.json")).unwrap();
+    let dir = std::env::temp_dir().join(format!("cc-node-flags-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let main = dir.join("main.mjs");
+    let script_and_own = [main.to_string_lossy().to_string(), "--port".into(), "0".into(), "--watch-parent".into(), "--extra".into()];
+    for case in cases["cases"].as_array().unwrap() {
+        std::fs::write(dir.join("bundle-info.json"), serde_json::json!({ "protocolVersion": 2, "nodeFlags": case["nodeFlags"] }).to_string()).unwrap();
+        let args = bundled_args(&main, &["--extra".into()]);
+        let kept: Vec<String> = case["kept"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+        assert_eq!(args[..kept.len()], kept[..], "{case}");
+        assert_eq!(args[kept.len()..], script_and_own[..], "{case}");
+    }
+    std::fs::remove_file(dir.join("bundle-info.json")).unwrap();
+    assert_eq!(bundled_args(&main, &["--extra".into()]), script_and_own);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
