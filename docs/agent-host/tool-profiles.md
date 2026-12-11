@@ -39,7 +39,7 @@ now is in [tool-cost.md](../tool-cost.md) "Budgets".
 | Tool | Who | Actions |
 |---|---|---|
 | `mail` | every session | `find {words?, since?, unanswered?, sessionId?}` · `read {mailId?}`: one mail, or your unread mail · `send {to, text, needsReply, choices?}` · `reply {mailId, text, choice?}` · `handled {mailId}` ([Mail](#mail)) |
-| `sessions` | every session | `find {words?, project?, since?}` · `read {sessionId, turns?, before?, around?, from?, full?}` · `start {task, project?, worktree?, tool?, difficulty?, machine?, name?, lsp?}` · `stop {sessionId}` · `archive {sessionId}` · `compact {focus?, then?}` |
+| `sessions` | every session | `find {words?, project?, since?}` · `read {sessionId, turns?, before?, around?, from?, full?}` · `start {task, project?, worktree?, tool?, difficulty?, model?, effort?, machine?, name?, lsp?}` · `model {sessionId, model?, effort?}` · `stop {sessionId}` · `archive {sessionId}` · `compact {focus?, then?}` |
 | `app` | every session | `find {words?, app?}`: the apps you can use, or one app's tools · `call {app, tool, input?}` · `guide` · `check {app?}` |
 | `centralu` | the Assistant | `find {words}` · `help {area?, action?}` · a command by name with its args ([The centralu tool](#the-centralu-tool)) |
 
@@ -92,6 +92,7 @@ type Role = {
   tools: Partial<Record<ToolName, readonly string[] | 'all'>>  // shown, and so callable
   reads(me, target): boolean                                  // sessions read and find, conversation search, what a notice quotes
   acts(me, target): boolean                                   // sessions stop and archive
+  changes(me, target, starterOf): boolean                     // sessions model; starterOf looks one level up
   startsIn: 'any' | 'own'                                     // sessions start in any project, or only in its own
 }
 ```
@@ -102,6 +103,7 @@ type Role = {
 | Tools | `mail`, `sessions`, `app`, `centralu` | `mail`, `sessions`, `app` |
 | Reads | every session, archived ones included | every session but the Assistant's conversation, archived ones included |
 | Stops and archives | any session | the sessions it started |
+| Changes the model and effort | any session but itself | the sessions it started and theirs, never itself (owner 12-11, #2749) |
 | Starts in another project | at once | never: only in its own project, here or its checkout on a linked machine (owner 12-05 B-21); one outside any project only outside any project (provisional) |
 | `app check` | apps it can edit | apps it can edit: in its folder, or one it made |
 
@@ -113,6 +115,11 @@ type Role = {
   else's work; such a call is refused with the way to mail it instead. "Started" is the target's `askedBy`, which a handoff
   moves to the heir, so a successor keeps acting on its predecessor's children (#2234). Archiving takes no card: an
   archived session stays readable.
+- **A model and effort are chosen from above** (owner 12-11, #2749): `sessions model` changes a session's only for its
+  starter, that starter's starter, or the Assistant, and never for the session itself, which would otherwise pick its own
+  cost. The chain is read from the rows `sessions find` lists (`startedBy`, here and in the linked machines' mirror), two
+  links at most; a link not in them refuses. A session's change is not remembered as the project's choice, which is the
+  person's and the Assistant's, and its toast names the session (`settings_changed.bySession`).
 - **A start in another project** is the Assistant's only (owner 12-05 B-21): any other session that names another project
   is refused with one sentence that says to mail the Assistant. A linked machine's project counts as the caller's own when
   it is a checkout of the same repository (the same `origin`). A start in an untrusted project is refused (#2654). The session made there is given the task as mail from

@@ -35,6 +35,8 @@ export type Role = {
   reads(me: Seat, target: Target): boolean
   /** sessions stop and archive */
   acts(me: Seat, target: Target): boolean
+  /** sessions model; `starterOf`: who started a session, by id (null for the person or one not known), to look one level up */
+  changes(me: Seat, target: Target, starterOf: (id: string) => string | null): boolean
   /** Where it starts sessions: in any project, or only in its own (the same project on a linked machine too; owner 12-05 B-21) */
   startsIn: 'any' | 'own'
 }
@@ -46,6 +48,7 @@ export const ROLES: Record<RoleName, Role> = {
     tools: { ...EVERY_TOOL, centralu: 'all' },
     reads: () => true,
     acts: () => true,
+    changes: (me, t) => t.id !== me.id,
     startsIn: 'any',
   },
   session: {
@@ -53,6 +56,8 @@ export const ROLES: Record<RoleName, Role> = {
     // The Assistant's conversation is the person's own talk with it
     reads: (_me, t) => !t.isAssistant,
     acts: (me, t) => t.startedBy === me.id,
+    // Its parent or its parent's parent, never itself (owner 2026-12-11, #2749); a link not known ends the chain
+    changes: (me, t, starterOf) => t.id !== me.id && t.startedBy !== null && (t.startedBy === me.id || starterOf(t.startedBy) === me.id),
     startsIn: 'own',
   },
 }

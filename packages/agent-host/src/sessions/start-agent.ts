@@ -1,12 +1,15 @@
-import { APP_SLUG, oneLineText, type AgentDifficulty, type AgentModels, type ToolDefaults, displayName } from '@cc/protocol'
+import { AgentDifficulty, APP_SLUG, oneLineText, type AgentModels, type ToolDefaults, displayName } from '@cc/protocol'
 
 /** The pure part of starting an agent (#561): the names and the model a child starts on */
 
+/** Highest first: when several difficulties name one model with different efforts, the highest one's is the person's (#2265) */
+const HIGHEST_FIRST = [...AgentDifficulty.options].reverse()
+
 /**
- * The model and effort a child starts on (#107, #729): a model the caller named (its effort, else the remembered one for
- * that model); else a difficulty's model the person chose in Settings (`difficulty` returned so the card says so); else the
- * project's remembered choice; else the tool's default. A difficulty with no model chosen falls through, and `fellBack`
- * says so (#2350).
+ * The model and effort a child starts on (#107, #729): a model the caller named (its effort, else the effort the person
+ * set for that model in Settings, #2265, else the remembered one for that model); else a difficulty's model the person
+ * chose in Settings (`difficulty` returned so the card says so); else the project's remembered choice; else the tool's
+ * default. A difficulty with no model chosen falls through, and `fellBack` says so (#2350).
  */
 export function agentChoice(
   asked: { model?: string; effort?: string; difficulty?: AgentDifficulty },
@@ -22,7 +25,9 @@ export function agentChoice(
     return { model: picked.model, ...(effort ? { effort } : {}), difficulty: asked.difficulty }
   }
   const model = asked.model ?? remembered?.model ?? undefined
-  const effort = asked.effort ?? (!asked.model || asked.model === remembered?.model ? (remembered?.effort ?? undefined) : undefined)
+  const named = asked.model?.toLowerCase()
+  const set = named ? HIGHEST_FIRST.map((d) => byDifficulty?.[d]).find((c) => c?.model.toLowerCase() === named) : undefined
+  const effort = asked.effort ?? (set ? set.effort : !asked.model || asked.model === remembered?.model ? (remembered?.effort ?? undefined) : undefined)
   const fellBack = !asked.model && asked.difficulty
     ? `no ${asked.difficulty} model is set for ${toolLabel}; it runs on ${model ? `"${model}"` : noModel}`
     : undefined

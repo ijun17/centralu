@@ -670,12 +670,9 @@ describe('the Assistant', () => {
  * The guide is documentation baked into the build — reading docs/ at runtime would let any
  * session able to write to that folder alter the Assistant's knowledge (one step removed from
  * an AGENTS.md attack). Its reach into settings is limited to the performance set
- * (model/effort/verbosity), and the permission preset is absent from the schema entirely.
+ * (model and effort, through sessions model), and the permission preset is absent from its schema.
  */
 describe("the Assistant's app guide and settings (#30)", () => {
-  /** A Centralu command, run by the Assistant through the bridge's door */
-  const command = async (orcId: string, name: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: name, args })
-
   it('app guide — takes no args and gives the whole guide; an argument is answered with its usage', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const top = await mgr.assistantSlot.runCentraluTool(orc.id, 'app', { action: 'guide' })
@@ -685,26 +682,53 @@ describe("the Assistant's app guide and settings (#30)", () => {
     expect(bad.isError).toBe(true)
   })
 
-  it('update_session_settings — changes, and is reported to the screen as an event (no change without a trace)', async () => {
+  /** `sessions model` as a session's agent calls it (#2749) */
+  const setModel = (caller: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'model', args })
+  const changes = (id: string) => events.filter((e) => e.type === 'settings_changed' && e.sessionId === id) as Extract<NormalizedEvent, { type: 'settings_changed' }>[]
+  const remembered = (projectId: string) => store.projects.projectToolDefaults(projectId).claude
+
+  it("sessions model — the Assistant's change is saved, told to the screen as its own, and remembered as the project's choice", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
     })) as { id: string }
     const orc = await mgr.assistantSlot.assistant()
 
-    const r = await command(orc.id, 'update_session_settings', { sessionId: s.id, effort: 'high' })
+    const r = await setModel(orc.id, { sessionId: s.id, effort: 'high' })
     expect(r.isError).toBeFalsy()
     expect(mgr.table.listSessions().find((x) => x.id === s.id)?.effort).toBe('high')
-    const ev = events.find((e) => e.type === 'settings_changed' && e.sessionId === s.id)
-    expect(ev).toBeDefined()
-    expect((ev as { effort: string | null }).effort).toBe('high')
+    expect(changes(s.id)).toEqual([expect.objectContaining({ effort: 'high', by: 'assistant' })])
+    expect(changes(s.id)[0]!.bySession).toBeUndefined()
+    expect(remembered(p.id)).toMatchObject({ effort: 'high' })
+  })
+
+  it("sessions model — a session's change of its child and grandchild names it to the screen and is not the project's choice", async () => {
+    const p = await addProject()
+    const make = async (askedBy?: string) => (await mgr.starts.createSession({ projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', ...(askedBy ? { askedBy } : {}) })).id
+    const parent = await make()
+    const child = await make(parent)
+    const grandchild = await make(child)
+
+    for (const target of [child, grandchild]) {
+      const r = await setModel(parent, { sessionId: target, effort: 'low' })
+      expect(r.isError, r.text).toBeFalsy()
+      expect(mgr.table.listSessions().find((x) => x.id === target)?.effort).toBe('low')
+      expect(changes(target)).toEqual([expect.objectContaining({ effort: 'low', bySession: parent })])
+      expect(changes(target)[0]!.by).toBeUndefined()
+    }
+    expect(remembered(p.id)?.effort ?? null).not.toBe('low')
+    // The child changes neither its parent nor itself
+    expect(await setModel(child, { sessionId: parent, effort: 'high' })).toMatchObject({ isError: true })
+    expect(await setModel(child, { sessionId: child, effort: 'high' })).toMatchObject({ isError: true })
+    expect(changes(parent)).toEqual([])
+    expect(changes(child)).toHaveLength(1)
   })
 
   /*
-   * update_session_settings does not interrupt a working session's turn: like the person's own path, applying it is deferred
+   * sessions model does not interrupt a working session's turn: like the person's own path, applying it is deferred
    * until the turn ends (#164), as a restart would kill an in-progress turn (and miss waiting_approval).
    */
-  it("update_session_settings — does not interrupt a working session's turn, and applies once it ends (#164)", async () => {
+  it("sessions model — does not interrupt a working session's turn, and applies once it ends (#164)", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask',
@@ -713,7 +737,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
     const worker = adapter.handleOf(s.id)!
     worker.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
 
-    const r = await command(orc.id, 'update_session_settings', { sessionId: s.id, effort: 'low' })
+    const r = await setModel(orc.id, { sessionId: s.id, effort: 'low' })
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('the turn')
     expect(worker.disposed).toBe(false)
@@ -725,8 +749,11 @@ describe("the Assistant's app guide and settings (#30)", () => {
    * field, this test would stay silent when that code was removed — pinning down that it cannot
    * even be expressed is what makes this break the moment someone adds it back "for convenience."
    */
-  it('update_session_settings schema has no permission preset — blocking backdoor approval', () => {
-    expect(Object.keys(COMMANDS.find((c) => c.name === 'update_session_settings')?.args.shape ?? {}).sort()).toEqual(['effort', 'model', 'sessionId', 'verbosity'])
+  it('sessions model schema has no permission preset — blocking backdoor approval', async () => {
+    const orc = await mgr.assistantSlot.assistant()
+    const help = (await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'help', args: { action: 'model' } })).text
+    expect([...help.matchAll(/^ {2}- (\w+) \(/gm)].map((m) => m[1]).sort()).toEqual(['effort', 'model', 'sessionId'])
+    expect(COMMANDS.map((c) => c.name)).not.toContain('update_session_settings')
   })
 })
 

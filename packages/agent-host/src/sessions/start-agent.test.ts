@@ -32,6 +32,18 @@ describe('the model a child starts on (#107, #729)', () => {
     expect(agentChoice({ model: 'sonnet', difficulty: 'heavy' }, remembered, setting, 'Tool')).toEqual({ model: 'sonnet', effort: 'low' })
     expect(agentChoice({ model: 'fable', effort: 'high' }, remembered, setting, 'Tool')).toEqual({ model: 'fable', effort: 'high' })
   })
+  // #2265: the person's effort for a named model, from any difficulty that names it, the highest one's on a tie (owner 12-11)
+  it("a model named without an effort takes the person's effort for that model, the highest difficulty's first", () => {
+    const set = { light: { model: 'opus', effort: 'low' }, standard: { model: 'Opus', effort: 'high' }, heavy: { model: 'fable' } }
+    expect(agentChoice({ model: 'opus' }, remembered, set, 'Tool')).toEqual({ model: 'opus', effort: 'high' })
+    expect(agentChoice({ model: 'OPUS', difficulty: 'light' }, remembered, set, 'Tool')).toEqual({ model: 'OPUS', effort: 'high' })
+    // The highest that names it chose no effort: the model's default, not a lower difficulty's nor the remembered one
+    expect(agentChoice({ model: 'fable' }, { model: 'fable', effort: 'max' }, { ...set, light: { model: 'fable', effort: 'low' } }, 'Tool')).toEqual({ model: 'fable' })
+    // An effort named still wins; a model no setting names keeps the remembered rule
+    expect(agentChoice({ model: 'opus', effort: 'max' }, remembered, set, 'Tool')).toEqual({ model: 'opus', effort: 'max' })
+    expect(agentChoice({ model: 'sonnet' }, remembered, set, 'Tool')).toEqual({ model: 'sonnet', effort: 'low' })
+    expect(agentChoice({ model: 'haiku' }, remembered, set, 'Tool')).toEqual({ model: 'haiku' })
+  })
   it('a difficulty takes the person\'s choice for it, and says so; an effort named still wins', () => {
     expect(agentChoice({ difficulty: 'heavy' }, remembered, setting, 'Tool')).toEqual({ model: 'opus', effort: 'max', difficulty: 'heavy' })
     expect(agentChoice({ difficulty: 'heavy', effort: 'high' }, remembered, setting, 'Tool')).toEqual({ model: 'opus', effort: 'high', difficulty: 'heavy' })
@@ -322,8 +334,36 @@ describe('starting another agent in the same project', () => {
       const r = await onFakedClock(() => w.mgr.children.start(s, { task: 'design it', tool: 'codex', difficulty: 'heavy' }))
       expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('not checked') })
       const notice = r.ok ? (r.notice ?? '') : ''
-      expect(notice).toContain("name a model (it is the person's choice for heavy work in Settings → Agents)")
+      expect(notice).toContain('start again with model: one the tool lists (the person chose this one for heavy work in Settings → Agents)')
       expect(notice).not.toContain('start again without it')
+    })
+
+    // #2749 item 7: model and effort arrive from the tool call; a model named alone takes the person's effort for it (#2265)
+    it('takes a model and effort from the tool call, and gives a model named alone the effort the person set for it', async () => {
+      const s = await session()
+      expect((await startTool(s, { task: 'one', tool: 'codex', model: 'gpt-small', effort: 'high', difficulty: 'heavy' })).isError).not.toBe(true)
+      await w.until(() => childrenOf(s).length === 1)
+      expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'gpt-small', effort: 'high' })
+      expect((await startTool(s, { task: 'two', tool: 'codex', model: 'gpt-big' })).isError).not.toBe(true)
+      await w.until(() => childrenOf(s).length === 2)
+      const second = childrenOf(s).find((c) => c.id !== childrenOf(s)[0]!.id)!
+      expect(handleOf(second.id)!.opts).toMatchObject({ model: 'gpt-big', effort: 'xhigh' })
+      const wrong = await startTool(s, { task: 'three', tool: 'codex', model: 'gpt-small', effort: 'max' })
+      expect(wrong).toMatchObject({ isError: true, text: expect.stringContaining('gpt-small has no effort "max"') })
+    })
+
+    // #2749 item 7: a change is checked against the tool's list as a start is, the effort against the model it will run
+    it("refuses a child's change to a model or effort its tool does not list, and makes a listed one", async () => {
+      const s = await session()
+      await startTool(s, { task: 'one', tool: 'codex', model: 'gpt-small' })
+      await w.until(() => childrenOf(s).length === 1)
+      const child = childrenOf(s)[0]!.id
+      const change = (args: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'model', args: { sessionId: child, ...args } })
+      expect(await change({ model: 'gpt-nope' })).toMatchObject({ isError: true, text: expect.stringContaining('has no model "gpt-nope". Its models: gpt-big, gpt-small') })
+      expect(await change({ effort: 'xhigh' })).toMatchObject({ isError: true, text: expect.stringContaining('gpt-small has no effort "xhigh"') })
+      expect(w.mgr.table.listSessions().find((c) => c.id === child)).toMatchObject({ model: 'gpt-small' })
+      expect((await change({ model: 'gpt-big', effort: 'xhigh' })).isError).not.toBe(true)
+      expect(w.mgr.table.listSessions().find((c) => c.id === child)).toMatchObject({ model: 'gpt-big', effort: 'xhigh' })
     })
 
     it('arrives from the tool call: the schema takes it and the action passes it on', async () => {

@@ -28,6 +28,12 @@ refusal rules below, under both presets:
    the person's choice for that difficulty, to tell them; one that could not be checked says so, not to start again
    without it, since the caller never named it.
 
+   **A named model** (#2749) wins over `difficulty`; a named effort wins over every other. A model named without an effort
+   takes the effort the person set for that model in Settings → Agents, matched by id ignoring case, at the highest
+   difficulty that names it (heavy, then standard, then light; owner 12-11), else the project's remembered effort when the
+   remembered model is the one named, else the model's default (#2265). A start on a linked machine reads the same
+   inputs, the project's remembered choice only for a named model's effort: with nothing named, that machine picks.
+
    The words on `difficulty` and `worktree` are the loose guidance #729 asked for (an agent may ignore them, and a
    project's AGENTS.md wins): light for lookups, small fixes and reviews, heavy for design, security and data loss; a
    worktree for edits that end in a pull request, none for research or edits the person watches live. They are in the

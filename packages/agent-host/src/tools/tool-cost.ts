@@ -16,9 +16,9 @@ export const TOOL_ROLES = ROLE_NAMES
 /**
  * The ceiling on what a role's tools and prompt lines cost (`definitionChars + promptChars`), read from the generated text
  * (docs/tool-cost.md "Budgets"): what the design's texts cost, as the owner chose to release #2633 first and trim the
- * texts afterwards (12-06). Lowering one is anyone's change; raising one is the owner's.
+ * texts afterwards (12-06), and raised by what #2749 adds (12-11). Lowering one is anyone's change; raising one is the owner's.
  */
-export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 4463, assistant: 6413 }
+export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 4647, assistant: 6594 }
 
 export type ServedDefinition = {
   /** The name the model sees: `mcp__<server>__<tool>` */

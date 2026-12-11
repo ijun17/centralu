@@ -5,43 +5,19 @@ import { trustedJsonText } from '../../kernel/json-value.js'
 import type { HousekeepingTexts } from '../../sessions/archive/index.js'
 import { counted } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
-import { sessionNamed } from '../context.js'
 import { sessionLabel, shortId } from '../../kernel/session-ref.js'
 import { flowAnswer, command } from './command.js'
-import { acrossRefused } from '../remote-texts.js'
 import { handoffRefused } from '../handoff-texts.js'
 import { NO_WINDOW, notListed, notPlain, unreachableNow } from './words.js'
 
 /*
- * Sessions as only the Assistant changes them: their settings, names and background lists, and handing one off. The
+ * Sessions as only the Assistant changes them: their names, stars and background lists, and handing one off. The
  * runner has already read `sessionId` as every tool reads a session's id, so these get its whole id.
  */
 
 const SESSION_ID = z.string().describe(`The session's id, as ${call('sessions', 'find')} gives it.`)
 
 export const SESSIONS = [
-  command('sessions', {
-    name: 'update_session_settings',
-    about:
-      "Changes a session's model, reasoning effort, or response length. Permission (approval) settings are not here: only the person changes those. A working session's change applies once its turn ends.",
-    args: z.object({
-      sessionId: SESSION_ID,
-      model: z.string().nullable().optional().describe(`Model id, as ${call('centralu', 'agent_models')} lists them. If null, the tool's default.`),
-      effort: z.string().nullable().optional().describe('Reasoning effort. If null, the default.'),
-      verbosity: z.string().nullable().optional().describe('Response length (Codex only). If null, the default.'),
-    }),
-    run: async (args, ctx) => {
-      const r = await ctx.sessions.updateSettings(ctx.sessionId, args.sessionId, {
-        ...(args.model !== undefined ? { model: args.model } : {}),
-        ...(args.effort !== undefined ? { effort: args.effort } : {}),
-        ...(args.verbosity !== undefined ? { verbosity: args.verbosity } : {}),
-      })
-      // A change never cuts off the running turn (#164), and never goes without a trace on screen (#30)
-      const named = sessionNamed(ctx, args.sessionId)
-      if (!r.ok) return { text: `Could not change it: ${r.said ? acrossRefused(r.said, named.ok ? sessionLabel(named.session) : shortId(args.sessionId)) : r.error}`, isError: true }
-      return { text: `Changed: ${named.ok ? sessionLabel(named.session) : shortId(args.sessionId)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.` }
-    },
-  }),
   command('sessions', {
     name: 'rename_session',
     about: "Renames a session, as the window's rename does; renaming it back sets the old name. Acts at once.",

@@ -1,6 +1,7 @@
 import type { SessionCore } from './session-core.js'
 import type { NormalizedEvent, PermissionPreset, SessionInfo, SettingsApplied } from '@cc/protocol'
 import type { RestartPolicy } from './restart-policy.js'
+import type { SettingsHand } from './ports.js'
 import { FORMAT_CHARS, SESSION_NAME_HIDDEN, applyBackgroundTasks, displayName } from '@cc/protocol'
 import { inTurn } from '../idle.js'
 import { rpcError } from '../kernel/rpc-error.js'
@@ -40,7 +41,7 @@ export class SessionSettings {
   async updateSettings(
     sessionId: string,
     s: { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null; permissionPreset?: PermissionPreset },
-    by: 'person' | 'assistant' = 'person',
+    by: SettingsHand = 'person',
   ): Promise<SessionInfo & { applied: SettingsApplied }> {
     const m = this.host.openSession(sessionId)
     // Another model reads none of this one's cache (§6.1), whether it applies live or through a restart
@@ -60,9 +61,10 @@ export class SessionSettings {
      * **Recorded under this session's own tool slot** (#107). With one slot, a guard "only record a choice from a session using
      * the project's default tool" breaks the moment the default tool changes: a single codex session switching the default back
      * to codex would let the next codex choice overwrite the value saved for claude. With the tool part of the key, no
-     * condition is needed: any tool's choice lands only in its own slot.
+     * condition is needed: any tool's choice lands only in its own slot. A session's choice for its child is not the
+     * person's, so it does not become the default their next session starts on
      */
-    if ((s.model !== undefined || s.effort !== undefined) && m.projectId) {
+    if ((s.model !== undefined || s.effort !== undefined) && m.projectId && typeof by !== 'object') {
       const before = this.host.store.projects.projectToolDefaults(m.projectId)[m.tool]
       this.host.store.projects.setProjectToolDefaults(m.projectId, m.tool, { model: m.model, effort: m.effort })
       // Another window starts its next session on what this one chose last (#719)
@@ -83,7 +85,7 @@ export class SessionSettings {
       verbosity: m.verbosity,
       serviceTier: m.serviceTier,
       permissionPreset: m.permissionPreset,
-      ...(by === 'person' ? { person: true } : { by }),
+      ...(by === 'person' ? { person: true } : typeof by === 'object' ? { bySession: by.session } : { by }),
     })
 
     /*

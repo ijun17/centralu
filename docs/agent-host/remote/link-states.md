@@ -117,7 +117,7 @@ and hit as to one here ([../tool-profiles.md "Roles"](../tool-profiles.md)): no 
 there; the reply comes back the same way ([../delegation/mail-across-machines.md](../delegation/mail-across-machines.md)).
 A start on a machine sends its task the same way, as mail that needs the child's reply
 ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)).
-The Assistant's `update_session_settings` command and a session created in a machine's project go through the router (`agents.updateSettings`,
+`sessions model` (the Assistant's, or a session's on a session below it) and a session created in a machine's project go through the router (`agents.updateSettings`,
 `agents.createSession`), a project found by name or qualified id on any reachable machine, a name two machines share
 refused with the ids. `sessions start` with `machine` starts in that machine's checkout of the project named, or of the caller's own ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
 `machine`, additive), with the path that machine's `projects.createPreview` gives, and has that machine make it.

@@ -2388,7 +2388,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(read).toMatchObject({ isError: true, text: expect.stringContaining(`${there('w1', W1)} is not a session Remote box shares with this computer`) })
     expect(read.text).not.toContain('the machine words it')
     // A coordinator there, which a hub reads but does not direct, is refused as the same fact
-    const set = await tool('centralu', 'update_session_settings', { sessionId: onM1(COORD), model: 'opus' })
+    const set = await tool('sessions', 'model', { sessionId: onM1(COORD), model: 'opus' })
     expect(set).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
   })
 
@@ -2408,11 +2408,11 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it("changes no setting of the machine's assistant nor its coordinator, on the hub nor there (#1941 review)", async () => {
     const { tool, remote } = await rig()
     // The machine shares no Assistant: the hub, which does not know it, asks the machine, which refuses it
-    expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(ORCH), model: 'scripted-1' })).toMatchObject({
+    expect(await tool('sessions', 'model', { sessionId: onM1(ORCH), model: 'scripted-1' })).toMatchObject({
       isError: true,
       text: expect.stringContaining('is not a session Remote box shares with this computer'),
     })
-    expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(COORD), model: 'scripted-1' })).toMatchObject({ isError: true })
+    expect(await tool('sessions', 'model', { sessionId: onM1(COORD), model: 'scripted-1' })).toMatchObject({ isError: true })
     // The machine refuses one itself
     const asHub = await ui(remote.port)
     for (const id of [ORCH, COORD]) {
@@ -2439,7 +2439,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
         expect(read.text.includes(untrustedLine), `trusted ${trusted}`).toBe(!trusted)
       }
     }
-    expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
+    expect(await tool('sessions', 'model', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
   })
 
   it('mails a machine’s session as the hub’s assistant: mail there that needs a reply and starts its turn, or a note that needs none (#1948 step 6)', async () => {
@@ -2465,9 +2465,11 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('changes a machine’s session’s settings there, and says so to the hub’s windows (step 2)', async () => {
     const { tool, remote, hub } = await rig()
     const u = await ui(hub.port)
-    expect(await tool('centralu', 'update_session_settings', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ text: expect.stringContaining(`Changed: "w1" (m1.${W1.slice(0, 8)})`) })
+    expect(await tool('sessions', 'model', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ text: expect.stringContaining(`Changed: "w1" (m1.${W1.slice(0, 8)})`) })
     expect(remote.mgr.table.listSessions().find((s) => s.id === W1)!.model).toBe('scripted-1')
     await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === `m1.${W1}` && e.model === 'scripted-1'))
+    // The Assistant's hand: no session named, so the toast says the Assistant
+    expect(u.events().filter((e: any) => e.type === 'settings_changed' && e.sessionId === `m1.${W1}`).every((e: any) => e.bySession === undefined)).toBe(true)
   })
 
   it('creates a session in a machine’s project with its first instruction, and asks for the id when two machines share the name (step 2)', async () => {
@@ -2925,6 +2927,38 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await hub.mgr.archive.trash.trashSession('h1')
     expect(u.events().some((e) => e.type === 'session_owner' && e.sessionId === r.sessionId && e.askedBy === null)).toBe(false)
     expect(await row()).toMatchObject({ askedBy: 'h1' })
+  })
+
+  // #2265: one rule for a named model's effort, here and on a machine; with nothing named, the machine picks
+  it("gives a named model the person's effort for it, else the project's remembered one; with no model named, the machine's own", async () => {
+    const { remote, hub, answer, start } = await rig()
+    const tool = hub.mgr.table.listSessions().find((s) => s.id === 'h1')!.tool
+    const child = async (opts: Partial<StartOpts>) => {
+      const call = start({ tool, ...opts })
+      await answer('allow')
+      const r = await call
+      if (!r.ok) throw new Error(r.error)
+      return remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
+    }
+    hub.mgr.preferences.store.setUiPreferences({ agentModels: { [tool]: { light: { model: 'scripted-1', effort: 'low' }, heavy: { model: 'SCRIPTED-1', effort: 'high' } } } })
+    hub.store.projects.setProjectToolDefaults('p-hub', tool, { model: 'scripted-2', effort: 'medium' })
+    expect(await child({ model: 'scripted-1' })).toMatchObject({ model: 'scripted-1', effort: 'high' })
+    expect(await child({ model: 'scripted-2', task: 'remembered' })).toMatchObject({ model: 'scripted-2', effort: 'medium' })
+    expect((await child({ task: 'nothing named' })).model).not.toBe('scripted-2')
+  })
+
+  // #2749: the parent here changes its child there, and the hub's windows are told whose hand it was
+  it("lets the session that started it change its model there, naming that session to the hub's windows", async () => {
+    const { remote, hub, answer, start } = await rig()
+    const u = await ui(hub.port)
+    const call = start({})
+    await answer('allow')
+    const r = await call
+    if (!r.ok) throw new Error(r.error)
+    const set = await hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'model', args: { sessionId: r.sessionId, model: 'scripted-1' } })
+    expect(set).toMatchObject({ text: expect.stringMatching(/^Changed: /) })
+    expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!.model).toBe('scripted-1')
+    await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === r.sessionId && e.bySession === 'h1'))
   })
 
   // One archive rule (design §6; R2-3): a parent archived leaves its children's parent link as it is, here and on a machine

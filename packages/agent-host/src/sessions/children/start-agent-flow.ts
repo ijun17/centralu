@@ -209,6 +209,11 @@ export class AgentStartFlow {
     return this.choices.agentWorktreeBranch(...a)
   }
 
+  /** A model or effort `tool` does not offer, as a start refuses it; null when it does, or when its list is not at hand in time */
+  async choiceError(tool: string, model: string | undefined, effort: string | undefined, onModel: string | undefined): Promise<string | null> {
+    return (await this.choices.agentChoiceError(tool, model, effort, onModel)).error
+  }
+
   /** `AgentChoices.agentChoiceError` (agent-choices.ts), kept on the flow for its callers */
   private agentChoiceError(...a: Parameters<AgentChoices['agentChoiceError']>): ReturnType<AgentChoices['agentChoiceError']> {
     return this.choices.agentChoiceError(...a)

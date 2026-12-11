@@ -30,7 +30,7 @@ const SPEC: ToolSpec<ToolContext> = {
   name: 'centralu',
   title: 'manage Centralu',
   purpose:
-    "Use this to manage Centralu: updates, projects, sessions' settings, stars and the archive, linked machines, apps' versions and runs, preferences and limits.",
+    "Use this to manage Centralu: updates, projects, sessions' names, stars and the archive, linked machines, apps' versions and runs, preferences and limits.",
   actions: COMMANDS,
 }
 

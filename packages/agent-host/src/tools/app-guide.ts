@@ -85,8 +85,8 @@ asks).
 - When an agent wants to do something risky, an approval card appears — y (allow) / n (deny) /
   a (always allow in this session), ⌥a (always allow in this project).
 - "Always allow" is saved as a rule and can be cleared from Settings → Permissions.
-- Only the person changes this preset — the Assistant's settings tool (update_session_settings)
-  has no such field. (If it did, switching the preset to Auto would open a back door around
+- Only the person changes this preset — an agent's settings call (sessions model) has no such
+  field. (If it did, switching the preset to Auto would open a back door around
   approval.)`,
 
   settings: `# Session settings (the menu below the input box)

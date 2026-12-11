@@ -378,6 +378,8 @@ export const NormalizedEvent = z.discriminatedUnion('type', [
     by: eventEnum(['tool', 'assistant'], 'tool').optional(),
     /** A client's `agents.updateSettings`: no toast. A flag, not a `by` word, which an older build fails to parse (§2) */
     person: z.boolean().optional(),
+    /** The session above it that changed it (`sessions model`); absent: the Assistant, as an older client reads it too */
+    bySession: z.string().optional(),
   }),
   // Caught up on a conversation continued from outside — the signal for the UI to reread the record
   z.object({ ...base, type: z.literal('history_synced'), added: z.number() }),

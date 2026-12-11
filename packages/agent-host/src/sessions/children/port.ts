@@ -9,6 +9,8 @@ import type { SessionsModules } from '../other-modules.js'
 export type SessionChildren = {
   /** start_agent on this computer: a child made and given its task, its reply coming to its starter by mail (start-agent-flow.ts) */
   start(callerId: string, opts: StartAgentOpts): Promise<ChildRunResult>
+  /** A model or effort a tool does not offer, worded as a start's refusal (`AgentStartFlow.choiceError`), or null */
+  choiceError(tool: string, model: string | undefined, effort: string | undefined, onModel: string | undefined): Promise<string | null>
   /** Who owns a child session's work, in memory: a turn an update cut and continued, and what a handoff gave away */
   readonly children: Pick<ChildOwnership, 'turnEnded' | 'noteContinuedCut' | 'dropContinuedCut' | 'forgetHandedOver' | 'moveOwner'>
 }

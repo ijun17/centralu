@@ -9,6 +9,7 @@ export function wire(deps: ChildrenDeps): SessionChildren {
   const starts = new AgentStartFlow(deps.host, deps.modules)
   return {
     start: (callerId, opts) => starts.startAgent(callerId, opts),
+    choiceError: (...a) => starts.choiceError(...a),
     children: new ChildOwnership(),
   }
 }

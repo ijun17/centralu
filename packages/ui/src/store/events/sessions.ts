@@ -4,6 +4,9 @@ import type { StoreGet, StoreSet } from '../state.js'
 import { forgetSessions, liveEventWatchers, replayPendingEvents, sessionFromInfo } from '../sessionList.js'
 import { withUndelivered } from '../sessions/send.js'
 
+/** Who another hand's settings change is from: the session above it that made it (#2749), else the Assistant */
+const handOf = (bySession: string | undefined, get: StoreGet): string => (bySession ? (get().sessions[bySession]?.name ?? 'A session') : 'Assistant')
+
 export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSet, get: StoreGet): boolean {
   // A conversation continued in the tool's own terminal is in the store already: re-read whole, not mixed in by row
   if (e.type === 'history_synced') {
@@ -38,7 +41,7 @@ export function sessionEvent(e: NormalizedEvent, sessionId: string, set: StoreSe
         },
       },
       // No toast for the tool's own switch (its notice says it, #304) or a client's change (its own toast says it, #659)
-      ...(what && e.by !== 'tool' && !e.person ? { toast: `Assistant changed ${cur0.name}: ${what}` } : {}),
+      ...(what && e.by !== 'tool' && !e.person ? { toast: `${handOf(e.bySession, get)} changed ${cur0.name}: ${what}` } : {}),
     }))
     // A list still out must not write back over these, even a change back to the value it asked with (#642)
     for (const touched of liveEventWatchers) {

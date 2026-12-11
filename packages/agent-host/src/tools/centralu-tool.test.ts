@@ -71,8 +71,8 @@ describe('find and help', () => {
 
   // Design §4 ⑥: a call inside a text is written by call(); handoff_session takes no handle (sessions find shows the new session)
   it('writes the calls it names in help as calls, and has no handle to wait on', async () => {
-    const one = (await run({}, 'help', { action: 'update_session_settings' })).text
-    expect(one).toContain('as centralu(action="agent_models") lists them')
+    const one = (await run({}, 'help', { action: 'rename_session' })).text
+    expect(one).toContain('as sessions(action="find") gives it')
     const handoff = (await run({}, 'help', { action: 'handoff_session' })).text
     expect(handoff).toContain('  - sessionId (string, required)')
     expect(handoff).not.toContain('waitFor')

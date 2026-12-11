@@ -74,8 +74,8 @@ export const START_TEXTS: StartTexts = {
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',
   startNoTool: (tool, installed) => `No agent named "${tool}" here. Installed tools: ${installed.join(', ') || 'none'}.`,
   startCannotOutside: (label, can) => `${label} cannot run a session outside any project${can.length ? `; start it with tool ${can.map((n) => `"${n}"`).join(' or ')}` : ''}.`,
-  startSettingRemedy: (difficulty) => `name a model (it is ${setting(difficulty)})`,
-  startSettingRefused: (error, difficulty) => `${error} That is ${setting(difficulty)}: tell them, or name a model.`,
+  startSettingRemedy: (difficulty) => `start again with model: one the tool lists (the person chose this one for ${difficulty} work in Settings → Agents)`,
+  startSettingRefused: (error, difficulty) => `${error} That is ${setting(difficulty)}: tell them, or start again with model: another one.`,
   startCannotTake: (label, detail) => `${label} cannot take the task: ${detail}. ${ASK_THE_PERSON}`,
   noSessionCreated: 'No session was created.',
   couldNotStart: ({ step, cause, left }) =>
