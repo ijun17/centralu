@@ -107,7 +107,8 @@ const REMOTE_NODE_READ = [
   /^scripts\/(frames-[\w-]+\.m?[jt]s|is-main\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
   /^tooling\/(free-port|remove-tree)\.ts$/,
   /^tooling\/pure-calls\.mjs$/,
-  /^tooling\/fixtures\/(node-floor|host-lock-store-work)\.json$/,
+  // The fixtures the host's tests share with the keeper's Rust tests
+  ...HOST_TEST_INPUTS,
   /^docs\/(domain-model\.md|generated\/(routes|method-rights|schema)\.md|theme\.schema\.json)$/,
   /^apps\/desktop\/src-tauri\/keeper\/src\/host_proc\/tests\.rs$/,
   /^LICENSE$/,
