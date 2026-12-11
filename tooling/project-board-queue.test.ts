@@ -2456,6 +2456,13 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     at(moved + STALL_MS / MIN + 1)
     expect(stalls(q)).toHaveLength(4)
     expect(stalls(q)[2]!.text).toContain('run 907 (queued)')
+    // Queued again, as a message may ask: looked at afresh, its clock starts over too
+    const again = moved + 3 * STALL_MS / MIN
+    enqueue(q, { repo: R, pr: 7, at: new Date(T0 + again * MIN).toISOString() }, ref)
+    q.items[0].state = 'ci'
+    at(again)
+    at(again + STALL_MS / MIN - 1)
+    expect(stalls(q)).toHaveLength(4)
   })
 
   it('names the last error, and leaves a failure counted toward its own limit to that limit', () => {
