@@ -563,6 +563,20 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     expect(m1.calls).toEqual([])
   })
 
+  it('keeps Done on a session of a machine that cannot be asked, under its own id, and answers it as Done (#2815)', async () => {
+    const { router, m1 } = rig()
+    const kept: unknown[] = []
+    m1.reachable = false
+    Object.assign(m1, { sessionMarks: { keep: (sessionId: string, seq: number, clear: boolean) => (kept.push({ sessionId, seq, clear }), { cleared: clear, newer: false }) } })
+    const window = { client: 1, rights: 'full', window: true } as const
+    expect(await router.handle('sessions.markRead', { sessionId: 'm1.s1', seq: 4 }, window)).toEqual({ ok: true })
+    expect(await router.handle('sessions.clearError', { sessionId: 'm1.s2', seq: 6 }, window)).toEqual({ ok: true, cleared: true, newer: false })
+    expect(kept).toEqual([{ sessionId: 's1', seq: 4, clear: false }, { sessionId: 's2', seq: 6, clear: true }])
+    expect(m1.calls).toEqual([])
+    // Anything else still needs the machine
+    await expect(router.handle('sessions.rename', { sessionId: 'm1.s1', name: 'x' }, window)).rejects.toMatchObject({ data: { reason: 'unreachable' } })
+  })
+
   describe('the delete of a project on a machine that cannot be asked (#2330)', () => {
     const window = { client: 1, rights: 'full', window: true } as const
     /** m1 is down, and keeps the deletes it is owed */

@@ -260,6 +260,7 @@ export class Links {
     this.deps.registry.remove(id)
     this.deps.mirror.forget(id)
     m.pendingDeletes.forget()
+    m.sessionMarks.forget()
     // Its sessions and projects leave the UI's lists
     this.deps.broadcast({ type: 'machine_resync', machineId: id })
   }

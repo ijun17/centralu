@@ -1069,4 +1069,17 @@ describe('markRead offline (#842 item 14)', () => {
     // Said, so a Done that changed nothing is not a mystery
     expect(useStore.getState().toast).toContain('offline')
   })
+
+  it('a mark shows at once, before the host answers (#2815): Done never waits on a machine that is away', async () => {
+    const platform = new MockPlatform()
+    let answer!: () => void
+    vi.spyOn(platform.agents, 'markRead').mockReturnValue(new Promise<void>((r) => (answer = r)))
+    useStore.setState({ platform, sessions: { m: sessionInfo('m', { lastSeq: 4, lastReadSeq: 1 }) as never } })
+
+    const marking = useStore.getState().markRead('m')
+    expect(useStore.getState().sessions.m!.lastReadSeq).toBe(4)
+    answer()
+    await marking
+    expect(useStore.getState().sessions.m!.lastReadSeq).toBe(4)
+  })
 })

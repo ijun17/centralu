@@ -9,7 +9,7 @@ import { HostServer } from '../../packages/agent-host/src/transport/server.js'
 import { Links } from '../../packages/agent-host/src/machines/links-registry.js'
 import { Router } from '../../packages/agent-host/src/links/router.js'
 import { DirectTunnel, SshTunnel, type RemoteSpec } from '../../packages/agent-host/src/links/tunnel.js'
-import { storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry } from '../../packages/agent-host/src/links/stored.js'
+import { storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry, storeSessionMarks } from '../../packages/agent-host/src/links/stored.js'
 import { scriptedAdapters } from '../../packages/agent-host/src/links/scripted-agent.test-helpers.js'
 import { replayAdapters } from '../../packages/agent-host/src/adapters/frames/replay-agent.test-helpers.js'
 import { projectsHome } from '../../packages/agent-host/src/projects/project-folder.js'
@@ -95,6 +95,7 @@ const links = new Links({
   mirror: storeMirror(store),
   // Kept in this host's store, as `main.ts` keeps them: a hub started again still owes them (#2330)
   projectDeletes: storeProjectDeletes(store),
+  sessionMarks: storeSessionMarks(store),
   // This host has no mailbox: what `main.ts` writes to the person's Inbox is a line of its log here
   tellPerson: (text) => console.error(`[links] to the person: ${text}`),
   registry,

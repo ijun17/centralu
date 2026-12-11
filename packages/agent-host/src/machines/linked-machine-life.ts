@@ -8,6 +8,7 @@ import { nodeFloor, type RemoteRuntime } from './install.js'
 import type { LinkDeps, MachineRecord } from '../links/link-deps.js'
 import { LinkedMachineConnection, WAITS_FOR_PERSON } from '../links/linked-machine-connection.js'
 import type { PendingProjectDeletes } from '../links/pending-project-deletes.js'
+import type { PendingSessionMarks } from '../links/pending-session-marks.js'
 import type { Qualifier } from '../links/qualifier.js'
 import type { RoutedMachine } from '../links/router.js'
 import { ownHubLabel } from '../links/machine-ids.js'
@@ -268,6 +269,9 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   }
   get pendingDeletes(): PendingProjectDeletes {
     return this.link.pendingDeletes
+  }
+  get sessionMarks(): PendingSessionMarks {
+    return this.link.sessionMarks
   }
   get reachable(): boolean {
     return this.link.reachable

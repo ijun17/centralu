@@ -140,6 +140,20 @@ describe('the person marks done a mail of a machine that is not connected (#2226
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
     await eventually(() => machine.store.mailbox.messages.recipient(id, hubPerson)?.settled === 'done')
   })
+
+  it("opens from the machine's session under the machine's id while the link is down, from the hub's copy (#2815)", async () => {
+    const { machine, hub, person } = await rig()
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'shall I merge?', kind: 'ask' }))
+    await hub.router.handle('machines.disconnect', { machineId: 'm1' })
+    await eventually(() => !hub.links.get('m1')!.reachable)
+    // The machine's conversation names its mail in the hub's terms, `m1.<id>`; opening it asked the machine and was refused
+    const window = { client: 1, rights: 'full', window: true } as const
+    await expect(hub.router.handle('mail.read', { id: `m1.${id}` }, window)).resolves.toMatchObject({ mail: { id, body: 'shall I merge?' } })
+    person.done(id)
+    expect(person.inbox().waiting).toEqual([])
+    // Mail the hub never had is still refused as the machine being away
+    await expect(hub.router.handle('mail.read', { id: `m1.${id.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'))}` }, window)).rejects.toMatchObject({ data: { reason: 'unreachable' } })
+  })
 })
 
 describe('which hub a machine session’s mail to the person goes to (`MailAcross.personTarget`)', () => {

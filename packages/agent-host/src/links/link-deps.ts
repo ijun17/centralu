@@ -64,6 +64,18 @@ export interface PendingProjectDeleteList {
   write(list: readonly PendingProjectDelete[]): void
 }
 
+/**
+ * A Done the person gave a row of a machine that was away (#2815): its read mark up to `seq`, and with `clear` the error it
+ * showed cleared too. Owed until the machine took it (pending-session-marks.ts)
+ */
+export type PendingSessionMark = { machine: string; sessionId: string; seq: number; clear: boolean }
+
+/** Where the hub keeps them, every machine's in one list (stored.ts) */
+export interface PendingSessionMarkList {
+  read(): PendingSessionMark[]
+  write(list: readonly PendingSessionMark[]): void
+}
+
 export type LinkDeps = {
   /** Into the hub's own event log, under the hub's sequence numbers */
   broadcast: (event: NormalizedEvent) => void
@@ -74,6 +86,7 @@ export type LinkDeps = {
   tunnelFor: (record: MachineRecord) => Tunnel
   /** The deletes of projects the hub owes machines that were away (#2330) */
   projectDeletes: PendingProjectDeleteList
+  sessionMarks: PendingSessionMarkList
   /**
    * A notice in the person's Inbox (`MessageService.notice`), once per `key`: what the person asked for and a machine did not
    * do (#2330)

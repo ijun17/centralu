@@ -70,6 +70,8 @@ export interface RoutedMachine {
    * the project and its sessions leave `lastKnown` at once. Absent: such a delete is refused like any other call
    */
   readonly pendingDeletes?: { keep(projectId: string): void }
+  /** Keeps Done on one of its sessions (its own id) while it cannot be asked (#2815, pending-session-marks.ts). Absent: refused */
+  readonly sessionMarks?: { keep(sessionId: string, seq: number, clear: boolean): { cleared: boolean; newer: false } }
 }
 
 /**
@@ -140,7 +142,7 @@ export class Router {
       case 'terminal':
         return this.byKey(method, params, 'terminalId', route, ctx)
       case 'chain':
-        return this.byKey(method, params, 'id', { ...route, accepts: isMailId }, ctx)
+        return this.byKey(method, params, 'id', { ...route, accepts: isMailId }, ctx).catch((e: unknown) => this.hubCopy(e, method, params, ctx))
       case 'view':
         return this.byView(method, params, route, ctx)
       case 'noRemote': {
@@ -160,6 +162,20 @@ export class Router {
         }
         return this.merge(method as RpcMethodName, params, ctx)
     }
+  }
+
+  /**
+   * A machine's mail opened while it is away (#2815): the hub's own copy when it has one (mail the person and the machine's
+   * sessions sent each other crosses under the same id), so the person reads it and gives Done, which is the hub's anyway.
+   * Mail the hub never had is refused as before. The answer is the hub's own, so its ids are the hub's (no machine prefix):
+   * the window reads it again from the hub by them, which holds after the link is back
+   */
+  private async hubCopy(err: unknown, method: string, params: unknown, ctx?: CallContext): Promise<unknown> {
+    if (!(err instanceof MachineUnreachableError) || !isObj(params) || typeof params.id !== 'string') throw err
+    const own = { ...params, id: err.machine.q.strip(params.id, 'The id') }
+    return this.opts.local(method, own, ctx).catch(() => {
+      throw err
+    })
   }
 
   /** The linked machine an id names, or null for the hub's own (an unprefixed id, a prefix no link has, or what follows it not an id `accepts`) */
@@ -187,6 +203,12 @@ export class Router {
       if (method === 'projects.delete' && m.pendingDeletes && isObj(params) && typeof params.projectId === 'string') {
         m.pendingDeletes.keep(params.projectId)
         return { ok: true }
+      }
+      // Done is the person's own record of having looked (#2815): kept, and given to the machine at its next hello
+      const done = method === 'sessions.markRead' || method === 'sessions.clearError'
+      if (done && m.sessionMarks && isObj(params) && typeof params.sessionId === 'string' && typeof params.seq === 'number') {
+        const kept = m.sessionMarks.keep(params.sessionId, params.seq, method === 'sessions.clearError')
+        return method === 'sessions.clearError' ? { ok: true, ...kept } : { ok: true }
       }
       throw new MachineUnreachableError(m, ctx?.window === true)
     }

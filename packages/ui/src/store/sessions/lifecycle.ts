@@ -229,18 +229,13 @@ export const lifecycleActions = (set: StoreSet, get: StoreGet): LifecycleActions
     // Done on an app's arrival notice (#1141) takes it off; it is not a session
     if (isAppArrivalId(sessionId)) return get().dismissAppArrival(sessionId.slice(APP_ARRIVAL_ID_PREFIX.length))
     const s = get().sessions[sessionId]
-    if (!s || s.lastReadSeq >= s.lastSeq) return
-    try {
-      await get().platform!.agents.markRead(sessionId, s.lastSeq)
-    } catch (e) {
-      // Offline or mid-swap (#842). Callers fire and forget, so said, not thrown; the session stays unread, as the host holds it
-      set({ toast: `Could not mark as read: ${errorMessage(e)}` })
-      return
-    }
-    set(
-      ifSessionStill(sessionId, (st, cur) => ({
-        sessions: { ...st.sessions, [sessionId]: markReadPure(cur, s.lastSeq) },
-      })),
+    const platform = get().platform
+    if (!s || !platform || s.lastReadSeq >= s.lastSeq) return
+    // Shown at once (#2815): the row leaves as the person says Done; a host that refuses puts it back and says why
+    const field = sessionField(set, get, sessionId, 'lastReadSeq', (x) => x.lastReadSeq, (x, v) => ({ ...x, lastReadSeq: v }), 0)
+    // Offline or mid-swap (#842). Callers fire and forget, so said, not thrown
+    await shownFirst(field, s.lastSeq, () => platform.agents.markRead(sessionId, s.lastSeq)).catch((e: unknown) =>
+      set({ toast: `Could not mark as read: ${errorMessage(e)}` }),
     )
   },
 
