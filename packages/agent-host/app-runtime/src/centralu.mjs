@@ -199,11 +199,11 @@ export const centralu = {
   },
 
   /**
-   * The replies to mail `mailId` this app sent (`centralu.agent`), oldest first, and where it stands: `state` is "waiting",
+   * The answers to mail `mailId` this app sent (`centralu.agent`), oldest first, and where it stands: `state` is "waiting",
    * "answered", or "handled" (closed without a reply: `why` is "receiver" when the session marked it handled, "reminders"
    * after two reminders went unanswered, or how the session stopped: "person", "error" with `error`, "limit", "archived",
-   * "deleted", "stoppedBy" another session). Each reply is `{ id, text, at }`, with `choice: { n, text }` when the mail
-   * had choices (0 is "None of these"). Callable anywhere, a timer included. Throws a CentraluError when it is not this app's.
+   * "deleted", "stoppedBy" another session). Each answer is `{ id, text, at }`, with `choice: { n, text }` when it picked
+   * one of the mail's choices (0, from an earlier build: none of them). Callable anywhere, a timer included. Throws a CentraluError when it is not this app's.
    */
   async answers(mailId) {
     const r = await callBroker('answers', { mailId: String(mailId) }, undefined)
