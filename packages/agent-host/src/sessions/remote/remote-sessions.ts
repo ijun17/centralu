@@ -116,12 +116,13 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
       return { state: 'done', session }
     },
     // Changed there, through the router, as the window's own call would (#82 phase 4); the trace here is the same as a local change's
-    updateSettings: async (caller, sessionId, s, byAssistant) => {
+    updateSettings: async (_caller, sessionId, s, hand) => {
       const reader = host.reader()
       if (!reader) return { ok: false, error: host.noLinks }
-      const r = await reader.updateSettings(sessionId, s)
+      const bySession = hand === 'assistant' ? undefined : hand.session
+      const r = await reader.updateSettings(sessionId, s, bySession)
       if (!r.ok) return r
-      host.emit({ type: 'settings_changed', sessionId, model: r.info.model, effort: r.info.effort, verbosity: r.info.verbosity, serviceTier: r.info.serviceTier, ...(byAssistant ? {} : { bySession: caller }) })
+      host.emit({ type: 'settings_changed', sessionId, model: r.info.model, effort: r.info.effort, verbosity: r.info.verbosity, serviceTier: r.info.serviceTier, ...(bySession ? { bySession } : {}) })
       return { ok: true, ...(r.info.applied === 'after_turn' ? { deferred: true } : {}) }
     },
   }

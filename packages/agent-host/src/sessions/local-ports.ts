@@ -64,19 +64,23 @@ export function localSessions(host: LocalPortsHost, modules: () => Pick<Sessions
     stop: (caller, sessionId) => act(host, modules, caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, modules, caller, sessionId, 'delete'),
     compact: (caller, focus, then) => host.context.compact(caller, focus, then),
-    updateSettings: async (caller, sessionId, s, byAssistant) => {
+    updateSettings: async (caller, sessionId, s, hand) => {
       if (sessionId === caller) return { ok: false, error: host.localPortsTexts.ownSettings }
       const target = host.meta.get(sessionId)
       if (!target || !readable(target)) return { ok: false, error: hinted(host.localPortsTexts.noSuchSession(sessionId), staleSessionHint(host, sessionId, readable, () => true, 'act')) }
-      // A name the tool does not offer is refused with its list, as at a start, before a restart would fail on it
-      const wrong = await host.choiceError(target.tool, s.model ?? undefined, s.effort ?? undefined, s.model ?? target.model ?? undefined)
+      /*
+       * A name the tool does not offer is refused with its list, as at a start, before a restart would fail on it; a new
+       * model alone keeps the effort the session has, so that effort is checked against the new model
+       */
+      const effort = s.effort ?? (s.model ? target.effort : undefined)
+      const wrong = await host.choiceError(target.tool, s.model ?? undefined, effort ?? undefined, s.model ?? target.model ?? undefined)
       if (wrong) return { ok: false, error: wrong }
       /*
        * A running turn is never blocked (#164): the change applies once it ends, as the person's own does. It is broadcast as this
        * hand's (#30), so the screen toasts it: to the person, a value another hand changed looks like one that changed by itself
        */
       try {
-        const info = await host.updateSettings(sessionId, s, byAssistant ? 'assistant' : { session: caller })
+        const info = await host.updateSettings(sessionId, s, hand)
         return { ok: true, ...(info.applied === 'after_turn' ? { deferred: true } : {}) }
       } catch (e) {
         return { ok: false, error: errorMessage(e) }

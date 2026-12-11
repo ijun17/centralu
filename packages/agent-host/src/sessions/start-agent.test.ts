@@ -364,6 +364,10 @@ describe('starting another agent in the same project', () => {
       expect(w.mgr.table.listSessions().find((c) => c.id === child)).toMatchObject({ model: 'gpt-small' })
       expect((await change({ model: 'gpt-big', effort: 'xhigh' })).isError).not.toBe(true)
       expect(w.mgr.table.listSessions().find((c) => c.id === child)).toMatchObject({ model: 'gpt-big', effort: 'xhigh' })
+      // A model alone keeps the effort the session has, which the new model must take
+      expect(await change({ model: 'gpt-small' })).toMatchObject({ isError: true, text: expect.stringContaining('gpt-small has no effort "xhigh"') })
+      expect((await change({ model: 'gpt-small', effort: 'high' })).isError).not.toBe(true)
+      expect(w.mgr.table.listSessions().find((c) => c.id === child)).toMatchObject({ model: 'gpt-small', effort: 'high' })
     })
 
     it('arrives from the tool call: the schema takes it and the action passes it on', async () => {

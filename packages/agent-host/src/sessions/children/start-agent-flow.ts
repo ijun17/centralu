@@ -102,7 +102,7 @@ export class AgentStartFlow {
     )
     // A setting's choice is checked as a named one is: a model retired since it was picked is refused with the list.
     // The caller never named it, so the remedy it reads is to tell the person or name a model, not to leave it out
-    const checked = await this.agentChoiceError(
+    const checked = await this.choices.agentChoiceError(
       tool, difficulty ? model : opts.model, difficulty ? effort : opts.effort, model,
       difficulty ? this.host.startTexts.startSettingRemedy(difficulty) : undefined,
     )
@@ -212,10 +212,5 @@ export class AgentStartFlow {
   /** A model or effort `tool` does not offer, as a start refuses it; null when it does, or when its list is not at hand in time */
   async choiceError(tool: string, model: string | undefined, effort: string | undefined, onModel: string | undefined): Promise<string | null> {
     return (await this.choices.agentChoiceError(tool, model, effort, onModel)).error
-  }
-
-  /** `AgentChoices.agentChoiceError` (agent-choices.ts), kept on the flow for its callers */
-  private agentChoiceError(...a: Parameters<AgentChoices['agentChoiceError']>): ReturnType<AgentChoices['agentChoiceError']> {
-    return this.choices.agentChoiceError(...a)
   }
 }

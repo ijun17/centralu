@@ -123,7 +123,9 @@ export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
 
 export type SettingsChange = { model?: string | null; effort?: string | null; verbosity?: string | null; serviceTier?: string | null }
 /** Whose hand changed a session's settings: the person's window, the Assistant, or a session above it (`sessions model`) */
-export type SettingsHand = 'person' | 'assistant' | { session: string }
+export type SettingsHand = 'person' | AgentHand
+/** An agent's hand: the Assistant, or a session above the one it changes */
+export type AgentHand = 'assistant' | { session: string }
 export type SettingsChanged = { ok: boolean; error?: string; deferred?: boolean; said?: AcrossFact }
 
 /** One implementation of the sessions (design §10): local-ports.ts or remote-sessions.ts, made one port by sessions-across.ts */
@@ -146,9 +148,10 @@ export type SessionsPort = {
   compact(caller: string, focus?: string, then?: string): CompactOutcome
   /**
    * A session's settings (#30), here or on its machine; no preset in `SettingsChange`, so none approves for another; never the
-   * caller's own. Who may change whose is the role table's (`Role.changes`); `byAssistant` names the hand the screen shows
+   * caller's own. Who may change whose is the role table's (`Role.changes`); `hand` is whose the screen shows and whether
+   * the change is remembered as the project's choice. A linked machine's session is not checked against a model list here
    */
-  updateSettings(caller: string, sessionId: string, s: SettingsChange, byAssistant: boolean): Promise<SettingsChanged>
+  updateSettings(caller: string, sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>
 }
 
 export type AppsFound =

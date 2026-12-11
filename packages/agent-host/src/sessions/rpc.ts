@@ -147,10 +147,10 @@ const OWN: readonly Declaration<SessionsContext>[] = [
        * reached the host — nothing happened, silently, with no error. Passing the parsed result
        * through whole means this spot never needs fixing again as more settings are added.
        */
-      const { sessionId, by, ...settings } = p
-      // `by` comes only from a hub's Assistant, which directs no Assistant here (#1941)
-      if (by) remote.linkedHost.directedFromHub(sessionId)
-      return await sessionSettings.updateSettings(sessionId, settings, by ? 'assistant' : 'person')
+      const { sessionId, by, bySession, ...settings } = p
+      // `by` comes only from a hub's Assistant or a session there, which direct no Assistant here (#1941)
+      if (by || bySession) remote.linkedHost.directedFromHub(sessionId)
+      return await sessionSettings.updateSettings(sessionId, settings, bySession ? { session: bySession } : by ? 'assistant' : 'person')
     },
   }),
   declare('agents.listExternalSessions', {

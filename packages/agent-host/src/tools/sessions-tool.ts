@@ -77,7 +77,7 @@ async function changeModel(args: { sessionId: string; model?: string; effort?: s
     return toolRefusal('changed', `${sessionLabel(s)} is not below you: only the session that started it, the one above that, or the Assistant changes its model.`, ask)
   }
   if (!args.model && !args.effort) return toolRefusal('changed', 'give model, effort or both.')
-  const r = await ctx.sessions.updateSettings(ctx.sessionId, s.id, { ...(args.model ? { model: args.model } : {}), ...(args.effort ? { effort: args.effort } : {}) }, ctx.role === 'assistant')
+  const r = await ctx.sessions.updateSettings(ctx.sessionId, s.id, { ...(args.model ? { model: args.model } : {}), ...(args.effort ? { effort: args.effort } : {}) }, ctx.role === 'assistant' ? 'assistant' : { session: ctx.sessionId })
   if (!r.ok) return toolRefusal('changed', r.said ? acrossRefused(r.said, sessionLabel(s)) : (r.error ?? 'it could not be changed.'))
   // A change never cuts off the running turn (#164), and never goes without a trace on screen (#30)
   return toolDone(`Changed: ${sessionLabel(s)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.`)

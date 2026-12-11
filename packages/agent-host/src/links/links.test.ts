@@ -2468,8 +2468,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(await tool('sessions', 'model', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ text: expect.stringContaining(`Changed: "w1" (m1.${W1.slice(0, 8)})`) })
     expect(remote.mgr.table.listSessions().find((s) => s.id === W1)!.model).toBe('scripted-1')
     await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === `m1.${W1}` && e.model === 'scripted-1'))
-    // The Assistant's hand: no session named, so the toast says the Assistant
+    // The Assistant's hand: no session named, so the toast says the Assistant, and the machine remembers it as the project's choice
     expect(u.events().filter((e: any) => e.type === 'settings_changed' && e.sessionId === `m1.${W1}`).every((e: any) => e.bySession === undefined)).toBe(true)
+    const w1 = remote.mgr.table.listSessions().find((s) => s.id === W1)!
+    expect(remote.store.projects.projectToolDefaults(w1.projectId!)[w1.tool]?.model).toBe('scripted-1')
   })
 
   it('creates a session in a machine’s project with its first instruction, and asks for the id when two machines share the name (step 2)', async () => {
@@ -2948,8 +2950,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   })
 
   // #2749: the parent here changes its child there, and the hub's windows are told whose hand it was
-  it("lets the session that started it change its model there, naming that session to the hub's windows", async () => {
-    const { remote, hub, answer, start } = await rig()
+  it("lets the session that started it change its model there, naming that session to the hub's windows, and not as the project's choice there", async () => {
+    const { remote, remoteStore, hub, answer, start } = await rig()
     const u = await ui(hub.port)
     const call = start({})
     await answer('allow')
@@ -2957,8 +2959,11 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     if (!r.ok) throw new Error(r.error)
     const set = await hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'model', args: { sessionId: r.sessionId, model: 'scripted-1' } })
     expect(set).toMatchObject({ text: expect.stringMatching(/^Changed: /) })
-    expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!.model).toBe('scripted-1')
+    const child = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
+    expect(child.model).toBe('scripted-1')
     await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === r.sessionId && e.bySession === 'h1'))
+    // The machine took it as a session's hand: not the project's remembered choice there
+    expect(remoteStore.projects.projectToolDefaults('p-app')[child.tool]?.model).not.toBe('scripted-1')
   })
 
   // One archive rule (design §6; R2-3): a parent archived leaves its children's parent link as it is, here and on a machine

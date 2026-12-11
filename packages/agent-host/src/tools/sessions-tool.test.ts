@@ -199,13 +199,13 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     const r = await change(from, target)
     expect(r).toMatchObject({ text: expect.stringMatching(/^Changed: ".*" \(.*\)\. The person's window shows it too\.$/) })
     expect(r.isError).toBeFalsy()
-    expect(r.calls).toEqual([{ name: 'updateSettings', args: [from, target, { effort: 'high' }, false] }])
+    expect(r.calls).toEqual([{ name: 'updateSettings', args: [from, target, { effort: 'high' }, { session: from }] }])
   })
 
   it('lets the Assistant change a session it did not start, as its own hand', async () => {
     const r = await change(ASSISTANT, OTHER, { model: 'opus' })
     expect(r.isError).toBeFalsy()
-    expect(r.calls).toEqual([{ name: 'updateSettings', args: [ASSISTANT, OTHER, { model: 'opus' }, true] }])
+    expect(r.calls).toEqual([{ name: 'updateSettings', args: [ASSISTANT, OTHER, { model: 'opus' }, 'assistant'] }])
   })
 
   it.each([
