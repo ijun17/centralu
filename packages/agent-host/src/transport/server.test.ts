@@ -1504,7 +1504,6 @@ describe("a session's credential setting a session (owner 2026-12-11 and 2026-12
     }
     expect(ran).toEqual([])
     const allowed = [
-      [own, 'agents.updateSettings', { sessionId: 'sess-1', verbosity: 'low' }],
       [own, 'agents.updateSettings', { sessionId: 'sess-2', model: 'm' }],
       [own, 'agents.switchTool', { sessionId: 'sess-2', tool: 'codex' }],
       [await as(limitedToken(TOKEN)), 'agents.updateSettings', { sessionId: 'sess-1', model: 'm' }],

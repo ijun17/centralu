@@ -177,7 +177,7 @@ describe('the method classification (#1405)', () => {
     expect(right('agents.switchTool', { sessionId: 's3', tool: 'codex' }, 's1')).toBe('own')
     expect(right('agents.switchTool', { sessionId: 's2', tool: 'codex' }, 's1')).toBe('everyday')
     expect(limitedRefusal(METHOD_RIGHTS, 'agents.updateSettings', { sessionId: 's3', model: 'm' }, host, 's1')?.message).toBe(
-      "agents.updateSettings is refused to a session's credential when it sets the model, effort or service tier of its own session or one not below it: only a session above it changes those",
+      "agents.updateSettings is refused to a session's credential when it sets the model, effort, service tier or verbosity of its own session or one not below it: only a session above it changes those",
     )
     // With no host to read the table, every such change is refused; what is not how it runs is not this rule's
     expect(set({ sessionId: 's2', model: 'm' }, 's1', null)).toBe('own')
