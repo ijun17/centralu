@@ -248,7 +248,7 @@ describe('mail kinds across a link (#2689, docs/plans/linked-mail.md §13)', () 
     const a = await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', choice: 2 })
     expect(a.text).toMatch(/^Answered /)
     const answer = replyTo(hub, at(hub, `m1.${C1}`), id)
-    expect(machine.store.mailbox.messages.message(answer)).toMatchObject({ replyTo: id, body: 'dev', choice: 2 })
+    expect(machine.store.mailbox.messages.message(answer)).toMatchObject({ replyTo: id, body: 'dev', facts: { choice: { n: 2, text: 'dev' } } })
     await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
   })
 
