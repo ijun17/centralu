@@ -415,6 +415,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return m ? labelOf(store.messages, m) : id
     },
     toolProblem: (...a) => toolRegistry.toolProblem(...a),
+    usable: (...a) => toolRegistry.usable(...a),
     heirTool: (...a) => toolRegistry.heirTool(...a),
     refusal: (...a) => toolRegistry.refusal(...a),
     archiveBusy: (...a) => archive.trash.archiveBusy(...a),

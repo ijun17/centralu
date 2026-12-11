@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { errorMessage, type ExternalSession } from '@cc/protocol/client'
+import { useEffect, useRef, useState } from 'react'
+import { errorMessage, type ExternalSession, type ToolName } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
-import { useLoad } from '../../app/useLoad.js'
+import type { Platform } from '@cc/platform/ports'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { SkeletonLines } from '../../components/Skeleton.jsx'
 
@@ -20,10 +20,13 @@ export function PastConversations({
   sessionId,
   projectId,
   tool,
+  tools,
 }: {
   sessionId: string
   projectId: string
   tool: string
+  /** The tools whose lists are read as the screen opens: `tool` and those a pick switches to */
+  tools: readonly ToolName[]
 }) {
   const platform = useStore((s) => s.platform)
   const createSession = useStore((s) => s.createSession)
@@ -31,13 +34,11 @@ export function PastConversations({
   const askComposerFocus = useStore((s) => s.askComposerFocus)
   const setToast = useStore((s) => s.setToast)
   const [busy, setBusy] = useState<string | null>(null)
-  const listed = useLoad(
-    () => (platform ? platform.agents.listExternalSessions(projectId, tool) : Promise.resolve(null)),
-    [platform, projectId, tool],
-  )
-  const sessions = listed.data?.supported ? listed.data.sessions : []
-  // Read again for each tool the empty screen switches to: the list's shape stands there meanwhile
-  if (listed.loading && !listed.data) return <PastSkeleton />
+  const lists = useListsByTool(platform, projectId, tools)
+  const listed = lists.get(tool)
+  // Not read yet for this tool: the list's shape stands there meanwhile
+  if (listed === undefined) return <PastSkeleton />
+  const sessions = listed?.supported ? listed.sessions : []
   if (sessions.length === 0) return null
 
   /*
@@ -104,6 +105,43 @@ export function PastConversations({
       </div>
     </div>
   )
+}
+
+type Listed = Awaited<ReturnType<Platform['agents']['listExternalSessions']>>
+
+const NONE: ReadonlyMap<ToolName, Listed | null> = new Map()
+
+/**
+ * Each tool's list, read once per tool as it joins `tools` and kept while the screen stands (#2786): a pick shows the
+ * list read for that tool, with no wait and no blank. A read that failed is null, shown as no list, as before
+ */
+function useListsByTool(platform: Platform | null, projectId: string, tools: readonly ToolName[]): ReadonlyMap<ToolName, Listed | null> {
+  type Subject = { platform: Platform | null; projectId: string }
+  const [lists, setLists] = useState<Subject & { byTool: ReadonlyMap<ToolName, Listed | null> }>({ platform: null, projectId, byTool: NONE })
+  // The tools asked about for the subject (the platform and the project): a new one starts over and drops the last one's answers
+  const asked = useRef<Subject & { tools: Set<ToolName> }>({ platform: null, projectId, tools: new Set() })
+  const key = tools.join('\n')
+  useEffect(() => {
+    if (!platform) return
+    if (asked.current.platform !== platform || asked.current.projectId !== projectId) asked.current = { platform, projectId, tools: new Set() }
+    const mark = asked.current
+    for (const t of key.split('\n')) {
+      if (mark.tools.has(t)) continue
+      mark.tools.add(t)
+      void platform.agents
+        .listExternalSessions(projectId, t)
+        .catch(() => null)
+        .then((l) => {
+          if (asked.current !== mark) return
+          setLists((cur) => ({
+            platform,
+            projectId,
+            byTool: new Map(cur.platform === platform && cur.projectId === projectId ? cur.byTool : NONE).set(t, l),
+          }))
+        })
+    }
+  }, [platform, projectId, key])
+  return lists.platform === platform && lists.projectId === projectId ? lists.byTool : NONE
 }
 
 /** The list while it is read: the heading as it will stand, and three rows of a title over a dim line */

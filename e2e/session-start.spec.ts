@@ -184,7 +184,7 @@ test('every tool is offered when the machine could not be asked', async ({ page 
   await expect(page.getByTestId('session-start-tool-codex')).toBeEnabled()
 })
 
-test('the past conversations show their shape while they are read, for each tool picked', async ({ page }) => {
+test('the past conversations show their shape while they are read', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await seed(page, [PAST('claude', 'ext-1', 'a claude thread'), PAST('codex', 'ext-x', 'a codex thread')])
   await page.evaluate(() => ((window as any).__mock.holdExternalSessions = true))
@@ -194,12 +194,52 @@ test('the past conversations show their shape while they are read, for each tool
   await page.evaluate(() => (window as any).__mock.releaseExternalSessions())
   await expect(page.getByTestId('past-conversation-ext-1')).toBeVisible()
   await expect(page.getByTestId('past-conversations-loading')).toHaveCount(0)
+})
 
-  // Read again for the other tool: the shape stands there meanwhile, not the last tool's list
+/*
+ * #2786: the pick answers at once. Each tool's list is read as the screen opens and kept, so a pick shows its list with
+ * no read of its own; the tool is shown switched before the host answers, and put back with a toast if it refuses.
+ */
+test("a pick shows the other tool's list read as the screen opened, and back again, with no wait", async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await seed(page, [PAST('claude', 'ext-1', 'a claude thread'), PAST('codex', 'ext-x', 'a codex thread')])
+  await plus(page)
+  await expect(page.getByTestId('past-conversation-ext-1')).toBeVisible()
+  // Every read from here on would hang: what shows was read before
   await page.evaluate(() => ((window as any).__mock.holdExternalSessions = true))
   await page.getByTestId('session-start-tool-codex').click()
-  await expect(page.getByTestId('past-conversations-loading')).toBeVisible()
-  await expect(page.getByTestId('past-conversation-ext-1')).toHaveCount(0)
-  await page.evaluate(() => (window as any).__mock.releaseExternalSessions())
   await expect(page.getByTestId('past-conversation-ext-x')).toBeVisible()
+  await page.getByTestId('session-start-tool-claude').click()
+  await expect(page.getByTestId('past-conversation-ext-1')).toBeVisible()
+  await expect(page.getByTestId('past-conversations-loading')).toHaveCount(0)
+  await page.evaluate(() => (window as any).__mock.releaseExternalSessions())
+})
+
+test('a pick shows the tool at once, with its own name, before the host answers', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await plus(page)
+  await page.evaluate(() => {
+    const w = window as any
+    w.__mock.agents.switchTool = () => new Promise(() => {})
+  })
+  await page.getByTestId('session-start-tool-codex').click()
+  await expect(page.getByTestId('session-start-tool-codex')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('session-start-tool-codex')).toHaveText('Codex')
+  expect((await stored(page, id))?.tool).toBe('codex')
+})
+
+test('a pick the host refuses goes back to the last tool and says why', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await plus(page)
+  await recordToasts(page)
+  await page.evaluate(() => {
+    const w = window as any
+    w.__mock.agents.switchTool = async () => {
+      throw new Error('Codex is not signed in')
+    }
+  })
+  await page.getByTestId('session-start-tool-codex').click()
+  await expect.poll(() => toasts(page)).toEqual(['Could not switch the agent: Codex is not signed in'])
+  await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
+  expect((await stored(page, id))?.tool).toBe('claude')
 })

@@ -53,11 +53,27 @@ function rpcMembers(mgr: HostMembers): RpcMembers {
   return { apps, appsModule, archive, assistantSlot, cards, context, externals, handoffs, inputs, layout, mail, prefs: preferences.store, processes, projects, record, remote, sessionSettings, starts, table, toolQueries, toolRegistry, tools, turnContinue, usage, worktree }
 }
 
+/**
+ * A call that takes longer than this is written to the host's log with its method and time (#2786), so a report of a slow
+ * screen can be traced to the call that kept it waiting. The log only: the window is told nothing
+ */
+const SLOW_RPC_MS = 300
+
 /** RPC routing. Parameters are validated exactly once, at the boundary (docs/protocol.md §4) */
 export function createRpcHandler(mgr: HostMembers, adapters: Map<ToolName, AgentAdapter>, services: RpcServices = {}) {
   const host: WholeHostContext = { ...services, ...rpcMembers(mgr), adapters, reportUiCrash: createUiCrashLog((line) => console.error(line)) }
 
   return async (method: string, params: unknown, ctx?: CallContext): Promise<unknown> => {
+    const started = Date.now()
+    try {
+      return await handle(method, params, ctx)
+    } finally {
+      const ms = Date.now() - started
+      if (ms > SLOW_RPC_MS) console.error(`[rpc] slow: ${method} took ${ms} ms`)
+    }
+  }
+
+  async function handle(method: string, params: unknown, ctx?: CallContext): Promise<unknown> {
     const d = BY_METHOD.get(method)
     // Also the answer to a method this protocol retired (docs/protocol.md §3.2). Not retryable: asking again gets the same answer
     if (!d) {

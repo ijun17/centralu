@@ -146,28 +146,40 @@ export const processActions = (set: StoreSet, get: StoreGet): ProcessActions => 
 
   async switchTool(sessionId, tool) {
     const platform = get().platform
+    const before = get().sessions[sessionId]
     if (!platform) return false
+    /*
+     * Shown switched at once (#2786): the host's answer takes a detect, and the screen should not wait on it. The
+     * model and its settings go with the tool, as the host lets them go (`manager.switchTool`)
+     */
+    const shown = { tool, model: null, effort: null, verbosity: null, serviceTier: null }
+    set(ifSessionStill(sessionId, (st, cur) => ({ sessions: { ...st.sessions, [sessionId]: { ...cur, ...shown } } })))
     try {
       const info = await platform.agents.switchTool(sessionId, tool)
-      set((s) => ({
-        sessions: s.sessions[sessionId]
-          ? {
-              ...s.sessions,
-              [sessionId]: {
-                ...s.sessions[sessionId]!,
-                tool: info.tool,
-                // The host decides the model and its settings (`manager.switchTool`); the menu follows it
-                model: info.model,
-                effort: info.effort,
-                verbosity: info.verbosity,
-                serviceTier: info.serviceTier,
-                live: false,
-              },
-            }
-          : s.sessions,
-      }))
+      set(ifSessionStill(sessionId, (st, cur) => ({
+        sessions: {
+          ...st.sessions,
+          [sessionId]: {
+            ...cur,
+            tool: info.tool,
+            // The host decides the model and its settings (`manager.switchTool`); the menu follows it
+            model: info.model,
+            effort: info.effort,
+            verbosity: info.verbosity,
+            serviceTier: info.serviceTier,
+            live: false,
+          },
+        },
+      })))
       return true
     } catch (e) {
+      // Put back as it was, unless something since moved it off the tool shown
+      if (before) {
+        const { tool: t, model, effort, verbosity, serviceTier } = before
+        set(ifSessionStill(sessionId, (st, cur) =>
+          cur.tool === tool ? { sessions: { ...st.sessions, [sessionId]: { ...cur, tool: t, model, effort, verbosity, serviceTier } } } : {},
+        ))
+      }
       set({ toast: `Could not switch the agent: ${errorMessage(e)}` })
       return false
     }

@@ -1,7 +1,7 @@
 import type { SessionCore } from './session-core.js'
 import type { LaunchDemands, ToolName } from '@cc/protocol'
 import { launchRefusal } from '@cc/protocol'
-import type { AgentAdapter } from '../adapters/contract.js'
+import type { AgentAdapter, DetectResult } from '../adapters/contract.js'
 import { registeredTool } from '../adapters/registry.js'
 import type { SessionsModules } from './other-modules.js'
 
@@ -74,11 +74,31 @@ export class ToolRegistry {
     return adapter ? launchRefusal(adapter.capabilities, adapter.descriptor.label, demands) : null
   }
 
+  /** Each tool's last detect here, whoever asked */
+  private readonly found = new Map<ToolName, DetectResult>()
+
+  /** Asks `adapter` whether its tool is installed and signed in, and keeps the answer for `usable` */
+  async detect(adapter: AgentAdapter): Promise<DetectResult> {
+    const d = await adapter.detect()
+    this.found.set(adapter.tool, d)
+    return d
+  }
+
+  /**
+   * Whether `adapter`'s tool can run a session, without spawning it again when its last detect found it ready (#2786):
+   * the start screen detects as it opens, so a pick that follows answers at once. A tool last found unready is asked
+   * again, so one installed or signed in since is not refused on an old answer
+   */
+  async usable(adapter: AgentAdapter): Promise<DetectResult> {
+    const last = this.found.get(adapter.tool)
+    return last?.installed && last.loggedIn ? last : this.detect(adapter)
+  }
+
   /** Why `tool` cannot start a session here now (not registered, not installed, not logged in), or null when it can */
   async toolProblem(tool: string): Promise<string | null> {
     const adapter = this.host.adapters.get(tool)
     if (!adapter) return `${JSON.stringify(tool)} is not a tool Centralu runs here`
-    const d = await adapter.detect().catch((e: Error) => ({ installed: false, loggedIn: false, detail: e.message }))
+    const d = await this.detect(adapter).catch((e: Error) => ({ installed: false, loggedIn: false, detail: e.message }))
     return d.installed && d.loggedIn ? null : `${tool} cannot start a session here: ${d.detail}`
   }
 }

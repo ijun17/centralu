@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RpcMethods } from '@cc/protocol'
 import { ROUTES, createRpcHandler } from './rpc.js'
 import { renderRoutesDoc } from './rpc/routes-doc.js'
@@ -13,7 +13,7 @@ import type { TestHost } from './test-host.js'
 import { DevTabs } from './transport/dev-tabs.js'
 
 /** A host with no sessions, for the handlers that read none: the preferences' store is taken from it when the handler is made */
-const NO_HOST = { preferences: {} } as unknown as TestHost
+const NO_HOST = { preferences: {}, toolRegistry: { detect: (a: { detect: () => unknown }) => a.detect() } } as unknown as TestHost
 
 describe('the declarations', () => {
   const src = fileURLToPath(new URL('.', import.meta.url))
@@ -274,5 +274,26 @@ describe('host.devTabCode and host.trustDevTab', () => {
     await expect(rpc('host.trustDevTab', { code: 'K7M-4P2' }, { client: 1, rights: 'full' })).rejects.toThrow('Only a dev browser tab holding the limited credential')
     const serve = createRpcHandler(NO_HOST, new Map(), {})
     await expect(serve('host.devTabCode', {}, { client: 1, rights: 'limited' })).rejects.toThrow('Only a desktop host trusts a dev browser tab')
+  })
+})
+
+describe('a slow call (#2786)', () => {
+  const slowDetect = (ms: number) =>
+    new Map([['t', { tool: 't', descriptor: { name: 't', label: 'T', mark: 't', install: '', login: '' }, detect: () => new Promise((r) => setTimeout(() => r({ tool: 't', installed: true, loggedIn: true, detail: '' }), ms)) }]]) as never
+
+  it("is written to the host's log with its method and time; a quick one is not", async () => {
+    vi.useFakeTimers()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const ms of [300, 301]) {
+        const call = createRpcHandler(NO_HOST, slowDetect(ms), {})('agents.detect', {})
+        await vi.advanceTimersByTimeAsync(ms)
+        await call
+      }
+      expect(log.mock.calls).toEqual([['[rpc] slow: agents.detect took 301 ms']])
+    } finally {
+      log.mockRestore()
+      vi.useRealTimers()
+    }
   })
 })
