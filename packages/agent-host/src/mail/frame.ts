@@ -1,4 +1,5 @@
-import { oneLineText, type MailDelivered } from '@cc/protocol'
+import { type MailDelivered } from '@cc/protocol'
+import { firstLineOf } from '../kernel/quoting.js'
 
 /* The words Centralu puts around what another party wrote, where a session reads it */
 
@@ -15,11 +16,8 @@ export function deliveryLine(messages: number, relations: ReadonlySet<string>): 
  */
 export type PersonLine = { text: string; summary: string; mail: MailDelivered[] }
 export function personLine(mailId: string, body: string): PersonLine {
-  return { text: `To the person: ${quotedFirstLine({ body })}`, summary: body, mail: [{ messageId: mailId }] }
+  return { text: `To the person: ${JSON.stringify(firstLineOf(body.trimStart(), 100))}`, summary: body, mail: [{ messageId: mailId }] }
 }
-
-/** A mail's first line with words, quoted and cut to a line's length: how a text names a mail beside its id */
-export const quotedFirstLine = (m: { body: string }): string => JSON.stringify(oneLineText(m.body.split('\n').find((l) => l.trim()) ?? '', 100))
 
 /** A mail a delivery gives, with who it is from in the line's words (`deliveryLine`) */
 export type ListedMail = MailDelivered & { relation: string }

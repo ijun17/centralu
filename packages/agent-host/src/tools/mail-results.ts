@@ -1,7 +1,7 @@
 import { isPerson } from '../kernel/address.js'
 import { call, FILL } from '../kernel/call-shape.js'
-import { quotedFirstLine, type MailView, type Owing, type Replied, type ReplyKind } from '../mail/port.js'
-import { partyText } from './mail-reading.js'
+import type { MailView, Owing, Replied, ReplyKind } from '../mail/port.js'
+import { partyText, quotedFirstLine } from './mail-reading.js'
 
 /* What the mail tool's send and reply say they did (docs/plans/mail-kinds.md §1.3) */
 

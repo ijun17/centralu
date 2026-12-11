@@ -47,11 +47,6 @@ export type Refusal =
   /** A `<computer>.<id>` that names no computer linked to this one */
   | { why: 'unknown_session'; word: string }
 
-/** What mail's callers outside this module read it with: an ask still owed, a mail's quoted first line, and what each kind takes */
-export { owes } from './answers.js'
-export { quotedFirstLine } from './frame.js'
-export { kindRefusal } from './rules.js'
-
 export class MailRefused extends Error {
   constructor(readonly refusal: Refusal) {
     super(`mail refused: ${refusal.why}`)

@@ -1,6 +1,7 @@
 import type { MailMessages, MailRow } from '../dev-services/store/mailbox.js'
 import { PERSON, isPerson } from '../kernel/address.js'
 import { personLine, type PersonLine } from './frame.js'
+import { kindRefusal } from './rules.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'
@@ -64,6 +65,8 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
     // Every agent's send and reply passes here, once the mailbox here or there took it: its line to the person (docs/plans/mail-kinds.md §4), and
     // the ask it still owes the other side (§1.3)
     send: async (caller, input) => {
+      const wrong = kindRefusal(input.needsReply ? 'ask' : 'note', input)
+      if (wrong) throw new MailRefused(wrong)
       const t = target(caller, input.to)
       const sent = await t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) })
       if (isPerson(sent.to)) host.note(caller, personLine(sent.id, input.text))

@@ -507,7 +507,9 @@ What [mail-kinds.md](mail-kinds.md) §5 decided, as the link carries it. All thr
 - **`ends`** on `hub.mail` and `host.mail`, with `replyTo`: true is an answer, false is an ask (`needsReply: true`)
   or a note said in reply. Absent, from a peer that does not say `mailKinds`, is a reply as that peer meant it: an
   answer to the mail it names when that is an ask its sender was sent, and to nothing above it, else a note (so an
-  older machine's reply to a note said under a task leaves the task waiting). It is kept in the sender's copy (`Kept`), in the hub's relay (`pick`)
+  older machine's reply to a note said under a task leaves the task waiting). Its reply to its own ask is a note too,
+  where an older build took it as closing its own question: the reader still owes that ask, and the asker can close it
+  with `handled`. It is kept in the sender's copy (`Kept`), in the hub's relay (`pick`)
   and in the retry's sameness test (`sameMessage`). The side that writes the mail reads the kind from it.
 - **`ended`** on the success answer of both calls: whether the answer ended its ask on the host that holds the reader's
   row. The hub's relay and a send made again after its answer was lost both carry it. The sender's copy ends its own row

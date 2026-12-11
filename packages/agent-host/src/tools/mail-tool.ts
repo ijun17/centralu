@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { isPerson, senderKind } from '../kernel/address.js'
-import { kindRefusal, MailRefused, type ReaderMail, type MailView } from '../mail/port.js'
+import { MailRefused, type ReaderMail, type MailView } from '../mail/port.js'
 import type { MailFindQuery, MailTo, MailPort } from '../mail/port.js'
 import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { toolRefusal, wordsRefused } from './answer.js'
@@ -158,8 +158,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     example: { to: 'person', kind: 'ask', text: 'Merge now or wait for the review?', choices: ['Merge now', 'Wait for the review'] },
     run: (a, ctx) =>
       withOps(ctx, 'send', async (ops) => {
-        const wrong = kindRefusal(a.kind, a)
-        if (wrong) throw new MailRefused(wrong)
         const r = recipient(ctx, a.to, { send: true })
         if ('refused' in r) return r.refused
         const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.kind === 'ask', ...(a.choices ? { choices: a.choices } : {}) })
