@@ -15,6 +15,7 @@ import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, liveStep, rowsBeyond, t
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
+import { useReadGiveUp } from '../useReadGiveUp.js'
 import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
 import { answerEnds as answerEndsOf, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, type BubblePart } from './answerBubble.js'
 import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
@@ -23,9 +24,6 @@ import { forgetUnlistedSizes, rowKeys, writeScroll } from '../scroll.js'
  * A session's conversation as a virtual list (#428): the rows, the pinned banner for the turn
  * being read, the cards still waiting on the person, and the activity row at the end.
  */
-
-/** How long a conversation's skeleton waits for its history before the pane is left empty */
-const SKELETON_GIVE_UP_MS = 10_000
 
 /**
  * The conversation stream — virtual scrolling (D-1).
@@ -90,13 +88,7 @@ export function ChatStream({
   const reading = useStore(
     (s) => chat.length === 0 && !s.history[sessionId] && (s.sessions[sessionId]?.lastSeq ?? 0) > 0,
   )
-  const [gaveUp, setGaveUp] = useState(false)
-  useEffect(() => {
-    setGaveUp(false)
-    if (!reading) return
-    const t = setTimeout(() => setGaveUp(true), SKELETON_GIVE_UP_MS)
-    return () => clearTimeout(t)
-  }, [reading, sessionId])
+  const gaveUp = useReadGiveUp(reading, sessionId)
   /*
    * "Was I at the bottom" is the session's fact, not this component's (issue #31).
    *

@@ -87,7 +87,7 @@ export const ChatRow = memo(function ChatRow({
         {(item.text || !item.attachments?.length) && (
           <div
             {...mineBubbleAttrs(relayed)}
-            className={`max-w-[75%] whitespace-pre-wrap break-words rounded-bubble border px-3 py-2 ${mineBubbleLook(relayed)}`}
+            className={`max-w-[75%] whitespace-pre-wrap break-words ${mineBubbleLook(relayed)}`}
           >
             {item.text}
           </div>

@@ -230,7 +230,7 @@ export function StickyUser({ sticky }: { sticky: StickyUserState }) {
           onClick={() => setStickyOpen((v) => !v)}
           aria-expanded={stickyOpen}
           {...mineBubbleAttrs(stickyRelayed)}
-          className={`w-full cursor-pointer truncate rounded-bubble border px-3 py-2 text-left text-md shadow-(--shadow-sticky) ${mineBubbleLook(stickyRelayed)}`}
+          className={`w-full cursor-pointer truncate text-left text-md shadow-(--shadow-sticky) ${mineBubbleLook(stickyRelayed)}`}
         >
           {said}
         </button>
@@ -242,7 +242,7 @@ export function StickyUser({ sticky }: { sticky: StickyUserState }) {
             onClick={() => setStickyOpen(false)}
             data-testid="sticky-user-expanded"
             {...mineBubbleAttrs(stickyRelayed)}
-            className={`absolute inset-x-0 top-0 z-10 max-h-60 cursor-pointer overflow-y-auto whitespace-pre-wrap break-words rounded-bubble border px-3 py-2 text-left text-md shadow-(--shadow-sticky) ${mineBubbleLook(stickyRelayed)}`}
+            className={`absolute inset-x-0 top-0 z-10 max-h-60 cursor-pointer overflow-y-auto whitespace-pre-wrap break-words text-left text-md shadow-(--shadow-sticky) ${mineBubbleLook(stickyRelayed)}`}
           >
             {said}
           </button>

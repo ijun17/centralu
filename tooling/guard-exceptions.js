@@ -142,12 +142,6 @@ export const EXCEPTIONS = {
         surface: "the same tile",
       },
     },
-    'packages/ui/src/features/session/chat-stream/StickyUser.tsx': {
-      counts: { button: 2 },
-      reason: {
-        button: "the pinned user message, a message bubble that opens when pressed",
-      },
-    },
     'packages/ui/src/features/inbox/InboxPill.tsx': {
       counts: { capsule: 1 },
       reason: {
