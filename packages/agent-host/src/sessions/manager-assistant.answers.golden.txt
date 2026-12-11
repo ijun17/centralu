@@ -319,10 +319,11 @@ Example: app(action="guide")
 > sessions {"action":"model","args":{"sessionId":"id3","effort":"low"}}
 < Changed: "New session" (id3). The person's window shows it too.
 > sessions {"action":"model","args":{"sessionId":"id5","effort":"high"}}
-<! Not changed: "New session" (id5) is not below you: only the session that started it, the one above that, or the Assistant changes its model.
+<! Not changed: "New session" (id5) is not below you; the person started it: only the person or the Assistant changes its model.
 Instead: ask the person.
 > sessions {"action":"model","args":{"sessionId":"id1","effort":"high"}}
-<! Not changed: A session does not change its own model or effort; ask the session that started you, or the person.
+<! Not changed: a session does not change its own model or effort.
+Instead: mail the session that started you, mail(action="send", args={to: "id5", kind: "ask", text: "…"}), or ask the person.
 
 ## the Assistant's app guide and settings (#30) > sessions model — a session archived in the middle leaves its starter above its child
 > sessions {"action":"archive","args":{"sessionId":"id1"}}

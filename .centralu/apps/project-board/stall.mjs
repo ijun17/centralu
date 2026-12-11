@@ -38,6 +38,12 @@ function waitsOn(ci) {
 
 const minutes = (now, since) => Math.round((now - Date.parse(since)) / 60_000)
 
+/** Where it stands, in words (owner 2026-12-12, #2764): `in CI at <sha>`, `waiting at <sha>` */
+const standing = (w) => `${w.state === 'ci' ? 'in CI' : w.state}${w.head ? ` at ${short(w.head)}` : ''}`
+
+/** Its own runs all ended and no required check is pending: nothing of its own to look at; it waits for a batch */
+const checksPassed = (ci) => !!ci && ci.runs.length > 0 && ci.runs.every((r) => r.status === 'completed') && !ci.pending?.length
+
 /**
  * Brings each watched one's `stall` up to date on `q` (inside updateQueue) and tells the stalls that are due. Watched:
  * the running batch, and each item waiting or in CI outside it (one in attention already waits on a session). An item
@@ -75,7 +81,7 @@ export function watchStalls(q, now, { ref, openedOf = () => null }) {
   }
   if (b && due(b, batchKey(b))) {
     const prs = (b.steps.length ? b.steps : b.members).map((s) => s.pr)
-    const text = `Merge queue: batch ${b.branch} (${prs.map((p) => ref(b.repo, p)).join(', ')}) has made no progress for ${minutes(now, b.stall.since)} minutes (${b.state}${b.head ? ` at ${short(b.head)}` : ''}): ${waitsOn(b.ci)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`
+    const text = `Merge queue: batch ${b.branch} (${prs.map((p) => ref(b.repo, p)).join(', ')}) has made no progress for ${minutes(now, b.stall.since)} minutes (${standing(b)}): ${waitsOn(b.ci)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`
     const sent = new Set()
     for (const p of prs) {
       const it = findItem(q, b.repo, p)
@@ -93,7 +99,11 @@ export function watchStalls(q, now, { ref, openedOf = () => null }) {
       continue
     }
     if (!due(it, itemKey(it, b), !b)) continue
-    const text = `Merge queue: ${ref(it.repo, it.pr)} has made no progress for ${minutes(now, it.stall.since)} minutes (${it.state}${it.head ? ` at ${short(it.head)}` : ''}): ${waitsOn(it.ci?.head === it.head ? it.ci : null)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`
+    const ci = it.ci?.head === it.head ? it.ci : null
+    const head = `Merge queue: ${ref(it.repo, it.pr)} has made no progress for ${minutes(now, it.stall.since)} minutes (${standing(it)})`
+    const text = checksPassed(ci)
+      ? `${head}: its checks passed; it waits for a batch. The queue keeps waiting and changes nothing.`
+      : `${head}: ${waitsOn(ci)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`
     tell(it, text, new Set())
   }
   return changed

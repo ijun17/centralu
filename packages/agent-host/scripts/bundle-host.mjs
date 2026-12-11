@@ -8,6 +8,16 @@ import { join } from 'node:path'
  * `bundle-info.json` as a release.
  */
 
+/**
+ * The V8 flags the host runs with, read by whatever starts a bundled host (the keeper's `bundled_launch`, the launcher's
+ * `hostCommand`) from `bundle-info.json`, so they travel with the host they were measured on (#2792). Node sizes the young
+ * generation by the machine's memory, up to 64 MB of semi-spaces on a 16 GB Mac, and a host whose live objects are under
+ * 80 MB keeps most of that: with 1 MB its footprint is 60-70 MB smaller idle and after reading every session back, for
+ * the same CPU (docs/ux-metrics.md "Memory budget"). A flag works only on the command line: set at run time it does not
+ * resize a heap already made.
+ */
+export const HOST_NODE_FLAGS = ['--max-semi-space-size=1']
+
 /** `main.mjs`: the host in one ES module, its native addons (better-sqlite3, node-pty) left to resolve beside it */
 export async function bundleHostScript({ root, outfile, buildId }) {
   await build({
@@ -17,6 +27,10 @@ export async function bundleHostScript({ root, outfile, buildId }) {
     platform: 'node',
     target: 'node22',
     format: 'esm',
+    // V8 keeps the script's source for the life of the host, two bytes a character (comments carry non-ASCII text): without
+    // comments and indentation the script is 6.8 -> 4.9 MB and the host's footprint about 8 MB smaller. Names are left as
+    // written, so a stack trace in a log still reads; renaming them too made the host larger, not smaller
+    minifyWhitespace: true,
     external: ['better-sqlite3', 'node-pty'],
     // Resolves the workspace alias to source (bundles directly, without a build step)
     alias: {
@@ -76,6 +90,7 @@ export function bundleInfoText({ root, buildId }) {
         keyPairing: 1,
         builtAt: new Date().toISOString(),
         runtime: 'system-node',
+        nodeFlags: HOST_NODE_FLAGS,
         platform: process.platform,
         arch: process.arch,
       },

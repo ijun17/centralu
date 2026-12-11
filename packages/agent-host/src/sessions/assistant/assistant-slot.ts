@@ -2,7 +2,7 @@ import type { SessionCore } from '../session-core.js'
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
 import type { SessionAppsHub } from '../../apps/port.js'
-import { ASSISTANT_DEMANDS, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
+import { ASSISTANT_DEMANDS, ASSISTANT_KIND, errorMessage } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
 import { assistantHome } from '../../data-dir.js'
@@ -82,7 +82,7 @@ export class AssistantSlot {
   /** Restarts the Assistant if it is alive — the shared path for reflecting a skill or MCP change
    * immediately */
   private async restartAssistant(): Promise<void> {
-    const orch = [...this.host.meta.values()].find((m) => isAssistantKind(m.kind))
+    const orch = this.assistantPeek()
     if (orch) await this.host.restartSession(orch.id, 'instructions').catch(() => {})
   }
 
@@ -154,18 +154,25 @@ export class AssistantSlot {
     }
     if (this.assistantCreating) return this.assistantCreating
     const creating = this.createAssistant().then((made) => {
-      // The one before it is gone, in the trash or for good: what was sent to the role and is not settled goes to this one, delivered afresh (#1683)
-      try {
-        this.modules().mail.view.hooks.peek()?.roleMoved?.(made.id)
-      } catch (e) {
-        console.error(`[mail] the Assistant's mail could not follow its role: ${e instanceof Error ? e.message : String(e)}`)
-      }
+      this.roleFollows(made.id)
       return made
     }).finally(() => {
       if (this.assistantCreating === creating) this.assistantCreating = null
     })
     this.assistantCreating = creating
     return creating
+  }
+
+  /**
+   * A new Assistant (`assistant`, or a handoff or reset of the one before, #2783, #2784) takes the role: what was sent to it and is
+   * not settled goes to this one, delivered afresh (#1683)
+   */
+  roleFollows(assistantId: string): void {
+    try {
+      this.modules().mail.view.hooks.peek()?.roleMoved?.(assistantId)
+    } catch (e) {
+      console.error(`[mail] the Assistant's mail could not follow its role: ${errorMessage(e)}`)
+    }
   }
 
   /**

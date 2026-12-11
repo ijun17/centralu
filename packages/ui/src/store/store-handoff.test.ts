@@ -308,6 +308,82 @@ describe('handing off and starting fresh', () => {
   })
 })
 
+// #2783, #2784: the person hands off or resets the Assistant; its screen follows the new one
+describe("the Assistant's handoff and reset", () => {
+  async function withAssistant(id: string) {
+    const mock = new MockPlatform()
+    mock.sessions.set(id, sessionInfo(id, { projectId: null, kind: 'assistant', name: 'Assistant', model: 'opus' }))
+    await useStore.getState().attach(mock)
+    useStore.setState({ assistantId: id })
+    return mock
+  }
+
+  it('hands it off from a note in its own folder; the screen follows the heir, the one before goes even when asked to stay, and another session with no project stays', async () => {
+    const mock = await withAssistant('as-h1')
+    mock.sessions.set('loose-1', sessionInfo('loose-1', { projectId: null }))
+    await useStore.getState().attach(mock)
+    const asked = vi.spyOn(mock.agents, 'handoff')
+    await useStore.getState().handoffSession('loose-1', { tool: 'claude', deleteOld: true })
+    expect(asked).not.toHaveBeenCalled()
+    expect(mock.sessions.has('loose-1')).toBe(true)
+    await useStore.getState().handoffSession('as-h1', { tool: 'claude', deleteOld: false })
+    const heir = useStore.getState().assistantId!
+    expect(heir).not.toBe('as-h1')
+    expect(mock.sessions.get(heir)).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', model: 'opus' })
+    expect(useStore.getState().sessions[heir]).toBeDefined()
+    expect(mock.handoffNotes.has('/mock-data/handoff/assistant/as-h1.md')).toBe(true)
+    expect(mock.sessions.has('as-h1')).toBe(false)
+    expect(useStore.getState().toast).toBe('Handed off: Assistant')
+  })
+
+  it('resets it: a new, empty Assistant with its settings, which the screen follows', async () => {
+    const mock = await withAssistant('as-r1')
+    await useStore.getState().resetAssistant()
+    const heir = useStore.getState().assistantId!
+    expect(heir).not.toBe('as-r1')
+    expect(mock.sessions.get(heir)).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', model: 'opus' })
+    expect([...mock.handoffNotes.keys()]).toEqual([])
+    expect(mock.sessions.has('as-r1')).toBe(false)
+    expect(useStore.getState().toast).toBe('The Assistant was reset')
+  })
+
+  // #2786: the host answers after the archive, which may take seconds; the row says so from the confirm
+  it('marks the session from the confirm until the call ends, refused or not, and takes no second call meanwhile', async () => {
+    const mock = await withAssistant('as-m1')
+    const proj = await trustedProject(mock, '/tmp/ho-mark')
+    mock.sessions.set('ho-m1', sessionInfo('ho-m1', { projectId: proj.id, name: 'Mea' }))
+    await useStore.getState().attach(mock)
+    let refuse!: (e: Error) => void
+    const handoff = vi.spyOn(mock.agents, 'handoff').mockImplementation(() => new Promise((_, reject) => (refuse = reject)))
+    const first = useStore.getState().handoffSession('ho-m1', { tool: 'claude', deleteOld: true })
+    expect(useStore.getState().replacing).toEqual({ 'ho-m1': 'handoff' })
+    await useStore.getState().handoffSession('ho-m1', { tool: 'claude', deleteOld: true })
+    expect(handoff).toHaveBeenCalledTimes(1)
+    refuse(new Error('"Mea" is already being handed off.'))
+    await first
+    expect(useStore.getState().replacing).toEqual({})
+    expect(useStore.getState().toast).toBe('Handoff failed: "Mea" is already being handed off.')
+
+    let reset!: () => void
+    mock.agents.resetAssistant = () => new Promise((_, reject) => (reset = () => reject(new Error('no'))))
+    const resetting = useStore.getState().resetAssistant()
+    expect(useStore.getState().replacing).toEqual({ 'as-m1': 'reset' })
+    reset()
+    await resetting
+    expect(useStore.getState().replacing).toEqual({})
+  })
+
+  it('says why a reset failed, and the screen stays on the Assistant it had', async () => {
+    const mock = await withAssistant('as-r2')
+    mock.agents.resetAssistant = async () => {
+      throw new Error('Could not start claude session')
+    }
+    await useStore.getState().resetAssistant()
+    expect(useStore.getState().assistantId).toBe('as-r2')
+    expect(useStore.getState().toast).toBe('Reset failed: Could not start claude session')
+  })
+})
+
 /*
  * #172: creating a session, the host (and the mock) broadcasts `session_created`, `handoff` and `user_message`, in that
  * order, before the response. Adding a pending opening prompt on the response would show the prompt twice once

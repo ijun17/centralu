@@ -62,6 +62,11 @@ export const likePrefix = (prefix: string) => `${prefix.replace(/[\\%_]/g, (c) =
 
 /** A row watched for an answer: of a needsReply message (§4). `m` is the message, `r` the row */
 export const WATCHED = `m.needs_reply = 1`
+/** A watched row its recipient still owes: neither settled nor answered by a held answer (`owes` in mail/answers.ts). `alias`: the row's, none in an UPDATE */
+export const owedRow = (alias?: string) => {
+  const at = alias ? `${alias}.` : ''
+  return `${at}settled IS NULL AND ${at}answer_id IS NULL`
+}
 /**
  * A row that may be delivered: not read, not held (or let go by the person), and not released. A withdrawn
  * or handled mail is still delivered: either takes only its needs-reply mark down (design §5.4). An error or a usage limit releases what it settled before it was delivered (`OwedReplies.stopped`); a stop by the person or a

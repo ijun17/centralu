@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type PresetAction, type SessionInfo, type ToolDefaults } from '@cc/protocol'
+import { HANDOFF_FROM_ELSEWHERE, PRESET_ASKS, asksAbout, sessionLiveDefaults, type ModelOption, type PresetAction, type SessionInfo, type ToolDefaults } from '@cc/protocol'
 import type { ChangeAsker } from '../change-card.js'
 import { HandoffFlow, type HandoffFlowHost } from './handoff-flow.js'
+import { assistantHome } from '../../data-dir.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
@@ -77,13 +78,20 @@ beforeEach(() => {
     layout: { handedOff: (from, to) => void steps.push(`grid ${from} -> ${to}`) },
     setStarred: (id, starred) => void steps.push(`star ${id} ${starred}`),
     trash: { trashSession: async (id, worktree, external) => void steps.push(`archive ${id} worktree:${worktree} external:${external}`) },
+    assistantSlot: {
+      assistantPeek: () => meta.get('orch') ?? null,
+      roleFollows: (id) => void steps.push(`role ${id}`),
+    },
   }
 })
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const flowOf = () => new HandoffFlow(host, modulesOver({ projects: { registry: { cwdOf: (projectId: string | null) => `/work/${projectId}` } } }))
+const flowOf = () =>
+  new HandoffFlow(host, modulesOver({ projects: { registry: { cwdOf: (projectId: string | null) => `/work/${projectId}` } } }), {
+    moveChildren: (from, to, scope) => (steps.push(`move ${from} -> ${to} ${scope}`), []),
+  })
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('from the record', () => {
@@ -419,5 +427,72 @@ describe("the window's handoff", () => {
     }
     await expect(flowOf().forWindow('t1', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow('Could not start claude session')
     expect(steps).toEqual(['record t1 claude'])
+  })
+})
+
+// #2783, #2784: the person hands off or resets the Assistant, through the window's one path
+describe("the Assistant's handoff and reset", () => {
+  const assistantSeat = { projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', model: 'opus', effort: 'high', permissionPreset: 'ask' }
+
+  it('hands the Assistant off in its home with its settings, the one before going even when asked to stay; another session with no project is refused', async () => {
+    meta.set('loose', target({ id: 'loose', projectId: null }))
+    await expect(flowOf().forWindow('loose', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow(HANDOFF_FROM_ELSEWHERE)
+    expect(steps).toEqual([])
+    await flowOf().forWindow('orch', { tool: 'claude', deleteOld: false }, true)
+    expect(steps).toEqual([
+      'record orch claude', 'create', 'rename heir Assistant', 'grid orch -> heir', 'handed off orch -> heir', 'archive orch worktree:false external:true', 'role heir',
+    ])
+    expect(created[0]).toMatchObject({ ...assistantSeat, handoff: { from: 'Assistant', note: 'the record', fromSessionId: 'orch', removesOriginal: true } })
+  })
+
+  it('resets it: a new Assistant with its settings and no conversation, given what the one before had, which is archived', async () => {
+    const heir = await flowOf().resetAssistant()
+    expect(heir.id).toBe('heir')
+    expect(steps).toEqual([
+      'create', 'rename heir Assistant', 'move orch -> heir reset', 'grid orch -> heir', 'handed off orch -> heir', 'archive orch worktree:false external:true', 'role heir',
+    ])
+    expect(created[0]).toMatchObject(assistantSeat)
+    expect(created[0]).not.toHaveProperty('handoff')
+    expect(created[0]).not.toHaveProperty('initialPrompt')
+    expect(created[0]).not.toHaveProperty('personsPick')
+  })
+
+  it('resets nothing with no Assistant, or while it is being handed off', async () => {
+    const flow = flowOf()
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const record = host.exportHandoffRecord
+    host.exportHandoffRecord = async (id, tool) => (await held, record(id, tool))
+    const handing = flow.forWindow('orch', { tool: 'claude', deleteOld: true }, true)
+    await expect(flow.resetAssistant()).rejects.toThrow('"Assistant" is already being handed off.')
+    release()
+    await handing
+    meta.delete('orch')
+    await expect(flow.resetAssistant()).rejects.toThrow('There is no Assistant to reset')
+    expect(created).toHaveLength(1)
+  })
+})
+
+// #2798: a host that stopped between the successor's start and the archive left two Assistants
+describe("the end of an Assistant's replace a host left part way", () => {
+  it('ends it at the start as a replace ends: the older goes, unstarred, its work and role to the newest; other sessions stay', async () => {
+    meta.set('loose', target({ id: 'loose', projectId: null }))
+    await flowOf().finishAssistantReplace()
+    expect(steps).toEqual([])
+
+    meta.set('orch-old', target({ id: 'orch-old', name: 'Assistant', kind: 'orchestrator', projectId: null, starred: true }))
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const trash = host.trash.trashSession
+    host.trash.trashSession = async (...a) => (await held, trash(...a))
+    const flow = flowOf()
+    const finishing = flow.finishAssistantReplace()
+    // A reset while it runs would archive the heir the role then goes to
+    await expect(flow.resetAssistant()).rejects.toThrow('"Assistant" is already being handed off.')
+    release()
+    await finishing
+    expect(steps).toEqual([
+      'move orch-old -> orch reset', 'grid orch-old -> orch', 'handed off orch-old -> orch', 'star orch-old false', 'archive orch-old worktree:false external:true', 'role orch',
+    ])
   })
 })

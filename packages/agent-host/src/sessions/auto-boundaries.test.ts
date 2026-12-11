@@ -146,6 +146,16 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(handle(owner).sent[0]).toContain('> which branch?')
   })
 
+  // Owner 2026-12-12 (#2777): the task from the session that started it reads as that, not as a stranger's ask
+  it("gives a child its starter's task as the starter's, at the person's request", async () => {
+    const owner = await session()
+    const child = await start(owner)
+    if (!child.ok) throw new Error(child.error)
+    await w.until(() => handle(child.sessionId).sent.length === 1)
+    expect(handle(child.sessionId).sent[0]).toMatch(/^\[Centralu\] Ask from "[^"]*" \([0-9a-f]{8}\), the session that started you at the person's request\. It needs your answer\./)
+    expect(handle(child.sessionId).sent[0]).not.toContain('an agent, not the person')
+  })
+
   it.each(['ask'] as const)('%s refuses another owner and higher presets', async (preset) => {
     const caller = await session(preset)
     const other = await session()

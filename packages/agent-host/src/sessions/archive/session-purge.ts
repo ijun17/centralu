@@ -1,4 +1,4 @@
-import { errorMessage } from '@cc/protocol'
+import { errorMessage, isAssistantKind } from '@cc/protocol'
 import type { AgentAdapter } from '../../adapters/contract.js'
 import { clearAttachments } from '../../dev-services/attachments.js'
 import { gitWorktreeRemove } from '../../dev-services/git-worktree.js'
@@ -7,7 +7,7 @@ import { realOs } from '../../os/real.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { isAssistantAgentFolder } from '../../data-dir.js'
 import type { RestartPolicy } from '../restart-policy.js'
-import { branchWasThereKey, codeIntelligenceKey } from '../session-facts.js'
+import { branchWasThereKey, codeIntelligenceKey, noteSeat } from '../session-facts.js'
 import type { SessionRecord } from '../session-record.js'
 import type { StagedRemoval } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
@@ -31,7 +31,7 @@ export type SessionPurgeHost = {
   readonly recoveryRepair: Promise<void>
   readonly restartPolicy: RestartPolicy
   readonly store: Store
-  sweepOrphanHandoffNotes: (projectId?: string) => Promise<void>
+  sweepOrphanHandoffNotes: (seat?: string) => Promise<void>
   readonly worktreeRoot: string
   /** A purge's removal of the session's recovery snapshots, staged before its rows go (`SessionWorktree.stageWorktreeRecoveryRemoval`) */
   stageWorktreeRecoveryRemoval: (sessionId: string) => Promise<StagedRemoval>
@@ -135,7 +135,8 @@ export class SessionPurge {
        * appear to be holding on to its own note. The note the deleted session had inherited (under its
        * predecessor's name) is also caught in this same pass.
        */
-      if (record.projectId) await this.host.sweepOrphanHandoffNotes(record.projectId).catch(() => {})
+      const seat = noteSeat(record.projectId, isAssistantKind(s.kind))
+      if (seat) await this.host.sweepOrphanHandoffNotes(seat).catch(() => {})
       await this.sweepSessionFiles()
     })
   }

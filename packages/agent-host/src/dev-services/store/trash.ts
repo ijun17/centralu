@@ -37,6 +37,8 @@ export type TrashedRow = {
   bytes: number
   /** The tool knows this conversation by an id of its own — there is a file of the tool's to keep or delete */
   hasConversationFile: boolean
+  /** It was the Assistant, whose handoff note has a folder of its own (#2783) */
+  isAssistant: boolean
   record: TrashRecord
   worktree: { path: string; branch: string } | null
 }
@@ -105,23 +107,33 @@ export class TrashRecords {
    * The index rows are then dropped in chunks, letting the event loop go between them (#179: the biggest session in
    * a copy of the real store held 32,323 index rows, and dropping them in one transaction froze the host for 2.9s).
    * Stopped halfway, the session is in the trash with part of its index, which `searchMessages` skips; purging
-   * finishes the job.
+   * finishes the job. The two steps are `moveToTrash` and `dropTrashedIndex`: the host says the session is gone between
+   * them (#2786), as nothing reads a trashed session's index.
    */
   async trashSession(sessionId: string, record: TrashRecord, chunk = DELETE_CHUNK): Promise<boolean> {
-    const move = this.db.transaction((): boolean => {
+    if (!this.moveToTrash(sessionId, record)) return false
+    await this.dropTrashedIndex(sessionId, chunk)
+    return true
+  }
+
+  /** `trashSession`'s first transaction; false when there was no live session to move */
+  moveToTrash(sessionId: string, record: TrashRecord): boolean {
+    return this.db.transaction((): boolean => {
       const moved = this.db
         .prepare(`UPDATE sessions SET deleted_at = ?, trash = ?, project_id = NULL WHERE id = ? AND deleted_at IS NULL`)
         .run(this.nextDeletedAt(), JSON.stringify(record), sessionId).changes
       if (moved === 0) return false
       this.db.prepare(`DELETE FROM grid_layout WHERE session_id = ?`).run(sessionId)
       return true
-    })
-    if (!move()) return false
+    })()
+  }
+
+  /** `trashSession`'s index rows, dropped in chunks */
+  async dropTrashedIndex(sessionId: string, chunk = DELETE_CHUNK): Promise<void> {
     const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
     await this.walkMessages(sessionId, chunk, (rows) => {
       for (const r of rows) dropFts.run(r.rowid)
     })
-    return true
   }
 
   /**
@@ -258,13 +270,14 @@ export class TrashRecords {
    */
   listTrash(): TrashedRow[] {
     const rows = this.db
-      .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile'> & {
+      .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile' | 'isAssistant'> & {
       hasConversationFile: number
+      isAssistant: number
       trash: string | null
       worktreePath: string | null
       worktreeBranch: string | null
     })>(
-        `SELECT s.id, s.name, s.tool, s.deleted_at as deletedAt, s.trash as trash,
+        `SELECT s.id, s.name, s.tool, s.deleted_at as deletedAt, s.trash as trash, s.is_assistant as isAssistant,
                 s.worktree_path as worktreePath, s.worktree_branch as worktreeBranch,
                 (s.external_id IS NOT NULL OR s.imported_from IS NOT NULL) as hasConversationFile,
                 COUNT(m.seq) as messages,
@@ -277,9 +290,10 @@ export class TrashRecords {
          ORDER BY s.deleted_at DESC, s.rowid DESC`,
       )
       .all()
-    return rows.map(({ trash, worktreePath, worktreeBranch, hasConversationFile, ...r }) => ({
+    return rows.map(({ trash, worktreePath, worktreeBranch, hasConversationFile, isAssistant, ...r }) => ({
       ...r,
       hasConversationFile: !!hasConversationFile,
+      isAssistant: !!isAssistant,
       record: parseTrashRecord(trash),
       worktree: worktreePath ? { path: worktreePath, branch: worktreeBranch ?? '' } : null,
     }))

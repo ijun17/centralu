@@ -1468,13 +1468,17 @@ describe('deterministic shutdown (#82)', () => {
   })
 })
 
-describe("a session's credential setting a session (owner 2026-12-11, #2749)", () => {
-  it('is refused its own model or effort at the door; its other calls, and the window, are not', async () => {
+describe("a session's credential setting a session (owner 2026-12-11 and 2026-12-12, #2749)", () => {
+  it('is refused a change of how its own session or one not below it runs, at the door; one below it, its other calls, and the window are not', async () => {
     const ran: unknown[] = []
-    const { port } = await start(async (_method, params) => {
-      ran.push(params)
-      return { ok: true }
-    })
+    // sess-1 started sess-2; nothing started sess-3
+    const { port } = await start(
+      async (_method, params) => {
+        ran.push(params)
+        return { ok: true }
+      },
+      { rightsHost: { followsHub: () => false, updateAtRest: () => false, changeRefused: (caller, target) => !(caller === 'sess-1' && target === 'sess-2') } },
+    )
     const as = async (token: string) => {
       const c = connect(port)
       await c.open()
@@ -1482,22 +1486,31 @@ describe("a session's credential setting a session (owner 2026-12-11, #2749)", (
       await c.wait(() => c.frames.some((f) => f.kind === 'hello_ok'))
       return c
     }
-    const set = (c: ReturnType<typeof connect>, id: string, params: Record<string, unknown>) => rpcCall(c, id, 'agents.updateSettings', params)
     const own = await as(sessionToken(TOKEN, 'sess-1'))
-    for (const [id, change] of [['1', { model: 'm' }], ['2', { effort: 'high' }], ['3', { model: null }]] as const) {
-      const r = await set(own, id, { sessionId: 'sess-1', ...change })
-      expect(r.error?.data).toEqual({ refused: 'rights', rights: 'own' })
-      expect(r.error?.message).toContain('a session never changes its own')
+    const refused = [
+      ['agents.updateSettings', { sessionId: 'sess-1', model: 'm' }],
+      ['agents.updateSettings', { sessionId: 'sess-1', effort: 'high' }],
+      ['agents.updateSettings', { sessionId: 'sess-1', model: null }],
+      ['agents.updateSettings', { sessionId: 'sess-1', serviceTier: 'fast' }],
+      ['agents.updateSettings', { sessionId: 'sess-1', verbosity: 'low' }],
+      ['agents.updateSettings', { sessionId: 'sess-3', model: 'm' }],
+      ['agents.switchTool', { sessionId: 'sess-1', tool: 'codex' }],
+      ['agents.switchTool', { sessionId: 'sess-3', tool: 'codex' }],
+    ] as const
+    for (const [i, [method, params]] of refused.entries()) {
+      const r = await rpcCall(own, `no${i}`, method, params)
+      expect(r.error?.data, `${method} ${JSON.stringify(params)}`).toEqual({ refused: 'rights', rights: 'own' })
+      expect(r.error?.message).toContain('only a session above it')
     }
     expect(ran).toEqual([])
     const allowed = [
-      [own, { sessionId: 'sess-1', verbosity: 'low' }],
-      [own, { sessionId: 'sess-2', model: 'm' }],
-      [await as(limitedToken(TOKEN)), { sessionId: 'sess-1', model: 'm' }],
-      [await as(TOKEN), { sessionId: 'sess-1', effort: 'high' }],
+      [own, 'agents.updateSettings', { sessionId: 'sess-2', model: 'm' }],
+      [own, 'agents.switchTool', { sessionId: 'sess-2', tool: 'codex' }],
+      [await as(limitedToken(TOKEN)), 'agents.updateSettings', { sessionId: 'sess-1', model: 'm' }],
+      [await as(TOKEN), 'agents.updateSettings', { sessionId: 'sess-1', effort: 'high' }],
     ] as const
-    for (const [i, [c, params]] of allowed.entries()) expect((await set(c, `ok${i}`, params)).ok, JSON.stringify(params)).toBe(true)
-    expect(ran).toEqual(allowed.map(([, params]) => params))
+    for (const [i, [c, method, params]] of allowed.entries()) expect((await rpcCall(c, `ok${i}`, method, params)).ok, JSON.stringify(params)).toBe(true)
+    expect(ran).toEqual(allowed.map(([, , params]) => params))
   })
 })
 

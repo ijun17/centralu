@@ -746,11 +746,11 @@ describe('migration v43 — an app panel keeps its span', () => {
  * again unique to the app.
  */
 describe('the Assistant marker (kind)', () => {
-  const mk = (s: Store, id: string, projectId: string | null, kind: 'worker' | 'orchestrator') =>
+  const mk = (s: Store, id: string, projectId: string | null, kind: 'worker' | 'orchestrator', createdAt = 1) =>
     s.sessions.upsertSession({
       id, projectId, kind, tool: 'claude', externalId: null, name: id,
       autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,
-      createdAt: 1, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
+      createdAt, waitingSince: null, live: true, model: null, effort: null, verbosity: null, serviceTier: null,
       permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
 
@@ -767,6 +767,20 @@ describe('the Assistant marker (kind)', () => {
     mk(s, 'orc', null, 'worker')
     expect(s.sessions.assistantId()).toBeNull()
     s.close()
+  })
+
+  // A handoff or reset of the Assistant (#2783, #2784) makes its successor before it archives the one before
+  it('the newest Assistant answers while two stand, whichever was written first', () => {
+    const s = seeded()
+    mk(s, 'old', null, 'orchestrator', 10)
+    mk(s, 'new', null, 'orchestrator', 20)
+    expect(s.sessions.assistantId()).toBe('new')
+    const t = seeded()
+    mk(t, 'new', null, 'orchestrator', 20)
+    mk(t, 'old', null, 'orchestrator', 10)
+    expect(t.sessions.assistantId()).toBe('new')
+    s.close()
+    t.close()
   })
 
   /**

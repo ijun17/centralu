@@ -93,6 +93,9 @@ class WebAgentPort implements AgentPort {
   configureAssistant(tool: ToolName) {
     return done(this.rpc.call('assistant.configure', { tool }))
   }
+  resetAssistant() {
+    return this.rpc.call('assistant.reset', {})
+  }
   switchTool(sessionId: string, tool: ToolName) {
     return this.rpc.call('agents.switchTool', { sessionId, tool })
   }

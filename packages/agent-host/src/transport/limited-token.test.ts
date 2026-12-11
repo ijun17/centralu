@@ -205,7 +205,7 @@ describe("a limited machines.update reads the host's state (#1508)", () => {
         calls.push({ method, params, ctx })
         return { ok: true }
       },
-      rightsHost: { followsHub: (id) => follows.has(id), updateAtRest: () => false },
+      rightsHost: { followsHub: (id) => follows.has(id), updateAtRest: () => false, changeRefused: () => true },
     })
     const script = await hello(await server.listen(), limitedToken(TOKEN))
     expect((await script.call('machines.update', { machineId: 'm1' })).ok).toBe(true)
@@ -235,7 +235,7 @@ describe("a limited updates.apply reads the host's state (#1509)", () => {
         calls.push({ method, params, ctx })
         return { ok: true }
       },
-      rightsHost: { followsHub: () => false, updateAtRest: () => atRest },
+      rightsHost: { followsHub: () => false, updateAtRest: () => atRest, changeRefused: () => true },
     })
     const script = await hello(await server.listen(), limitedToken(TOKEN))
     expect((await script.call('updates.apply', {})).ok).toBe(true)

@@ -42,7 +42,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/agents | base/kernel | 57 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 43 |
-| base/agents | base/transport | 5 |
+| base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
 | base/kernel | base/os | 2 |
@@ -88,7 +88,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 20 |
-| mcp | base/kernel | 99 |
+| mcp | base/kernel | 101 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
@@ -164,7 +164,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/link | 1 |
 | sessions/archive | base/os | 4 |
 | sessions/archive | base/store | 2 |
-| sessions/archive | sessions | 18 |
+| sessions/archive | sessions | 19 |
 | sessions/archive | window | 5 |
 | sessions/assistant | apps | 2 |
 | sessions/assistant | base/agents | 1 |
@@ -195,11 +195,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/context | sessions | 1 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 1 |
-| sessions/handoff | base/kernel | 5 |
-| sessions/handoff | base/lifecycle | 2 |
+| sessions/handoff | base/kernel | 4 |
+| sessions/handoff | base/lifecycle | 3 |
 | sessions/handoff | base/link | 1 |
 | sessions/handoff | mail | 1 |
-| sessions/handoff | sessions | 13 |
+| sessions/handoff | sessions | 15 |
 | sessions/handoff | window | 1 |
 | sessions/remote | base/kernel | 13 |
 | sessions/remote | base/lifecycle | 1 |
@@ -320,7 +320,7 @@ other's port is no cycle.
 | base/agents | base/kernel | 57 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 43 |
-| base/agents | base/transport | 5 |
+| base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
 | base/kernel | base/os | 2 |
@@ -406,7 +406,7 @@ other's port is no cycle.
 | sessions/cards port | sessions | 3 |
 | sessions/children port | sessions | 5 |
 | sessions/context port | sessions | 5 |
-| sessions/handoff port | sessions | 4 |
+| sessions/handoff port | sessions | 5 |
 | sessions/remote port | sessions | 8 |
 | sessions/worktree port | sessions | 3 |
 | terminal | projects port | 1 |

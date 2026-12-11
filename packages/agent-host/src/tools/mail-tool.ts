@@ -156,6 +156,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       choices: CHOICES,
     }),
     example: { to: 'person', kind: 'ask', text: 'Merge now or wait for the review?', choices: ['Merge now', 'Wait for the review'] },
+    tags: ['message', 'notify'],
     run: (a, ctx) =>
       withOps(ctx, 'send', async (ops) => {
         const r = recipient(ctx, a.to, { send: true })

@@ -19,7 +19,7 @@ import { DAY_MS, HOUR_MS } from '../../kernel/time-constants.js'
 export const LIMITS = [
   command('limits', {
     name: 'set_agent_limits',
-    about: "Changes how many levels of sessions a project may have. Waits for the person's card.",
+    about: "Changes how many levels of sessions a project may have. The person approves a card first.",
     asks: () => 'to change the limits on agents',
     args: z.object({
       // The first level and at least one below it, up to the deepest the setting allows

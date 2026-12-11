@@ -1,5 +1,5 @@
 import type { SessionInfo, SessionKind } from '@cc/protocol'
-import { appKeyOf, RESERVED_APP_IDS } from '@cc/protocol'
+import { appKeyOf, isAssistantKind, RESERVED_APP_IDS } from '@cc/protocol'
 import { parseJson } from '../kernel/json.js'
 import { asObj } from '../kernel/json-value.js'
 
@@ -31,6 +31,19 @@ export function isAppAgent(f: Pick<SessionFacts, 'kind' | 'appId' | 'builder'>):
 export function isOrdinary(f: { kind: unknown; builder?: boolean } & Pick<SessionFacts, 'projectId' | 'appId'>): boolean {
   const appOwned = !!f.appId && !RESERVED_APP_IDS.includes(f.appId)
   return f.kind === 'worker' && !!f.projectId && !appOwned && f.builder !== true
+}
+
+/** Whether a row is an Assistant: its kind, and no project. Two stand only during a replace, or after one a host left part way (#2798) */
+export function isAssistantRow(m: Pick<SessionInfo, 'kind' | 'projectId'>): boolean {
+  return isAssistantKind(m.kind) && !m.projectId
+}
+
+/** The Assistant's handoff note folder (#2783): it has no project, and the name is no project id, so the two never meet */
+export const ASSISTANT_NOTE_SEAT = 'assistant'
+
+/** Which note folder a session hands off from: its project's, the Assistant's own, or null for one that never hands off */
+export function noteSeat(projectId: string | null, assistant: boolean): string | null {
+  return projectId ?? (assistant ? ASSISTANT_NOTE_SEAT : null)
 }
 
 /** What decides a session's code intelligence (#686): whether it is a child, and the caller's choice for it */

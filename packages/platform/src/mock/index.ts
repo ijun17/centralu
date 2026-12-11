@@ -73,7 +73,7 @@ export class MockPlatform implements Platform {
   private readonly handoffMock = new HandoffMock(this.store, this.projectStore, () => this.agents, this.forward, (from, to) => {
     const grid = gridWithSuccessor(this.gridMock.gridPanels, from, to)
     if (grid) this.gridMock.gridPanels = grid
-  })
+  }, (settings) => this.assistantMock.make(settings))
   private readonly updatesMock = new UpdatesMock(this.clock, this.forward)
   private readonly hostRequestsMock = new HostRequestsMock(this.clock, this.forward)
   private readonly keeperMock = new KeeperMock(this.updatesMock)

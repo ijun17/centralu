@@ -7,7 +7,7 @@
  *                    [--background-minutes 30] [--background-sessions 8] [--heap-snapshots <dir>]
  *                    [--revisit-rounds 5] [--revisit-streaming 4] [--appview-idle] [--dpr 2]
  *                    [--stream-parts working,text,reasoning,tools,subagent,images,background] [--turn-steps 12]
- *                    [--reduced-motion] [--freeze-animations] [--css <file>] [--layers] [--blur]
+ *                    [--reduced-motion] [--freeze-animations] [--css <file>] [--layers] [--blur] [--host bundle|source]
  *
  * `--ui-root` builds the UI of another checkout (one with its own node_modules, or links to these) against the same
  * host: how a build before a change is measured. `--stream-parts` leaves parts of the stream out, `--dpr` changes
@@ -20,7 +20,14 @@
  *
  * For each engine it seeds a fresh store (`e2e/fixtures/heavy-store.ts`) in a temporary data folder, starts a real
  * host on it (`CC_DATA_DIR`, `HOME` and `--db` all in that folder), builds the web UI for production against that
- * host, and drives it in Playwright's headless browser through:
+ * host, and drives it in Playwright's headless browser through the steps below. The host is this checkout's bundle,
+ * built first and started with the V8 flags its `bundle-info.json` names, as the app starts it; `--host source` runs
+ * `main.ts` through tsx instead, which costs about 100 MB more and so is no measure of what ships.
+ *
+ * At the end the counted memory of each step (the browser's processes and the host) is held against the budgets in
+ * docs/ux-metrics.md "Memory budget", and a step over its budget fails the run (#2792).
+ *
+ * The steps:
  *
  *   blank       an empty page of the same origin, the engine's own floor
  *   shell       the app up, nothing opened (not in the default steps)
@@ -83,6 +90,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -104,6 +112,7 @@ import {
 } from '@playwright/test'
 import { errorMessage } from '@cc/protocol'
 import { seedBoardApp } from './fixtures/board-app.js'
+import { budgetOf, memoryBudgets } from './memory-budget.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
@@ -142,8 +151,21 @@ const { values } = parseArgs({
     'revisit-rounds': { type: 'string', default: '5' },
     'revisit-streaming': { type: 'string', default: '4' },
     'appview-idle': { type: 'boolean', default: false },
+    host: { type: 'string', default: 'bundle' },
   },
 })
+if (values.host !== 'bundle' && values.host !== 'source') throw new Error(`unknown host ${values.host}: use bundle or source`)
+/** The bundled host this checkout builds (`pnpm bundle:host`), as the app ships it */
+const BUNDLED_HOST = join(root, 'apps/desktop/src-tauri/resources/host/main.mjs')
+/**
+ * The V8 flags the bundle asks for (`nodeFlags` in its bundle-info.json), which the keeper and the launcher start it with.
+ * Read whole: what a release ships passes both launchers' filter whole (tooling/launcher-serve.test.ts), and importing the
+ * launcher here would make its files the UI scenarios' (tooling/build-workflow.test.ts)
+ */
+function bundledNodeFlags(): string[] {
+  const flags: unknown = JSON.parse(readFileSync(join(root, 'apps/desktop/src-tauri/resources/host/bundle-info.json'), 'utf8')).nodeFlags
+  return Array.isArray(flags) ? flags.filter((f): f is string => typeof f === 'string') : []
+}
 const profile = values.profile as StoreProfile
 // WebKit's processes are told apart by their macOS names (roleOf); anywhere else every footprint would read 0
 const engines = (values.engines ?? (process.platform === 'darwin' ? 'webkit,chromium' : 'chromium')).split(',').map((name) => {
@@ -186,6 +208,8 @@ type Sample = {
    */
   contentFootprintMB: number
   hostFootprintMB: number
+  /** What the memory budget counts: the browser's processes and the host (docs/ux-metrics.md "Memory budget") */
+  countedMB: number
   processes: number
   /** The window page's JS heap (Chromium) */
   heapUsedMB: number | null
@@ -785,9 +809,7 @@ async function startHost(
   const child = spawn(
     process.execPath,
     [
-      '--import',
-      'tsx',
-      'packages/agent-host/src/main.ts',
+      ...(values.host === 'bundle' ? [...bundledNodeFlags(), BUNDLED_HOST] : ['--import', 'tsx', 'packages/agent-host/src/main.ts']),
       '--port',
       String(port),
       '--db',
@@ -802,11 +824,11 @@ async function startHost(
     },
   )
   let stderr = ''
-  child.stderr!.on('data', (d: Buffer) => (stderr = (stderr + String(d)).slice(-20_000)))
+  child.stderr.on('data', (d: Buffer) => (stderr = (stderr + String(d)).slice(-20_000)))
   await new Promise<void>((ok, fail) => {
     const timer = setTimeout(() => fail(new Error(`host did not become ready\n${stderr}`)), 120_000)
     child.once('exit', (code) => fail(new Error(`host exited (${code})\n${stderr}`)))
-    createInterface({ input: child.stdout! }).on('line', (line) => {
+    createInterface({ input: child.stdout }).on('line', (line) => {
       try {
         if ((JSON.parse(line) as { ready?: boolean }).ready) {
           clearTimeout(timer)
@@ -976,6 +998,7 @@ async function measureEngine(
             ...procs.filter((p) => p.role === 'content').map((p) => p.footprintMB),
           ),
           hostFootprintMB: hostFp,
+          countedMB: procs.reduce((s, p) => s + p.footprintMB, 0) + hostFp,
           processes: procs.length,
           ...(await heap(cdp)),
           viewHeapUsedMB: await heapOf(viewCdp),
@@ -1024,6 +1047,7 @@ async function measureEngine(
         totalFootprintMB: round(pick.totalFootprintMB),
         contentFootprintMB: round(pick.contentFootprintMB),
         hostFootprintMB: round(pick.hostFootprintMB),
+        countedMB: round(pick.countedMB),
         heapUsedMB: pick.heapUsedMB === null ? null : round(pick.heapUsedMB),
         heapTotalMB: pick.heapTotalMB === null ? null : round(pick.heapTotalMB),
         viewHeapUsedMB: pick.viewHeapUsedMB === null ? null : round(pick.viewHeapUsedMB),
@@ -1037,7 +1061,7 @@ async function measureEngine(
         `[${engine}] ${step.padEnd(14)} content=${out.contentFootprintMB}MB all=${out.footprintMB.content ?? 0}MB` +
           `${heapText(out.heapUsedMB, out.viewHeapUsedMB)} total=${out.totalFootprintMB}MB | after GC: ` +
           (gc ? `content=${gc.contentFootprintMB}MB all=${gc.allContentFootprintMB}MB${heapText(gc.heapUsedMB, gc.viewHeapUsedMB)}` : 'none') +
-          ` | nodes=${out.domNodes} rows=${out.renderedRows} received=${out.rowsReceived} host=${out.hostFootprintMB}MB` +
+          ` | nodes=${out.domNodes} rows=${out.renderedRows} received=${out.rowsReceived} host=${out.hostFootprintMB}MB counted=${out.countedMB}MB` +
           (out.painted === null ? '' : ` painted=${out.painted}`),
       )
     }
@@ -1307,6 +1331,12 @@ async function measureEngine(
   }
 }
 
+if (values.host === 'bundle') {
+  console.error('building the host bundle')
+  // Through pnpm (a shell on Windows, which starts no `.cmd` without one), so the run builds what `pnpm bundle:host` builds
+  const built = spawnSync('pnpm', ['bundle:host'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' })
+  if (built.status !== 0) throw new Error('the host bundle did not build (pnpm bundle:host)')
+}
 const results = []
 for (const engine of engines) results.push(await measureEngine(engine))
 const report = {
@@ -1359,3 +1389,26 @@ for (const r of results) {
       )
   }
 }
+
+/*
+ * The memory budget (#2792): each step's counted memory against docs/ux-metrics.md "Memory budget", read from its table so
+ * the document is the one place the numbers are. `blank` is the engine without the app and is not held to it.
+ */
+const budgets = memoryBudgets(readFileSync(join(root, 'docs/ux-metrics.md'), 'utf8'))
+const over: string[] = []
+console.log(`\n## Memory budget: settled ${budgets.settled} MB, streaming ${budgets.streaming} MB (docs/ux-metrics.md)\n`)
+console.log('| engine | step | counted MB | budget | |')
+console.log('|---|---|---:|---|---|')
+for (const r of results)
+  for (const s of r.samples) {
+    const kind = budgetOf(s.step)
+    if (!kind) continue
+    const fails = s.countedMB > budgets[kind]
+    if (fails) over.push(`${r.engine} ${s.step}: ${s.countedMB} MB, over the ${kind} budget of ${budgets[kind]} MB`)
+    console.log(`| ${r.engine} | ${s.step} | ${s.countedMB} | ${kind} ${budgets[kind]} | ${fails ? 'over' : ''} |`)
+  }
+if (over.length) {
+  console.error(`\nOver the memory budget (docs/ux-metrics.md "Memory budget"):\n${over.map((o) => `  ${o}`).join('\n')}`)
+  process.exitCode = 1
+}
+

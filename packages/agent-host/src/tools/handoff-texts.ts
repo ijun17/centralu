@@ -132,6 +132,30 @@ export function staleId({ doing, trashed, heir, named }: StaleId): string {
 export const heirTold: SessionTexts['heirTold'] = ({ original, moved }) =>
   `“${original.name}” [${original.id}], which handed over to this session, was archived. This session follows what it still had from now on: ${moved.map(item).join('; ')}.`
 
+/**
+ * The Assistant's handoff card's one question: what is handed off, to what, from which note, and what stays. Every name in
+ * it is someone else's text (the target's name, the tool the model asked for, its words), so each is JSON-quoted on one
+ * line and cannot read as the card's own sentence; the words are cut at 400 characters and say so.
+ */
+export const handoffCard: SessionTexts['handoffCard'] = ({ name: raw, tool, preset, instructions }) => {
+  const name = trustedJsonText(raw)
+  const words = instructions
+    ? ` The Assistant adds, as JSON: ${trustedJsonText(instructions.slice(0, 400))}` +
+      (instructions.length > 400 ? ` (cut here; ${instructions.length} characters in all, given whole to the new session).` : '')
+    : ''
+  return (
+    `Allow the Assistant to hand off the session ${name} to a fresh session of the tool ${trustedJsonText(tool)}? ` +
+    'The note is built from its stored conversation; the session is not asked. ' +
+    `${name} stays, the sessions it started move to the new session, the apps it attached are copied to it (one it was allowed only once is not), and the new session runs under the ${preset} preset.` +
+    words
+  )
+}
+
+/** The new Assistant's one line when the person reset the one before (#2784) and what it had moved */
+export const resetTold: SessionTexts['resetTold'] = ({ original, moved }) =>
+  `The person reset the Assistant. What the previous one had is yours from now on: ${moved.map(item).join('; ')}. ` +
+  `Its conversation is archived; ${call('sessions', 'read', { sessionId: shortId(original.id) })} reads it.`
+
 /** Why a handoff was refused, as the Assistant's handoff_session answers it and the window's handoff shows it */
 export function handoffRefused(r: HandoffRefused): string {
   switch (r.why) {

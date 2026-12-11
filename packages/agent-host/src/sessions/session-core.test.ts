@@ -79,4 +79,15 @@ describe('the core\'s rows (SessionTable)', () => {
     expect(table.sessionInfo('a')).toBe(table.meta.get('a'))
     expect(table.assistantId()).toBe('b')
   })
+
+  // A handoff or reset of the Assistant (#2783, #2784) makes its successor before it archives the one before
+  it('names the newest Assistant while two stand, whichever came in first, and never a project assistant', () => {
+    const table = new SessionTable()
+    table.putSession(row('new', { kind: 'assistant', projectId: null, createdAt: 20 }))
+    table.putSession(row('old', { kind: 'orchestrator', projectId: null, createdAt: 10 }))
+    table.putSession(row('proj', { kind: 'assistant', projectId: 'p1', createdAt: 30 }))
+    expect(table.assistantId()).toBe('new')
+    table.putSession(row('newer', { kind: 'assistant', projectId: null, createdAt: 40 }))
+    expect(table.assistantId()).toBe('newer')
+  })
 })

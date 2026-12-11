@@ -14,6 +14,7 @@ import {
 } from '@cc/protocol'
 import type { SessionHandle } from '../../adapters/contract.js'
 import { conversationRemover, SessionPurge, type SessionPurgeHost } from './session-purge.js'
+import { noteSeat } from '../session-facts.js'
 import { attachmentBytes } from '../../dev-services/attachments.js'
 import { rpcError, Starred } from '../../kernel/rpc-error.js'
 import type { SubagentStepsRow } from '../../dev-services/store/subagent-steps.js'
@@ -34,7 +35,7 @@ export type SessionTrashHost = SessionPurgeHost & Pick<SessionCore, 'dropHandle'
   readonly emit: (e: NormalizedEvent) => void
   forgetCommits: (sessionId: string) => void
   /** What a session's handoff note takes on disk (`SessionHandoff.noteBytes`) */
-  handoffNoteBytes: (projectId: string, sessionId: string) => Promise<number>
+  handoffNoteBytes: (seat: string, sessionId: string) => Promise<number>
   /** The rest a card of it was raised in, if one is remembered (`CardRests`) */
   readonly cardRests: { forget(sessionId: string): void }
   readonly handles: ReadonlyMap<string, SessionHandle>
@@ -285,7 +286,7 @@ export class SessionTrash {
     // A wait to continue it goes with it (#1415)
     this.host.turnContinue.forget(sessionId)
     this.host.dropSession(sessionId)
-    await this.host.store.trash.trashSession(sessionId, {
+    this.host.store.trash.moveToTrash(sessionId, {
       projectId: m.projectId,
       projectName: project?.name ?? null,
       projectPath: project?.path ?? null,
@@ -296,7 +297,9 @@ export class SessionTrash {
     this.host.appsHub?.sessionGone(sessionId)
     // The work it held in the mailbox moves on (§3.3): a thread it was assigned is open again, one it owned is the person's
     this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
+    // Said before its search index goes (#2786: seconds on a long session): no reader takes a trashed session's index
     this.host.emit({ type: 'session_deleted', sessionId })
+    await this.host.store.trash.dropTrashedIndex(sessionId)
     return true
   }
 
@@ -309,7 +312,13 @@ export class SessionTrash {
   }
 
   private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
-    // A delete still running counts (#839): the session is in the session archive before its last steps
+    /*
+     * A delete still running is waited for (#839): the session is in the session archive before its last steps, and the
+     * windows list it there from `session_deleted` on, while its search index still goes (#2786). Awaited only then: any
+     * await before `trashBusy` is set lets a delete in between
+     */
+    const archiving = this.trashing.get(sessionId)
+    if (archiving) await archiving.catch(() => undefined)
     if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.host.worktrees.worktreeCleanup.has(sessionId)) {
       throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     }
@@ -331,10 +340,11 @@ export class SessionTrash {
       this.host.store.trash.listTrash().map(async (r): Promise<TrashedSession> => {
         const { record } = r
         const live = record.projectId ? projects.get(record.projectId) : undefined
+        const seat = noteSeat(record.projectId, r.isAssistant)
         const files =
           (await attachmentBytes(r.id).catch(() => 0)) +
           (await this.host.worktreeRecoveryBytes(r.id).catch(() => 0)) +
-          (record.projectId ? await this.host.handoffNoteBytes(record.projectId, r.id).catch(() => 0) : 0)
+          (seat ? await this.host.handoffNoteBytes(seat, r.id).catch(() => 0) : 0)
         return {
           id: r.id,
           name: r.name,

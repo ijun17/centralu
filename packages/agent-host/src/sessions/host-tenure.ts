@@ -53,6 +53,7 @@ export type HostTenureHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit
     stopSelfCompaction: () => void
     readonly assistantSlot: Pick<SessionAssistant, 'renameFromOldName'>
     readonly handoffNotes: Pick<SessionHandoff['handoffNotes'], 'sweepOrphanHandoffNotes'>
+    readonly handoffFlow: Pick<SessionHandoff['handoffFlow'], 'finishAssistantReplace'>
     readonly trash: Pick<SessionArchive['trash'], 'sweepSessionFiles'>
     readonly worktree: Pick<SessionWorktree, 'sweepAtStart'>
   }
@@ -272,6 +273,7 @@ export class HostTenure {
     this.host.assistantSlot.renameFromOldName()
     // Orphaned handoff notes (#106): no handoff is under way at the start; a failure does not hold the restore, so it is not awaited
     void this.host.handoffNotes.sweepOrphanHandoffNotes().catch(() => {})
+    void this.host.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
     void this.host.trash.sweepSessionFiles()
     this.host.worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
     // Merges made in a terminal while the app was off (#69); a failure does not hold the restore, so it is not awaited

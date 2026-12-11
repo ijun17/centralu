@@ -123,3 +123,11 @@
 <! Nothing was handed off: "nope" is not a tool Centralu runs here
 > centralu {"action":"handoff_session","args":{"sessionId":"id6"}}
 <! An Assistant does not hand itself off; the person does that.
+
+## the person's handoff and reset of the Assistant > hands it off: the successor takes its settings, its children and the role from a note in its own folder; the one before is archived
+
+## the person's handoff and reset of the Assistant > resets it: a new Assistant with its settings and no conversation, given its children with one line; the one before is archived
+
+## the person's handoff and reset of the Assistant > ends at the next start a reset the host stopped in: the older is archived and its child and role go to the newest (#2798)
+
+## the person's handoff and reset of the Assistant > resets one that had nothing going with no line at all

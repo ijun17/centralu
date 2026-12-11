@@ -15,6 +15,7 @@ import { SessionMachineTag } from '../machines/MachineTag.jsx'
 import { PresetTag } from './PresetTag.jsx'
 import { SubagentSteps } from './chat-rows/ChatRow.jsx'
 import { SessionHeaderMenu } from './SessionHeaderMenu.jsx'
+import { ReplacingMark } from '../sidebar/marks/ReplacingMark.jsx'
 
 /**
  * A session pane's header (#428): the name, the machine, the badges, Run and Restart.
@@ -78,6 +79,8 @@ export function SessionHeader({
       <h1 className="truncate text-md font-medium text-ink" data-testid="session-name">
         {session.name}
       </h1>
+      {/* The person's handoff or reset of this session, running (#2786) */}
+      <ReplacingMark sessionId={session.id} />
 
       {/*
         The machine it runs on (#82). This header is also every grid panel's, and the conversation under it is where an

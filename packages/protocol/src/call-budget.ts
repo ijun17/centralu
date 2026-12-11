@@ -26,6 +26,7 @@ const LONG_CALLS: ReadonlySet<string> = new Set([
   'agents.restartSession', // Swaps out the process and revives it again
   'agents.exportHandoffRecord', // Can scan a rollout hundreds of MB in size (#78); `agents.handoff` builds it first
   'agents.handoff',
+  'assistant.reset', // Starts the new Assistant's process before it archives the one before
   // Calls that end in a revival (#164); outside this set the screen says "RPC timed out" on a success
   'agents.updateSettings', // Swaps out the process if a resting session's settings change (restartSession)
   'machines.update', // Installs beside and waits for the sessions there to finish (#1399); a wait that outlasts it is the row's to show

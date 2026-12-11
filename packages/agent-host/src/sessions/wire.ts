@@ -304,6 +304,9 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     get handoffNotes() {
       return handoffs.handoffNotes
     },
+    get handoffFlow() {
+      return handoffs.handoffFlow
+    },
     get hostCards() {
       return cards.hostCards
     },

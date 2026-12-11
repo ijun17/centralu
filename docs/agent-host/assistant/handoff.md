@@ -8,7 +8,7 @@ session takes the original's children over as it is created, before its first tu
 
 | The original's | Carried to the new session | Left with the original |
 |---|---|---|
-| Children: sessions it started, here, in another project or on a linked machine | **Every** one, finished ones too (#738, #1475): `askedBy` and `parentSessionId` where they name the original; a linked machine's child by `RemoteAgents.moveCaller` | A child the original starts **after** the handoff stays until the original is removed (below) |
+| Children: sessions it started, here, in another project or on a linked machine | **Every** one, finished ones too (#738, #1475): `askedBy` and `parentSessionId` where they name the original; a linked machine's child by `RemoteAgents.moveCaller`; an archived one's row too (#2778), since the starter chain reads archived rows | A child the original starts **after** the handoff stays until the original is removed (below) |
 | Start cards still standing (#673) | Not carried | The card, answered there; ended unanswered when the original is archived |
 | Mail | Kept original: what the moved children sent it, and the needs-reply mail it sent them (their task mail included), so their replies go to the successor (`Handoffs.handOver`, fact `handedOver`). Removed original: every unsettled row and unread mail it holds | The rest of an original that stays, which is still there to read and answer it |
 | Its apps (`session_apps`) | **Copied**, before the new session's process starts, except an "Allow once" answer, which is copied only when the original goes | Its own copy |

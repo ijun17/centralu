@@ -295,7 +295,9 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   runs (each run's id and status; a batch's landed count too) stay the same for `STALL_MS` (45 minutes: build.yml's
   first attempts took at most 39, runner wait included, plus a poll and a margin) is told, once per stall, to its
   queuing session and to the session that opened it through `open_pr` when that is another (`authorRoute` `direct`):
-  an event of kind `stall` naming its runs and the required checks not finished. Nothing about it
+  an event of kind `stall` naming where it stands (`in CI at <sha>`), its runs and the required checks not finished; an item
+  whose own runs all ended with no required check pending is told only that its checks passed and it waits for a batch
+  (owner 2026-12-12: nothing to push again for). Nothing about it
   changes. Any change of those starts the clock over, so the next stall is told again; so does leaving what is watched
   (attention, a batch) and coming back, and queuing it again. A batch's stall is told once to each session of its members, not per member; an item waiting beside a running
   batch is not told (the batch is the one stuck, and a batch moving moves its clock). One failing in a way that counts

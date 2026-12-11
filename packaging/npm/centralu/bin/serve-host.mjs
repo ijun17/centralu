@@ -171,6 +171,7 @@ export function hostCommand(execPath, entry, { port, dataDir, platform }) {
   return {
     command: execPath,
     args: [
+      ...nodeFlagsOf(entry),
       // A source entry (development, tests) needs the TypeScript loader; a bundle does not.
       ...(entry.endsWith('.ts') ? ['--import', 'tsx'] : []),
       entry,
@@ -183,6 +184,23 @@ export function hostCommand(execPath, entry, { port, dataDir, platform }) {
     detached: platform !== 'win32',
   }
 }
+
+/**
+ * The V8 flags a bundled host asks to run with (`nodeFlags` in its `bundle-info.json`, #2792): they size its heap, and only
+ * the command line can. Only `--max-semi-space-size=<n>`, the one flag a bundle ships, passes: one that takes a value as
+ * the next argument (`--import`) would take the host's script as its value, and others could name a module for Node to
+ * load. None for a host run from source, or a bundle from before the field. The keeper keeps the same rule
+ * (`host_proc::node_flags`), and both tests read one set of cases (tooling/fixtures/node-flags.json).
+ */
+export function nodeFlagsOf(entry) {
+  try {
+    const flags = JSON.parse(readFileSync(join(dirname(entry), 'bundle-info.json'), 'utf8')).nodeFlags
+    return Array.isArray(flags) ? flags.filter((f) => typeof f === 'string' && NODE_FLAG.test(f)) : []
+  } catch {
+    return []
+  }
+}
+const NODE_FLAG = /^--max-semi-space-size=\d+$/
 
 /** The port from the host's ready line (`{"ready":true,"port":…,"token":…}`), null for any other line */
 export function readyPort(line) {

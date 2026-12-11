@@ -1,0 +1,12 @@
+{
+  "cases": [
+    { "nodeFlags": ["--max-semi-space-size=1"], "kept": ["--max-semi-space-size=1"] },
+    { "nodeFlags": ["--max-semi-space-size=16", "--max-semi-space-size=2"], "kept": ["--max-semi-space-size=16", "--max-semi-space-size=2"] },
+    {
+      "nodeFlags": ["--import", "--require=/tmp/x.js", "-e", "process.exit(7)", "--max-semi-space-size=1;x", "--max-semi-space-size=", "--max-semi-space-size=1 ", "--max-old-space-size=512", "--optimize-for-size", 3, null],
+      "kept": []
+    },
+    { "nodeFlags": "--max-semi-space-size=1", "kept": [] },
+    { "nodeFlags": null, "kept": [] }
+  ]
+}

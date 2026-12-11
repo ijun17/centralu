@@ -136,6 +136,11 @@ describe('a session tries out the apps it edits (C-3)', () => {
     // The bridge (Codex) path goes through the same door
     const viaBridge = (await rpc('assistant.tool', { sessionId: worker.id, name: 'app', args: { action: 'check' } })) as { text: string }
     expect(viaBridge.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
+    // Two in the folder and none named (#2790): refused with their ids, not as if there were none; named, it is checked
+    projectApp('todo')
+    const two = await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args: {} })
+    expect(two).toEqual({ isError: true, text: 'Not restarted: 2 apps are in your folder ("notes", "todo"). Name the one to check: app(action="check", args={app: "notes"}).' })
+    expect((await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args: { app: 'todo' } })).text).toMatch(/^Restarted "todo"/)
     const orch = await mgr.assistantSlot.assistant()
     for (const args of [{ app: 'notes' }, {}]) {
       const refused = await mgr.assistantSlot.runCentraluTool(orch.id, 'app', { action: 'check', args })

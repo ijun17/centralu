@@ -67,7 +67,9 @@ the children keep their turns and their link.
 **Archiving a child without a worktree** (#637). In every preset, the caller may archive only a session it started
 in the same project (`askedBy` or `parentSessionId` equals the caller). The host uses the sidebar's
 `trashSession` path (the session archive's entry point; the code names say trash): withdraw a pending wake, settle waits, dispose the child process if present, flush streamed
-messages, then move the session to the archive and emit `session_deleted`.
+messages, then move the session to the archive, emit `session_deleted`, and drop its search index last (#2786: seconds on a
+long session, and nothing reads an archived session's index). A delete for good asked meanwhile, from the archive the
+windows already list it in, waits for the archive to finish (`trashOp`).
 A busy child is archived too: its process stops, and the senders of the mail it owed are told why (W19,
 `TrashFlow.archive`, design §6); it does not stop the parent's turn. A starred one is refused. History stays readable in the archive, and the tool's conversation remains.
 Concurrent sidebar and agent archive requests share one operation per session: the first request's options and

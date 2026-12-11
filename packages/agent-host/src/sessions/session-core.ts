@@ -1,5 +1,6 @@
-import { isAssistantKind, withoutToolRecord, type NormalizedEvent, type PermissionPreset, type SessionInfo } from '@cc/protocol'
+import { withoutToolRecord, type NormalizedEvent, type PermissionPreset, type SessionInfo } from '@cc/protocol'
 import type { AgentAdapter, SessionHandle } from '../adapters/contract.js'
+import { isAssistantRow } from './session-facts.js'
 import type { Store } from '../dev-services/store.js'
 import { sessionNotFound } from '../kernel/rpc-error.js'
 
@@ -89,9 +90,13 @@ export class SessionTable {
     return h
   }
 
-  /** The Assistant's session, null on a host without one */
+  /** The Assistant's session, null on a host without one: the newest, as the store answers it (`Store.sessions.assistantId`) */
   assistantId(): string | null {
-    return [...this.rows.values()].find((m) => isAssistantKind(m.kind))?.id ?? null
+    let newest: SessionInfo | null = null
+    for (const m of this.rows.values()) {
+      if (isAssistantRow(m) && (!newest || m.createdAt >= newest.createdAt)) newest = m
+    }
+    return newest?.id ?? null
   }
 }
 

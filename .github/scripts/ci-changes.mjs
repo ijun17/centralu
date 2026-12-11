@@ -86,7 +86,7 @@ const TESTS = [/\.test\.(ts|tsx|mts|mjs)$/, /\.test-helpers\.(ts|mts)$/, /^e2e\/
  * `include_str!`, and only the keeper jobs run those. So a change to one alone runs the host jobs (and the host's
  * tests, which read them too), though no bundle carries it.
  */
-const HOST_TEST_INPUTS = [/^tooling\/fixtures\/node-floor\.json$/, /^tooling\/fixtures\/host-lock-store-work\.json$/]
+const HOST_TEST_INPUTS = [/^tooling\/fixtures\/node-floor\.json$/, /^tooling\/fixtures\/host-lock-store-work\.json$/, /^tooling\/fixtures\/node-flags\.json$/]
 /**
  * What the host's tests on the remote's Node read (build.yml `host-tests-remote-node`, which picks its shard with
  * tooling/test-shards.ts and runs `REMOTE_NODE_TESTS` with vitest.config.ts): the three host packages and the launcher's and

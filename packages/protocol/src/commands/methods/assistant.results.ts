@@ -13,6 +13,7 @@ const CentraluToolResult = z.object({
 export const assistantResults = {
   'assistant.get': SessionInfo,
   'assistant.peek': SessionInfo.nullable(),
+  'assistant.reset': SessionInfo,
   'assistant.configure': z.object({ ok: z.literal(true) }),
   'assistant.tools': z.array(
     z.object({ name: z.string(), description: z.string(), inputSchema: z.unknown() }),

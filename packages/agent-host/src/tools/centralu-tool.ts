@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { errorMessage } from '@cc/protocol'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
 import { trustedJsonText } from '../kernel/json-value.js'
-import { action, argsObject, findWords, actionLine, runAction, usage, type ToolSpec } from './action-tool.js'
+import { action, argsObject, findWords, actionLine, requiredCall, runAction, usage, type ActionSpec, type ToolSpec } from './action-tool.js'
 import { asked, toolRefusal, wordsRefused } from './answer.js'
 import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
 import { APPS } from './centralu/apps.js'
@@ -15,7 +15,9 @@ import { PROJECTS } from './centralu/projects.js'
 import { SESSIONS } from './centralu/sessions.js'
 import { UPDATES } from './centralu/updates.js'
 import { sessionNamed, type ToolContext } from './context.js'
-import { find, wordsTooLong } from '../kernel/find.js'
+import { find, givenWords, wordsTooLong } from '../kernel/find.js'
+import { MAIL_TOOL } from './mail-tool.js'
+import { SESSIONS_TOOL } from './sessions-tool.js'
 
 /*
  * The Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): its action is a command's name,
@@ -56,15 +58,39 @@ const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 const commandLine = (c: CommandSpec) => `- ${actionLine(c)}: ${c.summary}`
 const searched = (c: CommandSpec) => [c.name, c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
 
-/** Commands for `words`, best first, each with its line, after `lead` when the call named no command; the areas when none matches */
+/**
+ * What another tool does, which find points to when a word is its action's name or tag (#2791, owner 11-30 #2633). `also`: an
+ * optional argument the call shows besides the required ones, where those alone are refused (`model` changes nothing without one)
+ */
+const OWNED_ELSEWHERE: readonly { tool: string; name: string; also?: readonly string[] }[] = [
+  ...['start', 'archive', 'stop', 'read'].map((name) => ({ tool: SESSIONS_TOOL.name, name })),
+  { tool: SESSIONS_TOOL.name, name: 'model', also: ['effort'] },
+  { tool: MAIL_TOOL.name, name: 'send' },
+]
+const TOOL_ACTIONS: Record<string, readonly ActionSpec<ToolContext>[]> = { [SESSIONS_TOOL.name]: SESSIONS_TOOL.actions, [MAIL_TOOL.name]: MAIL_TOOL.actions }
+
+function ownedElsewhere(words: string | readonly string[]): string[] {
+  const wanted = new Set(givenWords(words).map((w) => w.toLowerCase()))
+  return OWNED_ELSEWHERE.flatMap(({ tool, name, also }) => {
+    const a = TOOL_ACTIONS[tool]?.find((x) => x.name === name)
+    return a && [a.name, ...(a.tags ?? [])].some((w) => wanted.has(w)) ? [`Another tool does this: ${requiredCall(tool, a, also)}: ${a.summary}`] : []
+  })
+}
+
+/**
+ * Commands for `words`, best first, each with its line, after `lead` when the call named no command; the areas when none
+ * matches. Another tool's action a word names comes first: what a search here would otherwise miss
+ */
 function findCommands(words: string | readonly string[], lead?: string): ToolOutput {
   const hits = find(words, COMMANDS, searched)
+  const elsewhere = ownedElsewhere(words)
   const [first] = hits
-  if (!first) return { text: `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}.`} The areas: ${AREAS.join(', ')}.\nNext: ${centraluCall('help', { area: FILL })} lists one area's commands.` }
+  if (!first) return { text: [...elsewhere, `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}.`} The areas: ${AREAS.join(', ')}.`, `Next: ${centraluCall('help', { area: FILL })} lists one area's commands.`].join('\n') }
   const [arg] = Object.keys(first.args.shape)
   const example: CallArgs = arg ? { [arg]: FILL } : {}
   return {
     text: [
+      ...elsewhere,
       `${lead ? `${lead} ` : ''}${hits.length} ${hits.length === 1 ? 'command matches' : 'commands match'}:`,
       ...hits.map(commandLine),
       `Next: ${centraluCall(first.name, example)}; its arguments: ${centraluCall('help', { action: first.name })}.`,

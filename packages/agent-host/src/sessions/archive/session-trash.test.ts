@@ -76,17 +76,21 @@ describe('the session archive itself', () => {
 })
 
 describe('a purge while the delete still runs (#839)', () => {
-  it('is refused: the delete has put the session in the session archive, and its last steps are still to come', async () => {
+  it('waits for the delete: the session is in the session archive, and its last steps are still to come', async () => {
     const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
     const trash = trashWith({ worktrees })
     let finish!: () => void
-    // The store has moved it to the session archive and is dropping its index in chunks; the deleted event is still to come
+    // The store has moved it to the session archive and the windows list it there; its index still goes in chunks (#2786)
     privates(trash).trashSessionOnce = () => new Promise<void>((r) => (finish = r))
     const deleting = trash.trashSession('s')
-    await expect(privates(trash).trashOp('s', async () => 'purged')).rejects.toThrow('That session is already being deleted')
+    const steps: string[] = []
+    const purging = privates(trash).trashOp('s', async () => (steps.push('purge'), 'purged'))
+    await Promise.resolve()
+    expect(steps).toEqual([])
     finish()
     await deleting
-    await expect(privates(trash).trashOp('s', async () => 'purged')).resolves.toBe('purged')
+    await expect(purging).resolves.toBe('purged')
+    expect(steps).toEqual(['purge'])
   })
 })
 

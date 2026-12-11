@@ -289,6 +289,10 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   guards every tool call).
 - The Assistant is marked with a **crown icon** on its sidebar button (the achromatic rule holds: kind is shape,
   urgency is brightness).
+- **The person hands off or resets the Assistant** from the ⋯ menu in its header (#2783, #2784): a handoff starts a new
+  Assistant from a note of the conversation, a reset starts an empty one; either way the new one keeps the settings,
+  takes the sessions the one before started and its open mail, and the one before is archived
+  ([agent-host/assistant/handoff-and-reset.md](agent-host/assistant/handoff-and-reset.md)).
 - **Retired (2026-09-01): the per-project assistant, and with it promote/demote (`sessions.setKind`).** #13 built a
   three-tier hierarchy (central > project > session) on the reasoning that one conversation cannot hold every project's
   context. The worktree manager (#69) then arrived and took the same seat from a different direction — a session that

@@ -673,14 +673,36 @@ pub fn host_cmd_override() -> Option<(String, Vec<String>)> {
 /// make it too costly.
 pub fn bundled_launch(main_mjs: &Path, extra: &[String]) -> Result<HostLaunch, LaunchError> {
     let node = resolve_node().map_err(LaunchError::Fatal)?;
-    let mut args = vec![
-        main_mjs.to_string_lossy().to_string(),
-        "--port".into(),
-        "0".into(),
-        "--watch-parent".into(),
-    ];
+    Ok(HostLaunch { program: node, args: bundled_args(main_mjs, extra), env: Vec::new(), token: None })
+}
+
+/// Node's arguments for a bundled host: the V8 flags its folder asks for (`node_flags`), then the script and its own.
+pub fn bundled_args(main_mjs: &Path, extra: &[String]) -> Vec<String> {
+    let mut args = main_mjs.parent().map(node_flags).unwrap_or_default();
+    args.extend([main_mjs.to_string_lossy().to_string(), "--port".into(), "0".into(), "--watch-parent".into()]);
     args.extend(extra.iter().cloned());
-    Ok(HostLaunch { program: node, args, env: Vec::new(), token: None })
+    args
+}
+
+/// The V8 flags a bundled host asks to run with, `nodeFlags` in its `bundle-info.json` (#2792): they size its heap, and
+/// only the command line can. Only `--max-semi-space-size=<n>`, the one flag a bundle ships, passes: a flag that takes a
+/// value as the next argument (`--import`) would take the host's script as its value, and others could name a module for
+/// Node to load. The launcher keeps the same rule (`nodeFlagsOf`, packaging/npm/centralu/bin/serve-host.mjs), and both
+/// tests read one set of cases (tooling/fixtures/node-flags.json).
+pub fn node_flags(host_dir: &Path) -> Vec<String> {
+    let Some(info) = std::fs::read_to_string(host_dir.join("bundle-info.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+    else {
+        return Vec::new();
+    };
+    let sized = |f: &str| {
+        f.strip_prefix("--max-semi-space-size=").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    info.get("nodeFlags")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str()).filter(|f| sized(f)).map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 /// dev: runs the source directly through the workspace's tsx.
