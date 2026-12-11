@@ -2,8 +2,9 @@ import { errorMessage } from '@cc/protocol'
 import { z } from 'zod'
 import type { PermissionPreset } from '@cc/protocol'
 import type { AcrossFact } from '../kernel/across-fact.js'
-import type { CannotCopy } from './remote/place-copy.js'
 
+/** Why a place's method cannot copy a project (#2677, `cloneOfOrigin`), as the start's refusal says (`RemoteStartTexts.cannotCopy`) */
+export type CannotCopy = 'not_git' | 'no_origin' | 'local_origin'
 // What a start tells its caller, as facts (design §5.8, §10), worded by `START_TEXTS` (tools/start-texts.ts)
 
 /** A start that has its session. `note`: what the start could not check or chose instead of what was asked (an unchecked model, the difficulty's fallback) */

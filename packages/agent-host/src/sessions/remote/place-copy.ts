@@ -1,7 +1,5 @@
 import { gitRemoteKey } from '@cc/protocol'
-
-/** Why a place's method cannot copy a project, as the start's refusal says (`RemoteStartTexts.cannotCopy`) */
-export type CannotCopy = 'not_git' | 'no_origin' | 'local_origin'
+import type { CannotCopy } from '../start-facts.js'
 
 /**
  * How a place gets its project's content (#2677): what the machine is sent to make it, or why the project cannot be copied
