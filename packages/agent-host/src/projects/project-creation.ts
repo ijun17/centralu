@@ -2,9 +2,9 @@ import type { SessionCore } from '../sessions/port.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import { randomUUID } from 'node:crypto'
 import type { SessionAppsHub } from '../apps/port.js'
-import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, isAbsolute, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
@@ -291,6 +291,9 @@ export class ProjectCreation {
     return info
   }
 
+  /** How a place's clone is made (`cloneInto`); a test clones a local fixture, an address `cloneInto` refuses */
+  clonePlace: (git: string, into: string, cwd: string) => Promise<void> = cloneInto
+
   /**
    * A place (#2677, `places.make`): a new folder `<worktrees>/places/<id>/<project name>`, so the project reads as the hub's
    * by its folder's name, holding a clone of `git` on the new branch `branch`, registered trusted with its record of the hub
@@ -302,20 +305,21 @@ export class ProjectCreation {
     if (urlError) throw rpcError(urlError)
     if (!(await gitValidBranchName(spec.branch))) throw rpcError(`"${spec.branch}" is not a branch name.`)
     const id = randomUUID()
-    const parent = join(this.host.worktreeRoot, 'places', id)
+    const { files, paths } = realOs()
+    const parent = paths.path.join(this.host.worktreeRoot, 'places', id)
     const target = projectFolderTarget({ name: spec.project.name, parent }, null)
-    mkdirSync(parent, { recursive: true })
+    files.mkdirSync(parent, { recursive: true })
     let base: string
     try {
       makeProjectFolder(target)
       console.error(`[projects] cloning ${spec.git} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
-      await cloneInto(spec.git, target.path, parent)
+      await this.clonePlace(spec.git, target.path, parent)
       base = `${(await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
       await runGit(target.path, ['switch', '--create', spec.branch], { allowRepoPrograms: true })
       this.host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
     } catch (e) {
       // Only the folders made just above: they held nothing before, and no row was written
-      realOs().files.rmSync(parent, { recursive: true, force: true })
+      files.rmSync(parent, { recursive: true, force: true })
       console.error(`[projects] place in ${parent} not made, folder removed: ${errorMessage(e)}`)
       throw e
     }

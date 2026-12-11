@@ -125,7 +125,7 @@ export function linkedSessions(
    * deleted there; `LinkedHost`) is refused by that code, as any answered error
    */
   const [, viaSession] = reaching(owner, () => ({ fact: 'no_session' }))
-  const [findProject, viaProject] = reaching(owner, () => ({ fact: 'no_project' }))
+  const [findProject] = reaching(owner, () => ({ fact: 'no_project' }))
   const [findMachineRef, viaMachine] = reaching(machineById, (id) => ({ fact: 'unlinked', computer: id }))
   /** A project a machine made or added, read with the method's result schema: an answer that does not parse is `unreadable` */
   const projectMade = (method: 'projects.create' | 'projects.add', r: ({ ok: true; raw: unknown; m: MirroredMachine }) | AcrossRefusal) => {

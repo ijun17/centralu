@@ -99,42 +99,47 @@ describe('reading a linked machine for the hub’s assistant', () => {
   })
 
   // owner 12-05 Q2: a failure with no word for why (coded internal: git, the OS) carries its cause as it is; a coded one is named by its code
-  it("reads a project's origin there; a failure is named by its code, or carries its own cause when it has none", async () => {
-    const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
-    const [project] = await find(linkedReader(() => [m]), 'apps')
-    const failing = linkedReader(() => [m], async () => {
+  it('makes a place there (#2677); a failure is named by its code, or carries its own cause when it has none', async () => {
+    const m = machine({})
+    const spec = { project: { id: 'p-hub', name: 'apps' }, git: 'git@github.com:me/apps.git', branch: 'centralu/fix-login-1a2b' }
+    const place = (answer: (method: string, params: unknown) => Promise<unknown>) => linkedReader(() => [m], answer).makePlace('m1', spec)
+    const sentTo: unknown[] = []
+    const made = await place(async (method, params) => {
+      sentTo.push([method, params])
+      return { id: 'm1.p9', name: 'apps', path: '/w/places/9/apps', trusted: true, placeOf: { hubId: 'hub-1', projectId: 'p-hub' }, base: 'main at 1a2b3c4' }
+    })
+    // Sent to that machine as asked; its answer is the project there, in the hub's terms, and where its branch forked
+    expect(sentTo).toEqual([['places.make', { ...spec, machine: 'm1' }]])
+    expect(made).toEqual({ ok: true, base: 'main at 1a2b3c4', project: { id: 'm1.p9', name: 'apps', path: '/w/places/9/apps', defaultTool: null, trusted: true, machine: 'Box', machineId: 'm1' } })
+    expect(await place(async () => {
       throw rpcError('git said no', 'internal')
-    })
-    const r = await failing.origin(project!)
-    expect(r).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'git said no' } })
+    })).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'git said no' } })
+    // A machine whose build has no places answers that it does not know the method: it is older, not failed
+    expect(await place(async () => {
+      throw rpcError('Unknown method: places.make. This Centralu host does not have it; the window may be from another build.')
+    })).toEqual({ ok: false, older: true })
     // An error that carries its cause (a start's, sessions/start-facts.ts) gives that, not the machine's sentence around it
-    const starting = linkedReader(() => [m], async () => {
+    expect(await place(async () => {
       throw rpcError('Could not start claude session: claude: not found', 'internal', { data: { step: 'start', cause: 'claude: not found', left: [] } })
-    })
-    expect(await starting.origin(project!)).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'claude: not found' } })
+    })).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: 'claude: not found' } })
     // Whole, however long (owner 12-05 Q5: no cap nobody stated)
     const long = 'git said no '.repeat(60).trim()
-    const longFailing = linkedReader(() => [m], async () => {
+    expect(await place(async () => {
       throw rpcError(long, 'internal')
-    })
-    expect(await longFailing.origin(project!)).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: long } })
+    })).toEqual({ ok: false, said: { fact: 'failed', computer: 'Box', cause: long } })
     // The link's own failures are facts, never its sentences as a cause (design §10): a drop mid-call, no answer in time, a closed link
     const linkFailing = (data: object) =>
-      linkedReader(() => [m], async () => {
+      place(async () => {
         throw rpcError('the link said so', 'internal', { data })
-      }).origin(project!)
+      })
     expect(await linkFailing({ reason: 'dropped' })).toEqual({ ok: false, said: { fact: 'dropped', computer: 'Box' } })
     expect(await linkFailing({ reason: 'no_answer', within: 5000 })).toEqual({ ok: false, said: { fact: 'no_answer', computer: 'Box', within: 5000 } })
     expect(await linkFailing({ reason: 'closed' })).toMatchObject({ ok: false, said: { fact: 'away', computer: 'Box' } })
-    const refusing = linkedReader(() => [m], async () => {
+    expect(await place(async () => {
       throw rpcError('Session not found: x', 'session_not_found')
-    })
-    expect(await refusing.origin(project!)).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'session_not_found' } })
-    const reading = linkedReader(() => [m], async () => ({ origin: 'git@github.com:me/apps.git' }))
-    expect(await reading.origin(project!)).toEqual({ ok: true, origin: 'git@github.com:me/apps.git' })
-    // A project without an origin answers null; an answer that does not parse is `unreadable`, not "no origin"
-    expect(await linkedReader(() => [m], async () => ({ origin: null })).origin(project!)).toEqual({ ok: true, origin: null })
-    expect(await linkedReader(() => [m], async () => ({ origin: 7 })).origin(project!)).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
+    })).toEqual({ ok: false, said: { fact: 'refused', computer: 'Box', why: 'session_not_found' } })
+    // An answer that does not parse is `unreadable`
+    expect(await place(async () => ({ id: 'm1.p9' }))).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
   })
 
   // Only the router's unreachable machine is away: one that is linked but does not answer in time is a failure with that cause
