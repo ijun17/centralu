@@ -68,8 +68,11 @@ const changesNotBelow =
     return typeof p.sessionId !== 'string' || !host || host.changeRefused(session, p.sessionId)
   }
 /** `agents.updateSettings`'s run settings and `agents.switchTool`'s tool, each refused from a session not above the target */
-export const settingsNotBelow = changesNotBelow(['model', 'effort', 'serviceTier'])
-export const toolNotBelow = changesNotBelow(['tool'])
+export const SETTINGS_NOT_BELOW = {
+  refuses: changesNotBelow(['model', 'effort', 'serviceTier']),
+  when: 'it sets the model, effort or service tier of its own session or one not below it: only a session above it changes those',
+}
+export const SWITCH_TOOL_RIGHTS: Rights = { own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it' } }
 
 /** A switch turned on, or a value that is not plainly `false` */
 export const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
