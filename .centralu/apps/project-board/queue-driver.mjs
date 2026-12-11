@@ -911,13 +911,16 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
     releaseLease(dir, holder)
     return { did: 'idle' }
   }
-  // Before a pause or a hold, which are waits too: what made no progress for long is told (#2764), written only when it changed
-  if (watchStalls(q, now, { ref })) updateQueue(dir, (fresh) => watchStalls(fresh, now, { ref, openedOf: (i) => openedBy(readOpened(dir), i.repo, i.pr) }))
   if (q.pause && Date.parse(q.pause.until) > now) return { did: 'paused', until: q.pause.until }
   // Too many of main's full runs unfinished (#1259): each landing adds one, so the queue waits for them
   if (QUEUE.guard && (q.guard?.unfinished ?? 0) > QUEUE.guard.maxMainRuns) return { did: 'held', unfinished: q.guard.unfinished }
   if (!takeLease(dir, holder, systemNow())) return { did: 'busy', holder: readLease(dir)?.holder ?? null }
   q = readQueue(dir)
+  // What made no progress for long is told (#2764): checked on the queue as read, written only when a clock starts or one is told
+  if (watchStalls(q, now, { ref })) {
+    updateQueue(dir, (fresh) => watchStalls(fresh, now, { ref, openedOf: (i) => openedBy(readOpened(dir), i.repo, i.pr) }))
+    q = readQueue(dir)
+  }
   // Batches first (#962): the running one when it is due, or a new one from items waiting for CI
   const work = batchWork(q, now)
   // Not while a release or main's run waits for runners (#2115): the batch would only take the slots they wait for; the items are polled meanwhile

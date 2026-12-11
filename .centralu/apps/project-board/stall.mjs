@@ -56,7 +56,10 @@ export function watchStalls(q, now, { ref, openedOf = () => null }) {
       return false
     }
     // Failing poll after poll in a way that counts (ERROR_LIMIT, OUTAGE_LIMIT): that count tells, with the error, so not this too
-    if (!tellable || w.errors > 0 || w.outages > 0 || w.stall.told || now - Date.parse(w.stall.since) < STALL_MS) return false
+    if (!tellable || w.errors > 0 || w.outages > 0 || w.stall.told) return false
+    // Seen unchanged by a read that long after: not a clock that ran while nothing read it (the computer asleep, a pause),
+    // when the run may well have ended; the next read tells which
+    if (Date.parse(w.updatedAt ?? 0) - Date.parse(w.stall.since) < STALL_MS) return false
     w.stall.told = at
     changed = true
     return true

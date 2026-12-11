@@ -2428,13 +2428,18 @@ function stalledQueue(prs: number[]) {
   return q
 }
 const stalls = (q: { events: Ev[] }) => q.events.filter((e) => e.kind === 'stall')
+/** The queue's view after a poll of everything at `t`: what it read was read then */
+function polledAt(q: { items: { updatedAt?: string }[]; batches: { updatedAt?: string }[] }, t: number, opts: { ref: typeof ref; openedOf?: (i: { pr: number }) => unknown }) {
+  for (const w of [...q.items, ...q.batches]) w.updatedAt = new Date(t).toISOString()
+  return watchStalls(q, t, opts)
+}
 /** Who opened each pull request through open_pr: the author's session, another than the one that queued it */
 const opened = (i: { pr: number }) => ({ notice: `author-${i.pr}` })
 
 describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW }, () => {
   it('tells no one before the limit, once after it to the queuing session and the author, then not again; a new stall after progress is told again', () => {
     const q = stalledQueue([7])
-    const at = (m: number) => watchStalls(q, T0 + m * MIN, { ref: ref, openedOf: opened })
+    const at = (m: number) => polledAt(q, T0 + m * MIN, { ref, openedOf: opened })
     at(0)
     at(STALL_MS / MIN - 1)
     expect(stalls(q)).toEqual([])
@@ -2467,15 +2472,26 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     expect(stalls(q)).toHaveLength(6)
   })
 
+  it('tells only a stall a read saw: a clock that ran while nothing read it (asleep, paused) waits for the next read', () => {
+    const q = stalledQueue([7])
+    polledAt(q, T0, { ref })
+    // Woken an hour later: what the queue holds was read at T0, and the run may have ended since
+    expect(watchStalls(q, T0 + 60 * MIN, { ref })).toBe(false)
+    expect(stalls(q)).toEqual([])
+    // The next read sees it unchanged: now it is a stall
+    polledAt(q, T0 + 61 * MIN, { ref })
+    expect(stalls(q)).toHaveLength(1)
+  })
+
   it('names the last error, and leaves a failure counted toward its own limit to that limit', () => {
     const q = stalledQueue([7])
     Object.assign(q.items[0], { lastError: 'No network.', errors: 1 })
-    watchStalls(q, T0, { ref: ref })
-    watchStalls(q, T0 + STALL_MS + MIN, { ref: ref })
+    polledAt(q, T0, { ref })
+    polledAt(q, T0 + STALL_MS + MIN, { ref })
     expect(stalls(q)).toEqual([])
     // A failure that is no strike (no network): the stall is told, with it
     q.items[0].errors = 0
-    watchStalls(q, T0 + STALL_MS + 2 * MIN, { ref: ref })
+    polledAt(q, T0 + STALL_MS + 2 * MIN, { ref })
     expect(stalls(q).map((e) => e.text)).toEqual([expect.stringContaining('the last poll failed: No network.')])
   })
 
@@ -2483,17 +2499,17 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     const q = stalledQueue([7, 8, 9])
     const b = formBatch(q, q.items.slice(0, 2), { at: new Date(T0).toISOString(), ref: ref })
     Object.assign(b, { state: 'ci', head: 'b'.repeat(40), ci: { runs: [{ id: 950, status: 'in_progress' }], pending: ['windows tests'] } })
-    watchStalls(q, T0, { ref: ref, openedOf: opened })
-    watchStalls(q, T0 + STALL_MS + MIN, { ref: ref, openedOf: opened })
+    polledAt(q, T0, { ref, openedOf: opened })
+    polledAt(q, T0 + STALL_MS + MIN, { ref, openedOf: opened })
     // The queuing session once for both members, and each author once
     expect(stalls(q).map((e) => [e.pr, e.to])).toEqual([[7, 'orch-address'], [7, 'author-7'], [8, 'author-8']])
     expect(stalls(q)[0]!.text).toBe(`Merge queue: batch queue/batch-1 (#7, #8) has made no progress for ${STALL_MS / MIN + 1} minutes (ci at bbbbbbb): it waits on run 950 (in_progress); required checks not finished: "windows tests". The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`)
     // #9 waits beside it: the batch is the one stuck. Once it ends, #9's own clock starts then
     b.state = 'done'
-    watchStalls(q, T0 + STALL_MS + 2 * MIN, { ref: ref, openedOf: opened })
-    watchStalls(q, T0 + 2 * STALL_MS + MIN, { ref: ref, openedOf: opened })
+    polledAt(q, T0 + STALL_MS + 2 * MIN, { ref, openedOf: opened })
+    polledAt(q, T0 + 2 * STALL_MS + MIN, { ref, openedOf: opened })
     expect(stalls(q).filter((e) => e.pr === 9)).toEqual([])
-    watchStalls(q, T0 + 2 * STALL_MS + 3 * MIN, { ref: ref, openedOf: opened })
+    polledAt(q, T0 + 2 * STALL_MS + 3 * MIN, { ref, openedOf: opened })
     expect(stalls(q).filter((e) => e.pr === 9)).toHaveLength(2)
   })
 

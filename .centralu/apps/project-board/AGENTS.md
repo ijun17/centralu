@@ -299,8 +299,10 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   changes. Any change of those starts the clock over, so the next stall is told again; queued again, it starts over
   too. A batch's stall is told once to each session of its members, not per member; an item waiting beside a running
   batch is not told (the batch is the one stuck, and a batch moving moves its clock). One failing in a way that counts
-  toward `ERROR_LIMIT` or `OUTAGE_LIMIT` is left to that count. Each tick checks, before a pause or a hold, and writes
-  the queue only when a clock starts or a stall is told.
+  toward `ERROR_LIMIT` or `OUTAGE_LIMIT` is left to that count. Only a read sees a stall: it is told when the last
+  read (`updatedAt`) came `STALL_MS` after the clock started, so a clock that ran while nothing read (the computer
+  asleep, a pause, another driver's lease) never tells of a run that may have ended. The driver holding the lease checks
+  each tick and writes the queue only when a clock starts or a stall is told.
 - **Until acknowledged** (#1351, a stopgap until the mailbox, #1347; all of it in `notice-acks.mjs`, so the
   mail can replace that one module): a message that needs attention stays unacknowledged for its owner
   until the owner calls `ack` (`owner`, not blank, and `seqs` or `upTo`), so a session that missed it (a
