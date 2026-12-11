@@ -92,13 +92,13 @@ export function useTextZoom(): number {
   return useStore((s) => s.prefs.textSize)
 }
 
+/** No handoff or reset running (`AppState.replacing`) */
+const NOTHING_REPLACED: AppState['replacing'] = {}
+
 /**
  * The tools on screen, deduplicated (#26): usage belongs to the account, so two Claude panels share one budget. Empty is
  * a real answer: a fallback tool would be the wrong one, and the modal says it does not know.
  */
-/** No handoff or reset running (`AppState.replacing`) */
-const NOTHING_REPLACED: AppState['replacing'] = {}
-
 export function usageTools(s: AppState): ToolName[] {
   const out: ToolName[] = []
   const add = (t: ToolName | undefined) => {
