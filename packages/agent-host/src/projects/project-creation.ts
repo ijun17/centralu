@@ -307,10 +307,12 @@ export class ProjectCreation {
     const id = randomUUID()
     const { files, paths } = realOs()
     const parent = paths.path.join(this.host.worktreeRoot, 'places', id)
-    const target = projectFolderTarget({ name: spec.project.name, parent }, null)
     files.mkdirSync(parent, { recursive: true })
     let base: string
+    let target: ProjectFolderTarget
     try {
+      // The project's name as a folder name here (a name this machine cannot hold is refused); the folder it names is new
+      target = projectFolderTarget({ name: spec.project.name, parent }, null)
       makeProjectFolder(target)
       console.error(`[projects] cloning ${spec.git} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
       await this.clonePlace(spec.git, target.path, parent)
