@@ -6,7 +6,7 @@ import { emptyQueue, enqueue } from '../.centralu/apps/project-board/queue.mjs'
 // @ts-expect-error — plain .mjs of a Centralu app
 import { formBatch } from '../.centralu/apps/project-board/batch.mjs'
 import { SLOW } from './test-timing.js'
-import { R, SHA, ghCheck, ghState, runtime, call, notices, polls, until, stateOf } from './project-board-queue.test-helpers.js'
+import { R, SHA, ghCheck, ghRun, ghState, runtime, call, notices, polls, until, stateOf } from './project-board-queue.test-helpers.js'
 
 /*
  * No progress (#2764): an item or the running batch whose state, head and run stay the same past STALL_MS is told to its
@@ -40,7 +40,7 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     at(STALL_MS / MIN - 1)
     expect(stalls(q)).toEqual([])
     expect(at(STALL_MS / MIN + 1)).toBe(true)
-    expect(stalls(q).map((e) => e.to ?? 'owner')).toEqual(['owner', 'author-7'])
+    expect(stalls(q).map((e) => e.to)).toEqual(['orch-address', 'author-7'])
     expect(stalls(q)[0]!.text).toBe(`Merge queue: #7 has made no progress for ${STALL_MS / MIN + 1} minutes (ci at 7aaaaaa): it waits on run 907 (in_progress); required checks not finished: "verify". The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`)
     // The state is the queue's as it was
     expect(q.items[0]).toMatchObject({ state: 'ci', reason: null })
@@ -78,7 +78,7 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     watchStalls(q, T0, { ref, openedOf: opened })
     watchStalls(q, T0 + STALL_MS + MIN, { ref, openedOf: opened })
     // The queuing session once for both members, and each author once
-    expect(stalls(q).map((e) => [e.pr, e.to ?? 'owner'])).toEqual([[7, 'owner'], [7, 'author-7'], [8, 'author-8']])
+    expect(stalls(q).map((e) => [e.pr, e.to])).toEqual([[7, 'orch-address'], [7, 'author-7'], [8, 'author-8']])
     expect(stalls(q)[0]!.text).toBe(`Merge queue: batch queue/batch-1 (#7, #8) has made no progress for ${STALL_MS / MIN + 1} minutes (ci at bbbbbbb): it waits on run 950 (in_progress); required checks not finished: "windows tests". The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`)
     // #9 waits beside it: the batch is the one stuck. Once it ends, #9's own clock starts then
     b.state = 'done'
@@ -89,15 +89,15 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     expect(stalls(q).filter((e) => e.pr === 9)).toHaveLength(2)
   })
 
-  // Through the driver: a check that never finishes, on a clock that steps 20 minutes a poll
-  it('tells a pull request whose check never finishes once, through the queue driver, and keeps it in CI', async () => {
-    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
+  // Through the driver: a run that never finishes, on a clock that steps 20 minutes a poll
+  it('tells a pull request whose run never finishes once, through the queue driver, and keeps it in CI', async () => {
+    runtime(ghState({ checks: { [SHA]: [ghCheck('verify', null, 11)] }, runs: { [SHA]: [ghRun(null)] } }), { PROJECT_BOARD_QUEUE_STEP_MS: String(20 * 60_000) })
     await call('queue_merge', { pr: 77, owner: 'tester' })
     await until(() => notices().some((e) => e.kind === 'stall'), 'a stall told')
     await polls(6)
     const told = notices().filter((e) => e.kind === 'stall')
     expect(told).toHaveLength(1)
-    expect(told[0]!.text).toMatch(/^Merge queue: #77 has made no progress for \d+ minutes \(ci at c0ffee0\): .*required checks not finished: "verify"/)
+    expect(told[0]!.text).toMatch(/^Merge queue: #77 has made no progress for \d+ minutes \(ci at c0ffee0\): it waits on run \d+ \(in_progress\); required checks not finished: "verify", "windows tests"\./)
     expect(stateOf((await call('merge_queue', { all: true })).data)).toBe('ci')
   })
 })
