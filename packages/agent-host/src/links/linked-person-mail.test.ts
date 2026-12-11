@@ -23,7 +23,7 @@ type Machine = Awaited<ReturnType<typeof machineHost>>
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
 const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.assistantSlot.runCentraluTool(from, 'mail', { action, args })
 /** The id a send's answer names (W12), or a held one's */
-const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] ?? /^Held (\S+) /.exec(r.text)?.[1] ?? ''
+const idOf = (r: { text: string }) => / as (\S+?)[.:,](?: |$)/.exec(r.text)?.[1] ?? /^Held (\S+) /.exec(r.text)?.[1] ?? ''
 
 /** The person's side of the hub's mailbox, as main.ts wires it */
 function personOf(hub: Hub): MailPerson {

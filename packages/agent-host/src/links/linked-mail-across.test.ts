@@ -24,7 +24,7 @@ const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, s
 const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.assistantSlot.runCentraluTool(from, 'mail', { action, args })
 
 /** The id a send's answer names (W12) */
-const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] ?? ''
+const idOf = (r: { text: string }) => / as (\S+?)[.:,](?: |$)/.exec(r.text)?.[1] ?? ''
 
 /** The reply to `mailId` that `to` was sent */
 const replyTo = (host: Hub | Machine, to: string, mailId: string) => host.store.mailbox.messages.feedOf(to, { limit: 50 }).find((m) => m.replyTo === mailId)?.id ?? ''
@@ -213,6 +213,53 @@ describe('mail across linked machines, both ways (#2067 item 2)', () => {
     const r = await tool(hub, H1, 'send', { to: `m1.${W1}`, text: 'hello back', kind: 'ask' })
     expect(r).toEqual({ text: expect.stringMatching(/^Not sent: ".+" \(m1\.[0-9a-f]{8}\) is in a project the person does not trust on Remote box\.$/), isError: true })
     expect(machine.store.mailbox.messages.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.body)).toEqual(['hello'])
+  })
+})
+
+describe('mail kinds across a link (#2689, docs/plans/linked-mail.md §13)', () => {
+  it('a note under an ask across ends nothing on either side, and says the ask still waits', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
+    const n = await tool(hub, H1, 'reply', { mailId: id, kind: 'note', text: 'looking into it' })
+    expect(n.text).toContain(', a note. It needs no answer.')
+    expect(n.text).toContain(`${id} "which branch?" still waits for your answer.`)
+    const note = replyTo(hub, at(hub, `m1.${C1}`), id)
+    await eventually(() => machine.store.mailbox.messages.recipient(note, at(machine, C1)) !== undefined)
+    expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: null, answerId: null })
+    expect(machine.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: null, answerId: null })
+  })
+
+  it('an ask back under an ask across is answered there and leaves the ask above open', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
+    const back = await tool(hub, H1, 'reply', { mailId: id, kind: 'ask', text: 'for which change?' })
+    expect(back.text).toMatch(/^Asked /)
+    const q = idOf(back)
+    await eventually(() => machine.store.mailbox.messages.recipient(q, at(machine, C1)) !== undefined)
+    const a = await tool(machine, C1, 'reply', { mailId: q, kind: 'answer', text: 'the login fix' })
+    expect(a.text).toMatch(new RegExp(`^Answered ${q.replace(/\./g, '\\.')} `))
+    expect(hub.store.mailbox.messages.recipient(q, at(hub, `m1.${C1}`))).toMatchObject({ settled: 'answered' })
+    expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: null })
+  })
+
+  it('an answer by a choice alone carries the choice words across', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask', choices: ['main', 'dev'] }))
+    const a = await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', choice: 2 })
+    expect(a.text).toMatch(/^Answered /)
+    const answer = replyTo(hub, at(hub, `m1.${C1}`), id)
+    expect(machine.store.mailbox.messages.message(answer)).toMatchObject({ replyTo: id, body: 'dev', choice: 2 })
+    await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
+  })
+
+  it('a late answer to an ask marked handled ends it on both sides', async () => {
+    const { machine, hub } = await rig()
+    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'which branch?', kind: 'ask' }))
+    await tool(hub, H1, 'handled', { mailId: id })
+    await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'done')
+    expect((await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', text: 'main after all' })).text).toMatch(/^Answered /)
+    expect(hub.store.mailbox.messages.recipient(id, at(hub, H1))).toMatchObject({ settled: 'answered' })
+    await eventually(() => machine.store.mailbox.messages.recipient(id, at(hub, H1))?.settled === 'answered')
   })
 })
 
