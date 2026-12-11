@@ -1,15 +1,15 @@
 import { isAssistantKind } from '@cc/protocol/client'
 import { useMemo, useState } from 'react'
-import { isInTurn, isMirrored, isUnread, type SessionSummary } from '@cc/core'
+import { isInTurn, type SessionSummary } from '@cc/core'
 import { useStore, type AppState } from '../../store/store.js'
 import { useSelectedSessionId } from '../../store/selectors.js'
-import { INDENT, GUIDE } from './layout.js'
-import { ToolMark } from './marks/ToolMark.jsx'
+import { INDENT, rowMenuSpot } from './layout.js'
 import { RowMenu } from './menus/RowMenu.jsx'
 import { MenuItem, thenClose } from '../../components/Menu.jsx'
 import { ConfirmDelete } from './dialogs/ConfirmDelete.jsx'
 import { CrownIcon, DotsIcon } from '../../components/icons.jsx'
 import { SESSION_MIME } from './reorder.js'
+import { SessionChildRow } from './rows/SessionChildRow.jsx'
 import { Fold } from '../../components/Fold.jsx'
 
 /**
@@ -131,61 +131,41 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
 }
 
 /**
- * One child's row, with a ⋯ menu to stop or archive it (#994): no project list holds it. No fold gutter: it folds
- * nothing, and an empty column would push its mark from the guide line.
+ * One child's row, in the project session row's look (`SessionChildRow`), with a ⋯ menu to stop or archive it (#994): no
+ * project list holds it
  */
 function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirming: (on: boolean) => void }) {
-  const selected = useSelectedSessionId()
-  const focusSession = useStore((st) => st.focusSession)
   const interrupt = useStore((st) => st.interrupt)
-  const machines = useStore((st) => st.machines)
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const pick = thenClose(() => setMenu(null))
-  const focused = selected === s.id
-  const unread = isUnread(s)
   return (
-    <li
-      data-level={2}
-      className={`group/row relative ${INDENT[2]} ${GUIDE}`}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData(SESSION_MIME, s.id)
-        e.dataTransfer.effectAllowed = 'move'
-      }}
-    >
-      <button
-        type="button"
-        onClick={() => focusSession(s.id)}
-        data-testid={`assistant-child-row-${s.id}`}
-        aria-current={focused ? 'page' : undefined}
-        data-unread={(unread && !focused) || undefined}
-        className={`flex w-full items-center gap-2 border-l-2 py-1.5 pl-2 pr-8 text-left text-md transition-colors ${
-          focused ? 'border-l-ink-muted bg-surface-hover/40 text-ink' : 'border-l-transparent text-ink-muted hover:bg-surface-hover/20 hover:text-ink'
-        }`}
-      >
-        <ToolMark tool={s.tool} state={s.state} asleep={!s.live && !isMirrored(s, machines)} interruption={s.interruption ?? null} openQuestions={s.pendingQuestions.length} unread={isUnread(s)} />
-        <span className={`truncate ${unread && !focused ? 'text-ink' : ''}`}>{s.name}</span>
-      </button>
-      <span
-        className={`absolute right-3 top-1.5 flex items-center transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 ${menu ? 'opacity-100' : 'opacity-0'}`}
-      >
-        <button
-          type="button"
-          aria-label={`Actions for ${s.name}`}
-          onClick={(e) => {
-            const el = e.currentTarget
-            setMenu((cur) => (cur ? null : el))
-          }}
-          data-testid={`session-menu-${s.id}`}
-          className="flex items-center justify-center rounded-md p-1 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
-        >
-          <DotsIcon size={14} />
-        </button>
-      </span>
-      <RowMenu open={!!menu} anchorEl={menu} testId={`session-menu-open-${s.id}`} onClose={() => setMenu(null)}>
-        {isInTurn(s.state) && <MenuItem label="Stop" onClick={pick(() => void interrupt(s.id))} testId={`stop-session-${s.id}`} />}
-        <MenuItem label="Archive session…" onClick={pick(() => setConfirming(true))} testId={`delete-session-${s.id}`} danger />
-      </RowMenu>
-    </li>
+    <SessionChildRow
+      s={s}
+      testId={`assistant-child-row-${s.id}`}
+      actions={
+        <>
+          <span
+            className={rowMenuSpot(!!menu)}
+          >
+            <button
+              type="button"
+              aria-label={`Actions for ${s.name}`}
+              onClick={(e) => {
+                const el = e.currentTarget
+                setMenu((cur) => (cur ? null : el))
+              }}
+              data-testid={`session-menu-${s.id}`}
+              className="flex items-center justify-center rounded-md p-1 text-ink-faint transition-colors hover:bg-surface-hover/60 hover:text-ink"
+            >
+              <DotsIcon size={14} />
+            </button>
+          </span>
+          <RowMenu open={!!menu} anchorEl={menu} testId={`session-menu-open-${s.id}`} onClose={() => setMenu(null)}>
+            {isInTurn(s.state) && <MenuItem label="Stop" onClick={pick(() => void interrupt(s.id))} testId={`stop-session-${s.id}`} />}
+            <MenuItem label="Archive session…" onClick={pick(() => setConfirming(true))} testId={`delete-session-${s.id}`} danger />
+          </RowMenu>
+        </>
+      }
+    />
   )
 }
