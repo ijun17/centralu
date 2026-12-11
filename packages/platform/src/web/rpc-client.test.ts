@@ -877,6 +877,62 @@ describe('RpcClient — received events go out once per frame (#2792)', () => {
     expect(second.log).toEqual(['e1'])
   })
 
+  it('a call made on hearing the events a lost socket held waits for the reconnect, rather than failing as maybe sent', async () => {
+    const { rpc, ws } = client()
+    const calls: Promise<unknown>[] = []
+    rpc.onEvent(() => void calls.push(rpc.call('sessions.list', {})))
+    ws.receive(ev(1))
+    ws.drop()
+    expect(calls).toHaveLength(1)
+    const outcome = calls[0]!.then(() => 'answered', (e: { code?: string }) => e.code)
+    await vi.advanceTimersByTimeAsync(1000)
+    const next = FakeWebSocket.last
+    expect(next).not.toBe(ws)
+    next.ready()
+    next.receive({ kind: 'res', id: lastRpcId(next), ok: true, result: [] })
+    await expect(outcome).resolves.toBe('answered')
+    rpc.close()
+  })
+
+  it("a new endpoint hands on the old host's held events first, and a call made on hearing them goes to the new host", async () => {
+    const { rpc, log, ws } = client()
+    const calls: Promise<unknown>[] = []
+    rpc.onEvent(() => void calls.push(rpc.call('sessions.list', {})))
+    ws.receive(ev(1))
+    expect(log).toEqual([])
+    rpc.updateEndpoint('ws://127.0.0.1:2/', 't2')
+    expect(log).toEqual(['e1', 'connecting'])
+    const next = FakeWebSocket.last
+    expect(next).not.toBe(ws)
+    next.ready()
+    next.receive({ kind: 'res', id: lastRpcId(next), ok: true, result: [] })
+    await expect(calls[0]).resolves.toEqual([])
+    rpc.close()
+  })
+
+  it('a hidden window hands each event on at once, and one turning hidden hands on what waits', () => {
+    const page = new EventTarget() as EventTarget & { visibilityState: string }
+    page.visibilityState = 'visible'
+    vi.stubGlobal('document', page)
+    try {
+      const rpc = makeClient({ nextFrame: undefined })
+      const got: string[] = []
+      rpc.onEvent((e) => got.push((e as { text: string }).text))
+      rpc.connect()
+      FakeWebSocket.last.ready()
+      FakeWebSocket.last.receive(ev(1))
+      expect(got).toEqual([])
+      page.visibilityState = 'hidden'
+      page.dispatchEvent(new Event('visibilitychange'))
+      expect(got).toEqual(['e1'])
+      FakeWebSocket.last.receive(ev(2))
+      expect(got).toEqual(['e1', 'e2'])
+      rpc.close()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('lets terminal output through without handing on what waits', () => {
     const { rpc, log, ws, next } = client()
     const output: string[] = []

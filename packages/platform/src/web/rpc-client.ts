@@ -55,15 +55,28 @@ type Pending = {
 const DEFAULT_MAX_PENDING_CALLS = 512
 const DEFAULT_MAX_QUEUED_BYTES = 64 * 1024 * 1024
 
-/** The longest received events wait where no frame comes: a hidden window draws none */
+/** The longest received events wait for a frame that does not come (no DOM, a stalled page) */
 const HELD_EVENTS_MAX_MS = 100
 
+const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+
+/**
+ * The next animation frame. A hidden window draws nothing, so there is no frame to wait for, and its timers run up to a
+ * second late: an approval's notification would wait that long. It hands events on at once, and a window that turns
+ * hidden while they wait hands them on then.
+ */
 function nextFrame(run: () => void): () => void {
+  if (hidden()) {
+    run()
+    return () => {}
+  }
   const timer = setTimeout(run, HELD_EVENTS_MAX_MS)
   const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : null
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', run)
   return () => {
     clearTimeout(timer)
     if (frame !== null) cancelAnimationFrame(frame)
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', run)
   }
 }
 
@@ -117,7 +130,6 @@ export class RpcClient {
     // each would drop the socket, reject the calls in flight and force a resync
     const url = endpointUrl(next)
     if (this.opts.url === url && this.opts.token === token) return
-    this.deliverHeld()
     this.opts = { ...this.opts, url, token }
     this.attempt = 0
     // A new host numbers events from the start: the next hello is a first contact
@@ -130,6 +142,8 @@ export class RpcClient {
     // reconnect, two sockets applying each streaming delta twice (measured)
     this.detach(this.ws)
     this.ws = null
+    // The old host's last events, once a call made on hearing them waits for the new one
+    this.deliverHeld()
     // Their answers never come, and the onclose that would reject them was just detached
     this.failInFlight('Host restarted')
     this.connect()
@@ -215,13 +229,15 @@ export class RpcClient {
   /** The socket is gone (closed, or it never finished the handshake): reject what is unknowable and retry */
   private lost(ws: WebSocket): void {
     if (this.ws !== ws) return
-    this.deliverHeld()
     this.detach(ws)
     this.ws = null
     this.ready = false
     this.connectionRights = null
     this.devTrusted = false
     this.clearTimers()
+    // Once the socket is out of service: a call made on hearing them waits for the reconnect, rather than going into the
+    // dead socket and failing as one that may have reached the host
+    this.deliverHeld()
     if (this.closed) return
     // Its answer never comes, even after a reconnect; left alone, a session would sit at 'working' for good
     this.failInFlight('Connection lost')
