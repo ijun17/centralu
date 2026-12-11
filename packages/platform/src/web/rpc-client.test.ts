@@ -848,6 +848,7 @@ describe('RpcClient — received events go out once per frame (#2792)', () => {
     const call = rpc.call('sessions.list', {}).then(() => log.push('answer'))
     ws.receive(ev(1))
     ws.receive(ev(2))
+    expect(log).toEqual([])
     ws.receive({ kind: 'res', id: lastRpcId(ws), ok: true, result: [] })
     expect(log).toEqual(['e1', 'e2'])
     await call
@@ -859,9 +860,11 @@ describe('RpcClient — received events go out once per frame (#2792)', () => {
     const { rpc, log, ws } = client()
     const call = rpc.call('sessions.list', {}).catch(() => {})
     ws.receive(ev(1))
+    expect(log).toEqual([])
     ws.receive({ kind: 'res', id: lastRpcId(ws), ok: 'not a boolean' })
     expect(log).toEqual(['e1'])
     ws.receive(ev(2))
+    expect(log).toEqual(['e1'])
     ws.drop()
     expect(log).toEqual(['e1', 'e2', 'disconnected'])
     void call
@@ -869,6 +872,7 @@ describe('RpcClient — received events go out once per frame (#2792)', () => {
 
     const second = client()
     second.ws.receive(ev(1))
+    expect(second.log).toEqual([])
     second.rpc.close()
     expect(second.log).toEqual(['e1'])
   })
