@@ -18,16 +18,13 @@ describe('mail kinds between linked machines (#2689, docs/plans/mail-kinds.md §
   const sent = { sessionId: 's1', to: 'h1', text: 'main' }
   const ok = { ok: true, messageId: 'm1', to: 'h1', address: 'session:h/h1' }
 
-  it('reads `mailKinds`, `ends` and `ended` when a peer sends them', () => {
+  it('reads `mailKinds`, `ends` and `ended` when a peer sends them, and an older peer that sends none', () => {
     expect(HubMethods['hub.mail'].params.parse({ ...sent, ends: false }).ends).toBe(false)
     expect(RpcMethods['host.mail'].params.parse({ ...sent, from: 'session:h/h1', ends: true }).ends).toBe(true)
     expect(HubMethods['hub.mail'].result.parse({ ...ok, ended: false })).toMatchObject({ ended: false })
     expect(RpcMethods['host.mail'].result.parse({ ...ok, ended: true })).toMatchObject({ ended: true })
     expect(RpcMethods['host.hubOffer'].params.parse({ ...offer, mailKinds: true }).mailKinds).toBe(true)
     expect(RpcMethods['host.hubOffer'].result.parse({ ok: true, mail: true, mailKinds: true })).toMatchObject({ mailKinds: true })
-  })
-
-  it('reads an older peer, which sends none of them', () => {
     expect(HubMethods['hub.mail'].params.parse(sent)).not.toHaveProperty('ends')
     expect(HubMethods['hub.mail'].result.parse(ok)).not.toHaveProperty('ended')
     expect(RpcMethods['host.hubOffer'].params.parse(offer)).not.toHaveProperty('mailKinds')
