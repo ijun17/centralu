@@ -199,13 +199,13 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     const r = await change(from, target)
     expect(r).toMatchObject({ text: expect.stringMatching(/^Changed: ".*" \(.*\)\. The person's window shows it too\.$/) })
     expect(r.isError).toBeFalsy()
-    expect(r.calls).toEqual([{ name: 'updateSettings', args: [from, target, { effort: 'high' }, { session: from }] }])
+    expect(r.calls).toEqual([{ name: 'updateSettings', args: [target, { effort: 'high' }, { session: from }] }])
   })
 
   it('lets the Assistant change a session it did not start, as its own hand', async () => {
     const r = await change(ASSISTANT, OTHER, { model: 'opus' })
     expect(r.isError).toBeFalsy()
-    expect(r.calls).toEqual([{ name: 'updateSettings', args: [ASSISTANT, OTHER, { model: 'opus' }, 'assistant'] }])
+    expect(r.calls).toEqual([{ name: 'updateSettings', args: [OTHER, { model: 'opus' }, 'assistant'] }])
   })
 
   it.each([
@@ -219,6 +219,26 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     expect(r.text).toMatch(/^Not changed: ".*" \(.*\) is not below you: only the session that started it, the one above that, or the Assistant changes its model\.\nInstead: /)
     if (starter) expect(r.text).toContain(`mail its starter, mail(action="send", args={to: "${shortId(starter)}"`)
     expect(r.calls).toEqual([])
+  })
+
+  // Archiving the session in the middle keeps the chain: its starter still changes its child, here and across a link
+  it.each([
+    ['here', 'b9000000-0000-4000-8000-0000000000a1', 'c9000000-0000-4000-8000-0000000000a2'],
+    ['on a linked machine', 'm1.b9000000-0000-4000-8000-0000000000a3', 'm1.c9000000-0000-4000-8000-0000000000a4'],
+  ])('reads the chain through an archived session in the middle, %s, and never says to mail it', async (_, middle, leaf) => {
+    const at = (id: string) => (id.startsWith('m1.') ? { machine: 'm1' } : {})
+    const calls: Calls = []
+    const w = world({
+      gone: [{ ...rows(middle, 'middle', PARENT), ...at(middle), archived: true }],
+      ...(leaf.startsWith('m1.') ? { remote: [{ ...rows(leaf, 'leaf', middle), machine: 'm1' }] } : { more: [rows(leaf, 'leaf', middle)] }),
+    })
+    const as = (from: string) => runTool(contextFor(from, w, { sessions: { updateSettings: changed } }, calls), 'sessions', { action: 'model', args: { sessionId: leaf, effort: 'high' } })
+    expect((await as(PARENT)).isError).toBeFalsy()
+    expect(calls).toEqual([{ name: 'updateSettings', args: [leaf, { effort: 'high' }, { session: PARENT }] }])
+    const other = await as(CHILD)
+    expect(other.text).toMatch(/is not below you: .*\nInstead: ask the person\.$/)
+    expect(other.text).not.toContain(shortId(middle))
+    expect(calls).toHaveLength(1)
   })
 
   it("refuses a session started by the person, saying to ask the person (no starter to mail)", async () => {

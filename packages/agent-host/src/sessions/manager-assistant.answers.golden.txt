@@ -324,6 +324,13 @@ Instead: ask the person.
 > sessions {"action":"model","args":{"sessionId":"id1","effort":"high"}}
 <! Not changed: A session does not change its own model or effort; ask the session that started you, or the person.
 
+## the Assistant's app guide and settings (#30) > sessions model — a session archived in the middle leaves its starter above its child
+> sessions {"action":"archive","args":{"sessionId":"id1"}}
+< Archived "New session" (id1); it stays readable.
+Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
+> sessions {"action":"model","args":{"sessionId":"id3","effort":"low"}}
+< Changed: "New session" (id3). The person's window shows it too.
+
 ## the Assistant's app guide and settings (#30) > sessions model — does not interrupt a working session's turn, and applies once it ends (#164)
 > sessions {"action":"model","args":{"sessionId":"id1","effort":"low"}}
 < Changed: "New session" (id1), from when the turn now running ends. The person's window shows it too.

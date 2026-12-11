@@ -347,6 +347,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       return archive.trash
     },
     modelsWithin: (...a) => toolQueries.modelsWithin(...a),
+    sameModelFor: (...a) => toolQueries.sameModelFor(...a),
     listModels: (...a) => toolQueries.listModels(...a),
     moveChildren: (...a) => handoffs.handoffChildren.moveChildren(...a),
     notBeingRemoved: (...a) => access.notBeingRemoved(...a),

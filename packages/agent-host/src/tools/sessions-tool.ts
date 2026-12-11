@@ -70,15 +70,19 @@ async function changeModel(args: { sessionId: string; model?: string; effort?: s
   if (!named.ok) return toolRefusal('changed', named.why)
   const s = named.session
   const dir = ctx.sessions.directory
-  const starterOf = (id: string) => [...dir.here(), ...dir.remote()].find((r) => r.id === id)?.startedBy ?? null
+  const live = [...dir.here(), ...dir.remote()]
+  // The chain runs through archived sessions too: one archived in the middle leaves its starter above its child
+  const starterOf = (id: string) => (live.find((r) => r.id === id) ?? dir.archived(id).find((r) => r.id === id))?.startedBy ?? null
   const refused = roleOfCtx(ctx).refusesChange(ctx.me, s, starterOf)
   if (refused === 'self') return toolRefusal('changed', OWN_MODEL)
   if (refused) {
-    const ask = s.startedBy ? `mail its starter, ${call('mail', 'send', { to: shortId(s.startedBy), text: FILL, needsReply: true })}, or ask the person.` : 'ask the person.'
+    // Only a live starter is one to mail: an archived one runs no turn
+    const starter = live.find((r) => r.id === s.startedBy)
+    const ask = starter ? `mail its starter, ${call('mail', 'send', { to: shortId(starter.id), text: FILL, needsReply: true })}, or ask the person.` : 'ask the person.'
     return toolRefusal('changed', `${sessionLabel(s)} is not below you: only the session that started it, the one above that, or the Assistant changes its model.`, ask)
   }
   if (!args.model && !args.effort) return toolRefusal('changed', 'give model, effort or both.')
-  const r = await ctx.sessions.updateSettings(ctx.sessionId, s.id, { ...(args.model ? { model: args.model } : {}), ...(args.effort ? { effort: args.effort } : {}) }, ctx.role === 'assistant' ? 'assistant' : { session: ctx.sessionId })
+  const r = await ctx.sessions.updateSettings(s.id, { ...(args.model ? { model: args.model } : {}), ...(args.effort ? { effort: args.effort } : {}) }, ctx.role === 'assistant' ? 'assistant' : { session: ctx.sessionId })
   if (!r.ok) return toolRefusal('changed', r.said ? acrossRefused(r.said, sessionLabel(s)) : (r.error ?? 'it could not be changed.'))
   // A change never cuts off the running turn (#164), and never goes without a trace on screen (#30)
   return toolDone(`Changed: ${sessionLabel(s)}${r.deferred ? ', from when the turn now running ends' : ''}. The person's window shows it too.`)

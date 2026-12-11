@@ -117,8 +117,10 @@ type Role = {
   archived session stays readable.
 - **A model and effort are chosen from above** (owner 12-11, #2749): `sessions model` changes a session's only for its
   starter, that starter's starter, or the Assistant, and never for the session itself, which would otherwise pick its own
-  cost. The chain is read from the rows `sessions find` lists (`startedBy`, here and in the linked machines' mirror), two
-  links at most; a link not in them refuses. A session's change is not remembered as the project's choice, which is the
+  cost. The chain is read from the rows `sessions find` lists (`startedBy`, here and in the linked machines' mirror),
+  archived ones included: archiving the session in the middle leaves its starter above its child. A linked machine's
+  archived session, which the hub does not mirror, is read from the hub's record of the child it started there. Two links
+  at most; a link not in them refuses. A refusal names a starter to mail only while it is live, else the person. A session's change is not remembered as the project's choice, which is the
   person's and the Assistant's, and its toast names the session (`settings_changed.bySession`). The role table is the one
   place this is decided for the tool (`Role.refusesChange`, 'self' for the session itself); beside it, a session's
   credential is refused its own model and effort over RPC too (the `own` list, [method-rights.md](../generated/method-rights.md)).

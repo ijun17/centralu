@@ -1,9 +1,10 @@
 import { launchRefusal } from '@cc/protocol'
-import { agentChoice, agentName, distinguishingText, givenAgentName, sameModelFor } from '../start-agent.js'
+import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ChildRunResult } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
 import type { ToolRegistry } from '../tool-registry.js'
+import type { ToolQueries } from '../tool-queries.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
 import { AgentChoices, type AgentChoicesHost, type StartAgentOpts } from './agent-choices.js'
@@ -25,6 +26,7 @@ export type AgentStartFlowHost = AgentChoicesHost &
   AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'meta' | 'store'> &
   Pick<ToolRegistry, 'firstTool'> &
+  Pick<ToolQueries, 'sameModelFor'> &
   Pick<SessionStarts, 'createSession'> & {
     /*
      * Typed here, each as its owner declares it: each owner's file imports back into this one through session-events.ts and
@@ -102,7 +104,7 @@ export class AgentStartFlow {
      * and the check's below share one bound (#660)
      */
     const listAsked = Date.now()
-    const same = await sameModelFor(opts, tool, (t, ms) => this.host.modelsWithin(t, ms))
+    const same = await this.host.sameModelFor(opts, tool)
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
       undefined, same,

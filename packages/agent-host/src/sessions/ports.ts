@@ -152,7 +152,7 @@ export type SessionsPort = {
    * shows and whether the change is remembered as the project's choice. A linked machine's session is not checked against
    * a model list here
    */
-  updateSettings(caller: string, sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>
+  updateSettings(sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>
 }
 
 export type AppsFound =

@@ -724,6 +724,21 @@ describe("the Assistant's app guide and settings (#30)", () => {
     expect(changes(child)).toHaveLength(1)
   })
 
+  it('sessions model — a session archived in the middle leaves its starter above its child', async () => {
+    const p = await addProject()
+    const make = async (askedBy?: string) => (await mgr.starts.createSession({ projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask', ...(askedBy ? { askedBy } : {}) })).id
+    const parent = await make()
+    const child = await make(parent)
+    const grandchild = await make(child)
+    const archived = await mgr.assistantSlot.runCentraluTool(parent, 'sessions', { action: 'archive', args: { sessionId: child } })
+    expect(archived.isError, archived.text).toBeFalsy()
+    expect(mgr.table.listSessions().some((x) => x.id === child)).toBe(false)
+
+    const r = await setModel(parent, { sessionId: grandchild, effort: 'low' })
+    expect(r.isError, r.text).toBeFalsy()
+    expect(changes(grandchild)).toEqual([expect.objectContaining({ effort: 'low', bySession: parent })])
+  })
+
   /*
    * sessions model does not interrupt a working session's turn: like the person's own path, applying it is deferred
    * until the turn ends (#164), as a restart would kill an in-progress turn (and miss waiting_approval).
