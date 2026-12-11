@@ -42,10 +42,15 @@ describe('the mock mailbox', () => {
     expect(next.older).toBe(false)
   })
 
-  it('a reply takes the mark off, keeps the choice picked, and refuses a mail with choices answered without one', async () => {
+  it('a reply takes the mark off and keeps the choice picked; words alone answer a mail with choices, picking none of them', async () => {
     const p = createMockPlatform()
+    // Mail kinds (docs/plans/mail-kinds.md §4): words are an answer without a choice
+    const worded = p.seedMail({ from: worker, body: 'Which branch?', choices: ['main', 'dev'] })
+    const { id: words } = await p.mail.answer(worded, 'neither, a new one')
+    expect((await p.mail.read(words)).mail).toMatchObject({ body: 'neither, a new one', choice: null, replyTo: worded })
+    expect((await p.mail.read(worded)).mail).toMatchObject({ needsReply: false, answered: true })
+    await expect(p.mail.answer(worded, 'x', 3)).rejects.toMatchObject({ code: 'refused' })
     const id = p.seedMail({ from: worker, body: 'Which?', choices: ['main', 'dev'] })
-    await expect(p.mail.answer(id, 'main')).rejects.toMatchObject({ code: 'refused' })
     const { id: sent } = await p.mail.answer(id, 'dev', 2)
     expect((await p.mail.inbox()).waiting).toEqual([])
     expect((await p.mail.read(sent)).mail).toMatchObject({ sender: { address: 'person' }, to: { name: 'Parser' }, choice: { n: 2, text: 'dev' }, replyTo: id })
