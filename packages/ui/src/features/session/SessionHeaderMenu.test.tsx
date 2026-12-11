@@ -2,13 +2,20 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionFromInfo } from '../../store/sessionList.js'
-import { useStore } from '../../store/store.js'
+import type { AppState } from '../../store/store.js'
 import { resetStore, sessionInfo } from '../../store/store.test-helpers.js'
+const { useStore } = await import('../../store/store.js')
 
 /*
- * The header's ⋯ menu (#2213) with the Assistant's two items (#2783, #2784). Drawn as it first opens: the menu's own popover
- * is replaced by its rows, and the modal's portal by its children.
+ * The header's ⋯ menu (#2213) with the Assistant's two items (#2783, #2784). Drawn as it first opens: `useStore` reads the
+ * state the test set (a server render reads the initial one), the menu's popover is replaced by its rows, and the modal's
+ * portal by its children.
  */
+vi.mock('../../store/store.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../store/store.js')>()
+  const useStore = (selector: (s: AppState) => unknown) => selector(real.useStore.getState())
+  return { ...real, useStore: Object.assign(useStore, real.useStore) }
+})
 vi.mock('../sidebar/menus/RowMenu.jsx', () => ({ RowMenu: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 vi.mock('../../components/Modal.jsx', () => ({ Modal: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
 const { SessionHeaderMenu } = await import('./SessionHeaderMenu.jsx')
