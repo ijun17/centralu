@@ -156,15 +156,16 @@ export function App({
           <GlobalKeys />
           {/*
             The window's edge, over the frame: a border on it would push the top bar off the native controls' centre.
-            Four strips, not one bordered box: a window-sized box over the composited scrollers gets a window-sized
-            backing store (~22 MB of WebKit's GPU process, #2034). Borders, not 1px backgrounds, which at 1.5x can
-            come out two device pixels thick.
+            Four strips with no box around them (`contents`): any window-sized box over the composited scrollers,
+            a bordered one or one only holding the strips, gets a window-sized backing store in WebKit's GPU process
+            (~20 MB at 2x, #2034, #2792). Borders, not 1px backgrounds, which at 1.5x can come out two device pixels
+            thick.
           */}
-          <div aria-hidden className="pointer-events-none absolute inset-0" data-testid="app-edge">
-            <span className="absolute inset-x-0 top-0 border-t border-line" />
-            <span className="absolute inset-x-0 bottom-0 border-t border-line" />
-            <span className="absolute inset-y-0 left-0 border-l border-line" />
-            <span className="absolute inset-y-0 right-0 border-l border-line" />
+          <div aria-hidden className="contents" data-testid="app-edge">
+            <span className="pointer-events-none absolute inset-x-0 top-0 border-t border-line" />
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-line" />
+            <span className="pointer-events-none absolute inset-y-0 left-0 border-l border-line" />
+            <span className="pointer-events-none absolute inset-y-0 right-0 border-l border-line" />
           </div>
         </div>
       </ErrorBoundary>
