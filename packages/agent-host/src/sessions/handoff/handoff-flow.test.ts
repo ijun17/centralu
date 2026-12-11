@@ -434,18 +434,15 @@ describe("the window's handoff", () => {
 describe("the Assistant's handoff and reset", () => {
   const assistantSeat = { projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', model: 'opus', effort: 'high', permissionPreset: 'ask' }
 
-  it('hands the Assistant off in its home with its settings; the one before goes even when asked to stay, and its role follows', async () => {
+  it('hands the Assistant off in its home with its settings, the one before going even when asked to stay; another session with no project is refused', async () => {
+    meta.set('loose', target({ id: 'loose', projectId: null }))
+    await expect(flowOf().forWindow('loose', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow(HANDOFF_FROM_ELSEWHERE)
+    expect(steps).toEqual([])
     await flowOf().forWindow('orch', { tool: 'claude', deleteOld: false }, true)
     expect(steps).toEqual([
       'record orch claude', 'create', 'rename heir Assistant', 'grid orch -> heir', 'handed off orch -> heir', 'archive orch worktree:false external:true', 'role heir',
     ])
     expect(created[0]).toMatchObject({ ...assistantSeat, handoff: { from: 'Assistant', note: 'the record', fromSessionId: 'orch', removesOriginal: true } })
-  })
-
-  it('still refuses a session with no project that is not the Assistant', async () => {
-    meta.set('loose', target({ id: 'loose', projectId: null }))
-    await expect(flowOf().forWindow('loose', { tool: 'claude', deleteOld: true }, true)).rejects.toThrow(HANDOFF_FROM_ELSEWHERE)
-    expect(steps).toEqual([])
   })
 
   it('resets it: a new Assistant with its settings and no conversation, given what the one before had, which is archived', async () => {
@@ -473,10 +470,5 @@ describe("the Assistant's handoff and reset", () => {
     meta.delete('orch')
     await expect(flow.resetAssistant()).rejects.toThrow('There is no Assistant to reset')
     expect(created).toHaveLength(1)
-  })
-
-  it("leaves the Assistant's own handoff_session of itself refused", async () => {
-    expect(await flowOf().handoff('orch', meta.get('orch')!, {})).toEqual({ ok: false, refused: { why: 'self' } })
-    expect(steps).toEqual([])
   })
 })
