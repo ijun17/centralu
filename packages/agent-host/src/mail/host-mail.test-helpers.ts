@@ -6,6 +6,7 @@ import { sessionAddress } from '../kernel/address.js'
 import { deliveryCore } from './delivery.test-helpers.js'
 import { hostMail, type HostMailSessions } from './host-mail.js'
 import { mailToolOver } from './mail-tool.test-helpers.js'
+import type { PersonLine } from './frame.js'
 
 export const HOST = 'hub-aaaaaaaa'
 export const NOW = 1_800_000_000_000
@@ -38,6 +39,8 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
   const cards = new Map<string, string[]>()
   /** What else a session's info says, as a test sets it (its background work, its state after a failure) */
   const more = new Map<string, Partial<SessionInfo>>()
+  /** The lines of a session's own mail to the person, as its conversation shows them (`MailSessions.note`) */
+  const notes: { sessionId: string; line: PersonLine }[] = []
   const info = (id: string): SessionInfo | undefined => {
     const s = table[id]
     const pendingQuestions = (cards.get(id) ?? []).map((requestId) => ({ requestId }))
@@ -50,7 +53,7 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
     assistantId: () => 'orc',
     mailSessions: () => ({
       receiver: (id) => (table[id] ? (states.get(id) ?? { kind: 'ready', live: true, quiet: true }) : { kind: 'gone' }),
-      note: () => {},
+      note: (sessionId, line) => void notes.push({ sessionId, line }),
       deliver,
     }),
     projectTrusted: (projectId) => store.projects.listProjects().some((p) => p.id === projectId && p.trusted),
@@ -68,5 +71,5 @@ export function hostWorld(opts: { store?: Store; clock?: { t: number }; fromHub?
     () => Object.entries(table).map(([id, s]) => ({ id, name: s.name, projectId: s.projectId, askedBy: s.askedBy ?? null, assistant: s.kind === 'assistant' })),
     m.hooks.mail ?? null,
   )
-  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: (id: string) => m.hooks.turnEnded?.(id), to, row, table, cards, more, ...m, mail: m.mailbox, stop: () => m.delivery.stop() }
+  return { tool, store, clock, states, delivered, behaviour, advance, endTurn: (id: string) => m.hooks.turnEnded?.(id), to, row, table, cards, more, notes, ...m, mail: m.mailbox, stop: () => m.delivery.stop() }
 }

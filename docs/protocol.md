@@ -191,6 +191,17 @@ reached nobody. Three shapes carry them:
 - A mail delivery's line (`from: 'Centralu'`, `label: 'mail'`) names the mail it delivered in `mail`, so the window folds
   the line open to them and reads each with `mail.read` (#2333). Optional, and malformed reads as absent:
   an older host's line, a row stored before it and the mailbox's other lines name none, and the line does not fold.
+  A mail a session sends or answers to the person leaves a line in that session's conversation with `audience: 'you'`,
+  its first line in `text` and its whole body in `summary` ([plans/mail-kinds.md](plans/mail-kinds.md) §4); a window
+  of an earlier build draws it as any notice.
+- Mail between linked machines says what an answer ends (#2689, [plans/linked-mail.md](plans/linked-mail.md) §13):
+  `ends` on `hub.mail` and `host.mail` (absent reads as an earlier build meant a reply: an answer to the mail it names
+  only), `ended` on
+  their success results (whether the answer ended its ask on the host holding the reader's row; absent from an older
+  host, which ended it), and `mailKinds` on `HubOffer` and on
+  `host.hubOffer`'s answer, which says the peer reads both. All are additions; to a peer that did not say
+  `mailKinds`, a host sends an answer as the reply that peer knows and an ask or a note as a new mail.
+  `mail.answer`'s `choice` 0 still reads as an answer in words, which is what today's window sends.
 - A Stop's line saying what it left undelivered carries the person's own words among them in `undelivered`, and the
   window puts them back in that session's composer when the event arrives live (#2696; the rule:
   [input-stop-and-delete.md](agent-host/delegation/input-stop-and-delete.md)). Optional; an older host sends none, and

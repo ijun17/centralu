@@ -89,9 +89,9 @@ describe("the Centralu tools see only this app's sessions", () => {
   it('mail to a session by its id reaches it', async () => {
     const { deliver } = mailOn()
     const { a, tools } = await setup()
-    const r = await act(tools, 'mail', 'send', { to: a.id, text: 'fix the test', needsReply: false })
+    const r = await act(tools, 'mail', 'send', { to: a.id, text: 'fix the test', kind: 'note' })
     expect(r.isError).toBeFalsy()
-    const id = / as (\S+)\.(?: |$)/.exec(r.text)![1]!
+    const id = / as (\S+?)[.:,](?: |$)/.exec(r.text)![1]!
     expect(mailReader(store).message(id)?.body).toBe('fix the test')
     await deliver(a.id)
     // The turn it wakes into names the message, which its mail read shows
@@ -101,7 +101,7 @@ describe("the Centralu tools see only this app's sessions", () => {
   it('an unknown session returns a reason — it is not swallowed silently', async () => {
     mailOn()
     const { tools } = await setup()
-    expect(await act(tools, 'mail', 'send', { to: 'someone-elses-session-id', text: 'hi', needsReply: false })).toEqual({
+    expect(await act(tools, 'mail', 'send', { to: 'someone-elses-session-id', text: 'hi', kind: 'note' })).toEqual({
       text: 'Not sent: a session is named by its id, and no session you can see matches "someone-elses-session-id".',
       isError: true,
     })
@@ -111,7 +111,7 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { deliver } = mailOn()
     const { p, a, tools } = await setup()
     await rpc('sessions.rename', { sessionId: a.id, name: 'x-worker' })
-    const send = (to: string, text: string) => act(tools, 'mail', 'send', { to, text, needsReply: false })
+    const send = (to: string, text: string) => act(tools, 'mail', 'send', { to, text, kind: 'note' })
     // What reached a session: the mail written to it, and the turn its delivery woke it into, which names each message
     const sentTo = (id: string, text: string) =>
       mailReader(store).to(addressOf(id)).some(({ message }) => message.body === text && (adapter.handleOf(id)?.sent ?? []).some((s) => s.includes(message.id)))
@@ -145,7 +145,7 @@ describe("the Centralu tools see only this app's sessions", () => {
       mailOn()
       const { old, now, tools } = await staleWorld()
       const sentBefore = adapter.handleOf(now)?.sent.length ?? 0
-      expect(await act(tools, 'mail', 'send', { to: old, text: 'hi', needsReply: false })).toEqual({
+      expect(await act(tools, 'mail', 'send', { to: old, text: 'hi', kind: 'note' })).toEqual({
         text: `Not sent: "Fix login" (${shortId(old)}) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "${shortId(old)}"}).\nInstead: start a new session.`,
         isError: true,
       })
@@ -164,9 +164,9 @@ describe("the Centralu tools see only this app's sessions", () => {
       store.messages.appendMessages([{ sessionId: b, seq: 101, role: 'system', kind: 'marker', payload: { type: 'handoff', sessionId: b, seq: 101, from: 'x', note: 'n', fromSessionId: a }, ts: 1 }])
       await rpc('agents.deleteSession', { sessionId: a })
       // The mail goes to the session that took over, and the answer says so
-      const sent = await act(tools, 'mail', 'send', { to: a, text: 'hi', needsReply: false })
+      const sent = await act(tools, 'mail', 'send', { to: a, kind: 'note', text: 'hi' })
       expect(sent.isError).toBeFalsy()
-      expect(sent.text).toMatch(new RegExp(`^Sent to "Step two" \\(${shortId(b)}\\) as \\S+: it took over from ${shortId(a)} by handoff, so use ${shortId(b)} from now on\\. It needs no reply\\.$`))
+      expect(sent.text).toMatch(new RegExp(`^Sent to "Step two" \\(${shortId(b)}\\) as \\S+: it took over from ${shortId(a)} by handoff, so use ${shortId(b)} from now on\\. It needs no answer\\.$`))
       const read = await act(tools, 'sessions', 'read', { sessionId: a })
       expect(read.isError).toBeFalsy()
       expect(read.text.split('\n')[0]).toBe(`"Step one" (${shortId(a)}), archived, handed off to "Step two" (${shortId(b)}):`)
@@ -192,7 +192,7 @@ describe("the Centralu tools see only this app's sessions", () => {
   it('cannot send to itself', async () => {
     mailOn()
     const { orc, tools } = await setup()
-    expect(await act(tools, 'mail', 'send', { to: orc.id, text: 'to me', needsReply: false })).toEqual({ text: `Not sent: no session you can see has the id "${orc.id}".`, isError: true })
+    expect(await act(tools, 'mail', 'send', { to: orc.id, text: 'to me', kind: 'note' })).toEqual({ text: `Not sent: no session you can see has the id "${orc.id}".`, isError: true })
   })
 
   // Streaming chunks are stored as one message (#66): sessions read reads the finished sentence, not chunks
@@ -620,7 +620,7 @@ describe('the Assistant', () => {
     const worker = sessions.find((x) => x.name === 'New worker')
     expect(worker?.projectId).toBe(p.id)
     expect(worker?.kind).toBe('worker')
-    expect(adapter.handleOf(worker!.id)!.sent).toEqual([expect.stringContaining('It needs your reply.')])
+    expect(adapter.handleOf(worker!.id)!.sent).toEqual([expect.stringContaining('It needs your answer.')])
     expect(adapter.handleOf(worker!.id)!.sent[0]).toContain('> do the work')
   })
 
@@ -658,7 +658,7 @@ describe('the Assistant', () => {
     expect(list.text).toContain(shortId(here.id))
     expect(list.text).toContain(shortId(there.id))
 
-    const sent = await mgr.assistantSlot.runCentraluTool(orc.id, 'mail', { action: 'send', args: { to: there.id, text: 'give it a try', needsReply: false } })
+    const sent = await mgr.assistantSlot.runCentraluTool(orc.id, 'mail', { action: 'send', args: { to: there.id, text: 'give it a try', kind: 'note' } })
     expect(sent.isError).toBeFalsy()
     expect(sent.text).toMatch(/^Sent /)
   })

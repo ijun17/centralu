@@ -13,16 +13,17 @@ import { Handoffs } from './handoff.js'
 import { OwedReplies } from './owed-replies.js'
 import type { MailTexts } from './mail-texts.js'
 import { MailReads } from './mail-reads.js'
-import { MailRefused, type Handled, type ReaderMail, type Refusal } from './port.js'
+import { MailRefused, type Handled, type ReaderMail, type Refusal, type ReplyInput, type Ending } from './port.js'
+import { asksUnder, owes, said, type Said } from './answers.js'
 import { UlidMaker, messageIdOf } from '../kernel/ids.js'
 import { MailChanges, type MailChange } from './mail-changes.js'
 import type { MailReach } from './reach.js'
-import { checkedBody, pickedChoice, refuse } from './rules.js'
+import { checkedBody, refuse } from './rules.js'
 
 /*
- * The mailbox (#2633, docs/agent-host/tool-profiles.md "Mail"): mail between parties, each one needing a reply or not, a reply
- * naming the one mail it answers, and choices a reply picks by number. A mail's "needs reply" mark is per recipient: a reply
- * from that recipient or `handled` by either side takes it off. Nothing here is work: no task, no report, no turn.
+ * The mailbox (#2633, docs/plans/mail-kinds.md): mail between parties, each an ask, an answer or a note, a reply naming the one mail
+ * it is said to, and choices an answer picks by number. An ask's mark is per recipient: that recipient's answer or `handled` by either
+ * side takes it off. Nothing here is work: no task, no report, no turn.
  *
  * It holds the rules and the facts; what an agent reads is the MCP module's (`MailTexts`, tools/mail-texts.ts). A refusal is
  * thrown as `MailRefused` with its facts, for the caller to put in words.
@@ -106,22 +107,26 @@ export class Mailbox {
   /**
    * The sender's copy of a message another host took (docs/plans/linked-mail.md §6): written only once that host answered with the message's
    * id, under the same id, so a reply there and here names one message. Its one row is the foreign recipient's, delivered at hand-over; the
-   * recipient's host pushes what becomes of it (`MailMoves.mergeAcross`, as `records.moves`). A reply takes the sender's own mark off what it answers.
+   * recipient's host pushes what becomes of it (`MailMoves.mergeAcross`, as `records.moves`). What it ends here is `answeredAcross`'s.
    */
-  sentAcross(
-    sender: string,
-    input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices },
-  ): MailRow {
+  sentAcross(sender: string, input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices }): MailRow {
     return this.run(() => {
       const now = this.now()
       const target = input.replyTo === undefined ? undefined : this.records.messages.message(input.replyTo)
-      const stored = this.put(
+      return this.put(
         { id: input.id, sender, body: input.text, needsReply: input.needsReply, replyTo: target?.id ?? null, createdAt: now, kind: 'message', origin: 'mail', facts: {}, subject: input.subject ?? null, choices: input.choices ?? null },
         [this.row(input.to, { dueAt: now, deliveredAt: now })],
       )
-      this.settleAnswered(sender, target, stored.id, now)
-      return stored
     })
+  }
+
+  /**
+   * An answer another host took, which that host said ended ask `askId` there (docs/plans/mail-kinds.md §5 `ended`; an older host says nothing,
+   * and ended it): it ends the sender's own row of the ask here, and the sender's asks under it (rule 3). Only once the other side answered, so
+   * an answer that raced a withdrawal there is a note on both sides
+   */
+  answeredAcross(sender: string, answerId: string, askId: string): Ending {
+    return this.run(() => this.end(sender, this.records.messages.message(askId), answerId, this.now()))
   }
 
   /** A notice from Centralu. Undefined when its `dedupeKey` was used already. `delivered`: written delivered and read, as the caller puts it into the receiver itself */
@@ -137,12 +142,6 @@ export class Mailbox {
 
   sweep(): { messages: number } {
     return this.records.messages.sweep(this.now())
-  }
-
-  /** A reply, from `sender`, to `target` takes the mark off that mail (design §5.1 "always"): all of it when `sender` wrote it, else `sender`'s own */
-  private settleAnswered(sender: string, target: MailRow | undefined, answerId: string, now: number): void {
-    if (target?.sender === sender) this.records.replies.settle(target.id, 'all', 'answered', now, answerId)
-    else if (target?.needsReply && this.records.messages.recipient(target.id, sender)) this.records.replies.settle(target.id, sender, 'answered', now, answerId)
   }
 
   /** A message stored for its recipients; the change is queued for the listeners. A missing reply target is the sender's `unknown_message` */
@@ -200,29 +199,55 @@ export class Mailbox {
   }
 
   /**
-   * A reply to mail `mailId` the caller sent or was sent: it goes to the other side (the sender, or the one it was sent to), or to
-   * the session that took over from it, and always takes that mail's mark off (design §5.1). Mail with choices needs one picked
+   * What a reply from `from` to mail `mailId` is, before it is written here or sent to another computer (docs/plans/mail-kinds.md §2.2): the
+   * mail it is said to and its other side; for an answer, the ask the walk stopped at (`ends`: null when it goes as a note, nothing there
+   * waiting) and the choice it picks there, whose words are the text when it gives none; `wire`: the fields it is stored and sent with
    */
-  reply(from: string, input: { mailId: string; text: string; choice?: number; id?: string }): { message: StoredMail; answers: MailRow; to: string } {
+  replyOf(from: string, input: ReplyInput): { target: MailRow; other: string } & Said {
     const target = this.own(from, input.mailId)
     if (target.sender === CENTRALU) throw refused({ why: 'notice', mailId: target.id })
-    const choice = pickedChoice(target, input.choice, input.text)
-    const text = checkedBody(input.text)
     const other = target.sender === from ? (this.records.messages.recipients(target.id)[0]?.recipient ?? null) : target.sender
     if (other === null) throw refused({ why: 'unknown_message', mailId: target.id })
-    const app = senderKind(other) === 'app'
-    // An app takes no delivery: it reads the replies to its mail itself (docs/agent-host/tool-profiles.md "Mail")
-    const to = app ? other : this.writable(from, this.heir(other))
+    return { target, other, ...said(this.records, from, target, input) }
+  }
+
+  /**
+   * A reply to mail `mailId` the caller sent or was sent, of its kind (§2.2): it goes to the other side (the sender, or the one it was sent
+   * to), or to the session that took over from it. An answer ends the ask `replyOf` found, and the caller's own asks under it; an ask or a
+   * note ends nothing. An app takes only an answer
+   */
+  reply(from: string, input: ReplyInput & { id?: string }): { message: StoredMail; answers: MailRow; to: string } & Ending {
+    const r = this.replyOf(from, input)
+    const app = senderKind(r.other) === 'app'
+    if (app && input.kind !== 'answer') throw refused({ why: 'app_takes_answers' })
+    // An app takes no delivery: it reads the answers to its mail itself (docs/agent-host/tool-profiles.md "Mail")
+    const to = app ? r.other : this.writable(from, this.heir(r.other))
     return this.run(() => {
       const now = this.now()
-      const facts: MailFacts = choice ? { choice } : {}
       const message = this.put(
-        { ...(input.id ? { id: input.id } : {}), sender: from, kind: 'message', body: text, needsReply: false, replyTo: target.id, facts, origin: senderKind(from) === 'person' ? 'person' : 'mail' },
+        {
+          ...(input.id ? { id: input.id } : {}),
+          sender: from, kind: 'message', body: r.text, needsReply: r.wire.needsReply, replyTo: r.wire.replyTo, facts: r.facts,
+          choices: r.wire.choices ?? null, origin: senderKind(from) === 'person' ? 'person' : 'mail',
+        },
         [this.row(to, app ? { dueAt: now, deliveredAt: now, readAt: now } : { dueAt: now })],
       )
-      this.settleAnswered(from, target, message.id, now)
-      return { message, answers: target, to }
+      return { message, answers: r.target, to, ...this.end(from, r.ends, message.id, now) }
     })
+  }
+
+  /** Answer `answerId` ends `answerer`'s row of `ask` if it still may, and rule 3 withdraws the answerer's own open asks under it, as its `handled` withdraws one */
+  private end(answerer: string, ask: MailRow | null | undefined, answerId: string, now: number): Ending {
+    if (!ask || !this.records.replies.answer(ask.id, answerer, now, answerId)) return { ended: null, withdrawn: [] }
+    return { ended: ask, withdrawn: asksUnder(this.records, answerer, ask.id).filter((q) => this.withdraw(q, now).length > 0) }
+  }
+
+  /** The sender takes its ask back from everyone who has not settled it: the recipients it was withdrawn from */
+  private withdraw(m: MailRow, now: number): string[] {
+    const open = m.needsReply ? this.records.messages.recipients(m.id).filter((r) => r.settled === null).map((r) => r.recipient) : []
+    if (open.length === 0 || this.records.replies.settle(m.id, 'all', 'withdrawn', now) === 0) return []
+    this.changed(m, open)
+    return open
   }
 
   /** `handled` on mail the caller was sent (it needs nothing from it: its sender is told) or sent (it waits for no answer: nobody is told) */
@@ -231,14 +256,11 @@ export class Mailbox {
     return this.run(() => {
       const now = this.now()
       if (m.sender === by) {
-        const open = this.records.messages.recipients(m.id).filter((r) => m.needsReply && r.settled === null).map((r) => r.recipient)
-        if (open.length === 0) return { how: 'already', mail: m }
-        this.records.replies.settle(m.id, 'all', 'withdrawn', now)
-        this.changed(m, open)
-        return { how: 'withdrawn', mail: m, from: open }
+        const open = this.withdraw(m, now)
+        return open.length ? { how: 'withdrawn', mail: m, from: open } : { how: 'already', mail: m }
       }
       const row = this.records.messages.recipient(m.id, by)
-      if (!m.needsReply || !row || row.settled !== null || row.answerId !== null) return { how: 'already', mail: m }
+      if (!m.needsReply || !owes(row)) return { how: 'already', mail: m }
       this.records.replies.settle(m.id, by, 'done', now)
       this.changed(m, [by])
       this.owed.toldSender(m, { why: 'receiver' }, (who) => this.opts.texts.handledWithoutReply(m, isPerson(by) ? null : who), by)

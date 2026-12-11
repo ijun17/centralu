@@ -3,6 +3,7 @@ import type { HandledWhy, ReleaseWhy } from '../dev-services/store/mail-facts.js
 import { isPerson, parseAddress, senderKind } from '../kernel/address.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import type { ReaderMail, MailView } from './port.js'
+import { isUnder } from './answers.js'
 
 /** What it reads and writes with: the mailbox's records, words, clock and transaction, and how it shows a mail to a reader */
 type OwedDeps = {
@@ -30,22 +31,33 @@ export class OwedReplies {
   constructor(private readonly d: OwedDeps) {}
 
   /**
-   * The mail `recipient` was given and has not answered, which a reminder may name now: delivered, its mark on, and not set aside by the
-   * cycle rule. A mail waits on its own answer when the reader, after it got it, sent mail that needs a reply and has none yet: only the one
-   * that got its mail last in a ring of sessions is reminded
+   * The asks `recipient` was given and has not answered, which a reminder may name now: delivered, open, and not set aside (docs/plans/mail-kinds.md
+   * §3.2). An ask M is set aside while its reader has an open ask q, sent after M reached it, that is (a) under M, a question about it; (b) to the
+   * person, who has not written to the reader since q (`personWroteSince`); or (c) a new conversation to another agent while M is a task
    */
-  unanswered(recipient: string): { row: RecipientRow; item: ReaderMail }[] {
+  unanswered(recipient: string, personWroteSince: (since: number) => boolean): { row: RecipientRow; item: ReaderMail }[] {
+    const { messages } = this.d.records
     return this.d.records.replies.awaitingAnswer(recipient).flatMap((row) => {
-      const m = this.d.records.messages.message(row.messageId)
+      const m = messages.message(row.messageId)
       if (!m) return []
-      const asked = this.d.records.messages.search({ unansweredFrom: recipient, since: row.deliveredAt ?? m.createdAt, limit: 1 })
-      return asked.length > 0 ? [] : [{ row, item: this.d.item(m, recipient) }]
+      const paused = messages.search({ unansweredFrom: recipient, since: row.deliveredAt ?? m.createdAt }).some((q) => {
+        if (isUnder(this.d.records, q, m.id)) return true
+        const to = messages.recipients(q.id)[0]?.recipient
+        if (to !== undefined && isPerson(to)) return !personWroteSince(q.createdAt)
+        return m.replyTo === null && q.replyTo === null && to !== undefined && senderKind(to) === 'session'
+      })
+      return paused ? [] : [{ row, item: this.d.item(m, recipient) }]
     })
   }
 
-  /** W17's words for these rows */
+  /** W17's words for these rows, with the reader's open asks to the person, which they may have answered in the conversation (§1.5) */
   reminderText(recipient: string, rows: readonly { item: ReaderMail }[]): string {
-    return this.d.texts.reminder(rows.map((r) => r.item), this.d.view(recipient))
+    const { messages } = this.d.records
+    const toPerson = messages
+      .search({ unansweredFrom: recipient })
+      .filter((q) => messages.recipients(q.id).some((r) => isPerson(r.recipient)))
+      .reverse()
+    return this.d.texts.reminder(rows.map((r) => r.item), this.d.view(recipient), toPerson)
   }
 
   /** The reminder naming these rows was given: each counts as reminded once more */

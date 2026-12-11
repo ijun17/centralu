@@ -68,9 +68,11 @@ gate happens in one place, the broker desk (`desk.ts`).
   and project); any other is refused as "not a session this app started". It goes through the
   one archive `sessions archive` uses (`TrashFlow.archive`): a session the person starred is refused, and one already
   archived answers "already archived; nothing changed". SDK: `centralu.archive(sessionId)`.
-- **`answers { mailId }`** (design §7, §12), with no run id, so a timer reads it too. The replies to a
+- **`answers { mailId }`** (design §7, §12), with no run id, so a timer reads it too. The answers to a
   mail the app sent, oldest first (`id`, `text`, `at`, and `choice: { n, text }` when the mail had
-  choices), and where it stands: `waiting`, `answered`, or `handled` with `why` (`receiver` when the
+  choices): only a reply that ended it is listed, and a session may send an app nothing else
+  ([plans/mail-kinds.md](../plans/mail-kinds.md) §2 rule 7). A late answer to a mail marked handled still ends
+  it, and it reads `answered`. Where it stands: `waiting`, `answered`, or `handled` with `why` (`receiver` when the
   session marked it handled, `reminders` after two reminders, or how the session stopped: `person`,
   `error` with `error`, `limit`, `archived`, `deleted`, `stoppedBy` with `by`). That is the app's notice:
   the mailbox keeps the reason on the mail (`facts.handled`) instead of mailing the app. Another app's

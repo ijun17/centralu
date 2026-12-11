@@ -1,5 +1,6 @@
 import { MACHINE_ID_RE } from '@cc/protocol'
 import { PERSON, inHubTerms, isPerson, isSessionId, parseAddress } from '../kernel/address.js'
+import { idCompletes } from '../kernel/session-ref.js'
 
 // How a session's id is printed for a reader here or across a link (remote-hub.md §3.3); resolving a word is session-ref.ts's
 
@@ -70,4 +71,25 @@ export class ShownIds {
     }
     return { here: this.d.hostId, hubs, of: (a) => a }
   }
+}
+
+/**
+ * Whether `full` is the session `named` names, as the host that has it named it back (#2703): the same address, or the same host and
+ * machine (`<machine>.`) with `named`'s id, short or whole, completed (`idCompletes`). Never another party (`person`), another
+ * machine's session or another id: a peer's answer cannot point a copy elsewhere
+ */
+export function completes(named: string, full: string): boolean {
+  if (named === full) return true
+  const a = parseAddress(named)
+  const b = parseAddress(full)
+  if (a?.kind !== 'session' || b?.kind !== 'session' || a.host !== b.host) return false
+  const [aOn, aId] = machineAndId(a.sessionId)
+  const [bOn, bId] = machineAndId(b.sessionId)
+  return aOn === bOn && idCompletes(aId, bId)
+}
+
+/** A session id as its machine's prefix (`m1.`, or none) and its own id */
+function machineAndId(sessionId: string): [string, string] {
+  const dot = sessionId.indexOf('.')
+  return dot < 0 ? ['', sessionId] : [sessionId.slice(0, dot + 1), sessionId.slice(dot + 1)]
 }

@@ -7,6 +7,7 @@ import type { Mailbox } from './mailbox.js'
 import type { MailChange } from './mail-changes.js'
 import type { MailAcross } from './across.js'
 import { MailRefused, type Refusal } from './port.js'
+import { owes } from './answers.js'
 
 /** What the person's side needs to know of a session to name it: nothing the mailbox keeps */
 export type PersonHost = {
@@ -44,7 +45,7 @@ const PREVIEW_CHARS = 140
  */
 export class MailPerson {
   constructor(
-    private readonly mailbox: Pick<Mailbox, 'reply' | 'handled' | 'announce' | 'texts' | 'reads'>,
+    private readonly mailbox: Pick<Mailbox, 'reply' | 'replyOf' | 'handled' | 'announce' | 'texts' | 'reads'>,
     private readonly records: MailStore,
     private readonly host: PersonHost,
   ) {}
@@ -83,14 +84,20 @@ export class MailPerson {
     const m = this.records.messages.message(id.trim())
     if (!m) throw this.refused({ why: 'unknown_message', mailId: id })
     const other = m.sender === PERSON ? this.records.messages.recipients(m.id)[0]?.recipient : m.sender
+    // Rule 8 (docs/plans/mail-kinds.md §2.2): the person needs no kind; what they owe is answered, anything else is a note
+    const owed = m.needsReply && owes(this.records.messages.recipient(m.id, PERSON))
+    // Choice 0, which the window's reply mode sends with the person's words on mail with choices (ui replyMode.ts), is an answer in words (docs/plans/mail-kinds.md §5)
+    const input = { mailId: m.id, kind: owed ? ('answer' as const) : ('note' as const), text, ...(choice ? { choice } : {}) }
     const across = this.host.across
     if (other !== undefined && across?.foreign(other)) {
-      const r = await across.sendFrom(PERSON, { to: other, text, needsReply: false, replyTo: m.id, ...(choice !== undefined ? { choice } : {}) })
+      // Its kind and words as a reply here has them (`replyOf`): a pick alone crosses with the choice's words
+      const said = this.worded(() => this.mailbox.replyOf(PERSON, input))
+      const r = await across.sendFrom(PERSON, { to: other, text: said.text, ...said.wire })
       if (!r.ok) throw this.refused({ why: 'across', to: other, said: r.said })
       this.readBy(m.id)
       return { id: r.messageId }
     }
-    const sent = this.worded(() => this.mailbox.reply(PERSON, { mailId: m.id, text, ...(choice !== undefined ? { choice } : {}) })).message.id
+    const sent = this.worded(() => this.mailbox.reply(PERSON, input)).message.id
     this.readBy(m.id)
     return { id: sent }
   }
@@ -149,7 +156,7 @@ export class MailPerson {
       choice: m.facts.choice ?? null,
       createdAt: m.createdAt,
       unread: mine !== undefined && mine.readAt === null,
-      needsReply: m.needsReply && rows.some(owesReply),
+      needsReply: m.needsReply && rows.some(owes),
       answered: rows.some((r) => r.answerId !== null),
     }
   }
@@ -163,11 +170,6 @@ export class MailPerson {
     if (p?.kind === 'app') return { address, kind: 'app', sessionId: null, name: p.appId, state: null }
     return { address, kind: p?.kind ?? 'unknown', sessionId: null, name: null, state: null }
   }
-}
-
-/** A row whose reply is still owed: neither answered nor settled */
-function owesReply(r: RecipientRow): boolean {
-  return r.answerId === null && r.settled === null
 }
 
 /** A row to the person kept from them: held out (§5.5) or dismissed. A withdrawn one stays: withdrawing takes only its needs-reply mark down (design §5.4) */

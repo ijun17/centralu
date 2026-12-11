@@ -499,3 +499,26 @@ step of store-migrations.md deletes them and those reads with them; it needs its
 
 App calls across a link that is down are still refused (`awayRefusal`) and never replayed: a call may have effects its
 caller has to watch.
+
+## 13. Mail kinds across a link (#2689)
+
+What [mail-kinds.md](mail-kinds.md) §5 decided, as the link carries it. All three fields are optional additions.
+
+- **`ends`** on `hub.mail` and `host.mail`, with `replyTo`: true is an answer, false is an ask (`needsReply: true`)
+  or a note said in reply. Absent, from a peer that does not say `mailKinds`, is a reply as that peer meant it: an
+  answer to the mail it names when that is an ask its sender was sent, and to nothing above it, else a note (so an
+  older machine's reply to a note said under a task leaves the task waiting). Its reply to its own ask is a note too,
+  where an older build took it as closing its own question: the reader still owes that ask, and the asker can close it
+  with `handled`. It is kept in the sender's copy (`Kept`), in the hub's relay (`pick`)
+  and in the retry's sameness test (`sameMessage`). The side that writes the mail reads the kind from it.
+- **`ended`** on the success answer of both calls: whether the answer ended its ask on the host that holds the reader's
+  row. The hub's relay and a send made again after its answer was lost both carry it. The sender's copy ends its own row
+  of the ask, and withdraws the sender's asks under it, only when the other side did not say false, so an answer that
+  raced a withdrawal is a note on both sides.
+- **`mailKinds`** on `HubOffer` and on the machine's answer to it: the peer reads kinds. To a peer without it, one
+  function (`forPeer`) downgrades at every hop that hands it mail, the sender's own send and the hub's relay alike: an
+  answer goes as the old reply (`choice: 0` when it answers in words an ask with choices); an ask or a note said in
+  reply goes as a new mail headed `Re <id>:`. The sender's copy keeps `reply_to`.
+- **Receipts.** A withdrawal of the person's row merged on the hub tells the windows (`Mailbox.announce`), so a card a
+  machine's session withdrew leaves the hub's screen. The merge itself is unchanged: a late answer ends a `done` row
+  on both sides as it is written (`Mailbox.reply` there, `answeredAcross` on the sender's copy), so no receipt has to.

@@ -15,7 +15,7 @@ export function localMail(mailbox: Mailbox, address: (sessionId: string) => stri
     },
     reply: async (caller, input) => {
       const r = mailbox.reply(me(caller), input)
-      return { id: r.message.id, to: r.to, answers: r.answers }
+      return { id: r.message.id, to: r.to, answers: r.answers, text: r.message.body, ended: r.ended, withdrawn: r.withdrawn }
     },
     handled: async (caller, mailId) => mailbox.handled(me(caller), mailId),
     read: async (caller, mailId) => mailbox.reads.read(me(caller), mailId),

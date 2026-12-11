@@ -425,7 +425,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(owner(child)).toBe(heir)
     expect(owedTo(child)).toEqual([addressOf(heir)])
     const [task] = store.mailbox.messages.feedOf(addressOf(child), { limit: 10 }).filter((m) => m.needsReply)
-    await h.mgr.assistantSlot.runCentraluTool(child, 'mail', { action: 'reply', args: { mailId: task!.id, text: 'done here' } })
+    await h.mgr.assistantSlot.runCentraluTool(child, 'mail', { action: 'reply', args: { mailId: task!.id, kind: 'answer', text: 'done here' } })
     expect(store.mailbox.messages.feedOf(addressOf(heir), { limit: 10 }).filter((m) => m.replyTo === task!.id).map((m) => m.body)).toEqual(['done here'])
   })
 

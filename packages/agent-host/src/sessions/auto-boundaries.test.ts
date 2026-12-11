@@ -142,7 +142,7 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(sent.isError).toBeFalsy()
     expect(sent.text).not.toContain('You will be told when it ends')
     await w.until(() => handle(owner).sent.length === 1)
-    expect(handle(owner).sent[0]).toMatch(/^\[Centralu\] Mail from "[^"]*" \([0-9a-f]{8}\), an agent, not the person\. It needs your reply\./)
+    expect(handle(owner).sent[0]).toMatch(/^\[Centralu\] Ask from "[^"]*" \([0-9a-f]{8}\), an agent, not the person\. It needs your answer\./)
     expect(handle(owner).sent[0]).toContain('> which branch?')
   })
 

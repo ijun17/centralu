@@ -76,7 +76,7 @@ describe('the options of a session\'s query', () => {
 
 describe('a session whose choice tool is off is told how to ask (#1630)', () => {
   it('says it in the mail tool, for every role, each of which is served the tool', () => {
-    for (const role of ROLE_NAMES) expect(servedTools(role).find((t) => t.name === 'mail')?.description, role).toContain('To offer choices, add choices; the reply picks one by its number.')
+    for (const role of ROLE_NAMES) expect(servedTools(role).find((t) => t.name === 'mail')?.description, role).toContain('send {to, kind, text, choices?}: a new ask or note')
   })
 })
 

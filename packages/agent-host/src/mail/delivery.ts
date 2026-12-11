@@ -1,7 +1,7 @@
 import { errorMessage } from '@cc/protocol'
 import type { MailStore } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from '../kernel/address.js'
-import { mailLine, type ListedMail } from './frame.js'
+import { mailLine, type ListedMail, type PersonLine } from './frame.js'
 import type { Mailbox } from './mailbox.js'
 import { WARNING_TEXT, WARN_HOST_TURNS_PER_HOUR, WARN_PAIR_TURNS_PER_HOUR, hourlyKey } from './rules.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
@@ -56,8 +56,8 @@ export type MailSessions = {
    * receiver left the state it was planned for. A tool that fails an input it was counted as having taken calls `late`
    */
   deliver(sessionId: string, input: MailInput, late?: (error: Error) => void): Promise<void>
-  /** One line in the session's conversation, in Centralu's words */
-  note(sessionId: string, text: string): void
+  /** The line of the session's own mail to the person in its conversation (`personLine`) */
+  note(sessionId: string, line: PersonLine): void
 }
 
 export type MailDeliveryOptions = {
@@ -86,6 +86,8 @@ function relationOf(sender: string): string {
 
 export class MailDelivery {
   private readonly o: typeof DEFAULTS
+  /** How often the safety net sweeps, the reminders' sweep with it */
+  readonly sweepEveryMs: number
   private readonly now: () => number
   private readonly schedule: (ms: number, fn: () => void) => () => void
   private running = false
@@ -113,6 +115,7 @@ export class MailDelivery {
     private readonly opts: MailDeliveryOptions = {},
   ) {
     this.o = { ...DEFAULTS, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => typeof v === 'number')) }
+    this.sweepEveryMs = this.o.sweepEveryMs
     this.now = opts.now ?? Date.now
     this.schedule =
       opts.schedule ??

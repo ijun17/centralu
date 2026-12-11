@@ -135,8 +135,8 @@ cc-proj-XXXXXX (p_s3) · this machine · trusted
 no project · this machine
   "Assistant" (s5) · resting · you
 Next: sessions(action="read", args={sessionId: "s2"}) reads one.
-> mail {"action":"send","args":{"to":"id6","text":"give it a try","needsReply":false}}
-< Sent to "New session" (s4) as hub-s9.m_id7. It needs no reply.
+> mail {"action":"send","args":{"to":"id6","text":"give it a try","kind":"note"}}
+< Sent to "New session" (s4) as hub-s9.m_id7, a note. It needs no answer.
 
 ## the Assistant's app guide and settings (#30) > app guide — takes no args and gives the whole guide; an argument is answered with its usage
 > app {"action":"guide"}
@@ -157,7 +157,7 @@ Rules to follow (the app folder's AGENTS.md has the detailed rules — read it o
   write files into the app folder.
 - stdout is the MCP channel. Log with console.error.
 - To start a session of the person's agent (centralu.agent: its work is a mail that needs a reply,
-  whose replies centralu.answers reads), call another app (centralu.callApp), or read Centralu's data
+  whose answer centralu.answers reads), call another app (centralu.callApp), or read Centralu's data
   (centralu.host), declare it under "uses" in the manifest (agent, apps, host). Centralu refuses a
   request that was not declared.
 - Do not touch files outside the app unless the person separately asks you to.

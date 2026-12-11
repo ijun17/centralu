@@ -78,7 +78,7 @@ async function changeModel(args: { sessionId: string; model?: string; effort?: s
   if (refused) {
     // Only a live starter is one to mail: an archived one runs no turn
     const starter = live.find((r) => r.id === s.startedBy)
-    const ask = starter ? `mail its starter, ${call('mail', 'send', { to: shortId(starter.id), text: FILL, needsReply: true })}, or ask the person.` : 'ask the person.'
+    const ask = starter ? `mail its starter, ${call('mail', 'send', { to: shortId(starter.id), kind: 'ask', text: FILL })}, or ask the person.` : 'ask the person.'
     return toolRefusal('changed', `${sessionLabel(s)} is not below you: only the session that started it, the one above that, or the Assistant changes its model.`, ask)
   }
   if (!args.model && !args.effort) return toolRefusal('changed', 'give model, effort or both.')
@@ -97,7 +97,7 @@ async function actOn(action: 'stop' | 'archive', args: { sessionId: string }, ct
   if (!roleOfCtx(ctx).acts(ctx.me, s)) {
     const starter = s.startedBy ? ctx.sessions.directory.here().find((x) => x.id === s.startedBy) : undefined
     const by = s.startedBy ? (starter ? sessionLabel(starter) : shortId(s.startedBy)) : 'the person'
-    return toolRefusal(verb, `${sessionLabel(s)} was started by ${by}, not by you. You can ${action} only sessions you started.`, `mail it, ${call('mail', 'send', { to: shortId(s.id), text: FILL, needsReply: true })}, or ask the person.`)
+    return toolRefusal(verb, `${sessionLabel(s)} was started by ${by}, not by you. You can ${action} only sessions you started.`, `mail it, ${call('mail', 'send', { to: shortId(s.id), kind: 'ask', text: FILL })}, or ask the person.`)
   }
   // The same call twice is no error: it is answered with how things stand
   if (s.archived) return toolDone(`${sessionLabel(s)} is already archived; nothing changed. It can still be read with ${sessionsCall('read', { sessionId: shortId(s.id) })}.`)
@@ -111,7 +111,7 @@ function actedText(r: ActOutcome, verb: string, s: { id: string; name: string },
   if (r.state === 'starred') {
     return ctx.role === 'assistant'
       ? toolRefusal(verb, `${sessionLabel(s)} is starred. To archive it, unstar it first: ${call('centralu', 'unstar', { sessionId: shortId(s.id) })}.`)
-      : toolRefusal(verb, ARCHIVE_TEXTS.starredByPerson(sessionLabel(s)), `mail them, ${call('mail', 'send', { to: shortId(s.id), text: FILL, needsReply: true })}, or ask the person.`)
+      : toolRefusal(verb, ARCHIVE_TEXTS.starredByPerson(sessionLabel(s)), `mail them, ${call('mail', 'send', { to: shortId(s.id), kind: 'ask', text: FILL })}, or ask the person.`)
   }
   const who = sessionLabel(r.session)
   if (verb === 'stopped') return toolDone(`Stopped ${who}.`, { next: `${sessionsCall('archive', { sessionId: shortId(r.session.id) })} once you no longer need it.` })
@@ -202,7 +202,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
 
 const OPENING = 'Use this to see and run sessions, across projects.'
 const GIVING =
-  'Give work to a resting session (mail it with needsReply: true) or to a child you start. ' +
+  'Give work to a resting session (mail it with kind: "ask") or to a child you start. ' +
   'For long work, another tool or model, a worktree, or work the person will follow, start a child rather than using your own subagent tool.'
 
 /**

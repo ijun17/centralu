@@ -78,15 +78,17 @@ export const hostResults = {
   // `mail`: this host takes `host.mail`, so the hub's task for a child here says to mail
   // `apps`: this host answers `host.apps` and `host.appCall`
   // `host`: this host's id in mail addresses (`hubSelfId`), by which the hub reads its mail in the hub's terms
+  // `mailKinds`: as `HubOffer.mailKinds`, for the machine
   'host.hubOffer': z.object({
     ok: z.literal(true),
     mail: z.boolean().optional(),
+    mailKinds: z.boolean().optional(),
     apps: z.boolean().optional(),
     host: z.string().max(200).optional(),
   }),
   // As `hub.mail` answers (machines-hub.ts `HubMailResult`, which the window's bundle leaves out)
   'host.mail': z.union([
-    z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300) }),
+    z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300), ended: z.boolean().optional() }),
     z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) }),
   ]),
   'host.mailRows': z.object({ ok: z.literal(true) }),

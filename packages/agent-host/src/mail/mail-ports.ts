@@ -1,5 +1,7 @@
-import type { MailMessages } from '../dev-services/store/mailbox.js'
-import { PERSON } from '../kernel/address.js'
+import type { MailMessages, MailRow } from '../dev-services/store/mailbox.js'
+import { PERSON, isPerson } from '../kernel/address.js'
+import { personLine, type PersonLine } from './frame.js'
+import { kindRefusal } from './rules.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'
@@ -16,6 +18,11 @@ export type MailPortsHost = {
   records: Pick<MailMessages, 'message' | 'recipient' | 'recipients' | 'roleVia'>
   /** Absent when this host links no computer */
   across?: Pick<MailAcross, 'foreign' | 'personTarget' | 'parentHost' | 'shownAddress'>
+  /** The line of a session's mail to the person in its own conversation (`MailSessions.note`) */
+  note(sessionId: string, line: PersonLine): void
+  /** The ask `reader` still owes `other`, in conversation `rootId` when given (`stillOwed`); the one above mail `mailId` (`owedAbove`) */
+  stillOwed(reader: string, other: string, rootId?: string): MailRow | null
+  owedAbove(reader: string, mailId: string): MailRow | null
 }
 
 /**
@@ -55,16 +62,25 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
   }
   return {
     view: local.view,
+    // Every agent's send and reply passes here, once the mailbox here or there took it: its line to the person (docs/plans/mail-kinds.md §4), and
+    // the ask it still owes the other side (§1.3)
     send: async (caller, input) => {
+      const wrong = kindRefusal(input.needsReply ? 'ask' : 'note', input)
+      if (wrong) throw new MailRefused(wrong)
       const t = target(caller, input.to)
-      return t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) })
+      const sent = await t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) })
+      if (isPerson(sent.to)) host.note(caller, personLine(sent.id, input.text))
+      return { ...sent, owed: host.stillOwed(me(caller), sent.to) }
     },
     reply: async (caller, input) => {
       const answers = host.records.message(input.mailId.trim())
       // A thread with a linked computer: mail from there the caller was sent, or the caller's own mail to there, is answered there (design §5.1)
       const mine = answers?.sender === me(caller)
       const far = answers && (mine ? host.records.recipients(answers.id).some((r) => across?.foreign(r.recipient)) : across?.foreign(answers.sender) && host.records.recipient(answers.id, me(caller)))
-      return (far ? remote : local).reply(caller, input)
+      const r = await (far ? remote : local).reply(caller, input)
+      if (isPerson(r.to)) host.note(caller, personLine(r.id, r.text))
+      const other = r.answers.sender === me(caller) ? r.to : r.answers.sender
+      return { ...r, owed: input.kind === 'ask' ? host.owedAbove(me(caller), r.answers.id) : host.stillOwed(me(caller), other, r.answers.rootId) }
     },
     handled: local.handled,
     read: local.read,

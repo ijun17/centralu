@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completes } from './across-core.js'
+import { completes } from './shown-ids.js'
 import { MailAcross } from './mail.test-helpers.js'
 import { sessionAddress } from '../kernel/address.js'
 import type { AcrossPeers } from './across-core.js'

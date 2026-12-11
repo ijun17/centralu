@@ -77,9 +77,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 | machines | window | 1 |
 | mail | apps | 2 |
 | mail | base/agents | 1 |
-| mail | base/kernel | 36 |
+| mail | base/kernel | 37 |
 | mail | base/link | 7 |
-| mail | base/store | 19 |
+| mail | base/store | 20 |
 | mail | base/transport | 1 |
 | mail | projects | 1 |
 | mail | sessions | 2 |
@@ -88,13 +88,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | mail | window | 1 |
 | mcp | apps | 7 |
 | mcp | base/agents | 20 |
-| mcp | base/kernel | 97 |
+| mcp | base/kernel | 99 |
 | mcp | base/lifecycle | 4 |
 | mcp | base/link | 1 |
 | mcp | base/store | 1 |
 | mcp | base/transport | 2 |
 | mcp | machines | 2 |
-| mcp | mail | 7 |
+| mcp | mail | 8 |
 | mcp | preferences | 4 |
 | mcp | projects | 7 |
 | mcp | sessions | 11 |
@@ -345,7 +345,7 @@ other's port is no cycle.
 | machines | window | 1 |
 | machines port | machines | 5 |
 | mail | apps port | 2 |
-| mail | mail port | 15 |
+| mail | mail port | 18 |
 | mail | projects port | 1 |
 | mail | sessions port | 2 |
 | mail | sessions/context port | 1 |
@@ -354,7 +354,7 @@ other's port is no cycle.
 | mail port | mail | 16 |
 | mcp | apps port | 7 |
 | mcp | machines port | 2 |
-| mcp | mail port | 7 |
+| mcp | mail port | 8 |
 | mcp | preferences port | 4 |
 | mcp | projects port | 7 |
 | mcp | sessions | 6 |

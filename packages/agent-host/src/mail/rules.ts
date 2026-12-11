@@ -110,16 +110,18 @@ export function checkedBody(text: string): string {
 export const bodyRefusal = (text: string): Extract<Refusal, { why: 'too_long' }> | null =>
   text.length > BODY_CHARS ? { why: 'too_long', limit: BODY_CHARS } : null
 
-/** The choice a reply picks from what its mail offers: a number from the list, or 0 (none of them) with words of its own */
-export function pickedChoice(target: MailRow, choice: number | undefined, text: string | undefined): { n: number; text: string } | undefined {
-  if (!target.choices) {
-    if (choice !== undefined) throw new MailRefused({ why: 'no_choices', mailId: target.id })
-    return undefined
-  }
-  if (choice === undefined || !Number.isInteger(choice) || choice < 0 || choice > target.choices.length) throw new MailRefused({ why: 'choice_needed', mailId: target.id, choices: target.choices, ...(choice !== undefined ? { given: choice } : {}) })
-  if (choice === 0) {
-    if (!text?.trim()) throw new MailRefused({ why: 'choice_zero_text' })
-    return { n: 0, text: 'None of these' }
-  }
-  return { n: choice, text: target.choices[choice - 1] ?? '' }
+/** §1.4: choices go only with an ask, choice only with an answer, and every mail has words (an answer may pick a choice instead) */
+export function kindRefusal(kind: 'answer' | 'ask' | 'note', a: { text?: string | undefined; choice?: number | undefined; choices?: readonly string[] | undefined }): Refusal | null {
+  if (a.choices?.length && kind !== 'ask') return { why: 'choices_need_ask' }
+  if (a.choice !== undefined && kind !== 'answer') return { why: 'choice_needs_answer' }
+  if (!a.text?.trim() && a.choice === undefined) return { why: 'no_text' }
+  return null
+}
+
+/** The choice an answer picks from what its ask offers (docs/plans/mail-kinds.md §2.2 rule 6): none, or a number from the list */
+export function pickedChoice(ask: MailRow | undefined, mailId: string, choice: number | undefined): { n: number; text: string } | undefined {
+  if (choice === undefined) return undefined
+  if (!ask?.choices) throw new MailRefused({ why: 'no_choices', mailId: ask?.id ?? mailId })
+  if (!Number.isInteger(choice) || choice < 1 || choice > ask.choices.length) throw new MailRefused({ why: 'choice_needed', mailId: ask.id, choices: ask.choices, given: choice })
+  return { n: choice, text: ask.choices[choice - 1] ?? '' }
 }

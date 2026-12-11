@@ -97,11 +97,12 @@ export class MailMock {
     },
     answer: async (id, text, choice) => {
       const k = this.must(id)
-      // As `Mailbox.reply`: mail with choices takes one by number, 0 with words of its own; mail without takes none
+      // As `MailPerson.answer`: a choice is one of the mail's by number; 0, which the window's reply mode sends with words of its own, is an answer in words
       const { choices } = k.item
-      if (!choices && choice !== undefined) throw mockError(offersNoChoices(id), 'refused')
-      if (choices && (choice === undefined || choice < 0 || choice > choices.length)) throw mockError(`${offersChoices(id)}.`, 'refused')
-      const picked = choices && choice !== undefined ? { n: choice, text: choice === 0 ? 'None of these' : (choices[choice - 1] ?? '') } : undefined
+      const n = choice ? choice : undefined
+      if (!choices && n !== undefined) throw mockError(offersNoChoices(id), 'refused')
+      if (choices && n !== undefined && (n < 0 || n > choices.length)) throw mockError(`${offersChoices(id)}.`, 'refused')
+      const picked = choices && n !== undefined ? { n, text: choices[n - 1] ?? '' } : undefined
       const to = k.item.sender.kind === 'person' ? k.item.to : k.item.sender
       const sent = this.write({ sender: PERSON, to, body: text, needsReply: false, replyTo: id, ...(picked ? { choice: picked } : {}) })
       // As `Mailbox.reply`: only a mark still up is taken off, as answered

@@ -205,8 +205,8 @@ export class MailSessionsView {
       receiver: (id) => this.mailReceiver(id),
       deliver: (id, input, late) =>
         this.host.events.deliverMail(id, input, { leaving: () => this.host.closing, atRest: () => this.takesAsPlanned(id, input.joins === true) }, late),
-      note: (id, text) => {
-        if (this.host.meta.has(id)) this.host.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label: 'mail', text })
+      note: (id, line) => {
+        if (this.host.meta.has(id)) this.host.events.onEvent({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label: 'mail', audience: 'you', ...line })
       },
     }
   }

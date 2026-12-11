@@ -28,6 +28,8 @@ type Machine = {
   /** It takes this hub's mail (`LinkedMachine.takesMail`, #2067 item 2); undefined until it answered this connection's offer, and
    * not reachable for mail until then: a send is refused as to a machine that is down, nothing kept */
   takesMail?: boolean | undefined
+  /** It reads mail kinds (`LinkedMachine.takesMailKinds`); otherwise mail to it is downgraded (`forPeer`) */
+  takesMailKinds?: boolean
 }
 
 export function mailPeers(o: {
@@ -64,7 +66,7 @@ export function mailPeers(o: {
             const m = machines.get(id)
             return (
               m && {
-                id: m.id, name: m.name, reachable: m.reachable && m.takesMail !== undefined, mail: m.takesMail,
+                id: m.id, name: m.name, reachable: m.reachable && m.takesMail !== undefined, mail: m.takesMail, kinds: m.takesMailKinds === true,
                 call: (method: string, params: unknown) => m.call(method, params),
                 away: () => awayFact(m),
               }

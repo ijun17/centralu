@@ -181,7 +181,7 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
       // This host takes mail from the hub (#2067 item 2); `host` names this host's sessions in its mail, which the hub's Tasks reads in the hub's terms (#2268)
       return {
         ok: true as const,
-        ...(mailAcross && hubs ? { mail: true, host: mailAcross.hostId } : {}),
+        ...(mailAcross && hubs ? { mail: true, mailKinds: true, host: mailAcross.hostId } : {}),
         ...(appsAcross && hubs?.appsOn ? { apps: true } : {}),
       }
     },

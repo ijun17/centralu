@@ -18,10 +18,10 @@ const partyId = (to: MailTo) => (typeof to === 'object' ? ('sessionId' in to ? t
 function mailbox(calls: Calls, name = 'worker'): MailPort {
   const no = () => Promise.reject(new Error('not here'))
   return {
-    view: () => ({ me: addressOf(PARENT), party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : name, id: a.slice(-36, -28) }), message: () => null }),
+    view: () => ({ me: addressOf(PARENT), party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : name, id: a.slice(-36, -28) }), message: () => null, owed: () => null }),
     send: async (_caller, input) => {
       calls.push({ name: 'send', args: [{ ...input, to: partyId(input.to) }] })
-      return { id: 'h.m_1', to: addressOf(partyId(input.to)) }
+      return { id: 'h.m_1', to: addressOf(partyId(input.to)), owed: null }
     },
     reply: no,
     handled: no,
@@ -34,7 +34,7 @@ function mailbox(calls: Calls, name = 'worker'): MailPort {
 const send = (from: string, to: string, more: Record<string, unknown> = {}, name?: string) => {
   const calls: Calls = []
   const ctx = contextFor(from, world(), { mail: mailbox(calls, name) })
-  return runTool(ctx, 'mail', { action: 'send', args: { to, text: 'hello', needsReply: true, ...more } }).then((r) => ({ ...r, calls }))
+  return runTool(ctx, 'mail', { action: 'send', args: { to, kind: 'ask', text: 'hello', ...more } }).then((r) => ({ ...r, calls }))
 }
 
 describe('mail send', () => {
@@ -51,16 +51,16 @@ describe('mail send', () => {
     expect(MAIL_TEXTS.stoppedWithout(MAIL, by, { why: 'person' })).toMatch(/^\[Centralu\] Notice: "Untitled" \(c2000000\) was stopped/)
   })
 
-  it('says mail that needs no reply needs none', async () => {
-    expect((await send(PARENT, shortId(CHILD), { needsReply: false })).text).toMatch(/as h\.m_1\. It needs no reply\.$/)
+  it('says a note needs no answer', async () => {
+    expect((await send(PARENT, shortId(CHILD), { kind: 'note' })).text).toBe('Sent to "worker" (c2000000) as h.m_1, a note. It needs no answer.')
   })
 
-  it('takes no send without needsReply: the call is answered with the action\'s help', async () => {
+  it('takes no send without kind: the call is answered with the action\'s help', async () => {
     const calls: Calls = []
     const ctx = contextFor(PARENT, world(), { mail: mailbox(calls) })
     const r = await runTool(ctx, 'mail', { action: 'send', args: { to: shortId(CHILD), text: 'hello' } })
     expect(r.isError).toBe(true)
-    expect(r.text).toContain('needsReply')
+    expect(r.text).toContain('kind is required')
     expect(calls).toEqual([])
   })
 
@@ -94,7 +94,7 @@ describe('mail to an archived session', () => {
   it('is refused in W24\'s words, with how to read it, wherever the mailbox finds it archived', async () => {
     const box = mailbox([])
     box.reply = () => Promise.reject(new MailRefused({ why: 'cannot_write', to: addressOf('5e0c91aa-0000-4000-8000-000000000000'), reason: 'gone' }))
-    const r = await runTool(contextFor(PARENT, world(), { mail: box }), 'mail', { action: 'reply', args: { mailId: 'h.m_9', text: 'done' } })
+    const r = await runTool(contextFor(PARENT, world(), { mail: box }), 'mail', { action: 'reply', args: { mailId: 'h.m_9', kind: 'answer', text: 'done' } })
     expect(r).toEqual({
       isError: true,
       text: 'Not sent: "worker" (5e0c91aa) is archived, and an archived session gets no mail. It can still be read with sessions(action="read", args={sessionId: "5e0c91aa"}).\nInstead: start a new session.',

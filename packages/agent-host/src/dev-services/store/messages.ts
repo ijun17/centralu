@@ -1,7 +1,7 @@
 import { isObj } from '../../kernel/json-value.js'
 import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
-import type { StoredMessage } from '@cc/protocol'
+import { CONTINUE_WORDS, type StoredMessage } from '@cc/protocol'
 import { parseJson } from '../../kernel/json.js'
 import { INDEXED_KINDS, indexedText } from './search-index.js'
 
@@ -283,21 +283,23 @@ export class MessageRecords {
   }
 
   /**
-   * The newest message of this session the person sent from Centralu's window (`byPerson`: the composer, or the fixed text a click of theirs sends,
-   * docs/plans/cited-requests.md §3), or null. A row with no
-   * source mark is not enough: a caught-up CLI transcript, an app's text and a first prompt have none either
+   * Whether the person wrote to this session after `since` from Centralu's window (`byPerson`: the composer, or the fixed text a click of theirs
+   * sends, docs/plans/cited-requests.md §3), a slash command and Continue's words aside (docs/plans/mail-kinds.md §3.2 b). A row with no source
+   * mark is not enough: a caught-up CLI transcript, an app's text and a first prompt have none either. In SQL, so a later command does not hide
+   * an earlier real message
    */
-  newestPersonMessage(sessionId: string): { seq: number; ts: number; text: string } | null {
-    const row = this.db
-      .prepare<unknown[], { seq: number; ts: number; payload: string }>(
-        `SELECT seq, ts, payload FROM messages
-         WHERE session_id = ? AND role = 'user' AND kind = 'text' AND json_valid(payload) AND json_extract(payload, '$.byPerson') = 1
-           AND json_type(payload, '$.from') IS NULL AND json_type(payload, '$.fromApp') IS NULL AND json_type(payload, '$.fromScript') IS NULL
-         ORDER BY seq DESC LIMIT 1`,
-      )
-      .get(sessionId)
-    const payload = row ? parseJson(row.payload) : undefined
-    return row && isObj(payload) ? { seq: row.seq, ts: row.ts, text: typeof payload.text === 'string' ? payload.text : '' } : null
+  personWroteSince(sessionId: string, since: number): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM messages
+           WHERE session_id = ? AND ts > ? AND role = 'user' AND kind = 'text' AND json_valid(payload) AND json_extract(payload, '$.byPerson') = 1
+             AND json_type(payload, '$.from') IS NULL AND json_type(payload, '$.fromApp') IS NULL AND json_type(payload, '$.fromScript') IS NULL
+             AND ltrim(COALESCE(json_extract(payload, '$.text'), '')) NOT LIKE '/%' AND COALESCE(json_extract(payload, '$.text'), '') <> ?
+           LIMIT 1`,
+        )
+        .get(sessionId, since, CONTINUE_WORDS) !== undefined
+    )
   }
 
   /** Whether the agent has written anything into this session: an `assistant` row, or a tool step it made (stored as `system`); the person's messages and notices do not count */

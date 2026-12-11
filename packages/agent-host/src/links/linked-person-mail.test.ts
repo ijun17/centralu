@@ -23,7 +23,7 @@ type Machine = Awaited<ReturnType<typeof machineHost>>
 const at = (host: Hub | Machine, sessionId: string) => sessionAddress(host.id, sessionId)
 const tool = (host: Hub | Machine, from: string, action: string, args: Record<string, unknown>) => host.mgr.assistantSlot.runCentraluTool(from, 'mail', { action, args })
 /** The id a send's answer names (W12), or a held one's */
-const idOf = (r: { text: string }) => / as (\S+?)[.:](?: |$)/.exec(r.text)?.[1] ?? /^Held (\S+) /.exec(r.text)?.[1] ?? ''
+const idOf = (r: { text: string }) => / as (\S+?)[.:,](?: |$)/.exec(r.text)?.[1] ?? /^Held (\S+) /.exec(r.text)?.[1] ?? ''
 
 /** The person's side of the hub's mailbox, as main.ts wires it */
 function personOf(hub: Hub): MailPerson {
@@ -48,7 +48,7 @@ async function rig() {
 describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)", () => {
   it("a child the hub started asks the person a question with choices: it is in the hub's Inbox, and the machine keeps the copy", async () => {
     const { machine, hub, person, hubPerson } = await rig()
-    const r = await tool(machine, C1, 'send', { to: 'person', text: 'the tool here stopped answering: wait or stop?', choices: ['wait', 'stop'], needsReply: true })
+    const r = await tool(machine, C1, 'send', { to: 'person', text: 'the tool here stopped answering: wait or stop?', choices: ['wait', 'stop'], kind: 'ask' })
     expect(r.text).toMatch(/^Sent to the person as \S+\. You are woken when it answers/)
     const id = idOf(r)
     expect(hub.store.mailbox.messages.message(id)).toMatchObject({ sender: at(hub, `m1.${C1}`), needsReply: true, choices: ['wait', 'stop'] })
@@ -61,7 +61,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
 
   it("a session opened on the machine reaches the person there too, as the one hub that links it; the person's answer comes back as the person's word", async () => {
     const { machine, hub, person, hubPerson } = await rig()
-    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask' }))
     expect(hub.store.mailbox.messages.message(id)).toMatchObject({ sender: at(hub, `m1.${W1}`) })
     const answer = await person.answer(id, 'main')
     // Written on the machine from the hub's person, answering the copy
@@ -72,7 +72,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     // (a session's mail is due 2 s later, so a burst is one delivery)
     expect(machine.store.mailbox.messages.recipient(answer.id, at(machine, W1))!.dueAt - machine.store.mailbox.messages.message(answer.id)!.createdAt).toBeLessThan(1000)
     const read = await tool(machine, W1, 'read', { mailId: answer.id })
-    expect(read.text).toContain(`[Centralu] Reply from the person to your ${id} "which branch?". Id: ${answer.id}`)
+    expect(read.text).toContain(`[Centralu] Answer from the person, in reply to ${id} "which branch?". Id: ${answer.id}`)
     expect(read.text).not.toContain('an agent, not the person')
   })
 
@@ -85,7 +85,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
   it('the Inbox shows the machine session with its state as the hub mirrors it', async () => {
     const { machine, hub, person } = await rig()
     await eventually(() => (hub.links.get('m1')?.lastKnown('sessions') ?? []).length >= 2)
-    idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
+    idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask' }))
     const owner = person.inbox().waiting[0]!.sender
     expect(owner).toMatchObject({ name: 'w1 on Remote box' })
     expect(owner.state).toBe(machine.mgr.table.sessionInfo(W1)!.state)
@@ -93,7 +93,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
 
   it('the person’s answer to a session deleted there names it, not its address, in the sentence the agent’s tool says (owner 12-05)', async () => {
     const { machine, person } = await rig()
-    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask' }))
     await machine.mgr.archive.trash.trashSession(W1)
     await expect(person.answer(id, 'main')).rejects.toThrow(/^Not sent: "w1 on Remote box" \(m1\.\S+\) is archived, and an archived session gets no mail\./)
   })
@@ -106,14 +106,14 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     const again = new LinkedHubs({ call: async () => undefined, settings: machine.store.settings })
     expect(again.mailHubs().map((h) => ({ id: h.id, name: h.name, reachable: h.reachable, you: h.you }))).toEqual([{ id: hub.id, name: 'Hub mac', reachable: false, you: 'm1' }])
     machine.mail!.across.linkUp(mailPeers({ hostId: machine.id, selfName: () => 'Remote box', hubs: again, settings: machine.store.settings }))
-    await tool(machine, W1, 'send', { to: 'person', text: 'ping', needsReply: true })
+    await tool(machine, W1, 'send', { to: 'person', text: 'ping', kind: 'ask' })
     expect(machine.store.mailbox.messages.feedOf(PERSON, { limit: 10 })).toEqual([])
   })
 
   it('with several hubs and none that started the session, it stays in this computer’s Inbox', async () => {
     const { machine, hub } = await rig()
     machine.mail!.across.personTarget = () => ({ several: true })
-    const r = await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true })
+    const r = await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask' })
     expect(r.text).toMatch(/^Sent to the person as /)
     expect(machine.store.mailbox.messages.feedOf(PERSON, { limit: 10 }).map((m) => m.body)).toEqual(['which branch?'])
     expect(hub.store.mailbox.messages.feedOf(PERSON, { limit: 10 })).toEqual([])
@@ -121,7 +121,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
 
   it("the person's answer the machine refuses is refused in the Inbox with the reason, and nothing is written", async () => {
     const { machine, person } = await rig()
-    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', needsReply: true }))
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which branch?', kind: 'ask' }))
     machine.mail!.across.fromHub = () => ({ ok: false, why: 'not_allowed', text: 'Hub mac may send mail only from its own side.' })
     await expect(person.answer(id, 'main')).rejects.toMatchObject({ code: 'refused', data: { reason: 'across' } })
     expect(machine.store.mailbox.messages.feedOf(at(machine, W1), { limit: 10 }).map((m) => m.id)).toEqual([id])
@@ -131,7 +131,7 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
 describe('the person marks done a mail of a machine that is not connected (#2226)', () => {
   it('leaves the Inbox at once, and the machine learns it when the link is back', async () => {
     const { machine, hub, person, hubPerson } = await rig()
-    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'shall I merge?', needsReply: true }))
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'shall I merge?', kind: 'ask' }))
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => !hub.links.get('m1')!.reachable)
     person.done(id)
@@ -332,22 +332,24 @@ function losesNextHubMail(machine: Machine) {
 describe('a question with choices asked across: the asking side keeps them in its copy, so a pick by number is taken there', () => {
   it("the hub's person picks by number, and the machine's session reads the choice it names", async () => {
     const { machine, person } = await rig()
-    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], needsReply: true }))
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], kind: 'ask' }))
     const answer = await person.answer(id, 'elm', 2)
     expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain('It picks choice 2: "elm".')
   })
 
-  it('none of them, with words of its own (choice 0), is taken there with those words', async () => {
+  // The window's reply mode sends choice 0 with words: an answer in words, which ends the ask and picks none (docs/plans/mail-kinds.md §5)
+  it("an answer in words, as the window's reply mode sends it (choice 0), is taken there as words that end the ask and pick none", async () => {
     const { machine, person } = await rig()
-    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], needsReply: true }))
+    const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], kind: 'ask' }))
     const answer = await person.answer(id, 'ash, neither of those', 0)
-    expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain('> ash, neither of those\nIt picks none of the choices.')
+    expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain(`> ash, neither of those\nIt ends your ${id} and picks none of your choices.`)
+    expect(machine.store.mailbox.messages.message(answer.id)?.facts).toEqual({})
   })
 
   it("a child's question to its parent on the hub: the parent's pick by number reaches the child as that choice", async () => {
     const { machine, hub } = await rig()
-    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'oak or elm?', choices: ['oak', 'elm'], needsReply: true }))
-    expect((await tool(hub, H1, 'reply', { mailId: id, text: 'elm', choice: 2 })).text).toMatch(/^Replied to /)
+    const id = idOf(await tool(machine, C1, 'send', { to: 'parent', text: 'oak or elm?', choices: ['oak', 'elm'], kind: 'ask' }))
+    expect((await tool(hub, H1, 'reply', { mailId: id, kind: 'answer', text: 'elm', choice: 2 })).text).toMatch(/^Answered /)
     // The question, read on the machine, lists the parent's answer to it
     const answer = /^- (\S+) from /m.exec((await tool(machine, C1, 'read', { mailId: id })).text)?.[1] ?? ''
     expect((await tool(machine, C1, 'read', { mailId: answer })).text).toContain('It picks choice 2: "elm".')
@@ -356,7 +358,7 @@ describe('a question with choices asked across: the asking side keeps them in it
   it('a send whose answer was lost keeps its choices once the copy is taken up: the pick that arrives is taken', async () => {
     const { machine, person } = await rig()
     losesNextHubMail(machine)
-    expect((await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], needsReply: true })).isError).toBe(true)
+    expect((await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], kind: 'ask' })).isError).toBe(true)
     const [mail] = person.inbox().waiting
     const answer = await person.answer(mail!.id, 'elm', 2)
     expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain('It picks choice 2: "elm".')
@@ -365,24 +367,24 @@ describe('a question with choices asked across: the asking side keeps them in it
   it('sent again with the same choices in the same order, a send whose answer was lost stays one mail', async () => {
     const { machine, person } = await rig()
     losesNextHubMail(machine)
-    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], needsReply: true })).isError).toBe(true)
-    await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], needsReply: true })
+    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], kind: 'ask' })).isError).toBe(true)
+    await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], kind: 'ask' })
     expect(person.inbox().waiting.map((m) => m.choices)).toEqual([['oak', 'elm']])
   })
 
   it('an empty list of choices and none are one: sent again without them, a send whose answer was lost stays one mail', async () => {
     const { machine, person } = await rig()
     losesNextHubMail(machine)
-    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: [], needsReply: true })).isError).toBe(true)
-    await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', needsReply: true })
+    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: [], kind: 'ask' })).isError).toBe(true)
+    await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', kind: 'ask' })
     expect(person.inbox().waiting.map((m) => m.body)).toEqual(['which tree?'])
   })
 
   it('sent again with other choices, a send whose answer was lost is another mail: each pick is read against its own list', async () => {
     const { machine, person } = await rig()
     losesNextHubMail(machine)
-    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], needsReply: true })).isError).toBe(true)
-    const again = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['ash', 'oak', 'elm'], needsReply: true }))
+    expect((await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['oak', 'elm'], kind: 'ask' })).isError).toBe(true)
+    const again = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'which tree?', choices: ['ash', 'oak', 'elm'], kind: 'ask' }))
     const waiting = person.inbox().waiting
     expect(waiting.map((m) => m.choices)).toEqual([['ash', 'oak', 'elm'], ['oak', 'elm']])
     const answer = await person.answer(again, 'oak', 2)

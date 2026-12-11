@@ -66,8 +66,8 @@ test('a written answer in the reply box reaches the session as the answer to tha
     const { result } = await hostCall(port, 'mail.read', { id: QUESTION })
     const view = result as { mail: { needsReply: boolean; answered: boolean }; replies: { body: string; replyTo: string | null; sender: { kind: string }; choice: { n: number } | null }[] }
     expect(view.replies).toMatchObject([{ body: 'Both, in one line each', replyTo: QUESTION, sender: { kind: 'person' } }])
-    // Words of the person's own on mail with choices: none of them (0)
-    expect(view.replies[0]?.choice).toMatchObject({ n: 0 })
+    // Words of the person's own on mail with choices: an answer in words, which picks none (docs/plans/mail-kinds.md §5)
+    expect(view.replies[0]?.choice).toBeNull()
     expect(view.mail).toMatchObject({ needsReply: false, answered: true })
     await expect(page.getByTestId('app-crashed')).toHaveCount(0)
   } finally {

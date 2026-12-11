@@ -147,7 +147,7 @@ describe('a starred session (docs/agent-host/tool-profiles.md "Stars")', () => {
     const mine = await run(PARENT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])
     expect(mine).toMatchObject({
       isError: true,
-      text: 'Not archived: "docs" (c3000000) is starred by the person.\nInstead: mail them, mail(action="send", args={to: "c3000000", text: "…", needsReply: true}), or ask the person.',
+      text: 'Not archived: "docs" (c3000000) is starred by the person.\nInstead: mail them, mail(action="send", args={to: "c3000000", kind: "ask", text: "…"}), or ask the person.',
     })
     const assistant = await run(ASSISTANT, { action: 'archive', args: { sessionId: shortId(SIBLING) } }, starred, [SIBLING])
     expect(assistant).toMatchObject({

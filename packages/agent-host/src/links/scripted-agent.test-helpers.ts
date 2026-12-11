@@ -85,8 +85,10 @@ class ScriptedHandle implements SessionHandle {
     this.open = true
     const id = `${this.sessionId.slice(0, 8)}-${++this.seq}`
     // What the task says, not Centralu's words around it, whatever they say: a wake's reminder, and a frame's bracketed line (start_agent's),
-    // quoted when the task came as mail
-    const said = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').replace(/^(> )?\[.*\]$/gm, '')
+    // quoted when the task came as mail; under a mail's frame ("[Centralu] …"), only its quoted lines, the mail's own words
+    const bare = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
+    const quoted = /^\[Centralu\] /m.test(bare) ? bare.split('\n').filter((l) => l.startsWith('> ')).join('\n') : bare
+    const said = quoted.replace(/^(> )?\[.*\]$/gm, '')
     if (/approve/i.test(said)) {
       this.approvals.add(id)
       this.emit({ type: 'approval_request', sessionId: this.sessionId, requestId: id, detail: { kind: 'command', command: 'echo linked', cwd: '.' } })

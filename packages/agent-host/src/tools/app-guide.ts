@@ -180,7 +180,7 @@ Rules to follow (the app folder's AGENTS.md has the detailed rules — read it o
   write files into the app folder.
 - stdout is the MCP channel. Log with console.error.
 - To start a session of the person's agent (centralu.agent: its work is a mail that needs a reply,
-  whose replies centralu.answers reads), call another app (centralu.callApp), or read Centralu's data
+  whose answer centralu.answers reads), call another app (centralu.callApp), or read Centralu's data
   (centralu.host), declare it under "uses" in the manifest (agent, apps, host). Centralu refuses a
   request that was not declared.
 - Do not touch files outside the app unless the person separately asks you to.

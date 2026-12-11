@@ -12,6 +12,7 @@ import { resolve, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { archivedRefusal, mailRefusal } from './mail-texts.js'
 import { appName, listLine, mailText, partyText } from './mail-reading.js'
+import { replied, sentText, toPerson } from './mail-results.js'
 
 /*
  * The `mail` tool (docs/agent-host/tool-profiles.md "Mail"): every message between agents and to the person. The mailbox keeps
@@ -30,6 +31,8 @@ function withinRead(all: readonly string[]): { lines: string[]; more: number } {
 }
 
 const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find gave it: "m_01…" (with "<computer>." before it from another computer)')
+
+const CHOICES = z.array(z.string()).optional().describe('answers to pick from by number')
 
 const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found' } as const
 type Verb = keyof typeof verbs
@@ -92,11 +95,11 @@ function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { 
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
-    summary: 'mail, sent and received. With no args: your unread mail and mail waiting for your reply. With sessionId: that session\'s mail.',
+    summary: 'mail, sent and received. With no args: your unread mail and mail waiting for your answer. With sessionId: that session\'s mail.',
     args: z.object({
       words: findWords().optional(),
       since: z.string().optional().describe(`sent since: ${SINCE_FORMS}`),
-      unanswered: z.enum(['by me', 'by them']).optional().describe('"by me": mail waiting for your reply; "by them": mail you sent that waits for its reply'),
+      unanswered: z.enum(['by me', 'by them']).optional().describe('"by me": mail waiting for your answer; "by them": mail you sent that waits for its answer'),
       sessionId: z.string().optional().describe("that session's mail, sent and received"),
     }),
     run: (a, ctx) =>
@@ -113,7 +116,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
           ...(a.unanswered ? { unanswered: a.unanswered } : {}),
           ...(party && typeof party.to === 'object' && 'sessionId' in party.to ? { sessionId: party.to.sessionId } : {}),
         })
-        if (items.length === 0) return a.words || a.since || a.unanswered || a.sessionId ? 'No mail matches.' : 'No unread mail, and none waits for your reply.'
+        if (items.length === 0) return a.words || a.since || a.unanswered || a.sessionId ? 'No mail matches.' : 'No unread mail, and none waits for your answer.'
         const { lines, more } = withinRead(items.map((i) => `- ${listLine(i, ops)}`))
         return [...lines, ...(more ? [`${more} more: add words or since.`] : []), `Read one: ${call('mail', 'read', { mailId: FILL })}.`].join('\n')
       }),
@@ -142,35 +145,42 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'send',
-    summary: 'a new mail to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id.',
-    detail: 'needsReply is required: true when you need an answer. choices: answers the reply picks from by number; 0 is always "none of these".',
+    summary: 'a new ask or note to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id.',
+    detail:
+      'kind is required. "ask": a task or question its reader must answer; add choices to offer answers to pick from. "note": it needs no answer. ' +
+      'To the person, write Markdown: the question first, then short paragraphs or a list.',
     args: z.object({
       to: z.string().describe('"person", "assistant", "parent" (the session that started you) or a session id'),
+      kind: z.enum(['ask', 'note']),
       text: z.string(),
-      needsReply: z.boolean().describe('true: the reader must answer; false: it needs no reply'),
-      choices: z.array(z.string()).optional().describe('answers the reply picks from by number'),
+      choices: CHOICES,
     }),
-    example: { to: 'person', text: 'Merge now or wait for the review?', needsReply: true, choices: ['Merge now', 'Wait for the review'] },
+    example: { to: 'person', kind: 'ask', text: 'Merge now or wait for the review?', choices: ['Merge now', 'Wait for the review'] },
     run: (a, ctx) =>
       withOps(ctx, 'send', async (ops) => {
         const r = recipient(ctx, a.to, { send: true })
         if ('refused' in r) return r.refused
-        const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.needsReply, ...(a.choices ? { choices: a.choices } : {}) })
-        // W12; W24 for a session that was handed off
-        if (r.note) return `Sent to ${partyText(sent.to, ops)} as ${sent.id}: ${r.note}${a.needsReply ? ' You are woken when it answers.' : ' It needs no reply.'}`
-        return `Sent to ${partyText(sent.to, ops)} as ${sent.id}.${a.needsReply ? ' You are woken when it answers; meanwhile do other work or end your turn.' : ' It needs no reply.'}`
+        const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.kind === 'ask', ...(a.choices ? { choices: a.choices } : {}) })
+        return sentText(sent, a.kind, r.note, ops)
       }),
   }),
   action({
     name: 'reply',
-    summary: 'answer that mail.',
-    detail: 'Mail with choices needs choice: the number of one, or 0 (none of these) with text saying what.',
-    args: z.object({ mailId: MAIL_ID, text: z.string(), choice: z.number().int().optional().describe("the number of the mail's choice you pick; 0 is none of these") }),
+    summary: 'an answer, ask or note to that mail. A question back is an ask.',
+    detail:
+      'kind is required. "answer": your answer or result; it ends the ask you owe at mailId or nearest above it. On an ask with choices give choice (its number), or text to answer in words. ' +
+      '"ask": the other side must answer it; what you owe stays yours. "note": more to say; nobody owes anything for it.',
+    args: z.object({
+      mailId: MAIL_ID,
+      kind: z.enum(['answer', 'ask', 'note']),
+      text: z.string().optional(),
+      choice: z.number().int().min(1).optional().describe("the number of the ask's choice you pick"),
+      choices: CHOICES,
+    }),
     run: (a, ctx) =>
       withOps(ctx, 'reply', async (ops) => {
-        const r = await ops.reply({ mailId: a.mailId, text: a.text, ...(a.choice !== undefined ? { choice: a.choice } : {}) })
-        // W13, one text for every reply: the other side of the mail it answers is the one the reply went to
-        return `Replied to ${r.answers.id} from ${partyText(r.to, ops)}.`
+        const r = await ops.reply({ mailId: a.mailId, kind: a.kind, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}), ...(a.choices ? { choices: a.choices } : {}) })
+        return replied(r, a.kind, ops) + toPerson(r, a.kind === 'ask')
       }),
   }),
   action({
@@ -195,6 +205,6 @@ export const MAIL_TOOL: ToolSpec<ToolContext> = {
   name: 'mail',
   title: 'messages between agents and the person',
   purpose:
-    "Use this for every message between agents, and to the person. Set needsReply on every send: true marks mail the reader must answer; replying to it clears the mark, and a reader who rests with it unanswered is reminded. To ask something before you can answer a mail, send a new one. To offer choices, add choices; the reply picks one by its number. Do not mail only to acknowledge, thank or report progress nobody asked for. To see how another session's work is going, read it with sessions.",
+    'Use this for every message between agents, and to the person. Every mail has a kind. "ask": its reader must answer it, and is reminded if it rests without answering. "answer": your answer or result to an ask you got; only this or handled ends it. "note": nobody owes anything. Do not mail only to acknowledge, thank or report progress nobody asked for. To see how another session\'s work is going, read it with sessions.',
   actions: ACTIONS,
 }

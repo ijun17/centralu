@@ -508,8 +508,8 @@ describe('starting another agent in the same project', () => {
     await w.until(() => !!handleOf(c)?.sent.length)
     delivery.stop()
     expect(openTasks(s, c)).toHaveLength(1)
-    expect(handleOf(c)!.sent[0]).toContain('It needs your reply.')
-    expect(handleOf(c)!.sent[0]).toContain(`needs its sender's decision first, ask, and back what you say with evidence so a mistake does not spread: mail(action="send", args={to: "${s.slice(0, 8)}"`)
+    expect(handleOf(c)!.sent[0]).toContain('It needs your answer.')
+    expect(handleOf(c)!.sent[0]).toContain('A question to its sender first: the same call with kind: "ask"; back what you say with evidence.')
   })
 
   // Owner 12-06 (#2633 stop rule): a stop leaves what its busy child had queued owed and waiting; only mail sent after the stop wakes it
@@ -522,7 +522,7 @@ describe('starting another agent in the same project', () => {
     // The child's tool holds a message for the turn's end, so mail to it waits while it works
     const claude = w.adapters.get('claude')!
     claude.capabilities = { ...claude.capabilities, midTurnInput: false }
-    const sent = await w.mgr.assistantSlot.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'And the docs?', needsReply: true } })
+    const sent = await w.mgr.assistantSlot.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'And the docs?', kind: 'ask' } })
     expect(sent.isError).not.toBe(true)
     const queued = w.store.mailbox.messages.feedOf(addr(c), { limit: 50 }).find((m) => m.body === 'And the docs?')!
     expect(w.store.mailbox.messages.recipient(queued.id, addr(c))).toMatchObject({ deliveredAt: null })
@@ -539,7 +539,7 @@ describe('starting another agent in the same project', () => {
     expect(handleOf(c)!.sent).toHaveLength(1)
     expect(w.store.mailbox.messages.recipient(queued.id, addr(c))).toMatchObject({ settled: null, deliveredAt: null })
     // Mail sent after the stop wakes the child, and what waited goes with it
-    await w.mgr.assistantSlot.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'One more thing.', needsReply: false } })
+    await w.mgr.assistantSlot.runCentraluTool(s, 'mail', { action: 'send', args: { to: c.slice(0, 8), text: 'One more thing.', kind: 'note' } })
     await w.until(() => handleOf(c)!.sent.length === 2)
     expect(handleOf(c)!.sent[1]).toContain('One more thing.')
     expect(handleOf(c)!.sent[1]).toContain('And the docs?')
@@ -730,7 +730,7 @@ describe('starting another agent in the same project', () => {
       const run = async (name: string, action: string, args: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(kid!.id, name, { action, args })
       expect(await run('sessions', 'read', { sessionId: sib!.id.slice(0, 8) })).not.toHaveProperty('isError')
       expect(await run('sessions', 'read', { sessionId: orch.id })).toEqual({ isError: true, text: expect.stringContaining(`no session you can see has the id "${orch.id}"`) })
-      expect(await run('mail', 'send', { to: 'parent', text: 'which release?', needsReply: true })).not.toHaveProperty('isError')
+      expect(await run('mail', 'send', { to: 'parent', text: 'which release?', kind: 'ask' })).not.toHaveProperty('isError')
       expect(await run('sessions', 'stop', { sessionId: sib!.id })).toEqual({ isError: true, text: expect.stringContaining('You can stop only sessions you started.') })
       expect(handleOf(sib!.id)!.interrupted).toBe(0)
       // The Assistant's own tool is not served to it

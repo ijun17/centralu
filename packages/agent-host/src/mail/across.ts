@@ -1,8 +1,10 @@
 import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams, displayName } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
-import { MailRefused, type Refusal } from './port.js'
-import { completes, unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
+import { MailRefused, type Ending, type Refusal } from './port.js'
+import { unreachable, type AcrossPeer, type AcrossSent, type Answer, type Kept } from './across-core.js'
+import { endedOf, forPeer, writeReply, type KindFields } from './kinds-across.js'
+import { completes } from './shown-ids.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
@@ -18,7 +20,7 @@ import { AcrossReceipts } from './across-receipts.js'
  */
 
 /** A send across: its fields */
-type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; choices?: string[]; choice?: number }
+type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; ends?: boolean; choices?: string[]; choice?: number }
 /** The fields of a send that cross, but its words, which `Way.params` takes */
 type Fields = Omit<Kept, 'question' | 'text'>
 /** How a send reaches the other side (`MailAcross.way`) */
@@ -94,6 +96,7 @@ export class MailAcross extends AcrossReceipts {
       text: input.text,
       needsReply: input.needsReply,
       ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+      ...(input.replyTo && input.ends !== undefined ? { ends: input.ends } : {}),
       // None given and an empty list are one: the mailbox writes both as a mail without choices (`Mailbox.send`)
       ...(input.choices?.length ? { choices: input.choices } : {}),
       ...(input.choice !== undefined ? { choice: input.choice } : {}),
@@ -140,7 +143,7 @@ export class MailAcross extends AcrossReceipts {
         method: 'host.mail',
         from: { machineId: route.machineId },
         // The machine shows the sender as it reads here, with this computer's name
-        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...fields, text, id }) satisfies HostMailParams,
+        params: (id, text) => ({ from: sender, name: `${sender === PERSON ? 'the person' : this.d.reach.labelOf(sender)} on ${this.selfName()}`, to: route.sessionId, ...this.fieldsFor({ ...fields, text }, m), id }) satisfies HostMailParams,
       }
     }
     const sessionId = sessionIdOf(sender)
@@ -151,7 +154,7 @@ export class MailAcross extends AcrossReceipts {
       peer: h,
       method: 'hub.mail',
       from: { hubId: route.hubId },
-      params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...fields, text, id }) satisfies HubMailParams,
+      params: (id, text) => ({ sessionId, to: this.asHubNames(route.hubId, to), name: this.d.reach.labelOf(sender), ...this.fieldsFor({ ...fields, text }, h), id }) satisfies HubMailParams,
     }
   }
 
@@ -175,7 +178,7 @@ export class MailAcross extends AcrossReceipts {
     if (!h) return { ok: false, why: 'link_down', said: { fact: 'unlinked', computer: name } }
     // Its address there is the hub's to say: a second send of the same words reuses the id, and the hub takes it as the one it has
     const id = this.idFor(sender, 'parent', kept, name)
-    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...fields, id } satisfies HubMailParams))
+    const r = this.settle(id, await this.ask(h, 'hub.mail', { sessionId, name: this.d.reach.labelOf(sender), ...this.fieldsFor(fields, h), id } satisfies HubMailParams))
     if (!r.ok && (r.why === 'not_yours' || r.why === 'gone')) return { ok: false, why: 'gone', said: { fact: 'parent_gone', computer: name } }
     return this.wrote(sender, r.ok ? r.address : null, kept, name, r)
   }
@@ -184,6 +187,7 @@ export class MailAcross extends AcrossReceipts {
   private wrote(sender: string, to: string | null, fields: Kept, computer: string, r: Answer): AcrossSent {
     if (!r.ok) return { ok: false, why: r.why, said: r.said }
     const address = to && this.route(to) && this.foreign(to) ? to : null
+    let ended: Ending = { ended: null, withdrawn: [] }
     if (address) {
       this.names.set(address, `${r.to} on ${computer}`)
       // Kept already: the other side's row of it came while the answer was on its way
@@ -196,7 +200,17 @@ export class MailAcross extends AcrossReceipts {
         }
       }
     }
-    return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer }
+    // An answer ends its ask here only as the other side said, whoever kept the copy (docs/plans/mail-kinds.md §5)
+    if (address && fields.replyTo && fields.ends !== false && r.ended !== false && this.d.records.messages.message(r.messageId)) {
+      ended = this.d.mailbox.answeredAcross(sender, r.messageId, fields.replyTo)
+    }
+    return { ok: true, messageId: r.messageId, to: r.to, address: address ?? '', computer, ...ended }
+  }
+
+  /** `forPeer` for this peer: whether a reply carries choices is read off this side's copy of what it answers */
+  private fieldsFor<F extends KindFields>(f: F, peer: AcrossPeer) {
+    const { text, replyTo, ends, choice, ...rest } = f
+    return { ...rest, ...forPeer({ text, replyTo, ends, choice }, peer.kinds, (id) => Boolean(this.d.records.messages.message(id)?.choices)) }
   }
 
   // ── Taking from the other side ──
@@ -230,8 +244,10 @@ export class MailAcross extends AcrossReceipts {
       if (route.machineId === machine.id) return { ok: false, why: 'bad_address', text: `That is a session on your own computer: write to it by its id, ${route.sessionId}.` }
       const m = this.peers?.machine?.(route.machineId)
       if (!m) return { ok: false, why: 'link_down', text: `No machine linked to ${this.selfName()} now goes by ${route.machineId}, and no computer that links yours does either, so nothing was sent.` }
-      const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, text: p.text, ...pick(p) } satisfies HostMailParams)
-      return r.ok ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }) } : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
+      const r = await this.ask(m, 'host.mail', { from: sender, name: this.names.get(sender) ?? p.name, to: route.sessionId, ...this.fieldsFor({ text: p.text, ...pick(p) }, m) } satisfies HostMailParams)
+      return r.ok
+        ? { ok: true, messageId: r.messageId, to: `${r.to} on ${m.name}`, address: this.completed(to, r.address, { machineId: route.machineId }), ...endedOf(r) }
+        : { ok: false, why: r.why, text: r.text ?? `${m.name} did not take it (${r.why}).` }
     }
     return this.write(sender, to, p)
   }
@@ -266,14 +282,14 @@ export class MailAcross extends AcrossReceipts {
   private write(
     from: string,
     to: string,
-    p: { text: string; needsReply?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined },
+    p: { text: string; needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined },
   ): HubMailResult {
     if (p.id !== undefined) {
       if (!FOREIGN_ID.test(p.id) || p.id.startsWith(`${this.d.hostId}.`)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is not an id another computer may give a message.` }
       // Sent again after its answer was lost: the message written then is this one
       const had = this.d.records.messages.message(p.id)
       if (had) {
-        if (had.sender === from && this.d.records.messages.recipient(p.id, to)) return { ok: true, messageId: p.id, to: this.label(to, from), address: to }
+        if (had.sender === from && this.d.records.messages.recipient(p.id, to)) return { ok: true, messageId: p.id, to: this.label(to, from), address: to, ended: this.d.records.replies.isAnswer(had) }
         return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is the id of another message on ${this.selfName()}.` }
       }
     }
@@ -289,10 +305,11 @@ export class MailAcross extends AcrossReceipts {
         return { ok: false, why: 'not_allowed', text: `${displayName(this.nameOf(from), 200)} may send a notice only to a session that mailed it, and ${this.label(to, from)} did not, so nothing was written.` }
       }
       const id = p.id ? { id: p.id } : {}
-      const sent =
-        p.replyTo && !p.notice
-          ? this.d.mailbox.reply(from, { mailId: p.replyTo, text: p.text, ...(p.choice !== undefined ? { choice: p.choice } : {}), ...id }).message
-          : this.d.mailbox.send(from, { to, text: p.text, needsReply: p.notice ? false : (p.needsReply ?? true), ...(p.choices ? { choices: p.choices } : {}), ...id })
+      if (p.replyTo && !p.notice) {
+        const r = writeReply(this.d, from, { ...p, replyTo: p.replyTo })
+        return { ok: true, messageId: r.id, to: this.label(to), address: to, ended: r.ended }
+      }
+      const sent = this.d.mailbox.send(from, { to, text: p.text, needsReply: p.notice ? false : (p.needsReply ?? true), ...(p.choices ? { choices: p.choices } : {}), ...id })
       return { ok: true, messageId: sent.id, to: this.label(to), address: to }
     } catch (e) {
       const why = e instanceof MailRefused ? acrossWhy(e.refusal) : refusalReason(e)
@@ -334,8 +351,8 @@ function sideOf(address: string): string {
   return dot < 0 ? `session:${p.host}/` : `session:${p.host}/${p.sessionId.slice(0, dot + 1)}`
 }
 
-function pick(p: { needsReply?: boolean | undefined; replyTo?: string | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined }) {
-  return { ...(p.needsReply !== undefined ? { needsReply: p.needsReply } : {}), ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.notice ? { notice: true } : {}), ...(p.id ? { id: p.id } : {}), ...(p.choices ? { choices: p.choices } : {}), ...(p.choice !== undefined ? { choice: p.choice } : {}) }
+function pick(p: { needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined }) {
+  return { ...(p.needsReply !== undefined ? { needsReply: p.needsReply } : {}), ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.ends !== undefined ? { ends: p.ends } : {}), ...(p.notice ? { notice: true } : {}), ...(p.id ? { id: p.id } : {}), ...(p.choices ? { choices: p.choices } : {}), ...(p.choice !== undefined ? { choice: p.choice } : {}) }
 }
 
 const sessionIdOf = (sender: string): string | null => {

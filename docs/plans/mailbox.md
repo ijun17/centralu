@@ -29,9 +29,11 @@
 > - **§8.2, §8.3 (what a wake carries, the frame): replaced.** All the mail waiting for a session goes to it in one
 >   input, at rest or into a turn that takes input; no urgent mail, no gap between wakes, no one task per turn. One mail
 >   comes whole (W7, W8), more as a list (W9) (design §5.3).
-> - **§10 (the unanswered reminder): replaced by design §5.5 and §5.6.** 5 minutes after rest, again 20 minutes after
->   that reminder's turn ended, then marked handled and the sender told (W17, W18); the cycle rule replaces cover
->   (§10.3); §10.6.1's stop notice is W19 (a stop by the person or a session leaves the mail owed and tells its sender
+> - **§5 (a message, its marks) and §10 (the unanswered reminder): replaced by [mail-kinds.md](mail-kinds.md) §2, §3.**
+>   A mail is an ask, an answer or a note, and only an answer or `handled` ends an ask. The reminder comes after
+>   5 minutes of rest in all, again after 20 more, then the ask is marked handled and the sender told (W17, W18); an
+>   ask is set aside while its reader waits on an ask it sent under it, on the person, or for a task on another agent,
+>   which replaces cover (§10.3) and the cycle rule; §10.6.1's stop notice is W19 (a stop by the person or a session leaves the mail owed and tells its sender
 >   it arrives when the session runs again; an error, a usage limit, an archive or a delete marks it handled and says why, owner 12-06); §10.7's state table and §10.11
 >   no longer describe the build.
 > - **§11.3, §12.2 to §12.4 (the old tool beside the new, the person's thread methods): gone.** The person's side is

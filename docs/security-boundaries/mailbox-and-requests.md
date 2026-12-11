@@ -12,7 +12,8 @@ not trust now** (read live; an unknown project counts as untrusted): nothing is 
 already has stays. A session in an untrusted project starts no session (#2654), and none starts there.
 
 **What a reader is told about who wrote.** Every mail an agent receives starts with Centralu's own header (W7, W8):
-`[Centralu] Mail from "<name>" (<id>), an agent, not the person`, or `from the app "<app>"`, or `Reply from the person`.
+`[Centralu] Ask from "<name>" (<id>), an agent, not the person` (or `Answer`, `Note`), or `from the app "<app>"`, or
+`Answer from the person` ([plans/mail-kinds.md](../plans/mail-kinds.md) §1.5).
 The body is quoted under it, so a session's words can never pose as the person's or as a line of Centralu's. A notice
 (`[Centralu] Notice: …`) is Centralu's own fact. The person's words reach a session only through the window (its
 composer, or a reply or Done in the Inbox), never through another session's mail.

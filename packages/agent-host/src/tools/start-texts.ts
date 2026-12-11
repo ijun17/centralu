@@ -69,7 +69,7 @@ export const START_TEXTS: StartTexts = {
     const reason = { late: `${tool}'s model list was not available in time`, empty: `${tool} listed no models`, stale: `${tool}'s saved model list lacks it and a new one was not available in time` }[why]
     return `${what} not checked: ${reason}. If the session's first turn fails on it, ${remedy}`
   },
-  otherProject: (project) => `${JSON.stringify(project)} is not your project, and you start sessions only in your own; for work there, ask the Assistant: ${call('mail', 'send', { to: 'assistant', text: FILL, needsReply: true })}.`,
+  otherProject: (project) => `${JSON.stringify(project)} is not your project, and you start sessions only in your own; for work there, ask the Assistant: ${call('mail', 'send', { to: 'assistant', kind: 'ask', text: FILL })}.`,
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',
   startNoTool: (tool, installed) => `No agent named "${tool}" here. Installed tools: ${installed.join(', ') || 'none'}.`,

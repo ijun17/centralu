@@ -610,8 +610,9 @@ export abstract class LinkedMachineLife implements RoutedMachine {
     // Not known on this connection until the machine answers: mail owed to it waits for the answer, never reads as a machine that takes none
     if (this.link.client === client) this.mailBack = undefined
     try {
-      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, ...(this.deps.hubMail ? { mail: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
+      const answer = await client.call('host.hubOffer', { hub: { ...self, label }, ...(this.deps.hubMail ? { mail: true, mailKinds: true, you: this.id } : {}), ...(this.deps.hubApps ? { apps: true } : {}) })
       if (this.link.client === client) this.mailBack = isObj(answer) && answer.mail === true
+      if (this.link.client === client) this.kindsBack = isObj(answer) && answer.mailKinds === true
       if (this.link.client === client) this.appsBack = isObj(answer) && answer.apps === true
       // How its mail names its own sessions, which the hub's Tasks reads in its own terms (#2268)
       this.link.mailTermsAnswered(client, { hub: self.id, own: isObj(answer) && typeof answer.host === 'string' ? answer.host : null, computer: () => this.name })
@@ -619,6 +620,7 @@ export abstract class LinkedMachineLife implements RoutedMachine {
       // This connection was not told: neither side calls the other's mail or apps on it
       if (this.link.client === client) this.appsBack = false
       if (this.link.client === client) this.mailBack = false
+      if (this.link.client === client) this.kindsBack = false
     }
     if (this.link.client !== client) return
     // Whatever it said: mail owed to it goes now, or is settled by its answer (one that takes no mail drops a notice), never left for a later change
@@ -676,6 +678,12 @@ export abstract class LinkedMachineLife implements RoutedMachine {
   private mailBack: boolean | undefined = undefined
   get takesMail(): boolean | undefined {
     return this.mailBack
+  }
+
+  /** Whether the machine said, at this connection's offer, that it reads mail kinds (docs/plans/mail-kinds.md §5 `mailKinds`) */
+  private kindsBack = false
+  get takesMailKinds(): boolean {
+    return this.kindsBack
   }
 
   /** Whether the machine said, at this connection's offer, that it answers `host.apps` and `host.appCall` (#1938) */
