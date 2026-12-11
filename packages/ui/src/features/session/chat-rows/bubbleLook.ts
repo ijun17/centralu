@@ -1,4 +1,4 @@
-import { messageBubble } from '../../../components/bubble.js'
+import { bubbleLook } from '../../../components/bubble.js'
 
 /**
  * The person's bubble on the right, in one place for the row (ChatRow) and its pinned copy at the top (StickyUser). A message
@@ -9,8 +9,8 @@ export function isRelayed(item: { from?: unknown; fromApp?: unknown; fromScript?
   return Boolean(item.from || item.fromApp || item.fromScript)
 }
 
-/** The person's bubble, or a relayed one (`messageBubble`) */
-export const mineBubbleLook = (relayed: boolean): string => messageBubble(relayed ? 'theirs' : 'mine')
+/** The colour classes of the person's bubble, or of a relayed one */
+export const mineBubbleLook = (relayed: boolean): string => bubbleLook(relayed ? 'theirs' : 'mine')
 
 /** Markers for the person's bubble and for a relayed one (tests and the replay scenarios read them; the edges are tokens, not a stylesheet override) */
 export function mineBubbleAttrs(relayed: boolean): { 'data-mine-bubble': ''; 'data-relayed'?: '' } {

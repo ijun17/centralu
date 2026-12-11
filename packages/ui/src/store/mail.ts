@@ -90,8 +90,6 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
         // Read for the person: the host's `mail_changed` reads the list again
         set({ mailOpen: opened })
       } catch (e) {
-        // Only the mail still asked for says it failed: a later ask replaced this one
-        if (get().platform !== platform || opening !== id) return
         set({ toast: `Could not open this mail: ${errorMessage(e)}` })
       }
     },

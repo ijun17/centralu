@@ -4,7 +4,7 @@ import { partyName } from '@cc/core'
 import { FromArrowIcon, MailIcon } from '../../components/icons.jsx'
 import { MarkLine } from '../../components/MarkLine.jsx'
 import { Button } from '../../components/Button.jsx'
-import { messageBubble } from '../../components/bubble.js'
+import { bubbleLook } from '../../components/bubble.js'
 import { useStore } from '../../store/store.js'
 import type { DeliveredMail } from '../../store/state/mail.js'
 
@@ -65,7 +65,7 @@ function Delivered({ read }: { read: Read }) {
             {partyName(m.sender)} <FromArrowIcon />
           </div>
           {/* The cut is on an inner element with no padding of its own: a clamp hides at the padding edge, so on the bubble the seventh line's top showed in its bottom padding */}
-          <div className={`text-md ${messageBubble('theirs')}`}>
+          <div className={`rounded-bubble border px-3 py-2 text-md ${bubbleLook('theirs')}`}>
             <div className="line-clamp-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
               {m.body}
             </div>

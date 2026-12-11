@@ -87,11 +87,10 @@ export function Inbox() {
     setFromList(null)
   }, [left, closeMail])
   // Wide, the cursor's mail is read and shown with its replies (owner, 2026-12-11, #2728); one opened from All mail stays until the cursor moves
-  // A read that failed is tried again when the list is read again (a reconnect, a change): the row's mail is then a new object
-  const cursorMail = wide && onRow?.kind === 'mail' ? onRow.mail : null
+  const cursorMail = wide && onRow?.kind === 'mail' ? onRow.mail.id : null
   const nothingOpen = mailOpen === null
   useEffect(() => {
-    if (cursorMail !== null && nothingOpen) openListed(cursorMail.id)
+    if (cursorMail !== null && nothingOpen) openListed(cursorMail)
   }, [cursorMail, nothingOpen, openListed])
   const moveTo = useCallback(
     (to: number) => {

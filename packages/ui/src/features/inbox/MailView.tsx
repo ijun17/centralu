@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import type { MailItem } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
-import { messageBubble } from '../../components/bubble.js'
+import { bubbleLook } from '../../components/bubble.js'
 import { Button } from '../../components/Button.js'
 import { ChoiceList } from '../../components/ChoiceList.js'
 import { Fold } from '../../components/Fold.js'
@@ -28,7 +28,7 @@ export function MailView({ mail: m, replies, onOpenSession, onBack }: { mail: Ma
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => (sessionId === null ? undefined : s.sessions[sessionId]))
   return (
-    // The session panel's colours: its floor behind, its bubbles for who said what (`messageBubble`)
+    // The session panel's colours: its floor behind, its bubbles for who said what (`bubbleLook`)
     <div className="flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view">
       {session ? (
         <CompactHeader session={session} onOpenSession={() => onOpenSession(session.id)} onBack={onBack} />
@@ -72,7 +72,7 @@ function MailBubble({ mail: m, children }: { mail: MailItem; children?: ReactNod
         {partyName(m.sender)} → {partyName(m.to)} · <RelativeAge when={m.createdAt} />
       </span>
       {/* The person's own words stay as they typed them, as in the session view's `ChatRow`; others' are Markdown (#2228). Each in the session's bubble for its side */}
-      <div className={`max-w-[75%] break-words text-md ${mine ? 'whitespace-pre-wrap' : ''} ${messageBubble(mine ? 'mine' : 'theirs')}`}>
+      <div className={`max-w-[85%] break-words rounded-field border px-3 py-2 text-md ${mine ? 'whitespace-pre-wrap' : ''} ${bubbleLook(mine ? 'mine' : 'theirs')}`}>
         {mine ? m.body : <Markdown text={m.body} projectRoot={null} />}
       </div>
       {children}
