@@ -44,6 +44,13 @@ describe('the model a child starts on (#107, #729)', () => {
     expect(agentChoice({ model: 'sonnet' }, remembered, set, 'Tool')).toEqual({ model: 'sonnet', effort: 'low' })
     expect(agentChoice({ model: 'haiku' }, remembered, set, 'Tool')).toEqual({ model: 'haiku' })
   })
+  it('matches the named model to the setting and the remembered choice by the comparison it is given (an alias and its id)', () => {
+    const same = (a: string, b: string) => [a, b].every((n) => ['opus', 'claude-opus-5-5'].includes(n)) || a === b
+    expect(agentChoice({ model: 'opus' }, undefined, { heavy: { model: 'claude-opus-5-5', effort: 'max' } }, 'Tool', undefined, same)).toEqual({ model: 'opus', effort: 'max' })
+    expect(agentChoice({ model: 'opus' }, { model: 'claude-opus-5-5', effort: 'low' }, undefined, 'Tool', undefined, same)).toEqual({ model: 'opus', effort: 'low' })
+    // Without it, ids ignoring case: an alias does not meet its id
+    expect(agentChoice({ model: 'opus' }, undefined, { heavy: { model: 'claude-opus-5-5', effort: 'max' } }, 'Tool')).toEqual({ model: 'opus' })
+  })
   it('a difficulty takes the person\'s choice for it, and says so; an effort named still wins', () => {
     expect(agentChoice({ difficulty: 'heavy' }, remembered, setting, 'Tool')).toEqual({ model: 'opus', effort: 'max', difficulty: 'heavy' })
     expect(agentChoice({ difficulty: 'heavy', effort: 'high' }, remembered, setting, 'Tool')).toEqual({ model: 'opus', effort: 'high', difficulty: 'heavy' })
@@ -350,6 +357,21 @@ describe('starting another agent in the same project', () => {
       expect(handleOf(second.id)!.opts).toMatchObject({ model: 'gpt-big', effort: 'xhigh' })
       const wrong = await startTool(s, { task: 'three', tool: 'codex', model: 'gpt-small', effort: 'max' })
       expect(wrong).toMatchObject({ isError: true, text: expect.stringContaining('gpt-small has no effort "max"') })
+    })
+
+    // #2265: locally an alias the tool lists meets the id the person chose; with no list at hand, only the id does
+    it("gives an alias the effort the person set for the id it resolves to, by the tool's list", async () => {
+      const codex = w.adapters.get('codex')!
+      codex.listModels = async () => [option('gpt-big', ['low', 'high', 'xhigh']), { ...option('big', ['low', 'high', 'xhigh']), resolved: 'gpt-big' }, option('gpt-small')]
+      const s = await session()
+      expect((await startTool(s, { task: 'alias', tool: 'codex', model: 'big' })).isError).not.toBe(true)
+      await w.until(() => childrenOf(s).length === 1)
+      expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'big', effort: 'xhigh' })
+      codex.listModels = undefined
+      expect((await startTool(s, { task: 'no list', tool: 'codex', model: 'big' })).isError).not.toBe(true)
+      await w.until(() => childrenOf(s).length === 2)
+      const second = childrenOf(s).find((c) => c.id !== childrenOf(s)[0]!.id)!
+      expect(handleOf(second.id)!.opts.effort).toBeUndefined()
     })
 
     // #2749 item 7: a change is checked against the tool's list as a start is, the effort against the model it will run

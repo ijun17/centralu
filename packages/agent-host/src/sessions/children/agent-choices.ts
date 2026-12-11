@@ -5,7 +5,7 @@ import { gitValidBranchName } from '../../dev-services/git-worktree.js'
 import type { SessionCore } from '../session-core.js'
 import type { StartTexts } from '../start-facts.js'
 import type { ToolQueries } from '../tool-queries.js'
-import { agentBranch } from '../start-agent.js'
+import { agentBranch, type SameModel } from '../start-agent.js'
 import { START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 import type { SessionsModules } from '../other-modules.js'
 
@@ -56,6 +56,22 @@ export class AgentChoices {
     const asked = opts.branch?.trim()
     if (asked) return (await gitValidBranchName(asked)) ? { branch: asked } : { error: this.host.startTexts.badBranch(asked) }
     return { branch: agentBranch(basis, randomUUID()) }
+  }
+
+  /**
+   * Whether two names are one model by the tool's list (#2265): an alias (`opus`) and the id it resolves to now
+   * (`claude-opus-5-5`, `ModelOption.resolved`) are. Undefined when the tool lists no models in the check's bound: the
+   * caller then compares ids ignoring case
+   */
+  async sameModel(tool: string): Promise<SameModel | undefined> {
+    const got = this.host.adapters.get(tool)?.listModels ? await this.host.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS) : null
+    const models = got?.models ?? []
+    if (!models.length) return undefined
+    const key = (name: string) => {
+      const m = listedModel(models, name) ?? models.find((x) => x.id.toLowerCase() === name.toLowerCase())
+      return (m?.resolved ?? m?.id ?? name).toLowerCase()
+    }
+    return (a, b) => key(a) === key(b)
   }
 
   /**

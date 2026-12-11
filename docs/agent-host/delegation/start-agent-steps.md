@@ -29,10 +29,13 @@ refusal rules below, under both presets:
    without it, since the caller never named it.
 
    **A named model** (#2749) wins over `difficulty`; a named effort wins over every other. A model named without an effort
-   takes the effort the person set for that model in Settings → Agents, matched by id ignoring case, at the highest
-   difficulty that names it (heavy, then standard, then light; owner 12-11), else the project's remembered effort when the
-   remembered model is the one named, else the model's default (#2265). A start on a linked machine reads the same
-   inputs, the project's remembered choice only for a named model's effort: with nothing named, that machine picks.
+   takes the effort the person set for that model in Settings → Agents, at the highest difficulty that names it (heavy,
+   then standard, then light; owner 12-11), else the project's remembered effort when the remembered model is the one
+   named, else the model's default (#2265). "The one named" is read by the tool's list (`AgentChoices.sameModel`): an
+   alias (`opus`) and the id it resolves to now (`claude-opus-5-5`, `ModelOption.resolved`) are one model; with no list
+   in the check's bound, ids ignoring case. A start on a linked machine reads the same inputs, the project's remembered
+   choice only for a named model's effort (with nothing named, that machine picks), and compares ids ignoring case: the
+   hub does not read that machine's model list.
 
    The words on `difficulty` and `worktree` are the loose guidance #729 asked for (an agent may ignore them, and a
    project's AGENTS.md wins): light for lookups, small fixes and reviews, heavy for design, security and data loss; a

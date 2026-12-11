@@ -5,6 +5,9 @@ import { AgentDifficulty, APP_SLUG, oneLineText, type AgentModels, type ToolDefa
 /** Highest first: when several difficulties name one model with different efforts, the highest one's is the person's (#2265) */
 const HIGHEST_FIRST = [...AgentDifficulty.options].reverse()
 
+export type SameModel = (a: string, b: string) => boolean
+const sameId: SameModel = (a, b) => a.toLowerCase() === b.toLowerCase()
+
 /**
  * The model and effort a child starts on (#107, #729): a model the caller named (its effort; else, when a Settings
  * difficulty names that model, that setting's effort or none, #2265; else the remembered one for that model); else a difficulty's model the person
@@ -18,6 +21,8 @@ export function agentChoice(
   toolLabel: string,
   /** What runs when no model is settled here: the tool's default, or for a linked machine's child, what that machine picks */
   noModel = `${toolLabel}'s default model`,
+  /** Whether two names are one model: by the tool's list where it is at hand (`AgentChoices.sameModel`), else ids ignoring case */
+  same: SameModel = sameId,
 ): { model?: string; effort?: string; difficulty?: AgentDifficulty; fellBack?: string } {
   const picked = !asked.model && asked.difficulty ? byDifficulty?.[asked.difficulty] : undefined
   if (picked) {
@@ -25,9 +30,9 @@ export function agentChoice(
     return { model: picked.model, ...(effort ? { effort } : {}), difficulty: asked.difficulty }
   }
   const model = asked.model ?? remembered?.model ?? undefined
-  const named = asked.model?.toLowerCase()
-  const set = named ? HIGHEST_FIRST.map((d) => byDifficulty?.[d]).find((c) => c?.model.toLowerCase() === named) : undefined
-  const effort = asked.effort ?? (set ? set.effort : !asked.model || asked.model === remembered?.model ? (remembered?.effort ?? undefined) : undefined)
+  const named = asked.model
+  const set = named ? HIGHEST_FIRST.map((d) => byDifficulty?.[d]).find((c) => !!c && same(c.model, named)) : undefined
+  const effort = asked.effort ?? (set ? set.effort : !named || (remembered?.model && same(remembered.model, named)) ? (remembered?.effort ?? undefined) : undefined)
   const fellBack = !asked.model && asked.difficulty
     ? `no ${asked.difficulty} model is set for ${toolLabel}; it runs on ${model ? `"${model}"` : noModel}`
     : undefined

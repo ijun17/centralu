@@ -96,9 +96,14 @@ export class AgentStartFlow {
     if (outside && !runsOutside(tool)) {
       return done({ ok: false, error: this.host.startTexts.startCannotOutside(adapter.descriptor.label, [...this.host.adapters.keys()].filter(runsOutside)) })
     }
-    // The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107)
+    /*
+     * The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107). A model
+     * named alone finds the person's effort for it by the tool's list, so an alias meets its id (#2265)
+     */
+    const same = opts.model && !opts.effort ? await this.choices.sameModel(tool) : undefined
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
+      undefined, same,
     )
     // A setting's choice is checked as a named one is: a model retired since it was picked is refused with the list.
     // The caller never named it, so the remedy it reads is to tell the person or name a model, not to leave it out
