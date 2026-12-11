@@ -244,4 +244,5 @@ With the limited credential: refused: a session's own tool channel, which a Code
 
 Refused to a session's credential, whatever its class above says:
 
-- `agents.updateSettings`, when it sets the model or effort of its own session: a session never changes its own
+- `agents.switchTool`, when it switches the tool of its own session or one not below it: only a session above it does
+- `agents.updateSettings`, when it sets the model, effort, service tier or verbosity of its own session or one not below it: only a session above it changes those

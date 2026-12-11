@@ -5,18 +5,19 @@ import type { ReplyKind } from './port.js'
 /* Mail kinds as they cross a link (docs/plans/mail-kinds.md §5, linked-mail.md §13): what goes to a peer, and the kind of what comes from one */
 
 /**
- * What goes to a peer of a send's fields (docs/plans/mail-kinds.md §5): all of them to one that reads mail kinds. To an older one an answer
- * goes as its reply, with `choice: 0` when it answers an ask with choices in words (it refuses a missing choice); an ask or a note said in
- * reply goes as a new mail headed `Re <id>:`, so it settles nothing there
+ * What goes to a peer of a send's fields (docs/plans/mail-kinds.md §5): all of them to one that reads mail kinds. An answer in words to an
+ * ask with choices carries `choice: 0` to every peer: an older machine refuses a missing choice, one that reads kinds takes 0 as words
+ * (`writeReply`), and a hub that passes it on to another machine keeps no copy of the ask to tell (#2780). To an older peer an ask or a
+ * note said in reply goes as a new mail headed `Re <id>:`, so it settles nothing there
  */
 export type KindFields = { text: string; replyTo?: string | undefined; ends?: boolean | undefined; choice?: number | undefined }
 export function forPeer(f: KindFields, kinds: boolean | undefined, hasChoices: (id: string) => boolean): { text: string; replyTo?: string; ends?: boolean; choice?: number } {
   const { text, replyTo, ends, choice } = f
-  const picked = { text, ...(choice !== undefined ? { choice } : {}) }
-  if (replyTo === undefined) return picked
+  if (replyTo === undefined) return { text, ...(choice !== undefined ? { choice } : {}) }
+  const picked = { text, ...(choice !== undefined ? { choice } : ends !== false && hasChoices(replyTo) ? { choice: 0 } : {}) }
   if (kinds) return { ...picked, replyTo, ...(ends !== undefined ? { ends } : {}) }
   if (ends === false) return { ...picked, text: `Re ${replyTo}: ${text}` }
-  return { ...picked, replyTo, ...(choice === undefined && hasChoices(replyTo) ? { choice: 0 } : {}) }
+  return { ...picked, replyTo }
 }
 
 /**

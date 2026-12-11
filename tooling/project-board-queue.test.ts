@@ -2437,6 +2437,16 @@ function polledAt(q: { items: { updatedAt?: string }[]; batches: { updatedAt?: s
 const opened = (i: { pr: number }) => ({ notice: `author-${i.pr}` })
 
 describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW }, () => {
+  // Owner 2026-12-12 (#2764): an item whose own checks finished has nothing to push again for; it waits for a batch
+  it('tells an item whose own checks passed that it waits for a batch, with no push asked for', () => {
+    const q = stalledQueue([7])
+    Object.assign(q.items[0].ci, { verdict: 'quick', runs: [{ id: 907, status: 'completed' }], pending: [] })
+    const at = (m: number) => polledAt(q, T0 + m * MIN, { ref })
+    at(0)
+    at(STALL_MS / MIN + 1)
+    expect(stalls(q)[0]!.text).toBe(`Merge queue: #7 has made no progress for ${STALL_MS / MIN + 1} minutes (in CI at 7aaaaaa): its checks passed; it waits for a batch. The queue keeps waiting and changes nothing.`)
+  })
+
   it('tells no one before the limit, once after it to the queuing session and the author, then not again; a new stall after progress is told again', () => {
     const q = stalledQueue([7])
     const at = (m: number) => polledAt(q, T0 + m * MIN, { ref, openedOf: opened })
@@ -2445,7 +2455,7 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     expect(stalls(q)).toEqual([])
     expect(at(STALL_MS / MIN + 1)).toBe(true)
     expect(stalls(q).map((e) => e.to)).toEqual(['orch-address', 'author-7'])
-    expect(stalls(q)[0]!.text).toBe(`Merge queue: #7 has made no progress for ${STALL_MS / MIN + 1} minutes (ci at 7aaaaaa): it waits on run 907 (in_progress); required checks not finished: "verify". The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`)
+    expect(stalls(q)[0]!.text).toBe(`Merge queue: #7 has made no progress for ${STALL_MS / MIN + 1} minutes (in CI at 7aaaaaa): it waits on run 907 (in_progress); required checks not finished: "verify". The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`)
     // The state is the queue's as it was
     expect(q.items[0]).toMatchObject({ state: 'ci', reason: null })
     // Told: later ticks of the same stall tell nothing, and write nothing
@@ -2533,7 +2543,7 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     polledAt(q, T0 + STALL_MS + MIN, { ref, openedOf: opened })
     // The queuing session once for both members, and each author once
     expect(stalls(q).map((e) => [e.pr, e.to])).toEqual([[7, 'orch-address'], [7, 'author-7'], [8, 'author-8']])
-    expect(stalls(q)[0]!.text).toBe(`Merge queue: batch queue/batch-1 (#7, #8) has made no progress for ${STALL_MS / MIN + 1} minutes (ci at bbbbbbb): it waits on run 950 (in_progress); required checks not finished: "windows tests". The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`)
+    expect(stalls(q)[0]!.text).toBe(`Merge queue: batch queue/batch-1 (#7, #8) has made no progress for ${STALL_MS / MIN + 1} minutes (in CI at bbbbbbb): it waits on run 950 (in_progress); required checks not finished: "windows tests". The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`)
     // #9 waits beside it: the batch is the one stuck. Once it ends, #9's own clock starts then
     b.state = 'done'
     polledAt(q, T0 + STALL_MS + 2 * MIN, { ref, openedOf: opened })
@@ -2551,7 +2561,7 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     await polls(6)
     const told = notices().filter((e) => e.kind === 'stall')
     expect(told).toHaveLength(1)
-    expect(told[0]!.text).toMatch(/^Merge queue: #77 has made no progress for \d+ minutes \(ci at c0ffee0\): it waits on run \d+ \(in_progress\); required checks not finished: "verify", "windows tests"\./)
+    expect(told[0]!.text).toMatch(/^Merge queue: #77 has made no progress for \d+ minutes \(in CI at c0ffee0\): it waits on run \d+ \(in_progress\); required checks not finished: "verify", "windows tests"\./)
     expect(stateOf((await call('merge_queue', { all: true })).data)).toBe('ci')
   })
 })

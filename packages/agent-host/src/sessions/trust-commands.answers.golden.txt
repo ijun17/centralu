@@ -150,21 +150,21 @@ Its app:
 
 ## set_project_trust
 Trusts a project (its apps run, its settings apply) or takes trust away.
-Either waits for the person's card.
+The person approves a card first.
 Arguments:
   - project (string, required): Its name or id, from list_projects.
   - trusted (boolean, required)
-Example: centralu(action="set_project_trust")
+Example: centralu(action="set_project_trust", args={project: "…", trusted: "…"})
 > centralu {"action":"set_project_trust","args":{"project":"x","trusted":true,"shared":true}}
 <! Wrong arguments for centralu set_project_trust.
 
 ## set_project_trust
 Trusts a project (its apps run, its settings apply) or takes trust away.
-Either waits for the person's card.
+The person approves a card first.
 Arguments:
   - project (string, required): Its name or id, from list_projects.
   - trusted (boolean, required)
-Example: centralu(action="set_project_trust")
+Example: centralu(action="set_project_trust", args={project: "…", trusted: "…"})
 
 ## a card approves: what runs is the state once it is allowed > trusts the project when it gained an app while the card stood
 > centralu {"action":"set_project_trust","args":{"project":"Grows","trusted":true}}
@@ -266,10 +266,10 @@ You can change them back in Settings.
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
-Waits for the person's card.
+The person approves a card first.
 Arguments:
   - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
-Example: centralu(action="set_agent_limits")
+Example: centralu(action="set_agent_limits", args={levels: "…"})
 
 ## set_agent_limits > has no field but levels: {"agentCeiling":8,"levels":3} is refused with its help, before any card
 > centralu {"action":"set_agent_limits","args":{"agentCeiling":8,"levels":3}}
@@ -277,10 +277,10 @@ Example: centralu(action="set_agent_limits")
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
-Waits for the person's card.
+The person approves a card first.
 Arguments:
   - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
-Example: centralu(action="set_agent_limits")
+Example: centralu(action="set_agent_limits", args={levels: "…"})
 
 ## set_agent_limits > asks nothing when the limits already are as asked
 > centralu {"action":"set_agent_limits","args":{"levels":2}}
@@ -292,19 +292,19 @@ Example: centralu(action="set_agent_limits")
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
-Waits for the person's card.
+The person approves a card first.
 Arguments:
   - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
-Example: centralu(action="set_agent_limits")
+Example: centralu(action="set_agent_limits", args={levels: "…"})
 > centralu {"action":"set_agent_limits","args":{}}
 <! Wrong arguments for centralu set_agent_limits.
 
 ## set_agent_limits
 Changes how many levels of sessions a project may have.
-Waits for the person's card.
+The person approves a card first.
 Arguments:
   - levels (integer, required): 2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level.
-Example: centralu(action="set_agent_limits")
+Example: centralu(action="set_agent_limits", args={levels: "…"})
 
 ## set_agent_limits > sets the limit the card asked for when the person changed it in Settings while the card stood
 > centralu {"action":"set_agent_limits","args":{"levels":4}}

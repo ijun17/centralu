@@ -30,10 +30,11 @@ export function renderMethodRightsDoc(): string {
   ]
   const named = (m: string) => `\`${m}\``
   for (const c of CLASSES) {
-    const plain = rows.filter(([, r]) => r === c.name).map(([m]) => m)
+    // A method that only refuses a session's credential something (`own` alone) is everyday otherwise
+    const plain = rows.filter(([, r]) => r === c.name || (c.name === 'everyday' && typeof r === 'object' && r.asks === undefined)).map(([m]) => m)
     out.push(`## ${c.name}`, '', `With the limited credential: ${c.says}.`, '')
     if (c.name === 'asks') {
-      const some = rows.flatMap(([m, r]) => (typeof r === 'object' ? [[m, r.when] as const] : []))
+      const some = rows.flatMap(([m, r]) => (typeof r === 'object' && r.when !== undefined ? [[m, r.when] as const] : []))
       out.push(...plain.sort().map((m) => `- ${named(m)}`))
       out.push('', 'Asks only for some parameters (everyday otherwise):', '')
       out.push(...some.sort(([a], [b]) => a.localeCompare(b)).map(([m, when]) => `- ${named(m)}, when ${when}`))

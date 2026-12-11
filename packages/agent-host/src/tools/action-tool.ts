@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolOutput } from '../adapters/contract/tool-contract.js'
-import { call, type CallArgs } from '../kernel/call-shape.js'
+import { call, FILL, type CallArgs } from '../kernel/call-shape.js'
 import { FIRST_LEVEL, type Standing } from './roles.js'
 
 /*
@@ -18,6 +18,8 @@ export type ActionSpec<C> = {
   detail?: string
   args: z.ZodObject<z.ZodRawShape>
   example?: CallArgs
+  /** Words a search should find it by that its text lacks, added where a search missed it */
+  tags?: readonly string[]
   run(args: unknown, ctx: C): Promise<ToolOutput> | ToolOutput
 }
 
@@ -84,17 +86,42 @@ type FieldJson = z.infer<typeof FieldJson>
 type TypeJson = z.infer<typeof TypeJson>
 const SchemaJson = z.object({ properties: z.record(z.string(), FieldJson).optional(), required: z.array(z.string()).optional() })
 
-/** One action's usage: its summary, its arguments with their types and descriptions, and an example call */
-export function usage(tool: string, a: ActionSpec<unknown>): string {
+function argsJson(a: ActionSpec<unknown>) {
   const read = SchemaJson.safeParse(z.toJSONSchema(a.args, { io: 'input' }))
   const json = read.success ? read.data : {}
-  const required = new Set(json.required ?? [])
+  return { json, required: new Set(json.required ?? []) }
+}
+
+/** A call of `a` with its required arguments and `also`, each to fill or choose: where another tool's answer points to it */
+export function requiredCall(tool: string, a: ActionSpec<unknown>, also: readonly string[] = []): string {
+  const { json, required } = argsJson(a)
+  return call(tool, a.name, requiredExample(json.properties ?? {}, new Set([...required, ...also])))
+}
+
+/** One action's usage: its summary, its arguments with their types and descriptions, and an example call */
+export function usage(tool: string, a: ActionSpec<unknown>): string {
+  const { json, required } = argsJson(a)
   const typeOf = (p: TypeJson & { anyOf?: TypeJson[] }): string =>
     p.anyOf ? p.anyOf.map(typeOf).join(' | ') : p.enum ? p.enum.map((v) => JSON.stringify(v)).join(' | ') : p.type === 'array' ? `${p.items?.type ?? 'any'}[]` : Array.isArray(p.type) ? p.type.join(' | ') : (p.type ?? 'any')
   const fields = Object.entries(json.properties ?? {}).map(
     ([k, p]) => `  - ${k} (${typeOf(p)}${required.has(k) ? ', required' : ''})${p.description ? `: ${p.description}` : ''}`,
   )
-  return [`## ${a.name}`, a.summary, ...(a.detail ? [a.detail] : []), fields.length ? `Arguments:\n${fields.join('\n')}` : 'Arguments: none.', `Example: ${call(tool, a.name, a.example ?? {})}`].join('\n')
+  const example = a.example ?? requiredExample(json.properties ?? {}, required)
+  return [`## ${a.name}`, a.summary, ...(a.detail ? [a.detail] : []), fields.length ? `Arguments:\n${fields.join('\n')}` : 'Arguments: none.', `Example: ${call(tool, a.name, example)}`].join('\n')
+}
+
+/**
+ * An action with no example of its own shows a call with every required argument (#2789): a bare call there was one the action
+ * refuses, and a wrong call's refusal shows this usage. A value to choose is the first one; any other is the caller's to fill, a
+ * number or a switch too: a live value would be refused by a bound (`min(2)`) or, copied, act (`remove_approval_rule {id: 1}`)
+ */
+function requiredExample(properties: Record<string, FieldJson>, required: ReadonlySet<string>): CallArgs {
+  const one = (p: FieldJson): CallArgs[string] => {
+    if (p.enum?.length && typeof p.enum[0] === 'string') return p.enum[0]
+    if (p.type === 'array') return ['…']
+    return FILL
+  }
+  return Object.fromEntries(Object.entries(properties).filter(([k]) => required.has(k)).map(([k, p]) => [k, one(p)]))
 }
 
 /** `help {action?}`: every shown action's usage, or one's */

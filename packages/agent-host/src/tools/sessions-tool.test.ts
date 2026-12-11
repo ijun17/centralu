@@ -211,13 +211,12 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
   it.each([
     ['three levels down', PARENT, GREAT, GRANDCHILD],
     ['a sibling', CHILD, SIBLING, PARENT],
-    ['its own starter', CHILD, PARENT, null],
     ["one whose chain's link is not known", PARENT, ORPHAN, null],
   ])('refuses %s, and changes nothing', async (_, from, target, starter) => {
     const r = await change(from, target)
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/^Not changed: ".*" \(.*\) is not below you: only the session that started it, the one above that, or the Assistant changes its model\.\nInstead: /)
-    if (starter) expect(r.text).toContain(`mail its starter, mail(action="send", args={to: "${shortId(starter)}"`)
+    expect(r.text).toContain(starter ? `mail its starter, mail(action="send", args={to: "${shortId(starter)}"` : 'Instead: ask the person.')
     expect(r.calls).toEqual([])
   })
 
@@ -241,15 +240,24 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     expect(calls).toHaveLength(1)
   })
 
-  it("refuses a session started by the person, saying to ask the person (no starter to mail)", async () => {
-    const r = await change(PARENT, OTHER)
-    expect(r.text).toMatch(/is not below you: .*\nInstead: ask the person\.$/)
+  // Owner 2026-12-12 (#2749 item 7): the person's own session is the person's or the Assistant's to change
+  it.each([
+    ['another', PARENT, OTHER],
+    ['its own starter', CHILD, PARENT],
+  ])("refuses a session the person started (%s), saying so and to ask the person", async (_, from, target) => {
+    const r = await change(from, target)
+    expect(r.text).toMatch(/^Not changed: ".*" \(.*\) is not below you; the person started it: only the person or the Assistant changes its model\.\nInstead: ask the person\.$/)
     expect(r.calls).toEqual([])
   })
 
-  it.each([CHILD, ASSISTANT])('refuses %s changing itself', async (self) => {
+  // Owner 2026-12-12 (#2749 item 7): a starter is named only when there is a live one to mail
+  it.each([
+    ['a child, naming its starter', CHILD, `Instead: mail the session that started you, mail(action="send", args={to: "${shortId(PARENT)}", kind: "ask", text: "…"}), or ask the person.`],
+    ['the Assistant, which nothing started', ASSISTANT, 'Instead: ask the person.'],
+    ['a session the person started', PARENT, 'Instead: ask the person.'],
+  ])('refuses %s changing itself', async (_, self, instead) => {
     const r = await change(self, self)
-    expect(r).toMatchObject({ isError: true, text: `Not changed: ${OWN_MODEL}` })
+    expect(r).toMatchObject({ isError: true, text: `Not changed: ${OWN_MODEL}\n${instead}` })
     expect(r.calls).toEqual([])
   })
 

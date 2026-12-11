@@ -1,4 +1,4 @@
-import { AWAITING, WATCHED, linkHoldEnds, type MailTable } from './mail-table.js'
+import { AWAITING, WATCHED, linkHoldEnds, owedRow, type MailTable } from './mail-table.js'
 import { type RecipientRow, type Settled } from './mail-shapes.js'
 import type { ReleaseWhy } from './mail-facts.js'
 
@@ -31,7 +31,7 @@ export class MailReplies {
         .prepare(
           `UPDATE mail_recipients SET settled = 'answered', settled_at = @at, answer_id = @answerId, ${linkHoldEnds(`'answered'`)}
             WHERE message_id = @messageId AND recipient = @recipient
-              AND ((settled IS NULL AND answer_id IS NULL) OR settled = 'done')
+              AND ((${owedRow()}) OR settled = 'done')
               AND EXISTS (SELECT 1 FROM mail m WHERE m.id = @messageId AND ${WATCHED})`,
         )
         .run({ messageId, recipient, at, answerId }).changes > 0
@@ -85,7 +85,7 @@ export class MailReplies {
 
   /** The rows to `recipient` that still wait for its reply, delivered or not: what a stop or an archive of it ends */
   owedBy(recipient: string): RecipientRow[] {
-    return this.t.rows(`r.recipient = ? AND m.needs_reply = 1 AND r.settled IS NULL AND r.answer_id IS NULL ORDER BY m.created_at, m.id`, recipient)
+    return this.t.rows(`r.recipient = ? AND ${WATCHED} AND ${owedRow('r')} ORDER BY m.created_at, m.id`, recipient)
   }
 
   /** The sessions with a row the unanswered reminder watches (`awaitingAnswer`), as addresses */

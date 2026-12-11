@@ -18,7 +18,7 @@ export const AREAS = ['updates', 'projects', 'sessions', 'archive', 'machines', 
 export type Area = (typeof AREAS)[number]
 
 /** `asks`: what the person's card asks, for the answer given while it stands (design §13 W24: `to unlink "lab"`), or null for arguments it cannot read */
-export type CommandSpec = ActionSpec<ToolContext> & { area: Area; tags?: readonly string[]; asks?: (args: unknown) => string | null }
+export type CommandSpec = ActionSpec<ToolContext> & { area: Area; asks?: (args: unknown) => string | null }
 
 /**
  * A command: its `about` text's first sentence is its summary (the line find and help list), the rest its detail (what

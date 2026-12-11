@@ -27,7 +27,7 @@ export const ARCHIVE = [
   }),
   command('archive', {
     name: 'restore_subagent_steps',
-    about: "Puts a session's archived subagent steps back under their cards. No card.",
+    about: "Puts a session's archived subagent steps back under their cards. The person approves a card first.",
     asks: (a) => `to restore ${trustedJsonText(a.sessionId)}`,
     args: z.object({ sessionId: ARCHIVED_ID }),
     run: ({ sessionId }, ctx) => flowAnswer(ctx.archive.restoreSteps(sessionId.trim())),

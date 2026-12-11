@@ -1,5 +1,6 @@
 import type { AppToolSpec } from '../adapters/contract.js'
 import type { AttachTexts, AppCallTexts, AppCheckTexts } from '../apps/port.js'
+import { call, FILL } from '../kernel/call-shape.js'
 import { durationText } from '../timing.js'
 import { projectChoice } from './project-texts.js'
 
@@ -42,5 +43,6 @@ export const ATTACH_TEXTS: AttachTexts = {
 
 export const APP_CHECK_TEXTS: AppCheckTexts = {
   noAppToCheck: 'no app is in your folder.',
+  severalToCheck: (appIds) => `${appIds.length} apps are in your folder (${appIds.map((id) => JSON.stringify(id)).join(', ')}). Name the one to check: ${call('app', 'check', { app: appIds[0] ?? FILL })}.`,
   notEditable: (given) => `${JSON.stringify(given)} is not in your folder. You can check only apps you can edit.`,
 }
