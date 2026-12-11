@@ -220,7 +220,25 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
   // #2794 (2026-12-11): a host test failed on Windows after #2785, which changed only the window, its scenarios and documents; it
   // was the only commit since the last green one, so it was blamed and a revert opened
   it("blames no commit whose files the failed job never runs for: the issue says so, and nothing is reverted", async () => {
-    const repo = mainRepo([{ subject: 'fix(inbox): follow-ups (#85)', files: ['packages/ui/src/inbox.tsx', 'e2e/inbox.spec.ts', 'docs/x.md'] }], { reach: 'noisy' })
+    // Its 15 files (92b6b29ac), the guard list in tooling/ among them
+    const files = [
+      'docs/design-system.md',
+      'e2e/inbox-pane.spec.ts',
+      'packages/ui/src/components/bubble.ts',
+      'packages/ui/src/features/inbox/Inbox.tsx',
+      'packages/ui/src/features/inbox/MailView.tsx',
+      'packages/ui/src/features/session/LastAnswer.tsx',
+      'packages/ui/src/features/session/MailMark.tsx',
+      'packages/ui/src/features/session/chat-rows/ChatRow.tsx',
+      'packages/ui/src/features/session/chat-rows/bubbleLook.ts',
+      'packages/ui/src/features/session/chat-stream/ChatStream.tsx',
+      'packages/ui/src/features/session/chat-stream/StickyUser.tsx',
+      'packages/ui/src/features/session/useReadGiveUp.ts',
+      'packages/ui/src/store/mail.ts',
+      'packages/ui/src/store/store-mail.test.ts',
+      'tooling/guard-exceptions.js',
+    ]
+    const repo = mainRepo([{ subject: 'fix(inbox): follow-ups (#85)', files }], { reach: 'noisy' })
     seedQueue([{ repo: R, pr: 85, lowers: [], owner: 'tester', state: 'merged', commit: repo.shas[0], title: 'fix(inbox): follow-ups', updatedAt: new Date().toISOString(), reruns: {} }])
     guardRuntime(repo, {
       branchRuns: { main: [mainRun(990, repo.shas[0]!, 'failure'), mainRun(980, repo.green, 'success')] },

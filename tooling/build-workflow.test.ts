@@ -968,7 +968,7 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
     const jobs = (parseDocument(workflow).toJS() as { jobs: Record<string, { name: string; if?: string; strategy?: { matrix?: { target?: string[] } } }> }).jobs
     const seen = new Set<string>()
     for (const [id, job] of Object.entries(jobs)) {
-      const asked = /needs\.changes\.outputs\.(bundle|host_tests|host|code) == 'true'/.exec(job.if ?? '')?.[1] ?? null
+      const asked = /needs\.changes\.outputs\.(bundle|host_tests|host|remote_node|code) == 'true'/.exec(job.if ?? '')?.[1] ?? null
       // A matrix job is named by its matrix: the targets (bundles), or the text before the matrix part
       const names = job.name === '${{ matrix.target }}' ? (jobs['bundle-skipped']?.strategy?.matrix?.target ?? []) : [job.name.replace(/\s*\$\{\{.*$/, '').replace(/\($/, '(x)')]
       for (const name of names) {
@@ -1016,6 +1016,142 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
   })
 })
 
+// What the import walks below read: the repository's tracked files, its workspace packages, and how a file names another
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
+const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean))
+const posix = (p: string) => p.split(sep).join('/')
+const norm = (p: string) => posix(join(p))
+const CODE = /\.(m?[jt]sx?|cjs|html|css)$/
+const SPEC = /\.spec\.[mc]?tsx?$/
+const isDoc = (f: string) => f.endsWith('.md') || f.startsWith('docs/')
+const isTest = (f: string) => /\.test\.(ts|tsx|mts|mjs)$/.test(f) || /\.test-helpers\.(ts|mts)$/.test(f) || f.startsWith('tooling/')
+const packages = new Map<string, string>()
+for (const f of tracked) {
+  if (!/^(packages|apps)\/[^/]+\/package\.json$/.test(f)) continue
+  const name = JSON.parse(readFileSync(join(ROOT, f), 'utf8')).name
+  if (typeof name === 'string') packages.set(name, dirname(f))
+}
+
+/** The tracked file a path names, with the extensions a bundler or Node would try */
+const resolveFile = (base: string): string | null => {
+  const b = norm(base)
+  const plain = b.replace(/\.[cm]?js$/, '')
+  for (const c of [b, `${b}.ts`, `${b}.tsx`, `${b}.mts`, `${b}.mjs`, `${b}.js`, `${b}.json`, `${b}/index.ts`, `${b}/index.tsx`, `${plain}.ts`, `${plain}.tsx`, `${plain}.mts`]) if (tracked.has(c)) return c
+  return null
+}
+const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+const SPEC_RE = /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g
+const imports = (file: string, src: string): string[] => {
+  const out: string[] = []
+  for (const m of src.matchAll(SPEC_RE)) {
+    const spec = (m[1] ?? m[2] ?? m[3] ?? m[4]!).replace(/\?.*$/, '')
+    if (spec.startsWith('.')) {
+      const r = resolveFile(join(dirname(file), spec))
+      if (r) out.push(r)
+      continue
+    }
+    const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!
+    const dir = packages.get(name)
+    if (!dir) continue
+    const sub = spec.slice(name.length)
+    const r = (sub ? (resolveFile(join(dir, 'src', sub)) ?? resolveFile(join(dir, sub))) : null) ?? resolveFile(join(dir, 'src', 'index'))
+    if (r) out.push(r)
+  }
+  return out
+}
+/** Paths a file names: `new URL('x', import.meta.url)`, `join/resolve('a', 'b')`, and (not in a spec, whose strings are mostly text) any string that is a path */
+const named = (file: string, src: string): { files: string[]; dirs: string[] } => {
+  const code = stripComments(src)
+  const files: string[] = []
+  const dirs: string[] = []
+  const lookup = (rel: string) => {
+    const clean = rel.replace(/[?#].*$/, '').replace(/^\.\//, '')
+    if (!clean || clean.length > 200) return
+    const isDir = clean.endsWith('/')
+    const bases = [clean, join(dirname(file), clean)]
+    for (let d = dirname(file), i = 0; i < 3 && d !== '.'; i++) bases.push(join((d = dirname(d)), clean))
+    for (const b of bases) {
+      const n = norm(b)
+      const prefix = n.replace(/\/?$/, '/')
+      if (isDir ? [...tracked].some((t) => t.startsWith(prefix)) : tracked.has(n)) {
+        if (isDir) dirs.push(prefix)
+        else files.push(n)
+        return
+      }
+    }
+  }
+  for (const m of code.matchAll(/new URL\(\s*(['"`])([^'"`]+)\1\s*,\s*import\.meta\.url/g)) lookup(m[2]!)
+  for (const m of code.matchAll(/(?:join|resolve)\(([^()]*)\)/g)) {
+    const parts = [...m[1]!.matchAll(/(['"`])([^'"`]*)\1/g)].map((x) => x[2]!).filter(Boolean)
+    if (parts.length > 1) lookup(parts.join('/').replace(/\/+/g, '/'))
+  }
+  if (!SPEC.test(file)) {
+    for (const m of code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)) {
+      for (const part of m[2]!.split(/\s+/)) if (/[./]/.test(part) && part.length < 200) lookup(part)
+    }
+  }
+  return { files, dirs }
+}
+
+/*
+ * Coverage, not a subset (#2794): `remote_node` must name every file the host's tests on the remote's Node import or read, or a
+ * batch would skip them for a change that breaks them, and the main guard would blame no commit for their failure. This walks
+ * from what the job runs (the tests `REMOTE_NODE_TESTS` names, vitest.config.ts and the step's tooling/os-tests.ts): the imports
+ * of every file it reaches, and the paths each names (`new URL(..., import.meta.url)`, `join`/`resolve` of literals, any string
+ * that is a tracked path). A folder outside the three host packages that one names is listed with why the walk need not follow it.
+ */
+describe("every file the host's tests on the remote's Node read is a change to them (#2794)", () => {
+  const OWN = /^packages\/(agent-host|protocol|common)\//
+  /** Folders outside the three packages a reached file names, and why no file under them is read through that name */
+  const FOLDERS: Record<string, string> = {
+    './': "the repository's root, as the working folder of a process a test starts (`cwd: ROOT`); what it runs is named by its own path",
+  }
+  const roots = [...tracked].filter((f) => (REMOTE_NODE_TESTS.some((p) => f.startsWith(p)) && /\.test\.(ts|tsx|mts|mjs)$/.test(f)) || f === 'vitest.config.ts' || f === 'tooling/os-tests.ts')
+  const reached = new Map<string, string>()
+  const folders = new Map<string, string>()
+  const queue: string[] = []
+  const add = (f: string, why: string) => {
+    if (reached.has(f)) return
+    reached.set(f, why)
+    queue.push(f)
+  }
+  for (const r of roots) add(r, 'what the job runs')
+  for (let f = queue.shift(); f !== undefined; f = queue.shift()) {
+    if (!CODE.test(f)) continue
+    const src = readFileSync(join(ROOT, f), 'utf8')
+    for (const i of imports(f, src)) add(i, `imported by ${f}`)
+    const n = named(f, src)
+    for (const x of n.files) add(x, `named in ${f}`)
+    for (const d of n.dirs) if (!OWN.test(d)) folders.set(d, f)
+  }
+  // The repository's root as a URL (`new URL('../../../../', import.meta.url)`): `named` sees no tracked file under '', so it is looked for here
+  for (const f of reached.keys()) {
+    if (!CODE.test(f)) continue
+    for (const m of stripComments(readFileSync(join(ROOT, f), 'utf8')).matchAll(/new URL\(\s*(['"`])((?:\.\.\/)+)\1\s*,\s*import\.meta\.url/g)) {
+      const at = norm(join(dirname(f), m[2]!))
+      if (at === '.' || !OWN.test(`${at}/`)) folders.set(at === '.' ? './' : `${at}/`, f)
+    }
+  }
+
+  it('finds what is known to be read, so a walk that finds nothing cannot pass for coverage', () => {
+    for (const f of ['packages/agent-host/src/rpc.ts', 'docs/generated/routes.md', 'tooling/fixtures/node-floor.json', 'packaging/npm/centralu/bin/serve.mjs', 'tooling/vitest-stall-setup.ts']) expect(reached.has(f), f).toBe(true)
+    expect(reached.size).toBeGreaterThan(1000)
+  })
+
+  it('names every file it reaches as a change to the job, and no more than it reaches', () => {
+    const missed = [...reached.keys()].filter((f) => !classify([f]).remote_node).map((f) => `${f} (${reached.get(f)})`)
+    expect(missed).toEqual([])
+    // Beyond the three packages, the tests the job names and what runs everything (a bundle's input too), each file the list names
+    // is one the walk reaches: none is kept for nothing
+    const extra = [...tracked].filter((f) => !OWN.test(f) && !REMOTE_NODE_TESTS.some((p) => f.startsWith(p)) && classify([f]).remote_node && !classify([f]).bundle && !reached.has(f))
+    expect(extra).toEqual([])
+  })
+
+  it('follows no folder outside the three packages but those listed', () => {
+    expect(Object.fromEntries([...folders].map(([d, f]) => [d, FOLDERS[d] ? 'listed' : `named in ${f}`]))).toEqual(Object.fromEntries(Object.keys(FOLDERS).map((d) => [d, 'listed'])))
+  })
+})
+
 /*
  * Coverage, not a subset (the review of #1563): `screenFiles` must name every file the UI scenarios render, run or read,
  * and that is a fact about `e2e/` and `apps/web`, so it is found there. This walks them: the imports of every file (a
@@ -1025,82 +1161,6 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
  * `screenFiles` leaves out is a change that would land from the fast tier with no scenario run on it.
  */
 describe('every file the UI scenarios render or read reaches the screen (#1538)', () => {
-  const ROOT = fileURLToPath(new URL('../', import.meta.url))
-  const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean))
-  const posix = (p: string) => p.split(sep).join('/')
-  const norm = (p: string) => posix(join(p))
-  const CODE = /\.(m?[jt]sx?|cjs|html|css)$/
-  const SPEC = /\.spec\.[mc]?tsx?$/
-  const isDoc = (f: string) => f.endsWith('.md') || f.startsWith('docs/')
-  const isTest = (f: string) => /\.test\.(ts|tsx|mts|mjs)$/.test(f) || /\.test-helpers\.(ts|mts)$/.test(f) || f.startsWith('tooling/')
-  const packages = new Map<string, string>()
-  for (const f of tracked) {
-    if (!/^(packages|apps)\/[^/]+\/package\.json$/.test(f)) continue
-    const name = JSON.parse(readFileSync(join(ROOT, f), 'utf8')).name
-    if (typeof name === 'string') packages.set(name, dirname(f))
-  }
-
-  /** The tracked file a path names, with the extensions a bundler or Node would try */
-  const resolveFile = (base: string): string | null => {
-    const b = norm(base)
-    const plain = b.replace(/\.[cm]?js$/, '')
-    for (const c of [b, `${b}.ts`, `${b}.tsx`, `${b}.mts`, `${b}.mjs`, `${b}.js`, `${b}.json`, `${b}/index.ts`, `${b}/index.tsx`, `${plain}.ts`, `${plain}.tsx`, `${plain}.mts`]) if (tracked.has(c)) return c
-    return null
-  }
-  const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  const SPEC_RE = /(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g
-  const imports = (file: string, src: string): string[] => {
-    const out: string[] = []
-    for (const m of src.matchAll(SPEC_RE)) {
-      const spec = (m[1] ?? m[2] ?? m[3] ?? m[4]!).replace(/\?.*$/, '')
-      if (spec.startsWith('.')) {
-        const r = resolveFile(join(dirname(file), spec))
-        if (r) out.push(r)
-        continue
-      }
-      const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!
-      const dir = packages.get(name)
-      if (!dir) continue
-      const sub = spec.slice(name.length)
-      const r = (sub ? (resolveFile(join(dir, 'src', sub)) ?? resolveFile(join(dir, sub))) : null) ?? resolveFile(join(dir, 'src', 'index'))
-      if (r) out.push(r)
-    }
-    return out
-  }
-  /** Paths a file names: `new URL('x', import.meta.url)`, `join/resolve('a', 'b')`, and (not in a spec, whose strings are mostly text) any string that is a path */
-  const named = (file: string, src: string): { files: string[]; dirs: string[] } => {
-    const code = stripComments(src)
-    const files: string[] = []
-    const dirs: string[] = []
-    const lookup = (rel: string) => {
-      const clean = rel.replace(/[?#].*$/, '').replace(/^\.\//, '')
-      if (!clean || clean.length > 200) return
-      const isDir = clean.endsWith('/')
-      const bases = [clean, join(dirname(file), clean)]
-      for (let d = dirname(file), i = 0; i < 3 && d !== '.'; i++) bases.push(join((d = dirname(d)), clean))
-      for (const b of bases) {
-        const n = norm(b)
-        const prefix = n.replace(/\/?$/, '/')
-        if (isDir ? [...tracked].some((t) => t.startsWith(prefix)) : tracked.has(n)) {
-          if (isDir) dirs.push(prefix)
-          else files.push(n)
-          return
-        }
-      }
-    }
-    for (const m of code.matchAll(/new URL\(\s*(['"`])([^'"`]+)\1\s*,\s*import\.meta\.url/g)) lookup(m[2]!)
-    for (const m of code.matchAll(/(?:join|resolve)\(([^()]*)\)/g)) {
-      const parts = [...m[1]!.matchAll(/(['"`])([^'"`]*)\1/g)].map((x) => x[2]!).filter(Boolean)
-      if (parts.length > 1) lookup(parts.join('/').replace(/\/+/g, '/'))
-    }
-    if (!SPEC.test(file)) {
-      for (const m of code.matchAll(/(['"`])((?:(?!\1)[^\\\n])*)\1/g)) {
-        for (const part of m[2]!.split(/\s+/)) if (/[./]/.test(part) && part.length < 200) lookup(part)
-      }
-    }
-    return { files, dirs }
-  }
-
   /**
    * Code a run loads only to say something after it, whose answer reaches no page: the walk stops at it. The local report
    * (e2e/flaky-report.ts) asks the board's known-failures reader which failures #368 lists, and prints the answer.

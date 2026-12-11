@@ -76,6 +76,7 @@ jobs:
       bundle: ${{ steps.classify.outputs.bundle }}
       host: ${{ steps.classify.outputs.host }}
       host_tests: ${{ steps.classify.outputs.host_tests }}
+      remote_node: ${{ steps.classify.outputs.remote_node }}
       code: ${{ steps.classify.outputs.code }}
       batch: ${{ steps.classify.outputs.batch }}
       changed: ${{ steps.classify.outputs.changed }}
@@ -1269,7 +1270,7 @@ jobs:
   host-tests-remote-node:
     name: host tests, remote Node (${{ matrix.label }})
     needs: changes
-    if: needs.changes.outputs.host_tests == 'true'
+    if: needs.changes.outputs.remote_node == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -1356,7 +1357,7 @@ jobs:
   host-tests-remote-node-skipped:
     name: host tests, remote Node (${{ matrix.label }})
     needs: changes
-    if: needs.changes.outputs.host_tests == 'false'
+    if: needs.changes.outputs.remote_node == 'false'
     runs-on: ubuntu-24.04
     strategy:
       matrix:

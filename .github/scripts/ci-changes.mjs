@@ -37,8 +37,10 @@
 //               the few test inputs the keeper's Rust tests read (HOST_TEST_INPUTS): the keeper end to
 //               end, macOS and Linux, and the content verifier. The host shares only protocol and common with the
 //               window (docs/architecture.md §2), and none of them read any other test
-//   host_tests  anything but documents outside the window and e2e/: the host's tests on the Node
-//               remotes run (packages/agent-host, packages/protocol, packages/common, tooling/launcher-)
+//   host_tests  anything but documents outside the window and e2e/: the macOS job's whole run of the tests of
+//               the host, the protocol and tooling/ that reach the OS
+//   remote_node what the host's tests on the remote's Node read (REMOTE_NODE_READ): the three host packages, the launcher's
+//               and key pairing's tests, and every file outside them those tests import or name (#2794)
 //   code        anything but documents: the UI scenarios in Chromium and the UX tasks; on a batch run,
 //               in WebKit too
 //
@@ -85,6 +87,29 @@ const TESTS = [/\.test\.(ts|tsx|mts|mjs)$/, /\.test-helpers\.(ts|mts)$/, /^e2e\/
  * tests, which read them too), though no bundle carries it.
  */
 const HOST_TEST_INPUTS = [/^tooling\/fixtures\/node-floor\.json$/, /^tooling\/fixtures\/host-lock-store-work\.json$/]
+/**
+ * What the host's tests on the remote's Node read (build.yml `host-tests-remote-node`, which runs tooling/os-tests.ts's
+ * `REMOTE_NODE_TESTS` with vitest.config.ts): the three host packages and the launcher's and key pairing's tests, and outside
+ * them each file those tests import or name, found by the walk in tooling/build-workflow.test.ts, which fails on one this
+ * leaves out and on an entry it no longer finds. A change to anything else cannot change what that job runs or reads.
+ */
+const REMOTE_NODE_READ = [
+  /^packages\/(agent-host|protocol|common)\//,
+  /^tooling\/(launcher-|key-pairing-vector)/,
+  // What the job's own steps read: the Node it pins, the test list it shards and the times it shards by, the test runner's setup
+  /^packaging\/remote-runtime\.json$/,
+  /^tooling\/(os-tests\.ts|test-durations\.json)$/,
+  /^vitest\.config\.ts$/,
+  /^tooling\/(vitest-data-dir|vitest-stall-setup|vitest-stall-watch|test-timing)\.ts$/,
+  // What the tests import or read outside the three packages
+  /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,
+  /^scripts\/(frames-canary\.mts|frames-scrub\.mts|is-main\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
+  /^tooling\/(free-port|remove-tree)\.ts$/,
+  /^tooling\/pure-calls\.mjs$/,
+  /^tooling\/fixtures\/(node-floor|host-lock-store-work)\.json$/,
+  /^docs\/(generated\/routes\.md|theme\.schema\.json)$/,
+  /^apps\/desktop\/src-tauri\/keeper\/src\/host_proc\/tests\.rs$/,
+]
 /** The window: what the host, the keeper and the content verifier never load */
 const WINDOW = [/^packages\/(ui|core|platform)\//, /^apps\/web\//]
 /** The product the UI scenarios start and speak to besides the window: the host and the protocol between them, and the helpers both run (packages/common) */
@@ -126,7 +151,7 @@ const EVERYTHING = [
   /^\.github\/(workflows|scripts|actions)\//,
 ]
 const matches = (patterns, file) => patterns.some((p) => p.test(file))
-const ALL = { bundle: true, host: true, host_tests: true, code: true }
+const ALL = { bundle: true, host: true, host_tests: true, remote_node: true, code: true }
 /** The groups a file list answers; the order of the outputs. */
 const GROUPS = Object.keys(ALL)
 
@@ -139,6 +164,8 @@ export function classify(files) {
     bundle: product.length > 0,
     host: product.some((f) => !matches(WINDOW, f)) || nonDocs.some((f) => matches(HOST_TEST_INPUTS, f)),
     host_tests: nonDocs.some((f) => !matches(WINDOW, f) && !f.startsWith('e2e/')),
+    // Documents too: a test there compares a generated one
+    remote_node: files.some((f) => matches(REMOTE_NODE_READ, f)),
     code: nonDocs.length > 0,
   }
 }
@@ -155,7 +182,7 @@ export const JOB_GROUPS = [
   ['windows-x64', 'bundle'],
   ['content verify', 'host'],
   ['keeper e2e', 'host'],
-  ['host tests, remote Node', 'host_tests'],
+  ['host tests, remote Node', 'remote_node'],
   ['e2e (webkit', 'code'],
   ['e2e (chromium', 'code'],
   ['ux tasks', 'code'],
