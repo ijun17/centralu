@@ -206,7 +206,8 @@ test('the keyboard resizes the sidebar from its handle', async ({ page }) => {
 test('The window has a hairline edge that moves nothing', async ({ page }) => {
   await setup(page)
   const edge = page.getByTestId('app-edge')
-  // Four strips, each a border of its own, not a bordered box the size of the window (#2034: that box was a layer of its own, as large as the window)
+  // Four strips, each a border of its own, and no box around them: a box the size of the window over the composited
+  // scrollers is a layer as large as the window in WebKit, whether it draws the border or only holds the strips (#2034, #2792)
   const look = await edge.evaluate((el) => {
     const line = getComputedStyle(document.documentElement).getPropertyValue('--color-line').trim()
     const probe = document.createElement('span')
@@ -228,7 +229,7 @@ test('The window has a hairline edge that moves nothing', async ({ page }) => {
   expect(look.count).toBe(4)
   for (const side of [look.top, look.bottom, look.left, look.right]) expect(side).toEqual(['1px', look.color])
   const win = page.viewportSize()!
-  expect(await edge.boundingBox()).toMatchObject({ x: 0, y: 0, width: win.width, height: win.height })
+  expect(await edge.evaluate((el) => getComputedStyle(el).display)).toBe('contents')
   // top, bottom, left, right: one pixel thick, along the whole side
   const boxes = await edge.locator('> span').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))
   expect(boxes[0]).toMatchObject({ x: 0, y: 0, width: win.width, height: 1 })
@@ -237,5 +238,5 @@ test('The window has a hairline edge that moves nothing', async ({ page }) => {
   expect(boxes[3]).toMatchObject({ x: win.width - 1, y: 0, width: 1, height: win.height })
   expect((await page.getByTestId('app-header').boundingBox())!.y).toBe(0)
   // It lets the pointer through to what is under it
-  expect(await edge.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+  expect(await edge.locator('> span').evaluateAll((els) => els.map((e) => getComputedStyle(e).pointerEvents))).toEqual(['none', 'none', 'none', 'none'])
 })
