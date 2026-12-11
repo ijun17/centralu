@@ -2874,7 +2874,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const r = await call
     if (!r.ok) throw new Error(r.error)
     const place = projectOf(r.sessionId)
-    const path = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === place)!.path
+    const { path, placeOf } = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === place)!
+    expect(placeOf).toMatchObject({ projectId: 'p-hub' })
     expect((await agent(r.sessionId)).text).toMatch(/^Archived /)
     expect([existsSync(path), remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([true, false, []])
     expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.id === place)).toBe(true)
