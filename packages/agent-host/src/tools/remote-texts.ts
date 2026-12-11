@@ -1,4 +1,3 @@
-import { gitRemoteKey } from '@cc/protocol'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
 import { NOT_CONNECTED, NOT_CONNECTED_PHRASE, NOT_REACHABLE } from '../links/machine-reach.js'
 import { call, FILL } from '../kernel/call-shape.js'
@@ -8,12 +7,6 @@ import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/port.js'
 import { ASK_THE_PERSON, startDeniedText } from './start-texts.js'
 import { LINK_BACK, unreachableSentence } from '../links/machine-reach.js'
-
-/**
- * A remote address as an answer may show it (#1038): the repository it names, never the address as written, which can carry a user and a
- * token (`https://user:ghp_…@github.com/…`). A local path is said to be one
- */
-const shownRemote = (url: string | null | undefined): string => (url === undefined ? 'not read' : url === null ? 'no origin' : (gitRemoteKey(url) ?? 'a local path'))
 
 /** What a start on a linked machine says (design §10: the MCP module words the sessions module's facts) */
 export const REMOTE_START_TEXTS: RemoteStartTexts = {
@@ -48,13 +41,15 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
       ? `it runs under auto on ${machine}, as this session does`
       : `it runs under normal on ${machine}: that computer does not take auto from another computer (its "Allow auto from a linked computer" setting is off)`,
   machinePicks: (machine) => `the model ${machine} picks for it`,
-  noOrigin: (machine, local) => `This project has ${local ? 'a local folder as its origin remote' : 'no origin remote'}, so no checkout of it on ${machine} can be told apart. Start the agent here, without machine.`,
-  severalCheckouts: (machine, key, names) => `${machine} has more than one checkout of ${key}: ${names.map((n) => `"${n}"`).join(', ')}, none named as this project is. Choosing among them is not available yet: the person can remove the extra one there.`,
-  noCheckout: (machine, key, projects) => {
-    const listed = projects.map((p) => `"${p.name}" (${shownRemote(p.origin)})`).join(', ')
-    return `${machine} has no checkout of ${key}, so nothing was started there.${listed ? ` Its projects: ${listed}.` : ' It has no projects.'} The person can clone it there first.`
-  },
-  away: (machine, said) => machineAwayRefusal(machine, said, 'nothing was started there'),
+  // Approved word for word by the owner (#2677, 2026-12-12)
+  cannotCopy: (machine, why) =>
+    why === 'not_git'
+      ? `This project is not a git repository, so ${machine} has nothing to clone it from and nothing was started there. Start the agent here, without machine.`
+      : `This project has ${why === 'local_origin' ? 'a local folder as its origin remote' : 'no origin remote'}, so ${machine} has nothing to clone it from and nothing was started there. Push it to a remote first, or start the agent here, without machine.`,
+  older: (machine) => `${machine} runs an older Centralu that cannot make a worktree of a project from another computer, so nothing was started there. The person can update Centralu on ${machine}.`,
+  cloneFailed: (machine, key, cause) => `${machine} could not clone ${key}, so nothing was started there: ${withoutStop(cause)}.`,
+  placeNote: (key, branch, base) => `its worktree is a new clone of ${key}, branch ${branch} from ${base}: commits not pushed from this computer are not in it`,
+  placeOfLinked: (project, machine) => `A new worktree on another machine is made only of a project on this computer, and ${JSON.stringify(project)} is on ${machine}. Start the session in it without machine.`,
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }
 

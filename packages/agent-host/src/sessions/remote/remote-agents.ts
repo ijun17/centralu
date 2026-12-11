@@ -1,6 +1,6 @@
 import { taskMailOf, type AutoThere, type RemoteStartTexts } from '../start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { gitRemoteKey, presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText, displayName } from '@cc/protocol'
+import { presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText, displayName } from '@cc/protocol'
 import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
@@ -10,6 +10,7 @@ import type { ChildRunResult, StartOpts, StartPlace } from '../ports.js'
 import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
 import type { ToolQueries } from '../tool-queries.js'
 import type { SessionsModules } from '../other-modules.js'
+import { cloneOfOrigin, type PlaceCopy } from './place-copy.js'
 
 /** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
 function cardTask(task: string, max = 160): string {
@@ -69,6 +70,9 @@ export type RemoteAgentsHost = AgentStartGateHost &
     readonly linkedReader: LinkedSessions | null
     readonly remoteTexts: RemoteStartTexts
   }
+
+/** Where a start on a machine makes its child: in a linked project named (the Assistant's), or in a new place of a project here (#2677) */
+type Target = { project: LinkedProject; branch?: string } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }>; branch: string }
 
 /** The start's own fields a start over the link reads */
 type Start = Pick<StartOpts, 'task' | 'worktree' | 'tool' | 'model' | 'effort' | 'difficulty' | 'name' | 'lsp'>
@@ -149,32 +153,31 @@ export class RemoteAgents {
     if (!reader) return { ok: false, error: this.texts.noLinks }
     const machine = reader.machineNamed(opts.machine)
     if (!machine) return { ok: false, error: this.texts.noMachineNamed(opts.machine) }
-    // The linked project named is on that machine: the child is made in it, with no checkout looked for
-    const direct = place.there?.machineId === machine.id ? place.there : null
-    const project = place.there ?? place.here
-    if (!caller || !project) return { ok: false, error: this.texts.machineNeedsProject }
+    if (!caller) return { ok: false, error: this.texts.machineNeedsProject }
+    // A linked machine's project is another project, whatever its origin (#2677): only the Assistant starts in it, as it is there
+    if (place.there && !place.anywhere) return { ok: false, error: this.host.startTexts.otherProject(place.there.name) }
+    if (place.there && place.there.machineId !== machine.id) return { ok: false, error: this.texts.placeOfLinked(place.there.name, place.there.machine) }
     // Trust of a project here, checked before anything is asked, as by a local start's first gate
     const gated = place.here && agentStartGateError(this.host, this.modules, callerId, place.here.id)
     if (gated) return { ok: false, error: gated }
-    // The Assistant's start in a linked machine's project asks nothing and reads no origin; any other start is in the checkout of its project
-    const unasked = !!direct && place.anywhere
-    let target: LinkedProject
-    if (direct && place.anywhere) target = direct
-    else {
-      const origin = place.there ? await reader.origin(place.there) : { ok: true as const, origin: await this.modules().projects.files.projectOrigin(project.id) }
-      if (!origin.ok) return { ok: false, error: this.texts.notStarted(place.there?.machine ?? machine.name, origin.said) }
-      // A linked project named by a caller that starts only in its own: it is its own when it has the same `origin`, as `checkoutOn` reads it
-      if (place.there && !place.anywhere && !(await this.ownCheckout(place.here, origin.origin))) return { ok: false, error: this.host.startTexts.otherProject(place.there.name) }
-      const found = direct ? { project: direct } : await this.checkoutOn(machine, project, origin.origin, reader)
-      if ('error' in found) return { ok: false, error: found.error }
-      target = found.project
-    }
+    // A project of this computer gets a new place there each time (#2677); one its method cannot copy is refused before anything is asked
+    let found: { project: LinkedProject } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }> }
+    if (place.there) found = { project: place.there }
+    else if (place.here) {
+      const copy = cloneOfOrigin(await this.modules().projects.files.projectRemote(place.here.id))
+      if ('cannot' in copy) return { ok: false, error: this.texts.cannotCopy(machine.name, copy.cannot) }
+      found = { placeOf: place.here, copy }
+    } else return { ok: false, error: this.texts.machineNeedsProject }
+    // The Assistant's start in a linked machine's project asks nothing
+    const unasked = 'project' in found
     // Where the caller's row turns on whether that machine takes auto (#1273), the machine is asked; its child then runs the caller's preset there with no card
     const asked = !unasked && this.machineMatters(callerId) ? await this.autoThere(machine, reader) : null
     if (asked && 'error' in asked) return { ok: false, error: asked.error }
     // Its work goes as mail (design §5): with no mailbox here, nothing is asked or made
     if (!this.modules().mail.view.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
-    const tool = opts.tool ?? target.defaultTool ?? caller.tool
+    // What the card and the answers name: the linked project, or for a place the project here it is made of (owner 2026-12-12: every name is P)
+    const shown = 'project' in found ? found.project : { ...found.placeOf, defaultTool: this.host.store.projects.listProjects().find((p) => p.id === found.placeOf.id)?.defaultTool ?? null }
+    const tool = opts.tool ?? shown.defaultTool ?? caller.tool
     /*
      * The person's model for a difficulty is read here, as for a local child; the machine is not asked for its list. This
      * project's remembered choice gives only a named model's effort (#2265): with no model named, the machine picks. A
@@ -189,8 +192,10 @@ export class RemoteAgents {
     const given = givenAgentName(opts.name)
     const siblings = [...this.records().filter((r) => r.callerId === callerId).map((r) => r.name), ...[...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)]
     const basis = given ?? distinguishingText(opts.task, siblings)
-    const branch = opts.worktree ? agentBranch(basis, randomUUID()) : undefined
-    const name = given ?? (branch ? undefined : agentName(basis))
+    // A place is always a new worktree; a worktree in a linked project is the machine's own, its session named by its branch there
+    const target: Target = 'placeOf' in found ? { ...found, branch: agentBranch(basis, randomUUID()) } : { ...found, ...(opts.worktree ? { branch: agentBranch(basis, randomUUID()) } : {}) }
+    const branch = target.branch
+    const name = given ?? (branch && 'project' in target ? undefined : agentName(basis))
     // Decided from the caller as it is now, after every wait above (#1273): one that left `auto` meanwhile gets its own preset's card and child
     const callerNow = this.callerPreset(callerId)
     const there = this.machineMatters(callerId) ? asked : null
@@ -198,7 +203,7 @@ export class RemoteAgents {
     const preset: PermissionPreset = unasked || there?.auto ? callerNow : REMOTE_PRESET
     const detail: Extract<ApprovalDetail, { kind: 'agent_start' }> = {
       kind: 'agent_start',
-      project: { id: target.id, name: target.name },
+      project: { id: shown.id, name: shown.name },
       tool,
       ...(model ? { model } : {}),
       ...(difficulty ? { difficulty } : {}),
@@ -224,7 +229,7 @@ export class RemoteAgents {
     })()
     if (unasked || byAuto) return decided
     // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
-    void decided.then((r) => this.tell(callerId, opts.task, r, { project: target.name, machine: machine.name, worktree: !!branch }))
+    void decided.then((r) => this.tell(callerId, opts.task, r, { project: shown.name, machine: machine.name, worktree: !!branch }))
     return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }
   }
 
@@ -235,11 +240,17 @@ export class RemoteAgents {
       : { notStarted: { task, why: r.ok ? '' : r.error } }))
   }
 
-  /** Whether `origin`, a linked project's, is the caller's own project's: the same repository (`gitRemoteKey`) */
-  private async ownCheckout(own: { id: string } | null, origin: string | null): Promise<boolean> {
-    const mine = own && (await this.modules().projects.files.projectOrigin(own.id))
-    const key = mine ? gitRemoteKey(mine) : null
-    return !!key && !!origin && gitRemoteKey(origin) === key
+  /**
+   * The machine's project the child is made in: the linked project named, or a new place of the project here (#2677, `places.make`).
+   * A place left with no session (the session's start failed after it) stays there, as a project made by hand would
+   */
+  private async projectThere(target: Target, machine: { id: string; name: string }, reader: LinkedSessions): Promise<{ project: LinkedProject; placeNote?: string } | { error: string }> {
+    if ('project' in target) return { project: target.project }
+    const { placeOf, copy, branch } = target
+    const made = await reader.makePlace(machine.id, { project: { id: placeOf.id, name: placeOf.name }, git: copy.git, branch })
+    if ('older' in made) return { error: this.texts.older(machine.name) }
+    if (!made.ok) return { error: made.said.fact === 'failed' ? this.texts.cloneFailed(machine.name, copy.key, made.said.cause) : this.texts.notStarted(machine.name, made.said) }
+    return { project: made.project, placeNote: this.texts.placeNote(copy.key, branch, made.base) }
   }
 
   /** The child made on the machine once allowed, and its task sent as mail (`startOn`) */
@@ -247,7 +258,7 @@ export class RemoteAgents {
     callerId: string,
     opts: Start,
     c: {
-      machine: { id: string; name: string }; target: LinkedProject; tool: string; name?: string; model?: string; effort?: string; branch?: string
+      machine: { id: string; name: string }; target: Target; tool: string; name?: string; model?: string; effort?: string; branch?: string
       /** A difficulty named with no model set for it on this tool (`agentChoice`, #2350) */
       fellBack?: string
       /** The preset it is to run under there, what the machine said of an `auto` caller's, and whether no card was asked (#1273) */
@@ -255,8 +266,10 @@ export class RemoteAgents {
     },
     reader: LinkedSessions,
   ): Promise<ChildRunResult> {
-    const { machine, target, tool, name, model, effort, fellBack, branch, there, unasked } = c
-    const made = await reader.createSession(target, {
+    const { machine, tool, name, model, effort, fellBack, branch, there, unasked } = c
+    const at = await this.projectThere(c.target, machine, reader)
+    if ('error' in at) return { ok: false, error: at.error }
+    const made = await reader.createSession(at.project, {
       tool: tool,
       ...(name ? { name } : {}),
       // `ask`; the caller's preset carried says `auto` only where the machine takes it (`presetFromHub` there)
@@ -264,7 +277,8 @@ export class RemoteAgents {
       callerPreset: c.preset,
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
-      ...(branch ? { worktreeBranch: branch } : {}),
+      // A place is its worktree; in a linked project the machine makes one
+      ...(branch && !at.placeNote ? { worktreeBranch: branch } : {}),
     })
     if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
     /*
@@ -281,7 +295,7 @@ export class RemoteAgents {
     }
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,
-      project: target.name, ...(branch ? { worktree: branch } : {}), startedAt: Date.now(), preset: childPreset,
+      project: at.project.name, ...(branch ? { worktree: branch } : {}), startedAt: Date.now(), preset: childPreset,
     }
     this.save([...this.records(), rec])
     // Its row came to the windows before the hub knew whose it is: now it names the caller as its `askedBy`, and the caller points to it (#1038, #1416)
@@ -293,8 +307,8 @@ export class RemoteAgents {
     if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
     const notes = [
       fellBack ?? '',
-      // Where its worktree forked from, as the machine said (#1488)
-      made.worktreeBase ?? '',
+      // What its place holds (#2677), or where its worktree forked from, as the machine said (#1488)
+      at.placeNote ?? made.worktreeBase ?? '',
       model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
       opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
       // As the machine started it: a switch turned off after its answer leaves a carded start under `ask` (#1273)
@@ -378,32 +392,5 @@ export class RemoteAgents {
     const r = await reader.hubAuto(machine.id)
     if (r.ok) return r.allowed ? { auto: true } : { auto: false, withheld: 'machine_off' }
     return { error: this.texts.autoUnknown(machine.name, r.said) }
-  }
-
-  /** The machine's project that is a checkout of the project's repository (`origin`): the same `origin`, read on both sides */
-  private async checkoutOn(
-    machine: { id: string; name: string },
-    project: { name: string },
-    origin: string | null,
-    reader: LinkedSessions,
-  ): Promise<{ project: LinkedProject } | { error: string }> {
-    const key = origin ? gitRemoteKey(origin) : null
-    if (!origin || !key) return { error: this.texts.noOrigin(machine.name, !!origin) }
-    // Only this machine is waited for if it is down (#1532): a lookup does not wait on the others
-    const all = await reader.projects({ machineId: machine.id })
-    const away = all.away.find((a) => a.machineId === machine.id)
-    if (away) return { error: this.texts.away(machine.name, away.said) }
-    const theirs = all.projects.filter((p) => p.machineId === machine.id)
-    const read = await Promise.all(theirs.map(async (p) => ({ p, r: await reader.origin(p) })))
-    // Asked and not reached: the link went away after the list was read. That is the machine away, not a machine without the checkout
-    const unreached = read.map(({ r }) => (!r.ok && r.said.fact === 'away' ? r.said : null))
-    if (read.length > 0 && unreached.every((e) => e !== null)) {
-      return { error: this.texts.away(machine.name, { fact: 'away', computer: machine.name, ...(unreached.every((e) => e?.fact === 'away' && e.waitsForPerson) ? { waitsForPerson: true as const } : {}) }) }
-    }
-    const same = read.filter(({ r }) => r.ok && r.origin && gitRemoteKey(r.origin) === key).map(({ p }) => p)
-    const chosen = same.length === 1 ? same[0] : same.filter((p) => p.name === project.name).length === 1 ? same.find((p) => p.name === project.name) : undefined
-    if (chosen) return { project: chosen }
-    if (same.length) return { error: this.texts.severalCheckouts(machine.name, key, same.map((p) => p.name)) }
-    return { error: this.texts.noCheckout(machine.name, key, read.map(({ p, r }) => ({ name: p.name, origin: r.ok ? r.origin : undefined }))) }
   }
 }

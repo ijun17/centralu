@@ -39,6 +39,8 @@ export class Qualifier {
      * events then name that session as `askedBy`, so the sidebar hangs it under its parent as it does a local child.
      */
     private readonly ownerOf?: (sessionId: string) => string | undefined,
+    /** This hub's own id (`LinkDeps.hubSelf`): a place the machine made of one of its projects keeps its `placeOf` (#2677) */
+    private readonly hubId?: () => string | undefined,
   ) {}
 
   private readonly prefix = (): string => `${this.machine}.`
@@ -122,9 +124,13 @@ export class Qualifier {
   /** `ProjectInfo` */
   project(p: unknown): unknown {
     if (!isObj(p)) return p
+    const { placeOf, ...rest } = p
     const manager = p.worktreeManager
+    // A place of another hub's project names a project this hub does not have: it is that machine's own project here
+    const ours = isObj(placeOf) && typeof placeOf.hubId === 'string' && placeOf.hubId === this.hubId?.() ? { placeOf } : {}
     return {
-      ...p,
+      ...rest,
+      ...ours,
       id: this.maybeId(p.id),
       worktreeManager: isObj(manager) ? { ...manager, sessionId: this.maybeId(manager.sessionId) } : manager,
       machine: this.machine,

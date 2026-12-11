@@ -47,6 +47,8 @@ export const projectsResults = {
     project: z.object({ id: z.string(), name: z.string() }).nullable(),
   }),
   'projects.create': ProjectInfo,
+  /** `base`: where its branch forked, as a local worktree start words it (#1488) */
+  'places.make': ProjectInfo.extend({ base: z.string() }),
   'projects.createPreview': z.object({
     parent: z.string(),
     path: z.string().nullable(),

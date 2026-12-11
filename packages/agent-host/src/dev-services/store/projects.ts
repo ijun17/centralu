@@ -1,8 +1,11 @@
 import type Database from 'better-sqlite3'
 import type { ProjectInfo, SavedCommand, ToolDefaults } from '@cc/protocol'
-import { asObj, isObj } from '../../kernel/json-value.js'
+import { asObj, filled, isObj } from '../../kernel/json-value.js'
 import { parseJson, readJsonList } from '../../kernel/json.js'
 import { z } from 'zod'
+
+/** The app setting that records which hub's project a place was made from (#2677, `ProjectRecords.addPlace`) */
+export const placeKey = (projectId: string) => `place_of:${projectId}`
 
 /** The projects table: what a project remembers (its commands, worktree setup, tool defaults, trust) and where it sits in the sidebar */
 export class ProjectRecords {
@@ -20,6 +23,26 @@ export class ProjectRecords {
          ON CONFLICT(path) DO UPDATE SET name = excluded.name`,
       )
       .run(p.id, p.path, p.name, Date.now(), p.trusted ? 1 : 0)
+  }
+
+  /**
+   * A place (#2677): a new project row, trusted, and the record of the hub and project it was made from (`place_of:<id>`, an
+   * app setting, so no store step), written together. The trash's project purge deletes the record with the row
+   */
+  addPlace(p: { id: string; path: string; name: string }, from: { hub: { id: string; name: string }; project: { id: string; name: string } }): void {
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO projects (id, path, name, created_at, trusted) VALUES (?, ?, ?, ?, 1)`).run(p.id, p.path, p.name, Date.now())
+      this.db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(placeKey(p.id), JSON.stringify(from))
+    })()
+  }
+
+  /** The hub and project a place was made from (`addPlace`), as `ProjectInfo.placeOf`; none for any other project or a record that does not read as one */
+  placeOf(projectId: string): { hubId: string; projectId: string } | undefined {
+    const row = this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(placeKey(projectId))
+    const v = asObj(parseJson(row?.value))
+    const hubId = filled(asObj(v.hub).id)
+    const from = filled(asObj(v.project).id)
+    return hubId && from ? { hubId, projectId: from } : undefined
   }
 
   /**

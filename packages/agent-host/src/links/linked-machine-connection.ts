@@ -153,7 +153,7 @@ export class LinkedMachineConnection {
     private readonly deps: LinkDeps,
     private readonly steps: LinkSteps,
   ) {
-    this.q = new Qualifier(entry.id, entry.slot, deps.ownerOf)
+    this.q = new Qualifier(entry.id, entry.slot, deps.ownerOf, () => deps.hubSelf?.().id)
     this.pendingDeletes = new PendingProjectDeletes({
       machine: this,
       list: deps.projectDeletes,

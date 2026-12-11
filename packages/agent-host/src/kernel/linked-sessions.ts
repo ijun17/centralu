@@ -97,7 +97,14 @@ export type LinkedSessions = {
   ): Promise<Outcome<{ sessionId: string; name: string; preset?: PermissionPreset; worktreeBase?: string }>>
   /** Whether a machine runs an `auto` caller's child under `auto` too: its "Allow auto from a linked computer" switch (#1273) */
   hubAuto(machineId: string): Promise<Outcome<{ allowed: boolean }>>
-  origin(project: LinkedProject): Promise<Outcome<{ origin: string | null }>>
+  /**
+   * A place of this hub's project `project` on that machine (#2677, `places.make`): a new clone of `git` on the new branch `branch`;
+   * `base`, where it forked. `older`: that machine's build has no places
+   */
+  makePlace(
+    machineId: string,
+    spec: { project: { id: string; name: string }; git: string; branch: string },
+  ): Promise<Outcome<{ project: LinkedProject; base: string }> | { ok: false; older: true }>
   /** Stops its running turn; `by`: the mail address of the session that stops it */
   interrupt(sessionId: string, by?: string): Promise<Outcome>
   /** Archives it on its machine, its worktree left in place; `starred`: the person's star there kept it */

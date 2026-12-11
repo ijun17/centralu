@@ -8,6 +8,7 @@ import {
   gitCommitDetail,
   gitBranches,
   gitIgnoredEntries,
+  isRepo,
   type GitIn,
 } from '../../dev-services/git.js'
 import { boundGit } from '../../dev-services/git-exec.js'
@@ -99,6 +100,12 @@ export class ProjectFiles {
   /** The project's `origin` remote (#1038), read as a git read is, under its trust; null with no repository or no origin */
   projectOrigin(projectId: string): Promise<string | null> {
     return gitOriginUrl(this.workspace(projectId).git)
+  }
+
+  /** Whether the project's folder is a git repository, and its `origin` (#2677: what a place's clone is made from) */
+  async projectRemote(projectId: string): Promise<{ isRepo: boolean; origin: string | null }> {
+    if (!(await isRepo(this.host.rootOf(projectId)))) return { isRepo: false, origin: null }
+    return { isRepo: true, origin: await this.projectOrigin(projectId) }
   }
 
   gitStatusFiles(projectId: string) {

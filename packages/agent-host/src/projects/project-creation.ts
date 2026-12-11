@@ -2,9 +2,9 @@ import type { SessionCore } from '../sessions/port.js'
 import type { SessionCards } from '../sessions/cards/index.js'
 import { randomUUID } from 'node:crypto'
 import type { SessionAppsHub } from '../apps/port.js'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 import type { GitSource, ProjectInfo, RpcResult } from '@cc/protocol'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage, gitSourceError, projectAddQuestion, repoNameOf } from '@cc/protocol'
@@ -13,6 +13,7 @@ import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto } from './project-clone.js'
+import { runGit } from '../dev-services/git-exec.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
@@ -46,6 +47,8 @@ export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'
   readonly creationTexts: ProjectCreationTexts
   /** The links to other machines, once wired, else null */
   readonly linkedReader: LinkedSessions | null
+  /** This machine's Centralu worktrees folder, where a place is made (#2677) */
+  readonly worktreeRoot: string
 }
 
 /** What a folder is, as `projects.inspect` answers (#1220) */
@@ -286,6 +289,38 @@ export class ProjectCreation {
     // Every window learns of it, the one that asked included: the Assistant's card answers no list (#515)
     this.host.emit({ type: 'projects_changed' })
     return info
+  }
+
+  /**
+   * A place (#2677, `places.make`): a new folder `<worktrees>/places/<id>/<project name>`, so the project reads as the hub's
+   * by its folder's name, holding a clone of `git` on the new branch `branch`, registered trusted with its record of the hub
+   * and project it was made from. The hub calls only for a project it trusts, and a linked machine is the person's own
+   * device, so no card or trust step is asked here (owner 2026-12-12). A failure leaves nothing behind
+   */
+  async makePlace(hub: { id: string; name: string }, spec: { project: { id: string; name: string }; git: string; branch: string }): Promise<ProjectInfo & { base: string }> {
+    const urlError = gitSourceError(spec.git)
+    if (urlError) throw rpcError(urlError)
+    if (!(await gitValidBranchName(spec.branch))) throw rpcError(`"${spec.branch}" is not a branch name.`)
+    const id = randomUUID()
+    const parent = join(this.host.worktreeRoot, 'places', id)
+    const target = projectFolderTarget({ name: spec.project.name, parent }, null)
+    mkdirSync(parent, { recursive: true })
+    let base: string
+    try {
+      makeProjectFolder(target)
+      console.error(`[projects] cloning ${spec.git} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
+      await cloneInto(spec.git, target.path, parent)
+      base = `${(await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
+      await runGit(target.path, ['switch', '--create', spec.branch], { allowRepoPrograms: true })
+      this.host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
+    } catch (e) {
+      // Only the folders made just above: they held nothing before, and no row was written
+      realOs().files.rmSync(parent, { recursive: true, force: true })
+      console.error(`[projects] place in ${parent} not made, folder removed: ${errorMessage(e)}`)
+      throw e
+    }
+    this.host.emit({ type: 'projects_changed', added: id })
+    return { ...(await this.registry.projectInfo(id, target.path)), base }
   }
 
   /**
