@@ -129,7 +129,6 @@ export class ProjectRegistry {
       // A folder of the user folder registered in place (#1141), or a project added again at one: deleting the project moves the
       // folder to app-trash/ (#1204, #1301)
       ...(adopted.projects.has(id) || this.apps().atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
-      // A place a linked hub made (#2677): which of its projects, for the hub to draw it inside that one
       ...(placeOf ? { placeOf } : {}),
       // Manager slot and trunk (#76). Treated as absent if the pointed-to session does not exist or
       // is archived — so the screen never navigates to a ghost slot, this side (which knows about

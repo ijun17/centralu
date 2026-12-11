@@ -98,11 +98,7 @@ export const projectsParams = {
     source: GitSource.optional(),
     ...machineParam,
   }),
-  /**
-   * A place (#2677): a new folder in this machine's worktrees folder holding a clone of `git` on a new branch `branch`,
-   * registered as a project named `project.name`, trusted, and recorded as made from `project` of the hub that called
-   * (`ProjectInfo.placeOf`). Only a linked hub makes one, and only for a project it trusts. A failed clone leaves nothing behind
-   */
+  /** A place (#2677): a clone of `git` on the new branch `branch`, made for the calling hub's `project` (`ProjectInfo.placeOf`) */
   'places.make': z.object({
     project: z.object({ id: z.string().min(1).max(200), name: z.string().min(1).max(255) }),
     git: z.string().max(2048),
