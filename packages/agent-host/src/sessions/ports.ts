@@ -147,9 +147,10 @@ export type SessionsPort = {
   archive(caller: string, sessionId: string): Promise<ActOutcome>
   compact(caller: string, focus?: string, then?: string): CompactOutcome
   /**
-   * A session's settings (#30), here or on its machine; no preset in `SettingsChange`, so none approves for another; never the
-   * caller's own. Who may change whose is the role table's (`Role.changes`); `hand` is whose the screen shows and whether
-   * the change is remembered as the project's choice. A linked machine's session is not checked against a model list here
+   * A session's settings (#30), here or on its machine; no preset in `SettingsChange`, so none approves for another. Who
+   * may change whose, never the caller's own, is the role table's alone (`Role.refusesChange`); `hand` is whose the screen
+   * shows and whether the change is remembered as the project's choice. A linked machine's session is not checked against
+   * a model list here
    */
   updateSettings(caller: string, sessionId: string, s: SettingsChange, hand: AgentHand): Promise<SettingsChanged>
 }

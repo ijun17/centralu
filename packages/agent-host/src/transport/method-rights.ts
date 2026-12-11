@@ -4,12 +4,17 @@ import { asObj } from '../kernel/json-value.js'
 /**
  * What a connection holding the limited credential may call (#1405): the classes and their rule are
  * docs/security-boundaries/credentials.md "Who holds full power". `{ asks, when }` asks only for some parameters: it gets them
- * as sent, before parsing, and asks when in doubt. Each method's are in its declaration (rpc/declare.ts); this file judges them
+ * as sent, before parsing, and asks when in doubt. `own` refuses a session's credential a call on its own session. Each
+ * method's are in its declaration (rpc/declare.ts); this file judges them
  */
 export type Rights =
   | 'everyday'
   | 'asks'
-  | { readonly asks: (params: unknown, host: RightsHost | null) => boolean; readonly when: string }
+  | {
+      readonly asks: (params: unknown, host: RightsHost | null) => boolean
+      readonly when: string
+      readonly own?: { readonly refuses: (params: unknown, session: string) => boolean; readonly when: string }
+    }
   | 'window'
   | 'link'
   | 'bridge'
@@ -36,6 +41,22 @@ export const presetAbove = (params: unknown): boolean => {
  * switch is on (`presetFromHub`, protocol entities/presets.ts). Only a hub sends it, and a hub holds the token
  */
 export const createAbove = (params: unknown): boolean => 'fromHub' in asObj(params) || presetAbove(params)
+
+/**
+ * Setting asks as `presetAbove` does, and for a hand named (`by`, `bySession`): only a hub sends one, and a hub holds the token.
+ * A limited caller naming one would put the Assistant's or a session's name on the person's toast, and keep its change out of
+ * the project's remembered choice
+ */
+export const settingsAbove = (params: unknown): boolean => {
+  const p = asObj(params)
+  return 'by' in p || 'bySession' in p || presetAbove(params)
+}
+
+/** A session's credential setting its own model or effort: a session never changes its own (owner 2026-12-11, #2749) */
+export const ownModel = (params: unknown, session: string): boolean => {
+  const p = asObj(params)
+  return p.sessionId === session && ('model' in p || 'effort' in p)
+}
 
 /** A switch turned on, or a value that is not plainly `false` */
 export const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
@@ -70,12 +91,19 @@ export const applyAsks = (_params: unknown, host: RightsHost | null): boolean =>
 /** Every method's rights, by its name: the declarations' (rpc.ts `METHOD_RIGHTS`), which main.ts gives the transport */
 export type MethodRights = ReadonlyMap<string, Rights>
 
-/** What a limited call of `method` with `params` comes to: run it, or which class refuses it */
-export function limitedRight(table: MethodRights, method: string, params: unknown, host: RightsHost | null = null): 'everyday' | 'asks' | 'window' | 'link' | 'bridge' | 'unknown' {
+/** What a limited call of `method` with `params` comes to: run it, or which class refuses it. `session`: whose credential calls */
+export function limitedRight(
+  table: MethodRights,
+  method: string,
+  params: unknown,
+  host: RightsHost | null = null,
+  session?: string,
+): 'everyday' | 'asks' | 'window' | 'link' | 'bridge' | 'own' | 'unknown' {
   const rights = table.get(method)
   if (rights === undefined) return 'unknown'
-  if (typeof rights === 'object') return rights.asks(params, host) ? 'asks' : 'everyday'
-  return rights
+  if (typeof rights !== 'object') return rights
+  if (session !== undefined && rights.own?.refuses(params, session)) return 'own'
+  return rights.asks(params, host) ? 'asks' : 'everyday'
 }
 
 /** Whether `method`'s right depends on its parameters or the host (`{ asks, when }`): a limited call of it that runs went without a card */
@@ -93,8 +121,9 @@ export function limitedRefusal(
   method: string,
   params: unknown,
   host: RightsHost | null = null,
+  session?: string,
 ): { rights: Exclude<ReturnType<typeof limitedRight>, 'everyday'>; message: string } | null {
-  const rights = limitedRight(table, method, params, host)
+  const rights = limitedRight(table, method, params, host, session)
   switch (rights) {
     case 'everyday':
       return null
@@ -106,6 +135,10 @@ export function limitedRefusal(
       return { rights, message: `${method} is for a computer linked to this one, not for the limited credential` }
     case 'bridge':
       return { rights, message: `${method} is a session's own tool channel, not for the limited credential` }
+    case 'own': {
+      const r = table.get(method)
+      return { rights, message: `${method} is refused to a session's credential when ${typeof r === 'object' ? r.own?.when : 'it names its own session'}` }
+    }
     case 'unknown':
       return { rights, message: `Unknown method ${method}` }
   }

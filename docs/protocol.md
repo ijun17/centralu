@@ -204,8 +204,11 @@ reached nobody. Three shapes carry them:
   sends `by: 'orchestrator'` in the RPC, also to a linked machine, and the change is broadcast as its own, so the toast stays.
   A session's `sessions model` on a session below it (#2749) adds `bySession`, its id, so the toast names that session; a window
   without the field reads the change as the Assistant's. On a linked machine's session the hub calls `agents.updateSettings`
-  with `by: 'assistant'` and `bySession`: that machine does not remember a session's change as the project's choice, and an
-  older machine drops the field and reads the Assistant's hand.
+  with `by: 'assistant'` and `bySession`: that machine does not remember a session's change as the project's choice. An
+  older machine drops the field and reads the call as the Assistant's: its windows toast "Assistant changed", and it records
+  the session's choice as its project's default model and effort for that tool, as it did for every agent's change before.
+  `by` and `bySession` are a hub's to send: the limited credential naming either asks the person (`settingsAbove`), and a
+  session's credential is refused its own session's model or effort before any card (`ownModel`, method-rights.ts).
 - A per-project setting saved through RPC is announced with `projects_changed` (#719): `projects.setTrusted`, `projects.setCommands`,
   `projects.setWorktreeSetup`, `worktrees.setTrunk`, and the default tool and per-tool model and effort a session records. Every
   window re-reads the project list and takes the host's value of those fields (a listed row keeps its place and its `git`), so the

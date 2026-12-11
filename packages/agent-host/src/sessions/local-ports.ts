@@ -64,8 +64,7 @@ export function localSessions(host: LocalPortsHost, modules: () => Pick<Sessions
     stop: (caller, sessionId) => act(host, modules, caller, sessionId, 'stop'),
     archive: (caller, sessionId) => act(host, modules, caller, sessionId, 'delete'),
     compact: (caller, focus, then) => host.context.compact(caller, focus, then),
-    updateSettings: async (caller, sessionId, s, hand) => {
-      if (sessionId === caller) return { ok: false, error: host.localPortsTexts.ownSettings }
+    updateSettings: async (_caller, sessionId, s, hand) => {
       const target = host.meta.get(sessionId)
       if (!target || !readable(target)) return { ok: false, error: hinted(host.localPortsTexts.noSuchSession(sessionId), staleSessionHint(host, sessionId, readable, () => true, 'act')) }
       /*
@@ -180,7 +179,6 @@ export type LocalPortsTexts = {
   notStopped: string
   notRunningHere: string
   callerGoneLower: string
-  ownSettings: string
   noSuchSession(id: string): string
 }
 

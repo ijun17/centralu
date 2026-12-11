@@ -9,7 +9,7 @@ import { openCodeProfile } from '../adapters/opencode/index.js'
 import { antigravityProfile } from '../adapters/antigravity/index.js'
 import { CrossAdapter, crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { START_TEXTS } from '../tools/start-texts.js'
-import { agentBranch, agentChoice, distinguishingText, givenAgentName } from './start-agent.js'
+import { agentBranch, agentChoice, distinguishingText, givenAgentName, sameByList } from './start-agent.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
@@ -50,6 +50,18 @@ describe('the model a child starts on (#107, #729)', () => {
     expect(agentChoice({ model: 'opus' }, { model: 'claude-opus-5-5', effort: 'low' }, undefined, 'Tool', undefined, same)).toEqual({ model: 'opus', effort: 'low' })
     // Without it, ids ignoring case: an alias does not meet its id
     expect(agentChoice({ model: 'opus' }, undefined, { heavy: { model: 'claude-opus-5-5', effort: 'max' } }, 'Tool')).toEqual({ model: 'opus' })
+  })
+  it("compares names by the tool's list: an alias and the id it resolves to are one model, in any case", () => {
+    const entry = (id: string, resolved?: string) => ({ id, label: id, efforts: [], defaultEffort: null, tiers: [], ...(resolved ? { resolved } : {}) })
+    const same = sameByList([entry('claude-opus-5-5'), entry('opus', 'claude-opus-5-5'), entry('sonnet', 'claude-sonnet-5-5')])!
+    expect(same('opus', 'claude-opus-5-5')).toBe(true)
+    expect(same('OPUS', 'Claude-Opus-5-5')).toBe(true)
+    expect(same('opus', 'sonnet')).toBe(false)
+    expect(same('sonnet', 'claude-opus-5-5')).toBe(false)
+    // A name the list does not hold is its id, ignoring case
+    expect(same('claude-haiku-5-5', 'CLAUDE-HAIKU-5-5')).toBe(true)
+    expect(sameByList([])).toBeUndefined()
+    expect(sameByList(undefined)).toBeUndefined()
   })
   it('a difficulty takes the person\'s choice for it, and says so; an effort named still wins', () => {
     expect(agentChoice({ difficulty: 'heavy' }, remembered, setting, 'Tool')).toEqual({ model: 'opus', effort: 'max', difficulty: 'heavy' })
@@ -372,6 +384,31 @@ describe('starting another agent in the same project', () => {
       await w.until(() => childrenOf(s).length === 2)
       const second = childrenOf(s).find((c) => c.id !== childrenOf(s)[0]!.id)!
       expect(handleOf(second.id)!.opts.effort).toBeUndefined()
+    })
+
+    // A start that names no model reads no list for the comparison: nothing to compare, and no wait (#660)
+    it('reads no model list for a start that names no model', async () => {
+      let reads = 0
+      w.adapters.get('claude')!.listModels = async () => (reads++, [option('claude-opus-5-5')])
+      const s = await session()
+      expect((await startTool(s, { task: 'none named', tool: 'claude' })).isError).not.toBe(true)
+      expect(reads).toBe(0)
+    })
+
+    // #2265 review: Claude's alias meets the ids the person chose in Settings and the remembered choice, by Claude's own list
+    it("gives Claude's alias the effort the person set for the id it resolves to, else the remembered one", async () => {
+      w.adapters.get('claude')!.listModels = async () => [option('claude-opus-5-5', ['medium', 'high', 'max']), { ...option('opus', ['medium', 'high', 'max']), resolved: 'claude-opus-5-5' }]
+      w.mgr.preferences.store.setUiPreferences({ agentModels: { claude: { standard: { model: 'claude-opus-5-5', effort: 'medium' }, heavy: { model: 'claude-opus-5-5', effort: 'high' } } } })
+      const s = await session()
+      expect((await startTool(s, { task: 'set', tool: 'claude', model: 'opus' })).isError).not.toBe(true)
+      await w.until(() => childrenOf(s).length === 1)
+      expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'opus', effort: 'high' })
+      w.mgr.preferences.store.setUiPreferences({ agentModels: {} })
+      w.store.projects.setProjectToolDefaults(w.caller.id, 'claude', { model: 'claude-opus-5-5', effort: 'max' })
+      expect((await startTool(s, { task: 'remembered', tool: 'claude', model: 'opus' })).isError).not.toBe(true)
+      await w.until(() => childrenOf(s).length === 2)
+      const second = childrenOf(s).find((c) => c.id !== childrenOf(s)[0]!.id)!
+      expect(handleOf(second.id)!.opts).toMatchObject({ model: 'opus', effort: 'max' })
     })
 
     // #2749 item 7: a change is checked against the tool's list as a start is, the effort against the model it will run

@@ -7,7 +7,9 @@ import { readJsonObjects } from '../../kernel/json.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
 import type { SessionCore } from '../session-core.js'
 import type { ChildRunResult, StartOpts, StartPlace } from '../ports.js'
-import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
+import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName, sameByList } from '../start-agent.js'
+import { START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
+import type { ToolQueries } from '../tool-queries.js'
 import type { SessionsModules } from '../other-modules.js'
 
 /** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
@@ -57,7 +59,8 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
  * The sessions wire builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
  */
 export type RemoteAgentsHost = AgentStartGateHost &
-  Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> & {
+  Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
+  Pick<ToolQueries, 'modelsWithin'> & {
     /** The session's host cards (`HostCards.askHost`): the start's card raised */
     readonly hostCards: {
       askHost(sessionId: string, detail: Extract<ApprovalDetail, { kind: 'agent_start' }>, signal?: AbortSignal): Promise<'allow' | 'always' | 'deny' | null>
@@ -175,11 +178,15 @@ export class RemoteAgents {
     const tool = opts.tool ?? target.defaultTool ?? caller.tool
     /*
      * The person's model for a difficulty is read here, as for a local child; the machine is not asked for its list. This
-     * project's remembered choice gives only a named model's effort (#2265): with no model named, the machine picks
+     * project's remembered choice gives only a named model's effort (#2265): with no model named, the machine picks. A
+     * model named alone meets the person's choices by this host's list, the one Settings → Agents picked them from
      */
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
     const remembered = opts.model && place.here ? this.host.store.projects.projectToolDefaults(place.here.id)[tool] : undefined
-    const { model, effort, difficulty, fellBack } = agentChoice(opts, remembered, this.modules().preferences.store.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name))
+    const same = opts.model && !opts.effort ? sameByList((await this.host.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS))?.models) : undefined
+    const { model, effort, difficulty, fellBack } = agentChoice(
+      opts, remembered, this.modules().preferences.store.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name), same,
+    )
     const given = givenAgentName(opts.name)
     const siblings = [...this.records().filter((r) => r.callerId === callerId).map((r) => r.name), ...[...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)]
     const basis = given ?? distinguishingText(opts.task, siblings)

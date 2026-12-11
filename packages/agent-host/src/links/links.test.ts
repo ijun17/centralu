@@ -226,7 +226,7 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
     await mgr.tenure.disposeAll()
     await server.close()
   })
-  return { server, mgr, links, store, port, mail }
+  return { server, mgr, links, store, port, mail, adapters }
 }
 
 /** A UI on the hub: its own socket, every frame kept */
@@ -2942,11 +2942,20 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       if (!r.ok) throw new Error(r.error)
       return remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
     }
+    const listed = (id: string) => ({ id, label: id, efforts: ['low', 'medium', 'high'], defaultEffort: 'low', tiers: [] })
+    let reads = 0
+    hub.adapters.get(tool)!.listModels = async () => (reads++, [listed('scripted-1'), listed('scripted-2'), { ...listed('scripted'), resolved: 'scripted-1' }])
+    // Nothing to compare, so no list is read and nothing waits on one (#660): no model named, or an effort named with it
+    await child({ task: 'none named' })
+    await child({ model: 'scripted-1', effort: 'low', task: 'both named' })
+    expect(reads).toBe(0)
     hub.mgr.preferences.store.setUiPreferences({ agentModels: { [tool]: { light: { model: 'scripted-1', effort: 'low' }, heavy: { model: 'SCRIPTED-1', effort: 'high' } } } })
     hub.store.projects.setProjectToolDefaults('p-hub', tool, { model: 'scripted-2', effort: 'medium' })
     expect(await child({ model: 'scripted-1' })).toMatchObject({ model: 'scripted-1', effort: 'high' })
     expect(await child({ model: 'scripted-2', task: 'remembered' })).toMatchObject({ model: 'scripted-2', effort: 'medium' })
     expect((await child({ task: 'nothing named' })).model).not.toBe('scripted-2')
+    // An alias meets the person's id by this host's list for the tool, the one Settings picked it from
+    expect(await child({ model: 'scripted', task: 'alias' })).toMatchObject({ model: 'scripted', effort: 'high' })
   })
 
   // #2749: the parent here changes its child there, and the hub's windows are told whose hand it was

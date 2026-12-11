@@ -64,15 +64,16 @@ async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutp
   return startAnswer(await ctx.sessions.start(ctx.sessionId, args, roleOfCtx(ctx).startsIn === 'any'), args.project?.trim(), ctx)
 }
 
-/** sessions model: a session below the caller, as the role table says (`Role.changes`); never the caller itself */
+/** sessions model: a session below the caller, never the caller itself, as the role table says (`Role.refusesChange`) */
 async function changeModel(args: { sessionId: string; model?: string; effort?: string }, ctx: ToolContext): Promise<ToolOutput> {
   const named = sessionNamed(ctx, args.sessionId.trim())
   if (!named.ok) return toolRefusal('changed', named.why)
   const s = named.session
-  if (s.id === ctx.sessionId) return toolRefusal('changed', OWN_MODEL)
   const dir = ctx.sessions.directory
   const starterOf = (id: string) => [...dir.here(), ...dir.remote()].find((r) => r.id === id)?.startedBy ?? null
-  if (!roleOfCtx(ctx).changes(ctx.me, s, starterOf)) {
+  const refused = roleOfCtx(ctx).refusesChange(ctx.me, s, starterOf)
+  if (refused === 'self') return toolRefusal('changed', OWN_MODEL)
+  if (refused) {
     const ask = s.startedBy ? `mail its starter, ${call('mail', 'send', { to: shortId(s.startedBy), text: FILL, needsReply: true })}, or ask the person.` : 'ask the person.'
     return toolRefusal('changed', `${sessionLabel(s)} is not below you: only the session that started it, the one above that, or the Assistant changes its model.`, ask)
   }

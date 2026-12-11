@@ -167,7 +167,7 @@ With the limited credential: waits for the person's card in the window and runs 
 Asks only for some parameters (everyday otherwise):
 
 - `agents.createSession`, when it names a preset other than `ask`, or it carries a hub's preset (`fromHub`)
-- `agents.updateSettings`, when it sets a preset other than `ask`
+- `agents.updateSettings`, when it sets a preset other than `ask`, or names a hand (`by`, `bySession`), which only a hub sends
 - `apps.setOff`, when it turns the app back on
 - `machines.update`, when `when` is `now`, or the hub's automatic updates are off, or the machine does not run an older release that the update brings to the hub's own version
 - `prefs.set`, when it sets the agent depth, or turns approval notifications or their sound off
@@ -238,3 +238,9 @@ With the limited credential: refused: a session's own tool channel, which a Code
 
 - `assistant.tool`
 - `assistant.tools`
+
+## own
+
+Refused to a session's credential, whatever its class above says:
+
+- `agents.updateSettings`, when it sets the model or effort of its own session: a session never changes its own

@@ -1,5 +1,5 @@
 import { launchRefusal } from '@cc/protocol'
-import { agentChoice, agentName, distinguishingText, givenAgentName } from '../start-agent.js'
+import { agentChoice, agentName, distinguishingText, givenAgentName, sameByList } from '../start-agent.js'
 import type { SessionInfo, ToolName } from '@cc/protocol'
 import type { ChildRunResult } from '../ports.js'
 import type { SessionCore } from '../session-core.js'
@@ -102,7 +102,7 @@ export class AgentStartFlow {
      * and the check's below share one bound (#660)
      */
     const listAsked = Date.now()
-    const same = opts.model && !opts.effort ? await this.choices.sameModel(tool) : undefined
+    const same = opts.model ? sameByList((await this.host.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS))?.models) : undefined
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
       undefined, same,

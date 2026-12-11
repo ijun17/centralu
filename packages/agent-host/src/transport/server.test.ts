@@ -49,6 +49,13 @@ function connect(port: number, origin?: string) {
   }
 }
 
+/** Sends one call on a socket that said hello, and answers its `res` */
+async function rpcCall(c: ReturnType<typeof connect>, id: string, method: string, params: unknown) {
+  c.send({ kind: 'rpc', id, method, params })
+  await c.wait(() => c.frames.some((f) => f.kind === 'res' && f.id === id))
+  return c.frames.find((f) => f.kind === 'res' && f.id === id) as { ok: boolean; result?: Record<string, unknown>; error?: { message: string; data?: { refused?: string; rights?: string } } }
+}
+
 /** Connects, says hello with the launch token, and answers the first frame the host sends back */
 async function hello(port: number, origin?: string): Promise<Record<string, unknown>> {
   const c = connect(port, origin)
@@ -1461,15 +1468,42 @@ describe('deterministic shutdown (#82)', () => {
   })
 })
 
+describe("a session's credential setting a session (owner 2026-12-11, #2749)", () => {
+  it('is refused its own model or effort at the door; its other calls, and the window, are not', async () => {
+    const ran: unknown[] = []
+    const { port } = await start(async (_method, params) => {
+      ran.push(params)
+      return { ok: true }
+    })
+    const as = async (token: string) => {
+      const c = connect(port)
+      await c.open()
+      c.send({ kind: 'hello', token, protocolVersion: PROTOCOL_VERSION })
+      await c.wait(() => c.frames.some((f) => f.kind === 'hello_ok'))
+      return c
+    }
+    const set = (c: ReturnType<typeof connect>, id: string, params: Record<string, unknown>) => rpcCall(c, id, 'agents.updateSettings', params)
+    const own = await as(sessionToken(TOKEN, 'sess-1'))
+    for (const [id, change] of [['1', { model: 'm' }], ['2', { effort: 'high' }], ['3', { model: null }]] as const) {
+      const r = await set(own, id, { sessionId: 'sess-1', ...change })
+      expect(r.error?.data).toEqual({ refused: 'rights', rights: 'own' })
+      expect(r.error?.message).toContain('a session never changes its own')
+    }
+    expect(ran).toEqual([])
+    const allowed = [
+      [own, { sessionId: 'sess-1', verbosity: 'low' }],
+      [own, { sessionId: 'sess-2', model: 'm' }],
+      [await as(limitedToken(TOKEN)), { sessionId: 'sess-1', model: 'm' }],
+      [await as(TOKEN), { sessionId: 'sess-1', effort: 'high' }],
+    ] as const
+    for (const [i, [c, params]] of allowed.entries()) expect((await set(c, `ok${i}`, params)).ok, JSON.stringify(params)).toBe(true)
+    expect(ran).toEqual(allowed.map(([, params]) => params))
+  })
+})
+
 describe('a dev browser tab the person trusted (dev-tabs.ts)', () => {
   const LIMITED = limitedToken(TOKEN)
   const DEV = 'http://127.0.0.1:5174'
-
-  async function rpcCall(c: ReturnType<typeof connect>, id: string, method: string, params: unknown) {
-    c.send({ kind: 'rpc', id, method, params })
-    await c.wait(() => c.frames.some((f) => f.kind === 'res' && f.id === id))
-    return c.frames.find((f) => f.kind === 'res' && f.id === id) as { ok: boolean; result?: Record<string, unknown>; error?: { message: string; data?: { refused?: string; rights?: string } } }
-  }
 
   async function tab(port: number, opts: { origin?: string; token?: string; key?: string } = {}) {
     const c = connect(port, opts.origin ?? DEV)
