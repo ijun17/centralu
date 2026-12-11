@@ -454,7 +454,7 @@ describe('a settings change actually takes effect', () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     const change = { model: 'opus', effort: 'high', verbosity: 'low', serviceTier: 'priority', permissionPreset: 'auto' }
-    const settings = Object.keys(RpcMethods['agents.updateSettings'].params.shape).filter((k) => k !== 'sessionId' && k !== 'by')
+    const settings = Object.keys(RpcMethods['agents.updateSettings'].params.shape).filter((k) => !['sessionId', 'by', 'bySession'].includes(k))
     expect(Object.keys(change).sort()).toEqual(settings.sort())
 
     await rpc('agents.updateSettings', { sessionId: s.id, ...change })
