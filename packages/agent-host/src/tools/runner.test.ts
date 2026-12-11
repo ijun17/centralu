@@ -85,6 +85,8 @@ describe('every action’s made example', () => {
   it.each(made)('%s %s gives every required argument', (tool, _name, a) => {
     const example = /Example: \w+\(action="[^"]+"(?:, args=\{(.*)\})?\)$/.exec(usage(tool, a))
     expect(example, 'an example line').not.toBeNull()
+    // A number or switch is the caller's to fill too: a live one is refused by a bound, or acts when copied (remove_approval_rule {id: 1})
+    expect(example![1] ?? '', `${tool} ${a.name} gives no live value`).not.toMatch(/: (?:-?\d|true\b|false\b)/)
     const required = a.args.safeParse({})
     if (required.success) return
     const given = new Set([...(example![1] ?? '').matchAll(/(?:^|, )(\w+): /g)].map((m) => m[1]))

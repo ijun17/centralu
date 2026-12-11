@@ -79,8 +79,7 @@ function findCommands(words: string | readonly string[], lead?: string): ToolOut
   const hits = find(words, COMMANDS, searched)
   const elsewhere = ownedElsewhere(words)
   const [first] = hits
-  if (!first && elsewhere.length) return { text: [...(lead ? [lead] : []), ...elsewhere].join('\n') }
-  if (!first) return { text: `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}.`} The areas: ${AREAS.join(', ')}.\nNext: ${centraluCall('help', { area: FILL })} lists one area's commands.` }
+  if (!first) return { text: [...elsewhere, `${lead ?? `No command matches ${typeof words === 'string' ? trustedJsonText(words) : JSON.stringify(words)}.`} The areas: ${AREAS.join(', ')}.`, `Next: ${centraluCall('help', { area: FILL })} lists one area's commands.`].join('\n') }
   const [arg] = Object.keys(first.args.shape)
   const example: CallArgs = arg ? { [arg]: FILL } : {}
   return {

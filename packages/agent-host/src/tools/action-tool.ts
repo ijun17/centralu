@@ -112,14 +112,13 @@ export function usage(tool: string, a: ActionSpec<unknown>): string {
 
 /**
  * An action with no example of its own shows a call with every required argument (#2789): a bare call there was one the action
- * refuses, and a wrong call's refusal shows this usage. A value to choose is the first one; any other is the caller's to fill
+ * refuses, and a wrong call's refusal shows this usage. A value to choose is the first one; any other is the caller's to fill, a
+ * number or a switch too: a live value would be refused by a bound (`min(2)`) or, copied, act (`remove_approval_rule {id: 1}`)
  */
 function requiredExample(properties: Record<string, FieldJson>, required: ReadonlySet<string>): CallArgs {
   const one = (p: FieldJson): CallArgs[string] => {
     if (p.enum?.length && typeof p.enum[0] === 'string') return p.enum[0]
-    if (p.type === 'number' || p.type === 'integer') return 1
-    if (p.type === 'boolean') return true
-    if (p.type === 'array') return ['…']
+    if (p.type === 'array') return [FILL]
     return FILL
   }
   return Object.fromEntries(Object.entries(properties).filter(([k]) => required.has(k)).map(([k, p]) => [k, one(p)]))

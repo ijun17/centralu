@@ -43,8 +43,8 @@ describe('find and help', () => {
     expect(text.startsWith(line)).toBe(true)
   })
 
-  it('answers with the other tool alone when no command matches, and adds nothing for a word no action is named by', async () => {
-    expect((await run({}, 'find', { words: 'spawn' })).text).toMatch(/^Another tool does this: sessions\(action="start", args=\{task: "…"\}\): [^\n]+$/)
+  it('keeps the areas when no command matches, after the other tool, and adds nothing for a word no action is named by', async () => {
+    expect((await run({}, 'find', { words: 'spawn' })).text).toMatch(/^Another tool does this: sessions\(action="start", args=\{task: "…"\}\): [^\n]+\nNo command matches "spawn"\. The areas: /)
     expect((await run({}, 'find', { words: ['link', 'machine'] })).text).not.toContain('Another tool')
   })
 

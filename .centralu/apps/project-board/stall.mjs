@@ -100,9 +100,10 @@ export function watchStalls(q, now, { ref, openedOf = () => null }) {
     }
     if (!due(it, itemKey(it, b), !b)) continue
     const ci = it.ci?.head === it.head ? it.ci : null
+    const head = `Merge queue: ${ref(it.repo, it.pr)} has made no progress for ${minutes(now, it.stall.since)} minutes (${standing(it)})`
     const text = checksPassed(ci)
-      ? `Merge queue: ${ref(it.repo, it.pr)} has made no progress for ${minutes(now, it.stall.since)} minutes (${standing(it)}): its checks passed; it waits for a batch. The queue keeps waiting and changes nothing.`
-      : `Merge queue: ${ref(it.repo, it.pr)} has made no progress for ${minutes(now, it.stall.since)} minutes (${standing(it)}): ${waitsOn(ci)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`
+      ? `${head}: its checks passed; it waits for a batch. The queue keeps waiting and changes nothing.`
+      : `${head}: ${waitsOn(ci)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`
     tell(it, text, new Set())
   }
   return changed

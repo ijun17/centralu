@@ -85,7 +85,7 @@ export const PROJECTS = [
   }),
   command('projects', {
     name: 'set_project_trust',
-    about: "Trusts a project (its apps run, its settings apply) or takes trust away. Either asks the person on a card first.",
+    about: "Trusts a project (its apps run, its settings apply) or takes trust away. The person approves a card first.",
     asks: (a) => `to ${a.trusted ? 'trust' : 'stop trusting'} ${trustedJsonText(a.project)}`,
     args: z.object({ project: PROJECT, trusted: z.boolean() }),
     run: ({ project, trusted }, ctx) => flowAnswer(ctx.trust.projectTrust(ctx.sessionId, project, trusted, ctx.signal)),
