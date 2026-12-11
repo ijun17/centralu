@@ -211,11 +211,14 @@ bytes on Windows) at every step and fails the run when a step is over its budget
 | Budget | MB | Held at |
 |---|---:|---|
 | settled | 400 | every step with sessions open and none streaming, and each step's `-settled` sample once its streams stop |
-| streaming | 800 | samples taken while sessions stream (`stream-*`, `background-*`, `revisit-*`, `appview-*`) |
+| streaming | 700 | samples taken while sessions stream (`stream-*`, `background-*`, `revisit-*`, `appview-*`) |
 
 The settled budget is the owner's (2026-12-12). Streaming has a ceiling of its own because a repaint keeps the GPU
-process's backing stores for as long as anything on screen moves, about 130 MB more on WebKit; it is set at what the
-host's heap flags and smaller script measure, and comes down as the window's work does.
+process's backing stores for as long as anything on screen moves, about 130 MB more on WebKit. It is set just above
+what WebKit measured once the host had its heap flags and smaller script (678 MB two minutes into a stream, owner
+profile, 2026-12-12), so it cannot creep up, and comes down as the window's work does. On that day the settled steps
+measured 295 (the app up) to 540 MB (the six-panel grid): the settled budget is a target the window's work is still
+reaching, and the run fails until it does.
 
 The harness is not the app in two ways, both small: its browser's own UI process (20-27 MB) stands in for the app's
 shell (about 40 MB), and the keeper (2 MB) is not started. WebKit is measured on macOS and Chromium on Windows, and a
