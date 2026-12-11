@@ -57,7 +57,7 @@ export function mainVerdict(runs) {
 /**
  * Which candidates can reach the failed jobs (#2794): the red commit's own `queue.guard.reachScript` (.github/scripts/ci-changes.mjs
  * here: build.yml's jobs by the group of files each runs for, as the merge queue's batches already run them, #2729), run with
- * `--reach` in a process of its own, as `pre_pr` runs main's script. Answers `{ groups, reach }` (`reach`: by sha, whether that
+ * `--reach` in a process of its own, as `pre_pr` runs main's script. Answers `{ reach }` (by sha, whether that
  * commit's files reach any failed job), or null when the commit has no such script or it gave no answer: then every candidate can.
  */
 async function reachOf(root, red, jobs, commits) {
@@ -81,7 +81,7 @@ async function reachOf(root, red, jobs, commits) {
     const answer = answerOf(stdout)
     const reach = answer?.reach
     if (!reach || typeof reach !== 'object' || !Object.values(reach).every((v) => typeof v === 'boolean')) return null
-    return { groups: answer.groups && typeof answer.groups === 'object' ? answer.groups : {}, reach }
+    return { reach }
   } catch (e) {
     console.error(`[project-board] main guard: ${script} --reach gave no answer: ${e?.message ?? e}`)
     return null
@@ -554,9 +554,10 @@ export async function guardTick({ q, update, now = clock(), renew, act, retract,
   const able = reachable(commits, answer)
   if (!able.length) {
     base.unreached = { shas: commits.map((c) => c.sha), jobs: jobs.names }
-    const groups = [...new Set(jobs.names.map((j) => answer.groups[j]).filter(Boolean))].join(', ')
+    // `reach` is what a batch would run for those files (main's own full tier runs every job for every commit), so the failure
+    // that came again on its rerun may be a file the script does not count, the runner, or a change from outside: said as such
     return stop(
-      `none of the ${commits.length} commit${commits.length === 1 ? '' : 's'} since the last green one (${commits.map((c) => short(c.sha)).join(', ')}) changed a file that ${jobs.names.join(', ')} ${jobs.names.length === 1 ? 'runs' : 'run'} for (${groups}), so the failure is not theirs and nothing was reverted. Look at the failing test, or rerun the job by hand.`,
+      `no commit since the last green one (${commits.map((c) => short(c.sha)).join(', ')}) changed a file that ${QUEUE.guard.reachScript} counts for ${jobs.names.join(', ')}, so none is blamed and nothing was reverted. It failed again when rerun: look at the failing test, the runner, or a file the script should count for ${jobs.names.length === 1 ? 'this job' : 'these jobs'}.`,
     )
   }
   if (commits.length === 1 && !endCarries && !retest) return finish({ hunt: fresh, culprit: commits[0], how: 'the only commit since the last green one', ...ctx })

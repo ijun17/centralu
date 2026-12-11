@@ -230,7 +230,7 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     await call('merge_queue')
     await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the issue and the notice')
     expect(issues()[0]!.title).toBe(`Main is red at ${repo.shas[0]!.slice(0, 7)}, not attributable to ${repo.shas[0]!.slice(0, 7)}`)
-    expect(issues()[0]!.body).toContain('changed a file that host tests, remote Node (windows-2022 2/3) runs for (host_tests), so the failure is not theirs and nothing was reverted')
+    expect(issues()[0]!.body).toContain('changed a file that .github/scripts/ci-changes.mjs counts for host tests, remote Node (windows-2022 2/3), so none is blamed and nothing was reverted. It failed again when rerun')
     expect(issues()[0]!.body).toContain('Reported it here; nothing was reverted.')
     expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reported', unreached: { shas: [repo.shas[0]] } })
     expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([])
