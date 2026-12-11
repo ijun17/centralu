@@ -74,6 +74,12 @@ export type HandoffFlowHost = {
   readonly assistantSlot: { assistantPeek(): SessionInfo | null; roleFollows(assistantId: string): void }
 }
 
+/** How a replace goes: in the Assistant's seat or a project's, the original's record kept as a note, the original archived, the pick remembered */
+type ReplaceHow = { assistant: boolean; keeps: boolean; deleteOld: boolean; personsPick: boolean }
+
+/** The Assistant's reset (#2784): no note, the one before archived */
+const RESET: ReplaceHow = { assistant: true, keeps: false, deleteOld: true, personsPick: false }
+
 /** A handoff's refusal, logged with who asked and for which session */
 export function loggedHandoffRefusal(callerId: string, targetId: string, refused: HandoffRefused): HandoffResult & { ok: false } {
   console.error(`[agent-host] handoff_session by ${callerId.slice(0, 8)} of ${targetId.slice(0, 8)} refused: ${JSON.stringify(refused)}`)
@@ -250,7 +256,7 @@ export class HandoffFlow {
   async resetAssistant(): Promise<SessionInfo> {
     const target = this.host.assistantSlot.assistantPeek()
     if (!target) throw rpcError('There is no Assistant to reset')
-    return this.replace(target, target.tool, { assistant: true, keeps: false, deleteOld: true, personsPick: false })
+    return this.replace(target, target.tool, RESET)
   }
 
   /**
@@ -265,7 +271,7 @@ export class HandoffFlow {
   private async replace(
     target: SessionInfo,
     tool: ToolName,
-    how: { assistant: boolean; keeps: boolean; deleteOld: boolean; personsPick: boolean },
+    how: ReplaceHow,
   ): Promise<SessionInfo> {
     const sessionId = target.id
     const { projectId } = target
@@ -292,7 +298,7 @@ export class HandoffFlow {
         ...(how.personsPick ? { personsPick: true as const } : {}),
       })
       this.host.rename(info.id, target.name)
-      await this.retire(sessionId, info.id, { movesWork: !note, deleteOld: how.deleteOld, assistant: how.assistant })
+      await this.retire(sessionId, info.id, how)
       return this.host.meta.get(info.id) ?? info
     } finally {
       this.running.delete(sessionId)
@@ -300,11 +306,11 @@ export class HandoffFlow {
   }
 
   /**
-   * How a replace ends once the successor stands: a reset's work moves to it, it takes the original's place on screen, the
-   * original goes with `deleteOld`, and an Assistant's role follows
+   * How a replace ends once the successor stands: without a note (a reset) the work moves to it here, it takes the original's
+   * place on screen, the original goes with `deleteOld`, and an Assistant's role follows
    */
-  private async retire(sessionId: string, heirId: string, how: { movesWork: boolean; deleteOld: boolean; assistant: boolean }): Promise<void> {
-    if (how.movesWork) this.children.moveChildren(sessionId, heirId, 'reset')
+  private async retire(sessionId: string, heirId: string, how: ReplaceHow): Promise<void> {
+    if (!how.keeps) this.children.moveChildren(sessionId, heirId, 'reset')
     // The stored grid every window reads, then the event each window moves the panel on its screen by
     this.host.layout.handedOff(sessionId, heirId)
     this.host.emit({ type: 'session_handed_off', sessionId, to: heirId })
@@ -325,7 +331,7 @@ export class HandoffFlow {
     const heir = this.host.assistantSlot.assistantPeek()
     if (!heir) return
     for (const m of [...this.host.meta.values()]) {
-      if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, { movesWork: true, deleteOld: true, assistant: true })
+      if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, RESET)
     }
   }
 
