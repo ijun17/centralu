@@ -106,7 +106,7 @@ describe('the watch command: the queuing session hears about its items', { timeo
  * Main's history: a green base, then `commits`. `reach`: the base holds the repository's own ci-changes.mjs, which the guard asks what
  * a commit reaches; `noisy`, one that prints a line before its answer
  */
-function mainRepo(commits: { subject: string; files: string[] }[], { reach = false as boolean | 'noisy' } = {}) {
+function mainRepo(commits: { subject: string; files: string[] }[], { reach = false }: { reach?: boolean | 'noisy' } = {}) {
   const { origin, work } = githubStandIn(root)
   writeFileSync(join(work, 'README.md'), 'base\n')
   if (reach) {
