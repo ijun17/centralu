@@ -276,7 +276,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | module-front-door | base/transport | mcp | 2 |
 | module-front-door | base/transport | window | 5 |
 | module-front-door | machines | window | 1 |
-| module-front-door | mail | mcp | 3 |
+| module-front-door | mail | mcp | 2 |
 | module-front-door | mail | window | 1 |
 | module-front-door | preferences | mcp | 1 |
 | module-front-door | preferences | window | 3 |

@@ -1,9 +1,8 @@
 import { CONTINUE_WORDS, sessionLiveDefaults } from '@cc/protocol'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PERSON } from '../kernel/address.js'
-import { at, hostWorld, REMINDER_MS } from './mail.test-helpers.js'
-import { MAIL_TEXTS } from '../tools/mail-texts.js'
-import { MailPerson } from './person.js'
+import { at, hostWorld, MailPerson, REMINDER_MS } from '../mail/mail.test-helpers.js'
+import { MAIL_TEXTS } from './mail-texts.js'
 
 /**
  * Mail kinds (docs/plans/mail-kinds.md): which ask an answer ends and what ends with it (§2.2), the pause and the rest clock of the
