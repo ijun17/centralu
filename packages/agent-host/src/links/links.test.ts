@@ -2683,8 +2683,21 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(remoteStore.projects.listProjects()).toHaveLength(3)
   })
 
-  it('refuses a project here it cannot clone before any card, and a machine that is not linked', async () => {
-    const { remoteStore, hubFolder, start, card } = await rig()
+  it('refuses a project here it cannot clone or that is not trusted before any card, and a machine that is not linked', async () => {
+    const { remoteStore, hub, hubFolder, start, card, answer } = await rig()
+    // No session starts from a project the person does not trust (#2643), and no place of it is made, auto caller or not
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', false)
+    await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
+    expect(await start()).toMatchObject({ ok: false, error: expect.stringContaining('"app" is not trusted') })
+    expect(card()).toBeFalsy()
+    expect(remoteStore.projects.listProjects()).toHaveLength(2)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
+    await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'ask' })
+    // Trusted again, it makes a place: the one project more there
+    const call = start()
+    await answer('allow')
+    expect(await call).toMatchObject({ ok: true })
+    expect(remoteStore.projects.listProjects()).toHaveLength(3)
     // A local folder as the remote names a repository on that computer only
     execFileSync('git', ['-C', hubFolder, 'remote', 'set-url', 'origin', '/srv/git/app.git'], { stdio: 'ignore' })
     expect(await start()).toEqual({ ok: false, error: expect.stringContaining('This project has a local folder as its origin remote, so Remote box has nothing to clone it from') })
@@ -2692,7 +2705,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(await start()).toEqual({ ok: false, error: expect.stringContaining('This project has no origin remote') })
     expect(await start({ machine: 'nowhere' })).toMatchObject({ ok: false, error: expect.stringContaining('No linked machine is called "nowhere"') })
     expect(card()).toBeFalsy()
-    expect(remoteStore.projects.listProjects()).toHaveLength(2)
+    expect(remoteStore.projects.listProjects()).toHaveLength(3)
   })
 
   /**
@@ -2706,17 +2719,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const r = await start({ lsp: true })
       return card() ? { ok: false as const, error: 'a card was raised' } : r
     }
-
-    // No session starts from a project the person does not trust (#2643), and no place of it is made (#2677): no card for a start refused
-    it("from a project not trusted here, raises no card and makes nothing there, the machine's switch on", async () => {
-      const { remoteStore, hub, card, start } = await rig()
-      await hub.mgr.projects.registry.setProjectTrusted('p-hub', false)
-      await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = await start()
-      expect(card()).toBeFalsy()
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('"app" is not trusted') })
-      expect(remoteStore.projects.listProjects()).toHaveLength(2)
-    })
 
     it('runs it under auto there, starts it without a card, and both machines show its preset', async () => {
       const { remote, hub, card, start } = await rig()
