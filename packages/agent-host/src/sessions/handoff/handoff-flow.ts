@@ -1,7 +1,7 @@
 import { ASSISTANT_KIND, busyWith, errorMessage, HANDOFF_FROM_ELSEWHERE, handoffOpening, heirSettings, presetWithin, SESSION_HANDOFF, usableDefaults, type ModelOption, type NormalizedEvent, type PresetAction, type SessionInfo, type ToolDefaults, type ToolName } from '@cc/protocol'
 import type { ChangeAsker } from '../change-card.js'
 import type { HandedOffBy, SessionTexts } from '../session-texts.js'
-import { isOrdinary } from '../session-facts.js'
+import { isAssistantRow, isOrdinary } from '../session-facts.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { SessionCore } from '../session-core.js'
 import type { SessionsModules } from '../other-modules.js'
@@ -292,19 +292,40 @@ export class HandoffFlow {
         ...(how.personsPick ? { personsPick: true as const } : {}),
       })
       this.host.rename(info.id, target.name)
-      if (!note) this.children.moveChildren(sessionId, info.id, 'reset')
-      // The stored grid every window reads, then the event each window moves the panel on its screen by
-      this.host.layout.handedOff(sessionId, info.id)
-      this.host.emit({ type: 'session_handed_off', sessionId, to: info.id })
-      if (how.deleteOld) {
-        // The person chose to replace it, so its star, which the successor took over, does not hold it (#2633); read now, after the record was built
-        if (this.host.meta.get(sessionId)?.starred) this.host.setStarred(sessionId, false)
-        await this.host.trash.trashSession(sessionId, false, true)
-      }
-      if (how.assistant) this.host.assistantSlot.roleFollows(info.id)
+      await this.retire(sessionId, info.id, { movesWork: !note, deleteOld: how.deleteOld, assistant: how.assistant })
       return this.host.meta.get(info.id) ?? info
     } finally {
       this.running.delete(sessionId)
+    }
+  }
+
+  /**
+   * How a replace ends once the successor stands: a reset's work moves to it, it takes the original's place on screen, the
+   * original goes with `deleteOld`, and an Assistant's role follows
+   */
+  private async retire(sessionId: string, heirId: string, how: { movesWork: boolean; deleteOld: boolean; assistant: boolean }): Promise<void> {
+    if (how.movesWork) this.children.moveChildren(sessionId, heirId, 'reset')
+    // The stored grid every window reads, then the event each window moves the panel on its screen by
+    this.host.layout.handedOff(sessionId, heirId)
+    this.host.emit({ type: 'session_handed_off', sessionId, to: heirId })
+    if (how.deleteOld) {
+      // The person chose to replace it, so its star, which the successor took over, does not hold it (#2633); read now, after the record was built
+      if (this.host.meta.get(sessionId)?.starred) this.host.setStarred(sessionId, false)
+      await this.host.trash.trashSession(sessionId, false, true)
+    }
+    if (how.assistant) this.host.assistantSlot.roleFollows(heirId)
+  }
+
+  /**
+   * A replace of the Assistant the last host left part way (#2798): the successor stood and the one before was not archived.
+   * Ended as `retire` ends every replace, at this host's start, when no replace runs (#106). After a handoff, whose
+   * successor took the children as it started, nothing is left to move
+   */
+  async finishAssistantReplace(): Promise<void> {
+    const heir = this.host.assistantSlot.assistantPeek()
+    if (!heir) return
+    for (const m of [...this.host.meta.values()]) {
+      if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, { movesWork: true, deleteOld: true, assistant: true })
     }
   }
 
