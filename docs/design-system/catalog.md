@@ -290,21 +290,18 @@ Drawn by: design-system.md §6, design-system.md §8, design-system.md §11.
 
 `packages/ui/src/features/session/SessionView.tsx`
 
-A conversation, on its own screen or inside another: `SessionPane` (`features/session/SessionView.tsx`): the focus view, a grid panel and the project screen draw one, and so does another screen that shows a conversation, through it only (the dependency rule `inbox-shows-a-conversation-through-session-pane`). There `header="compact"` draws the session's name, its project and Open session, with nothing that moves the window or changes the session, a back chevron where it covers the list it was opened from (`onBack`), and a card at the foot of the conversation, after its own waiting cards (`asks`: the Inbox's mail); and the composer can be a mail's reply box (`ReplyBox`, `replyMode`; a mail alone in `MailView` has the same box): the words go to the mail and never to the session as a turn, a refused reply stays in the box, and none of the session composer's parts show. Its draft is the mail's, kept until the window closes and never saved
+A conversation, on its own screen, or a piece of one inside another: `SessionPane` (`features/session/SessionView.tsx`): the focus view, a grid panel and the project screen draw one. Another screen draws a conversation's pieces through the session feature's own components only, never the stream, its rows or the composer (the dependency rule `inbox-draws-conversations-through-session-components`): `LastAnswer` (a session's last answer bubble, as its conversation draws it), `CompactHeader` (the session's name, its project and Open session, with nothing that moves the window or changes the session, and a back chevron where it covers the list it was opened from) and `ReplyBox` (a mail's reply box, `replyMode`): the words go to the mail and never to the session as a turn, a refused reply stays in the box, and none of the session composer's parts show. Its draft is the mail's, kept until the window closes and never saved
 
 | Prop | Values | Default | What it is for |
 |---|---|---|---|
-| `header` | full, compact | full |  |
-| `composer` | session, reply | session |  |
-| `onOpenSession` |  |  | With `header="compact"`: Open session, to the session’s own screen |
-| `headerExtra, headerDrag` |  |  | With the full header: the grid’s dismiss in the header’s row, and the header moving the panel |
-| `foldWhenShort` |  |  | The grid and the project screen: the composer folds in a short pane (design-system.md §7) |
+| `foldWhenShort` | false, true | false |  |
+| `headerExtra, headerDrag` |  |  | The grid’s dismiss in the header’s row, and the header moving the panel |
 
 Do:
 
 Don’t:
 
-Drawn by: design-system.md §11, design-system.md §7. A copy of its look fails dependency-cruiser inbox-shows-a-conversation-through-session-pane.
+Drawn by: design-system.md §11, design-system.md §7. A copy of its look fails dependency-cruiser inbox-draws-conversations-through-session-components.
 
 ## No entry yet
 

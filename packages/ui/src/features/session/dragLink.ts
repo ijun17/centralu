@@ -96,12 +96,12 @@ export function isOutsideLink(types: readonly string[]): boolean {
   return types.includes('text/uri-list') && !types.includes('Files') && !types.some((t) => t.startsWith('application/x-cc-'))
 }
 
-/** What a composer's card takes: a reply box (`ComposerMode` "reply") text and links only, as a mail carries no file */
+/** What a composer's card takes: a mail's reply box (`ReplyBox`) text and links only, as a mail carries no file */
 export function composerTakes(types: readonly string[], reply: boolean): boolean {
   return isTextDrag(types) || (!reply && isFileDrag(types))
 }
 
-/** What the whole pane takes for its composer: a link from outside the window, and a file unless the composer is a reply box */
-export function paneTakes(types: readonly string[], reply: boolean): boolean {
-  return isOutsideLink(types) || (!reply && isFileDrag(types))
+/** What the whole session pane takes for its composer: a link from outside the window, and a file */
+export function paneTakes(types: readonly string[]): boolean {
+  return isOutsideLink(types) || isFileDrag(types)
 }

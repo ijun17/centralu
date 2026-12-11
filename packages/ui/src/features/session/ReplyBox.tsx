@@ -1,28 +1,23 @@
-import { memo, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { EMPTY_DRAFT, useStore } from '../../store/store.js'
-import type { ComposerDrop } from './Composer.jsx'
-import type { ComposerMode } from './composerMode.js'
 import { BOX_TEXT, ComposerCard, SendButton, useCaretInsert } from './ComposerCard.jsx'
 import { fitComposerHeight } from './composerFit.js'
 import { useSendKey } from './useSendKey.js'
 import { composerTakes, droppedText, isTextDrag } from './dragLink.js'
 
 /**
- * A mail's reply box: under the sender's conversation in a pane (`SessionPane` composer "reply") or under a mail alone (`MailView`).
- * Words only, as the mail's reply: none of the session composer's parts (attachments, completion, recall, GUI commands, waking the
- * session, its footer, its focus request, the approval card's keys), and a dropped text or link goes in at the caret, never a
- * file. Its draft is the mail's and is read here, so typing redraws this box alone (docs/state-management.md).
+ * What a mail's reply box sends to: the mail, its draft the mail's (`replyDrafts`), the words as the mail's reply (on mail with
+ * choices, picking none, `replyMode`); `send` says whether the host took it, and a refused reply stays in the box.
  */
-export const ReplyBox = memo(function ReplyBox({
-  mode,
-  framed = true,
-  dropRef,
-}: {
-  mode: Extract<ComposerMode, { kind: 'reply' }>
-  framed?: boolean
-  /** What a drop on the pane around it hands over (#116), as to the session's composer */
-  dropRef?: Ref<ComposerDrop>
-}) {
+export type MailReply = { mailId: string; send: (text: string) => Promise<boolean> }
+
+/**
+ * A mail's reply box, under the mail in the Inbox's pane (`MailView`). Words only, as the mail's reply: none of the session
+ * composer's parts (attachments, completion, recall, GUI commands, waking the session, its footer, its focus request, the approval
+ * card's keys), and a dropped text or link goes in at the caret, never a file. Its draft is the mail's and is read here, so typing
+ * redraws this box alone (docs/state-management.md).
+ */
+export const ReplyBox = memo(function ReplyBox({ mode }: { mode: MailReply }) {
   const { mailId, send } = mode
   const text = useStore((s) => (s.replyDrafts[mailId] ?? EMPTY_DRAFT).text)
   const setText = useCallback(
@@ -43,17 +38,15 @@ export const ReplyBox = memo(function ReplyBox({
     if (inputRef.current) fitComposerHeight(inputRef.current)
   }, [text])
 
-  const insert = (uri: string, plain: string): boolean => {
-    const dropped = droppedText(uri, plain)
+  const acceptDrop = (dt: DataTransfer) => {
+    const dropped = isTextDrag([...dt.types]) && droppedText(dt.getData('text/uri-list'), dt.getData('text/plain'))
     if (dropped) insertDropped(dropped)
     return !!dropped
   }
-  const acceptDrop = (dt: DataTransfer) => isTextDrag([...dt.types]) && insert(dt.getData('text/uri-list'), dt.getData('text/plain'))
-  useImperativeHandle(dropRef, () => ({ accept: async (dt) => acceptDrop(dt), acceptAppLink: (drop) => insert(drop.uri, drop.text) }))
 
   return (
     <form
-      className={`px-conversation py-3 ${framed ? 'border-t border-line-chrome' : ''}`}
+      className="border-t border-line-chrome px-conversation py-3"
       onSubmit={(e) => {
         e.preventDefault()
         const words = text.trim()

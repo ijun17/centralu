@@ -37,7 +37,7 @@ export function arrangeInbox(items: readonly InboxItem[], mail: { waiting: reado
   return [...rows.filter(answersRow).sort(newest), ...rows.filter((r) => !answersRow(r)).sort(newest)]
 }
 
-/** The Inbox's pane for a mail (B17): the session it is between the person and (null: alone), a reply box (to them, not from Centralu), and the mail at its foot while it waits */
+/** The Inbox's pane for a mail (B17): the session it is between the person and, whose header it shows (null: none), a reply box (to them, not from Centralu), and Done while it waits */
 export function mailPane(m: Pick<MailItem, 'sender' | 'to' | 'needsReply'>): { sessionId: string | null; reply: boolean; waits: boolean } {
   const toPerson = m.to.kind === 'person'
   return { sessionId: (toPerson ? m.sender : m.to).sessionId, reply: toPerson && m.sender.kind !== 'centralu', waits: toPerson && m.needsReply }

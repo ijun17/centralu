@@ -28,6 +28,8 @@ async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
 }
 
 export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
+  // The mail last asked to open: a read that comes back after a later ask, or after closing, shows nothing (the Inbox's cursor walks mail)
+  let opening: string | null = null
   /*
    * The host's refusal is its own sentence (the agent's tool says the same one); any other failure says what was tried. What changed
    * comes back as the host's `mail_changed`, which reads the list and the open mail again (`mailEvent`)
@@ -81,9 +83,10 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     async openMail(id) {
       const platform = get().platform
       if (!platform) return
+      opening = id
       try {
         const opened = await platform.mail.read(id)
-        if (get().platform !== platform) return
+        if (get().platform !== platform || opening !== id) return
         // Read for the person: the host's `mail_changed` reads the list again
         set({ mailOpen: opened })
       } catch (e) {
@@ -92,6 +95,7 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     },
 
     closeMail() {
+      opening = null
       set({ mailOpen: null })
     },
 
