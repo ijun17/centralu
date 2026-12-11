@@ -209,7 +209,7 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
   })
 
   it.each([
-    ['three levels down', PARENT, GREAT, CHILD],
+    ['three levels down', PARENT, GREAT, GRANDCHILD],
     ['a sibling', CHILD, SIBLING, PARENT],
     ['its own starter', CHILD, PARENT, null],
     ["one whose chain's link is not known", PARENT, ORPHAN, null],
