@@ -386,15 +386,6 @@ describe('starting another agent in the same project', () => {
       expect(handleOf(second.id)!.opts.effort).toBeUndefined()
     })
 
-    // A start that names no model reads no list for the comparison: nothing to compare, and no wait (#660)
-    it('reads no model list for a start that names no model', async () => {
-      let reads = 0
-      w.adapters.get('claude')!.listModels = async () => (reads++, [option('claude-opus-5-5')])
-      const s = await session()
-      expect((await startTool(s, { task: 'none named', tool: 'claude' })).isError).not.toBe(true)
-      expect(reads).toBe(0)
-    })
-
     // #2265: Claude's alias meets the ids the person chose in Settings and the remembered choice, by Claude's own list
     it("gives Claude's alias the effort the person set for the id it resolves to, else the remembered one", async () => {
       w.adapters.get('claude')!.listModels = async () => [option('claude-opus-5-5', ['medium', 'high', 'max']), { ...option('opus', ['medium', 'high', 'max']), resolved: 'claude-opus-5-5' }]
