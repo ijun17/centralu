@@ -79,6 +79,47 @@ test('viewer Open in IDE uses a host-resolved absolute path and reports resolve 
 })
 
 /**
+ * A path is a link only when the session's host says it is a file of the project. A bare name that is no file of it, an
+ * image the agent saved outside it, or a file it only means to write stay as written, rather than links that open
+ * "not found". Every path of a reply is asked in one call, and the words show as code until the answer.
+ */
+test('only a path the host finds in the project links, all of a reply asked in one call', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await seedFiles(page, { 'src/a.ts': 'first line', 'docs/guide/setup.md': '# Setup' })
+  await newSession(page, 'alpha', 'work')
+  const sid = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
+  await agentSays(page, 'Changed `src/a.ts` and `guide/setup.md`, saved `shots/logo.png`, see `index.md` and [the plan](docs/plan.md).')
+
+  const links = page.getByTestId('file-link')
+  await expect(links).toHaveText(['src/a.ts', 'guide/setup.md'])
+  const md = page.getByTestId('markdown').last()
+  await expect(md.locator('code')).toHaveText(['src/a.ts', 'guide/setup.md', 'shots/logo.png', 'index.md'])
+  await expect(md).toContainText('the plan')
+  const asked = await page.evaluate(() => (window as any).__mock.existsAsked)
+  expect(asked).toEqual([
+    { projectId: expect.any(String), sessionId: sid, paths: ['src/a.ts', 'guide/setup.md', 'shots/logo.png', 'index.md', 'docs/plan.md'] },
+  ])
+})
+
+/**
+ * An agent names a file before it writes it ("I'll add `docs/x.md`") and again once it has. The first mention is code,
+ * and the second, a moment later, is a link: a "not there" is asked again, not kept.
+ */
+test('a file named before it is written links once a later reply names it', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'work')
+  await agentSays(page, "I'll add `docs/x.md`.")
+  await expect.poll(() => page.evaluate(() => (window as any).__mock.existsAsked.length)).toBe(1)
+  await expect(page.getByTestId('file-link')).toHaveCount(0)
+
+  await seedFiles(page, { 'docs/x.md': '# X' })
+  const sid = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
+  await page.evaluate((id: string) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: id }), sid)
+  await agentSays(page, 'Added `docs/x.md`.')
+  await expect(page.getByTestId('file-link').first()).toHaveText('docs/x.md')
+})
+
+/**
  * Agents print absolute paths as often as relative ones, and the viewer speaks
  * project-relative. A path outside the project is not a link at all: `fs.readFile` refuses
  * anything above the root, so it could only ever open an error.
@@ -119,13 +160,13 @@ test('`path:line` lands on that line, and says which one it landed on', async ({
 })
 
 /**
- * Nothing checks the path against the disk before it becomes a link — that would be an
- * RPC per span of every message, to answer a question only a click ever asks. So the link
- * is a guess, and this is the test that the app admits it when the guess is wrong instead
- * of sitting on "Loading…" about a file that will never load.
+ * A path is checked when the reply is drawn, not when it is clicked, so the file can go in between (and a host from
+ * before the check links every path). This is the test that the app admits it then, instead of sitting on "Loading…"
+ * about a file that will never load.
  */
 test('a path that is not there says so, in the viewer and on top of it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
+  await seedFiles(page, { 'src/ghost.ts': 'gone by the click' })
   await newSession(page, 'alpha', 'work')
   await page.evaluate(() => {
     ;(window as any).__mock.fs.readFile = async () => {
@@ -164,6 +205,8 @@ test('a path that is not there says so, in the viewer and on top of it', async (
  */
 test('a path written from a subdirectory still opens (#39)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
+  // The host finds it by its tail too, so it is a link
+  await seedFiles(page, { 'Cli/Media/ImageSearch.cs': 'found me' })
   await newSession(page, 'alpha', 'work')
   await page.evaluate(() => {
     const m = (window as any).__mock
@@ -189,6 +232,7 @@ test('a path written from a subdirectory still opens (#39)', async ({ page }) =>
  */
 test('when several files share the tail the viewer asks which one', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
+  await seedFiles(page, { 'app/Media/ImageSearch.cs': 'the app one', 'cli/Media/ImageSearch.cs': 'the cli one' })
   await newSession(page, 'alpha', 'work')
   await page.evaluate(() => {
     const m = (window as any).__mock

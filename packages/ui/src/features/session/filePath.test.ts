@@ -149,7 +149,7 @@ describe('parseMarkdownFileRef — explicit Markdown links to files inside the p
   })
 
   it('refuses home paths (~/), UNC/off-machine hosts, drive-relative paths, traversal, outside-project paths, directories, and non-file schemes', () => {
-    expect(parseMarkdownFileRef('~/Downloads/상점용-PNG.zip', ROOT)).toBeNull()
+    expect(parseMarkdownFileRef('~/Downloads/묶음-PNG.zip', ROOT)).toBeNull()
     expect(parseMarkdownFileRef('~\\Downloads\\out.zip', 'C:\\Users\\me\\proj')).toBeNull()
     expect(parseMarkdownFileRef('C:foo.ts', 'C:\\Users\\me\\proj')).toBeNull()
     expect(parseMarkdownFileRef('\\\\server\\share\\a.ts', ROOT)).toBeNull()
@@ -167,13 +167,13 @@ describe('parseMarkdownFileRef — explicit Markdown links to files inside the p
 
 describe('localLinkPath — local file/folder links outside or without a project', () => {
   it('decodes non-file paths and preserves file:// URLs raw so %23/%3F/%25/%2F are never corrupted before fileURLToPath', () => {
-    expect(localLinkPath('/Users/ijun17/Downloads/자동사냥-배속-배너/미리보기.png')).toBe(
-      '/Users/ijun17/Downloads/자동사냥-배속-배너/미리보기.png',
+    expect(localLinkPath('/Users/me/Downloads/새-폴더/미리보기.png')).toBe(
+      '/Users/me/Downloads/새-폴더/미리보기.png',
     )
-    expect(localLinkPath('/Users/ijun17/Downloads/%EB%AF%B8%EB%A6%AC%EB%B3%B4%EA%B8%B0.png')).toBe(
-      '/Users/ijun17/Downloads/미리보기.png',
+    expect(localLinkPath('/Users/me/Downloads/%EB%AF%B8%EB%A6%AC%EB%B3%B4%EA%B8%B0.png')).toBe(
+      '/Users/me/Downloads/미리보기.png',
     )
-    expect(localLinkPath('~/Downloads/상점용-PNG.zip')).toBe('~/Downloads/상점용-PNG.zip')
+    expect(localLinkPath('~/Downloads/묶음-PNG.zip')).toBe('~/Downloads/묶음-PNG.zip')
     expect(localLinkPath('file:///Users/me/Downloads/%EC%82%AC%EC%A7%84%20%231.png')).toBe(
       'file:///Users/me/Downloads/%EC%82%AC%EC%A7%84%20%231.png',
     )
@@ -214,7 +214,7 @@ describe('isImageLinkPath', () => {
   })
 
   it('excludes archives, SVGs, code files, non-line fragments on plain paths, and folders', () => {
-    expect(isImageLinkPath('/Users/me/Downloads/상점용-PNG.zip')).toBe(false)
+    expect(isImageLinkPath('/Users/me/Downloads/묶음-PNG.zip')).toBe(false)
     expect(isImageLinkPath('/tmp/photo.png#preview')).toBe(false)
     expect(isImageLinkPath('/tmp/icon.svg')).toBe(false)
     expect(isImageLinkPath('/tmp/notes.md')).toBe(false)

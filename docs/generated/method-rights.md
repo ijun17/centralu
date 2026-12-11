@@ -59,6 +59,7 @@ With the limited credential: runs.
 - `commands.state`
 - `commands.stop`
 - `files.search`
+- `fs.exists`
 - `fs.importFile`
 - `fs.listDir`
 - `fs.move`

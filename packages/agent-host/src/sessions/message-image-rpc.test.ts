@@ -126,9 +126,9 @@ describe('a local file link a reply names (messages.resolveFile)', () => {
     rpc('messages.resolveFile', { sessionId, path }) as Promise<{ ok: boolean; file?: string; reason?: string; message?: string }>
 
   it('resolves non-image files, Korean names, folders, #L/:line links, encoded # file:// URLs, streaming, and subagent replies', async () => {
-    const dir = join(elsewhere, '자동사냥-배속-배너')
+    const dir = join(elsewhere, '새-폴더')
     mkdirSync(dir, { recursive: true })
-    const zip = join(dir, '상점용-PNG.zip')
+    const zip = join(dir, '묶음-PNG.zip')
     const txt = join(dir, 'notes.txt')
     const hashFile = join(dir, 'report #1.pdf')
     const shot = join(dir, 'shot.png')

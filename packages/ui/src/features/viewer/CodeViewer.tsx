@@ -35,8 +35,9 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
   const jump = useViewerJump()
   const [file, setFile] = useState<FsFile | null>(null)
   /**
-   * Shown on screen, not only as a toast: an agent's path is unchecked (`parseFileRef`), so a missing file is ordinary,
-   * and this overlay covers the 2.5s toast's lane, which would leave "Loading…" forever.
+   * Shown on screen, not only as a toast: a link is checked when drawn (`knownFiles.ts`), not when clicked, and a tool
+   * card's path or an older host's link not at all, so a missing file still happens, and this overlay covers the 2.5s
+   * toast's lane, which would leave "Loading…" forever.
    */
   const [error, setError] = useState<string | null>(null)
   /** Several files end with the written path (resolve.ts): the person picks, as picking for them would be a guess */

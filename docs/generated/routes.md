@@ -160,6 +160,7 @@ Goes to the machine named by the prefix of `projectId`; no project: the hub's.
 - `commands.state`: answer rewritten
 - `commands.stop`
 - `files.search`
+- `fs.exists`: parameters rewritten
 - `fs.importFile`
 - `fs.listDir`
 - `fs.move`

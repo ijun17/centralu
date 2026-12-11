@@ -25,9 +25,10 @@ test('grid: a file link opens from the project of the panel it was clicked in â€
   const alpha = await newSession(page, 'alpha', 'claude', 'alpha task')
   const beta = await newSession(page, 'beta', 'claude', 'beta task')
   await page.evaluate((sid: string) => {
-    ;(window as never as { __mock: any }).__mock.emit({
-      type: 'message_delta', sessionId: sid, role: 'assistant', text: 'Look at `src/index.ts`.',
-    })
+    const m = (window as never as { __mock: any }).__mock
+    // A path is a link once the host says it is a file there
+    m.fsState.files = { ...m.fsState.files, 'src/index.ts': 'export {}' }
+    m.emit({ type: 'message_delta', sessionId: sid, role: 'assistant', text: 'Look at `src/index.ts`.' })
   }, beta)
   await page.evaluate(
     (id: string) => (window as never as { __store: any }).__store.getState().focusSession(id),

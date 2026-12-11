@@ -280,6 +280,15 @@ export async function listDir(at: GitAt, rel: string): Promise<FsEntry[]> {
     .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
 }
 
+/** Whether `rel` is a regular file inside `root`, as `readTextFile` would open it; a refused or missing path is false */
+export async function isFileIn(root: string, rel: string): Promise<boolean> {
+  try {
+    return (await stat(await resolveExisting(root, rel))).isFile()
+  } catch {
+    return false
+  }
+}
+
 export async function readTextFile(root: string, rel: string): Promise<FsFile> {
   const file = await resolveExisting(root, rel)
   // bigint: on NTFS two different files' ids can be equal as Numbers (path-guard.ts, #368)

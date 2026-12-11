@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { GitSource, ProjectId, SessionId } from '../../entities.js'
-import { ATTACHMENT_MAX_BASE64, FsResolvePurpose } from '../files.js'
+import { ATTACHMENT_MAX_BASE64, FS_EXISTS_MAX_PATHS, FsResolvePurpose } from '../files.js'
 import { machineParam } from '../machine-fields.js'
 import { SavedCommand } from '../projects.js'
 
@@ -45,6 +45,15 @@ export const projectsParams = {
   'fs.watch': z.object({ projectId: ProjectId, paths: z.array(z.string()) }),
   /** With `sessionId` (one of this project's), read from that session's worktree and refused outside it */
   'fs.readFile': z.object({ projectId: ProjectId, path: z.string(), sessionId: SessionId.optional() }),
+  /**
+   * Which of the paths a reply names are files of the project (as `fs.readFile`'s, in the session's folder), one answer
+   * per path in order: a path written from a subfolder counts when a file ends with it (#39). Never refused per path.
+   */
+  'fs.exists': z.object({
+    projectId: ProjectId,
+    paths: z.array(z.string()).max(FS_EXISTS_MAX_PATHS),
+    sessionId: SessionId.optional(),
+  }),
   /** `toDir` is a folder: the gesture is a drop on a row and the name stays. `moved: false`: it was already there */
   'fs.move': z.object({ projectId: ProjectId, from: z.string(), toDir: z.string() }),
   /** Bytes, not a source path: the webview never tells the page where a dropped file lives */

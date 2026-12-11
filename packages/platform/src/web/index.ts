@@ -469,6 +469,7 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       listDir: (projectId, path) => rpc.call('fs.listDir', { projectId, path }),
       watch: (projectId, paths) => rpc.call('fs.watch', { projectId, paths }),
       readFile: (projectId, path, sessionId) => rpc.call('fs.readFile', { projectId, path, ...(sessionId ? { sessionId } : {}) }),
+      exists: (projectId, paths, sessionId) => rpc.call('fs.exists', { projectId, paths, ...(sessionId ? { sessionId } : {}) }),
       resolve: (projectId, path, sessionId) => rpc.call('fs.resolve', { projectId, path, ...(sessionId ? { sessionId } : {}) }),
       move: (projectId, from, toDir) => rpc.call('fs.move', { projectId, from, toDir }),
       importFile: (projectId, toDir, name, dataBase64) =>

@@ -87,6 +87,17 @@ describe('surface 1 — read', () => {
   })
 })
 
+describe('surface 1b — whether a reply\'s path is a file (fs.exists)', () => {
+  it('says false for every path through a link out, a folder or nothing, and true for a file or a tail of one', async () => {
+    writeFileSync(join(root, 'sub', 'deep', 'note.txt'), 'note\n')
+    const paths = ['inside.txt', 'deep/note.txt', 'dst', 'missing.txt', '../outside/secret.txt', 'leak', ...ESCAPING_FILES]
+    const { exists } = (await rpc('fs.exists', { projectId, paths })) as { exists: boolean[] }
+    expect(Object.fromEntries(paths.map((p, i) => [p, exists[i]]))).toEqual(
+      Object.fromEntries(paths.map((p) => [p, p === 'inside.txt' || p === 'deep/note.txt'])),
+    )
+  })
+})
+
 describe('surface 2 — listing', () => {
   it('does not list a directory pointing outside', async () => {
     for (const path of ESCAPING_DIRS) {
