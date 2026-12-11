@@ -395,7 +395,7 @@ describe('starting another agent in the same project', () => {
       expect(reads).toBe(0)
     })
 
-    // #2265 review: Claude's alias meets the ids the person chose in Settings and the remembered choice, by Claude's own list
+    // #2265: Claude's alias meets the ids the person chose in Settings and the remembered choice, by Claude's own list
     it("gives Claude's alias the effort the person set for the id it resolves to, else the remembered one", async () => {
       w.adapters.get('claude')!.listModels = async () => [option('claude-opus-5-5', ['medium', 'high', 'max']), { ...option('opus', ['medium', 'high', 'max']), resolved: 'claude-opus-5-5' }]
       w.mgr.preferences.store.setUiPreferences({ agentModels: { claude: { standard: { model: 'claude-opus-5-5', effort: 'medium' }, heavy: { model: 'claude-opus-5-5', effort: 'high' } } } })
