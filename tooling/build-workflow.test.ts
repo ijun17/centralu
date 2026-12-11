@@ -995,6 +995,8 @@ describe('which changes reach the screen (.github/scripts/ci-changes.mjs, #1538)
     expect(ask({ jobs: ['e2e (chromium 1/2)', 'keeper e2e'], commits }).reach).toEqual({ ui: true, host: true, docs: false })
     expect(reaches(['packages/ui/src/App.tsx'], ['host tests, remote Node (macos-15 1/2)'])).toBe(false)
     expect(() => ask({ jobs: 'verify' })).toThrow()
+    // The main guard runs this one file alone, copied out of the red commit: it imports nothing of the repository's
+    expect(readFileSync(SCRIPT, 'utf8')).not.toMatch(/^import .* from '\.{1,2}\//m)
   })
 
   it('is the only list of paths: the merge queue names none, and starts a batch with the input CI reads as a batch (#2729)', () => {

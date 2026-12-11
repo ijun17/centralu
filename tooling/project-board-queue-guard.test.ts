@@ -102,13 +102,17 @@ describe('the watch command: the queuing session hears about its items', { timeo
  * Main as the guard finds it: a green commit, then `commits` (each changing its files), the last one red; pushed to a
  * bare repository standing for GitHub's, which the checkout fetches from (as the conflict tests' checkout does).
  */
-/** Main's history: a green base, then `commits`. `reach`: the base holds the repository's own ci-changes.mjs, which the guard asks what a commit reaches */
-function mainRepo(commits: { subject: string; files: string[] }[], { reach = false } = {}) {
+/**
+ * Main's history: a green base, then `commits`. `reach`: the base holds the repository's own ci-changes.mjs, which the guard asks what
+ * a commit reaches; `noisy`, one that prints a line before its answer
+ */
+function mainRepo(commits: { subject: string; files: string[] }[], { reach = false as boolean | 'noisy' } = {}) {
   const { origin, work } = githubStandIn(root)
   writeFileSync(join(work, 'README.md'), 'base\n')
   if (reach) {
     mkdirSync(join(work, '.github', 'scripts'), { recursive: true })
-    writeFileSync(join(work, '.github', 'scripts', 'ci-changes.mjs'), readFileSync(join(REPO_ROOT, '.github', 'scripts', 'ci-changes.mjs')))
+    const script = readFileSync(join(REPO_ROOT, '.github', 'scripts', 'ci-changes.mjs'), 'utf8')
+    writeFileSync(join(work, '.github', 'scripts', 'ci-changes.mjs'), reach === 'noisy' ? `console.log('reading the files')\n${script}` : script)
   }
   g(work, 'add', '-A')
   g(work, 'commit', '-q', '-m', 'green base')
@@ -216,7 +220,7 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
   // #2794 (2026-12-11): a host test failed on Windows after #2785, which changed only the window, its scenarios and documents; it
   // was the only commit since the last green one, so it was blamed and a revert opened
   it("blames no commit whose files the failed job never runs for: the issue says so, and nothing is reverted", async () => {
-    const repo = mainRepo([{ subject: 'fix(inbox): follow-ups (#85)', files: ['packages/ui/src/inbox.tsx', 'e2e/inbox.spec.ts', 'docs/x.md'] }], { reach: true })
+    const repo = mainRepo([{ subject: 'fix(inbox): follow-ups (#85)', files: ['packages/ui/src/inbox.tsx', 'e2e/inbox.spec.ts', 'docs/x.md'] }], { reach: 'noisy' })
     seedQueue([{ repo: R, pr: 85, lowers: [], owner: 'tester', state: 'merged', commit: repo.shas[0], title: 'fix(inbox): follow-ups', updatedAt: new Date().toISOString(), reruns: {} }])
     guardRuntime(repo, {
       branchRuns: { main: [mainRun(990, repo.shas[0]!, 'failure'), mainRun(980, repo.green, 'success')] },

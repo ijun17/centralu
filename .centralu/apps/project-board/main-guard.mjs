@@ -22,6 +22,7 @@ import { commitWithout, prOfSubject } from './main-revert.mjs'
 import { CAUSE_TEXT, classifyRun, isFetchStep, jobFailure, looksLikeNetworkError, RERUN_STUCK_MS } from './run-failure.mjs'
 import { now as clock } from './clock.mjs'
 import { runProgram } from './system.mjs'
+import { answerOf } from './pre-pr.mjs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -59,12 +60,14 @@ export function mainVerdict(runs) {
  * `--reach` in a process of its own, as `pre_pr` runs main's script. Answers `{ groups, reach }` (`reach`: by sha, whether that
  * commit's files reach any failed job), or null when the commit has no such script or it gave no answer: then every candidate can.
  */
-async function reachOf(root, red, jobs, commits, script = QUEUE.guard.reachScript) {
+async function reachOf(root, red, jobs, commits) {
+  const script = QUEUE.guard.reachScript
   if (!script) return null
   let text
   try {
     text = await git(root, ['show', `${red}:${script}`])
   } catch (e) {
+    // An older commit, from before the script: the guard blames as it did then
     if (e instanceof GitError) return null
     throw e
   }
@@ -74,8 +77,8 @@ async function reachOf(root, red, jobs, commits, script = QUEUE.guard.reachScrip
     const file = join(folder, 'reach.mjs')
     await writeFile(file, text)
     const input = JSON.stringify({ jobs, commits: commits.map((c) => ({ sha: c.sha, files: c.files })) })
-    const { stdout } = await runProgram(process.execPath, [file, '--reach'], { input, timeoutMs: 60_000, windowsHide: true })
-    const answer = JSON.parse(stdout)
+    const { stdout } = await runProgram(process.execPath, [file, '--reach'], { cwd: folder, input, timeoutMs: 60_000, tree: true, windowsHide: true })
+    const answer = answerOf(stdout)
     const reach = answer?.reach
     if (!reach || typeof reach !== 'object' || !Object.values(reach).every((v) => typeof v === 'boolean')) return null
     return { groups: answer.groups && typeof answer.groups === 'object' ? answer.groups : {}, reach }
