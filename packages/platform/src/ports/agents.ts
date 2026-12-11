@@ -63,6 +63,8 @@ export interface AgentPort {
   assistantPeek(): Promise<SessionInfo | null>
   /** Only meaningful before the Assistant is created (#63) */
   configureAssistant(tool: ToolName): Promise<void>
+  /** The person's reset (#2784): the Assistant is archived and a new, empty one with its settings is answered */
+  resetAssistant(): Promise<SessionInfo>
   grid(): Promise<GridPanel[]>
   setGridView(panels: GridPanel[]): Promise<GridPanel[]>
   models(tool: ToolName, machine?: MachineRef): Promise<{ supported: boolean; reason?: string; models: ModelOption[] }>

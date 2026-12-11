@@ -9,11 +9,12 @@ export { DECLARATIONS } from './rpc.js'
 
 /** The handoff, built once for the host (docs/architecture.md §2) */
 export function wire(deps: HandoffDeps): SessionHandoff {
-  const handoffFlow = new HandoffFlow(deps.host, deps.modules)
+  const handoffChildren = new HandoffChildren(deps.host, deps.modules)
+  const handoffFlow = new HandoffFlow(deps.host, deps.modules, handoffChildren)
   return {
     handoffFlow,
     handoffNotes: new HandoffNotes(deps.host),
-    handoffChildren: new HandoffChildren(deps.host, deps.modules),
+    handoffChildren,
     writeNote: writeHandoffNoteSync,
     noteBytes: handoffNoteBytes,
     handoffSession: async (callerId, spec, signal) => {

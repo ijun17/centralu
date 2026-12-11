@@ -145,6 +145,7 @@ With the limited credential: waits for the person's card in the window and runs 
 - `agents.installTool`
 - `agents.signIn`
 - `apps.remove`
+- `assistant.reset`
 - `host.trustDevTab`
 - `machines.acceptVersions`
 - `machines.add`

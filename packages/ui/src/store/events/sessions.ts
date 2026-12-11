@@ -99,6 +99,8 @@ export function sessionListEvent(e: NormalizedEvent, sessionId: string, set: Sto
   if (e.type === 'session_handed_off') {
     const grid = gridWithSuccessor(get().gridPanels, sessionId, e.to)
     if (grid) set({ gridPanels: grid })
+    // The Assistant's handoff or reset (#2783, #2784): its screen moves to the new one before the one before is archived
+    if (get().assistantId === sessionId) set({ assistantId: e.to })
     return true
   }
 

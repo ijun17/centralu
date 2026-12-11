@@ -20,6 +20,7 @@ Goes to the hub's own host, whatever the parameters say.
 - `assistant.configure`
 - `assistant.get`
 - `assistant.peek`
+- `assistant.reset`
 - `grid.get`
 - `grid.set`
 - `host.activity`

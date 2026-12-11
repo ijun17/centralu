@@ -16,6 +16,8 @@ import { FakeAdapter, managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from '../tools/session-texts.js'
 import { canSymlink, itSymlink, linkDir } from '../link.test-helpers.js'
+import { assistantHome, dataRoot } from '../data-dir.js'
+import { ASSISTANT_NOTE_SEAT } from './session-facts.js'
 
 let store: Store
 let adapter: FakeAdapter
@@ -140,6 +142,27 @@ describe('the handoff lineage in a note (#1487)', () => {
     await store.trash.trashSession(mid.id, { projectId: p.id, projectName: null, projectPath: null, removeExternal: false, removeWorktree: false })
     await store.trash.purgeSession(mid.id)
     expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orig.id)).text).toContain(SESSION_TEXTS.lineage([orig.id]))
+  })
+
+  // #2783: the Assistant's seat is its own: it hands to an Assistant only, and no project session crosses to it or from it
+  it('lets the Assistant hand to an Assistant only, from its own note folder, and nothing else with no project hand off', async () => {
+    const p = await addProject()
+    const orch = await mgr.assistantSlot.assistant()
+    const worker = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
+    const handoff = (fromSessionId: string) => ({ handoff: { from: 'x', note: 'n', fromSessionId }, tool: 'claude' as const, permissionPreset: 'ask' as const })
+    const toAssistant = (fromSessionId: string) => mgr.starts.createSession({ projectId: null, kind: 'assistant', cwd: assistantHome(), ...handoff(fromSessionId) })
+    await expect(mgr.starts.createSession({ projectId: p.id, cwd: p.path, ...handoff(orch.id) })).rejects.toThrow(/live session of the same project/)
+    await expect(toAssistant(worker.id)).rejects.toThrow(/live session of the same project/)
+    await expect(mgr.starts.createSession({ projectId: null, cwd: tmpdir(), ...handoff(orch.id) })).rejects.toThrow(/live session of the same project/)
+
+    const folder = join(dataRoot(), 'handoff', ASSISTANT_NOTE_SEAT)
+    expect((await mgr.handoffs.handoffNotes.exportHandoffRecord(orch.id)).path).toBe(join(folder, `${orch.id}.md`))
+    const heir = await toAssistant(orch.id)
+    expect(store.handoffs.predecessorOf(heir.id)).toBe(orch.id)
+    expect(adapter.lastOpts?.readableDirs).toEqual([folder])
+
+    const loose = await mgr.starts.createSession({ projectId: null, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })
+    await expect(mgr.handoffs.handoffNotes.exportHandoffRecord(loose.id)).rejects.toThrow('Only project sessions and the Assistant can hand off')
   })
 })
 

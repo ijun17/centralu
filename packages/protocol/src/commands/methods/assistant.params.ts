@@ -7,6 +7,11 @@ export const assistantParams = {
   'assistant.get': z.object({}),
   /** Never creates it: onboarding shows the Assistant first, and `assistant.get` starts it at the first question */
   'assistant.peek': z.object({}),
+  /**
+   * The person's reset (#2784): the Assistant is archived and a new, empty one with the same settings takes its place, with
+   * what it had (its children and open mail). Answers the new one. Its handoff is `agents.handoff`
+   */
+  'assistant.reset': z.object({}),
   /** The tool it will run on, before it exists; after that, the session settings' Agent switch decides */
   'assistant.configure': z.object({ tool: ToolName }),
   /** With `sessionId`, that session's tool set (a manager gets a subset); the bridge asks this */

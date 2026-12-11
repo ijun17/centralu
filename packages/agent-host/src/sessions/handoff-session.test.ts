@@ -9,6 +9,9 @@ import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
+import { ASSISTANT_NOTE_SEAT } from './session-facts.js'
+import { dataRoot } from '../data-dir.js'
+import { shortId } from '../kernel/session-ref.js'
 
 /**
  * The Assistant's handoff_session (#694) over a whole host: who may hand off what, the person's card unless
@@ -404,6 +407,59 @@ describe('handoff_session (#694)', () => {
     expect(lines.some((l) => l.includes(`session_handoff of ${target}`) && l.includes('allowed'))).toBe(true)
     expect(lines.some((l) => l.includes(`handoff_session by ${orch.slice(0, 8)} of ${target.slice(0, 8)} refused`) && l.includes('nope'))).toBe(true)
     expect(lines.some((l) => l.includes(`handoff_session by ${orch.slice(0, 8)} of ${orch.slice(0, 8)} refused`))).toBe(true)
+  })
+})
+
+// #2783, #2784: the person hands off or resets the Assistant from the window
+describe("the person's handoff and reset of the Assistant", () => {
+  /** The Assistant under `auto`, which has said something and started a child in the project */
+  async function busyAssistant() {
+    const { project, orch } = await world('auto')
+    await mgr.inputs.send(orch, 'Plan the release')
+    claude.handles.get(orch)!.answer('Release plan: ship on Friday')
+    const started = await mgr.children.start(orch, { task: 'Write the lexer', project: { id: project } })
+    if (!started.ok) throw new Error(started.error)
+    return { orch, child: started.sessionId }
+  }
+  const handoffLines = (id: string) =>
+    store.messages.loadMessages(id, 50).flatMap((m) => {
+      const p = m.payload as NormalizedEvent
+      return p.type === 'notice' && p.label === 'handoff' ? [p.text] : []
+    })
+
+  it('hands it off: the successor takes its settings, its children and the role from a note in its own folder; the one before is archived', async () => {
+    const { orch, child } = await busyAssistant()
+    const heir = await mgr.handoffs.handoffFlow.forWindow(orch, { tool: 'claude', deleteOld: false }, true)
+    expect(heir).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', permissionPreset: 'auto' })
+    expect(mgr.assistantSlot.assistantPeek()?.id).toBe(heir.id)
+    expect(store.trash.isTrashed(orch)).toBe(true)
+    expect(info(child).askedBy).toBe(heir.id)
+    const path = /`([^`]+\.md)`/.exec(claude.handles.get(heir.id)!.sent[0]!)![1]!
+    expect(path).toBe(join(dataRoot(), 'handoff', ASSISTANT_NOTE_SEAT, `${orch}.md`))
+    expect(readFileSync(path, 'utf8')).toContain('ship on Friday')
+    expect(readFileSync(path, 'utf8')).toContain(`handle: ${child}`)
+  })
+
+  it('resets it: a new Assistant with its settings and no conversation, given its children with one line; the one before is archived', async () => {
+    const { orch, child } = await busyAssistant()
+    const heir = await mgr.handoffs.handoffFlow.resetAssistant()
+    expect(heir).toMatchObject({ kind: 'assistant', projectId: null, name: 'Assistant', permissionPreset: 'auto', tool: 'claude' })
+    expect(mgr.assistantSlot.assistantPeek()?.id).toBe(heir.id)
+    expect(store.trash.isTrashed(orch)).toBe(true)
+    expect(info(child).askedBy).toBe(heir.id)
+    expect(claude.handles.get(heir.id)!.sent).toEqual([])
+    const [line, ...more] = handoffLines(heir.id)
+    expect(more).toEqual([])
+    expect(line).toMatch(/^The person reset the Assistant\. What the previous one had is yours from now on: .*Write the lexer/)
+    expect(line).toContain(`sessions(action="read", args={sessionId: "${shortId(orch)}"})`)
+  })
+
+  it('resets one that had nothing going with no line at all', async () => {
+    const { orch } = await world()
+    const heir = await mgr.handoffs.handoffFlow.resetAssistant()
+    expect(heir.id).not.toBe(orch)
+    expect(handoffLines(heir.id)).toEqual([])
+    expect(store.messages.loadMessages(heir.id, 50)).toEqual([])
   })
 })
 

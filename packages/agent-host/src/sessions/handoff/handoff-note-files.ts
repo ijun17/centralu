@@ -5,9 +5,10 @@ import { isProjectId, isSessionId } from '@cc/protocol'
 import { dataRoot } from '../../data-dir.js'
 import { dataBytes, removeData, removeDataSync } from '../../dev-services/data-folder.js'
 import { rpcError } from '../../kernel/rpc-error.js'
+import { ASSISTANT_NOTE_SEAT } from '../session-facts.js'
 
 /**
- * Where a handoff note lives (#142): **under the data folder**, `<data>/handoff/<project id>/<session id>.md`.
+ * Where a handoff note lives (#142): **under the data folder**, `<data>/handoff/<project id>/<session id>.md` (the Assistant's under `assistant/`, `noteSeat`).
  *
  * Not `<project>/.centralu/handoff/`, inside the user's repository: we do not touch its .gitignore or `.git/info/exclude`,
  * so the note would not be ignored, and a committed `.centralu/handoff -> ..` made a clone's host follow the link in
@@ -24,34 +25,33 @@ import { rpcError } from '../../kernel/rpc-error.js'
 const root = () => join(dataRoot(), 'handoff')
 
 /**
- * One project's note folder. Here, the project id is also a path segment — **rejected if it is
- * not exactly one segment** (#132). The boundary (`ProjectId`) already filters this, but the side
- * building the path checks it again itself — cleanup does not go through the RPC layer.
+ * One seat's note folder (`noteSeat`). The project id is also a path segment — **rejected if it is not exactly one
+ * segment** (#132): cleanup does not go through the RPC layer that filters it.
  */
-export function handoffNoteDir(projectId: string): string {
-  if (!isProjectId(projectId)) {
-    throw rpcError(`Not a project id: ${projectId}`)
+export function handoffNoteDir(seat: string): string {
+  if (seat !== ASSISTANT_NOTE_SEAT && !isProjectId(seat)) {
+    throw rpcError(`Not a project id: ${seat}`)
   }
-  return join(root(), projectId)
+  return join(root(), seat)
 }
 
 /** One handing-off session's note — since its name is the session id, two handoffs running at once never contend for the same spot (#104) */
-export function handoffNotePath(projectId: string, sessionId: string): string {
+export function handoffNotePath(seat: string, sessionId: string): string {
   if (!isSessionId(sessionId)) {
     throw rpcError(`Not a session id: ${sessionId}`)
   }
-  return join(handoffNoteDir(projectId), `${sessionId}.md`)
+  return join(handoffNoteDir(seat), `${sessionId}.md`)
 }
 
 /** How much one session's note takes — the session archive shows what it holds (#204). 0 when it has none */
-export async function handoffNoteBytes(projectId: string, sessionId: string): Promise<number> {
-  return dataBytes(handoffNotePath(projectId, sessionId))
+export async function handoffNoteBytes(seat: string, sessionId: string): Promise<number> {
+  return dataBytes(handoffNotePath(seat, sessionId))
 }
 
 /** Writes the note and returns its absolute path. The host is always the writer — an agent never writes into this folder */
-export async function writeHandoffNote(projectId: string, sessionId: string, text: string): Promise<string> {
-  const path = handoffNotePath(projectId, sessionId)
-  await mkdir(handoffNoteDir(projectId), { recursive: true })
+export async function writeHandoffNote(seat: string, sessionId: string, text: string): Promise<string> {
+  const path = handoffNotePath(seat, sessionId)
+  await mkdir(handoffNoteDir(seat), { recursive: true })
   // Whatever is already there is removed first (#104) — a link sitting at that spot would have the write follow it
   await removeData(path)
   await writeFile(path, text, 'utf8')
@@ -63,9 +63,9 @@ export async function writeHandoffNote(projectId: string, sessionId: string, tex
  * the successor's first message, and no other event may land in between (a moved child's report would reach the
  * successor before its opening). The note is one small file in the host's own folder.
  */
-export function writeHandoffNoteSync(projectId: string, sessionId: string, text: string): string {
-  const path = handoffNotePath(projectId, sessionId)
-  mkdirSync(handoffNoteDir(projectId), { recursive: true })
+export function writeHandoffNoteSync(seat: string, sessionId: string, text: string): string {
+  const path = handoffNotePath(seat, sessionId)
+  mkdirSync(handoffNoteDir(seat), { recursive: true })
   removeDataSync(path)
   writeFileSync(path, text, 'utf8')
   return path
@@ -81,11 +81,11 @@ export function writeHandoffNoteSync(projectId: string, sessionId: string, text:
  * **An empty folder is left as-is** (#104) — cleanup that took the whole folder away would also
  * carry off the text of a handoff that started in the meantime.
  */
-export async function sweepHandoffNotes(owned: (sessionId: string) => boolean, projectId?: string): Promise<void> {
+export async function sweepHandoffNotes(owned: (sessionId: string) => boolean, seat?: string): Promise<void> {
   let dirs: string[]
   try {
-    dirs = projectId
-      ? [projectId]
+    dirs = seat
+      ? [seat]
       : (await readdir(root(), { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)
   } catch {
     return // no handoff has ever happened — nothing to delete

@@ -164,7 +164,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/archive | base/link | 1 |
 | sessions/archive | base/os | 4 |
 | sessions/archive | base/store | 2 |
-| sessions/archive | sessions | 18 |
+| sessions/archive | sessions | 19 |
 | sessions/archive | window | 5 |
 | sessions/assistant | apps | 2 |
 | sessions/assistant | base/agents | 1 |
@@ -195,11 +195,11 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/context | sessions | 1 |
 | sessions/context | window | 1 |
 | sessions/handoff | base/agents | 1 |
-| sessions/handoff | base/kernel | 5 |
-| sessions/handoff | base/lifecycle | 2 |
+| sessions/handoff | base/kernel | 4 |
+| sessions/handoff | base/lifecycle | 3 |
 | sessions/handoff | base/link | 1 |
 | sessions/handoff | mail | 1 |
-| sessions/handoff | sessions | 13 |
+| sessions/handoff | sessions | 15 |
 | sessions/handoff | window | 1 |
 | sessions/remote | base/kernel | 13 |
 | sessions/remote | base/lifecycle | 1 |

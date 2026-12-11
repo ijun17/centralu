@@ -1,5 +1,5 @@
 import { gridSessionIds, type SessionSummary } from '@cc/core'
-import { errorMessage, gridWithSuccessor, handoffOpening, type ProjectInfo, type ToolName } from '@cc/protocol/client'
+import { errorMessage, gridWithSuccessor, handoffOpening, type ProjectInfo, type SessionInfo, type ToolName } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { sessionFromInfo } from '../sessionList.js'
@@ -15,14 +15,22 @@ const unknownMethod = (e: unknown): boolean => /^Unknown method\b/.test(errorMes
 type HandoffActions = Pick<
   AppState,
   | 'handoffSession'
+  | 'resetAssistant'
 >
+
+/** The heir a handoff or reset answered, over the row `session_created` registered, as `createSession` does (#2171) */
+const withHeir = (st: AppState, heir: SessionInfo): Pick<AppState, 'sessions'> => ({
+  sessions: { ...st.sessions, [heir.id]: sessionFromInfo(heir, st.sessions[heir.id]) },
+})
 
 export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => ({
   async handoffSession(sessionId, opts) {
     const s = get()
     const session = s.sessions[sessionId]
     const project = session?.projectId ? s.projects[session.projectId] : null
-    if (!s.platform || !session || !project || handoffInFlight.has(sessionId)) return
+    // The Assistant hands off too (#2783); its screen follows the heir on `session_handed_off`
+    const assistant = sessionId === s.assistantId
+    if (!s.platform || !session || !(project || assistant) || handoffInFlight.has(sessionId)) return
     // A worktree session cannot hand off yet. A session with worktree children can (#561): they outlive it
     if (session.worktree) {
       set({ toast: 'Worktree sessions cannot hand off yet — merge or delete them first' })
@@ -37,15 +45,19 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
          * archives the original, on the session's own machine
          */
         const { heir } = await s.platform.agents.handoff(sessionId, opts)
-        set((st) => ({
-          // Over the row `session_created` registered, as `createSession` does (#2171)
-          sessions: { ...st.sessions, [heir.id]: sessionFromInfo(heir, st.sessions[heir.id]) },
-          // The pick becomes the project's default, as the host decides (`personsPick`, #2350); shown at once
-          projects: st.projects[project.id] ? { ...st.projects, [project.id]: { ...st.projects[project.id]!, defaultTool: opts.tool } } : st.projects,
-        }))
-        get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true } : undefined)
+        if (!project) {
+          set((st) => withHeir(st, heir))
+        } else {
+          set((st) => ({
+            ...withHeir(st, heir),
+            // The pick becomes the project's default, as the host decides (`personsPick`, #2350); shown at once
+            projects: st.projects[project.id] ? { ...st.projects, [project.id]: { ...st.projects[project.id]!, defaultTool: opts.tool } } : st.projects,
+          }))
+          get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true } : undefined)
+        }
       } catch (e) {
-        if (!unknownMethod(e)) throw e
+        // A host without `agents.handoff` cannot hand the Assistant off either
+        if (!unknownMethod(e) || !project) throw e
         await handoffInSteps(s.platform, get, session, project, opts)
       }
       set({ toast: `Handed off: ${session.name}` })
@@ -53,6 +65,20 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
       set({ toast: `Handoff failed: ${errorMessage(e)}` })
     } finally {
       handoffInFlight.delete(sessionId)
+    }
+  },
+
+  async resetAssistant() {
+    const { platform, assistantId } = get()
+    if (!platform || !assistantId || handoffInFlight.has(assistantId)) return
+    handoffInFlight.add(assistantId)
+    try {
+      const heir = await platform.agents.resetAssistant()
+      set((st) => ({ ...withHeir(st, heir), toast: 'The Assistant was reset' }))
+    } catch (e) {
+      set({ toast: `Reset failed: ${errorMessage(e)}` })
+    } finally {
+      handoffInFlight.delete(assistantId)
     }
   },
 })

@@ -22,7 +22,7 @@ import type { SessionAppWiring } from './session-app-wiring.js'
 import type { SessionRecordHost } from './session-record.js'
 import type { AgentTools } from './ports.js'
 import type { ToolQueries } from './tool-queries.js'
-import { codeIntelligenceKey, codeIntelligenceOff } from './session-facts.js'
+import { codeIntelligenceKey, codeIntelligenceOff, noteSeat } from './session-facts.js'
 import { withTimeout } from '../timing.js'
 import type { ForkBase, SessionWorktree } from './worktree/index.js'
 import { NO_AGENT_ADAPTER, quittingNow } from '../kernel/tool-answers.js'
@@ -185,16 +185,18 @@ export class SessionStarts {
     },
   ): Promise<SessionInfo> {
     /*
-     * A handoff comes from a live session of the same project (#1487): its marker is the evidence a lineage is read from, and
-     * the children it moves and the note it names are that session's. The original is still live here, since the window and
-     * handoff_session archive it after the successor exists; a linked machine's id is stripped before it gets here.
+     * A handoff comes from a live session of the same seat (#1487, #2783): the same project, or the Assistant to the Assistant. Its
+     * marker is the evidence a lineage is read from, and the children it moves and the note it names are that session's. The original
+     * is still live here, since the window and handoff_session archive it after the successor exists; a linked machine's id is
+     * stripped before it gets here.
      */
     const original = params.handoff?.fromSessionId
-    if (original && (!params.projectId || this.host.meta.get(original)?.projectId !== params.projectId)) {
+    const from = original ? this.host.meta.get(original) : undefined
+    const seat = noteSeat(params.projectId, isAssistantKind(params.kind))
+    if (original && (!seat || !from || noteSeat(from.projectId, isAssistantKind(from.kind)) !== seat)) {
       throw rpcError(HANDOFF_FROM_ELSEWHERE)
     }
     // A handoff's heir stands where its original stood (levels.ts): under the original's parent, when that is still here, at its level
-    const from = original ? this.host.meta.get(original) : undefined
     const askedBy = params.askedBy ?? (from?.askedBy && this.host.meta.get(from.askedBy)?.projectId === params.projectId ? from.askedBy : undefined)
     if (!params.tool) {
       throw rpcError(NO_AGENT_ADAPTER, 'tool_not_installed')
@@ -498,7 +500,7 @@ export class SessionStarts {
         // The record's table of parts names lines; they move down by the block put above them (#1481)
         note = movedBlock + this.host.sessionTexts.shiftPartLines(note, movedBlock.split('\n').length - 1)
         try {
-          if (fromSessionId && params.projectId) this.host.writeHandoffNote(params.projectId, fromSessionId, note)
+          if (fromSessionId && seat) this.host.writeHandoffNote(seat, fromSessionId, note)
         } catch (e) {
           console.error(`[agent-host] handoff note not rewritten with the moved children: ${errorMessage(e)}`)
         }
@@ -599,7 +601,7 @@ export class SessionStarts {
       // session comes up
       // An inherited note must still be readable after waking up (#142) — the first message still points
       // at that path
-      ...this.host.handoffNotes.handoffReadDirs(m.projectId, o.inheritsHandoff),
+      ...this.host.handoffNotes.handoffReadDirs(m, o.inheritsHandoff),
       // An Assistant gets all of them, an ordinary session its own project, read-only (#320, #561)
       /*
        * **Tool and role must carry over on resume too.**

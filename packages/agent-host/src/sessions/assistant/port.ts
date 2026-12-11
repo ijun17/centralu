@@ -13,6 +13,7 @@ export type SessionAssistant = Pick<
   | 'assistantPeek'
   | 'configureAssistant'
   | 'renameFromOldName'
+  | 'roleFollows'
   | 'runCentraluTool'
   | 'target'
   | 'mcpProposals'
