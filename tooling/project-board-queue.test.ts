@@ -2464,7 +2464,6 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     // Queued again, as a message may ask: looked at afresh, its clock starts over too
     const again = moved + 3 * STALL_MS / MIN
     enqueue(q, { repo: R, pr: 7, at: new Date(T0 + again * MIN).toISOString() }, ref)
-    q.items[0].state = 'ci'
     at(again)
     at(again + STALL_MS / MIN - 1)
     expect(stalls(q)).toHaveLength(4)
@@ -2483,16 +2482,47 @@ describe('the merge queue tells a stall once (#2764)', { timeout: 60_000 * SLOW 
     expect(stalls(q)).toHaveLength(1)
   })
 
-  it('names the last error, and leaves a failure counted toward its own limit to that limit', () => {
+  it('leaves a failure counted toward its own limit to that limit', () => {
     const q = stalledQueue([7])
-    Object.assign(q.items[0], { lastError: 'No network.', errors: 1 })
+    Object.assign(q.items[0], { lastError: 'Not Found (HTTP 404)', errors: 1 })
     polledAt(q, T0, { ref })
     polledAt(q, T0 + STALL_MS + MIN, { ref })
     expect(stalls(q)).toEqual([])
-    // A failure that is no strike (no network): the stall is told, with it
-    q.items[0].errors = 0
-    polledAt(q, T0 + STALL_MS + 2 * MIN, { ref })
-    expect(stalls(q).map((e) => e.text)).toEqual([expect.stringContaining('the last poll failed: No network.')])
+  })
+
+  it('starts the clock over for one that needed attention and came back with the same head and runs', () => {
+    const q = stalledQueue([7])
+    const at = (m: number) => polledAt(q, T0 + m * MIN, { ref })
+    at(0)
+    // A title too long for the squash: attention, then shortened an hour later, back in CI on the same run
+    q.items[0].state = 'attention'
+    at(2)
+    q.items[0].state = 'ci'
+    at(61)
+    expect(stalls(q)).toEqual([])
+    at(61 + STALL_MS / MIN + 1)
+    expect(stalls(q)).toHaveLength(1)
+    // Told, then attention and back: the next stall of the same run is told again
+    q.items[0].state = 'attention'
+    at(200)
+    q.items[0].state = 'ci'
+    at(201)
+    at(201 + STALL_MS / MIN + 1)
+    expect(stalls(q)).toHaveLength(2)
+  })
+
+  it('starts the clock over for one queued again while it waits, with nothing else changed', () => {
+    // Green but not CLEAN (UNSTABLE, HAS_HOOKS): the poll keeps it waiting up to 30 minutes, and queuing it again starts that over
+    const q = stalledQueue([7])
+    q.items[0].state = 'waiting'
+    const at = (m: number) => polledAt(q, T0 + m * MIN, { ref })
+    at(0)
+    enqueue(q, { repo: R, pr: 7, at: new Date(T0 + 25 * MIN).toISOString() }, ref)
+    at(25)
+    at(STALL_MS / MIN + 1)
+    expect(stalls(q)).toEqual([])
+    at(25 + STALL_MS / MIN + 1)
+    expect(stalls(q)).toHaveLength(1)
   })
 
   it("tells a running batch's stall once to each session, and not its members' or the items waiting beside it", () => {

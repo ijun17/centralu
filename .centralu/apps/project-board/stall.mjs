@@ -25,13 +25,12 @@ const batchKey = (b) => [b.state, b.head ?? '', runsKey(b.ci), b.landed ?? 0].jo
 // A batch that moves is the queue moving: an item waiting beside it starts its clock over with it
 const itemKey = (i, b) => [i.state, i.head ?? '', i.ci?.head === i.head ? runsKey(i.ci) : '', b ? batchKey(b) : ''].join('|')
 
-/** What one waits on, in words: its runs, the checks still pending, the last error */
-function waitsOn(ci, lastError) {
+/** What one waits on, in words: its runs and the checks still pending */
+function waitsOn(ci) {
   const runs = (ci?.runs ?? []).map((r) => `run ${r.id} (${r.status})`)
   return [
     runs.length ? `it waits on ${runs.join(', ')}` : 'no CI run was read for it',
     ci?.pending?.length ? `required checks not finished: ${ci.pending.map((n) => `"${n}"`).join(', ')}` : null,
-    lastError ? `the last poll failed: ${lastError}` : null,
   ]
     .filter(Boolean)
     .join('; ')
@@ -76,7 +75,7 @@ export function watchStalls(q, now, { ref, openedOf = () => null }) {
   }
   if (b && due(b, batchKey(b))) {
     const prs = (b.steps.length ? b.steps : b.members).map((s) => s.pr)
-    const text = `Merge queue: batch ${b.branch} (${prs.map((p) => ref(b.repo, p)).join(', ')}) has made no progress for ${minutes(now, b.stall.since)} minutes (${b.state}${b.head ? ` at ${short(b.head)}` : ''}): ${waitsOn(b.ci, b.lastError)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`
+    const text = `Merge queue: batch ${b.branch} (${prs.map((p) => ref(b.repo, p)).join(', ')}) has made no progress for ${minutes(now, b.stall.since)} minutes (${b.state}${b.head ? ` at ${short(b.head)}` : ''}): ${waitsOn(b.ci)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status).`
     const sent = new Set()
     for (const p of prs) {
       const it = findItem(q, b.repo, p)
@@ -84,9 +83,17 @@ export function watchStalls(q, now, { ref, openedOf = () => null }) {
     }
   }
   for (const it of q.items) {
-    if (!['waiting', 'ci'].includes(it.state) || (b && it.batch === b.id)) continue
+    if (!['waiting', 'ci'].includes(it.state) || (b && it.batch === b.id)) {
+      // Not watched now (in attention, in the batch, landed): back on its own with the same head and runs, its clock
+      // starts over, and a stall told before it left does not silence the next one
+      if (it.stall) {
+        it.stall = null
+        changed = true
+      }
+      continue
+    }
     if (!due(it, itemKey(it, b), !b)) continue
-    const text = `Merge queue: ${ref(it.repo, it.pr)} has made no progress for ${minutes(now, it.stall.since)} minutes (${it.state}${it.head ? ` at ${short(it.head)}` : ''}): ${waitsOn(it.ci?.head === it.head ? it.ci : null, it.lastError)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`
+    const text = `Merge queue: ${ref(it.repo, it.pr)} has made no progress for ${minutes(now, it.stall.since)} minutes (${it.state}${it.head ? ` at ${short(it.head)}` : ''}): ${waitsOn(it.ci?.head === it.head ? it.ci : null)}. The queue keeps waiting and changes nothing; look at the run on GitHub (ci_status), or push again.`
     tell(it, text, new Set())
   }
   return changed
