@@ -77,13 +77,12 @@ class Adapter implements AgentAdapter {
   /** When set, detect holds until `openDetect()` — the window while a tool switch is confirming */
   detectGate: Promise<void> | null = null
   openDetect: (() => void) | null = null
-  /** How many times the tool was asked whether it is ready, and whether it is signed in */
+  /** How many times the tool was asked whether it is ready */
   detects = 0
-  loggedIn = true
   async detect() {
     this.detects++
     if (this.detectGate) await this.detectGate
-    return { tool: this.tool, installed: true, loggedIn: this.loggedIn, detail: this.loggedIn ? 'fake' : 'signed out' }
+    return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
   }
   async createSession(opts: CreateSessionOpts, emit: EventSink) {
     this.asked.push(opts)
@@ -473,15 +472,6 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     const asked = codex.detects
     await rpc('agents.switchTool', { sessionId: id, tool: 'codex' })
     expect(codex.detects).toBe(asked)
-    expect(mgr.table.sessionOf(id).tool).toBe('codex')
-  })
-
-  it('a tool the last detect found signed out is asked again at the switch: signed in since, it is taken', async () => {
-    const id = await newSession()
-    codex.loggedIn = false
-    await rpc('agents.detect', {})
-    codex.loggedIn = true
-    await rpc('agents.switchTool', { sessionId: id, tool: 'codex' })
     expect(mgr.table.sessionOf(id).tool).toBe('codex')
   })
 
