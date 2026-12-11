@@ -7,7 +7,7 @@ import type { ToolRegistry } from '../tool-registry.js'
 import { newAssistantAgentFolder } from '../../data-dir.js'
 import { agentStartGateError, type AgentStartGateHost } from '../agent-start-gates.js'
 import { AgentChoices, type AgentChoicesHost, type StartAgentOpts } from './agent-choices.js'
-import { ASSISTANT_PLACE, assistantPlace } from '../start-agent-terms.js'
+import { ASSISTANT_PLACE, assistantPlace, START_AGENT_MODEL_CHECK_MS } from '../start-agent-terms.js'
 import { realOs } from '../../os/real.js'
 import { startFailedOf } from '../start-facts.js'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
@@ -98,8 +98,10 @@ export class AgentStartFlow {
     }
     /*
      * The model named, else the person's for the difficulty named (#729), else the project's remembered one (#107). A model
-     * named alone finds the person's effort for it by the tool's list, so an alias meets its id (#2265)
+     * named alone finds the person's effort for it by the tool's list, so an alias meets its id (#2265); the list's wait
+     * and the check's below share one bound (#660)
      */
+    const listAsked = Date.now()
     const same = opts.model && !opts.effort ? await this.choices.sameModel(tool) : undefined
     const { model, effort, difficulty, fellBack } = agentChoice(
       opts, outside ? undefined : this.host.store.projects.projectToolDefaults(project.id)[tool], this.modules().preferences.store.uiPreferences().agentModels?.[tool], adapter.descriptor.label,
@@ -110,6 +112,7 @@ export class AgentStartFlow {
     const checked = await this.choices.agentChoiceError(
       tool, difficulty ? model : opts.model, difficulty ? effort : opts.effort, model,
       difficulty ? this.host.startTexts.startSettingRemedy(difficulty) : undefined,
+      Math.max(0, START_AGENT_MODEL_CHECK_MS - (Date.now() - listAsked)),
     )
     if (checked.error) {
       // Only what the setting chose: an effort the caller named with a difficulty is the caller's own
