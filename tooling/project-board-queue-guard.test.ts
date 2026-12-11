@@ -256,9 +256,9 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
       { subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] },
       { subject: 'fix(desktop): change 82 (#82)', files: ['apps/desktop/src-tauri/src/keeper.rs'] },
       { subject: 'docs: change 83 (#83)', files: ['docs/a.md'] },
-    ])
+    ], { reach: true })
 
-  it("suspects the one commit touching the failed job's paths, and blames it only once the full tier passed before it and failed on it", async () => {
+  it("suspects the one commit whose files reach the failed job, and blames it only once the full tier passed before it and failed on it", async () => {
     const repo = keeperRepo()
     const [c1, c2] = repo.shas as [string, string, string]
     landed(repo.shas[2]!)
@@ -272,12 +272,12 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     })
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
-    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2, how: expect.stringMatching(/touches the paths of keeper e2e \(linux\), confirmed: the full tier passed on the commit before it and failed on it/) })
+    expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2, how: expect.stringMatching(/whose files reach keeper e2e \(linux\), confirmed: the full tier passed on the commit before it and failed on it/) })
     expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c1), probe(c2)])
     expect(issues()[0]!.title).toBe('Main is red since #82 fix(desktop): change 82')
   })
 
-  it('bisects when the suspect by paths is refuted: the commit before it failed too', async () => {
+  it('bisects when the suspect by what it reaches is refuted: the commit before it failed too', async () => {
     const repo = keeperRepo()
     const [c1] = repo.shas as [string, string, string]
     landed(repo.shas[2]!)
@@ -289,7 +289,7 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c1, how: expect.stringContaining('bisected') })
-    expect(guardOnDisk().hunt.refuted).toContain('touches the paths of keeper e2e (linux)')
+    expect(guardOnDisk().hunt.refuted).toContain('whose files reach keeper e2e (linux)')
     expect(issues()[0]!.title).toBe('Main is red since #81 feat(ui): change 81')
   })
 
