@@ -317,7 +317,8 @@ export class ProjectCreation {
       console.error(`[projects] cloning ${spec.git} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
       await this.clonePlace(spec.git, target.path, parent)
       base = `${(await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
-      await runGit(target.path, ['switch', '--create', spec.branch], { allowRepoPrograms: true })
+      // At the commit the clone checked out, so no file is written and none of the repository's programs is needed
+      await runGit(target.path, ['switch', '--create', spec.branch])
       this.host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
     } catch (e) {
       // Only the folders made just above: they held nothing before, and no row was written
