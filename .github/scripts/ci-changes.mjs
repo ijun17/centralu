@@ -40,7 +40,7 @@
 //   host_tests  anything but documents outside the window and e2e/: the macOS job's whole run of the tests of
 //               the host, the protocol and tooling/ that reach the OS
 //   remote_node what the host's tests on the remote's Node read (REMOTE_NODE_READ): the three host packages, the launcher's
-//               and key pairing's tests, and every file outside them those tests import or name (#2794)
+//               and key pairing's tests, and every file outside them those tests import or read by a literal path (#2794)
 //   code        anything but documents: the UI scenarios in Chromium and the UX tasks; on a batch run,
 //               in WebKit too
 //
@@ -88,27 +88,29 @@ const TESTS = [/\.test\.(ts|tsx|mts|mjs)$/, /\.test-helpers\.(ts|mts)$/, /^e2e\/
  */
 const HOST_TEST_INPUTS = [/^tooling\/fixtures\/node-floor\.json$/, /^tooling\/fixtures\/host-lock-store-work\.json$/]
 /**
- * What the host's tests on the remote's Node read (build.yml `host-tests-remote-node`, which runs tooling/os-tests.ts's
- * `REMOTE_NODE_TESTS` with vitest.config.ts): the three host packages and the launcher's and key pairing's tests, and outside
- * them each file those tests import or name, found by the walk in tooling/build-workflow.test.ts, which fails on one this
- * leaves out and on an entry it no longer finds. A change to anything else cannot change what that job runs or reads.
+ * What the host's tests on the remote's Node read (build.yml `host-tests-remote-node`, which picks its shard with
+ * tooling/test-shards.ts and runs `REMOTE_NODE_TESTS` with vitest.config.ts): the three host packages and the launcher's and
+ * key pairing's tests, and outside them each file those import or read by a path built from literals, found by the walk in
+ * tooling/build-workflow.test.ts, which fails on one this leaves out and on an entry it no longer finds. A change to anything
+ * else cannot change what that job runs or reads.
  */
 const REMOTE_NODE_READ = [
   /^packages\/(agent-host|protocol|common)\//,
   /^tooling\/(launcher-|key-pairing-vector)/,
-  // What the job's own steps read: the Node it pins, the test list it shards and the times it shards by, the test runner's setup
+  // What the job's own steps read: the Node it pins, the shard picker and the times it splits by, the test runner's setup
   /^packaging\/remote-runtime\.json$/,
-  /^tooling\/(os-tests\.ts|test-durations\.json)$/,
+  /^tooling\/(test-shards\.ts|test-durations\.json)$/,
   /^vitest\.config\.ts$/,
-  /^tooling\/(vitest-data-dir|vitest-stall-setup|vitest-stall-watch|test-timing)\.ts$/,
+  /^tooling\/(aliases|vitest-data-dir|vitest-stall-setup|vitest-stall-watch|vitest-tmp-root|test-timing)\.ts$/,
   // What the tests import or read outside the three packages
   /^packaging\/npm\/centralu\/(bin\/[\w-]+\.mjs|package\.json)$/,
-  /^scripts\/(frames-canary\.mts|frames-scrub\.mts|is-main\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
+  /^scripts\/(frames-[\w-]+\.m?[jt]s|is-main\.mjs|stamp-version\.mjs|app-version\.mjs)$/,
   /^tooling\/(free-port|remove-tree)\.ts$/,
   /^tooling\/pure-calls\.mjs$/,
   /^tooling\/fixtures\/(node-floor|host-lock-store-work)\.json$/,
-  /^docs\/(generated\/routes\.md|theme\.schema\.json)$/,
+  /^docs\/(domain-model\.md|generated\/(routes|method-rights|schema)\.md|theme\.schema\.json)$/,
   /^apps\/desktop\/src-tauri\/keeper\/src\/host_proc\/tests\.rs$/,
+  /^LICENSE$/,
 ]
 /** The window: what the host, the keeper and the content verifier never load */
 const WINDOW = [/^packages\/(ui|core|platform)\//, /^apps\/web\//]

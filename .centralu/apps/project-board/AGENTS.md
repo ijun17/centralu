@@ -936,7 +936,8 @@ looked into).
 - **What the failed jobs reach** (#2794): a candidate whose files none of the failed jobs runs for is not their culprit. The red
   commit's own `queue.guard.reachScript` (`.github/scripts/ci-changes.mjs --reach`, run in a process of its own on the
   candidates' files) answers it from build.yml's job groups (`JOB_GROUPS`: the `classify` output each job's `if:` asks), as the
-  merge queue's batches already run only what their files reach (#2729). A job with no group (`verify` and its shards, the
+  merge queue's batches already run only what their files reach (#2729); the host's tests on the remote's Node answer to
+  `remote_node`, the files those tests import or read by a literal path. A job with no group (`verify` and its shards, the
   Windows and macOS tests, the `full tier` job) runs for any change, so any candidate reaches it. When no candidate reaches
   what failed, none is blamed: the issue (`Main is red at <sha>, not attributable to <shas>`) says so and nothing is reverted;
   the failed jobs were rerun once before (the first failure of a test is, above), and a failure hunted without that rerun

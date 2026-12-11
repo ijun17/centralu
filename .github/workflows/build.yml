@@ -1264,7 +1264,7 @@ jobs:
   # Windows in shards (2026-11-06). The 524 test files took 13.2 to 17.9 minutes of `pnpm test` there, and 18.3 to 18.6
   # (the job's limit, 20, with its 1.5 to 2 minutes of setup) in 18 of the 34 runs of main from 2026-11-04 02:31 to 2026-11-05 14:19: a job
   # at its limit is cancelled, and the queue read that as "cancelled, with no failed job" and reran a whole hour of runners. Split by
-  # each file's measured time as `windows-tests-unit` is (`tooling/os-tests.ts --remote-node --shard`, tooling/test-durations.json; a
+  # each file's measured time as `windows-tests-unit` is (`tooling/test-shards.ts --remote-node --shard`, tooling/test-durations.json; a
   # file with no time weighs the median), so each shard takes an even share. Two, and three from #2697: the two took 574 and
   # 642 s in run 48252076270, the last job of the run. Linux, which runs the whole set in one job, is the other row.
   host-tests-remote-node:
@@ -1329,7 +1329,7 @@ jobs:
       - name: Pick this shard's tests
         if: matrix.shards > 1
         shell: bash
-        run: pnpm exec tsx tooling/os-tests.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"
+        run: pnpm exec tsx tooling/test-shards.ts --remote-node --shard ${{ matrix.shard }}/${{ matrix.shards }} --out "$RUNNER_TEMP/remote-node-tests.txt"
 
       - name: pnpm test (host, protocol, launcher)
         shell: bash
