@@ -113,7 +113,7 @@ const NONE: ReadonlyMap<ToolName, Listed | null> = new Map()
 
 /**
  * Each tool's list, read once per tool as it joins `tools` and kept while the screen stands (#2786): a pick shows the
- * list read for that tool, with no wait and no blank. A read that failed is null, shown as no list, as before
+ * list read for that tool, with no wait and no blank. A read that failed is null, shown as no list
  */
 function useListsByTool(platform: Platform | null, projectId: string, tools: readonly ToolName[]): ReadonlyMap<ToolName, Listed | null> {
   type Subject = { platform: Platform | null; projectId: string }
@@ -130,7 +130,11 @@ function useListsByTool(platform: Platform | null, projectId: string, tools: rea
       mark.tools.add(t)
       void platform.agents
         .listExternalSessions(projectId, t)
-        .catch(() => null)
+        .catch(() => {
+          // Shown as no list, and asked again the next time the tools offered change
+          mark.tools.delete(t)
+          return null
+        })
         .then((l) => {
           if (asked.current !== mark) return
           setLists((cur) => ({

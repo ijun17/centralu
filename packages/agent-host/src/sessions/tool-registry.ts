@@ -14,16 +14,14 @@ export type ToolRegistryHost = Pick<SessionCore, 'store'> & {
     readonly adapters: ReadonlyMap<ToolName, AgentAdapter>
   }
 
+/** How long a detect that found a tool ready stands for a switch to it: about as long as a person looks at the start screen */
+const READY_KEPT_MS = 60_000
+
 /**
  * Which agent tools this host runs, as the rest of the sessions module asks: the one to use when nothing chose one, a
  * tool's name on screen, its account, and whether it can start a session now. What it reaches of the sessions is `ToolRegistryHost`.
  */
 export class ToolRegistry {
-  constructor(
-    private readonly host: ToolRegistryHost,
-    private readonly modules: () => Pick<SessionsModules, 'projects'>,
-  ) {}
-
   /**
    * The tool to use when nothing has chosen one — the first registered adapter, or none.
    *
@@ -74,24 +72,32 @@ export class ToolRegistry {
     return adapter ? launchRefusal(adapter.capabilities, adapter.descriptor.label, demands) : null
   }
 
-  /** Each tool's last detect here, whoever asked */
-  private readonly found = new Map<ToolName, DetectResult>()
+  /** Each tool's last detect through `detect` (the window's and `toolProblem`'s), with when it answered */
+  private readonly found = new Map<ToolName, { d: DetectResult; at: number }>()
+
+  constructor(
+    private readonly host: ToolRegistryHost,
+    private readonly modules: () => Pick<SessionsModules, 'projects'>,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   /** Asks `adapter` whether its tool is installed and signed in, and keeps the answer for `usable` */
   async detect(adapter: AgentAdapter): Promise<DetectResult> {
     const d = await adapter.detect()
-    this.found.set(adapter.tool, d)
+    this.found.set(adapter.tool, { d, at: this.now() })
     return d
   }
 
   /**
-   * Whether `adapter`'s tool can run a session, without spawning it again when its last detect found it ready (#2786):
+   * Whether `adapter`'s tool can run a session, without spawning it again when a recent detect found it ready (#2786):
    * the start screen detects as it opens, so a pick that follows answers at once. A tool last found unready is asked
-   * again, so one installed or signed in since is not refused on an old answer
+   * again, so one installed or signed in since is not refused on an old answer; an answer older than `READY_KEPT_MS`
+   * is asked again too, so one signed out since is not switched to a tool that cannot come up
    */
   async usable(adapter: AgentAdapter): Promise<DetectResult> {
     const last = this.found.get(adapter.tool)
-    return last?.installed && last.loggedIn ? last : this.detect(adapter)
+    const fresh = last && this.now() - last.at < READY_KEPT_MS && last.d.installed && last.d.loggedIn
+    return fresh ? last.d : this.detect(adapter)
   }
 
   /** Why `tool` cannot start a session here now (not registered, not installed, not logged in), or null when it can */

@@ -243,3 +243,25 @@ test('a pick the host refuses goes back to the last tool and says why', async ({
   await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
   expect((await stored(page, id))?.tool).toBe('claude')
 })
+
+test('an earlier pick answered after a later one does not flip the screen back', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await plus(page)
+  await page.evaluate(() => {
+    const w = window as any
+    const real = w.__mock.agents.switchTool
+    w.__answers = []
+    w.__mock.agents.switchTool = (sessionId: string, tool: string) =>
+      new Promise((resolve) => w.__answers.push(() => resolve(real(sessionId, tool))))
+  })
+  await page.getByTestId('session-start-tool-codex').click()
+  await page.getByTestId('session-start-tool-claude').click()
+  await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
+  // The codex answer lands after the claude pick: the screen stays on claude
+  await page.evaluate(() => (window as any).__answers[0]())
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 50)))
+  await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
+  expect((await stored(page, id))?.tool).toBe('claude')
+  await page.evaluate(() => (window as any).__answers[1]())
+  await expect.poll(async () => (await stored(page, id))?.tool).toBe('claude')
+})
