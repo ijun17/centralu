@@ -536,6 +536,40 @@ test('a "state changed" signal goes out over centralu/notifications/changed once
 })
 
 /**
+ * A view out of sight (a hidden pinned view) is not told about each change: re-reading and redrawing for nobody kept the
+ * window's renderer memory rising (#2792). Shown again, it gets one notification for everything it missed, and none when
+ * nothing changed.
+ */
+test('a held view hears no change until it is shown, then one notification for all it missed', async ({ page }) => {
+  const id = fx.open({ projectId: null, appId: 'fixture' }, 'ui://fixture/main')
+  await mount(page, 'a', { appId: 'fixture', projectId: null, instanceId: id, changeSignal: 1 })
+  const a = view(page, 'a')
+  const update = (patch: Record<string, unknown>) => page.evaluate((p) => (window as any).__appFrame.update('a', p), patch)
+  const heard = a.locator('li[data-k="notification"]')
+  /** One round trip is used as a checkpoint: any notification sent before it would have arrived before this result */
+  const roundTrip = async (nth: number) => {
+    await a.locator('#call').click()
+    await entry(a, 'call-result', nth)
+  }
+
+  await update({ held: true })
+  for (const changeSignal of [2, 3, 4]) await update({ changeSignal })
+  await roundTrip(0)
+  await expect(heard).toHaveCount(0)
+
+  await update({ held: false })
+  await expect(heard).toHaveCount(1)
+  await roundTrip(1)
+  await expect(heard).toHaveCount(1)
+
+  // Hidden and shown again with nothing changed meanwhile: nothing to re-read
+  await update({ held: true })
+  await update({ held: false })
+  await roundTrip(2)
+  await expect(heard).toHaveCount(1)
+})
+
+/**
  * The origin of the signal above (B-5): the host's broadcast `external_app_state_changed { appId,
  * projectId }` → the store counts it per (project, app) → an AppFrame that receives no
  * `changeSignal` uses that count. Even a view with no parent wiring receives the update. An app is
