@@ -269,7 +269,9 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const g = await session(h, project)
     const given = give(h, g, parent, 'G gives A work')
     const heir = await handOff(h, project, parent, false)
-    vi.spyOn(store.trash, 'trashSession').mockRejectedValue(new Error('crash before the archive'))
+    vi.spyOn(store.trash, 'moveToTrash').mockImplementation(() => {
+      throw new Error('crash before the archive')
+    })
     await expect(h.mgr.archive.trash.trashSession(parent)).rejects.toThrow('crash before the archive')
     vi.restoreAllMocks()
     expect(read.row(given.id, at(heir))).toMatchObject({ settled: null })

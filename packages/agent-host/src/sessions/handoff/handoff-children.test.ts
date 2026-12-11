@@ -494,3 +494,20 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(next.mgr.table.listSessions().find((s) => s.id === child)!.askedBy).toBe(heir)
   })
 })
+
+// #2786: dropping a long session's search index takes seconds, and the window's row waited for it
+describe("a handoff's original leaves the windows before its index goes", () => {
+  it('says the session is gone, then drops its index', async () => {
+    const h = host()
+    const { project, parent } = await parentOf(h)
+    const drop = store.trash.dropTrashedIndex.bind(store.trash)
+    const said: boolean[] = []
+    vi.spyOn(store.trash, 'dropTrashedIndex').mockImplementation(async (id, chunk) => {
+      said.push(events.some((e) => e.type === 'session_deleted' && e.sessionId === id))
+      await drop(id, chunk)
+    })
+    await handOff(h, project, parent)
+    expect(said).toEqual([true])
+    expect(store.trash.isTrashed(parent)).toBe(true)
+  })
+})

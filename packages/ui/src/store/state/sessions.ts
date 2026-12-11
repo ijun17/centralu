@@ -106,6 +106,8 @@ export type SessionsSlice = {
   ): Promise<void>
   /** The person's reset of the Assistant (#2784): a new, empty one with its settings; the screen follows it on `session_handed_off` */
   resetAssistant(): Promise<void>
+  /** Sessions the person's handoff or reset is replacing now, from the confirm until the call ends (#2786): the row's mark */
+  replacing: Readonly<Record<string, 'handoff' | 'reset'>>
   updateSessionSettings(
     sessionId: string,
     s: {

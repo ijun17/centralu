@@ -92,6 +92,9 @@ export function useTextZoom(): number {
   return useStore((s) => s.prefs.textSize)
 }
 
+/** No handoff or reset running (`AppState.replacing`) */
+const NOTHING_REPLACED: AppState['replacing'] = {}
+
 /**
  * The tools on screen, deduplicated (#26): usage belongs to the account, so two Claude panels share one budget. Empty is
  * a real answer: a fallback tool would be the wrong one, and the modal says it does not know.
@@ -195,6 +198,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     inlineFramesVersion: 0,
     gridPanels: [] as GridPanel[],
     assistantId: null as string | null,
+    replacing: NOTHING_REPLACED,
     assistantWaking: false,
     assistantTool: null as ToolName | null,
     introSeen: false,

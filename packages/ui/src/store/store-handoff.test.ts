@@ -347,6 +347,32 @@ describe("the Assistant's handoff and reset", () => {
     expect(useStore.getState().toast).toBe('The Assistant was reset')
   })
 
+  // #2786: the host answers after the archive, which may take seconds; the row says so from the confirm
+  it('marks the session from the confirm until the call ends, refused or not, and takes no second call meanwhile', async () => {
+    const mock = await withAssistant('as-m1')
+    const proj = await trustedProject(mock, '/tmp/ho-mark')
+    mock.sessions.set('ho-m1', sessionInfo('ho-m1', { projectId: proj.id, name: 'Mea' }))
+    await useStore.getState().attach(mock)
+    let refuse!: (e: Error) => void
+    const handoff = vi.spyOn(mock.agents, 'handoff').mockImplementation(() => new Promise((_, reject) => (refuse = reject)))
+    const first = useStore.getState().handoffSession('ho-m1', { tool: 'claude', deleteOld: true })
+    expect(useStore.getState().replacing).toEqual({ 'ho-m1': 'handoff' })
+    await useStore.getState().handoffSession('ho-m1', { tool: 'claude', deleteOld: true })
+    expect(handoff).toHaveBeenCalledTimes(1)
+    refuse(new Error('"Mea" is already being handed off.'))
+    await first
+    expect(useStore.getState().replacing).toEqual({})
+    expect(useStore.getState().toast).toBe('Handoff failed: "Mea" is already being handed off.')
+
+    let reset!: () => void
+    mock.agents.resetAssistant = () => new Promise((_, reject) => (reset = () => reject(new Error('no'))))
+    const resetting = useStore.getState().resetAssistant()
+    expect(useStore.getState().replacing).toEqual({ 'as-m1': 'reset' })
+    reset()
+    await resetting
+    expect(useStore.getState().replacing).toEqual({})
+  })
+
   it('says why a reset failed, and the screen stays on the Assistant it had', async () => {
     const mock = await withAssistant('as-r2')
     mock.agents.resetAssistant = async () => {

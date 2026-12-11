@@ -42,7 +42,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | base/agents | base/kernel | 57 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 43 |
-| base/agents | base/transport | 5 |
+| base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
 | base/kernel | base/os | 2 |
@@ -320,7 +320,7 @@ other's port is no cycle.
 | base/agents | base/kernel | 57 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 43 |
-| base/agents | base/transport | 5 |
+| base/agents | base/transport | 4 |
 | base/kernel | base/agents | 2 |
 | base/kernel | base/lifecycle | 1 |
 | base/kernel | base/os | 2 |

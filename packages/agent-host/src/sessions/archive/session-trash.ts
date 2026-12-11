@@ -286,7 +286,7 @@ export class SessionTrash {
     // A wait to continue it goes with it (#1415)
     this.host.turnContinue.forget(sessionId)
     this.host.dropSession(sessionId)
-    await this.host.store.trash.trashSession(sessionId, {
+    this.host.store.trash.moveToTrash(sessionId, {
       projectId: m.projectId,
       projectName: project?.name ?? null,
       projectPath: project?.path ?? null,
@@ -297,7 +297,9 @@ export class SessionTrash {
     this.host.appsHub?.sessionGone(sessionId)
     // The work it held in the mailbox moves on (§3.3): a thread it was assigned is open again, one it owned is the person's
     this.modules().mail.view.mailGone(sessionId, { deleted, heir: this.host.handoffHeir(sessionId) !== null })
+    // Said before its search index goes (#2786: seconds on a long session): no reader takes a trashed session's index
     this.host.emit({ type: 'session_deleted', sessionId })
+    await this.host.store.trash.dropTrashedIndex(sessionId)
     return true
   }
 
@@ -310,7 +312,13 @@ export class SessionTrash {
   }
 
   private async trashOp<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
-    // A delete still running counts (#839): the session is in the session archive before its last steps
+    /*
+     * A delete still running is waited for (#839): the session is in the session archive before its last steps, and the
+     * windows list it there from `session_deleted` on, while its search index still goes (#2786). Awaited only then: any
+     * await before `trashBusy` is set lets a delete in between
+     */
+    const archiving = this.trashing.get(sessionId)
+    if (archiving) await archiving.catch(() => undefined)
     if (this.trashBusy.has(sessionId) || this.trashing.has(sessionId) || this.host.worktrees.worktreeCleanup.has(sessionId)) {
       throw rpcError('That session is already being deleted', 'refused', { data: { reason: 'busy' } })
     }
