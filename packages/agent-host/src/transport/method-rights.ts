@@ -72,7 +72,7 @@ export const SETTINGS_NOT_BELOW = {
   refuses: changesNotBelow(['model', 'effort', 'serviceTier']),
   when: 'it sets the model, effort or service tier of its own session or one not below it: only a session above it changes those',
 }
-export const SWITCH_TOOL_RIGHTS: Rights = { own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it' } }
+export const SWITCH_TOOL_RIGHTS: Rights = { own: { refuses: changesNotBelow(['tool']), when: 'it switches the tool of its own session or one not below it: only a session above it does' } }
 
 /** A switch turned on, or a value that is not plainly `false` */
 export const switchedOn = (key: string) => (params: unknown): boolean => asObj(params)[key] !== false
