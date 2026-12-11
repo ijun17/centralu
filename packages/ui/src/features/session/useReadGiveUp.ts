@@ -8,12 +8,13 @@ const GIVE_UP_MS = 10_000
  * still on its way, so it gives up and says what is true instead. Starts again for another session or a new read.
  */
 export function useReadGiveUp(reading: boolean, sessionId: string): boolean {
-  const [gaveUp, setGaveUp] = useState(false)
+  // Kept with the session it gave up on, so another session's first frame is not shown as given up
+  const [gaveUpOn, setGaveUpOn] = useState<string | null>(null)
   useEffect(() => {
-    setGaveUp(false)
+    setGaveUpOn(null)
     if (!reading) return
-    const t = setTimeout(() => setGaveUp(true), GIVE_UP_MS)
+    const t = setTimeout(() => setGaveUpOn(sessionId), GIVE_UP_MS)
     return () => clearTimeout(t)
   }, [reading, sessionId])
-  return gaveUp
+  return reading && gaveUpOn === sessionId
 }
