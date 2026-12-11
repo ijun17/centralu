@@ -50,7 +50,7 @@ export async function makePlace(
     base = `${(await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
     // At the commit the clone checked out, so no file is written and none of the repository's programs is needed
     await runGit(target.path, ['switch', '--create', spec.branch])
-    host.store.projects.addProject({ id, path: target.path, name: spec.project.name, trusted: true })
+    host.store.projects.addPlace({ id, path: target.path, name: spec.project.name }, { hub, project: spec.project })
   } catch (e) {
     dropPlace(host, id)
     console.error(`[projects] place in ${parent} not made, folder removed: ${errorMessage(e)}`)

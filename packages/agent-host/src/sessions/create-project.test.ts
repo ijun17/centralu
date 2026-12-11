@@ -384,12 +384,17 @@ describe('places.make', () => {
     placeStore.projects.beginPlace(stopped, { hub: HUB, project: spec.project })
     mkdirSync(join(worktrees, 'places', stopped, 'shop'), { recursive: true })
     writeFileSync(join(worktrees, 'places', stopped, 'shop', 'README.md'), '')
+    // A place a build from before places deleted: its row gone, its record left as made, its folder the person's
+    const older = randomUUID()
+    placeStore.settings.setAppSetting(`place_of:${older}`, JSON.stringify({ hub: HUB, project: spec.project }))
+    mkdirSync(join(worktrees, 'places', older, 'shop'), { recursive: true })
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
       expect(existsSync(join(worktrees, 'places', stopped))).toBe(false)
       expect(placeStore.projects.unfinishedPlaces()).toEqual([])
       expect(existsSync(kept.path)).toBe(true)
       expect(existsSync(deleted.path)).toBe(true)
+      expect(existsSync(join(worktrees, 'places', older, 'shop'))).toBe(true)
     } finally {
       await next.tenure.disposeAll()
     }

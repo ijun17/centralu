@@ -19,7 +19,7 @@ alone (#2677, owner 2026-12-12): nothing on the machine is taken to be the proje
   repository, no `origin`, or a local folder as its `origin` (`cannotCopy`).
 - **What a start leaves.** A clone that fails there leaves nothing (the folder goes, no row is written) and is answered
   in that machine's sentence (`cloneFailed`), which names the repository, never the address. A host stopped while
-  making a place leaves it to its next start, which removes it (`sweepUnfinishedPlaces`, by its record with no row). A start that fails after its place was made (the session could not be
+  making a place leaves it to its next start, which removes it (`sweepUnfinishedPlaces`, by its record still marked begun with no row). A start that fails after its place was made (the session could not be
   made) leaves the place as a project there, as a project made by hand would be. A machine whose build has no
   `places.make` answers that it does not know the method: the start is refused as one of an older Centralu (`older`).
 - **The hub's view.** The place's `ProjectInfo.placeOf` names the hub and its project; the hub passes it on to its

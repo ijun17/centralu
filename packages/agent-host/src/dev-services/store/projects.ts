@@ -8,6 +8,9 @@ import { writeStoreKey } from './store-keys.js'
 /** The app setting that records which hub's project a place was made from (#2677, `ProjectRecords.beginPlace`) */
 export const placeKey = (projectId: string) => `place_of:${projectId}`
 
+/** The hub and project a place is made from */
+type PlaceFrom = { hub: { id: string; name: string }; project: { id: string; name: string } }
+
 /** The projects table: what a project remembers (its commands, worktree setup, tool defaults, trust) and where it sits in the sidebar */
 export class ProjectRecords {
   constructor(private readonly db: Database.Database) {}
@@ -28,19 +31,31 @@ export class ProjectRecords {
 
   /**
    * A place (#2677) begun: the record of the hub and project it is made from (`place_of:<id>`, an app setting, so no store
-   * step), written before its folder is. Until its row is added it is unfinished (`unfinishedPlaces`). The trash's project
-   * purge deletes the record with the row
+   * step), written before its folder is and marked `begun` until `addPlace` writes its row. The trash's project purge
+   * deletes the record with the row
    */
-  beginPlace(id: string, from: { hub: { id: string; name: string }; project: { id: string; name: string } }): void {
-    writeStoreKey(this.db, placeKey(id), JSON.stringify(from))
+  beginPlace(id: string, from: PlaceFrom): void {
+    writeStoreKey(this.db, placeKey(id), JSON.stringify({ ...from, begun: true }))
   }
 
-  /** The ids of places begun that have no project row: a host stopped while making them, or their making failed */
+  /** A place made: its project row, trusted, and its record without the `begun` mark, in one transaction */
+  addPlace(p: { id: string; path: string; name: string }, from: PlaceFrom): void {
+    this.db.transaction(() => {
+      this.addProject({ ...p, trusted: true })
+      writeStoreKey(this.db, placeKey(p.id), JSON.stringify(from))
+    })()
+  }
+
+  /**
+   * The ids of places still marked `begun` that have no project row: a host stopped while making them. A record with no
+   * row and no mark is left alone: a build before places leaves one when it deletes a place, whose folder is the person's
+   */
   unfinishedPlaces(): string[] {
     const prefix = placeKey('')
     return this.db
-      .prepare<unknown[], { key: string }>(`SELECT key FROM app_settings WHERE substr(key, 1, ?) = ? AND substr(key, ?) NOT IN (SELECT id FROM projects)`)
+      .prepare<unknown[], { key: string; value: string }>(`SELECT key, value FROM app_settings WHERE substr(key, 1, ?) = ? AND substr(key, ?) NOT IN (SELECT id FROM projects)`)
       .all(prefix.length, prefix, prefix.length + 1)
+      .filter((r) => asObj(parseJson(r.value)).begun === true)
       .map((r) => r.key.slice(prefix.length))
   }
 
