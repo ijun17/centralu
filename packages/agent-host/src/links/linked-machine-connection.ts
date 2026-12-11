@@ -4,6 +4,7 @@ import { HostHandover, type HostLogon, type MachineInfo, type MachineSide, type 
 import { CallReach } from './call-reach.js'
 import type { LinkDeps, MachineRecord } from './link-deps.js'
 import { PendingProjectDeletes } from './pending-project-deletes.js'
+import { PendingSessionMarks } from './pending-session-marks.js'
 import { Qualifier, type MailTerms } from './qualifier.js'
 import { RemoteClient, type RemoteHello, type RemoteRefusal } from './remote-client.js'
 import { dataDirError, shimNames, type Endpoint, type Tunnel } from './tunnel.js'
@@ -90,6 +91,8 @@ export class LinkedMachineConnection {
   readonly q: Qualifier
   /** The projects the person deleted while this machine could not be asked, deleted there at its next hello (#2330) */
   readonly pendingDeletes: PendingProjectDeletes
+  /** Done the person gave its rows while it was away (#2815) */
+  readonly sessionMarks: PendingSessionMarks
   /** The machine's sessions and projects as its lists and events say them */
   readonly mirror: SessionMirror
   /** An agent's call that needs the machine; only the link marks a change or a connect on it */
@@ -160,6 +163,13 @@ export class LinkedMachineConnection {
       mirror: deps.mirror,
       heard: (event) => this.onEvent(event),
       tell: deps.tellPerson,
+      log: (line) => deps.log?.(line),
+    })
+    this.sessionMarks = new PendingSessionMarks({
+      machine: this,
+      list: deps.sessionMarks,
+      mirror: deps.mirror,
+      heard: (event) => this.onEvent(event),
       log: (line) => deps.log?.(line),
     })
     this.mirror = new SessionMirror(entry.id, deps.mirror)
@@ -648,6 +658,7 @@ export class LinkedMachineConnection {
     clearTimeout(this.deleteRetryTimer)
     do {
       await this.pendingDeletes.apply((method, params) => client.call(method, params), () => client.connected)
+      await this.sessionMarks.apply((method, params) => client.call(method, params), () => client.connected)
       try {
         /*
          * Each list is written as soon as its own answer comes (#2288): events after that answer reach the mirror on top of it
@@ -664,7 +675,7 @@ export class LinkedMachineConnection {
       } catch (err) {
         this.deps.log?.(`[links] ${this.name}: could not read its lists after connecting: ${(err as Error).message}`)
       }
-    } while (this.socket === client && client.connected && this.pendingDeletes.unasked)
+    } while (this.socket === client && client.connected && (this.pendingDeletes.unasked || this.sessionMarks.unasked))
     if (this.socket !== client || !client.connected || !this.pendingDeletes.any) return
     clearTimeout(this.deleteRetryTimer)
     this.deleteRetryTimer = setTimeout(() => {

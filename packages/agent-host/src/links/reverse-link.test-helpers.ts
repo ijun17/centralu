@@ -15,7 +15,7 @@ import { mailReverse, mailPeers, MailPerson, personSessions, MAIL_SWITCH } from 
 import { Router } from './router.js'
 import { DirectTunnel } from './tunnel.js'
 import { hubSelfId } from './self-id.js'
-import { storeMirror, storeProjectDeletes, storeRegistry } from './stored.js'
+import { storeMirror, storeProjectDeletes, storeRegistry, storeSessionMarks } from './stored.js'
 import { ScriptedAdapter, scriptedAdapters } from './scripted-agent.test-helpers.js'
 import { TOKEN, cleanups, folder, lineFor, seedSession } from './links-world.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -289,6 +289,7 @@ export async function hubHost(
     mirror: storeMirror(store),
     registry,
     projectDeletes: storeProjectDeletes(store),
+    sessionMarks: storeSessionMarks(store),
     tellPerson: () => {},
     tunnelFor: (record) => new DirectTunnel(() => lineFor(record.id === 'm2' && o.second !== undefined ? o.second : machinePort)),
     retryMs: [50, 200],

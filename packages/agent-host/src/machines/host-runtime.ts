@@ -6,7 +6,7 @@ import { ReverseCallTable } from '../links/reverse-calls.js'
 import type { RpcHandler } from '../links/router.js'
 import { recordStartingHub } from '../links/starting-hub.js'
 import { hubSelfId } from '../links/self-id.js'
-import { linkDepsFor } from '../links/stored.js'
+import { linkDepsFor, type StoredLinkDeps } from '../links/stored.js'
 import type { SessionLayout } from '../sessions/port.js'
 import type { SessionRemote } from '../sessions/remote/index.js'
 import { readHubAuto } from './hub-auto.js'
@@ -96,7 +96,7 @@ export function machinesHost(flow: MachineFlow, deps: MachinesHostDeps) {
       // Automatic updates cover the linked machines too (#1508): one on an older release follows this hub's version; none starts while this host drains to stop
       autoUpdate: deps.autoUpdate,
       reverse: reverseCalls.answer,
-    } satisfies Omit<MachineDeps, 'mirror' | 'registry' | 'tunnelFor' | 'projectDeletes'>),
+    } satisfies Omit<MachineDeps, StoredLinkDeps>),
   )
   // Grid panels of a linked machine's sessions and apps are kept while that machine, and a project app's project, are known (#82)
   deps.sessions.layout.links.set(links)

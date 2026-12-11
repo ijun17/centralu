@@ -2,7 +2,7 @@ import { APP_VERSION, PROTOCOL_VERSION, sessionLiveDefaults, type SessionInfo } 
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import type { Store } from '../dev-services/store.js'
 import type { ConnectionLine } from './tunnel.js'
-import type { LinkDeps, PendingProjectDelete, PendingProjectDeleteList } from './link-deps.js'
+import type { LinkDeps, PendingProjectDelete, PendingProjectDeleteList, PendingSessionMark, PendingSessionMarkList } from './link-deps.js'
 
 /** What the linked-hosts tests share: the token, the cleanups a test registers, a temp folder, a handshake line and a seeded session */
 export const TOKEN = 'tok'
@@ -27,7 +27,16 @@ export function heldProjectDeletes(): PendingProjectDeleteList {
 }
 
 /** For the tests that delete no project of a machine that is away: nothing is owed, and the person is told nothing */
-export const nothingOwed = (): Pick<LinkDeps, 'projectDeletes' | 'tellPerson'> => ({ projectDeletes: heldProjectDeletes(), tellPerson: () => {} })
+export const nothingOwed = (): Pick<LinkDeps, 'projectDeletes' | 'sessionMarks' | 'tellPerson'> => ({
+  projectDeletes: heldProjectDeletes(),
+  sessionMarks: heldSessionMarks(),
+  tellPerson: () => {},
+})
+
+export function heldSessionMarks(): PendingSessionMarkList {
+  let held: readonly PendingSessionMark[] = []
+  return { read: () => [...held], write: (list) => void (held = list) }
+}
 
 export const lineFor = (port: number, over: Partial<ConnectionLine> = {}): ConnectionLine => ({
   v: 1,
