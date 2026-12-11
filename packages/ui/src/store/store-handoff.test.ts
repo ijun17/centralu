@@ -318,8 +318,14 @@ describe("the Assistant's handoff and reset", () => {
     return mock
   }
 
-  it('hands it off from a note in its own folder; the screen follows the heir, and the one before goes even when asked to stay', async () => {
+  it('hands it off from a note in its own folder; the screen follows the heir, the one before goes even when asked to stay, and another session with no project stays', async () => {
     const mock = await withAssistant('as-h1')
+    mock.sessions.set('loose-1', sessionInfo('loose-1', { projectId: null }))
+    await useStore.getState().attach(mock)
+    const asked = vi.spyOn(mock.agents, 'handoff')
+    await useStore.getState().handoffSession('loose-1', { tool: 'claude', deleteOld: true })
+    expect(asked).not.toHaveBeenCalled()
+    expect(mock.sessions.has('loose-1')).toBe(true)
     await useStore.getState().handoffSession('as-h1', { tool: 'claude', deleteOld: false })
     const heir = useStore.getState().assistantId!
     expect(heir).not.toBe('as-h1')
@@ -328,16 +334,6 @@ describe("the Assistant's handoff and reset", () => {
     expect(mock.handoffNotes.has('/mock-data/handoff/assistant/as-h1.md')).toBe(true)
     expect(mock.sessions.has('as-h1')).toBe(false)
     expect(useStore.getState().toast).toBe('Handed off: Assistant')
-  })
-
-  it('leaves a session with no project that is not the Assistant where it is', async () => {
-    const mock = await withAssistant('as-h2')
-    mock.sessions.set('loose-1', sessionInfo('loose-1', { projectId: null }))
-    await useStore.getState().attach(mock)
-    const asked = vi.spyOn(mock.agents, 'handoff')
-    await useStore.getState().handoffSession('loose-1', { tool: 'claude', deleteOld: true })
-    expect(asked).not.toHaveBeenCalled()
-    expect(mock.sessions.has('loose-1')).toBe(true)
   })
 
   it('resets it: a new, empty Assistant with its settings, which the screen follows', async () => {
