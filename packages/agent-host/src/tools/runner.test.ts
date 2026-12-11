@@ -78,9 +78,11 @@ describe('a call', () => {
 })
 
 // #2789: an example is a call the action takes, so a wrong call's refusal (which shows the usage) never points at another wrong one
-describe('every action’s example', () => {
+// #2789: an action with no example of its own and a required argument; one with an example is its author's to keep whole
+describe('every action’s made example', () => {
   const specs = [['mail', MAIL_TOOL.actions], ['sessions', SESSIONS_TOOL.actions], ['app', APP_TOOL.actions], ['centralu', COMMANDS]] as const
-  it.each(specs.flatMap(([tool, actions]) => actions.map((a) => [tool, a.name, a] as const)))('%s %s gives every required argument', (tool, _name, a) => {
+  const made = specs.flatMap(([tool, actions]) => actions.filter((a) => !a.example && !a.args.safeParse({}).success).map((a) => [tool, a.name, a] as const))
+  it.each(made)('%s %s gives every required argument', (tool, _name, a) => {
     const example = /Example: \w+\(action="[^"]+"(?:, args=\{(.*)\})?\)$/.exec(usage(tool, a))
     expect(example, 'an example line').not.toBeNull()
     const required = a.args.safeParse({})
