@@ -166,19 +166,23 @@ export class HandoffFlow {
     // "Always" counts only for a call that went through every check: a refused one grants nothing
     if (always) this.always.add(callerId)
 
-    // Claimed before anything is awaited, and held until the whole handoff ends
-    this.running.add(now.id)
-    try {
+    return this.holding(now.id, async () => {
       // Read again with the log: a caller the table asks now, its preset or the session's changed meanwhile, was never asked
       if (uncarded && this.asks(callerId, now, `${SESSION_HANDOFF} of ${now.id} (to ${tool})`)) {
         return loggedHandoffRefusal(callerId, now.id, { why: 'presetChanged', name: now.name })
       }
       const note = await this.host.exportHandoffRecord(now.id, tool)
       return await this.succeed(callerId, now, tool, note, instructions, uncarded)
-    } catch (e) {
-      return { ok: false, refused: { why: 'failed', error: errorMessage(e) } }
+    }).catch((e: unknown): HandoffResult => ({ ok: false, refused: { why: 'failed', error: errorMessage(e) } }))
+  }
+
+  /** `work` with `sessionId` claimed (`refusal`: 'running'), from before anything is awaited until it ends */
+  private async holding<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
+    this.running.add(sessionId)
+    try {
+      return await work()
     } finally {
-      this.running.delete(now.id)
+      this.running.delete(sessionId)
     }
   }
 
@@ -259,8 +263,7 @@ export class HandoffFlow {
     const refused = this.refusal(target, how.assistant)
     if (refused) throw rpcError(this.host.sessionTexts.handoffRefused(refused))
     // Claimed before anything is awaited, and held until the whole handoff ends
-    this.running.add(sessionId)
-    try {
+    return this.holding(sessionId, async () => {
       const note = how.keeps ? await this.host.exportHandoffRecord(sessionId, tool) : null
       const info = await this.host.createSession({
         ...seat,
@@ -277,9 +280,7 @@ export class HandoffFlow {
       this.host.rename(info.id, target.name)
       await this.retire(sessionId, info.id, how)
       return this.host.meta.get(info.id) ?? info
-    } finally {
-      this.running.delete(sessionId)
-    }
+    })
   }
 
   /**
@@ -307,15 +308,12 @@ export class HandoffFlow {
   async finishAssistantReplace(): Promise<void> {
     const heir = this.host.assistantSlot.assistantPeek()
     if (!heir) return
-    // Claimed as every replace claims it: a reset of the heir meanwhile would leave the role with an archived one
-    this.running.add(heir.id)
-    try {
+    // Held as every replace holds its original: a reset of the heir meanwhile would leave the role with an archived one
+    await this.holding(heir.id, async () => {
       for (const m of [...this.host.meta.values()]) {
         if (m.id !== heir.id && isAssistantRow(m)) await this.retire(m.id, heir.id, RESET)
       }
-    } finally {
-      this.running.delete(heir.id)
-    }
+    })
   }
 
   private remembered(projectId: string, tool: ToolName): Promise<ToolDefaults> {
