@@ -51,6 +51,7 @@ import { afterMerge, batchable, failingLine, land, latestRuns, permissionsOf, po
 import { cancelStray, dispatchOn, strayRuns } from './dispatch.mjs'
 import { readBack } from './read-back.mjs'
 import { short } from './util.mjs'
+import { ciSeen } from './stall.mjs'
 import { systemNow } from './clock.mjs'
 
 /** A dispatch GitHub refused (no workflow_dispatch trigger, a permission): no new batch for this long. */
@@ -408,14 +409,14 @@ async function runCi(b, ctx) {
       })
       return { state: 'ci' }
     }
-    save((fq, fb) => Object.assign(fb, { required, ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
+    save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
   // The full tier where nothing lands from less (`ci.landTier: full`)
   const gate = d.state === 'green' ? gateGreen({ full: needFull, checks, runs, fullTier: CI.fullTier }) : { lands: true }
   if (gate.wait) {
     // A check still to come waits
-    save((fq, fb) => Object.assign(fb, { required, lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
+    save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
   if (gate.drop === 'tier')

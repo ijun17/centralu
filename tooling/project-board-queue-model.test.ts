@@ -449,6 +449,9 @@ async function simulate(
   let ticks = 0
   const oneTick = async () => {
     ticks++
+    // GitHub answers over the network, so a real tick gives the event loop turns; the model answers at once, and without
+    // this the sequences would run as one synchronous stretch, holding the worker (#2771)
+    await new Promise((r) => setImmediate(r))
     during?.(world, readQueue(dir))
     world.advance()
     now += 20_000
@@ -492,6 +495,7 @@ async function simulate(
       if (/something else landed/.test(it.alone.text) && stopped <= MOVED_CAP) throw fail(`#${it.pr} was marked alone for main moving after ${stopped} stop(s), within the cap`)
     }
     if (world.violations.length) throw fail(world.violations[0]!)
+    return q
   }
   try {
     for (let i = 0; i < steps; i++) {
@@ -534,8 +538,7 @@ async function simulate(
     for (const r of world.runs) if (r.status === 'in_progress') r.plan = 'green'
     let quiet = 0
     for (let i = 0; i < 300 && quiet < 3; i++) {
-      await oneTick()
-      const q = readQueue(dir)
+      const q = await oneTick()
       // An item whose title is too long is work too: the board app keeps polling it (queueBusy), for the title to be shortened
       const working = q.items.some((it: { state: string; reason?: { kind: string } | null }) => ['ci', 'waiting'].includes(it.state) || (it.state === 'attention' && it.reason?.kind === 'subject')) || activeBatch(q)
       quiet = working ? 0 : quiet + 1

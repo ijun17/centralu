@@ -83,6 +83,7 @@ import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
 import { followed, GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
 import { actOnRed, retractRed } from './main-revert.mjs'
+import { ciSeen, watchStalls } from './stall.mjs'
 
 const QUEUE_FILE = 'merge-queue.json'
 const LEASE_FILE = 'merge-queue.lease.json'
@@ -742,7 +743,7 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     base.failures = failures
     const canBatch = QUEUE.batch !== null && batchable(pr)
     // What a batch looks at (batch.mjs batchCandidates): its own CI on this head, and whether it has started
-    base.ci = { head: pr.headRefOid, verdict: checks.verdict, runs: runs.map((r) => ({ id: r.id, status: r.status })), batchable: batchable(pr) }
+    base.ci = { head: pr.headRefOid, verdict: checks.verdict, ...ciSeen(checks, runs), batchable: batchable(pr) }
     let lowerBranches = []
     if (checks.verdict === 'green' && pr.baseRefName !== defaultBranch && item.lowers?.length)
       lowerBranches = (await Promise.all(item.lowers.map((l) => readPr(repo, l).catch(() => null)))).filter(Boolean).map((l) => l.headRefName)
@@ -910,6 +911,8 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
     releaseLease(dir, holder)
     return { did: 'idle' }
   }
+  // Before a pause or a hold, which are waits too: what made no progress for long is told (#2764), written only when it changed
+  if (watchStalls(q, now, { ref })) updateQueue(dir, (fresh) => watchStalls(fresh, now, { ref, openedOf: (i) => openedBy(readOpened(dir), i.repo, i.pr) }))
   if (q.pause && Date.parse(q.pause.until) > now) return { did: 'paused', until: q.pause.until }
   // Too many of main's full runs unfinished (#1259): each landing adds one, so the queue waits for them
   if (QUEUE.guard && (q.guard?.unfinished ?? 0) > QUEUE.guard.maxMainRuns) return { did: 'held', unfinished: q.guard.unfinished }
