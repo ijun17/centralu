@@ -47,8 +47,8 @@ export type AppFrameProps = {
    */
   changeSignal?: number
   /**
-   * Out of sight: changes wait, and one notification on showing covers them all. A hidden view that re-read and redrew on
-   * every change cost the window's renderer memory that kept rising (#2792), for a screen nobody sees.
+   * Out of sight: changes wait, and one notification on showing covers them all. Each re-read and redraw costs renderer
+   * memory and time, for a screen nobody sees (#2792).
    */
   held?: boolean
   /**

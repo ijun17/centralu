@@ -109,10 +109,10 @@ capabilities.
 - A call **may have changed** the app unless its tool is annotated `readOnlyHint: true`. A tool
   without annotations counts as possibly changing.
 - A view is not told about a change its own instance caused (it already has that call's result);
-  the app's other open views are. Notifications are coalesced per app.
+  the app's other open views in sight are. Notifications are coalesced per app.
 - A hidden pinned view is not told while it is out of sight. Shown again, it gets one notification
-  if anything changed meanwhile. A hidden view that re-read and redrew on every change cost the
-  window's renderer memory that kept rising with each change, for a screen nobody saw (#2792).
+  if anything changed meanwhile. Each re-read and redraw costs the window's renderer memory and
+  time, for a screen nobody sees (#2792).
 - A view built from the template re-reads its state when told, by calling its read-only `show`. The
   template's rules require an annotation on every read tool for this reason.
 - A view not built from the template ignores the notification and is not refreshed.

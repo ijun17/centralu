@@ -536,9 +536,8 @@ test('a "state changed" signal goes out over centralu/notifications/changed once
 })
 
 /**
- * A view out of sight (a hidden pinned view) is not told about each change: re-reading and redrawing for nobody kept the
- * window's renderer memory rising (#2792). Shown again, it gets one notification for everything it missed, and none when
- * nothing changed.
+ * A view out of sight (a hidden pinned view) is not told about each change: re-reading and redrawing for nobody costs
+ * renderer memory (#2792). Shown again, it gets one notification for everything it missed, and none when nothing changed.
  */
 test('a held view hears no change until it is shown, then one notification for all it missed', async ({ page }) => {
   const id = fx.open({ projectId: null, appId: 'fixture' }, 'ui://fixture/main')
