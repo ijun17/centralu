@@ -170,17 +170,20 @@ describe('the pause (§3.2)', () => {
     expect(reminders(w, 'b')).toEqual([])
   })
 
-  it('reads every open ask, not the newest only: one under the debt sets it aside though a later one is not', async () => {
+  it('reads every open ask, not the newest only: one under the debt sets it aside though a later one is not, and a debt with none under it is reminded', async () => {
     const w = world()
     const task = ask(w, A, B, 'Fix it.')
     const question = reply(w, A, task.id, 'ask', 'And add a test?').message
+    const other = reply(w, A, task.id, 'ask', 'Which branch?').message
     await rests(w, 'b')
     reply(w, B, question.id, 'ask', 'Unit or e2e?')
     w.clock.t += 1_000
     ask(w, B, C, 'Can you look at the test runner?')
     await rests(w, 'b')
     await w.advance(REMINDER_MS.first + 2 * 60_000)
-    expect(reminders(w, 'b').join('\n')).not.toContain(question.id)
+    const said = reminders(w, 'b').join('\n')
+    expect(said).not.toContain(question.id)
+    expect(said).toContain(other.id)
   })
 
   it('sets a task aside while its reader waits on the person, until the person writes to it; then the reminder names the open ask to the person', async () => {
@@ -202,13 +205,16 @@ describe('the pause (§3.2)', () => {
     expect(reminders(w, 'b')).toEqual([`reminder ${task.id}; to the person ${p}`])
   })
 
-  it('sets a task aside while its reader delegates it to another agent, as a new conversation', async () => {
+  it('sets a task aside while its reader delegates it to another agent, as a new conversation, and not a question said under it', async () => {
     const w = world()
-    ask(w, A, B, 'Fix it.')
+    const task = ask(w, A, B, 'Fix it.')
+    const question = reply(w, A, task.id, 'ask', 'Which branch?').message
     await rests(w, 'b')
     ask(w, B, C, 'Write the fix for me.')
     await w.advance(REMINDER_MS.first + 2 * 60_000)
-    expect(reminders(w, 'b')).toEqual([])
+    const said = reminders(w, 'b').join('\n')
+    expect(said).not.toContain(task.id)
+    expect(said).toContain(question.id)
   })
 })
 
