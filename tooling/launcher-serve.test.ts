@@ -74,6 +74,7 @@ import {
 } from '../packaging/npm/centralu/bin/serve.mjs'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { hostDirIn } from '../packaging/npm/centralu/bin/platform.mjs'
+import { bundleInfoText, HOST_NODE_FLAGS } from '../packages/agent-host/scripts/bundle-host.mjs'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { renameRetrying, replaceFile } from '../packaging/npm/centralu/bin/serve-util.mjs'
 // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
@@ -711,6 +712,10 @@ describe('how the host is started', () => {
       '--max-old-space-size=512',
     ])
     expect(flags('--max-semi-space-size=1')).toEqual([])
+    // What a release ships passes whole: a flag the launchers drop would leave perf:memory measuring a host nobody starts
+    writeFileSync(join(dir, 'bundle-info.json'), bundleInfoText({ root: ROOT, buildId: 'x' }))
+    expect(HOST_NODE_FLAGS.length).toBeGreaterThan(0)
+    expect(hostCommand('node', entry, { port: 1, dataDir: '/d', platform: 'linux' }).args.slice(0, -6)).toEqual(HOST_NODE_FLAGS)
     expect(hostCommand('node', join(dir, 'elsewhere', 'main.mjs'), { port: 1, dataDir: '/d', platform: 'linux' }).args[0]).toBe(join(dir, 'elsewhere', 'main.mjs'))
   })
 

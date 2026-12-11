@@ -157,7 +157,11 @@ const { values } = parseArgs({
 if (values.host !== 'bundle' && values.host !== 'source') throw new Error(`unknown host ${values.host}: use bundle or source`)
 /** The bundled host this checkout builds (`pnpm bundle:host`), as the app ships it */
 const BUNDLED_HOST = join(root, 'apps/desktop/src-tauri/resources/host/main.mjs')
-/** The V8 flags the bundle asks for (`nodeFlags` in its bundle-info.json), which the keeper and the launcher start it with */
+/**
+ * The V8 flags the bundle asks for (`nodeFlags` in its bundle-info.json), which the keeper and the launcher start it with.
+ * Read whole: what a release ships passes both launchers' filter whole (tooling/launcher-serve.test.ts), and importing the
+ * launcher here would make its files the UI scenarios' (tooling/build-workflow.test.ts)
+ */
 function bundledNodeFlags(): string[] {
   const flags: unknown = JSON.parse(readFileSync(join(root, 'apps/desktop/src-tauri/resources/host/bundle-info.json'), 'utf8')).nodeFlags
   return Array.isArray(flags) ? flags.filter((f): f is string => typeof f === 'string') : []
