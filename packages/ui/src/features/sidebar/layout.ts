@@ -30,6 +30,18 @@ export const ROW_MENU_PAD = 'pr-10'
 export const ROW_PAD = 'pl-(--sidebar-gutter)'
 /** Same content column without border-l-2, so an unfocused row's inset hover ring aligns flush on all four edges */
 export const ROW_PAD_IDLE = 'pl-[calc(var(--sidebar-gutter)+2px)]'
+/** Every sidebar row's button (#2769): the bar and fill while open, else the hover ring; `pad` is its right side */
+export const rowButton = (open: boolean, pad: string): string =>
+  `flex w-full items-center gap-2 py-1.5 ${pad} text-left text-md transition-colors ${
+    open
+      ? `rounded-r-md border-l-2 border-l-ink-muted bg-surface-hover/40 ${ROW_PAD} text-ink`
+      : `rounded-md ${ROW_PAD_IDLE} text-ink-muted hover:bg-surface-hover/25 hover:text-ink hover:ring-1 hover:ring-inset hover:ring-line`
+  }`
+/** A row's hover ⋯, at the project header's px-3 so the two share a column; shown while hovered, focused or open */
+export const rowMenuSpot = (menuOpen: boolean): string =>
+  `absolute right-3 top-1/2 flex -translate-y-1/2 items-center transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 ${
+    menuOpen ? 'opacity-100' : 'opacity-0'
+  }`
 /** The fold chevron's button, and its glyph: one size for the project row and for every row that folds a group */
 export const DISCLOSURE_BUTTON = 'size-6'
 export const DISCLOSURE_ICON = 14

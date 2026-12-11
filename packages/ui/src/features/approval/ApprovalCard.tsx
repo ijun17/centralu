@@ -258,22 +258,7 @@ function AgentStartCard({
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         {agentStartNote(detail)}
       </p>
-      <WaitingFooter>
-        <ActionKey
-          k={keys.allow}
-          label="Allow once"
-          onClick={() => onAnswer('allow')}
-          testId="approve-allow"
-          disabled={busy}
-        />
-        <ActionKey
-          k={keys.deny}
-          label="Deny"
-          onClick={() => onAnswer('deny')}
-          testId="approve-deny"
-          disabled={busy}
-        />
-      </WaitingFooter>
+      <AllowDenyFooter allowLabel="Allow once" keys={keys} busy={busy} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
@@ -338,22 +323,7 @@ function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'p
       <p className="mt-1 px-3 text-xs leading-body text-ink-faint">
         {text.note}
       </p>
-      <WaitingFooter>
-        <ActionKey
-          k={keys.allow}
-          label="Create"
-          onClick={() => onAnswer('allow')}
-          testId="approve-allow"
-          disabled={busy}
-        />
-        <ActionKey
-          k={keys.deny}
-          label="Deny"
-          onClick={() => onAnswer('deny')}
-          testId="approve-deny"
-          disabled={busy}
-        />
-      </WaitingFooter>
+      <AllowDenyFooter allowLabel="Create" keys={keys} busy={busy} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
@@ -396,10 +366,7 @@ function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'proj
         It is added to the sidebar as Add project adds a folder, not trusted until you trust it. Nothing is added unless you
         choose Add.
       </p>
-      <WaitingFooter>
-        <ActionKey k={keys.allow} label="Add" onClick={() => onAnswer('allow')} testId="approve-allow" disabled={busy} />
-        <ActionKey k={keys.deny} label="Deny" onClick={() => onAnswer('deny')} testId="approve-deny" disabled={busy} />
-      </WaitingFooter>
+      <AllowDenyFooter allowLabel="Add" keys={keys} busy={busy} onAnswer={onAnswer} />
     </WaitingCard>
   )
 }
@@ -564,4 +531,24 @@ export function detailText(d: ApprovalDetail): string {
   if (d.kind === 'agent_start') return agentStartQuestion(d)
   if (d.kind === 'centralu_update') return centraluUpdateQuestion(d)
   return d.raw
+}
+
+/** The footer of a card answered once or not at all (an agent's start, a worktree, a project): the allow, named for what it does, and Deny */
+function AllowDenyFooter({
+  allowLabel,
+  keys,
+  busy,
+  onAnswer,
+}: {
+  allowLabel: string
+  keys: AnswerKeys
+  busy: boolean
+  onAnswer: (decision: 'allow' | 'deny') => void
+}) {
+  return (
+    <WaitingFooter>
+      <ActionKey k={keys.allow} label={allowLabel} onClick={() => onAnswer('allow')} testId="approve-allow" disabled={busy} />
+      <ActionKey k={keys.deny} label="Deny" onClick={() => onAnswer('deny')} testId="approve-deny" disabled={busy} />
+    </WaitingFooter>
+  )
 }
