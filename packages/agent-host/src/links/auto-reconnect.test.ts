@@ -1097,7 +1097,8 @@ describe('an answer that a machine could not be reached says what was tried, onc
     const opens = hub.tunnel().opens
     const at = Date.now()
     const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' }, false)
-    expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Desk has no checkout of') })
+    // Desk is reached at once and the start goes on to what refuses it next here: this hub's mail is not running
+    expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Nothing was made on Desk') })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })
