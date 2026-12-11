@@ -128,7 +128,16 @@ describe("codex rollout's compact summary (#78)", () => {
   })
 
   // #2786: read from the end back to the last compaction, so a gigabyte rollout costs its tail
-  it('reads the same summary whatever the chunk, a line and a character split across chunks', async () => {
+  it('stops at the last compaction, never reading what is before it, and reads the same summary whatever the chunk', async () => {
+    const big = JSON.stringify({ type: 'response_item', text: 'x'.repeat(200_000) })
+    put('t-tail', [...Array.from({ length: 20 }, () => big), compactedLine('', 'tail summary. ' + SUMMARY), JSON.stringify({ type: 'response_item' })])
+    reads = 0
+    expect(await lastCompactSummary('t-tail', dir, 4096)).toContain('tail summary')
+    // 20 lines of 200 kB before it would be about a thousand chunks of 4 kB
+    expect(reads).toBeGreaterThan(0)
+    expect(reads).toBeLessThan(5)
+
+    // A line and a character split across chunks
     put('t-chunks', [
       compactedLine('', 'older summary. ' + SUMMARY),
       JSON.stringify({ type: 'response_item', text: '한국어 응답 '.repeat(30) }),
@@ -139,16 +148,6 @@ describe("codex rollout's compact summary (#78)", () => {
     for (const chunk of [1, 7, 64, 1000, 1 << 20]) {
       expect(await lastCompactSummary('t-chunks', dir, chunk)).toMatch(/^마지막 요약\. # 1\. Project/)
     }
-  })
-
-  it('stops at the last compaction: what is before it is never read', async () => {
-    const big = JSON.stringify({ type: 'response_item', text: 'x'.repeat(200_000) })
-    put('t-tail', [...Array.from({ length: 20 }, () => big), compactedLine('', 'tail summary. ' + SUMMARY), JSON.stringify({ type: 'response_item' })])
-    reads = 0
-    expect(await lastCompactSummary('t-tail', dir, 4096)).toContain('tail summary')
-    // 20 lines of 200 kB before it would be about a thousand chunks of 4 kB
-    expect(reads).toBeGreaterThan(0)
-    expect(reads).toBeLessThan(5)
   })
 })
 
