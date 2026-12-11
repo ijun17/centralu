@@ -83,6 +83,7 @@ import { batchTick, batchWork, formDue } from './queue-batch.mjs'
 import { alive, listSome, plural, sameRepo, short, span, writeJsonAtomic } from './util.mjs'
 import { followed, GUARD_MS, guardTick, readFetchFailure } from './main-guard.mjs'
 import { actOnRed, retractRed } from './main-revert.mjs'
+import { ciSeen, watchStalls } from './stall.mjs'
 
 const QUEUE_FILE = 'merge-queue.json'
 const LEASE_FILE = 'merge-queue.lease.json'
@@ -742,7 +743,7 @@ async function pollItem(item, { now, ref, renew, save, landed = [], stillIntegra
     base.failures = failures
     const canBatch = QUEUE.batch !== null && batchable(pr)
     // What a batch looks at (batch.mjs batchCandidates): its own CI on this head, and whether it has started
-    base.ci = { head: pr.headRefOid, verdict: checks.verdict, runs: runs.map((r) => ({ id: r.id, status: r.status })), batchable: batchable(pr) }
+    base.ci = { head: pr.headRefOid, verdict: checks.verdict, ...ciSeen(checks, runs), batchable: batchable(pr) }
     let lowerBranches = []
     if (checks.verdict === 'green' && pr.baseRefName !== defaultBranch && item.lowers?.length)
       lowerBranches = (await Promise.all(item.lowers.map((l) => readPr(repo, l).catch(() => null)))).filter(Boolean).map((l) => l.headRefName)
@@ -915,6 +916,11 @@ export async function tick(dir, { holder, now = clock(), ref = queueRef }) {
   if (QUEUE.guard && (q.guard?.unfinished ?? 0) > QUEUE.guard.maxMainRuns) return { did: 'held', unfinished: q.guard.unfinished }
   if (!takeLease(dir, holder, systemNow())) return { did: 'busy', holder: readLease(dir)?.holder ?? null }
   q = readQueue(dir)
+  // What made no progress for long is told (#2764): checked on the queue as read, written only when a clock starts or one is told
+  if (watchStalls(q, now, { ref })) {
+    updateQueue(dir, (fresh) => watchStalls(fresh, now, { ref, openedOf: (i) => openedBy(readOpened(dir), i.repo, i.pr) }))
+    q = readQueue(dir)
+  }
   // Batches first (#962): the running one when it is due, or a new one from items waiting for CI
   const work = batchWork(q, now)
   // Not while a release or main's run waits for runners (#2115): the batch would only take the slots they wait for; the items are polled meanwhile

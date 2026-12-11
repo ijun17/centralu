@@ -291,6 +291,18 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   when nothing is left, 6 at its deadline (`--minutes`, default 100), 2 for a wrong argument or an
   unreadable queue, 130 or 143 when stopped by SIGINT or SIGTERM (the tick in flight finishes and is
   written down first). It names the command to run again, quoted like queue_merge's (`shellQuote`). A Claude session is woken when a background command ends.
+- **No progress** (#2764, `stall.mjs`): an item waiting or in CI, or the running batch, whose state, head and
+  runs (each run's id and status; a batch's landed count too) stay the same for `STALL_MS` (45 minutes: build.yml's
+  first attempts took at most 39, runner wait included, plus a poll and a margin) is told, once per stall, to its
+  queuing session and to the session that opened it through `open_pr` when that is another (`authorRoute` `direct`):
+  an event of kind `stall` naming its runs and the required checks not finished. Nothing about it
+  changes. Any change of those starts the clock over, so the next stall is told again; so does leaving what is watched
+  (attention, a batch) and coming back, and queuing it again. A batch's stall is told once to each session of its members, not per member; an item waiting beside a running
+  batch is not told (the batch is the one stuck, and a batch moving moves its clock). One failing in a way that counts
+  toward `ERROR_LIMIT` or `OUTAGE_LIMIT` is left to that count. Only a read sees a stall: it is told when the last
+  read (`updatedAt`) came `STALL_MS` after the clock started, so a clock that ran while nothing read (the computer
+  asleep, a pause, another driver's lease) never tells of a run that may have ended. The driver holding the lease checks
+  each tick and writes the queue only when a clock starts or a stall is told.
 - **Until acknowledged** (#1351, a stopgap until the mailbox, #1347; all of it in `notice-acks.mjs`, so the
   mail can replace that one module): a message that needs attention stays unacknowledged for its owner
   until the owner calls `ack` (`owner`, not blank, and `seqs` or `upTo`), so a session that missed it (a
