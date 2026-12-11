@@ -116,13 +116,13 @@ The window layer owns each method's declared rights; the judging is the transpor
 | preferences | sessions | 1 |
 | preferences | window | 2 |
 | projects | apps | 4 |
-| projects | base/kernel | 18 |
+| projects | base/kernel | 19 |
 | projects | base/lifecycle | 2 |
 | projects | base/link | 1 |
-| projects | base/os | 12 |
+| projects | base/os | 14 |
 | projects | base/store | 1 |
 | projects | projects/workspace | 5 |
-| projects | sessions | 3 |
+| projects | sessions | 4 |
 | projects | sessions/cards | 1 |
 | projects | terminal | 1 |
 | projects | window | 3 |
@@ -375,7 +375,7 @@ other's port is no cycle.
 | projects | projects port | 3 |
 | projects | projects/workspace port | 3 |
 | projects | sessions | 1 |
-| projects | sessions port | 3 |
+| projects | sessions port | 4 |
 | projects | terminal | 1 |
 | projects | window | 4 |
 | projects port | projects | 9 |

@@ -13,14 +13,13 @@ import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
 import { cloneInto, shownRepository } from './project-clone.js'
-import { runGit } from '../dev-services/git-exec.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { realOs } from '../os/real.js'
-import { isUuid } from '../kernel/uuid.js'
+import { makePlace, sweepUnfinishedPlaces, type PlaceSpec } from './places.js'
 
 /** Why add_project stops before the card: where, and what is there */
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
@@ -295,64 +294,14 @@ export class ProjectCreation {
   /** How a place's clone is made (`cloneInto`); a test clones a local fixture, an address `cloneInto` refuses */
   clonePlace: (git: string, into: string, cwd: string) => Promise<void> = cloneInto
 
-  /**
-   * A place (#2677, `places.make`): a new folder `<worktrees>/places/<id>/<project name>`, so the project reads as the hub's
-   * by its folder's name, holding a clone of `git` on the new branch `branch`, registered trusted with its record of the hub
-   * and project it was made from. The hub calls only for a project it trusts, and a linked machine is the person's own
-   * device, so no card or trust step is asked here (owner 2026-12-12). A failure leaves nothing behind, and a host stopped
-   * part way leaves it to the next start (`sweepUnfinishedPlaces`)
-   */
-  async makePlace(hub: { id: string; name: string }, spec: { project: { id: string; name: string }; git: string; branch: string }): Promise<ProjectInfo & { base: string }> {
-    const urlError = gitSourceError(spec.git)
-    if (urlError) throw rpcError(urlError)
-    if (!(await gitValidBranchName(spec.branch))) throw rpcError(`"${spec.branch}" is not a branch name.`)
-    const id = randomUUID()
-    const { files } = realOs()
-    const parent = this.placeFolder(id)
-    // Recorded before the folder is made, so a host that stops part way leaves its folder to the next start's sweep
-    this.host.store.projects.beginPlace(id, { hub, project: spec.project })
-    files.mkdirSync(parent, { recursive: true })
-    let base: string
-    let target: ProjectFolderTarget
-    try {
-      // The project's name as a folder name here (a name this machine cannot hold is refused); the folder it names is new
-      target = projectFolderTarget({ name: spec.project.name, parent }, null)
-      makeProjectFolder(target)
-      console.error(`[projects] cloning ${shownRepository(spec.git)} into ${target.path} as a place of ${spec.project.name} on ${hub.name}`)
-      await this.clonePlace(spec.git, target.path, parent)
-      base = `${(await runGit(target.path, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()} at ${(await runGit(target.path, ['rev-parse', '--short', 'HEAD'])).trim()}`
-      // At the commit the clone checked out, so no file is written and none of the repository's programs is needed
-      await runGit(target.path, ['switch', '--create', spec.branch])
-      this.host.store.projects.addProject({ id, path: target.path, name: spec.project.name, trusted: true })
-    } catch (e) {
-      this.dropPlace(id)
-      console.error(`[projects] place in ${parent} not made, folder removed: ${errorMessage(e)}`)
-      throw e
-    }
-    this.host.emit({ type: 'projects_changed', added: id })
-    return { ...(await this.registry.projectInfo(id, target.path)), base }
+  /** A place a linked hub asks for (#2677, `places.make`): `makePlace` (places.ts) */
+  makePlace(hub: { id: string; name: string }, spec: PlaceSpec): Promise<ProjectInfo & { base: string }> {
+    return makePlace(this.host, this.registry, this.clonePlace, hub, spec)
   }
 
-  /**
-   * The places a host stopped while making (`unfinishedPlaces`), removed as this host starts, before any link can ask for a
-   * new one. A place whose project was deleted has no record left, so its folder, the person's, is never among them
-   */
+  /** At the host's start: `sweepUnfinishedPlaces` (places.ts) */
   sweepUnfinishedPlaces(): void {
-    for (const id of this.host.store.projects.unfinishedPlaces()) {
-      if (!isUuid(id)) continue
-      this.dropPlace(id)
-      console.error(`[projects] removed ${this.placeFolder(id)}: a place left part way`)
-    }
-  }
-
-  private placeFolder(id: string): string {
-    return realOs().paths.path.join(this.host.worktreeRoot, 'places', id)
-  }
-
-  /** An unfinished place's folder and record: it held nothing before it was begun, and it has no project row */
-  private dropPlace(id: string): void {
-    realOs().files.rmSync(this.placeFolder(id), { recursive: true, force: true })
-    this.host.store.projects.forgetPlace(id)
+    sweepUnfinishedPlaces(this.host)
   }
 
   /**
