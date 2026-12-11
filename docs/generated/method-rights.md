@@ -155,7 +155,6 @@ With the limited credential: waits for the person's card in the window and runs 
 - `machines.remove`
 - `machines.rollback`
 - `machines.uninstall`
-- `places.make`
 - `projects.add`
 - `projects.create`
 - `projects.delete`
@@ -234,6 +233,7 @@ With the limited credential: refused: a hub linked to this host calls it, with t
 - `host.recall`
 - `host.sessions`
 - `host.setHubAuto`
+- `places.make`
 
 ## bridge
 

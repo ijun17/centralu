@@ -53,7 +53,8 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
     },
   }),
   declare('places.make', {
-    rights: 'asks',
+    // Not 'asks': the hub's trust rule for a place is checked only where a start makes it (`RemoteAgents.startOn`)
+    rights: 'link',
     // A hub sends it on to the machine named; there the hub is the one that offered itself on the connection it came in on (#2677)
     route: { kind: 'machine', result: projectInfo },
     handler: async ({ project, git, branch }, { externalApps, hubs, projects }, ctx) => {

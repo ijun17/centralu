@@ -121,6 +121,8 @@ const REFUSED: [string, unknown, string][] = [
   ['host.hubOffer', { hub: { id: 'h', name: 'h' } }, 'link'],
   // A project's app used from another machine (#1938): only a linked hub calls a machine's apps
   ['host.appCall', { call: 'c', session: 'h1', projectId: 'p1', appId: 'board', tool: 'peek', args: {}, waitMs: 1000 }, 'link'],
+  // A place is made trusted on the machine; the hub's trust rule for it is checked only where a start makes it (#2677)
+  ['places.make', { project: { id: 'p1', name: 'app' }, git: 'https://github.com/me/app.git', branch: 'b', machine: 'm1' }, 'link'],
   ['assistant.tool', { sessionId: 's1', name: 'empty_trash', args: {} }, 'bridge'],
   ['no.such.method', {}, 'unknown'],
 ]
