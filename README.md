@@ -107,5 +107,4 @@ sends over the network: [code signing policy](docs/code-signing-policy.md).
 ## Documentation
 
 [docs/product-spec.md](docs/product-spec.md) is the spec everything else answers to, and
-[AGENTS.md](AGENTS.md) maps the rest: which design document to read before changing what. Some of `docs/` is still in Korean —
-[#27](https://github.com/ijun17/centralu/issues/27) tracks the translation.
+[AGENTS.md](AGENTS.md) maps the rest: which design document to read before changing what.

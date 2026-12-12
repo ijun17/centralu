@@ -121,7 +121,7 @@ If the user has set the CLI to global bypass (auto-approve), approval request ev
 | Project | One registered local directory. It may or may not be a git repository |
 | Session | One agent conversation instance. Belongs to a project and has a tool (Claude Code/Codex), model and permission setting |
 | Adapter | A module wrapping a specific agent tool in the common interface |
-| Assistant session | A session with `kind: 'orchestrator'` — able to inspect and instruct every session in the app. Exactly one, belonging to no project. A project has no directing seat of its own: the worktree manager (#69) was folded into ordinary sessions (#561 part 3), and any ordinary session starts and owns agents in its own project with `sessions create_sub` (FR-11) |
+| Assistant session | A session with `kind: 'assistant'` — able to inspect and instruct every session in the app. Exactly one, belonging to no project. A project has no directing seat of its own: the worktree manager (#69) was folded into ordinary sessions (#561 part 3), and any ordinary session starts and owns agents in its own project with `sessions create_sub` (FR-11) |
 | Workspace | The registered project list + layout + the full state of open sessions (the unit of restore) |
 | Inbox | A triage view that ignores project structure and shows only "items waiting on my intervention right now" |
 | Read/unread | Independent of session state: whether there is new content since I last looked |
@@ -284,7 +284,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
 
 #### FR-11. Assistant sessions (implemented 2026-08-25, issues #13 · #30 — this section describes what was built)
 
-- **Kind is an explicit marker**, not a null check: a session is `kind: 'orchestrator'` or a normal session. There is
+- **Kind is an explicit marker**, not a null check: a session is `kind: 'assistant'` or a normal session. There is
   exactly one Assistant, and it belongs to no project — it reaches every session in the app (an `inScope` predicate
   guards every tool call).
 - The Assistant is marked with a **crown icon** on its sidebar button (the achromatic rule holds: kind is shape,
@@ -361,10 +361,10 @@ idle → working → (waiting_approval | waiting_input | limited | error) → wo
 | `limited` | Blocked by a usage limit, waiting for the reset time | informational | stopped: a dashed white ring on a grey chip (+ expected reset) |
 | `error` | Process error etc. | urgent | stopped |
 
-- **`waiting_approval` and `waiting_input` are never merged into the same badge.** Colour, icon and notification policy are separate; the inbox's order is not (one list, the newest wait first, #2213).
+- **`waiting_approval` and `waiting_input` are never merged into the same badge.** Colour, icon and notification policy are separate; the inbox's order is not (two groups, each newest first: Needs your answer, then To check; owner 2026-12-07, FR-15).
 - The global counter is split too: **"2 approvals · 3 awaiting response"** (a combined "5 waiting" is forbidden).
 - Display layers: ① session row status dot (sidebar) → ② project aggregate → ③ split global counters (pinned at the top of the window) → ④ dock icon badge / OS notification — defaults: approvals notify immediately, awaiting-response is badge only. The "all done" notification (once, when every session had finished its work) and the error notification were retired on 2026-10-20 (#1429): the window no longer raises them, and the stored `error` and `allDone` switches stay readable for older builds (`docs/agent-host/assistant/window-parity.md`).
-- The **"go to the next waiting item"** shortcut: cycles in the inbox's order, the newest wait first (→ FR-15, FR-17).
+- The **"go to the next waiting item"** shortcut: cycles in the inbox's order, both groups as one list, each newest first (→ FR-15, FR-17).
 - Show elapsed waiting time ("waiting 3 minutes").
 
 #### FR-13. File attachments / image paste
@@ -657,9 +657,9 @@ Observation (left, dense) separated from operation (right, full width). Not a gr
 
 ### 5.3 Secondary screens
 
-- **Usage dashboard**: weekly bar chart (daily), breakdown by tool/model/project, estimated cost, limit window status.
+- **Usage panel**: each tool's subscription limit windows (FR-9); there is no cost dashboard.
 - **Session creation dialog**: tool → model → permission preset → starting prompt. Includes the concurrent-session warning (FR-2).
-- **Settings**: tool paths/detection status, default presets, notification policy (per state), shortcuts, **theme** — Dark, Light or follow the system, a theme per side (presets: Dark, Light, High contrast dark, High contrast light; Graphite's colours became Dark's, #2335), an optional accent that never colours the signal, and custom themes as files in the data folder that can be edited in Settings, by hand or by an agent and update live, with a warning when a theme breaks the urgency order (#312, [themes.md](themes.md)), **appearance — a 5-step text scale** (2026-08-26; scales the whole surface like an OS display factor, while minimum widths and grid column math stay pinned in real pixels), **a body font and a code font** (Pretendard and D2Coding bundled as the defaults, #731; a short list, the system's own, or any installed font by name, always in front of the app's own fonts so Korean keeps its fallback; the terminal follows the code font) **and a line height** (Compact, Normal, Relaxed; fixed-row views keep their rows), kept with the theme in the screen preferences and handed to app views (#312, [themes.md](themes.md)), **archive** — archived sessions to read or delete for good, with the total size (FR-22), and what each session's subagent steps take, to move to the archive without the session (#418), **background** — whether quitting leaves agents running (FR-10, desktop only), **updates** — the running and newest version, Check now, installing, Apply now, and Automatic updates, which checks, installs and applies when idle (on by default since 2026-10-20; FR-10, desktop only); the agent CLIs installed, and moving idle sessions to a newly installed one (on by default; FR-10, #297).
+- **Settings**: tool paths/detection status, default presets, notification policy (per state), **theme** — Dark, Light or follow the system, a theme per side (presets: Dark, Light, High contrast dark, High contrast light; Graphite's colours became Dark's, #2335), an optional accent that never colours the signal, and custom themes as files in the data folder that can be edited in Settings, by hand or by an agent and update live, with a warning when a theme breaks the urgency order (#312, [themes.md](themes.md)), **appearance — a 5-step text scale** (2026-08-26; scales the whole surface like an OS display factor, while minimum widths and grid column math stay pinned in real pixels), **a body font and a code font** (Pretendard and D2Coding bundled as the defaults, #731; a short list, the system's own, or any installed font by name, always in front of the app's own fonts so Korean keeps its fallback; the terminal follows the code font) **and a line height** (Compact, Normal, Relaxed; fixed-row views keep their rows), kept with the theme in the screen preferences and handed to app views (#312, [themes.md](themes.md)), **archive** — archived sessions to read or delete for good, with the total size (FR-22), and what each session's subagent steps take, to move to the archive without the session (#418), **background** — whether quitting leaves agents running (FR-10, desktop only), **updates** — the running and newest version, Check now, installing, Apply now, and Automatic updates, which checks, installs and applies when idle (on by default since 2026-10-20; FR-10, desktop only); the agent CLIs installed, and moving idle sessions to a newly installed one (on by default; FR-10, #297).
 
 ### 5.4 Grid view (**experimental**)
 

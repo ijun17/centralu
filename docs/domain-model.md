@@ -379,9 +379,10 @@ history: [plans/mailbox.md](plans/mailbox.md)). The mailbox (`mail/mailbox.ts`) 
 
 | Concept | Meaning |
 |---|---|
-| Mail | One message: a sender, its recipients, a body (the sender's words), whether it needs a reply, the one mail it answers (`reply_to`), the `choices` it offers, and `facts` (what Centralu knows about it, written only by Centralu). No subject, kind or thread: the first line is the preview |
-| Needs reply | A mark per recipient that the sender set (`needsReply`, no default). A reply from that recipient or `handled` by either side takes it off |
-| Reply | A mail that answers one mail: it goes to the other side of that mail, takes its mark off, and may pick one of its choices by number |
+| Mail | One message: a sender, its recipients, a body (the sender's words), whether it needs a reply, the one mail it answers (`reply_to`), the `choices` it offers, its kind, and `facts` (what Centralu knows about it, written only by Centralu). No subject or thread: the first line is the preview |
+| Kind | What a mail asks of its reader, required on every `send` and `reply` (#2689, [plans/mail-kinds.md](plans/mail-kinds.md) §0): `ask` (its reader must answer it), `answer` (the answer or result to an ask the sender got; only an answer or `handled` ends an ask) or `note` (nobody owes anything). The store keeps it as `needsReply` (an ask) and, for an answer, the ask it ended (`answer_id` on that ask's recipient row); agents see only the kind |
+| Open ask | An ask one recipient has not answered yet: a mark per recipient row. That recipient's answer, or `handled` by either side, ends it |
+| Reply | A mail under one mail (`reply_to`), to the other side of it, of any kind: an answer ends the first open ask from that mail up the reply chain and may pick one of its choices by number; an ask or a note ends nothing |
 | Handled | The needs-reply mark taken off without a reply: by the reader (its sender is told, W16), by the sender (withdrawn, no one told), by Centralu after two reminders (W18) or when the reader errs, hits a usage limit or is archived owing it (W19); a stop by the person or a session leaves it owed (owner 12-06). The person's Done on a mail is the same |
 | Notice | Mail from Centralu (W16, W18, W19): stored, needs no reply, and refuses one |
 | Recipient row | One recipient's progress with one mail: delivered, read, settled (`answered`, `done`, `withdrawn`), and its reminders |
