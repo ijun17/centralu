@@ -238,5 +238,6 @@ test('The window has a hairline edge that moves nothing', async ({ page }) => {
   expect(boxes[3]).toMatchObject({ x: win.width - 1, y: 0, width: 1, height: win.height })
   expect((await page.getByTestId('app-header').boundingBox())!.y).toBe(0)
   // It lets the pointer through to what is under it
-  expect(await edge.locator('> span').evaluateAll((els) => els.map((e) => getComputedStyle(e).pointerEvents))).toEqual(['none', 'none', 'none', 'none'])
+  const pointer = await edge.locator('> span').evaluateAll((els) => els.map((e) => getComputedStyle(e).pointerEvents))
+  expect(pointer).toEqual(['none', 'none', 'none', 'none'])
 })
