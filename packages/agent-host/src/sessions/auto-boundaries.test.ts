@@ -142,7 +142,7 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(sent.isError).toBeFalsy()
     expect(sent.text).not.toContain('You will be told when it ends')
     await w.until(() => handle(owner).sent.length === 1)
-    expect(handle(owner).sent[0]).toMatch(/^\[Centralu\] Ask from "[^"]*" \([0-9a-f]{8}\), an agent, not the person\. It needs your answer\./)
+    expect(handle(owner).sent[0]).toMatch(/^\[Centralu\] Ask from agent "[^"]*" \([0-9a-f]{8}\)\. Needs your answer\./)
     expect(handle(owner).sent[0]).toContain('> which branch?')
   })
 
@@ -152,8 +152,8 @@ describe('auto Centralu boundaries (#603)', () => {
     const child = await start(owner)
     if (!child.ok) throw new Error(child.error)
     await w.until(() => handle(child.sessionId).sent.length === 1)
-    expect(handle(child.sessionId).sent[0]).toMatch(/^\[Centralu\] Ask from "[^"]*" \([0-9a-f]{8}\), the session that started you at the person's request\. It needs your answer\./)
-    expect(handle(child.sessionId).sent[0]).not.toContain('an agent, not the person')
+    expect(handle(child.sessionId).sent[0]).toMatch(/^\[Centralu\] Ask from your starter "[^"]*" \([0-9a-f]{8}\), at the person's request\. Needs your answer\./)
+    expect(handle(child.sessionId).sent[0]).not.toContain('from agent')
   })
 
   it.each(['ask'] as const)('%s refuses another owner and higher presets', async (preset) => {

@@ -309,7 +309,7 @@ describe('find and read', () => {
     const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', kind: 'ask' })).text)
     await w.tool(B, 'reply', { mailId: q, kind: 'answer', text: 'main' })
     const read = (await w.tool(C, 'read', { mailId: q })).text
-    expect(read).toContain(`[Centralu] Mail from "alpha" (a1111111), an agent, not the person, to "beta" (b2222222). Id: ${q}`)
+    expect(read).toContain(`[Centralu] Mail from agent "alpha" (a1111111), to "beta" (b2222222). Id: ${q}`)
     expect(read).toContain('> Which branch?')
     expect(read).toMatch(/Replies:\n- \S+ from "beta" \(b2222222\) to "alpha" \(a1111111\), .*: "main"/)
     const fromAssistant = sentId((await w.tool('orc', 'send', { to: B, text: 'Hold the release.', kind: 'note' })).text)
@@ -349,10 +349,10 @@ describe('find and read', () => {
     const q = sentId((await w.tool(A, 'send', { to: B, text: 'Keep the flag?', kind: 'ask', choices: ['Keep it', 'Remove it'] })).text)
     expect((await w.tool(B, 'read')).text).toBe(
       [
-        `[Centralu] Ask from "alpha" (a1111111), an agent, not the person. It needs your answer. Id: ${q}`,
+        `[Centralu] Ask from agent "alpha" (a1111111). Needs your answer. Id: ${q}`,
         '> Keep the flag?',
         'Choices (answer with choice: <number>, or in words):\n1. Keep it\n2. Remove it',
-        `Its answer or result, when you have it: mail(action="reply", args={mailId: "${q}", kind: "answer", text: "…"}); nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`,
+        `Answer with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`,
       ].join('\n'),
     )
     expect(w.row(q, at(B))?.readAt).not.toBeNull()
@@ -366,14 +366,14 @@ describe('find and read', () => {
     const withdrawn = sentId((await w.tool(A, 'send', { to: B, text: 'Still needed?', kind: 'ask', choices: ['Yes', 'No'] })).text)
     await w.tool(A, 'handled', { mailId: withdrawn })
     expect(w.row(withdrawn, at(B))?.settled).toBe('withdrawn')
-    expect(await head(withdrawn)).toBe(`[Centralu] Ask from "alpha" (a1111111), an agent, not the person. Its sender withdrew it; it needs no answer. Id: ${withdrawn}`)
+    expect(await head(withdrawn)).toBe(`[Centralu] Ask from agent "alpha" (a1111111). Its sender withdrew it; it needs no answer. Id: ${withdrawn}`)
     const handled = sentId((await w.tool(A, 'send', { to: B, text: 'Seen this?', kind: 'ask' })).text)
     await w.tool(B, 'handled', { mailId: handled })
-    expect(await head(handled)).toBe(`[Centralu] Ask from "alpha" (a1111111), an agent, not the person. Handled; it needs no answer. Id: ${handled}`)
+    expect(await head(handled)).toBe(`[Centralu] Ask from agent "alpha" (a1111111). Handled; it needs no answer. Id: ${handled}`)
     const open = sentId((await w.tool(A, 'send', { to: B, text: 'Which one?', kind: 'ask' })).text)
-    expect(await head(open)).toBe(`[Centralu] Ask from "alpha" (a1111111), an agent, not the person. It needs your answer. Id: ${open}`)
+    expect(await head(open)).toBe(`[Centralu] Ask from agent "alpha" (a1111111). Needs your answer. Id: ${open}`)
     // Only the open one is told how to answer
-    expect([await whole(withdrawn), await whole(handled), await whole(open)].map((t) => t.includes('Its answer or result'))).toEqual([false, false, true])
+    expect([await whole(withdrawn), await whole(handled), await whole(open)].map((t) => t.includes('Answer with kind "answer"'))).toEqual([false, false, true])
     expect(await whole(withdrawn)).not.toContain('Choices (answer with choice')
   })
 
@@ -383,7 +383,7 @@ describe('find and read', () => {
     await w.tool(B, 'reply', { mailId: q, kind: 'answer', text: 'main' })
     const reply = newest(w, at(A))
     const read = (await w.tool(A, 'read', { mailId: reply.id })).text
-    expect(read).toContain(`[Centralu] Answer from "beta" (b2222222), an agent, not the person, in reply to ${q} "Which branch?". Id: ${reply.id}\n> main\nIt ends your ${q} and needs no reply. If it is not what you asked for, say so: mail(action="reply", args={mailId: "${reply.id}", kind: "ask", text: "…"}).`)
+    expect(read).toContain(`[Centralu] Answer from agent "beta" (b2222222) to your ${q} "Which branch?". Needs no reply. Id: ${reply.id}\n> main\n`)
     // The one mail it answers, not the chain above it (design §3 read)
     expect(read.match(/^It answers: /gm)).toHaveLength(1)
     expect(read).toContain(`It answers: ${q} to "beta" (b2222222),`)
