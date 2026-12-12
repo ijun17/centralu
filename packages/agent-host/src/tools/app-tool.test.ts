@@ -23,7 +23,7 @@ describe('app check', () => {
     expect(await check({ ok: true, checked: { app: 'notes', restarted: true, findings, notes: [] } })).toEqual({
       text:
         'Restarted "notes" from the current files. 2 problems:\n- tool add__note: "__" is not allowed in a tool name\n- screen ui://home: did not load: timed out\n' +
-        'Next: fix them and call app(action="check") again; when it reports none, tell the person in one line what changed.',
+        'Next: fix them (app(action="guide") has the rules an app follows) and call app(action="check") again; when it reports none, tell the person in one line what changed.',
     })
   })
 

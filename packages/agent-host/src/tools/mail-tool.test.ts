@@ -40,7 +40,7 @@ const send = (from: string, to: string, more: Record<string, unknown> = {}, name
 describe('mail send', () => {
   it('sends to a short id as the whole id, and says it wakes the sender on the answer', async () => {
     const r = await send(PARENT, shortId(CHILD))
-    expect(r.text).toBe('Sent to "worker" (c2000000) as h.m_1. You are woken when it answers; meanwhile do other work or end your turn.')
+    expect(r.text).toBe('Sent to "worker" (c2000000) as h.m_1. You are woken when it answers; meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "c2000000"}).')
     expect(r.calls[0]?.args[0]).toMatchObject({ to: CHILD, needsReply: true })
   })
 

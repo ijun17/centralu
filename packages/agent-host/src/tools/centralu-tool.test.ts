@@ -40,7 +40,7 @@ describe('find and help', () => {
     [['archive', 'session'], 'Another tool does this: sessions(action="archive", args={sessionId: "…"}): move a finished session to the archive'],
     [['Message'], 'Another tool does this: mail(action="send", args={to: "…", kind: "ask", text: "…"}): a new ask or note'],
     // Its required argument alone is refused ("give model, effort or both"), so the call shows effort too
-    [['model'], 'Another tool does this: sessions(action="model", args={sessionId: "…", effort: "…"}): change the model or effort'],
+    [['model'], 'Another tool does this: sessions(action="model", args={sessionId: "…", effort: "…"}): change a session\'s model or effort'],
   ])('points %j to the tool that does it, before the commands', async (words, line) => {
     const text = (await run({}, 'find', { words })).text
     expect(text.startsWith(line)).toBe(true)
