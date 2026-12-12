@@ -12,8 +12,8 @@ per-link numbering, and the one outbox is the rows this host owes the other side
   (2) `session:<other host>/<id>` addresses reach a session on a linked host, and the receipts (delivered, read,
   answered) come back. (3) Names of sessions on linked hosts resolve as #2066 resolves this host's, with the same
   refusal for an ambiguous name.
-- **Link down:** a session's send to a computer that is linked and down now is held here and goes when the link is back
-  (#2354); what is still refused at once: §12.
+- **Link down:** a session's send to a computer that is linked and down now is refused `link_down` with nothing written,
+  and the sender sends it again once the link is back (§12; the hold of #2354 was dropped).
 - **Retry:** a send the link refuses is not written anywhere, so the `repeat` guard never counts it and the sender can
   send the same text again.
 - **Guards** (#2014, #2035) warn the person and never block agent mail. They run where the message is written.
