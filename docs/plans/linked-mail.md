@@ -406,8 +406,8 @@ words into the machine's session (`host.send`) and followed its turns over the l
   it may be. At every connect the hub's offer lists its open tasks there (`open`, oldest first, at most 500; the rest are
   asked at a later connect), leaving out any whose send is under way, and the machine answers those it never received
   (`lacks`, #2289). The hub deletes each such copy, as a refusal does, and tells each sender in one notice, woken once as for
-  a stop: `Your task to <name> on <machine> did not arrive: the link failed while it was being sent, and nobody is working on
-  it. Give it again if it is still needed.`, or for several `<n> of your tasks did not arrive: <id> to <name> on <machine>, …`
+  a stop: `Your ask <id> to <name> on <machine> did not arrive: the link failed while it was being sent, so nobody has it. Send
+  it again if it is still needed.` (owner, #2813), or for several `<n> of your asks did not arrive: <id> to <name> on <machine>, …`
   (ten named, the rest counted). Only copies younger than what a machine keeps a settled task (`MAILBOX_RETENTION.settledMs`,
   less a day for clocks that differ) are listed: a task the machine had, settled and swept has no record there and would
   read as never arrived. The machine answers only ids its offering hub minted (`<hub id>.m_…`), so another hub that links it
