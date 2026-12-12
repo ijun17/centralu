@@ -34,6 +34,8 @@ export type Refusal =
   | { why: 'no_choices'; mailId: string }
   /** docs/plans/mail-kinds.md §1.4: choices go only with an ask, choice only with an answer, and every mail has words */
   | { why: 'choices_need_ask' }
+  /** An ask's choices outside the bounds (`checkedChoices`) */
+  | { why: 'bad_choices' }
   | { why: 'choice_needs_answer' }
   | { why: 'no_text' }
   /** An ask or a note to an app, which takes no mail: only an answer goes to it */

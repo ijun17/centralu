@@ -478,9 +478,11 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
 - **D33. Agents ask the person by mail** (owner, 2026-11-10, #1630). A session with the mail tool asks the person with a
   `question` to `person`, which may carry 2 to 6 short `choices` (`MailChoices` in the protocol). They are the sender's words, so they are not in `facts` (Centralu's record, which a session cannot write): they are the nullable column `mail.choices` (store step v70, expand only: an older build never names it and shows a question without its choices) and the field `MailMessage.choices` on the wire. The
   session keeps working or ends its turn, and the person's answer arrives as mail and wakes it, as any answer does.
-  - **Only a session's question to the person alone** carries choices (`checkedChoices` in `messages.ts`): to anyone else,
-    on a note or from another party they are refused `field_not_allowed`, and fewer than 2, more than 6 or an empty one
-    `bad_value`. Each is cut to one line of 80 characters, so a choice cannot carry a line that reads as Centralu's.
+  - **Only an ask** carries choices (docs/plans/mail-kinds.md §1.4). They are checked once for every path a mail is written by (`checkedChoices` in
+    `mail/rules.ts`: `Mailbox.send`, a reply said as an ask, a send to another computer before it goes): 2 to 6, each one line of at most 80
+    characters, none empty and no two the same. Outside that the mail is refused, never cut (owner, #2813, 2026-12-12), so the reader sees the
+    asker's words or nothing, and a choice cannot carry a line that reads as Centralu's: "An ask offers 2 to 6 choices, each one line of at most 80
+    characters, none empty and no two the same; nothing was sent."
   - **The Inbox draws them as a numbered list** (owner, 2026-11-11, mock-up A): a small muted "Choose one" label, then outlined rows as wide
     as the message, lit by `surface-selected` under the pointer (`ChoiceList`, design-system.md §11). A press posts the choice's words as the person's
     `answer` in the thread (`mail.reply` with `answers`: the answer goes to the question pressed, which must offer those words and not be answered already, `facts.picked`), which wakes the asker as any answer does, and the list then locks: the picked row stays lit ("You chose"), the others fade, and a

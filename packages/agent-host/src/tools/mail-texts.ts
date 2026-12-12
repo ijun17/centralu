@@ -88,6 +88,9 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
       return toolRefusal(what, offersNoChoices(r.mailId))
     case 'choices_need_ask':
       return toolRefusal(what, 'choices are answers to pick from, so they go with kind: "ask".')
+    case 'bad_choices':
+      // The owner's sentence (#2813), whole: it says what an ask takes and that nothing went
+      return { text: 'An ask offers 2 to 6 choices, each one line of at most 80 characters, none empty and no two the same; nothing was sent.', isError: true }
     case 'choice_needs_answer':
       return toolRefusal(what, 'choice picks from the ask you answer, so it goes with kind: "answer".')
     case 'no_text':

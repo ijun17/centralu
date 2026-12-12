@@ -150,6 +150,36 @@ describe('choices', () => {
   })
 })
 
+describe('the bounds of choices (owner, #2813)', () => {
+  const REFUSED = 'An ask offers 2 to 6 choices, each one line of at most 80 characters, none empty and no two the same; nothing was sent.'
+  const BAD = [['one'], ['1', '2', '3', '4', '5', '6', '7'], ['ok', 'x'.repeat(81)], ['ok', 'two\nlines'], ['ok', '  '], ['same', ' same ']]
+
+  it('refuses an ask whose choices are outside them, sent or said in reply, and writes nothing', async () => {
+    const w = world()
+    const before = newest(w, at(B))
+    for (const choices of BAD) {
+      expect(await w.tool(A, 'send', { to: B, text: 'Which?', kind: 'ask', choices })).toEqual({ text: REFUSED, isError: true })
+    }
+    expect(newest(w, at(B))).toEqual(before)
+    const id = sentId((await w.tool(A, 'send', { to: B, text: 'Ready?', kind: 'ask' })).text)
+    expect(await w.tool(B, 'reply', { mailId: id, kind: 'ask', text: 'Which?', choices: ['one'] })).toEqual({ text: REFUSED, isError: true })
+    expect(w.row(id, at(B))).toMatchObject({ settled: null })
+  })
+
+  it('refuses them for an app and any sender the mailbox writes for, and keeps choices at the bounds as given', () => {
+    const w = world()
+    let thrown: unknown
+    try {
+      w.mailbox.send(at(A), { to: at(B), text: 'Which?', needsReply: true, choices: ['one'] })
+    } catch (e) {
+      thrown = e
+    }
+    expect(thrown).toMatchObject({ refusal: { why: 'bad_choices' } })
+    const edge = ['a', 'x'.repeat(80), '3', '4', '5', '6']
+    expect(w.mailbox.send(at(A), { to: at(B), text: 'Which?', needsReply: true, choices: edge }).choices).toEqual(edge)
+  })
+})
+
 describe('handled', () => {
   it('on mail sent to the caller ends its mark and tells the sender once, as a notice from Centralu that takes no reply', async () => {
     const w = world()

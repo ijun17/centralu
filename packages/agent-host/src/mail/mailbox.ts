@@ -18,7 +18,7 @@ import { asksUnder, owes, said, type Said } from './answers.js'
 import { UlidMaker, messageIdOf } from '../kernel/ids.js'
 import { MailChanges, type MailChange } from './mail-changes.js'
 import type { MailReach } from './reach.js'
-import { checkedBody, refuse } from './rules.js'
+import { checkedBody, checkedChoices, refuse } from './rules.js'
 
 /*
  * The mailbox (#2633, docs/plans/mail-kinds.md): mail between parties, each an ask, an answer or a note, a reply naming the one mail
@@ -186,7 +186,7 @@ export class Mailbox {
 
   /** A new mail from `from` (a session, the person writing from a hub, or an app) to one party */
   send(from: string, input: { to: string; text: string; needsReply: boolean; choices?: readonly string[]; id?: string; via?: string }): StoredMail {
-    const choices = input.choices && input.choices.length > 0 ? [...input.choices] : null
+    const choices = checkedChoices(input.choices)
     const text = checkedBody(input.text)
     const to = this.writable(from, input.to)
     return this.run(() => {
