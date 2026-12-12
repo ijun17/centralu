@@ -619,7 +619,7 @@ describe('the Assistant', () => {
     const worker = sessions.find((x) => x.projectId === p.id && x.askedBy === orc.id)
     expect(worker?.projectId).toBe(p.id)
     expect(worker?.kind).toBe('worker')
-    expect(adapter.handleOf(worker!.id)!.sent).toEqual([expect.stringContaining('It needs your answer.')])
+    expect(adapter.handleOf(worker!.id)!.sent).toEqual([expect.stringContaining('Needs your answer.')])
     expect(adapter.handleOf(worker!.id)!.sent[0]).toContain('> do the work')
   })
 

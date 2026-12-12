@@ -57,7 +57,7 @@ gate happens in one place, the broker desk (`desk.ts`).
   trust like a worker; a user-folder app's reads only the person's own settings, never the Assistant
   folder's files. The tool is `tool` if declared, else the default (the project's default tool; for a
   user-folder app, the Assistant's). A tool that is not installed or not logged in is refused before a
-  session is created, in the tool's words. The task reaches the agent as mail from the app (W7: "Mail
+  session is created, in the tool's words. The task reaches the agent as mail from the app (W7: "Ask
   from the app "x", which started you", its lines quoted; security-boundaries/untrusted-text.md "Text
   an app sends"). Nothing waits for its turn, nothing checks the shape of an answer, and nothing
   removes the session: the app's code (`archive`, below) or the person archives it. There is no cap on how many an app

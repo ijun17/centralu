@@ -27,21 +27,21 @@ const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.mes
 
 describe('MAIL_TEXTS', () => {
   // docs/plans/mail-kinds.md §1.5: the Ask frame and the Note frame; a note prints no call under it
-  it('W7: one mail whole, its kind in its head, its body quoted, and the call that answers an ask', async () => {
+  it('W7: one mail whole, its kind in its head, its body quoted, and how an ask is answered', async () => {
     const w = world()
     const m = send(w, 'Fix the flaky inbox test.', true)
     await w.advance(0)
     expect(w.to('b')[0]!.input.text).toBe(
-      `[Centralu] Ask from "alpha" (a), an agent, not the person. It needs your answer. Id: ${m.id}\n> Fix the flaky inbox test.\n` +
-        `Its answer or result, when you have it: mail(action="reply", args={mailId: "${m.id}", kind: "answer", text: "…"}); nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`,
+      `[Centralu] Ask from agent "alpha" (a). Needs your answer. Id: ${m.id}\n> Fix the flaky inbox test.\n` +
+        `Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`,
     )
     w.endTurn('b')
     const note = w.mailbox.reply(A, { mailId: m.id, kind: 'note', text: 'Take your time.' }).message
     await w.advance(0)
-    expect(w.to('b')[1]!.input.text).toBe(`[Centralu] Note from "alpha" (a), an agent, not the person, in reply to ${m.id} "Fix the flaky inbox test.". It needs no answer. Id: ${note.id}\n> Take your time.`)
+    expect(w.to('b')[1]!.input.text).toBe(`[Centralu] Note from agent "alpha" (a), in reply to ${m.id} "Fix the flaky inbox test.". Id: ${note.id}\n> Take your time.`)
   })
 
-  it('W8: an answer names the ask it ends, how to ask again, and what its reader still owes the answerer', async () => {
+  it('W8: an answer names the ask it ends and what its reader still owes the answerer', async () => {
     const w = world()
     const task = send(w, 'Fix the flaky inbox test.', true, B, A)
     await w.advance(0)
@@ -53,8 +53,8 @@ describe('MAIL_TEXTS', () => {
     expect(r.ended?.id).toBe(asked.id)
     await w.advance(0)
     expect(w.to('a').at(-1)!.input.text).toBe(
-      `[Centralu] Answer from "beta" (b), an agent, not the person, in reply to ${asked.id} "Which branch?". Id: ${r.message.id}\n> main\n` +
-        `It ends your ${asked.id} and needs no reply. If it is not what you asked for, say so: mail(action="reply", args={mailId: "${r.message.id}", kind: "ask", text: "…"}). You still owe "beta" (b) the answer to ${task.id} "Fix the flaky inbox test.".`,
+      `[Centralu] Answer from agent "beta" (b) to your ${asked.id} "Which branch?". Needs no reply. Id: ${r.message.id}\n> main\n` +
+        `You still owe "beta" (b) the answer to ${task.id} "Fix the flaky inbox test.".`,
     )
   })
 
@@ -73,7 +73,7 @@ describe('MAIL_TEXTS', () => {
     await w.advance(0)
     expect(w.to('b').map((d) => d.input.text)).toEqual([
       [
-        '[Centralu] 4 messages. Read them with mail(action="read") before you act on them:',
+        '[Centralu] 4 mails; read them before you act:',
         `- "alpha" (a), ${pick.id}, an ask, needs your answer, with choices: "Which branch should the fix go on?"`,
         `- "gamma" (c), ${fyi.id}, a note: "FYI the merge queue is paused."`,
         `- "gamma" (c), ${name.id}, an ask, needs your answer: "Which name reads better?"`,
@@ -96,7 +96,7 @@ describe('MAIL_TEXTS', () => {
     await w.advance(0)
     expect(w.to('b')[1]!.input.text).toBe(
       [
-        '[Centralu] 3 messages. Read them with mail(action="read") before you act on them:',
+        '[Centralu] 3 mails; read them before you act:',
         `- "alpha" (a), ${withdrawn.id}, an ask, its sender withdrew it; it needs no answer: "Still needed?"`,
         `- "alpha" (a), ${handled.id}, an ask, handled; it needs no answer: "Seen this?"`,
         `- "alpha" (a), ${open.id}, an ask, needs your answer: "Which one?"`,
@@ -119,7 +119,7 @@ describe('MAIL_TEXTS', () => {
     await w.advance(REMINDER_MS.again + 60_000)
     w.endTurn('b')
     await w.advance(REMINDER_MS.last + 60_000)
-    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) did not answer your ${m.id} "Which branch?" after two reminders, so Centralu marked it handled. Needs no reply.`])
+    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) did not answer your ${m.id} "Which branch?" after two reminders, so Centralu marked it handled.`])
   })
 
   it('W19: the sender is told its reader was stopped and still owes the reply, or why it stopped without answering', async () => {
@@ -127,12 +127,12 @@ describe('MAIL_TEXTS', () => {
     const m = send(w, 'Which branch?', true)
     await w.advance(0)
     w.hooks.stopped?.('b', 'stopped')
-    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) was stopped (the person stopped it) before answering your ${m.id} "Which branch?". It still owes you the reply, and gets your mail when it runs again. Needs no reply.`])
+    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) was stopped (the person stopped it) before answering your ${m.id} "Which branch?". It still owes you the reply, and gets your mail when it runs again.`])
     const v = world()
     const n = send(v, 'Which branch?', true)
     await v.advance(0)
     v.hooks.stopped?.('b', 'limit')
-    expect(notices(v, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${n.id} "Which branch?", so Centralu marked it handled. Needs no reply.`])
+    expect(notices(v, A)).toEqual([`[Centralu] Notice: "beta" (b) stopped (its usage limit) without answering your ${n.id} "Which branch?", so Centralu marked it handled.`])
   })
 
   it("W19's reasons: archived, deleted, and the session that stopped it (provisional, owner question Q3)", async () => {
@@ -156,14 +156,14 @@ describe('MAIL_TEXTS', () => {
     const w = world()
     const m = send(w, 'Which branch?', true, A, B)
     w.hooks.sessionGone('a', { deleted: false, heir: false })
-    expect(notices(w, B)).toEqual([`[Centralu] Notice: "alpha" (a) was archived, so Centralu withdrew its ${m.id} "Which branch?". Needs no reply.`])
+    expect(notices(w, B)).toEqual([`[Centralu] Notice: "alpha" (a) was archived, so Centralu withdrew its ${m.id} "Which branch?".`])
   })
 
   it('W16: marked handled without a reply', () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
     w.mailbox.handled(B, m.id)
-    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) marked your ${m.id} "Which branch?" handled without replying. Needs no reply.`])
+    expect(notices(w, A)).toEqual([`[Centralu] Notice: "beta" (b) marked your ${m.id} "Which branch?" handled without replying.`])
   })
 
 
@@ -174,7 +174,7 @@ describe('MAIL_TEXTS', () => {
   // Owner 12-05 Q5: no count caps, so every lost task is named
   it('tasks that never reached a machine: a notice naming each by id and recipient', () => {
     expect(MAIL_TEXTS.notArrived([{ id: 'm_1', name: '"w1" on Box' }])).toBe(
-      '[Centralu] Notice: Your ask m_1 to "w1" on Box did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed. Needs no reply.',
+      '[Centralu] Notice: Your ask m_1 to "w1" on Box did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed.',
     )
     const many = Array.from({ length: 12 }, (_, i) => ({ id: `m_${i}`, name: `"w${i}" on Box` }))
     const text = MAIL_TEXTS.notArrived(many)

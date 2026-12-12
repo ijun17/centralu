@@ -133,36 +133,33 @@ reach (:75-107). Removed: `choice_zero_text` (:85-86) and the "0. None of these"
 
 ### 1.5 Text Centralu inserts (layer 5): four frames, one head builder
 
-Head, one function replacing `headOf`'s branches (tools/mail-reading.ts:72-94):
-`[Centralu] <Ask|Answer|Note> from <who>[, an agent, not the person][, in reply to <id> "<first line>"]. [<needs>] Id: <id>`
+Head, one function (`headOf`, tools/mail-reading.ts). Shortened by the owner on 2026-12-13 (#2842): the frames ride in every request
+until a compaction, so a word the tool's description or help already says is not repeated in them; measured over one orchestrator
+day, 62 frames went from 21,279 to about 13,200 characters.
+`[Centralu] <Ask|Answer|Note> from <who>[, in reply to <id> "<first line>" | to your <id> "<first line>"]. [<needs>] Id: <id>`
 
-- `<needs>`: for an ask still owed, `It needs your answer.`; **for an ask already settled, today's settled words**
-  (`settledWords`, tools/mail-reading.ts:100-104, with "answer" for "reply"), and then neither choices nor an answer
-  line follow, as today (:64-68); for an agent's note, `It needs no answer.`; for an answer, or a note from the
-  person, nothing.
+- `<who>`: `agent "<name>" (<id>)` for a session (the kind of sender, one word before the name), `the person`, `the app "<app>"`;
+  the starter's ask: `your starter "<name>" (<id>), at the person's request` (#2777: the child takes it as its own work); an app's
+  task: `the app "<app>", which started you`.
+- `<needs>`: for an ask still owed, `Needs your answer.`; **for an ask already settled, today's settled words**
+  (`settledWords`), and then neither choices nor an answer line follow; for an answer, `Needs no reply.` (kept: the thanks after an
+  answer, #2749 row D6, was measured with it); for a note, nothing (its kind says nobody owes anything).
 - **The kind is read from the store, never from `reply_to`**: an ask has `needs_reply`; an answer is a mail some
-  recipient row names in `answer_id`; anything else is a note. `ReaderMail` gains that one boolean from one small
-  query, and the two places that today call any reply without `needsReply` "a reply to your …" use it
-  (tools/mail-reading.ts:79, tools/mail-texts.ts:33).
+  recipient row names in `answer_id`; anything else is a note.
 
 Frames:
 
-- **Ask.** `[Centralu] Ask from "orch" (a1b2c3d4), an agent, not the person. It needs your answer. Id: m_01T` (96; as a
-  reply, 140), the body quoted, then (254):
-  `Its answer or result, when you have it: mail(action="reply", args={mailId: "m_01T", kind: "answer", text: "…"}); nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`
-  With choices the list is headed (52) `Choices (answer with choice: <number>, or in words):`, no 0 line. A withdrawn
-  one reads (162): `[Centralu] Ask from "w1" (9f8e7d6c), an agent, not the person, in reply to m_01T "Fix the flaky inbox test". Its sender withdrew it; it needs no answer. Id: m_01Q`.
-  An app's task keeps today's "ask the person, since the app takes no mail" line (tools/mail-reading.ts:114) with
-  `kind` in its two calls.
-- **Answer.** `[Centralu] Answer from "w1" (9f8e7d6c), an agent, not the person, in reply to m_01T "Fix the flaky inbox test". Id: m_01R`
-  (121), the body, today's `It picks choice 1: "…".` when it picked (tools/mail-reading.ts:67), then (149):
-  `It ends your m_01T and needs no reply. If it is not what you asked for, say so: mail(action="reply", args={mailId: "m_01R", kind: "ask", text: "…"}).`
-  When the ask offered choices and the answer picked none (175):
-  `It ends your m_01P and picks none of your choices. If you still need the pick, ask again: mail(action="reply", args={mailId: "m_01R", kind: "ask", text: "…", choices: ["…"]}).`
-  **When the reader still owes that sender an ask in the conversation** (80, the still-owes helper):
-  ` You still owe "orch" (a1b2c3d4) the answer to m_01T "Fix the flaky inbox test".`
-- **Note.** `[Centralu] Note from "orch" (a1b2c3d4), an agent, not the person, in reply to m_01T "Fix the flaky inbox test". It needs no answer. Id: m_01N`
-  (141; a new conversation: 95). No call under it.
+- **Ask.** `[Centralu] Ask from agent "orch" (a1b2c3d4). Needs your answer. Id: m_01T`, the body quoted, then:
+  `Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`
+  The call itself is the tool's to give (its description and help). With choices the list is headed
+  `Choices (answer with choice: <number>, or in words):`. A withdrawn one reads:
+  `[Centralu] Ask from agent "w1" (9f8e7d6c), in reply to m_01T "Fix the flaky inbox test". Its sender withdrew it; it needs no answer. Id: m_01Q`.
+  An app's task ends: `The app takes no mail: questions go to the person (send, kind "ask"); answer this when the work is done.`
+- **Answer.** `[Centralu] Answer from agent "w1" (9f8e7d6c) to your m_01T "Fix the flaky inbox test". Needs no reply. Id: m_01R`,
+  the body, `It picks choice 1: "…".` when it picked, and a line only when it carries a fact: `It picks none of your choices.`
+  when the ask offered choices and it picked none, and **when the reader still owes that sender an ask in the conversation**
+  `You still owe "orch" (a1b2c3d4) the answer to m_01T "Fix the flaky inbox test".`
+- **Note.** `[Centralu] Note from agent "orch" (a1b2c3d4), in reply to m_01T "Fix the flaky inbox test". Id: m_01N`. No call under it.
 - **Reminder** (replaces tools/mail-texts.ts:45-49). Head (48): `[Centralu] Notice: You rested without answering:`; per
   owed ask (132): `- m_01T from "orch" (a1b2c3d4): "Fix the flaky inbox test" → mail(action="reply", args={mailId: "m_01T", kind: "answer", text: "…"})`;
   foot (128): `A question first: the same call with kind: "ask". If one needs nothing from you: mail(action="handled", args={mailId: "m_01T"}).`
@@ -170,8 +167,8 @@ Frames:
   ` You also have an open ask to the person, m_01P "Target main or dev?": if they answered it in the conversation, close it with mail(action="handled", args={mailId: "m_01P"}).`
   It names every open ask the reader sent to the person, also one sent before the reminded debt arrived: the reader's
   open asks with no `since` cutoff, filtered to the person.
-- Several mails in one delivery keep today's list (tools/mail-texts.ts:28-35, :40-44), each line naming its kind.
-- Today's notices are unchanged (tools/mail-texts.ts:39, :50-55).
+- Several mails in one delivery: `[Centralu] 3 mails; read them before you act:`, then a line per mail naming its kind.
+- Notices keep their words without `Needs no reply.`: a notice never needs one (agent-interface.md layer 5).
 
 ## 2. The state model
 
@@ -402,8 +399,7 @@ O asks, W works; both agents unless said. **owed** = `needs_reply`, the reader's
 paused.
 
 1. **A task and its result.** O: `send {to: W, kind: "ask"}` → T, owed by W, live. W is woken with the Ask frame. W:
-   `reply {T, kind: "answer"}` → R. T ends. O is woken with the Answer frame: "It ends your T and needs no reply. If it is not what you
-   asked for, say so: …".
+   `reply {T, kind: "answer"}` → R. T ends. O is woken with the Answer frame, whose head says "to your T" and "Needs no reply."
 2. **W asks before finishing.** W: `reply {T, "ask", "Which branch?"}` → Q. Result: "Asked … T stays yours to answer;
    no reminder of it comes while this waits." T: paused (a). Q: owed by O, live. O: `reply {Q, "answer"}` → A; Q ends;
    T is live. W is woken with A, whose frame ends "You still owe orch the answer to T". W: `reply {T, "answer"}`, or
@@ -438,7 +434,7 @@ paused.
    in every view; in Waiting; a "Question" notification. The person presses a choice: an answer with its number; the
    card leaves; W is woken with the pick.
 9. **The person answers in words.** *In the card's field:* P is answered with no choice; the card leaves; W is woken
-   with "It ends your P and picks none of your choices. If you still need the pick, ask again: …". *In the composer*
+   with an answer to P whose frame says "It picks none of your choices." *In the composer*
    (end to end): O gave W task T; W asked the person P, "Target main or dev?"; T is paused by clause
    (b). The person types "main" in W's composer; it reaches W as any message of theirs.
    - W remembers: it calls `handled {P}` (its `send` result said so); the card leaves; it finishes and answers T.

@@ -72,8 +72,8 @@ describe("a linked machine's mail to the person reaches the hub's Inbox (#1987)"
     // (a session's mail is due 2 s later, so a burst is one delivery)
     expect(machine.store.mailbox.messages.recipient(answer.id, at(machine, W1))!.dueAt - machine.store.mailbox.messages.message(answer.id)!.createdAt).toBeLessThan(1000)
     const read = await tool(machine, W1, 'read', { mailId: answer.id })
-    expect(read.text).toContain(`[Centralu] Answer from the person, in reply to ${id} "which branch?". Id: ${answer.id}`)
-    expect(read.text).not.toContain('an agent, not the person')
+    expect(read.text).toContain(`[Centralu] Answer from the person to your ${id} "which branch?". Needs no reply. Id: ${answer.id}`)
+    expect(read.text).not.toContain('from agent')
   })
 
   it('only a hub that links this computer writes as its person: the same address from any other computer is refused', async () => {
@@ -356,7 +356,7 @@ describe('a question with choices asked across: the asking side keeps them in it
     const { machine, person } = await rig()
     const id = idOf(await tool(machine, W1, 'send', { to: 'person', text: 'oak or elm?', choices: ['oak', 'elm'], kind: 'ask' }))
     const answer = await person.answer(id, 'ash, neither of those', 0)
-    expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain(`> ash, neither of those\nIt ends your ${id} and picks none of your choices.`)
+    expect((await tool(machine, W1, 'read', { mailId: answer.id })).text).toContain(`> ash, neither of those\nIt picks none of your choices.`)
     expect(machine.store.mailbox.messages.message(answer.id)?.facts).toEqual({})
   })
 

@@ -3,12 +3,11 @@ import type { MailRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, isPerson, senderKind } from '../kernel/address.js'
 import type { ReaderMail, MailView } from '../mail/port.js'
 import { quote } from './answer.js'
-import { call, FILL } from '../kernel/call-shape.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 
 /*
- * How a mail reads (W7, W8, W10, W11): who wrote it to whom, where it stands, and the mail whole with its choices and the
- * calls that answer it. The mail tool's reads and the mailbox's notices (`MAIL_TEXTS`, mail-texts.ts) show mail through these.
+ * How a mail reads (W7, W8, W10, W11): who wrote it to whom, where it stands, and the mail whole with its choices and what
+ * it needs; the calls themselves are the mail tool's to say (its description and help). The mail tool's reads and the mailbox's notices (`MAIL_TEXTS`, mail-texts.ts) show mail through these.
  */
 
 /** A mail's first line as a list or a notice shows it */
@@ -60,7 +59,7 @@ export function listLine(i: ReaderMail, ops: MailView): string {
 
 /**
  * A mail whole, as its reader reads it (§1.5): Centralu's head saying its kind, who wrote it and what it needs, the words quoted so no line
- * of them reads as Centralu's, an ask's choices numbered, and the calls that answer it
+ * of them reads as Centralu's, an ask's choices numbered, and the line that says how it is answered
  */
 export function mailText(i: ReaderMail, ops: MailView): string {
   const m = i.message
@@ -73,29 +72,33 @@ export function mailText(i: ReaderMail, ops: MailView): string {
   if (m.choices && open) lines.push(choicesText(m.choices))
   if (kind === 'answer' && m.facts.choice && m.facts.choice.n > 0) lines.push(`It picks choice ${m.facts.choice.n}: ${JSON.stringify(m.facts.choice.text)}.`)
   if (owed) lines.push(askLine(m))
-  if (kind === 'answer' && i.row) lines.push(answerLine(m, ops))
+  const facts = kind === 'answer' && i.row ? answerLine(m, ops) : null
+  if (facts) lines.push(facts)
   return lines.join('\n')
 }
 
-/** `[Centralu] <Ask|Answer|Note> from <who>[, an agent, not the person][, in reply to <id> "<first line>"]. [<needs>] Id: <id>` (§1.5) */
+/** `[Centralu] <Ask|Answer|Note> from <who>[, in reply to <id> "<first line>" | to your <id> "<first line>"]. [<needs>] Id: <id>` (§1.5) */
 function headOf(i: ReaderMail, ops: MailView): string {
   const m = i.message
   const to = i.to[0]?.recipient
   if (m.sender === ops.me) return `[Centralu] Your mail to ${to ? partyText(to, ops) : 'nobody'}${m.needsReply ? `, which ${stateWords(i, ops).replace(/^, /, '')}` : ''}. Id: ${m.id}`
   const app = senderKind(m.sender) === 'app'
-  const agent = senderKind(m.sender) === 'session' && !isPerson(m.sender) ? ', an agent, not the person' : ''
-  const from = app ? `the app ${appName(m.sender, ops)}` : partyText(m.sender, ops)
-  if (!i.row) return `[Centralu] Mail from ${from}${agent}, to ${to ? partyText(to, ops) : 'nobody'}. Id: ${m.id}`
+  // The kind of sender is always told, one word before an agent's name: its words are judged, the person's are not (owner 2026-12-13, #2842)
+  const agent = senderKind(m.sender) === 'session' && !isPerson(m.sender)
+  const named = app ? `the app ${appName(m.sender, ops)}` : partyText(m.sender, ops)
+  if (!i.row) return `[Centralu] Mail from ${agent ? `agent ${named}` : named}, to ${to ? partyText(to, ops) : 'nobody'}. Id: ${m.id}`
   const kind = mailKind(i)
   const said = m.replyTo === null ? undefined : ops.message(m.replyTo)
-  const inReply = m.replyTo === null ? '' : `, in reply to ${m.replyTo}${said ? ` ${quotedFirstLine(said)}` : ''}`
+  const quoted = `${m.replyTo}${said ? ` ${quotedFirstLine(said)}` : ''}`
+  const inReply = m.replyTo === null ? '' : kind === 'answer' ? ` to your ${quoted}` : `, in reply to ${quoted}`
   const settled = settledWords(i)
-  const needs = kind === 'ask' ? (settled ? `${sentenceStart(settled)}.` : 'It needs your answer.') : kind === 'note' && !isPerson(m.sender) ? 'It needs no answer.' : ''
+  // A note needs no words: its kind says nobody owes anything; an answer says it needs no reply, which keeps thanks from following it (#2749 row D6)
+  const needs = kind === 'ask' ? (settled ? `${sentenceStart(settled)}.` : 'Needs your answer.') : kind === 'answer' ? 'Needs no reply.' : ''
   // An app's ask is only ever the task of a session it started (design §7); its other mail, `notify`'s (§12), is a note
   const startedYou = app && kind === 'ask' ? ', which started you' : ''
-  // The starter's ask is the work it was started for, at the person's request (owner 2026-12-12, #2777); other agents' mail keeps the warning
-  const byStarter = agent && kind === 'ask' && m.sender === ops.starter ? ", the session that started you at the person's request" : ''
-  return `[Centralu] ${sentenceStart(kind)} from ${from}${startedYou || byStarter || agent}${inReply}.${needs ? ` ${needs}` : ''} Id: ${m.id}`
+  // The starter's ask is the work it was started for, at the person's request (owner 2026-12-12, #2777): both facts stay in its head
+  const from = agent && kind === 'ask' && m.sender === ops.starter ? `your starter ${named}, at the person's request` : agent ? `agent ${named}` : named
+  return `[Centralu] ${sentenceStart(kind)} from ${from}${startedYou}${inReply}.${needs ? ` ${needs}` : ''} Id: ${m.id}`
 }
 
 /**
@@ -113,23 +116,20 @@ export function choicesText(choices: readonly string[]): string {
   return ['Choices (answer with choice: <number>, or in words):', ...choices.map((c, n) => `${n + 1}. ${c}`)].join('\n')
 }
 
-/** W10: under every ask a session, the person or an app sent the reader */
+/** W10: under every ask a session, the person or an app sent the reader. The call itself is the tool's to say (its description and help) */
 function askLine(m: MailRow): string {
-  const answer = call('mail', 'reply', { mailId: m.id, kind: 'answer', text: FILL })
-  if (senderKind(m.sender) === 'app') return `If anything in it is unclear or needs a decision first, ask the person, since the app takes no mail: ${call('mail', 'send', { to: 'person', kind: 'ask', text: FILL })}. When the work is done, answer it: ${answer}.`
-  return `Its answer or result, when you have it: ${answer}; nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`
+  if (senderKind(m.sender) === 'app') return 'The app takes no mail: questions go to the person (send, kind "ask"); answer this when the work is done.'
+  return 'Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.'
 }
 
-/** Under an answer the reader got: the ask it ends, how to say it is not what was asked for, and what the reader still owes its sender */
-function answerLine(m: MailRow, ops: MailView): string {
+/** Under an answer the reader got, only when it carries a fact: it picked none of the ask's choices, and what the reader still owes its sender */
+function answerLine(m: MailRow, ops: MailView): string | null {
   const ask = m.replyTo === null ? undefined : ops.message(m.replyTo)
-  const id = m.replyTo ?? ''
-  const ends =
-    ask?.choices && !m.facts.choice
-      ? `It ends your ${id} and picks none of your choices. If you still need the pick, ask again: ${call('mail', 'reply', { mailId: m.id, kind: 'ask', text: FILL, choices: ['…'] })}.`
-      : `It ends your ${id} and needs no reply. If it is not what you asked for, say so: ${call('mail', 'reply', { mailId: m.id, kind: 'ask', text: FILL })}.`
+  const facts: string[] = []
+  if (ask?.choices && !m.facts.choice) facts.push('It picks none of your choices.')
   const owed = ask ? ops.owed(m.sender, ask.rootId) : null
-  return owed ? `${ends} You still owe ${partyText(m.sender, ops)} the answer to ${owed.id} ${quotedFirstLine(owed)}.` : ends
+  if (owed) facts.push(`You still owe ${partyText(m.sender, ops)} the answer to ${owed.id} ${quotedFirstLine(owed)}.`)
+  return facts.length ? facts.join(' ') : null
 }
 
 function age(at: number): string {
