@@ -31,8 +31,8 @@ queued turn has no user row of its own). A preview
 (`previewOf`) reads `lastResponse`, the same rule at the last text the agent wrote, and
 is cut by `clipPreview` (its head and an ellipsis).
 
-**Cleaning up after a child (#690).** A start's result ends "When it has finished, archive it" (design W20): a parent that used its
-children's answers forgot the last step when nothing it read named it. `agentLook` (protocol `session-state.ts`) is the one label a linked child's row and the mail directory
+**Cleaning up after a child (#690).** A start's result ends "Once you will give it no more work, archive it (it stays readable)" (design W20): a parent that used its
+children's answers forgot the last step when nothing it read named it. It said "When it has finished, archive it" before #2749 item 5: parents then archived a child as soon as it answered, so a follow-up mail was refused and they started a new child (8/8 runs; 0/8 with the present words). `agentLook` (protocol `session-state.ts`) is the one label a linked child's row and the mail directory
 read too. Whether a session is busy is one rule beside it (`atRest`, #2158): in a turn, a card open (`needsAnswer`), or its
 own background work running; handoff and the host's idle rule (`sessionBusy`)
 refuse or wait on it. `busyWith` is that rule written out once and names the part that holds (a card, a turn, background

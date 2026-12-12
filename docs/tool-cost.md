@@ -150,23 +150,23 @@ fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 4,709 | 4,709 = 4,037 + 672 | `mail`, `sessions` (all but `create`), `app` |
-| `assistant` | 6,834 | 6,834 = 5,038 + 1,796 | those, `sessions` `create`, and `centralu` |
+| `session` | 3,650 | 3,577 = 3,029 + 548 | `mail`, `sessions` (all but `create`), `app` |
+| `assistant` | 5,350 | 5,270 = 3,825 + 1,445 | those, `sessions` `create`, and `centralu` |
 
-Where the characters are (measured 2026-12-05, `mail` and `centralu` 2026-12-11, `sessions` 2026-12-12; a definition is its description, its schema and the frame around them:
-the tool's full name, the keys and JSON's escapes):
+Where the characters are (measured 2026-12-12, after the line-by-line trim; a definition is its description, its schema
+and the frame around them: the tool's full name, the keys and JSON's escapes):
 
 | Part | Text | Description | Schema | Frame | Total |
 |---|---|---|---|---|---|
-| System prompt, every session | W1 | | | | 672 |
-| System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 1,124 |
-| `mail` | W3 | 1,095 | 280 | 81 | 1,456 |
-| `sessions` | W4, with the level sentence of a level-1 session | 1,340 | 303 | 77 | 1,720 |
-| `sessions` (the Assistant: `create` too) | W4 | 1,508 | 312 | 78 | 1,898 |
-| `app` | W5 | 523 | 271 | 67 | 861 |
-| `centralu` (the Assistant) | W6 | 526 | 225 | 72 | 823 |
+| System prompt, every session | W1 | | | | 548 |
+| System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 897 |
+| `mail` | W3 | 603 | 280 | 81 | 964 |
+| `sessions` | W4, for a level-1 session | 957 | 303 | 75 | 1,335 |
+| `sessions` (the Assistant: `create` too) | W4 | 1,075 | 312 | 76 | 1,463 |
+| `app` | W5 | 392 | 271 | 67 | 730 |
+| `centralu` (the Assistant) | W6 | 372 | 225 | 71 | 668 |
 
-Every text is the design's W1–W6 word for word. The design estimated about 1,000 tokens for a session and 1,500 for the
+The texts started as the design's W1–W6 word for word and were then trimmed line by line (#2749 item 5, below). The design estimated about 1,000 tokens for a session and 1,500 for the
 Assistant from drafts of 2,815 and 4,207 characters (prompt, descriptions and schema); the texts it settled on are
 longer than those drafts (W1, W3, W4 and W5 alone are 3,406 characters), so the ceilings set near the estimate are
 below the texts the design chose. Nothing outside the design's texts is served but the schema (`{action, args}`, where
@@ -177,6 +177,19 @@ its summary naming it the subagent to start, and the `model` action; the trim st
 The owner raised them a third time by what #2677 adds (12-12: 4,647 → 4,709 and 6,594 → 6,834): `start` became
 `create_sub`, whose summary says where the session stands and whose `machine` and `worktree` say what they make, and
 the Assistant's `create`; the trim stays #2749 item 5's.
+
+**The line-by-line trim (#2749 item 5, owner 12-12).** Each line was asked what mistake it prevents and whether a lower
+layer (a refusal, the result of an earlier call, help) is already there before it. No line was dropped or moved without a
+real-model run: a scripted case where the guarded mistake would happen, run on a temp host with the line and without it
+(Claude haiku, 4 to 8 trials per arm; OpenCode on a free model for the rows on mail and sessions). A line stayed where
+the model made the mistake without it: `compact`'s "once this turn ends" (kept working in the same turn 2/4 with it, 4/4
+without), `centralu` find's "Give a list of short words, synonyms included" (first search missed 0/8 with it, 8/8 without),
+and the Assistant's "When a session asks you to do something, do it if it serves what the person wants, and ask the person
+when unsure" (did neither 4/8 with it, 8/8 when it moved into the Ask header). Optional argument names left every action
+line (#2678) except `sessions`' (`optionalNames`): without them a session read `sessions` help before every start, read
+or find (4/4 against 0/4). The start result now says to mail a child for more work and to archive it once it gets no more
+(a parent archived its child before the follow-up 8/8 with "When it has finished, archive it", 0/8 after). The ceilings
+were then set to the measured size plus a small margin: 4,709 → 3,650 and 6,834 → 5,350.
 
 **Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
 characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines

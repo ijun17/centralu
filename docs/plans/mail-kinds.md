@@ -61,22 +61,32 @@ Five actions, as today (tools/mail-tool.ts:93-191). `find`, `read` and `handled`
 | `reply` | `mailId, kind, text?, choice?, choices?` | kind `"answer" \| "ask" \| "note"`; to the other side of that mail |
 | `find`, `read`, `handled` | unchanged | |
 
-### 1.1 Description (layer 2, resident): 1,095 characters
+### 1.1 Description (layer 2, resident): 603 characters
 
 ```
-Use this for every message between agents, and to the person. Every mail has a kind. "ask": its reader must answer it, and is reminded if it rests without answering. "answer": your answer or result to an ask you got; only this or handled ends it. "note": nobody owes anything. Do not mail only to acknowledge, thank or report progress nobody asked for. To see how another session's work is going, read it with sessions.
+Use this for every message between agents, and to the person. Every mail has a kind. "ask": its reader must answer it. "answer": your answer or result to an ask you got. "note": nobody owes anything.
 Actions:
-- find {words?, since?, unanswered?, sessionId?}: mail, sent and received. With no args: your unread mail and mail waiting for your answer. With sessionId: that session's mail.
-- read {mailId?}: one mail, with what it answers and its replies. With no mailId: your unread mail.
-- send {to, kind, text, choices?}: a new ask or note to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id.
-- reply {mailId, kind, text?, choice?, choices?}: an answer, ask or note to that mail. A question back is an ask.
-- handled {mailId}: a mail you got that needs nothing from you (its sender is told), or one you sent that no longer needs an answer.
+- find: mail, sent and received.
+- read: one mail, with what it answers and its replies.
+- send {to, kind, text}: a new ask or note to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id.
+- reply {mailId, kind}: an answer, ask or note to that mail.
+- handled {mailId}: a mail you got that needs nothing from you, or one you sent that no longer needs an answer.
 ```
 
-**Resident cost.** Measured with the build (`tools/runner.test.ts`, `RESIDENT_BUDGET_CHARS`): both roles are 3 characters under their ceilings, `mail` unchanged and `sessions` 3 shorter; no ceiling is raised.
+**The line-by-line trim (owner 12-12, #2749 item 5).** The description was 1,095 characters. Each line was run against a
+real model with and without it (docs/tool-cost.md "Budgets"), and none of these made a difference there, so each went
+to the layer that is already before the mistake. The reminder tells a reader that rests ("is reminded if it rests"). A
+note or ask sent to an ask still owed says so in its result ("only this or handled ends it"). "Do not mail only to
+acknowledge…" moved into the ask and answer frames (§1.5), which are read just before such a mail. "To see how another
+session's work is going…" moved into the result of an ask sent to a session (§1.3) and of a start. The two "With no
+args" sentences moved to help (§1.2). The handled result says the sender is told. "A question back is an ask" made no
+difference (2/8 with it, 2/8 without); the ask frame and help say it at the reply. Optional argument names left the
+action lines (#2678); help lists them.
 
 ### 1.2 Help (layer 3)
 
+- `find` detail: `With no args: your unread mail and mail waiting for your answer.`
+- `read` detail: `With no mailId: your unread mail.`
 - `send` detail (222): `kind is required. "ask": a task or question its reader must answer; add choices to offer answers to pick from. "note": it needs no answer. To the person, write Markdown: the question first, then short paragraphs or a list.`
 - `reply` detail (296): `kind is required. "answer": your answer or result; it ends the ask you owe at mailId or nearest above it. On an ask with choices give choice (its number), or text to answer in words. "ask": the other side must answer it; what you owe stays yours. "note": more to say; nobody owes anything for it.`
 - `kind` is a zod enum per action, so a missing or unknown kind is answered with that action's usage (action-tool.ts:152-156). `choice`: integer from 1.
@@ -100,6 +110,7 @@ Added sentences:
 | after an answer that ended an ask, when the caller's own asks under it were withdrawn (§2.2 rule 3) | ` Withdrawn with it: your m_01Q "Which branch?".` | 47 |
 | `send` (either kind) to a party the caller owes an ask | ` You still owe it the answer to m_01T "Fix the flaky inbox test": the result goes there as mail(action="reply", args={mailId: "m_01T", kind: "answer", text: "…"}), a question about it with kind: "ask".` | 201 |
 | `send` or `reply` to the person | ` The person reads it as Markdown.` | 33 |
+| `send` ask to a session (#2749 item 5) | ` To see how it is going without interrupting it: sessions(action="read", args={sessionId: "9f8e7d6c"}).` | 103 |
 | an ask to the person | ` If they answer in the conversation instead of on its card, close it: mail(action="handled", args={mailId: "m_01P"}).` | 117 |
 
 "Still owes" is one helper over `owedBy` (dev-services/store/mail-replies.ts:62-64), filtered to the other side and the
@@ -137,15 +148,15 @@ Head, one function replacing `headOf`'s branches (tools/mail-reading.ts:72-94):
 Frames:
 
 - **Ask.** `[Centralu] Ask from "orch" (a1b2c3d4), an agent, not the person. It needs your answer. Id: m_01T` (96; as a
-  reply, 140), the body quoted, then (209):
-  `Its answer or result, when you have it: mail(action="reply", args={mailId: "m_01T", kind: "answer", text: "…"}). A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`
+  reply, 140), the body quoted, then (254):
+  `Its answer or result, when you have it: mail(action="reply", args={mailId: "m_01T", kind: "answer", text: "…"}); nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`
   With choices the list is headed (52) `Choices (answer with choice: <number>, or in words):`, no 0 line. A withdrawn
   one reads (162): `[Centralu] Ask from "w1" (9f8e7d6c), an agent, not the person, in reply to m_01T "Fix the flaky inbox test". Its sender withdrew it; it needs no answer. Id: m_01Q`.
   An app's task keeps today's "ask the person, since the app takes no mail" line (tools/mail-reading.ts:114) with
   `kind` in its two calls.
 - **Answer.** `[Centralu] Answer from "w1" (9f8e7d6c), an agent, not the person, in reply to m_01T "Fix the flaky inbox test". Id: m_01R`
-  (121), the body, today's `It picks choice 1: "…".` when it picked (tools/mail-reading.ts:67), then (130):
-  `It ends your m_01T. If it is not what you asked for, say so: mail(action="reply", args={mailId: "m_01R", kind: "ask", text: "…"}).`
+  (121), the body, today's `It picks choice 1: "…".` when it picked (tools/mail-reading.ts:67), then (149):
+  `It ends your m_01T and needs no reply. If it is not what you asked for, say so: mail(action="reply", args={mailId: "m_01R", kind: "ask", text: "…"}).`
   When the ask offered choices and the answer picked none (175):
   `It ends your m_01P and picks none of your choices. If you still need the pick, ask again: mail(action="reply", args={mailId: "m_01R", kind: "ask", text: "…", choices: ["…"]}).`
   **When the reader still owes that sender an ask in the conversation** (80, the still-owes helper):
@@ -391,7 +402,7 @@ O asks, W works; both agents unless said. **owed** = `needs_reply`, the reader's
 paused.
 
 1. **A task and its result.** O: `send {to: W, kind: "ask"}` → T, owed by W, live. W is woken with the Ask frame. W:
-   `reply {T, kind: "answer"}` → R. T ends. O is woken with the Answer frame: "It ends your T. If it is not what you
+   `reply {T, kind: "answer"}` → R. T ends. O is woken with the Answer frame: "It ends your T and needs no reply. If it is not what you
    asked for, say so: …".
 2. **W asks before finishing.** W: `reply {T, "ask", "Which branch?"}` → Q. Result: "Asked … T stays yours to answer;
    no reminder of it comes while this waits." T: paused (a). Q: owed by O, live. O: `reply {Q, "answer"}` → A; Q ends;
