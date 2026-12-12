@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { MailItem } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { messageBubble } from '../../components/bubble.js'
@@ -21,13 +21,21 @@ import { useMailPick } from './useMailPick.js'
  * A mail row's pane in the Inbox (owner, 2026-12-10, #2728): the mail and its replies only, never the session's conversation, each
  * in the session's bubble for its side; its choices, and, sent to the person, their reply and, while it waits on them, Done. With a
  * session of this window on the other side, that session's header and Open session. Others' words go through the session view's
- * `Markdown` (#2228); the person's stay plain text. `thread`: the mail's whole reply chain in order when the host sent it (#2817), the mail opened
- * among them in the selected row's fill; else the mail and its replies.
+ * `Markdown` (#2228); the person's stay plain text. `thread`: the mail's whole reply chain in order when the host sent it (#2817), else the mail
+ * and its replies; in a chain the pane opens on the mail asked for, its header line in `ink` (owner, 2026-12-12, #2834).
  */
 export function MailView({ mail: m, thread, onOpenSession, onBack }: { mail: MailItem; thread: readonly MailItem[]; onOpenSession: (id: string) => void; onBack?: () => void }) {
   const done = useStore((s) => s.doneMail)
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => (sessionId === null ? undefined : s.sessions[sessionId]))
+  const scroller = useRef<HTMLDivElement>(null)
+  // The mail asked for is in view when the pane opens (a chain that arrives later opens a new pane, `InboxPane`); a reply after it moves nothing
+  const above = thread.findIndex((t) => t.id === m.id)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const opened = el?.querySelector<HTMLElement>('[data-opened]')
+    if (el && opened) el.scrollTop += opened.getBoundingClientRect().top - el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).paddingTop)
+  }, [m.id, above])
   return (
     // The session panel's colours: its floor behind, its bubbles for who said what (`messageBubble`)
     <div className="flex min-h-0 flex-1 flex-col bg-surface-floor" data-testid="mail-view">
@@ -44,7 +52,7 @@ export function MailView({ mail: m, thread, onOpenSession, onBack }: { mail: Mai
         )
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" data-testid="mail-message">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" data-testid="mail-message">
         {thread.map((t) =>
           t.id === m.id ? (
             <MailBubble key={t.id} mail={m} opened={thread.length > 1}>
@@ -77,11 +85,11 @@ function MailBubble({ mail: m, opened = false, children }: { mail: MailItem; ope
   const mine = m.sender.kind === 'person'
   return (
     <div
-      className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'} ${opened ? 'rounded-field bg-surface-selected -mx-2 px-2 py-1.5' : ''}`}
+      className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'}`}
       data-testid={`mail-bubble-${m.id}`}
       data-opened={opened || undefined}
     >
-      <span className="text-2xs text-ink-faint">
+      <span className={`text-2xs ${opened ? 'text-ink' : 'text-ink-faint'}`} data-testid={`mail-head-${m.id}`}>
         {partyName(m.sender)} → {partyName(m.to)} · <RelativeAge when={m.createdAt} />
       </span>
       {/* The person's own words stay as they typed them, as in the session view's `ChatRow`; others' are Markdown (#2228). Each in the session's bubble for its side */}

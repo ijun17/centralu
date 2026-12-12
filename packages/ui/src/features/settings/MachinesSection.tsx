@@ -419,13 +419,13 @@ export function hubAutoNote(name: string, state: 'on' | 'off' | 'unreachable' | 
   if (failed) return `Not changed: ${failed}`
   if (state === undefined) return unread ?? ''
   if (state === 'unreachable') return `${name} is not connected, so its setting cannot be read or changed now.`
-  return `${name}'s own "Allow auto from a linked computer", set from here. On, an agent that a session under auto here starts there runs under auto too, without asking; off, it runs under normal and you are asked each time.`
+  return `${name}'s own "Allow auto from a linked computer", set from here. On, an agent that a session under auto here starts there runs under auto too, without asking; off, it runs under Ask and you are asked each time.`
 }
 
 /**
  * The machine's own "Allow auto from a linked computer" (#1273), read and set over the link, so a machine with
  * no window (`centralu serve`) can be set from here. Read at each start: off, a child this computer's `auto` session
- * starts there runs under normal, and this computer asks first. The switch shows the machine's answer; while the link
+ * starts there runs under Ask, and this computer asks first. The switch shows the machine's answer; while the link
  * is down, or on an older machine without it, it says so instead.
  */
 function HubAutoSwitch({ m }: { m: MachineInfo }) {

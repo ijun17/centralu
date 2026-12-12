@@ -78,7 +78,8 @@ export function InboxHeader({ count, choices, done }: { count: number; choices: 
  * What it shows fades in as it changes (design-system §9), and takes the pointer and keys at once.
  */
 export function InboxPane({ shows, onOpenSession, onBack }: { shows: PaneShows | null; onOpenSession: (id: string) => void; onBack?: () => void }) {
-  const key = shows?.kind === 'session' ? `s:${shows.id}` : shows?.kind === 'mail' ? `m:${shows.mail.id}` : 'none'
+  // A chain that arrives after its mail was drawn comes in with a fade of its own, the pane placed on the mail asked for (`MailView`)
+  const key = shows?.kind === 'session' ? `s:${shows.id}` : shows?.kind === 'mail' ? `m:${shows.mail.id}:${shows.thread.length > 1 ? 'chain' : 'one'}` : 'none'
   return (
     <div key={key} className="cc-fade flex min-h-0 flex-1 flex-col">
       {shows?.kind === 'session' ? (
