@@ -36,16 +36,14 @@ the Assistant's refusal points to `create` in a project there.
   on its machine, with no card and no place.
 
 A machine that cannot be reached is refused as unreachable. The
-caller's gates are the same (a session of a trusted project, not at the last level) and are read again after
-the card. The card is `agent_start` with `machine`: it names the computer, is raised every time, and offers no
-"always": a remembered consent is a row tied to two projects of this computer, and a machine's project has none (#700); it is bounded like a local start's setup
-(`START_AGENT_SETUP_MS`). An `auto` caller's start raises no card where the machine takes `auto` from this computer
-(#1273): the hub asks it first (`host.hubAuto`, its "Allow auto from a linked computer" switch); a machine whose switch is
-off gets the card, which says why the child runs under `ask` (`autoWithheld`). The child
+caller's gates are the same (a session of a trusted project, not at the last level). No card is raised, under either
+preset (owner 2026-12-12, #2813): a linked machine is the person's own device, so a start that needs none here needs
+none there. The child
 is made over the link (`agents.createSession` there) under `ask` (`REMOTE_PRESET`; as the Assistant's create_session
 over a link, #838, which carries an `auto` one the same way) with the caller's preset carried beside it (`fromHub`), which the machine turns into `auto` only for
-an `auto` caller while its switch is on, read again at that start (`presetFromHub`); a child made without a card that
-did not get `auto` (the switch went off meanwhile) is deleted before it is given its task. The machine marks it
+an `auto` caller while its switch is on, read again at that start (`presetFromHub`); the start's answer to an `auto`
+caller says which it got and why (`autoNote`). A child made above its caller as the caller is then (it left `auto`
+meanwhile) is deleted before it is given its task. The machine marks it
 `startedFromHub`, and its header shows its preset there and on the hub unless it is `auto`, the default (its sidebar row stopped showing it: the tag was noise, owner 2026-11-05; the header too, 2026-11-12, #2213). It is made with the model and effort chosen (the remembered choice, or the person's for the difficulty) and a worktree
 when asked (the machine's own rules apply: a worktree needs a project trusted there). It stands at level 1 of that project there, as a
 session another project's session started ([tool-profiles.md](../tool-profiles.md) "Levels").

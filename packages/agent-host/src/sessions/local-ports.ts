@@ -127,7 +127,6 @@ export function localDirectory(host: Pick<LocalPortsHost, 'meta' | 'store'>): Lo
 
 export function startOutcome(r: ChildRunResult, where: { project: string | null; machine: string | null; worktree: boolean }): StartOutcome {
   if (!r.ok) return { state: 'refused', text: r.error }
-  if (r.state === 'pending') return { state: 'waiting' }
   return { state: 'started', session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where }
 }
 

@@ -1,8 +1,7 @@
 import { oneLineText } from '@cc/protocol'
 import { call } from '../kernel/call-shape.js'
-import { firstLineOf } from '../kernel/quoting.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
-import type { Started, StartTexts, StartTold } from '../sessions/port.js'
+import type { Started, StartTexts } from '../sessions/port.js'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
 
 /**
@@ -26,13 +25,6 @@ export function startedText(r: Started): string {
   return `Started ${sessionLabel(r.session)}${where}${r.top ? ', at the top level of that project.' : ', as your child.'} ${task} To see how it is going without interrupting it: ${call('sessions', 'read', { sessionId: id })}. For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): ${call('sessions', 'archive', { sessionId: id })}.${note}`
 }
 
-/** What a start that has no session yet answers: a card stands; the notice when it starts is W20 (`startedText`) */
-export const WAITING_TEXT = "No session yet: it waits for the person's answer on a card. You are told when it starts or is refused; meanwhile do other work or end your turn."
-
-/** The person's No to a start's card on a machine */
-export const startDeniedText = (machine: string) =>
-  `The person did not allow this session to start an agent on ${machine}. Do not start one again unless they tell you to. ${ASK_THE_PERSON}`
-
 const setting = (difficulty: string) => `the person's choice for ${difficulty} work in Settings → Agents`
 
 /**
@@ -51,10 +43,6 @@ ${quoted}`
 }
 
 export const START_TEXTS: StartTexts = {
-  told: (t: StartTold) =>
-    'started' in t
-      ? startedText(t.started)
-      : `The session you started on ${JSON.stringify(firstLineOf(t.notStarted.task, 100))} was not started: ${withoutStop(oneLineText(t.notStarted.why, 600))}. Needs no reply.`,
   levelHeld: ({ level }) => {
     const where = level !== null ? `you are at level ${level} of your project, the deepest the person allows` : 'your level could not be read, so you are held at the deepest the person allows'
     return `${where}. Do the work yourself, or say in your reply what is needed; the person can raise the limit.`

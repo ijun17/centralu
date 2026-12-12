@@ -9,7 +9,6 @@ import { hubSelfId } from '../links/self-id.js'
 import { linkDepsFor, type StoredLinkDeps } from '../links/stored.js'
 import type { SessionLayout } from '../sessions/port.js'
 import type { SessionRemote } from '../sessions/remote/index.js'
-import { readHubAuto } from './hub-auto.js'
 import { installScript, remoteRuntime } from './install.js'
 import type { MachineDeps } from './linked-machine-life.js'
 import { Links } from './links-registry.js'
@@ -107,6 +106,6 @@ export function machinesHost(flow: MachineFlow, deps: MachinesHostDeps) {
     reverseCalls,
     links,
     // The Assistant reaches every linked machine's sessions too, each through its own machine (#82 phase 4)
-    reader: deps.sessions.remote.reader(linkPort(() => links.all(), deps.call), { texts: deps.sessions.texts, listedProject: deps.sessions.listedProject, readHubAuto }),
+    reader: deps.sessions.remote.reader(linkPort(() => links.all(), deps.call), { texts: deps.sessions.texts, listedProject: deps.sessions.listedProject }),
   }
 }

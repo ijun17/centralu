@@ -97,8 +97,6 @@ export type LinkedSessions = {
     project: LinkedProject,
     opts: { tool?: ToolName; name?: string; preset?: PermissionPreset; model?: string; effort?: string; agentDepth?: number; callerPreset?: PermissionPreset },
   ): Promise<Outcome<{ sessionId: string; name: string; preset?: PermissionPreset }>>
-  /** Whether a machine runs an `auto` caller's child under `auto` too: its "Allow auto from a linked computer" switch (#1273) */
-  hubAuto(machineId: string): Promise<Outcome<{ allowed: boolean }>>
   /**
    * A place of this hub's project `project` on that machine (#2677, `places.make`): a new clone of `git` on the new branch `branch`;
    * `base`, where it forked. `older`: that machine's build has no places

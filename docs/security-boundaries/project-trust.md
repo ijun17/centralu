@@ -4,7 +4,7 @@
 
 No session of any tool starts or wakes in a project the person has not trusted. The check is one place,
 `startFit` in `session-start.ts`, which every start and wake passes through: a new session, a wake or
-resume, a fork, a handoff's successor, a session `sessions create_sub` starts in its caller's project or the
+resume, a handoff's successor, a session `sessions create_sub` starts in its caller's project or the
 Assistant's `sessions create` in another, an app's agent, a worktree child, and the host's own restarts. It refuses in the trust
 sentence (`ProjectRegistry.trustGate`, boundary "starting sessions"), before any process starts. The
 Assistant, coordinators and user-folder app sessions belong to no project and are not gated. The `auto`

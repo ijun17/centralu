@@ -8,7 +8,7 @@ Only the Assistant has it. The agent depth binds under every preset (#867).
   another session's call is refused as an action it does not have (`runTool`), and `create_sub`, every session's, takes
   no `project`: nothing is asked or made. A linked machine's project is another project whatever its `origin`: no two
   folders are taken to be one project. `create_sub` with `machine` makes a new place of the caller's own project there,
-  behind the machine's card like any start on a machine
+  with no card, like any start on a machine (#2813)
   ([start-agent-linked-machine.md](../agent-host/delegation/start-agent-linked-machine.md)). A session of no
   project (an Assistant's child) starts only children outside any project (provisional). No card asks for the pair of
   projects, and a stored `delegate` consent lets nothing and is not listed. A caller steered by injected text can

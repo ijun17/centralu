@@ -9,7 +9,7 @@ import { call } from '../kernel/call-shape.js'
 import type { ToolContext } from './context.js'
 import { likeHeadings } from './sidebar-list.js'
 import { noProjectNamed } from './project-texts.js'
-import { startedText, WAITING_TEXT } from './start-texts.js'
+import { startedText } from './start-texts.js'
 
 /** What a start answers: at once (design §3); the reply comes by mail. Only create names a project, so only its refusal offers a like one */
 async function startAnswer(r: StartOutcome, project: string | undefined, ctx: ToolContext): Promise<ToolOutput> {
@@ -19,7 +19,6 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
     const why = noProjectNamed(project ?? '', likeHeadings((await ctx.sessions.directory.sidebar()).projects, r.like))
     return toolRefusal('started', why, like ? `create again with project: ${JSON.stringify(like)}.` : `${call('sessions', 'find')} lists the projects.`)
   }
-  if (r.state === 'waiting') return toolDone(WAITING_TEXT)
   return toolDone(startedText(r))
 }
 

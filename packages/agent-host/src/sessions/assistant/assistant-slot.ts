@@ -2,7 +2,7 @@ import type { SessionCore } from '../session-core.js'
 import type { LaunchDemands, SessionInfo, ToolName } from '@cc/protocol'
 import type { ToolRegistry } from '../tool-registry.js'
 import type { SessionAppsHub } from '../../apps/port.js'
-import { ASSISTANT_DEMANDS, ASSISTANT_KIND, errorMessage } from '@cc/protocol'
+import { ASSISTANT_DEMANDS, ASSISTANT_KIND, NEW_SESSION_PRESET, errorMessage } from '@cc/protocol'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { BRIDGE_ANSWER_MS } from '../../adapters/contract.js'
 import { assistantHome } from '../../data-dir.js'
@@ -200,7 +200,8 @@ export class AssistantSlot {
       kind: ASSISTANT_KIND,
       cwd: assistantHome(),
       tool: this.host.firstTool(configured),
-      permissionPreset: 'ask',
+      // The default every new session gets (owner 2026-11-05, restated 2026-12-12, #2813); a reset keeps the one before's
+      permissionPreset: NEW_SESSION_PRESET,
     })
     // Kept as a name the person set, so the auto-name (FR-18) never overwrites it with the first prompt
     this.host.rename(info.id, 'Assistant')

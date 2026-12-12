@@ -39,7 +39,6 @@ export type ChildRunResult =
       | { state: 'working'; progress?: TurnProgress }
       | { state: 'at_rest'; answer: string; sessionState: string; interruption?: Interruption; cleanUp?: boolean }
       | { state: 'stopped' }
-      | { state: 'pending' }
       | { state: 'deleted'; branch?: undefined; setAside?: undefined; warning?: undefined; note?: undefined }
       | { state: 'deleted'; branch: string; warning?: string; note?: string; setAside: { changedFiles: number; commits: number } }
     ))
@@ -103,10 +102,9 @@ export type SessionRead = Awaited<ReturnType<SessionReads['readSession']>> & { s
 
 export type SessionReadOpts = { turns?: number; before?: number; around?: number; from?: number; full?: boolean }
 
-/** What a start did: it never waits (design §3); one that waits on a card or a worktree's setup is told later by a notice */
+/** What a start did: it never waits (design §3) */
 export type StartOutcome =
   | ({ state: 'started' } & Started)
-  | { state: 'waiting' }
   /** `like`: the projects named like the word given, when none was named by it */
   | { state: 'refused'; text: string; like?: string[] }
 

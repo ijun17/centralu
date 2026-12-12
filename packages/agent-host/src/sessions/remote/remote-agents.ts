@@ -1,6 +1,6 @@
-import { taskMailOf, type AutoThere, type RemoteStartTexts } from '../start-facts.js'
+import type { RemoteStartTexts } from '../start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText, displayName, isAssistantKind } from '@cc/protocol'
+import { presetWithin, readPreset, UNKNOWN_PRESET, type PermissionPreset, displayName, isAssistantKind } from '@cc/protocol'
 import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
@@ -11,12 +11,6 @@ import { agentBranch, agentChoice, agentName, distinguishingText, givenAgentName
 import type { ToolQueries } from '../tool-queries.js'
 import type { SessionsModules } from '../other-modules.js'
 import { cloneOfOrigin, type PlaceCopy } from './place-copy.js'
-
-/** The task as one line on a card; past `max` characters it says how much there is in all (#838) */
-function cardTask(task: string, max = 160): string {
-  const flat = oneLineText(task)
-  return flat.length > max ? `${flat.slice(0, max)}… (cut here; ${flat.length} characters in all)` : flat
-}
 
 /**
  * A child started on a linked machine (#1038), as the hub keeps it: the machine's session (its qualified id) and the session
@@ -61,12 +55,6 @@ export const REMOTE_PRESET: PermissionPreset = 'ask'
 export type RemoteAgentsHost = AgentStartGateHost &
   Pick<SessionCore, 'adapters' | 'emit' | 'meta' | 'store'> &
   Pick<ToolQueries, 'sameModelFor'> & {
-    /** The session's host cards (`HostCards.askHost`): the start's card raised */
-    readonly hostCards: {
-      askHost(sessionId: string, detail: Extract<ApprovalDetail, { kind: 'agent_start' }>, signal?: AbortSignal): Promise<'allow' | 'always' | 'deny' | null>
-    }
-    /** `HostCardsHost.presetAsks`: whether the session's preset raises a card for `action`; one let through is logged when `log` is given */
-    presetAsks: (sessionId: string, action: PresetAction, risky: boolean, log?: string) => boolean
     readonly linkedReader: LinkedSessions | null
     readonly remoteTexts: RemoteStartTexts
   }
@@ -79,8 +67,8 @@ type Start = Pick<StartOpts, 'task' | 'tool' | 'model' | 'effort' | 'difficulty'
 
 /**
  * A start on a linked machine (#1038) and the hub's record of what it started there. create_sub with `machine` makes the child in a new place
- * of the caller's project on that machine (#2677), after a card that names the machine; the Assistant's create in a linked machine's project
- * starts in it with no card. Its task goes as mail across the link that needs its reply (design §5).
+ * of the caller's project on that machine (#2677); the Assistant's create in a linked machine's project starts in it. Neither raises a
+ * card: a linked machine is the person's own device, so a start that needs none here needs none there (owner 2026-12-12, #2813). Its task goes as mail across the link that needs its reply (design §5).
  * Whose a turn there is, is that machine's to say: nothing here reads the person's own turns on it (#1038, RV13).
  */
 export class RemoteAgents {
@@ -168,14 +156,9 @@ export class RemoteAgents {
       found = { placeOf: place.here, copy }
       // A session in no project has none to make a place of; one whose project is gone is told so, as a local start is
     } else return { ok: false, error: caller.projectId ? this.host.startTexts.startProjectGone(false) : this.texts.machineNeedsProject(isAssistantKind(caller.kind)) }
-    // The Assistant's start in a linked machine's project asks nothing
-    const unasked = 'project' in found
-    // Where the caller's row turns on whether that machine takes auto (#1273), the machine is asked; its child then runs the caller's preset there with no card
-    const asked = !unasked && this.machineMatters(callerId) ? await this.autoThere(machine, reader) : null
-    if (asked && 'error' in asked) return { ok: false, error: asked.error }
     // Its work goes as mail (design §5): with no mailbox here, nothing is asked or made
     if (!this.modules().mail.view.linkedMail) return { ok: false, error: this.texts.noMail(machine.name) }
-    // What the card and the answers name: the linked project, or for a place the project here it is made of (owner 2026-12-12: every name is P)
+    // What the answers name: the linked project, or for a place the project here it is made of (owner 2026-12-12: every name is P)
     const shown = 'project' in found ? found.project : { ...found.placeOf, defaultTool: this.host.store.projects.listProjects().find((p) => p.id === found.placeOf.id)?.defaultTool ?? null }
     const tool = opts.tool ?? shown.defaultTool ?? caller.tool
     /*
@@ -186,7 +169,7 @@ export class RemoteAgents {
     const label = this.host.adapters.get(tool)?.descriptor.label ?? tool
     const remembered = opts.model && place.here ? this.host.store.projects.projectToolDefaults(place.here.id)[tool] : undefined
     const same = await this.host.sameModelFor(opts, tool)
-    const { model, effort, difficulty, fellBack } = agentChoice(
+    const { model, effort, fellBack } = agentChoice(
       opts, remembered, this.modules().preferences.store.uiPreferences().agentModels?.[tool], label, this.texts.machinePicks(machine.name), same,
     )
     const given = givenAgentName(opts.name)
@@ -196,48 +179,8 @@ export class RemoteAgents {
     const target: Target = 'placeOf' in found ? { ...found, branch: agentBranch(basis, randomUUID()) } : found
     const branch = 'branch' in target ? target.branch : undefined
     const name = given ?? agentName(basis)
-    // Decided from the caller as it is now, after every wait above (#1273): one that left `auto` meanwhile gets its own preset's card and child
-    const callerNow = this.callerPreset(callerId)
-    const there = this.machineMatters(callerId) ? asked : null
-    // The caller's own preset is what `makeChild` carries with no card, or where the machine takes it: never above the caller
-    const preset: PermissionPreset = unasked || there?.auto ? callerNow : REMOTE_PRESET
-    const detail: Extract<ApprovalDetail, { kind: 'agent_start' }> = {
-      kind: 'agent_start',
-      project: { id: shown.id, name: shown.name },
-      tool,
-      ...(model ? { model } : {}),
-      ...(difficulty ? { difficulty } : {}),
-      preset,
-      ...(branch ? { worktree: { branch } } : {}),
-      text: cardTask(opts.task),
-      ...(given ? { name: given } : {}),
-      machine: machine.name,
-      ...(there && !there.auto ? { autoWithheld: there.withheld } : {}),
-    }
-    /*
-     * Asked each time (#1038), with no "always": nothing is remembered for another machine. Unless the caller's preset lets
-     * it through (`PRESET_ASKS.machineStart`): an `auto` caller whose child runs `auto` there too (owner decision 2026-10-19,
-     * #1273), as that machine's own switch lets a linked computer's `auto` reach it
-     */
-    const byAuto = !this.host.presetAsks(callerId, 'machineStart', there?.auto !== true, `start an agent on ${machine.name} under auto`)
-    const decided = (async (): Promise<ChildRunResult> => {
-      const decision = unasked || byAuto ? 'allow' : await this.host.hostCards.askHost(callerId, detail)
-      if (decision === 'deny') return { ok: false, error: this.texts.denied(machine.name) }
-      if (decision === null) return { ok: false, error: this.texts.withdrawn }
-      // The child runs at the preset the card showed, whatever the caller's became meanwhile (owner 12-05 B-8)
-      return this.makeChild(callerId, opts, { machine, target, tool, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}), ...(branch ? { branch } : {}), preset, there, unasked: byAuto }, reader)
-    })()
-    if (unasked || byAuto) return decided
-    // The card stands for the person: the call answers at once (design §3), and the caller hears how it ended by a notice (design §12)
-    void decided.then((r) => this.tell(callerId, opts.task, r, { project: shown.name, machine: machine.name, worktree: !!branch }))
-    return { ok: true, state: 'pending', sessionId: '', sessionName: '', tool }
-  }
-
-  /** How a start that answered while its card stood ended, as Centralu's notice to the caller (W20, or why none started) */
-  private tell(callerId: string, task: string, r: ChildRunResult, where: { project: string; machine: string; worktree: boolean }): void {
-    this.modules().mail.view.notice(callerId, this.host.startTexts.told(r.ok && r.state === 'working'
-      ? { started: { session: { id: r.sessionId, name: r.sessionName }, taskMail: taskMailOf(r), ...(r.notice ? { note: r.notice } : {}), ...where } }
-      : { notStarted: { task, why: r.ok ? '' : r.error } }))
+    // The caller's preset as it is now, after every wait above (#1273), is what the child is to run under: the machine gives it, or `ask` where it does not take `auto`
+    return this.makeChild(callerId, opts, { machine, target, tool, ...(name ? { name } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(fellBack ? { fellBack } : {}), ...(branch ? { branch } : {}), preset: this.callerPreset(callerId) }, reader)
   }
 
   /**
@@ -261,12 +204,12 @@ export class RemoteAgents {
       machine: { id: string; name: string }; target: Target; tool: string; name?: string; model?: string; effort?: string; branch?: string
       /** A difficulty named with no model set for it on this tool (`agentChoice`, #2350) */
       fellBack?: string
-      /** The preset it is to run under there, what the machine said of an `auto` caller's, and whether no card was asked (#1273) */
-      preset: PermissionPreset; there: AutoThere | null; unasked: boolean
+      /** The caller's preset, carried to the machine (#1273) */
+      preset: PermissionPreset
     },
     reader: LinkedSessions,
   ): Promise<ChildRunResult> {
-    const { machine, tool, name, model, effort, fellBack, branch, there, unasked } = c
+    const { machine, tool, name, model, effort, fellBack, branch } = c
     const at = await this.projectThere(c.target, machine, reader)
     if ('error' in at) return { ok: false, error: at.error }
     const made = await reader.createSession(at.project, {
@@ -279,17 +222,12 @@ export class RemoteAgents {
       ...(effort ? { effort } : {}),
     })
     if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
-    /*
-     * Started with no card at the caller's preset, and the machine made it at another (its auto switch went off since,
-     * #1273): that child is what a card is for, so it is archived unstarted (no task was sent). A caller whose own preset
-     * fell below the child's while the machine made it is the same. A child a card allowed runs at what the card showed (owner 12-05 B-8)
-     */
+    // A caller whose own preset fell below the child's while the machine made it: the child is archived unstarted (no task was sent), never above its caller
     const childPreset: PermissionPreset = made.preset ?? REMOTE_PRESET
     const now = this.callerPreset(callerId)
-    const above = unasked && !presetWithin(childPreset, now)
-    if (above || (unasked && childPreset !== c.preset)) {
+    if (!presetWithin(childPreset, now)) {
       const gone = await reader.deleteSession(made.sessionId)
-      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, ...(above ? { now } : {}), preset: childPreset, ...(gone.ok ? {} : { kept: 'said' in gone ? gone.said : { fact: 'refused', computer: machine.name, why: 'starred' } }) }) }
+      return { ok: false, error: this.texts.madeAbove({ machine: machine.name, name: made.name, now, preset: childPreset, ...(gone.ok ? {} : { kept: 'said' in gone ? gone.said : { fact: 'refused', computer: machine.name, why: 'starred' } }) }) }
     }
     const rec: RemoteAgent = {
       sessionId: made.sessionId, callerId, machineId: machine.id, machine: machine.name, name: made.name, tool,
@@ -309,8 +247,8 @@ export class RemoteAgents {
       at.placeNote ?? '',
       model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
       opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
-      // As the machine started it: a switch turned off after its answer leaves a carded start under `ask` (#1273)
-      there ? this.texts.autoNote(machine.name, there.auto && childPreset !== 'auto' ? { auto: false, withheld: 'machine_off' } : there) : '',
+      // An `auto` caller's child as the machine started it: `auto` there, or `ask` where that machine does not take it (#1273)
+      c.preset === 'auto' ? this.texts.autoNote(machine.name, childPreset === 'auto' ? { auto: true } : { auto: false, withheld: 'machine_off' }) : '',
     ].filter(Boolean).join('; ')
     return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, taskMail: sent.messageId, ...(notes ? { notice: notes } : {}) }
   }
@@ -378,17 +316,5 @@ export class RemoteAgents {
   /** The caller's preset as it is now; `UNKNOWN_PRESET` for one gone, so nothing is decided on a preset no one has */
   private callerPreset(callerId: string): PermissionPreset {
     return this.host.meta.get(callerId)?.permissionPreset ?? UNKNOWN_PRESET
-  }
-
-  /** Whether the caller's `PRESET_ASKS.machineStart` row turns on the machine taking auto (its `risky`) */
-  private machineMatters(callerId: string): boolean {
-    return this.host.presetAsks(callerId, 'machineStart', true) !== this.host.presetAsks(callerId, 'machineStart', false)
-  }
-
-  /** What the machine says of an `auto` caller's child (#1273): whether it takes `auto` from this computer, or why not */
-  private async autoThere(machine: { id: string; name: string }, reader: LinkedSessions): Promise<AutoThere | { error: string }> {
-    const r = await reader.hubAuto(machine.id)
-    if (r.ok) return r.allowed ? { auto: true } : { auto: false, withheld: 'machine_off' }
-    return { error: this.texts.autoUnknown(machine.name, r.said) }
   }
 }
