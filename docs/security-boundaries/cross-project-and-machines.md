@@ -6,9 +6,10 @@ named project, whose report comes back to the caller by mail ([tool-matrix.md](t
 
 - **Only the Assistant** (owner 12-05 B-21). The role table's `startsIn` is `any` for the Assistant and `own` for every
   other session: a start naming another project is refused before anything is asked or made (`placeOf`,
-  `sessions/remote/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project counts
-  as the caller's own when it is a checkout of the same repository (the same `origin` by `gitRemoteKey`, as a start with
-  `machine` finds the checkout); that start goes behind the machine's card like any start on a machine. A session of no
+  `sessions/remote/sessions-across.ts`), with one sentence that says to mail the Assistant. A linked machine's project is
+  another project whatever its `origin` (#2677): no two folders are taken to be one project. A start with `machine` makes
+  a new place of the caller's own project there, behind the machine's card like any start on a machine
+  ([start-agent-linked-machine.md](../agent-host/delegation/start-agent-linked-machine.md)). A session of no
   project (an Assistant's child) starts only children outside any project (provisional). No card asks for the pair of
   projects, and a stored `delegate` consent lets nothing and is not listed. A caller steered by injected text can
   at most mail the Assistant, which the person talks to.

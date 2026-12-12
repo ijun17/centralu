@@ -86,9 +86,9 @@ export function gitSourceError(url: string): string | null {
 }
 
 /**
- * One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), so a
- * linked machine finds a checkout of the caller's (#1038). The path keeps its case: a host may tell `Me/App` from
- * `me/app`. Null for a local path or `file://`: a folder names a repository only on its own computer.
+ * One key per repository however its address is written (`git@GitHub.com:me/app.git` = `github.com/me/app`), which an
+ * answer shows in place of the address, which can carry a token (#2677). The path keeps its case: a host may tell `Me/App`
+ * from `me/app`. Null for a local path or `file://`: a folder names a repository only on its own computer.
  */
 export function gitRemoteKey(url: string): string | null {
   let u = url.trim()

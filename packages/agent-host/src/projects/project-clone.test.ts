@@ -39,12 +39,26 @@ describe('why a clone failed, in one sentence', () => {
       'ssh: connect to host 10.0.0.251 port 22: No route to host\nfatal: Could not read from remote repository.',
       'ssh: connect to host 2001:db8::1 port 22: Network is unreachable\nfatal: Could not read from remote repository.',
     ]) {
-      expect(cloneFailure({ stderr }, url), stderr).toBe('This machine could not reach the host of https://host/a.git.')
+      expect(cloneFailure({ stderr }, url), stderr).toBe('This machine could not reach the host of host/a.')
     }
     expect(cloneFailure({ stderr: 'remote: Repository not found.\nfatal: repository not found' }, url)).toMatch(/no repository at/)
     expect(cloneFailure({ code: 'ENOENT' }, url)).toMatch(/git is not installed/)
     expect(cloneFailure({ timedOut: true, killed: true, signal: 'SIGKILL' }, url)).toMatch(/longer than 10 minutes/)
     expect(cloneFailure({ stderr: 'fatal: something else\n' }, url)).toBe('git clone failed: something else')
+  })
+
+  it('names the repository, never a token the address carries as its user (#2677)', () => {
+    const token = 'https://ghp_SECRET@github.com/me/app.git'
+    for (const stderr of ["fatal: could not read Password for 'https://github.com': terminal prompts disabled", 'fatal: Could not resolve host: github.com', 'fatal: repository not found']) {
+      const said = cloneFailure({ stderr }, token)
+      expect(said, stderr).toContain('github.com/me/app')
+      expect(said, stderr).not.toContain('SECRET')
+    }
+    expect(cloneFailure({ stderr: "fatal: unable to access 'https://ghp_SECRET@github.com/me/app.git/': The requested URL returned error: 500" }, token)).toBe(
+      "git clone failed: unable to access 'https://github.com/me/app.git/': The requested URL returned error: 500",
+    )
+    // An scp address is named the same way
+    expect(cloneFailure({ stderr: 'fatal: repository not found' }, 'git@github.com:me/app.git')).toBe('There is no repository at github.com/me/app (or it is private and needs a sign-in).')
   })
 })
 

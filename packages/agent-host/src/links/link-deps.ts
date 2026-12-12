@@ -98,6 +98,8 @@ export type LinkDeps = {
    * Its rows reach the windows with that parent as `askedBy`
    */
   ownerOf?: (sessionId: string) => string | undefined
+  /** This hub's id and name, offered to every machine (#550, `host.hubOffer`; absent, none is); its id tells its own places (#2677) */
+  hubSelf?: () => { id: string; name: string }
   reverse?: ReverseCalls
   /** For tests: how long after a delete a machine failed the hub asks for it again (15 s when absent, #2330) */
   deleteRetryMs?: number

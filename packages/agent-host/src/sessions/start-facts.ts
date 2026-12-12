@@ -3,6 +3,8 @@ import { z } from 'zod'
 import type { PermissionPreset } from '@cc/protocol'
 import type { AcrossFact } from '../kernel/across-fact.js'
 
+/** Why a place's method cannot copy a project (#2677, `cloneOfOrigin`), as the start's refusal says (`RemoteStartTexts.cannotCopy`) */
+export type CannotCopy = 'not_git' | 'no_origin' | 'local_origin'
 // What a start tells its caller, as facts (design §5.8, §10), worded by `START_TEXTS` (tools/start-texts.ts)
 
 /** A start that has its session. `note`: what the start could not check or chose instead of what was asked (an unchecked model, the difficulty's fallback) */
@@ -89,7 +91,7 @@ export type RemoteStartTexts = {
   denied(machine: string): string
   withdrawn: string
   notMade(tool: string, machine: string, said: AcrossFact): string
-  /** A call the start needed on the machine (its project's origin, the session made in a project there) did not go */
+  /** A call the start needed on the machine (its place, the session made in a project there) did not go */
   notStarted(machine: string, said: AcrossFact): string
   /** Made there with no card and archived unstarted: the caller left `auto` (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
   madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: AcrossFact }): string
@@ -98,11 +100,16 @@ export type RemoteStartTexts = {
   autoNote(machine: string, there: AutoThere): string
   /** What a machine picks when no model is settled here (`agentChoice`) */
   machinePicks(machine: string): string
-  /** No checkout of the project can be told apart: it has no origin (`local`: its origin is a folder) */
-  noOrigin(machine: string, local: boolean): string
-  severalCheckouts(machine: string, key: string, names: readonly string[]): string
-  /** `projects`: the machine's projects with their origin as shown, or null when not read */
-  noCheckout(machine: string, key: string, projects: readonly { name: string; origin: string | null | undefined }[]): string
+  /** A place (#2677) cannot be made of the project by its method (`cloneOfOrigin`), so nothing was asked or made */
+  cannotCopy(machine: string, why: CannotCopy): string
+  /** The machine's build has no places */
+  older(machine: string): string
+  /** The machine's clone of `key` failed, in its own sentence (`cloneFailure` there) */
+  cloneFailed(machine: string, key: string, cause: string): string
+  /** What a place holds, in the start's answer */
+  placeNote(key: string, branch: string, base: string): string
+  /** A project on a linked machine named with another machine: a place is made only of a project of this computer */
+  placeOfLinked(project: string, machine: string): string
   /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
   away(machine: string, said: AcrossFact): string
   /** The task mail to the child did not go */

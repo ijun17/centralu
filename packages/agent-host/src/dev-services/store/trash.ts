@@ -7,6 +7,7 @@ import { asObj, filled } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
 import { SESSION_SETTING_OF } from './settings.js'
 import { HUB_SELF_KEY } from './store-keys.js'
+import { placeKey } from './projects.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
 
 /**
@@ -365,6 +366,8 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM app_permissions WHERE project_id = ?`).run(projectId)
       // The instructions for agents an earlier build kept for it (#1161, removed): nothing reads them; a later contract step drops this (#2633)
       this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(`agent_instructions:${projectId}`)
+      // A place's record of the hub's project it was made from (#2677)
+      this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(placeKey(projectId))
       this.db.prepare(`DELETE FROM projects WHERE id = ?`).run(projectId)
     })
     tx()

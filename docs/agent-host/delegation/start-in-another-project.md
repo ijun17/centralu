@@ -7,9 +7,9 @@ that project** with the task, and answers at once, as every start does ([start-a
 
 **Only the Assistant starts in another project** (owner 12-05 B-21). Any other session starts sessions only in its own
 project: a start that names another is refused (`placeOf`, `sessions/remote/sessions-across.ts`) with one sentence that says to
-mail the Assistant. Its own project on a linked machine counts as its own: a linked machine's project named is the
-caller's when it is a checkout of the same repository (`origin`, compared by `gitRemoteKey`, the rule a start with
-`machine` uses to find the checkout there; `RemoteAgents.ownCheckout`). A session outside any project (the Assistant's
+mail the Assistant. A linked machine's project is another project whatever its `origin` (#2677): a session works on
+another machine in a new place of its own project, made by a start with `machine`
+([start-agent-linked-machine.md](start-agent-linked-machine.md)). A session outside any project (the Assistant's
 child) starts only children outside any project (provisional, owner question).
 
 What the Assistant's start in another project does:

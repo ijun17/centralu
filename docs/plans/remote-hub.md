@@ -1837,8 +1837,9 @@ called from the Mac shown in the Mac's window.
 
 ### 13.12 Considered and not chosen
 
-- Inferring that two checkouts are one project (the origin remote, as `checkoutOn` does for a start on a machine,
-  remote-agents.ts l.1517): ruled out by the owner.
+- Inferring that two checkouts are one project (by the origin remote): ruled out by the owner. A start on a machine
+  matched one so until #2677; it now makes a new place of the project there
+  ([start-agent-linked-machine.md](../agent-host/delegation/start-agent-linked-machine.md)).
 - A new caller kind on the wire, or a new status word: not additive for an older client (§13.3, §13.7).
 - A generic import of an app's data: once, for one app (§13.8).
 - Forwarding progress lines: later, if a long call needs them.

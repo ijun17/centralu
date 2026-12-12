@@ -63,6 +63,11 @@ export const ProjectInfo = z.object({
    * can restore it, as the Delete project dialog says; any other project's folder stays.
    */
   fromUserFolder: z.boolean().optional(),
+  /**
+   * Set by the host for a place (#2677, `places.make`): a project it made from `projectId` of the linked hub `hubId`, in
+   * that hub's own terms. The hub passes it on only for a place of its own project, which it draws inside that project
+   */
+  placeOf: z.object({ hubId: z.string(), projectId: z.string() }).optional(),
   git: z
     .object({
       branch: z.string(),

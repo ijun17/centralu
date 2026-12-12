@@ -106,7 +106,8 @@ async function remoteHost(
   } = {},
 ) {
   const adapters = scriptedAdapters({ immediate: o.immediate, queueBehind: o.queueBehind, holdNext: o.holdNext })
-  const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, o.updateResume && !o.before1618 ? { updateResume: o.updateResume } : {})
+  // Its worktrees and places in a temp folder of the test's own (#2677)
+  const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, { worktreeRoot: folder(), ...(o.updateResume && !o.before1618 ? { updateResume: o.updateResume } : {}) })
   const hubs = o.mail
     ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
     : null
@@ -2600,19 +2601,21 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   }
 
   /**
-   * A remote with two projects, one a checkout of the hub's repository written another way, and a hub whose trusted
-   * project's session h1 starts the child. `remote`: how the machine's host answers (a synchronous agent, methods an
-   * older build lacks)
+   * A remote with two projects, one a checkout of the hub's repository written another way, which nothing takes to be the
+   * hub's project (#2677), and a hub whose trusted project's session h1 starts the child, in a new place there. The
+   * machine's clone is of the hub's folder (`clonePlace`): the real clone refuses a local address. `remote`: how the
+   * machine's host answers (a synchronous agent, methods an older build lacks)
    */
   async function rig(o: { remote?: { immediate?: boolean; queueBehind?: boolean; holdNext?: boolean; without?: readonly string[]; onCall?: (method: string) => void } } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-other', path: checkout('git@github.com:me/other.git'), name: 'other' })
-    // Trusted there: an `auto` caller's child runs `auto` only in a project the machine trusts (owner decision 2026-11-05)
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@GitHub.com:me/app.git'), name: 'app-checkout', trusted: true })
     // Both take each other's mail, so the child's work goes as tasks across the link (#1948 step 6)
     const remote = await remoteHost(0, remoteStore, { mail: true, ...o.remote })
     const hubStore = new Store()
-    hubStore.projects.addProject({ id: 'p-hub', path: checkout('https://github.com/me/app'), name: 'app' })
+    const hubFolder = checkout('https://github.com/me/app')
+    hubStore.projects.addProject({ id: 'p-hub', path: hubFolder, name: 'app' })
+    remote.mgr.projects.creation.clonePlace = async (_git, into) => void execFileSync('git', ['clone', '-q', '--', hubFolder, into], { stdio: 'ignore' })
     seedSession(hubStore, 'p-hub', 'h1', 'worker', 'ext-h1')
     const hub = await hubHost(() => lineFor(remote.port), hubStore, true, {}, { mail: true })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
@@ -2650,28 +2653,58 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       return { ok: true, sessionId: records().at(-1)!.sessionId, ...(note ? { notice: note } : {}) }
     }
     const agent = (sessionId: string) => hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
-    // As the machine names its projects (the folder's name), which is what the hub reads
-    const nameOf = async (id: string) => (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === id)!.name
     /** The newest mail that needs a reply the machine's session `id` was given, as its mailbox there has it: its task (design §6) */
     const taskOf = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
-    return { remote, remoteStore, hub, card, answer, start, agent, records, nameOf, taskOf }
+    /** The machine's project a child there works in */
+    const projectOf = (sessionId: string) => remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === sessionId)?.projectId
+    return { remote, remoteStore, hub, hubFolder, card, answer, start, agent, records, taskOf, projectOf }
   }
 
-  it('refuses with what the machine has when none of its projects is a checkout of this repository, tokens left out', async () => {
-    const { remoteStore, start, card, nameOf } = await rig()
-    const there = remoteStore.projects.listProjects().find((p) => p.id === 'p-app')!.path
-    execFileSync('git', ['-C', there, 'remote', 'set-url', 'origin', 'https://someone:ghp_secret123@github.com/me/elsewhere.git'], { stdio: 'ignore' })
-    const r = await start()
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Remote box has no checkout of github.com/me/app') })
-    const error = (r as { error: string }).error
-    expect(error).toContain(`"${await nameOf('p-other')}" (github.com/me/other)`)
-    expect(error).toContain(`"${await nameOf('p-app')}" (github.com/me/elsewhere)`)
-    expect(error).not.toMatch(/ghp_secret123|someone/)
-    // A local folder as the remote names a repository on that computer only: never a match across machines
-    execFileSync('git', ['-C', there, 'remote', 'set-url', 'origin', '/srv/git/app.git'], { stdio: 'ignore' })
-    expect(await start()).toMatchObject({ ok: false, error: expect.stringContaining(`"${await nameOf('p-app')}" (a local path)`) })
+  // #2677: no project there is taken to be the hub's, whatever its origin; the start makes a new place, said by its repository only
+  it('makes a new place there of the project here, never the checkout with the same origin, and sends it no token', async () => {
+    const { remote, remoteStore, hub, hubFolder, start, answer, projectOf } = await rig()
+    // A sign-in written into an http(s) origin stays here (owner 2026-12-12, #2677 Q-A): the machine is sent the address without it
+    const sent: string[] = []
+    const local = remote.mgr.projects.creation.clonePlace
+    remote.mgr.projects.creation.clonePlace = async (git, into, cwd) => (sent.push(git), local(git, into, cwd))
+    execFileSync('git', ['-C', hubFolder, 'remote', 'set-url', 'origin', 'https://someone:ghp_secret123@github.com/me/app.git'], { stdio: 'ignore' })
+    const call = start()
+    await answer('allow')
+    const r = await call
+    if (!r.ok) throw new Error(r.error)
+    expect(sent).toEqual(['https://github.com/me/app.git'])
+    expect(JSON.stringify(r)).not.toMatch(/ghp_secret123|someone/)
+    expect(r.notice).toContain('its worktree is a new clone of github.com/me/app, branch centralu/say-hello-')
+    expect(r.notice).toContain('commits not pushed from this computer are not in it')
+    const place = projectOf(r.sessionId)
+    expect(['p-app', 'p-other']).not.toContain(place)
+    expect((await remote.mgr.projects.registry.listProjects()).find((p) => p.id === place)).toMatchObject({ name: 'app', trusted: true, placeOf: { hubId: hubSelfId(hub.store), projectId: 'p-hub' } })
+    expect(remoteStore.projects.listProjects()).toHaveLength(3)
+  })
+
+  it('refuses a project here it cannot clone or that is not trusted before any card, and a machine that is not linked', async () => {
+    const { remoteStore, hub, hubFolder, start, card, answer } = await rig()
+    // No session starts from a project the person does not trust (#2643), and no place of it is made, auto caller or not
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', false)
+    await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
+    expect(await start()).toMatchObject({ ok: false, error: expect.stringContaining('"app" is not trusted') })
+    expect(card()).toBeFalsy()
+    expect(remoteStore.projects.listProjects()).toHaveLength(2)
+    await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
+    await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'ask' })
+    // Trusted again, it makes a place: the one project more there
+    const call = start()
+    await answer('allow')
+    expect(await call).toMatchObject({ ok: true })
+    expect(remoteStore.projects.listProjects()).toHaveLength(3)
+    // A local folder as the remote names a repository on that computer only
+    execFileSync('git', ['-C', hubFolder, 'remote', 'set-url', 'origin', '/srv/git/app.git'], { stdio: 'ignore' })
+    expect(await start()).toEqual({ ok: false, error: expect.stringContaining('This project has a local folder as its origin remote, so Remote box has nothing to clone it from') })
+    execFileSync('git', ['-C', hubFolder, 'remote', 'remove', 'origin'], { stdio: 'ignore' })
+    expect(await start()).toEqual({ ok: false, error: expect.stringContaining('This project has no origin remote') })
     expect(await start({ machine: 'nowhere' })).toMatchObject({ ok: false, error: expect.stringContaining('No linked machine is called "nowhere"') })
     expect(card()).toBeFalsy()
+    expect(remoteStore.projects.listProjects()).toHaveLength(3)
   })
 
   /**
@@ -2685,17 +2718,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       const r = await start({ lsp: true })
       return card() ? { ok: false as const, error: 'a card was raised' } : r
     }
-
-    // The machine starts no session in a project it does not trust (#2643): no card is raised for a start it refuses
-    it("in a project the machine does not trust, raises no card and starts nothing, the machine's switch on", async () => {
-      const { remote, hub, card, start } = await rig()
-      await remote.mgr.projects.registry.setProjectTrusted('p-app', false)
-      await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
-      const r = await start()
-      expect(card()).toBeFalsy()
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Project "app-checkout" is not trusted, so starting sessions is refused') })
-      expect(remote.mgr.table.listSessions().filter((s) => s.projectId === 'p-app')).toEqual([])
-    })
 
     it('runs it under auto there, starts it without a card, and both machines show its preset', async () => {
       const { remote, hub, card, start } = await rig()
@@ -2827,35 +2849,35 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     })
   })
 
-  it('starts it in a new worktree there, on the branch the card names', async () => {
-    const { remote, answer, start } = await rig()
-    // That machine's own rule: a worktree is made only in a project trusted there
-    await remote.mgr.projects.registry.setProjectTrusted('p-app', false)
-    const refused = start({ worktree: true })
-    await answer('allow')
-    expect(await refused).toMatchObject({ ok: false, error: expect.stringContaining('in a project the person does not trust on Remote box') })
-    await remote.mgr.projects.registry.setProjectTrusted('p-app', true)
+  // #2677: the place is the start's worktree, on the branch the card names, forked where the clone stood
+  it('starts it in its place on the branch the card names, and says where that forked', async () => {
+    const { remote, answer, start, projectOf } = await rig()
     const call = start({ worktree: true })
     const { branch } = ((await answer('allow')).detail as { worktree: { branch: string } }).worktree
     const r = await call
     if (!r.ok) throw new Error(r.error)
-    const there = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)?.worktree
-    expect(there).toMatchObject({ branch })
-    // Where it forked from (#1488), as a local start's answer says it: the commit the machine's worktree records as its base
-    expect(r.notice).toContain(`forks from the local ref`)
-    expect(r.notice).toContain(there!.base!.slice(0, 9))
+    const path = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === projectOf(r.sessionId))!.path
+    expect(execFileSync('git', ['-C', path, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim()).toBe(branch)
+    const head = execFileSync('git', ['-C', path, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
+    expect(r.notice).toContain(`branch ${branch} from `)
+    expect(r.notice).toContain(` at ${head}`)
+    // The child works in the place itself, with no worktree of its own there
+    expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)?.worktree).toBeFalsy()
   })
 
-  // End-S1 pass §2 item 10: the archive of a session there is that machine's own archive, which leaves its worktree as a local archive does
-  it('archives it on its machine as a local archive does: its worktree stays, and the record goes', async () => {
-    const { remote, answer, start, agent, records } = await rig()
-    const call = start({ worktree: true })
+  // End-S1 pass §2 item 10: the archive of a session there is that machine's own archive, which leaves its place as a project there (#2677)
+  it('archives it on its machine as a local archive does: its place stays, and the record goes', async () => {
+    const { remote, answer, start, agent, records, projectOf } = await rig()
+    const call = start()
     await answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)
-    const path = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!.worktree!.path
+    const place = projectOf(r.sessionId)
+    const { path, placeOf } = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === place)!
+    expect(placeOf).toMatchObject({ projectId: 'p-hub' })
     expect((await agent(r.sessionId)).text).toMatch(/^Archived /)
     expect([existsSync(path), remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([true, false, []])
+    expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.id === place)).toBe(true)
   })
 
   // Design §3: what the archive's answer says, "it stays readable", holds for a child archived on its machine
@@ -2890,7 +2912,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 
   // #1038 review: a child deleted there while the link was down, or on a removed machine, was kept for good
   it("forgets a child deleted on its machine while the link was down, and a removed machine's child", async () => {
-    const { remote, remoteStore, hub, answer, start, records } = await rig()
+    const { remote, remoteStore, hub, hubFolder, answer, start, records } = await rig()
     const begin = async (task: string) => {
       const call = start({ task })
       await answer('allow')
@@ -2904,7 +2926,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const there = testHost(remoteStore, scriptedAdapters(), () => {})
     await there.archive.trash.trashSession(a.slice('m1.'.length))
     await there.tenure.disposeAll()
-    await remoteHost(remote.port, remoteStore, { mail: true })
+    const back = await remoteHost(remote.port, remoteStore, { mail: true })
+    back.mgr.projects.creation.clonePlace = async (_git, into) => void execFileSync('git', ['clone', '-q', '--', hubFolder, into], { stdio: 'ignore' })
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
     // The link's resync reads the machine's sessions and finds the child gone (`RemoteAgents.caughtUp`)
     await eventually(() => records().length === 0)
@@ -2916,14 +2939,14 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 
   // #1038: the sidebar hangs the child under its parent, as a local child, not under the machine's project
   it("names the session that started it as the child's owner in the hub's rows and events, and keeps it once that session is archived (as a local child's)", async () => {
-    const { hub, answer, start } = await rig()
+    const { hub, answer, start, projectOf } = await rig()
     const u = await ui(hub.port)
     const call = start({})
     await answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)
     const row = async () => (await u.call('sessions.list')).find((s: any) => s.id === r.sessionId)
-    expect(await row()).toMatchObject({ askedBy: 'h1', projectId: 'm1.p-app', machine: 'm1' })
+    expect(await row()).toMatchObject({ askedBy: 'h1', projectId: `m1.${projectOf(r.sessionId)}`, machine: 'm1' })
     // A row the windows already hold from the machine's own event moves too
     await eventually(() => u.events().some((e) => e.type === 'session_owner' && e.sessionId === r.sessionId && e.askedBy === 'h1'))
     await hub.mgr.archive.trash.trashSession('h1')
@@ -2972,7 +2995,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(child.model).toBe('scripted-1')
     await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === r.sessionId && e.bySession === 'h1'))
     // The machine took it as a session's hand: not the project's remembered choice there
-    expect(remoteStore.projects.projectToolDefaults('p-app')[child.tool]?.model).not.toBe('scripted-1')
+    expect(remoteStore.projects.projectToolDefaults(child.projectId!)[child.tool]?.model).not.toBe('scripted-1')
   })
 
   // One archive rule (design §6; R2-3): a parent archived leaves its children's parent link as it is, here and on a machine
@@ -2988,16 +3011,16 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId)).toBe(true)
   })
 
-  it("starts it in the machine's checkout of the same repository, behind a card that names the machine, its task as mail", async () => {
-    const { remote, answer, start, nameOf, taskOf } = await rig()
+  it('starts it in a new place there, behind a card that names the machine and the project here, its task as mail', async () => {
+    const { remote, answer, start, taskOf, projectOf } = await rig()
     const call = start()
     const c = await answer('allow')
-    expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'm1.p-app', name: await nameOf('p-app') }, preset: 'ask' })
+    expect(c.detail).toMatchObject({ kind: 'agent_start', machine: 'Remote box', project: { id: 'p-hub', name: 'app' }, preset: 'ask' })
     const r = await call
     if (!r.ok) throw new Error(r.error)
-    // It is a session of that project there, at its top (level 1): levels are counted in a machine's own sidebar; its task came as mail (#1948 step 6)
+    // It is a session of its place there, at its top (level 1): levels are counted in a machine's own sidebar; its task came as mail (#1948 step 6)
     const child = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
-    expect(child).toMatchObject({ projectId: 'p-app', permissionPreset: 'ask', level: 1 })
+    expect(child).toMatchObject({ projectId: projectOf(r.sessionId), permissionPreset: 'ask', level: 1 })
     expect(taskOf(child.id)).toMatchObject({ kind: 'message', needsReply: true, body: 'say hello' })
     // A card for another machine has no "always": the next start asks again
     const again = start({ task: 'once more' })

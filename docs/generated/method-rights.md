@@ -233,6 +233,7 @@ With the limited credential: refused: a hub linked to this host calls it, with t
 - `host.recall`
 - `host.sessions`
 - `host.setHubAuto`
+- `places.make`
 
 ## bridge
 

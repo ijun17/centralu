@@ -276,6 +276,7 @@ export class HostTenure {
     void this.host.handoffFlow.finishAssistantReplace().catch((e: unknown) => console.error(`[agent-host] the Assistant's replace was not finished: ${errorMessage(e)}`))
     void this.host.trash.sweepSessionFiles()
     this.host.worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
+    this.modules().projects.creation.sweepUnfinishedPlaces()
     // Merges made in a terminal while the app was off (#69); a failure does not hold the restore, so it is not awaited
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.host.merges.checkMergedInBackground(pid)

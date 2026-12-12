@@ -4,6 +4,7 @@ import type { CommandRunner, TerminalService } from '../terminal/index.js'
 import type { ExternalApps } from '../apps/port.js'
 import type { DeleteOutlook, SessionProjects } from './port.js'
 import { project, MERGE, fields, projectInfo } from '../links/routes.js'
+import { rpcError } from '../kernel/rpc-error.js'
 import { isObj } from '../kernel/json-value.js'
 import { RpcMethods } from '@cc/protocol'
 
@@ -14,6 +15,8 @@ import { RpcMethods } from '@cc/protocol'
  * rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
  */
 type ProjectsContext = {
+  /** The hub that offered itself on a connection (`RpcServices.hubs`): the one a place is made for (#2677) */
+  hubs?: { on?(client: number): { id: string; name: string } | undefined }
   readonly projects: Pick<SessionProjects, 'registry' | 'creation' | 'deletion' | 'files'>
   externalApps?: Pick<ExternalApps, 'refresh'>
   terminals?: Pick<TerminalService, 'closeCwd'>
@@ -45,6 +48,19 @@ const OWN: readonly Declaration<ProjectsContext>[] = [
     route: { kind: 'machine', result: projectInfo },
     handler: async ({ name, parent, source }, { externalApps, projects }) => {
       const info = await projects.creation.createProject(name, parent, source)
+      externalApps?.refresh()
+      return info
+    },
+  }),
+  declare('places.make', {
+    // Not 'asks': the hub's trust rule for a place is checked only where a start makes it (`RemoteAgents.startOn`)
+    rights: 'link',
+    // A hub sends it on to the machine named; there the hub is the one that offered itself on the connection it came in on (#2677)
+    route: { kind: 'machine', result: projectInfo },
+    handler: async ({ project, git, branch }, { externalApps, hubs, projects }, ctx) => {
+      const hub = ctx ? hubs?.on?.(ctx.client) : undefined
+      if (!hub) throw rpcError('Only a linked computer makes a place here, once it has offered itself on this connection.')
+      const info = await projects.creation.makePlace(hub, { project, git, branch })
       externalApps?.refresh()
       return info
     },

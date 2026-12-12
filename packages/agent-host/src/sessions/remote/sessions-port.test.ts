@@ -178,6 +178,16 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     expect(await impl.stop('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
     expect(await impl.archive('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
   })
+
+  // #2677: a start in a project here makes a new place there, which is a new worktree whether or not the start asked for one
+  it("answers a start in a place as one in a new worktree, and one in a linked project named as it asked", async () => {
+    const started = { ok: true as const, state: 'working' as const, sessionId: 'm1.c', sessionName: 'child', tool: 'claude', taskMail: 'hub.m_1' }
+    const impl = remoteSessions({ reader: () => null, remote: () => ({ start: async () => started, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links', address: () => undefined, emit: () => {} })
+    const far = { id: 'm1.p9', name: 'far', path: '/far', defaultTool: null, machine: 'Box', machineId: 'm1' }
+    expect(await impl.start('h1', { task: 't', machine: 'Box' }, { here: { id: 'p1', name: 'shop' }, anywhere: false })).toMatchObject({ project: 'shop', machine: 'Box', worktree: true })
+    expect(await impl.start('h1', { task: 't' }, { here: null, there: far, anywhere: true })).toMatchObject({ project: 'far', machine: 'Box', worktree: false })
+    expect(await impl.start('h1', { task: 't', worktree: true }, { here: null, there: far, anywhere: true })).toMatchObject({ worktree: true })
+  })
 })
 
 /*

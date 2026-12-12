@@ -50,10 +50,10 @@ task (a hub restart, a link drop) leaves an idle session there under the child's
 on the hub follows; nothing runs in it until a person types into it.
 
 The machine keeps the child one level below the caller in the agent
-depth (`agentDepth`); a machine whose build would drop it (it has no `projects.origin`) is refused, so two machines
-linked both ways cannot start each other's sessions past the setting. The checkout is matched by its origin's
-repository (`gitRemoteKey`): a local-path remote never matches across machines, and answers show the repository,
-never the address as written, which can carry a token. No caller answers a card there, the Assistant included: what that
+depth (`agentDepth`); a machine whose build would drop it (it has no `places.make`) is refused, so two machines
+linked both ways cannot start each other's sessions past the setting. The child works in a new place of the project
+there, a clone of its `origin` (#2677): a project with no network `origin` is refused, and answers show the repository
+(`gitRemoteKey`), never the address as written, which can carry a token. No caller answers a card there, the Assistant included: what that
 computer runs is allowed there, by the person (#2633); a caller is told of the card only. A
 turn is the one it gave only on evidence: the machine's record of this hub's own instruction, taken while no other
 turn ran there, with no other message since and not since the hub last lost sight of the child (a link drop, a

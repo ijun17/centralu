@@ -42,9 +42,9 @@
 
 ## create_project (the Assistant) > auto: create_project follows the caller preset on every call
 > centralu {"action":"create_project","args":{"name":"first","git":"https://127.0.0.1:<port>/shop.git"}}
-<! Nothing was made: This machine could not reach the host of https://127.0.0.1:<port>/shop.git.
+<! Nothing was made: This machine could not reach the host of 127.0.0.1/shop.
 > centralu {"action":"create_project","args":{"name":"second","git":"https://127.0.0.1:<port>/shop.git","parent":"<tmp>/cc-newproj-XXXXXX"}}
-<! Nothing was made: This machine could not reach the host of https://127.0.0.1:<port>/shop.git.
+<! Nothing was made: This machine could not reach the host of 127.0.0.1/shop.
 
 ## create_project (the Assistant) > ask: create_project follows the caller preset on every call
 > centralu {"action":"create_project","args":{"name":"first","git":"https://127.0.0.1:<port>/shop.git"}}
@@ -57,7 +57,7 @@
 ## create_project (the Assistant) > raises a card with the full path, makes nothing until the person approves, then makes and registers it
 > centralu {"action":"create_project","args":{"name":"shop","git":"https://127.0.0.1:<port>/shop.git"}}
 < Asked the person to create the project "shop" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="create_project") failed after the person's card: Nothing was made: This machine could not reach the host of https://127.0.0.1:<port>/shop.git.
+! notice: centralu(action="create_project") failed after the person's card: Nothing was made: This machine could not reach the host of 127.0.0.1/shop.
 
 ## create_project (the Assistant) > makes nothing when the person denies it
 > centralu {"action":"create_project","args":{"name":"shop","git":"https://127.0.0.1:<port>/shop.git"}}
@@ -82,7 +82,21 @@
 ## create_project (the Assistant) > "always" on the card makes this one folder and remembers nothing
 > centralu {"action":"create_project","args":{"name":"one","git":"https://127.0.0.1:<port>/shop.git"}}
 < Asked the person to create the project "one" (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="create_project") failed after the person's card: Nothing was made: This machine could not reach the host of https://127.0.0.1:<port>/shop.git.
+! notice: centralu(action="create_project") failed after the person's card: Nothing was made: This machine could not reach the host of 127.0.0.1/shop.
 > centralu {"action":"create_project","args":{"name":"two","git":"https://127.0.0.1:<port>/shop.git"}}
 < Asked the person to create the project "two" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
+
+## places.make > makes a clone on a new branch in the worktrees folder, named as the hub's project, trusted, recorded as made from it
+
+## places.make > makes a new place each time, never one made before
+
+## places.make > is refused on a connection no hub offered itself on, and makes nothing
+
+## places.make > leaves nothing behind when the clone fails: no folder, no project, no record
+
+## places.make > is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder
+
+## places.make > refuses a branch that is not one, and an address it does not clone, before making anything
+
+## places.make > keeps its record only for a place, and deletes it with the project

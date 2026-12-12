@@ -1,8 +1,15 @@
 import type Database from 'better-sqlite3'
 import type { ProjectInfo, SavedCommand, ToolDefaults } from '@cc/protocol'
-import { asObj, isObj } from '../../kernel/json-value.js'
+import { asObj, filled, isObj } from '../../kernel/json-value.js'
 import { parseJson, readJsonList } from '../../kernel/json.js'
 import { z } from 'zod'
+import { writeStoreKey } from './store-keys.js'
+
+/** The app setting that records which hub's project a place was made from (#2677, `ProjectRecords.beginPlace`) */
+export const placeKey = (projectId: string) => `place_of:${projectId}`
+
+/** The hub and project a place is made from */
+type PlaceFrom = { hub: { id: string; name: string }; project: { id: string; name: string } }
 
 /** The projects table: what a project remembers (its commands, worktree setup, tool defaults, trust) and where it sits in the sidebar */
 export class ProjectRecords {
@@ -20,6 +27,50 @@ export class ProjectRecords {
          ON CONFLICT(path) DO UPDATE SET name = excluded.name`,
       )
       .run(p.id, p.path, p.name, Date.now(), p.trusted ? 1 : 0)
+  }
+
+  /**
+   * A place (#2677) begun: the record of the hub and project it is made from (`place_of:<id>`, an app setting, so no store
+   * step), written before its folder is and marked `begun` until `addPlace` writes its row. The trash's project purge
+   * deletes the record with the row
+   */
+  beginPlace(id: string, from: PlaceFrom): void {
+    writeStoreKey(this.db, placeKey(id), JSON.stringify({ ...from, begun: true }))
+  }
+
+  /** A place made: its project row, trusted, and its record without the `begun` mark, in one transaction */
+  addPlace(p: { id: string; path: string; name: string }, from: PlaceFrom): void {
+    this.db.transaction(() => {
+      this.addProject({ ...p, trusted: true })
+      writeStoreKey(this.db, placeKey(p.id), JSON.stringify(from))
+    })()
+  }
+
+  /**
+   * The ids of places still marked `begun` that have no project row: a host stopped while making them. A record with no
+   * row and no mark is left alone: a build before places leaves one when it deletes a place, whose folder is the person's
+   */
+  unfinishedPlaces(): string[] {
+    const prefix = placeKey('')
+    return this.db
+      .prepare<unknown[], { key: string; value: string }>(`SELECT key, value FROM app_settings WHERE substr(key, 1, ?) = ? AND substr(key, ?) NOT IN (SELECT id FROM projects)`)
+      .all(prefix.length, prefix, prefix.length + 1)
+      .filter((r) => asObj(parseJson(r.value)).begun === true)
+      .map((r) => r.key.slice(prefix.length))
+  }
+
+  /** An unfinished place's record let go, once its folder is */
+  forgetPlace(id: string): void {
+    writeStoreKey(this.db, placeKey(id), null)
+  }
+
+  /** The hub and project a place was made from (`beginPlace`), as `ProjectInfo.placeOf`; none for any other project or a record that does not read as one */
+  placeOf(projectId: string): { hubId: string; projectId: string } | undefined {
+    const row = this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(placeKey(projectId))
+    const v = asObj(parseJson(row?.value))
+    const hubId = filled(asObj(v.hub).id)
+    const from = filled(asObj(v.project).id)
+    return hubId && from ? { hubId, projectId: from } : undefined
   }
 
   /**

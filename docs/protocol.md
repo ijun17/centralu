@@ -498,7 +498,8 @@ own. The UI still talks to one host; linking added to the protocol and raised no
   parameter, absent meaning the hub: `agents.detect`, `agents.capabilities`, `agents.models`,
   `agents.usage`, `usage.history`, `agents.versions`, `agents.setAutoApplyVersions`, `agents.applyVersions`,
   `agents.sleepPolicy`, `agents.setSleepPolicy` (#568),
-  `projects.add`, `projects.create`, `projects.createPreview` (#515), `projects.inspect` (#1220), `processes.strays`, `processes.stop`. Lists the UI rebuilds from
+  `projects.add`, `projects.create`, `projects.createPreview` (#515), `projects.inspect` (#1220), `places.make` (#2677: made
+  there only for a hub that offered itself on the connection), `processes.strays`, `processes.stop`. Lists the UI rebuilds from
   (`sessions.list`, `projects.list`, `trash.list`, `subagents.usage`, `messages.search`, `apps.list`,
   `approvals.rules`) are merged across machines. A machine that cannot be
   reached is left out of the merge; `trash.list` and `subagents.usage` name those (`unreached`, #841) and `trash.empty`

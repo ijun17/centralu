@@ -36,19 +36,26 @@ class Machine {
   deleted: string[] = []
   interrupted = 0
   cut: OrchestratedSession['interruption']
+  /** Each place a start asked the machine for (#2677), and what the next one answers */
+  places: { machineId: string; spec: { project: { id: string; name: string }; git: string; branch: string } }[] = []
+  placeAnswer: Awaited<ReturnType<LinkedSessions['makePlace']>> | null = null
   /** Typed by the members it fakes, so a change to one of them breaks the build here */
-  reader(): Pick<LinkedSessions, 'read' | 'list' | 'machineLinked' | 'machineNamed' | 'createSession' | 'projects' | 'origin' | 'interrupt' | 'deleteSession'> {
+  reader(): Pick<LinkedSessions, 'read' | 'list' | 'machineLinked' | 'machineNamed' | 'createSession' | 'projects' | 'makePlace' | 'interrupt' | 'deleteSession'> {
     return {
       read: async () => ({ ok: true, state: this.state, lines: [] }),
       list: async () => (this.made || this.listed ? [{ sessionId: CHILD, name: 'Child', project: 'app', state: this.state, tool: 'claude', preview: '', machine: 'Box', ...(this.cut ? { interruption: this.cut } : {}) }] : []),
       machineLinked: () => true,
-      machineNamed: (n: string) => (n === 'Box' ? { id: 'm1', name: 'Box' } : null),
+      machineNamed: (n: string) => (n === 'Box' ? { id: 'm1', name: 'Box' } : n === 'Far' ? { id: 'm2', name: 'Far' } : null),
       createSession: async () => {
         this.made++
         return { ok: true, sessionId: CHILD, name: 'Child' }
       },
       projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: 'app', path: '/app', defaultTool: null }], away: [], machines: [{ machine: 'Box', machineId: 'm1' }] }),
-      origin: async () => ({ ok: true, origin: 'git@github.com:me/app.git' }),
+      makePlace: async (machineId, spec) => {
+        this.places.push({ machineId, spec })
+        const n = this.places.length
+        return this.placeAnswer ?? { ok: true, base: 'main at 1a2b3c4', project: { id: `m1.place${n}`, name: spec.project.name, path: `/w/places/${n}/${spec.project.name}`, defaultTool: null, trusted: true, machine: 'Box', machineId } }
+      },
       interrupt: async () => {
         this.interrupted++
         return { ok: true }
@@ -90,6 +97,8 @@ let told: string[]
 let more: Record<string, unknown>
 /** This computer's mail across the link: null when its mail is not running */
 let linkedMail: ReturnType<typeof mail.api> | null
+/** The caller's project's git, as a place's method reads it (`projectRemote`) */
+let remote: { isRepo: boolean; origin: string | null }
 
 /** The sessions' `presetAsks` as it is: the caller's preset read against the table, a crossing let through logged */
 function presetAsks(id: string, action: PresetAction, risky: boolean, log?: string): boolean {
@@ -121,7 +130,7 @@ function agents(): RemoteAgents {
     modulesOver({
       mail: { view: { linkedMail, notice: (_to: string, text: string) => void told.push(text) } },
       preferences: { store: { uiPreferences: () => DEFAULT_UI_PREFERENCES } },
-      projects: { registry, files: { projectOrigin: async () => 'https://github.com/me/app' } },
+      projects: { registry, files: { projectRemote: async () => remote } },
     }),
   )
   ra.restore()
@@ -135,6 +144,7 @@ beforeEach(() => {
   machine = new Machine()
   mail = new Mail()
   linkedMail = mail.api()
+  remote = { isRepo: true, origin: 'https://user:secret@github.com/me/app.git' }
   meta = new Map([[caller.id, caller]])
   told = []
   more = {}
@@ -229,33 +239,104 @@ describe("a start in a linked machine's project", () => {
     expect(await made(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.taskRefused(DROPPED) })
   })
 
-  /*
-   * A caller that starts only in its own project (owner 12-05 B-21): the linked project named is its own when it is a checkout of its
-   * project's repository, the same `origin` as a start on a machine finds; it is made there behind the machine's card, as that start is
-   */
-  describe('named by a caller that starts only in its own project', () => {
-    const own = { id: 'p1', name: 'p' }
-    it('is made there behind the card when it has the same origin as its project', async () => {
-      const asked: unknown[] = []
-      more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
-      const ra = agents()
-      expect(await start(ra, { machine: undefined }, { here: own, there: far, anywhere: false })).toMatchObject({ ok: true, text: expect.stringContaining('in far on Box') })
-      expect(asked).toHaveLength(1)
-      expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'far' })
-    })
+  // #2677: no origin makes a linked project a caller's own; only the Assistant starts in another project
+  it('is refused with the way to the Assistant for a caller that starts only in its own project, whatever its origin', async () => {
+    expect(await start(agents(), { machine: undefined }, { here: { id: 'p1', name: 'p' }, there: far, anywhere: false })).toEqual({ ok: false, error: START_TEXTS.otherProject('far') })
+    expect(machine.made).toBe(0)
+    expect(machine.places).toEqual([])
+  })
 
-    it('is refused with the way to the Assistant when its origin is another', async () => {
-      more = { linkedReader: { ...machine.reader(), origin: async () => ({ ok: true, origin: 'git@github.com:me/other.git' }) } }
-      expect(await start(agents(), { machine: undefined }, { here: own, there: far, anywhere: false })).toEqual({ ok: false, error: START_TEXTS.otherProject('far') })
-      expect(machine.made).toBe(0)
-    })
+  it('is refused when another machine is named: a place is made only of a project of this computer', async () => {
+    expect(await start(agents(), { machine: 'Far' }, { here: null, there: far, anywhere: true })).toEqual({ ok: false, error: REMOTE_START_TEXTS.placeOfLinked('far', 'Box') })
+    expect(machine.made).toBe(0)
+    expect(machine.places).toEqual([])
+  })
+})
+
+/*
+ * A start on a machine in a project of this computer (#2677): a new place there each time, a clone of the project's origin on a new branch,
+ * registered there as made from it; the child is made in it and every name it shows is the project's
+ */
+describe('a place a start makes on a machine', () => {
+  it("asks the machine for a new place of the caller's project, then makes the child in it with no worktree of its own", async () => {
+    const seen: unknown[] = []
+    more = { linkedReader: { ...machine.reader(), createSession: async (p: unknown, o: unknown) => (seen.push([p, o]), { ok: true, sessionId: CHILD, name: 'Child' }) } }
+    const ra = agents()
+    const r = await start(ra)
+    // The origin's user and password stay here (owner 2026-12-12, Q-A): the machine clones with its own sign-in
+    expect(machine.places).toEqual([{ machineId: 'm1', spec: { project: { id: 'p1', name: 'p' }, git: 'https://github.com/me/app.git', branch: expect.stringMatching(/^centralu\/task-text-/) } }])
+    expect(seen).toEqual([[expect.objectContaining({ id: 'm1.place1', name: 'p' }), { tool: 'claude', name: 'TASK-TEXT', preset: 'ask', callerPreset: 'ask' }]])
+    // Named as the project here, in a new worktree; what it holds said by the repository's name, never its address
+    const branch = machine.places[0]!.spec.branch
+    expect(r).toEqual({ ok: true, text: expect.stringContaining(`in p on Box, in a new worktree, as your child.`) })
+    expect(r).toEqual({ ok: true, text: expect.stringContaining(REMOTE_START_TEXTS.placeNote('github.com/me/app', branch, 'main at 1a2b3c4')) })
+    expect(JSON.stringify(r)).not.toContain('secret')
+    expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'p', worktree: branch })
+  })
+
+  it('shows the person the project here and the new branch on its card', async () => {
+    const asked: unknown[] = []
+    more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
+    await start(agents())
+    expect(asked).toEqual([expect.objectContaining({ project: { id: 'p1', name: 'p' }, machine: 'Box', worktree: { branch: machine.places[0]!.spec.branch } })])
+  })
+
+  // Owner 2026-12-12 (#2677 Q-A): a sign-in in an http(s) address is not sent; ssh's user is how ssh signs in, and goes as it is
+  it.each([
+    ['an https token as the user', 'https://ghp_TOKEN@github.com/me/app.git', 'https://github.com/me/app.git'],
+    ['an http user and password with an @ in it', 'http://me:p@ss@git.example.com:8080/me/app.git', 'http://git.example.com:8080/me/app.git'],
+    ['an https address with no sign-in', 'https://github.com/me/app.git', 'https://github.com/me/app.git'],
+    ['an scp-style ssh address', 'git@github.com:me/app.git', 'git@github.com:me/app.git'],
+    ['an ssh:// address', 'ssh://git@github.com/me/app.git', 'ssh://git@github.com/me/app.git'],
+  ])('sends %s as the machine is to clone it', async (_what, origin, sent) => {
+    remote = { isRepo: true, origin }
+    await start(agents())
+    expect(machine.places.map((p) => p.spec.git)).toEqual([sent])
+  })
+
+  it('makes a new place for every start, never one made before (owner 2026-12-12)', async () => {
+    const ra = agents()
+    await start(ra)
+    await start(ra)
+    expect(machine.places).toHaveLength(2)
+    expect(machine.places[0]!.spec.branch).not.toBe(machine.places[1]!.spec.branch)
+  })
+
+  it.each([
+    ['not a git repository', { isRepo: false, origin: null }, 'not_git'],
+    ['no origin', { isRepo: true, origin: null }, 'no_origin'],
+    ['a local folder as its origin', { isRepo: true, origin: '/Users/me/app' }, 'local_origin'],
+  ] as const)('is refused for a project with %s before anything is asked or made', async (_what, given, why) => {
+    const asked: unknown[] = []
+    more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
+    remote = given
+    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.cannotCopy('Box', why) })
+    expect(asked).toEqual([])
+    expect(machine.places).toEqual([])
+    expect(machine.made).toBe(0)
+  })
+
+  it.each([
+    ['an older machine', { ok: false, older: true } as const, REMOTE_START_TEXTS.older('Box')],
+    ['a clone that failed there', { ok: false, said: { fact: 'failed', computer: 'Box', cause: 'There is no repository at the address.' } } as const, REMOTE_START_TEXTS.cloneFailed('Box', 'github.com/me/app', 'There is no repository at the address.')],
+    ['a machine that went away', { ok: false, said: DROPPED } as const, REMOTE_START_TEXTS.notStarted('Box', DROPPED)],
+  ])('says so for %s, and starts no session', async (_what, answer, said) => {
+    machine.placeAnswer = answer
+    expect(await start(agents())).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: said } }) })
+    expect(machine.made).toBe(0)
+  })
+
+  it('makes no place for an untrusted project: the start is refused as any start in it is', async () => {
+    store.projects.setProjectTrusted('p1', false)
+    expect(await start(agents())).toMatchObject({ ok: false, error: expect.stringContaining('"p" is not trusted') })
+    expect(machine.places).toEqual([])
   })
 })
 
 describe('the work a start gives a child on a linked machine (#1948 step 6)', () => {
   it("gives the start's task as it was written, as mail across the link from the caller that needs its reply (design §5, §12: no frame)", async () => {
     const ra = agents()
-    expect(await start(ra)).toMatchObject({ ok: true, text: expect.stringContaining(`Started "Child" (${CHILD}) in app on Box, as your child. The task went to it as hub.m_1`) })
+    expect(await start(ra)).toMatchObject({ ok: true, text: expect.stringContaining(`Started "Child" (${CHILD}) in p on Box, in a new worktree, as your child. The task went to it as hub.m_1`) })
     expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'TASK-TEXT' }])
   })
 
@@ -274,15 +355,16 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
 })
 
 /*
- * The project a start with `machine` makes its child in (S3-18, end-S1 pass §2 item 4): the machine's checkout of the project placed, the
+ * The project a start with `machine` makes its child in (S3-18, end-S1 pass §2 item 4): a new place of the project placed (#2677), the
  * caller's own when it names none; with none at all, refused. The linked project named, on that machine, is the start in its project
  */
 describe('the project a start on a machine goes to', () => {
-  it('is the checkout there of another project named, which is gated as its own', async () => {
+  it('is a place of another project named, which is gated as its own', async () => {
     store.projects.addProject({ id: 'p2', path: '/p2', name: 'other' })
     expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
     store.projects.setProjectTrusted('p2', true)
-    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in other on Box') })
+    expect(machine.places.map((p) => p.spec.project)).toEqual([{ id: 'p2', name: 'other' }])
   })
 
   it('is refused for a caller with no project that names none, as the Assistant (owner question, S3-18)', async () => {
@@ -293,15 +375,13 @@ describe('the project a start on a machine goes to', () => {
 
   it("is the Assistant's too once it names a project", async () => {
     meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
-    expect(await start(agents(), {}, { here: { id: 'p1', name: 'p' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in app on Box') })
+    expect(await start(agents(), {}, { here: { id: 'p1', name: 'p' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in p on Box') })
   })
 
-  it("is the linked project named when it is on that machine, made there for the Assistant with no checkout looked for", async () => {
+  it('is the linked project named when it is on that machine, made there for the Assistant with no place made', async () => {
     const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
-    const origin = vi.fn(async () => ({ ok: true, origin: null }))
-    more = { linkedReader: { ...machine.reader(), origin } }
     expect(await start(agents(), {}, { here: null, there: far, anywhere: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
-    expect(origin).not.toHaveBeenCalled()
+    expect(machine.places).toEqual([])
   })
 })
 

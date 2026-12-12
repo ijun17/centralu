@@ -12,13 +12,14 @@ import type { AcrossRefusal, LinkedSessions } from '../kernel/linked-sessions.js
 import { gitOriginUrl, isRepo } from '../dev-services/git.js'
 import { later } from '../kernel/later.js'
 import { gitValidBranchName } from '../dev-services/git-worktree.js'
-import { cloneInto } from './project-clone.js'
+import { cloneInto, shownRepository } from './project-clone.js'
 import { canonicalPath, isInside } from '../dev-services/path-guard.js'
 import { makeProjectFolder, projectFolderTarget, type ProjectFolderTarget } from './project-folder.js'
 import { familyOf, traitsFor } from '../os.js'
 import { expandHome } from '../os/rules.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { realOs } from '../os/real.js'
+import { makePlace, sweepUnfinishedPlaces, type PlaceSpec } from './places.js'
 
 /** Why add_project stops before the card: where, and what is there */
 export type FolderRefused = { where: string; why: 'missing' | 'file' } | { where: string; why: 'project'; project: { name: string; id: string } }
@@ -46,6 +47,8 @@ export type ProjectCreationHost = Pick<SessionCore, 'emit' | 'onEvent' | 'store'
   readonly creationTexts: ProjectCreationTexts
   /** The links to other machines, once wired, else null */
   readonly linkedReader: LinkedSessions | null
+  /** This machine's Centralu worktrees folder, where a place is made (#2677) */
+  readonly worktreeRoot: string
 }
 
 /** What a folder is, as `projects.inspect` answers (#1220) */
@@ -269,7 +272,7 @@ export class ProjectCreation {
     const target = await this.newProjectTarget(name, parent, source)
     makeProjectFolder(target)
     if (source) {
-      console.error(`[projects] cloning ${source.git}${source.branch ? ` (${source.branch})` : ''} into ${target.path}`)
+      console.error(`[projects] cloning ${shownRepository(source.git)}${source.branch ? ` (${source.branch})` : ''} into ${target.path}`)
       try {
         await cloneInto(source.git, target.path, target.parent, source.branch)
       } catch (e) {
@@ -286,6 +289,19 @@ export class ProjectCreation {
     // Every window learns of it, the one that asked included: the Assistant's card answers no list (#515)
     this.host.emit({ type: 'projects_changed' })
     return info
+  }
+
+  /** How a place's clone is made (`cloneInto`); a test clones a local fixture, an address `cloneInto` refuses */
+  clonePlace: (git: string, into: string, cwd: string) => Promise<void> = cloneInto
+
+  /** A place a linked hub asks for (#2677, `places.make`): `makePlace` (places.ts) */
+  makePlace(hub: { id: string; name: string }, spec: PlaceSpec): Promise<ProjectInfo & { base: string }> {
+    return makePlace(this.host, this.registry, this.clonePlace, hub, spec)
+  }
+
+  /** At the host's start: `sweepUnfinishedPlaces` (places.ts) */
+  sweepUnfinishedPlaces(): void {
+    sweepUnfinishedPlaces(this.host)
   }
 
   /**

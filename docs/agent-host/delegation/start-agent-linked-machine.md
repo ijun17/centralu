@@ -1,10 +1,38 @@
 # Starting an agent on a linked machine
 
 **On a linked machine** (#1038, `sessions/remote/remote-agents.ts`). `sessions` start's `machine` (a linked machine's id or name) starts the
-child on that machine, in its checkout of the project named (or of the caller's own project): the same `origin` remote on both
-sides (`projects.origin`, compared by `gitRemoteKey`, so `git@github.com:me/app.git` and `https://github.com/me/app` are
-one repository). No such checkout is refused with that machine's projects and their origins; two checkouts are
-refused unless one has the caller's project's name; a machine that cannot be reached is refused as unreachable. The
+child on that machine, in a new **place** of the project named (or of the caller's own project), made for this start
+alone (#2677, owner 2026-12-12): nothing on the machine is taken to be the project, by its `origin` or anything else.
+
+- **What a place is.** A new folder `<worktrees>/places/<id>/<project name>` in that machine's Centralu worktrees folder,
+  holding a clone of the project's `origin` on a new branch (`agentBranch`, as a local worktree's), registered there as a
+  project named as the hub's, trusted, with the record `place_of:<id>` of the hub and project it was made from
+  (`places.make`, `ProjectCreation.makePlace`). A linked machine is the person's own device, so a place of a trusted
+  project is trusted with no card or trust step there; the hub asks only for a project it trusts, after its start gate.
+  That gate is the start's, so `places.make` is a link's method (`rights: 'link'`): the limited credential cannot have
+  a hub make a place of any address directly.
+  Every name a session there shows is the project's (the place's folder is named for it), and the start's answer says
+  what the place holds: `its worktree is a new clone of <repository>, branch <branch> from <base>: commits not pushed
+  from this computer are not in it`. The repository is said by `gitRemoteKey`, never the address, which can carry a token.
+- **What it is made by.** One method, a clone of `origin` (`cloneOfOrigin`, `sessions/remote/place-copy.ts`); no setting
+  or argument picks another. A project it cannot copy is refused before anything is asked or made: not a git
+  repository, no `origin`, or a local folder as its `origin` (`cannotCopy`). An http(s) `origin` is sent with no user or
+  password in it (owner 2026-12-12, Q-A): a token written into the address never leaves this computer, and the machine
+  clones with its own sign-in; with none, its clone fails in its own words (`cloneFailed`). An ssh `user@` (scp form or
+  `ssh://`) is how ssh signs in, not a secret, and is sent as it is.
+- **What a start leaves.** A clone that fails there leaves nothing (the folder goes, no row is written) and is answered
+  in that machine's sentence (`cloneFailed`), which names the repository, never the address. A host stopped while
+  making a place leaves it to its next start, which removes it (`sweepUnfinishedPlaces`, by its record still marked begun with no row). A start that fails after its place was made (the session could not be
+  made) leaves the place as a project there, as a project made by hand would be. A machine whose build has no
+  `places.make` answers that it does not know the method: the start is refused as one of an older Centralu (`older`).
+- **The hub's view.** The place's `ProjectInfo.placeOf` names the hub and its project; the hub passes it on to its
+  windows only for a place of its own project (`Qualifier.project`, by `LinkDeps.hubSelf`). Deleting the project on the
+  hub, or removing the link, leaves its places on the machine as that machine's projects, as any project there is;
+  `placeOf` then names a hub project that no longer exists, which reads as the machine's own project.
+- **A linked project named.** The Assistant's start in a linked machine's project is made in that project as it is,
+  with no card and no place; naming it with another machine is refused (`placeOfLinked`).
+
+A machine that cannot be reached is refused as unreachable. The
 caller's gates are the same (a session of a trusted project, not at the last level) and are read again after
 the card. The card is `agent_start` with `machine`: it names the computer, is raised every time, and offers no
 "always": a remembered consent is a row tied to two projects of this computer, and a machine's project has none (#700); it is bounded like a local start's setup
@@ -42,9 +70,8 @@ means it runs under the hub's settings.
   newer stamp itself, so it still holds a replaced hub's unchanged settings off the hosts below it. A hub from before
   stamps sends none either: its offer is taken, drops the stamp held here, and is not handed on.
 
-Only network remotes match (`gitRemoteKey`), and a refusal names repositories, never the addresses as written. Its
-task is the caller's text, sent as mail. Standing instructions for the project's sessions are its AGENTS.md, which the
-checkout there carries; Centralu keeps none of its own (the project setting went, owner 2026-12-05).
+Its task is the caller's text, sent as mail. Standing instructions for the project's sessions are its AGENTS.md, which
+the place's clone carries; Centralu keeps none of its own (the project setting went, owner 2026-12-05).
 
 **Its work is mail** (design §5, §6). The start's task is mail from the caller that needs the child's reply, sent across the link
 as every mail across is (`LinkedMail.send`, `MailAcross.send`, `host.mail`): the machine writes it under the id the hub picked,

@@ -55,8 +55,8 @@ start." The descriptions are the design's texts W3–W6 word for word (`tools/*-
   are woken when it answers … When it has finished, archive it: …" (W20). The task is the child's first mail, so the
   child's result is its reply, which wakes the caller like any mail ([Mail](#mail)); there is no preamble, no waiting and
   no report of a turn's end. A task longer than a mail's body limit starts nothing. Only the Assistant starts in another project
-  (see [Roles](#roles)); `machine` starts it on a linked machine, in the checkout there of the caller's project (or, for
-  the Assistant, of the project named).
+  (see [Roles](#roles)); `machine` starts it on a linked machine, in a new place there of the caller's project (or, for
+  the Assistant, of the project named): a clone on a new branch, made for that start (#2677).
 - **`sessions compact`** compacts the caller's own conversation when its turn ends ([context-compaction.md](context-compaction.md));
   the compaction notice names it.
 - **`app find`** shows an app the session can use and `app call` reaches it: there is no attach or detach step. `app guide`
@@ -125,8 +125,8 @@ type Role = {
   place this is decided for the tool (`Role.refusesChange`, 'self' for the session itself); beside it, a session's
   credential is refused its own model and effort over RPC too (the `own` list, [method-rights.md](../generated/method-rights.md)).
 - **A start in another project** is the Assistant's only (owner 12-05 B-21): any other session that names another project
-  is refused with one sentence that says to mail the Assistant. A linked machine's project counts as the caller's own when
-  it is a checkout of the same repository (the same `origin`). A start in an untrusted project is refused (#2654). The session made there is given the task as mail from
+  is refused with one sentence that says to mail the Assistant. A linked machine's project is another project whatever its
+  `origin` (#2677). A start in an untrusted project is refused (#2654). The session made there is given the task as mail from
   the caller, whose reply comes back the same way. The caller is
   recorded as its starter (`starterOf`: `askedBy` names a same-project starter only), so it may stop or archive it; mail
   to it is plain mail, as to any session (#2633). What would refuse the start (an untrusted target, the caller's level) is said before the card.

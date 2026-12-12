@@ -71,8 +71,6 @@ export type MachineDeps = LinkDeps & {
   hub: MachineSide
   /** Mail's rule that a rollback does not go back across the release its tables changed in (docs/plans/mailbox.md D28), and its refusal: the links know no mail */
   mailSwitch: { rollbackCrossesMailSwitch(current: string, previous: string): boolean; mailSwitchRollbackText(machine: string, previous: string, current: string): string }
-  /** The reverse direction (#550): this hub's id and name, offered to every machine (`host.hubOffer`). Without them no machine is offered anything and its calls are dropped */
-  hubSelf?: () => { id: string; name: string }
   /** Whether `reverse` takes mail from sessions this hub started on a machine (`hub.mail`, #2067); said to every machine in the offer */
   hubMail?: boolean
   /** Whether `reverse` answers `hub.apps` and `hub.appCall` (#1938, docs/plans/remote-hub.md §13.6); said in the offer so a machine never calls an older hub, which would leave the call unanswered */

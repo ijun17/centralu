@@ -111,6 +111,7 @@ export class ProjectRegistry {
     const row = this.projectRow(id)
     const git = await gitSummary(this.files().workspace(id, path).git)
     const stored = row?.defaultTool
+    const placeOf = this.host.store.projects.placeOf(id)
     return {
       id, path, name: basename(path), defaultTool: this.host.firstTool(stored),
       // Trust (M4, decision 3) — reads the same column as the app runtime. The trust toggle on screen shows
@@ -128,6 +129,7 @@ export class ProjectRegistry {
       // A folder of the user folder registered in place (#1141), or a project added again at one: deleting the project moves the
       // folder to app-trash/ (#1204, #1301)
       ...(adopted.projects.has(id) || this.apps().atAdoptedFolder(path, adopted.folders) ? { fromUserFolder: true } : {}),
+      ...(placeOf ? { placeOf } : {}),
       // Manager slot and trunk (#76). Treated as absent if the pointed-to session does not exist or
       // is archived — so the screen never navigates to a ghost slot, this side (which knows about
       // sessions) does the check

@@ -26,6 +26,18 @@ describe('a linked machine\'s events about itself', () => {
   })
 })
 
+// #2677: a place says which hub's project it was made of; only that hub draws it inside the project, in its own terms
+describe("a linked machine's place", () => {
+  const place = { id: 'p9', name: 'shop', path: '/w/places/9/shop', placeOf: { hubId: 'hub-1', projectId: 'p-hub' } }
+
+  it("keeps placeOf for the hub it was made for, and drops it for another hub or a hub that does not know its own id", () => {
+    expect(new Qualifier('m1', 1, undefined, () => 'hub-1').project(place)).toMatchObject({ id: 'm1.p9', placeOf: { hubId: 'hub-1', projectId: 'p-hub' } })
+    expect(new Qualifier('m1', 1, undefined, () => 'hub-2').project(place)).not.toHaveProperty('placeOf')
+    expect(new Qualifier('m1', 1).project(place)).not.toHaveProperty('placeOf')
+    expect(new Qualifier('m1', 1, undefined, () => 'hub-1').project({ ...place, placeOf: 'hub-1' })).not.toHaveProperty('placeOf')
+  })
+})
+
 // #1604: the sender of the message a turn ran for is named as a message's sender is, or the hub could not match it to its own
 describe('the origin a linked machine says a turn ran for', () => {
   const q = new Qualifier('m1', 1)

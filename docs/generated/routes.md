@@ -214,6 +214,7 @@ Goes to the machine the optional `machine` parameter names, the hub when absent.
 - `agents.sleepPolicy`
 - `agents.usage`: a tool on the hub's account reads its limits on the hub; answer rewritten
 - `agents.versions`
+- `places.make`: answer rewritten
 - `processes.stop`
 - `processes.strays`
 - `projects.add`: answer rewritten

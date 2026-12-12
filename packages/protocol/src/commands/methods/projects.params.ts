@@ -98,6 +98,13 @@ export const projectsParams = {
     source: GitSource.optional(),
     ...machineParam,
   }),
+  /** A place (#2677): a clone of `git` on the new branch `branch`, made for the calling hub's `project` (`ProjectInfo.placeOf`) */
+  'places.make': z.object({
+    project: z.object({ id: z.string().min(1).max(200), name: z.string().min(1).max(255) }),
+    git: z.string().max(2048),
+    branch: z.string().min(1).max(255),
+    ...machineParam,
+  }),
   /**
    * Makes nothing; shown as the person types. With an empty name, `path` and `error` are null; otherwise exactly one is set,
    * `error` being the sentence `projects.create` would refuse with.
@@ -136,10 +143,7 @@ export const projectsParams = {
   }),
   'projects.list': z.object({}),
   'projects.gitStatus': z.object({ projectId: ProjectId }),
-  /**
-   * How a hub tells which linked machine's project is a checkout of one of its own (`gitRemoteKey`). Null: not a git
-   * repository, or no `origin`.
-   */
+  /** The project's `origin` remote, as housekeeping reads it. Null: not a git repository, or no `origin`. An older hub also matches checkouts by it */
   'projects.origin': z.object({ projectId: ProjectId }),
   'files.search': z.object({ projectId: ProjectId, query: z.string(), limit: z.number().default(20) }),
 } as const

@@ -125,7 +125,7 @@ export function linkedSessions(
    * deleted there; `LinkedHost`) is refused by that code, as any answered error
    */
   const [, viaSession] = reaching(owner, () => ({ fact: 'no_session' }))
-  const [findProject, viaProject] = reaching(owner, () => ({ fact: 'no_project' }))
+  const [findProject] = reaching(owner, () => ({ fact: 'no_project' }))
   const [findMachineRef, viaMachine] = reaching(machineById, (id) => ({ fact: 'unlinked', computer: id }))
   /** A project a machine made or added, read with the method's result schema: an answer that does not parse is `unreadable` */
   const projectMade = (method: 'projects.create' | 'projects.add', r: ({ ok: true; raw: unknown; m: MirroredMachine }) | AcrossRefusal) => {
@@ -361,13 +361,15 @@ export function linkedSessions(
       return { ok: true, allowed: r.state === 'on' }
     },
 
-    origin(project) {
-      return viaProject(project.id, async (m) => ({ raw: await port.call('projects.origin', { projectId: project.id }), m })).then((r) => {
-        if (!r.ok) return r
-        // The machine's answer, read with the method's result schema: one that does not parse is `unreadable`, not "no origin"
-        const read = RpcMethods['projects.origin'].result.safeParse(r.raw)
-        return read.success ? { ok: true as const, origin: read.data.origin } : refusal({ fact: 'unreadable', computer: r.m.name })
-      })
+    async makePlace(machineId, spec) {
+      const r = await viaMachine(machineId, async (m) => ({ raw: await port.call('places.make', { ...spec, machine: m.id }), m }))
+      // A machine whose build has no `places.make` answers that it does not know the method (rpc.ts)
+      if (!r.ok) return r.said.fact === 'failed' && /^Unknown method/.test(r.said.cause) ? { ok: false, older: true } : r
+      // Read with the method's result schema, already in the hub's terms (the route's `projectInfo`): one that does not parse is `unreadable`
+      const p = RpcMethods['places.make'].result.safeParse(r.raw)
+      if (!p.success) return refusal({ fact: 'unreadable', computer: r.m.name })
+      const { id, name, path, defaultTool, trusted, base } = p.data
+      return { ok: true, base: oneLineText(base, 300), project: { id, name: displayName(name), path: onePath(path), defaultTool, trusted, machine: r.m.name, machineId: r.m.id } }
     },
 
     interrupt(sessionId, by) {
