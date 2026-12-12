@@ -84,11 +84,11 @@ describe(`Claude Code calling Centralu's tools through a host (${recordedVersion
     expect(results(events).find((r) => r.callId === wait.callId)).toMatchObject({ ok: true, summary: expect.stringContaining('two') })
   })
 
-  it('centralu-start-elsewhere: a start that names another project is a failed result (create_sub takes no project), and the turn ends normally', async () => {
+  it("centralu-start-elsewhere: a session's create with no Assistant to ask is a failed result, and the turn ends normally", async () => {
     const { events } = await replay('centralu-start-elsewhere')
-    const start = calls(events).find((c) => c.summary.centralu?.tool === 'sessions' && JSON.stringify(c.input ?? {}).includes('"create_sub"'))!
-    expect(start.input).toMatchObject({ action: 'create_sub', args: { project: 'frames-record-other' } })
-    expect(results(events).find((r) => r.callId === start.callId)).toMatchObject({ ok: false, summary: expect.stringContaining('Wrong arguments for sessions create_sub') })
+    const start = calls(events).find((c) => c.summary.centralu?.tool === 'sessions' && JSON.stringify(c.input ?? {}).includes('"create"'))!
+    expect(start.input).toMatchObject({ action: 'create', args: { project: 'frames-record-other' } })
+    expect(results(events).find((r) => r.callId === start.callId)).toMatchObject({ ok: false, summary: expect.stringContaining('Not started: there is no Assistant to ask yet') })
     expect(of(events, 'turn_complete')).toHaveLength(1)
   })
 
