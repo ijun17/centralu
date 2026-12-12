@@ -78,7 +78,7 @@ real model with and without it (docs/tool-cost.md "Budgets"), and none of these 
 to the layer that is already before the mistake. The reminder tells a reader that rests ("is reminded if it rests"). A
 note or ask sent to an ask still owed says so in its result ("only this or handled ends it"). "Do not mail only to
 acknowledge…" moved into the ask and answer frames (§1.5), which are read just before such a mail. "To see how another
-session's work is going…" moved into the result of an ask sent to a session (§1.3) and of a start. The two "With no
+session's work is going…" moved into the result of an ask sent to a session the sender can read (§1.3) and of a start. The two "With no
 args" sentences moved to help (§1.2). The handled result says the sender is told. "A question back is an ask" made no
 difference (2/8 with it, 2/8 without); the ask frame and help say it at the reply. Optional argument names left the
 action lines (#2678); help lists them.
@@ -110,7 +110,7 @@ Added sentences:
 | after an answer that ended an ask, when the caller's own asks under it were withdrawn (§2.2 rule 3) | ` Withdrawn with it: your m_01Q "Which branch?".` | 47 |
 | `send` (either kind) to a party the caller owes an ask | ` You still owe it the answer to m_01T "Fix the flaky inbox test": the result goes there as mail(action="reply", args={mailId: "m_01T", kind: "answer", text: "…"}), a question about it with kind: "ask".` | 201 |
 | `send` or `reply` to the person | ` The person reads it as Markdown.` | 33 |
-| `send` ask to a session (#2749 item 5) | ` To see how it is going without interrupting it: sessions(action="read", args={sessionId: "9f8e7d6c"}).` | 103 |
+| `send` ask to a session the sender can read (not the Assistant, not a hub's session from a machine; #2749 item 5) | ` To see how it is going without interrupting it: sessions(action="read", args={sessionId: "9f8e7d6c"}).` | 103 |
 | an ask to the person | ` If they answer in the conversation instead of on its card, close it: mail(action="handled", args={mailId: "m_01P"}).` | 117 |
 
 "Still owes" is one helper over `owedBy` (dev-services/store/mail-replies.ts:62-64), filtered to the other side and the
