@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { NormalizedEvent } from '@cc/protocol'
 import { seedHeavyStore, type SeedSummary } from '../e2e/fixtures/heavy-store.js'
 import { Store } from '../packages/agent-host/src/dev-services/store.js'
+import { PERSON } from '../packages/agent-host/src/kernel/address.js'
 import { storedRows } from '../packages/agent-host/src/dev-services/stored-rows.test-helpers.js'
 import { SLOW } from './test-timing.js'
 
@@ -107,6 +108,34 @@ describe('heavy-store fixture', () => {
       store.close()
     }
   })
+
+  it('holds no mail unless asked, and the same session rows either way', async () => {
+    expect(a.mail).toBe(0)
+    const at = Date.UTC(2026, 11, 13)
+    // Rows name their folder, so both seeds are made in one
+    const dir = fresh()
+    await turn()
+    const without = digest(seedHeavyStore(dir, 'small', 1))
+    rmSync(dir, { recursive: true, force: true })
+    await turn()
+    const withMail = seedHeavyStore(dir, 'small', 1, { mailAt: at })
+    expect(digest(withMail)).toBe(without)
+    expect(withMail.mail).toBe(40)
+    const store = new Store(withMail.db)
+    try {
+      const mail = store.mailbox.messages.search({ party: PERSON })
+      expect(mail).toHaveLength(40)
+      expect(new Set(mail.map((x) => x.rootId))).toEqual(new Set(withMail.mailRoots))
+      // A question the person replied to is answered, as the host's reply ends it; the others still wait on the person
+      const waiting = store.mailbox.messages.search({ unansweredBy: PERSON })
+      expect(waiting.length).toBeGreaterThan(0)
+      for (const q of waiting) expect(store.mailbox.messages.repliesTo(q.id).filter((r) => r.sender === PERSON)).toEqual([])
+      // Dated in the week before `mailAt`, so the host's retention, run as it starts, keeps all of it
+      expect(store.mailbox.messages.sweep(at)).toEqual({ messages: 0 })
+    } finally {
+      store.close()
+    }
+  }, 60_000 * SLOW)
 
   it('refuses a folder that already holds a store', () => {
     expect(() => seedHeavyStore(a.dataDir, 'small', 1)).toThrow(/already exists/)
