@@ -28,7 +28,8 @@ the Assistant's refusal points to `create` in a project there.
   made) leaves the place as a project there, as a project made by hand would be. A machine whose build has no
   `places.make` answers that it does not know the method: the start is refused as one of an older Centralu (`older`).
 - **The hub's view.** The place's `ProjectInfo.placeOf` names the hub and its project; the hub passes it on to its
-  windows only for a place of its own project (`Qualifier.project`, by `LinkDeps.hubSelf`). Deleting the project on the
+  windows only for a place of its own project (`Qualifier.project`, by `LinkDeps.hubSelf`), and to `sessions find` as
+  `LinkedProject.placeOf`: both draw the place inside that project (`sidebarProjectOf`). Deleting the project on the
   hub, or removing the link, leaves its places on the machine as that machine's projects, as any project there is;
   `placeOf` then names a hub project that no longer exists, which reads as the machine's own project.
 - **A linked project named.** The Assistant's `create` in a linked machine's project is made in that project as it is,
@@ -95,10 +96,12 @@ A hub restart loses nothing of it: the task and its copy are in the two mailboxe
 it with the caller's other mail (`Handoffs.handOver`); the machine is told whose it is now (`host.mailMove`), so the reply goes to the
 heir. A child deleted there, or whose
 machine was removed, while the hub could not see it is cleared by `sessions` find and archive; the caller's session archive clears its
-children's records, and a handoff gives them to the heir. In the sidebar it stands in that machine's project, among
-the sessions there and with a way back to its caller in the header's ⋯ menu (#2213), since a project on another machine is a project of its own
-(#1416). The caller's row carries no pointer to it (owner, 2026-10-26: a count on the caller's row was noise); the child keeps its
-row, its way back and its inbox entry. The hub names the
+children's records, and a handoff gives them to the heir. In the sidebar it hangs under its caller, inside the caller's
+project, since its place is a copy of that project and not a project of its own (#2677, `sidebarProjectOf`); its row
+carries its machine's badge (owner 2026-12-07, B12), and `sessions find` lists it there too, its line ending `· on <machine>`.
+The place has no row of its own while that project is listed; once it is gone the place is drawn as that machine's project,
+as any project there is (#1416). Its session header's ⋯ menu keeps the way back to its caller (#2213). The caller's row carries no
+count of it (owner, 2026-10-26: a count on the caller's row was noise); the child keeps its row, its way back and its inbox entry. The hub names the
 caller as its `askedBy` in that machine's rows and owner events (`LinkDeps.ownerOf`, `LinkedHost.remoteAgentParent`)
 and sends `session_owner` when it records the child, hands it to an heir, or forgets it with its caller; the mark
 follows `askedBy`, so it moves with the heir and goes when the caller does.

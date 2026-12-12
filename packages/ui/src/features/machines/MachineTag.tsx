@@ -1,4 +1,4 @@
-import { forwardRef, useRef, useState, type CSSProperties } from 'react'
+import { forwardRef, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { machineAway } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { useMachineName } from '../../store/selectors.js'
@@ -79,6 +79,27 @@ export function MachineBadge({
       <MachineMenu open={open} machine={machine} anchorEl={ref.current} onClose={() => setOpen(false)} />
     </>
   )
+}
+
+/**
+ * Where the badge stands in a row that is itself a button (#734): the badge is a button too, so the row holds this
+ * placeholder at `ref` and the badge, a sibling, stands over it at `at`, `invisible` until measured. Measured in layout
+ * pixels on both sides, so text zoom cancels out.
+ */
+export function useBadgePlace(): { ref: RefObject<HTMLSpanElement | null>; at: { left: number; top: number } | null } {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const place = () => setAt((was) => (was && was.left === el.offsetLeft && was.top === el.offsetTop ? was : { left: el.offsetLeft, top: el.offsetTop }))
+    place()
+    const watch = new ResizeObserver(place)
+    if (el.parentElement) watch.observe(el.parentElement)
+    watch.observe(el)
+    return () => watch.disconnect()
+  })
+  return { ref, at }
 }
 
 /** The badge's place in a row that is itself a button: the same box, invisible, read by nothing */

@@ -80,7 +80,7 @@ export function machinesHost(flow: MachineFlow, deps: MachinesHostDeps) {
       terminal: deps.terminal,
       installer: { runtime: remoteRuntime, script: installScript },
       log: deps.log,
-      // A child start_agent started on a machine names the session here that started it as its `askedBy` (#1038); the window draws it in that machine's project and points to it from that session (#1416)
+      // A child start_agent started on a machine names the session here that started it as its `askedBy` (#1038); the window draws it under that session when it runs in a place of that session's project (#2677), else in that machine's project (#1416)
       ownerOf: (sessionId) => linkedHost.remoteAgentParent(sessionId),
       // The reverse direction (#550, docs/plans/remote-hub.md §12.7): who this hub is, offered to a machine whose switch is on
       hubSelf: () => ({ id: hubSelfId(store), name: deps.selfName() }),

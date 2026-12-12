@@ -90,6 +90,22 @@ describe('sidebar group folding (#666)', () => {
     expect(folded()).toEqual(['session:g-hub-parent'])
   })
 
+  it('picking a session of a place opens the project here it was made of and its starter’s group (#2677)', async () => {
+    const mock = new MockPlatform()
+    const hub = await trustedProject(mock, '/tmp/group-place')
+    mock.sessions.set('g-place-parent', sessionInfo('g-place-parent', { projectId: hub.id }))
+    mock.sessions.set('m1.g-place', sessionInfo('m1.g-place', { projectId: 'm1.pl', machine: 'm1', askedBy: 'g-place-parent' }))
+    await useStore.getState().attach(mock)
+    const place = { ...hub, id: 'm1.pl', machine: 'm1', placeOf: { hubId: 'hub', projectId: hub.id } }
+    useStore.setState({ projects: { ...useStore.getState().projects, [place.id]: place }, foldedProjects: [hub.id, 'm1.other'] })
+    useStore.getState().setGroupsFolded(['session:g-place-parent'], true)
+
+    useStore.getState().focusSession('m1.g-place')
+
+    expect(useStore.getState().foldedProjects).toEqual(['m1.other'])
+    expect(folded()).toEqual([])
+  })
+
   it('a removed app does not claim the session, so its fold opens nothing', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/group-gone')

@@ -55,6 +55,14 @@ describe('projectNamed across machines (#1547)', () => {
     expect(lookups).toHaveLength(1)
   })
 
+  // A place is named as its project; find and the window draw it inside that project, so a name means that project alone
+  it('takes the project here for a name its place on a machine shares, and the place once that project is gone (#2677)', async () => {
+    const place = { ...desk('site'), id: 'm2.pl', placeOf: SITE.id }
+    expect(await projectNamed('site', [SITE], reader([place]).r)).toEqual({ ok: true, here: SITE })
+    expect(await projectNamed('m2.pl', [SITE], reader([place]).r)).toMatchObject({ ok: false })
+    expect(await projectNamed('site', [], reader([place]).r)).toMatchObject({ ok: true, there: { id: 'm2.pl' } })
+  })
+
   it('still refuses one name that is on this computer and on a machine, in the same case', async () => {
     expect(await projectNamed('site', [SITE], reader([desk('site')]).r)).toMatchObject({ ok: false, error: expect.stringContaining('More than one project is called that') })
   })

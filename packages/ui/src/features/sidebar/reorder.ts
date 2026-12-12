@@ -28,6 +28,21 @@ export function moveTo(ids: readonly string[], dragged: string, target: string, 
   return rest
 }
 
+/**
+ * A project's session order after a drop in its block, or null when either row is not the project's own: a place's
+ * session (#2677) is ordered on its own machine, which this project's order does not reach
+ */
+export function ownOrder(
+  listed: readonly { id: string; projectId: string | null }[],
+  projectId: string,
+  dragged: string,
+  target: string,
+  before: boolean,
+): string[] | null {
+  const own = listed.filter((x) => x.projectId === projectId).map((x) => x.id)
+  return own.includes(dragged) && own.includes(target) ? moveTo(own, dragged, target, before) : null
+}
+
 export function dropsBefore(rect: { top: number; height: number }, clientY: number): boolean {
   return clientY < rect.top + rect.height / 2
 }

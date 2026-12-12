@@ -12,7 +12,8 @@ import { ToolMark } from '../marks/ToolMark.jsx'
  */
 export function PendingSessionRow({ projectId, sessions }: { projectId: string; sessions: readonly SessionSummary[] }) {
   const starting = useStore((s) => s.startingSessions[projectId])
-  const came = !!starting && sessions.some((s) => !starting.had.includes(s.id))
+  // The block lists its places' sessions too (#2677); the start is in the project itself, as `had` is
+  const came = !!starting && sessions.some((s) => s.projectId === projectId && !starting.had.includes(s.id))
   // The tool stays drawn while the row folds away
   const [tool, setTool] = useState('')
   if (starting?.tool && starting.tool !== tool) setTool(starting.tool)

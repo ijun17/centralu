@@ -35,6 +35,8 @@ export type ProjectRow = {
   trusted: boolean | null
   /** Why its machine could not be asked just now, as a fact the tools word, so its sessions are what was last known */
   away?: AcrossFact
+  /** A place of this computer's project (`LinkedProject.placeOf`): its sessions are listed in that project (#2677) */
+  placeOf?: string
 }
 
 /** A session as the list places it */

@@ -16,14 +16,17 @@ export function foldGroupsHiding(
   all: Readonly<Record<string, SessionSummary>>,
   appKeyOf: (s: SessionSummary) => string | null,
   listedApps: ReadonlySet<string>,
+  /** The project whose block a project's sessions are drawn in (`sidebarProjectIdOf`): a place's is the project it was made of */
+  blockOf: (projectId: string) => string = (id) => id,
 ): string[] {
   const own = session.appId ? appKeyOf(session) : null
   const appKey = own !== null && listedApps.has(own) ? own : null
   const keys: string[] = appKey !== null ? [appGroupKey(appKey)] : []
-  // The parent the tree draws this row under: one in the same project and the same app group (or none)
+  const block = (s: SessionSummary) => (s.projectId ? blockOf(s.projectId) : null)
+  // The parent the tree draws this row under: one in the same block and the same app group (or none)
   const parentId = sidebarParentOf(session, (id) => {
     const parent = all[id]
-    if (!parent || parent.projectId !== session.projectId) return false
+    if (!parent || block(parent) !== block(session)) return false
     const parentOwn = parent.appId ? appKeyOf(parent) : null
     return (parentOwn !== null && listedApps.has(parentOwn) ? parentOwn : null) === appKey
   })

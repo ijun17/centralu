@@ -2,6 +2,8 @@ import { memo, type Dispatch, type SetStateAction } from 'react'
 import { isUnread, type SessionSummary } from '@cc/core'
 import { childrenGroupKey } from '../../../store/foldGroups.js'
 import { useStore } from '../../../store/store.js'
+import { useProjectMachine } from '../../../store/selectors.js'
+import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
 import { DotsIcon } from '../../../components/icons.jsx'
 import { groupAttention } from '../fold.js'
 import { MAX_LEVEL, ROW_MENU_PAD, rowButton, rowMenuSpot, type INDENT } from '../layout.js'
@@ -78,10 +80,14 @@ function SessionListRowView({
   const unread = isUnread(s)
   const focused = focusedSessionId === s.id
   const groupKey = childrenGroupKey(s.id)
+  // A session on another machine than its block's, a place's (#2677), names its machine on its row (owner 12-07, B12)
+  const blockMachine = useProjectMachine(projectId)
+  const elsewhere = s.machine && s.machine !== blockMachine ? s.machine : null
+  const badge = useBadgePlace()
   return (
     <SessionRow
       id={s.id}
-      projectId={projectId}
+      projectId={s.projectId ?? projectId}
       nested={inApp ? depth + 1 : nested}
       level={Math.min((inApp ? 2 : 1) + depth, MAX_LEVEL) as keyof typeof INDENT}
       // A child row is not draggable: its position states membership (#69), which a drag would not change
@@ -122,6 +128,7 @@ function SessionListRowView({
             className={rowButton(focused, ROW_MENU_PAD)}
           >
             <SessionMarkName s={s} focused={focused} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
+            {elsewhere && <MachineBadgePlaceholder ref={badge.ref} machine={elsewhere} />}
             {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
             <ReplacingMark sessionId={s.id} />
             {childrenFolded && (
@@ -159,6 +166,14 @@ function SessionListRowView({
               No unread dot: the mark and the name's brightness already say it
             */}
           </button>
+          {elsewhere && (
+            <MachineBadge
+              machine={elsewhere}
+              testId={`session-machine-${s.id}`}
+              className={`absolute ${badge.at ? '' : 'invisible'}`}
+              style={badge.at ? { left: badge.at.left, top: badge.at.top } : undefined}
+            />
+          )}
           {/*
             One labeled menu, not icons (SessionMenu)
           */}

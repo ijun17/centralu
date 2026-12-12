@@ -1,4 +1,3 @@
-import { useLayoutEffect, useRef, useState } from 'react'
 import { appKeyOf, isAway, type SessionSummary } from '@cc/core'
 import type { ExternalAppStatus } from '@cc/protocol/client'
 import { appSessionsNeedAttention } from '../tree.js'
@@ -6,7 +5,7 @@ import { useStore } from '../../../store/store.js'
 import { AppIcon, StopIcon } from '../../../components/icons.jsx'
 import { IconButton } from '../../../components/IconButton.jsx'
 import { isRemoteUserApp, type ExternalCatalogApp } from '../../../store/app-catalog.js'
-import { MachineBadge, MachineBadgePlaceholder } from '../../machines/MachineTag.jsx'
+import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
 import { APP_MIME, projectItemMime } from '../reorder.js'
 import { groupAttention } from '../fold.js'
 import { INDENT, rowButton } from '../layout.js'
@@ -57,23 +56,7 @@ export function AppRow({
   const projectId = app.projectId
   // Dimmed while its machine is not connected (#734)
   const away = useStore((s) => isAway({ machine }, s.machines))
-  /*
-   * The badge is a button, so it cannot sit in the row's button: the row holds an invisible placeholder and the badge, a
-   * sibling, stands over it (#734). Measured in layout pixels on both sides, so text zoom cancels out.
-   */
-  const badgePlace = useRef<HTMLSpanElement>(null)
-  const [badgeAt, setBadgeAt] = useState<{ left: number; top: number } | null>(null)
-  useLayoutEffect(() => {
-    const el = badgePlace.current
-    if (!el) return
-    const place = () =>
-      setBadgeAt((was) => (was && was.left === el.offsetLeft && was.top === el.offsetTop ? was : { left: el.offsetLeft, top: el.offsetTop }))
-    place()
-    const watch = new ResizeObserver(place)
-    if (el.parentElement) watch.observe(el.parentElement)
-    watch.observe(el)
-    return () => watch.disconnect()
-  })
+  const { ref: badgePlace, at: badgeAt } = useBadgePlace()
   return (
     <li
       className={`relative ${INDENT[1]} pr-1.5 ${away ? 'opacity-60' : ''}`}

@@ -5,7 +5,7 @@ import { openProjectOf, useStore, type AppState } from './store.js'
 import type { ToolDescriptor, ToolName, ToolStatus } from '@cc/protocol/client'
 import type { SessionSummary } from '@cc/core'
 import { candidates } from './inbox.js'
-import { machineNameOf, projectMachineOf } from './names.js'
+import { machineNameOf, projectMachineOf, sidebarProjectIdOf } from './names.js'
 
 // Derived state, never stored (docs/state-management.md §3). A selector that builds a new object per call
 // re-renders forever: pull a stable reference and useMemo, or wrap it in `useShallow` (what is always on
@@ -64,6 +64,15 @@ export function useSessionsOf(projectId: string): SessionSummary[] {
   return useStore(useShallow((s) => Object.values(s.sessions).filter((x) => x.projectId === projectId)))
 }
 
+/** What a project's sidebar block lists: its own sessions and its places' (`sidebarProjectIdOf`) */
+export function sidebarSessionsOf(s: Pick<AppState, 'sessions' | 'projects'>, projectId: string): SessionSummary[] {
+  return Object.values(s.sessions).filter((x) => !!x.projectId && sidebarProjectIdOf(s.projects, x.projectId) === projectId)
+}
+
+export function useSidebarSessionsOf(projectId: string): SessionSummary[] {
+  return useStore(useShallow((s) => sidebarSessionsOf(s, projectId)))
+}
+
 export function useFocusedSession(): SessionSummary | undefined {
   return useStore((s) => (s.focusedSessionId ? s.sessions[s.focusedSessionId] : undefined))
 }
@@ -82,7 +91,13 @@ export function useIsProjectSelected(projectId: string): boolean {
 
 /** Is this project's screen, or one of its sessions, what the focus lane shows (the sidebar tints its group)? */
 export function useIsProjectOpen(projectId: string): boolean {
-  return useStore((s) => openProjectOf(s) === projectId)
+  return useStore((s) => tintedProjectOf(s) === projectId)
+}
+
+/** The block the sidebar tints for `openProjectOf`: a place's session tints the project the place was made of (#2677) */
+export function tintedProjectOf(s: Parameters<typeof openProjectOf>[0]): string | null {
+  const open = openProjectOf(s)
+  return open && sidebarProjectIdOf(s.projects, open)
 }
 
 /** The machine a project lives on (#82), null for this computer; what is off for a remote one asks this (docs/plans/remote-hub.md §6) */

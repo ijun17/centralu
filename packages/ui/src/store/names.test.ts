@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appTitleOf, machineNameOf, projectMachineOf } from './names.js'
+import { appTitleOf, blockProjectIds, machineNameOf, projectMachineOf, sidebarProjectIdOf } from './names.js'
 
 describe('the names the screen shows (#2174)', () => {
   it('an app without a name shows its id', () => {
@@ -19,5 +19,14 @@ describe('the names the screen shows (#2174)', () => {
     expect(projectMachineOf(projects, 'local')).toBeNull()
     expect(projectMachineOf(projects, 'gone')).toBeNull()
     expect(projectMachineOf(projects, null)).toBeNull()
+  })
+
+  it('a place is drawn in the project it was made of while that is listed, any other project in its own (#2677)', () => {
+    const place = { machine: 'm1', placeOf: { projectId: 'app' } }
+    expect(sidebarProjectIdOf({ app: {}, 'm1.pl': place }, 'm1.pl')).toBe('app')
+    expect(sidebarProjectIdOf({ 'm1.pl': place }, 'm1.pl')).toBe('m1.pl')
+    expect(sidebarProjectIdOf({ app: {}, 'm1.pl': place }, 'app')).toBe('app')
+    expect(blockProjectIds({ app: {}, 'm1.pl': place, 'm1.own': {} })).toEqual(['app', 'm1.own'])
+    expect(blockProjectIds({ 'm1.pl': place })).toEqual(['m1.pl'])
   })
 })

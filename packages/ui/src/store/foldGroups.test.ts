@@ -40,6 +40,13 @@ describe('foldGroupsHiding (#666)', () => {
     expect(foldGroupsHiding(kid, all(parent, kid), keyOf, listed)).toEqual([])
   })
 
+  it('names the group of the session that started a place’s session, drawn in that session’s project (#2677)', () => {
+    const parent = s('parent')
+    const kid = s('m1.kid', { projectId: 'm1.pl', machine: 'm1', askedBy: 'parent' })
+    const blockOf = (p: string) => (p === 'm1.pl' ? 'p' : p)
+    expect(foldGroupsHiding(kid, all(parent, kid), keyOf, listed, blockOf)).toEqual([childrenGroupKey('parent')])
+  })
+
   it('names nothing for a top-level session, a parent in another project or one that is gone', () => {
     expect(foldGroupsHiding(s('top'), all(s('top')), keyOf, listed)).toEqual([])
     const far = s('far', { askedBy: 'elsewhere' })
