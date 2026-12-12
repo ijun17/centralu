@@ -614,7 +614,7 @@ describe('starting another agent in the same project', () => {
       expect(childrenOf(s)[0]).toMatchObject({ worktree: null, parentSessionId: null, askedBy: s })
 
       const result = await w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'archive', args: { sessionId: c } })
-      expect(result).toEqual({ text: expect.stringContaining(`Archived "write it" (${c.slice(0, 8)}); it stays readable.`) })
+      expect(result).toEqual({ text: expect.stringContaining(`Archived "write it" (${c.slice(0, 8)}); it stays readable by its id, though find no longer lists or searches it.`) })
       expect(result.text).not.toMatch(/worktree|branch|undefined/)
       expect(w.mgr.table.listSessions().some((child) => child.id === c)).toBe(false)
       expect(w.store.trash.trashedSession(c)?.session).toMatchObject({ askedBy: s, parentSessionId: null })

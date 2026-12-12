@@ -96,7 +96,7 @@ describe('sessions create_sub and create', () => {
       start: async () => ({ state: 'started', session: { id: CHILD, name: 'summary' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false }),
     })
     expect(r.text).toContain('Started "summary" (c2000000), as your child. The task went to it as h.m_01')
-    expect(r.text).toContain(' When it has finished, archive it: sessions(action="archive", args={sessionId: "c2000000"}).')
+    expect(r.text).toContain(' For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): sessions(action="archive", args={sessionId: "c2000000"}).')
     expect(r.calls[0]?.args).toEqual([PARENT, { task: 'Summarize README.md' }])
   })
 
