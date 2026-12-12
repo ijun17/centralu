@@ -42,7 +42,9 @@ export type CompactOutcome =
   | { state: 'not_known' }
   | { state: 'no_command' }
   | { state: 'then_too_long'; length: number; max: number }
-  /** Refused a moment ago at this size */
+  /** Under the floor at the call, by the size the host holds: nothing is asked and no turn is made, the session goes on in its turn */
+  | { state: 'under_floor'; used: number; floor: number }
+  /** Refused a moment ago with no size read since the last compaction, and still none */
   | ({ state: 'refused_again' } & CompactRefusal)
   | ({ state: 'joined' } & CompactJoined)
   | ({ state: 'asked' } & CompactAsked)
@@ -112,8 +114,6 @@ export const THEN_QUEUE_MAX_MS = 60_000
 /** How often, and how many times, a step looks again while the session's state has not caught up with the end of the turn (see `settleThen`) */
 const THEN_LOOK_MS = 250
 const THEN_LOOKS = 12
-/** A `then` asked again with the context within this many tokens of where the last refusal found it is answered in the tool result, with no turn (#2036) */
-const REFUSED_AGAIN_TOKENS = 2_000
 /**
  * A kept `then` older than this is not sent by the host that finds it. A compact is stale after `COMPACT_STALE_MS`, and a swap or a restart
  * with a wake takes minutes: an hour covers a long outage, and cuts what a rollback to an older build left for a newer one to find days later
@@ -197,8 +197,8 @@ export class SelfCompaction {
   private readonly late = new Set<string>()
   /** The timers that decide a request whose turn ended without a size (`READING_WAIT_MS`) */
   private readonly waits = new Map<string, ReturnType<typeof setTimeout>>()
-  /** The size of a session's last refused request, so one asked again at the same size is answered in the tool result (`REFUSED_AGAIN_TOKENS`); null when none had been read since a compaction */
-  private readonly refusedAt = new Map<string, number | null>()
+  /** Sessions whose last request was refused with no size read since a compaction, so one asked again while there is still none is answered in the tool result */
+  private readonly refusedUnread = new Set<string>()
   /** The timers that hold a `then` back for what waits behind the compact (`THEN_SETTLE_MS` for a tool that cannot say, else `THEN_QUEUE_MAX_MS`) */
   private readonly settling = new Map<string, ReturnType<typeof setTimeout>>()
   /** The size of the last model request of the session's own conversation in the running turn: the size the turn grew to, in both tools */
@@ -238,15 +238,6 @@ export class SelfCompaction {
       return { state: 'then_too_long', length: next.length, max: THEN_MAX_CHARS }
     }
     const line = focus?.replace(/\s+/g, ' ').trim().slice(0, FOCUS_MAX_CHARS) || null
-    // Refused at this size a moment ago and asked again with the context where it was: the answer is this one, in the tool result. No turn is made for it, so an
-    // agent that asks again at once costs a tool call and not a turn, and the session is never blocked: it goes on in the turn it is in
-    const again = next ? this.refusedAt.get(sessionId) : undefined
-    if (again !== undefined) {
-      const size = this.lastRequest.get(sessionId) ?? this.reading(sessionId, m)
-      // Under the floor the answer is true only while the size is: a refusal at 99k and a request at 100.5k is not the same request
-      const same = size === null ? again === null : again !== null && Math.abs(size - again) < REFUSED_AGAIN_TOKENS && (again >= COMPACT_FLOOR_TOKENS || size < COMPACT_FLOOR_TOKENS)
-      if (same) return { state: 'refused_again', used: again, floor: COMPACT_FLOOR_TOKENS }
-    }
     // One compaction per session at a time. One on its way (its command sent, in the tool's queue or running) is not asked for again: the request joins it
     // and only its `then` is its own, so two compact commands are never queued
     const flight = this.compacting.get(sessionId)
@@ -257,6 +248,12 @@ export class SelfCompaction {
       else if (earlier) this.erase(sessionId)
       return { state: 'joined', focus: line !== null, then: next ? (earlier ? 'replaces' : 'new') : earlier ? 'dropped' : 'none' }
     }
+    // A size the host holds that is under the floor is answered at the call, in the tool result (owner, #2813): the agent still has its turn, so it
+    // goes on in it, and a turn made only to say no would cost more than the call. Nothing is stored, and a request already pending stays
+    const size = this.lastRequest.get(sessionId) ?? this.reading(sessionId, m)
+    if (size !== null && size < COMPACT_FLOOR_TOKENS) return { state: 'under_floor', used: size, floor: COMPACT_FLOOR_TOKENS }
+    // Refused with no size a moment ago and still none: the answer is that one, in the tool result, so asking again at once costs a call and not a turn
+    if (next && size === null && this.refusedUnread.has(sessionId)) return { state: 'refused_again', used: null, floor: COMPACT_FLOOR_TOKENS }
     // A step held for the turn of someone else's that goes first is replaced by this request, whose own `then` it may be
     const heldThen = flight?.ended ? flight.then : null
     if (flight && heldThen) {
@@ -539,9 +536,9 @@ export class SelfCompaction {
     this.fire(id, req.focus, tool, req.then)
   }
 
-  /** The request is refused at this size: remembered, so the same request asked again is answered in the tool result; its `then` still comes once */
+  /** The request is refused at this size; with no size it is remembered, so the same request asked again before one is read is answered in the tool result. Its `then` still comes once */
   private refused(id: string, used: number | null): void {
-    this.refusedAt.set(id, used)
+    if (used === null) this.refusedUnread.add(id)
     this.drop(id, this.texts.notCompacted({ used, floor: COMPACT_FLOOR_TOKENS }))
   }
 
@@ -835,7 +832,7 @@ export class SelfCompaction {
       if (then) this.refuseRequest(id, then, 'this tool has no compact command')
       return
     }
-    this.refusedAt.delete(id)
+    this.refusedUnread.delete(id)
     // A tool whose compact takes no focus gets the same text with or without it: the line then heads the `then` turn
     const focusAside = focus !== null && text === this.host.command(id, tool, null) ? focus : null
     try {
@@ -934,7 +931,7 @@ export class SelfCompaction {
     this.unread.delete(id)
     this.owed.delete(id)
     this.stepping.delete(id)
-    this.refusedAt.delete(id)
+    this.refusedUnread.delete(id)
     this.stopSettling(id)
     // What a host swap would find of a deleted session is gone with it
     this.erase(id)
