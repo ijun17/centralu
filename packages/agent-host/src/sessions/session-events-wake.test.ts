@@ -158,7 +158,7 @@ describe('handing a wake to a tool that tracks its inputs', () => {
     const sent: unknown[] = []
     const w = world({ send: (text, opts) => void sent.push([text, opts]) })
     await w.sessionEvents.deliverMail('s1', input)
-    expect(sent).toEqual([['mail', { origin: { kind: 'channel', server: 'centralu' } }]])
+    expect(sent).toEqual([['mail', { origin: { kind: 'channel', server: 'centralu' }, id: expect.any(String) }]])
     expect(w.events).toHaveLength(1)
   })
 })

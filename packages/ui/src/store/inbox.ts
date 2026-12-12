@@ -9,7 +9,7 @@ const toCandidate = (x: SessionSummary) => ({
   state: listedState(x),
   asking: x.pendingQuestions.length > 0,
   waitingSince: x.waitingSince, lastSeq: x.lastSeq, lastReadSeq: x.lastReadSeq,
-  preview: x.preview, interruption: x.interruption ?? null,
+  preview: x.preview, interruption: x.interruption ?? null, turnBy: x.turnBy ?? null,
 })
 
 export function candidates(state: Pick<AppState, 'sessions' | 'mcpProposals' | 'skillProposals' | 'appArrivals'>): InboxCandidate[] {

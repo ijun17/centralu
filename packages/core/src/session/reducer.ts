@@ -11,6 +11,7 @@ import type {
   SessionGoal,
   SessionState,
   TokenUsage,
+  TurnBy,
 } from '@cc/protocol/client'
 import { stepSessionState } from './state-machine.js'
 
@@ -87,6 +88,8 @@ export type SessionSummary = {
   interruption?: Interruption | null
   /** The person's star (#2633): on top of its project's list, and not archived until it is taken off */
   starred?: boolean
+  /** What started its latest turn (#2816), as the event that ended it said; null while one runs, or from an older host */
+  turnBy?: TurnBy | null
 }
 
 export function initialSession(init: Pick<SessionSummary, 'id' | 'projectId' | 'name' | 'tool'> & Partial<SessionSummary>): SessionSummary {
@@ -127,7 +130,9 @@ export function applyEvent(s: SessionSummary, event: NormalizedEvent, now: numbe
         ...s, state, waitingSince, activity, thinkingTokens, plan,
         ...(recovered ? { limit: null, lastError: null } : {}),
         // The host clears it too, a moment later (#698)
-        ...(stateChanged && state === 'working' ? { interruption: null } : {}),
+        ...(stateChanged && state === 'working' ? { interruption: null, turnBy: null } : {}),
+        // What started the turn its end says (#2816): an event that ends no turn carries none
+        ...('turn' in event && event.turn?.by ? { turnBy: event.turn.by } : {}),
         ...(cardsDead ? { pendingApproval: null, pendingQuestions: [] } : {}),
       }
 

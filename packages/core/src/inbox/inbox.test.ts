@@ -224,3 +224,19 @@ describe('the two groups (owner, 2026-12-07, FR-15)', () => {
     for (const state of ['idle', 'working', 'waiting_input', 'limited', 'error'] as const) expect(waitsOnAnswer(s(state, state)), state).toBe(false)
   })
 })
+
+describe('a turn only agent mail started (owner, 2026-12-12, #2816)', () => {
+  const row = (id: string, more: Partial<InboxCandidate>): InboxCandidate => ({ id, projectId: 'p', name: id, state: 'waiting_input', waitingSince: 1, lastSeq: 2, lastReadSeq: 1, ...more })
+
+  it('is not listed or counted when it ended normally; the person’s, an older host’s, a stopped one and an error are', () => {
+    const rows = [
+      row('mail-done', { turnBy: 'agentMail' }),
+      row('typed', { turnBy: 'person' }),
+      row('older-host', {}),
+      row('mail-stopped', { turnBy: 'agentMail', state: 'idle', interruption: { reason: 'interrupted', at: 1 } }),
+      row('mail-error', { turnBy: 'agentMail', state: 'error' }),
+    ]
+    expect(buildInbox(rows, 10).map((r) => r.id).sort()).toEqual(['mail-error', 'mail-stopped', 'older-host', 'typed'])
+    expect(countWaiting(rows)).toEqual({ approval: 0, error: 2, input: 2 })
+  })
+})

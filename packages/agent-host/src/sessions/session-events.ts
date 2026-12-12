@@ -4,7 +4,8 @@ import { relative, resolve, sep } from 'node:path'
 import type { RestartPolicy } from './restart-policy.js'
 import type { SessionRecord } from './session-record.js'
 import type { SessionCards } from './cards/index.js'
-import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName } from '@cc/protocol'
+import type { Attachment, Interruption, NormalizedEvent, SessionInfo, ToolName, TurnBy, TurnWho } from '@cc/protocol'
+import { TurnStarts, type InputSource } from './turn-starts.js'
 import type { TurnWait } from './turn-wait.js'
 import { CONTINUE_WORDS, applyBackgroundTasks, applySessionState, nextContext, nextStateFor, type LiveStateFields } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
@@ -72,8 +73,8 @@ export type SessionEventsHost = Pick<SessionCore, 'dropHandle' | 'emit' | 'handl
 /** Whose a turn was, as the session's starter reads it as it ends (`ChildOwnership.turnEnded`) */
 type TurnStarter = ReturnType<SessionEventsHost['children']['turnEnded']>
 
-/** What an event did to its session's turn, as it was applied (`SessionEvents.applyToSession`) */
-type Applied = { seq: number | null; endedTurn: boolean; interruptionBefore?: Interruption | null }
+/** What an event did to its session's turn, as it was applied (`SessionEvents.applyToSession`); `by`: what started the turn it ended (#2816) */
+type Applied = { seq: number | null; endedTurn: boolean; interruptionBefore?: Interruption | null; by?: TurnBy | null }
 
 /** An event of no session this host knows: no row, no turn. `interruptionBefore` undefined: no interruption is told after it */
 const NOT_APPLIED: Applied = { seq: null, endedTurn: false }
@@ -94,6 +95,9 @@ const processGone = (e: NormalizedEvent): boolean => e.type === 'error' && (e.er
  * sessions is `SessionEventsHost`.
  */
 export class SessionEvents {
+  /** What started each running turn, from the inputs it took (#2816) */
+  readonly turnStarts = new TurnStarts()
+
   constructor(
     private readonly host: SessionEventsHost,
     private readonly modules: () => Pick<SessionsModules, 'mail' | 'projects' | 'usage'>,
@@ -103,6 +107,11 @@ export class SessionEvents {
   onEvent(raw: NormalizedEvent, from: SessionHandle | null = null): void {
     const e = this.admit(raw, from)
     if (e === null) return
+    // The inputs a turn opens from are named only while its opening is handled (Claude's is a second `working`); null elsewhere
+    if (e.type === 'state_change' && e.state === 'working') {
+      const started = this.host.handles.get(e.sessionId)?.turnStartInputs?.()
+      if (Array.isArray(started)) this.turnStarts.opened(e.sessionId, started, this.host.meta.get(e.sessionId)?.turnBy ?? null)
+    }
     const applied = e.sessionId ? this.applyToSession(e, e.sessionId, from) : NOT_APPLIED
     // Read before an event subscriber can send more input into this conversation
     const end = this.readTurnEnd(e, applied.endedTurn)
@@ -111,7 +120,7 @@ export class SessionEvents {
     // What the turn's end says (an update's cut, #1966), read once as it ends
     const owned = applied.endedTurn && e.sessionId ? this.host.children.turnEnded(e.sessionId) : undefined
     if (end.ownTurn && e.sessionId) this.ownTurnEnded(e.sessionId, owned)
-    this.host.emit(this.said(e, applied, owned))
+    this.host.emit(this.said(e, applied, applied.by ? { ...owned, by: applied.by } : owned))
     this.closeIntoRest(e)
     // After the event that caused it, so a window reads the error first and the reason for it second (#698)
     const nowInterrupted = e.sessionId ? this.host.meta.get(e.sessionId)?.interruption ?? null : null
@@ -212,12 +221,15 @@ export class SessionEvents {
       this.modules().mail.view.mailRuns(m.id)
     }
     const endedTurn = turnEnds()
+    // Kept on the session and stored with it before its end is said, so the Inbox and the stop notice read it
+    const by = endedTurn ? this.turnStarts.ended(m.id, handle?.turnInputs?.()) : undefined
+    if (by !== undefined) this.host.writeSession(m, { turnBy: by })
     // An image takes its row here too, in order; its file is written after (#40 part 2, #868: `persistImage`)
     const seq = this.host.record.persistMessage(e, m)
     // Commit attribution (#50) — caught in passing whenever a git commit tool call goes by
     if (e.type === 'tool_call' || e.type === 'tool_result') this.observeCommit(e, m)
     this.host.store.sessions.upsertSession(m)
-    return { seq, endedTurn, interruptionBefore }
+    return { seq, endedTurn, interruptionBefore, by }
   }
 
   /**
@@ -251,6 +263,13 @@ export class SessionEvents {
     return { processWent, taken, ownTurn }
   }
 
+  /** Whose an input is (#2816); the person's, joining a running turn of a tool that merges it in (no `turnInputs`), makes that turn theirs */
+  private noteInput(sessionId: string, inputId: string, source: InputSource): void {
+    this.turnStarts.noted(inputId, source)
+    const merges = this.host.handles.get(sessionId)?.turnInputs === undefined
+    if (source === 'person' && merges && inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) this.turnStarts.joinedByPerson(sessionId)
+  }
+
   /** The tool ended a turn of its own while an input given it waits to run (#2318): not the work's end */
   private ownTurnEnded(sessionId: string, owned: TurnStarter | undefined): void {
     console.error(`[agent-host] ${sessionId.slice(0, 8)}: its tool ended a turn of its own while an input waits to run: not the work's end (#2318)`)
@@ -262,7 +281,7 @@ export class SessionEvents {
    * The event as broadcast, with the in-session seq it was stored at (the basis for the UI's unread tracking). One that ends a turn says that an
    * update cut it (#1966) or that Centralu started it to compact the conversation (#1451: the window raises no "done" for it)
    */
-  private said(e: NormalizedEvent, applied: Applied, owned: TurnStarter | undefined): NormalizedEvent {
+  private said(e: NormalizedEvent, applied: Applied, owned: TurnWho | undefined): NormalizedEvent {
     const turnBy = e.sessionId && applied.endedTurn && this.host.selfCompaction.compactTurn(e.sessionId) ? { ...owned, compaction: true as const } : owned
     const endsTurn = e.type === 'turn_complete' || e.type === 'state_change' || e.type === 'error' || e.type === 'limit_reached'
     const turnSaid = turnBy && Object.keys(turnBy).length > 0 && endsTurn ? { ...e, turn: turnBy } : e
@@ -509,6 +528,7 @@ export class SessionEvents {
     // Every message goes in named, so the tool says which turn runs it (#1639, `turnStartInputs`, `turnInputs`), with Centralu's mark as every
     // input the adapter names itself, so its line reads back as one Centralu wrote (`centraluInputId`)
     const inputId = centraluInputId()
+    this.noteInput(sessionId, inputId, 'person')
     this.host.store.messages.appendMessages([
       {
         sessionId,
@@ -604,7 +624,7 @@ export class SessionEvents {
   async deliverMail(
     sessionId: string,
     /** `label`: the conversation line's head (`mail` when absent: its kind; a compaction's next step says what happened); an update's continued turn says `update` (#1618). `audience`: whose the line is to act on, when it is placed (a compaction's next step is Centralu's) */
-    input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; shown?: MailInput['shown']; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken'] },
+    input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; shown?: MailInput['shown']; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; by?: MailInput['by'] },
     gate: { leaving(): boolean; atRest(): boolean } = { leaving: () => false, atRest: () => true },
     late?: (e: Error) => void,
   ): Promise<void> {
@@ -626,7 +646,11 @@ export class SessionEvents {
       const { h: handle } = await this.awake(sessionId, clear)
       // A turn is asked for now, whether or not the tool announces it before its first card (`CardRests`)
       this.host.cardRests.turnAsked(sessionId)
-      await this.modules().mail.takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), ...(input.id ? { id: input.id } : {}), ...(input.taken ? { taken: input.taken } : {}) })
+      // Named, so the turn it opens or joins says whose it is (#2816)
+      const id = input.id ?? centraluInputId()
+      // Mail says whose it is; an input that does not (a compaction's next step, a continue, an update's note) is Centralu's
+      this.noteInput(sessionId, id, input.by ?? 'centralu')
+      await this.modules().mail.takeInput(handle, this.withRootAppsNotice(sessionId, input.text).input, { ...(late ? { late } : {}), id, ...(input.taken ? { taken: input.taken } : {}) })
     }
     /*
      * A Continue the tool took as a second update's stop began (#1626) is left to the host after it: that stop lists the turn again and the

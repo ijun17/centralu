@@ -53,7 +53,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `handoffOpening` | `(predecessor: string, note: string, path: string, extra?: { from: string; text: string }): string` | The successor's first message gives the note's path, not the note (#102): a long note as a first message broke Codex (measured). | handoff.ts |
 | `heirSettings` | `(original: Pick<SessionInfo, 'tool' \| 'model' \| 'effort' \| 'verbosity' \| 'serviceTier' \| 'permissionPreset'>, tool: ToolName, remembered: ToolDefaults): { tool: ToolName; model?: string; effort?: string; verbosity?: string; serviceTier?: string; permissionPreset: SessionInfo['permissionPreset'] }` | A successor's settings (#37), for the window's handoff and the Assistant's: every setting of the original when the tool stays; when it changes, none of the t… | handoff.ts |
 | `hubAutoOf` | `(prefs: Pick<UiPreferences, 'hubAuto'>): boolean` | Whether this computer takes `auto` from its hub's `auto` sessions: on unless the person turned it off | entities/preferences.ts |
-| `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null }): 'always' \| 'unread' \| 'never'` | Whether the Inbox lists a session (FR-15), read state aside: `unread` lists it only while its last turn is unread. | turn-stop.ts |
+| `inboxListing` | `(s: { state: SessionState; interruption?: Interruption \| null; turnBy?: TurnBy \| null }): 'always' \| 'unread' \| 'never'` | Whether the Inbox lists a session (FR-15), read state aside: `unread` lists it only while its last turn is unread. | turn-stop.ts |
 | `installedUpdate` | `(update: UpdateStatus \| null, windowVersion: string, relaunch: RelaunchCheck \| null \| undefined): UpdateStatus \| null` | An external install has no host `update_status` event; the window knows its own bundle. | entities/updates.ts |
 | `isAppCall` | `(d: ApprovalDetail): boolean` |  | entities/approvals.ts |
 | `isAssistantChange` | `(d: ApprovalDetail): boolean` | The Assistant's settings and archive card (`ASSISTANT_CHANGE`) | entities/approvals.ts |
@@ -205,7 +205,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `interruptNotice` | `(all: readonly BackgroundTask[]): string \| null` | What pressing Stop on the turn does to the session's background work (#290), as one line for the Stop control — null when nothing is running in the background. | session/background.ts |
 | `isAppArrivalId` | `(id: string): boolean` |  | inbox/inbox.ts |
 | `isAway` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | Away rows stay listed and dimmed, and `wake` refuses them: waking would only fail at the hub. | machines/machines.ts |
-| `isListedWaiting` | `(s: { state: SessionState; interruption?: Interruption \| null } & ReadTracked): boolean` |  | inbox/inbox.ts |
+| `isListedWaiting` | `(s: { state: SessionState; interruption?: Interruption \| null; turnBy?: TurnBy \| null } & ReadTracked): boolean` |  | inbox/inbox.ts |
 | `isMirrored` | `(row: Placed \| undefined, machines: Readonly<Record<string, MachineInfo>>): boolean` | The mark a connected machine's row kept from an older answer does not count (#1611) | machines/machines.ts |
 | `isProposalId` | `(id: string): boolean` |  | inbox/inbox.ts |
 | `isUnread` | `(s: ReadTracked): boolean` |  | unread/unread.ts |

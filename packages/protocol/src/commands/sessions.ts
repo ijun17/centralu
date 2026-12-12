@@ -14,6 +14,7 @@ import {
   TokenUsage,
   ToolName,
 } from '../entities.js'
+import { TurnBy } from '../turn-who.js'
 import { machineField } from './machine-fields.js'
 
 /** A session's role: one marker, so no reader judges it from `projectId === null` */
@@ -133,6 +134,8 @@ export const SessionInfo = z.object({
   pendingApproval: z.object({ requestId: z.string(), detail: ApprovalDetail }).nullable().default(null),
   /** Stored, except `reconnecting` (the running process); a value this build cannot read drops alone, not the row */
   interruption: Interruption.nullable().optional().catch(null),
+  /** What started its latest turn (#2816); absent from an older host or before any turn, which the Inbox lists as before */
+  turnBy: TurnBy.nullable().optional().catch(null),
   pendingQuestions: z.array(z.object({ requestId: z.string(), questions: z.array(Question) })).default([]),
   activity: SessionActivity.nullable().default(null),
   limit: z

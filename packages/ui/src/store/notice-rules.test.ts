@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 // eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
@@ -93,6 +93,48 @@ describe('a notice is made for the session on screen too', () => {
     await onScreen('nr-err')
     send({ type: 'state_change', sessionId: 'nr-err', state: 'error', reason: 'crashed' })
     expect(noticesOf('nr-err')).toEqual([expect.objectContaining({ kind: 'error' })])
+  })
+})
+
+describe('a turn only agent mail started (owner, 2026-12-12, #2816)', () => {
+  /** The app behind and the session off screen: a finished turn would make a notice, a notification and a To check row */
+  async function behind(id: string): Promise<MockPlatform> {
+    const mock = await onScreen(id)
+    useStore.setState({ appFocused: false, focusedSessionId: null })
+    return mock
+  }
+  const listed = (id: string) => computeInbox(useStore.getState()).some((i) => i.id === id)
+
+  it('ending normally leaves no notice, no sound and no To check row; an error, and a host that does not say, raise them as before', async () => {
+    const mock = await behind('nr-mail')
+    send({ type: 'turn_complete', sessionId: 'nr-mail', seq: 1, turn: { by: 'agentMail' } })
+    expect(useStore.getState().sessions['nr-mail']).toMatchObject({ state: 'waiting_input', turnBy: 'agentMail' })
+    expect(noticesOf('nr-mail')).toEqual([])
+    expect(listed('nr-mail')).toBe(false)
+    // The person's next turn sounds once: the agent mail's turn raised none before it
+    send({ type: 'state_change', sessionId: 'nr-mail', state: 'working' })
+    send({ type: 'turn_complete', sessionId: 'nr-mail', seq: 2, turn: { by: 'person' } })
+    await vi.waitFor(() => expect(mock.alerts.map((a) => a.kind)).toEqual(['done']))
+    expect(noticesOf('nr-mail')).toEqual([expect.objectContaining({ kind: 'done' })])
+    expect(listed('nr-mail')).toBe(true)
+
+    await behind('nr-mail-err')
+    send({ type: 'state_change', sessionId: 'nr-mail-err', state: 'error', reason: 'crashed', turn: { by: 'agentMail' } })
+    expect(noticesOf('nr-mail-err')).toEqual([expect.objectContaining({ kind: 'error' })])
+    expect(listed('nr-mail-err')).toBe(true)
+
+    const older = await behind('nr-older')
+    send({ type: 'turn_complete', sessionId: 'nr-older', seq: 1 })
+    expect(noticesOf('nr-older')).toEqual([expect.objectContaining({ kind: 'done' })])
+    expect(listed('nr-older')).toBe(true)
+    await vi.waitFor(() => expect(older.alerts.map((a) => a.kind)).toEqual(['done']))
+  })
+
+  it('a new turn forgets what started the last one', async () => {
+    await behind('nr-next')
+    send({ type: 'turn_complete', sessionId: 'nr-next', turn: { by: 'agentMail' } })
+    send({ type: 'state_change', sessionId: 'nr-next', state: 'working' })
+    expect(useStore.getState().sessions['nr-next']?.turnBy).toBeNull()
   })
 })
 

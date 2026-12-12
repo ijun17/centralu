@@ -44,6 +44,8 @@ export function sessionFromInfo(f: SessionInfo, cur?: SessionSummary): SessionSu
     askedBy: f.askedBy ?? null,
     // An older host sends none: no star
     starred: f.starred ?? false,
+    // An older host sends none: listed as before (#2816)
+    turnBy: f.turnBy ?? null,
     goal: f.goal,
     tool: f.tool,
     name: f.name,

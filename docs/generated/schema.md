@@ -2,7 +2,7 @@
 
 # Store schema
 
-The tables of the host's store (`store.db`) at schema version 83, as a new store has them once
+The tables of the host's store (`store.db`) at schema version 84, as a new store has them once
 schema.sql and every migration step have run. Generated from a real `Store`
 (`packages/agent-host/src/dev-services/schema-doc.ts`); a test fails when this file and the migrations disagree.
 
@@ -321,6 +321,8 @@ erDiagram
     INTEGER is_assistant
     INTEGER level
     INTEGER starred
+    TEXT turn_by
+    INTEGER turn_by_seq
   }
   subagent_messages {
     TEXT session_id PK, FK
@@ -821,6 +823,8 @@ Added in schema.sql.
 | `is_assistant` | INTEGER | no | `0` |  | v68 |
 | `level` | INTEGER | yes |  |  | v81 |
 | `starred` | INTEGER | no | `0` |  | v81 |
+| `turn_by` | TEXT | yes |  |  | v84 |
+| `turn_by_seq` | INTEGER | yes |  |  | v84 |
 
 Indexes:
 

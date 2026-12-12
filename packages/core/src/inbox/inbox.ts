@@ -1,4 +1,4 @@
-import { inboxListing, needsAnswer, type Interruption, type SessionState } from '@cc/protocol/client'
+import { inboxListing, needsAnswer, type Interruption, type SessionState, type TurnBy } from '@cc/protocol/client'
 import { isUnread, type ReadTracked } from '../unread/unread.js'
 
 /**
@@ -17,6 +17,8 @@ export type InboxCandidate = {
   lastReadSeq: number
   preview?: string
   interruption?: Interruption | null
+  /** What started its latest turn (#2816): one only agent mail started that ended normally is not listed */
+  turnBy?: TurnBy | null
   /** A question the agent asked: answered rather than allowed, listed as an approval is */
   asking?: boolean
   /** This row is the proposal (#703); `id` is not a session id */
@@ -108,7 +110,7 @@ export type InboxItem = InboxCandidate & {
   waitingMs: number
 }
 
-export function isListedWaiting(s: { state: SessionState; interruption?: Interruption | null } & ReadTracked): boolean {
+export function isListedWaiting(s: { state: SessionState; interruption?: Interruption | null; turnBy?: TurnBy | null } & ReadTracked): boolean {
   const listing = inboxListing(s)
   return listing === 'always' || (listing === 'unread' && isUnread(s))
 }

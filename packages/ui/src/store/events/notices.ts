@@ -1,4 +1,4 @@
-import { errorMessage, type NormalizedEvent } from '@cc/protocol/client'
+import { errorMessage, inboxListing, type NormalizedEvent } from '@cc/protocol/client'
 import { badgeCount, countWaiting, gridSessionIds, notificationFor, pendingProposals, proposalCandidates, type NotifyRequest, type SessionSummary } from '@cc/core'
 import { notifyPolicyOf } from '@cc/protocol/client'
 import { firstToRaise } from '../../app/notice-claim.js'
@@ -77,9 +77,11 @@ export function noticeEvent(e: NormalizedEvent, sessionId: string, set: StoreSet
         projectScreen: projectScreenSessions(s),
       })
     if (seen) set({ completion: { sessionId, at: Date.now() } })
+    // A turn only agent mail started that ended normally is not the person's to look at: no notice, no sound (owner, 2026-12-12, #2816), by the Inbox's one rule
+    const forPerson = inboxListing({ state: 'waiting_input', interruption: s.sessions[sessionId]?.interruption ?? null, turnBy: e.turn?.by ?? null }) !== 'never'
     // A notice either way (owner, 2026-10-18): whether it was seen is decided when its line folds (Notices.tsx)
-    pushNotice(set, { sessionId, kind: 'done', name: s.sessions[sessionId]?.name ?? sessionId, at: Date.now() })
-    if (!seen) {
+    if (forPerson) pushNotice(set, { sessionId, kind: 'done', name: s.sessions[sessionId]?.name ?? sessionId, at: Date.now() })
+    if (!seen && forPerson) {
       // Unseen, the card comes with the sound: a silent card is seen only once the person is back
       const policy = notifyPolicyOf(s.prefs)
       if (policy.done && (!s.appFocused || policy.whenFocused)) {
