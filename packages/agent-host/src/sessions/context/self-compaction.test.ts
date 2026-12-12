@@ -874,6 +874,19 @@ describe('compact_self then (#2024)', () => {
       w.read(150_000)
       expect(asks(w).text).toMatch(/^Centralu compacts/)
     })
+
+    it('is forgotten once a size is read, so a compaction by the tool itself after it does not bring it back', async () => {
+      const w = unread()
+      asks(w)
+      w.endTurn(undefined, 'none')
+      await vi.advanceTimersByTimeAsync(5_100 + THEN_SETTLE_MS)
+      w.read(150_000)
+      // The tool compacts by itself in the next turn (never through Centralu's command): no size since, and nothing was refused since
+      w.startTurn()
+      w.emit({ ...compaction, trigger: 'auto' })
+      w.endTurn(undefined, 'none')
+      expect(asks(w).text).toMatch(/^Centralu compacts/)
+    })
   })
 
   it('sends it only to a session that can take a turn, whatever the moment: one in a turn, behind a card or at its limit waits, and the sweep sends it once it can', async () => {

@@ -62,4 +62,12 @@ describe('whether a session can read mail now (owner, #2813)', () => {
     expect(await s.signedOut('s1')).toBeNull()
     expect(asked).toEqual(['codex', 'claude', 'claude'])
   })
+
+  it('lets the mail go when the detect asked again fails: it says nothing of the sign-in', async () => {
+    const s = new ToolSignIns(() => {}, () => 'claude', async () => {
+      throw new Error('spawn claude ENOENT')
+    })
+    s.observe(signedOut('s1'))
+    expect(await s.signedOut('s1')).toBeNull()
+  })
 })

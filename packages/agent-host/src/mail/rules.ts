@@ -121,7 +121,7 @@ export function checkedChoices(choices: readonly string[] | undefined): string[]
   if (!choices?.length) return null
   const words = choices.map((c) => c.trim())
   const fit = choices.length >= CHOICES.min && choices.length <= CHOICES.max && new Set(words).size === words.length
-  if (!fit || choices.some((c, i) => words[i] === '' || c.length > CHOICES.chars || /[\r\n]/.test(c))) throw new MailRefused({ why: 'bad_choices' })
+  if (!fit || choices.some((c, i) => words[i] === '' || c.length > CHOICES.chars || /[\r\n\u2028\u2029]/.test(c))) throw new MailRefused({ why: 'bad_choices' })
   return [...choices]
 }
 

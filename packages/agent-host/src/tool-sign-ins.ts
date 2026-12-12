@@ -51,12 +51,13 @@ export class ToolSignIns {
 
   /**
    * The label of `sessionId`'s tool when it is signed out on this computer, else null. A tool last found signed out is detected once more
-   * first, so one the person signed in since is not refused on an old fact; a tool never found signed out costs nothing
+   * first, so one the person signed in since is not refused on an old fact; a tool never found signed out costs nothing. A detect that
+   * fails (the CLI gone, a timeout) says nothing of the sign-in: the mail goes, as it did before the refusal (`toolProblem` does the same)
    */
   async signedOut(sessionId: string): Promise<string | null> {
     const tool = this.toolOf(sessionId)
     if (!tool || !this.out.has(tool)) return null
-    const now = await this.redetect(tool)
+    const now = await this.redetect(tool).catch(() => null)
     if (!now) return null
     this.detected(tool, now.setup)
     return now.setup.state === 'signed_out' ? now.label : null

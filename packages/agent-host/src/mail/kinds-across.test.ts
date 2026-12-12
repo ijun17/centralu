@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { forPeer } from './kinds-across.js'
 import { remoteMail } from './remote-mail.js'
+import { acrossWhy } from './across.js'
 
 /** What a send's kind fields become for a peer (docs/plans/mail-kinds.md §5): all of them for one that reads kinds, today's reply or a new mail for an older one */
 
@@ -38,5 +39,9 @@ describe('choices sent to another computer (owner, #2813)', () => {
     const impl = remoteMail(across as unknown as Parameters<typeof remoteMail>[0], { replyOf: () => { throw new Error('unused') } }, (id) => id)
     await expect(impl.send('s', { to: 'h2.s', text: 'Which?', needsReply: true, choices: ['one'] })).rejects.toMatchObject({ refusal: { why: 'bad_choices' } })
     expect(asked).toEqual([])
+  })
+
+  it('are refused to a peer in a word an older build knows', () => {
+    expect(acrossWhy({ why: 'bad_choices' })).toBe('bad_value')
   })
 })

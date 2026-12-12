@@ -155,7 +155,7 @@ describe('choices', () => {
 
 describe('the bounds of choices (owner, #2813)', () => {
   const REFUSED = 'An ask offers 2 to 6 choices, each one line of at most 80 characters, none empty and no two the same; nothing was sent.'
-  const BAD = [['one'], ['1', '2', '3', '4', '5', '6', '7'], ['ok', 'x'.repeat(81)], ['ok', 'two\nlines'], ['ok', '  '], ['same', ' same ']]
+  const BAD = [['one'], ['1', '2', '3', '4', '5', '6', '7'], ['ok', 'x'.repeat(81)], ['ok', 'two\nlines'], ['ok', 'two\u2028lines'], ['ok', '  '], ['same', ' same ']]
 
   it('refuses an ask whose choices are outside them, sent or said in reply, and writes nothing', async () => {
     const w = world()

@@ -7,8 +7,8 @@ import { HOUR_MS } from '../../kernel/time-constants.js'
 /**
  * Compacting at the turn's end (#1451; rules and measured runs: docs/agent-host/context-compaction.md). The CLI's own auto
  * compact (`auto-compact.ts`, #1376) fires in the middle of work, so a session compacts at breaks that cost nothing: on
- * **`sessions` compact** (once its current turn ends; the floor is checked then, not at the call, as the size known during a turn
- * is the one from the turn before) or **at rest** for `IDLE_COMPACT_MINUTES` over `AutoCompact.idleShare` (`sweep`). **The
+ * **`sessions` compact** (once its current turn ends; a size the host holds under the floor, the turn's last request or else the
+ * tool's reading, is answered at the call instead, owner #2813; a request it asks is checked on the size at the turn's end) or **at rest** for `IDLE_COMPACT_MINUTES` over `AutoCompact.idleShare` (`sweep`). **The
  * person's turn first:** a message they sent into the turn is part of it, one queued behind it is ahead of the compact in the
  * tool's queue; a turn they interrupt drops the request. A tool with no compact command (`SelfCompactionHost.command` null) is
  * sent none: a bare `/compact` would be an ordinary prompt. **One compaction per rest:** Codex reports no size afterwards.
@@ -45,7 +45,7 @@ export type CompactOutcome =
   /** Under the floor at the call, by the size the host holds: nothing is asked and no turn is made, the session goes on in its turn */
   | { state: 'under_floor'; used: number; floor: number }
   /** Refused a moment ago with no size read since the last compaction, and still none */
-  | ({ state: 'refused_again' } & CompactRefusal)
+  | ({ state: 'refused_again' } & CompactRefusal & { used: null })
   | ({ state: 'joined' } & CompactJoined)
   | ({ state: 'asked' } & CompactAsked)
 
