@@ -3,7 +3,7 @@
  *
  *   pnpm perf:memory [--profile small|owner|stress] [--engines webkit,chromium] [--stream-minutes 5]
  *                    [--ui-root <checkout>] [--label <name>] [--out <file.json>] [--quick]
- *                    [--steps blank,shell,long,scrolled,grid,switched,stream,background,revisit,appview]
+ *                    [--steps blank,shell,long,scrolled,grid,switched,stream,background,revisit,appview,mail]
  *                    [--background-minutes 30] [--background-sessions 8] [--heap-snapshots <dir>]
  *                    [--revisit-rounds 5] [--revisit-streaming 4] [--appview-idle] [--dpr 2]
  *                    [--stream-parts working,text,reasoning,tools,subagent,images,background] [--turn-steps 12]
@@ -53,6 +53,11 @@
  *               (e2e/fixtures/board-app.ts) in the first project, its view drawing the whole board again whenever the
  *               window is told the app changed, which here is on every tool result the streams send, and polling its
  *               queue every 15 s (not in the default steps). `--appview-idle` opens no sessions meanwhile
+ *   mail-*      the person reading their mail, from the long session: the Inbox opened, All mail unfolded and scrolled
+ *               to its end, ten chains opened in turn, and back to the long session; three rounds, ten other chains
+ *               each, sampled after each round (not in the default steps). Only a run with this step seeds mail (the
+ *               profile's `mail`): a run without it starts from the store as before, and in a run with it every step
+ *               sees the mail
  *
  * Each step samples the browser's processes (footprint from `top`, the number Activity Monitor shows, and RSS
  * from `ps`), the page's DOM, its rendered conversation rows and running animations, and in Chromium the JS heap
@@ -124,7 +129,7 @@ const STREAM_PARTS = ['working', 'text', 'reasoning', 'tools', 'subagent', 'imag
 type StreamPart = (typeof STREAM_PARTS)[number]
 const ENGINES = ['webkit', 'chromium'] as const
 type Engine = (typeof ENGINES)[number]
-const STEPS = ['blank', 'shell', 'long', 'scrolled', 'grid', 'switched', 'stream', 'background', 'revisit', 'appview'] as const
+const STEPS = ['blank', 'shell', 'long', 'scrolled', 'grid', 'switched', 'stream', 'background', 'revisit', 'appview', 'mail'] as const
 type Step = (typeof STEPS)[number]
 
 const { values } = parseArgs({
@@ -914,7 +919,7 @@ async function measureEngine(
   let browser: Browser | null = null
   try {
     console.error(`[${engine}] seeding ${profile}`)
-    const seed = seedHeavyStore(dataDir, profile)
+    const seed = seedHeavyStore(dataDir, profile, 1, steps.has('mail') ? { mailAt: Date.now() } : {})
     const boardApp = steps.has('appview') ? seedBoardApp(dataDir, seed.projects[0]!) : null
     const token = randomBytes(16).toString('hex')
     const [hostPort, uiPort] = [await freePort(), await freePort()]
@@ -1231,6 +1236,37 @@ async function measureEngine(
       await sample('background-settled')
       const end = await snapshot('background-end')
       grow('background-0s → background-end', first, end)
+    }
+
+    // mail: the Inbox and All mail, three rounds of ten chains opened (the header's `mail-*`)
+    if (steps.has('mail')) {
+      await open(seed.longSessionId)
+      await sleep(SETTLE_MS)
+      await sample('mail-0s')
+      const first = await snapshot('mail-0s')
+      for (let round = 1; round <= 3; round++) {
+        await page.getByTestId('counter').click()
+        // Unfolded only when folded: a toggle clicked again folds All mail away
+        const all = page.getByTestId('inbox-everything-toggle')
+        if ((await all.getAttribute('aria-expanded')) !== 'true') await all.click()
+        const list = page.getByTestId('inbox-list')
+        await list.hover()
+        for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 2_000)
+        for (const id of seed.mailRoots.slice((round - 1) * 10, round * 10)) {
+          // All mail draws the chains loaded so far: earlier pages come with its button, as the person asks for them
+          const chain = page.getByTestId(`mail-row-${id}`)
+          while ((await chain.count()) === 0) await page.getByTestId('mail-earlier').click()
+          await chain.click()
+          // The chain's own first message, as the view stays up from one chain to the next
+          await page.getByTestId(`mail-bubble-${id}`).waitFor({ timeout: 30_000 })
+          await sleep(quick ? 300 : 1_500)
+        }
+        await page.keyboard.press('Escape')
+        await open(seed.longSessionId)
+        await sleep(SETTLE_MS)
+        await sample(`mail-round-${round}`)
+      }
+      grow('mail-0s → mail-round-3', first, await snapshot('mail-round-3'))
     }
 
     /*

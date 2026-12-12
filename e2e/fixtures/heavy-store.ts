@@ -11,6 +11,10 @@ import {
 } from '@cc/protocol'
 import { toolSummary } from '../../packages/agent-host/src/adapters/claude/normalize.js'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
+import { HUB_SELF_KEY } from '../../packages/agent-host/src/dev-services/store/store-keys.js'
+import { PERSON, sessionAddress } from '../../packages/agent-host/src/kernel/address.js'
+import { UlidMaker, messageIdOf } from '../../packages/agent-host/src/kernel/ids.js'
+import { DAY_MS } from '../../packages/agent-host/src/kernel/time-constants.js'
 
 /**
  * A store that looks like one somebody has used for months, for measuring what Centralu costs
@@ -47,11 +51,13 @@ type ProfileSpec = {
   gridPanels: number
   /** Rows in the app-run log */
   appRuns: number
+  /** Mail between the sessions and the person, when a run asks for it (`mailAt`) */
+  mail: number
 }
 
 export const PROFILES: Record<StoreProfile, ProfileSpec> = {
   // About the store #400 measured: one long session, five ordinary ones
-  small: { sessions: [2_100, 180, 180, 180, 180, 180], projects: 1, images: 2, gridPanels: 4, appRuns: 20 },
+  small: { sessions: [2_100, 180, 180, 180, 180, 180], projects: 1, images: 2, gridPanels: 4, appRuns: 20, mail: 40 },
   // About the owner's store: ~150k rows over 24 sessions, the longest 20k
   owner: {
     sessions: [
@@ -62,6 +68,7 @@ export const PROFILES: Record<StoreProfile, ProfileSpec> = {
     images: 40,
     gridPanels: 6,
     appRuns: 400,
+    mail: 400,
   },
   // Several times that: ~350k rows over 60 sessions
   stress: {
@@ -75,6 +82,7 @@ export const PROFILES: Record<StoreProfile, ProfileSpec> = {
     images: 120,
     gridPanels: 9,
     appRuns: 2_000,
+    mail: 1_500,
   },
 }
 
@@ -105,6 +113,10 @@ export type SeedSummary = {
   subagentSteps: number
   approvals: number
   appRuns: number
+  /** Mail messages seeded, 0 unless the run asked for mail */
+  mail: number
+  /** The first message of each mail chain, newest first */
+  mailRoots: string[]
   images: number
   imageBytes: number
   dbBytes: number
@@ -549,7 +561,12 @@ function drawPng(g: Gen, width: number, height: number): Buffer {
 /** 2026-09-01T00:00:00Z — every timestamp counts from here, so a seed never depends on when it ran */
 const T0 = Date.UTC(2026, 8, 1)
 
-export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner', seed = 1): SeedSummary {
+/**
+ * `mailAt` seeds the profile's mail too, dated in the week up to it. It is the caller's clock, not the fixture's: the host
+ * deletes settled mail older than 30 days when it starts (MAILBOX_RETENTION), so mail dated by `T0` would be gone before
+ * the window saw it. Without it the store holds no mail, as before, so a run without mail starts from the same store
+ */
+export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner', seed = 1, opts: { mailAt?: number } = {}): SeedSummary {
   const spec = PROFILES[profile]
   const db = join(dataDir, 'store.db')
   let exists = false
@@ -685,6 +702,9 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       })
     }
 
+    // Last, so the rows before it, and their ids, are the same with mail or without
+    const mailRoots = opts.mailAt === undefined ? [] : seedMail(store, g, m, sessions, spec.mail, opts.mailAt)
+
     summary = {
       profile,
       seed,
@@ -701,6 +721,8 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       subagentSteps,
       approvals,
       appRuns: spec.appRuns,
+      mail: opts.mailAt === undefined ? 0 : spec.mail,
+      mailRoots,
       images,
       imageBytes,
       dbBytes: 0,
@@ -710,6 +732,77 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
   }
   // Measured after `close`, which folds the WAL into the file
   return { ...summary, dbBytes: statSync(db).size }
+}
+
+/**
+ * Mail as a working day leaves it: chains of one to four messages between a session and the person, a session's note,
+ * report or question (one in four asks, with two answers to pick) and the person's replies. Most are read; the newest
+ * tenth is not. Answers the chains' first messages, newest first
+ */
+function seedMail(store: Store, g: Gen, m: Material, sessions: readonly SeededSession[], count: number, at: number): string[] {
+  // The host id in every address and message id, fixed so the same seed writes the same ids (hubSelfId keeps it)
+  const host = 'hub-5eed0001'
+  store.settings.setAppSetting(HUB_SELF_KEY, host)
+  const ulids = new UlidMaker((n) => Uint8Array.from({ length: n }, () => g.int(0, 255)))
+  const roots: { id: string; at: number }[] = []
+  let written = 0
+  while (written < count) {
+    const s = sessions[Math.min(sessions.length - 1, Math.floor(sessions.length * g.next() ** 2))]!
+    const from = sessionAddress(host, s.id)
+    const length = Math.min(count - written, g.weighted([[1, 5], [2, 3], [3, 1], [4, 1]] as const))
+    const asks = g.chance(0.25)
+    let t = at - g.int(0, 7 * DAY_MS)
+    let root = ''
+    let last = t
+    let previous: string | null = null
+    for (let i = 0; i < length; i++) {
+      const byPerson = i % 2 === 1
+      const id = messageIdOf(host, ulids.next(t))
+      root ||= id
+      const unread = at - t < 7 * DAY_MS * 0.1
+      store.mailbox.messages.insert(
+        {
+          id,
+          sender: byPerson ? PERSON : from,
+          senderProject: byPerson ? null : s.projectId,
+          kind: 'message',
+          needsReply: !byPerson && i === 0 && asks,
+          replyTo: previous,
+          rootId: root,
+          causeId: null,
+          depth: 0,
+          urgent: false,
+          body: byPerson ? m.text(g.int(20, 200)) : m.markdown(g.size(500, 0.9, 80, 4_000)),
+          facts: {},
+          choices: !byPerson && i === 0 && asks ? [m.text(g.int(8, 30)), m.text(g.int(8, 30))] : null,
+          subject: i === 0 ? m.text(g.int(12, 50)) : null,
+          dedupeKey: null,
+          origin: byPerson ? 'person' : 'mail',
+          legacyThread: null,
+          createdAt: t,
+        },
+        [
+          {
+            recipient: byPerson ? from : PERSON,
+            recipientProject: byPerson ? s.projectId : null,
+            dueAt: t,
+            deliveredAt: t,
+            readAt: unread ? null : t + g.int(1_000, 3_600_000),
+          },
+        ],
+      )
+      // The person's reply answers the question it follows, as the host's reply ends the ask (Mailbox.reply)
+      if (byPerson && previous === root && asks) store.mailbox.replies.answer(root, PERSON, t, id)
+      previous = id
+      written++
+      last = t
+      // None dated after `at`: the window would show it as sent in the future
+      t = Math.min(at, t + g.int(30_000, 3 * 3_600_000))
+    }
+    roots.push({ id: root, at: last })
+  }
+  // By their latest message, as the Inbox lists them
+  return roots.sort((a, b) => b.at - a.at).map((r) => r.id)
 }
 
 type SessionSeed = {
