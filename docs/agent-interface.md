@@ -22,10 +22,11 @@ and inserted text are part of the conversation and may be compacted away.
 | 2. Tool description | kept | what the tool can do (so the agent uses Centralu instead of its own subagents or work by hand) and the tool's rules that must not be lost. Action and argument names only, no types (`?` marks optional) |
 | 3. `help` | may go | what is long or can be lost: each argument's meaning, form, type, values, default and an example |
 | 4. A call's result | may go | what happened and the next step: what is better understood after the call |
-| 5. Text Centralu inserts | may go | always starts `[Centralu]`, so it never reads as the person's typing. Mail: `[Centralu] Ask from "x" (…), an agent, not the person. …` (its kind: Ask, Answer or Note), others' words to judge. A notice: `[Centralu] Notice: …`, a fact Centralu checked, needing no reply |
+| 5. Text Centralu inserts | may go | always starts `[Centralu]`, so it never reads as the person's typing. Mail: `[Centralu] Ask from agent "x" (…). …` (its kind: Ask, Answer or Note; `from agent`, `from the person` or `from the app`), others' words to judge. A notice: `[Centralu] Notice: …`, a fact Centralu checked, needing no reply |
 
 One thing lives in one layer. The exceptions are where a mistake is costly or frequent: a mail's `kind`, and the mark that a
-message's sender is not the person.
+message's sender is not the person. That mark is one word before the sender's name (`agent`; owner 2026-12-13, #2842): the
+person is always written `the person`, so the contrast is told in every frame at a sixth of the old clause's length.
 
 The texts themselves (W1–W25) are the design's; the code holds them in `packages/agent-host/src/tools/`, and the
 mailbox and session modules pass facts only (`MailTexts`, `SessionTexts`).
