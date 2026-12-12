@@ -830,7 +830,7 @@ describe('compact_self then (#2024)', () => {
   })
 
   describe('a request refused with no size, asked again while there is still none (#2036 review)', () => {
-    const asks = (w: ReturnType<typeof world>, then: string | undefined = 'next') => {
+    const asks = (w: ReturnType<typeof world>, then = 'next') => {
       w.startTurn()
       return answered(w.c, 's1', undefined, then)
     }
@@ -865,7 +865,7 @@ describe('compact_self then (#2024)', () => {
       asks(w)
       w.endTurn(undefined, 'none')
       await vi.advanceTimersByTimeAsync(5_100 + THEN_SETTLE_MS)
-      expect(asks(w, undefined).text).toMatch(/^Centralu compacts/)
+      expect(asks(w, '').text).toMatch(/^Centralu compacts/)
       w.endTurn(undefined, 'none')
       await vi.advanceTimersByTimeAsync(5_100)
       // A size is read: under the floor the call answers it, over it the request is asked
