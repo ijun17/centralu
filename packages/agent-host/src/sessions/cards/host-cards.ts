@@ -17,7 +17,7 @@ import type { SessionCore } from '../session-core.js'
 export type HostAsk = {
   requestId: string
   sessionId: string
-  detail: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' | 'agent_start' | 'centralu_update' | 'other' }>
+  detail: Extract<ApprovalDetail, { kind: 'project_create' | 'project_add' | 'centralu_update' | 'other' }>
   shown: boolean
   /** The state the session rested in when the card was raised between turns (#673), to return to once it closes */
   restState?: SessionState
@@ -90,7 +90,7 @@ export class HostCards {
     if (card.action && !this.host.presetAsks(sessionId, card.action, card.risky ?? true, card.log ?? detail.kind)) return Promise.resolve('allow')
     return new Promise<HostAskAnswer>((resolve) => {
       if (signal?.aborted) return resolve(null)
-      const requestId = card.requestId ?? `${detail.kind === 'agent_start' ? 'ag' : detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
+      const requestId = card.requestId ?? `${detail.kind === 'centralu_update' || isCentraluApply(detail) ? 'up' : 'mk'}-${randomUUID()}`
       const ask: HostAsk = { requestId, sessionId, detail, shown: card.shown ?? false, resolve }
       this.hostAsks.set(requestId, ask)
       // An unanswerable card is never left behind

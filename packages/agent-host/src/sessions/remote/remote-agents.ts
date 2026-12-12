@@ -247,8 +247,8 @@ export class RemoteAgents {
       at.placeNote ?? '',
       model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
       opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
-      // An `auto` caller's child as the machine started it: `auto` there, or `ask` where that machine does not take it (#1273)
-      c.preset === 'auto' ? this.texts.autoNote(machine.name, childPreset === 'auto' ? { auto: true } : { auto: false, withheld: 'machine_off' }) : '',
+      // An `auto` caller's child as the machine says it started it: `auto` there, or `ask` where its switch does not take it (#1273); a machine that says no preset is not blamed on its switch
+      c.preset === 'auto' && made.preset ? this.texts.autoNote(machine.name, made.preset === 'auto' ? { auto: true } : { auto: false, withheld: 'machine_off' }) : '',
     ].filter(Boolean).join('; ')
     return { ok: true, state: 'working', sessionId: rec.sessionId, sessionName: rec.name, tool: rec.tool, taskMail: sent.messageId, ...(notes ? { notice: notes } : {}) }
   }

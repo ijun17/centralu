@@ -51,7 +51,9 @@ start can no longer be followed is refused.
 - **The Assistant** a slot makes gets `auto` (`NEW_SESSION_PRESET`, owner 2026-11-05, restated 2026-12-12, #2813); a reset keeps
   the one before's preset (#2784), and the person changes it in its settings. Under `auto` its CLI asks about nothing, as any
   `auto` session's: Claude runs `bypassPermissions`, Codex `approvalPolicy: never` with the `danger-full-access` sandbox, not
-  bounded by the Assistant's home folder.
+  bounded by the Assistant's home folder. **Residual:** the Assistant reads mail from every session, those of untrusted
+  projects, app agents and linked machines included; under `ask` an instruction planted in that mail still met the CLI's
+  approval before a command ran, and under `auto` nothing stands there.
 - **A child** gets its caller's preset, never above it (`presetWithin`); a carded child runs at the card's preset. A child
   on a linked machine runs `ask` (`REMOTE_PRESET`), or `auto` for an `auto` caller where that machine's own switch takes it;
   its start raises no card under either preset (owner 2026-12-12, #2813: a linked machine is the person's own device).
