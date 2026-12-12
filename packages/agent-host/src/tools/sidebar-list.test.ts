@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { listedSession, sessionLabel, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
-import { LINES_PER_PROJECT, LIST_LINES, sidebarList } from './sidebar-list.js'
+import { LINES_PER_PROJECT, LIST_LINES, headingProject, sidebarList } from './sidebar-list.js'
 import { sinceOf } from './since.js'
 
 /** How `sessions find` folds what does not fit (docs/agent-host/tool-profiles.md "Finding sessions"): never a silent cut */
@@ -94,5 +94,25 @@ describe("a linked machine's sessions", () => {
       `  ${label('m1.other')} · idle`,
       `  ${label('m1.kid')} · idle`,
     ])
+  })
+})
+
+describe('a place (#2677)', () => {
+  const app: ProjectRow = { id: 'hp', name: 'app', machine: null, machineId: null, trusted: true }
+  const place: ProjectRow = { id: 'm1.pl', name: 'app', machine: 'Box', machineId: 'm1', trusted: true, placeOf: 'hp' }
+  const starter = listedSession({ id: 'h1', name: 'starter', project: 'hp', state: 'idle', isAssistant: false, startedBy: null }, null, () => false, 0)
+  // As remote-sessions.ts lists it: its parent only among its own project's sessions on its machine, so none here
+  const kid = listedSession({ id: 'm1.kid', name: 'kid', project: 'm1.pl', state: 'idle', machine: 'Box', isAssistant: false, startedBy: 'h1' }, null, () => false, 0)
+
+  it('is listed in the project it was made of, under the session that started it, naming its machine', () => {
+    expect(sidebarList([app, place], [starter, kid], {}, 'hp')).toEqual([
+      'app (p_hp) · this machine · trusted',
+      `  ${sessionLabel(starter)} · idle`,
+      `    ${sessionLabel(kid)} · idle · on Box`,
+    ])
+    expect(headingProject([app, place], 'app')).toBe(app)
+    // Once its project is gone it keeps a heading of its own, its sessions naming no machine but the heading
+    expect(sidebarList([place], [kid], {}, null)).toEqual(['app (p_pl) · Box · trusted', `  ${sessionLabel(kid)} · idle`])
+    expect(headingProject([place], 'app')).toBe(place)
   })
 })

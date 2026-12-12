@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol/client'
 import { sessionFromInfo } from '../../../store/sessionList.js'
-import { useCounts, useSessionsOf } from '../../../store/selectors.js'
+import { useCounts, useSidebarSessionsOf } from '../../../store/selectors.js'
 import { useStore } from '../../../store/store.js'
 import { resetStore, sessionInfo } from '../../../store/store.test-helpers.js'
 import { groupProjectAppSessions } from '../tree.js'
@@ -26,9 +26,9 @@ const blocks: string[] = []
 
 /** A project's list as its block draws it (ProjectBlock), with the functions the block passes staying the same */
 function Block({ projectId }: { projectId: string }) {
-  const sessions = useSessionsOf(projectId)
+  const sessions = useSidebarSessionsOf(projectId)
   blocks.push(projectId)
-  const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, []), [sessions])
+  const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, [], projectId), [sessions, projectId])
   return createElement(ProjectSessionList, {
     projectId,
     sessions,

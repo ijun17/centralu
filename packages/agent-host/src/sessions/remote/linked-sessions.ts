@@ -150,6 +150,7 @@ export function linkedSessions(
       machine: m.name,
       machineId: m.id,
       ...(typeof p.trusted === 'boolean' ? { trusted: p.trusted } : {}),
+      ...(isObj(p.placeOf) && typeof p.placeOf.projectId === 'string' ? { placeOf: p.placeOf.projectId } : {}),
     }
   }
 

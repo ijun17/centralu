@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import { projectLabelOf } from './names.js'
 import { computeInbox } from './inbox.js'
-import { sessionFolderOf, toolMeta } from './selectors.js'
+import { sessionFolderOf, sidebarSessionsOf, tintedProjectOf, toolMeta } from './selectors.js'
 import { evidenceProjectOf, openProjectOf } from './screens.js'
 
 describe('openProjectOf (#1416)', () => {
@@ -18,6 +18,29 @@ describe('openProjectOf (#1416)', () => {
       sessions: { h1: parent, 'm1.c1': child },
     }
     expect(openProjectOf(state as never)).toBe('m1.p-app')
+    expect(tintedProjectOf(state as never)).toBe('m1.p-app')
+  })
+})
+
+describe('a place in the sidebar (#2677)', () => {
+  const starter = { id: 'h1', projectId: 'p-hub', askedBy: null, machine: null } as unknown as SessionSummary
+  const kid = { id: 'm1.c1', projectId: 'm1.pl', askedBy: 'h1', machine: 'm1' } as unknown as SessionSummary
+  const other = { id: 'h2', projectId: 'p-other', askedBy: null, machine: null } as unknown as SessionSummary
+  const place = { machine: 'm1', placeOf: { hubId: 'hub', projectId: 'p-hub' } }
+  const state = (projects: Record<string, object>) =>
+    ({ view: 'focus', focusedSessionId: 'm1.c1', focusedProjectId: null, focusedApp: null, projects, sessions: { h1: starter, 'm1.c1': kid, h2: other } }) as never
+
+  it('lists its sessions in the project it was made of, which is tinted while one is open', () => {
+    const s = state({ 'p-hub': {}, 'p-other': {}, 'm1.pl': place })
+    expect(sidebarSessionsOf(s, 'p-hub').map((x) => x.id)).toEqual(['h1', 'm1.c1'])
+    expect(sidebarSessionsOf(s, 'm1.pl')).toEqual([])
+    expect(tintedProjectOf(s)).toBe('p-hub')
+  })
+
+  it('lists them in its own block once that project is gone', () => {
+    const s = state({ 'p-other': {}, 'm1.pl': place })
+    expect(sidebarSessionsOf(s, 'm1.pl').map((x) => x.id)).toEqual(['m1.c1'])
+    expect(tintedProjectOf(s)).toBe('m1.pl')
   })
 })
 

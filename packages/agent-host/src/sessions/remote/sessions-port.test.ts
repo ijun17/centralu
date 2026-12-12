@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults, sidebarParentOf, type SessionInfo } from '@cc/protocol'
-import type { LinkedSessions } from '../../kernel/linked-sessions.js'
+import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { RecallHit } from '../../kernel/linked-sessions.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
 import { Store } from '../../dev-services/store.js'
@@ -127,12 +127,12 @@ describe.each([
 })
 
 describe("the linked machines' sessions, past what the port holds in common", () => {
-  const remote = (o: { trusted?: boolean; record?: { callerId: string } } = {}) => {
+  const remote = (o: { trusted?: boolean; record?: { callerId: string }; projects?: LinkedProject[] } = {}) => {
     const forgotten: string[] = []
     // Typed by the members it fakes, so a change to one of them breaks the build here
     const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'deleteSession' | 'projects'> = {
       mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, parentSessionId: null, starred: true, lastActive: 42 }],
-      projects: async () => ({ projects: [], away: [], machines: [] }),
+      projects: async () => ({ projects: o.projects ?? [], away: [], machines: [] }),
       // The hub holds reader facts only for what the machine's mirror shows
       readerFacts: (id) => (id === 'm1.c' ? { trusted: o.trusted ?? true } : null),
       read: async () => ({ ok: true, state: 'idle', lines: LINES }),
@@ -154,6 +154,15 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     const { impl } = remote({ trusted: false })
     expect(await impl.read('caller', 'm1.c', {})).toMatchObject({ ok: true, untrusted: true })
     expect(await impl.recall('caller', 'plan')).toEqual({ lists: [[{ ...HIT('m1.c'), project: 'shop (not trusted)' }]], notSearched: [{ fact: 'away', computer: 'Desk' }] })
+  })
+
+  it('lists a place with the project here it was made of, and any other project with none (#2677)', async () => {
+    const at = { path: '/w/app', defaultTool: null, machine: 'Box', machineId: 'm1', trusted: true }
+    const { impl } = remote({ projects: [{ ...at, id: 'm1.pl', name: 'app', placeOf: 'hp' }, { ...at, id: 'm1.own', name: 'own' }] })
+    expect((await impl.sidebar()).projects).toEqual([
+      { id: 'm1.pl', name: 'app', machine: 'Box', machineId: 'm1', trusted: true, placeOf: 'hp' },
+      { id: 'm1.own', name: 'own', machine: 'Box', machineId: 'm1', trusted: true },
+    ])
   })
 
   it("lists a machine's session with its star and the last activity its mirror row keeps, so find orders it as this computer's (W24)", async () => {

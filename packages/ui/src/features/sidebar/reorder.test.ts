@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { dropsBefore, dropsLeft, moveTo } from './reorder.js'
+import { dropsBefore, dropsLeft, moveTo, ownOrder } from './reorder.js'
+
+describe('ownOrder (#2677)', () => {
+  const listed = [
+    { id: 'a', projectId: 'p' },
+    { id: 'm1.k', projectId: 'm1.pl' },
+    { id: 'b', projectId: 'p' },
+  ]
+
+  it("orders the project's own sessions, and leaves out a place's session listed among them", () => {
+    expect(ownOrder(listed, 'p', 'b', 'a', true)).toEqual(['b', 'a'])
+  })
+
+  it("moves nothing when a place's session is dragged or dropped on", () => {
+    expect(ownOrder(listed, 'p', 'm1.k', 'a', true)).toBeNull()
+    expect(ownOrder(listed, 'p', 'a', 'm1.k', false)).toBeNull()
+  })
+})
 
 describe('moveTo', () => {
   const ids = ['a', 'b', 'c', 'd']

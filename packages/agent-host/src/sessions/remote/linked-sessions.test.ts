@@ -98,6 +98,15 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await reader.createSession(projects[0]!, {})).toEqual({ ok: false, said: { fact: 'no_tool', computer: 'Box' } })
   })
 
+  it("names the project here a place of it was made of, for this hub's project only (#2677)", async () => {
+    const listed = { id: 'p9', name: 'apps', path: '/w/places/9/apps', trusted: true }
+    const ours = { ...listed, placeOf: { hubId: 'hub-1', projectId: 'p-hub' } }
+    const theirs = { ...listed, id: 'p8', placeOf: { hubId: 'hub-2', projectId: 'p-other' } }
+    const m = { ...machine({ 'projects.list': [ours, theirs] }), q: new Qualifier('m1', 1, undefined, () => 'hub-1') }
+    const { projects } = await linkedReader(() => [m]).projects()
+    expect(projects.map((p) => [p.id, p.placeOf])).toEqual([['m1.p9', 'p-hub'], ['m1.p8', undefined]])
+  })
+
   // owner 12-05 Q2: a failure with no word for why (coded internal: git, the OS) carries its cause as it is; a coded one is named by its code
   it('makes a place there (#2677); a failure is named by its code, or carries its own cause when it has none', async () => {
     const m = machine({})

@@ -1,4 +1,4 @@
-import { displayName } from '@cc/protocol'
+import { displayName, sidebarProjectOf } from '@cc/protocol'
 import { trustedJsonText } from '../kernel/json-value.js'
 import { find } from '../kernel/find.js'
 import { sessionLabel, projectLabel, projectShortId, type ListedSession, type ProjectRow } from '../kernel/session-ref.js'
@@ -25,6 +25,21 @@ const projectKey = (id: string | null, machine: string | null | undefined) => `$
 
 const heading = (p: ProjectRow) =>
   [p.id ? projectLabel(p) : p.name, p.machine ?? 'this machine', p.trusted === null ? null : p.trusted ? 'trusted' : 'not trusted', p.away ? `away: ${notAskedWhy(p.away)}` : null].filter(Boolean).join(' · ')
+
+/** Where each place's sessions are listed: in the project it was made of while that is listed, as the window draws it (`sidebarProjectOf`, #2677) */
+function placesInto(projects: readonly ProjectRow[]): Map<string, string> {
+  const listed = new Set(projects.map((p) => projectKey(p.id, p.machine)))
+  const into = new Map<string, string>()
+  for (const p of projects) {
+    const own = projectKey(p.id, p.machine)
+    const drawn = sidebarProjectOf(own, p.placeOf === undefined ? undefined : projectKey(p.placeOf, null), (k) => listed.has(k))
+    if (drawn !== own) into.set(own, drawn)
+  }
+  return into
+}
+
+/** The projects with a heading of their own: every one but a place listed in its project */
+const headed = (projects: readonly ProjectRow[], into: ReadonlyMap<string, string>) => projects.filter((p) => !into.has(projectKey(p.id, p.machine)))
 
 /** Whether `ref` names the project as a heading shows it: its name, its id or its short id */
 export const namesProject = (p: ProjectRow, ref: string) => {
@@ -56,7 +71,9 @@ function trees(sessions: readonly ListedSession[]): Tree[] {
     .map((root) => walk(root, 0))
 }
 
-const treeLine = ({ s, depth }: Tree[number]) => `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${sessionLabel(s)} · ${s.state}`
+/** A session on another machine than its heading's, a place's (#2677), names that machine (owner 12-07, B12) */
+const treeLine = ({ s, depth }: Tree[number], p: ProjectRow) =>
+  `${'  '.repeat(depth + 1)}${s.starred ? '★ ' : ''}${sessionLabel(s)} · ${s.state}${s.machine && s.machine !== p.machine ? ` · on ${s.machine}` : ''}`
 
 /** The line the folded sessions of a project become: their count, by state when they share one, and the call that lists them */
 function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
@@ -73,12 +90,16 @@ function foldedLine(rest: Tree[], project: ProjectRow, alone: boolean): string {
  */
 export function sidebarList(listedProjects: readonly ProjectRow[], sessions: readonly ListedSession[], q: ListQuery, mine: string | null): string[] {
   const inProject = new Map<string, ListedSession[]>()
-  const projects = [...listedProjects]
+  const into = placesInto(listedProjects)
+  const projects = headed(listedProjects, into)
   const keys = new Map(projects.map((p) => [p, projectKey(p.id, p.machine)]))
   const known = new Set(keys.values())
-  for (const s of sessions) {
-    if (q.since !== undefined && s.lastActive < q.since) continue
-    const k = projectKey(s.project, s.machine)
+  for (const listed of sessions) {
+    if (q.since !== undefined && listed.lastActive < q.since) continue
+    const own = projectKey(listed.project, listed.machine)
+    const k = into.get(own) ?? own
+    // Among that project's sessions, the session that started it is in the list too (`sidebarParentOf`'s second choice)
+    const s = k === own ? listed : { ...listed, parent: listed.parent ?? listed.startedBy }
     inProject.set(k, [...(inProject.get(k) ?? []), s])
     // A session in no project, or in one its machine has not listed, keeps a heading of its own rather than leaving the list.
     // Its project is only the id a machine wrote, so the heading has no id to take back and is held to one line
@@ -124,7 +145,7 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
     let kept = 0
     for (const t of all) {
       if (used + t.length > cap) break
-      out.push(...t.map(treeLine))
+      out.push(...t.map((x) => treeLine(x, p)))
       used += t.length
       kept++
     }
@@ -134,7 +155,8 @@ export function sidebarList(listedProjects: readonly ProjectRow[], sessions: rea
 }
 
 /** The project `ref` names as a heading shows it, or why none */
-export function headingProject(projects: readonly ProjectRow[], ref: string): ProjectRow | string {
+export function headingProject(listed: readonly ProjectRow[], ref: string): ProjectRow | string {
+  const projects = headed(listed, placesInto(listed))
   const hits = projects.filter((p) => namesProject(p, ref))
   const [one] = hits
   if (one && hits.length === 1) return one

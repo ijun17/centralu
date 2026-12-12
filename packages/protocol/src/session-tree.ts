@@ -11,3 +11,12 @@ export function sidebarParentOf(
   const candidates = [s.parentSessionId, s.askedBy]
   return candidates.find((id): id is string => !!id && id !== s.id && inList(id)) ?? null
 }
+
+/**
+ * The project whose list a project's sessions join, in the window and in `sessions find` alike (#2677): a place
+ * (`ProjectInfo.placeOf`) joins the project it was made of while that project is listed, so its sessions hang under the
+ * session that started them. Any other project, or a place whose project is gone, is its own.
+ */
+export function sidebarProjectOf<K>(own: K, placeOf: K | undefined, listed: (project: K) => boolean): K {
+  return placeOf !== undefined && listed(placeOf) ? placeOf : own
+}

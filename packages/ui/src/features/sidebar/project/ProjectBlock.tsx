@@ -4,7 +4,7 @@ import { groupProjectAppSessions } from '../tree.js'
 import { useStore } from '../../../store/store.js'
 import { NewSessionDialog } from '../../project/NewSessionDialog.jsx'
 import { DeleteProjectDialog } from '../../project/DeleteProjectDialog.jsx'
-import { useIsProjectOpen, useSessionsOf } from '../../../store/selectors.js'
+import { useIsProjectOpen, useSidebarSessionsOf } from '../../../store/selectors.js'
 import { useProjectApps } from '../../../store/app-catalog.js'
 import { PROJECT_MIME, moveTo } from '../reorder.js'
 import { useDropLine, dropLine } from '../dragDrop.js'
@@ -18,7 +18,7 @@ import { ProjectSessionDialogs } from './ProjectSessionDialogs.jsx'
 
 export function ProjectBlock({ projectId }: { projectId: string }) {
   const project = useStore((s) => s.projects[projectId])
-  const sessions = useSessionsOf(projectId)
+  const sessions = useSidebarSessionsOf(projectId)
   // A one-click start on its way: its row stands under the sessions until the host answers (#2786)
   const starting = useStore((s) => s.startingSessions[projectId])
   // In the store: the first-run screen opens this dialog too
@@ -39,7 +39,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   // A root app (#1141) is the project itself: marked on its line (ProjectHeader), no row; its sessions are the project's
   const rootApp = apps.find((a) => a.info.root === true)
   const projectApps = useMemo(() => apps.filter((a) => a.info.root !== true), [apps])
-  const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, projectApps.map((app) => app.appId)), [sessions, projectApps])
+  const groupedSessions = useMemo(() => groupProjectAppSessions(sessions, projectApps.map((app) => app.appId), projectId), [sessions, projectApps, projectId])
   const [deleting, setDeleting] = useState(false)
   // Fold state (#205), kept per project across restarts
   const folded = useStore((s) => s.foldedProjects.includes(projectId))

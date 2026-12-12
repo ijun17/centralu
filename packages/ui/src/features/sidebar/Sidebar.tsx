@@ -2,6 +2,7 @@ import { errorMessage } from '@cc/protocol/client'
 import { useRef, useState } from 'react'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { useStore, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, useTextZoom } from '../../store/store.js'
+import { blockProjectIds } from '../../store/names.js'
 import { ResizeHandle } from '../../components/ResizeHandle.jsx'
 import { FolderPlusIcon } from '../../components/icons.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
@@ -18,8 +19,9 @@ import { AddProjectMachines } from './menus/AddProjectMachines.jsx'
 
 /** The observation lane — high density, using as little space as possible (docs/architecture.md design principle 1) */
 export function Sidebar() {
-  // One list across machines (#734), in the hub's order; a linked machine's project carries its machine's badge
-  const projectIds = useStore((s) => Object.keys(s.projects).join(','))
+  // One list across machines (#734), in the hub's order; a linked machine's project carries its machine's badge. A place
+  // is drawn inside the project it was made of (#2677), so it has no block of its own while that project is listed
+  const projectIds = useStore((s) => blockProjectIds(s.projects).join(','))
   const ids = projectIds ? projectIds.split(',') : []
   // Whether the host's first lists have arrived since this window opened; a later reconnect keeps what is shown
   const listed = useStore((s) => s.workspaceReady)

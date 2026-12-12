@@ -3,7 +3,7 @@ import type { SessionSummary } from '@cc/core'
 import type { ProjectAppSessions } from '../tree.js'
 import { useStore } from '../../../store/store.js'
 import { useSelectedSessionId } from '../../../store/selectors.js'
-import { moveTo } from '../reorder.js'
+import { ownOrder } from '../reorder.js'
 import { SessionListRows } from '../rows/SessionListRow.jsx'
 
 export function ProjectSessionList({
@@ -38,7 +38,8 @@ export function ProjectSessionList({
       const { sessions: listed, byApp } = latest.current
       // An app-owned row belongs by its appId, not its position
       if ([...byApp.values()].some((owned) => owned.some((session) => session.id === draggedId))) return
-      void useStore.getState().reorderSessions(projectId, moveTo(listed.map((x) => x.id), draggedId, rowId, before))
+      const order = ownOrder(listed, projectId, draggedId, rowId, before)
+      if (order) void useStore.getState().reorderSessions(projectId, order)
     },
     [projectId],
   )

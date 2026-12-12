@@ -270,7 +270,11 @@ A session in no project, or in one its machine has not listed, keeps a heading o
 A session's parent is the window's own rule (`sidebarParentOf`, through `listedSession`), on this computer and for a linked
 machine's sessions alike: a worktree session under the one that holds it, else under the session that started it, among the
 sessions of its project on its machine. A linked machine's session the hub's session started, or whose parent is gone, stands
-at the top of its project, under the heading that names its machine.
+at the top of its project, under the heading that names its machine. A place (#2677) has no heading while the project it was
+made of is listed (`sidebarProjectOf`, the window's rule too): its sessions are listed in that project, each under the
+session that started it, and each such line ends `· on <machine>` (owner 2026-12-07, B12). A project's name names that
+project only, in `find {project}` and in `create {project}` alike (`projectNamed`), never the place beside it, and a place's
+own id names nothing while its project is listed: an id an older answer showed then reads as unknown.
 
 The list keeps to 40 lines (about 1,000 tokens), and one project to 8 when several are listed. What does not fit is never
 cut silently: a project's rest folds into `+N more [state]: sessions(action="find", args={project: "…"})`, a single

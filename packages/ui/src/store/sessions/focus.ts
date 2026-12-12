@@ -2,6 +2,7 @@ import { isAssistantKind } from '@cc/protocol/client'
 import { APP_ARRIVAL_ID_PREFIX, appKeyOf, gridSessionIds, isAppArrivalId, isProposalId, nextWaitingSession } from '@cc/core'
 import type { AppState, StoreGet, StoreSet } from '../state.js'
 import { foldGroupsHiding } from '../foldGroups.js'
+import { sidebarProjectIdOf } from '../names.js'
 import { trimWindow, withoutClosedSteps } from '../historyPages.js'
 import { omitKey } from '../patch.js'
 import { assistantScreen } from '../assistant.js'
@@ -62,13 +63,16 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     // A picked session's folded project unfolds (#205) and stays so, as if by the arrow: re-folding on leaving would
     // be a row appearing and vanishing on its own. `reveal: false` only on a snapshot restore and a grid panel click.
     const picked = id ? get().sessions[id] : undefined
-    const rowProject = picked?.projectId ?? null
+    // A place's session is drawn in the project the place was made of (#2677): that block is what unfolds
+    const rowProject = picked?.projectId ? sidebarProjectIdOf(get().projects, picked.projectId) : null
     const reveal =
       opts?.reveal !== false && !!rowProject && get().foldedProjects.includes(rowProject)
     // The same for the group the row stands in (#666): the children of its parent, the sessions of its app
     if (picked && opts?.reveal !== false) {
       const listed = new Set(get().externalApps.map((a) => appKeyOf(a.projectId, a.appId, a.machine)))
-      const hiding = foldGroupsHiding(picked, get().sessions, (x) => appKeyOf(x.projectId, x.appId!, x.machine), listed)
+      const hiding = foldGroupsHiding(picked, get().sessions, (x) => appKeyOf(x.projectId, x.appId!, x.machine), listed, (p) =>
+        sidebarProjectIdOf(get().projects, p),
+      )
       const folded = get().prefs.foldedGroups
       if (hiding.some((k) => folded.includes(k))) get().setGroupsFolded(hiding, false)
     }

@@ -68,6 +68,8 @@ export type LinkedProject = {
   trusted?: boolean
   /** Set while the machine cannot be asked: why, as a fact the tools word; the project is then what the headers mirror last held */
   away?: AcrossFact
+  /** A place of this computer's project (#2677): that project's id (`ProjectInfo.placeOf`, kept for this hub's own) */
+  placeOf?: string
 }
 
 /** Done, or why not as facts (machine away, not linked, older, its refusal's code, no such session or project): the tools word them (design §10), never a machine's own sentence */

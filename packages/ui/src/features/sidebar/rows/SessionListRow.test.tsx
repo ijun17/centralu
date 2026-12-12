@@ -75,10 +75,24 @@ describe('SessionListRow', () => {
     const child = session({ id: 'm1.c1', machine: 'm1', askedBy: 's1' })
     state = {
       machines: { m1: { id: 'm1', name: 'Windows PC' } },
+      // The block it is drawn in is that machine's project
+      projects: { p1: { id: 'p1', machine: 'm1' } },
       sessions: { s1: session(), 'm1.c1': child },
     } as unknown as Partial<AppState>
     expect(render(child, false)).not.toContain('session-machine-')
     expect(render(session(), false)).not.toMatch(/handed-off-| on Windows PC/)
+  })
+
+  // #2677: a place's session is drawn in the project here it was made of, so its row names its machine (owner 12-07, B12)
+  it("names the machine of a session drawn in another machine's block, and none for a session of the block's own machine", () => {
+    state = {
+      machines: { m1: { id: 'm1', name: 'Windows PC' } },
+      projects: { p1: { id: 'p1' } },
+    } as unknown as Partial<AppState>
+    const html = render(session({ id: 'm1.c1', machine: 'm1', projectId: 'm1.pl' }), false)
+    expect(html).toMatch(/data-testid="session-machine-m1\.c1"[^>]*data-machine="m1"/)
+    expect(html).toContain('Windows PC')
+    expect(render(session({ projectId: 'p1' }), false)).not.toContain('session-machine-')
   })
 
   // auto is the default, so the preset of a session a linked computer started is noise on the row (the header still says it)

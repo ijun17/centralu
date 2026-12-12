@@ -1,6 +1,7 @@
 import type { LinkedProject, LinkedSessions } from '../kernel/linked-sessions.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { find } from '../kernel/find.js'
+import { sidebarProjectOf } from '@cc/protocol'
 import { awayFor, matchProjects } from './project-match.js'
 
 /** A project of a lookup's answer, with the machine it is on (null: this computer) and why that machine cannot be asked */
@@ -38,10 +39,15 @@ export async function projectNamed<P extends HereProject>(
       [...all.map((p) => ({ id: p.id, name: p.name, machine: null, machineId: null })), ...machineProjects.map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId }))],
       { everyOne: true },
     )
-  let there = reader && wanted && !exactHere ? await reader.projects({ ref: wanted }) : null
+  // A place of a project here is that project's, as the window and `find` draw it (`sidebarProjectOf`, #2677): not one to name
+  const own = (lookup: Awaited<ReturnType<LinkedSessions['projects']>>) => ({
+    ...lookup,
+    projects: lookup.projects.filter((p) => sidebarProjectOf(p.id, p.placeOf, (id) => all.some((x) => x.id === id)) === p.id),
+  })
+  let there = reader && wanted && !exactHere ? own(await reader.projects({ ref: wanted })) : null
   let matched = found(there?.projects ?? [])
   if (reader && there && !matched.length) {
-    there = await reader.projects({ ref: wanted, anyDown: true, prior: there })
+    there = own(await reader.projects({ ref: wanted, anyDown: true, prior: there }))
     matched = found(there.projects)
   }
   const local = matched.flatMap((m) => all.filter((p) => m.machineId === null && p.id === m.id))

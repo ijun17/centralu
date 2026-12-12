@@ -9,16 +9,18 @@ export type ProjectAppSessions = {
 
 /**
  * Splits off the sessions of a project's listed apps. A removed app's sessions return to the project list instead of
- * vanishing with its row. Runs before `orderAsTree`, so the tree layout does not depend on the app rows.
+ * vanishing with its row. Runs before `orderAsTree`, so the tree layout does not depend on the app rows. A place's
+ * session the block lists (#2677) is of that place's own app, on its machine, not of the app row of the same id here.
  */
 export function groupProjectAppSessions(
   sessions: SessionSummary[],
   appIds: readonly string[],
+  projectId: string,
 ): ProjectAppSessions {
   const byApp = new Map(appIds.map((id) => [id, [] as SessionSummary[]]))
   const project: SessionSummary[] = []
   for (const session of sessions) {
-    const owned = session.appId ? byApp.get(session.appId) : undefined
+    const owned = session.appId && session.projectId === projectId ? byApp.get(session.appId) : undefined
     if (owned) owned.push(session)
     else project.push(session)
   }

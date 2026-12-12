@@ -88,13 +88,22 @@ describe('orderAsTree', () => {
         s('started-agent', { askedBy: 'ordinary' }),
         s('worktree', { parentSessionId: 'ordinary' }),
         s('removed-app-agent', { appId: 'gone' }),
-      ],
+      ].map((x) => ({ ...x, projectId: 'p' })),
       ['notes'],
+      'p',
     )
 
     expect(grouped.byApp.get('notes')?.map((session) => session.id)).toEqual(['builder', 'builder-child', 'app-agent'])
     expect(shape(grouped.byApp.get('notes') ?? [])).toEqual(['builder', '  builder-child', 'app-agent'])
     expect(shape(grouped.project)).toEqual(['ordinary', '  started-agent', '  worktree', 'removed-app-agent'])
+  })
+
+  it("leaves a place's app session in the project tree, not under the app row of the same id here (#2677)", () => {
+    const own = s('own-agent', { projectId: 'p', appId: 'notes' })
+    const there = s('m1.agent', { projectId: 'm1.pl', appId: 'notes', machine: 'm1' })
+    const grouped = groupProjectAppSessions([own, there], ['notes'], 'p')
+    expect(grouped.byApp.get('notes')).toEqual([own])
+    expect(grouped.project).toEqual([there])
   })
 
   it('marks only an approval or pending question as an app session waiting on the person', () => {

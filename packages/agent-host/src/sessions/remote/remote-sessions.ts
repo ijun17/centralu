@@ -59,7 +59,7 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
         return at && r.project !== null ? qualify(at.machine, r.project) : r.project
       }
       return {
-        projects: (linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}) })),
+        projects: (linked?.projects ?? []).map((p) => ({ id: p.id, name: p.name, machine: p.machine, machineId: p.machineId, trusted: p.trusted ?? null, ...(p.away ? { away: p.away } : {}), ...(p.placeOf ? { placeOf: p.placeOf } : {}) })),
         // The star as the machine has it, and the last activity the mirror keeps (owner 12-05, option B), so its sessions order as this computer's do (W24)
         sessions: all.map(({ parentSessionId, lastActive, ...r }) => listedSession({ ...r, project: hubProject(r) }, parentSessionId, inProjectOf(r), lastActive ?? 0)),
       }

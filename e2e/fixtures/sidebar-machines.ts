@@ -512,9 +512,9 @@ export function sidebarMachinesTests(): void {
 
   test.describe("a linked machine's child stands in that machine's project (#1416)", () => {
     /**
-     * Alpha (this computer) with a session that started two agents on Box, as a `sessions` create_sub with `machine: 'box'` does: the
-     * hub lists them as sessions of Box's project `cc`, with `askedBy` naming the session here. Beta is given enough
-     * sessions that `cc`, below it, is off screen. Sessions are emitted with fixed ids: the mock keeps them in memory.
+     * Alpha (this computer) with a session that started two agents in Box's own project `cc`, a project of that machine and
+     * not a place of one here: the hub lists them as sessions of `cc`, with `askedBy` naming the session here. Beta is given
+     * enough sessions that `cc`, below it, is off screen. Sessions are emitted with fixed ids: the mock keeps them in memory.
      */
     async function seed(page: Page): Promise<{ parent: string; ccId: string }> {
       await setup(page)
@@ -598,6 +598,25 @@ export function sidebarMachinesTests(): void {
       await expect(page.getByTestId('project-alpha').locator('li', { has: page.getByTestId('session-row-local-kid') })).toHaveAttribute('data-level', '2')
       // No pointer for the two on Box, nor for the child here
       await expect(page.locator('[data-testid^="handed-off-"]')).toHaveCount(0)
+    })
+
+    // #2677: a `create_sub` with `machine` makes a place of the caller's project there; its child hangs under its caller
+    test("a place's child is drawn in the project it was made of, under its caller, with its machine's badge", async ({ page }) => {
+      const { parent, ccId } = await seed(page)
+      await page.evaluate((cc) => {
+        const store = (window as unknown as MockWindow).__store
+        const projects = store.getState().projects
+        const alpha = Object.values<{ id: string; name: string }>(projects).find((p) => p.name === 'alpha')?.id
+        store.setState({ projects: { ...projects, [cc]: { ...projects[cc], placeOf: { hubId: 'hub', projectId: alpha } } } })
+      }, ccId)
+      await expect(page.getByTestId('project-cc')).toHaveCount(0)
+      const alpha = page.getByTestId('project-alpha')
+      await expect(alpha.locator('li', { has: page.getByTestId('session-row-box.child-1') })).toHaveAttribute('data-level', '2')
+      await expect(alpha.getByTestId(`children-fold-${parent}`)).toBeAttached()
+      await expect(alpha.getByTestId('session-machine-box.child-1')).toHaveText('Box')
+      // Opened, it tints the project it is drawn in
+      await page.getByTestId('session-row-box.child-1').click()
+      await expect(alpha).toHaveAttribute('data-selected', 'true')
     })
   })
 }
