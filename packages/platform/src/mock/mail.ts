@@ -41,6 +41,8 @@ export class MailMock {
 
   private write(m: { sender: MailParty; to: MailParty; body: string; needsReply: boolean; choices?: string[]; replyTo?: string; choice?: { n: number; text: string } }): string {
     const id = `mock.m_${this.clock.next()}`
+    // As the host's store: a reply is in its target's chain, anything else starts one
+    const target = m.replyTo === undefined ? undefined : this.mails.find((k) => k.item.id === m.replyTo)
     const item: MailItem = {
       id,
       sender: m.sender,
@@ -53,6 +55,8 @@ export class MailMock {
       unread: m.to.kind === 'person',
       needsReply: m.needsReply,
       answered: false,
+      rootId: target?.item.rootId ?? id,
+      chainSize: 1,
     }
     this.mails.push({ item, owed: m.needsReply })
     return id
@@ -64,9 +68,14 @@ export class MailMock {
     return k
   }
 
-  /** As `MailPerson`'s item: a copy, its mark up while its recipient owes a reply */
+  /** As `MailPerson`'s item: a copy, its mark up while its recipient owes a reply, with its chain's size */
   private shown(k: Kept): MailItem {
-    return { ...k.item, needsReply: k.owed }
+    return { ...k.item, needsReply: k.owed, chainSize: this.chainOf(k).length }
+  }
+
+  /** Its reply chain, first to last */
+  private chainOf(k: Kept): Kept[] {
+    return this.mails.filter((m) => m.item.rootId === k.item.rootId)
   }
 
   /** The person acted on a mail sent to them: read, as the host reads it (`MailPerson.answer`, `done`) */
@@ -88,12 +97,18 @@ export class MailMock {
     },
     read: async (id) => {
       const k = this.must(id)
-      if (k.item.unread) {
-        k.item.unread = false
-        this.emit({ type: 'mail_changed', toPerson: true })
-      }
+      // Opening a mail reads its whole chain, as the host's `MailPerson.read`
+      const chain = this.chainOf(k)
+      const unread = chain.filter((c) => c.item.unread)
+      for (const c of unread) c.item.unread = false
+      if (unread.length > 0) this.emit({ type: 'mail_changed', toPerson: true })
       const answers = k.item.replyTo === null ? undefined : this.mails.find((m) => m.item.id === k.item.replyTo)
-      return { mail: this.shown(k), answers: answers ? this.shown(answers) : null, replies: this.mails.filter((m) => m.item.replyTo === id).map((m) => this.shown(m)) }
+      return {
+        mail: this.shown(k),
+        answers: answers ? this.shown(answers) : null,
+        replies: this.mails.filter((m) => m.item.replyTo === id).map((m) => this.shown(m)),
+        chain: chain.map((c) => this.shown(c)),
+      }
     },
     answer: async (id, text, choice) => {
       const k = this.must(id)

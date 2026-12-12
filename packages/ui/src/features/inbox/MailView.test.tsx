@@ -12,7 +12,7 @@ const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, 
 const CENTRALU: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
 const PARSER: MailParty = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 const mail = (id: string, more: Partial<MailItem> = {}): MailItem => ({
-  id, sender: PARSER, to: PERSON, body: `Body ${id}`, replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: true, answered: false, ...more,
+  id, sender: PARSER, to: PERSON, body: `Body ${id}`, replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: true, answered: false, chainSize: 1, ...more,
 })
 
 // The reply box's Send names its key from the platform
@@ -21,7 +21,7 @@ const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join:
 function view(m: MailItem): string {
   return renderToStaticMarkup(
     <PlatformProvider platform={platform}>
-      <MailView mail={m} replies={[]} onOpenSession={() => {}} />
+      <MailView mail={m} thread={[m]} onOpenSession={() => {}} />
     </PlatformProvider>,
   )
 }
@@ -71,7 +71,7 @@ describe('a mail and its replies (#2728)', () => {
     const theirs = mail('r2', { replyTo: 'm1', needsReply: false, body: 'Yes, 212 passed.' })
     const html = renderToStaticMarkup(
       <PlatformProvider platform={platform}>
-        <MailView mail={m} replies={[mine, theirs]} onOpenSession={() => {}} />
+        <MailView mail={m} thread={[m, mine, theirs]} onOpenSession={() => {}} />
       </PlatformProvider>,
     )
     const at = (id: string) => html.indexOf(`data-testid="mail-bubble-${id}"`)
@@ -81,6 +81,22 @@ describe('a mail and its replies (#2728)', () => {
     expect(html.indexOf('data-testid="mail-ask-choices-m1"')).toBeLessThan(at('r1'))
     expect(html).toContain('Did WebKit pass?')
     expect(html).toContain('Yes, 212 passed.')
+  })
+
+  it('draws a whole chain first to last, the mail asked for among them in the selected fill, its choices under it (#2817)', () => {
+    const root = mail('c1', { sender: PERSON, to: PARSER, needsReply: false, body: 'Who owns it?' })
+    const m = mail('c2', { replyTo: 'c1', choices: ['A', 'B'], body: 'Which one?' })
+    const after = mail('c3', { sender: PERSON, to: PARSER, replyTo: 'c2', needsReply: false, body: 'A.' })
+    const html = renderToStaticMarkup(
+      <PlatformProvider platform={platform}>
+        <MailView mail={m} thread={[root, m, after]} onOpenSession={() => {}} />
+      </PlatformProvider>,
+    )
+    const at = (id: string) => html.indexOf(`data-testid="mail-bubble-${id}"`)
+    expect([at('c1') >= 0, at('c1') < at('c2'), at('c2') < at('c3')]).toEqual([true, true, true])
+    expect(html.match(/data-opened="true"/g)).toHaveLength(1)
+    expect(html).toMatch(/data-testid="mail-bubble-c2" data-opened="true"/)
+    expect(html.indexOf('data-testid="mail-ask-choices-c2"')).toBeLessThan(at('c3'))
   })
 
   it('with no replies, the mail alone', () => {

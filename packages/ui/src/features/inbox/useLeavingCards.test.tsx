@@ -13,7 +13,7 @@ import { useLeavingCards } from './useLeavingCards.js'
  */
 
 const party = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
-const mail = (id: string): MailItem => ({ id, sender: party, to: party, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false })
+const mail = (id: string): MailItem => ({ id, sender: party, to: party, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
 const rows = (...ids: string[]): WaitingRow[] => ids.map((id) => ({ kind: 'mail', mail: mail(id) }))
 
 describe('the cards on their way out (#2229)', () => {

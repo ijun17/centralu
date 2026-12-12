@@ -115,6 +115,11 @@ export class MailMessages {
     return this.t.page(`m.id IN (SELECT id FROM mail WHERE sender = @key UNION SELECT message_id FROM mail_recipients WHERE recipient = @key)`, address, opts)
   }
 
+  /** A reply chain whole, first to last: every message under root `rootId` (`mail_root`) */
+  chainOf(rootId: string): MailRow[] {
+    return this.t.messages(`m.root_id = @rootId ORDER BY m.created_at, m.id`, { rootId })
+  }
+
   /** The replies to message `id`, oldest first */
   repliesTo(id: string): MailRow[] {
     return this.t.messages(`m.reply_to = @id ORDER BY m.created_at, m.id`, { id })

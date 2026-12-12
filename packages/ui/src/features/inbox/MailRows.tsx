@@ -1,4 +1,4 @@
-import { plainLine, type MailItem, type MailParty } from '@cc/protocol/client'
+import { chainRoot, plainLine, type MailItem, type MailParty } from '@cc/protocol/client'
 import { partyName } from '@cc/core'
 import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
@@ -6,27 +6,36 @@ import { RelativeAge } from '../../components/RelativeAge.js'
 import { ListRow } from '../../components/ListRow.jsx'
 import { PartyName } from './PartyName.js'
 import { mailStateLabel } from './mailLabels.js'
+import type { ChainRow } from './inboxList.js'
 
 /**
  * A mail as a row of the inbox's "All mail" (design §8, docs/plans/mailbox.md §12.3 B), drawn by `Inbox`: who to whom, its first line, its marks
  * and its age. Unread is the dot and the brighter words. Nothing here takes the list's keys, so Move, Open and Done still mean what they meant for
  * the sessions.
  */
-export function MailRow({ mail: m }: { mail: MailItem }) {
+export function MailRow({ chain }: { chain: ChainRow }) {
   const open = useStore((s) => s.openMail)
+  const m = { ...chain.latest, unread: chain.unread }
+  // Named by its chain, as it stays one row while the chain grows; it opens on the mail waiting on the person, else the latest
+  const id = chainRoot(m)
   return (
-    <ListRow onClick={() => void open(m.id)} testId={`mail-row-${m.id}`}>
+    <ListRow onClick={() => void open((chain.waits ?? m).id)} testId={`mail-row-${id}`}>
       <span className="flex min-w-0 items-center gap-2.5">
         <span className={`w-2 shrink-0 text-center text-2xs ${m.unread ? 'text-ink-signal' : 'text-transparent'}`} aria-label={m.unread ? 'Unread' : undefined}>
           ●
         </span>
-        <People owner={m.sender} assignee={m.to} testId={`mail-people-${m.id}`} />
+        <People owner={m.sender} assignee={m.to} testId={`mail-people-${id}`} />
         {/* The first line takes the width left over, so on a crowded row it is cut before the names (#2258). `ink` while it asks to be read, else `ink-muted` (themes.md, the urgency order) */}
-        <span className={`min-w-0 truncate text-md ${m.unread ? 'text-ink' : 'text-ink-muted'}`} data-testid={`mail-subject-${m.id}`}>
+        <span className={`min-w-0 truncate text-md ${m.unread ? 'text-ink' : 'text-ink-muted'}`} data-testid={`mail-subject-${id}`}>
           {plainLine(m.body, 140)}
         </span>
-        <span className="ml-auto shrink-0 text-xs text-ink-faint" data-testid={`mail-state-${m.id}`}>
-          {mailStateLabel(m)}
+        {chain.size > 1 && (
+          <span className="readout shrink-0 text-xs text-ink-faint" data-testid={`mail-chain-size-${id}`}>
+            · {chain.size}
+          </span>
+        )}
+        <span className="ml-auto shrink-0 text-xs text-ink-faint" data-testid={`mail-state-${id}`}>
+          {mailStateLabel(chain.waits ?? m)}
         </span>
         <span className="readout w-12 shrink-0 text-right text-xs text-ink-faint">
           <RelativeAge when={m.createdAt} />

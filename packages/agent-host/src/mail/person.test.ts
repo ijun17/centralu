@@ -72,7 +72,7 @@ describe('the Inbox', () => {
 })
 
 describe('a mail opened', () => {
-  it('shows the mail it answers and its replies, oldest first, and is read for the person, which every window hears', () => {
+  it('shows the mail it answers and its replies, oldest first, and its whole chain, which is read for the person, as every window hears once (#2817)', () => {
     const w = ready()
     const asked = w.send(PERSON, A, 'Port the lexer.')
     w.clock.t += 10
@@ -85,7 +85,22 @@ describe('a mail opened', () => {
     expect(opened.mail).toMatchObject({ id: report, unread: false })
     expect(w.person.read(asked).replies.map((r) => r.id)).toEqual([report, later])
     expect(w.news).toEqual([{ type: 'mail_changed', toPerson: true }])
-    expect(w.person.inbox().feed.find((m) => m.id === later)?.unread).toBe(true)
+    expect(opened.chain.map((m) => m.id)).toEqual([asked, report, later])
+    expect(w.person.inbox().feed.find((m) => m.id === later)).toMatchObject({ unread: false, rootId: asked, chainSize: 3 })
+  })
+
+  it('shows a chain between two sessions whole, first to last, from any mail of it; another chain is not in it (#2817)', () => {
+    const w = ready()
+    const asked = w.send(B, A, 'Who owns the parser?')
+    const chain = [asked]
+    for (const [from, text] of [[A, 'Not me. Do you?'], [B, 'No. Ask the person?'], [A, 'Asking them now.']] as const) {
+      w.clock.t += 10
+      chain.push(w.mail.reply(from, { mailId: chain.at(-1)!, kind: 'note', text }).message.id)
+    }
+    const other = w.send(B, PERSON, 'Unrelated.', { needsReply: false })
+    for (const id of chain) expect(w.person.read(id).chain.map((m) => m.id)).toEqual(chain)
+    expect(w.person.read(chain[2]!).mail).toMatchObject({ rootId: asked, chainSize: 4 })
+    expect(w.person.read(other).chain.map((m) => m.id)).toEqual([other])
   })
 
   it('that is not there is refused in the sentence the agent reads for it', () => {

@@ -38,9 +38,24 @@ export const MailItem = z.object({
   /** Its needs-reply mark is up: the one it was sent to has neither replied nor marked it handled */
   needsReply: z.boolean().default(false),
   answered: z.boolean().default(false),
+  /** The first mail of its reply chain (#2817); absent from an older host, where a mail is its own chain (`chainRoot`) */
+  rootId: z.string().optional(),
+  /** How many mails its reply chain holds, itself included */
+  chainSize: z.number().default(1),
 })
 export type MailItem = z.infer<typeof MailItem>
 
-/** A mail opened (`mail.read`): the mail it answers and its replies, oldest first, read through reply links when asked (design §8, as an agent's read) */
-export const MailOpened = z.object({ mail: MailItem, answers: MailItem.nullable().default(null), replies: z.array(MailItem).default([]) })
+/**
+ * A mail opened (`mail.read`): the mail it answers and its replies, oldest first, read through reply links when asked (design §8, as an agent's
+ * read), and its whole reply chain first to last (#2817); an older host sends no chain, and the window shows the mail and its replies
+ */
+export const MailOpened = z.object({
+  mail: MailItem,
+  answers: MailItem.nullable().default(null),
+  replies: z.array(MailItem).default([]),
+  chain: z.array(MailItem).default([]),
+})
 export type MailOpened = z.infer<typeof MailOpened>
+
+/** The chain a mail is in: its root, or the mail itself for an older host's, which says no root */
+export const chainRoot = (m: Pick<MailItem, 'id' | 'rootId'>): string => m.rootId ?? m.id

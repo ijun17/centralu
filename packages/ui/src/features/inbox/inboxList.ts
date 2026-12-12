@@ -1,5 +1,5 @@
 import { waitedAt, waitsOnAnswer, type InboxItem } from '@cc/core'
-import type { MailItem } from '@cc/protocol/client'
+import { chainRoot, type MailItem, type MailOpened } from '@cc/protocol/client'
 
 /** A row of the inbox's Waiting (design §8): a mail that waits on the person's reply, or a session; derived, never stored (docs/state-management.md §3) */
 export type WaitingRow = { kind: 'session'; item: InboxItem } | { kind: 'mail'; mail: MailItem }
@@ -43,7 +43,35 @@ export function mailPane(m: Pick<MailItem, 'sender' | 'to' | 'needsReply'>): { s
   return { sessionId: (toPerson ? m.sender : m.to).sessionId, reply: toPerson && m.sender.kind !== 'centralu', waits: toPerson && m.needsReply }
 }
 
-export type PaneShows = { kind: 'session'; id: string } | { kind: 'mail'; mail: MailItem; replies: readonly MailItem[] }
+/** What a mail's pane shows: the mail opened, and the mails around it in order, itself among them */
+export type PaneShows = { kind: 'session'; id: string } | { kind: 'mail'; mail: MailItem; thread: readonly MailItem[] }
+
+/**
+ * A row of All mail (#2817): one reply chain, as its latest mail loaded, how many mails it holds, unread while any loaded one is, and the mail
+ * of it that waits on the person, if any, whose word the row's state says (owner, 2026-12-12)
+ */
+export type ChainRow = { latest: MailItem; size: number; unread: boolean; waits: MailItem | null }
+
+/**
+ * All mail's rows (#2817): the feed, newest first, one row per reply chain, ordered by each chain's latest mail. The mail waiting on the person
+ * comes from `waiting`, which the host sends whole, so a chain whose waiting mail is on a page not loaded yet still says so; unread is the
+ * loaded pages'
+ */
+export function mailChains(feed: readonly MailItem[], waiting: readonly MailItem[] = []): ChainRow[] {
+  const waits = new Map<string, MailItem>()
+  for (const w of waiting) if (!waits.has(chainRoot(w))) waits.set(chainRoot(w), w)
+  const rows = new Map<string, ChainRow & { loaded: number }>()
+  for (const m of feed) {
+    const root = chainRoot(m)
+    const row = rows.get(root) ?? { latest: m, size: 0, unread: false, waits: waits.get(root) ?? null, loaded: 0 }
+    row.loaded += 1
+    row.size = Math.max(row.size, m.chainSize, row.loaded)
+    row.unread ||= m.unread
+    if (row.waits === null && m.needsReply && m.to.kind === 'person') row.waits = m
+    rows.set(root, row)
+  }
+  return [...rows.values()].map(({ loaded: _loaded, ...row }) => row)
+}
 
 /** A proposal (#703) and an app's arrival (#1141) are rows with no session to show */
 export const hasSession = (it: InboxItem): boolean => !it.proposal && !it.arrival
@@ -53,10 +81,11 @@ export const openedLeft = (openedId: string | undefined, fromList: string | null
   openedId !== undefined && openedId === fromList && !rows.some((r) => r.kind === 'mail' && r.mail.id === openedId)
 
 /** The pane's one rule (B17): the mail opened; wide, the cursor's row; narrow, the session covering the list */
-export function paneShows(opened: { mail: MailItem; replies: readonly MailItem[] } | null, wide: boolean, row: WaitingRow | undefined, cover: string | null): PaneShows | null {
-  if (opened) return { kind: 'mail', mail: opened.mail, replies: opened.replies }
+export function paneShows(opened: MailOpened | null, wide: boolean, row: WaitingRow | undefined, cover: string | null): PaneShows | null {
+  // The whole chain (#2817); an older host's answer has none, and the pane shows the mail and its replies as before
+  if (opened) return { kind: 'mail', mail: opened.mail, thread: opened.chain.length > 0 ? opened.chain : [opened.mail, ...opened.replies] }
   if (!wide) return cover === null ? null : { kind: 'session', id: cover }
-  if (row?.kind === 'mail') return { kind: 'mail', mail: row.mail, replies: [] }
+  if (row?.kind === 'mail') return { kind: 'mail', mail: row.mail, thread: [row.mail] }
   return row && hasSession(row.item) ? { kind: 'session', id: row.item.id } : null
 }
 

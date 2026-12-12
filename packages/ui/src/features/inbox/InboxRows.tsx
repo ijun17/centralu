@@ -1,3 +1,5 @@
+import { useMemo } from 'react'
+import { chainRoot } from '@cc/protocol/client'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { projectLabelOf } from '../../store/names.js'
@@ -5,7 +7,7 @@ import { useStore } from '../../store/store.js'
 import { FoldedGroup } from './FoldedGroup.jsx'
 import { InboxGroup } from './InboxGroup.jsx'
 import { InboxSessionRow } from './InboxSessionRow.jsx'
-import { answersRow, type WaitingRow } from './inboxList.js'
+import { answersRow, mailChains, type WaitingRow } from './inboxList.js'
 import { MailRow, WaitingMailRow } from './MailRows.jsx'
 import { useLeavingCards } from './useLeavingCards.js'
 
@@ -40,6 +42,8 @@ export function InboxRows({
   const loadOlderMail = useStore((s) => s.loadOlderMail)
   const shownRows = useLeavingCards(list)
   const feed = mail?.feed ?? []
+  const waiting = mail?.waiting
+  const chains = useMemo(() => mailChains(feed, waiting), [feed, waiting])
   // Nothing to act on: every mail folded under All mail is no reason for the list to look as if something waited
   const nothingWaiting = list.length === 0
   if (nothingWaiting && feed.length === 0) return <Nothing />
@@ -69,9 +73,9 @@ export function InboxRows({
         )
       })}
       {feed.length > 0 && (
-        <FoldedGroup label="All mail" count={feed.length} unread={feed.filter((m) => m.unread).length} open={everythingOpen} onToggle={onToggleEverything} testId="inbox-everything">
-          {feed.map((m) => (
-            <MailRow key={m.id} mail={m} />
+        <FoldedGroup label="All mail" count={chains.length} unread={chains.filter((c) => c.unread).length} open={everythingOpen} onToggle={onToggleEverything} testId="inbox-everything">
+          {chains.map((c) => (
+            <MailRow key={chainRoot(c.latest)} chain={c} />
           ))}
           {mail?.older && (
             <li className="text-center">
