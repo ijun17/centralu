@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 export const ProtocolErrorCode = z.enum([
   'adapter_crashed',
-  // Another process holds the conversation (Codex's writer lock); a code, so the screen can offer "continue in a fork".
+  // Another process holds the conversation (Codex's writer lock); a code, so the screen can say the conversation could not be opened.
   // One that comes after the session was handed back (a slow background resume) arrives as an event with this code
   'conversation_locked',
   'tool_not_installed',

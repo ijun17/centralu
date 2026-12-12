@@ -1,4 +1,4 @@
-# 의존성·빌드 산출물
+# Dependencies and build output
 node_modules/
 dist/
 *.tsbuildinfo
@@ -8,13 +8,13 @@ target/
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/WixTools/
 
-# 테스트 산출물
+# Test output
 test-results/
 playwright-report/
 blob-report/
 .playwright-mcp/
 
-# 스파이크 실행 결과 (findings 문서는 docs/spikes에 남긴다)
+# Spike run output (the findings documents stay in docs/spikes)
 spike/**/out/
 
 # What Centralu writes inside a project while dogfooding with this repository: handoff notes
@@ -26,13 +26,13 @@ spike/**/out/
 !.centralu/apps/
 !.centralu/tiers.json
 
-# 로컬 도구·로그
+# Local tools and logs
 .omc/
 *.log
 .DS_Store
 apps/desktop/src-tauri/resources/
 
-# npm 배포용으로 복사해 넣는 앱 번들 (릴리스 스크립트가 채운다)
+# App bundles copied in for npm publishing (the release script fills them)
 packaging/npm/darwin-arm64/*.app/
 packaging/npm/linux-x64/*.AppImage
 packaging/npm/linux-x64/icon.png
@@ -43,8 +43,8 @@ packaging/npm/linux-arm64/host/
 packaging/npm/win32-x64/Centralu/
 packaging/npm/host-*/host/
 
-# 아이콘 후보 비교용 산출물 (pnpm icon --preview)
+# Icon candidate comparison output (pnpm icon --preview)
 icon-preview.png
 
-# 확인용 스크린샷·임시 산출물 — 저장소에 남길 것이 아니다 (도그푸딩 중 화면 캡처)
+# Screenshots and scratch output for checking (screen captures while dogfooding): not for the repository
 tmp/

@@ -12,33 +12,29 @@ stored and shown as the Assistant's (`from`), not the person's. Both hold so tha
 planted instruction cannot start an `auto` session carrying it, nor have it read as the person's.
 
 **`sessions create_sub` with `machine`** (#1038) runs the child on that linked machine under `ask`
-(`REMOTE_PRESET`) behind the card naming the machine, raised every time (`PRESET_ASKS.machineStart`) with no "always":
-nothing is remembered for another machine's project.
+(`REMOTE_PRESET`) with no card, under either preset (owner 2026-12-12, #2813): a linked machine is the person's own
+device, so a start that needs no card here needs none there.
 
-An `auto` caller's child runs under `auto` there too (#1273, owner decision 2026-10-19), and then no card is raised: the
-person let that session act without asking, and the Assistant's own remote work would otherwise go back to a
-hand-written script that makes `auto` sessions there directly. What is carried is the caller's preset only, as
+An `auto` caller's child runs under `auto` there too (#1273, owner decision 2026-10-19): the person let that session act
+without asking, and the Assistant's own remote work would otherwise go back to a hand-written script that makes `auto`
+sessions there directly. What is carried is the caller's preset only, as
 `agents.createSession`'s `fromHub: { callerPreset }`; the machine decides. It takes `auto` that way only while its own
 Settings → "Allow auto from a linked computer" switch is on (`UiPreferences.hubAuto`, on by default, so a person can
 refuse it on a machine they share; a record that cannot be read, or a value that is not true or false, reads as off,
 #1273 review); it reads the switch at each start (`presetFromHub`), and anything else sent with
 `fromHub` runs `ask` there. The machine does not tell the hub's call from any other holder of its token:
-whoever holds the token could already ask for `auto` outright (`permissionPreset`), so `fromHub` gives no one more. The hub asks the
-machine first (`host.hubAuto`): a machine whose switch is off keeps the card, which says the child runs under `ask`
-and why (`autoWithheld: "machine_off"`; a hub of 0.1.0-beta.45 also sent `"older"` for a machine from before #1273, which
-a window still reads); the start's answer to the caller says the same, never silently. A switch turned off between the
-hub's question and the start starts nothing there: the child made without a card is given no task and goes to that
-machine's session archive. The child is never above its caller (#1273 review): the preset is decided from the caller as it is once
-the machine has answered, so the card states the preset the child will get; the caller is read again after the card
-(a caller lowered while it stood starts nothing) and once the machine has made the child (one made above the caller as
-it is then is given no task and goes to that machine's session archive). Mail to the child is plain mail (#2633), which gives it no
+whoever holds the token could already ask for `auto` outright (`permissionPreset`), so `fromHub` gives no one more. A machine whose
+switch is off makes the child under `ask`, and the start's answer to an `auto` caller says so and why, never silently
+(`autoNote`, from the preset the machine reports it made). The child is never above its caller (#1273 review): the
+caller is read again once the machine has made the child, and one made above the caller as it is then is given no task
+and goes to that machine's session archive. A window still reads `autoWithheld` on an `agent_start` card from an older
+hub. Mail to the child is plain mail (#2633), which gives it no
 work, so no preset check stands on it. The child's session header shows its preset on both machines (`SessionInfo.startedFromHub`).
 **Turning the switch on asks nothing** (owner decision 2026-11-05, #1988): neither `prefs.set` here nor
 `machines.hubAuto` for a linked machine raises a card, with the limited credential too. So an `auto` agent on the hub
 can turn a linked machine's switch on and then start `auto` sessions there through `sessions create_sub` with no card. The
 caller's preset still holds: only an `auto` caller's child runs `auto` there, never above the caller, and only in a
-project that machine trusts (`presetFromHub`; the hub asks the machine about `auto` only for a project it lists as
-trusted, and otherwise starts an `ask` child behind the card).
+project that machine trusts (`presetFromHub` reads its trust at each start).
 **Residual:** the hub holds the machine's token, so the switch is the person's say over what Centralu's own
 `sessions create_sub` carries, not a wall against a hub that is not Centralu. An `auto` child there runs as `auto` runs on that
 computer (Codex's `auto` is `danger-full-access` there), with that computer's logins, and an `auto` caller's starts

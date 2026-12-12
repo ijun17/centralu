@@ -33,4 +33,4 @@ export type {
   WakeRefused,
 } from './session-texts.js'
 export type { SessionSleeper } from './sleep.js'
-export type { RemoteStartTexts, Started, StartTexts, StartTold } from './start-facts.js'
+export type { RemoteStartTexts, Started, StartTexts } from './start-facts.js'

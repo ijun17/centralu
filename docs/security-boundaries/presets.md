@@ -34,7 +34,6 @@ folder made in a parent the model names or inside an untrusted project, `project
 | `cloneProject`: `create_project` with `git` | always | never | — |
 | `handoff`: `handoff_session` | when risky | never | the successor would be above the Assistant's own preset (`presetWithin`) |
 | `updateApply`: `update_centralu` apply | always | never | — |
-| `machineStart`: a start on a linked machine | always | when risky | that machine does not take `auto` from this computer |
 
 The app call is decided on the one call path (`ExternalApps.call`): a session's own `app` call, an inline view in its
 conversation and a call an app makes in a chain the session started are all that session's, with the card in its
@@ -45,12 +44,19 @@ start can no longer be followed is refused.
 
 - **The window** names one when the person starts a session without choosing: `auto` (`NEW_SESSION_PRESET`), on this
   computer or a linked one. Only a trusted project starts sessions (#2643). A preset named in the start, the settings
-  menu, a handoff or a fork always wins and is never raised.
+  menu or a handoff always wins and is never raised.
 - **A client that names none** (a script) gets `ask` (`HOST_DEFAULT_PRESET`). Naming anything but `ask` with the limited
   credential asks the person first, an unknown value included (`presetAbove`, `transport/method-rights.ts`; a session's
   settings through `settingsAbove`, which also asks for a hand only a hub names).
+- **The Assistant** a slot makes gets `auto` (`NEW_SESSION_PRESET`, owner 2026-11-05, restated 2026-12-12, #2813); a reset keeps
+  the one before's preset (#2784), and the person changes it in its settings. Under `auto` its CLI asks about nothing, as any
+  `auto` session's: Claude runs `bypassPermissions`, Codex `approvalPolicy: never` with the `danger-full-access` sandbox, not
+  bounded by the Assistant's home folder. **Residual:** the Assistant reads mail from every session, those of untrusted
+  projects, app agents and linked machines included; under `ask` an instruction planted in that mail still met the CLI's
+  approval before a command ran, and under `auto` nothing stands there.
 - **A child** gets its caller's preset, never above it (`presetWithin`); a carded child runs at the card's preset. A child
-  on a linked machine runs `ask` (`REMOTE_PRESET`), or `auto` for an `auto` caller where that machine's own switch takes it.
+  on a linked machine runs `ask` (`REMOTE_PRESET`), or `auto` for an `auto` caller where that machine's own switch takes it;
+  its start raises no card under either preset (owner 2026-12-12, #2813: a linked machine is the person's own device).
 - **A value this build does not know** reads as `ask` (`UNKNOWN_PRESET`, `readPreset`): a stored `safe`, `normal` or
   `edits` from an older build, a newer build's value, a caller that is gone, an app's agent with no session to trace.
   The store and the hub's records of children on linked machines are read this way. Rewriting the stored values and the
@@ -67,5 +73,5 @@ not read. The session-tools switch is gone (always on, 2026-10-20).
 | Change | `assistant` | `session` |
 |---|---|---|
 | "Let sessions look at other sessions" off (an older window sending it, or a record an earlier build stored) | No change | No change: sessions always read each other (owner decision 2026-10-20). The host reads the switch as on (`UiPreferencesCommands.uiPreferences`) and does not store an "off" (`setUiPreferences`); the role table ([tool-matrix.md](tool-matrix.md)) does not read it, so a session's calls and the apps it reaches are unaffected |
-| Its project loses trust | No change (reads no project files) | Its sessions stop: an idle one at once, a busy one when its turn ends, and none starts again until the project is trusted ([project-trust.md](project-trust.md)). Its project's apps stop and leave at once, and `app find` and `app call` offer none. Until the turn ends, `sessions create_sub` is refused (#382) and its mail out of the project is held; its sessions' consent cards are withdrawn and their callers told (#673). |
+| Its project loses trust | No change (reads no project files) | Its sessions stop: an idle one at once, a busy one when its turn ends, and none starts again until the project is trusted ([project-trust.md](project-trust.md)). Its project's apps stop and leave at once, and `app find` and `app call` offer none. Until the turn ends, `sessions create_sub` is refused (#382); its mail out of the project is not held (#2654); its sessions' consent cards are withdrawn and their callers told (#673). |
 | The other project loses trust | — | Apps reached from it leave at once; `sessions create` into it is refused, since no session starts there |

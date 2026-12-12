@@ -5,7 +5,7 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import { shortId } from '../kernel/session-ref.js'
 import { durationText } from '../timing.js'
 import type { RemoteStartTexts } from '../sessions/port.js'
-import { ASK_THE_PERSON, startDeniedText } from './start-texts.js'
+import { ASK_THE_PERSON } from './start-texts.js'
 import { LINK_BACK, unreachableSentence } from '../links/machine-reach.js'
 
 /** What a start on a linked machine says (design §10: the MCP module words the sessions module's facts) */
@@ -23,15 +23,10 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   noLinks: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.',
   noMachineNamed: (machine) => `No linked machine is called "${machine}". ${call('sessions', 'find')} lists the linked machines' sessions, each with its machine.`,
   noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
-  autoUnknown: (machine, said) => `Could not tell whether ${machine} takes auto from this computer: ${withoutStop(acrossRefused(said))}. Nothing was started there.`,
-  denied: startDeniedText,
-  withdrawn: `No session was created: the question to the person was withdrawn. ${ASK_THE_PERSON}`,
   notMade: (tool, machine, said) => `Could not start ${tool} on ${machine}: ${withoutStop(acrossRefused(said))}. ${ASK_THE_PERSON}`,
   notStarted: (machine, said) => `Nothing was started on ${machine}: ${acrossRefused(said)}`,
   madeAbove: ({ machine, name, now, preset, kept }) => {
-    const why = now
-      ? `this session now runs under ${now}, below the ${preset} the session made there runs under`
-      : `${machine} no longer takes auto from this computer (its "Allow auto from a linked computer" setting was turned off)`
+    const why = `this session now runs under ${now}, below the ${preset} the session made there runs under`
     const gone = kept === undefined ? '' : `, or would have: it could not be archived (${withoutStop(acrossRefused(kept, `"${name}"`))}), so "${name}" stays there with no task`
     return `${why}, so the session made there was given no task and went to ${machine}'s session archive${gone}. Start it again to ask the person. ${ASK_THE_PERSON}`
   },

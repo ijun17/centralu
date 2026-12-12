@@ -9,8 +9,8 @@ same files under the same or a lower preset), but it multiplies what runs. The r
 - **The person's consent** is the project's trust (#673, #2633 owner 2026-12-06): only a trusted project's sessions
   start agents at all, and trusting it was the person's decision about that project, so a start on this computer
   raises no card under either preset. Trust and depth are read at the call and once more when the child's session
-  exists, before it is given the task; a child that fails them gets none. A start on a linked machine keeps its card
-  ([assistant-commands.md](assistant-commands.md), `PRESET_ASKS.machineStart`).
+  exists, before it is given the task; a child that fails them gets none. A start on a linked machine raises none
+  either (owner 2026-12-12, #2813: the machine is the person's own device; [assistant-commands.md](assistant-commands.md)).
 - **Never above the caller**: the child gets the caller's preset. A child the person raised above it is the person's
   choice: the caller's mail to it is plain mail (#2633), which gives it no work, so nothing more is checked.
 - **Levels** (#867, #2633; [agent-host/tool-profiles.md](../agent-host/tool-profiles.md) "Levels"): a session's level is its
@@ -22,10 +22,10 @@ same files under the same or a lower preset), but it multiplies what runs. The r
   table's `acts`, [tool-matrix.md](tool-matrix.md)), in every preset (#637); archiving uses the same archive path as the
   sidebar, and the session stays readable. A stop stops the child's current turn; the senders of the mail it owed are
   told (W19).
-  A session never names itself: its own id resolves to no session it reads.
-- **Cards in a session the caller gave work** (#676, plans/mailbox.md §10.6.4): every session with a task open there (also
-  one started in another project, and one given work by `mail send`) is told of a card by a Centralu notice and reads it
-  with `sessions read`, as a tool result it asks for, never as a user message carrying the target's text. Only the person
+  A session reads its own conversation like any other (owner 2026-12-05); it never stops or archives itself, so for
+  those its own id resolves to no session.
+- **Cards in a session the caller gave work** (#676, [delegated-turns.md](../agent-host/delegation/delegated-turns.md)): a card
+  is the person's alone. No other session is told of it or reads it in `sessions read`. Only the person
   answers it (#2633): no session does, whatever its role or preset, so a giver's `auto` never answers a card for the person.
   A child that needs its giver's decision asks it by mail, and the giver answers that mail or asks the person. Once its
   work is answered, nothing of the session's later turns is the caller's.

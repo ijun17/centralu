@@ -10,15 +10,10 @@ export type CannotCopy = 'not_git' | 'no_origin' | 'local_origin'
 /** A start that has its session. `note`: what it could not check or chose instead (an unchecked model, a fallback). `top`: create's (#2677) */
 export type Started = { session: { id: string; name: string }; taskMail: string; project: string | null; machine: string | null; worktree: boolean; note?: string; top?: boolean }
 
-/** How a start that answered before it ended came out: its session, or why none was made */
-export type StartTold = { started: Started } | { notStarted: { task: string; why: string } }
-
 /** A caller at the deepest level the person allows (`level` null: its level could not be read) */
 export type LevelHeld = { level: number | null; allowed: number }
 
 export type StartTexts = {
-  /** The notice a start that answered before it ended sends its caller */
-  told(fact: StartTold): string
   /** Why a caller at the deepest level starts no session */
   levelHeld(fact: LevelHeld): string
   askerGone: string
@@ -83,14 +78,11 @@ export type RemoteStartTexts = {
   noLinks: string
   noMachineNamed(machine: string): string
   noMail(machine: string): string
-  autoUnknown(machine: string, said: AcrossFact): string
-  denied(machine: string): string
-  withdrawn: string
   notMade(tool: string, machine: string, said: AcrossFact): string
   /** A call the start needed on the machine (its place, the session made in a project there) did not go */
   notStarted(machine: string, said: AcrossFact): string
-  /** Made there with no card and archived unstarted: the caller left `auto` (`now`), or the machine's auto switch went off; `kept`: why it could not be archived */
-  madeAbove(o: { machine: string; name: string; now?: PermissionPreset; preset: PermissionPreset; kept?: AcrossFact }): string
+  /** Made there and archived unstarted: the caller's preset (`now`) fell below the child's meanwhile; `kept`: why it could not be archived */
+  madeAbove(o: { machine: string; name: string; now: PermissionPreset; preset: PermissionPreset; kept?: AcrossFact }): string
   modelUnchecked(machine: string, model?: string, effort?: string): string
   lspNotPassed(machine: string): string
   autoNote(machine: string, there: AutoThere): string

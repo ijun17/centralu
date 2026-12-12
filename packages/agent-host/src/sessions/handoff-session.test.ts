@@ -103,8 +103,10 @@ async function world(preset: 'ask' | 'auto' = 'ask', targetPreset: 'ask' | 'auto
   mgr.sessionSettings.rename(target, 'Long run')
   await mgr.inputs.send(target, 'Build the parser')
   claude.handles.get(target)!.answer('Parser half done; tests in parser.test.ts')
-  const orch = (await mgr.assistantSlot.assistant()).id
-  if (preset !== 'ask') await mgr.sessionSettings.updateSettings(orch, { permissionPreset: preset })
+  const assistant = await mgr.assistantSlot.assistant()
+  const orch = assistant.id
+  // The slot makes it under `auto` (#2813); a test of an `ask` Assistant sets it, as the person does in its settings
+  if (assistant.permissionPreset !== preset) await mgr.sessionSettings.updateSettings(orch, { permissionPreset: preset })
   return { project: project.id, target, orch }
 }
 
@@ -452,6 +454,14 @@ describe("the person's handoff and reset of the Assistant", () => {
     expect(more).toEqual([])
     expect(line).toMatch(/^The person reset the Assistant\. What the previous one had is yours from now on: .*Write the lexer/)
     expect(line).toContain(`sessions(action="read", args={sessionId: "${shortId(orch)}"})`)
+  })
+
+  // Owner 2026-12-12 (#2813): the default preset applies when the slot makes an Assistant; a reset keeps the one before's (#2784)
+  it('makes a new Assistant under auto, and a reset keeps the preset the person set on the one before', async () => {
+    expect((await mgr.assistantSlot.assistant()).permissionPreset).toBe('auto')
+    const { orch } = await world('ask')
+    expect(info(orch).permissionPreset).toBe('ask')
+    expect(await mgr.handoffs.handoffFlow.resetAssistant()).toMatchObject({ kind: 'assistant', permissionPreset: 'ask' })
   })
 
   it('ends at the next start a reset the host stopped in: the older is archived and its child and role go to the newest (#2798)', async () => {

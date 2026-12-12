@@ -1,6 +1,5 @@
 import type { HostActivity, MachineAutostartResult, MachineInfo, MachineInstallResult, MachineProbe, MachineUninstallResult, RemoteShell, SshHostList } from '@cc/protocol'
 import type { MachinesHost, MachinesHostDeps } from './host-runtime.js'
-import type { readHubAuto } from './hub-auto.js'
 import type { MachineFlow, MachineFlowHost, MachineNotices, osOf } from './machine-flow.js'
 
 export type { MachineDeps } from './linked-machine-life.js'
@@ -42,9 +41,6 @@ export type MachinesPort = {
   /** Every connected machine on an older release starts following this hub's version (#1508), as automatic updates went on */
   followHub?(): void
 }
-
-/** How a session reads a machine's "Allow auto from a linked computer" over its link (hub-auto.ts) */
-export type ReadHubAuto = typeof readHubAuto
 
 export type MachinesDeps = { readonly host: MachineFlowHost; readonly mail: MachineNotices }
 

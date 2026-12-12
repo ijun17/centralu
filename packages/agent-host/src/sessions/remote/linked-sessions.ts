@@ -4,7 +4,6 @@ import type { AcrossFact } from '../../kernel/across-fact.js'
 import { budgetOf, fitMachineLines, toolLinesOf } from '../session-lines.js'
 import type { SessionTexts } from '../session-texts.js'
 import type { SessionProjects } from '../../projects/port.js'
-import type { ReadHubAuto } from '../../machines/port.js'
 import { LOOKUP_MS, awayFact, findMachine, qualifiedMachine, type LinkPort, type MachineRead, type MirroredMachine } from '../../links/link-port.js'
 import { asObj, isObj, tryParseJson, trustedJsonText } from '../../kernel/json-value.js'
 import { durationText, withTimeout } from '../../timing.js'
@@ -84,7 +83,7 @@ export function linkedSessions(
    * How long resolving a project name waits for one machine's project list (`lookupMs`; tests shorten it), and the words of a read cut to fit,
    * which the host plugs in (design §10: the lower modules get their texts from the host's wiring), and how a session's project is listed
    */
-  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'>; listedProject: SessionProjects['listedProject']; readHubAuto: ReadHubAuto },
+  options: { lookupMs?: number; texts: Pick<SessionTexts, 'machineReadStopped'>; listedProject: SessionProjects['listedProject'] },
 ): LinkedSessions {
   const lookupMs = options.lookupMs ?? LOOKUP_MS
   const machines = () => port.mirror()
@@ -352,13 +351,6 @@ export function linkedSessions(
         if (opts.name) await port.call('sessions.rename', { sessionId: id, name: opts.name })
         return { sessionId: id, name: opts.name ?? name, preset: permissionPreset }
       })
-    },
-
-    async hubAuto(machineId) {
-      // Within the lookup bound like the reads here: a machine that never answers is a refusal, not a call that waits for the client's own limit
-      const r = await viaMachine(machineId, async (m) => ({ state: await options.readHubAuto((method, params) => boundedAsk(m, method, params)), machine: m.name }))
-      if (!r.ok) return r
-      return { ok: true, allowed: r.state === 'on' }
     },
 
     async makePlace(machineId, spec) {

@@ -40,7 +40,6 @@ const CASES: [string, Call, AcrossFact][] = [
   ['read', (r) => r.read('m2.s1', 10), NOT_SESSION],
   ['createSession', (r) => r.createSession(project, {}), NOT_PROJECT],
   ['makePlace', (r) => r.makePlace('m2', { project: { id: 'p1', name: 'apps' }, git: 'https://example.com/apps.git', branch: 'b' }), NO_MACHINE],
-  ['hubAuto', (r) => r.hubAuto('m2'), NO_MACHINE],
   ['previewProject', (r) => r.previewProject('m2', spec), NO_MACHINE],
   ['createProject', (r) => r.createProject('m2', spec), NO_MACHINE],
   ['inspectFolder', (r) => r.inspectFolder('m2', '/srv'), NO_MACHINE],

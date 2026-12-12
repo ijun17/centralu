@@ -17,7 +17,6 @@ import { rpcError } from '../../kernel/rpc-error.js'
 import { Qualifier } from '../../links/qualifier.js'
 import type { RoutedMachine } from '../../links/router.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
-import { readHubAuto } from '../../machines/machines.test-helpers.js'
 
 /**
  * The hub's side of reading a linked machine (#82 phase 4, plan §12): what a machine answers is fenced before the
@@ -151,13 +150,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(await place(async () => ({ id: 'm1.p9' }))).toEqual({ ok: false, said: { fact: 'unreadable', computer: 'Box' } })
   })
 
-  // Only the router's unreachable machine is away: one that is linked but does not answer in time is a failure with that cause
-  it('does not wait on a machine that never answers its "Allow auto from a linked computer": it failed, saying it did not answer', async () => {
-    const stalled = { ...machine({}), call: () => new Promise<never>(() => {}) }
-    const reader = linkedReader(() => [stalled], undefined, { lookupMs: 30 })
-    expect(await reader.hubAuto('m1')).toEqual({ ok: false, said: { fact: 'no_answer', computer: 'Box', within: 30 } })
-  })
-
   // The Assistant's cap goes with the request (#838): a safe seat never starts a normal session on a machine
   it('creates a machine’s session under the preset the caller gives, normal when it gives none', async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
@@ -275,7 +267,7 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(read.lines.at(-1)).toBe(lines.at(-1))
     expect(read.lines[0]).toContain('27 older lines of this read are not shown')
     // Its words are the ones the host plugs in (design §10), not the tools' own
-    const plugged = await linesRead(linkedSessions(linkPort(() => [older]), { texts: { machineReadStopped: ({ count }) => `plugged ${count}` }, listedProject: PROJECT_HELPERS.listedProject, readHubAuto }).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
+    const plugged = await linesRead(linkedSessions(linkPort(() => [older]), { texts: { machineReadStopped: ({ count }) => `plugged ${count}` }, listedProject: PROJECT_HELPERS.listedProject }).read('m1.w1', 40, { tools: 'none', maxChars: 5000 }))
     expect(plugged.lines[0]).toContain('plugged 27')
     // Without a budget given it is the default one, 12,000 characters
     const dflt = await linesRead(linkedReader(() => [older]).read('m1.w1'))

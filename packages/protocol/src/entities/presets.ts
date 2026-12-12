@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { hubAutoOf, type UiPreferences } from './preferences.js'
 
-/** A session's preset (owner 12-06, docs/security-boundaries/presets.md): `ask` starts the CLI with the person's own settings, `auto` rarely asks (the cards `PRESET_ASKS` does not decide, and a risky machine start) */
+/** A session's preset (owner 12-06, docs/security-boundaries/presets.md): `ask` starts the CLI with the person's own settings, `auto` rarely asks (the cards `PRESET_ASKS` does not decide) */
 export const PermissionPreset = z.enum(['ask', 'auto'])
 export type PermissionPreset = z.infer<typeof PermissionPreset>
 
@@ -52,11 +52,11 @@ type Asks = 'always' | 'risky' | 'never'
 /**
  * Which of Centralu's own actions raise a card under each preset (owner 12-06): the one place every card that depends on a
  * preset reads (`asksAbout`). `risky`, per row: appTool, a tool that does not run unasked (`runsUnasked`); handoff, a
- * successor above the caller's own preset (`presetWithin`); machineStart, a linked machine that does not take `auto`
+ * successor above the caller's own preset (`presetWithin`). A start on a linked machine raises none under either (owner 2026-12-12, #2813)
  */
 export const PRESET_ASKS = {
-  ask: { appTool: 'risky', cloneProject: 'always', handoff: 'risky', updateApply: 'always', machineStart: 'always' },
-  auto: { appTool: 'never', cloneProject: 'never', handoff: 'never', updateApply: 'never', machineStart: 'risky' },
+  ask: { appTool: 'risky', cloneProject: 'always', handoff: 'risky', updateApply: 'always' },
+  auto: { appTool: 'never', cloneProject: 'never', handoff: 'never', updateApply: 'never' },
 } as const satisfies Record<PermissionPreset, Record<string, Asks>>
 
 export type PresetAction = keyof (typeof PRESET_ASKS)['ask']

@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { START_TEXTS } from '../../tools/start-texts.js'
+import { START_TEXTS, startedText } from '../../tools/start-texts.js'
 import { REMOTE_START_TEXTS } from '../../tools/remote-texts.js'
 import type { AcrossFact } from '../../kernel/across-fact.js'
-import { DEFAULT_UI_PREFERENCES, PRESET_ASKS, asksAbout, sessionLiveDefaults, type PresetAction, type SessionInfo } from '@cc/protocol'
+import { DEFAULT_UI_PREFERENCES, sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import type { ChildRunResult } from '../port.js'
 import type { LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { Store } from '../../dev-services/store.js'
 import type { LinkedMail } from '../../mail/port.js'
-import { SLOW } from '../../../../../tooling/test-timing.js'
 import { RemoteAgents, type RemoteAgentsHost } from './remote-agents.js'
 import type { StartPlace } from '../ports.js'
+import { startOutcome } from '../local-ports.js'
 import { REGISTRY_TEXTS } from '../../tools/project-texts.js'
 import type { ProjectRegistryHost } from '../../projects/port.js'
 import { registryOver } from '../../projects/projects.test-helpers.js'
@@ -93,20 +93,12 @@ let machine: Machine
 let mail: Mail
 let meta: Map<string, SessionInfo>
 let told: string[]
-/** What a test puts in place of the sessions' members (its cards, its `auto` boundary) */
+/** What a test puts in place of the sessions' members (its reader, its events) */
 let more: Record<string, unknown>
 /** This computer's mail across the link: null when its mail is not running */
 let linkedMail: ReturnType<typeof mail.api> | null
 /** The caller's project's git, as a place's method reads it (`projectRemote`) */
 let remote: { isRepo: boolean; origin: string | null }
-
-/** The sessions' `presetAsks` as it is: the caller's preset read against the table, a crossing let through logged */
-function presetAsks(id: string, action: PresetAction, risky: boolean, log?: string): boolean {
-  const preset = meta.get(id)?.permissionPreset ?? 'ask'
-  if (asksAbout(preset, action, risky)) return true
-  if (log) console.error(`[permissions] ${preset} session ${id}: ${log} allowed`)
-  return false
-}
 
 function agents(): RemoteAgents {
   const host = {
@@ -116,11 +108,9 @@ function agents(): RemoteAgents {
     startTexts: START_TEXTS,
     remoteTexts: REMOTE_START_TEXTS,
     registryTexts: REGISTRY_TEXTS,
-    presetAsks,
     emit: () => {},
     adapters: new Map(),
     sameModelFor: async () => undefined,
-    hostCards: { askHost: async () => 'allow' },
     ...more,
   } as unknown as RemoteAgentsHost
   // The projects' trust gate over this host's store and its `auto` (#2159)
@@ -152,16 +142,14 @@ beforeEach(() => {
 afterEach(() => store.close())
 
 /**
- * A start. One behind the card answers "pending" at once (design §3), and how it ended is the notice its caller is told (design §12): read
- * back here as a result, `text` the started line, `error` the line that says why it was not started
+ * A start on a machine in a project here, which raises no card (owner 2026-12-12, #2813): read back as the caller's tool answers it, `text`
+ * the started line. One in a linked project (`there`) is the result as it is
  */
 const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}, place: StartPlace = ownPlace()): Promise<ChildRunResult | { ok: true; text: string }> => {
   const r = await ra.start('h1', { task: 'TASK-TEXT', machine: 'Box', ...o }, place)
-  if (!r.ok || r.state !== 'pending') return r
-  const before = told.length
-  await vi.waitFor(() => expect(told.length).toBeGreaterThan(before), { timeout: 15_000 * SLOW })
-  const text = told.at(-1)!
-  return text.startsWith('Started') ? { ok: true, text } : { ok: false, error: text }
+  if (!r.ok || !place.here) return r
+  const said = startOutcome(r, { project: place.here.name, machine: 'Box', worktree: true })
+  return said.state === 'started' ? { ok: true, text: startedText(said) } : r
 }
 /** The place sessions-across.ts gives a start that names no project: the caller's own, if it is registered */
 const ownPlace = (): StartPlace => {
@@ -185,20 +173,30 @@ describe("a start in a linked machine's project", () => {
     expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go' }])
   })
 
-  // Re-check RM3: the table alone decides, so a row changed changes the start as a whole
-  it('follows PRESET_ASKS.machineStart: an ask row flipped to never starts with no card and keeps its ask child', async () => {
-    const asked: unknown[] = []
-    more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
-    const rows = PRESET_ASKS.ask as Record<PresetAction, string>
-    const row = rows.machineStart
-    rows.machineStart = 'never'
-    try {
-      expect(await start(agents())).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
-      expect(asked).toEqual([])
-      expect(machine.deleted).toEqual([])
-    } finally {
-      rows.machineStart = row
-    }
+  // Owner 2026-12-12 (#2813): a linked machine is the person's own device, so a start there raises no card under either preset
+  it.each([
+    ['an ask caller', 'ask', 'ask', undefined],
+    ['an auto caller on a machine that takes auto', 'auto', 'auto', REMOTE_START_TEXTS.autoNote('Box', { auto: true })],
+    ['an auto caller on a machine that does not', 'auto', 'ask', REMOTE_START_TEXTS.autoNote('Box', { auto: false, withheld: 'machine_off' })],
+  ] as const)('starts for %s with no card, the child under what the machine gave, and says which', async (_what, preset, there, note) => {
+    const reader = machine.reader()
+    more = { linkedReader: { ...reader, createSession: async () => ({ ok: true, sessionId: CHILD, name: 'Child', preset: there }) } }
+    meta.set('h1', { ...caller, permissionPreset: preset })
+    const r = await agents().start('h1', { task: 'TASK-TEXT', machine: 'Box' }, ownPlace())
+    expect(r).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+    expect(r.ok && r.state === 'working' ? r.notice ?? '' : '').toEqual(note === undefined ? expect.not.stringContaining('runs under') : expect.stringContaining(note))
+    expect(machine.deleted).toEqual([])
+    expect(mail.sent).toHaveLength(1)
+  })
+
+  // Never above the caller: one that left auto while the machine made an auto child gives it no task, and it goes to that machine's archive
+  it('archives unstarted a child above a caller whose preset fell meanwhile', async () => {
+    const reader = machine.reader()
+    more = { linkedReader: { ...reader, createSession: async () => (meta.set('h1', { ...caller, permissionPreset: 'ask' }), { ok: true, sessionId: CHILD, name: 'Child', preset: 'auto' }) } }
+    meta.set('h1', { ...caller, permissionPreset: 'auto' })
+    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.madeAbove({ machine: 'Box', name: 'Child', now: 'ask', preset: 'auto' }) })
+    expect(machine.deleted).toEqual([CHILD])
+    expect(mail.sent).toEqual([])
   })
 
   it("carries an auto caller's auto for that machine's own switch to take, normal at most otherwise", async () => {
@@ -252,13 +250,6 @@ describe('a place a start makes on a machine', () => {
     expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'p', worktree: branch })
   })
 
-  it('shows the person the project here and the new branch on its card', async () => {
-    const asked: unknown[] = []
-    more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
-    await start(agents())
-    expect(asked).toEqual([expect.objectContaining({ project: { id: 'p1', name: 'p' }, machine: 'Box', worktree: { branch: machine.places[0]!.spec.branch } })])
-  })
-
   // Owner 2026-12-12 (#2677 Q-A): a sign-in in an http(s) address is not sent; ssh's user is how ssh signs in, and goes as it is
   it.each([
     ['an https token as the user', 'https://ghp_TOKEN@github.com/me/app.git', 'https://github.com/me/app.git'],
@@ -285,11 +276,8 @@ describe('a place a start makes on a machine', () => {
     ['no origin', { isRepo: true, origin: null }, 'no_origin'],
     ['a local folder as its origin', { isRepo: true, origin: '/Users/me/app' }, 'local_origin'],
   ] as const)('is refused for a project with %s before anything is asked or made', async (_what, given, why) => {
-    const asked: unknown[] = []
-    more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
     remote = given
     expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.cannotCopy('Box', why) })
-    expect(asked).toEqual([])
     expect(machine.places).toEqual([])
     expect(machine.made).toBe(0)
   })
@@ -300,7 +288,7 @@ describe('a place a start makes on a machine', () => {
     ['a machine that went away', { ok: false, said: DROPPED } as const, REMOTE_START_TEXTS.notStarted('Box', DROPPED)],
   ])('says so for %s, and starts no session', async (_what, answer, said) => {
     machine.placeAnswer = answer
-    expect(await start(agents())).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: said } }) })
+    expect(await start(agents())).toEqual({ ok: false, error: said })
     expect(machine.made).toBe(0)
   })
 
@@ -327,7 +315,7 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
   it('keeps the child it made and answers the task mail that failed with its error as it is (owner 12-05 Q2)', async () => {
     const ra = agents()
     mail.refusal = DROPPED
-    expect(await start(ra)).toEqual({ ok: false, error: START_TEXTS.told({ notStarted: { task: 'TASK-TEXT', why: REMOTE_START_TEXTS.taskRefused(DROPPED) } }) })
+    expect(await start(ra)).toEqual({ ok: false, error: REMOTE_START_TEXTS.taskRefused(DROPPED) })
     expect(ra.of(CHILD)).toBeTruthy()
   })
 })
@@ -412,8 +400,7 @@ describe('a record an older build kept', () => {
 })
 
 /*
- * What a start and a send on a linked machine rest on in the caller (#1038, #2159): the checks of a local start, read again after the card
- * and before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
+ * What a start and a send on a linked machine rest on in the caller (#1038, #2159): the checks of a local start, read before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
  */
 describe('what a start on a linked machine rests on in the caller', () => {
   const asAuto = () => meta.set(caller.id, { ...caller, permissionPreset: 'auto' })
@@ -440,7 +427,7 @@ describe('what a start on a linked machine rests on in the caller', () => {
     'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: START_TEXTS.startProjectGone(false) },
   }
   const PATHS: Record<string, (set: () => void) => ReturnType<typeof start>> = {
-    'a start, before its card': async (set) => (set(), start(agents())),
+    'a start': async (set) => (set(), start(agents())),
   }
   describe.each(Object.keys(PATHS))('%s', (path) => {
     it.each(Object.keys(CONDITIONS))('%s', async (name) => {
