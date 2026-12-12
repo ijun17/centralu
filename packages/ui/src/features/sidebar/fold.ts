@@ -1,5 +1,5 @@
 import { pausedOnBackground, type BackgroundTask, type Interruption, type SessionState } from '@cc/protocol/client'
-import { isListedWaiting, isUnread, listedState, needsAnswer, type ReadTracked } from '@cc/core'
+import { isListedWaiting, listedState, type ReadTracked } from '@cc/core'
 
 /**
  * The counts a project's name line shows of its sessions (#205), so a fold never hides "who is waiting for me" (FR-1).
@@ -31,23 +31,4 @@ export function foldSummary(
     const count = counts.get(state) ?? 0
     return count > 0 ? [{ state, count }] : []
   })
-}
-
-/**
- * The sign a folded group (a session's children, an app's sessions) keeps of the rows it hides (#666, FR-1): `alert`
- * (an approval, a question, an error; signal ink) or `unread` (one step quieter). Working, idle and asleep say nothing.
- */
-export type GroupAttention = 'alert' | 'unread'
-
-export function groupAttention(
-  sessions: readonly { state: SessionState; pendingQuestions: readonly unknown[]; lastSeq: number; lastReadSeq: number; interruption?: Interruption | null }[],
-): GroupAttention | null {
-  let found: GroupAttention | null = null
-  for (const s of sessions) {
-    if (needsAnswer(s) || s.state === 'error') return 'alert'
-    // A stopped turn still listed in the inbox needs the person as an error does (#698)
-    if (s.interruption && isListedWaiting(s)) return 'alert'
-    if (isUnread(s)) found = 'unread'
-  }
-  return found
 }

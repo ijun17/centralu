@@ -28,7 +28,7 @@ export function SessionNameInput({
   return (
     <input
       autoFocus
-      className={`w-full border-l-2 border-l-ink-muted bg-surface-hover/40 py-1.5 ${ROW_PAD} pr-3 text-md text-ink outline-none`}
+      className={`w-full rounded-md bg-surface-hover/40 py-1.5 ${ROW_PAD} pr-3 text-md text-ink outline-none`}
       value={text}
       onChange={(e) => setText(e.target.value)}
       /*

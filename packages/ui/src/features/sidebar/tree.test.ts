@@ -113,7 +113,7 @@ describe('orderAsTree', () => {
   })
 })
 
-/** A folded parent keeps its row and its children's count; the children leave the rows (#666) */
+/** A folded parent keeps its row, and the tree its children; the children leave the rows (#666) */
 describe('treeRows', () => {
   const list = [s('parent'), s('kid-1', { askedBy: 'parent' }), s('kid-2', { parentSessionId: 'parent' }), s('plain')]
   const rowsOf = (sessions: SessionSummary[], folded: string[]) =>

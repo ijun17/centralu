@@ -5,10 +5,8 @@ import { useStore } from '../../../store/store.js'
 import { useProjectMachine } from '../../../store/selectors.js'
 import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
 import { DotsIcon } from '../../../components/icons.jsx'
-import { groupAttention } from '../fold.js'
 import { MAX_LEVEL, ROW_MENU_PAD, rowButton, rowMenuSpot, type INDENT } from '../layout.js'
 import { GroupToggle } from './GroupToggle.jsx'
-import { FoldedMark } from '../marks/FoldedMark.jsx'
 import { StarMark } from '../marks/StarMark.jsx'
 import { ReplacingMark } from '../marks/ReplacingMark.jsx'
 import { foldKeys } from './groupFold.js'
@@ -131,9 +129,6 @@ function SessionListRowView({
             {elsewhere && <MachineBadgePlaceholder ref={badge.ref} machine={elsewhere} />}
             {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
             <ReplacingMark sessionId={s.id} />
-            {childrenFolded && (
-              <FoldedMark count={children.length} attention={groupAttention(children)} testId={`children-folded-${s.id}`} />
-            )}
             {/*
               Merged (#69): cleaned up by the person or its starter (agent_session delete, #561)
             */}

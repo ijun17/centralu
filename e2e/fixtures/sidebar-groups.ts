@@ -117,6 +117,19 @@ export function sidebarGroupTests(): void {
       expect(spill).toBeLessThanOrEqual(0)
     })
 
+    test('an open row and its project line show no bar, and the row keeps its text where it was (owner, 2026-12-13, #2838)', async ({ page }) => {
+      const { plain } = await seed(page)
+      const before = await markX(page, `session-row-${plain}`)
+      await page.getByTestId(`session-row-${plain}`).click()
+      await expect(page.getByTestId(`session-row-${plain}`)).toHaveAttribute('aria-current', /.+/)
+      await expect(page.getByTestId(`session-row-${plain}`)).toHaveCSS('border-left-width', '0px')
+      expect(await markX(page, `session-row-${plain}`)).toBeCloseTo(before, 0)
+      // The project's name line, open, is the band alone too
+      await page.getByTestId('project-header-alpha').click()
+      await expect(page.getByTestId('project-header-alpha')).toHaveAttribute('aria-current', 'page')
+      await expect(page.getByTestId('project-header-alpha').locator('xpath=ancestor::header[1]')).toHaveCSS('border-left-width', '0px')
+    })
+
     /*
      * #685: after #667 a session's chip stood left of its project's name, and the app level did not line up with the
      * session level. Each level's content (tool mark or app icon, then the name) starts one 16px step right of its
@@ -247,7 +260,7 @@ export function sidebarGroupTests(): void {
           [plain, PARENT, KIDS[0]] as const,
         )
         await page.getByTestId(`children-fold-${PARENT}`).click()
-        await expect(page.getByTestId(`children-folded-${PARENT}`)).toBeVisible()
+        await expect(page.getByTestId(`session-row-${KIDS[0]}`)).toHaveCount(0)
         await page.getByTestId(`children-fold-${PARENT}`).click()
         await expect(page.getByTestId(`session-row-${KIDS[0]}`)).toBeVisible()
         await expect(page.getByTestId(`background-mark-${plain}`)).toBeVisible()
@@ -296,11 +309,6 @@ export function sidebarGroupTests(): void {
         await expectCentred(`app-session-row-${APP_KID}`, ['mark', 'title', `session-menu-${APP_KID}`])
         await expectCentred('app-row-_user/tool', ['mark', 'title', 'app-fold-_user/tool'])
         await expectCentred('app-session-row-g-user-app-session', ['mark', 'title'])
-        // A folded group's count stands on its row's line too
-        await page.getByTestId(`children-fold-${PARENT}`).click()
-        await expectCentred(`session-row-${PARENT}`, ['mark', 'title', `children-folded-${PARENT}`])
-        await page.getByTestId(`app-fold-${appKey}`).click()
-        await expectCentred(`app-row-${appKey}`, ['mark', 'title', `app-folded-${appKey}`])
         // "Other apps" (the user-folder apps still listed, #1141): its title
         const header = await page.evaluate(() => {
           const mid = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2
@@ -310,8 +318,6 @@ export function sidebarGroupTests(): void {
         for (const d of header) expect(Math.abs(d)).toBeLessThanOrEqual(1)
 
         // The chevrons: at least 24px square with a 14px glyph, a hit area that is the button itself, and air before the title
-        await page.getByTestId(`app-fold-${appKey}`).click()
-        await page.getByTestId(`children-fold-${PARENT}`).click()
         // A chevron turns when its group opens; its box is only the glyph's once the turn is over
         await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => {}))))
         for (const id of ['project-fold-alpha', `children-fold-${PARENT}`, `app-fold-${appKey}`, `children-fold-${APP_SESSION}`]) {
@@ -365,13 +371,12 @@ export function sidebarGroupTests(): void {
       })
     }
 
-    test('folding a session’s children hides them behind a count; unfolding drops it', async ({ page }) => {
+    test('folding a session’s children hides them, with no count or dot on its row (owner, 2026-12-13, #2838); unfolding shows them', async ({ page }) => {
       await seed(page)
-      await expect(page.getByTestId(`children-folded-${PARENT}`)).toHaveCount(0)
 
       await page.getByTestId(`children-fold-${PARENT}`).click()
       for (const id of KIDS) await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
-      await expect(page.getByTestId(`children-folded-${PARENT}-count`)).toHaveText('2')
+      await expect(page.locator('[data-testid^="children-folded-"]')).toHaveCount(0)
       await expect(page.getByTestId(`children-fold-${PARENT}`)).toHaveAttribute('aria-expanded', 'false')
       // Nothing else folded with it
       await expect(page.getByTestId(`app-session-row-${APP_KID}`)).toBeVisible()
@@ -379,7 +384,6 @@ export function sidebarGroupTests(): void {
 
       await page.getByTestId(`children-fold-${PARENT}`).click()
       for (const id of KIDS) await expect(page.getByTestId(`session-row-${id}`)).toBeVisible()
-      await expect(page.getByTestId(`children-folded-${PARENT}`)).toHaveCount(0)
       expect(await foldedGroups(page)).toEqual([])
     })
 
@@ -393,7 +397,6 @@ export function sidebarGroupTests(): void {
       const key = '_user/tool'
       await page.getByTestId(`app-fold-${key}`).click()
       await expect(page.getByTestId('app-session-row-g-user-app-session')).toHaveCount(0)
-      await expect(page.getByTestId(`app-folded-${key}-count`)).toHaveText('1')
       await expect.poll(() => foldedGroups(page)).toEqual([`app:${key}`])
 
       await page.reload()
@@ -401,7 +404,6 @@ export function sidebarGroupTests(): void {
       await page.evaluate((p: string) => ((window as any).__mock.nextPickedDirectory = p), '/tmp/alpha')
       await page.getByTestId('add-project').click()
       await seed(page)
-      await expect(page.getByTestId(`app-folded-${key}-count`)).toHaveText('1')
       await expect(page.getByTestId('app-session-row-g-user-app-session')).toHaveCount(0)
       expect(await foldedGroups(page)).toEqual([`app:${key}`])
 
@@ -446,59 +448,18 @@ export function sidebarGroupTests(): void {
       await expect(page.getByTestId(`session-row-${KIDS[0]}`)).toHaveCount(0)
     })
 
-    test('an app’s sessions fold behind a count on the app row', async ({ page }) => {
+    test('an app’s sessions fold under the app row, with no count on it', async ({ page }) => {
       const { appKey } = await seed(page)
       await page.getByTestId(`app-fold-${appKey}`).click()
       await expect(page.getByTestId(`app-session-row-${APP_SESSION}`)).toHaveCount(0)
       await expect(page.getByTestId(`app-session-row-${APP_KID}`)).toHaveCount(0)
-      await expect(page.getByTestId(`app-folded-${appKey}-count`)).toHaveText('2')
+      await expect(page.locator('[data-testid^="app-folded-"]')).toHaveCount(0)
       // The app row itself stays, and still opens the app
       await expect(page.getByTestId(`app-row-${appKey}`)).toBeVisible()
       await expect.poll(() => foldedGroups(page)).toEqual([`app:${appKey}`])
 
       await page.getByTestId(`app-fold-${appKey}`).click()
       await expect(page.getByTestId(`app-session-row-${APP_SESSION}`)).toBeVisible()
-      await expect(page.getByTestId(`app-folded-${appKey}`)).toHaveCount(0)
-    })
-
-    test('a folded group still signals a hidden child that waits for approval, errored, or is unread', async ({ page }) => {
-      const { appKey } = await seed(page)
-      await page.getByTestId(`children-fold-${PARENT}`).click()
-      await page.getByTestId(`app-fold-${appKey}`).click()
-      await expect(page.getByTestId(`children-folded-${PARENT}-attention`)).toHaveCount(0)
-      await expect(page.getByTestId(`app-folded-${appKey}-attention`)).toHaveCount(0)
-
-      // A child asks for approval: the parent's count grows a sign, in the signal strength
-      await page.evaluate(
-        (id) => (window as any).__mock.requestApproval(id, { kind: 'command', command: 'rm -rf build', cwd: '/tmp/alpha' }, 'r-hidden'),
-        KIDS[1],
-      )
-      await expect(page.getByTestId(`children-folded-${PARENT}-attention`)).toHaveAttribute('data-attention', 'alert')
-      await expect(page.getByTestId(`children-folded-${PARENT}`)).toHaveAttribute('aria-label', /one needs you/)
-      // Opening the group shows the row that asks, and the sign leaves with the fold
-      await page.getByTestId(`children-fold-${PARENT}`).click()
-      await expect(page.getByTestId(`session-row-${KIDS[1]}`).getByTestId('tool-mark-claude')).toHaveAttribute('data-state', 'waiting_approval')
-      await expect(page.getByTestId(`children-folded-${PARENT}`)).toHaveCount(0)
-
-      // An app's hidden session that errored
-      await page.evaluate(
-        (id) => (window as any).__mock.emit({ type: 'state_change', sessionId: id, state: 'error' }),
-        APP_SESSION,
-      )
-      await expect(page.getByTestId(`app-folded-${appKey}-attention`)).toHaveAttribute('data-attention', 'alert')
-
-      // Only unread: the quieter strength
-      await page.evaluate(
-        (id) =>
-          (window as any).__store.setState((s: any) => ({
-            sessions: {
-              ...s.sessions,
-              [id]: { ...s.sessions[id], state: 'idle', lastSeq: s.sessions[id].lastReadSeq + 1 },
-            },
-          })),
-        APP_SESSION,
-      )
-      await expect(page.getByTestId(`app-folded-${appKey}-attention`)).toHaveAttribute('data-attention', 'unread')
     })
 
     test('Left folds and Right unfolds the focused row’s group', async ({ page }) => {

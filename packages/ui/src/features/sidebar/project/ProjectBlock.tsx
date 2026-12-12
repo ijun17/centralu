@@ -60,7 +60,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   return (
     /*
       Each project sits on its own raised card so a name on the left pairs with its right-aligned status counts without
-      dividers. The open project's whole card is tinted (/30), under the row's own mark (/40 and the bar). Focus lane only.
+      dividers. The open project's whole card is tinted (/30), under the row's own /40 band. Focus lane only.
     */
     <section
       className={`relative rounded-lg py-2 ring-1 ring-inset transition-colors ${
