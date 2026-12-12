@@ -320,7 +320,10 @@ export class SelfCompaction {
     const m = this.host.session(id)
     if (!m) return
     // A reading by the tool is a size since the last compaction; a compaction that worked leaves the sizes read before it behind
-    if (e.type === 'context_update') this.unread.delete(id)
+    if (e.type === 'context_update') {
+      this.unread.delete(id)
+      this.refusedUnread.delete(id)
+    }
     if (e.type === 'compaction' && !e.failed) {
       this.unread.add(id)
       this.read.delete(id)
