@@ -2661,20 +2661,19 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   }
 
   // #2677: no project there is taken to be the hub's, whatever its origin; the start makes a new place, said by its repository only
-  it('makes a new place there of the project here, never the checkout with the same origin, and shows no token', async () => {
+  it('makes a new place there of the project here, never the checkout with the same origin, and sends it no token', async () => {
     const { remote, remoteStore, hub, hubFolder, start, answer, projectOf } = await rig()
-    // An origin with a password in it is not cloned there (its own rule, `gitSourceError`); the answer names the repository only
+    // A sign-in written into an http(s) origin stays here (owner 2026-12-12, #2677 Q-A): the machine is sent the address without it
+    const sent: string[] = []
+    const local = remote.mgr.projects.creation.clonePlace
+    remote.mgr.projects.creation.clonePlace = async (git, into, cwd) => (sent.push(git), local(git, into, cwd))
     execFileSync('git', ['-C', hubFolder, 'remote', 'set-url', 'origin', 'https://someone:ghp_secret123@github.com/me/app.git'], { stdio: 'ignore' })
-    const refused = start()
-    await answer('allow')
-    const no = await refused
-    expect(no).toMatchObject({ ok: false, error: expect.stringContaining('Remote box could not clone github.com/me/app, so nothing was started there') })
-    expect(JSON.stringify(no)).not.toMatch(/ghp_secret123|someone/)
-    execFileSync('git', ['-C', hubFolder, 'remote', 'set-url', 'origin', 'https://github.com/me/app.git'], { stdio: 'ignore' })
     const call = start()
     await answer('allow')
     const r = await call
     if (!r.ok) throw new Error(r.error)
+    expect(sent).toEqual(['https://github.com/me/app.git'])
+    expect(JSON.stringify(r)).not.toMatch(/ghp_secret123|someone/)
     expect(r.notice).toContain('its worktree is a new clone of github.com/me/app, branch centralu/say-hello-')
     expect(r.notice).toContain('commits not pushed from this computer are not in it')
     const place = projectOf(r.sessionId)
