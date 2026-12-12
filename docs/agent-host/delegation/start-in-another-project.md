@@ -13,7 +13,9 @@ Assistant (`askAssistant`): the body is "Start a session for me with sessions cr
 then "Start it as it is or as you judge, then answer with the new session's id, or why not." The caller is answered at
 once, "Asked the Assistant to start it, …", and the Assistant's answer wakes it. The Assistant starts the session as its
 own `create` does: it reports to the Assistant, which answers the caller with its id. No Assistant: refused as mail to
-one is. A caller whose own starts are refused (its project gone or untrusted) asks nothing. `create_sub` takes no `project`. A linked machine's project is
+one is. A caller whose own starts are refused (gone, its project gone or untrusted: `callerRefusal`) asks nothing, as
+its `create_sub` would be refused, and the whole request is held to a mail's body limit by the mailbox. `create_sub`
+takes no `project`. A linked machine's project is
 another project whatever its `origin`: a session works on another machine in a new place of its own project, made by
 `create_sub` with `machine` ([start-agent-linked-machine.md](start-agent-linked-machine.md)). A session outside any
 project (the Assistant's child) starts only children outside any project (provisional, owner question).

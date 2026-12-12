@@ -38,9 +38,8 @@ async function askAssistant(a: CreateArgs, ctx: ToolContext): Promise<ToolOutput
   // A caller that could start no session of its own (project-trust.md "One gate") asks for none either
   const held = ctx.sessions.callerRefusal(ctx.sessionId)
   if (held) return toolRefusal('started', held)
+  // The mailbox holds the whole request, call and words, to its body limit, and refuses it in mailTooLong's words
   const text = createRequestText({ project: a.project, task: a.task, ...(a.model !== undefined ? { model: a.model } : {}), ...(a.effort !== undefined ? { effort: a.effort } : {}) })
-  const tooLong = ctx.bodyRefusal(text)
-  if (tooLong) return mailTooLong('started', tooLong.limit)
   const r = await sendAs(ctx, 'started', { to: 'assistant', text, needsReply: true })
   return 'refused' in r ? r.refused : toolDone(askedAssistantText(r.sent.id))
 }

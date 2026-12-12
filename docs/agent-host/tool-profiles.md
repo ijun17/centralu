@@ -130,12 +130,9 @@ type Role = {
   place this is decided for the tool (`Role.refusesChange`, 'self' for the session itself); beside it, a session's
   credential is refused its own model and effort over RPC too (the `own` list, [method-rights.md](../generated/method-rights.md)).
 - **A start in another project** is the Assistant's only (owner 12-05 B-21). Any other session's `create` starts nothing:
-  Centralu sends the Assistant an ask from that session with the call in it (the texts:
-  [start-in-another-project.md](delegation/start-in-another-project.md)). The caller is answered at once with that mail's
-  id and is woken by the Assistant's answer (owner 2026-12-13, #2829). With no
-  Assistant it is refused as mail to one is; a caller that could start no session of its own (gone, or its project gone
-  or untrusted: `callerRefusal`) is refused as its `create_sub` would be, and the whole request is held to a mail's body
-  limit. The caller's level is not read: the start is the Assistant's, at level 1 there. A linked machine's project is
+  Centralu sends the Assistant an ask from that session with the call in it, and the Assistant's answer wakes the caller
+  (owner 2026-12-13, #2829; its texts and refusals: [start-in-another-project.md](delegation/start-in-another-project.md)).
+  The caller's level is not read, as the start is made at level 1 there. A linked machine's project is
   another project whatever its `origin` (#2677). A start in an untrusted project is refused (#2654). The session made
   there is given the task as mail from the Assistant, whose reply comes back the same way; the Assistant is recorded as
   its starter, so it may stop or archive it; mail to it is plain mail, as to any session (#2633). What would refuse the

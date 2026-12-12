@@ -92,7 +92,7 @@ export type SessionReads = {
 export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<void> }
 
 /**
- * create_sub's fields, or create's (#2677): only create names a `project`, and the role table shows it to the Assistant only. With none, the
+ * create_sub's fields, or create's (#2677): only create names a `project`, and only the Assistant's create starts (#2829). With none, the
  * session is the caller's child in its own project, here or in a new place of it on `machine`
  */
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; model?: string; effort?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
