@@ -149,7 +149,7 @@ export function assemble(deps: AssembleDeps) {
     views: { secret: deps.httpSecret, allowedOrigins, hostPort: () => viewPort(launch.frontDoor, deps.listening()), call: (method, params) => door.get().router.handle(method, params) },
   })
   // The mailbox (docs/plans/mailbox.md, M3a); its delivery starts once the host is ready
-  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })
+  const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })
   // Terminal and command output can arrive before the server exists: a restarted one writes as it starts; the Run button's commands (#60) ride the same lane
   const { terminals, commandRuns } = deps.terminal.services(deps.screens)
   const activity = activityOf({ sessions: mgr.table, terminals, commandRuns })

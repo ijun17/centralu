@@ -99,6 +99,9 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
       return toolRefusal(what, `the app takes no mail, so only an answer goes to it. To ask something first, ask the person: ${call('mail', 'send', { to: 'person', kind: 'ask', text: FILL })}.`)
     case 'too_long':
       return mailTooLong(what, r.limit)
+    case 'signed_out':
+      // The owner's sentence (#2813), whole
+      return { text: `${r.tool} is signed out on this computer, so ${partyText(r.to, ops)} cannot read mail now; nothing was sent or kept. The person signs it in; to tell them: ${call('mail', 'send', { to: 'person', kind: 'note', text: FILL })}.`, isError: true }
     case 'untrusted':
       return toolRefusal(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':

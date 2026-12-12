@@ -5,6 +5,8 @@ import { CENTRALU, PERSON } from '../kernel/address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { BODY_CHARS } from './rules.js'
 import { DAY_MS } from '../kernel/time-constants.js'
+import { ToolSignIns } from '../tool-sign-ins.js'
+import { setupOfDetection } from '@cc/protocol'
 
 /**
  * The mailbox through the real `mail` tool (#2633, docs/plans/mail-kinds.md): every mail is an ask, an answer or a note, only an answer ends
@@ -21,8 +23,9 @@ const B = 'b2222222-0000-4000-8000-000000000002'
 const C = 'c3333333-0000-4000-8000-000000000003'
 const X = 'e5555555-0000-4000-8000-000000000005'
 const W = 'f6666666-0000-4000-8000-000000000006'
-const world = () => {
+const world = (signIns?: ToolSignIns) => {
   const w = hostWorld({
+    ...(signIns ? { signIns } : {}),
     extra: {
       [A]: { name: 'alpha', projectId: 'p1' },
       [B]: { name: 'beta', projectId: 'p1' },
@@ -177,6 +180,51 @@ describe('the bounds of choices (owner, #2813)', () => {
     expect(thrown).toMatchObject({ refusal: { why: 'bad_choices' } })
     const edge = ['a', 'x'.repeat(80), '3', '4', '5', '6']
     expect(w.mailbox.send(at(A), { to: at(B), text: 'Which?', needsReply: true, choices: edge }).choices).toEqual(edge)
+  })
+})
+
+describe('mail to a session whose tool is signed out here (owner, #2813)', () => {
+  /** Sessions all on Claude, whose detect a test sets (a fake adapter's: no tool is signed out for it) */
+  const signedOutWorld = () => {
+    const detects: boolean[] = []
+    const found = { loggedIn: true }
+    const signIns = new ToolSignIns(() => {}, () => 'claude', async () => (detects.push(found.loggedIn), { label: 'Claude Code', setup: setupOfDetection(true, found.loggedIn) }))
+    return { w: world(signIns), signIns, detects, found }
+  }
+  const outFor = (id: string) => ({ type: 'error', sessionId: id, error: { code: 'not_logged_in', message: '', retryable: false } }) as const
+
+  it('is refused with what to do once a detect asked again still finds it signed out, and nothing is sent or kept', async () => {
+    const { w, signIns, detects, found } = signedOutWorld()
+    signIns.observe(outFor(B))
+    found.loggedIn = false
+    const r = await w.tool(A, 'send', { to: B, text: 'Which branch?', kind: 'ask' })
+    expect(r).toEqual({
+      text: 'Claude Code is signed out on this computer, so "beta" (b2222222) cannot read mail now; nothing was sent or kept. The person signs it in; to tell them: mail(action="send", args={to: "person", kind: "note", text: "…"}).',
+      isError: true,
+    })
+    expect(detects).toEqual([false])
+    expect(w.store.mailbox.messages.feedOf(at(B), { limit: 1 })).toEqual([])
+  })
+
+  it('goes when the detect asked again finds the tool signed in, and asks no detect for a tool never found signed out', async () => {
+    const { w, signIns, detects } = signedOutWorld()
+    expect((await w.tool(A, 'send', { to: B, text: 'Ready?', kind: 'ask' })).isError).toBeFalsy()
+    expect(detects).toEqual([])
+    signIns.observe(outFor(B))
+    expect((await w.tool(A, 'send', { to: B, text: 'Ready now?', kind: 'ask' })).isError).toBeFalsy()
+    // The detect cleared the fact: the next send asks none
+    expect((await w.tool(A, 'send', { to: B, text: 'And now?', kind: 'ask' })).isError).toBeFalsy()
+    expect(detects).toEqual([true])
+  })
+
+  it('goes again once a turn of the tool completes, and mail to the person is never held for it', async () => {
+    const { w, signIns, detects, found } = signedOutWorld()
+    signIns.observe(outFor(B))
+    found.loggedIn = false
+    expect((await w.tool(A, 'send', { to: 'person', text: 'FYI', kind: 'note' })).isError).toBeFalsy()
+    signIns.observe({ type: 'turn_complete', sessionId: C })
+    expect((await w.tool(A, 'send', { to: B, text: 'Ready?', kind: 'ask' })).isError).toBeFalsy()
+    expect(detects).toEqual([])
   })
 })
 

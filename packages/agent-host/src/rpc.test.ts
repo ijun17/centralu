@@ -210,7 +210,7 @@ describe('agents.detect and the setup actions', () => {
 
   it('tells the windows a tool a turn found signed out is signed in again, once its detect says so', async () => {
     const told: unknown[] = []
-    const signIns = new ToolSignIns((e) => told.push(e), () => 't1')
+    const signIns = new ToolSignIns((e) => told.push(e), () => 't1', async () => null)
     signIns.detected('t1', { state: 'ready', install: 'terminal', signIn: 'terminal' })
     signIns.observe({ type: 'error', sessionId: 's1', error: { code: 'not_logged_in', message: '', retryable: false } })
     const rpc = createRpcHandler(NO_HOST, new Map([['t1', adapter('t1', { installed: true, loggedIn: true })]]), { signIns })
