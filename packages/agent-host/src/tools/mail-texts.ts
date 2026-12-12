@@ -61,8 +61,8 @@ export const MAIL_TEXTS: MailTexts = {
     const [only] = tasks
     return notice(
       only && tasks.length === 1
-        ? `Your task ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, and nobody is working on it. Give it again if it is still needed. Needs no reply.`
-        : `${tasks.length} of your tasks did not arrive: ${tasks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, and nobody is working on them. Give them again if they are still needed. Needs no reply.`,
+        ? `Your ask ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed. Needs no reply.`
+        : `${tasks.length} of your asks did not arrive: ${tasks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, so nobody has them. Send them again if they are still needed. Needs no reply.`,
     )
   },
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,

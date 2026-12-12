@@ -35,7 +35,7 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   autoNote: (machine, there) =>
     there.auto
       ? `it runs under auto on ${machine}, as this session does`
-      : `it runs under normal on ${machine}: that computer does not take auto from another computer (its "Allow auto from a linked computer" setting is off)`,
+      : `it runs under Ask on ${machine}: that computer does not take auto from another computer (its "Allow auto from a linked computer" setting is off)`,
   machinePicks: (machine) => `the model ${machine} picks for it`,
   // Approved word for word by the owner (#2677, 2026-12-12)
   cannotCopy: (machine, why) =>
