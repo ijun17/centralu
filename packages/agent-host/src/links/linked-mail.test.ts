@@ -58,7 +58,8 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
   it('reaches the session that started it on the hub, written there, with a copy here under the same id', async () => {
     const { machine, hub } = await rig()
     const r = await send(machine, 'the build is green')
-    expect(r).toEqual({ text: expect.stringMatching(/^Sent to "h1 on Hub mac" \(hub-mac\.68310000\) as \S+\. You are woken when it answers; meanwhile do other work or end your turn\. To see how it is going without interrupting it: sessions\(action="read", args=\{sessionId: "68310000"\}\)\.$/) })
+    // No offer to read it: a machine's session reads no session of the hub's
+    expect(r).toEqual({ text: expect.stringMatching(/^Sent to "h1 on Hub mac" \(hub-mac\.68310000\) as \S+\. You are woken when it answers; meanwhile do other work or end your turn\.$/) })
     // A question asks for a reply there, as a reply reaches the machine (#2067 item 2)
     expect(received(hub)).toEqual([{ body: 'the build is green', needsReply: true, row: expect.objectContaining({ recipient: at(hub, H1) }) }])
     // The id the child was told is the hub's message

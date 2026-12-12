@@ -21,7 +21,7 @@ function mailbox(calls: Calls, name = 'worker'): MailPort {
     view: () => ({ me: addressOf(PARENT), starter: null, party: (a) => ({ name: a.endsWith(HEIR) ? 'release notes' : name, id: a.slice(-36, -28) }), message: () => null, owed: () => null }),
     send: async (_caller, input) => {
       calls.push({ name: 'send', args: [{ ...input, to: partyId(input.to) }] })
-      return { id: 'h.m_1', to: addressOf(partyId(input.to)), owed: null }
+      return { id: 'h.m_1', to: addressOf(input.to === 'assistant' ? ASSISTANT : partyId(input.to)), owed: null }
     },
     reply: no,
     handled: no,
@@ -42,6 +42,10 @@ describe('mail send', () => {
     const r = await send(PARENT, shortId(CHILD))
     expect(r.text).toBe('Sent to "worker" (c2000000) as h.m_1. You are woken when it answers; meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "c2000000"}).')
     expect(r.calls[0]?.args[0]).toMatchObject({ to: CHILD, needsReply: true })
+  })
+
+  it('offers to read only a session the sender may read: not the Assistant, whose conversation no other session reads (#2749 item 5)', async () => {
+    expect((await send(PARENT, 'assistant')).text).toBe(`Sent to "worker" (${shortId(ASSISTANT)}) as h.m_1. You are woken when it answers; meanwhile do other work or end your turn.`)
   })
 
   // Design §4 ③: one label for a session in every answer and notice

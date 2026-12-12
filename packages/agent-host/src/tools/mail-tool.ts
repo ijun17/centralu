@@ -7,7 +7,7 @@ import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool
 import { toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../kernel/find.js'
 import { call, FILL } from '../kernel/call-shape.js'
-import { others, type ToolContext } from './context.js'
+import { others, sessionNamed, type ToolContext } from './context.js'
 import { resolve, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { archivedRefusal, mailRefusal } from './mail-texts.js'
@@ -92,6 +92,12 @@ function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { 
   return { to: { sessionId: r.session.id } }
 }
 
+/** The id the caller writes for the session at `address`, when its role reads that session; null for the person, an app or a session it may not read */
+function readableId(ctx: ToolContext, address: string, ops: MailView): string | null {
+  const id = ops.party(address)?.id
+  return id && sessionNamed(ctx, id, others(ctx)).ok ? id : null
+}
+
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
@@ -164,7 +170,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
         const r = recipient(ctx, a.to, { send: true })
         if ('refused' in r) return r.refused
         const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.kind === 'ask', ...(a.choices ? { choices: a.choices } : {}) })
-        return sentText(sent, a.kind, r.note, ops)
+        return sentText(sent, a.kind, r.note, ops, readableId(ctx, sent.to, ops))
       }),
   }),
   action({

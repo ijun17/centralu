@@ -40,7 +40,7 @@ now is in [tool-cost.md](../tool-cost.md) "Budgets".
 |---|---|---|
 | `mail` | every session | `find` · `read`: one mail, or your unread mail · `send {to, kind, text}` · `reply {mailId, kind}` · `handled {mailId}` ([Mail](#mail)) |
 | `sessions` | every session | `find {words?, project?, since?}` · `read {sessionId, turns?, before?, around?, from?, full?}` · `create_sub {task, machine?, worktree?, tool?, difficulty?, model?, effort?, name?, lsp?}` · `model {sessionId, model?, effort?}` · `stop {sessionId}` · `archive {sessionId}` · `compact {focus?, then?}` |
-| `app` | every session | `find`: the apps you can use, or one app's tools · `call {app, tool}` · `guide` · `check` |
+| `app` | every session | `find`: the apps you can use · `call {app, tool}` · `guide` · `check` |
 | `centralu` | the Assistant | `find {words}` · `help` · a command by name with its args ([The centralu tool](#the-centralu-tool)) |
 
 Every tool also has `help {action?}`, which lists the optional arguments the description leaves out. Its purpose sentence
