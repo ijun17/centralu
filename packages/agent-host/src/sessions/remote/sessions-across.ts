@@ -45,33 +45,30 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, modules: () =>
     stop: (caller, sessionId) => of(sessionId).stop(caller, sessionId),
     archive: (caller, sessionId) => of(sessionId).archive(caller, sessionId),
     updateSettings: (sessionId, s, hand) => of(sessionId).updateSettings(sessionId, s, hand),
-    start: async (caller, o, anywhere) => {
+    start: async (caller, o) => {
       const me = host.meta.get(caller)
       const held = me && levelRefusal(me, modules().preferences.store.uiPreferences())
       if (held) return { state: 'refused', text: host.startTexts.levelHeld(held) }
-      const place = await placeOf(host, modules, caller, o.project?.trim(), anywhere)
+      const ref = o.project?.trim()
+      const place = ref ? await namedPlace(host, modules, ref) : ownPlace(host, caller)
       if ('state' in place) return place
-      return (o.machine?.trim() || place.there ? remote : local).start(caller, o, place)
+      const r = await (o.machine?.trim() || place.there ? remote : local).start(caller, o, place)
+      return ref && r.state === 'started' ? { ...r, top: true } : r
     },
     compact: local.compact,
   }
 }
 
-/**
- * The project a start names (its caller's own when it names none), here or on a linked machine, or the lookup's refusal. Naming its own
- * project here, by name or id, is naming none (owner 12-06): no machine's project of that name makes it ambiguous. A caller that starts only
- * in its own project (owner 12-05 B-21) is refused another project here; a linked machine's project named stays with its own as `here`, and
- * the remote start checks that it is a checkout of it
- */
-async function placeOf(host: AcrossHost, modules: () => Pick<SessionsModules, 'projects'>, caller: string, ref: string | undefined, anywhere: boolean): Promise<StartPlace | Extract<StartOutcome, { state: 'refused' }>> {
+/** create_sub's project: the caller's own, null for a session outside any project */
+function ownPlace(host: AcrossHost, caller: string): StartPlace {
   const own = host.meta.get(caller)?.projectId ?? null
-  const projects = host.store.projects.listProjects()
-  const mine = projects.find((p) => p.id === own)
-  const ownPlace = mine ? { id: mine.id, name: mine.name } : null
-  if (!ref || (ownPlace && modules().projects.matchProjects(ref, [{ ...ownPlace, machine: null, machineId: null }]).length)) return { here: ownPlace, anywhere }
-  const named = await modules().projects.projectNamed(ref, projects, host.linkedReader, host.projectLookupTexts)
+  const mine = host.store.projects.listProjects().find((p) => p.id === own)
+  return { here: mine ? { id: mine.id, name: mine.name } : null }
+}
+
+/** create's project: the one named, here or on a linked machine, or the lookup's refusal */
+async function namedPlace(host: AcrossHost, modules: () => Pick<SessionsModules, 'projects'>, ref: string): Promise<StartPlace | Extract<StartOutcome, { state: 'refused' }>> {
+  const named = await modules().projects.projectNamed(ref, host.store.projects.listProjects(), host.linkedReader, host.projectLookupTexts)
   if (!named.ok) return { state: 'refused', text: named.error, ...(named.like ? { like: named.like } : {}) }
-  if ('there' in named) return { here: anywhere ? null : ownPlace, there: named.there, anywhere }
-  if (!anywhere && named.here.id !== own) return { state: 'refused', text: host.startTexts.otherProject(named.here.name) }
-  return { here: { id: named.here.id, name: named.here.name }, anywhere }
+  return 'there' in named ? { here: null, there: named.there } : { here: { id: named.here.id, name: named.here.name } }
 }

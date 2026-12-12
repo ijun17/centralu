@@ -55,7 +55,7 @@ describe('the one-time line on root apps no longer attached (#1205)', () => {
     const cwd = dir('cc-notice-')
     const { id: projectId } = await trustedProject(rpc, cwd)
     // The Assistant starts a session on a task in the project: the task is mail, and the session's reply is its result
-    const started = await tools.run('sessions', { action: 'start', args: { task: 'tell me when done', project: projectId } })
+    const started = await tools.run('sessions', { action: 'create', args: { task: 'tell me when done', project: projectId } })
     expect(started.text).toMatch(/^Started /)
     const worker = adapter.last!
     expect(worker.sessionId).not.toBe(orc.id)

@@ -178,8 +178,9 @@ describe('starting another agent in the same project', () => {
 
   /** `sessions archive` as the session's agent calls it: the one archive (design §6) */
   const archiveBy = (m: TestHost, caller: string, sessionId: string) => m.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
-  /** `sessions start` as the session's agent calls it, through the same door as the adapter */
-  const startTool = (s: string, args: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'start', args })
+  /** `sessions create_sub` and `create` as the session's agent calls them, through the same door as the adapter */
+  const startTool = (s: string, args: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'create_sub', args })
+  const createTool = (s: string, args: Record<string, unknown>) => w.mgr.assistantSlot.runCentraluTool(s, 'sessions', { action: 'create', args })
 
   it('accepts a third registered CLI through the tool and rejects unknown tools at call time', async () => {
     const third = new CrossAdapter('fixture-agent')
@@ -197,7 +198,7 @@ describe('starting another agent in the same project', () => {
   })
 
   // W20 (#2633): the start says the task went as mail that needs the child's reply, and that the caller is woken when it answers
-  it('sessions start answers with the task mail it sent, which waits for the child\'s reply', async () => {
+  it('sessions create_sub answers with the task mail it sent, which waits for the child\'s reply', async () => {
     const { openTasks } = mailOn()
     const s = await session()
     const r = await startTool(s, { task: 'check the build' })
@@ -426,7 +427,7 @@ describe('starting another agent in the same project', () => {
       await w.until(() => childrenOf(s).length === 1)
       expect(handleOf(childrenOf(s)[0]!.id)!.opts).toMatchObject({ model: 'gpt-small' })
       const bad = await startTool(s, { task: 'x', difficulty: 'hard' })
-      expect(bad).toMatchObject({ isError: true, text: expect.stringMatching(/^Wrong arguments for sessions start\.\n\n## start\n/) })
+      expect(bad).toMatchObject({ isError: true, text: expect.stringMatching(/^Wrong arguments for sessions create_sub\.\n\n## create_sub\n/) })
       expect(childrenOf(s)).toHaveLength(1)
     })
     // A start says what it chose instead of what was asked, on one line after W20 (#2633)
@@ -772,26 +773,26 @@ describe('starting another agent in the same project', () => {
     })
   })
 
-  // One start for every place (design §6): another project's child is the caller's, at level 1 there, behind the pair card the first time
-  // Owner 12-05 B-21: a session starts sessions only in its own project; the Assistant in any
+  // create (#2677): a session at the top level of another project, the Assistant's only (owner 2026-12-11); create_sub names no project
   describe('in another project of this computer', () => {
     const card = (id: string) => w.mgr.table.listSessions().find((x) => x.id === id)?.pendingApproval
     const there = () => w.mgr.table.listSessions().filter((x) => x.projectId === w.target.id)
 
-    it('is refused to a session of another project, with the way to the Assistant, before any card', async () => {
+    it('is no action of a session of another project, nor a create_sub argument: nothing starts there', async () => {
       const s = await session()
-      const r = await startTool(s, { task: 'port the lexer', project: w.target.name })
-      expect(r).toMatchObject({ isError: true, text: `Not started: ${START_TEXTS.otherProject(w.target.name)}` })
+      expect(await createTool(s, { task: 'port the lexer', project: w.target.name })).toMatchObject({ isError: true, text: expect.stringMatching(/^No action "create" in sessions\. The actions you have: [^\n]*create_sub/) })
+      expect((await startTool(s, { task: 'port the lexer', project: w.target.name })).text).toMatch(/^Wrong arguments for sessions create_sub\./)
       expect(card(s)).toBeFalsy()
       expect(there()).toEqual([])
     })
 
-    it("is the Assistant's, with no card for the pair: its child starts at the top of that project with its task as mail", async () => {
+    it("is the Assistant's create, with no card for the pair: the session starts at the top of that project with its task as mail", async () => {
       const { openTasks } = mailOn()
       w.store.projects.setProjectTrusted(w.target.id, true)
       const orch = await w.mgr.assistantSlot.assistant()
-      const r = await startTool(orch.id, { task: 'port the lexer', project: w.target.name })
+      const r = await createTool(orch.id, { task: 'port the lexer', project: w.target.name })
       if (r.text.startsWith('No session yet')) w.mgr.inputs.respondApproval(orch.id, agentCard(orch.id)!.requestId, 'allow')
+      else expect(r.text).toContain(` in ${w.target.name}, at the top level of that project. `)
       await w.until(() => there().length === 1)
       expect(card(orch.id)?.detail.kind).not.toBe('project_access')
       const [child] = there()
@@ -799,24 +800,24 @@ describe('starting another agent in the same project', () => {
       expect(openTasks(orch.id, child!.id)).toEqual([expect.objectContaining({ body: 'port the lexer', needsReply: true })])
     })
 
-    it('is held by the caller\'s level there too, before any card: a session at the deepest level starts no child anywhere (owner 12-05 Q1)', async () => {
-      // A child at level 2, the deepest the default allows
-      const s = await startRunning(await session())
-      for (const project of [undefined, w.target.name]) {
-        expect((await startTool(s, { task: 'port the lexer', ...(project ? { project } : {}) })).text).toMatch(/^Not started: you are at level 2 of your project/)
+    it('takes none of create_sub\'s worktree, tool, difficulty, name or lsp: create is refused with them and starts nothing', async () => {
+      w.store.projects.setProjectTrusted(w.target.id, true)
+      const orch = await w.mgr.assistantSlot.assistant()
+      for (const extra of [{ worktree: true }, { tool: 'claude' }, { difficulty: 'light' }, { name: 'Lexer' }, { lsp: true }]) {
+        expect((await createTool(orch.id, { task: 'port the lexer', project: w.target.name, ...extra })).text).toMatch(/^Wrong arguments for sessions create\./)
       }
-      expect(card(s)).toBeFalsy()
       expect(there()).toEqual([])
     })
 
     // Provisional (owner question): a session outside any project, as the Assistant's child is, starts children outside any project only
-    it('is refused to a session outside any project, which starts its children outside any project too', async () => {
+    it('starts the children of a session outside any project outside any project too', async () => {
       const outside = (await w.mgr.starts.createSession({ projectId: null, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
-      expect((await startTool(outside, { task: 'port the lexer', project: w.target.name })).text).toBe(`Not started: ${START_TEXTS.otherProject(w.target.name)}`)
+      expect((await createTool(outside, { task: 'port the lexer', project: w.target.name })).text).toMatch(/^No action "create" in sessions\. The actions you have: [^\n]*create_sub/)
       const r = await startTool(outside, { task: 'look it up' })
       if (r.text.startsWith('No session yet')) w.mgr.inputs.respondApproval(outside, agentCard(outside)!.requestId, 'allow')
       await w.until(() => childrenOf(outside).length === 1)
       expect(childrenOf(outside)[0]).toMatchObject({ projectId: null, askedBy: outside })
+      expect(there()).toEqual([])
     })
   })
 
@@ -827,21 +828,6 @@ describe('starting another agent in the same project', () => {
       expect(r).toMatchObject({ ok: true, state: 'working' })
       return r
     }
-
-    // D25: a worktree in another project of this computer, as in the caller's own
-    it('starts in a new worktree of another project too, answering W20 once it is set up', async () => {
-      git(w.target.path, 'init', '-q', '-b', 'main')
-      writeFileSync(join(w.target.path, 'README.md'), 'x')
-      git(w.target.path, 'add', '.')
-      git(w.target.path, 'commit', '-qm', 'init')
-      w.store.projects.setProjectTrusted(w.target.id, true)
-      const orch = await w.mgr.assistantSlot.assistant()
-      const r = await startTool(orch.id, { task: 'port the lexer', project: w.target.name, worktree: true })
-      if (r.text.startsWith('No session yet')) w.mgr.inputs.respondApproval(orch.id, agentCard(orch.id)!.requestId, 'allow')
-      await w.until(() => [r.text, ...notices(orch.id)].some((t) => t.includes(` in ${w.target.name}, in a new worktree, as your child.`)))
-      const child = w.mgr.table.listSessions().find((x) => x.projectId === w.target.id && x.worktree)
-      expect(child?.worktree?.branch).toMatch(/^centralu\/port-the-lexer-/)
-    })
 
     // Owner 12-05: the call waits until the worktree is made and set up and the tool runs, then answers W20 with the child's id
     it('answers W20 with the child once its worktree is made and set up and it runs, with no notice after', async () => {

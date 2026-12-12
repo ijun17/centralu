@@ -153,7 +153,7 @@ async function handle(msg) {
       const after = timedOut
         ? ' The host may have finished it anyway, so whether anything was created is not known here.' +
           // Written as the host's call form (tools/answer.ts), which this standalone script cannot import
-          (params?.name === 'sessions' && params?.arguments?.action === 'start' ? ' Call sessions(action="find") to see whether a new session exists before starting another.' : '') +
+          (params?.name === 'sessions' && ['create_sub', 'create'].includes(params?.arguments?.action) ?' Call sessions(action="find") to see whether a new session exists before starting another.' : '') +
           ' Do not do the work with your own subagents instead: tell the person and let them decide.'
         : ''
       return ok(id, { content: [{ type: 'text', text: `Could not run the tool — ${e.message}.${after}` }], isError: true })

@@ -1,5 +1,5 @@
 import { oneLineText } from '@cc/protocol'
-import { call, FILL } from '../kernel/call-shape.js'
+import { call } from '../kernel/call-shape.js'
 import { firstLineOf } from '../kernel/quoting.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts, StartTold } from '../sessions/port.js'
@@ -16,13 +16,13 @@ export const ASK_THE_PERSON = 'Do not do this with your own subagents instead: t
  * for the call's result and for the notice, so the two never drift. The sessions module passes the facts (sessions/start-facts.ts).
  */
 
-/** W20: where the session went, and the task's mail, whose reply wakes the caller */
+/** W20: where the session went (create's at the top level of that project, #2677), and the task's mail, whose reply wakes the caller */
 export function startedText(r: Started): string {
   const where = `${r.project ? ` in ${r.project}` : ''}${r.machine ? ` on ${r.machine}` : ''}${r.worktree ? ', in a new worktree' : ''}`
   const task = `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.`
   // Whole, never cut (owner 12-05 Q5)
   const note = r.note ? `\nNote: ${oneLineText(r.note)}` : ''
-  return `Started ${sessionLabel(r.session)}${where}, as your child. ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
+  return `Started ${sessionLabel(r.session)}${where}${r.top ? ', at the top level of that project.' : ', as your child.'} ${task} When it has finished, archive it: ${call('sessions', 'archive', { sessionId: shortId(r.session.id) })}.${note}`
 }
 
 /** What a start that has no session yet answers: a card stands; the notice when it starts is W20 (`startedText`) */
@@ -69,7 +69,6 @@ export const START_TEXTS: StartTexts = {
     const reason = { late: `${tool}'s model list was not available in time`, empty: `${tool} listed no models`, stale: `${tool}'s saved model list lacks it and a new one was not available in time` }[why]
     return `${what} not checked: ${reason}. If the session's first turn fails on it, ${remedy}`
   },
-  otherProject: (project) => `${JSON.stringify(project)} is not your project, and you start sessions only in your own; for work there, ask the Assistant: ${call('mail', 'send', { to: 'assistant', kind: 'ask', text: FILL })}.`,
   startProjectGone: (elsewhere) => (elsewhere ? 'That project is not on this computer.' : "This session's project is no longer registered."),
   startNoWorktree: 'a session outside any project has no worktree, so it started without one',
   startNoTool: (tool, installed) => `No agent named "${tool}" here. Installed tools: ${installed.join(', ') || 'none'}.`,

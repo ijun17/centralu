@@ -99,32 +99,46 @@ Instead: sessions(action="find", args={words: "Assistant"}) lists the sessions y
 
 ## the Assistant > peek does not create — it is born on the first question, with the tool chosen on the intro screen (#63)
 
-## the Assistant > sessions start — starts one in a project named by name, and refuses a start with no task
-> sessions {"action":"start","args":{"project":"ct-XXXXXX"}}
-<! Wrong arguments for sessions start.
+## the Assistant > sessions create — starts one at the top level of a project named by name, and refuses a create with no task
+> sessions {"action":"create","args":{"project":"ct-XXXXXX"}}
+<! Wrong arguments for sessions create.
 
-## start
-a new session; this is the subagent to start when asked for one. The task goes to it as mail that needs its reply.
+## create
+a new session at the top level of a project, on the machine that holds it. The task goes to it as mail that needs its reply.
 Arguments:
+  - project (string, required): a project, by its name or id as find lists it
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
-  - project (string): a project, by its name or id as find lists it; yours if left out
-  - worktree (boolean): in a new worktree of your project
-  - tool (string): the agent CLI (claude, codex, …); the project default if left out
-  - difficulty ("light" | "standard" | "heavy"): light, standard or heavy: picks the model the person set for it
   - model (string): a model id or alias as the tool lists it; wins over difficulty
   - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
-  - machine (string): a linked machine, by name
-  - name (string): a short name for it
-  - lsp (boolean): give it code intelligence (language servers); off for a child by default
-Example: sessions(action="start", args={task: "Summarize README.md in three lines.", difficulty: "light"})
-> sessions {"action":"start","args":{"task":"do the work","project":"ct-XXXXXX","name":"New worker"}}
-< Started "New worker" (s3) in ct-XXXXXX, as your child. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s3"}).
+Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})
+> sessions {"action":"create","args":{"task":"do the work","project":"ct-XXXXXX"}}
+< Started "do the work" (s3) in ct-XXXXXX, at the top level of that project. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s3"}).
 
-## the Assistant > sessions start in a project — the difficulty runs on the person's model for it, and code intelligence is off unless asked
-> sessions {"action":"start","args":{"task":"hard work","project":"ct-XXXXXX","difficulty":"heavy"}}
-< Started "hard work" (s3) in ct-XXXXXX, as your child. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s3"}).
-> sessions {"action":"start","args":{"task":"typed work","project":"ct-XXXXXX","lsp":true}}
-< Started "typed work" (s6) in ct-XXXXXX, as your child. The task went to it as hub-s4.m_id5, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s6"}).
+## the Assistant > sessions create in a project — runs the model and effort named, with no code intelligence, and takes no difficulty or lsp
+> sessions {"action":"create","args":{"task":"hard work","project":"ct-XXXXXX","model":"opus","effort":"max"}}
+< Started "hard work" (s3) in ct-XXXXXX, at the top level of that project. The task went to it as hub-s4.m_id1, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn. When it has finished, archive it: sessions(action="archive", args={sessionId: "s3"}).
+> sessions {"action":"create","args":{"task":"typed work","project":"ct-XXXXXX","difficulty":"heavy"}}
+<! Wrong arguments for sessions create.
+
+## create
+a new session at the top level of a project, on the machine that holds it. The task goes to it as mail that needs its reply.
+Arguments:
+  - project (string, required): a project, by its name or id as find lists it
+  - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
+  - model (string): a model id or alias as the tool lists it; wins over difficulty
+  - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
+Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})
+> sessions {"action":"create","args":{"task":"typed work","project":"ct-XXXXXX","lsp":true}}
+<! Wrong arguments for sessions create.
+
+## create
+a new session at the top level of a project, on the machine that holds it. The task goes to it as mail that needs its reply.
+Arguments:
+  - project (string, required): a project, by its name or id as find lists it
+  - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
+  - model (string): a model id or alias as the tool lists it; wins over difficulty
+  - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
+Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})
 
 ## the Assistant > listing and directing cross project boundaries
 > sessions {"action":"find"}
@@ -344,9 +358,9 @@ Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
 change the model or effort of a session you started, or one it started.
 Only the session that started it, the one above that, or the Assistant can change it; never a session its own. A working session takes it when its turn ends; Claude and Codex restart and resume with the same conversation.
 Arguments:
-  - sessionId (string, required): a session's id as find, start or mail showed it (m1.s1)
-  - model (string): the model, as start takes it
-  - effort (string): the effort, as start takes it
+  - sessionId (string, required): a session's id as find, create_sub, create or mail showed it (m1.s1)
+  - model (string): the model, as create_sub takes it
+  - effort (string): the effort, as create_sub takes it
 Example: sessions(action="model", args={sessionId: "s2", effort: "high"})
 
 ## assistant skills — propose -> approve -> load into prompt (#71) > only an approved skill is loaded into the role prompt, and deleting removes it immediately

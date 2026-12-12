@@ -1,8 +1,10 @@
 # Starting an agent on a linked machine
 
-**On a linked machine** (#1038, `sessions/remote/remote-agents.ts`). `sessions` start's `machine` (a linked machine's id or name) starts the
-child on that machine, in a new **place** of the project named (or of the caller's own project), made for this start
-alone (#2677, owner 2026-12-12): nothing on the machine is taken to be the project, by its `origin` or anything else.
+**On a linked machine** (#1038, `sessions/remote/remote-agents.ts`). `sessions` create_sub's `machine` (a linked machine's id or name) starts the
+child on that machine, in a new **place** of the caller's own project, made for this start alone (#2677, owner
+2026-12-12): nothing on the machine is taken to be the project, by its `origin` or anything else. A session in no
+project (the Assistant, or a projectless child of it) has none to make a place of and is refused (`machineNeedsProject`);
+the Assistant's refusal points to `create` in a project there.
 
 - **What a place is.** A new folder `<worktrees>/places/<id>/<project name>` in that machine's Centralu worktrees folder,
   holding a clone of the project's `origin` on a new branch (`agentBranch`, as a local worktree's), registered there as a
@@ -29,8 +31,8 @@ alone (#2677, owner 2026-12-12): nothing on the machine is taken to be the proje
   windows only for a place of its own project (`Qualifier.project`, by `LinkDeps.hubSelf`). Deleting the project on the
   hub, or removing the link, leaves its places on the machine as that machine's projects, as any project there is;
   `placeOf` then names a hub project that no longer exists, which reads as the machine's own project.
-- **A linked project named.** The Assistant's start in a linked machine's project is made in that project as it is,
-  with no card and no place; naming it with another machine is refused (`placeOfLinked`).
+- **A linked project named.** The Assistant's `create` in a linked machine's project is made in that project as it is,
+  on its machine, with no card and no place.
 
 A machine that cannot be reached is refused as unreachable. The
 caller's gates are the same (a session of a trusted project, not at the last level) and are read again after

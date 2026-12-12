@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { shortId } from '../kernel/session-ref.js'
 import { START_TEXTS } from './start-texts.js'
+import { sessionsPurpose } from './sessions-tool.js'
 import { OWN_MODEL } from './seat-texts.js'
 import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 
@@ -89,55 +90,65 @@ describe('sessions read and find', () => {
   })
 })
 
-describe('sessions start', () => {
+describe('sessions create_sub and create', () => {
   it('never waits: it starts, says the reply comes by mail, and how to archive it once finished', async () => {
-    const r = await run(PARENT, { action: 'start', args: '{"task":"Summarize README.md"}' }, {
+    const r = await run(PARENT, { action: 'create_sub', args: '{"task":"Summarize README.md"}' }, {
       start: async () => ({ state: 'started', session: { id: CHILD, name: 'summary' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false }),
     })
     expect(r.text).toContain('Started "summary" (c2000000), as your child. The task went to it as h.m_01')
     expect(r.text).toContain(' When it has finished, archive it: sessions(action="archive", args={sessionId: "c2000000"}).')
-    expect(r.calls[0]?.args.slice(0, 2)).toEqual([PARENT, { task: 'Summarize README.md' }])
+    expect(r.calls[0]?.args).toEqual([PARENT, { task: 'Summarize README.md' }])
+  })
+
+  // #2677: create's session is at the top level of its project, not the caller's child
+  it("says a create's session is at the top level of that project, and not the caller's child", async () => {
+    const r = await run(ASSISTANT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, {
+      start: async () => ({ state: 'started', session: { id: CHILD, name: 'api' }, taskMail: 'h.m_01', project: 'notes', machine: null, worktree: false, top: true }),
+    })
+    expect(r.text).toContain('Started "api" (c2000000) in notes, at the top level of that project. The task went to it as h.m_01')
+    expect(r.text).not.toContain('as your child')
+    expect(r.calls[0]?.args).toEqual([ASSISTANT, { task: 'Check the API', project: 'notes' }])
   })
 
   it('gives the Note line whole, never cut (owner 12-05 Q5)', async () => {
     const note = 'n'.repeat(500)
-    const r = await run(PARENT, { action: 'start', args: { task: 'x' } }, {
+    const r = await run(PARENT, { action: 'create_sub', args: { task: 'x' } }, {
       start: async () => ({ state: 'started', session: { id: CHILD, name: 'x' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false, note }),
     })
     expect(r.text.split('\n').at(-1)).toBe(`Note: ${note}`)
   })
 
-  // Owner 12-05 B-21: the role table lets the Assistant start in any project, any other session only in its own
-  it('lets the Assistant start in any project, and any other session only in its own', async () => {
-    const anywhere: Record<string, boolean> = {}
-    const given = (who: string) => ({
-      start: async (_c: string, _o: unknown, any: boolean) => ((anywhere[who] = any), { state: 'refused' as const, text: 'the person refused' }),
-    })
-    const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given('parent'))
-    expect(r.text).toBe('Not started: the person refused')
-    await run(ASSISTANT, { action: 'start', args: { task: 'Check the API', project: 'notes' } }, given('assistant'))
-    expect(anywhere).toEqual({ parent: false, assistant: true })
+  // Owner 2026-12-11 (#2677): the role table shows create to the Assistant only; create_sub names no project
+  it('shows create to the Assistant only, and takes no project in create_sub', async () => {
+    const given = { start: async () => ({ state: 'refused' as const, text: 'the person refused' }) }
+    const other = await run(PARENT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, given)
+    expect(other).toMatchObject({ isError: true, text: expect.stringMatching(/^No action "create" in sessions\. The actions you have: [^\n]*create_sub/) })
+    expect(other.calls).toEqual([])
+    expect((await run(PARENT, { action: 'create_sub', args: { task: 'Check the API', project: 'notes' } }, given)).calls).toEqual([])
+    expect((await run(ASSISTANT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, given)).text).toBe('Not started: the person refused')
   })
 
   it('starts nothing for a project no one is named, and lists the projects like it', async () => {
     const given = { start: async () => ({ state: 'refused' as const, text: 'no project is named "web". Projects with similar names: web-shop.', like: ['web-shop'] }) }
-    const r = await run(PARENT, { action: 'start', args: { task: 'Check the API', project: 'web' } }, given)
+    const r = await run(ASSISTANT, { action: 'create', args: { task: 'Check the API', project: 'web' } }, given)
     expect(r.isError).toBe(true)
-    expect(r.text).toBe('Not started: no project is named "web". Projects with similar names:\n- web-shop (p_p1) · this machine · trusted\nInstead: start again with project: "web-shop".')
+    expect(r.text).toBe('Not started: no project is named "web". Projects with similar names:\n- web-shop (p_p1) · this machine · trusted\nInstead: create again with project: "web-shop".')
   })
   it('refuses a task longer than mail holds before anything is made (owner 12-05 Q2)', async () => {
     const given = { start: async () => ({ state: 'started' as const, session: { id: CHILD, name: 'long' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false }) }
-    const over = await run(PARENT, { action: 'start', args: { task: 'x'.repeat(19_001) } }, given)
+    const over = await run(PARENT, { action: 'create_sub', args: { task: 'x'.repeat(19_001) } }, given)
     expect(over).toMatchObject({ isError: true, text: 'Not started: mail holds at most 19,000 characters.\nInstead: shorten it, or write the rest to a file and give its path.' })
     expect(over.calls).toEqual([])
-    expect((await run(PARENT, { action: 'start', args: { task: 'x'.repeat(19_000) } }, given)).text).toMatch(/^Started "long"/)
+    expect((await run(PARENT, { action: 'create_sub', args: { task: 'x'.repeat(19_000) } }, given)).text).toMatch(/^Started "long"/)
   })
 
-  it('words a caller held by the levels from the fact the sessions module passes', () => {
+  it('words a caller held by the levels from the fact the sessions module passes, and its description names create_sub as what fails', () => {
     expect(START_TEXTS.levelHeld({ level: 2, allowed: 2 })).toBe(
       'you are at level 2 of your project, the deepest the person allows. Do the work yourself, or say in your reply what is needed; the person can raise the limit.',
     )
     expect(START_TEXTS.levelHeld({ level: null, allowed: 2 })).toMatch(/^your level could not be read, so you are held at the deepest the person allows\./)
+    expect(sessionsPurpose({ level: 2, levels: 2, byApp: false })).toContain('the deepest the person allows, so create_sub fails for you.')
+    expect(sessionsPurpose({ level: null, levels: 2, byApp: false })).toContain('the deepest the person allows, and create_sub fails for you.')
   })
 })
 

@@ -127,7 +127,7 @@ export function startThreadParams(opts: CreateSessionOpts, servers: Record<strin
   }
 }
 
-/** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put its `sessions` start before (#1587) */
+/** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put its `sessions` create_sub before (#1587) */
 export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
 
 /**

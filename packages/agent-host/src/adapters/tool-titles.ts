@@ -54,9 +54,16 @@ export function stepLine(s: ToolSummary): string {
  */
 const ACTION_LABELS: Record<string, Record<string, string>> = {
   mail: { read: 'Read mail', send: 'Sent mail', reply: 'Replied', handled: 'Marked mail handled' },
-  sessions: { find: 'Looked for sessions', read: 'Read a session', start: 'Started a session', stop: 'Stopped a session', archive: 'Archived a session', compact: 'Asked to compact' },
+  // `start`: the action an older conversation's calls name (#2677), still read as a start
+  sessions: {
+    find: 'Looked for sessions', read: 'Read a session', create_sub: 'Started a session', create: 'Started a session', start: 'Started a session',
+    stop: 'Stopped a session', archive: 'Archived a session', compact: 'Asked to compact',
+  },
   app: { find: 'Looked for apps', guide: 'Read the app guide', check: 'Checked an app' },
 }
+
+/** The sessions actions that start a session, whose card is titled by its task */
+const STARTS = new Set(['create_sub', 'create', 'start'])
 
 /** A session an argument names by its id or short id, here or on a linked machine (`<machine>.<id>`); a name or a role ("parent", "person") has no chip */
 const sessionAddressed = (to: string | undefined): string | undefined => (to && /^[0-9a-f-]{8,}$/i.test(to.slice(to.lastIndexOf('.') + 1)) ? to : undefined)
@@ -128,7 +135,7 @@ export function centraluMark(server: string, tool: string, args: Record<string, 
   const label = ACTION_LABELS[tool] ? (action && ACTION_LABELS[tool][action]) : CENTRALU_LABELS[tool]
   let title: string | undefined
   if (tool === 'mail' && (action === 'send' || action === 'reply')) title = text(a.text)
-  else if (tool === 'sessions' && action === 'start') {
+  else if (tool === 'sessions' && action && STARTS.has(action)) {
     const how = [trimmed(a.tool), trimmed(a.difficulty)].filter(Boolean).join(', ')
     const job = text(a.task)
     title = job && how ? `${job} (${how})` : job

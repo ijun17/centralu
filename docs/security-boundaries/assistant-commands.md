@@ -1,6 +1,6 @@
 # The Assistant's commands: sessions, linked machines, proposals and the `centralu` tool
 
-**The Assistant's `sessions start` in a project** (#838) starts the session under the preset it names, or else under
+**The Assistant's `sessions create` in a project** (#838) starts the session under the preset it names, or else under
 the Assistant's own (owner decision 2026-11-05), never above the Assistant's own: a preset named above it is refused with nothing made
 (`AgentStartFlow.startAgent`). No session starts in an untrusted project (#2643), so trust caps nothing here. A turn a session's
 request started is no different: the asking session's preset is no cap (#2411). There is no card for the caps:
@@ -11,7 +11,7 @@ and the project there is trusted (`presetFromHub` reads its trust), as a same-pr
 stored and shown as the Assistant's (`from`), not the person's. Both hold so that an `ask` assistant that read a
 planted instruction cannot start an `auto` session carrying it, nor have it read as the person's.
 
-**`sessions start` with `machine`** (#1038) runs the child on that linked machine under `ask`
+**`sessions create_sub` with `machine`** (#1038) runs the child on that linked machine under `ask`
 (`REMOTE_PRESET`) behind the card naming the machine, raised every time (`PRESET_ASKS.machineStart`) with no "always":
 nothing is remembered for another machine's project.
 
@@ -35,12 +35,12 @@ it is then is given no task and goes to that machine's session archive). Mail to
 work, so no preset check stands on it. The child's session header shows its preset on both machines (`SessionInfo.startedFromHub`).
 **Turning the switch on asks nothing** (owner decision 2026-11-05, #1988): neither `prefs.set` here nor
 `machines.hubAuto` for a linked machine raises a card, with the limited credential too. So an `auto` agent on the hub
-can turn a linked machine's switch on and then start `auto` sessions there through `sessions start` with no card. The
+can turn a linked machine's switch on and then start `auto` sessions there through `sessions create_sub` with no card. The
 caller's preset still holds: only an `auto` caller's child runs `auto` there, never above the caller, and only in a
 project that machine trusts (`presetFromHub`; the hub asks the machine about `auto` only for a project it lists as
 trusted, and otherwise starts an `ask` child behind the card).
 **Residual:** the hub holds the machine's token, so the switch is the person's say over what Centralu's own
-`sessions start` carries, not a wall against a hub that is not Centralu. An `auto` child there runs as `auto` runs on that
+`sessions create_sub` carries, not a wall against a hub that is not Centralu. An `auto` child there runs as `auto` runs on that
 computer (Codex's `auto` is `danger-full-access` there), with that computer's logins, and an `auto` caller's starts
 there are bounded only as its local ones are (by the agent depth), not by a card each. A missing switch reads as on (the default); a damaged one as off. The hub's Settings → Machines sets the switch of
 each linked machine over the link (`host.setHubAuto`), so a machine with no window of its own (`centralu serve`) can be

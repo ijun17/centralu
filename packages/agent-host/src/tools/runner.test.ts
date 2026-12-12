@@ -58,7 +58,7 @@ describe('a call', () => {
   it('answers an unknown action with the actions there are and the tool\'s hint (W24)', async () => {
     const r = await call(PARENT, 'sessions', { action: 'list', args: {} })
     expect(r).toMatchObject({ isError: true })
-    expect(r.text).toBe('No action "list" in sessions. The actions you have: find, read, start, model, stop, archive, compact, help. find with no args lists projects and their sessions.')
+    expect(r.text).toBe('No action "list" in sessions. The actions you have: find, read, create_sub, model, stop, archive, compact, help. find with no args lists projects and their sessions.')
     expect(r.calls).toEqual([])
   })
 

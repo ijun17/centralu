@@ -166,7 +166,7 @@ const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}, place: S
 /** The place sessions-across.ts gives a start that names no project: the caller's own, if it is registered */
 const ownPlace = (): StartPlace => {
   const own = store.projects.listProjects().find((p) => p.id === meta.get('h1')?.projectId)
-  return { here: own ? { id: own.id, name: own.name } : null, anywhere: false }
+  return { here: own ? { id: own.id, name: own.name } : null }
 }
 
 /*
@@ -175,8 +175,8 @@ const ownPlace = (): StartPlace => {
  */
 describe("a start in a linked machine's project", () => {
   const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
-  /** The Assistant's start there, which asks nothing (owner 12-05 B-21) */
-  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far, anywhere: true })
+  /** The Assistant's create there, which asks nothing (owner 12-05 B-21) */
+  const made = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far })
 
   it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
     const ra = agents()
@@ -216,15 +216,6 @@ describe("a start in a linked machine's project", () => {
     ])
   })
 
-  // §2 item 6: W20 "in Centralu on m1, in a new worktree"
-  it('makes it in a new worktree there when asked, on a branch named from its task', async () => {
-    const seen: unknown[] = []
-    const reader = machine.reader()
-    more = { linkedReader: { ...reader, createSession: async (_p: unknown, o: unknown) => (seen.push(o), { ok: true, sessionId: CHILD, name: 'Child' }) } }
-    expect(await made(agents(), { worktree: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
-    expect(seen).toEqual([{ tool: 'claude', preset: 'ask', callerPreset: 'ask', worktreeBranch: expect.stringMatching(/^centralu\/go-/) }])
-  })
-
   it("keeps the child as the caller's, as a start on a machine does: its record, and its owner told to the windows", async () => {
     const events: unknown[] = []
     more = { emit: (e: unknown) => void events.push(e) }
@@ -237,19 +228,6 @@ describe("a start in a linked machine's project", () => {
   it("answers a task mail that failed with its error as it is (owner 12-05 Q2)", async () => {
     mail.refusal = DROPPED
     expect(await made(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.taskRefused(DROPPED) })
-  })
-
-  // #2677: no origin makes a linked project a caller's own; only the Assistant starts in another project
-  it('is refused with the way to the Assistant for a caller that starts only in its own project, whatever its origin', async () => {
-    expect(await start(agents(), { machine: undefined }, { here: { id: 'p1', name: 'p' }, there: far, anywhere: false })).toEqual({ ok: false, error: START_TEXTS.otherProject('far') })
-    expect(machine.made).toBe(0)
-    expect(machine.places).toEqual([])
-  })
-
-  it('is refused when another machine is named: a place is made only of a project of this computer', async () => {
-    expect(await start(agents(), { machine: 'Far' }, { here: null, there: far, anywhere: true })).toEqual({ ok: false, error: REMOTE_START_TEXTS.placeOfLinked('far', 'Box') })
-    expect(machine.made).toBe(0)
-    expect(machine.places).toEqual([])
   })
 })
 
@@ -355,32 +333,37 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
 })
 
 /*
- * The project a start with `machine` makes its child in (S3-18, end-S1 pass §2 item 4): a new place of the project placed (#2677), the
- * caller's own when it names none; with none at all, refused. The linked project named, on that machine, is the start in its project
+ * The project a start on a machine makes its child in (S3-18, end-S1 pass §2 item 4): create_sub's is a new place of the caller's project
+ * (#2677); with no project, refused. The Assistant's create in a linked project is the start in that project, on its machine
  */
 describe('the project a start on a machine goes to', () => {
-  it('is a place of another project named, which is gated as its own', async () => {
+  it('is a place of the project placed, gated by its trust; a caller whose project is gone is told so', async () => {
     store.projects.addProject({ id: 'p2', path: '/p2', name: 'other' })
-    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' } })).toMatchObject({ ok: false, error: expect.stringContaining('"other" is not trusted') })
     store.projects.setProjectTrusted('p2', true)
-    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in other on Box') })
+    expect(await start(agents(), {}, { here: { id: 'p2', name: 'other' } })).toMatchObject({ ok: true, text: expect.stringContaining('in other on Box') })
     expect(machine.places.map((p) => p.spec.project)).toEqual([{ id: 'p2', name: 'other' }])
+    expect(await start(agents(), {}, { here: null })).toEqual({ ok: false, error: START_TEXTS.startProjectGone(false) })
+    expect(machine.places).toHaveLength(1)
   })
 
-  it('is refused for a caller with no project that names none, as the Assistant (owner question, S3-18)', async () => {
+  it('is refused for the Assistant, which has no project, with the way to create in one', async () => {
     meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
-    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.machineNeedsProject })
+    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.machineNeedsProject(true) })
+    expect(REMOTE_START_TEXTS.machineNeedsProject(true)).toContain('sessions(action="create"')
     expect(machine.made).toBe(0)
   })
 
-  it("is the Assistant's too once it names a project", async () => {
-    meta.set('h1', { ...caller, projectId: null, kind: 'assistant' })
-    expect(await start(agents(), {}, { here: { id: 'p1', name: 'p' }, anywhere: true })).toMatchObject({ ok: true, text: expect.stringContaining('in p on Box') })
+  it('is refused for another session with no project, without the way to create, which only the Assistant has', async () => {
+    meta.set('h1', { ...caller, projectId: null })
+    expect(await start(agents())).toEqual({ ok: false, error: REMOTE_START_TEXTS.machineNeedsProject(false) })
+    expect(REMOTE_START_TEXTS.machineNeedsProject(false)).not.toContain('create')
+    expect(machine.made).toBe(0)
   })
 
   it('is the linked project named when it is on that machine, made there for the Assistant with no place made', async () => {
     const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
-    expect(await start(agents(), {}, { here: null, there: far, anywhere: true })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
+    expect(await start(agents(), { machine: undefined }, { here: null, there: far })).toMatchObject({ ok: true, state: 'working', sessionId: CHILD })
     expect(machine.places).toEqual([])
   })
 })
@@ -454,7 +437,7 @@ describe('what a start on a linked machine rests on in the caller', () => {
     'a trusted project, ask': { set: () => {}, refused: null },
     'an untrusted project, ask': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },
     'an untrusted project, auto': { set: () => (store.projects.setProjectTrusted('p1', false), asAuto()), refused: 'is not trusted, so starting agents is refused' },
-    'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: 'starts in a project there' },
+    'its project no longer registered': { set: () => meta.set(caller.id, { ...caller, projectId: 'p-gone' }), refused: START_TEXTS.startProjectGone(false) },
   }
   const PATHS: Record<string, (set: () => void) => ReturnType<typeof start>> = {
     'a start, before its card': async (set) => (set(), start(agents())),

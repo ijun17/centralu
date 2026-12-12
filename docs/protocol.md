@@ -440,7 +440,7 @@ same thing another way:
 
 **Fields whose meaning moved.** `SessionInfo.askedBy` named the session of another project that asked for this one
 (ask_project, #371); since #561 part 3 and #614 it names only the session that started this one in its own project
-(`sessions start`), and store step v48 copied `parent_session_id` into it for former worktree managers' sessions. A window
+(`sessions create_sub` or `create`), and store step v48 copied `parent_session_id` into it for former worktree managers' sessions. A window
 of beta.20 or before shows such a child as "asked by" its parent, which is now what it means. A host of beta.20
 or before still writes the cross-project meaning; a newer host clears those rows once (store step v55,
 [agent-host/store-migrations.md](agent-host/store-migrations.md#migration-steps-expand-then-contract-292)), and a row such a host writes after that keeps its mark, as that host showed it.

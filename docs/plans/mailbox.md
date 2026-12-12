@@ -291,8 +291,8 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
 - **D33. Every mail to the person raises an OS notification**, of any kind (owner, 2026-11-10, #1630): `mail_changed.arrived`, §12.2.
 - **D14. `ask_project` keeps its project-pair consent** (`project_consents`) for what only it does: work in another
   project's session with its report, the agent depth, and read grants. Plain mail across projects needs no consent
-  (§7.8; Q4 accepted as option A). As built (#2633), the card is raised by `sessions start` with `project`: a
-  session's first start in another project, per project pair; `ask_project` is not a tool.
+  (§7.8; Q4 accepted as option A). As built (#2633, #2677), `ask_project` is not a tool, and no
+  card asks for a pair of projects: only the Assistant starts a session in another project (`sessions create`).
 - **D15. `to: "assistant"` is a role, and unsettled mail follows the role.** When the role moves to another
   session, every unsettled row addressed by the role moves with it and is delivered to the new orchestrator afresh
   (§7.7, #1683). A reply to a message from the former orchestrator still goes to that session while it is here.
@@ -1317,8 +1317,8 @@ kind)`, `store/permissions.ts:109`), with Allow once / Always / Deny. It gates t
 the read grants of the paths the answer names (`readableGrants`). In the old plan, the thread it opened was what later
 mail between the two sessions was allowed in. With no threads, consent needed a new scope, or none.
 
-As built (#2633), `ask_project` is not a tool: `sessions start` with `project` raises the same card at a session's first start
-in another project, per project pair ([tool-profiles.md](../agent-host/tool-profiles.md) "Roles").
+As built (#2633, #2677), `ask_project` is not a tool: only the Assistant starts a session in another project, with
+`sessions create` and no card for the pair ([tool-profiles.md](../agent-host/tool-profiles.md) "Roles").
 
 | Option | What it gates | Strength | Weakness |
 |---|---|---|---|

@@ -121,7 +121,7 @@ If the user has set the CLI to global bypass (auto-approve), approval request ev
 | Project | One registered local directory. It may or may not be a git repository |
 | Session | One agent conversation instance. Belongs to a project and has a tool (Claude Code/Codex), model and permission setting |
 | Adapter | A module wrapping a specific agent tool in the common interface |
-| Assistant session | A session with `kind: 'orchestrator'` — able to inspect and instruct every session in the app. Exactly one, belonging to no project. A project has no directing seat of its own: the worktree manager (#69) was folded into ordinary sessions (#561 part 3), and any ordinary session starts and owns agents in its own project with `sessions start` (FR-11) |
+| Assistant session | A session with `kind: 'orchestrator'` — able to inspect and instruct every session in the app. Exactly one, belonging to no project. A project has no directing seat of its own: the worktree manager (#69) was folded into ordinary sessions (#561 part 3), and any ordinary session starts and owns agents in its own project with `sessions create_sub` (FR-11) |
 | Workspace | The registered project list + layout + the full state of open sessions (the unit of restore) |
 | Inbox | A triage view that ignores project structure and shows only "items waiting on my intervention right now" |
 | Read/unread | Independent of session state: whether there is new content since I last looked |
@@ -142,7 +142,7 @@ If the user has set the CLI to global bypass (auto-approve), approval request ev
 - Right focus view: one selected session takes the full width — conversation, files, git and viewer tabs at a size where they can actually be seen.
 - Project registration: pick a directory or drag and drop. Keeps a recent projects list.
 - **Projects on linked machines stand in the same list** (owner, 2026-10-16, [#734](https://github.com/ijun17/centralu/issues/734)): one order the person sets by dragging, across machines, with no "this computer" or per-machine heading. A linked machine's project, and its user-folder apps in "Other apps" (a machine on a build from before #1141), carry the machine's name as a badge right of their name: a solid border while the machine is connected, dashed while it is not (connecting, away, unreachable), and the row stays dimmed while the machine is away. Pressing the badge opens Settings → Machines, where the link's last error and the version prompt are; its tooltip carries that error. Once a machine is linked, Add project asks where: this computer (the folder picker) or a connected machine (its path typed, or a new folder made there). With no linked machine nothing of this shows.
-- **A session stands in the project that holds it, on the machine that holds it** (owner, 2026-10-21, [#1416](https://github.com/ijun17/centralu/issues/1416)). A project on another machine stays a project of its own, even for the same GitHub repository, so a child `sessions start` starts there (`machine: …`) is drawn in that machine's project ("cc · win-pc"), in the same tree rules as any session there, with its "Asked by <parent>" mark; #1038 had drawn it under its parent, in the parent's project, which read as confusing. The parent's row carries no pointer to the work it handed to other machines (owner, 2026-10-26: the "2 on win-pc" pointer was removed); a waiting or errored child still shows in the inbox and in its own project's row. Within one project on one machine nothing changes: a `start_agent` child hangs under its parent.
+- **A session stands in the project that holds it, on the machine that holds it** (owner, 2026-10-21, [#1416](https://github.com/ijun17/centralu/issues/1416)). A project on another machine stays a project of its own, even for the same GitHub repository, so a child `sessions create_sub` starts there (`machine: …`), in a new place of its caller's project (#2677), is drawn in that place, a project of that machine ("cc · win-pc"), in the same tree rules as any session there, with its "Asked by <parent>" mark; #1038 had drawn it under its parent, in the parent's project, which read as confusing. The parent's row carries no pointer to the work it handed to other machines (owner, 2026-10-26: the "2 on win-pc" pointer was removed); a waiting or errored child still shows in the inbox and in its own project's row. Within one project on one machine nothing changes: a `start_agent` child hangs under its parent.
 - Switching is by keyboard: ⌘1~9 to jump projects, j/k to move between sessions (→ FR-17).
 
 #### FR-2. Worktrees not forced + concurrent session safeguards
@@ -300,7 +300,7 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   in dogfooding, and the promote row was never used once. What survives is the pair that earns its keep: one
   assistant across everything, and a manager per project whose scope comes from a **relationship** (it has worktree
   children) rather than from a menu choice. Since #561 part 3 the manager seat is gone too: any ordinary session starts
-  agents in its own project with `sessions start` and owns them, and a former manager's worktree sessions became its
+  agents in its own project with `sessions create_sub` and owns them, and a former manager's worktree sessions became its
   children (store v48). Schema v26 clears the marker off any session that still carries it with a
   project — without that step, removing the project tier would silently *widen* those sessions to central scope.
 - The host gives the Assistant **its own role** ([agent-host/tool-profiles.md](agent-host/tool-profiles.md) "Roles"):
@@ -319,10 +319,12 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   every request, so it was measured and cut ([tool-cost.md](tool-cost.md) §5). It is always on (owner decision
   2026-10-20): the Settings switch "Let sessions look at other sessions" is gone.
 - **A session can have another project do a task** (#371 part B, owner decision 2026-10-05):
-  `sessions start { task, project }` starts a session in that project, which works with that project's own agent,
-  rules and permissions; the call never waits: the task goes to the new session as mail that needs its reply, and the
-  reply comes back by mail, the way a subagent's result comes back. Only the Assistant starts in another project (owner 12-05 B-21); any other session asks the Assistant by mail, and its
-  own project on a linked machine (the same repository) counts as its own. A start in an untrusted project is refused
+  the Assistant's `sessions create { project, task }` starts a session at the top level of that project, on the machine
+  that holds it, which works with that project's own agent, rules and permissions; the call never waits: the task goes
+  to the new session as mail that needs its reply, and the reply comes back by mail, the way a subagent's result comes
+  back. Only the Assistant has `create` (owner 12-05 B-21, 2026-12-11 #2677); any other session asks the Assistant by
+  mail. Every session's `sessions create_sub` starts a child in its own project only, here or with `machine` in a new
+  place of it on a linked machine (#2677). A start in an untrusted project is refused
   (#2654). Details in agent-host/delegation/start-in-another-project.md.
 - **Another project's apps, on demand** (#371 part A, owner decision 2026-10-05): a project session finds another
   project's root app, one of the person's own user-folder apps, or on a hub a linked machine's root app, with
@@ -625,7 +627,7 @@ Observation (left, dense) separated from operation (right, full width). Not a gr
     it is the only mark a folded project (#205) has room for. The grid, the Assistant, a session with no
     project and an app in the user folder tint nothing — none of them is a project. Both layers are colour only, so selecting moves no row.
   - **A project folds and unfolds on click, not on hover.** Clicking the fold arrow or anywhere on the project row's background (empty space or status counts) toggles the saved fold — opening a folded project or collapsing an open one. Clicking the project's name opens the project screen (§5.5) without toggling the fold; clicking the root app icon or the `⋯` menu acts on those controls alone without toggling the fold. Resting the mouse pointer on a folded project does not expand it. Hovering the row background tints the row and lights the chevron; hovering the project name underlines the name and leaves the row toggle quiet so the two actions read apart.
-  - **The Assistant's children fold under its button and expand while in the Assistant.** The sessions the Assistant started with `sessions start` (and the "Started by an earlier assistant" group) are folded while on other views (Grid, a project, a project session, or an app) and do not expand on hover. Entering the Assistant page expands them under the Assistant button; clicking one of the children keeps the list expanded while that child is open, and leaving to another view folds them again. Nothing on the folded button says how many children there are: no count and no mark. A child waiting on an approval or in error still shows in the inbox.
+  - **The Assistant's children fold under its button and expand while in the Assistant.** The sessions the Assistant started with `sessions create_sub` (and the "Started by an earlier assistant" group) are folded while on other views (Grid, a project, a project session, or an app) and do not expand on hover. Entering the Assistant page expands them under the Assistant button; clicking one of the children keeps the list expanded while that child is open, and leaving to another view folds them again. Nothing on the folded button says how many children there are: no count and no mark. A child waiting on an approval or in error still shows in the inbox.
 - Focus view: one session at full width. Bottom tabs switch to the file tree/git/viewer — at full width each tab is actually a usable size.
   - **Background work** ([#290](https://github.com/ijun17/centralu/issues/290)). When the agent runs tasks behind the
     turn — subagents, backgrounded shells, MCP tasks — the session header counts the running ones ("2 background";
@@ -985,7 +987,7 @@ None open. The unit price table for a cost estimate went with the cost dashboard
 - Weekly usage data source → **stay with log parsing** (confirmed that the SDK only gives per-turn usage for its own sessions, with no weekly aggregation or plan limit API — see FR-9).
 
 - Front end → **React**. Idle energy is decided by the render policy (§7.1), so framework lightness is not the deciding factor; ecosystem and agent-driven-development friendliness take priority.
-- The Assistant's `sessions start` → **starts at once, in the preset it names or its own** (agent-host/tool-profiles.md "Roles"; its read, find and send actions are automatic too).
+- The Assistant's `sessions create_sub` and `create` → **start at once, in the preset it names or its own** (agent-host/tool-profiles.md "Roles"; its read, find and send actions are automatic too).
 - "Always allow" rules → **an exact match of the whole command + rule management in settings**; pattern rules are the agent tool's own (FR-3, #2482).
 - `waiting_input` notification → **silent by default (badge only)**; the "all done" notification was retired on 2026-10-20 (#1429).
 

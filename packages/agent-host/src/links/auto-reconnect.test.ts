@@ -789,7 +789,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
   it('start_agent with the machine says it is not connected and who can connect it, and connects nothing', async () => {
     const { hub, opens } = await rig()
     const at = Date.now()
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })
     expect(r).toMatchObject({ state: 'refused', text: askThePerson })
     expect(Date.now() - at).toBeLessThan(5_000 * SLOW)
     await pause(WINDOW_MS)
@@ -800,7 +800,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
   it('does the same for a machine the person disconnected, whatever the switch says', async () => {
     const { hub, opens } = await rig({ off: false })
     await hub.call('machines.disconnect', { machineId: 'm1' })
-    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)).toMatchObject({ state: 'refused', text: askThePerson })
+    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })).toMatchObject({ state: 'refused', text: askThePerson })
     expect(hub.tunnel().opens).toBe(opens)
   })
 
@@ -815,7 +815,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
     expect(hub.row().status).toBe('unreachable')
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })
     // A call tried to connect it just now (#1532), and the sentence says so once
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed') })
     expect((r as { text: string }).text).not.toContain('ask the person')
@@ -826,7 +826,7 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     await hub.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.row().status === 'connected')
     // Past the machine's reach: this rig's hub runs no mail, so the start stops only where its work would go as mail (#1948 step 6)
-    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)).toEqual({
+    expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })).toEqual({
       state: 'refused',
       text: 'Nothing was made on Laptop: this computer gives work to another machine only by mail, and its mail is not running.',
     })
@@ -1060,7 +1060,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
 
   it('start_agent with the machine says it is not reachable and why, in one sentence', async () => {
     const { hub } = await rig()
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' }, false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed: ') })
     const error = (r as { text: string }).text
     expect(error).toContain('Operation timed out')
@@ -1096,7 +1096,7 @@ describe('an answer that a machine could not be reached says what was tried, onc
     hub.tunnel().openMs = 5_000 * SLOW
     const opens = hub.tunnel().opens
     const at = Date.now()
-    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' }, false)
+    const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' })
     // Desk is reached at once and the start goes on to what refuses it next here: this hub's mail is not running
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Nothing was made on Desk') })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
@@ -1130,7 +1130,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       deps: { retryMs: [60_000, 300_000] },
     })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
-    // sessions start gives its task as mail
+    // sessions create gives its task as mail
     wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'away')
     hub.tunnel().unreachable = false
@@ -1174,28 +1174,28 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     return { hub, remote, opens: hub.tunnel().opens, deskLists, deadWaits: () => deadWaits }
   }
 
-  it('sessions start by the bare name tries it too', async () => {
+  it('sessions create by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
     // The project is found on the machine and the session made there; this rig runs no mail across, so the task mail fails, said as it is (owner 12-05 Q2)
-    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
+    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ text: 'Not started: its task did not go: that computer is not linked to this computer now.' })
     expect(hub.tunnel().opens).toBe(opens + 1)
     expect(remote.mgr.table.listSessions().filter((s) => s.projectId === 'p-new')).toHaveLength(1)
   })
 
-  it('sessions start names the machine it could not ask', async () => {
+  it('sessions create names the machine it could not ask', async () => {
     const { hub } = await rig()
     hub.tunnel().unreachable = true
-    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'newproj', task: 'say hello' } })
+    const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ isError: true, text: expect.stringMatching(/Laptop.*not reachable right now/) })
     expect(r.text).toContain('may be missing')
   })
 
-  it('sessions start takes a project of this computer by its name in another case, trying no machine', async () => {
+  it('sessions create takes a project of this computer by its name in another case, trying no machine', async () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'Site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'Site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })
@@ -1204,7 +1204,7 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
     const { hub, opens } = await rig()
     hub.tunnel().openMs = 5_000 * SLOW
     const at = Date.now()
-    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+    expect(await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
   })

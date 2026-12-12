@@ -19,12 +19,17 @@ describe.each([
   ['claude', (server: string, tool: string, args: Record<string, unknown>) => toolSummary(`mcp__${server}__${tool}`, args)],
   ['codex', codex],
 ] as const)('%s marks a call to Centralu\'s own servers (#730)', (_name, summary) => {
-  it('sessions start: what it did, and the job with the tool and difficulty asked for', () => {
-    const s = summary('centralu', 'sessions', { action: 'start', args: { task: 'write the parser\nthen test it', tool: 'codex', difficulty: 'heavy' } })
+  it('sessions create_sub: what it did, and the job with the tool and difficulty asked for', () => {
+    const s = summary('centralu', 'sessions', { action: 'create_sub', args: { task: 'write the parser\nthen test it', tool: 'codex', difficulty: 'heavy' } })
     expect(s.centralu).toEqual({ tool: 'sessions', label: 'Started a session' })
     expect(s.title).toBe('write the parser … (codex, heavy)')
     // The arguments as JSON text, as an agent may send them, read the same
-    expect(summary('centralu', 'sessions', { action: 'start', args: JSON.stringify({ task: 'write the parser' }) }).title).toBe('write the parser')
+    expect(summary('centralu', 'sessions', { action: 'create_sub', args: JSON.stringify({ task: 'write the parser' }) }).title).toBe('write the parser')
+  })
+
+  // #2677: create is a start too; an older conversation's `start` reads as one in the tests below
+  it('sessions create: a start, titled by its job', () => {
+    expect(summary('centralu', 'sessions', { action: 'create', args: { task: 'write the parser', project: 'shop' } })).toMatchObject({ centralu: { tool: 'sessions', label: 'Started a session' }, title: 'write the parser' })
   })
 
   it('sessions stop, archive and read: the action in words, the session it names by id apart; a name has no chip', () => {

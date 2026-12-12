@@ -49,7 +49,7 @@ describe('auto Centralu boundaries (#603)', () => {
   describe('the levels (#867)', () => {
     /** A start through the sessions port, where the level is checked for every start (sessions-across.ts), in the shape `startAgent` answers */
     const start = async (id: string, o: { task: string; model?: string } = { task: 'check' }) => {
-      const r = await w.mgr.sessions.start(id, o, false)
+      const r = await w.mgr.sessions.start(id, o)
       if (r.state === 'started') return { ok: true as const, state: 'working' as const, sessionId: r.session.id }
       if (r.state === 'refused' && 'text' in r) return { ok: false as const, error: r.text }
       throw new Error(`not a start or a refusal: ${JSON.stringify(r)}`)

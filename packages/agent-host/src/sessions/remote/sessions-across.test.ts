@@ -11,7 +11,7 @@ import { modulesOver } from '../other-modules.test-helpers.js'
 /**
  * The one start every start goes through (design §10): the caller's level is checked there once, whichever implementation the start then
  * goes to. A session at the deepest level starts none anywhere (design §6 [12-05], owner 12-05 Q1): not in its own project, not in a
- * linked machine's project, not on a machine with its own project's checkout
+ * linked machine's project, not in a new place of its project on a machine
  */
 describe('a start through the sessions port', () => {
   const world = (level: number, o: { there?: string; own?: string | null } = {}) => {
@@ -41,36 +41,39 @@ describe('a start through the sessions port', () => {
 
   it.each(Object.entries(PLACES))('refuses a session at the deepest level %s, before anything starts', async (_where, opts) => {
     const { port, started } = world(2)
-    expect(await port.start('s', opts, false)).toEqual({ state: 'refused', text: START_TEXTS.levelHeld({ level: 2, allowed: 2 }) })
+    expect(await port.start('s', opts)).toEqual({ state: 'refused', text: START_TEXTS.levelHeld({ level: 2, allowed: 2 }) })
     expect(started()).toBe(0)
   })
 
   it.each(Object.entries(PLACES))('lets a session above the deepest level start %s', async (_where, opts) => {
     const { port, started } = world(1)
-    expect(await port.start('s', opts, false)).toMatchObject({ state: 'started' })
+    expect(await port.start('s', opts)).toMatchObject({ state: 'started' })
     expect(started()).toBe(1)
   })
 
-  // Owner 12-06: a session that names its own project never fails because of it, though a linked machine has a project of that name
-  describe('naming its own project, as naming none', () => {
-    it.each(['shop', 'SHOP', 'p1'])('starts here with %s', async (project) => {
-      const { port, startAgent, remoteStart } = world(1, { there: 'shop' })
-      expect(await port.start('s', { task: 't', project }, false)).toMatchObject({ state: 'started' })
-      expect(startAgent.mock.calls).toEqual([['s', { task: 't' }]])
-      expect(remoteStart).not.toHaveBeenCalled()
+  // #2677: create_sub names no project and is always the caller's child in its own; create names one and is at its top level
+  describe('create_sub and create', () => {
+    it("starts create_sub in the caller's own project as its child, and create from a session with no project at the top level of the one named", async () => {
+      const own = world(1, { there: 'shop' })
+      const sub = await own.port.start('s', { task: 't' })
+      expect(sub).toMatchObject({ state: 'started', project: 'shop' })
+      expect(sub).not.toHaveProperty('top')
+      expect(own.startAgent.mock.calls).toEqual([['s', { task: 't' }]])
+      const none = world(1, { own: null })
+      expect(await none.port.start('s', { task: 't' })).toMatchObject({ state: 'started', project: null })
+      expect(await none.port.start('s', { task: 't', project: 'shop' })).toMatchObject({ state: 'started', project: 'shop', top: true })
+      expect(none.startAgent.mock.calls).toEqual([['s', { task: 't' }], ['s', { task: 't', project: { id: 'p1' } }]])
+      expect(none.remoteStart).not.toHaveBeenCalled()
     })
 
-    it('starts on a machine in its own project there, as with none named', async () => {
-      const { port, remoteStart } = world(1, { there: 'shop' })
-      await port.start('s', { task: 't', project: 'shop', machine: 'Box' }, false)
-      expect(remoteStart).toHaveBeenCalledWith('s', expect.anything(), { here: { id: 'p1', name: 'shop' }, anywhere: false })
-    })
-
-    it('starts a projectless child for a session with no project that names none, and refuses it a project', async () => {
-      const { port, startAgent } = world(1, { own: null })
-      expect(await port.start('s', { task: 't' }, false)).toMatchObject({ state: 'started' })
-      expect(startAgent.mock.calls).toEqual([['s', { task: 't' }]])
-      expect(await port.start('s', { task: 't', project: 'shop' }, false)).toEqual({ state: 'refused', text: START_TEXTS.otherProject('shop') })
+    it("starts create_sub with a machine in a new place of the caller's own project, and create in a linked machine's project on that machine", async () => {
+      const own = world(1, { there: 'shop' })
+      expect(await own.port.start('s', { task: 't', machine: 'Box' })).not.toHaveProperty('top')
+      expect(own.remoteStart).toHaveBeenCalledWith('s', expect.anything(), { here: { id: 'p1', name: 'shop' } })
+      const none = world(1, { own: null })
+      expect(await none.port.start('s', { task: 't', project: 'app' })).toMatchObject({ state: 'started', project: 'app', machine: 'Box', top: true })
+      expect(none.remoteStart).toHaveBeenCalledWith('s', expect.anything(), { here: null, there: expect.objectContaining({ id: 'm1.p', machine: 'Box' }) })
+      expect(none.startAgent).not.toHaveBeenCalled()
     })
   })
 })

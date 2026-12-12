@@ -66,7 +66,7 @@
 > centralu {"action":"agent_models","args":{"tool":"claude"}}
 < "claude" does not list its models: "claude does not support listing models".
 > centralu {"action":"agent_models","args":{"tool":"claude"}}
-< The models "claude" offers (sessions start and model take an id):
+< The models "claude" offers (create_sub, create and model take an id):
 - "big": "The Big One"; efforts "low", "high"
 > centralu {"action":"agent_models","args":{"tool":" "}}
 <! Nothing changed: Give tool: the agent CLI, as agent_status names it.

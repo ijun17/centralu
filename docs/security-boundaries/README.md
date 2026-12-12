@@ -17,7 +17,7 @@ them is reviewed at the deep tier (`.centralu/tiers.json`, `pnpm tier`).
 | [cross-project-and-machines.md](cross-project-and-machines.md) | Starting a session in another project, and a linked machine's session reaching this computer |
 | [tool-matrix.md](tool-matrix.md) | What each session's tools can do: the two roles, the role × tool matrix and each role's rules |
 | [mailbox-and-requests.md](mailbox-and-requests.md) | The mailbox's boundaries, the one hold's accepted gaps, a session asking the Assistant |
-| [assistant-commands.md](assistant-commands.md) | The Assistant's start in a project, `sessions start` on a linked machine, the switch, proposals, the `centralu` tool |
+| [assistant-commands.md](assistant-commands.md) | The Assistant's `sessions create` in a project, `sessions create_sub` on a linked machine, the switch, proposals, the `centralu` tool |
 | [presets.md](presets.md) | The two presets (`ask`, `auto`), the table of which of Centralu's own actions each cards, and turning things off |
 | [approvals.md](approvals.md) | When the person is asked: the table per call and preset, archiving in the window |
 | [approvals-from-the-assistant.md](approvals-from-the-assistant.md) | "Always allow"; an existing folder, linked machines, settings and trust from the Assistant |

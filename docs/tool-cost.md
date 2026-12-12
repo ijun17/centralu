@@ -150,10 +150,10 @@ fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 4,647 | 4,644 = 3,972 + 672 | `mail`, `sessions`, `app` |
-| `assistant` | 6,594 | 6,591 = 4,795 + 1,796 | those and `centralu` |
+| `session` | 4,709 | 4,709 = 4,037 + 672 | `mail`, `sessions` (all but `create`), `app` |
+| `assistant` | 6,834 | 6,834 = 5,038 + 1,796 | those, `sessions` `create`, and `centralu` |
 
-Where the characters are (measured 2026-12-05, `mail`, `sessions` and `centralu` 2026-12-11; a definition is its description, its schema and the frame around them:
+Where the characters are (measured 2026-12-05, `mail` and `centralu` 2026-12-11, `sessions` 2026-12-12; a definition is its description, its schema and the frame around them:
 the tool's full name, the keys and JSON's escapes):
 
 | Part | Text | Description | Schema | Frame | Total |
@@ -161,7 +161,8 @@ the tool's full name, the keys and JSON's escapes):
 | System prompt, every session | W1 | | | | 672 |
 | System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 1,124 |
 | `mail` | W3 | 1,095 | 280 | 81 | 1,456 |
-| `sessions` | W4, with the level sentence of a level-1 session | 1,280 | 298 | 77 | 1,655 |
+| `sessions` | W4, with the level sentence of a level-1 session | 1,340 | 303 | 77 | 1,720 |
+| `sessions` (the Assistant: `create` too) | W4 | 1,508 | 312 | 78 | 1,898 |
 | `app` | W5 | 523 | 271 | 67 | 861 |
 | `centralu` (the Assistant) | W6 | 526 | 225 | 72 | 823 |
 
@@ -173,6 +174,9 @@ zod writes `args` as an object with string property names or a string) and the f
 the owner raised them to what the texts cost now, choosing to release #2633 first and trim the texts afterwards (12-06).
 The owner raised them again by what #2749 adds (12-11: 4,463 → 4,647 and 6,413 → 6,594): `start`'s `model` and `effort`,
 its summary naming it the subagent to start, and the `model` action; the trim stays the line-by-line review's (#2749 item 5).
+The owner raised them a third time by what #2677 adds (12-12: 4,647 → 4,709 and 6,594 → 6,834): `start` became
+`create_sub`, whose summary says where the session stands and whose `machine` and `worktree` say what they make, and
+the Assistant's `create`; the trim stays #2749 item 5's.
 
 **Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
 characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines

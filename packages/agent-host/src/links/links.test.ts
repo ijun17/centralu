@@ -2477,17 +2477,18 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
 
   it('creates a session in a machine’s project with its first instruction, and asks for the id when two machines share the name (step 2)', async () => {
     const { tool, remote, hub, answered } = await rig()
-    const made = await tool('sessions', 'start', { project: 'm1.p-remote', name: 'Backups', task: 'hello there' })
-    expect(made.text).toMatch(/^Started "Backups" \(m1\.[0-9a-f]{8}\) in .+ on Remote box, as your child\. The task went to it as /)
-    const s = remote.mgr.table.listSessions().find((x) => x.name === 'Backups')!
+    const made = await tool('sessions', 'create', { project: 'm1.p-remote', task: 'hello there' })
+    const short = /^Started ".+" \(m1\.([0-9a-f]{8})\) in .+ on Remote box, at the top level of that project\. The task went to it as /.exec(made.text)?.[1]
+    expect(short).toBeDefined()
+    const s = remote.mgr.table.listSessions().find((x) => x.id.startsWith(short!))!
     expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'ask' })
     await eventually(() => answered(s.id, 'hello there'))
 
     // By name: the machine's project is found by the name its window shows; one name on two machines is not guessed
     const name = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === 'p-remote')!.name
-    expect((await tool('sessions', 'start', { project: name, task: 'and another' })).text).toMatch(/^Started .+ \(m1\.[0-9a-f]{8}\)/)
+    expect((await tool('sessions', 'create', { project: name, task: 'and another' })).text).toMatch(/^Started .+ \(m1\.[0-9a-f]{8}\)/)
     hub.store.projects.addProject({ id: 'p-dup', path: folder(), name })
-    const both = await tool('sessions', 'start', { project: name, task: 'a third' })
+    const both = await tool('sessions', 'create', { project: name, task: 'a third' })
     expect(both).toMatchObject({ isError: true })
     expect(both.text).toContain('p-dup')
     expect(both.text).toContain('m1.p-remote')
@@ -2643,7 +2644,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
      */
     const start = async (opts: Partial<StartOpts> = {}): Promise<{ ok: true; sessionId: string; notice?: string } | { ok: false; error: string }> => {
       const before = told.length
-      const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Remote box', ...opts }, false)
+      const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Remote box', ...opts })
       if (r.state === 'refused') return { ok: false, error: r.text }
       if (r.state === 'started') return { ok: true, sessionId: r.session.id, ...(r.note ? { notice: r.note } : {}) }
       await eventually(() => told.length > before)

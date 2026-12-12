@@ -23,7 +23,7 @@ const PROJECT = z.string().describe('Its name or id, from list_projects.')
 /** `web-shop (p_3f2a91c0)`, and the machine it is on */
 const made = (r: { projectId: string; name: string; machine?: string }) => `${projectLabel({ id: r.projectId, name: r.name })}${r.machine ? ` on ${r.machine}` : ''}`
 
-const startIn = (projectId: string) => `Start work in it with ${call('sessions', 'start', { project: projectId, task: FILL })}.`
+const startIn = (projectId: string) => `Start work in it with ${call('sessions', 'create', { project: projectId, task: FILL })}.`
 
 export const PROJECTS = [
   command('projects', {

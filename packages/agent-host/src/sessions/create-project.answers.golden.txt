@@ -27,7 +27,7 @@
 < Asked the person to create the project "inner" (a card in their window). You are told when they answer; end your turn.
 ! notice: centralu(action="create_project") failed after the person's card: The person did not approve it. Do not ask again unless they tell you to.
 > centralu {"action":"create_project","args":{"name":"inner"}}
-< Made the project inner (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/inner". Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+< Made the project inner (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/inner". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
 
 ## create_project (the Assistant) > the default location inside an untrusted project kept through a link to it asks first too (#2643)
 > centralu {"action":"create_project","args":{"name":"inner"}}
@@ -36,9 +36,9 @@
 
 ## create_project (the Assistant) > an empty folder is made and trusted at once, with no card, under every preset (#2643)
 > centralu {"action":"create_project","args":{"name":"auto"}}
-< Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/auto". Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+< Made the project auto (p_id1), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/auto". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
 > centralu {"action":"create_project","args":{"name":"ask","parent":"  "}}
-< Made the project ask (p_id3), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/ask". Start work in it with sessions(action="start", args={project: "id3", task: "…"}).
+< Made the project ask (p_id3), an empty folder at "<tmp>/cc-newproj-XXXXXX/home/Centralu/ask". Start work in it with sessions(action="create", args={project: "id3", task: "…"}).
 
 ## create_project (the Assistant) > auto: create_project follows the caller preset on every call
 > centralu {"action":"create_project","args":{"name":"first","git":"https://127.0.0.1:<port>/shop.git"}}

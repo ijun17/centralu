@@ -1,6 +1,8 @@
 # Worktrees
 
-A session in a git worktree of its own: made on a new or an existing branch, set up (copied files, an install
+A session in a folder of its own, apart from its project's original folder, made by a copy method (#2677); git is the
+only one, so this is a git worktree here (a place on a linked machine is a clone:
+[start-agent-linked-machine.md](../agent-host/delegation/start-agent-linked-machine.md)): made on a new or an existing branch, set up (copied files, an install
 command), shown with its merged and pull-request state, archived, removed, and
 swept at start when a removal left part of one. Rules:
 [delegation/child-workspace.md](../agent-host/delegation/child-workspace.md),

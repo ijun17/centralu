@@ -39,7 +39,7 @@ const CHANGES = z
           }).strict(),
         )
         .optional()
-        .describe(`The model (and effort) ${call('sessions', 'start', { difficulty: FILL })} runs, per tool then light, standard or heavy; null clears one. The rest stay.`),
+        .describe(`The model (and effort) ${call('sessions', 'create_sub', { difficulty: FILL })} runs, per tool then light, standard or heavy; null clears one. The rest stay.`),
       themeFile: z
         .object({
           id: z.string().optional().describe('An existing theme file to replace; leave out to make a new file named after the theme.'),

@@ -58,7 +58,7 @@ never asked to write its own note (owner decision, 2026-12).
 ## The Assistant starts sessions outside any project (#853)
 
 Handing off light work unrelated to any project (a web search, a lookup), the Assistant reached for its CLI's own
-subagent, which never appears in Centralu: the person could neither watch it nor step in. A `sessions` start from the
+subagent, which never appears in Centralu: the person could neither watch it nor step in. A `sessions` create_sub from the
 Assistant, which belongs to no project, starts a session outside any project, and the shared system prompt says to use
 Centralu's tools before any other way of doing the same ([tool-profiles.md](../tool-profiles.md) "One system prompt");
 the Assistant's own lines say to do small things outside any project itself rather than start a session for them. The flow is
@@ -80,5 +80,5 @@ the Assistant's own lines say to do small things outside any project itself rath
 - **The rest is the same**: the task as mail and its reply, a standing card kept in memory only, and `sessions` stop
   and archive.
 
-Not measured live: whether the Assistant reaches for `sessions` start rather than its Agent tool. Not done: a read-only research
+Not measured live: whether the Assistant reaches for `sessions` create_sub rather than its Agent tool. Not done: a read-only research
 preset for such a child (the issue's suggestion); it runs under the Assistant's preset as any child does.

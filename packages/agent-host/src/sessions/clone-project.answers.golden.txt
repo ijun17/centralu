@@ -17,4 +17,4 @@
 ## create_project with git (the Assistant) > the card names the repository and where it goes; the clone runs only after Create, said in the conversation
 > centralu {"action":"create_project","args":{"git":"https://127.0.0.1:<port>/game.git","branch":"dev"}}
 < Asked the person to create a project (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="create_project") ended after the person's card: Made the project game (p_id1), a clone of "https://127.0.0.1:<port>/game.git" at "<tmp>/cc-clone-XXXXXX/Centralu-XXXXXX/game". Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+! notice: centralu(action="create_project") ended after the person's card: Made the project game (p_id1), a clone of "https://127.0.0.1:<port>/game.git" at "<tmp>/cc-clone-XXXXXX/Centralu-XXXXXX/game". Start work in it with sessions(action="create", args={project: "id1", task: "…"}).

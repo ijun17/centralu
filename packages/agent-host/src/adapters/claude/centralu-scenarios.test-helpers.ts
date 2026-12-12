@@ -18,7 +18,7 @@ export const CLAUDE_CENTRALU_SCENARIOS: readonly HostScenario[] = [
     turns: ['Use start_agent to start a new agent with the job: Reply with exactly: one . Give it tool claude and model haiku. Then use the mail tool to send that agent the message "Reply with exactly: two", and agent_session to wait for its answer. Tell me what it said.'],
   },
   {
-    // A start into another project: refused for a session that is not the Assistant, with the way to ask the Assistant; the turn goes on
+    // Recorded before #2677 split start into create_sub and create: a refused Centralu call, whose result the agent reads, and the turn goes on
     name: 'centralu-start-elsewhere',
     helpers: [],
     otherProject: true,
