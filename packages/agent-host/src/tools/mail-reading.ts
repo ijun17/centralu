@@ -119,7 +119,7 @@ export function choicesText(choices: readonly string[]): string {
 /** W10: under every ask a session, the person or an app sent the reader. The call itself is the tool's to say (its description and help) */
 function askLine(m: MailRow): string {
   if (senderKind(m.sender) === 'app') return 'The app takes no mail: questions go to the person (send, kind "ask"); answer this when the work is done.'
-  return 'Answer with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.'
+  return 'Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.'
 }
 
 /** Under an answer the reader got, only when it carries a fact: it picked none of the ask's choices, and what the reader still owes its sender */

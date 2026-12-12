@@ -352,7 +352,7 @@ describe('find and read', () => {
         `[Centralu] Ask from agent "alpha" (a1111111). Needs your answer. Id: ${q}`,
         '> Keep the flag?',
         'Choices (answer with choice: <number>, or in words):\n1. Keep it\n2. Remove it',
-        `Answer with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`,
+        `Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`,
       ].join('\n'),
     )
     expect(w.row(q, at(B))?.readAt).not.toBeNull()
@@ -373,7 +373,7 @@ describe('find and read', () => {
     const open = sentId((await w.tool(A, 'send', { to: B, text: 'Which one?', kind: 'ask' })).text)
     expect(await head(open)).toBe(`[Centralu] Ask from agent "alpha" (a1111111). Needs your answer. Id: ${open}`)
     // Only the open one is told how to answer
-    expect([await whole(withdrawn), await whole(handled), await whole(open)].map((t) => t.includes('Answer with kind "answer"'))).toEqual([false, false, true])
+    expect([await whole(withdrawn), await whole(handled), await whole(open)].map((t) => t.includes('Reply with kind "answer"'))).toEqual([false, false, true])
     expect(await whole(withdrawn)).not.toContain('Choices (answer with choice')
   })
 

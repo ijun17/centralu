@@ -33,7 +33,7 @@ describe('MAIL_TEXTS', () => {
     await w.advance(0)
     expect(w.to('b')[0]!.input.text).toBe(
       `[Centralu] Ask from agent "alpha" (a). Needs your answer. Id: ${m.id}\n> Fix the flaky inbox test.\n` +
-        `Answer with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`,
+        `Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`,
     )
     w.endTurn('b')
     const note = w.mailbox.reply(A, { mailId: m.id, kind: 'note', text: 'Take your time.' }).message

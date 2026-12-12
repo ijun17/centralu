@@ -150,7 +150,7 @@ day, 62 frames went from 21,279 to about 13,200 characters.
 Frames:
 
 - **Ask.** `[Centralu] Ask from agent "orch" (a1b2c3d4). Needs your answer. Id: m_01T`, the body quoted, then:
-  `Answer with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`
+  `Reply with kind "answer" when you have the result; nothing before it unless you need something (a question first: kind "ask"). Back what you say with evidence.`
   The call itself is the tool's to give (its description and help). With choices the list is headed
   `Choices (answer with choice: <number>, or in words):`. A withdrawn one reads:
   `[Centralu] Ask from agent "w1" (9f8e7d6c), in reply to m_01T "Fix the flaky inbox test". Its sender withdrew it; it needs no answer. Id: m_01Q`.
