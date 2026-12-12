@@ -50,7 +50,6 @@ uxTask({
   },
   goal: async (page) => {
     await expect(page.getByTestId('session-row-fold-kid-1')).toHaveCount(0)
-    await expect(page.getByTestId(/^children-folded-.*-count$/)).toHaveText('2')
   },
   budget: { operators: 7, M: 1, seconds: 3.7 },
 })

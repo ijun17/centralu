@@ -7,10 +7,8 @@ import { IconButton } from '../../../components/IconButton.jsx'
 import { isRemoteUserApp, type ExternalCatalogApp } from '../../../store/app-catalog.js'
 import { MachineBadge, MachineBadgePlaceholder, useBadgePlace } from '../../machines/MachineTag.jsx'
 import { APP_MIME, projectItemMime } from '../reorder.js'
-import { groupAttention } from '../fold.js'
 import { INDENT, rowButton } from '../layout.js'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
-import { FoldedMark } from '../marks/FoldedMark.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 
 /**
@@ -97,9 +95,6 @@ export function AppRow({
         </span>
         <span className="truncate">{app.title}</span>
         {machine && <MachineBadgePlaceholder ref={badgePlace} machine={machine} />}
-        {folded && sessions.length > 0 && (
-          <FoldedMark count={sessions.length} attention={groupAttention(sessions)} testId={`app-folded-${app.key}`} />
-        )}
         {hint && (
           <span
             className={`readout ml-auto shrink-0 text-2xs ${waitsForYou || app.status.tone === 'alert' ? 'text-ink' : 'text-ink-faint'}`}

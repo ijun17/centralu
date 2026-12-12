@@ -26,16 +26,14 @@ export const NAME_PAD = 'pl-[calc(var(--sidebar-gutter)+4px)]'
  * name needs those 16px.
  */
 export const ROW_MENU_PAD = 'pr-10'
-/** What a row's button stands in front of its content: the 2px bar (border-l-2) and, after it, this 28px gutter */
-export const ROW_PAD = 'pl-(--sidebar-gutter)'
-/** Same content column without border-l-2, so an unfocused row's inset hover ring aligns flush on all four edges */
-export const ROW_PAD_IDLE = 'pl-[calc(var(--sidebar-gutter)+2px)]'
-/** Every sidebar row's button (#2769): the bar and fill while open, else the hover ring; `pad` is its right side */
+/** What a row's button stands in front of its content: the gutter, and 2px more so the content keeps the column of the project's name line */
+export const ROW_PAD = 'pl-[calc(var(--sidebar-gutter)+2px)]'
+/** Every sidebar row's button (#2769): the fill while open, with no bar (owner, 2026-12-13, #2838), else the hover ring; `pad` is its right side */
 export const rowButton = (open: boolean, pad: string): string =>
   `flex w-full items-center gap-2 py-1.5 ${pad} text-left text-md transition-colors ${
     open
-      ? `rounded-r-md border-l-2 border-l-ink-muted bg-surface-hover/40 ${ROW_PAD} text-ink`
-      : `rounded-md ${ROW_PAD_IDLE} text-ink-muted hover:bg-surface-hover/25 hover:text-ink hover:ring-1 hover:ring-inset hover:ring-line`
+      ? `rounded-md bg-surface-hover/40 ${ROW_PAD} text-ink`
+      : `rounded-md ${ROW_PAD} text-ink-muted hover:bg-surface-hover/25 hover:text-ink hover:ring-1 hover:ring-inset hover:ring-line`
   }`
 /** A row's hover ⋯, at the project header's px-3 so the two share a column; shown while hovered, focused or open */
 export const rowMenuSpot = (menuOpen: boolean): string =>

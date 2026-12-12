@@ -70,16 +70,16 @@ export function ProjectHeader({
     <>
       {/*
         Dragged by its name line: a draggable section would fight session drags. Open, it is marked as an open session row
-        is (bar and /40 band). The band's padding is cancelled by an equal negative margin and both are always on, so
+        is (the /40 band, no bar: owner, 2026-12-13, #2838). The band's padding is cancelled by an equal negative margin and both are always on, so
         selecting moves nothing. Items are centred, not on the baseline: icon buttons have none and would sit 2-3px off.
         Pressing the row background toggles the fold; hovering any button other than the fold chevron suppresses the row
         tint and chevron highlight so "toggle row" stays distinct from the project name, machine badge, app and menu.
       */}
       <header
-        className={`group -my-1.5 flex cursor-pointer items-center gap-2 border-l-2 py-1.5 pl-0.5 pr-3 transition-colors ${
+        className={`group -my-1.5 flex cursor-pointer items-center gap-2 py-1.5 pl-1 pr-3 transition-colors ${
           selected
-            ? 'border-l-ink-muted bg-surface-hover/40 [&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))]:bg-surface-hover/50'
-            : 'border-l-transparent [&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))]:bg-surface-hover/25'
+            ? 'bg-surface-hover/40 [&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))]:bg-surface-hover/50'
+            : '[&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))]:bg-surface-hover/25'
         } [&:hover:not(:has(button:hover:not([data-fold-trigger]_button)))_[data-fold-trigger]_button]:text-ink`}
         draggable
         onClick={(e) => {
