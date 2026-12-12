@@ -38,11 +38,11 @@ function deliveredLine(i: ReaderMail, view: MailView): string {
 
 /** The words Centralu gives an agent about mail (W7 to W11, W16 to W19) */
 export const MAIL_TEXTS: MailTexts = {
-  handledWithoutReply: (m, by) => notice(`${by ? sessionLabel(by) : 'The person'} marked your ${m.id} ${quotedFirstLine(m)} handled without replying. Needs no reply.`),
+  handledWithoutReply: (m, by) => notice(`${by ? sessionLabel(by) : 'The person'} marked your ${m.id} ${quotedFirstLine(m)} handled without replying.`),
   delivered: (items, view) => {
     const [only] = items
     if (only && items.length === 1) return mailText(only, view)
-    return [`[Centralu] ${items.length} messages. Read them with ${call('mail', 'read')} before you act on them:`, ...items.map((i) => deliveredLine(i, view))].join('\n')
+    return [`[Centralu] ${items.length} mails; read them before you act:`, ...items.map((i) => deliveredLine(i, view))].join('\n')
   },
   reminder: (items, view, toPerson) => {
     const lines = items.map((i) => `- ${i.message.id} from ${partyText(i.message.sender, view)}: ${quotedFirstLine(i.message)} → ${call('mail', 'reply', { mailId: i.message.id, kind: 'answer', text: FILL })}`)
@@ -51,18 +51,18 @@ export const MAIL_TEXTS: MailTexts = {
     const cards = toPerson.map((m) => ` You also have an open ask to the person, ${m.id} ${quotedFirstLine(m)}: if they answered it in the conversation, close it with ${call('mail', 'handled', { mailId: m.id })}.`)
     return [notice('You rested without answering:'), ...lines, `A question first: the same call with kind: "ask". If one needs nothing from you: ${call('mail', 'handled', { mailId: one })}.${cards.join('')}`].join('\n')
   },
-  unansweredAfterReminders: (m, by) => notice(`${sessionLabel(by)} did not answer your ${m.id} ${quotedFirstLine(m)} after two reminders, so Centralu marked it handled. Needs no reply.`),
+  unansweredAfterReminders: (m, by) => notice(`${sessionLabel(by)} did not answer your ${m.id} ${quotedFirstLine(m)} after two reminders, so Centralu marked it handled.`),
   stoppedWithout: (m, by, reason) =>
     reason.why === 'person' || reason.why === 'stoppedBy'
-      ? notice(`${sessionLabel(by)} was stopped (${STOPPED[reason.why](reason)}) before answering your ${m.id} ${quotedFirstLine(m)}. It still owes you the reply, and gets your mail when it runs again. Needs no reply.`)
-      : notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled. Needs no reply.`),
-  senderArchived: (m, by) => notice(`${sessionLabel(by)} was archived, so Centralu withdrew its ${m.id} ${quotedFirstLine(m)}. Needs no reply.`),
+      ? notice(`${sessionLabel(by)} was stopped (${STOPPED[reason.why](reason)}) before answering your ${m.id} ${quotedFirstLine(m)}. It still owes you the reply, and gets your mail when it runs again.`)
+      : notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled.`),
+  senderArchived: (m, by) => notice(`${sessionLabel(by)} was archived, so Centralu withdrew its ${m.id} ${quotedFirstLine(m)}.`),
   notArrived: (asks) => {
     const [only] = asks
     return notice(
       only && asks.length === 1
-        ? `Your ask ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed. Needs no reply.`
-        : `${asks.length} of your asks did not arrive: ${asks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, so nobody has them. Send them again if they are still needed. Needs no reply.`,
+        ? `Your ask ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed.`
+        : `${asks.length} of your asks did not arrive: ${asks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, so nobody has them. Send them again if they are still needed.`,
     )
   },
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
