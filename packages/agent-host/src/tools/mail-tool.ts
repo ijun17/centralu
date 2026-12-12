@@ -34,7 +34,8 @@ const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find g
 
 const CHOICES = z.array(z.string()).optional().describe('answers to pick from by number')
 
-const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found' } as const
+/** What did not happen, by the call: `create` is a session's sessions create, which is its mail to the Assistant (#2829) */
+const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found', create: 'started' } as const
 type Verb = keyof typeof verbs
 
 /** The mail port as the calling session's actions use it: how it names parties, and each call made for it */
@@ -62,7 +63,7 @@ function opsOf(ctx: ToolContext): MailOps | ToolOutput {
   }
 }
 
-async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promise<string | ToolOutput> | string | ToolOutput): Promise<ToolOutput> {
+export async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promise<string | ToolOutput> | string | ToolOutput): Promise<ToolOutput> {
   const ops = opsOf(ctx)
   if ('text' in ops) return ops
   try {
@@ -70,18 +71,6 @@ async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promi
     return typeof out === 'string' ? { text: out } : out
   } catch (e) {
     if (e instanceof MailRefused) return mailRefusal(e.refusal, verbs[verb], ops)
-    throw e
-  }
-}
-
-/** A send as the calling session from another tool (a session's create, #2829): the mail, or its refusal as the mail tool words it, `what` not done */
-export async function sendAs(ctx: ToolContext, what: string, mail: Parameters<MailPort['send']>[1]): Promise<{ sent: { id: string } } | { refused: ToolOutput }> {
-  const ops = opsOf(ctx)
-  if ('text' in ops) return { refused: ops }
-  try {
-    return { sent: await ops.send(mail) }
-  } catch (e) {
-    if (e instanceof MailRefused) return { refused: mailRefusal(e.refusal, what, ops) }
     throw e
   }
 }
