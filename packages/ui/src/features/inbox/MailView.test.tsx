@@ -83,7 +83,7 @@ describe('a mail and its replies (#2728)', () => {
     expect(html).toContain('Yes, 212 passed.')
   })
 
-  it('draws a whole chain first to last, the mail asked for among them in the selected fill, its choices under it (#2817)', () => {
+  it('draws a whole chain first to last, the mail asked for marked by its header in ink alone, its choices under it (#2817, #2834)', () => {
     const root = mail('c1', { sender: PERSON, to: PARSER, needsReply: false, body: 'Who owns it?' })
     const m = mail('c2', { replyTo: 'c1', choices: ['A', 'B'], body: 'Which one?' })
     const after = mail('c3', { sender: PERSON, to: PARSER, replyTo: 'c2', needsReply: false, body: 'A.' })
@@ -96,6 +96,11 @@ describe('a mail and its replies (#2728)', () => {
     expect([at('c1') >= 0, at('c1') < at('c2'), at('c2') < at('c3')]).toEqual([true, true, true])
     expect(html.match(/data-opened="true"/g)).toHaveLength(1)
     expect(html).toMatch(/data-testid="mail-bubble-c2" data-opened="true"/)
+    // No box: its header line in ink, the others' faint (owner, 2026-12-12)
+    expect(html).toMatch(/class="text-2xs text-ink" data-testid="mail-head-c2"/)
+    for (const id of ['c1', 'c3']) expect(html).toMatch(new RegExp(`class="text-2xs text-ink-faint" data-testid="mail-head-${id}"`))
+    const wrapper = /<div class="([^"]*)" data-testid="mail-bubble-c2" data-opened="true">/.exec(html)?.[1]
+    expect(wrapper?.split(' ').filter((c) => c.startsWith('bg-') || c.startsWith('rounded'))).toEqual([])
     expect(html.indexOf('data-testid="mail-ask-choices-c2"')).toBeLessThan(at('c3'))
   })
 

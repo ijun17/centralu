@@ -702,7 +702,7 @@ function AgentLimits() {
 
 /**
  * Whether a linked computer's `auto` session may start one here under `auto` too (#1273: start_agent with a machine,
- * from the computer this one is linked to). On by default; off, such a session runs under normal here, and the other
+ * from the computer this one is linked to). On by default; off, such a session runs under Ask here, and the other
  * computer asks the person each time. This computer's own say, for a computer the person shares.
  */
 function HubAutoSwitch() {
@@ -718,7 +718,7 @@ function HubAutoSwitch() {
         hint={
           <>
             When a computer that links to this one starts an agent here from a session running under auto, the agent
-            runs under auto here too, and that computer does not ask you first. Off, it runs under normal here and
+            runs under auto here too, and that computer does not ask you first. Off, it runs under Ask here and
             that computer asks you each time.
           </>
         }

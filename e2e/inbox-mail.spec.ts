@@ -867,3 +867,24 @@ test('Mail: a reply chain is one row of All mail, and opens whole, first to last
   await expect(page.getByTestId(`mail-bubble-${d}`)).toHaveAttribute('data-opened', 'true')
   await expect(page.getByTestId(`mail-done-${d}`)).toBeVisible()
 })
+
+/**
+ * A chain longer than the pane opens on the mail asked for (owner, 2026-12-12, #2834): it is in view with its header line in ink, the
+ * first mail above it scrolled out, and nothing marks it but that line.
+ */
+test('Mail: a long chain opens on the mail asked for, its header in ink', async ({ page }) => {
+  await setup(page)
+  const long = (what: string) => Array.from({ length: 14 }, (_, i) => `${what}, line ${i + 1}.`).join('\n\n')
+  const a = await seed(page, { from: PARSER, body: long('The plan'), needsReply: false })
+  const b = await seed(page, { from: YOU, to: PARSER, body: long('My notes'), needsReply: false, replyTo: a })
+  const c = await seed(page, { from: PARSER, body: 'Release it now?', replyTo: b })
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${c}`).click()
+
+  await expect(page.getByTestId(`mail-bubble-${a}`)).toBeAttached()
+  await expect(page.getByTestId(`mail-head-${c}`)).toBeInViewport()
+  await expect(page.getByTestId(`mail-head-${a}`)).not.toBeInViewport()
+  const ink = async (id: string) => page.getByTestId(`mail-head-${id}`).evaluate((el) => getComputedStyle(el).color)
+  expect(await ink(c)).not.toBe(await ink(a))
+  await expect(page.getByTestId(`mail-bubble-${c}`)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
