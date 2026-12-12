@@ -72,6 +72,18 @@ export class StepsV80 extends MigrationRange {
          */
         run: () => this.twoKinds(),
       },
+      {
+        to: 84,
+        breaksOlderReaders: false,
+        /**
+         * What started a session's latest turn (#2816), and the session's last seq when it was written. Not breaking: nullable columns. A
+         * rolled-back build leaves both as they were but adds messages, so the mark no longer matches the last seq and reads as none
+         */
+        run: () => {
+          this.addColumn('sessions', 'turn_by', 'TEXT')
+          this.addColumn('sessions', 'turn_by_seq', 'INTEGER')
+        },
+      },
     ]
   }
 

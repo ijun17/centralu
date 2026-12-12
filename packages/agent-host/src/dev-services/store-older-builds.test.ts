@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { inboxListing, sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from './store.js'
 
 const dirs: string[] = []
@@ -116,7 +117,7 @@ describe('a store written before a question’s choices had a column (v69, #1630
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(14) // v70, then v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633)
+    expect(second.migrationsRun).toBe(15) // v70, then v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633), v84 (#2816)
     expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Which?', choices: null })
     const db = (second as unknown as { db: Database.Database }).db
     // What a build of v69 writes: its own column list, none of ours
@@ -142,7 +143,7 @@ describe('a store written before a chain’s subject had a column (v70, #2229)',
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(13) // v71, then v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633)
+    expect(second.migrationsRun).toBe(14) // v71, then v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633), v84 (#2816)
     expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Ship it?', subject: null })
     const db = (second as unknown as { db: Database.Database }).db
     // What a build of v70 writes: its own column list, none of ours
@@ -193,7 +194,7 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(12) // v72, then v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633)
+    expect(second.migrationsRun).toBe(13) // v72, then v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633), v84 (#2816)
     // What stays held is what today's gate holds (an untrusted project's message to a session of another project), and the holds nothing here judged
     const read = new Database(file, { readonly: true })
     const waiting = read
@@ -210,6 +211,35 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
     expect(ended.map((r) => (r as { id: string }).id)).toEqual(['h1.m_budget', 'h1.m_no_project', 'h1.m_same_project', 'h1.m_task', 'h1.m_trashed', 'h1.m_trusted'])
     for (const r of ended) expect(r).toMatchObject({ settled: 'done', attempts: 0, err: null, at: null })
     expect(db.prepare(`SELECT held, settled, attempts, last_error AS err FROM mail_recipients WHERE message_id = 'h1.m_new_policy'`).get()).toEqual({ held: 'policy', settled: null, attempts: 2, err: 'x' })
+    db.close()
+  })
+})
+
+describe('what started a turn, across a rollback (v84, #2816)', () => {
+  it('a mark an older build ran a turn past reads as none, so its turn is listed; the newest turn’s mark reads back', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cc-turn-by-'))
+    dirs.push(dir)
+    const store = new Store(join(dir, 'store.db'))
+    const session: SessionInfo = {
+      id: 's1', projectId: null, kind: 'worker', tool: 'claude', externalId: null, name: 's1', autoNamed: false, state: 'waiting_input',
+      lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null, verbosity: null, serviceTier: null,
+      permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null, scopeSessionIds: null, roleAppend: null, appId: null,
+      ...sessionLiveDefaults(), turnBy: 'agentMail',
+    }
+    const said = (seq: number) => ({ sessionId: 's1', seq, role: 'assistant' as const, kind: 'text' as const, payload: { text: `answer ${seq}` }, ts: seq })
+    // As a turn's end is handled: its message, then the row with the mark
+    store.sessions.upsertSession({ ...session, turnBy: null })
+    store.messages.appendMessages([said(1)])
+    store.sessions.upsertSession(session)
+    const turnBy = () => store.sessions.listSessions().find((s) => s.id === 's1')?.turnBy
+    expect(turnBy()).toBe('agentMail')
+
+    // The build before this one runs the person's turn: its own update leaves both columns, and its answer adds a message
+    const db = (store as unknown as { db: Database.Database }).db
+    db.prepare(`UPDATE sessions SET state = 'waiting_input' WHERE id = 's1'`).run()
+    store.messages.appendMessages([said(2)])
+    expect(turnBy()).toBeNull()
+    expect(inboxListing({ state: 'waiting_input', turnBy: turnBy() })).toBe('unread')
     db.close()
   })
 })

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SessionInfo } from '@cc/protocol'
-import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND } from '@cc/protocol'
+import { Interruption as InterruptionSchema, readPreset, sessionLiveDefaults, isAssistantKind, ASSISTANT_KIND, TurnBy } from '@cc/protocol'
 import { z } from 'zod'
 import { readJson, readJsonList } from '../../kernel/json.js'
 
@@ -16,8 +16,8 @@ export class SessionRecords {
   upsertSession(s: SessionInfo): void {
     this.db
       .prepare(
-        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, last_read_seq, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, app_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred)
-         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @lastReadSeq, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred)
+        `INSERT INTO sessions (id, project_id, tool, external_id, name, auto_named, state, is_assistant, last_read_seq, waiting_since, created_at, model, effort, verbosity, service_tier, permission_preset, imported_from, worktree_path, worktree_branch, worktree_base, parent_session_id, scope_session_ids, role_append, app_id, asked_by_session_id, forked_from_session_id, context_used, context_window, context_exactness, interruption, level, starred, turn_by, turn_by_seq)
+         VALUES (@id, @projectId, @tool, @externalId, @name, @autoNamed, @state, @isAssistant, @lastReadSeq, @waitingSince, @createdAt, @model, @effort, @verbosity, @serviceTier, @permissionPreset, @importedFrom, @worktreePath, @worktreeBranch, @worktreeBase, @parentSessionId, @scopeSessionIds, @roleAppend, @appId, @askedBy, @forkedFrom, @contextUsed, @contextWindow, @contextExactness, @interruption, @level, @starred, @turnBy, (SELECT COALESCE(MAX(seq), 0) FROM messages WHERE session_id = @id))
          ON CONFLICT(id) DO UPDATE SET
            tool = excluded.tool,
            external_id = excluded.external_id, name = excluded.name, auto_named = excluded.auto_named,
@@ -38,7 +38,8 @@ export class SessionRecords {
            context_used = excluded.context_used, context_window = excluded.context_window,
            context_exactness = excluded.context_exactness,
            interruption = excluded.interruption,
-           starred = excluded.starred`,
+           starred = excluded.starred,
+           turn_by = excluded.turn_by, turn_by_seq = excluded.turn_by_seq`,
       )
       .run({
         ...s,
@@ -76,6 +77,7 @@ export class SessionRecords {
         // Written when the row is made and never after: a session's level does not change
         level: s.level ?? null,
         starred: s.starred ? 1 : 0,
+        turnBy: s.turnBy ?? null,
       })
   }
 
@@ -124,6 +126,8 @@ export class SessionRecords {
       interruptionJson: string | null
       levelValue: unknown
       starredValue: number
+      turnByValue: unknown
+      turnBySeq: number | null
     })>(
         `SELECT s.id, s.project_id as projectId, s.tool, s.external_id as externalId, s.name,
                 s.auto_named as autoNamed, s.state, s.is_assistant as isAssistant,
@@ -139,7 +143,7 @@ export class SessionRecords {
                 s.context_used as contextUsed, s.context_window as contextWindow,
                 s.context_exactness as contextExactness,
                 s.interruption as interruptionJson,
-                s.level as levelValue, s.starred as starredValue,
+                s.level as levelValue, s.starred as starredValue, s.turn_by as turnByValue, s.turn_by_seq as turnBySeq,
                 COALESCE((SELECT MAX(seq) FROM messages m WHERE m.session_id = s.id), 0) as lastSeq
          FROM sessions s WHERE ${where} ORDER BY s.sidebar_order, s.created_at`,
       )
@@ -158,6 +162,8 @@ export class SessionRecords {
         interruptionJson,
         levelValue,
         starredValue,
+        turnByValue,
+        turnBySeq,
         ...r
       }) => ({
         ...r,
@@ -212,6 +218,9 @@ export class SessionRecords {
             : null,
         // Why the last turn did not finish (#698); a value this build cannot read is no interruption rather than a lost row
         interruption: readJson(interruptionJson, InterruptionSchema.nullable(), null),
+        // Only the mark of the last turn: an older build that ran one since added messages and left the mark (#2816). A message this build
+        // added with no upsert after it does the same, which lists the turn: noise, never a hidden turn. An unknown word reads as none too
+        turnBy: turnBySeq === r.lastSeq ? (TurnBy.safeParse(turnByValue).data ?? null) : null,
       }),
     )
   }

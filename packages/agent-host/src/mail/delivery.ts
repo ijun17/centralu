@@ -1,4 +1,4 @@
-import { errorMessage } from '@cc/protocol'
+import { errorMessage, type TurnBy } from '@cc/protocol'
 import type { MailStore } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON, isPerson, parseAddress, senderKind } from '../kernel/address.js'
 import { mailLine, type ListedMail, type PersonLine } from './frame.js'
@@ -43,6 +43,8 @@ export type MailInput = {
   joins?: boolean
   /** The name the tool is given a joining input by */
   id?: string
+  /** Whose the mail is (#2816): `agentMail` when every sender is a session, else `person`; a turn only agent mail starts is not listed when it ends normally */
+  by?: TurnBy
   /** Told once, as the tool takes the input, before its next event is handled */
   taken?: () => void
   /** What the conversation shows as a session's message instead of the mail line (the task a start gives, as its sender wrote it) */
@@ -230,7 +232,7 @@ export class MailDelivery {
     try {
       await this.sessions.deliver(
         sessionId,
-        { text, quiet: false, line: mailLine(listed).line, listed, ...(state.joins ? { joins: true } : {}), taken },
+        { text, quiet: false, line: mailLine(listed).line, listed, ...(state.joins ? { joins: true } : {}), by: items.every((i) => senderKind(i.message.sender) === 'session') ? 'agentMail' : 'person', taken },
         // Counted as taken and failed after: it may have arrived, so it is not given again
         (e) => console.error(`[mail] ${recipient}: the tool failed an input after it was counted as taken (${errorMessage(e)}); not given again`),
       )
