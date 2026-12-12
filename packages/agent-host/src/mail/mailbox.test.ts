@@ -377,13 +377,14 @@ describe('find and read', () => {
     expect(await whole(withdrawn)).not.toContain('Choices (answer with choice')
   })
 
-  it('an answer read whole names the ask it ends by its id and first line, and how to say it is not what was asked (W8)', async () => {
+  it('an answer read whole names the ask it ends by its id and first line, with no call under it (W8)', async () => {
     const w = world()
     const q = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?\nThe fix is ready.', kind: 'ask' })).text)
     await w.tool(B, 'reply', { mailId: q, kind: 'answer', text: 'main' })
     const reply = newest(w, at(A))
     const read = (await w.tool(A, 'read', { mailId: reply.id })).text
-    expect(read).toContain(`[Centralu] Answer from agent "beta" (b2222222) to your ${q} "Which branch?". Needs no reply. Id: ${reply.id}\n> main\n`)
+    expect(read).toContain(`[Centralu] Answer from agent "beta" (b2222222) to your ${q} "Which branch?". Needs no reply. Id: ${reply.id}\n> main`)
+    expect(read).not.toContain('It ends your')
     // The one mail it answers, not the chain above it (design §3 read)
     expect(read.match(/^It answers: /gm)).toHaveLength(1)
     expect(read).toContain(`It answers: ${q} to "beta" (b2222222),`)
