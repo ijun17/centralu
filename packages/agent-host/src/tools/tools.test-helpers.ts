@@ -120,6 +120,7 @@ const sessionsOf = (p: SessionsPort): SessionsPort => ({
   recall: (...a) => p.recall(...a),
   read: (...a) => p.read(...a),
   start: (...a) => p.start(...a),
+  callerRefusal: (...a) => p.callerRefusal(...a),
   stop: (...a) => p.stop(...a),
   archive: (...a) => p.archive(...a),
   updateSettings: (...a) => p.updateSettings(...a),

@@ -1,5 +1,5 @@
 import { oneLineText } from '@cc/protocol'
-import { call } from '../kernel/call-shape.js'
+import { call, type CallArgs } from '../kernel/call-shape.js'
 import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts } from '../sessions/port.js'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
@@ -24,6 +24,12 @@ export function startedText(r: Started): string {
   const id = shortId(r.session.id)
   return `Started ${sessionLabel(r.session)}${where}${r.top ? ', at the top level of that project.' : ', as your child.'} ${task} To see how it is going without interrupting it: ${call('sessions', 'read', { sessionId: id })}. For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): ${call('sessions', 'archive', { sessionId: id })}.${note}`
 }
+
+/** A create from any session but the Assistant (owner 2026-12-13, #2829): what the caller reads, and the ask the Assistant gets for it */
+export const askedAssistantText = (mailId: string): string =>
+  `Asked the Assistant to start it, as only the Assistant starts a session in another project: your request went to it as ${mailId}, an ask from you, so you are woken when it answers. Nothing is started until then.`
+export const createRequestText = (args: CallArgs): string =>
+  `Start a session for me with sessions create:\n${call('sessions', 'create', args)}\nStart it as it is or as you judge, then answer with the new session's id, or why not.`
 
 const setting = (difficulty: string) => `the person's choice for ${difficulty} work in Settings → Agents`
 

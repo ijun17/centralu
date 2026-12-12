@@ -205,7 +205,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | sessions/remote | base/lifecycle | 1 |
 | sessions/remote | base/link | 3 |
 | sessions/remote | projects | 2 |
-| sessions/remote | sessions | 25 |
+| sessions/remote | sessions | 27 |
 | sessions/remote | window | 1 |
 | sessions/worktree | base/kernel | 3 |
 | sessions/worktree | base/lifecycle | 5 |

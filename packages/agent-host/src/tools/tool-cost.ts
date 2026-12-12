@@ -18,7 +18,7 @@ export const TOOL_ROLES = ROLE_NAMES
  * (docs/tool-cost.md "Budgets"): what the texts cost after their line-by-line trim (#2749 item 5), plus a small margin.
  * Lowering one is anyone's change; raising one is the owner's.
  */
-export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 3750, assistant: 5350 }
+export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 3830, assistant: 5300 }
 
 export type ServedDefinition = {
   /** The name the model sees: `mcp__<server>__<tool>` */

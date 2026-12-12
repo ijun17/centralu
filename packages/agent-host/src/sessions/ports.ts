@@ -92,7 +92,7 @@ export type SessionReads = {
 export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<void> }
 
 /**
- * create_sub's fields, or create's (#2677): only create names a `project`, and the role table shows it to the Assistant only. With none, the
+ * create_sub's fields, or create's (#2677): only create names a `project`, and only the Assistant's create starts (#2829). With none, the
  * session is the caller's child in its own project, here or in a new place of it on `machine`
  */
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; model?: string; effort?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
@@ -144,6 +144,8 @@ export type SessionsPort = {
   recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: AcrossFact[] }>
   read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
   start(caller: string, opts: StartOpts): Promise<StartOutcome>
+  /** Why the caller starts no session now, as a start of it is refused for what it rests on in the caller (`agentStartGateError`: gone, its project gone or untrusted), or null; its level is not read */
+  callerRefusal(caller: string): string | null
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string): Promise<ActOutcome>
   compact(caller: string, focus?: string, then?: string): CompactOutcome

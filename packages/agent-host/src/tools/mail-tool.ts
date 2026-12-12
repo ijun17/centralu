@@ -34,7 +34,8 @@ const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find g
 
 const CHOICES = z.array(z.string()).optional().describe('answers to pick from by number')
 
-const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found' } as const
+/** What did not happen, by the call: `create` is a session's sessions create, which is its mail to the Assistant (#2829) */
+const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found', create: 'started' } as const
 type Verb = keyof typeof verbs
 
 /** The mail port as the calling session's actions use it: how it names parties, and each call made for it */
@@ -62,7 +63,7 @@ function opsOf(ctx: ToolContext): MailOps | ToolOutput {
   }
 }
 
-async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promise<string | ToolOutput> | string | ToolOutput): Promise<ToolOutput> {
+export async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promise<string | ToolOutput> | string | ToolOutput): Promise<ToolOutput> {
   const ops = opsOf(ctx)
   if ('text' in ops) return ops
   try {

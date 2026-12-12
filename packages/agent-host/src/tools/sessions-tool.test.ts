@@ -120,14 +120,16 @@ describe('sessions create_sub and create', () => {
     expect(r.text.split('\n').at(-1)).toBe(`Note: ${note}`)
   })
 
-  // Owner 2026-12-11 (#2677): the role table shows create to the Assistant only; create_sub names no project
-  it('shows create to the Assistant only, and takes no project in create_sub', async () => {
-    const given = { start: async () => ({ state: 'refused' as const, text: 'the person refused' }) }
+  // Owner 2026-12-13 (#2829): create is every session's, and only the Assistant's starts; any other asks the Assistant. create_sub names no project
+  it("starts on the Assistant's create only; another session's is held by what its own starts rest on, and create_sub takes no project", async () => {
+    const given = { start: async () => ({ state: 'refused' as const, text: 'the person refused' }), callerRefusal: () => 'notes is not trusted now.' }
     const other = await run(PARENT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, given)
-    expect(other).toMatchObject({ isError: true, text: expect.stringMatching(/^No action "create" in sessions\. The actions you have: [^\n]*create_sub/) })
-    expect(other.calls).toEqual([])
+    expect(other).toMatchObject({ isError: true, text: 'Not started: notes is not trusted now.' })
+    expect(other.calls).toEqual([{ name: 'callerRefusal', args: [PARENT] }])
     expect((await run(PARENT, { action: 'create_sub', args: { task: 'Check the API', project: 'notes' } }, given)).calls).toEqual([])
-    expect((await run(ASSISTANT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, given)).text).toBe('Not started: the person refused')
+    const mine = await run(ASSISTANT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, given)
+    expect(mine.text).toBe('Not started: the person refused')
+    expect(mine.calls.map((c) => c.name)).toEqual(['start'])
   })
 
   it('starts nothing for a project no one is named, and lists the projects like it', async () => {

@@ -515,7 +515,7 @@ export const REPLAYS: Replay[] = [
   {
     tool: 'claude',
     scenario: 'centralu-start-elsewhere',
-    // A start into another project, which the host refused: drawn as Centralu's start call
+    // A session's create into another project, refused with no Assistant to ask: drawn as Centralu's start call
     async shows(page) {
       expect(await page.getByTestId('centralu-call-label').allInnerTexts()).toEqual(['Started a session'])
     },

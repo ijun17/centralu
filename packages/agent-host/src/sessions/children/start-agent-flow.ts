@@ -71,7 +71,7 @@ export class AgentStartFlow {
     const caller = this.host.meta.get(callerId)
     /*
      * Its own project, or none for a session outside any project (the Assistant and its children, #853; for the Assistant's child provisional,
-     * owner question); the Assistant in any other project too (owner 12-05 B-21: the role table lets no other session name one)
+     * owner question); the Assistant in any other project too (owner 12-05 B-21: only the Assistant's create names one, tools/sessions-start.ts)
      */
     if (!caller) return done({ ok: false, error: this.host.startTexts.askerGone })
     const elsewhere = opts.project && opts.project.id !== caller.projectId ? opts.project : null
