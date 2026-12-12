@@ -39,7 +39,12 @@ type Result = {
   grew: number
 }
 
-async function boot(page: Page, count: number): Promise<string[]> {
+/**
+ * `rich`: rows as a working session has them, in the mix of a real store (e2e/fixtures/heavy-store.ts): mostly tool
+ * calls with their output, an answer every few calls with headings, lists and a code block wider than a panel, some
+ * reasoning
+ */
+async function boot(page: Page, count: number, rows: 'plain' | 'rich' = 'plain'): Promise<string[]> {
   // First run to a registered project, as every spec does it
   await setup(page, { projects: ['/tmp/alpha'] })
 
@@ -54,18 +59,32 @@ async function boot(page: Page, count: number): Promise<string[]> {
   }
 
   // An empty session is not realistic — seed each session with a 200-line conversation
-  await page.evaluate((list: string[]) => {
-    const store = (window as never as { __store: any }).__store
-    const chat: Record<string, unknown[]> = {}
-    for (const id of list) {
-      chat[id] = Array.from({ length: 200 }, (_, i) => ({
-        kind: i % 2 ? 'assistant' : 'user',
-        seq: 1000 + i,
-        text: `past message ${i} `.repeat(8),
-      }))
-    }
-    store.setState({ chat })
-  }, ids)
+  await page.evaluate(
+    ({ list, rich }: { list: string[]; rich: boolean }) => {
+      const store = (window as never as { __store: any }).__store
+      const code = Array.from({ length: 14 }, (_, k) => `  const value${k} = await read(path.join(root, 'packages', 'agent-host', 'src', 'file${k}.ts'), { encoding: 'utf8' }) // ${k}`).join('\n')
+      const answer = (i: number) =>
+        `## Step ${i}\n\nRead the files and changed **two** of them:\n\n- \`src/a${i}.ts\`: the guard moved up\n` +
+        `- \`src/b${i}.ts\`: one call less\n\n\`\`\`ts\n${code}\n\`\`\`\n\nThe tests pass.`
+      const item = (i: number) => {
+        const seq = 1000 + i
+        if (!rich) return { kind: i % 2 ? 'assistant' : 'user', seq, text: `past message ${i} `.repeat(8) }
+        // The last row is an answer, so the list ends on a drawn row (a run of tool calls folds)
+        const k = i === 199 ? 5 : i % 10
+        if (k === 0) return { kind: 'user', seq, text: `Please look at part ${i} and fix what is wrong.` }
+        if (k === 1) return { kind: 'reasoning', seq, text: `Thinking about part ${i}: `.repeat(6) }
+        if (k === 5 || k === 9) return { kind: 'assistant', seq, text: answer(i) }
+        return {
+          kind: 'tool', seq, tool: k % 2 ? 'Read' : 'Bash', title: k % 2 ? `src/file${i}.ts` : `pnpm test part${i}`,
+          callId: `c${seq}`, ok: true, result: `line of output ${i}\n`.repeat(40),
+        }
+      }
+      const chat: Record<string, unknown[]> = {}
+      for (const id of list) chat[id] = Array.from({ length: 200 }, (_, i) => item(i))
+      store.setState({ chat })
+    },
+    { list: ids, rich: rows === 'rich' },
+  )
 
   return ids
 }
@@ -332,18 +351,21 @@ test('time to first open 9 panels', async ({ page }) => {
  * less often. `reorders` counts the frames where the on-screen order actually changed:
  * if it stays 0 the grid never moved and the frame numbers next to it are meaningless.
  */
-for (const n of [4, 6, 9]) {
-  test(`drag reflow with ${n} panels`, async ({ page }) => {
-    const ids = await boot(page, n)
+const REFLOWS: { n: number; rows?: 'plain' | 'rich'; streaming?: number }[] = [{ n: 4 }, { n: 6 }, { n: 9 }, { n: 9, rows: 'rich', streaming: 3 }]
+for (const { n, rows = 'plain', streaming = 0 } of REFLOWS) {
+  const label = `${n}${rows === 'rich' ? ' rich' : ''} panels${streaming ? `, ${streaming} streaming` : ''}`
+  test(`drag reflow with ${label}`, async ({ page }) => {
+    const ids = await boot(page, n, rows)
     await page.evaluate((l: string[]) => (window as never as { __store: any }).__store.getState().setGridPanels(l.map((sessionId: string) => ({ kind: 'session', sessionId }))), ids)
     await page.getByTestId('grid-button').click()
     await expect(page.getByTestId(`grid-panel-${ids[n - 1]}`)).toBeVisible()
     await settleGrid(page, ids)
 
     const r = await page.evaluate(
-      ({ list, frames }: { list: string[]; frames: number }) =>
+      ({ list, frames, streams }: { list: string[]; frames: number; streams: number }) =>
         new Promise<{ p50: number; p95: number; max: number; janky: number; frames: number; reorders: number; long: string[] }>((done) => {
           const dt = new DataTransfer()
+          const mock = (window as never as { __mock: any }).__mock
           document
             .querySelector(`[data-testid="grid-panel-${list[0]}"] [data-testid="pane-header"]`)!
             .dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }))
@@ -368,6 +390,8 @@ for (const n of [4, 6, 9]) {
             gaps.push(now - last)
             if (now - last > 32) long.push(`#${i}:${Math.round(now - last)}ms${reordered ? '(reorder)' : ''}`)
             last = now
+            // The last panels stream a token a frame, as a model does; the dragged panel is the first
+            for (const id of list.slice(list.length - streams)) mock.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: `token${i} ` })
             const target = list[1 + (i % (list.length - 1))]!
             const card = document.querySelector(`[data-testid="grid-panel-${target}"]`)!
             const rect = card.getBoundingClientRect()
@@ -401,10 +425,10 @@ for (const n of [4, 6, 9]) {
           }
           requestAnimationFrame(tick)
         }),
-      { list: ids, frames: 120 },
+      { list: ids, frames: 120, streams: streaming },
     )
     console.log(
-      `drag reflow ${n} panels: p50=${r.p50}ms p95=${r.p95}ms max=${r.max}ms skipped=${r.janky}/${r.frames} reorders=${r.reorders} long=${r.long.join(' ')}`,
+      `drag reflow ${label}: p50=${r.p50}ms p95=${r.p95}ms max=${r.max}ms skipped=${r.janky}/${r.frames} reorders=${r.reorders} long=${r.long.join(' ')}`,
     )
     expect(r.reorders).toBeGreaterThan(0)
   })
