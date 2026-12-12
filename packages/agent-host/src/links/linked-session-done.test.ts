@@ -31,7 +31,9 @@ describe('Done on a row of a machine that is not connected (#2815)', () => {
     expect(there().lastReadSeq).toBe(0)
 
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
-    await eventually(() => there().lastReadSeq === 7)
+    // The hello gives the marks and lets each go once the machine answered, before the link is said connected (`onHello`)
+    await eventually(() => hub.machine().status === 'connected')
+    expect(there().lastReadSeq).toBe(7)
     expect(hub.store.settings.list('hub.pendingSessionMarks', () => true).read()).toEqual([])
   })
 
