@@ -47,8 +47,6 @@ export type MailInput = {
   by?: TurnBy
   /** Told once, as the tool takes the input, before its next event is handled */
   taken?: () => void
-  /** What the conversation shows as a session's message instead of the mail line (the task a start gives, as its sender wrote it) */
-  shown?: { senderId: string; text: string; alone: boolean; messageId: string }
 }
 
 export type MailSessions = {

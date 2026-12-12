@@ -57,12 +57,12 @@ export const MAIL_TEXTS: MailTexts = {
       ? notice(`${sessionLabel(by)} was stopped (${STOPPED[reason.why](reason)}) before answering your ${m.id} ${quotedFirstLine(m)}. It still owes you the reply, and gets your mail when it runs again. Needs no reply.`)
       : notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled. Needs no reply.`),
   senderArchived: (m, by) => notice(`${sessionLabel(by)} was archived, so Centralu withdrew its ${m.id} ${quotedFirstLine(m)}. Needs no reply.`),
-  notArrived: (tasks) => {
-    const [only] = tasks
+  notArrived: (asks) => {
+    const [only] = asks
     return notice(
-      only && tasks.length === 1
+      only && asks.length === 1
         ? `Your ask ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed. Needs no reply.`
-        : `${tasks.length} of your asks did not arrive: ${tasks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, so nobody has them. Send them again if they are still needed. Needs no reply.`,
+        : `${asks.length} of your asks did not arrive: ${asks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, so nobody has them. Send them again if they are still needed. Needs no reply.`,
     )
   },
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
