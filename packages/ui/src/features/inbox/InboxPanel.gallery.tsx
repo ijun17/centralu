@@ -20,7 +20,7 @@ function SeededInbox({ layout }: { layout: (typeof INBOX_LAYOUTS)[number] }) {
         </ul>
       }
       // The gallery has no screen to open, and its covered pane no list to go back to
-      pane={<InboxPane shows={{ kind: 'mail', mail, replies: [] }} onOpenSession={() => {}} onBack={layout === 'covered' ? () => {} : undefined} />}
+      pane={<InboxPane shows={{ kind: 'mail', mail, thread: [mail] }} onOpenSession={() => {}} onBack={layout === 'covered' ? () => {} : undefined} />}
     />
   )
 }

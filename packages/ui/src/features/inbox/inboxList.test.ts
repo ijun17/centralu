@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { InboxItem } from '@cc/core'
 import type { MailItem } from '@cc/protocol/client'
-import { answersRow, arrangeInbox, CURSOR_START, keyMailOf, openedLeft, rowKeyOf, settleCursor } from './inboxList.js'
+import { answersRow, arrangeInbox, CURSOR_START, keyMailOf, mailChains, openedLeft, paneShows, rowKeyOf, settleCursor } from './inboxList.js'
 
 const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
 const session = (id: string, waitingSince: number | null): InboxItem =>
   ({ id, projectId: 'p', name: id, state: 'waiting_input', waitingSince, lastSeq: 1, lastReadSeq: 0, unread: true, waitingMs: 0 })
 const mail = (id: string): MailItem =>
-  ({ id, sender: party, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false })
+  ({ id, sender: party, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
 
 describe('the inbox list (design §8, #2213)', () => {
   it('puts each mail that waits on the person’s reply first, as the host orders them, then the sessions in their order (#2229)', () => {
@@ -71,9 +71,42 @@ describe('the pane after the mail opened from its row has gone (B17)', () => {
 
 describe('the mail the number keys pick on (#2229, B17)', () => {
   it('the mail the pane shows while it waits, and none with no pane: a row has no choices on screen', () => {
-    expect(keyMailOf({ kind: 'mail', mail: mail('m-shown'), replies: [] })?.id).toBe('m-shown')
-    expect(keyMailOf({ kind: 'mail', mail: { ...mail('m-shown'), needsReply: false }, replies: [] })).toBeNull()
+    expect(keyMailOf({ kind: 'mail', mail: mail('m-shown'), thread: [] })?.id).toBe('m-shown')
+    expect(keyMailOf({ kind: 'mail', mail: { ...mail('m-shown'), needsReply: false }, thread: [] })).toBeNull()
     expect(keyMailOf({ kind: 'session', id: 's1' })).toBeNull()
     expect(keyMailOf(null)).toBeNull()
+  })
+})
+
+describe('All mail by reply chain (#2817)', () => {
+  const m = (id: string, rootId: string, more: Partial<MailItem> = {}): MailItem => ({ ...mail(id), rootId, needsReply: false, unread: false, ...more })
+
+  it('lists one row per chain at its latest mail, ordered by it, with its size, unread while any mail of it is, and the mail of it waiting on the person', () => {
+    // The feed, newest first: two chains interleaved, and an older host's mail that names no root
+    const feed = [m('a3', 'a1', { chainSize: 4 }), m('b2', 'b1', { chainSize: 2 }), m('a2', 'a1', { chainSize: 4, unread: true, needsReply: true }), m('b1', 'b1', { chainSize: 2 }), { ...mail('old'), rootId: undefined, unread: false, needsReply: false }]
+    const rows = mailChains(feed)
+    expect(rows.map((r) => [r.latest.id, r.size, r.unread, r.waits?.id ?? null])).toEqual([
+      ['a3', 4, true, 'a2'],
+      ['b2', 2, false, null],
+      ['old', 1, false, null],
+    ])
+  })
+
+  it('says the mail of a chain waiting on the person from the waiting list, though it is on a page not loaded yet', () => {
+    const older = m('a1', 'a1', { chainSize: 3, needsReply: true })
+    const rows = mailChains([m('a3', 'a1', { chainSize: 3 })], [older])
+    expect(rows.map((r) => [r.latest.id, r.waits?.id])).toEqual([['a3', 'a1']])
+  })
+
+  it('counts at least the mails loaded, when the host gives no size (an older host)', () => {
+    const rows = mailChains([m('a2', 'a1', { chainSize: 1 }), m('a1', 'a1', { chainSize: 1 })])
+    expect(rows.map((r) => r.size)).toEqual([2])
+  })
+
+  it('opens the chain whole in the pane; an older host, which sends none, shows the mail and its replies', () => {
+    const one = mail('x')
+    const reply = { ...mail('y'), replyTo: 'x' }
+    expect(paneShows({ mail: one, answers: null, replies: [reply], chain: [mail('w'), one, reply] }, true, undefined, null)).toMatchObject({ thread: [{ id: 'w' }, { id: 'x' }, { id: 'y' }] })
+    expect(paneShows({ mail: one, answers: null, replies: [reply], chain: [] }, true, undefined, null)).toMatchObject({ thread: [{ id: 'x' }, { id: 'y' }] })
   })
 })

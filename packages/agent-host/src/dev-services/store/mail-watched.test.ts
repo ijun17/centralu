@@ -40,7 +40,7 @@ describe('the watched mail store', () => {
  */
 const TELLS_NOTHING = new Set([
   // Reads
-  'isTargetMissing', 'answersItself', 'message', 'recipients', 'recipient', 'feedOf', 'repliesTo', 'search', 'firstOf', 'pendingFor', 'unreadFor',
+  'isTargetMissing', 'answersItself', 'message', 'recipients', 'recipient', 'feedOf', 'chainOf', 'repliesTo', 'search', 'firstOf', 'pendingFor', 'unreadFor',
   'dueRecipients', 'interrupted', 'linkHeldUntold', 'undeliveredNotices', 'watchedFrom', 'awaitingAnswer', 'owedBy', 'isAnswer', 'awaitingRecipients',
   'sentToward', 'acrossRows', 'movable',
   // Writes of fields no crossing row carries: the reminder count and the told stamp

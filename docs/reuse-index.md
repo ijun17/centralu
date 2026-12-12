@@ -37,6 +37,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `centraluCallTitle` | `(s: Pick<ToolSummary, 'tool' \| 'title' \| 'centralu'>, c: NonNullable<ToolSummary['centralu']>): string` | Empty when it only repeats the label or the raw name. | centralu-calls.ts |
 | `centraluServer` | `(server: string): { app?: string } \| null` | `app-<id>` is only a name's shape: a repository's `.mcp.json` or the person's CLI config may name a server `app-notes`. | centralu-calls.ts |
 | `centraluToolOfName` | `(name: string): string \| null` | The tool of Centralu's own server a Claude name calls, else null: by the full server name, not a prefix, and none whose tool part holds `__`, as `mcp__centra… | centralu-calls.ts |
+| `chainRoot` | `(m: Pick<MailItem, 'id' \| 'rootId'>): string` | The chain a mail is in: its root, or the mail itself for an older host's, which says no root | entities/mail.ts |
 | `changedFileCount` | `(files: readonly Pick<GitFileStatus, 'path'>[]): number` | Every count of changed files (#850): a partly staged file is two rows, Staged and Changes, but one file, and counting rows in one place made the sidebar and … | git.ts |
 | `contextShare` | `(context: ContextReading): ContextShare \| null` | The one context share (#1553, docs/agent-host/context-compaction.md): used / the model's full window, so the compaction point is a mark on it. | session-state.ts |
 | `continuesStreamRow` | `(open: OpenStreamRow \| undefined, e: NormalizedEvent): boolean` | One row is one message. | transcript-rows.ts |

@@ -310,7 +310,8 @@ export class Qualifier {
   mailOpened(v: unknown): unknown {
     if (!isObj(v)) return v
     const item = (x: unknown) => (isObj(x) ? { ...x, sender: this.mailParty(x.sender), to: this.mailParty(x.to) } : x)
-    return { ...v, mail: item(v.mail), answers: item(v.answers), replies: Array.isArray(v.replies) ? v.replies.map(item) : v.replies }
+    const list = (x: unknown) => (Array.isArray(x) ? x.map(item) : x)
+    return { ...v, mail: item(v.mail), answers: item(v.answers), replies: list(v.replies), chain: list(v.chain) }
   }
 
   // ── Events ──────────────────────────────────────────────────────────────────────────────

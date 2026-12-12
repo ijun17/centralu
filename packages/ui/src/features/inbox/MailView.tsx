@@ -21,9 +21,10 @@ import { useMailPick } from './useMailPick.js'
  * A mail row's pane in the Inbox (owner, 2026-12-10, #2728): the mail and its replies only, never the session's conversation, each
  * in the session's bubble for its side; its choices, and, sent to the person, their reply and, while it waits on them, Done. With a
  * session of this window on the other side, that session's header and Open session. Others' words go through the session view's
- * `Markdown` (#2228); the person's stay plain text. `replies`: the host's, when the mail was opened.
+ * `Markdown` (#2228); the person's stay plain text. `thread`: the mail's whole reply chain in order when the host sent it (#2817), the mail opened
+ * among them in the selected row's fill; else the mail and its replies.
  */
-export function MailView({ mail: m, replies, onOpenSession, onBack }: { mail: MailItem; replies: readonly MailItem[]; onOpenSession: (id: string) => void; onBack?: () => void }) {
+export function MailView({ mail: m, thread, onOpenSession, onBack }: { mail: MailItem; thread: readonly MailItem[]; onOpenSession: (id: string) => void; onBack?: () => void }) {
   const done = useStore((s) => s.doneMail)
   const { reply: theirs, waits, sessionId } = mailPane(m)
   const session = useStore((s) => (sessionId === null ? undefined : s.sessions[sessionId]))
@@ -44,10 +45,18 @@ export function MailView({ mail: m, replies, onOpenSession, onBack }: { mail: Ma
       )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-2" data-testid="mail-message">
-        <MailBubble mail={m}>{m.choices && <Choices m={m} open={theirs && m.needsReply} replies={replies} />}</MailBubble>
-        {replies.map((r) => (
-          <MailBubble key={r.id} mail={r} />
-        ))}
+        {thread.map((t) =>
+          t.id === m.id ? (
+            <MailBubble key={t.id} mail={m} opened={thread.length > 1}>
+              {m.choices && <Choices m={m} open={theirs && m.needsReply} replies={thread.filter((r) => r.replyTo === m.id)} />}
+            </MailBubble>
+          ) : (
+            // Another mail of the chain says what became of its choices; only the one opened takes a pick
+            <MailBubble key={t.id} mail={t}>
+              {t.choices && <Choices m={t} open={false} replies={thread.filter((r) => r.replyTo === t.id)} />}
+            </MailBubble>
+          ),
+        )}
       </div>
 
       {theirs && <Reply mail={m} />}
@@ -63,11 +72,15 @@ export function MailView({ mail: m, replies, onOpenSession, onBack }: { mail: Ma
   )
 }
 
-/** One mail of the pane: who to whom and when, its words in the session's bubble for its side, and what goes under it */
-function MailBubble({ mail: m, children }: { mail: MailItem; children?: ReactNode }) {
+/** One mail of the pane: who to whom and when, its words in the session's bubble for its side, and what goes under it; `opened`: the one asked for in a chain */
+function MailBubble({ mail: m, opened = false, children }: { mail: MailItem; opened?: boolean; children?: ReactNode }) {
   const mine = m.sender.kind === 'person'
   return (
-    <div className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'}`} data-testid={`mail-bubble-${m.id}`}>
+    <div
+      className={`flex flex-col gap-0.5 ${mine ? 'items-end' : 'items-start'} ${opened ? 'rounded-field bg-surface-selected -mx-2 px-2 py-1.5' : ''}`}
+      data-testid={`mail-bubble-${m.id}`}
+      data-opened={opened || undefined}
+    >
       <span className="text-2xs text-ink-faint">
         {partyName(m.sender)} → {partyName(m.to)} · <RelativeAge when={m.createdAt} />
       </span>

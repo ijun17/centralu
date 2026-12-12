@@ -56,10 +56,7 @@ export class MailPerson {
    */
   inbox(before?: string): { waiting: WindowMail[]; feed: WindowMail[]; older: boolean } {
     const page = this.records.messages.feedOf(PERSON, { ...(before !== undefined ? { before } : {}), limit: FEED_PAGE + 1 })
-    const shown = (m: MailRow) => {
-      const row = this.records.messages.recipient(m.id, PERSON)
-      return !row || !hiddenFromPerson(row)
-    }
+    const shown = (m: MailRow) => this.shown(m)
     return {
       waiting: this.records.messages.search({ unansweredBy: PERSON }).filter(shown).map((m) => this.item(m)),
       feed: page.slice(0, FEED_PAGE).filter(shown).map((m) => this.item(m)),
@@ -67,13 +64,22 @@ export class MailPerson {
     }
   }
 
-  /** A mail with the one it answers and its replies (the person reads every mail); the person's own row of it is read, and every window hears it */
+  /**
+   * A mail with the one it answers, its replies and its whole reply chain (#2817; the person reads every mail). Opening it reads the chain: the
+   * person's rows of every mail in it are read, and every window hears it
+   */
   read(id: string): MailOpened {
     const m = this.records.messages.message(id.trim())
     if (!m) throw this.refused({ why: 'unknown_message', mailId: id })
     const answered = m.replyTo === null ? undefined : this.records.messages.message(m.replyTo)
-    this.readBy(m.id)
-    return { mail: this.item(m), answers: answered ? this.item(answered) : null, replies: this.records.messages.repliesTo(m.id).map((r) => this.item(r)) }
+    const chain = this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c))
+    this.readBy(...chain.map((c) => c.id))
+    return {
+      mail: this.item(m),
+      answers: answered ? this.item(answered) : null,
+      replies: this.records.messages.repliesTo(m.id).map((r) => this.item(r)),
+      chain: chain.map((c) => this.item(c)),
+    }
   }
 
   /**
@@ -108,9 +114,16 @@ export class MailPerson {
     this.readBy(m.id)
   }
 
-  /** The person read mail `id`, or acted on it: their row of it is read, and every window hears it */
-  private readBy(id: string): void {
-    if (this.records.messages.recipient(id, PERSON)?.readAt === null && this.records.delivery.markRead(PERSON, [id], Date.now()) > 0) this.mailbox.announce()
+  /** The person read these mails, or acted on one: their rows of them are read, and every window hears it once */
+  private readBy(...ids: string[]): void {
+    const unread = ids.filter((id) => this.records.messages.recipient(id, PERSON)?.readAt === null)
+    if (unread.length > 0 && this.records.delivery.markRead(PERSON, unread, Date.now()) > 0) this.mailbox.announce()
+  }
+
+  /** A mail the person's lists show: none of their rows kept from them (`hiddenFromPerson`) */
+  private shown(m: MailRow): boolean {
+    const row = this.records.messages.recipient(m.id, PERSON)
+    return !row || !hiddenFromPerson(row)
   }
 
   /** A refusal of the mailbox's, as the window shows it: the sentence the agent's tool says for it (owner 12-05: one sentence for both) */
@@ -158,6 +171,9 @@ export class MailPerson {
       unread: mine !== undefined && mine.readAt === null,
       needsReply: m.needsReply && rows.some(owes),
       answered: rows.some((r) => r.answerId !== null),
+      rootId: m.rootId,
+      // What opening it shows (`read`): a mail kept from the person is not counted
+      chainSize: this.records.messages.chainOf(m.rootId).filter((c) => c.id === m.id || this.shown(c)).length,
     }
   }
 

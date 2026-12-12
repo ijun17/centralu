@@ -30,7 +30,7 @@ afterEach(() => {
 
 /** A mail as the window reads it, with every id named by the words of its mail */
 function look(m: MailItem, words: (id: string | null) => string | null) {
-  return { body: m.body, from: m.sender.kind, to: m.to.kind, replyTo: words(m.replyTo), choice: m.choice, choices: m.choices, unread: m.unread, needsReply: m.needsReply, answered: m.answered }
+  return { body: m.body, from: m.sender.kind, to: m.to.kind, replyTo: words(m.replyTo), choice: m.choice, choices: m.choices, unread: m.unread, needsReply: m.needsReply, answered: m.answered, root: words(m.rootId ?? m.id), chainSize: m.chainSize }
 }
 
 function hostDriver(): Driver {

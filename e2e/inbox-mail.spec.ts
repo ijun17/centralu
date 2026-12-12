@@ -830,3 +830,40 @@ test('Inbox: the capsule finishes the hop it is in when the last answer is given
   )
   expect(seen).toEqual({ finishing: true, stopped: true })
 })
+
+/**
+ * A reply chain is one exchange (#2817): All mail lists it once, at its latest mail, with how many mails it holds, and opening it, from that
+ * row or from the mail of it waiting on the person, shows the whole chain first to last, a mail between two sessions included.
+ */
+test('Mail: a reply chain is one row of All mail, and opens whole, first to last, wherever it opens', async ({ page }) => {
+  await setup(page)
+  const a = await seed(page, { from: PARSER, body: 'Which branch?', needsReply: false })
+  const b = await seed(page, { from: YOU, to: PARSER, body: 'Ask Boss.', needsReply: false, replyTo: a })
+  const c = await seed(page, { from: PARSER, to: BOSS, body: 'Boss, which branch?', needsReply: false, replyTo: b })
+  const d = await seed(page, { from: BOSS, body: 'Release. Agree?', replyTo: c })
+  const other = await seed(page, { from: BOSS, body: 'Unrelated note.', needsReply: false })
+  await page.getByTestId('counter').click()
+
+  const inOrder = async () => {
+    for (const id of [a, b, c, d]) await expect(page.getByTestId(`mail-bubble-${id}`)).toBeVisible()
+    const tops = await Promise.all([a, b, c, d].map(async (id) => (await page.getByTestId(`mail-bubble-${id}`).boundingBox())?.y ?? -1))
+    expect(tops.every((y, i) => y >= 0 && (i === 0 || y > tops[i - 1]!))).toBe(true)
+  }
+  // From the mail waiting on the person, the pane shows the whole chain
+  await page.getByTestId(`mail-waiting-${d}`).click()
+  await expect(page.getByTestId(`mail-bubble-${a}`)).toBeVisible()
+  await inOrder()
+
+  await page.getByTestId('inbox-everything-toggle').click()
+  // One row per chain: the chain under its first mail, the other mail on its own
+  await expect(page.locator('[data-testid^="mail-row-"]')).toHaveCount(2)
+  await expect(page.getByTestId(`mail-chain-size-${a}`)).toHaveText('· 4')
+  await expect(page.getByTestId(`mail-subject-${a}`)).toHaveText('Release. Agree?')
+  await expect(page.getByTestId(`mail-state-${a}`)).toHaveText('Waiting on you')
+  await expect(page.getByTestId(`mail-chain-size-${other}`)).toHaveCount(0)
+  await page.getByTestId(`mail-row-${a}`).click()
+  await inOrder()
+  // It opened on the mail waiting on the person: that one is marked, and its Done is there
+  await expect(page.getByTestId(`mail-bubble-${d}`)).toHaveAttribute('data-opened', 'true')
+  await expect(page.getByTestId(`mail-done-${d}`)).toBeVisible()
+})

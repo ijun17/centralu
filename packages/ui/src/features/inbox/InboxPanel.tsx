@@ -84,7 +84,7 @@ export function InboxPane({ shows, onOpenSession, onBack }: { shows: PaneShows |
       {shows?.kind === 'session' ? (
         <SessionWait sessionId={shows.id} onOpenSession={() => onOpenSession(shows.id)} onBack={onBack} />
       ) : shows?.kind === 'mail' ? (
-        <MailView mail={shows.mail} replies={shows.replies} onOpenSession={onOpenSession} onBack={onBack} />
+        <MailView mail={shows.mail} thread={shows.thread} onOpenSession={onOpenSession} onBack={onBack} />
       ) : (
         <EmptyState form="pane" className="flex-1 bg-surface-floor" testId="inbox-pane-empty" title="Opens on its own screen" hint="Press ↵ to open it" />
       )}
