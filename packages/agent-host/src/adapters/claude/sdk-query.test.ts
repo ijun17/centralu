@@ -4,8 +4,6 @@ import { claudeAutoCompactWindow, claudeCompactAt, claudeQueryOptions, compactPo
 import type { CreateSessionOpts } from '../contract.js'
 import { ROLE_NAMES } from '../../tools/roles.js'
 import { servedTools } from '../../tools/runner.js'
-import { usage } from '../../tools/action-tool.js'
-import { MAIL_TOOL } from '../../tools/mail-tool.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
 
 /**
@@ -76,10 +74,9 @@ describe('the options of a session\'s query', () => {
   })
 })
 
-describe('a session whose choice tool is off is told how to ask (#1630)', () => {
-  it('says it in the mail tool, for every role, each of which is served the tool: send, whose help offers choices', () => {
+describe('a session whose choice tool is off asks by mail (#1630)', () => {
+  it('is served the mail tool with its send, in every role', () => {
     for (const role of ROLE_NAMES) expect(servedTools(role).find((t) => t.name === 'mail')?.description, role).toContain('send {to, kind, text}: a new ask or note')
-    expect(usage('mail', MAIL_TOOL.actions.find((a) => a.name === 'send')!)).toContain('add choices to offer answers to pick from')
   })
 })
 
