@@ -37,7 +37,7 @@ mailbox and session modules pass facts only (`MailTexts`, `SessionTexts`).
   `argLine`), never written by hand.
 - **A result** says what happened and the next step. **A refusal** says what was not done, why, and the call to make
   instead (`answer.ts`).
-- **Only what can be called is shown**, from the role table. The exception: a child at the last level still sees `start`,
+- **Only what can be called is shown**, from the role table. The exception: a child at the last level still sees `create_sub`,
   and a call fails with why (owner, 2026-12-02), so it learns the limit from the description.
 - **Every text says where it came from**: layer 5's `[Centralu]`, an app's result under `From the app "x":`.
 - **No text invites a useless act**: no mail only to acknowledge, thank or report progress nobody asked for.
@@ -49,7 +49,7 @@ mailbox and session modules pass facts only (`MailTexts`, `SessionTexts`).
 ## Making mistakes hard
 
 - **No value the code knows is asked for**: a reply's recipient comes from the mail it answers, the sender is filled in,
-  `start`'s project and machine default to the caller's.
+  `create_sub` is always in the caller's project, so it has no `project` to give.
 - **A mistake is made loud, not impossible**: `kind` has no default, so the agent always decides it; an answer where
   none was meant names the ask it ended on both sides, and one `reply` of kind `"ask"` undoes it
   ([plans/mail-kinds.md](plans/mail-kinds.md) §0).

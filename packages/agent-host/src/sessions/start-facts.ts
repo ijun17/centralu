@@ -7,8 +7,8 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 export type CannotCopy = 'not_git' | 'no_origin' | 'local_origin'
 // What a start tells its caller, as facts (design §5.8, §10), worded by `START_TEXTS` (tools/start-texts.ts)
 
-/** A start that has its session. `note`: what the start could not check or chose instead of what was asked (an unchecked model, the difficulty's fallback) */
-export type Started = { session: { id: string; name: string }; taskMail: string; project: string | null; machine: string | null; worktree: boolean; note?: string }
+/** A start that has its session. `note`: what it could not check or chose instead (an unchecked model, a fallback). `top`: create's (#2677) */
+export type Started = { session: { id: string; name: string }; taskMail: string; project: string | null; machine: string | null; worktree: boolean; note?: string; top?: boolean }
 
 /** How a start that answered before it ended came out: its session, or why none was made */
 export type StartTold = { started: Started } | { notStarted: { task: string; why: string } }
@@ -30,7 +30,6 @@ export type StartTexts = {
   /** A named model or effort not checked: no list in time, an empty list, or a saved list that lacks it and no new one in time */
   choiceUnchecked(fact: { tool: string; model?: string; effort?: string; why: 'late' | 'empty' | 'stale' }, remedy: string): string
   startProjectGone(elsewhere: boolean): string
-  otherProject(project: string): string
   /** Rides with the start's answer: a session outside any project asked for a worktree */
   startNoWorktree: string
   startNoTool(tool: string, installed: readonly string[]): string
@@ -72,18 +71,15 @@ export function startFailedOf(e: unknown): StartFailed {
 /** What was left behind, as the window's sentence and the log say it */
 export const leftText = (left: readonly LeftBehind[]): string => left.map((l) => `${l.what} ${l.name} was left: ${l.cause}`).join('; ')
 
-/**
- * What a machine says of an `auto` caller's child (#1273, `LinkedSessions.hubAuto`): `auto`, it runs under `auto` there
- * too and no card is raised; otherwise it runs under `ask` (its switch is off)
- */
+/** What a machine says of an `auto` caller's child (#1273, `LinkedSessions.hubAuto`): `auto` there with no card, else `ask` (its switch is off) */
 export type AutoThere = { auto: true } | { auto: false; withheld: 'machine_off' }
 
 /** A start over the link, as facts: its refusals and the notes on a start that went, which the MCP module words (tools/remote-texts.ts) */
 export type RemoteStartTexts = {
   /** Records a build before #1948 step 6 kept: the caller is told once what of them was lost */
   legacy(lost: readonly { name: string; machine: string; sessionId: string; owed: boolean; held: number }[]): string
-  /** A start on a machine names no project there: neither one given nor the caller's own (owner question, S3-18) */
-  machineNeedsProject: string
+  /** create_sub with a machine from a session in no project: nothing to make a place of; `assistant`: the caller can create in a project instead */
+  machineNeedsProject(assistant: boolean): string
   noLinks: string
   noMachineNamed(machine: string): string
   noMail(machine: string): string
@@ -108,8 +104,6 @@ export type RemoteStartTexts = {
   cloneFailed(machine: string, key: string, cause: string): string
   /** What a place holds, in the start's answer */
   placeNote(key: string, branch: string, base: string): string
-  /** A project on a linked machine named with another machine: a place is made only of a project of this computer */
-  placeOfLinked(project: string, machine: string): string
   /** The machine cannot be asked (`why`: NOT_REACHABLE, NOT_CONNECTED or a plain cause) */
   away(machine: string, said: AcrossFact): string
   /** The task mail to the child did not go */

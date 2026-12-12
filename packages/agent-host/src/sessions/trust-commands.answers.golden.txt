@@ -334,7 +334,7 @@ Arguments:
   - continueAfterLimit (boolean): Continue a turn a usage limit stopped once it resets.
   - continueOnNetwork (boolean): Continue a turn the network stopped once it is back.
   - foldedGroups (object): Which sidebar groups of children are folded; the rest stay as they are.
-  - agentModels (object): The model (and effort) sessions(action="start", args={difficulty: "…"}) runs, per tool then light, standard or heavy; null clears one. The rest stay.
+  - agentModels (object): The model (and effort) sessions(action="create_sub", args={difficulty: "…"}) runs, per tool then light, standard or heavy; null clears one. The rest stay.
   - themeFile (object): Writes a theme file as Settings does; pick it afterwards with theme (its id or name).
   - deleteThemeFile (string): The id of a theme file to remove (kept in the themes folder under .removed); a side that showed it goes back to its preset.
   - notifications (object): The notification switches to change; the rest stay.

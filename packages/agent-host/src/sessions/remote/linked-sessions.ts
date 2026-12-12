@@ -338,7 +338,6 @@ export function linkedSessions(
           permissionPreset: opts.preset ?? HOST_DEFAULT_PRESET,
           ...(opts.model ? { model: opts.model } : {}),
           ...(opts.effort ? { effort: opts.effort } : {}),
-          ...(opts.worktreeBranch ? { worktree: true, worktreeBranch: opts.worktreeBranch } : {}),
           ...(opts.agentDepth ? { agentDepth: opts.agentDepth } : {}),
           // The caller's preset carried across (#1273): the machine starts it under `auto` only as its own switch allows
           ...(opts.callerPreset ? { fromHub: { callerPreset: opts.callerPreset } } : {}),
@@ -347,10 +346,10 @@ export function linkedSessions(
       if (!made.ok) return made
       const info = RpcMethods['agents.createSession'].result.safeParse(made.raw)
       if (!info.success) return refusal({ fact: 'unreadable', computer: m.name })
-      const { id, name, permissionPreset, worktreeBase } = info.data
+      const { id, name, permissionPreset } = info.data
       return attempt(m, async () => {
         if (opts.name) await port.call('sessions.rename', { sessionId: id, name: opts.name })
-        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset, ...(worktreeBase ? { worktreeBase: oneLineText(worktreeBase) } : {}) }
+        return { sessionId: id, name: opts.name ?? name, preset: permissionPreset }
       })
     },
 

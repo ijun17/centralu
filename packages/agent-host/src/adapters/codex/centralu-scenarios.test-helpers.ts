@@ -42,7 +42,7 @@ export const CENTRALU_SCENARIOS: readonly CentraluScenario[] = [
     turns: ['Use start_agent with wait false to start an agent for this job: Run the shell command sleep 120 and then reply with exactly: late . Give it tool codex, model gpt-5.6-luna and effort low. Once it has started, use agent_session to stop it, then use agent_session to delete it. Tell me what each call answered.'],
   },
   {
-    // A start into another project: refused for a session that is not the Assistant, with the way to ask the Assistant; the turn goes on
+    // Recorded before #2677 split start into create_sub and create: a refused Centralu call, whose result the agent reads, and the turn goes on
     name: 'centralu-start-elsewhere',
     helpers: [],
     otherProject: true,

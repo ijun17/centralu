@@ -382,8 +382,8 @@ characters, projects and machines of 80, 30 computers with long names and reason
 
 ## 10. Work across a link (#1948 step 6)
 
-> **As built (#2633):** a session gives this work with `sessions start` (on a machine: `machine`) and with `mail send` to a
-> session it started; a first start in another project raises the project-pair card `ask_project` raised. The tool names
+> **As built (#2633, #2677):** a session gives this work with `sessions create_sub` (on a machine: `machine`) and with
+> `mail send` to a session it started; only the Assistant starts one in another project (`sessions create`), with no card. The tool names
 > below are those of #1948 step 6. `hub.askProject`, a machine's session asking its hub, remains. Mail has no tasks or
 > reports since owner 2026-12-06: the work is a message that needs a reply and its answer is the reply, so what follows
 > on tasks, reports and `reported` is history ([mailbox.md](mailbox.md) D2). Mail across never carries a kind: a

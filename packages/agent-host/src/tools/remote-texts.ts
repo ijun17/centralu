@@ -18,7 +18,8 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
       ])
       .filter(Boolean)
       .join('\n'),
-  machineNeedsProject: `A session on another computer starts in a project there, so name one: ${call('sessions', 'start', { project: FILL, machine: FILL, task: FILL })}.`,
+  machineNeedsProject: (assistant) =>
+    `You belong to no project, so there is none to make a worktree of on another machine. Start it without machine${assistant ? `, or start it in a project there with ${call('sessions', 'create', { project: FILL, task: FILL })}` : ''}.`,
   noLinks: 'No machine is linked to this computer, so no session can be started on one. Start it here, without machine.',
   noMachineNamed: (machine) => `No linked machine is called "${machine}". ${call('sessions', 'find')} lists the linked machines' sessions, each with its machine.`,
   noMail: (machine) => `Nothing was made on ${machine}: this computer gives work to another machine only by mail, and its mail is not running.`,
@@ -49,7 +50,6 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   older: (machine) => `${machine} runs an older Centralu that cannot make a worktree of a project from another computer, so nothing was started there. The person can update Centralu on ${machine}.`,
   cloneFailed: (machine, key, cause) => `${machine} could not clone ${key}, so nothing was started there: ${withoutStop(cause)}.`,
   placeNote: (key, branch, base) => `its worktree is a new clone of ${key}, branch ${branch} from ${base}: commits not pushed from this computer are not in it`,
-  placeOfLinked: (project, machine) => `A new worktree on another machine is made only of a project on this computer, and ${JSON.stringify(project)} is on ${machine}. Start the session in it without machine.`,
   away: (machine, said) => machineAwayRefusal(machine, said, 'nothing was started there'),
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }

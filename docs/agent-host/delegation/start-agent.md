@@ -1,14 +1,15 @@
-# Starting other agents in the same project (`sessions` start, stop and archive, #561)
+# Starting other agents in the same project (`sessions` create_sub, create, stop and archive, #561)
 
 An ordinary session can start another agent, Claude or Codex, in its own project and work with it: a Claude session
 hands implementation to Codex and reviews the result, without a shell `codex exec` the app does not show. The task is
 the child's first mail and its result is its reply ([tool-profiles.md](../tool-profiles.md) "Mail"); the tool is
-`sessions` (`tools/sessions-tool.ts`), shown to both
+`sessions` (`tools/sessions-tool.ts`; its starts in `tools/sessions-start.ts`), shown to both
 roles ([tool-profiles.md](../tool-profiles.md) "Roles").
 
 | Action | Arguments → what comes back |
 |---|---|
-| `start` | `{ task, project?, worktree?, tool?, difficulty?, model?, effort?, machine?, name?, lsp? }` → at once, the new session as `"name" (short id)`, the task mail that went to it, and the call that archives it once it has finished (W20); its reply to that mail is its result. With a card standing first (another project, a first start), "No session yet" and a notice when it starts or is refused. `project` is another project ([start-in-another-project.md](start-in-another-project.md)); `machine` a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)) |
+| `create_sub` | `{ task, machine?, worktree?, tool?, difficulty?, model?, effort?, name?, lsp? }`, every session's → at once, the new session as `"name" (short id)`, the caller's child in the caller's own project, the task mail that went to it, and the call that archives it once it has finished (W20); its reply to that mail is its result. With a card standing first (a machine), "No session yet" and a notice when it starts or is refused. `machine`: a new worktree of the caller's project on a linked machine ([start-agent-linked-machine.md](start-agent-linked-machine.md)) |
+| `create` | `{ project, task, model?, effort? }`, the Assistant's only (#2677) → the same, but the session is at the top level of the project named, on the machine that holds it ([start-in-another-project.md](start-in-another-project.md)) |
 | `model` | `{ sessionId, model?, effort? }` → changed, or changed from when its running turn ends. Only a session the caller started or one that session started (the role's `refusesChange`; the Assistant: any but itself), never the caller; a name the tool does not list is refused with the list, as at a start |
 | `stop` | `{ sessionId }` → its turn stopped. Only a session the caller started (the role's `acts`; the Assistant: any) |
 | `archive` | `{ sessionId }` → the session moved to the session archive, where it stays readable; a worktree child keeps its worktree and branch (#637). Only a session the caller started (the Assistant: any), with no card; a starred one is refused |

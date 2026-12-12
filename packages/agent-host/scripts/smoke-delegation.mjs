@@ -5,7 +5,7 @@
  *   start-agent  #561: does a session start another agent in its own project, and read back the file it made?
  *                A Claude haiku session (preset ask) in one trusted scratch project is told to have another agent write
  *                a file with a number only that agent knows, then read it. The script plays the person: it allows any
- *                approval the child raises. The parent starts it with `sessions start`, which raises no card: starting
+ *                approval the child raises. The parent starts it with `sessions create_sub`, which raises no card: starting
  *                a child asks nothing (#2633); one would be allowed too, and fail the check.
  *                CHILD=codex (default: gpt-5.6-luna, low effort, the project's remembered choice) or CHILD=claude (haiku);
  *                WORKTREE=1 makes the project a git repository and has the child work in a new worktree (#561 part 2).
@@ -122,7 +122,7 @@ async function startAgent() {
   await c.call('agents.send', {
     sessionId: parentId,
     text:
-      `Use the Centralu sessions tool (action start) to have ${CHILD === 'codex' ? 'Codex' : 'Claude'} (tool "${CHILD}") write a file out/secret.txt${WORKTREE ? ' in a new worktree (worktree: true)' : ' in this folder'} containing a random 6-digit number of its own choosing. ` +
+      `Use the Centralu sessions tool (action create_sub) to have ${CHILD === 'codex' ? 'Codex' : 'Claude'} (tool "${CHILD}") write a file out/secret.txt${WORKTREE ? ' in a new worktree (worktree: true)' : ' in this folder'} containing a random 6-digit number of its own choosing. ` +
       'Tell it not to put the number in its answer, only the absolute path of the file. Then read that file yourself and tell me the number.',
   })
   const ended = await c.next((e) => e.sessionId === parentId && (e.type === 'turn_complete' || e.type === 'error'), 'parent turn end', 600_000, mark).then(() => true, () => false)
@@ -131,7 +131,7 @@ async function startAgent() {
   const { number, answer } = await answerWith(c, parentId, child?.id, mark, join(WORKTREE && child?.worktree ? child.worktree.path : website, 'out', 'secret.txt'), said(mine))
   const consent = cards.find((x) => x.sessionId === parentId && x.detail.kind === 'agent_start')
 
-  console.log('\n── sessions start result (as the model read it) ──\n' + String(result?.summary ?? '(none)').slice(0, 400))
+  console.log('\n── sessions create_sub result (as the model read it) ──\n' + String(result?.summary ?? '(none)').slice(0, 400))
   console.log('\n── parent answer ──\n' + answer.trim().slice(0, 600) + '\n')
   const ok = verdict([
     ['the parent turn ended', ended],

@@ -4,7 +4,7 @@ import { openFolds } from './folds.js'
 
 /**
  * Centralu's own tool calls in a conversation (#730), driven through the mock platform with the events the host sends:
- * a sessions start is drawn with the Centralu mark, what it did and its job, and opens the child its answer names; an
+ * a sessions create_sub is drawn with the Centralu mark, what it did and its job, and opens the child its answer names; an
  * ordinary MCP call next to it stays an ordinary card.
  *
  * A function because it runs in Chromium and in WebKit (centralu-calls-webkit.spec.ts): the desktop app is WKWebView.

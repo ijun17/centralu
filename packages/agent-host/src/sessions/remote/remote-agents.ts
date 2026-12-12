@@ -1,6 +1,6 @@
 import { taskMailOf, type AutoThere, type RemoteStartTexts } from '../start-facts.js'
 import { randomUUID } from 'node:crypto'
-import { presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText, displayName } from '@cc/protocol'
+import { presetWithin, readPreset, UNKNOWN_PRESET, type ApprovalDetail, type PresetAction, type PermissionPreset, oneLineText, displayName, isAssistantKind } from '@cc/protocol'
 import type { LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 import type { OrchestratedSession } from '../../kernel/linked-sessions.js'
 import { readJsonObjects } from '../../kernel/json.js'
@@ -72,16 +72,15 @@ export type RemoteAgentsHost = AgentStartGateHost &
   }
 
 /** Where a start on a machine makes its child: in a linked project named (the Assistant's), or in a new place of a project here (#2677) */
-type Target = { project: LinkedProject; branch?: string } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }>; branch: string }
+type Target = { project: LinkedProject } | { placeOf: { id: string; name: string }; copy: Extract<PlaceCopy, { git: string }>; branch: string }
 
 /** The start's own fields a start over the link reads */
-type Start = Pick<StartOpts, 'task' | 'worktree' | 'tool' | 'model' | 'effort' | 'difficulty' | 'name' | 'lsp'>
+type Start = Pick<StartOpts, 'task' | 'tool' | 'model' | 'effort' | 'difficulty' | 'name' | 'lsp'>
 
 /**
- * A start on a linked machine (#1038) and the hub's record of what it started there. A start with `machine` makes the child in that
- * machine's checkout of the project named (or the caller's own): the same `origin` (`gitRemoteKey`), after a card that names the machine.
- * A linked machine's project named is that checkout, for a caller that starts only in its own project when it has the same `origin` (owner
- * 12-05 B-21); the Assistant starts in it with no card. Its task goes as mail across the link that needs its reply (design §5).
+ * A start on a linked machine (#1038) and the hub's record of what it started there. create_sub with `machine` makes the child in a new place
+ * of the caller's project on that machine (#2677), after a card that names the machine; the Assistant's create in a linked machine's project
+ * starts in it with no card. Its task goes as mail across the link that needs its reply (design §5).
  * Whose a turn there is, is that machine's to say: nothing here reads the person's own turns on it (#1038, RV13).
  */
 export class RemoteAgents {
@@ -136,7 +135,7 @@ export class RemoteAgents {
     return moving.map((r) => r.sessionId)
   }
 
-  /** A start that goes to a linked machine: with `machine`, the checkout there of the project placed; else the linked project placed, on its machine */
+  /** A start that goes to a linked machine: with `machine`, a new place there of the project placed; else the linked project placed, on its machine */
   async start(callerId: string, opts: Start & { machine?: string }, place: StartPlace): Promise<ChildRunResult> {
     // sessions-across.ts sends a start here only with a machine or a linked project
     return this.startOn(callerId, { ...opts, machine: opts.machine?.trim() || (place.there?.machine ?? '') }, place)
@@ -153,10 +152,7 @@ export class RemoteAgents {
     if (!reader) return { ok: false, error: this.texts.noLinks }
     const machine = reader.machineNamed(opts.machine)
     if (!machine) return { ok: false, error: this.texts.noMachineNamed(opts.machine) }
-    if (!caller) return { ok: false, error: this.texts.machineNeedsProject }
-    // A linked machine's project is another project, whatever its origin (#2677): only the Assistant starts in it, as it is there
-    if (place.there && !place.anywhere) return { ok: false, error: this.host.startTexts.otherProject(place.there.name) }
-    if (place.there && place.there.machineId !== machine.id) return { ok: false, error: this.texts.placeOfLinked(place.there.name, place.there.machine) }
+    if (!caller) return { ok: false, error: this.host.startTexts.askerGone }
     // Trust of a project here, checked before anything is asked, as by a local start's first gate
     const gated = place.here && agentStartGateError(this.host, this.modules, callerId, place.here.id)
     if (gated) return { ok: false, error: gated }
@@ -170,7 +166,8 @@ export class RemoteAgents {
       const away = (await reader.projects({ machineId: machine.id })).away.find((a) => a.machineId === machine.id)
       if (away) return { ok: false, error: this.texts.away(machine.name, away.said) }
       found = { placeOf: place.here, copy }
-    } else return { ok: false, error: this.texts.machineNeedsProject }
+      // A session in no project has none to make a place of; one whose project is gone is told so, as a local start is
+    } else return { ok: false, error: caller.projectId ? this.host.startTexts.startProjectGone(false) : this.texts.machineNeedsProject(isAssistantKind(caller.kind)) }
     // The Assistant's start in a linked machine's project asks nothing
     const unasked = 'project' in found
     // Where the caller's row turns on whether that machine takes auto (#1273), the machine is asked; its child then runs the caller's preset there with no card
@@ -195,10 +192,10 @@ export class RemoteAgents {
     const given = givenAgentName(opts.name)
     const siblings = [...this.records().filter((r) => r.callerId === callerId).map((r) => r.name), ...[...this.host.meta.values()].filter((s) => s.askedBy === callerId).map((s) => s.name)]
     const basis = given ?? distinguishingText(opts.task, siblings)
-    // A place is always a new worktree; a worktree in a linked project is the machine's own, its session named by its branch there
-    const target: Target = 'placeOf' in found ? { ...found, branch: agentBranch(basis, randomUUID()) } : { ...found, ...(opts.worktree ? { branch: agentBranch(basis, randomUUID()) } : {}) }
-    const branch = target.branch
-    const name = given ?? (branch && 'project' in target ? undefined : agentName(basis))
+    // A place is always a new worktree; create in a linked project takes none
+    const target: Target = 'placeOf' in found ? { ...found, branch: agentBranch(basis, randomUUID()) } : found
+    const branch = 'branch' in target ? target.branch : undefined
+    const name = given ?? agentName(basis)
     // Decided from the caller as it is now, after every wait above (#1273): one that left `auto` meanwhile gets its own preset's card and child
     const callerNow = this.callerPreset(callerId)
     const there = this.machineMatters(callerId) ? asked : null
@@ -280,8 +277,6 @@ export class RemoteAgents {
       callerPreset: c.preset,
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
-      // A place is its worktree; in a linked project the machine makes one
-      ...(branch && !at.placeNote ? { worktreeBranch: branch } : {}),
     })
     if (!made.ok) return { ok: false, error: this.texts.notMade(tool, machine.name, made.said) }
     /*
@@ -310,8 +305,8 @@ export class RemoteAgents {
     if (!sent.ok) return { ok: false, error: this.texts.taskRefused(sent.said) }
     const notes = [
       fellBack ?? '',
-      // What its place holds (#2677), or where its worktree forked from, as the machine said (#1488)
-      at.placeNote ?? made.worktreeBase ?? '',
+      // What its place holds (#2677)
+      at.placeNote ?? '',
       model || effort ? this.texts.modelUnchecked(machine.name, model, effort) : '',
       opts.lsp ? this.texts.lspNotPassed(machine.name) : '',
       // As the machine started it: a switch turned off after its answer leaves a carded start under `ask` (#1273)

@@ -601,40 +601,39 @@ describe('the Assistant', () => {
     expect(mgr.assistantSlot.assistantPeek()?.id).toBe(orc.id)
   })
 
-  it('sessions start — starts one in a project named by name, and refuses a start with no task', async () => {
+  it('sessions create — starts one at the top level of a project named by name, and refuses a create with no task', async () => {
     mailOn()
     const p = await addProject()
     const orc = await mgr.assistantSlot.assistant()
     const projName = ((await rpc('projects.list', {})) as { id: string; name: string }[]).find((x) => x.id === p.id)!.name
 
-    const missing = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { project: projName } })
+    const missing = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'create', args: { project: projName } })
     expect(missing.isError).toBe(true)
-    expect(missing.text).toMatch(/^Wrong arguments for sessions start/)
+    expect(missing.text).toMatch(/^Wrong arguments for sessions create/)
 
-    const made = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'do the work', project: projName, name: 'New worker' } })
+    const made = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'create', args: { task: 'do the work', project: projName } })
     expect(made.isError).toBeFalsy()
-    expect(made.text).toMatch(/^Started "New worker" \(/)
     // W20 names the project as the person's sidebar does, not as the call wrote it
-    expect(made.text).toContain(`) in ${projName}, as your child.`)
+    expect(made.text).toContain(`) in ${projName}, at the top level of that project.`)
     const sessions = (await rpc('sessions.list', {})) as SessionInfo[]
-    const worker = sessions.find((x) => x.name === 'New worker')
+    const worker = sessions.find((x) => x.projectId === p.id && x.askedBy === orc.id)
     expect(worker?.projectId).toBe(p.id)
     expect(worker?.kind).toBe('worker')
     expect(adapter.handleOf(worker!.id)!.sent).toEqual([expect.stringContaining('It needs your answer.')])
     expect(adapter.handleOf(worker!.id)!.sent[0]).toContain('> do the work')
   })
 
-  it("sessions start in a project — the difficulty runs on the person's model for it, and code intelligence is off unless asked", async () => {
+  it('sessions create in a project — runs the model and effort named, with no code intelligence, and takes no difficulty or lsp', async () => {
     mailOn()
     const p = await addProject()
     const orc = await mgr.assistantSlot.assistant()
     const projName = ((await rpc('projects.list', {})) as { id: string; name: string }[]).find((x) => x.id === p.id)!.name
-    mgr.preferences.store.setUiPreferences({ agentModels: { claude: { heavy: { model: 'opus', effort: 'max' } } } })
 
-    await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'hard work', project: projName, difficulty: 'heavy' } })
+    await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'create', args: { task: 'hard work', project: projName, model: 'opus', effort: 'max' } })
     expect(adapter.lastOpts).toMatchObject({ model: 'opus', effort: 'max', noCodeIntelligence: true })
-    await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'start', args: { task: 'typed work', project: projName, lsp: true } })
-    expect(adapter.lastOpts?.noCodeIntelligence).toBeFalsy()
+    for (const extra of [{ difficulty: 'heavy' }, { lsp: true }]) {
+      expect((await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'create', args: { task: 'typed work', project: projName, ...extra } })).text).toMatch(/^Wrong arguments for sessions create/)
+    }
   })
 
   /**

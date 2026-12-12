@@ -1328,7 +1328,7 @@ this computer's folder, row, pinned view and grid panel as they were, while the 
 Phase 1 left the orchestrator and the Centralu tools local (§6): the hub's orchestrator lists, reads, searches and
 directs only the hub's own sessions, and an ordinary session's work for another project reaches only the hub's projects.
 Phase 4 takes them across the links. The tools named below are those this was built with; today the reads are `sessions`
-`find` and `read`, a send is `mail send`, a start (in another project or on a machine) is `sessions start`, and the
+`find` and `read`, a send is `mail send`, a start is `sessions create_sub` (on a machine: `machine`) or the Assistant's `sessions create` (in another project), and the
 Assistant's other acts are commands of its `centralu` tool ([tool-profiles.md](../agent-host/tool-profiles.md)).
 
 ### 12.1 What holds throughout
@@ -1573,7 +1573,7 @@ from the design below, §13.15 says so and why.
 - A session on another linked machine uses that app by naming the project: `app find` reaches across the link, and
   calls are forwarded host to host to the app's machine, like work given to a project across machines (§12.6, §12.7).
   No identity is inferred: two folders are never taken to be one project.
-- A session started on another machine (`sessions start` with `machine`) uses its parent project's apps, forwarded to the parent's
+- A session started on another machine (`sessions create_sub` with `machine`) uses its parent project's apps, forwarded to the parent's
   machine.
 - The copy a repository carries into the other machine's checkout (`.centralu/apps/<name>`) must not run a second
   queue, and its files are not deleted; its data there is merged into the app's machine once.
@@ -1671,7 +1671,7 @@ Each host decides only what it owns.
 
 ### 13.5 A started agent on another machine
 
-A session a hub session started on a machine (`sessions start` with `machine`) gets its parent project's apps, with no card and no
+A session a hub session started on a machine (`sessions create_sub` with `machine`) gets its parent project's apps, with no card and no
 attach step: it works for that project.
 
 - The machine knows the session was started from a hub (`started_from_hub_by:<session>`, `recordStartingHub` in links/starting-hub.ts) but not

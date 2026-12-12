@@ -184,9 +184,8 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     const started = { ok: true as const, state: 'working' as const, sessionId: 'm1.c', sessionName: 'child', tool: 'claude', taskMail: 'hub.m_1' }
     const impl = remoteSessions({ reader: () => null, remote: () => ({ start: async () => started, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links', address: () => undefined, emit: () => {} })
     const far = { id: 'm1.p9', name: 'far', path: '/far', defaultTool: null, machine: 'Box', machineId: 'm1' }
-    expect(await impl.start('h1', { task: 't', machine: 'Box' }, { here: { id: 'p1', name: 'shop' }, anywhere: false })).toMatchObject({ project: 'shop', machine: 'Box', worktree: true })
-    expect(await impl.start('h1', { task: 't' }, { here: null, there: far, anywhere: true })).toMatchObject({ project: 'far', machine: 'Box', worktree: false })
-    expect(await impl.start('h1', { task: 't', worktree: true }, { here: null, there: far, anywhere: true })).toMatchObject({ worktree: true })
+    expect(await impl.start('h1', { task: 't', machine: 'Box' }, { here: { id: 'p1', name: 'shop' } })).toMatchObject({ project: 'shop', machine: 'Box', worktree: true })
+    expect(await impl.start('h1', { task: 't' }, { here: null, there: far })).toMatchObject({ project: 'far', machine: 'Box', worktree: false })
   })
 })
 

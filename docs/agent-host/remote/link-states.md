@@ -44,7 +44,7 @@ and goes ahead either way.
 Nothing connects a machine on a need any more (`machines.need`, `NEED_HOLD_MS`, the idle disconnect and the 60 s wait of
 `linked-sessions.ts` are gone). An agent's call that needs a machine nothing here will connect (the person disconnected
 it, or its switch is off and the attempt at the hub's start is over: `LinkedMachineConnection.waitsForPerson`) is answered
-at once: `sessions start` with the machine, `sessions stop` or `archive`, a `mail send` to or a
+at once: `sessions create_sub` with the machine, `sessions stop` or `archive`, a `mail send` to or a
 `sessions read` of one of its sessions say "is not connected, and nothing here connects it by itself; ask the person to connect it (Settings,
 Machines, Connect)" (`NOT_CONNECTED` in `links/machine-reach.ts`, `awayPhrase` in `tools/remote-texts.ts`), and its projects are listed as
 away with that reason. A machine with the switch on that is away between attempts is not waited out either (#1532): a call that
@@ -56,7 +56,7 @@ connect it just now failed: <ssh's words>" (or "an attempt to connect it is stil
 a call that finds one under way (the backoff's, the person's press, another call's) waits on it and starts none, so a press and a
 call at the same moment make one attempt. Calls cannot defeat the backoff: a machine takes at most one attempt started by a call
 per `CALL_WINDOW_MS` (15 s); a call inside the window is answered at once with the last attempt's reason. The calls are those that
-reach the machine through `linkedSessions` (`sessions start` with its `machine`, and the project lookup of `createSession`
+reach the machine through `linkedSessions` (`sessions create_sub` with its `machine`, `sessions create` in its project, and the project lookup of `createSession`
 in `sessions/assistant/assistant-seat.ts`, but only for the machine the act needs: the one a project name, qualified id or `machine/name`
 points to (`projects(need)`)); a lookup never waits on another machine, nor on an attempt to one, with one exception (#1547): a bare name that matches no project at all (not on this computer, not on a machine that is up, not in any machine's mirror, which is empty after a restart and cannot know a project made since) tries every machine that is down, within the same bound (`ProjectNeed.anyDown`, asked by that lookup after its first pass found nothing; the machines that are up are not asked again, their rows are the first answer, `prior`), and only then answers "No project named" (the router's `agents.createSession`: "No such project"), naming the machines it could not ask. A machine is waited for once per its call window (`callWindowMs`, 15 s) that way, counted from the guess whether it started an attempt or only joined one under way: a call inside the window joins the wait if it is still going, or is answered at once, without joining an attempt under way as `reachForCall` would. A name qualified with a machine or hub is answered by the first lookup alone, and the machines that did not answer stand as it held them. The lookup names a project by one match (`matchProjects`: id, exact name, `machine/name`, the name in any case), over this computer and the machines, and says which machines it could not ask; a qualified name speaks only of its own machine (`awayFor`, which tells a machine's id from a bare name by the machines the lookup saw, `ProjectLookup.machines`, not by their projects), and the name is trimmed. The answer waits for the slowest of the down machines, since a same name on another one would make the choice ambiguous. A name qualified with a machine or hub never widens to the others; `sessions stop` and `archive`, a send to or a read of one
 of its sessions) and the router's calls that come from no socket (no `ctx`: an agent's, an app view's);
@@ -119,7 +119,7 @@ A start on a machine sends its task the same way, as mail that needs the child's
 ([../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)).
 `sessions model` (the Assistant's, or a session's on a session below it) and a session created in a machine's project go through the router (`agents.updateSettings`,
 `agents.createSession`), a project found by name or qualified id on any reachable machine, a name two machines share
-refused with the ids. `sessions start` with `machine` starts in a new place there of the project named, or of the caller's own (`places.make`, [../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
+refused with the ids. `sessions create_sub` with `machine` starts in a new place there of the caller's project (`places.make`, [../delegation/start-agent-linked-machine.md](../delegation/start-agent-linked-machine.md)). `create_project { machine }` raises the same card, naming the machine, except for an empty folder in that machine's default location (#2643) (`project_create`'s
 `machine`, additive), with the path that machine's `projects.createPreview` gives, and has that machine make it.
 
 **Measured through the hub** (probe 3, 2026-10-05; a MacBook on Wi-Fi, the remote a Windows 11 laptop on the same

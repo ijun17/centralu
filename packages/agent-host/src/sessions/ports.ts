@@ -7,6 +7,7 @@ import type { AcrossFact } from '../kernel/across-fact.js'
 import type { ListedSession, ProjectRow, SessionDirectory } from '../kernel/session-ref.js'
 import type { CompactOutcome } from './context/port.js'
 import type { TurnProgress } from './transcript-view.js'
+import type { Started } from './start-facts.js'
 import type { OrchestratedSession, RecallHit } from '../kernel/linked-sessions.js'
 
 // The sessions and the apps as the MCP module calls them (design §10), implemented here by local-ports.ts. Every call is for `caller`, a session id;
@@ -91,6 +92,10 @@ export type SessionReads = {
 /** A removal staged to be finished or undone (a purge's recovery folder, #647): `commit` once what it waits for is done, `abort` puts it back */
 export type StagedRemoval = { commit: () => Promise<void>; abort: () => Promise<void> }
 
+/**
+ * create_sub's fields, or create's (#2677): only create names a `project`, and the role table shows it to the Assistant only. With none, the
+ * session is the caller's child in its own project, here or in a new place of it on `machine`
+ */
 export type StartOpts = { task: string; project?: string; worktree?: boolean; tool?: string; model?: string; effort?: string; difficulty?: AgentDifficulty; machine?: string; name?: string; lsp?: boolean }
 
 /** `said`: why a linked machine's session could not be read, as facts (`AcrossRefusal`), which the tools word */
@@ -100,7 +105,7 @@ export type SessionReadOpts = { turns?: number; before?: number; around?: number
 
 /** What a start did: it never waits (design §3); one that waits on a card or a worktree's setup is told later by a notice */
 export type StartOutcome =
-  | { state: 'started'; session: { id: string; name: string }; taskMail: string; project: string | null; machine: string | null; worktree: boolean; note?: string }
+  | ({ state: 'started' } & Started)
   | { state: 'waiting' }
   /** `like`: the projects named like the word given, when none was named by it */
   | { state: 'refused'; text: string; like?: string[] }
@@ -115,9 +120,8 @@ export type ArchiveOutcome =
 /** What a stop or an archive did */
 export type ActOutcome = Exclude<ArchiveOutcome, { state: 'done' }> | { state: 'done'; session: { id: string; name: string }; note?: string }
 
-/** Where a start goes, looked up once (sessions-across.ts): `here` null for none. `anywhere`: the caller's role starts in any project (the Assistant);
- * any other caller's `here` is its own project, and a `there` must be a checkout of it */
-export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject; anywhere: boolean }
+/** Where a start goes, looked up once (sessions-across.ts): `here` a project of this computer, null for none; `there` create's linked machine's project */
+export type StartPlace = { here: { id: string; name: string } | null; there?: LinkedProject }
 
 export type Sidebar = { projects: ProjectRow[]; sessions: ListedSession[] }
 
@@ -141,8 +145,7 @@ export type SessionsPort = {
   directory: SessionDirectory
   recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: AcrossFact[] }>
   read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
-  /** `anywhere`: the caller's role starts in any project, not only its own (the role table) */
-  start(caller: string, opts: StartOpts, anywhere: boolean): Promise<StartOutcome>
+  start(caller: string, opts: StartOpts): Promise<StartOutcome>
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string): Promise<ActOutcome>
   compact(caller: string, focus?: string, then?: string): CompactOutcome

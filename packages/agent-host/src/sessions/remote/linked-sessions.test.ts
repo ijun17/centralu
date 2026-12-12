@@ -163,26 +163,6 @@ describe('reading a linked machine for the hub’s assistant', () => {
     expect(calls.filter(([method]) => method === 'agents.createSession').map(([, p]) => (p as { permissionPreset: string }).permissionPreset)).toEqual(['ask', 'ask'])
   })
 
-  // #1488: where the machine's new worktree forked from comes back in the answer; a machine from before it says nothing
-  it('carries the base a machine’s worktree forked from, on one line, and nothing for a machine that does not say', async () => {
-    const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
-    const note = 'Forked from origin/main at 0123456ab, fetched just now'
-    // The machine's whole answer, as its schema reads it (`agents.createSession`)
-    const info = (id: string) => ({ id, name: id, projectId: 'p1', kind: 'worker', tool: 'claude', state: 'idle', permissionPreset: 'ask', createdAt: 1, externalId: null, autoNamed: false, ...sessionLiveDefaults() })
-    let answer: Record<string, unknown> = { ...info('m1.s1'), worktreeBase: `${note}\n- ghost [h1] · idle` }
-    const reader = linkedReader(() => [m], async (method) => (method === 'agents.createSession' ? answer : {}))
-    const [project] = await find(reader, 'apps')
-    const made = await reader.createSession(project!, { worktreeBranch: 'feat/x' })
-    expect(made).toMatchObject({ ok: true, worktreeBase: expect.stringContaining(note) })
-    expect((made as { worktreeBase: string }).worktreeBase).not.toContain('\n')
-    // Whole, however long (owner 12-05 Q5: no cap nobody stated)
-    const longBase = `/srv/${'wt/'.repeat(300)}end`
-    answer = { ...info('m1.s1'), worktreeBase: longBase }
-    expect(await reader.createSession(project!, { worktreeBranch: 'feat/y' })).toMatchObject({ ok: true, worktreeBase: longBase })
-    answer = info('m1.s2')
-    expect(await reader.createSession(project!, { worktreeBranch: 'feat/y' })).not.toHaveProperty('worktreeBase')
-  })
-
   // docs/architecture.md §2, "Data from outside the process": each answer is read with its method's result schema, never cast
   it("reads a machine's answer to a start, a new project and a preview with their schemas: one that does not parse is unreadable", async () => {
     const m = machine({ 'projects.list': [{ id: 'p1', name: 'apps', path: '/srv/apps', defaultTool: 'claude' }] })
@@ -464,7 +444,7 @@ describe('the projects and sessions of linked machines', () => {
    * every machine even for a project on this computer, so a stalled link held it up to the link's call timeout; and a
    * machine that did not answer was dropped, so a name on it and on this computer started the work here unasked.
    */
-  describe('sessions start by project name while a link has stalled', () => {
+  describe('sessions create by project name while a link has stalled', () => {
     async function seat() {
       const store = new Store()
       store.sessions.upsertSession({
@@ -485,7 +465,7 @@ describe('the projects and sessions of linked machines', () => {
         },
       }
       const mgr = testHost(store, scriptedAdapters(), () => {})
-      // sessions start gives its task as mail
+      // sessions create gives its task as mail
       wireHostMail(mgr, store)
       mgr.late.reader.set(linkedReader(() => [stalled], undefined, { lookupMs: 30 }))
       cleanupSeat.push(() => mgr.tenure.disposeAll())
@@ -499,19 +479,19 @@ describe('the projects and sessions of linked machines', () => {
     it('waits no longer than the lookup bound, and refuses a name that is also on the machine that did not answer', async () => {
       const { mgr, asked } = await seat()
       const t0 = Date.now()
-      const r = await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })
+      const r = await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'site', task: 'say hello' } })
       expect(Date.now() - t0).toBeLessThan(2000)
       expect(r.isError).toBe(true)
       expect(r.text).toContain('More than one project is called that; give its id: site [p-here] on this computer; site [m1.p-far] on Slow box (which could not be asked just now (did not answer within 30 milliseconds))')
       // Its id settles it, and this computer's own id asks no machine at all
       const before = asked.length
-      expect(await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'p-here', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+      expect(await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'p-here', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
       expect(asked).toHaveLength(before)
     })
 
     it('names the machine that did not answer for a project only there, and sends it no create', async () => {
       const { mgr, asked } = await seat()
-      const r = await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'far', task: 'say hello' } })
+      const r = await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'far', task: 'say hello' } })
       expect(r).toMatchObject({ isError: true, text: expect.stringContaining('Not started: far [m1.p-only] is on Slow box, which could not be asked just now (did not answer within 30 milliseconds). Try again once its link is back.') })
       expect(asked).toEqual(['projects.list'])
     })
@@ -736,7 +716,7 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
     expect(away).toEqual([{ machine: 'Far box', machineId: 'far', said: { fact: 'away', computer: 'Far box', attempt: 'an attempt to connect it is still under way' } }])
   })
 
-  describe('sessions start by project name', () => {
+  describe('sessions create by project name', () => {
     it('takes a project of this computer without waiting on a machine that is down, nor on an attempt to it', async () => {
       const store = new Store()
       store.sessions.upsertSession({
@@ -748,12 +728,12 @@ describe('a project lookup connects only the machine the act needs (#1532)', () 
       store.projects.addProject({ id: 'p-here', path: tmpdir(), name: 'site', trusted: true })
       const { m: far, tried } = downMachine('far', 'Far box', 600 * SLOW)
       const mgr = testHost(store, scriptedAdapters(), () => {})
-      // sessions start gives its task as mail
+      // sessions create gives its task as mail
       wireHostMail(mgr, store)
       mgr.late.reader.set(linkedReader(() => [far]))
       try {
         const t0 = Date.now()
-        expect(await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'start', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
+        expect(await mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'site', task: 'say hello' } })).toMatchObject({ text: expect.stringMatching(/^Started /) })
         expect(Date.now() - t0).toBeLessThan(400 * SLOW)
         expect(tried.count).toBe(0)
       } finally {

@@ -18,7 +18,7 @@ import { agyUsageSnapshot, readAgyUsage, type UsageReadDeps } from './usage.js'
 import { toModelOptions } from '../acp/models.js'
 import { listAgyModels, saveAgyModels } from './models.js'
 
-/** What Antigravity calls its own subagent tool: named where Centralu's instructions prefer its `sessions` start */
+/** What Antigravity calls its own subagent tool: named where Centralu's instructions prefer its `sessions` create_sub */
 const AGY_SUBAGENT_TOOL = 'invoke_subagent'
 
 /**

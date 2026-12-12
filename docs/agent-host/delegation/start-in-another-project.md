@@ -1,16 +1,17 @@
-# Work in another project (`sessions` start with `project`)
+# Work in another project (`sessions` create)
 
-The Assistant's start in another project: `sessions(action="start", args={task, project})` starts a **new session in
-that project** with the task, and answers at once, as every start does ([start-agent.md](start-agent.md)). The code: `startSession` in `tools/sessions-tool.ts`, then
-`AgentStartFlow.startAgent` (`sessions/children/start-agent-flow.ts`); who may start where is the role table's `startsIn`
-([tool-profiles.md](../tool-profiles.md) "Roles").
+The Assistant's `create`: `sessions(action="create", args={project, task})` starts a **new session at the top level of
+that project**, on the machine that holds it, with the task, and answers at once, as every start does
+([start-agent.md](start-agent.md)). The code: `startSession` in `tools/sessions-start.ts`, then `namedPlace`
+(`sessions/remote/sessions-across.ts`) and `AgentStartFlow.startAgent` (`sessions/children/start-agent-flow.ts`), or
+`RemoteAgents` for a linked machine's project. It takes no `worktree`, `tool`, `difficulty`, `name` or `lsp`: the
+session runs the project's default tool.
 
-**Only the Assistant starts in another project** (owner 12-05 B-21). Any other session starts sessions only in its own
-project: a start that names another is refused (`placeOf`, `sessions/remote/sessions-across.ts`) with one sentence that says to
-mail the Assistant. A linked machine's project is another project whatever its `origin` (#2677): a session works on
-another machine in a new place of its own project, made by a start with `machine`
-([start-agent-linked-machine.md](start-agent-linked-machine.md)). A session outside any project (the Assistant's
-child) starts only children outside any project (provisional, owner question).
+**Only the Assistant has `create`** (owner 12-05 B-21, 2026-12-11 #2677): the role table shows it no other session
+([tool-profiles.md](../tool-profiles.md) "Roles"), and `create_sub` takes no `project`. A linked machine's project is
+another project whatever its `origin`: a session works on another machine in a new place of its own project, made by
+`create_sub` with `machine` ([start-agent-linked-machine.md](start-agent-linked-machine.md)). A session outside any
+project (the Assistant's child) starts only children outside any project (provisional, owner question).
 
 What the Assistant's start in another project does:
 
@@ -27,7 +28,7 @@ What the Assistant's start in another project does:
 | Choice | Reason |
 |---|---|
 | A new session, not an existing one picked by name | The caller names what it knows, the task; a new session runs it with the project's folder, rules and default tool. An existing session is reached by mail, with its id |
-| Only the Assistant starts in another project (owner 12-05 B-21) | The same project can now run on another machine, which was the main need; work in another project goes through the Assistant, which the person talks to, instead of a card per pair of projects |
+| Only the Assistant creates in another project (owner 12-05 B-21, 2026-12-11) | The same project can now run on another machine, which was the main need; work in another project goes through the Assistant, which the person talks to, instead of a card per pair of projects |
 | Answering at once, the answer by mail | One rule for every start: no call holds the caller's turn |
 
 **Reading a session's words** (`sessions/session-lines.ts`). A plain read shows at most 2,000 characters of a line's

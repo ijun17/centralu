@@ -40,8 +40,6 @@ export type Role = {
    * session, by id (null for the person or one not known), to look one level up
    */
   refusesChange(me: Seat, target: Target, starterOf: StarterOf): ChangeRefusal | null
-  /** Where it starts sessions: in any project, or only in its own (the same project on a linked machine too; owner 12-05 B-21) */
-  startsIn: 'any' | 'own'
 }
 
 export type StarterOf = (id: string) => string | null
@@ -63,16 +61,15 @@ export const ROLES: Record<RoleName, Role> = {
     reads: () => true,
     acts: () => true,
     refusesChange: changesBelow(() => true),
-    startsIn: 'any',
   },
   session: {
-    tools: EVERY_TOOL,
+    // A session in another project is the Assistant's to create (owner 2026-12-11, #2677); create_sub is every session's
+    tools: { ...EVERY_TOOL, sessions: ['find', 'read', 'create_sub', 'model', 'stop', 'archive', 'compact'] },
     // The Assistant's conversation is the person's own talk with it
     reads: (_me, t) => !t.isAssistant,
     acts: (me, t) => t.startedBy === me.id,
     // Its parent or its parent's parent (owner 2026-12-11, #2749); a link not known ends the chain
     refusesChange: changesBelow((me, t, starterOf) => t.startedBy !== null && (t.startedBy === me.id || starterOf(t.startedBy) === me.id)),
-    startsIn: 'own',
   },
 }
 

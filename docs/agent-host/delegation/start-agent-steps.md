@@ -1,4 +1,4 @@
-# What one `sessions` start does
+# What one `sessions` create_sub or create does
 
 What one start in the caller's own project does (`AgentStartFlow.startAgent` in `sessions/children/start-agent-flow.ts`), with the
 refusal rules below, under both presets:

@@ -1,12 +1,12 @@
 ## add_project on this computer > shows the card with the path, that it is a folder, and the git repository with its origin; nothing is added before Allow
 > centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/code/site"}}
 < Asked the person to add "<tmp>/cc-addproj-XXXXXX/code/site" as a project (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="add_project") ended after the person's card: Added the folder "<tmp>/cc-addproj-XXXXXX/code/site" as the project site (p_id1). Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+! notice: centralu(action="add_project") ended after the person's card: Added the folder "<tmp>/cc-addproj-XXXXXX/code/site" as the project site (p_id1). Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
 
 ## add_project on this computer > registers it exactly as the sidebar does: the same spelling and trust that projects.add gives the same folder
 > centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/Plain/"}}
 < Asked the person to add "<tmp>/cc-addproj-XXXXXX/Plain/" as a project (a card in their window). You are told when they answer; end your turn.
-! notice: centralu(action="add_project") ended after the person's card: Added the folder "<tmp>/cc-addproj-XXXXXX/Plain" as the project Plain (p_id1). Start work in it with sessions(action="start", args={project: "id1", task: "…"}).
+! notice: centralu(action="add_project") ended after the person's card: Added the folder "<tmp>/cc-addproj-XXXXXX/Plain" as the project Plain (p_id1). Start work in it with sessions(action="create", args={project: "id1", task: "…"}).
 
 ## add_project on this computer > adds nothing when the person denies it
 > centralu {"action":"add_project","args":{"path":"<tmp>/cc-addproj-XXXXXX/plain"}}

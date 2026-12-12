@@ -142,7 +142,7 @@ the person's Continue would.
   for no decision. Now the caller waits for the child's reply as for any mail. The continued turn is marked on its ending event
   (`TurnStarter.cut`, set before the Continue goes in and dropped if it fails, `ChildOwnership.noteContinuedCut`; a machine's host
   says it as `TurnWho.cut`). Every session whose turn Centralu cut is continued, the person's own sessions too, not only children:
-  Centralu cut it, the person did not stop it (owner, #1966). A caller on the hub (a child its `sessions start` made on a machine) is
+  Centralu cut it, the person did not stop it (owner, #1966). A caller on the hub (a child its `sessions create_sub` made on a machine) is
   not told that the link dropped. The new host's `hello_ok` names the turns it continues from its start on, before it answers any
   hello, whether or not the Continue is in yet (`updateContinued`, with when its start took each up, on its clock; one that turns out
   lost is no longer named), so the order of the Continue and the reconnect does not matter. An update that ends with the machine not

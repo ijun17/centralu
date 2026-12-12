@@ -94,8 +94,8 @@ export function remoteSessions(host: RemoteSessionsHost): SessionsImpl & Pick<Se
     },
     start: async (caller, o, place) => {
       const r = await host.remote().start(caller, o, place)
-      // A start with no linked project named is in a new place of a project here, which is always a new worktree (#2677)
-      return startOutcome(r, { project: place.there?.name ?? place.here?.name ?? null, machine: o.machine ?? place.there?.machine ?? null, worktree: o.worktree === true || !place.there })
+      // create_sub's is in a new place of a project here, which is always a new worktree; create's in a linked project takes none (#2677)
+      return startOutcome(r, { project: place.there?.name ?? place.here?.name ?? null, machine: o.machine ?? place.there?.machine ?? null, worktree: !place.there })
     },
     stop: async (caller, sessionId) => {
       const reader = host.reader()

@@ -63,7 +63,7 @@ const searched = (c: CommandSpec) => [c.name, c.name.replace(/_/g, ' '), c.summa
  * optional argument the call shows besides the required ones, where those alone are refused (`model` changes nothing without one)
  */
 const OWNED_ELSEWHERE: readonly { tool: string; name: string; also?: readonly string[] }[] = [
-  ...['start', 'archive', 'stop', 'read'].map((name) => ({ tool: SESSIONS_TOOL.name, name })),
+  ...['create_sub', 'create', 'archive', 'stop', 'read'].map((name) => ({ tool: SESSIONS_TOOL.name, name })),
   { tool: SESSIONS_TOOL.name, name: 'model', also: ['effort'] },
   { tool: MAIL_TOOL.name, name: 'send' },
 ]

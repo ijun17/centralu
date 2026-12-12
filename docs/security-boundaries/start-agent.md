@@ -1,6 +1,6 @@
 # Starting other agents in the same project (#561)
 
-`sessions start` lets a session start another session in its own project, and `mail send`, `sessions stop` and
+`sessions create_sub` lets a session start another session in its own project, and `mail send`, `sessions stop` and
 `sessions archive` work with it ([agent-host/delegation/start-agent.md](../agent-host/delegation/start-agent.md)). A start
 never waits: the child's report comes to the caller by mail. It adds no reach the caller lacked (the child works on the
 same files under the same or a lower preset), but it multiplies what runs. The rules below apply under both presets
@@ -32,7 +32,7 @@ same files under the same or a lower preset), but it multiplies what runs. The r
 - **Work for a busy session** (#677, #1948 step 2): a turn that is not the requester's is never joined. Work sent by
   `mail send` to a session in a turn, on a card or at a limit waits as mail until the session is free and reaches it
   as a turn of its own, reported to the sender ([approvals.md](approvals.md)).
-- **The Assistant's children** (#853): the Assistant starts sessions with `sessions start` too, for light work
+- **The Assistant's children** (#853): the Assistant starts sessions with `sessions create_sub` too, for light work
   outside any project. Its child has no project and works in a folder of its
   own under `<data>/orchestrator-agents`, never the Assistant's, so nothing it writes lands where the Assistant
   reads (Codex loads `.agents/skills` from a session's folder whatever the trust) and no two children share one; the

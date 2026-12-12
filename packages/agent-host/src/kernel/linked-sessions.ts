@@ -90,11 +90,11 @@ export type LinkedSessions = {
   projects(need?: ProjectNeed): Promise<ProjectLookup>
   /** `preset` is `ask` when none is given; the caller caps it (#838). For start_agent's child (#1038): `agentDepth` as `CreateSessionParams.agentDepth`;
    * `callerPreset` (#1273, `CreateSessionParams.fromHub`) is `auto` only once the machine said it takes it (`hubAuto`). The answer's `preset` is what the
-   * machine started it under, as it says; `worktreeBase`, where its worktree forked as a local start words it (#1488), is absent from an older machine */
+   * machine started it under, as it says. A child's worktree there is its place (#2677, `makePlace`), so none is asked here */
   createSession(
     project: LinkedProject,
-    opts: { tool?: ToolName; name?: string; preset?: PermissionPreset; model?: string; effort?: string; worktreeBranch?: string; agentDepth?: number; callerPreset?: PermissionPreset },
-  ): Promise<Outcome<{ sessionId: string; name: string; preset?: PermissionPreset; worktreeBase?: string }>>
+    opts: { tool?: ToolName; name?: string; preset?: PermissionPreset; model?: string; effort?: string; agentDepth?: number; callerPreset?: PermissionPreset },
+  ): Promise<Outcome<{ sessionId: string; name: string; preset?: PermissionPreset }>>
   /** Whether a machine runs an `auto` caller's child under `auto` too: its "Allow auto from a linked computer" switch (#1273) */
   hubAuto(machineId: string): Promise<Outcome<{ allowed: boolean }>>
   /**

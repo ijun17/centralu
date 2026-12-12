@@ -17,7 +17,7 @@ read path, and one rule decides it (`StopNotices.quotes`), which the notice to t
 - the sender is a session that can read the stopped session with `sessions read` (its role's `reads` rule,
   asked through `SessionTools.reads`);
 - the cut turn is the session's latest in the mailbox's record of turns, and the sender's own message started it: a mail the
-  mailbox delivered, or work the sender gave it (a `sessions start` task), whose task row the turn names as
+  mailbox delivered, or work the sender gave it (a `sessions create_sub` or `create` task), whose task row the turn names as
   its starter and the sender sent. A turn the CLI started by itself, or the person's, is never quoted;
 - every message the mailbox delivered into that turn is the sender's;
 - every user row the session stored since the row its turn before began after names the sender in `from`, not as a relayed
@@ -84,7 +84,7 @@ This is not opened by `auto` (it narrows #603 for this one control, as the mailb
 `docs/plans/mailbox.md` §9.6): two `auto` sessions are the same permission class, the CLI's default delivers between
 them at once, and that would reach another Centralu session past the relations, the record and the guards its own
 messaging keeps. The controls cover workers, assistants, coordinators, worktree managers, app agents,
-children `sessions start` started and resumed sessions, including fresh keeper processes.
+children `sessions create_sub` started and resumed sessions, including fresh keeper processes.
 
 What holds, and what does not, said plainly (CLI 2.1.263 to 2.1.299 read and measured):
 

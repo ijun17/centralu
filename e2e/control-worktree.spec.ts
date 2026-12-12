@@ -96,7 +96,7 @@ test('Deleting a non-worktree session never mentions worktrees', async ({ page }
 
 /**
  * The session tree (#69, #561): a worktree session the person makes stands on its own, and one a session started
- * (a sessions start) is drawn nested under that session. The worktree manager the tree used to hang from was folded into
+ * (a sessions create_sub) is drawn nested under that session. The worktree manager the tree used to hang from was folded into
  * ordinary sessions (#561 part 3), so making a worktree session adds no manager row.
  */
 test('A worktree session the person makes stands on its own; one a session started sits under that session', async ({ page }) => {
@@ -111,7 +111,7 @@ test('A worktree session the person makes stands on its own; one a session start
   await expect(sidebar.getByText('Worktree manager', { exact: true })).toHaveCount(0)
   await expect(page.locator('li[data-nested]')).toHaveCount(0)
 
-  // The host opens a worktree child started by that session (a sessions start), linked to it
+  // The host opens a worktree child started by that session (a sessions create_sub), linked to it
   await page.evaluate(() => {
     const m = (window as any).__mock
     const parent = [...m.sessions.values()][0]

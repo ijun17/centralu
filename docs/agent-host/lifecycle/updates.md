@@ -178,7 +178,7 @@ unreadable list ends nothing). It signals each child's process group through the
 
 The automatic mode ("Automatic updates", on unless the person turned it off) still waits for the keeper to report nothing busy. An
 update stops the host (by the keeper), and that stop is what a busy host can
-lose: a Centralu tool call still running (an app tool, a `sessions start` waiting on its consent card) is cut and has to be
+lose: a Centralu tool call still running (an app tool, a `sessions create_sub` waiting on its consent card) is cut and has to be
 tried again, and running turns are cut and continued. An Assistant with working children has their turns running, so
 dropping the busy rule would cut work on every automatic apply. An agent's explicit apply makes that choice for
 itself, as a person pressing the button does, and its own call is answered before the stop begins.

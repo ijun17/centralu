@@ -104,7 +104,7 @@ export const SessionInfo = z.object({
    */
   parentSessionId: z.string().nullable().default(null),
   /**
-   * The session that started this one (`sessions start`), in this project or another (design §6); the sidebar hangs a child
+   * The session that started this one (`sessions create_sub`, or the Assistant's `create` in another project, design §6); the sidebar hangs a child
    * under it only within one project. What an older peer reads: docs/protocol.md §3.3 ("Fields whose meaning moved").
    */
   askedBy: z.string().nullable().optional(),

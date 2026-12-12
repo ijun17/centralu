@@ -35,7 +35,8 @@ describe('find and help', () => {
 
   // #2791: what the sessions or mail tool does is pointed to first, by its action's name or tag, the commands still listed
   it.each([
-    [['start', 'session', 'subagent'], 'Another tool does this: sessions(action="start", args={task: "…"}): a new session; this is the subagent to start when asked for one.'],
+    [['create_sub', 'session', 'subagent'], 'Another tool does this: sessions(action="create_sub", args={task: "…"}): a new session that works for you, in your project and under you in the sidebar; this is the subagent to start when asked for one.'],
+    [['create', 'session'], 'Another tool does this: sessions(action="create", args={project: "…", task: "…"}): a new session at the top level of a project, on the machine that holds it.'],
     [['archive', 'session'], 'Another tool does this: sessions(action="archive", args={sessionId: "…"}): move a finished session to the archive'],
     [['Message'], 'Another tool does this: mail(action="send", args={to: "…", kind: "ask", text: "…"}): a new ask or note'],
     // Its required argument alone is refused ("give model, effort or both"), so the call shows effort too
@@ -46,9 +47,9 @@ describe('find and help', () => {
   })
 
   it('keeps the areas when no command matches, after the other tool, and adds nothing for a word no action is named by', async () => {
-    expect((await run({}, 'find', { words: 'spawn' })).text).toMatch(/^Another tool does this: sessions\(action="start", args=\{task: "…"\}\): [^\n]+\nNo command matches "spawn"\. The areas: /)
+    expect((await run({}, 'find', { words: 'spawn' })).text).toMatch(/^Another tool does this: sessions\(action="create_sub", args=\{task: "…"\}\): [^\n]+\nNo command matches "spawn"\. The areas: /)
     expect((await run({}, 'find', { words: ['link', 'machine'] })).text).not.toContain('Another tool')
-    // "agent" names the agent_* commands; subagent and spawn lead to sessions start
+    // "agent" names the agent_* commands; subagent and spawn lead to sessions create_sub
     expect((await run({}, 'find', { words: 'agent' })).text).not.toContain('Another tool')
   })
 

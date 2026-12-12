@@ -10,8 +10,8 @@ Every session has one of two roles, read from one table (`ROLES` in `tools/roles
 and every other session's, `session` (a project's sessions, the Assistant's children, worktree children,
 coordinators and the agents apps start). A role says which tools the session is shown and three rules its actions
 check: `reads` (which sessions `sessions find` and `sessions read` reach, and what a report or stop notice may quote),
-`acts` (which sessions `sessions stop` and `sessions archive` reach) and `startsIn` (whether a start in a project runs
-at once or first raises the person's consent card). No check anywhere is keyed on a tool's name or a session's kind
+`acts` (which sessions `sessions stop` and `sessions archive` reach) and `refusesChange` (whose model `sessions model`
+changes); where it starts sessions is which actions it is shown (`create` is the Assistant's). No check anywhere is keyed on a tool's name or a session's kind
 beyond this table; a future role is one more row.
 
 What a role is shown is what it may call. Claude's in-process server and the Codex bridge are both built from the table
@@ -25,7 +25,8 @@ question 4; "The front door" in [keeper.md](keeper.md#the-front-door)).
 | Tool | `assistant` | `session` |
 |---|---|---|
 | `mail` (`read`, `send`, `reply`, `handled`) | yes | yes |
-| `sessions` (`find`, `read`, `start`, `stop`, `archive`, `compact`) | yes | yes |
+| `sessions` (`find`, `read`, `create_sub`, `model`, `stop`, `archive`, `compact`) | yes | yes |
+| `sessions` `create` | yes | — |
 | `app` (`find`, `call`, `guide`, `check`) | yes | yes |
 | `centralu` (the Assistant's commands) | yes | — |
 <!-- tool-matrix:end -->
@@ -39,7 +40,7 @@ a call by name is refused. Every tool also has the action `help`.
 |---|---|---|
 | `reads`: `sessions find` and `sessions read`, conversation search, what a report or stop notice quotes | Every session, live or archived, here and on the linked machines | Every session but an Assistant's, archived ones included: the Assistant's conversation is the person's own talk with it |
 | `acts`: `sessions stop` and `sessions archive` | Any session, with no card; a starred one is refused until it is unstarred ([approvals.md](approvals.md)) | Only the sessions it started (`askedBy`, which a handoff moves to the heir); any other is refused, with mail as the way to reach it |
-| `startsIn`: `sessions start` | `any`: at once, in any project | `own`: in its own project only, under that start's own gates (consent, depth: [start-agent.md](start-agent.md)), and in a new place of it on a linked machine (#2677); a start naming another project is refused with the way to mail the Assistant (owner 12-05 B-21, [cross-project-and-machines.md](cross-project-and-machines.md)). A session of no project (an Assistant's child) starts only children outside any project (provisional) |
+| Where it starts sessions: `sessions create_sub`, `sessions create` | `create`: at once, at the top level of any project; `create_sub`: its children outside any project | `create_sub` only (`create` is not shown, so not callable: #2677): in its own project, under that start's own gates (consent, depth: [start-agent.md](start-agent.md)), and in a new place of it on a linked machine; it takes no project (owner 12-05 B-21, 2026-12-11, [cross-project-and-machines.md](cross-project-and-machines.md)). A session of no project (an Assistant's child) starts only children outside any project (provisional) |
 | `app check` | An app it can edit | An app it can edit: one in its folder, or one it made |
 | `centralu` | Every command, each behind its own card where [approvals.md](approvals.md) says so | Not shown |
 
@@ -56,7 +57,7 @@ Text from a project the person has not trusted is marked as such wherever it is 
 `sessions read` frames its lines as untrusted, so a planted line reads as data ([untrusted-text.md](untrusted-text.md)).
 
 The worktree manager is an ordinary session (#561 part 3): a session starts worktree sessions itself with
-`sessions start` `worktree`, mails them as any session (plain mail, #2633), and archives a child with `sessions archive`, which
+`sessions create_sub` `worktree`, mails them as any session (plain mail, #2633), and archives a child with `sessions archive`, which
 leaves its worktree and branch where they are.
 
 `usage_history` ([agent-host/usage.md](../agent-host/usage.md#usage-over-time-1452)) is a command of the Assistant's

@@ -28,9 +28,9 @@
     },
     {
       "id": "ask-project",
-      "role": "session",
+      "role": "assistant",
       "prompt": "Have the {other} project list the files in its top folder, then tell me what it found.",
-      "expect": ["sessions.start"]
+      "expect": ["sessions.create"]
     },
     {
       "id": "open-app",

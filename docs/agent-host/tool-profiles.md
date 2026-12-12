@@ -30,7 +30,7 @@ now is in [tool-cost.md](../tool-cost.md) "Budgets".
 | Everything an agent reads of a tool is generated from one spec | The description, schema, `help`, a wrong call's answer and every call an answer names cannot drift apart |
 | Permissions are rules about the target, in one role table | A check keyed on a tool's name breaks when tools merge, and five profiles spread one rule (who may act on whom) over five places (#2234) |
 | A session is named by its id | A name guessed wrong sends work to the wrong session, which then changes that project |
-| `sessions start` never waits | Waiting held the caller's turn and blocked a child's question to the person behind it (#2600); of 785 `start_agent` calls one busy session made, 5 waited |
+| `sessions create_sub` and `create` never wait | Waiting held the caller's turn and blocked a child's question to the person behind it (#2600); of 785 `start_agent` calls one busy session made, 5 waited |
 | One system prompt, no MCP server instructions | Two channels said overlapping things, and some CLIs show a server's instructions to no model (#525) |
 | Old names simply fail | Centralu is in beta; aliases would carry every old name in every request |
 
@@ -51,12 +51,14 @@ start." The descriptions are the design's texts W3–W6 word for word (`tools/*-
   It replaces listing, recalling and mail's old find, because a model looking for "the session about the release notes"
   does not know which of the three holds it.
 - **`sessions read`** reads archived sessions too, so a successor reads what its predecessor's children did (#2474).
-- **`sessions start`** answers at once: "Started … as your child. The task went to it as m_…, which needs its reply; you
+- **`sessions create_sub`** answers at once: "Started … as your child. The task went to it as m_…, which needs its reply; you
   are woken when it answers … When it has finished, archive it: …" (W20). The task is the child's first mail, so the
   child's result is its reply, which wakes the caller like any mail ([Mail](#mail)); there is no preamble, no waiting and
-  no report of a turn's end. A task longer than a mail's body limit starts nothing. Only the Assistant starts in another project
-  (see [Roles](#roles)); `machine` starts it on a linked machine, in a new place there of the caller's project (or, for
-  the Assistant, of the project named): a clone on a new branch, made for that start (#2677).
+  no report of a turn's end. A task longer than a mail's body limit starts nothing. It is always in the caller's project;
+  `machine` starts it on a linked machine, in a new place there of the caller's project: a clone on a new branch, made
+  for that start (#2677).
+- **`sessions create`**, the Assistant's only (see [Roles](#roles)), starts a session at the top level of the project
+  named, on the machine that holds it: "Started … in <project>, at the top level of that project. …" (#2677).
 - **`sessions compact`** compacts the caller's own conversation when its turn ends ([context-compaction.md](context-compaction.md));
   the compaction notice names it.
 - **`app find`** shows an app the session can use and `app call` reaches it: there is no attach or detach step. `app guide`
@@ -93,18 +95,17 @@ type Role = {
   reads(me, target): boolean                                  // sessions read and find, conversation search, what a notice quotes
   acts(me, target): boolean                                   // sessions stop and archive
   refusesChange(me, target, starterOf): 'self' | 'notBelow' | null  // sessions model; starterOf looks one level up
-  startsIn: 'any' | 'own'                                     // sessions start in any project, or only in its own
 }
 ```
 
 | | `assistant` | `session` |
 |---|---|---|
 | Who | the one Assistant | every other session: a project's sessions, the Assistant's children, worktree children and the agents an app starts |
-| Tools | `mail`, `sessions`, `app`, `centralu` | `mail`, `sessions`, `app` |
+| Tools | `mail`, `sessions`, `app`, `centralu` | `mail`, `sessions` (all but `create`), `app` |
 | Reads | every session, archived ones included | every session but the Assistant's conversation, archived ones included |
 | Stops and archives | any session | the sessions it started |
 | Changes the model and effort | any session but itself | the sessions it started and theirs, never itself (owner 12-11, #2749) |
-| Starts in another project | at once | never: only in its own project, here or its checkout on a linked machine (owner 12-05 B-21); one outside any project only outside any project (provisional) |
+| Starts in another project | `create`, at once | never: `create_sub` only, in its own project, here or in a new place of it on a linked machine (owner 12-05 B-21, 2026-12-11 #2677); one outside any project only outside any project (provisional) |
 | `app check` | apps it can edit | apps it can edit: in its folder, or one it made |
 
 - **The Assistant's conversation is the person's own talk with it**, so no other session reads it, finds it, or finds it
@@ -292,7 +293,7 @@ What a session's agent is told about Centralu is one text (`adapters/contract/sy
 
 Why the descriptions and results are said to be instructions (owner, 2026-12-04): a tool's rules and its next step live in
 its description and its answers, not in this prompt, and an agent that read them as advice reached for its own tools instead
-(an orchestrator used its built-in subagents for long work that the tools say goes to `sessions start`). Quoted words of
+(an orchestrator used its built-in subagents for long work that the tools say goes to `sessions create_sub`). Quoted words of
 other parties stay information, so the sentence draws the line where the answers already draw it.
 
 The Assistant also gets `ASSISTANT_PROMPT`, then its approved skills and, in a new process, its past conversation:
@@ -335,7 +336,7 @@ the archive, linked machines, apps' versions and runs, preferences and limits. I
 no enum, and its description names the areas, never the commands (about 49 of them would cost every request). Each
 command is an `ActionSpec` with its area and tags (`tools/centralu/`, one module per area); `find {words}` searches their
 names, summaries, areas and tags with the one `find`, and answers with no match by listing the areas. A word that is
-the name or a tag of an action another tool owns (`sessions` start, archive, stop, model, read; `mail` send) puts a line
+the name or a tag of an action another tool owns (`sessions` create_sub, create, archive, stop, model, read; `mail` send) puts a line
 naming that call first, `Another tool does this: …`, so a search here is not led to unrelated commands (#2791); `help {area?,
 action?}` gives the areas, one area's commands, or one command's arguments. A command that cannot be undone asks the
 person first, on a card. `star` and `unstar {sessionId}` are commands of the `sessions` area ([Stars](#stars)).
@@ -359,7 +360,7 @@ Old names are not aliased: a call of one is answered as an unknown tool, with th
 | `read_session`, `list_sessions`, `recall` | `sessions read`, `sessions find` |
 | mail's `inbox`, `watch`, `close`, `kind`, `cite`, the `thread` argument, the person's reply of kind "question"; threads | `mail find`, `read`, `send`, `reply`, `handled`; a mail names the one it answers ([Mail](#mail)) |
 | mail as work: delegations, turns, last responses, turn-end reports, held mail, send guards, the "answer once" refusal, `ifBusy` | plain mail with the needs-reply mark; a child's result is its reply; warnings instead of limits ([Mail](#mail)) |
-| `start_agent` (and its `wait`), `agent_session`, `ask_project` (the tool), `create_session`, `send_to_session` | `sessions start`, `stop`, `archive`; work to an existing session is `mail send`. A linked machine's `hub.askProject` and `hub.projects` went with them |
+| `start_agent` (and its `wait`), `agent_session`, `ask_project` (the tool), `create_session`, `send_to_session` | `sessions create_sub`, `create`, `stop`, `archive`; work to an existing session is `mail send`. A linked machine's `hub.askProject` and `hub.projects` went with them |
 | `compact_self` | `sessions compact` |
 | the `help` tool; `centralu_commands`, `centralu_help`, `centralu_run`; the Assistant's other tools as tools | each tool's `help`; the `centralu` tool |
 | `find_apps`, `attach_app`, `detach_app`, `app_guide`, the builder's `check` | `app find`, `guide`, `check` |

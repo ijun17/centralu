@@ -10,8 +10,8 @@ project's trunk as the remote has it (#1484, `resolveForkBase`): the trunk is fe
 child forks from `origin/<trunk>`, never from the checkout's HEAD, which may be any branch; with no remote, a failed or timed-out fetch, or an
 untrusted project it forks from the newer of the local trunk and the remote-tracking ref last fetched, and with no trunk found at all from HEAD.
 A fetch that failed is remembered per repository and remote for 5 minutes (#1488, `gitFetchBranch`): no start asks again meanwhile, so an
-unreachable remote costs one wait, not one per start. Where the worktree forked from is the start answer's note for a local start, the
-`worktreeBase` of `agents.createSession`'s answer for a linked machine's (an older machine leaves it out), and a session notice for the person when a remote was not fetched.
+unreachable remote costs one wait, not one per start. Where the worktree forked from is the start answer's note for a local start (a place on a linked machine says what it
+holds instead: [start-agent-linked-machine.md](start-agent-linked-machine.md)), and a session notice for the person when a remote was not fetched.
 A branch asked for that is already there (#1662, a pull request's handed to a new session; `WorktreeSessions.takeBranch`)
 is not forked: the worktree starts on it as the remote has it, fetched (trusted projects only), tracking it when only the remote
 has it. A local branch behind the remote is moved to its head when every commit of its own was on the remote at some point
@@ -118,7 +118,7 @@ Codex starts no language server.
 
 **Code intelligence is off for a child.** `codeIntelligenceOff` (sessions/session-facts.ts) is the rule: a child
 (`isChildSession`: a started child, a fork, an app's agent) starts without it unless its start request carries
-`lsp: true` (`AgentStartRequest.lsp`), which the `sessions` start action does not offer; sessions the person starts,
+`lsp: true` (`AgentStartRequest.lsp`), which `sessions` create_sub offers and create does not; sessions the person starts,
 and the Assistant keep the person's own setting. Research, docs, small fixes and tests do well with
 search and a final typecheck; Centralu does not guess the task's kind from its words, and an argument for the rare
 refactor would ride in every request. The decision is made once,
