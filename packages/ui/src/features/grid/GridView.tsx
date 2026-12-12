@@ -102,6 +102,11 @@ export function GridView() {
   // A preview packs into the same columns, so the aimed-at cell keeps its width; with spans its height can change (#53)
   const laid = preview ? packGrid(order.map((id) => askedOf(id).span), cols, gridSpanRoom(cols, height)) : arranged
   const rows = laid.rows
+  /*
+    The panels stay in the saved order in the DOM and the preview moves them only by their cells (#2844): a moved node
+    is laid out and painted again whole and resets its conversation's scroll, one long frame per panel in WebKit.
+  */
+  const cellOf = new Map(laid.cells.map((cell, i) => [order[i], cell]))
 
   // Every app on the grid gets a view; the view opens itself (`home`), so an app that cannot run shows why, with a button
   const appKeys = shown.flatMap((p) => (p.kind === 'app' ? [appKeyOf(p.projectId, p.appId, p.machine)] : [])).join('\n')
@@ -181,11 +186,13 @@ export function GridView() {
             gridTemplateRows: wholePixelTracks(rows),
           }}
         >
-          {order.map((id, i) => {
+          {visible.map((id) => {
             const panel = byKey.get(id)!
             const session = panel.kind === 'session' ? sessions[id] : undefined
             const look = session ? lookOf({ ...session, openQuestions: session.pendingQuestions.length, unread: isUnread(session) }) : 'idle'
-            const cell = laid.cells[i]!
+            const cell = cellOf.get(id)
+            // packGrid gives every panel of `order` a cell, and `order` holds the same panels as `visible`
+            if (!cell) return null
             const asked = askedOf(id)
             return (
               <div

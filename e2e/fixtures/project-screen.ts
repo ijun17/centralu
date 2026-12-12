@@ -18,12 +18,13 @@ export const setup = (page: Page, projects: string[]) => controlSetup(page, { pr
 /** A new session in `projectName`, started at once from its menu, with no first instruction (fixtures/control.ts) */
 export const newSession = (page: Page, projectName: string): Promise<string> => controlNewSession(page, projectName)
 
-/** The panels on the project screen, in the order they stand */
+/** The panels on the project screen, in the order they stand, row by row: a drag's preview moves them by CSS `order` (#2844) */
 export const panels = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="project-grid"] [data-testid^="project-panel-"]')].map((el) =>
-      el.getAttribute('data-testid')!.slice('project-panel-'.length),
-    ),
+    [...document.querySelectorAll('[data-testid="project-grid"] [data-testid^="project-panel-"]')]
+      .map((el) => ({ id: el.getAttribute('data-testid')!.slice('project-panel-'.length), r: el.getBoundingClientRect() }))
+      .sort((p, q) => Math.round(p.r.top) - Math.round(q.r.top) || p.r.left - q.r.left)
+      .map((p) => p.id),
   )
 
 /**
@@ -100,6 +101,10 @@ export async function dragPanel(page: Page, from: string, to: string, side: 'bef
   await page.evaluate((id) => {
     const w = window as any
     w.__dt = new DataTransfer()
+    // The preview moves no panel node, which WebKit would lay out and paint again whole (GridView, #2844)
+    w.__moved = 0
+    const cells = document.querySelector(`[data-testid="project-panel-${id}"]`)!.parentElement!
+    new MutationObserver((m) => (w.__moved += m.length)).observe(cells, { childList: true })
     document
       .querySelector(`[data-testid="project-panel-${id}"] [data-testid="pane-header"]`)!
       .dispatchEvent(new DragEvent('dragstart', { dataTransfer: w.__dt, bubbles: true }))
@@ -124,6 +129,7 @@ export async function dragPanel(page: Page, from: string, to: string, side: 'bef
     { to, side },
   )
   await expect(page.getByTestId(`project-panel-${to}`)).toHaveAttribute('data-drop', side)
+  expect(await page.evaluate(() => (window as any).__moved)).toBe(0)
   await page.evaluate((to) => {
     document
       .querySelector(`[data-testid="project-panel-${to}"]`)!

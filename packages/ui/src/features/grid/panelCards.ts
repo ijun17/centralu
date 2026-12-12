@@ -101,9 +101,9 @@ export function usePanelDrag() {
     aim: (id: string, e: DragEvent<HTMLElement>) => {
       if (dragging === id) return
       const before = dropsLeft(e.currentTarget.getBoundingClientRect(), e.clientX)
-      // dragover fires continuously, even with the pointer still — only re-render on change
+      // dragover fires continuously, even with the pointer still — only re-render on change. The preview moves no node,
+      // so no scroll is taken
       if (over?.id === id && over.before === before) return
-      snapshotScroll()
       setOver({ id, before })
     },
     clearDrag: () => {
