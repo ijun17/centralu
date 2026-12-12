@@ -31,7 +31,7 @@ Sessions holding subagent steps that archive_subagent_steps can move to the sess
 
 ## the Assistant's sessions archive > moves an idle session with no card, keeping what the window's delete keeps (#1512)
 > sessions {"action":"archive","args":{"sessionId":"id1"}}
-< Archived "Old work" (id1); it stays readable.
+< Archived "Old work" (id1); it stays readable by its id, though find no longer lists or searches it.
 Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
 
 ## the Assistant's sessions archive > refuses before moving anything: itself, an id no session has, a bad id
@@ -44,13 +44,13 @@ Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
 
 ## the Assistant's sessions archive > archives a busy session, a coordinator and its own child at once, with no card
 > sessions {"action":"archive","args":{"sessionId":"id1"}}
-< Archived "Busy" (id1); it stays readable.
+< Archived "Busy" (id1); it stays readable by its id, though find no longer lists or searches it.
 Next: sessions(action="read", args={sessionId: "id1"}) still reads it.
 > sessions {"action":"archive","args":{"sessionId":"id3"}}
-< Archived "Lead" (id3); it stays readable.
+< Archived "Lead" (id3); it stays readable by its id, though find no longer lists or searches it.
 Next: sessions(action="read", args={sessionId: "id3"}) still reads it.
 > sessions {"action":"archive","args":{"sessionId":"id5"}}
-< Archived "Child" (id5); it stays readable.
+< Archived "Child" (id5); it stays readable by its id, though find no longer lists or searches it.
 Next: sessions(action="read", args={sessionId: "id5"}) still reads it.
 
 ## delete_archived > asks naming the session, what it holds and that it cannot be undone, then deletes it for good on Allow

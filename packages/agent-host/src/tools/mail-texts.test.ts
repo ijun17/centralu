@@ -33,7 +33,7 @@ describe('MAIL_TEXTS', () => {
     await w.advance(0)
     expect(w.to('b')[0]!.input.text).toBe(
       `[Centralu] Ask from "alpha" (a), an agent, not the person. It needs your answer. Id: ${m.id}\n> Fix the flaky inbox test.\n` +
-        `Its answer or result, when you have it: mail(action="reply", args={mailId: "${m.id}", kind: "answer", text: "…"}). A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`,
+        `Its answer or result, when you have it: mail(action="reply", args={mailId: "${m.id}", kind: "answer", text: "…"}); nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`,
     )
     w.endTurn('b')
     const note = w.mailbox.reply(A, { mailId: m.id, kind: 'note', text: 'Take your time.' }).message
@@ -54,7 +54,7 @@ describe('MAIL_TEXTS', () => {
     await w.advance(0)
     expect(w.to('a').at(-1)!.input.text).toBe(
       `[Centralu] Answer from "beta" (b), an agent, not the person, in reply to ${asked.id} "Which branch?". Id: ${r.message.id}\n> main\n` +
-        `It ends your ${asked.id}. If it is not what you asked for, say so: mail(action="reply", args={mailId: "${r.message.id}", kind: "ask", text: "…"}). You still owe "beta" (b) the answer to ${task.id} "Fix the flaky inbox test.".`,
+        `It ends your ${asked.id} and needs no reply. If it is not what you asked for, say so: mail(action="reply", args={mailId: "${r.message.id}", kind: "ask", text: "…"}). You still owe "beta" (b) the answer to ${task.id} "Fix the flaky inbox test.".`,
     )
   })
 

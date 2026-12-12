@@ -7,7 +7,7 @@ import { action, findWords, type ActionSpec, type ToolSpec } from './action-tool
 import { toolRefusal, wordsRefused } from './answer.js'
 import { givenWords, wordsTooLong } from '../kernel/find.js'
 import { call, FILL } from '../kernel/call-shape.js'
-import { others, type ToolContext } from './context.js'
+import { others, sessionNamed, type ToolContext } from './context.js'
 import { resolve, shortId, unresolvedText } from '../kernel/session-ref.js'
 import { SINCE_FORMS, sinceOf, sinceRefused } from './since.js'
 import { archivedRefusal, mailRefusal } from './mail-texts.js'
@@ -92,10 +92,17 @@ function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { 
   return { to: { sessionId: r.session.id } }
 }
 
+/** The id the caller writes for the session at `address`, when its role reads that session; null for the person, an app or a session it may not read */
+function readableId(ctx: ToolContext, address: string, ops: MailView): string | null {
+  const id = ops.party(address)?.id
+  return id && sessionNamed(ctx, id, others(ctx)).ok ? id : null
+}
+
 const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'find',
-    summary: 'mail, sent and received. With no args: your unread mail and mail waiting for your answer. With sessionId: that session\'s mail.',
+    summary: 'mail, sent and received.',
+    detail: 'With no args: your unread mail and mail waiting for your answer.',
     args: z.object({
       words: findWords().optional(),
       since: z.string().optional().describe(`sent since: ${SINCE_FORMS}`),
@@ -123,7 +130,8 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'read',
-    summary: 'one mail, with what it answers and its replies. With no mailId: your unread mail.',
+    summary: 'one mail, with what it answers and its replies.',
+    detail: 'With no mailId: your unread mail.',
     args: z.object({ mailId: MAIL_ID.optional() }),
     run: (a, ctx) =>
       withOps(ctx, 'read', async (ops) => {
@@ -162,12 +170,12 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
         const r = recipient(ctx, a.to, { send: true })
         if ('refused' in r) return r.refused
         const sent = await ops.send({ to: r.to, text: a.text, needsReply: a.kind === 'ask', ...(a.choices ? { choices: a.choices } : {}) })
-        return sentText(sent, a.kind, r.note, ops)
+        return sentText(sent, a.kind, r.note, ops, readableId(ctx, sent.to, ops))
       }),
   }),
   action({
     name: 'reply',
-    summary: 'an answer, ask or note to that mail. A question back is an ask.',
+    summary: 'an answer, ask or note to that mail.',
     detail:
       'kind is required. "answer": your answer or result; it ends the ask you owe at mailId or nearest above it. On an ask with choices give choice (its number), or text to answer in words. ' +
       '"ask": the other side must answer it; what you owe stays yours. "note": more to say; nobody owes anything for it.',
@@ -186,7 +194,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'handled',
-    summary: 'a mail you got that needs nothing from you (its sender is told), or one you sent that no longer needs an answer.',
+    summary: 'a mail you got that needs nothing from you, or one you sent that no longer needs an answer.',
     args: z.object({ mailId: MAIL_ID }),
     run: (a, ctx) =>
       withOps(ctx, 'handled', async (ops) => {
@@ -206,6 +214,6 @@ export const MAIL_TOOL: ToolSpec<ToolContext> = {
   name: 'mail',
   title: 'messages between agents and the person',
   purpose:
-    'Use this for every message between agents, and to the person. Every mail has a kind. "ask": its reader must answer it, and is reminded if it rests without answering. "answer": your answer or result to an ask you got; only this or handled ends it. "note": nobody owes anything. Do not mail only to acknowledge, thank or report progress nobody asked for. To see how another session\'s work is going, read it with sessions.',
+    'Use this for every message between agents, and to the person. Every mail has a kind. "ask": its reader must answer it. "answer": your answer or result to an ask you got. "note": nobody owes anything.',
   actions: ACTIONS,
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { CENTRALU_MCP_NAME, type RoleName } from '../adapters/contract/tool-contract.js'
-import { ROLE_NAMES } from './roles.js'
+import { FIRST_LEVEL, ROLE_NAMES, type Standing } from './roles.js'
 import { servedTools } from './runner.js'
 import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-prompt.js'
 
@@ -15,10 +15,10 @@ export const TOOL_ROLES = ROLE_NAMES
 
 /**
  * The ceiling on what a role's tools and prompt lines cost (`definitionChars + promptChars`), read from the generated text
- * (docs/tool-cost.md "Budgets"): what the texts the owner chose cost, to be trimmed line by line (#2749 item 5). Lowering
- * one is anyone's change; raising one is the owner's.
+ * (docs/tool-cost.md "Budgets"): what the texts cost after their line-by-line trim (#2749 item 5), plus a small margin.
+ * Lowering one is anyone's change; raising one is the owner's.
  */
-export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 4709, assistant: 6834 }
+export const RESIDENT_BUDGET_CHARS: Record<RoleName, number> = { session: 3750, assistant: 5350 }
 
 export type ServedDefinition = {
   /** The name the model sees: `mcp__<server>__<tool>` */
@@ -33,8 +33,8 @@ export function definitionChars(name: string, description: string, inputSchema: 
   return JSON.stringify({ name, description, input_schema: inputSchema }).length
 }
 
-export function servedDefinitions(role: RoleName): ServedDefinition[] {
-  return servedTools(role).map((t) => {
+export function servedDefinitions(role: RoleName, standing: Standing = FIRST_LEVEL): ServedDefinition[] {
+  return servedTools(role, standing).map((t) => {
     const name = `mcp__${CENTRALU_MCP_NAME}__${t.name}`
     return { name, description: t.description, inputSchema: t.inputSchema, chars: definitionChars(name, t.description, t.inputSchema) }
   })
@@ -54,8 +54,9 @@ export type ResidentCost = {
   prefixHash: string
 }
 
-export function residentCost(role: RoleName): ResidentCost {
-  const defs = servedDefinitions(role)
+/** `standing`: where the session stands, which changes the sessions tool's purpose (a child's is longer than a level-1 session's) */
+export function residentCost(role: RoleName, standing: Standing = FIRST_LEVEL): ResidentCost {
+  const defs = servedDefinitions(role, standing)
   const prompt = promptOf(role)
   return {
     role,

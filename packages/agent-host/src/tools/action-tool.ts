@@ -39,6 +39,11 @@ export type ToolSpec<C> = {
   actions: readonly ActionSpec<C>[]
   /** What the refusal of an unknown action adds after the list of actions (W24) */
   unknownHint?: string
+  /**
+   * Its description names the optional arguments too (owner 2026-12-12, #2749 item 5): measured, without them a session
+   * read `sessions` help before every start, read or find
+   */
+  optionalNames?: true
 }
 
 /** What every tool takes: an action and its arguments, which Claude sends as JSON text and Codex as an object */
@@ -47,23 +52,24 @@ export const findWords = () => z.union([z.string(), z.array(z.string())]).descri
 
 export const ACTION_ARGS = z.union([z.record(z.string(), z.unknown()), z.string()]).optional()
 
-/** `{id, turns?}`: an action's arguments as one line, required ones first. '' for none */
-export function argLine(schema: z.ZodObject<z.ZodRawShape>): string {
+/** `{id, turns?}`: an action's arguments as one line, required ones first; without `optional`, the required ones only. '' for none */
+export function argLine(schema: z.ZodObject<z.ZodRawShape>, optional = true): string {
+  const isOptional = (f: z.core.$ZodType) => z.safeParse(f, undefined).success
   const keys = Object.entries(schema.shape)
-  if (!keys.length) return ''
-  const optional = (f: z.core.$ZodType) => z.safeParse(f, undefined).success
-  const ordered = [...keys.filter(([, f]) => !optional(f)), ...keys.filter(([, f]) => optional(f))]
-  return `{${ordered.map(([k, f]) => (optional(f) ? `${k}?` : k)).join(', ')}}`
+  const ordered = [...keys.filter(([, f]) => !isOptional(f)), ...(optional ? keys.filter(([, f]) => isOptional(f)) : [])]
+  if (!ordered.length) return ''
+  return `{${ordered.map(([k, f]) => (isOptional(f) ? `${k}?` : k)).join(', ')}}`
 }
 
-export const actionLine = (a: ActionSpec<unknown>) => [a.name, argLine(a.args)].filter(Boolean).join(' ')
+export const actionLine = (a: ActionSpec<unknown>, optional = true) => [a.name, argLine(a.args, optional)].filter(Boolean).join(' ')
 
 /**
- * The tool's description: its purpose, then one line per action it shows this seat, with the names of its arguments and
- * no types (`?` marks one that may be left out). The types, values and defaults are help's: they are read when needed
+ * The tool's description: its purpose, then one line per action it shows this seat, with the names of its required
+ * arguments and no types (owner 12-06, #2678): the optional ones, types, values and defaults are help's, read when needed.
+ * A tool that sets `optionalNames` shows the optional names too, marked `?`
  */
 export function toolDescription<C>(spec: ToolSpec<C>, shown: readonly ActionSpec<C>[], standing: Standing = FIRST_LEVEL): string {
-  return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${actionLine(a)}: ${a.summary}`).join('\n')}`
+  return `${spec.purposeFor?.(standing) ?? spec.purpose}\nActions:\n${shown.map((a) => `- ${actionLine(a, spec.optionalNames === true)}: ${a.summary}`).join('\n')}`
 }
 
 /** The input schema every tool has: the actions it shows this seat, plus help */

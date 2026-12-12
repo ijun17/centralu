@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RESIDENT_BUDGET_CHARS, residentCost } from './tool-cost.js'
-import { ROLE_NAMES } from './roles.js'
+import { FIRST_LEVEL, ROLE_NAMES, type RoleName, type Standing } from './roles.js'
 import { runTool, servedTools } from './runner.js'
 import { usage } from './action-tool.js'
 import { APP_TOOL } from './app-tool.js'
@@ -24,8 +24,16 @@ describe('the tools a role is served', () => {
     }
   })
 
-  it.each(ROLE_NAMES)('keeps the %s’s generated tools and prompt within its budget', (role) => {
-    const c = residentCost(role)
+  /*
+   * Every standing a session can have, the longest purposes included: the last of the most levels the person can allow (4),
+   * started by an app, and a level that could not be read. The Assistant has no project and no parent, so it is always level 1
+   */
+  const STANDINGS: Record<RoleName, readonly Standing[]> = {
+    session: [FIRST_LEVEL, { level: 2, levels: 3, byApp: false }, { level: 4, levels: 4, byApp: false }, { level: 4, levels: 4, byApp: true }, { level: null, levels: 4, byApp: true }],
+    assistant: [FIRST_LEVEL],
+  }
+  it.each(ROLE_NAMES.flatMap((role) => STANDINGS[role].map((s) => [role, s] as const)))('keeps the %s’s generated tools and prompt within its budget at %o', (role, standing) => {
+    const c = residentCost(role, standing)
     expect(c.definitionChars + c.promptChars).toBeLessThanOrEqual(RESIDENT_BUDGET_CHARS[role])
   })
 })

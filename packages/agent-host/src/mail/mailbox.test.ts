@@ -42,7 +42,7 @@ describe('an ask', () => {
   it('is marked for its reader until it answers; the answer goes back to the sender, ends it, and needs none itself', async () => {
     const w = world()
     const sent = await w.tool(A, 'send', { to: B, text: 'Which branch?', kind: 'ask' })
-    expect(sent.text).toBe(`Sent to "beta" (b2222222) as ${sentId(sent.text)}. You are woken when it answers; meanwhile do other work or end your turn.`)
+    expect(sent.text).toBe(`Sent to "beta" (b2222222) as ${sentId(sent.text)}. You are woken when it answers; meanwhile do other work or end your turn. To see how it is going without interrupting it: sessions(action="read", args={sessionId: "b2222222"}).`)
     const id = sentId(sent.text)
     expect(w.row(id, at(B))).toMatchObject({ settled: null })
     const replied = await w.tool(B, 'reply', { mailId: id, kind: 'answer', text: 'main' })
@@ -274,7 +274,7 @@ describe('find and read', () => {
         `[Centralu] Ask from "alpha" (a1111111), an agent, not the person. It needs your answer. Id: ${q}`,
         '> Keep the flag?',
         'Choices (answer with choice: <number>, or in words):\n1. Keep it\n2. Remove it',
-        `Its answer or result, when you have it: mail(action="reply", args={mailId: "${q}", kind: "answer", text: "…"}). A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`,
+        `Its answer or result, when you have it: mail(action="reply", args={mailId: "${q}", kind: "answer", text: "…"}); nothing before it unless you need something. A question to its sender first: the same call with kind: "ask"; back what you say with evidence.`,
       ].join('\n'),
     )
     expect(w.row(q, at(B))?.readAt).not.toBeNull()
@@ -305,7 +305,7 @@ describe('find and read', () => {
     await w.tool(B, 'reply', { mailId: q, kind: 'answer', text: 'main' })
     const reply = newest(w, at(A))
     const read = (await w.tool(A, 'read', { mailId: reply.id })).text
-    expect(read).toContain(`[Centralu] Answer from "beta" (b2222222), an agent, not the person, in reply to ${q} "Which branch?". Id: ${reply.id}\n> main\nIt ends your ${q}. If it is not what you asked for, say so: mail(action="reply", args={mailId: "${reply.id}", kind: "ask", text: "…"}).`)
+    expect(read).toContain(`[Centralu] Answer from "beta" (b2222222), an agent, not the person, in reply to ${q} "Which branch?". Id: ${reply.id}\n> main\nIt ends your ${q} and needs no reply. If it is not what you asked for, say so: mail(action="reply", args={mailId: "${reply.id}", kind: "ask", text: "…"}).`)
     // The one mail it answers, not the chain above it (design §3 read)
     expect(read.match(/^It answers: /gm)).toHaveLength(1)
     expect(read).toContain(`It answers: ${q} to "beta" (b2222222),`)

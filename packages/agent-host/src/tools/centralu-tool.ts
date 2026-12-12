@@ -49,9 +49,8 @@ export const CENTRALU_DESCRIPTION = [
   SPEC.purpose,
   'Actions:',
   `- ${actionLine(FIND)}: ${FIND.summary}`,
-  '- help {area?, action?}: the areas, one area\'s commands, or one command\'s arguments.',
-  '- <command> {its args}: any command by name. A command that cannot be undone asks the person first.',
-  `Areas: ${AREAS.join(', ')}.`,
+  '- help: the areas, one area\'s commands, or one command\'s arguments.',
+  '- <command> {its args}: any command by name.',
 ].join('\n')
 
 const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('centralu', action, args)

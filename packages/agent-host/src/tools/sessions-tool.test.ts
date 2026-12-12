@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { runTool } from './runner.js'
 import { shortId } from '../kernel/session-ref.js'
 import { START_TEXTS } from './start-texts.js'
-import { sessionsPurpose } from './sessions-tool.js'
+import { SESSIONS_TOOL, sessionsPurpose } from './sessions-tool.js'
+import { MAIL_TOOL } from './mail-tool.js'
+import { toolDescription } from './action-tool.js'
 import { OWN_MODEL } from './seat-texts.js'
 import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 
@@ -96,7 +98,7 @@ describe('sessions create_sub and create', () => {
       start: async () => ({ state: 'started', session: { id: CHILD, name: 'summary' }, taskMail: 'h.m_01', project: null, machine: null, worktree: false }),
     })
     expect(r.text).toContain('Started "summary" (c2000000), as your child. The task went to it as h.m_01')
-    expect(r.text).toContain(' When it has finished, archive it: sessions(action="archive", args={sessionId: "c2000000"}).')
+    expect(r.text).toContain(' For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): sessions(action="archive", args={sessionId: "c2000000"}).')
     expect(r.calls[0]?.args).toEqual([PARENT, { task: 'Summarize README.md' }])
   })
 
@@ -140,6 +142,13 @@ describe('sessions create_sub and create', () => {
     expect(over).toMatchObject({ isError: true, text: 'Not started: mail holds at most 19,000 characters.\nInstead: shorten it, or write the rest to a file and give its path.' })
     expect(over.calls).toEqual([])
     expect((await run(PARENT, { action: 'create_sub', args: { task: 'x'.repeat(19_000) } }, given)).text).toMatch(/^Started "long"/)
+  })
+
+  it('names its optional arguments in its description, where a tool that does not ask for them names only the required ones (#2678, #2749 item 5)', () => {
+    expect(toolDescription(SESSIONS_TOOL, SESSIONS_TOOL.actions)).toContain('\n- read {sessionId, turns?, before?, around?, from?, full?}: ')
+    const mail = toolDescription(MAIL_TOOL, MAIL_TOOL.actions)
+    expect(mail).toContain('\n- find: mail, sent and received.')
+    expect(mail).toContain('\n- reply {mailId, kind}: ')
   })
 
   it('words a caller held by the levels from the fact the sessions module passes, and its description names create_sub as what fails', () => {
