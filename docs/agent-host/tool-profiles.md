@@ -60,8 +60,9 @@ docs/tool-cost.md "Budgets").
   no report of a turn's end. A task longer than a mail's body limit starts nothing. It is always in the caller's project;
   `machine` starts it on a linked machine, in a new place there of the caller's project: a clone on a new branch, made
   for that start (#2677).
-- **`sessions create`**, the Assistant's only (see [Roles](#roles)), starts a session at the top level of the project
-  named, on the machine that holds it: "Started … in <project>, at the top level of that project. …" (#2677).
+- **`sessions create`** starts a session at the top level of the project named, on the machine that holds it: "Started …
+  in <project>, at the top level of that project. …" (#2677). Only the Assistant's call starts it; any other session's is
+  its ask to the Assistant (see [Roles](#roles)).
 - **`sessions compact`** compacts the caller's own conversation when its turn ends ([context-compaction.md](context-compaction.md));
   the compaction notice names it.
 - **`app find`** shows an app the session can use and `app call` reaches it: there is no attach or detach step. `app guide`
@@ -104,11 +105,11 @@ type Role = {
 | | `assistant` | `session` |
 |---|---|---|
 | Who | the one Assistant | every other session: a project's sessions, the Assistant's children, worktree children and the agents an app starts |
-| Tools | `mail`, `sessions`, `app`, `centralu` | `mail`, `sessions` (all but `create`), `app` |
+| Tools | `mail`, `sessions`, `app`, `centralu` | `mail`, `sessions`, `app` |
 | Reads | every session, archived ones included | every session but the Assistant's conversation, archived ones included |
 | Stops and archives | any session | the sessions it started |
 | Changes the model and effort | any session but itself | the sessions it started and theirs, never itself (owner 12-11, #2749) |
-| Starts in another project | `create`, at once | never: `create_sub` only, in its own project, here or in a new place of it on a linked machine (owner 12-05 B-21, 2026-12-11 #2677); one outside any project only outside any project (provisional) |
+| Starts in another project | `create`, at once | never: its `create` asks the Assistant (owner 2026-12-13, #2829), and `create_sub` starts only in its own project, here or in a new place of it on a linked machine (owner 12-05 B-21, 2026-12-11 #2677); one outside any project only outside any project (provisional) |
 | `app check` | apps it can edit | apps it can edit: in its folder, or one it made |
 
 - **The Assistant's conversation is the person's own talk with it**, so no other session reads it, finds it, or finds it
@@ -128,12 +129,17 @@ type Role = {
   person's and the Assistant's, and its toast names the session (`settings_changed.bySession`). The role table is the one
   place this is decided for the tool (`Role.refusesChange`, 'self' for the session itself); beside it, a session's
   credential is refused its own model and effort over RPC too (the `own` list, [method-rights.md](../generated/method-rights.md)).
-- **A start in another project** is the Assistant's only (owner 12-05 B-21): any other session that names another project
-  is refused with one sentence that says to mail the Assistant. A linked machine's project is another project whatever its
-  `origin` (#2677). A start in an untrusted project is refused (#2654). The session made there is given the task as mail from
-  the caller, whose reply comes back the same way. The caller is
-  recorded as its starter (`starterOf`: `askedBy` names a same-project starter only), so it may stop or archive it; mail
-  to it is plain mail, as to any session (#2633). What would refuse the start (an untrusted target, the caller's level) is said before the card.
+- **A start in another project** is the Assistant's only (owner 12-05 B-21). Any other session's `create` starts nothing:
+  Centralu sends the Assistant an ask from that session with the call in it (the texts:
+  [start-in-another-project.md](delegation/start-in-another-project.md)). The caller is answered at once with that mail's
+  id and is woken by the Assistant's answer (owner 2026-12-13, #2829). With no
+  Assistant it is refused as mail to one is; a caller that could start no session of its own (gone, or its project gone
+  or untrusted: `callerRefusal`) is refused as its `create_sub` would be, and the whole request is held to a mail's body
+  limit. The caller's level is not read: the start is the Assistant's, at level 1 there. A linked machine's project is
+  another project whatever its `origin` (#2677). A start in an untrusted project is refused (#2654). The session made
+  there is given the task as mail from the Assistant, whose reply comes back the same way; the Assistant is recorded as
+  its starter, so it may stop or archive it; mail to it is plain mail, as to any session (#2633). What would refuse the
+  start (an untrusted target, the caller's level) is said before the card.
 - How many levels of sessions a project may have is the person's setting ([Levels](#levels)), not a role's; nothing
   limits how many sessions run at once.
 

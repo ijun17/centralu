@@ -773,16 +773,45 @@ describe('starting another agent in the same project', () => {
     })
   })
 
-  // create (#2677): a session at the top level of another project, the Assistant's only (owner 2026-12-11); create_sub names no project
+  // create (#2677): a session at the top level of another project, which only the Assistant starts; create_sub names no project
   describe('in another project of this computer', () => {
     const card = (id: string) => w.mgr.table.listSessions().find((x) => x.id === id)?.pendingApproval
     const there = () => w.mgr.table.listSessions().filter((x) => x.projectId === w.target.id)
+    const asksOf = (from: string, to: string) => w.store.mailbox.messages.feedOf(addr(to), { limit: 50 }).filter((m) => m.sender === addr(from))
+    const NO_ASSISTANT = 'Not started: there is no Assistant to ask yet: write to the person instead.'
 
-    it('is no action of a session of another project, nor a create_sub argument: nothing starts there', async () => {
+    // #2829 (owner 2026-12-13): any other session's create is its ask to the Assistant, as the Assistant's own create call
+    it("is a session's ask to the Assistant, which its answer ends: nothing starts at the call, nor with no Assistant to ask", async () => {
       const s = await session()
-      expect(await createTool(s, { task: 'port the lexer', project: w.target.name })).toMatchObject({ isError: true, text: expect.stringMatching(/^No action "create" in sessions\. The actions you have: [^\n]*create_sub/) })
-      expect((await startTool(s, { task: 'port the lexer', project: w.target.name })).text).toMatch(/^Wrong arguments for sessions create_sub\./)
+      const args = { task: 'port the lexer', project: w.target.name, model: 'opus' }
+      expect(await createTool(s, args)).toEqual({ isError: true, text: NO_ASSISTANT })
+      const orch = await w.mgr.assistantSlot.assistant()
+      const r = await createTool(s, args)
+      const [ask, ...more] = asksOf(s, orch.id)
+      expect(more).toEqual([])
+      expect(ask).toMatchObject({
+        needsReply: true,
+        body: `Start a session for me with sessions create:\nsessions(action="create", args={project: ${JSON.stringify(w.target.name)}, task: "port the lexer", model: "opus"})\nStart it as it is or as you judge, then answer with the new session's id, or why not.`,
+      })
+      expect(r).toEqual({ text: `Asked the Assistant to start it, as only the Assistant starts a session in another project: your request went to it as ${ask!.id}, an ask from you, so you are woken when it answers. Nothing is started until then.` })
       expect(card(s)).toBeFalsy()
+      expect(there()).toEqual([])
+      expect((await startTool(s, { task: 'port the lexer', project: w.target.name })).text).toMatch(/^Wrong arguments for sessions create_sub\./)
+      await w.mgr.assistantSlot.runCentraluTool(orch.id, 'mail', { action: 'reply', args: { mailId: ask!.id, kind: 'answer', text: 'Started it as 1234abcd.' } })
+      expect(w.store.mailbox.messages.recipient(ask!.id, addr(orch.id))?.settled).not.toBeNull()
+      expect(asksOf(orch.id, s).map((m) => m.body)).toEqual(['Started it as 1234abcd.'])
+    })
+
+    it('asks nothing for a session whose project lost trust, refusing it as create_sub is, nor a request longer than mail holds', async () => {
+      const s = await session()
+      const orch = await w.mgr.assistantSlot.assistant()
+      const long = { project: w.target.name, task: 'x'.repeat(18_900) }
+      expect(await createTool(s, long)).toEqual({ isError: true, text: 'Not started: mail holds at most 19,000 characters.\nInstead: shorten it, or write the rest to a file and give its path.' })
+      w.store.projects.setProjectTrusted(w.caller.id, false)
+      const sub = await startTool(s, { task: 'port the lexer' })
+      expect(sub).toMatchObject({ isError: true, text: expect.stringMatching(/^Not started: .*trust/) })
+      expect(await createTool(s, { task: 'port the lexer', project: w.target.name })).toEqual(sub)
+      expect(asksOf(s, orch.id)).toEqual([])
       expect(there()).toEqual([])
     })
 
@@ -812,7 +841,7 @@ describe('starting another agent in the same project', () => {
     // Provisional (owner question): a session outside any project, as the Assistant's child is, starts children outside any project only
     it('starts the children of a session outside any project outside any project too', async () => {
       const outside = (await w.mgr.starts.createSession({ projectId: null, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
-      expect((await createTool(outside, { task: 'port the lexer', project: w.target.name })).text).toMatch(/^No action "create" in sessions\. The actions you have: [^\n]*create_sub/)
+      expect(await createTool(outside, { task: 'port the lexer', project: w.target.name })).toEqual({ isError: true, text: NO_ASSISTANT })
       const r = await startTool(outside, { task: 'look it up' })
       if (r.text.startsWith('No session yet')) w.mgr.inputs.respondApproval(outside, agentCard(outside)!.requestId, 'allow')
       await w.until(() => childrenOf(outside).length === 1)

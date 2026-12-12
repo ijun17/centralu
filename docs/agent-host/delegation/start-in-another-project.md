@@ -7,8 +7,13 @@ that project**, on the machine that holds it, with the task, and answers at once
 `RemoteAgents` for a linked machine's project. It takes no `worktree`, `tool`, `difficulty`, `name` or `lsp`: the
 session runs the project's default tool.
 
-**Only the Assistant has `create`** (owner 12-05 B-21, 2026-12-11 #2677): the role table shows it no other session
-([tool-profiles.md](../tool-profiles.md) "Roles"), and `create_sub` takes no `project`. A linked machine's project is
+**Only the Assistant's `create` starts** (owner 12-05 B-21, 2026-12-11 #2677, 2026-12-13 #2829). Every session is shown
+`create` ([tool-profiles.md](../tool-profiles.md) "Roles"); any other session's call starts nothing and is its ask to the
+Assistant (`askAssistant`): the body is "Start a session for me with sessions create:", the call with its values as JSON,
+then "Start it as it is or as you judge, then answer with the new session's id, or why not." The caller is answered at
+once, "Asked the Assistant to start it, …", and the Assistant's answer wakes it. The Assistant starts the session as its
+own `create` does: it reports to the Assistant, which answers the caller with its id. No Assistant: refused as mail to
+one is. A caller whose own starts are refused (its project gone or untrusted) asks nothing. `create_sub` takes no `project`. A linked machine's project is
 another project whatever its `origin`: a session works on another machine in a new place of its own project, made by
 `create_sub` with `machine` ([start-agent-linked-machine.md](start-agent-linked-machine.md)). A session outside any
 project (the Assistant's child) starts only children outside any project (provisional, owner question).

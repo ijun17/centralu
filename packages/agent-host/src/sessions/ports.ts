@@ -144,6 +144,8 @@ export type SessionsPort = {
   recall(caller: string, text: string, limit?: number): Promise<{ hits: RecallHit[]; notSearched?: AcrossFact[] }>
   read(caller: string, sessionId: string, opts: SessionReadOpts): Promise<SessionRead>
   start(caller: string, opts: StartOpts): Promise<StartOutcome>
+  /** Why the caller starts no session now, as a start of it is refused for what it rests on in the caller (`agentStartGateError`: gone, its project gone or untrusted), or null; its level is not read */
+  callerRefusal(caller: string): string | null
   stop(caller: string, sessionId: string): Promise<ActOutcome>
   archive(caller: string, sessionId: string): Promise<ActOutcome>
   compact(caller: string, focus?: string, then?: string): CompactOutcome

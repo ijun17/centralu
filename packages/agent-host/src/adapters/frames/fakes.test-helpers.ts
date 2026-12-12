@@ -92,6 +92,7 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
     recall: s.recall ?? missing('recall'),
     read: s.read ?? missing('read'),
     start: s.start ?? missing('start'),
+    callerRefusal: s.callerRefusal ?? (() => null),
     stop: s.stop ?? missing('stop'),
     archive: s.archive ?? missing('archive'),
     updateSettings: s.updateSettings ?? missing('updateSettings'),

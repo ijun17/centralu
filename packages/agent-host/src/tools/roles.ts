@@ -63,8 +63,8 @@ export const ROLES: Record<RoleName, Role> = {
     refusesChange: changesBelow(() => true),
   },
   session: {
-    // A session in another project is the Assistant's to create (owner 2026-12-11, #2677); create_sub is every session's
-    tools: { ...EVERY_TOOL, sessions: ['find', 'read', 'create_sub', 'model', 'stop', 'archive', 'compact'] },
+    // Its create asks the Assistant, whose start it stays (owner 2026-12-13, #2829)
+    tools: { ...EVERY_TOOL, sessions: ['find', 'read', 'create_sub', 'create', 'model', 'stop', 'archive', 'compact'] },
     // The Assistant's conversation is the person's own talk with it
     reads: (_me, t) => !t.isAssistant,
     acts: (me, t) => t.startedBy === me.id,

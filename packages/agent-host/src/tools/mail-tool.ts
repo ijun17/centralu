@@ -74,6 +74,18 @@ async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) => Promi
   }
 }
 
+/** A send as the calling session from another tool (a session's create, #2829): the mail, or its refusal as the mail tool words it, `what` not done */
+export async function sendAs(ctx: ToolContext, what: string, mail: Parameters<MailPort['send']>[1]): Promise<{ sent: { id: string } } | { refused: ToolOutput }> {
+  const ops = opsOf(ctx)
+  if ('text' in ops) return { refused: ops }
+  try {
+    return { sent: await ops.send(mail) }
+  } catch (e) {
+    if (e instanceof MailRefused) return { refused: mailRefusal(e.refusal, what, ops) }
+    throw e
+  }
+}
+
 /**
  * The party `to` names, as the tool reads it: a role word as it is, a session by its id or short id; a name is answered with the sessions it
  * may mean. `send`: a `<computer>.<id>` no session here has goes to the mailbox port, which asks the computer it names

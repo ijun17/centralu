@@ -150,22 +150,21 @@ fails when a role passes its ceiling.
 
 | Role | Ceiling | Measured (definitions + prompt) | Tools |
 |---|---|---|---|
-| `session` | 3,750 | 3,682 = 3,134 + 548 (a child at the last level, started by an app: the longest standing); 3,577 at level 1 | `mail`, `sessions` (all but `create`), `app` |
-| `assistant` | 5,350 | 5,270 = 3,825 + 1,445 (always level 1: no project, no parent) | those, `sessions` `create`, and `centralu` |
+| `session` | 3,830 | 3,761 = 3,213 + 548 (a child at the last level, started by an app: the longest standing); 3,656 at level 1 | `mail`, `sessions`, `app` |
+| `assistant` | 5,300 | 5,221 = 3,776 + 1,445 (always level 1: no project, no parent) | those and `centralu` |
 
 The sessions tool's purpose depends on where a session stands (its level, the levels allowed, whether an app started it),
 so `tools/runner.test.ts` measures every standing and holds the longest to the ceiling.
 
-Where the characters are (measured 2026-12-12, after the line-by-line trim; a definition is its description, its schema
+Where the characters are (measured 2026-12-13, after the line-by-line trim and #2829; a definition is its description, its schema
 and the frame around them: the tool's full name, the keys and JSON's escapes):
 
 | Part | Text | Description | Schema | Frame | Total |
 |---|---|---|---|---|---|
 | System prompt, every session | W1 | | | | 548 |
 | System prompt, the Assistant adds | W2 (and the blank line before it) | | | | 897 |
-| `mail` | W3 | 603 | 280 | 81 | 964 |
-| `sessions` | W4, for a level-1 session | 957 | 303 | 75 | 1,335 |
-| `sessions` (the Assistant: `create` too) | W4 | 1,075 | 312 | 76 | 1,463 |
+| `mail` | W3 | 599 | 280 | 81 | 960 |
+| `sessions` | W4, for a level-1 session (the Assistant's too) | 1,030 | 312 | 76 | 1,418 |
 | `app` | W5 | 392 | 271 | 67 | 730 |
 | `centralu` (the Assistant) | W6 | 372 | 225 | 71 | 668 |
 
@@ -192,7 +191,10 @@ when unsure" (did neither 4/8 with it, 8/8 when it moved into the Ask header). O
 line (#2678) except `sessions`' (`optionalNames`): without them a session read `sessions` help before every start, read
 or find (4/4 against 0/4). The start result now says to mail a child for more work and to archive it once it gets no more
 (a parent archived its child before the follow-up 8/8 with "When it has finished, archive it", 0/8 after). The ceilings
-were then set to the longest measured standing plus a small margin: 4,709 → 3,750 and 6,834 → 5,350.
+were then set to the longest measured standing plus a small margin: 4,709 → 3,750 and 6,834 → 5,350. The owner raised
+the session's again when `create` was shown to every session (2026-12-13, #2829: its line is one for both roles, its
+detail in help only), to the measured cost plus the same margin: 3,750 → 3,830; the Assistant's, whose `create` line got
+shorter, was lowered the same way: 5,350 → 5,300.
 
 **Why one ceiling per role.** Every tool's text is generated from its spec, so a ceiling per tool would pin the same
 characters twice; what costs a request is the whole served list, which is what the role's ceiling holds. The prompt lines

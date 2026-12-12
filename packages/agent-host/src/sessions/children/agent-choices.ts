@@ -25,7 +25,7 @@ export type StartAgentOpts = {
   lsp?: boolean
   /** A short name for the new session (#861), shown in the sidebar; a new worktree's branch is made from it */
   name?: string
-  /** Another project of this computer to start it in: the Assistant's only (the role table) */
+  /** Another project of this computer to start it in: the Assistant's only (`create` from any other session asks the Assistant) */
   project?: { id: string }
 }
 

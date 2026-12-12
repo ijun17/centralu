@@ -322,8 +322,8 @@ Lives in the right-hand **evidence panel**, whose tabs are **Git / History / Fil
   the Assistant's `sessions create { project, task }` starts a session at the top level of that project, on the machine
   that holds it, which works with that project's own agent, rules and permissions; the call never waits: the task goes
   to the new session as mail that needs its reply, and the reply comes back by mail, the way a subagent's result comes
-  back. Only the Assistant has `create` (owner 12-05 B-21, 2026-12-11 #2677); any other session asks the Assistant by
-  mail. Every session's `sessions create_sub` starts a child in its own project only, here or with `machine` in a new
+  back. Only the Assistant's `create` starts (owner 12-05 B-21, 2026-12-11 #2677); any other session's `create` is its
+  ask to the Assistant by mail, answered with the new session's id (owner 2026-12-13, #2829). Every session's `sessions create_sub` starts a child in its own project only, here or with `machine` in a new
   place of it on a linked machine (#2677). A start in an untrusted project is refused
   (#2654). Details in agent-host/delegation/start-in-another-project.md.
 - **Another project's apps, on demand** (#371 part A, owner decision 2026-10-05): a project session finds another

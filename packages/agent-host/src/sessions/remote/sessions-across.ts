@@ -7,6 +7,8 @@ import type { ProjectLookupTexts } from '../../projects/port.js'
 import { remoteSessions, type RemoteSessionsHost } from './remote-sessions.js'
 import { takeInTurns } from '../snippet.js'
 import type { SessionsModules } from '../other-modules.js'
+import { agentStartGateError } from '../agent-start-gates.js'
+import { ASSISTANT_PLACE } from '../start-agent-terms.js'
 
 /** What picking the implementation reads: the caller's project and level, the projects here, the links, and how a project lookup's refusals are worded */
 export type AcrossHost = { readonly startTexts: StartTexts } & {
@@ -55,6 +57,7 @@ export function sessionsAcross(host: AcrossHost & LocalPortsHost, modules: () =>
       const r = await (o.machine?.trim() || place.there ? remote : local).start(caller, o, place)
       return ref && r.state === 'started' ? { ...r, top: true } : r
     },
+    callerRefusal: (caller) => agentStartGateError(host, modules, caller, host.meta.get(caller)?.projectId ?? ASSISTANT_PLACE),
     compact: local.compact,
   }
 }

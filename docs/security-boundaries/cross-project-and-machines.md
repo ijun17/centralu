@@ -2,11 +2,12 @@
 
 `sessions create` is the one way a session acts outside its own project: it starts a new session at the top level of
 the named project, whose report comes back to the caller by mail ([tool-matrix.md](tool-matrix.md), the role table).
-Only the Assistant has it. The agent depth binds under every preset (#867).
+Only the Assistant's call starts one. The agent depth binds under every preset (#867).
 
-- **Only the Assistant** (owner 12-05 B-21, 2026-12-11 #2677). The role table shows `create` to the Assistant only, so
-  another session's call is refused as an action it does not have (`runTool`), and `create_sub`, every session's, takes
-  no `project`: nothing is asked or made. A linked machine's project is another project whatever its `origin`: no two
+- **Only the Assistant** (owner 12-05 B-21, 2026-12-11 #2677). Every session is shown `create`, but another session's
+  call starts nothing: it sends the Assistant an ask from that session with the call in it, as that session could write
+  itself, and the Assistant decides (owner 2026-12-13, #2829). A caller its own starts are refused for (its project
+  untrusted, gone) asks nothing. `create_sub`, every session's, takes no `project`. A linked machine's project is another project whatever its `origin`: no two
   folders are taken to be one project. `create_sub` with `machine` makes a new place of the caller's own project there,
   with no card, like any start on a machine (#2813)
   ([start-agent-linked-machine.md](../agent-host/delegation/start-agent-linked-machine.md)). A session of no
