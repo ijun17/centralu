@@ -399,8 +399,7 @@ O asks, W works; both agents unless said. **owed** = `needs_reply`, the reader's
 paused.
 
 1. **A task and its result.** O: `send {to: W, kind: "ask"}` → T, owed by W, live. W is woken with the Ask frame. W:
-   `reply {T, kind: "answer"}` → R. T ends. O is woken with the Answer frame: "It ends your T and needs no reply. If it is not what you
-   asked for, say so: …".
+   `reply {T, kind: "answer"}` → R. T ends. O is woken with the Answer frame, whose head says "to your T" and "Needs no reply."
 2. **W asks before finishing.** W: `reply {T, "ask", "Which branch?"}` → Q. Result: "Asked … T stays yours to answer;
    no reminder of it comes while this waits." T: paused (a). Q: owed by O, live. O: `reply {Q, "answer"}` → A; Q ends;
    T is live. W is woken with A, whose frame ends "You still owe orch the answer to T". W: `reply {T, "answer"}`, or
@@ -435,7 +434,7 @@ paused.
    in every view; in Waiting; a "Question" notification. The person presses a choice: an answer with its number; the
    card leaves; W is woken with the pick.
 9. **The person answers in words.** *In the card's field:* P is answered with no choice; the card leaves; W is woken
-   with "It ends your P and picks none of your choices. If you still need the pick, ask again: …". *In the composer*
+   with an answer to P whose frame says "It picks none of your choices." *In the composer*
    (end to end): O gave W task T; W asked the person P, "Target main or dev?"; T is paused by clause
    (b). The person types "main" in W's composer; it reaches W as any message of theirs.
    - W remembers: it calls `handled {P}` (its `send` result said so); the card leaves; it finishes and answers T.

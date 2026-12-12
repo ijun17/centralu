@@ -6,8 +6,8 @@ import { quote } from './answer.js'
 import { sessionLabel } from '../kernel/session-ref.js'
 
 /*
- * How a mail reads (W7, W8, W10, W11): who wrote it to whom, where it stands, and the mail whole with its choices and the
- * calls that answer it. The mail tool's reads and the mailbox's notices (`MAIL_TEXTS`, mail-texts.ts) show mail through these.
+ * How a mail reads (W7, W8, W10, W11): who wrote it to whom, where it stands, and the mail whole with its choices and what
+ * it needs; the calls themselves are the mail tool's to say (its description and help). The mail tool's reads and the mailbox's notices (`MAIL_TEXTS`, mail-texts.ts) show mail through these.
  */
 
 /** A mail's first line as a list or a notice shows it */
@@ -59,7 +59,7 @@ export function listLine(i: ReaderMail, ops: MailView): string {
 
 /**
  * A mail whole, as its reader reads it (§1.5): Centralu's head saying its kind, who wrote it and what it needs, the words quoted so no line
- * of them reads as Centralu's, an ask's choices numbered, and the calls that answer it
+ * of them reads as Centralu's, an ask's choices numbered, and the line that says how it is answered
  */
 export function mailText(i: ReaderMail, ops: MailView): string {
   const m = i.message

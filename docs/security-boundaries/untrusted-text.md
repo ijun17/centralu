@@ -107,8 +107,8 @@ text) — but stating it came from outside the conversation"); `e2e/inline-views
 
 A `run_agent` task (apps/broker-and-rpcs.md "The broker: agents, other apps, host data") is an app's text too, and no
 person chose to send it. It reaches the session as mail from the app (design §7): W7's head says the app wrote it
-("Mail from the app "x", which started you"), every line of it is quoted with `>` so it cannot forge Centralu's words,
-and W10's last line says to ask the person, as the app takes no mail (`app-mail.test.ts` "starts the session at once
+("Ask from the app "x", which started you"), every line of it is quoted with `>` so it cannot forge Centralu's words,
+and W10's last line says "The app takes no mail: questions go to the person (send, kind "ask"); answer this when the work is done." (`app-mail.test.ts` "starts the session at once
 under auto and answers with its id and the mail; the session reads the task as the app's mail that needs its reply",
 with a forged `[Centralu]` line inside the task).
 

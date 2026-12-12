@@ -27,7 +27,7 @@ const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.mes
 
 describe('MAIL_TEXTS', () => {
   // docs/plans/mail-kinds.md §1.5: the Ask frame and the Note frame; a note prints no call under it
-  it('W7: one mail whole, its kind in its head, its body quoted, and the call that answers an ask', async () => {
+  it('W7: one mail whole, its kind in its head, its body quoted, and how an ask is answered', async () => {
     const w = world()
     const m = send(w, 'Fix the flaky inbox test.', true)
     await w.advance(0)
@@ -41,7 +41,7 @@ describe('MAIL_TEXTS', () => {
     expect(w.to('b')[1]!.input.text).toBe(`[Centralu] Note from agent "alpha" (a), in reply to ${m.id} "Fix the flaky inbox test.". Id: ${note.id}\n> Take your time.`)
   })
 
-  it('W8: an answer names the ask it ends, how to ask again, and what its reader still owes the answerer', async () => {
+  it('W8: an answer names the ask it ends and what its reader still owes the answerer', async () => {
     const w = world()
     const task = send(w, 'Fix the flaky inbox test.', true, B, A)
     await w.advance(0)
