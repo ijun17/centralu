@@ -10,7 +10,7 @@ import type { HostUsage } from '../usage/port.js'
  * sessions/ that needs another module takes this from the wire, never a name on the sessions' parts
  */
 export type SessionsModules = {
-  readonly projects: Pick<SessionProjects, 'registry' | 'branchPr' | 'creation' | 'files' | 'trust' | 'readProjects' | 'findProject' | 'listedProject' | 'matchProjects' | 'projectNamed'>
+  readonly projects: Pick<SessionProjects, 'registry' | 'branchPr' | 'creation' | 'deletion' | 'files' | 'trust' | 'readProjects' | 'findProject' | 'listedProject' | 'matchProjects' | 'projectNamed'>
   readonly usage: Pick<HostUsage, 'ledger' | 'recorder' | 'startHistory' | 'historyFor' | 'addRow' | 'tokensOf'>
   readonly preferences: Pick<HostPreferences, 'store' | 'adoptOpenedSettings' | 'flow'>
   readonly updates: Pick<HostUpdates, 'asked' | 'recordUpdateCut' | 'stoppedAtUpdate' | 'UpdateResumeLists' | 'updateNote'>

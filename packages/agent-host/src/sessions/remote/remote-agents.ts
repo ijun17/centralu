@@ -185,7 +185,7 @@ export class RemoteAgents {
 
   /**
    * The machine's project the child is made in: the linked project named, or a new place of the project here (#2677, `places.make`).
-   * A place left with no session (the session's start failed after it) stays there, as a project made by hand would
+   * A place left with no session (the session's start failed after it) is settled at that machine's next start (`settlePlace`, #2677 D2)
    */
   private async projectThere(target: Target, machine: { id: string; name: string }, reader: LinkedSessions): Promise<{ project: LinkedProject; placeNote?: string } | { error: string }> {
     if ('project' in target) return { project: target.project }

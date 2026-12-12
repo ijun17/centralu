@@ -119,7 +119,7 @@ The window layer owns each method's declared rights; the judging is the transpor
 | projects | base/kernel | 19 |
 | projects | base/lifecycle | 2 |
 | projects | base/link | 1 |
-| projects | base/os | 14 |
+| projects | base/os | 15 |
 | projects | base/store | 1 |
 | projects | projects/workspace | 5 |
 | projects | sessions | 4 |

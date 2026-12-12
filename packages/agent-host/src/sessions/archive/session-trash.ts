@@ -4,6 +4,7 @@ import { plainQuoted } from '../../kernel/tool-answers.js'
 import { existsSync } from 'node:fs'
 import {
   atRest,
+  errorMessage,
   type NormalizedEvent,
   type StoredMessage,
   type TrashedRun,
@@ -70,7 +71,7 @@ export class SessionTrash {
 
   constructor(
     private readonly host: SessionTrashHost,
-    private readonly modules: () => Pick<SessionsModules, 'mail' | 'updates' | 'usage'>,
+    private readonly modules: () => Pick<SessionsModules, 'mail' | 'updates' | 'usage' | 'projects'>,
   ) {
     this.purge = new SessionPurge(host, modules, (sessionId, run) => this.trashOp(sessionId, run))
   }
@@ -125,6 +126,7 @@ export class SessionTrash {
     if (star !== 'ignore' && this.keptByStar(sessionId)) throw new Starred()
     // The first request owns the options; concurrent sidebar/agent deletes share its result.
     let moved = false
+    const projectId = this.host.meta.get(sessionId)?.projectId
     const deleting = this.trashSessionOnce(sessionId, removeWorktree, removeExternal, onlyIf, deleted).then((m) => {
       moved = m
     })
@@ -133,6 +135,12 @@ export class SessionTrash {
       await deleting
     } finally {
       this.trashing.delete(sessionId)
+    }
+    // A place it leaves empty goes or is kept (#2677 D2), after the archive has answered: git read in a big clone must not hold it
+    if (moved && !deleted && projectId) {
+      void this.modules()
+        .projects.deletion.settlePlace(projectId)
+        .catch((e: unknown) => console.error(`[agent-host] the place of an archived session was not settled: ${errorMessage(e)}`))
     }
     return moved
   }

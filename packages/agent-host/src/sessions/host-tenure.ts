@@ -277,6 +277,8 @@ export class HostTenure {
     void this.host.trash.sweepSessionFiles()
     this.host.worktree.sweepAtStart((id) => this.host.store.trash.isTrashed(id))
     this.modules().projects.creation.sweepUnfinishedPlaces()
+    // Places no session is in any more, as one whose sessions were archived before (#2677 D2); it reads git, so it is not awaited
+    void this.modules().projects.deletion.settlePlaces()
     // Merges made in a terminal while the app was off (#69); a failure does not hold the restore, so it is not awaited
     for (const pid of new Set([...this.host.meta.values()].flatMap((s) => (s.worktree && s.projectId ? [s.projectId] : [])))) {
       this.host.merges.checkMergedInBackground(pid)

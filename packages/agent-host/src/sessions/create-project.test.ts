@@ -324,18 +324,18 @@ describe('places.make', () => {
   let host: TestHost
   let call: ReturnType<typeof createRpcHandler>
   type Made = { id: string; name: string; path: string; trusted: boolean; placeOf?: unknown; base: string }
+  const git = (cwd: string, args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe', encoding: 'utf8' })
 
   beforeEach(() => {
     worktrees = join(root, 'worktrees')
     const source = join(root, 'source')
     mkdirSync(source)
-    const git = (cwd: string, args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe', encoding: 'utf8' })
     git(source, ['init', '-q', '-b', 'main'])
     writeFileSync(join(source, 'README.md'), 'shop\n')
     git(source, ['add', 'README.md'])
     git(source, ['commit', '-q', '-m', 'one'])
     placeStore = new Store()
-    const adapters = new Map<ToolName, AgentAdapter>()
+    const adapters = new Map<ToolName, AgentAdapter>([['claude', new CrossAdapter('claude')]])
     host = testHost(placeStore, adapters, () => {}, undefined, { worktreeRoot: worktrees })
     host.projects.creation.clonePlace = async (_git, into) => void git(root, ['clone', '-q', '--', source, into])
     call = createRpcHandler(host, adapters, { hubs: { offer: () => {}, on: (client) => (client === LINK ? HUB : undefined) } })
@@ -385,6 +385,8 @@ describe('places.make', () => {
 
   it('is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder', async () => {
     const kept = (await call('places.make', spec, { client: LINK })) as Made
+    // Work in it, so the next start keeps it as this machine's project rather than removing it (#2677 D2)
+    writeFileSync(join(kept.path, 'notes.md'), 'not committed\n')
     const deleted = (await call('places.make', spec, { client: LINK })) as Made
     await call('projects.delete', { projectId: deleted.id })
     // A host stopped mid-clone: the place's record and part of its clone, and no project
@@ -398,6 +400,7 @@ describe('places.make', () => {
     mkdirSync(join(worktrees, 'places', older, 'shop'), { recursive: true })
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
+      await next.projects.deletion.settlePlaces()
       expect(existsSync(join(worktrees, 'places', stopped))).toBe(false)
       expect(placeStore.projects.unfinishedPlaces()).toEqual([])
       expect(existsSync(kept.path)).toBe(true)
@@ -422,6 +425,92 @@ describe('places.make', () => {
     await call('projects.delete', { projectId: info.id })
     expect(placeStore.projects.placeOf(info.id)).toBeUndefined()
     expect(placeStore.settings.appSetting(`place_of:${info.id}`)).toBeNull()
+  })
+
+  /** A session there, as a hub's start makes one in a place, and its archive as the hub asks for it */
+  const sessionIn = async (place: Made) => ((await call('agents.createSession', { projectId: place.id, cwd: place.path, tool: 'claude' })) as { id: string }).id
+  const archive = (sessionId: string) => call('agents.deleteSession', { sessionId })
+  /** Waits on the settling an archive began after it answered (one per place, so this shares it) */
+  const settled = (place: Made) => host.projects.deletion.settlePlace(place.id)
+
+  it('goes, folder, project and record, when its last session is archived and nothing in it is unsaved (#2677 D2)', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    const [one, two] = [await sessionIn(place), await sessionIn(place)]
+    await archive(one)
+    await settled(place)
+    // Another session is still in it
+    expect(existsSync(place.path)).toBe(true)
+    // The archive alone settles it, after it has answered
+    await archive(two)
+    await eventually(() => !existsSync(join(worktrees, 'places', place.id)) && placeStore.projects.listProjects().length === 0)
+    expect(readdirSync(join(worktrees, 'places'))).toEqual([])
+    expect(placeStore.settings.appSetting(`place_of:${place.id}`)).toBeNull()
+  })
+
+  it('stays whole when it cannot be moved aside, as with a process still running in it, for the next start to try again', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    // Where it would be moved is taken and not empty, so the move fails on every system, as a busy folder's does on Windows
+    mkdirSync(join(worktrees, 'places', `.gone-${place.id}`, 'left'), { recursive: true })
+    await archive(await sessionIn(place))
+    await settled(place)
+    expect([existsSync(join(place.path, 'README.md')), placeStore.projects.placeOf(place.id)]).toEqual([true, { hubId: HUB.id, projectId: 'p-hub' }])
+    expect(placeStore.projects.listProjects().map((p) => p.id)).toEqual([place.id])
+  })
+
+  it("is kept as this machine's project, trusted as it was, when its clone holds uncommitted files, commits on any branch no remote has, or a stash", async () => {
+    const made = async () => (await call('places.make', spec, { client: LINK })) as Made
+    const [dirty, committed, stashed, detached, worktreed] = [await made(), await made(), await made(), await made(), await made()]
+    // A commit on no branch, as one made on a detached HEAD
+    git(detached.path, ['switch', '-q', '--detach'])
+    writeFileSync(join(detached.path, 'fix.md'), 'committed, on no branch\n')
+    git(detached.path, ['add', 'fix.md'])
+    git(detached.path, ['commit', '-q', '-m', 'fix'])
+    // A worktree of the clone, whose git is inside the clone
+    git(worktreed.path, ['worktree', 'add', '-q', '-b', 'wt', join(root, 'wt')])
+    writeFileSync(join(dirty.path, 'notes.md'), 'not committed\n')
+    // On another branch than the one checked out: the clone goes whole, so every branch counts
+    git(committed.path, ['switch', '-q', '-c', 'other'])
+    writeFileSync(join(committed.path, 'fix.md'), 'committed, not pushed\n')
+    git(committed.path, ['add', 'fix.md'])
+    git(committed.path, ['commit', '-q', '-m', 'fix'])
+    git(committed.path, ['switch', '-q', spec.branch])
+    writeFileSync(join(stashed.path, 'README.md'), 'changed\n')
+    git(stashed.path, ['stash', '-q'])
+    for (const place of [dirty, committed, stashed, detached, worktreed]) {
+      await archive(await sessionIn(place))
+      await eventually(() => placeStore.projects.placeOf(place.id) === undefined)
+      expect(existsSync(place.path)).toBe(true)
+      expect(placeStore.projects.listProjects()).toContainEqual(expect.objectContaining({ id: place.id, trusted: true }))
+    }
+    expect(await call('projects.list', {})).toEqual(Array.from({ length: 5 }, () => expect.not.objectContaining({ placeOf: expect.anything() })))
+  })
+
+  it('settles at the next start a place no session is in, and leaves alone a project that is not a place or whose folder is not its own', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    // Clean clones, so only their not being a place, or their folder being elsewhere, keeps them
+    const own = join(root, 'own')
+    git(root, ['clone', '-q', '--', place.path, own])
+    placeStore.projects.addProject({ id: 'own', path: own, name: 'own', trusted: true })
+    await archive(await sessionIn({ ...place, id: 'own', path: own }))
+    await host.projects.deletion.settlePlace('own')
+    expect(placeStore.projects.listProjects().map((p) => p.id)).toContain('own')
+    const moved = { id: randomUUID(), path: join(root, 'moved') }
+    git(root, ['clone', '-q', '--', place.path, moved.path])
+    placeStore.projects.addPlace({ ...moved, name: 'shop' }, { hub: HUB, project: spec.project })
+    // A removal a stopped host left part way: moved aside, not yet removed
+    const aside = join(worktrees, 'places', `.gone-${randomUUID()}`)
+    mkdirSync(join(aside, 'shop'), { recursive: true })
+    // No session is in the place, as when its sessions were archived on a build before this rule: the next start settles it
+    const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
+    try {
+      // By the start's own settling, not one asked for here
+      await eventually(() => !existsSync(place.path) && !placeStore.projects.listProjects().some((p) => p.id === place.id))
+      expect(existsSync(aside)).toBe(false)
+      expect(placeStore.projects.listProjects().map((p) => p.id).sort()).toEqual(['own', moved.id].sort())
+      expect([existsSync(own), existsSync(moved.path), placeStore.projects.placeOf(moved.id)]).toEqual([true, true, { hubId: HUB.id, projectId: 'p-hub' }])
+    } finally {
+      await next.tenure.disposeAll()
+    }
   })
 })
 

@@ -59,7 +59,16 @@ export class ProjectRecords {
       .map((r) => r.key.slice(prefix.length))
   }
 
-  /** An unfinished place's record let go, once its folder is */
+  /** The ids of the places made here that are still places: a record with a project row (`settlePlaces`) */
+  madePlaces(): string[] {
+    const prefix = placeKey('')
+    return this.db
+      .prepare<unknown[], { key: string }>(`SELECT key FROM app_settings WHERE substr(key, 1, ?) = ? AND substr(key, ?) IN (SELECT id FROM projects)`)
+      .all(prefix.length, prefix, prefix.length + 1)
+      .map((r) => r.key.slice(prefix.length))
+  }
+
+  /** A place's record let go: an unfinished one's once its folder is, a kept one's so it is this machine's own project (`settlePlace`) */
   forgetPlace(id: string): void {
     writeStoreKey(this.db, placeKey(id), null)
   }
