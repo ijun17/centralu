@@ -452,8 +452,7 @@ describe("the person's handoff and reset of the Assistant", () => {
     expect(claude.handles.get(heir.id)!.sent).toEqual([])
     const [line, ...more] = handoffLines(heir.id)
     expect(more).toEqual([])
-    expect(line).toMatch(/^The person reset the Assistant\. What the previous one had is yours from now on: .*Write the lexer/)
-    expect(line).toContain(`sessions(action="read", args={sessionId: "${shortId(orch)}"})`)
+    expect(line).toBe(`The person reset the Assistant. The sessions it started and the mail it had open are now yours; its conversation is archived and can be read with sessions(action="read", args={sessionId: "${shortId(orch)}"}).`)
   })
 
   // Owner 2026-12-12 (#2813): the default preset applies when the slot makes an Assistant; a reset keeps the one before's (#2784)
@@ -475,7 +474,7 @@ describe("the person's handoff and reset of the Assistant", () => {
     expect(mgr.assistantSlot.assistantPeek()?.id).toBe(heir.id)
     expect(store.trash.isTrashed(heir.id)).toBe(false)
     expect(info(child).askedBy).toBe(heir.id)
-    expect(handoffLines(heir.id)).toEqual([expect.stringMatching(/^The person reset the Assistant\. .*Write the lexer/)])
+    expect(handoffLines(heir.id)).toEqual([expect.stringMatching(/^The person reset the Assistant\. The sessions it started and the mail it had open are now yours;/)])
   })
 
   it('resets one that had nothing going with no line at all', async () => {

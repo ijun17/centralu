@@ -174,11 +174,11 @@ describe('MAIL_TEXTS', () => {
   // Owner 12-05 Q5: no count caps, so every lost task is named
   it('tasks that never reached a machine: a notice naming each by id and recipient', () => {
     expect(MAIL_TEXTS.notArrived([{ id: 'm_1', name: '"w1" on Box' }])).toBe(
-      '[Centralu] Notice: Your task m_1 to "w1" on Box did not arrive: the link failed while it was being sent, and nobody is working on it. Give it again if it is still needed. Needs no reply.',
+      '[Centralu] Notice: Your ask m_1 to "w1" on Box did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed. Needs no reply.',
     )
     const many = Array.from({ length: 12 }, (_, i) => ({ id: `m_${i}`, name: `"w${i}" on Box` }))
     const text = MAIL_TEXTS.notArrived(many)
-    expect(text.startsWith('[Centralu] Notice: 12 of your tasks did not arrive: m_0 to "w0" on Box, ')).toBe(true)
+    expect(text.startsWith('[Centralu] Notice: 12 of your asks did not arrive: m_0 to "w0" on Box, ')).toBe(true)
     for (const t of many) expect(text).toContain(`${t.id} to ${t.name}`)
   })
 })

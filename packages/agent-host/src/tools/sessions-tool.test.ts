@@ -341,7 +341,7 @@ describe('sessions find', () => {
     const lines = text.split('\n')
     expect(lines.length).toBeLessThanOrEqual(40)
     expect(lines).toContain('In past conversations, 60 matches in 60:')
-    expect(lines.some((l) => /^\+\d+ more matches: find \{words: "a longer phrase"\}$/.test(l))).toBe(true)
+    expect(lines.some((l) => /^\+\d+ more matches: find \{words: "more words"\}$/.test(l))).toBe(true)
     expect(lines.some((l) => /^ {2}\+\d+ older: add words or since$/.test(l))).toBe(true)
     expect(lines.at(-1)).toMatch(/^Next: sessions\(action="read", args=\{sessionId: "e0000000", around: 1\}\) opens it there\.$/)
   })

@@ -478,9 +478,11 @@ Each line: what is decided, the alternative not taken, and why. Numbers are cons
 - **D33. Agents ask the person by mail** (owner, 2026-11-10, #1630). A session with the mail tool asks the person with a
   `question` to `person`, which may carry 2 to 6 short `choices` (`MailChoices` in the protocol). They are the sender's words, so they are not in `facts` (Centralu's record, which a session cannot write): they are the nullable column `mail.choices` (store step v70, expand only: an older build never names it and shows a question without its choices) and the field `MailMessage.choices` on the wire. The
   session keeps working or ends its turn, and the person's answer arrives as mail and wakes it, as any answer does.
-  - **Only a session's question to the person alone** carries choices (`checkedChoices` in `messages.ts`): to anyone else,
-    on a note or from another party they are refused `field_not_allowed`, and fewer than 2, more than 6 or an empty one
-    `bad_value`. Each is cut to one line of 80 characters, so a choice cannot carry a line that reads as Centralu's.
+  - **Only an ask** carries choices (docs/plans/mail-kinds.md §1.4). They are checked once for every path a mail is written by (`checkedChoices` in
+    `mail/rules.ts`: `Mailbox.send`, a reply said as an ask, a send to another computer before it goes): 2 to 6, each one line of at most 80
+    characters, none empty and no two the same. Outside that the mail is refused, never cut (owner, #2813, 2026-12-12), so the reader sees the
+    asker's words or nothing, and a choice cannot carry a line that reads as Centralu's: "An ask offers 2 to 6 choices, each one line of at most 80
+    characters, none empty and no two the same; nothing was sent."
   - **The Inbox draws them as a numbered list** (owner, 2026-11-11, mock-up A): a small muted "Choose one" label, then outlined rows as wide
     as the message, lit by `surface-selected` under the pointer (`ChoiceList`, design-system.md §11). A press posts the choice's words as the person's
     `answer` in the thread (`mail.reply` with `answers`: the answer goes to the question pressed, which must offer those words and not be answered already, `facts.picked`), which wakes the asker as any answer does, and the list then locks: the picked row stays lit ("You chose"), the others fade, and a
@@ -1621,7 +1623,7 @@ this order (the first that fails is `why`):
 | 2 | not in a turn (`isInTurn`) | `turn` | `SessionInfo.state` |
 | 3 | no mail that wakes it waits to be delivered (built so in #2477: the input queue `inputsHeld` read went with #1948 step 2; mail now joins a running turn or waits for its end) | `mail_waiting` | `MessageService.wakingFor` |
 | 4 | no card (`pendingApproval`, `pendingQuestions`) | `card` | `SessionInfo` |
-| 5 | not `limited`, and its tool not signed out (#2445: a turn found it `not_logged_in` and no detect has found it signed in since; #2614: at a host's start, a tool its sessions have mail waiting for, until its first detect answers) | `limited`, `signed_out` | `SessionInfo.state`, `ToolSignIns.holds` |
+| 5 | not `limited` (a session whose tool is signed out gets no mail to wait: a send to it is refused, owner #2813, `ToolSignIns.signedOut`) | `limited` | `SessionInfo.state` |
 | 6 | its last turn did not end in `error`, and carries no `interruption` | `error`, `interrupted` | `SessionInfo.state`, `SessionInfo.interruption` |
 | 7 | its last turn was not cut by a stop: the person's Stop, an error, a limit, the network, a quit (built so in #2477: the stop hook writes the cause, `StopWhy`, to `mail_turns.ended_how` of the turn it cut) | `stopped`, `error`, `interrupted` | `MailboxRecords.lastTurnEnded(id).endedHow` |
 | 8 | the person is quiet: its last turn was not the person's, or ended at least 10 minutes ago. A turn the person's mail started (an Inbox reply) is the person's too | `person` | `MailboxRecords.lastTurnEnded(id)` (`startedBy`, `endedAt`) |
@@ -2370,7 +2372,7 @@ are subject to §10.4's caps. Columns A and N are "no" on every row; they are ke
 |---|---|---|---|---|---|---|
 | 1 | in a turn (`working`), any tool, a Codex long `exec` included | no; checked again at its end | no | no | no | no: the turn's end reports |
 | 2 | a card stands (approval or question) | no | no | no | no | no |
-| 3 | `limited`, or its tool signed out (#2445) | no; checked again when the limit lifts, or when a detect (the host's own every 5 minutes while mail waits, or a window's) finds the tool signed in | no | no | no | no |
+| 3 | `limited` (a tool signed out takes no mail: a send to its session is refused, owner #2813) | no; checked again when the limit lifts | no | no | no | no |
 | 4 | last turn ended in `error` | no; rows release 10 minutes after, or when its next turn also ends in error, and the sender is told (`error`) | no; the same | no | no | the report says failed; the task row is not released |
 | 5 | stopped by the person (Stop) | no; rows release 10 minutes after the Stop with no new turn, or when its next turn is stopped too (`stopped`); a new turn first (the person redirects it) releases nothing | no; the same | no | no | the report says stopped |
 | 6 | last turn cut by a quit, the network, or an interruption | no, until its next turn ends | no | no | no | no |

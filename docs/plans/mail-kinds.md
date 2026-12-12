@@ -68,7 +68,7 @@ Use this for every message between agents, and to the person. Every mail has a k
 Actions:
 - find: mail, sent and received.
 - read: one mail, with what it answers and its replies.
-- send {to, kind, text}: a new ask or note to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id.
+- send {to, kind, text}: a new ask or note to "person", "assistant" (for what you cannot do yourself), "parent" or a session id.
 - reply {mailId, kind}: an answer, ask or note to that mail.
 - handled {mailId}: a mail you got that needs nothing from you, or one you sent that no longer needs an answer.
 ```

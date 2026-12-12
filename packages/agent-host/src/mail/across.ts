@@ -361,7 +361,8 @@ const sessionIdOf = (sender: string): string | null => {
 }
 
 /** A mailbox refusal in the word that crosses a link (`HubMailResult.why`) */
-function acrossWhy(r: Refusal): string {
+export function acrossWhy(r: Refusal): string {
   if (r.why === 'cannot_write') return r.reason
+  if (r.why === 'bad_choices') return 'bad_value'
   return r.why === 'untrusted' ? 'untrusted_project' : r.why
 }

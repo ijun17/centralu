@@ -19,7 +19,6 @@ import type { MailInput } from '../mail/port.js'
 import { stopOf } from './interruptions.js'
 import type { AppMessageSource, AppViewPlace, SessionTexts } from './session-texts.js'
 import { truncate } from './external-conversations.js'
-import { labelOf } from './transcript-view.js'
 import type { InterruptionWatch } from './interruption-watch.js'
 import type { TurnContinue } from './turn-continue.js'
 import type { SessionRecordHost } from './session-record.js'
@@ -624,7 +623,7 @@ export class SessionEvents {
   async deliverMail(
     sessionId: string,
     /** `label`: the conversation line's head (`mail` when absent: its kind; a compaction's next step says what happened); an update's continued turn says `update` (#1618). `audience`: whose the line is to act on, when it is placed (a compaction's next step is Centralu's) */
-    input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; shown?: MailInput['shown']; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; by?: MailInput['by'] },
+    input: { text: string; quiet: boolean; line: string; label?: string; audience?: 'you' | 'centralu'; skipLine?: () => boolean; id?: string; listed?: MailInput['listed']; taken?: MailInput['taken']; by?: MailInput['by'] },
     gate: { leaving(): boolean; atRest(): boolean } = { leaving: () => false, atRest: () => true },
     late?: (e: Error) => void,
   ): Promise<void> {
@@ -659,33 +658,10 @@ export class SessionEvents {
      * Only for the update's note: a mail the tool took stays recorded by its line, which is its only trace
      */
     if (input.skipLine?.()) return
-    // After the tool took it, so neither is about a delivery that did not happen; before the answer it starts. A delegated task shows as its
-    // sender's message, as its direct send does (owner, #1948 option B), and a card's notice as from its session (§10.6.4); the line stays for
-    // the rest of the mail
-    const shown = !input.quiet && input.shown !== undefined && this.showSent(sessionId, input.shown)
-    // A delivery's line counts the messages it opens to, so the window can fold it open to them (#2333), one list for both (`mailLine`): not the
-    // one just shown as its sender's message, which would be counted and opened a second time; a delivery of that alone leaves no line. An
-    // update's or a compaction's line stands for no messages
-    const { line, mail } = input.listed ? this.modules().mail.mailLine(input.listed, shown ? input.shown?.messageId : undefined) : { line: input.line, mail: [] }
+    // After the tool took it, so the line is not about a delivery that did not happen; before the answer it starts. It counts the messages it
+    // opens to, so the window can fold it open to them (#2333), one list for both (`mailLine`). An update's or a compaction's line stands for no messages
+    const { line, mail } = input.listed ? this.modules().mail.mailLine(input.listed) : { line: input.line, mail: [] }
     if (line) this.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: input.label ?? 'mail', ...(input.audience ? { audience: input.audience } : {}), text: line, ...(mail.length ? { mail } : {}) })
-  }
-
-  /**
-   * A delegated task or a card's notice the mailbox gave, written in the receiver's conversation as its sender's message (`deliverMail`): stored and shown, never
-   * sent to the tool, which read the mail frame. `mail`: no turn bookkeeping reads it as an input of its own (`ChildOwnership.held`). False when the
-   * sender is not here to be named: the line says it then
-   */
-  private showSent(sessionId: string, task: { senderId: string; text: string }): boolean {
-    const sender = this.host.meta.get(task.senderId)
-    const m = this.host.meta.get(sessionId)
-    if (!sender || !m) return false
-    const from = { sessionId: sender.id, name: labelOf(this.host.store.messages, sender) }
-    const seq = this.host.store.messages.nextSeq(sessionId)
-    this.host.store.messages.appendMessages([{ sessionId, seq, role: 'user', kind: 'text', payload: { text: task.text, from, mail: true }, ts: Date.now() }])
-    this.host.writeSession(m, { lastSeq: seq, lastReadSeq: seq })
-    this.host.store.sessions.upsertSession(m)
-    this.host.emit({ type: 'user_message', sessionId, seq, text: task.text, from })
-    return true
   }
 
   /** An Assistant that had root apps attached reads once why their names are gone (#1205), before its first input that starts a turn, a message or mail; never stored or shown */

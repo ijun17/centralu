@@ -34,12 +34,16 @@ export type Refusal =
   | { why: 'no_choices'; mailId: string }
   /** docs/plans/mail-kinds.md §1.4: choices go only with an ask, choice only with an answer, and every mail has words */
   | { why: 'choices_need_ask' }
+  /** An ask's choices outside the bounds (`checkedChoices`) */
+  | { why: 'bad_choices' }
   | { why: 'choice_needs_answer' }
   | { why: 'no_text' }
   /** An ask or a note to an app, which takes no mail: only an answer goes to it */
   | { why: 'app_takes_answers' }
   | { why: 'too_long'; limit: number }
   | { why: 'untrusted'; to: string; projectName: string }
+  /** A session of this computer whose tool (`tool`, its label) is signed out here, found so again just now (`ToolSignIns.signedOut`) */
+  | { why: 'signed_out'; to: string; tool: string }
   | { why: 'cannot_write'; to: string; reason: 'gone' | 'not_allowed' | 'elsewhere' | 'bad_address' }
   | { why: 'assistant_mail' }
   /** `app`: the id of the app that started the caller, which takes no new mail (W22) */

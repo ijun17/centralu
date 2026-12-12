@@ -101,29 +101,72 @@ function world(initial: Partial<SessionInfo> = {}, settings = memorySettings()) 
     emit(e, true)
     if (reading === 'after' && m().context) read(m().context!.used)
   }
-  return { c, state, sent, thens, lines, lineLabels, nudges, notices, noticeLabels, warned, m, emit, startTurn, endTurn, read, settings }
+  /**
+   * The turn's own last model request, which outweighs the stored reading: `shrink` after a request asked over the floor makes the turn end under it,
+   * the one way a request still reaches a refusal at the turn's end with a size (a size under the floor at the call is answered there)
+   */
+  const request = (used: number) => emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: used, cacheReadTokens: 0 } })
+  const shrink = () => request(60_000)
+  return { c, state, sent, thens, lines, lineLabels, nudges, notices, noticeLabels, warned, m, emit, startTurn, endTurn, read, request, shrink, settings }
 }
 
 describe('compact_self (#1451)', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it('is accepted whatever size was last read, and the floor is checked on the size at the turn’s end', () => {
-    // A turn that started under the floor and grew past it (the reading known during a turn is the one from the turn before)
+  it('is answered at the call when the size the host holds is under the floor: nothing is stored and no turn is made (#2813)', async () => {
+    // The stored reading is under the floor and the turn has made no request yet: that is the size the host holds
+    const small = world({ context: { used: 24_400, window: 200_000, exactness: 'exact' } })
+    small.startTurn()
+    const answer = answered(small.c, 's1', 'keep the PR', 'next')
+    expect(answer).toEqual({ text: 'Not compacted: the context is 24k tokens, under the 100k floor. Continue in this turn; ask again when it is over.' })
+    expect(small.settings.m.has('compact_then:s1')).toBe(false)
+    // The turn grows past the floor after the call: nothing was asked, so nothing compacts and no step comes
+    small.request(156_000)
+    small.endTurn(undefined, 'after')
+    await vi.advanceTimersByTimeAsync(5_100 + THEN_SETTLE_MS)
+    expect(small.sent).toEqual([])
+    expect(small.thens).toEqual([])
+    expect(small.notices).toEqual([])
+
+    // The turn's own last request outweighs the stored reading, either way
     const grew = world({ context: { used: 24_000, window: 200_000, exactness: 'exact' } })
+    grew.startTurn()
+    grew.request(150_000)
+    expect(answered(grew.c, 's1').text).toMatch(/if the context is then over 100k tokens/)
+    grew.endTurn(undefined, 'none')
+    expect(grew.sent).toEqual([['s1', '/compact']])
+    const shrank = world()
+    shrank.startTurn()
+    shrank.shrink()
+    expect(answered(shrank.c, 's1').text).toMatch(/^Not compacted: the context is 60k tokens/)
+  })
+
+  it('leaves a request already pending as it was when one under the floor is answered at the call', () => {
+    const w = world()
+    w.startTurn()
+    answered(w.c, 's1', undefined, 'first')
+    w.shrink()
+    expect(answered(w.c, 's1', undefined, 'second').text).toMatch(/^Not compacted: the context is 60k tokens/)
+    expect(JSON.parse(w.settings.m.get('compact_then:s1')!)).toMatchObject({ then: 'first' })
+  })
+
+  it('checks the floor on the size at the turn’s end when the request was asked', () => {
+    // Over the floor by the reading at the call, and Claude reads the size after the turn ends: the request is decided on that reading
+    const grew = world()
     grew.startTurn()
     expect(answered(grew.c, 's1').text).toMatch(/if the context is then over 100k tokens/)
     grew.m().state = 'waiting_input'
     grew.emit({ type: 'turn_complete', sessionId: 's1' }, true)
     expect(grew.sent).toEqual([])
-    // Claude reads the size after the turn ends: the request is decided on that reading
     grew.read(156_000)
     expect(grew.sent).toEqual([['s1', '/compact']])
 
     // Under the floor at the turn's end: dropped, nothing compacted for nothing
-    const small = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const small = world()
     small.startTurn()
     answered(small.c, 's1')
+    small.shrink()
     small.endTurn(undefined, 'after')
     expect(small.sent).toEqual([])
     small.startTurn()
@@ -134,8 +177,10 @@ describe('compact_self (#1451)', () => {
   it('goes by the size of the turn’s last model request when the tool says it, however stale the reading', () => {
     const w = world({ context: { used: 24_000, window: 200_000, exactness: 'exact' } })
     w.startTurn()
+    // A request that made it past the floor before the call; the stored reading is still the turn before's
+    w.request(120_000)
     answered(w.c, 's1')
-    // The reading of the turn before is still the stored one; the turn’s own request shows what it grew to
+    // The turn's own last request shows what it grew to
     w.emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: 6_000, cacheReadTokens: 140_000, cacheCreationTokens: 10_000 } })
     w.endTurn(undefined, 'none')
     expect(w.sent).toEqual([['s1', '/compact']])
@@ -145,6 +190,7 @@ describe('compact_self (#1451)', () => {
     late.startTurn()
     late.endTurn(undefined, 'none')
     late.startTurn()
+    late.request(120_000)
     answered(late.c, 's1')
     late.read(150_000)
     late.emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: 5_000, cacheReadTokens: 20_000 } })
@@ -202,7 +248,8 @@ describe('compact_self (#1451)', () => {
     a.emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: 5_000, cacheReadTokens: 145_000 } })
     a.endTurn(undefined, 'none')
     a.startTurn()
-    answered(a.c, 's1')
+    // At the call too: the size the host holds is the stored reading, not the request of the turn before
+    expect(answered(a.c, 's1').text).toMatch(/^Not compacted: the context is 24k tokens/)
     a.endTurn(undefined, 'after')
     expect(a.sent).toEqual([])
 
@@ -219,7 +266,7 @@ describe('compact_self (#1451)', () => {
   })
 
   it('takes the reading that lands in the next turn for the turn before’s, not for the one running', () => {
-    const w = world({ context: { used: 24_000, window: 200_000, exactness: 'exact' } })
+    const w = world()
     w.startTurn()
     // Claude reads the size after the turn ends: it has not come yet
     w.endTurn(undefined, 'none')
@@ -505,9 +552,10 @@ describe('compact_self then (#2024)', () => {
   })
 
   it('sends it all the same when the request was refused, as a turn that says it did not compact and why (under the floor, no size read)', async () => {
-    const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const w = world()
     w.startTurn()
     answered(w.c, 's1', undefined, 'Continue with step 3')
+    w.shrink()
     w.endTurn(undefined, 'after')
     expect(w.sent).toEqual([])
     await settled()
@@ -519,9 +567,10 @@ describe('compact_self then (#2024)', () => {
     expect(w.lines).toEqual([''])
     expect(w.settings.m.has('compact_then:s1')).toBe(false)
     // A request with no `then` says nothing
-    const plain = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const plain = world()
     plain.startTurn()
     answered(plain.c, 's1')
+    plain.shrink()
     plain.endTurn(undefined, 'after')
     await settled()
     expect(plain.thens).toEqual([])
@@ -541,9 +590,10 @@ describe('compact_self then (#2024)', () => {
   })
 
   it('goes after the turn the person’s answer or message started when the refusal came first, and says that message came first', async () => {
-    const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const w = world()
     w.startTurn()
     answered(w.c, 's1', undefined, 'next')
+    w.shrink()
     // A message of the person's waits in the tool's queue: its turn goes first, and the refusal turn follows its end
     w.state.queued = true
     w.endTurn(undefined, 'after')
@@ -759,9 +809,10 @@ describe('compact_self then (#2024)', () => {
     expect(done.lines).toEqual(['Centralu sent the agent its next step after the compaction'])
     expect(done.lineLabels).toEqual(['next step after compaction'])
 
-    const refused = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const refused = world()
     refused.startTurn()
     answered(refused.c, 's1', undefined, 'next')
+    refused.shrink()
     refused.endTurn(undefined, 'after')
     await settled()
     // Its refusal was said when it happened, and the step adds no second line
@@ -778,95 +829,63 @@ describe('compact_self then (#2024)', () => {
     expect(next.lineLabels).toEqual(['went on after a restart'])
   })
 
-  describe('a request refused again at the same size (#2036 review)', () => {
-    const asks = (w: ReturnType<typeof world>) => {
+  describe('a request refused with no size, asked again while there is still none (#2036 review)', () => {
+    const asks = (w: ReturnType<typeof world>, then = 'next') => {
       w.startTurn()
-      return answered(w.c, 's1', undefined, 'next')
+      return answered(w.c, 's1', undefined, then)
     }
-
-    it('answers it in the tool result with no new turn, so an agent that asks again at once costs a tool call', async () => {
-      const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
-      asks(w)
-      w.endTurn(undefined, 'after')
-      expect(w.thens).toHaveLength(1)
-      // The step’s turn asks again with the context where it was
-      const again = asks(w)
-      expect(again.text).toMatch(/^Not compacted \(the context was 60k tokens, under the 100k floor\)/)
-      expect(again.text).toMatch(/Continue in this turn/)
-      expect(again.isError).toBeUndefined()
-      w.endTurn(undefined, 'after')
-      await settled()
-      expect(w.thens).toHaveLength(1)
-      expect(w.sent).toEqual([])
-      expect(w.settings.m.has('compact_then:s1')).toBe(false)
-      // And again: still nothing
-      asks(w)
-      w.endTurn(undefined, 'after')
-      await settled()
-      expect(w.thens).toHaveLength(1)
-    })
-
-    it('goes the normal way once the context has changed: grown, or over the floor', async () => {
-      const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
-      asks(w)
-      w.endTurn(undefined, 'after')
-      expect(w.thens).toHaveLength(1)
-      // The step did real work: the turn’s last request is 9k larger
-      w.startTurn()
-      w.emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: 69_000, cacheReadTokens: 0 } })
-      const grown = answered(w.c, 's1', undefined, 'next')
-      expect(grown.text).toMatch(/^Centralu compacts this conversation when the current turn ends/)
-      w.endTurn(undefined, 'after')
-      await settled()
-      expect(w.thens).toHaveLength(2)
-      // Over the floor it compacts
-      w.startTurn()
-      w.emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: 140_000, cacheReadTokens: 0 } })
-      expect(answered(w.c, 's1', undefined, 'next').text).toMatch(/^Centralu compacts/)
-      w.endTurn(undefined, 'none')
-      expect(w.sent).toEqual([['s1', '/compact']])
-    })
-
-    it('is not the answer once the context is over the floor, though it is within a few tokens of a refusal under it', async () => {
-      const w = world({ context: { used: 99_000, window: 200_000, exactness: 'exact' } })
-      asks(w)
-      w.endTurn(undefined, 'after')
-      expect(w.thens).toHaveLength(1)
-      // 100.5k: not the same request. It is asked the usual way, and at the turn's end it compacts
-      w.startTurn()
-      w.emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: 100_500, cacheReadTokens: 0 } })
-      expect(answered(w.c, 's1', undefined, 'next').text).toMatch(/^Centralu compacts/)
-      w.endTurn(undefined, 'none')
-      expect(w.sent).toEqual([['s1', '/compact']])
-    })
-
-    it('is never the answer to a request with no step, and is forgotten once a compaction went', async () => {
-      const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
-      asks(w)
-      w.endTurn(undefined, 'after')
-      w.startTurn()
-      expect(answered(w.c, 's1').text).toMatch(/^Centralu compacts/)
-      w.endTurn(undefined, 'after')
-      // A request over the floor fires; the refusal is forgotten
-      w.m().context = { used: 150_000, window: 200_000, exactness: 'exact' }
-      asks(w)
-      w.endTurn(undefined, 'after')
-      expect(w.sent).toEqual([['s1', '/compact']])
-      await compactTurn(w)
-      w.m().context = { used: 60_000, window: 200_000, exactness: 'exact' }
-      expect(asks(w).text).toMatch(/^Centralu compacts/)
-    })
-
-    it('treats two requests with no size read since a compaction as the same', async () => {
+    /** A Codex session the tool compacted by itself: no size read since */
+    const unread = () => {
       const w = world({ tool: 'codex' })
       w.startTurn()
       w.emit({ ...compaction, trigger: 'auto' })
       w.endTurn(undefined, 'none')
+      return w
+    }
+
+    it('answers it in the tool result with no new turn, so an agent that asks again at once costs a tool call', async () => {
+      const w = unread()
       asks(w)
       w.endTurn(undefined, 'none')
       await vi.advanceTimersByTimeAsync(5_100 + THEN_SETTLE_MS)
       expect(w.thens).toHaveLength(1)
-      expect(asks(w).text).toMatch(/^Not compacted \(no size of the context was read/)
+      const again = asks(w)
+      expect(again.text).toMatch(/^Not compacted \(no size of the context was read since the last compaction/)
+      expect(again.text).toMatch(/Continue in this turn/)
+      expect(again.isError).toBeUndefined()
+      w.endTurn(undefined, 'none')
+      await vi.advanceTimersByTimeAsync(5_100 + THEN_SETTLE_MS)
+      expect(w.thens).toHaveLength(1)
+      expect(w.sent).toEqual([])
+      expect(w.settings.m.has('compact_then:s1')).toBe(false)
+    })
+
+    it('is never the answer to a request with no step, and is forgotten once a size is read', async () => {
+      const w = unread()
+      asks(w)
+      w.endTurn(undefined, 'none')
+      await vi.advanceTimersByTimeAsync(5_100 + THEN_SETTLE_MS)
+      expect(asks(w, '').text).toMatch(/^Centralu compacts/)
+      w.endTurn(undefined, 'none')
+      await vi.advanceTimersByTimeAsync(5_100)
+      // A size is read: under the floor the call answers it, over it the request is asked
+      w.read(60_000)
+      expect(asks(w).text).toMatch(/^Not compacted: the context is 60k tokens/)
+      w.read(150_000)
+      expect(asks(w).text).toMatch(/^Centralu compacts/)
+    })
+
+    it('is forgotten once a size is read, so a compaction by the tool itself after it does not bring it back', async () => {
+      const w = unread()
+      asks(w)
+      w.endTurn(undefined, 'none')
+      await vi.advanceTimersByTimeAsync(5_100 + THEN_SETTLE_MS)
+      w.read(150_000)
+      // The tool compacts by itself in the next turn (never through Centralu's command): no size since, and nothing was refused since
+      w.startTurn()
+      w.emit({ ...compaction, trigger: 'auto' })
+      w.endTurn(undefined, 'none')
+      expect(asks(w).text).toMatch(/^Centralu compacts/)
     })
   })
 
@@ -997,12 +1016,13 @@ describe('compact_self then (#2024)', () => {
   })
 
   it('says a refusal at once while the session is busy, and the step sent later adds no second line', async () => {
-    const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const w = world()
     let leave!: () => void
     // A step that cannot go yet: the session is held in a long turn
     w.state.thenGate = new Promise<void>((r) => (leave = r))
     w.startTurn()
     answered(w.c, 's1', undefined, 'Continue with step 3')
+    w.shrink()
     w.endTurn(undefined, 'after')
     await settled()
     expect(w.thens).toEqual([])
@@ -1017,11 +1037,12 @@ describe('compact_self then (#2024)', () => {
   })
 
   it('says in the capsule that nothing was compacted when the step of a refused request could not be sent either', async () => {
-    const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const w = world()
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     w.state.failThen = true
     w.startTurn()
     answered(w.c, 's1', undefined, 'next')
+    w.shrink()
     w.endTurn(undefined, 'after')
     await settled()
     expect(w.notices.map((n) => n[1])).toContainEqual('The compaction did not happen, but the next step the agent set could not be sent')
@@ -1031,7 +1052,7 @@ describe('compact_self then (#2024)', () => {
   })
 
   it('keeps the note for a tool that cannot take it now, and gives it with a request of a running turn', () => {
-    const w = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+    const w = world()
     w.state.nudgeTaken = false
     // The person interrupted: a quiet note, and the tool cannot take one now
     w.startTurn()
@@ -1226,7 +1247,7 @@ describe('compact_self then (#2024)', () => {
     })
 
     it('keeps a note the tool could not take in the store, and gives it once the new host’s tool can', () => {
-      const old = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+      const old = world()
       old.state.nudgeTaken = false
       old.startTurn()
       answered(old.c, 's1', undefined, 'Continue with step 3')
@@ -1376,19 +1397,19 @@ describe('compact_self then (#2024)', () => {
     })
 
     it('counts the turn of a refused request too, and does not count a step that was not sent', async () => {
-      const w = world({ context: { used: 50_000, window: 200_000, exactness: 'exact' } })
+      const w = world()
       for (let i = 0; i < 8; i++) {
-        // Each step read a little more: asked again at the same size it would be answered in the tool result, with no turn
-        w.m().context = { used: 50_000 + i * 5_000, window: 200_000, exactness: 'exact' }
+        // Asked over the floor by the reading, and refused at the turn's end on the turn's own size
         w.startTurn()
         answered(w.c, 's1', undefined, 'next')
+        w.request(50_000 + i * 5_000)
         w.endTurn(undefined, 'after')
         await settled()
       }
       expect(w.thens).toHaveLength(8)
       expect(w.warned.map((x) => x[1])).toEqual([7, 8])
       // The person's interrupt sends no step, so it counts no cycle
-      const quiet = world({ context: { used: 60_000, window: 200_000, exactness: 'exact' } })
+      const quiet = world()
       for (let i = 0; i < 8; i++) {
         quiet.startTurn()
         answered(quiet.c, 's1', undefined, 'next')
@@ -1454,8 +1475,8 @@ describe('compact_self then (#2024)', () => {
       // The tool reads the context after the compaction: small; then the turn grew
       w.read(9_000)
       w.startTurn()
+      w.request(140_000)
       answered(w.c, 's1', undefined, 'next')
-      w.emit({ type: 'usage_update', sessionId: 's1', tokens: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, request: { inputTokens: 140_000, cacheReadTokens: 0 } })
       w.endTurn(undefined, 'none')
       expect(w.sent).toEqual([['s1', '/compact']])
       // And the reading since the compaction does not keep the next compaction from going on to its next step
@@ -1468,7 +1489,7 @@ describe('compact_self then (#2024)', () => {
       small.endTurn(undefined, 'none')
       small.read(9_000)
       small.startTurn()
-      answered(small.c, 's1')
+      expect(answered(small.c, 's1').text).toMatch(/^Not compacted: the context is 9k tokens/)
       small.endTurn(undefined, 'none')
       vi.advanceTimersByTime(5_100)
       expect(small.sent).toEqual([])
@@ -1833,22 +1854,28 @@ describe('on the sessions module (#1451)', () => {
     expect(h.sent).toEqual(['hello', '/compact [keep the PR]'])
   })
 
-  it('accepts the request when the turn grew past the floor, and decides on the size read at its end', async () => {
+  it('answers a request under the floor by the size it holds at the call, and decides one it asked on the size read at the turn’s end', async () => {
     const { id, h, tools } = await session()
-    // Under the floor when the turn began (the reading is the previous turn's); over it when the turn ends
+    // Under the floor by the reading it holds: answered in the tool result, and nothing is asked, though the turn grows past the floor
     h.emitContext(40_000, 200_000)
     h.finishTurn()
+    h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
+    expect(await compact(tools)).toEqual({ text: expect.stringMatching(/^Not compacted: the context is 40k tokens, under the 100k floor/) })
+    h.finishTurn()
+    h.emitContext(156_000, 200_000)
+    expect(h.sent).toEqual(['hello'])
+    // Over it: asked, and decided on the size read at the turn's end
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
     expect((await compact(tools)).text).toMatch(/if the context is then over 100k tokens/)
     h.finishTurn()
     expect(h.sent).toEqual(['hello'])
-    h.emitContext(156_000, 200_000)
+    h.emitContext(157_000, 200_000)
     expect(h.sent).toEqual(['hello', '/compact'])
   })
 
   it('drops the request when the size read at the turn’s end is under the floor', async () => {
     const { id, h, tools } = await session()
-    h.emitContext(40_000, 200_000)
+    h.emitContext(150_000, 200_000)
     h.finishTurn()
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
     await compact(tools)
@@ -1975,7 +2002,7 @@ describe('on the sessions module (#1451)', () => {
 
   it('sends the next step as a turn that says why when the request was refused (#2024)', async () => {
     const { id, h, tools } = await session()
-    h.emitContext(40_000, 200_000)
+    h.emitContext(150_000, 200_000)
     h.finishTurn()
     h.emitEvent({ type: 'state_change', sessionId: id, state: 'working' })
     await compact(tools, undefined, 'Continue with step 3')

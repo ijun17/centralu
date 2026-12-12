@@ -2721,7 +2721,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       remote.mgr.preferences.store.setUiPreferences({ hubAuto: false })
       await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
       const r = await unasked(start, card)
-      expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('it runs under normal on Remote box: that computer does not take auto') })
+      expect(r).toMatchObject({ ok: true, notice: expect.stringContaining('it runs under Ask on Remote box: that computer does not take auto') })
       if (!r.ok) return
       expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'ask' })
     })

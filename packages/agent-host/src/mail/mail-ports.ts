@@ -23,6 +23,8 @@ export type MailPortsHost = {
   /** The ask `reader` still owes `other`, in conversation `rootId` when given (`stillOwed`); the one above mail `mailId` (`owedAbove`) */
   stillOwed(reader: string, other: string, rootId?: string): MailRow | null
   owedAbove(reader: string, mailId: string): MailRow | null
+  /** The label of the tool of a session here at `address` when it is signed out on this computer (`ToolSignIns.signedOut`), else null */
+  signedOut(address: string): Promise<string | null>
 }
 
 /**
@@ -68,6 +70,9 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
       const wrong = kindRefusal(input.needsReply ? 'ask' : 'note', input)
       if (wrong) throw new MailRefused(wrong)
       const t = target(caller, input.to)
+      // Its reader could not read it now, and nothing is kept for later (owner, #2813): refused, so the sender can tell the person
+      const tool = t.impl === local ? await host.signedOut(t.to) : null
+      if (tool) throw new MailRefused({ why: 'signed_out', to: t.to, tool })
       const sent = await t.impl.send(caller, { ...input, to: t.to, ...(t.via ? { via: t.via } : {}) })
       if (isPerson(sent.to)) host.note(caller, personLine(sent.id, input.text))
       return { ...sent, owed: host.stillOwed(me(caller), sent.to) }

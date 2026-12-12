@@ -23,7 +23,7 @@ import { SessionLayout, type SessionLayoutHost } from './session-layout.js'
 import { wire as wireAssistant, type AssistantSeatHost, type AssistantSlotHost, type SessionAssistant } from './assistant/index.js'
 import { SessionSettings, type SessionSettingsHost } from './session-settings.js'
 import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSetting } from './sleep.js'
-import { ToolSignIns } from '../tool-sign-ins.js'
+import { setupOf, ToolSignIns } from '../tool-sign-ins.js'
 import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
 import { autoContinueOf, autoCompactOf } from '@cc/protocol'
@@ -534,7 +534,10 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
   })
   // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts)
-  const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool)
+  const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool, async (tool) => {
+    const adapter = adapters.get(tool)
+    return adapter ? { label: adapter.descriptor.label, setup: setupOf(await toolRegistry.detect(adapter)) } : null
+  })
   out.hear((e) => sleeper.observe(e))
   out.hear((e) => signIns.observe(e))
   const turnContinue = new TurnContinue({

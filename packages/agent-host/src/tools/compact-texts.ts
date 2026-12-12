@@ -50,6 +50,8 @@ export function compactAnswer(o: CompactOutcome): { text: string; isError?: true
       return { text: 'This tool has no compact command, so Centralu cannot compact this conversation. Nothing was asked; carry on as usual.', isError: true }
     case 'then_too_long':
       return { text: `\`then\` is ${o.length} characters, over the ${o.max} a request takes. Nothing was asked: put the plan in a file and name it in a shorter \`then\`.`, isError: true }
+    case 'under_floor':
+      return { text: `Not compacted: the context is ${Math.round(o.used / 1000)}k tokens, under the ${o.floor / 1000}k floor. Continue in this turn; ask again when it is over.` }
     case 'refused_again':
       return { text: `Not compacted (${notCompacted(o)}); nothing has changed since your last request, so no new turn is made for it. Continue in this turn.` }
     case 'joined': {

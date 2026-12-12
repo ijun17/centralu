@@ -1,6 +1,6 @@
 import type { MailRow, MailStore, RecipientRow } from '../dev-services/store/mailbox.js'
 import { MailRefused, type ReplyInput, type ReplyWire } from './port.js'
-import { checkedBody, kindRefusal, pickedChoice } from './rules.js'
+import { checkedBody, checkedChoices, kindRefusal, pickedChoice } from './rules.js'
 
 /*
  * Which ask an answer ends, and what ends with it (docs/plans/mail-kinds.md §2.2 rules 1 and 3), read over the stored `reply_to` chain.
@@ -49,7 +49,8 @@ export function said(records: Records, from: string, target: MailRow, input: Rep
   if (wrong) throw new MailRefused(wrong)
   const asks = input.kind === 'ask'
   if (input.kind !== 'answer') {
-    const choices = asks && input.choices?.length ? { choices: [...input.choices] } : {}
+    const offered = asks ? checkedChoices(input.choices) : null
+    const choices = offered ? { choices: offered } : {}
     return { ends: null, text: checkedBody(input.text ?? ''), facts: {}, wire: { needsReply: asks, replyTo: target.id, ends: false, ...choices } }
   }
   const walked = answerTarget(records, from, target)

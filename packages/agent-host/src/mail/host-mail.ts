@@ -44,6 +44,8 @@ export type HostMailSessions = {
   appName?(app: { projectId: string | null; appId: string }): string | undefined
   /** The session here an id names as another computer shows it, whole or short (`LinkedHost.sharedId`); else the word */
   sharedId?(word: string): string
+  /** The label of a session's tool when it is signed out on this computer (`ToolSignIns.signedOut`), else null */
+  signedOut?(id: string): Promise<string | null>
 }
 
 /** The members of the session core and its neighbours that mail's sessions are read from (the sessions module holds them), by their ports */
@@ -54,6 +56,8 @@ export type MailSessionsSource = {
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'projectTrusted'> }
   readonly apps: Pick<SessionAppWiring, 'appsHub'>
   readonly remote: { readonly linkedHost: Pick<SessionRemote['linkedHost'], 'sharedId'> }
+  /** `ToolSignIns` (tool-sign-ins.ts) */
+  readonly signIns: { signedOut(sessionId: string): Promise<string | null> }
 }
 
 /** What the sessions answer for mail (the assembly and the tests that run real sessions both wire mail through it) */
@@ -68,6 +72,7 @@ export function mailSessionsOf(mgr: MailSessionsSource): HostMailSessions {
     onLinkedMachine: (id) => mgr.mail.view.onLinkedMachine(id),
     appName: (app) => mgr.apps.appsHub?.rt.list().find((a) => !a.machine && sameApp(a, app))?.name ?? undefined,
     sharedId: (word) => mgr.remote.linkedHost.sharedId(word),
+    signedOut: (id) => mgr.signIns.signedOut(id),
   }
 }
 
@@ -225,6 +230,10 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
     owedAbove: (reader, mailId) => {
       const m = records.messages.message(mailId)
       return m ? owedAbove(records, reader, m) : null
+    },
+    signedOut: async (address) => {
+      const party = parseAddress(address)
+      return party?.kind === 'session' && party.host === hostId && !across.foreign(address) ? ((await sessions.signedOut?.(party.sessionId)) ?? null) : null
     },
   })
   const hooks: MailHooks = {

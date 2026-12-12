@@ -12,7 +12,8 @@ const OUTCOMES: Parameters<typeof compactAnswer>[0][] = [
   { state: 'not_known' },
   { state: 'no_command' },
   { state: 'then_too_long', length: 4321, max: 4000 },
-  ...[42_000, null].map((used) => ({ state: 'refused_again' as const, used, floor: FLOOR })),
+  { state: 'under_floor', used: 42_400, floor: FLOOR },
+  { state: 'refused_again', used: null, floor: FLOOR },
   ...[false, true].flatMap((focus) => (['new', 'replaces', 'dropped', 'none'] as const).map((then) => ({ state: 'joined' as const, focus, then }))),
   ...[false, true].flatMap((then) => [false, true].flatMap((aside) => REPLACED.map((replaced) => ({ state: 'asked' as const, then, aside, replaced, floor: FLOOR })))),
 ]

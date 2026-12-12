@@ -22,11 +22,10 @@ export function personLine(mailId: string, body: string): PersonLine {
 /** A mail a delivery gives, with who it is from in the line's words (`deliveryLine`) */
 export type ListedMail = MailDelivered & { relation: string }
 
-/** A delivery's line and the messages it opens to, from one list so the two never differ (#2333); `leaveOut`: a delegated task, shown as its sender's message */
-export function mailLine(listed: readonly ListedMail[], leaveOut?: string): { line: string; mail: MailDelivered[] } {
-  const rest = listed.filter((l) => l.messageId !== leaveOut)
+/** A delivery's line and the messages it opens to, from one list so the two never differ (#2333) */
+export function mailLine(listed: readonly ListedMail[]): { line: string; mail: MailDelivered[] } {
   return {
-    line: rest.length === 0 ? '' : deliveryLine(rest.length, new Set(rest.map((l) => l.relation))),
-    mail: rest.map(({ messageId }) => ({ messageId })),
+    line: listed.length === 0 ? '' : deliveryLine(listed.length, new Set(listed.map((l) => l.relation))),
+    mail: listed.map(({ messageId }) => ({ messageId })),
   }
 }

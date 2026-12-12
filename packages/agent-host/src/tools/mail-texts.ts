@@ -57,12 +57,12 @@ export const MAIL_TEXTS: MailTexts = {
       ? notice(`${sessionLabel(by)} was stopped (${STOPPED[reason.why](reason)}) before answering your ${m.id} ${quotedFirstLine(m)}. It still owes you the reply, and gets your mail when it runs again. Needs no reply.`)
       : notice(`${sessionLabel(by)} stopped (${STOPPED[reason.why](reason)}) without answering your ${m.id} ${quotedFirstLine(m)}, so Centralu marked it handled. Needs no reply.`),
   senderArchived: (m, by) => notice(`${sessionLabel(by)} was archived, so Centralu withdrew its ${m.id} ${quotedFirstLine(m)}. Needs no reply.`),
-  notArrived: (tasks) => {
-    const [only] = tasks
+  notArrived: (asks) => {
+    const [only] = asks
     return notice(
-      only && tasks.length === 1
-        ? `Your task ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, and nobody is working on it. Give it again if it is still needed. Needs no reply.`
-        : `${tasks.length} of your tasks did not arrive: ${tasks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, and nobody is working on them. Give them again if they are still needed. Needs no reply.`,
+      only && asks.length === 1
+        ? `Your ask ${only.id} to ${only.name} did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed. Needs no reply.`
+        : `${asks.length} of your asks did not arrive: ${asks.map((t) => `${t.id} to ${t.name}`).join(', ')}. The link failed while they were being sent, so nobody has them. Send them again if they are still needed. Needs no reply.`,
     )
   },
   unknownMessage: (id) => `there is no message ${id} you can read; check the id with ${call('mail', 'read')}.`,
@@ -88,6 +88,9 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
       return toolRefusal(what, offersNoChoices(r.mailId))
     case 'choices_need_ask':
       return toolRefusal(what, 'choices are answers to pick from, so they go with kind: "ask".')
+    case 'bad_choices':
+      // The owner's sentence (#2813), whole: it says what an ask takes and that nothing went
+      return { text: 'An ask offers 2 to 6 choices, each one line of at most 80 characters, none empty and no two the same; nothing was sent.', isError: true }
     case 'choice_needs_answer':
       return toolRefusal(what, 'choice picks from the ask you answer, so it goes with kind: "answer".')
     case 'no_text':
@@ -96,6 +99,9 @@ export function mailRefusal(r: Refusal, what: string, ops: MailView): ToolOutput
       return toolRefusal(what, `the app takes no mail, so only an answer goes to it. To ask something first, ask the person: ${call('mail', 'send', { to: 'person', kind: 'ask', text: FILL })}.`)
     case 'too_long':
       return mailTooLong(what, r.limit)
+    case 'signed_out':
+      // The owner's sentence (#2813), whole
+      return { text: `${r.tool} is signed out on this computer, so ${partyText(r.to, ops)} cannot read mail now; nothing was sent or kept. The person signs it in; to tell them: ${call('mail', 'send', { to: 'person', kind: 'note', text: FILL })}.`, isError: true }
     case 'untrusted':
       return toolRefusal(what, `${partyText(r.to, ops)} is in ${r.projectName}, which the person does not trust now. It can still be read: ${call('sessions', 'read', { sessionId: ops.party(r.to)?.id ?? r.to })}.`)
     case 'no_parent':

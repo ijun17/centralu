@@ -153,7 +153,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
   }),
   action({
     name: 'send',
-    summary: 'a new ask or note to "person", "assistant" (the one who manages Centralu itself), "parent" or a session id.',
+    summary: 'a new ask or note to "person", "assistant" (for what you cannot do yourself), "parent" or a session id.',
     detail:
       'kind is required. "ask": a task or question its reader must answer; add choices to offer answers to pick from. "note": it needs no answer. ' +
       'To the person, write Markdown: the question first, then short paragraphs or a list.',

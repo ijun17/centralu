@@ -73,7 +73,7 @@ async function pastMatches(words: readonly string[], ctx: ToolContext, room: num
       out.push(...block)
       shown++
     }
-    if (shown < hits.length) out.push(`+${hits.length - shown} more matches: find {words: "a longer phrase"}`)
+    if (shown < hits.length) out.push(`+${hits.length - shown} more matches: find {words: "more words"}`)
     out.push(`Next: ${call('sessions', 'read', { sessionId: shortId(first.sessionId), around: first.seq })} opens it there.`)
   } else out.push('Nothing in past conversations matches.')
   if (unsearched.length) out.push(`Not searched: ${notAsked(unsearched)}.`)

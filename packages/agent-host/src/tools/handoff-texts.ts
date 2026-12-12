@@ -152,9 +152,9 @@ export const handoffCard: SessionTexts['handoffCard'] = ({ name: raw, tool, pres
 }
 
 /** The new Assistant's one line when the person reset the one before (#2784) and what it had moved */
-export const resetTold: SessionTexts['resetTold'] = ({ original, moved }) =>
-  `The person reset the Assistant. What the previous one had is yours from now on: ${moved.map(item).join('; ')}. ` +
-  `Its conversation is archived; ${call('sessions', 'read', { sessionId: shortId(original.id) })} reads it.`
+export const resetTold: SessionTexts['resetTold'] = ({ original }) =>
+  // The owner's sentence (#2784); it is said only when something moved
+  `The person reset the Assistant. The sessions it started and the mail it had open are now yours; its conversation is archived and can be read with ${call('sessions', 'read', { sessionId: shortId(original.id) })}.`
 
 /** Why a handoff was refused, as the Assistant's handoff_session answers it and the window's handoff shows it */
 export function handoffRefused(r: HandoffRefused): string {

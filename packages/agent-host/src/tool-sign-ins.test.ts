@@ -8,7 +8,7 @@ const signedOut = (sessionId: string): NormalizedEvent => ({ type: 'error', sess
 function signIns() {
   const told: NormalizedEvent[] = []
   const tools: Record<string, 'claude' | 'antigravity' | 'codex'> = { s1: 'claude', s2: 'claude', a1: 'antigravity', c1: 'codex' }
-  const s = new ToolSignIns((e) => told.push(e), (id) => tools[id])
+  const s = new ToolSignIns((e) => told.push(e), (id) => tools[id], async () => null)
   s.detected('claude', setupOfDetection(true, true))
   s.detected('antigravity', { state: 'ready', install: 'centralu', signIn: 'centralu' })
   return { s, told }
@@ -43,5 +43,31 @@ describe('a tool a turn found signed out', () => {
     s.detected('claude', { state: 'ready', install: 'terminal', signIn: 'none' })
     s.observe(signedOut('s1'))
     expect(told).toEqual([])
+  })
+})
+
+describe('whether a session can read mail now (owner, #2813)', () => {
+  it('asks a detect again only for a tool found signed out, by a turn of any tool or a detect, and goes by what it finds', async () => {
+    const asked: string[] = []
+    const found = { loggedIn: false }
+    const s = new ToolSignIns(() => {}, (id) => (id === 'c1' ? 'codex' : 'claude'), async (tool) => (asked.push(tool), { label: tool, setup: setupOfDetection(true, found.loggedIn) }))
+    expect(await s.signedOut('s1')).toBeNull()
+    // Codex signs in from no terminal Centralu knows of: its turn's error still counts
+    s.observe(signedOut('c1'))
+    expect(await s.signedOut('c1')).toBe('codex')
+    s.detected('claude', setupOfDetection(true, false))
+    expect(await s.signedOut('s1')).toBe('claude')
+    found.loggedIn = true
+    expect(await s.signedOut('s1')).toBeNull()
+    expect(await s.signedOut('s1')).toBeNull()
+    expect(asked).toEqual(['codex', 'claude', 'claude'])
+  })
+
+  it('lets the mail go when the detect asked again fails: it says nothing of the sign-in', async () => {
+    const s = new ToolSignIns(() => {}, () => 'claude', async () => {
+      throw new Error('spawn claude ENOENT')
+    })
+    s.observe(signedOut('s1'))
+    expect(await s.signedOut('s1')).toBeNull()
   })
 })

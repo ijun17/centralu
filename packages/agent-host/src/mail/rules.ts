@@ -110,6 +110,21 @@ export function checkedBody(text: string): string {
 export const bodyRefusal = (text: string): Extract<Refusal, { why: 'too_long' }> | null =>
   text.length > BODY_CHARS ? { why: 'too_long', limit: BODY_CHARS } : null
 
+/** An ask's choices (owner, #2813): 2 to 6, each one line of at most 80 characters, none empty and no two the same */
+const CHOICES = { min: 2, max: 6, chars: 80 }
+
+/**
+ * The choices a new ask offers, as they are kept; null for none (none given and an empty list are one). Outside the bounds the mail is refused, never cut,
+ * so the reader sees the asker's words or none: one check for every path a mail is written by (`Mailbox.send`, a reply's `said`, a send to another computer)
+ */
+export function checkedChoices(choices: readonly string[] | undefined): string[] | null {
+  if (!choices?.length) return null
+  const words = choices.map((c) => c.trim())
+  const fit = choices.length >= CHOICES.min && choices.length <= CHOICES.max && new Set(words).size === words.length
+  if (!fit || choices.some((c, i) => words[i] === '' || c.length > CHOICES.chars || /[\r\n\u2028\u2029]/.test(c))) throw new MailRefused({ why: 'bad_choices' })
+  return [...choices]
+}
+
 /** §1.4: choices go only with an ask, choice only with an answer, and every mail has words (an answer may pick a choice instead) */
 export function kindRefusal(kind: 'answer' | 'ask' | 'note', a: { text?: string | undefined; choice?: number | undefined; choices?: readonly string[] | undefined }): Refusal | null {
   if (a.choices?.length && kind !== 'ask') return { why: 'choices_need_ask' }
