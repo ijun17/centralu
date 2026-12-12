@@ -263,7 +263,8 @@ describe('a place a start makes on a machine', () => {
     more = { linkedReader: { ...machine.reader(), createSession: async (p: unknown, o: unknown) => (seen.push([p, o]), { ok: true, sessionId: CHILD, name: 'Child' }) } }
     const ra = agents()
     const r = await start(ra)
-    expect(machine.places).toEqual([{ machineId: 'm1', spec: { project: { id: 'p1', name: 'p' }, git: 'https://user:secret@github.com/me/app.git', branch: expect.stringMatching(/^centralu\/task-text-/) } }])
+    // The origin's user and password stay here (owner 2026-12-12, Q-A): the machine clones with its own sign-in
+    expect(machine.places).toEqual([{ machineId: 'm1', spec: { project: { id: 'p1', name: 'p' }, git: 'https://github.com/me/app.git', branch: expect.stringMatching(/^centralu\/task-text-/) } }])
     expect(seen).toEqual([[expect.objectContaining({ id: 'm1.place1', name: 'p' }), { tool: 'claude', name: 'TASK-TEXT', preset: 'ask', callerPreset: 'ask' }]])
     // Named as the project here, in a new worktree; what it holds said by the repository's name, never its address
     const branch = machine.places[0]!.spec.branch
@@ -278,6 +279,19 @@ describe('a place a start makes on a machine', () => {
     more = { hostCards: { askHost: async (_id: string, d: unknown) => (asked.push(d), 'allow') } }
     await start(agents())
     expect(asked).toEqual([expect.objectContaining({ project: { id: 'p1', name: 'p' }, machine: 'Box', worktree: { branch: machine.places[0]!.spec.branch } })])
+  })
+
+  // Owner 2026-12-12 (#2677 Q-A): a sign-in in an http(s) address is not sent; ssh's user is how ssh signs in, and goes as it is
+  it.each([
+    ['an https token as the user', 'https://ghp_TOKEN@github.com/me/app.git', 'https://github.com/me/app.git'],
+    ['an http user and password with an @ in it', 'http://me:p@ss@git.example.com:8080/me/app.git', 'http://git.example.com:8080/me/app.git'],
+    ['an https address with no sign-in', 'https://github.com/me/app.git', 'https://github.com/me/app.git'],
+    ['an scp-style ssh address', 'git@github.com:me/app.git', 'git@github.com:me/app.git'],
+    ['an ssh:// address', 'ssh://git@github.com/me/app.git', 'ssh://git@github.com/me/app.git'],
+  ])('sends %s as the machine is to clone it', async (_what, origin, sent) => {
+    remote = { isRepo: true, origin }
+    await start(agents())
+    expect(machine.places.map((p) => p.spec.git)).toEqual([sent])
   })
 
   it('makes a new place for every start, never one made before (owner 2026-12-12)', async () => {

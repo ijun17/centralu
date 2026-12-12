@@ -16,7 +16,10 @@ alone (#2677, owner 2026-12-12): nothing on the machine is taken to be the proje
   from this computer are not in it`. The repository is said by `gitRemoteKey`, never the address, which can carry a token.
 - **What it is made by.** One method, a clone of `origin` (`cloneOfOrigin`, `sessions/remote/place-copy.ts`); no setting
   or argument picks another. A project it cannot copy is refused before anything is asked or made: not a git
-  repository, no `origin`, or a local folder as its `origin` (`cannotCopy`).
+  repository, no `origin`, or a local folder as its `origin` (`cannotCopy`). An http(s) `origin` is sent with no user or
+  password in it (owner 2026-12-12, Q-A): a token written into the address never leaves this computer, and the machine
+  clones with its own sign-in; with none, its clone fails in its own words (`cloneFailed`). An ssh `user@` (scp form or
+  `ssh://`) is how ssh signs in, not a secret, and is sent as it is.
 - **What a start leaves.** A clone that fails there leaves nothing (the folder goes, no row is written) and is answered
   in that machine's sentence (`cloneFailed`), which names the repository, never the address. A host stopped while
   making a place leaves it to its next start, which removes it (`sweepUnfinishedPlaces`, by its record still marked begun with no row). A start that fails after its place was made (the session could not be
