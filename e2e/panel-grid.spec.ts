@@ -148,12 +148,13 @@ test('clicking a different panel\'s composer in the grid moves the picked sessio
  * (same technique as fixtures/control.ts dropFile).
  */
 
-/** The panel order as the user sees it — DOM order is React's render order */
+/** The panel order as the user sees it, row by row: a drag's preview moves panels by their cells, not in the DOM (#2844) */
 async function panelOrder(page: Page): Promise<string[]> {
   return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-panel-"]')].map((el) =>
-      el.dataset.testid!.slice('grid-panel-'.length),
-    ),
+    [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-panel-"]')]
+      .map((el) => ({ id: el.dataset.testid!.slice('grid-panel-'.length), r: el.getBoundingClientRect() }))
+      .sort((p, q) => Math.round(p.r.top) - Math.round(q.r.top) || p.r.left - q.r.left)
+      .map((p) => p.id),
   )
 }
 
@@ -261,7 +262,7 @@ test('the grid previews the rearrangement while dragging — panel sizes stay pu
   expect(await storedPanels(page)).toEqual([a, b, c])
 })
 
-test('dropping leaves it exactly as previewed — panels move as the same node (scroll survives)', async ({ page }) => {
+test('dropping leaves it exactly as previewed — the preview moves no panel node (scroll survives)', async ({ page }) => {
   await setup(page)
   const a = await newSession(page, 'alpha', 'claude', 'first')
   const b = await newSession(page, 'alpha', 'claude', 'second')
@@ -329,18 +330,29 @@ test('dropping leaves it exactly as previewed — panels move as the same node (
   const scrolled = await readScroll()
   expect(scrolled).toBeGreaterThan(0) // the pane really is scrolled — otherwise the check below proves nothing
 
+  /*
+   * A moved panel node is laid out and painted again whole and resets its conversation's scroll: in WebKit one long frame
+   * per panel on every preview step (#2844). So the preview places panels by their cells and leaves the DOM alone
+   */
+  await page.evaluate(() => {
+    const w = window as never as { __moved: number }
+    w.__moved = 0
+    const cells = document.querySelector('[data-testid^="grid-panel-"]')!.parentElement!
+    new MutationObserver((m) => (w.__moved += m.length)).observe(cells, { childList: true })
+  })
   await startDrag(page, a)
   await hoverPanel(page, c, 'right')
   await expect.poll(() => panelOrder(page)).toEqual([b, c, a])
+  await hoverPanel(page, c, 'left')
+  await expect.poll(() => panelOrder(page)).toEqual([b, a, c])
+  await hoverPanel(page, c, 'right')
+  await expect.poll(() => panelOrder(page)).toEqual([b, c, a])
+  expect(await page.evaluate(() => (window as never as { __moved: number }).__moved)).toBe(0)
 
   /*
    * Two separate things must hold here, because they fail separately:
-   * - the marker proves key={id} made React *move* the pane, not remake it — a remount
-   *   would discard the old node and the marker with it;
-   * - the scrollTop proves GridView put the conversation scroll back. Moving a node resets
-   *   its scrollable descendants to 0 even *without* a remount (scroll is layout state,
-   *   not a DOM property — measured 40 → 0 before GridView restored it), so without the
-   *   restore every reflow step would kick the conversation back to the top.
+   * - the marker proves the pane was kept, not remade — a remount would discard the old node and the marker with it;
+   * - the scrollTop proves the conversation was not kicked back to the top by the preview.
    */
   const after = await page.evaluate((sid: string) => {
     const panel = document.querySelector<HTMLElement>(`[data-testid="grid-panel-${sid}"]`)!
@@ -355,6 +367,9 @@ test('dropping leaves it exactly as previewed — panels move as the same node (
   // The drop changed nothing visually — and now the store agrees with the screen
   await expect.poll(() => panelOrder(page)).toEqual([b, c, a])
   expect(await storedPanels(page)).toEqual([b, c, a])
+  // The drop moves the node to the saved order once, and the conversation's scroll is put back (usePanelCards)
+  expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-panel-"]')].at(-1)!.dataset.probe)).toBe('same-node')
+  expect(await readScroll()).toBe(scrolled)
 })
 
 /**

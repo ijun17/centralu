@@ -70,7 +70,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const cols = columnsFor(width, height, visible.length)
   const rows = rowsFor(visible.length, cols)
   const preview = previewOf(visible)
-  const order = preview ?? visible
+  // The preview moves a panel by its CSS `order`, not in the DOM (GridView)
+  const slotOf = new Map((preview ?? visible).map((id, i) => [id, i]))
 
   const remove = (id: string) => {
     snapshotScroll()
@@ -171,7 +172,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
             className="grid min-h-0 flex-1"
             style={{ gap: GRID_GAP, gridTemplateColumns: wholePixelTracks(cols), gridTemplateRows: wholePixelTracks(rows) }}
           >
-            {order.map((id) => {
+            {visible.map((id) => {
               const p = parsePanelId(id)
               const sessionId = p?.kind === 'session' ? p.id : null
               const session = sessionId ? sessions.find((s) => s.id === sessionId) : undefined
@@ -182,6 +183,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
                   ref={place(id)}
                   // The grid's panel, class for class (panelClass)
                   className={panelClass(dragging === id)}
+                  style={{ order: slotOf.get(id) }}
                   data-look={look}
                   data-testid={`project-panel-${id}`}
                   data-drop={dropMark(id)}

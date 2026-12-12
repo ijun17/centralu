@@ -131,6 +131,27 @@ const show = (label: string, r: Result) =>
     `${label.padEnd(34)} p50=${String(r.p50).padStart(5)}ms  p95=${String(r.p95).padStart(6)}ms  max=${String(r.max).padStart(6)}ms  skipped=${String(r.janky).padStart(3)}/${r.frames}  heap=${r.heapMB}MB  painted=${r.painted}  +${r.grew} chars`,
   )
 
+/**
+ * Every panel's conversation drawn at its end. The conversations are seeded into the store, and a list picks the rows
+ * it draws on a scroll event, which WebKit had not sent: the drag's first render drew all of them at once, a frame of
+ * 100-240 ms that a person never meets, since a panel on screen has long been drawn
+ */
+async function settleGrid(page: Page, ids: string[]) {
+  await page.evaluate(() => document.querySelectorAll('[data-testid="chat-stream"]').forEach((el) => el.dispatchEvent(new Event('scroll'))))
+  for (const id of ids) await expect(page.getByTestId(`grid-panel-${id}`).locator('[data-index="199"]')).toBeAttached()
+  // Drawn and measured: no conversation changes over five frames
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const read = () => [...document.querySelectorAll<HTMLElement>('[data-testid="chat-stream"]')].map((el) => `${el.scrollHeight}/${el.scrollTop}/${el.childElementCount}`).join()
+        const was = read()
+        for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)
+        return read() === was
+      }),
+    )
+    .toBe(true)
+}
+
 test('1 focus view (baseline)', async ({ page }) => {
   const ids = await boot(page, 1)
   await page.getByTestId(`session-row-${ids[0]}`).click()
@@ -159,6 +180,66 @@ test('grid, 9 panels, only 1 streaming (the steady-state load from §5.4)', asyn
   await page.getByTestId('grid-button').click()
   await expect(page.getByTestId(`grid-panel-${ids[8]}`)).toBeVisible()
   show('Grid 9 panels · only 1 streaming', await streamAndMeasure(page, [ids[0]!], 120))
+})
+
+/**
+ * Dragging a panel across the grid (#2844): the first panel's header is dragged over the other panels and back, as a
+ * hand moves. Each crossing of a panel's half re-lays the grid as a preview of the drop (#53). `moved` counts panel
+ * nodes moved in the DOM and `scrolls` conversation scroll events: each is a panel laid out and painted again whole, a
+ * long frame in WebKit. Chromium adds its main-thread time over the drag. Headless Chromium draws few frames during a
+ * mouse drag, so its frame numbers say little; the `drag reflow` tests below measure frames.
+ */
+test('dragging a panel across 9 panels', async ({ page, browserName }) => {
+  /*
+    In a run with the drag reflow tests, WebKit died on the test after this mouse drag (a segfault once, a page-setup
+    timeout once), while those tests pass alone; they measure WebKit's drag frames
+  */
+  test.skip(browserName === 'webkit', 'Playwright WebKit crashes after a mouse drag; drag reflow covers WebKit')
+  test.setTimeout(120_000)
+  const ids = await boot(page, 9)
+  await page.evaluate((l: string[]) => (window as never as { __store: any }).__store.getState().setGridPanels(l.map((sessionId: string) => ({ kind: 'session', sessionId }))), ids)
+  await page.getByTestId('grid-button').click()
+  await expect(page.getByTestId(`grid-panel-${ids[8]}`)).toBeVisible()
+  await settleGrid(page, ids)
+  const from = (await page.getByTestId(`grid-panel-${ids[0]}`).getByTestId('pane-header').boundingBox())!
+  const grid = (await page.getByTestId('grid').boundingBox())!
+  const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
+  await cdp?.send('Performance.enable')
+  const metrics = async () => {
+    const out: Record<string, number> = {}
+    if (cdp) for (const m of (await cdp.send('Performance.getMetrics')).metrics) out[m.name] = m.value
+    return out
+  }
+  await page.evaluate(() => {
+    const w = window as never as { __drag: { previews: number; moved: number; scrolls: number } }
+    const drag = (w.__drag = { previews: 0, moved: 0, scrolls: 0 })
+    new MutationObserver((m) => (drag.previews += m.length)).observe(document.body, { subtree: true, attributeFilter: ['data-drop'] })
+    const cells = document.querySelector('[data-testid^="grid-panel-"]')!.parentElement!
+    new MutationObserver((m) => (drag.moved += m.length)).observe(cells, { childList: true })
+    document.addEventListener('scroll', (e) => (e.target as HTMLElement).dataset?.testid === 'chat-stream' && drag.scrolls++, true)
+  })
+  const before = await metrics()
+  await page.mouse.move(from.x + 40, from.y + from.height / 2)
+  await page.mouse.down()
+  // Across every row of panels and back: a zigzag over the whole grid
+  for (let row = 0; row < 3; row++) {
+    const y = grid.y + grid.height * ((row + 0.5) / 3)
+    for (let i = 0; i <= 40; i++) await page.mouse.move(grid.x + grid.width * (row % 2 ? 1 - i / 40 : i / 40), y, { steps: 2 })
+  }
+  // Back where it started
+  await page.mouse.move(from.x + 40, from.y + from.height / 2, { steps: 10 })
+  // Read before the drop, which moves the panels to the saved order once
+  const drag = await page.evaluate(() => ({ ...(window as never as { __drag: { previews: number; moved: number; scrolls: number } }).__drag }))
+  const after = await metrics()
+  await page.mouse.up()
+  const ms = (k: string) => Math.round(((after[k] ?? 0) - (before[k] ?? 0)) * 1000)
+  console.log(
+    `Grid drag over 9 panels: ${JSON.stringify(drag)}` +
+      (cdp ? ` main thread=${ms('TaskDuration')}ms script=${ms('ScriptDuration')}ms style=${ms('RecalcStyleDuration')}ms layout=${ms('LayoutDuration')}ms` : ''),
+  )
+  // Without previews the numbers measure no drag at all
+  expect(drag.previews).toBeGreaterThan(0)
+  expect(drag.moved).toBe(0)
 })
 
 test('can the person type while 9 panels are streaming', async ({ page }) => {
@@ -257,10 +338,11 @@ for (const n of [4, 6, 9]) {
     await page.evaluate((l: string[]) => (window as never as { __store: any }).__store.getState().setGridPanels(l.map((sessionId: string) => ({ kind: 'session', sessionId }))), ids)
     await page.getByTestId('grid-button').click()
     await expect(page.getByTestId(`grid-panel-${ids[n - 1]}`)).toBeVisible()
+    await settleGrid(page, ids)
 
     const r = await page.evaluate(
       ({ list, frames }: { list: string[]; frames: number }) =>
-        new Promise<{ p50: number; p95: number; max: number; janky: number; frames: number; reorders: number }>((done) => {
+        new Promise<{ p50: number; p95: number; max: number; janky: number; frames: number; reorders: number; long: string[] }>((done) => {
           const dt = new DataTransfer()
           document
             .querySelector(`[data-testid="grid-panel-${list[0]}"] [data-testid="pane-header"]`)!
@@ -271,11 +353,20 @@ for (const n of [4, 6, 9]) {
           let reorders = 0
           let prevOrder = ''
           let i = 0
+          // The order as seen: the preview moves panels by their cells, not in the DOM (#2844)
           const domOrder = () =>
-            [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-panel-"]')].map((el) => el.dataset.testid).join()
+            [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-panel-"]')]
+              .map((el) => ({ id: el.dataset.testid, r: el.getBoundingClientRect() }))
+              .sort((p, q) => Math.round(p.r.top) - Math.round(q.r.top) || p.r.left - q.r.left)
+              .map((p) => p.id)
+              .join()
+          // The long frames: their index and whether the frame before them re-laid the grid
+          const long: string[] = []
+          let reordered = false
           const tick = () => {
             const now = performance.now()
             gaps.push(now - last)
+            if (now - last > 32) long.push(`#${i}:${Math.round(now - last)}ms${reordered ? '(reorder)' : ''}`)
             last = now
             const target = list[1 + (i % (list.length - 1))]!
             const card = document.querySelector(`[data-testid="grid-panel-${target}"]`)!
@@ -285,6 +376,7 @@ for (const n of [4, 6, 9]) {
               new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: x, clientY: rect.top + rect.height / 2 }),
             )
             const order = domOrder()
+            reordered = order !== prevOrder && !!prevOrder
             if (order !== prevOrder) {
               if (prevOrder) reorders++
               prevOrder = order
@@ -303,6 +395,7 @@ for (const n of [4, 6, 9]) {
                 janky: gaps.filter((g) => g > 32).length,
                 frames: gaps.length,
                 reorders,
+                long,
               })
             }
           }
@@ -311,7 +404,7 @@ for (const n of [4, 6, 9]) {
       { list: ids, frames: 120 },
     )
     console.log(
-      `drag reflow ${n} panels: p50=${r.p50}ms p95=${r.p95}ms max=${r.max}ms skipped=${r.janky}/${r.frames} reorders=${r.reorders}`,
+      `drag reflow ${n} panels: p50=${r.p50}ms p95=${r.p95}ms max=${r.max}ms skipped=${r.janky}/${r.frames} reorders=${r.reorders} long=${r.long.join(' ')}`,
     )
     expect(r.reorders).toBeGreaterThan(0)
   })
