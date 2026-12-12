@@ -28,6 +28,8 @@ import {
   gitBranchRemote,
   gitFetchBranch,
   gitRemoteTips,
+  uncommittedWork,
+  UNPUBLISHED_UNKNOWN,
 } from '../../dev-services/git-worktree.js'
 import {
   copyTree,
@@ -287,11 +289,11 @@ export class WorktreeSessions {
       if (typeof folder === 'object') throw kept(`cannot be read (${folder.unreachable})`)
       if (folder === 'present') {
         const state = await gitWorktreeDirty(this.modules().projects.files.workspace(projectId, holder.path).git)
-        if (state.unknown) throw kept('may hold uncommitted changes (they could not be read)')
-        if (state.dirty) throw kept(`holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}`)
+        const uncommitted = uncommittedWork(state)
+        if (uncommitted) throw kept(uncommitted)
         const head = await gitRevParse(holder.path, 'HEAD')
         const unpublished = head ? await gitUnpublishedCommits(cwd, head, branch, trunk, pushed) : null
-        if (unpublished === null) throw kept('may hold commits no remote has (it could not be told)')
+        if (unpublished === null) throw kept(UNPUBLISHED_UNKNOWN)
         if (unpublished > 0) throw kept(`has ${unpublished} commit${unpublished === 1 ? '' : 's'} that no remote and not the trunk has`)
       }
       // A session working in it (a helper started there) loses its folder: refused, as deleting the worktree's session is

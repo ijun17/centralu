@@ -371,6 +371,18 @@ export async function gitWorktreeDirty(
   return { dirty: changedFiles > 0, changedFiles, ...(summary.more ? { more: true as const } : {}) }
 }
 
+/**
+ * Why a folder's uncommitted work keeps it, as `gitWorktreeDirty` read it, or null when there is none: one wording for every
+ * removal that asks (an archived session's worktree, a place no session is in)
+ */
+export function uncommittedWork(state: Awaited<ReturnType<typeof gitWorktreeDirty>>): string | null {
+  if (state.unknown) return 'may hold uncommitted changes (they could not be read)'
+  return state.dirty ? `holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}` : null
+}
+
+/** The same for commits when it could not be told whether a remote has them */
+export const UNPUBLISHED_UNKNOWN = 'may hold commits no remote has (it could not be told)'
+
 /** One worktree git lists (#715, #1655): detached ones have no branch; the first git lists is the project's own folder */
 export type WorktreeEntry = { path: string; branch: string | null; main: boolean; locked: boolean }
 

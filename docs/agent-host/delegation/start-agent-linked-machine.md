@@ -25,13 +25,25 @@ the Assistant's refusal points to `create` in a project there.
 - **What a start leaves.** A clone that fails there leaves nothing (the folder goes, no row is written) and is answered
   in that machine's sentence (`cloneFailed`), which names the repository, never the address. A host stopped while
   making a place leaves it to its next start, which removes it (`sweepUnfinishedPlaces`, by its record still marked begun with no row). A start that fails after its place was made (the session could not be
-  made) leaves the place as a project there, as a project made by hand would be. A machine whose build has no
+  made) leaves a place no session is in, which that machine's next start settles as below. A machine whose build has no
   `places.make` answers that it does not know the method: the start is refused as one of an older Centralu (`older`).
+- **When no session is in it any more** (owner 2026-12-12, #2677 D2). The machine settles a place once the last live
+  session in it is archived, by any door (the hub's `sessions archive`, either window), after the archive has answered,
+  and at each of its starts for every place no session is in (one whose sessions were archived before, or whose start
+  failed): `settlePlace` (projects/places.ts), through `ProjectDeletion`. It goes, project, record and folder, when nothing
+  in it could be lost, as an archived session's worktree is removed (`WorktreeSessions`) but over the whole clone, which goes
+  whole: a clean tree, no worktree of the clone, no commit that no remote has on any ref or HEAD (a detached HEAD, a tag
+  and the stash included), and no session working in it; what git ignores (`.env`, build output) goes with it, as with a
+  worktree. The folder is first moved aside whole (`places/.gone-<id>`), so one that cannot be moved (a process still running
+  in it) leaves the place as it was for the next start to try again, and one a stopped host left aside goes at its next start. Otherwise it is kept as that machine's own project, its record let go: drawn, listed and named as any project
+  there (with its trust), so `create {project}` by its name meets the two-machine refusal. Nothing is said to the session
+  that archived it; the machine's log has a line either way. A local worktree's archive removes nothing, so this is a rule
+  of places alone. A machine whose build has no D2 keeps its places as before.
 - **The hub's view.** The place's `ProjectInfo.placeOf` names the hub and its project; the hub passes it on to its
   windows only for a place of its own project (`Qualifier.project`, by `LinkDeps.hubSelf`), and to `sessions find` as
   `LinkedProject.placeOf`: both draw the place inside that project (`sidebarProjectOf`). Deleting the project on the
-  hub, or removing the link, leaves its places on the machine as that machine's projects, as any project there is;
-  `placeOf` then names a hub project that no longer exists, which reads as the machine's own project.
+  hub, or removing the link, leaves its places on the machine, each settled as above once no session is in it;
+  meanwhile `placeOf` names a hub project that no longer exists, which reads as the machine's own project.
 - **A linked project named.** The Assistant's `create` in a linked machine's project is made in that project as it is,
   on its machine, with no card and no place.
 

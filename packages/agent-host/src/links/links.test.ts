@@ -2787,8 +2787,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)?.worktree).toBeFalsy()
   })
 
-  // End-S1 pass §2 item 10: the archive of a session there is that machine's own archive, which leaves its place as a project there (#2677)
-  it('archives it on its machine as a local archive does: its place stays, and the record goes', async () => {
+  // End-S1 pass §2 item 10: the archive of a session there is that machine's own archive; its place, which nothing was saved in, then goes (#2677 D2)
+  it('archives it on its machine as a local archive does, and its place goes there once nothing in it is unsaved', async () => {
     const { remote, start, agent, records, projectOf } = await rig()
     const r = await start()
     if (!r.ok) throw new Error(r.error)
@@ -2796,8 +2796,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const { path, placeOf } = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === place)!
     expect(placeOf).toMatchObject({ projectId: 'p-hub' })
     expect((await agent(r.sessionId)).text).toMatch(/^Archived /)
-    expect([existsSync(path), remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([true, false, []])
-    expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.id === place)).toBe(true)
+    expect([remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([false, []])
+    // After the archive has answered: the folder, and the project with its record
+    await eventually(async () => !existsSync(path) && !(await remote.mgr.projects.registry.listProjects()).some((p) => p.id === place))
   })
 
   // Design §3: what the archive's answer says, "it stays readable", holds for a child archived on its machine

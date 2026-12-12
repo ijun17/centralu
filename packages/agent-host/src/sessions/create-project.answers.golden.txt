@@ -100,3 +100,11 @@
 ## places.make > refuses a branch that is not one, and an address it does not clone, before making anything
 
 ## places.make > keeps its record only for a place, and deletes it with the project
+
+## places.make > goes, folder, project and record, when its last session is archived and nothing in it is unsaved (#2677 D2)
+
+## places.make > stays whole when it cannot be moved aside, as with a process still running in it, for the next start to try again
+
+## places.make > is kept as this machine's project, trusted as it was, when its clone holds uncommitted files, commits on any branch no remote has, or a stash
+
+## places.make > settles at the next start a place no session is in, and leaves alone a project that is not a place or whose folder is not its own

@@ -1,6 +1,8 @@
 import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
+import { errorMessage } from '@cc/protocol'
+import { settlePlace } from './places.js'
 
 /** What deleting a project reaches: its sessions, the archive and the apps typed here, as the projects module imports neither */
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
@@ -8,6 +10,8 @@ export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> &
   trashWithProject: (sessionId: string) => Promise<void>
   /** A deleted project's apps' secrets let go (`AppRuntime.forgetProject`); nothing without the app runtime */
   forgetProjectApps: (projectId: string) => void
+  /** This machine's Centralu worktrees folder, where its places are (#2677) */
+  readonly worktreeRoot: string
 }
 
 /**
@@ -39,5 +43,24 @@ export class ProjectDeletion {
     this.host.forgetProjectApps(projectId)
     // What was held for the project's folder goes with it (#392): its watchers and its `@` file index
     this.projects.files.forgetProject(projectId, root)
+  }
+
+  /** One settling per place at a time: two archives that both leave it empty share the first */
+  private readonly settling = new Map<string, Promise<void>>()
+
+  /** `settlePlace` (places.ts), as a session of project `projectId` was archived; any other project is left alone */
+  settlePlace(projectId: string): Promise<void> {
+    const under = this.settling.get(projectId)
+    if (under) return under
+    const run = settlePlace(this.host, (id) => this.deleteProject(id), projectId).finally(() => this.settling.delete(projectId))
+    this.settling.set(projectId, run)
+    return run
+  }
+
+  /** At the host's start: every place made here, so one whose sessions were all archived before is settled too */
+  async settlePlaces(): Promise<void> {
+    for (const id of this.host.store.projects.madePlaces()) {
+      await this.settlePlace(id).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
+    }
   }
 }
