@@ -260,8 +260,8 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
   it.each(kinds)('%s: at creation, and again on every wake across trust × preset', async (kind) => {
     const id = await MAKE[kind](tool)
     await settle()
-    // An app's agent starts under auto, the default a new session gets (owner decision 2026-11-05); the rest here name ask
-    const born: PermissionPreset = kind.endsWith('app agent') ? 'auto' : 'ask'
+    // An app's agent and the Assistant a slot makes start under auto, the default a new session gets (owner 2026-11-05, #2813); the rest here name ask
+    const born: PermissionPreset = kind.endsWith('app agent') || kind === 'assistant' ? 'auto' : 'ask'
     const seen = [launched(tool, id, born)]
     const want = [expected(tool, kind, trustedNow(), born, 'new')]
     // A session whose files follow its project's trust is one of that project: it does not wake while the project is untrusted (#2643)

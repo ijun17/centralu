@@ -112,8 +112,8 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     await eventually(() => offered(machine))
     // Work given to another computer waits for the person to trust the project
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
-    expect(await hub.mgr.sessions.start(H1, { task: 'say hello', machine: 'Remote box' })).toEqual({ state: 'waiting' })
-    await hub.answer('allow')
+    // A start on a linked machine raises no card (#2813)
+    expect(await hub.mgr.sessions.start(H1, { task: 'say hello', machine: 'Remote box' })).toMatchObject({ state: 'started', machine: 'Remote box' })
     await eventually(() => hub.store.settings.appSetting('remote_agents')?.includes(`"callerId":"${H1}"`) === true)
     const r = (JSON.parse(hub.store.settings.appSetting('remote_agents')!) as { sessionId: string }[])[0]!
     const childId = r.sessionId.replace(/^m1\./, '')
@@ -123,7 +123,7 @@ describe('parent from a session a hub started on a linked machine (#2067 item 1)
     expect(startingHub(machine.store.settings, childId)).toEqual({ id: hub.id, name: 'Hub mac', apps: false })
     expect(await send(machine, 'done: hello said', { from: childId })).toEqual({ text: expect.stringMatching(/^Sent to "h1 on Hub mac" /) })
     expect(received(hub, childId).map((m) => m.body)).toEqual(['done: hello said'])
-    // Git checkouts and a card: room for a loaded machine, as links.test.ts gives its start_agent rig
+    // Git checkouts: room for a loaded machine, as links.test.ts gives its start_agent rig
   }, 60_000 * SLOW)
 
   it('a parent trashed on the hub is said as gone', async () => {

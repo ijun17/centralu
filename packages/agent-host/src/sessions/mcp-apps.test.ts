@@ -77,16 +77,24 @@ const live = (sessionId: string) => mgr.apps.sessionAppsHub()!.liveFor(sessionId
 const propose = (orcId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
 
 async function proposeAndApprove(name: string, server = SERVER, why?: string) {
-  const orc = await mgr.assistantSlot.assistant()
+  const orc = await askAssistant()
   const r = await propose(orc.id, { name, ...server, ...(why ? { why } : {}) })
   expect(r.isError).toBeFalsy()
   return { orc, resolved: await mgr.assistantSlot.resolveMcpProposal(name, true) }
 }
 
+
+/** The Assistant under `ask`, as the person sets it in its settings: the slot makes it under `auto` (#2813), where these cards do not stand */
+async function askAssistant() {
+  const made = await mgr.assistantSlot.assistant()
+  await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
+  return { ...made, permissionPreset: 'ask' as const }
+}
+
 describe('an approved MCP server becomes a user-folder app (A-7)', () => {
   it('a proposal creates nothing; approval creates the app, which the Assistant reaches with no restart, and the tool is recorded going through the intermediary', async () => {
     connect()
-    const orc = await mgr.assistantSlot.assistant()
+    const orc = await askAssistant()
     await propose(orc.id, { name: 'echoer', ...SERVER, why: 'test server' })
     expect(mgr.assistantSlot.mcpProposals().map((p) => p.name)).toEqual(['echoer'])
     // Nothing exists yet at the proposal stage
@@ -134,7 +142,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
 
   it('a rejection only clears the proposal — no app, no restart', async () => {
     connect()
-    const orc = await mgr.assistantSlot.assistant()
+    const orc = await askAssistant()
     await propose(orc.id, { name: 'figma', command: 'npx', args: [] })
     const before = adapter.seen.length
     await mgr.assistantSlot.resolveMcpProposal('figma', false)
@@ -157,7 +165,7 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
 
   it('if a different app with the same id appeared while it was awaiting approval, it fails instead of overwriting, and the proposal stays', async () => {
     connect()
-    const orc = await mgr.assistantSlot.assistant()
+    const orc = await askAssistant()
     await propose(orc.id, { name: 'taken', command: 'npx', args: ['-y', 'x'] })
     plantApp(join(dataRoot, 'apps'), 'taken', { server: SERVER })
     const r = await mgr.assistantSlot.resolveMcpProposal('taken', true)
@@ -198,7 +206,7 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
     expect(JSON.parse(store.settings.appSetting(LEGACY_KEY)!)).toEqual([{ name: 'centralu', command: 'npx', args: ['-y', 'whatever'] }])
 
     // The Assistant receives the migrated app, and the legacy entry is loaded raw nowhere
-    await mgr.assistantSlot.assistant()
+    await askAssistant()
     expect(attached(adapter.last())).toEqual(['app-echoer'])
     expect(adapter.last()).not.toHaveProperty('extraMcpServers')
   })

@@ -115,6 +115,14 @@ afterEach(async () => {
   store.close()
 })
 
+
+/** The Assistant under `ask`, as the person sets it in its settings: the slot makes it under `auto` (#2813), where these cards do not stand */
+async function askAssistant() {
+  const made = await mgr.assistantSlot.assistant()
+  await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
+  return { ...made, permissionPreset: 'ask' as const }
+}
+
 describe('projects.create with a git source', () => {
   it('clones over https into a folder named after the repository, and registers it', async () => {
     const info = (await rpc('projects.create', { name: '', source: { git: `${base}/game.git` } })) as { name: string; path: string }
@@ -178,7 +186,7 @@ describe('projects.create with a git source', () => {
 
 describe('create_project with git (the Assistant)', () => {
   it('the card names the repository and where it goes; the clone runs only after Create, said in the conversation', async () => {
-    const orc = await mgr.assistantSlot.assistant()
+    const orc = await askAssistant()
     const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { git: `${base}/game.git`, branch: 'dev' } })
     await eventually(() => mgr.table.listSessions().find((s) => s.id === orc.id)?.pendingApproval?.detail.kind === 'project_create')
     const pending = mgr.table.listSessions().find((s) => s.id === orc.id)!.pendingApproval!

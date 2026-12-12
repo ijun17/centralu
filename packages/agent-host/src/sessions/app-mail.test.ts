@@ -333,8 +333,8 @@ describe('run_agent — a session under the app, whose work is mail from it (des
     const r = brokerSaid(await callFromSession(assistant, 'app-timer', { args: { task: 'x' } }))
     expect(r.isError).toBe(false)
     const agent = agentsMade()[0]!
-    // Never above the Assistant whose call started it, which runs under normal
-    expect(agent).toMatchObject({ projectId: null, appId: 'timer', kind: 'worker', permissionPreset: 'ask' })
+    // Never above the Assistant whose call started it, which the slot made under auto (#2813)
+    expect(agent).toMatchObject({ projectId: null, appId: 'timer', kind: 'worker', permissionPreset: 'auto' })
     expect(claude.opened.find((o) => o.sessionId === agent.id)!.cwd).toBe(assistantHome())
     // A user-folder app's mail goes under the user folder's word for its project
     expect(store.mailbox.messages.message((r.structured as { mailId: string }).mailId)?.sender).toBe(`app:${MAIL_HOST}/user/timer`)
