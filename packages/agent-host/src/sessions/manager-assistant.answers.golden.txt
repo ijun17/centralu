@@ -104,7 +104,8 @@ Instead: sessions(action="find", args={words: "Assistant"}) lists the sessions y
 <! Wrong arguments for sessions create.
 
 ## create
-a new session at the top level of a project, on the machine that holds it.
+a new session in any project.
+It starts at the top level of the project, on the machine that holds it. From any session but the Assistant, it asks the Assistant to start it: the request goes as your ask, you are woken when it answers with the new session's id, and the new session reports to the Assistant.
 Arguments:
   - project (string, required): a project, by its name or id as find lists it
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
@@ -121,7 +122,8 @@ Example: sessions(action="create", args={project: "shop", task: "Summarize READM
 <! Wrong arguments for sessions create.
 
 ## create
-a new session at the top level of a project, on the machine that holds it.
+a new session in any project.
+It starts at the top level of the project, on the machine that holds it. From any session but the Assistant, it asks the Assistant to start it: the request goes as your ask, you are woken when it answers with the new session's id, and the new session reports to the Assistant.
 Arguments:
   - project (string, required): a project, by its name or id as find lists it
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
@@ -132,7 +134,8 @@ Example: sessions(action="create", args={project: "shop", task: "Summarize READM
 <! Wrong arguments for sessions create.
 
 ## create
-a new session at the top level of a project, on the machine that holds it.
+a new session in any project.
+It starts at the top level of the project, on the machine that holds it. From any session but the Assistant, it asks the Assistant to start it: the request goes as your ask, you are woken when it answers with the new session's id, and the new session reports to the Assistant.
 Arguments:
   - project (string, required): a project, by its name or id as find lists it
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
