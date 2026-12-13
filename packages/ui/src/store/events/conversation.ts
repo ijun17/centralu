@@ -109,7 +109,19 @@ export function conversationEvent(
     const workingSince = trackWorkingSince(st.workingSince, sessions, Date.now())
     const stop = stopAfter(st.stopping[sessionId], cur.state, withSeq.state, workingSince[sessionId])
     // docs/state-management.md §4; never while a history page is on its way: it merges against the rows it asked for
+    // EXPERIMENT (#2792, never for main): an off-screen session keeps no rows at all
+    const dropped =
+      chat !== undefined &&
+      sessionId !== st.focusedSessionId &&
+      !st.history[sessionId]?.loading &&
+      !isOnScreen(st.view, sessionId, {
+        focusedSessionId: st.focusedSessionId,
+        assistantId: st.assistantId,
+        gridSessions: gridSessionIds(st.gridPanels),
+        projectScreen: projectScreenSessions(st),
+      })
     const trimmed =
+      !dropped &&
       chat !== undefined &&
       chat.length > OFFSCREEN_TRIM_AT &&
       sessionId !== st.focusedSessionId &&
@@ -146,7 +158,8 @@ export function conversationEvent(
             subagentSteps: withoutClosedSteps(st.subagentSteps, sessionId),
           }
         : {}),
-      chat: chat === undefined ? st.chat : { ...st.chat, [sessionId]: trimmed ? trimmed.items : chat },
+      ...(dropped ? { history: omitKey(st.history, sessionId), subagentSteps: omitKey(st.subagentSteps, sessionId) } : {}),
+      chat: dropped ? omitKey(st.chat, sessionId) : chat === undefined ? st.chat : { ...st.chat, [sessionId]: trimmed ? trimmed.items : chat },
       // Recorded here, not in a view, so the elapsed line survives remounting (#23)
       workingSince,
       ...(stop !== st.stopping[sessionId]
