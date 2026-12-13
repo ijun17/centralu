@@ -16,7 +16,7 @@
     },
     "packages/agent-host": {
       "files": 666,
-      "ftaOver60": 70,
+      "ftaOver60": 69,
       "clones": 14,
       "duplicatedPercent": 0.2,
       "similarFunctions": 3,
@@ -66,7 +66,7 @@
     },
     "packages/ui": {
       "files": 350,
-      "ftaOver60": 41,
+      "ftaOver60": 40,
       "clones": 9,
       "duplicatedPercent": 0.31,
       "similarFunctions": 2,
