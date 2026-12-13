@@ -209,9 +209,9 @@ export function nextFrames(page: Page, n = 2): Promise<void> {
 
 /**
  * Puts the pointer over a grid conversation and rests there, as a person reading it does: in the grid it scrolls only
- * under the pointer (docs/design-system.md §7). WebKit drops one wheel sent within a few frames after it became a
- * scroller and none after 60 frames (measured, #2792): a known cost of the design, which a test of what follows a scroll
- * must not land in
+ * under the pointer (docs/design-system.md §7). WebKit does not scroll for a wheel within a few frames after it became a
+ * scroller (none after 60, measured, #2792); `droppedWheel.ts` applies that one four frames late, which control-grid's
+ * 'a wheel just after the pointer reaches a grid panel' checks. A test of what follows a scroll rests past that window
  */
 export async function hoverToScroll(stream: Locator): Promise<void> {
   await stream.hover()

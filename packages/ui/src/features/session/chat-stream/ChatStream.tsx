@@ -15,6 +15,7 @@ import { dayBreaksOnPage, foldIsOpen, foldRuns, liveRun, liveStep, rowsBeyond, t
 import { OlderSentinel } from './OlderSentinel.jsx'
 import { StickyUser, useStickyUser } from './StickyUser.jsx'
 import { useChatScroll } from './useChatScroll.js'
+import { catchDroppedWheel } from './droppedWheel.js'
 import { useReadGiveUp } from '../useReadGiveUp.js'
 import { EDGE_FADE_PX, useEdgeFade } from './useEdgeFade.js'
 import { answerEnds as answerEndsOf, bubbleOf, dayBreaks as dayBreaksOf, joinsNext, type BubblePart } from './answerBubble.js'
@@ -98,6 +99,8 @@ export function ChatStream({
    * again does not get to decide for itself where the person was.
    */
   const stickToBottom = useRef(true)
+  /** When the pointer last came onto the conversation (`catchDroppedWheel`) */
+  const arrivedAt = useRef(-Infinity)
   const searchTarget = useStore((s) => s.searchTargets[sessionId] ?? null)
 
   /*
@@ -304,6 +307,10 @@ export function ChatStream({
         onWheel={(e) => {
           endLanding()
           if (e.deltaY !== 0) noteInput()
+          catchDroppedWheel(e.currentTarget, e.nativeEvent, arrivedAt.current)
+        }}
+        onPointerEnter={() => {
+          arrivedAt.current = performance.now()
         }}
         onPointerDown={() => {
           endLanding()

@@ -659,6 +659,24 @@ test('stuck to the bottom of a grid panel, still there after looking away (#31)'
  * yanked to the newest message is a decision the app makes *against* you, and it used to
  * make it every single time, because the flag was born `true` with the component.
  */
+// WebKit drops a wheel that comes within a few frames after the conversation became a scroller (#2792, droppedWheel.ts)
+test('a wheel just after the pointer reaches a grid panel scrolls it', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  await newSession(page, 'alpha', 'work')
+  const id = await page.evaluate(() => (window as any).__store.getState().focusedSessionId)
+  await seedLongChat(page, id)
+  await page.dragAndDrop(`[data-testid="session-row-${id}"]`, '[data-testid="grid-button"]')
+  const stream = page.getByTestId(`grid-panel-${id}`).getByTestId('chat-stream')
+  await expect(stream).toBeVisible()
+  await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
+
+  await stream.hover()
+  await expect.poll(() => stream.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
+  await nextFrames(page, 2)
+  await page.mouse.wheel(0, -4000)
+  await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(80)
+})
+
 test('scrolled up to read, a grid panel does not yank you back down (#31)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')
