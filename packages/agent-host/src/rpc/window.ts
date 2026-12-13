@@ -7,8 +7,8 @@ import { HUB } from '../links/routes.js'
 
 /** The RPC methods of window (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
 
-/** What the handlers reach of the host: the host requests (`RpcServices`), the crash log, the workspace and the grid */
-type WindowContext = Pick<RpcServices, 'requests'> & {
+/** What the handlers reach of the host: the host requests and the memory probe (`RpcServices`), the crash log, the workspace and the grid */
+type WindowContext = Pick<RpcServices, 'requests' | 'memoryProbe'> & {
   reportUiCrash: (c: UiCrash) => void
   readonly prefs: Pick<UiPreferenceStore, 'saveWorkspace' | 'loadWorkspace'>
   readonly layout: Pick<SessionLayout, 'grid' | 'setGridView'>
@@ -43,6 +43,13 @@ export const DECLARATIONS: readonly Declaration<WindowContext>[] = [
       reportUiCrash(p)
       return {}
     },
+  }),
+  declare('ui.reportMemory', {
+    /** A window's counts for the memory probe (memory-probe.ts): a line written while it is on, nothing changed */
+    rights: 'window',
+    // The probe is the host's the window talks to, as its crash log is
+    route: HUB,
+    handler: async (p, { memoryProbe }) => memoryProbe?.report(p) ?? { on: false },
   }),
   declare('workspace.save', {
     rights: 'window',

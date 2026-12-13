@@ -57,6 +57,9 @@ export function inlineFrameShown(sessionId: string, callId: string): boolean {
 // Drawn pinned view frames (M4 C-4), as above: teardown goes out before a view comes down (per spec)
 const pinnedFrames = new Map<string, InlineFrame>()
 
+/** How many view frames are drawn, for the memory probe (#2792) */
+export const viewFrameCounts = () => ({ inline: inlineFrames.size, pinned: pinnedFrames.size })
+
 export function registerPinnedFrame(key: string, frame: InlineFrame): () => void {
   pinnedFrames.set(key, frame)
   return () => {

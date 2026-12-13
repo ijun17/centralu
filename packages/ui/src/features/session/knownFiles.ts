@@ -23,6 +23,9 @@ const asking = new Set<string>()
 const queued = new Map<string, Batch>()
 const listeners = new Set<() => void>()
 
+/** What is kept and waiting here, for the memory probe (#2792) */
+export const knownFileCounts = () => ({ answers: answers.size, asking: asking.size, queued: queued.size, listeners: listeners.size })
+
 const folderKey = (projectId: string, sessionId: string | null) => `${projectId}\u0000${sessionId ?? ''}`
 const answerKey = (projectId: string, sessionId: string | null, path: string) => `${folderKey(projectId, sessionId)}\u0000${path}`
 

@@ -383,6 +383,11 @@ export class RpcClient {
     return () => this.connHandlers.delete(handler)
   }
 
+  /** How many handlers listen, by kind: counts for the memory probe (#2792) */
+  listenerCounts(): Record<string, number> {
+    return { events: this.eventHandlers.size, terminal: this.termHandlers.size, terminalExit: this.termExitHandlers.size, connection: this.connHandlers.size }
+  }
+
   private emitConn(s: ConnectionState): void {
     this.held.deliver()
     deliver(this.connHandlers, s)

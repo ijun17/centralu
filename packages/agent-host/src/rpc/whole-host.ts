@@ -1,5 +1,6 @@
 import type { AgentAdapter } from '../adapters/contract.js'
 import type { UiCrash } from '../ui-crash-log.js'
+import type { MemoryProbe } from '../memory-probe.js'
 import type { DeleteOutlook, SessionProjects } from '../projects/port.js'
 import type { CommandRunner, TerminalService } from '../terminal/index.js'
 import type { UpdateService } from '../updates/port.js'
@@ -92,6 +93,8 @@ export type RpcServices = {
   mailPerson?: MailPerson
   /** The calls of the limited credential waiting for the person (#1405, host-requests.ts) */
   requests?: Pick<HostRequests, 'list' | 'answer'>
+  /** The memory probe (#2792, memory-probe.ts); absent: a window's report is answered off */
+  memoryProbe?: Pick<MemoryProbe, 'report'>
   /** A `centralu serve` host's full credentials as the launcher lists them (#1405, `host.credentials`); absent or null: none */
   serveCredentials?: (nonce?: string) => CredentialsReport | null
 }

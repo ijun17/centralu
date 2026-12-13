@@ -118,6 +118,9 @@ async function flushWorkspace(get: () => AppState, set: StoreSet): Promise<void>
 // Module scope, not state: the screen has no reason to re-render on it
 const subscriptions: (() => void)[] = []
 
+/** How many host subscriptions the store holds, for the memory probe (#2792) */
+export const storeSubscriptionCount = () => subscriptions.length
+
 function detachAll(): void {
   for (const off of subscriptions.splice(0)) off()
 }
