@@ -37,4 +37,30 @@ export function gridLayerTests() {
       styles.filter((s) => s.transform !== 'none' || (s.translate && s.translate !== 'none') || s.willChange !== 'auto'),
     ).toEqual([])
   })
+
+  // A box that can scroll is a layer of its own in WebKit: an idle panel's conversation is none (#2792)
+  test('a grid conversation scrolls only while the pointer is over its panel or focus is inside it', async ({ page }) => {
+    await page.goto('/?demo=grid')
+    const streams = page.locator('[data-testid^="grid-panel-"] [data-testid="chat-stream"]')
+    await expect(streams).toHaveCount(4)
+    await page.mouse.move(0, 0)
+    const overflows = () => streams.evaluateAll((els) => els.map((el) => getComputedStyle(el).overflowY))
+    await expect.poll(overflows).toEqual(['hidden', 'hidden', 'hidden', 'hidden'])
+
+    const first = streams.nth(0)
+    expect(await first.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    await first.hover()
+    await expect.poll(overflows).toEqual(['auto', 'hidden', 'hidden', 'hidden'])
+    const top = await first.evaluate((el) => el.scrollTop)
+    await page.mouse.wheel(0, -200)
+    await expect.poll(() => first.evaluate((el) => el.scrollTop)).toBeLessThan(top)
+    const scrolled = await first.evaluate((el) => el.scrollTop)
+    // Leaving keeps where it was scrolled to
+    await page.mouse.move(0, 0)
+    await expect.poll(overflows).toEqual(['hidden', 'hidden', 'hidden', 'hidden'])
+    expect(await first.evaluate((el) => el.scrollTop)).toBe(scrolled)
+
+    await page.locator('[data-testid^="grid-panel-"]').nth(1).getByTestId('prompt-input').focus()
+    await expect.poll(overflows).toEqual(['hidden', 'auto', 'hidden', 'hidden'])
+  })
 }

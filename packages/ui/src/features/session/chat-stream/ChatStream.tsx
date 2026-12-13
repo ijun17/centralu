@@ -314,13 +314,13 @@ export function ChatStream({
           held.current = true
         }}
         onKeyDown={endLanding}
-        /* min-h-0: even with overflow-y-auto set, this would stretch itself if it could not shrink */
+        /* min-h-0: even scrolling (`.cc-chat-stream`), this would stretch itself if it could not shrink */
         /*
          * invisible (visibility:hidden) is only for while it settles into position (see the
          * `settling` comment in useChatScroll.ts, #61). Measuring has to keep happening, so this hides only the picture,
          * not the layout.
          */
-        className={`cc-scroll-overlay min-h-0 flex-1 overflow-y-auto px-conversation pt-4 text-md leading-body ${
+        className={`cc-scroll-overlay cc-chat-stream min-h-0 flex-1 px-conversation pt-4 text-md leading-body ${
           bottomPeek ? 'pb-14' : 'pb-4'
         } ${settling ? 'invisible' : ''}`}
         /* The empty space the card will settle onto. Follows size, not state, so there is no

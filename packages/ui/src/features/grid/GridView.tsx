@@ -137,7 +137,7 @@ export function GridView() {
     <section
       ref={ref}
       // Does not scroll: a glance shows everything there is
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-deck p-2"
+      className="cc-grid flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-deck p-2"
       data-testid="grid"
       onDragOver={(e) => {
         if (gridTakes(e.dataTransfer.types)) e.preventDefault()
