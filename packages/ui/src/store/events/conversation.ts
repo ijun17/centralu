@@ -109,17 +109,19 @@ export function conversationEvent(
     const workingSince = trackWorkingSince(st.workingSince, sessions, Date.now())
     const stop = stopAfter(st.stopping[sessionId], cur.state, withSeq.state, workingSince[sessionId])
     // docs/state-management.md §4; never while a history page is on its way: it merges against the rows it asked for
+    // EXPERIMENT (#2792, never for main): every session, on screen and focused too, is cut to the window while its view
+    // is at the bottom; one the person scrolled up in keeps what it has
+    const offScreen = !isOnScreen(st.view, sessionId, {
+      focusedSessionId: st.focusedSessionId,
+      assistantId: st.assistantId,
+      gridSessions: gridSessionIds(st.gridPanels),
+      projectScreen: projectScreenSessions(st),
+    })
     const trimmed =
       chat !== undefined &&
       chat.length > OFFSCREEN_TRIM_AT &&
-      sessionId !== st.focusedSessionId &&
       !st.history[sessionId]?.loading &&
-      !isOnScreen(st.view, sessionId, {
-        focusedSessionId: st.focusedSessionId,
-        assistantId: st.assistantId,
-        gridSessions: gridSessionIds(st.gridPanels),
-        projectScreen: projectScreenSessions(st),
-      })
+      (offScreen || st.stickToBottom[sessionId] !== false)
         ? trimWindow(chat)
         : null
     // A new turn makes this session's "Finished" cards untrue (#674); its approval and error cards stay
