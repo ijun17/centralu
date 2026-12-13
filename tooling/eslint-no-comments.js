@@ -39,6 +39,13 @@ function jsxContainer(source, comment) {
   return null
 }
 
+function textAround(container) {
+  const siblings = container.parent?.children ?? []
+  const at = siblings.indexOf(container)
+  const visible = (node) => node?.type === 'JSXText' && node.value.trim() !== ''
+  return visible(siblings[at - 1]) && visible(siblings[at + 1])
+}
+
 function removalOf(source, group) {
   const text = source.text
   const jsx = group.start === group.end ? jsxContainer(source, group.start) : null
@@ -47,6 +54,14 @@ function removalOf(source, group) {
   const startOfLine = lineStart(text, from)
   const endOfLine = lineEnd(text, to)
   const alone = blank(text, startOfLine, from) && blank(text, to, endOfLine)
+  if (inJsx && alone && textAround(jsx)) return null
+  if (!inJsx && text.slice(from, to).includes('\n') && !blank(text, to, endOfLine)) {
+    let s = from
+    while (s > 0 && /[ \t]/.test(text[s - 1])) s--
+    let e = to
+    while (e < endOfLine && /[ \t]/.test(text[e])) e++
+    return [s, e, blank(text, startOfLine, from) ? '' : '\n']
+  }
   if (!alone) {
     const before = text[from - 1]
     const after = text[to]
@@ -92,11 +107,11 @@ export const noComments = {
       Program() {
         const comments = source.getAllComments().filter((c) => !isDirective(c))
         for (const group of ownLineGroups(source, comments)) {
-          const [from, to, put = ''] = removalOf(source, group)
+          const removal = removalOf(source, group)
           context.report({
             loc: { start: group.start.loc.start, end: group.end.loc.end },
             messageId: 'comment',
-            fix: (fixer) => fixer.replaceTextRange([from, to], put),
+            fix: removal && ((fixer) => fixer.replaceTextRange([removal[0], removal[1]], removal[2] ?? '')),
           })
         }
       },

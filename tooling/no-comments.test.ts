@@ -35,6 +35,14 @@ describe('guard/no-comments fixes what it reports, leaving the code as it ran', 
   it('takes a JSX comment out with its braces, and adds no text to the element', () => {
     expect(fixed('const C = () => (\n  <div>\n    {/* a */}\n    <b>{/* b */}x</b>\n  </div>\n)\n', 'x.tsx')).toBe('const C = () => (\n  <div>\n    <b>x</b>\n  </div>\n)\n')
   })
+  it('keeps the line break a comment over two lines put between two tokens, so a return still returns nothing', () => {
+    expect(fixed('function f() {\n  return /* a\n  b */ 1\n}\n')).toBe('function f() {\n  return\n1\n}\n')
+  })
+  it('only reports a JSX comment on its own line between two texts, whose removal would join them with a space', () => {
+    const code = 'const C = () => (\n  <p>\n    text\n    {/* c */}\n    more\n  </p>\n)\n'
+    expect(fixed(code, 'x.tsx')).toBe(code)
+    expect(linter.verify(code, config, { filename: `${ROOT}/scratch/x.tsx` })).toHaveLength(1)
+  })
   it('keeps a shebang, a triple-slash reference and a Vite ignore', () => {
     const code = '#!/usr/bin/env node\n/// <reference types="vite/client" />\nawait import(/* @vite-ignore */ url)\n'
     expect(fixed(code)).toBe(code)
