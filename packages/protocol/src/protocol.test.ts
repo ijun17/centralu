@@ -13,6 +13,7 @@ import {
   turnsRunning,
   type HostActivity,
   ProjectInfo,
+  ExternalAppInfo,
   CENTRALU_APPLY,
   isUnknownCard,
   parseRpcResult,
@@ -1311,5 +1312,20 @@ describe("a usage answer's providers (#2462)", () => {
     const before = UsageSnapshot.omit({ providers: true })
     const read = before.parse({ plan: 'Pro', windows: [], daily: [], providers: [{ id: 'openai', label: 'ChatGPT' }] })
     expect(read).toEqual({ plan: 'Pro', windows: [], daily: [] })
+  })
+})
+
+describe('an app row from an older host', () => {
+  const row = { appId: 'board', projectId: null, dir: '/apps/board', name: null, version: null, description: null, home: null, trusted: false, error: null, warnings: [] }
+
+  it('reads with no declaration, no secrets and no unreadable-file note as not known, never as empty (docs/protocol.md §4)', () => {
+    const read = ExternalAppInfo.parse({ ...row, status: 'stopped' })
+    expect(read.uses).toBeUndefined()
+    expect(read.secrets).toBeUndefined()
+    expect(read.secretsUnreadable).toBeUndefined()
+  })
+
+  it('still parses the unconfirmed status that only an older host sends, because the protocol only grows', () => {
+    expect(ExternalAppInfo.parse({ ...row, status: 'unconfirmed' }).status).toBe('unconfirmed')
   })
 })

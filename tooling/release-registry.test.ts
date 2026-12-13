@@ -4,6 +4,7 @@
  * version already published from other code must still stop it; and the shim must tell "published a
  * moment ago, not visible yet" from "not published".
  */
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseView, publishStep, stillMissing, VISIBLE_DELAY_MS, VISIBLE_TRIES } from '../scripts/release-registry.mjs'
 
@@ -78,5 +79,20 @@ describe('waiting for packages published a moment ago', () => {
     let slept = 0
     expect(await stillMissing(['a'], () => (asked++, false), { tries: 1, delayMs: 1, sleep: async () => void slept++ })).toEqual(['a'])
     expect([asked, slept]).toEqual([1, 0])
+  })
+})
+
+describe('the content signing key in the release script', () => {
+  it('leaves the environment before any program starts, so the verify run, tauri build and npm publish never inherit it', () => {
+    const source = readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8')
+    const firstStart = source.indexOf('execFileSync(cmd')
+    expect(firstStart).toBeGreaterThan(0)
+    const read = source.indexOf('const contentSigningPem = process.env.CONTENT_SIGNING_KEY')
+    expect(read).toBeGreaterThan(0)
+    for (const name of ['CONTENT_SIGNING_KEY', 'CONTENT_SIGNING_KEY_NEXT']) {
+      const removed = source.search(new RegExp(String.raw`^delete process\.env\.${name}$`, 'm'))
+      expect(removed, name).toBeGreaterThan(read)
+      expect(removed, name).toBeLessThan(firstStart)
+    }
   })
 })

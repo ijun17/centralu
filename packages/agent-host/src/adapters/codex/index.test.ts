@@ -249,6 +249,18 @@ describe('codex approval requests', () => {
     errors.mockRestore()
   })
 
+  it('a server request of a kind it does not know is answered with an empty result and named in the log, so an answer that changes the other side takes one grep to find (#58)', async () => {
+    const { events, client } = await createLiveSession()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    client.trigger({ id: 21, method: 'someFuture/request', params: {} })
+
+    expect(client.responses).toEqual([{ id: 21, payload: {} }])
+    expect(events.some((e) => (e as { type?: string }).type === 'approval_request')).toBe(false)
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('unknown server request'), 'someFuture/request')
+    errors.mockRestore()
+  })
+
   it('a saved always-allow rule auto-approves as-is', async () => {
     const { handle, client } = await createLiveSession()
     handle.applyRules?.(['printf centralu'])

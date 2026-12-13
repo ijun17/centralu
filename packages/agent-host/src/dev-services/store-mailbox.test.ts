@@ -255,6 +255,16 @@ describe('handoff and trash', () => {
     expect(box.messages.recipient(own, A)).toBeDefined()
   })
 
+  it('moveRows renames the recipient in the facts of a message the person released, so it is never held again for the heir', () => {
+    const { box, send, db } = world()
+    const released = send({ sender: C, facts: { releasedTo: [A, ORC] } }, A)
+    const other = send({ sender: C, facts: { releasedTo: [ORC] } }, A)
+    expect(box.moves.moveRows(A, B, 'all')).toEqual([released, other])
+    const facts = (id: string) => JSON.parse(db.prepare<[string], { facts: string }>(`SELECT facts FROM mail WHERE id = ?`).get(id)?.facts ?? '{}')
+    expect(facts(released).releasedTo).toEqual([B, ORC])
+    expect(facts(other).releasedTo).toEqual([ORC])
+  })
+
   it('moveRows with a scope moves only mail from those recipients', () => {
     const { box, send } = world()
     const fromC = send({ sender: C, needsReply: true }, A)

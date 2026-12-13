@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, UpdateStatus } from '@cc/protocol'
 import { NO_PATH } from '@cc/protocol'
 import { countWaiting } from '@cc/core'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { appliedVersionsText, messagesToChat, useStore } from './store.js'
 import { computeInbox } from './inbox.js'
@@ -259,6 +258,19 @@ describe('agent CLI versions (#297)', () => {
     useStore.setState({ platform, appFocused: false, agentVersions: null })
     useStore.getState().setAppFocused(true)
     await vi.waitFor(() => expect(useStore.getState().agentVersions?.installed.claude).toBe('2.1.291'))
+  })
+
+  it('an older host that does not know the call leaves the reading, the sleep policy and the waiting requests as they were, and nothing throws', async () => {
+    const platform = new MockPlatform()
+    const unknown = () => Promise.reject(new Error('Unknown method'))
+    platform.agents.versions = unknown
+    platform.agents.sleepPolicy = unknown
+    platform.requests.list = unknown
+    useStore.setState({ platform, agentVersions: null, sleepPolicy: null, hostRequests: [] })
+    await expect(useStore.getState().checkAgentVersions(true)).resolves.toBeUndefined()
+    await expect(useStore.getState().loadSleepPolicy()).resolves.toBeUndefined()
+    await expect(useStore.getState().refreshHostRequests()).resolves.toBeUndefined()
+    expect(useStore.getState()).toMatchObject({ agentVersions: null, sleepPolicy: null, hostRequests: [] })
   })
 
   it('the header action’s line says how many moved and how many were busy', () => {

@@ -1069,6 +1069,18 @@ describe('HTTP door (M4 P-2)', () => {
     }
   })
 
+  it("refuses a route that only matches as a prefix: '/views/x/../../secret' is a 404 for '/views/x', and never a way past the route", async () => {
+    const seen: string[] = []
+    const port = await startHttp([{ method: 'GET', path: /\/views\/([a-z]+)/, handle: (r) => (seen.push(r.path), { status: 200, body: 'view' }) }])
+
+    const ok = await raw(port, 'GET', `/${SECRET}/views/x`)
+    const attacks = await Promise.all(['/views/x/../../secret', '/views/x/', '/views/x/y', '/api/views/x'].map((p) => raw(port, 'GET', `/${SECRET}${p}`)))
+
+    expect(ok).toMatchObject({ status: 200, body: 'view' })
+    expect(attacks.map((r) => r.status)).toEqual([404, 404, 404, 404])
+    expect(seen).toEqual(['/views/x'])
+  })
+
   it('a handler that throws is a 500, and the reason is never carried in the response', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {

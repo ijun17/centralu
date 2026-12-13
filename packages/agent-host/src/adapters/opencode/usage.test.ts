@@ -2,6 +2,28 @@ import { describe, expect, it, vi } from 'vitest'
 import { STATS_RECORDED as RECORDED } from './recordings/stats.test-helpers.js'
 import { openCodeUsageReader, parseAmount, parseCount, parseStats } from './usage.js'
 
+describe('the run of opencode stats is not cut at 15 s', () => {
+  it('is given five minutes, as a database of a few thousand sessions takes longer than 15 s to read, and the asker still gets an answer at once', async () => {
+    const asked: number[] = []
+    const ask = openCodeUsageReader(
+      (timeoutMs) => {
+        asked.push(timeoutMs)
+        return new Promise<string>(() => {})
+      },
+      () => 0,
+    )
+    vi.useFakeTimers()
+    try {
+      const answer = ask()
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(asked).toEqual([5 * 60_000])
+      expect((await answer).totals).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('when the totals were read (asOf)', () => {
   it('stamps the totals with the time the read ended, and keeps that time while they are returned stale', async () => {
     let clock = 1_000

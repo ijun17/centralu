@@ -10,6 +10,11 @@ describe('terminal HTTP links', () => {
     ])
   })
 
+  it('never links a file:, javascript: or ftp: address, since terminal output is untrusted', () => {
+    expect(findTerminalHttpLinks('file:///etc/passwd javascript:alert(1) ftp://host/x data:text/html,hi')).toEqual([])
+    expect(findTerminalHttpLinks('see ftp://host/x then https://a.example/y')).toEqual([{ text: 'https://a.example/y', start: 22, end: 41 }])
+  })
+
   it('requires Command or Control before a terminal link activates', () => {
     expect(isTerminalLinkActivation({ metaKey: false, ctrlKey: false })).toBe(false)
     expect(isTerminalLinkActivation({ metaKey: true, ctrlKey: false })).toBe(true)

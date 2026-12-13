@@ -5,7 +5,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { notifyPolicyOf, type ExternalAppInfo } from '@cc/protocol'
 import { DEFAULT_NOTIFY_POLICY, arrangePanels, withOrder, withPanel, type NotifyPolicy } from '@cc/core'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { projectScreenSessions, projectScreenAppKeys, useStore } from './store.js'
 import { appInfo, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
@@ -1274,6 +1273,15 @@ describe('back and forward between screens (#374)', () => {
       expect(page()).toMatchObject({ overlay: null, view: 'focus', session: 'nav-a' })
       st().goForward()
       expect(page()).toMatchObject({ overlay: 'viewer', viewerPath: 'src/a.ts', session: 'nav-a' })
+    })
+
+    it('opens the file in the project the opener named, not the focused one, because a WKWebView button click moves no focus (#182)', async () => {
+      await live()
+      st().focusSession('nav-a')
+      st().openFile('src/a.ts', 'p-other', 'nav-c')
+      expect(st()).toMatchObject({ viewerPath: 'src/a.ts', viewerProjectId: 'p-other', viewerSessionId: 'nav-c' })
+      st().openFile('src/b.ts')
+      expect(st()).toMatchObject({ viewerProjectId: null, viewerSessionId: null })
     })
 
     it('back closes the git screen onto the session it was opened from, and forward opens it again', async () => {

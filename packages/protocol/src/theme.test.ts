@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_UI_PREFERENCES, parseUiPreferences } from './entities.js'
+import { agentDepthOf, DEFAULT_UI_PREFERENCES, parseUiPreferences } from './entities.js'
 import {
   RETIRED_THEME_TOKENS,
   THEME_TOKENS,
@@ -109,6 +109,11 @@ describe('the theme file format (#312)', () => {
 })
 
 describe('screen preferences, field by field', () => {
+  it('lets only the sessions the person started start agents until they raise it: children each starting their own ran twelve sessions at once (#862)', () => {
+    expect(agentDepthOf(parseUiPreferences({}))).toBe(1)
+    expect(agentDepthOf({ agentDepth: 3 })).toBe(3)
+  })
+
   it('one bad field falls back alone and keeps the others', () => {
     expect(
       parseUiPreferences({ sendWithModifierEnter: true, themeMode: 'sepia', accent: '#123456' }),

@@ -453,6 +453,20 @@ describe('approval decision mapping (the ones we use, out of the six confirmed i
       spy.mockRestore()
     })
 
+    it('a Codex that predates the rename, sending the window as contextWindow on the usage or on the notification, still gets its gauge', () => {
+      const { modelContextWindow: _gone, ...usage } = notification.params.tokenUsage
+      const onUsage = n(notification.method, { ...notification.params, tokenUsage: { ...usage, contextWindow: 200000 } })
+      const onParams = n(notification.method, { ...notification.params, tokenUsage: usage, contextWindow: 200000 })
+      expect(onUsage.find((e) => e.type === 'context_update')).toMatchObject({ used: 1200, window: 200000 })
+      expect(onParams.find((e) => e.type === 'context_update')).toMatchObject({ used: 1200, window: 200000 })
+    })
+
+    it('cached input that Codex reports as more than the input it is part of is clamped, so the uncached part is never negative (#850)', () => {
+      const over = { ...notification.params.tokenUsage, total: { ...notification.params.tokenUsage.total, inputTokens: 100, cachedInputTokens: 500 } }
+      const usage = n(notification.method, { ...notification.params, tokenUsage: over }).find((e) => e.type === 'usage_update')
+      expect(usage).toMatchObject({ tokens: { inputTokens: 0, cacheReadTokens: 100 } })
+    })
+
     it('when the window is missing, that fact is not buried silently', () => {
       __resetWarningsForTest()
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {})

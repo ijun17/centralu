@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acquireInstanceLock } from '../dev-services/instance-lock.js'
 import { LAUNCH_VARIABLES } from './launch-env.js'
@@ -214,6 +215,23 @@ describe('the host process, started for real', () => {
     } finally {
       if (owner.ok) owner.release()
     }
+  }, 60_000 * SLOW)
+
+  it('a store a newer Centralu wrote is refused like a lock conflict: exit 1 with the reason on stdout and in the log, no stack, the store untouched (HO2, #292)', () => {
+    const s = setup()
+    const db = new Database(s.db)
+    db.exec('CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    db.prepare("INSERT INTO app_settings (key, value) VALUES ('min_reader_version', '9999')").run()
+    db.pragma('user_version = 10000')
+    db.close()
+    const r = spawnSync(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0'], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, env: env(s) })
+    expect(r.status).toBe(1)
+    expect(r.stdout).toContain('This data was written by a newer Centralu')
+    expect(s.log()).toContain('This data was written by a newer Centralu')
+    expect(r.stderr).not.toContain('    at ')
+    const after = new Database(s.db, { readonly: true })
+    expect(after.pragma('user_version', { simple: true })).toBe(10000)
+    after.close()
   }, 60_000 * SLOW)
 
   /*

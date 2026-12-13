@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { gitSummary } from './git.js'
-import { gitFetchBranch, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
+import { gitFetchBranch, gitRemoteTips, gitUnpublishedCommits, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
 import { canonicalKey } from './path-guard.js'
 import { boundGit } from './git-exec.js'
 
@@ -172,6 +172,16 @@ describe('removing a worktree (#1655, #1560)', () => {
       expect(existsSync(join(target, 'a.txt'))).toBe(true)
       expect(await listed(target)).toBe(true)
     }
+  })
+
+  it('removes nothing when only a leftover may go and git still lists the folder, as an unreadable list would look', async () => {
+    const path = join(root, 'worktrees', 'p', 'session-listed')
+    await gitWorktreeAdd(trusted(repo), path, 'centralu/listed')
+    writeFileSync(join(path, 'a.txt'), 'not committed\n')
+
+    await expect(gitWorktreeRemove(repo, path, { worktreeRoot: join(root, 'worktrees'), leftoverOnly: true })).rejects.toThrow(/still lists/)
+    expect(existsSync(join(path, 'a.txt'))).toBe(true)
+    expect(await listed(path)).toBe(true)
   })
 
   it('never takes another project\'s folder of worktrees for a leftover', async () => {
@@ -412,5 +422,25 @@ describe('the base a new worktree forks from (#1484)', () => {
     expect(base).toEqual({ sha: null, ref: 'HEAD', fact: { how: 'noCommit' } })
     const wt = await gitWorktreeAdd(trusted(empty), join(root, 'wt-empty'), 'centralu/e', base.sha ?? undefined)
     expect(wt.branch).toBe('centralu/e')
+  })
+})
+
+describe('commits a force-push replaced', () => {
+  it('count as pushed through the remote branch\'s reflog, so a rebased pull request does not read as unpublished work', async () => {
+    const bare = join(root, 'origin.git')
+    fixtureGit(root, ['init', '-q', '--bare', '-b', 'main', bare])
+    fixtureGit(repo, ['remote', 'add', 'origin', bare])
+    fixtureGit(repo, ['push', '-q', 'origin', 'main'])
+    fixtureGit(repo, ['switch', '-q', '-c', 'feat'])
+    fixtureGit(repo, ['commit', '-q', '--allow-empty', '-m', 'work'])
+    const was = fixtureGit(repo, ['rev-parse', 'HEAD']).trim()
+    fixtureGit(repo, ['push', '-q', 'origin', 'feat'])
+    fixtureGit(repo, ['commit', '-q', '--amend', '--allow-empty', '-m', 'work, reworded'])
+    fixtureGit(repo, ['push', '-q', '--force', 'origin', 'feat'])
+
+    const tips = await gitRemoteTips(repo, 'origin', 'feat')
+    expect(tips).toContain(was)
+    expect(await gitUnpublishedCommits(repo, was, 'feat', 'main')).toBe(1)
+    expect(await gitUnpublishedCommits(repo, was, 'feat', 'main', tips)).toBe(0)
   })
 })

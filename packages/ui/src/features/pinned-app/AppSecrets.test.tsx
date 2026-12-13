@@ -58,3 +58,16 @@ describe('the Secrets section when the saved secrets could not be read (#944)', 
     expect(html).toMatch(/disabled=""[^>]*title="The saved secrets file cannot be read, so nothing is saved until it is fixed or removed"[^>]*data-testid="secret-save"/)
   })
 })
+
+describe('the secret fields', () => {
+  it('hide what is typed in a password field, so a screen share never shows the value', () => {
+    const html = render(app({}))
+    expect(/<input[^>]*data-testid="secret-input"[^>]*>/.exec(html)?.[0]).toContain('type="password"')
+  })
+
+  it('offer no field for a secret that is set, and never carry its value: only Replace opens an empty one', () => {
+    const html = render(app({ secrets: [{ name: 'API_KEY', set: true }] }))
+    expect(html).not.toContain('data-testid="secret-input"')
+    expect(html).toContain('data-testid="secret-replace"')
+  })
+})

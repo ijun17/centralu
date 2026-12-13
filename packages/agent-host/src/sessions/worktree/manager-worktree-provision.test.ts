@@ -285,6 +285,34 @@ describe('worktree sessions: provisioning and merges', () => {
     expect([...asked].sort()).toEqual(['feat/sweep-a', 'feat/sweep-b'])
   })
 
+  it('quitting aborts a merge check still asking about a PR and waits for it, so no gh outlives the host (#368)', async () => {
+    await wtRpc('agents.createSession', {
+      projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/quit-midway',
+    })
+    wtMgr.merges.prPollMs = 0
+    let signal: AbortSignal | undefined
+    let finish!: () => void
+    const finished = new Promise<void>((r) => (finish = r))
+    wtMgr.merges.prLookup = async (_cwd, _branch, s) => {
+      signal = s
+      await finished
+      return null
+    }
+
+    wtMgr.merges.checkMergedInBackground(project.id)
+    await vi.waitFor(() => expect(signal).toBeDefined())
+
+    let disposed = false
+    const disposing = wtMgr.tenure.disposeAll().then(() => void (disposed = true))
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true))
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r))
+    expect(disposed).toBe(false)
+
+    finish()
+    await disposing
+    expect(disposed).toBe(true)
+  })
+
   it('asks only once if gh is missing, and does not ask again within the TTL (#76)', async () => {
     await wtRpc('agents.createSession', {
       projectId: project.id, cwd: repo, tool: 'claude', worktree: true, worktreeBranch: 'feat/no-gh',

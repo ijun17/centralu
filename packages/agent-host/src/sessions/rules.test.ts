@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_PATH, type ApprovalDetail } from '@cc/protocol'
+import { NO_PATH, type ApprovalDetail, type NormalizedEvent } from '@cc/protocol'
 import type { AgentAdapter, EventSink, SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
@@ -11,7 +11,7 @@ import { trustedProject } from './trusted-project.test-helpers.js'
  * against that regression.
  */
 
-type Fake = { applied: string[][]; given: (string | undefined)[]; emits: Map<string, EventSink> }
+type Fake = { applied: string[][]; given: (string | undefined)[]; emits: Map<string, EventSink>; landedOnce?: Set<string> }
 
 function fakeAdapter(f: Fake): AgentAdapter {
   return {
@@ -25,7 +25,11 @@ function fakeAdapter(f: Fake): AgentAdapter {
         sessionId: opts.sessionId,
         externalId: `ext-${opts.sessionId}`,
         send: () => {},
-        respondApproval: (_id, _decision, _scope, matcher) => (f.given.push(matcher), true),
+        respondApproval: (id, _decision, _scope, matcher) => {
+          f.given.push(matcher)
+          if (!f.landedOnce) return true
+          return !f.landedOnce.has(id) && (f.landedOnce.add(id), true)
+        },
         applyRules: (m) => void f.applied.push([...m]),
         interrupt: () => {},
         dispose: async () => {},
@@ -39,7 +43,8 @@ const fake = (): Fake => ({ applied: [], given: [], emits: new Map() })
 async function setup() {
   const store = new Store()
   const f = fake()
-  const mgr = testHost(store, new Map([['claude', fakeAdapter(f)]]), () => {})
+  const emitted: NormalizedEvent[] = []
+  const mgr = testHost(store, new Map([['claude', fakeAdapter(f)]]), (e) => void emitted.push(e))
   const project = await trustedProject(mgr, process.cwd())
   const session = await mgr.starts.createSession({
     projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask',
@@ -47,7 +52,7 @@ async function setup() {
   /** The session's agent asks: the card the person answers */
   const ask = (requestId: string, detail: ApprovalDetail) => f.emits.get(session.id)!({ type: 'approval_request', sessionId: session.id, requestId, detail })
   const command = (c: string, extra: Partial<Extract<ApprovalDetail, { kind: 'command' }>> = {}): ApprovalDetail => ({ kind: 'command', command: c, cwd: project.path, ...extra })
-  return { store, mgr, f, project, session, ask, command }
+  return { store, mgr, f, project, session, ask, command, emitted }
 }
 
 describe('approval rules persist (C-2)', () => {
@@ -100,6 +105,22 @@ describe('approval rules persist (C-2)', () => {
     expect(mgr.cards.approvalRules.listApprovalRules()).toEqual([])
     // The call itself is allowed, and the adapter is given no matcher to keep
     expect(f.given).toEqual([undefined, undefined, undefined, undefined, undefined])
+  })
+
+  it('a second answer to a card already answered (a double press, two windows) is left alone: no denial is broadcast and no error is thrown (#158)', async () => {
+    const { mgr, f, session, ask, command, emitted } = await setup()
+    f.landedOnce = new Set()
+    ask('req-1', command('ls'))
+    mgr.inputs.respondApproval(session.id, 'req-1', 'allow')
+    expect(() => mgr.inputs.respondApproval(session.id, 'req-1', 'allow')).not.toThrow()
+    expect(emitted.filter((e) => e.type === 'approval_resolved' && e.decision === 'deny')).toEqual([])
+  })
+
+  it('an answer to a request nobody holds any more throws approval_gone', async () => {
+    const { mgr, f, session, ask, command } = await setup()
+    f.landedOnce = new Set(['req-1'])
+    ask('req-1', command('ls'))
+    expect(() => mgr.inputs.respondApproval(session.id, 'req-1', 'allow')).toThrow(/already gone/)
   })
 
   it('a session-scoped rule is injected only into that session', async () => {

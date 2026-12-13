@@ -181,3 +181,41 @@ describe('a pending proposal is never replaced', () => {
     expect(proposals.proposeSkill({ name: 'tidy', content: 'Keep it shorter.' }).ok).toBe(true)
   })
 })
+
+describe('approved MCP servers of the old directory move into apps', () => {
+  const LEGACY = 'orchestrator_mcp_servers'
+  const entry = (name: string) => ({ name, command: 'node', args: [`${name}.js`] })
+
+  it('removes only the entries that became apps from the old key, keeps one that failed for the next startup, and deletes the key once all moved', () => {
+    const installed: string[] = []
+    let refuse = new Set(['centralu'])
+    const apps = {
+      installUserApp: (a: { id: string }) => {
+        if (refuse.has(a.id)) throw new Error('not an app id')
+        installed.push(a.id)
+      },
+      list: () => [],
+    } as unknown as ExternalApps
+    const { proposals, rows } = withRows({ [LEGACY]: JSON.stringify([entry('db'), entry('centralu'), entry('docs')]) })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    proposals.migrateApprovedMcpServers(apps)
+    expect(installed).toEqual(['db', 'docs'])
+    expect(JSON.parse(rows[LEGACY]!)).toEqual([entry('centralu')])
+
+    refuse = new Set()
+    proposals.migrateApprovedMcpServers(apps)
+    expect(installed).toEqual(['db', 'docs', 'centralu'])
+    expect(rows[LEGACY]).toBeUndefined()
+  })
+
+  it('run again after everything moved, installs nothing a second time', () => {
+    const installed: string[] = []
+    const apps = { installUserApp: (a: { id: string }) => void installed.push(a.id), list: () => [] } as unknown as ExternalApps
+    const { proposals, rows } = withRows({ [LEGACY]: JSON.stringify([entry('db')]) })
+    proposals.migrateApprovedMcpServers(apps)
+    expect(rows[LEGACY]).toBeUndefined()
+    proposals.migrateApprovedMcpServers(apps)
+    expect(installed).toEqual(['db'])
+  })
+})

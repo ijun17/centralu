@@ -2,7 +2,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { git, topLevel } from '../.centralu/apps/project-board/git.mjs'
 import { SLOW } from './test-timing.js'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
@@ -35,6 +34,14 @@ describe('topLevel on a real repository', { timeout: 60_000 * SLOW }, () => {
     } finally {
       process.env.PATH = path
     }
+  })
+})
+
+describe('git run for the board with nobody at a terminal', { timeout: 60_000 * SLOW }, () => {
+  it('turns off credential prompts and the editor, and reads git in English, so nothing waits for a person and its messages match', async () => {
+    const { work } = githubStandIn(root, { plain: true })
+    const out = await git(work, ['-c', 'alias.seen=!echo "$GIT_TERMINAL_PROMPT|$GIT_EDITOR|$GIT_SEQUENCE_EDITOR|$LC_ALL|$LANG"', 'seen'])
+    expect(out.trim()).toBe('0|true|true|C|C')
   })
 })
 

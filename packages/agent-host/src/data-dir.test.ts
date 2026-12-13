@@ -1,8 +1,8 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
-import { chmodSync, existsSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
-import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
+import { dirname, join, resolve, sep } from 'node:path'
+import { assistantAgentsRoot, assistantHome, chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 
 /**
  * This function moves **the folder holding the user's conversation history**.
@@ -169,5 +169,17 @@ describe('the root of the data folder', () => {
     expect(dataRoot()).toBe(join(root, 'chosen'))
     vi.stubEnv('CC_DATA_DIR', '')
     expect(dataRoot()).toBe(join(homedir(), '.centralu'))
+  })
+})
+
+describe("the Assistant's folders", () => {
+  it("the Assistant's own folder is a new empty one in the data folder, apart from the folders of the sessions it starts, whose writes would reach the session that directs every other one", () => {
+    vi.stubEnv('CC_DATA_DIR', join(root, 'data'))
+    const home = assistantHome()
+    expect(readdirSync(home)).toEqual([])
+    expect(dirname(home)).toBe(join(root, 'data'))
+    expect(home).not.toBe(assistantAgentsRoot())
+    expect(home.startsWith(`${assistantAgentsRoot()}${sep}`)).toBe(false)
+    expect(assistantAgentsRoot().startsWith(`${home}${sep}`)).toBe(false)
   })
 })

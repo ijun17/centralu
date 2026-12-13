@@ -85,3 +85,15 @@ describe('a multi-line secret in the app log, masked line by line', () => {
     expect(redactor({ T: 'plain-token-value-1234' })('x plain-token-value-1234 y')).toBe('x [redacted:T] y')
   })
 })
+
+describe('which secret values are masked, and in what order', () => {
+  it('a secret that is the prefix of a longer one leaves no remainder of the longer one in the text', () => {
+    const redact = redactor({ SHORT: 'abcd1234', LONG: 'abcd1234efgh5678' })
+    expect(redact('token=abcd1234efgh5678')).toBe('token=[redacted:LONG]')
+  })
+
+  it('a stored value shorter than the floor is never masked, so a record is not turned to confetti', () => {
+    const redact = redactor({ TINY: 'abc', KEY: 'real-secret-value' })
+    expect(redact('abc cab real-secret-value')).toBe('abc cab [redacted:KEY]')
+  })
+})

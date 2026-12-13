@@ -78,6 +78,14 @@ describe('an assistant body that arrives with no deltas', () => {
     expect(events.filter((e) => e.type === 'message_delta')).toEqual([])
   })
 
+  it('a stopped turn that streamed text ends no body with an assistant message, yet the next turn whole body with no deltas is still shown (#168)', () => {
+    const stream = new ClaudeStreamNormalizer(SID)
+    stream.push(sdk({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'half a sent' } } }))
+    stream.push(sdk({ type: 'result', subtype: 'error_during_execution', modelUsage: {} }))
+    const events = stream.push(sdk(assistant))
+    expect(events).toContainEqual({ type: 'message_delta', sessionId: SID, role: 'assistant', text: 'Usage: 18%' })
+  })
+
   it('local command output (system/local_command_output) is also a body — the same generalized channel', () => {
     const events = normalizeMessage(
       sdk({ type: 'system', subtype: 'local_command_output', content: 'command output content' }),

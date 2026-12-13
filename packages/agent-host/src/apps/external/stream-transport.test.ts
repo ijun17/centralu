@@ -35,3 +35,21 @@ describe('an app line past the read buffer’s ceiling', () => {
     expect([errors.length, closed]).toEqual([1, 1])
   })
 })
+
+describe('an app that mixes a log line into stdout', () => {
+  it('keeps the connection open past one line that is JSON but no message: it is reported, and the next whole message still arrives', async () => {
+    const out = new PassThrough()
+    const t = new StreamTransport(out, new PassThrough())
+    const errors: Error[] = []
+    const messages: unknown[] = []
+    let closed = 0
+    t.onerror = (e) => errors.push(e)
+    t.onmessage = (m) => messages.push(m)
+    t.onclose = () => closed++
+    await t.start()
+    out.emit('data', Buffer.from('{"level":"info"}\n{"jsonrpc":"2.0","method":"x"}\n'))
+    expect(errors).toHaveLength(1)
+    expect(messages).toEqual([{ jsonrpc: '2.0', method: 'x' }])
+    expect(closed).toBe(0)
+  })
+})
