@@ -2,7 +2,7 @@ const MESSAGE = 'a comment: say it with a name, or with a test that fails withou
 
 const DIRECTIVES = [/^\/\s*<reference\s+(?:types|path|lib)=["'][^"']+["']\s*\/>\s*$/, /^\s*@vite-ignore\s*$/]
 
-export const isDirective = (comment) => comment.type === 'Shebang' || DIRECTIVES.some((re) => re.test(comment.value))
+const isDirective = (comment) => comment.type === 'Shebang' || DIRECTIVES.some((re) => re.test(comment.value))
 
 const OPENERS = new Set(['{', '(', '['])
 const CLOSERS = new Set(['}', ')', ']'])
