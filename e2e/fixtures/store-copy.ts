@@ -137,10 +137,14 @@ export function storeRun(dbPath: string): StoreRun {
   return withCopy(dbPath, (store) => {
     const sessions = store.sql
       .prepare<[], { id: string; rows: number; lastSeq: number }>(
-        `SELECT s.id, COUNT(m.seq) AS rows, COALESCE(MAX(m.seq), 0) AS lastSeq FROM sessions s LEFT JOIN messages m ON m.session_id = s.id GROUP BY s.id ORDER BY rows DESC`,
+        // The sessions the sidebar lists as rows of their own, which the steps click: not archived or trashed (`deleted_at`),
+        // in a project, neither a worker under its parent nor the Assistant
+        `SELECT s.id, COUNT(m.seq) AS rows, COALESCE(MAX(m.seq), 0) AS lastSeq FROM sessions s LEFT JOIN messages m ON m.session_id = s.id
+          WHERE s.deleted_at IS NULL AND s.project_id IS NOT NULL AND s.parent_session_id IS NULL AND s.is_assistant = 0
+          GROUP BY s.id ORDER BY rows DESC`,
       )
       .all()
-    if (sessions.length === 0) throw new Error(`${dbPath} holds no sessions`)
+    if (sessions.length === 0) throw new Error(`${dbPath} holds no session the sidebar lists`)
     const gridSessionIds = store.grid.listGridView().flatMap((p) => (p.kind === 'session' ? [p.sessionId] : []))
     const projects = store.projects.listProjects().map((p) => ({ id: p.id, name: p.name, path: p.path }))
     const mail = store.mailbox.messages.search({ party: PERSON })

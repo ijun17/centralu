@@ -48,7 +48,12 @@ describe('a copied store', () => {
   it('copies the folder given and refuses one without a store', () => {
     const { from } = personStore()
     const db = copyStore(from, join(fresh(), 'data'))
-    expect(storeRun(db).sessions.length).toBeGreaterThan(0)
+    const longest = storeRun(db).longSessionId
+    // The steps open sessions by their sidebar rows: an archived one has none, however long
+    withCopy(db, ({ sql }) => sql.prepare(`UPDATE sessions SET deleted_at = 1 WHERE id = ?`).run(longest))
+    const run = storeRun(db)
+    expect(run.longSessionId).not.toBe(longest)
+    expect(run.sessions.map((s) => s.id)).not.toContain(longest)
     expect(() => copyStore(fresh(), join(fresh(), 'data'))).toThrow(/no store\.db/)
   })
 
