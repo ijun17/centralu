@@ -297,7 +297,7 @@ export function UsageDonuts() {
           */}
           {!leaving && (
             <div
-              className="fixed inset-0 z-30"
+              className="fixed inset-0 z-30 select-none"
               onMouseDown={() => show(null)}
               data-no-drag
               data-testid="usage-backdrop"

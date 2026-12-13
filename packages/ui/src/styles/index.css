@@ -485,8 +485,14 @@
   }
   /* A selection over the window-move handle would eat the drag; the body stays selectable so replies can be copied */
   [data-tauri-drag-region] {
+    -webkit-user-select: none;
     user-select: none;
     cursor: default;
+  }
+  [data-tauri-drag-region] [data-no-drag] {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: auto;
   }
   /* Inner scrollers do not bounce either */
   [data-scroll],

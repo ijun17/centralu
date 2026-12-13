@@ -888,3 +888,21 @@ test('Mail: a long chain opens on the mail asked for, its header in ink', async 
   expect(await ink(c)).not.toBe(await ink(a))
   await expect(page.getByTestId(`mail-bubble-${c}`)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
+
+test('Mail: an opened mail’s words can be dragged over and copied, though the Inbox hangs from the bar that moves the window (#2856)', async ({ page }) => {
+  await setup(page)
+  const a = await seed(page, { from: PARSER, body: 'Which branch should the release take today?', needsReply: false })
+  const b = await seed(page, { from: PARSER, body: 'Release it from main now?', replyTo: a })
+  await page.getByTestId('counter').click()
+  await page.getByTestId(`mail-waiting-${b}`).click()
+  const words = page.getByTestId(`mail-bubble-${a}`).getByTestId('markdown')
+  await expect(words).toBeVisible()
+
+  const box = (await words.boundingBox())!
+  await page.mouse.move(box.x + 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('branch should the release')
+  await expect(page.getByTestId('inbox')).toBeVisible()
+})
