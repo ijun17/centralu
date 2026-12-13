@@ -145,7 +145,21 @@ test('a wide code block and table scroll sideways only under the pointer, and ke
   expect(await below()).toBe(rest)
   await page.mouse.wheel(300, 0)
   await expect.poll(async () => (await read()).left).toBeGreaterThan(0)
-  const left = (await read()).left
+  // Where the wheel's scroll ends, not where it is on the way: the same position over ten frames
+  const left = await code.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        let last = -1
+        let same = 0
+        const frame = () => {
+          same = el.scrollLeft === last ? same + 1 : 0
+          last = el.scrollLeft
+          if (same >= 10) resolve(last)
+          else requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      }),
+  )
   await away(page)
   expect(await read()).toEqual({ overflow: 'hidden', left, wider: true })
   // The keyboard reaches it too: a wide block takes focus and scrolls while focused
