@@ -4,8 +4,9 @@ import { startSession } from './fixtures/new-session.js'
 import { setup } from './fixtures/project-screen.js'
 
 /*
- * Every scrollbar is hidden at rest and shows while the pointer is over its scroller, for a moment after the person
- * scrolls, and while its thumb is dragged (owner, 2026-12-11; docs/design-system.md §7). The drawn bar (OverlayScrollbar)
+ * Every scrollbar is hidden at rest and shows while the pointer is on the bar's own lane, never for the pointer over the
+ * content, for a moment after the person scrolls, and while its thumb is dragged (owner, 2026-12-11 and 2026-12-13;
+ * docs/design-system.md §7). The drawn bar (OverlayScrollbar)
  * is read in both engines; the native one needs Chromium with its classic bars, as WebView2 on Windows has them:
  * Playwright's Chromium hides every bar by default (`--hide-scrollbars`) and its WebKit forces overlay ones.
  */
@@ -33,17 +34,30 @@ const opacity = (thumb: Locator) => thumb.evaluate((el) => getComputedStyle(el).
 /** Somewhere off the sidebar: the middle of the main area */
 const away = (page: Page) => page.mouse.move(900, 300)
 
-test('the drawn bar: hidden at rest, shown over its list, for a moment after a scroll, and while dragged; never for a scroll the code made', async ({ page }) => {
+test('the drawn bar: hidden at rest and over its list, shown on its lane, for a moment after a scroll, and while dragged; never for a scroll the code made', async ({ page }) => {
   const list = await longSidebar(page)
   const thumb = page.getByTestId('sidebar-scrollbar')
   await away(page)
   await expect(thumb).not.toHaveAttribute('data-shown')
   await expect.poll(() => opacity(thumb)).toBe('0')
 
+  // Over the content: still hidden, after the frame the pointer is looked at in
   const box = (await list.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  expect(await list.evaluate((el) => el.hasAttribute('data-bar-over'))).toBe(false)
+  await expect(thumb).not.toHaveAttribute('data-shown')
+
+  // On its lane, below the thumb where the content is under the pointer: shown
+  const lane = (await thumb.boundingBox())!
+  await page.mouse.move(lane.x + lane.width / 2, box.y + box.height - 8)
   await expect(thumb).toHaveAttribute('data-shown')
   await expect.poll(() => opacity(thumb)).toBe('1')
+  // And back over the content: hidden again
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(thumb).not.toHaveAttribute('data-shown')
+  await page.mouse.move(lane.x + lane.width / 2, box.y + box.height - 8)
+  await expect(thumb).toHaveAttribute('data-shown')
 
   // Scrolled, then the pointer leaves: still shown for a moment, then hidden
   await page.mouse.wheel(0, 200)
@@ -87,7 +101,7 @@ test('the drawn bar: hidden at rest, shown over its list, for a moment after a s
   await expect(thumb).not.toHaveAttribute('data-shown', { timeout: 5_000 })
 })
 
-test('a native bar: no thumb at rest, one over its scroller, and the scroller keeps its width either way', async ({ page, browserName }) => {
+test('a native bar: no thumb at rest nor over its content, one on its track, and the scroller keeps its width either way', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'WebKit forces overlay scrollbars')
   await page.setViewportSize({ width: 1200, height: 700 })
   await setup(page, [])
@@ -107,9 +121,45 @@ test('a native bar: no thumb at rest, one over its scroller, and the scroller ke
   const width = await gutter()
   expect(width).toBeGreaterThan(0)
   const rest = await track()
+  // Over the rows: no thumb, after the frame the pointer is looked at in
   await page.mouse.move(b.x + b.width / 2, b.y + 100)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  expect(await list.evaluate((el) => el.hasAttribute('data-bar-over'))).toBe(false)
+  expect((await track()).equals(rest)).toBe(true)
+  // On the track: the thumb
+  await page.mouse.move(b.x + b.width - width / 2, b.y + 100)
+  await expect.poll(() => list.evaluate((el) => el.hasAttribute('data-bar-over'))).toBe(true)
   await expect.poll(async () => (await track()).equals(rest)).toBe(false)
   expect(await gutter()).toBe(width)
+  // Off the track again: gone
+  await page.mouse.move(b.x + b.width / 2, b.y + 100)
+  await expect.poll(async () => (await track()).equals(rest)).toBe(true)
+})
+
+test('only the scroller whose own bar is under the pointer shows its bar, not one it sits in', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 })
+  await setup(page, [])
+  // Two of the test's own scrollers, one inside the other's content, both with native bars
+  await page.evaluate(() => {
+    const outer = Object.assign(document.createElement('div'), { id: 'outer' })
+    outer.style.cssText = 'position:fixed;left:100px;top:100px;width:300px;height:300px;overflow:auto;z-index:9999;background:#222'
+    const inner = Object.assign(document.createElement('div'), { id: 'inner' })
+    inner.style.cssText = 'width:200px;height:150px;overflow:auto'
+    inner.append(Object.assign(document.createElement('div'), { style: 'height:600px' }))
+    outer.append(inner, Object.assign(document.createElement('div'), { style: 'height:900px' }))
+    document.body.append(outer)
+  })
+  const has = (id: string) => page.locator(id).evaluate((el) => el.hasAttribute('data-bar-over'))
+  const bar = (id: string) => page.locator(id).evaluate((el) => ({ r: el.getBoundingClientRect().toJSON() as DOMRect, w: (el as HTMLElement).offsetWidth - el.clientWidth }))
+  const inner = await bar('#inner')
+  test.skip(inner.w === 0, 'this engine draws its bars over the content (WebKit forces overlay scrollbars)')
+  await page.mouse.move(inner.r.right - inner.w / 2, inner.r.top + 40)
+  await expect.poll(() => has('#inner')).toBe(true)
+  expect(await has('#outer')).toBe(false)
+  const outer = await bar('#outer')
+  await page.mouse.move(outer.r.right - outer.w / 2, outer.r.top + 40)
+  await expect.poll(() => has('#outer')).toBe(true)
+  expect(await has('#inner')).toBe(false)
 })
 
 /*

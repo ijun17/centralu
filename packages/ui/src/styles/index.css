@@ -560,14 +560,14 @@
   ::-webkit-scrollbar-track {
     background: var(--color-scrollbar-track);
   }
-  /* Hidden at rest, its track kept, so nothing moves when it shows: over its scroller or just scrolled (components/scrollShown.ts). No fade: Chromium does not animate a custom thumb (measured, 2026-12-11) */
+  /* Hidden at rest, its track kept, so nothing moves when it shows: the pointer on its bar or just scrolled (components/scrollShown.ts). No fade: Chromium does not animate a custom thumb (measured, 2026-12-11) */
   ::-webkit-scrollbar-thumb {
     background-color: transparent;
     border: var(--scrollbar-thumb-inset) solid transparent;
     background-clip: content-box;
     border-radius: var(--scrollbar-radius);
   }
-  [data-pointer-over]::-webkit-scrollbar-thumb,
+  [data-bar-over]::-webkit-scrollbar-thumb,
   [data-scrolling]::-webkit-scrollbar-thumb {
     background-color: var(--color-scrollbar-thumb);
   }
