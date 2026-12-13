@@ -43,7 +43,8 @@ async function writeHeapSnapshot(os: Os, path: string): Promise<number> {
   let bytes = 0
   try {
     for await (const chunk of getHeapSnapshot()) {
-      const data = chunk as Uint8Array
+      const data: unknown = chunk
+      if (!(data instanceof Uint8Array)) continue
       bytes += data.byteLength
       await file.write(data)
     }
@@ -73,7 +74,7 @@ export type MemoryProbe = ReturnType<typeof createMemoryProbe>
  */
 export function createMemoryProbe(opts: MemoryProbeOptions = {}) {
   const os = opts.os ?? realOs()
-  const { join } = os.paths.path
+  const join = (...parts: string[]) => os.paths.path.join(...parts)
   const dir = opts.dir ?? join(os.env.temp, PROBE_FOLDER)
   const pid = opts.pid ?? process.pid
   const now = opts.now ?? Date.now

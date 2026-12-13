@@ -25,12 +25,8 @@ export interface UpdatePort {
 export interface DiagnosticsPort {
   /** A screen the error boundary caught, for the host's log. Fire and forget; never rejects */
   reportCrash(r: { message: string; stack: string; componentStack: string; version?: string }): Promise<void>
-  /**
-   * The window's counts for the memory probe (#2792); without counts it only asks. Whether the probe is on: a host
-   * without the probe, or one that cannot be reached, answers off. Never rejects
-   */
+  /** The memory probe's counts (#2792), or none to ask; whether it is on, off for a host without it. Never rejects */
   reportMemory(counts?: Record<string, number>): Promise<{ on: boolean }>
-  /** The handlers listening on the connection to the host, by kind, for the memory probe */
   listeners(): Record<string, number>
 }
 
