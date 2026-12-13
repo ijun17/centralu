@@ -40,7 +40,7 @@ afterEach(async () => {
 /**
  * A store as a person's could be: sessions, mail, a grid, and the rows a host acts on (`armed`). Seeded once for the
  * file: it is most of each test's time (0.7 s on a desktop, past vitest's limit on a loaded Windows runner, #2858), and
- * every test only reads it, through a copy of its own
+ * every test reads its store.db only through a copy of its own
  */
 let person: { from: string; sessionId: string }
 let personRoot: string
@@ -50,11 +50,10 @@ beforeAll(() => {
   person = { from, sessionId: seedHeavyStore(from, 'small', 1, { mailAt: Date.now() }).longSessionId }
 }, 60_000 * SLOW)
 afterAll(() => rmSync(personRoot, { recursive: true, force: true }))
-const personStore = () => person
 
 describe('a copied store', () => {
   it('copies the folder given and refuses one without a store', () => {
-    const { from } = personStore()
+    const { from } = person
     const db = copyStore(from, join(fresh(), 'data'))
     const longest = storeRun(db).longSessionId
     // The steps open sessions by their sidebar rows: an archived one has none, however long
@@ -68,7 +67,7 @@ describe('a copied store', () => {
   it('refuses the real data folder however it is named: inside it, in other letters where case is ignored, or by a link to its store', () => {
     // A stand-in for the real data folder, named the way this shell would name one (`CC_DATA_DIR`)
     const real = join(fresh(), 'real')
-    const { from } = personStore()
+    const { from } = person
     copyStore(from, join(real, 'inside'))
     vi.stubEnv('CC_DATA_DIR', real)
     expect(() => copyStore(join(real, 'inside'), join(fresh(), 'data'))).toThrow(/real data folder/)
@@ -107,7 +106,7 @@ describe('the fence', () => {
    * above) and its start fails before it runs, writing nothing down
    */
   it.skipIf(process.platform === 'win32')('a session start on the scrubbed copy reaches the stub, not the person’s claude nor the SDK’s own', async () => {
-    const { from } = personStore()
+    const { from } = person
     const work = fresh()
     const dataDir = join(work, 'data')
     const home = join(work, 'home')
@@ -172,7 +171,7 @@ function arm(db: string, sessionId: string): void {
 
 describe('the scrub', () => {
   it('leaves nothing in the copy that makes a host act outward, and the person’s own mail as it was', () => {
-    const { from, sessionId } = personStore()
+    const { from, sessionId } = person
     const db = copyStore(from, join(fresh(), 'data'))
     arm(db, sessionId)
     const unreadByPerson = () => withCopy(db, ({ sql }) => sql.prepare<[string], { n: number }>(`SELECT COUNT(*) AS n FROM mail_recipients WHERE recipient = ? AND read_at IS NULL`).get(PERSON)!.n)
