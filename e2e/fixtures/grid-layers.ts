@@ -48,7 +48,7 @@ export function gridLayerTests() {
     await expect.poll(overflows).toEqual(['hidden', 'hidden', 'hidden', 'hidden'])
 
     const first = streams.nth(0)
-    expect(await first.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    await expect.poll(() => first.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
     await first.hover()
     await expect.poll(overflows).toEqual(['auto', 'hidden', 'hidden', 'hidden'])
     const top = await first.evaluate((el) => el.scrollTop)
