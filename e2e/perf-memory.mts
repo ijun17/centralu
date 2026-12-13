@@ -615,6 +615,8 @@ class Wire {
   /** The last assistant text injected, to check the page drew it */
   lastText = ''
   rowsReceived = 0
+  /** Host events by their type, as the page received them */
+  eventsByType = new Map<string, number>()
   historyPages = 0
 
   async attach(context: BrowserContext, hostPort: number): Promise<void> {
@@ -646,6 +648,9 @@ class Wire {
             ok?: boolean
           }
           if (f.kind === 'event' && typeof f.seq === 'number') {
+            const type = (f as { event?: { type?: unknown } }).event?.type
+            const key = typeof type === 'string' ? type : '?'
+            this.eventsByType.set(key, (this.eventsByType.get(key) ?? 0) + 1)
             f.seq += this.offset
             this.lastSeq = Math.max(this.lastSeq, f.seq)
             return ws.send(JSON.stringify(f))
@@ -1133,9 +1138,46 @@ async function measureEngine(
     // Any other CSS, to tell what one property costs by taking it away (how the grid's layers were attributed)
     if (values.css) await page.addStyleTag({ path: resolve(values.css) })
     const row = (id: string) => page.getByTestId(`session-row-${id}`)
+    /**
+     * Clicks a session's row. A row that never holds still (a copied store's sidebar re-mounted its rows for 30 s on
+     * end, #2792) is clicked by its event instead, as the page is measured as it is, churn included
+     */
+    const clickRow = async (id: string) => {
+      await row(id)
+        .click({ timeout: 5_000 })
+        .catch(async () => {
+          console.error(`[${engine}] the row did not hold still for a click; clicked by its event`)
+          await row(id).dispatchEvent('click')
+        })
+    }
+    /**
+     * What the sidebar and the host do over `ms` with no input (`--store`): rows mounted and unmounted, and the host's
+     * events by type. Counts only
+     */
+    const churn = async (when: string, ms = 10_000) => {
+      const before = new Map(wire.eventsByType)
+      const rows = await page.evaluate(async (wait) => {
+        const counts = { mounted: 0, unmounted: 0, records: 0 }
+        // No named helper in here: the script's transform would wrap it in a function the page does not have
+        const ROW = '[data-testid^="session-row-"]'
+        const observer = new MutationObserver((records) => {
+          for (const r of records) {
+            counts.records++
+            for (const n of r.addedNodes) if (n instanceof Element && (n.matches(ROW) || n.querySelector(ROW))) counts.mounted++
+            for (const n of r.removedNodes) if (n instanceof Element && (n.matches(ROW) || n.querySelector(ROW))) counts.unmounted++
+          }
+        })
+        observer.observe(document.querySelector('[data-testid="sidebar"]') ?? document.body, { childList: true, subtree: true, attributes: true, characterData: true })
+        await new Promise((r) => setTimeout(r, wait))
+        observer.disconnect()
+        return counts
+      }, ms)
+      const events = [...wire.eventsByType].map(([type, n]) => [type, n - (before.get(type) ?? 0)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+      console.error(`[${engine}] ${when}, ${ms / 1000} s untouched: sidebar ${rows.records} changes, ${rows.mounted} row subtrees mounted, ${rows.unmounted} unmounted; host events ${events.map(([t, n]) => `${t} ${n}`).join(', ') || 'none'}`)
+    }
     /** Opens a session from its sidebar row and waits for its conversation */
     const open = async (id: string) => {
-      await row(id).click()
+      await clickRow(id)
       await page
         .locator('[data-testid="chat-stream"] [data-index]')
         .first()
@@ -1162,8 +1204,9 @@ async function measureEngine(
       await sample('shell')
     }
 
+    if (values.store) await churn('before the first click')
     // long: the longest session open
-    await row(seed.longSessionId).click()
+    await clickRow(seed.longSessionId)
     await page.locator('[data-testid="chat-stream"] [data-index]').first().waitFor({ timeout: 60_000 })
     if (steps.has('long')) {
       await sleep(SETTLE_MS)
@@ -1198,7 +1241,7 @@ async function measureEngine(
         await open(s.id)
         await sleep(quick ? 300 : 1_500)
       }
-      await row(seed.longSessionId).click()
+      await clickRow(seed.longSessionId)
       await sleep(SETTLE_MS)
       await sample('switched')
     }
@@ -1229,7 +1272,7 @@ async function measureEngine(
      */
     if (steps.has('background')) {
       const streamers = seed.sessions.filter((s) => s.id !== seed.longSessionId).slice(0, BACKGROUND_SESSIONS)
-      await row(seed.longSessionId).click()
+      await clickRow(seed.longSessionId)
       await sleep(SETTLE_MS)
       await sample('background-0s')
       const first = await snapshot('background-0s')
@@ -1239,9 +1282,9 @@ async function measureEngine(
         for (let i = 0; !over(); i++) {
           await sleep(quick ? 20_000 : 180_000)
           if (over()) break
-          await row(streamers[i % Math.min(3, streamers.length)]!.id).click()
+          await clickRow(streamers[i % Math.min(3, streamers.length)]!.id)
           await sleep(quick ? 3_000 : 15_000)
-          await row(seed.longSessionId).click()
+          await clickRow(seed.longSessionId)
         }
       }
       const mail = async () => {
@@ -1396,6 +1439,7 @@ async function measureEngine(
       console.error(`[${engine}] appview: ${await card.textContent({ timeout: 10_000 }).catch(() => 'the view is gone')}`)
     }
 
+    if (values.store) await churn('at the end')
     if (stubStarts(fence).length) console.error(`[${engine}] started a stub instead of: ${[...new Set(stubStarts(fence).map((s) => s.name))].join(', ')}`)
     return { engine, seed: 'counts' in seed ? seed.counts : (({ sessions: _s, projects: _p, ...rest }) => rest)(seed), samples, layers, heapGrowth: grown }
   } finally {
