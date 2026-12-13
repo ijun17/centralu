@@ -661,8 +661,10 @@ running, possibly the very session doing the work.
   fact (an OS, a vendor) is a test that replays what the platform does. `guard/no-comments`
   (tooling/eslint-no-comments.js) refuses every comment in TypeScript and JavaScript but a shebang,
   a triple-slash reference and `/* @vite-ignore */`, and its fix takes them out
-  (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). Rust, CSS, shell and workflow
-  YAML follow in #2866's second stage.
+  (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). The app template a new app
+  starts from (`packages/agent-host/app-template/`) keeps its comments: it is the person's file to
+  edit, and they teach whoever edits it. Rust, CSS, shell, workflow YAML and the scripts inside HTML
+  follow in #2866's second stage.
 - **A promise of later work is an issue, never a sentence in code** (#2488). Until the other kinds
   of file carry no comments, `guard/promises` (tooling/promises.ts) reads theirs: a `TODO`, "a later
   release removes …" or "not supported yet" names `#N` or says "dropped: <why>".

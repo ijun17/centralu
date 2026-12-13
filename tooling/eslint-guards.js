@@ -697,7 +697,12 @@ export const guardConfigs = [
   { files: [`${HOST_SRC}/adapters/{acp,frames,grok}/*.test.ts`], rules: { 'guard/no-sleeps': 'error' } },
   // Every shipped reader of a session's kind, on both sides of the wire (#2133)
   { files: ['packages/*/src/**/*.{ts,tsx}', 'apps/web/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}', '**/*.test-helpers.{ts,tsx}'], rules: { 'guard/assistant-kind': 'error' } },
-  { files: ['**/*.{ts,tsx,mts,cts,js,mjs,cjs}'], rules: { 'guard/no-comments': 'error' } },
+  {
+    name: 'no code comments, apart from the app template a new app starts from: its comments teach the person and agent who edit it',
+    files: ['**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
+    ignores: ['packages/agent-host/app-template/**'],
+    rules: { 'guard/no-comments': 'error' },
+  },
   ...tsConfigs,
   ...stdoutConfigs,
   ...nameConfigs,

@@ -968,4 +968,8 @@ describe('guard/no-comments (#2866)', () => {
   it('reads no comment-like text in a string or a template', async () => {
     expect(await lines('packages/core/src/x.ts', ["const a = '// no'", 'const b = `/* no */`'].join(NL), 'no-comments')).toEqual([])
   })
+  it('leaves the comments of the app template, which teach whoever edits a new app', async () => {
+    expect(await lines('packages/agent-host/app-template/server.mjs', ['// Edit this file', 'f()'].join(NL), 'no-comments')).toEqual([])
+    expect(await lines('packages/agent-host/src/apps/server.mjs', ['// Edit this file', 'f()'].join(NL), 'no-comments')).toEqual([1])
+  })
 })
