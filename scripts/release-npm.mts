@@ -35,15 +35,10 @@ import {
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { APP_NAME } from '../packages/protocol/src/brand.js'
-// @ts-expect-error — plain .mjs, read by bundle.mjs and the local signing workflow under plain node
 import { resolveAppVersion } from './app-version.mjs'
-// @ts-expect-error — plain .mjs, as above
 import { holdStamp } from './stamp-version.mjs'
-// @ts-expect-error — plain .mjs, as above
 import { verifyThenStamp } from './release-verify.mjs'
-// @ts-expect-error — plain .mjs, as above
 import { minosProblems, SUPPORTED_MACOS } from './macos-minos.mjs'
-// @ts-expect-error — plain .mjs, so bundle.mjs reads the same list under plain node
 import { CONPTY_FILES as CONPTY_FILES_JS } from './conpty-files.mjs'
 import { checkStaged, shellToCarry, stageBundle, stageContent, type CarriedShell } from './bundle-stage.mjs'
 import { resolveSigningKey, trustedKeys, verifyContent, type SigningKey } from './content-manifest.mjs'

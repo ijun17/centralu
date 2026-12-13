@@ -3,7 +3,6 @@
  * person's reply and Done go to the host and say why it refuses. Ports go through `MockPlatform`.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-// eslint-disable-next-line no-restricted-imports -- tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { notifyPolicyOf } from '@cc/protocol/client'
 import { useStore } from './store.js'

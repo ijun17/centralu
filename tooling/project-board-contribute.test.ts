@@ -20,9 +20,7 @@ import {
   privateWordHits,
   publicTextProblems,
   subjectProblems,
-  // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 } from '../.centralu/apps/project-board/rules.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { citedPlans, planItems, planSection } from '../.centralu/apps/project-board/plan-items.mjs'
 import { SLOW } from './test-timing.js'
 import { REPO_ROOT, TEMPLATE, CONVENTIONS, ref, root, pr, useBoardApp, runtime, call, ghCalls, writes, patchState, filesNamed } from './project-board-contribute.test-helpers.js'

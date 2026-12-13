@@ -10,12 +10,6 @@ import { PLATFORM_MODULES } from './tooling/os-layer.js'
 import { HOST, MODULES } from './tooling/modules.js'
 
 /**
- * The modules that may ask which OS this is, and the OS layer they are part of, are defined in tooling/os-layer.js
- * (docs/architecture.md §2, docs/plans/os-layer.md). Re-exported for the tests that read them from here.
- */
-export { PLATFORM_MODULES } from './tooling/os-layer.js'
-
-/**
  * The files the type-aware rules read: what the root tsconfig.json compiles. A file outside it has no
  * type information to give (the root scripts/*.mts, the Vite and Vitest configs, plain JavaScript).
  */
@@ -35,8 +29,11 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    name: 'no comment configures a rule: an exception is a named block here or a line of tooling/guard-exceptions.js',
+    linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' },
     languageOptions: { parserOptions: { ecmaVersion: 2023, sourceType: 'module' } },
     rules: {
+      '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': true, 'ts-ignore': true, 'ts-nocheck': true, 'ts-check': true }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'error',
     },
@@ -57,6 +54,7 @@ export default tseslint.config(
    * file's own lines aside), and an eslint-disable of these rules.
    */
   {
+    name: 'type-aware rules (#1339): an any out of JSON.parse or a catch, an assertion that narrows, a promise nobody awaits; findings older than them are listed in tooling/lint-allowlist/; require-await is off, as a port with no await still rightly returns a promise',
     files: TYPED_FILES,
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
@@ -68,6 +66,7 @@ export default tseslint.config(
     },
   },
   {
+    name: 'shipped code checks a value instead of asserting its type: no object literal as T, no narrowing assertion, no x!',
     files: TYPED_FILES,
     ignores: TEST_FILES,
     rules: {
@@ -82,8 +81,7 @@ export default tseslint.config(
     },
   },
   {
-    // Tests may use `any` (below), so what follows from it is not reported either; nor is
-    // `expect(mock.method)`, which reads a method without calling it on purpose.
+    name: 'tests may use any, so what follows from it is not reported; expect(mock.method) reads a method without calling it on purpose',
     files: TEST_FILES,
     rules: {
       '@typescript-eslint/no-unsafe-assignment': 'off',
@@ -105,6 +103,7 @@ export default tseslint.config(
    * Writing "hooks go first" in a comment does not stop a third one.
    */
   {
+    name: 'a hook after an early return blanked the screen twice; a missing dependency is a warning, and useLoad is checked as an effect',
     files: ['packages/ui/**/*.tsx', 'packages/ui/**/*.ts', 'apps/**/*.tsx'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
@@ -114,6 +113,16 @@ export default tseslint.config(
       // effect does (app/useLoad.ts), so they are checked the same way.
       'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useLoad$' }],
     },
+  },
+  {
+    name: "hooks that forward their caller's dependency list, which the caller's own check reads (additionalHooks)",
+    files: ['packages/ui/src/app/useLoad.ts', 'packages/ui/src/app/useWhileVisible.ts', 'packages/ui/src/features/session/chat-stream/useEdgeFade.ts'],
+    rules: { 'react-hooks/exhaustive-deps': 'off' },
+  },
+  {
+    name: 'live tools are keyed by setup states: an install progress reading must not make a new list, which readers re-ask capabilities for',
+    files: ['packages/ui/src/features/tools/useToolSetup.ts'],
+    rules: { 'react-hooks/exhaustive-deps': 'off' },
   },
   {
     plugins: { boundaries },
@@ -222,6 +231,22 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    name: 'ui tests run on the mock platform (docs/platform-abstraction.md §6)',
+    files: ['packages/ui/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['@tauri-apps/*'], message: 'only used from platform/tauri' },
+            { group: ['@cc/platform/web', '**/platform/src/web/**'], message: 'ui tests take the mock platform, never the web one' },
+            { group: ['ws', 'node:*'], message: 'ui does not use Node APIs' },
+          ],
+        },
+      ],
+    },
+  },
   /*
    * A host module's index.ts is its front door (docs/architecture.md §2): it names its port's types, wire() and the RPC methods it
    * declares (`DECLARATIONS`, which rpc.ts gathers), nothing else. `export *` would pass every inner file through the door, and
@@ -297,12 +322,14 @@ export default tseslint.config(
       // Project apps' servers (docs/apps/README.md) and their Node CLI helpers.
       '.centralu/apps/*/*.mjs',
       '.centralu/apps/*/bin/*.mjs',
+      'docs/spikes/**/*.mjs',
     ],
-    languageOptions: { globals: globals.node },
+    languageOptions: { globals: { ...globals.node, WebSocket: 'readonly' } },
   },
   { files: ['**/*.mjs'], rules: { 'no-empty': 'off', '@typescript-eslint/no-unused-expressions': 'off' } },
   // agent-host: shares only protocol and common (core/ui/platform live on the other side of the process).
   {
+    name: 'the host shares only protocol and common, and logs to stderr: stdout carries only the start handshake (HO1), and an app started from Finder has no stdout at all',
     files: ['packages/agent-host/**/*.ts'],
     rules: {
       'no-restricted-imports': [
@@ -336,7 +363,9 @@ export default tseslint.config(
     files: ['packages/agent-host/**/*.test.ts', 'packages/agent-host/scripts/**'],
     rules: { 'no-console': 'off' },
   },
-  { files: ['**/*.test.ts', '**/*.test.tsx', 'e2e/**/*'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
+  { name: "the host's dev scripts read its raw frames and the API's raw JSON", files: ['packages/agent-host/scripts/**'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
+  { name: 'tests read free-form JSON and stand in for streams that never yield', files: TEST_FILES, rules: { '@typescript-eslint/no-explicit-any': 'off', 'require-yield': 'off' } },
+  { name: 'Playwright reads which fixtures a function uses from its first parameter', files: ['e2e/**/*'], rules: { 'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }] } },
   /*
    * Which OS this is gets asked only in a platform module (tooling/eslint-platform-checks.js). The
    * shipped code is checked: the packages, the apps and the npm launcher. Tests skip cases by OS,
@@ -360,7 +389,8 @@ export default tseslint.config(
   },
   {
     files: ['packages/*/src/**/*.{ts,tsx,mts,mjs}', 'apps/*/src/**/*.{ts,tsx,mts,mjs}', 'packaging/**/*.mjs'],
-    ignores: ['**/*.test.{ts,tsx,mts,mjs}', '**/*test-helpers.ts', 'packages/agent-host/src/adapters/**'],
+    name: 'CLI names stay in adapters; the mock platform depicts named CLIs on purpose',
+    ignores: ['**/*.test.{ts,tsx,mts,mjs}', '**/*test-helpers.ts', 'packages/agent-host/src/adapters/**', 'packages/platform/src/mock/demo.ts', 'packages/platform/src/mock/tools.ts'],
     plugins: { agent: agentAdapterChecks },
     rules: { 'agent/agent-adapter-checks': 'error' },
   },

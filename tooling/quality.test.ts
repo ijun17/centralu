@@ -7,11 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { addedLines, baselineFindings, check, compareBaseline, isQualitySource, likenessCounts, sealedFrontDoors, tightenBaseline } from '../scripts/quality.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { CANARY_DIR, jscpdArgs, jscpdReport, jscpdResult, stageCanary } from '../scripts/quality-tools.mjs'
 import { SLOW } from './test-timing.js'
 

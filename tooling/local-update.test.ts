@@ -8,9 +8,7 @@ import { installLocalBundle, requestSignature, stampLocalVersion } from '../scri
 import { buildManifest, MANIFEST_NAME, SIGNATURE_NAME, verifyManifest } from '../scripts/content-manifest.mjs'
 import { fakeGh } from './fake-gh.test-helpers.js'
 import { gitAsT as git } from './git-fixture.test-helpers.js'
-// @ts-expect-error — plain JavaScript policy runs in Actions without installing dependencies
 import { assertLocalVersion, chooseLocalVersion, MAX_LOCAL_MANIFEST_BYTES, nextReleaseVersion, readReleaseBase, validateLocalManifest } from '../scripts/local-manifest.mjs'
-// @ts-expect-error — plain JavaScript, shared with release-npm and bundle.mjs
 import { stampedFiles } from '../scripts/stamp-version.mjs'
 import { isMain } from '../scripts/is-main.mjs'
 

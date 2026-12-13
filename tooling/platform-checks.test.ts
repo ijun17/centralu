@@ -8,10 +8,7 @@ import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-// @ts-expect-error — the lint configuration is plain JavaScript, no types on purpose
-import { PLATFORM_MODULES as MODULES } from '../eslint.config.js'
-
-const PLATFORM_MODULES = MODULES as string[]
+import { PLATFORM_MODULES } from './os-layer.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const eslint = virtualFileLinter()

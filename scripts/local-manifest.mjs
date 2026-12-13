@@ -85,8 +85,7 @@ export function validateLocalManifest(bytes, appVersion) {
     const f = record(raw, 'file')
     fields(f, ['path', 'size', 'sha256', 'executable'], 'file')
     // Narrower than the verifier: only the keeper and files inside host/ may be signed.
-    // eslint-disable-next-line no-control-regex
-    if (typeof f.path !== 'string' || /[\\\u0000-\u001f\u007f]/.test(f.path) || f.path.split('/').some((p) => !p || p === '.' || p === '..') || !(f.path === 'centralu-keeper' || f.path.startsWith('host/'))) throw new Error('unexpected content path')
+    if (typeof f.path !== 'string' || /[\\\p{Cc}]/u.test(f.path) || f.path.split('/').some((p) => !p || p === '.' || p === '..') || !(f.path === 'centralu-keeper' || f.path.startsWith('host/'))) throw new Error('unexpected content path')
     if (!Number.isSafeInteger(f.size) || f.size < 0 || typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256) || typeof f.executable !== 'boolean') throw new Error('invalid file metadata')
     const folded = f.path.replace(/[A-Z]/g, (c) => c.toLowerCase())
     if (seen.has(folded) || Buffer.compare(Buffer.from(previous), Buffer.from(f.path)) >= 0) throw new Error('files must be unique and sorted by UTF-8 bytes')

@@ -34,7 +34,6 @@ import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMain } from './is-main.mjs'
-// @ts-expect-error — dependency-free policy also runs directly in the signing workflow
 import { readReleaseBase, validateLocalManifest } from './local-manifest.mjs'
 
 export const MANIFEST_NAME = 'content-manifest.json'
@@ -149,8 +148,7 @@ export function pathProblem(path: string): string | null {
   if (path === '') return 'empty'
   if (path.startsWith('/')) return 'absolute'
   if (path.includes('\\')) return 'contains a backslash'
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(path)) return 'contains a control character'
+  if (/\p{Cc}/u.test(path)) return 'contains a control character'
   for (const part of path.split('/')) {
     if (part === '') return 'has an empty component'
     if (part === '.' || part === '..') return `has a "${part}" component`

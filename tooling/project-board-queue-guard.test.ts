@@ -5,13 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { gitWrapper } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { g, GIT_ENV, githubStandIn } from './git-fixture.test-helpers.js'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { BLAME_KEEP_MS, reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, passedAfterBlame, rememberBlame, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { blameRestedOnMore } from '../.centralu/apps/project-board/main-revert.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { closesProblems } from '../.centralu/apps/project-board/rules.mjs'
 import { REPO_ROOT, R, SHA, ghCheck, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, IDLE_SERVER, NO_TIERS, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, stateOf, short2, watch, seedQueue, landed, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 

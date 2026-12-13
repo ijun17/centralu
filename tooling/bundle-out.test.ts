@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-// @ts-expect-error — plain .mjs beside bundle.mjs, which runs under plain node
 import { bundleOutFolder } from '../packages/agent-host/scripts/bundle-out.mjs'
 
 /** `CC_BUNDLE_OUT` is removed and written whole by bundle.mjs (#1036): never the checkout, nothing in it, nothing above it */

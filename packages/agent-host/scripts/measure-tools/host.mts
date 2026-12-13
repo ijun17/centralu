@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- the driver reads the host's raw frames directly */
 /**
  * A host for the measurement (#513): started on a temporary data folder (`CC_DATA_DIR` and `--db`
  * both inside it, never `~/.centralu`), driven over its WebSocket the way the UI drives it, and

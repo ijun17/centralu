@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { fakeExe, gitWrapper } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { g, GIT_ENV, githubStandIn } from './git-fixture.test-helpers.js'
-// @ts-expect-error -- a plain .mjs module of the board app, without types
 import { pathMatches } from '../.centralu/apps/project-board/versions.mjs'
 import { SHA, SHA2, A, R, LISTS, MECHANICAL_FILES, ghCheck, green, ghRun, ghPr, ghState, root, fake, runtime, call, patchGh, writes, queueOnDisk, notices, until, stateOf, morePolls, appTmp, seedQueue } from './project-board-queue.test-helpers.js'
 

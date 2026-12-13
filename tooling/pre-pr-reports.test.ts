@@ -5,11 +5,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { realRunners } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { depErrorsOf, failuresOf, filesRunMs, noReport, orphansOf, passingNewTests, vitestTests } from '../scripts/pre-pr-reports.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { canonical, ENV, unlinkLinks } from '../scripts/pre-pr-worktrees.mjs'
 import { recordedReport, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 

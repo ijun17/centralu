@@ -4,11 +4,8 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { isTestFile, isVitestFile, nodeBin, parseArgs, prePr, removedSentences, stackHeads } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { GUARD_REFS, removeRun, runDir, sweepStale } from '../scripts/pre-pr-worktrees.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { interruptsSoFar, runTool } from '../scripts/interrupts.mjs'
 import { fakeRunners, git, GIT_ENV, gitIn, type Pass, recordedReport, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 

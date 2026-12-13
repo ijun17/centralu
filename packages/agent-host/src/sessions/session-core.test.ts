@@ -1,8 +1,11 @@
 import type { SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { SessionTable, type SessionCore } from './session-core.js'
+
+type Same<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 1 : 2 ? true : false
+type WritableKeys<T> = { [K in keyof T]-?: Same<Pick<T, K>, { -readonly [P in K]: T[P] }> extends true ? K : never }[keyof T]
 
 /** The most members the core gives the modules it wires: a new one is a change of what the core is (session-core.ts) */
 const MOST_MEMBERS = 15
@@ -36,10 +39,8 @@ describe('SessionCore', () => {
 function moduleWrites(core: Pick<SessionCore, 'meta' | 'writeSession'>, sessionId: string): void {
   const m = core.meta.get(sessionId)
   if (!m) return
-  // @ts-expect-error a module does not assign a row's field: SessionCore.writeSession does
-  m.name = 'renamed'
-  // @ts-expect-error nor puts a row in the core's map
-  core.meta.set(sessionId, m)
+  expectTypeOf<WritableKeys<typeof m>>().toEqualTypeOf<never>()
+  expectTypeOf(core.meta).not.toHaveProperty('set')
   core.writeSession(m, { name: 'renamed' })
 }
 

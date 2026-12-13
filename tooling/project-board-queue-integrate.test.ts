@@ -4,9 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { gitWrapper } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { GitError, isAncestor, remoteHas, showFile } from '../.centralu/apps/project-board/git.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { judgeBranch } from '../.centralu/apps/project-board/queue-integrate.mjs'
 import { REPO_ROOT, SHA2, ghCheck, ghRun, ghPr, type Gh, ghState, root, fake, NO_TIERS, FAST_LAND, runtime, call, gh, patchGh, writes, notices, until, stateOf, morePolls, suiteCheck, short2, itemsOnDisk, appTmp } from './project-board-queue.test-helpers.js'
 

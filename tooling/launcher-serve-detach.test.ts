@@ -31,7 +31,6 @@ import {
   processCreatedAt,
   SERVE_STOPPED_FILE,
   readStarting,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
 import { eventually, SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'

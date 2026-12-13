@@ -5,9 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { realRunners } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { installedHere, mirrorModules, nodeModulesDirs, removeWorktree, unlinkLinks, unlinkLinksOut } from '../scripts/pre-pr-worktrees.mjs'
 
 /**

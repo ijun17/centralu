@@ -9,11 +9,8 @@ import { isMain } from './is-main.mjs'
 import { checkStaged, CONTENT_IN_BUNDLE, shellToCarry, stageBundle, stageContent } from './bundle-stage.mjs'
 import { MANIFEST_NAME, SIGNATURE_NAME, throwawayKey, trustedKeys, verifyContent } from './content-manifest.mjs'
 import { lockEntryFor, readLock, shellVersionInSource } from './shell-bundle.mjs'
-// @ts-expect-error — dependency-free JavaScript shared with the workflow
 import { assertLocalVersion, chooseLocalVersion, nextReleaseVersion, readReleaseBase, validateLocalManifest } from './local-manifest.mjs'
-// @ts-expect-error — dependency-free JavaScript, shared with release-npm and bundle.mjs
 import { stampVersion } from './stamp-version.mjs'
-// @ts-expect-error — reuse the npm launcher's atomic install, which has no declaration file
 import { swapInto } from '../packaging/npm/centralu/bin/swap.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { copyDiffers, isNewer, keepsInstalledCopy as launcherKeepsInstalledCopy } from '../packaging/npm/centralu/bin/semver.mjs'
 import { isNewerVersion, keepsInstalledCopy } from '../packages/protocol/src/semver.js'
 

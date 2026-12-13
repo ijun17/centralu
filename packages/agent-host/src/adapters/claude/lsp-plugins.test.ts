@@ -15,7 +15,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   query: ({ options }: { options: Record<string, unknown> }) => {
     state.options.push(options)
     return {
-      // eslint-disable-next-line require-yield -- only the options matter here; leave the stream open
       async *[Symbol.asyncIterator]() {
         await new Promise(() => {})
       },

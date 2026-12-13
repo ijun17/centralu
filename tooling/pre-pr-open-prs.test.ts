@@ -3,9 +3,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { prePr, realRunners } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { guardWarnings } from '../scripts/pre-pr-open-prs.mjs'
 import { fakeRunners, git, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 import { GUARDS } from './guards.js'

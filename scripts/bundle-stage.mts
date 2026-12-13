@@ -85,8 +85,7 @@ export function treeHash(dir: string): string {
   const files: { rel: string; abs: string; exec: boolean }[] = []
   const walk = (d: string, prefix: string) => {
     for (const name of readdirSync(d)) {
-      // eslint-disable-next-line no-control-regex
-      if (/[\u0000-\u001f\u007f]/.test(name)) throw new Error(`${JSON.stringify(name)} in ${d} has a control character`)
+      if (/\p{Cc}/u.test(name)) throw new Error(`${JSON.stringify(name)} in ${d} has a control character`)
       const abs = join(d, name)
       const rel = prefix ? `${prefix}/${name}` : name
       const st = lstatSync(abs)

@@ -81,11 +81,10 @@ export function CommandRunnerOverlay({
 
   // The keyboard comes here as the window opens: to the list, or to the add field when there is nothing to list yet
   const hasCommands = commands.length > 0
+  const openedWithCommands = useRef(hasCommands)
   useEffect(() => {
-    if (hasCommands) listRef.current?.focus()
+    if (openedWithCommands.current) listRef.current?.focus()
     else addRef.current?.focus()
-    // Only as it opens: a list emptied while open does not pull the keyboard around
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const suggestions = useMemo(() => agentCommands(chat, commands), [chat, commands])

@@ -49,7 +49,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => {
     query: ({ prompt, options }: { prompt: AsyncIterable<unknown>; options: Record<string, unknown> }) => {
       state.options.push(options)
       return {
-        // eslint-disable-next-line require-yield -- the stand-in CLI produces no messages; the verdict shows up only through canUseTool
         async *[Symbol.asyncIterator]() {
           // Once the person sends one message, this decides as if the model had called Bash once.
           for await (const _ of prompt) {

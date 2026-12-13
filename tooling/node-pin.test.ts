@@ -21,7 +21,6 @@ import {
   readPin,
   validSigner,
   verifyDetached,
-  // @ts-expect-error — plain .mjs so the release's first job runs it before anything is installed
 } from '../scripts/node-pin.mjs'
 
 const root = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url))

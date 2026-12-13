@@ -53,6 +53,5 @@ export function useWhileVisible(
       window.removeEventListener('focus', ticker.back)
     }
     // `restartOn` is the caller's list, as for an effect
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, everyMs, immediate, onReturn, onFocus, ...restartOn])
 }

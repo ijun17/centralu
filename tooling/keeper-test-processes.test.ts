@@ -3,7 +3,6 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-// @ts-expect-error The keeper integration scripts are plain JavaScript that CI runs directly in Node.
 import { alive, heldChildren, request, waitFor } from '../scripts/keeper-test-processes.mjs'
 import { SLOW } from './test-timing.js'
 

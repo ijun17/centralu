@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { askUnless, askWhen, declaredRisk, runsUnasked, type RiskTool } from '../packages/agent-host/src/apps/external/tool-risk.js'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { tools as boardTools } from '../.centralu/apps/project-board/board-tools.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { tools as ciTools } from '../.centralu/apps/project-board/ci-tools.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { tools as contributeTools } from '../.centralu/apps/project-board/contribute-tools.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { tools as decisionTools } from '../.centralu/apps/project-board/decision-tools.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { tools as queueTools } from '../.centralu/apps/project-board/queue-tools.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { tools as releaseTools } from '../.centralu/apps/project-board/release-tools.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { tools as wordsTools } from '../.centralu/apps/project-board/words-tools.mjs'
 
 /**

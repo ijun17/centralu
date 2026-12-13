@@ -4,7 +4,6 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { belowFloor, floorOf, oldNodeSentence } from '../packaging/npm/centralu/bin/node-floor.mjs'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
 

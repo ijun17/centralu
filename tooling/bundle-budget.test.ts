@@ -2,9 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
 import { ARTIFACT, findMainArtifact } from '../.github/scripts/bundle-base.mjs'
-// @ts-expect-error — plain .mjs, shared with that script
 import { BUNDLE_ALLOWANCE, BUNDLE_CEILING, GROWTH_DIR, jsBytesOf, judgeBundle, readBundleBase, readDeclarations, writeBundleRecord } from './bundle-budget.mjs'
 
 type Declaration = { name: string; bytes: number; reason: string }

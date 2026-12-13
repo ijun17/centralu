@@ -743,7 +743,6 @@ const everyScenario = (): string[] => [...new Set(REPLAYED.flatMap((row) => reco
 
 const replayTest = test.extend<object, { replayHost: ReplayHost }>({
   replayHost: [
-    // eslint-disable-next-line no-empty-pattern -- Playwright reads which fixtures a function uses from its first parameter
     async ({}, use) => {
       const host = await startReplayHost(everyScenario())
       try {

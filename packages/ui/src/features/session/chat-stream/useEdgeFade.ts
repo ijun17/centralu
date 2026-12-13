@@ -51,7 +51,6 @@ export function useEdgeFade(scrollRef: RefObject<HTMLElement | null>, sticking: 
       resize?.disconnect()
     }
   }, [scrollRef, apply])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the caller names what moves the end
   useEffect(apply, resync)
   return { top, bottom }
 }

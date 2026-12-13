@@ -2,13 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { MOVED_CAP, activeBatch, batchLine } from '../.centralu/apps/project-board/batch.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { GitHubError } from '../.centralu/apps/project-board/github.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { dequeue, enqueue } from '../.centralu/apps/project-board/queue.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { readQueue, tick, updateQueue } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { SLOW } from './test-timing.js'
 

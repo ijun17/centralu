@@ -11,9 +11,7 @@
  */
 import { join } from 'node:path'
 import { APP_NAME } from '../packages/protocol/src/brand.js'
-// @ts-expect-error — dependency-free JavaScript, shared with bundle.mjs
 import { resolveAppVersion, ROOT } from './app-version.mjs'
-// @ts-expect-error — as above
 import { runSteps } from './stamp-version.mjs'
 
 const root = ROOT as string

@@ -13,7 +13,6 @@ export class ToolsMock {
   /** Open so a test can build "a tool that is not logged in" */
   detected: ToolStatus[] = [
     {
-      // eslint-disable-next-line agent/agent-adapter-checks -- Mock detection depicts this CLI's installed state.
       name: 'claude',
       label: 'Claude Code',
       mark: 'C',
@@ -24,7 +23,6 @@ export class ToolsMock {
       detail: 'mock 2.1.0',
     },
     {
-      // eslint-disable-next-line agent/agent-adapter-checks -- Mock detection depicts this CLI's installed state.
       name: 'codex',
       label: 'Codex',
       mark: 'X',
@@ -41,7 +39,6 @@ export class ToolsMock {
     models: { id: string; label: string; efforts: string[]; defaultEffort: string | null; tiers: { id: string; name: string; description: string }[] }[]
     capabilities: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'instructionChannel' | 'processModel' | 'builtInSubagents' | 'peerMessaging'>
   }>([
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['claude', {
       models: [
         { id: 'sonnet', label: 'Sonnet', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: null, tiers: [] },
@@ -51,7 +48,6 @@ export class ToolsMock {
       ],
       capabilities: { verbosities: [], exclusiveWriter: false, toolDeferral: true, instructionChannel: 'server', processModel: 'per-session', builtInSubagents: true, peerMessaging: true },
     }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['codex', {
       models: [
         { id: 'gpt-5.6-terra', label: 'gpt-5.6-terra', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium', tiers: [{ id: 'priority', name: 'Fast', description: '1.5x speed, increased usage' }] },
@@ -59,11 +55,8 @@ export class ToolsMock {
       ],
       capabilities: { verbosities: ['low', 'medium', 'high'], exclusiveWriter: true, toolDeferral: false, instructionChannel: 'developer', processModel: 'per-session', builtInSubagents: true, peerMessaging: false },
     }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['antigravity', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['grok', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['opencode', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'server' } }],
   ])
 

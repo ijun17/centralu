@@ -11,7 +11,6 @@ import { setupStates, withLiveSetups } from './setupLine.js'
 export function useLiveTools(tools: ToolStatus[] | null, machine?: MachineRef | null): ToolStatus[] | null {
   // Keyed by states: install progress (a reading every MiB) must not make a new list, which readers re-ask capabilities for
   const states = useStore((s) => setupStates(s.toolSetups))
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `states` is the key: the setups are read at that moment, not on every reading
   return useMemo(() => (tools && !machine ? withLiveSetups(tools, useStore.getState().toolSetups) : tools), [tools, states, machine])
 }
 

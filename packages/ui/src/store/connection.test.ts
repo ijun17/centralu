@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ThemeFileEntry } from '@cc/protocol'
 import { DEFAULT_UI_PREFERENCES, SessionState, sessionLiveDefaults } from '@cc/protocol'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore, type ChatItem } from './store.js'
 import { goodThemes } from './connection.js'

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-// eslint-disable-next-line no-restricted-imports -- regression tests exercise the injected mock port
 import { MockPlatform } from '@cc/platform/mock'
 import { viewReconnect } from './viewReconnect.js'
 

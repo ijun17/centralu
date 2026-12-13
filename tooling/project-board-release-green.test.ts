@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   nextVersion,
-  // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 } from '../.centralu/apps/project-board/versions.mjs'
 import { SLOW } from './test-timing.js'
 import { BRAND_PATH, BRAND_VERSION, NEXT, type Repo, type State, call, checkout, g, gh, ghWrites, patchState, published, remoteHas, repo, run, runtime, useReleaseApp } from './project-board-release.test-helpers.js'

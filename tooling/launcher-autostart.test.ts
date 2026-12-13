@@ -17,7 +17,6 @@ import {
   systemdUnit,
   taskActionScript,
   taskScript,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
 
 /**

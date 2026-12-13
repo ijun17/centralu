@@ -97,9 +97,7 @@ export interface FakeGh {
   env(extra?: Record<string, string>, more?: readonly string[]): Record<string, string>
   setState(state: unknown): void
   /** The state as the fake last saved it (or the test last set it) */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each test types its own state
   state<S = any>(): S
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each test types its own state
   patchState<S = any>(fn: (state: S) => void): void
   /** The calls made so far, in order. A line a fake is still appending is not a call yet */
   calls(): GhCall[]

@@ -193,19 +193,19 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     ['codex', codex],
   ])
   const events: NormalizedEvent[] = []
-  // eslint-disable-next-line prefer-const -- the world (w) is only assigned after the host is made. The broadcast listener reads that later w
-  let w: BrokerWorld
+  const made: { w?: BrokerWorld } = {}
   /** The app calls open through `appCall`, by session: the start of the card each would raise (`<app>: <tool> `) */
   const openCalls = new Map<string, string[]>()
   const onEvent = (e: NormalizedEvent) => {
     events.push(e)
-    if (e.type === 'approval_request' && e.detail.kind === 'other' && isAppCall(e.detail) && w?.answerAppCalls) {
+    const world = made.w
+    if (e.type === 'approval_request' && e.detail.kind === 'other' && isAppCall(e.detail) && world?.answerAppCalls) {
       const raw = e.detail.raw
       if ((openCalls.get(e.sessionId) ?? []).some((start) => raw.startsWith(start))) {
-        const answer = w.answerAppCalls
+        const answer = world.answerAppCalls
         timers.after(5, () => {
           try {
-            w.mgr.inputs.respondApproval(e.sessionId, e.requestId, answer)
+            world.mgr.inputs.respondApproval(e.sessionId, e.requestId, answer)
           } catch {
             // the card was already closed in the meantime
           }
@@ -229,7 +229,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
-  w = {
+  const w: BrokerWorld = {
     answerAppCalls: 'allow',
     root,
     repo,
@@ -271,5 +271,6 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       rmSync(root, { recursive: true, force: true })
     },
   }
+  made.w = w
   return w
 }

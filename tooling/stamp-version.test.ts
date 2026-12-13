@@ -12,13 +12,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — plain JavaScript, read by bundle.mjs and the signing workflow under plain node
 import { checkAppVersion, PLACEHOLDER, releaseTag, resolveAppVersion } from '../scripts/app-version.mjs'
-// @ts-expect-error — as above
 import { holdStamp, runSteps, stampedFiles, stampVersion, versionOnlyDirt } from '../scripts/stamp-version.mjs'
-// @ts-expect-error — as above
 import { verifyThenStamp, withoutVersion } from '../scripts/release-verify.mjs'
-// @ts-expect-error — as above
 import { buildId } from '../packages/agent-host/scripts/build-id.mjs'
 import { bundleInfoText } from '../packages/agent-host/scripts/bundle-host.mjs'
 import { MIN_SUPPORTED_VERSION } from '../packages/protocol/src/semver.js'

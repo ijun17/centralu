@@ -3,9 +3,7 @@
 // and how the workflow lets `changes` ask.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { SAME_TREE_NOTE, standsForTree as boardStands } from '../.centralu/apps/project-board/ci.mjs'
-// @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
 import { classify, FULL_TIER_CHECK, fullTierPassed, jsonOf, outputs, passedOnTree, sameTreeNote, standsForTree, tierOf } from '../.github/scripts/ci-changes.mjs'
 
 const REPO = 'ijun17/centralu'

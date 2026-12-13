@@ -11,7 +11,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PROTOCOL_VERSION } from '@cc/protocol'
 import { bundleHostScript, bundleInfoText } from '../packages/agent-host/scripts/bundle-host.mjs'
-// @ts-expect-error — plain JavaScript, run by bundle.mjs under plain node
 import { buildId } from '../packages/agent-host/scripts/build-id.mjs'
 import { readCredentialFile } from '../packages/agent-host/src/lifecycle/serve-credentials.js'
 import { createRequire } from 'node:module'
@@ -22,7 +21,6 @@ import {
   LOCK_GRACE_MS,
   readServeState,
   SERVE_STATE_FILE,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
@@ -30,7 +28,6 @@ import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-h
 
 
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a line or frame the host or serve answered, read freely as in the test files
 type Answer = Record<string, any>
 export const ROOT = fileURLToPath(new URL('..', import.meta.url))
 

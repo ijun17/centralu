@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { beforeHostStart, clockOf, decodeSwitch, lockIsLive, parseServeArgs, processStartTime, prune, readSwitch, runSwitch, RUNNER_ENV, SWITCH_FILE, SWITCH_LOCK, SWITCH_RUNNER } from '../packaging/npm/centralu/bin/serve.mjs'
 
 /**

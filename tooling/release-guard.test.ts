@@ -18,7 +18,6 @@ import { fileURLToPath } from 'node:url'
 type Facts = Record<string, unknown>
 type Decision = { ok: boolean; scheme: string; version: string; dryRun: string; alsoLatest: string; errors: string[]; notes: string[] }
 
-// @ts-expect-error: a plain .mjs script the workflow runs with the runner's own Node
 const load = async () => (await import('../scripts/release-guard.mjs')) as { decide: (f: Facts) => Promise<Decision>; schemeOf: (t: string) => { scheme: string | null; version?: string; problem?: string } }
 
 const WORKFLOW = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')

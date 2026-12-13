@@ -42,9 +42,7 @@ import {
   isLockWriter,
   describe as describeServe,
   readStopped,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { isAlive } from '../packaging/npm/centralu/bin/serve-util.mjs'
 import { eventually, SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'

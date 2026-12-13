@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { swapInto } from '../packaging/npm/centralu/bin/swap.mjs'
 
 /**

@@ -16,7 +16,6 @@ import { gitWrapper, removeFakeDir } from '../packages/agent-host/src/fake-exe.t
 import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/apps/external/runtime.js'
 import {
   nextVersion,
-  // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 } from '../.centralu/apps/project-board/versions.mjs'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
@@ -246,7 +245,6 @@ export function runtime() {
   return rt
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each tool's structured answer, read freely as in the test files
 type Answer = any
 export async function call(name: string, args: Record<string, unknown> = {}, caller: AppCaller = agent, signal?: AbortSignal) {
   const out = await rt!.call(ref, name, args, caller, signal ? { signal } : {})

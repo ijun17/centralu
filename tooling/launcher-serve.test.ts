@@ -70,14 +70,10 @@ import {
   rotateServeLog,
   PAIR_LABEL_RE,
   CREDENTIAL_ID_RE,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { hostDirIn } from '../packaging/npm/centralu/bin/platform.mjs'
 import { bundleInfoText, HOST_NODE_FLAGS } from '../packages/agent-host/scripts/bundle-host.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { renameRetrying, replaceFile } from '../packaging/npm/centralu/bin/serve-util.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { changeServeState, noState, STATE_LOCK_MARGIN_MS, STATE_LOCK_STALE_MS } from '../packaging/npm/centralu/bin/serve-files.mjs'
 import { eventually, SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'

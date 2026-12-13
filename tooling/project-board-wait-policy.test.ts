@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { waitForChecks } from '../.centralu/apps/project-board/wait-checks.mjs'
 
 const SHA = 'abc1234000000000000000000000000000000000'

@@ -20,7 +20,6 @@ import {
   webview2MissingMessage,
   webview2Status,
   windowsInstall,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/platform.mjs'
 
 /**

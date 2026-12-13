@@ -16,7 +16,6 @@ import { installedCopyPath } from '../os.js'
 /** The global npm package's launcher the fake `npm root -g` finds */
 const LAUNCHER = '/prefix/node_modules/centralu/bin/centralu.mjs'
 const INSTALL: [string, string[]] = ['/host/node', [LAUNCHER, 'install']]
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { bundleVersionCommand, installedPaths, TARGETS, targetFor } from '../../../../packaging/npm/centralu/bin/platform.mjs'
 
 /**

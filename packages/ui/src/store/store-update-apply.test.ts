@@ -3,7 +3,6 @@
  * apply does. Ports go through `MockPlatform`; shared fixtures are in store.test-helpers.ts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-// eslint-disable-next-line no-restricted-imports -- tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { APP_VERSION } from '@cc/protocol/client'
 import { useStore } from './store.js'

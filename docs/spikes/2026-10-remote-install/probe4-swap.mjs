@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* global process, Buffer, setTimeout, clearTimeout, WebSocket */
 /**
  * Probe 4 of docs/plans/remote-hub.md (§10.6): where the hub's ssh should live across a blue-green hub swap.
  *

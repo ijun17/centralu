@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- the recorder reads the API's raw JSON */
 /**
  * The Messages API as Claude Code sees it, recorded (#513).
  *

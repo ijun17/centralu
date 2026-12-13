@@ -184,7 +184,6 @@ describe('a tagged run skips verify only after a rehearsal on the same tree', ()
     return { api, asked }
   }
   const decide = async (event: string, gh: { api: (p: string) => Promise<unknown> }) =>
-    // @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
     (await import('../scripts/release-rehearsal.mjs')).decide({ event, repo: 'ijun17/centralu', tree: TREE, api: gh.api })
 
   it('skips it on a tag push after a successful rehearsal on the same tree, and says which', async () => {

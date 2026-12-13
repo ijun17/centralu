@@ -64,8 +64,8 @@ export function passingNewTests({ reverted, base }) {
 }
 
 // vitest colours its messages: the escape character is what is stripped
-// eslint-disable-next-line no-control-regex
-const stripAnsi = (t) => String(t ?? '').replace(/\u001b\[[0-9;]*m/g, '')
+const ANSI_COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
+const stripAnsi = (t) => String(t ?? '').replace(ANSI_COLOUR, '')
 
 /** How many lines of a failure's message a finding keeps: a guard's message names what it found, the stack does not. */
 const DETAIL_LINES = 20

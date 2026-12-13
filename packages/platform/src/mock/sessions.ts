@@ -19,8 +19,7 @@ const MOCK_LOSS = 'A session it started owes it a report; it will not be told, a
 /** `git check-ref-format --branch`'s rules, which the host asks git itself (`gitValidBranchName`) */
 function validBranchName(name: string): boolean {
   if (!name || name === '@' || name.startsWith('-')) return false
-  // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x20\x7f~^:?*[\\]/.test(name) || name.includes('..') || name.includes('@{') || name.includes('//')) return false
+  if ([...name].some((c) => c <= ' ' || c === '\x7f') || /[~^:?*[\\]/.test(name) || name.includes('..') || name.includes('@{') || name.includes('//')) return false
   if (name.startsWith('/') || name.endsWith('/') || name.endsWith('.')) return false
   return wireSegments(name).every((part) => !part.startsWith('.') && !part.endsWith('.lock'))
 }

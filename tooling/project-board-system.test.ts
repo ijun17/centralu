@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
-// @ts-expect-error -- a plain .mjs of tooling without types
 import { inProcessGh as untypedInProcessGh } from './fake-gh-in-process.mjs'
 import { SLOW, eventually } from './test-timing.js'
 

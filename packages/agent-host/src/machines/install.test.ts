@@ -12,9 +12,7 @@ import { installCommand, installRemote, installScript, nodeCommand, preflight, p
 import { VERSION_WORD } from '../links/registry.js'
 import { powershell } from '../os.js'
 import { connectionCommand, SshTunnel, WINDOWS_INLINE_MAX, type RemoteCommand, type RemoteSpec } from '../links/tunnel.js'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { findHostEntry } from '../../../../packaging/npm/centralu/bin/platform.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { POINTER_WORD } from '../../../../packaging/npm/centralu/bin/serve-install.mjs'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { removeTree } from '../temp-dir.test-helpers.js'

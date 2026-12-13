@@ -132,7 +132,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
   })
 
   it('says so, running nothing, when main has no pre-pr script', async () => {
-    // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
     const r = await runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main', script: 'scripts/not-there.mjs' })
@@ -142,7 +141,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
   })
 
   it('runs a script at the root of the repository, with the tree it sits in', async () => {
-    // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools })
@@ -158,7 +156,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
   })
 
   it('answers that the script could not be written out, with its refs removed, instead of throwing', async () => {
-    // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
     // Not a missing file: git is not asked at all, and says why it failed
@@ -171,7 +168,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
   })
 
   it("removes the copies of main's script that a killed call left in the temporary folder, and only those of processes that ended", async () => {
-    // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools })
@@ -489,7 +485,6 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
   })
 
   it('stops pre-pr when it runs out of time, and says a ref it could not remove instead of swallowing it', async () => {
-    // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools, hangMs: 60_000 })

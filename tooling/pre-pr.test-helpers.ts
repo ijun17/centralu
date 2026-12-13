@@ -9,9 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach } from 'vitest'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { realRunners } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { canonical } from '../scripts/pre-pr-worktrees.mjs'
 
 /**

@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { ensureLauncher } from '../packaging/npm/centralu/bin/serve.mjs'
 
 /**

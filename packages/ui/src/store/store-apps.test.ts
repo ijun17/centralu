@@ -5,7 +5,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { appKeyOf, sessionGridPanel } from '@cc/core'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { gridAppViewKey, gridScreenAppKeys, registerPinnedFrame, useStore } from './store.js'
 import { appInfo, resetStore, sessionInfo } from './store.test-helpers.js'

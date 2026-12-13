@@ -7,9 +7,7 @@ import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/apps/external/runtime.js'
 import { buildViewCsp } from '../packages/agent-host/src/apps/csp.js'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { ALLOWED, decisionSummary, renderInline, renderMarkdown } from '../.centralu/apps/project-board/markdown.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { ANSWERS_MAX, answerFor, commentIdOf, markRecorded, saveAnswer, unrecorded } from '../.centralu/apps/project-board/answers.mjs'
 import { SLOW } from './test-timing.js'
 import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'

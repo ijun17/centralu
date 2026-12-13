@@ -15,7 +15,6 @@ import {
   pathMatches,
   releaseNotes,
   sourceScheme,
-  // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 } from '../.centralu/apps/project-board/versions.mjs'
 import { SLOW } from './test-timing.js'
 import { BRAND_VERSION, NEXT, RELEASE, REPO_ROOT, type Repo, type State, call, checkout, commitAll, g, gh, ghWrites, patchState, published, ref, releasedBefore, remoteHas, repo, run, runtime, useReleaseApp, write } from './project-board-release.test-helpers.js'

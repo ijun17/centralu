@@ -1,9 +1,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { prePr } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { STEP_DIR, stepNumbers, stepsAddedByDiff } from '../scripts/pre-pr-store-steps.mjs'
 import { fakeRunners, git, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 

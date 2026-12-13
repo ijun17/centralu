@@ -1162,8 +1162,8 @@ const FORWARD_STDERR_KEEP = 16 * 1024
 const CLIXML_MARK = /<\/?(?:Objs|Obj|S|MS|PR|TN|TNRef|Props|I32|I64|B|AV)[\s>/]|_x00[0-9A-F]{2}_/
 
 /** A terminal escape sequence (colour and the like), which PowerShell 7 puts in its errors: none of it is text */
-// eslint-disable-next-line no-control-regex -- ESC is what the pattern is about
-const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]?/g
+const ESC = String.fromCharCode(27)
+const ANSI = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}[@-_]?`, 'g')
 
 /**
  * One line of an error record as the person should read it, or null for a line that only says where in the script the

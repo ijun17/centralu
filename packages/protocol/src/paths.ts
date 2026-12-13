@@ -49,8 +49,7 @@ export function gitSourceError(url: string): string | null {
   // Before the space check: a helper's address is a command line, and this sentence says why it is refused
   if (u.includes('::'))
     return 'Transport helpers such as ext:: are not cloned — give an https:// or ssh address.'
-  // eslint-disable-next-line no-control-regex
-  if (/[\s\u0000-\u001f\u007f]/.test(u))
+  if (/[\s\p{Cc}]/u.test(u))
     return 'The repository address has a space or a control character in it.'
   if (u.startsWith('-')) return 'A repository address cannot start with "-".'
   const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(u)?.[1]?.toLowerCase()
@@ -148,8 +147,7 @@ export function folderNameError(name: string, windows: boolean): string | null {
   if (!name) return 'Give the new folder a name.'
   if (name === '.' || name === '..') return `"${name}" is not a folder name.`
   if (/[/\\]/.test(name)) return 'The name is one folder, without / or \\ in it.'
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(name)) return 'The name has a control character in it.'
+  if (/\p{Cc}/u.test(name)) return 'The name has a control character in it.'
   if (new TextEncoder().encode(name).length > MAX_FOLDER_NAME_BYTES)
     return 'The name is too long for a folder.'
   if (WINDOWS_RESERVED_NAME.test(name))

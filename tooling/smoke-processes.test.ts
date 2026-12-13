@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { HOST_WATCH } from '../packages/agent-host/src/adapters/local-process.js'
-// @ts-expect-error — plain .mjs beside the smokes, which run under plain node
 import { agentProcesses, ownAgents, parseProcesses } from '../packages/agent-host/scripts/smoke-processes.mjs'
 
 /**

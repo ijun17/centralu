@@ -25,7 +25,6 @@ export const fakeClaudeSdk = (onQuery: (options: QueryOptions) => void) => ({
     onQuery(options)
     return idleQuery(
       {
-        // eslint-disable-next-line require-yield -- a stream where the CLI says nothing; this test only calls the callback
         async *[Symbol.asyncIterator]() {
           await new Promise(() => {})
         },

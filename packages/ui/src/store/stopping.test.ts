@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { sessionLiveDefaults, STOP_NOT_CONFIRMED_LABEL } from '@cc/protocol'
-// eslint-disable-next-line no-restricted-imports -- tests use MockPlatform rather than ad-hoc mocking (platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
 

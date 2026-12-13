@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
 import { hostUpdateService, UpdateService } from './updates/updates.test-helpers.js'
 import { OFFLINE_UPDATES_ENV } from './updates/updates.test-helpers.js'
@@ -38,8 +38,10 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('the machine of the update service (#2299)', () => {
   it('a service built with nothing of the machine reaches none of it: the real registry and npm are not its defaults', async () => {
-    // @ts-expect-error — the machine's five seams are required, so this is also a type error (`pnpm typecheck`; with defaults again the directive is unused)
-    const bare = new UpdateService(() => {}, {})
+    type Machine = ConstructorParameters<typeof UpdateService>[1]
+    const nothing = {}
+    expectTypeOf(nothing).not.toMatchTypeOf<Machine>()
+    const bare = new UpdateService(() => {}, nothing as Machine)
     await bare.check(true).catch(() => {})
     bare.stop()
     expect(fetched).not.toHaveBeenCalled()

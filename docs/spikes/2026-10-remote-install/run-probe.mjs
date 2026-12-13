@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* global process, console, Buffer */
 /**
  * Runs install-probe.ps1 or install-probe.sh on a remote over the person's own ssh, the way
  * links/tunnel.ts crosses each shell: PowerShell gets `-EncodedCommand` (UTF-16LE base64), WSL gets a

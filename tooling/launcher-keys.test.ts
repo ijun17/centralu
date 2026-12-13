@@ -38,7 +38,6 @@ import {
   probeKeyProof,
   linkTranscript as launcherTranscript,
   SERVE_STATE_FILE,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))

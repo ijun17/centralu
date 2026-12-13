@@ -92,7 +92,6 @@ export function useLoad<T>(
       loader.drop()
     }
     // `deps` is the caller's list, checked where it is written
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
 
   // The first run of this effect is the read above; only a later change of `refresh` reads again
@@ -103,7 +102,6 @@ export function useLoad<T>(
       return
     }
     return start(true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, refresh)
 
   const reload = useCallback(() => loader.read(latest.current, true), [loader])
