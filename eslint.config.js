@@ -364,8 +364,22 @@ export default tseslint.config(
     files: ['packages/agent-host/**/*.test.ts', 'packages/agent-host/scripts/**'],
     rules: { 'no-console': 'off' },
   },
-  { name: "the host's dev scripts read its raw frames and the API's raw JSON", files: ['packages/agent-host/scripts/**'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
-  { name: 'tests read free-form JSON and stand in for streams that never yield', files: TEST_FILES, rules: { '@typescript-eslint/no-explicit-any': 'off', 'require-yield': 'off' } },
+  {
+    name: "the host's dev scripts read its raw frames and the API's raw JSON",
+    files: ['packages/agent-host/scripts/host-client.d.mts', 'packages/agent-host/scripts/measure-tools/host.mts', 'packages/agent-host/scripts/measure-tools/recorder.mts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  { name: 'tests read free-form JSON', files: ['**/*.test.{ts,tsx}', 'e2e/**/*'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
+  {
+    name: 'test helpers hand the tests free-form JSON and state each test types for itself',
+    files: ['tooling/fake-gh.test-helpers.ts', 'tooling/launcher-serve.test-helpers.ts', 'tooling/project-board-contribute.test-helpers.ts', 'tooling/project-board-queue.test-helpers.ts', 'tooling/project-board-release.test-helpers.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  {
+    name: 'a stand-in CLI stream that never yields: the test reads only its options or verdict',
+    files: ['packages/agent-host/src/adapters/claude/{claude-sdk-fake.test-helpers,lsp-plugins.test,project-trust.test,reserved-mcp-name.test}.ts'],
+    rules: { 'require-yield': 'off' },
+  },
   { name: 'Playwright reads which fixtures a function uses from its first parameter', files: ['e2e/**/*'], rules: { 'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }] } },
   /*
    * Which OS this is gets asked only in a platform module (tooling/eslint-platform-checks.js). The
