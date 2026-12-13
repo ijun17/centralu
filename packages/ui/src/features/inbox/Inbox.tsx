@@ -150,7 +150,7 @@ export function Inbox() {
       */}
       {!leaving && (
         <div
-          className="fixed inset-0 z-30"
+          className="fixed inset-0 z-30 select-none"
           onMouseDown={() => toggle(false)}
           data-no-drag
           data-testid="inbox-backdrop"
