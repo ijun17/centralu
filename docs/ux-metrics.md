@@ -224,6 +224,9 @@ The harness is not the app in two ways, both small: its browser's own UI process
 shell (about 40 MB), and the keeper (2 MB) is not started. WebKit is measured on macOS and Chromium on Windows, and a
 budget holds for both. Where the memory went on 2026-12-12, by process and inside each: #2792.
 
+What the harness cannot reproduce, memory that grows over hours of ordinary use, the person's own app records when its
+memory probe is switched on ([host-process.md "Memory probe"](agent-host/host-process.md#memory-probe)).
+
 ## Baseline (2026-10-12)
 
 WebKit on Linux (the CI run), 1280 × 840 (the desktop app's default window), the `?demo` scene.

@@ -77,6 +77,7 @@ Goes to the hub's own host, whatever the parameters say.
 - `themes.resolve`
 - `themes.save`
 - `ui.reportCrash`
+- `ui.reportMemory`
 - `updates.answerApply`
 - `updates.apply`
 - `updates.reportApply`

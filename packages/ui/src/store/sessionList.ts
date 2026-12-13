@@ -181,6 +181,13 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
 
 const pendingEvents = new Map<string, { since: number; events: { e: NormalizedEvent; id: string | undefined }[] }>()
 
+/** What waits here, for the memory probe (#2792) */
+export function heldEventCounts(): { sessions: number; events: number; watchers: number } {
+  let events = 0
+  for (const p of pendingEvents.values()) events += p.events.length
+  return { sessions: pendingEvents.size, events, watchers: liveEventWatchers.size }
+}
+
 /**
  * The pen's limits (#392): an event for a session that never registers (already deleted, or not listed) would stay for
  * the window's life. Ten minutes is far past any registration; past the count the oldest half goes, which opening the

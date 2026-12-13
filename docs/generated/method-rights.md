@@ -210,6 +210,7 @@ With the limited credential: refused, never a card: the person's own answers and
 - `sessions.clearError`
 - `sessions.stopContinue`
 - `ui.reportCrash`
+- `ui.reportMemory`
 - `updates.answerApply`
 - `updates.reportApply`
 - `workspace.save`

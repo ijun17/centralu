@@ -128,7 +128,17 @@ export class MockPlatform implements Platform {
   readonly updates = this.updatesMock.updates
   readonly requests = this.hostRequestsMock.requests
   readonly crashReports: { message: string; stack: string; componentStack: string; version?: string }[] = []
-  readonly diagnostics: DiagnosticsPort = { reportCrash: async (r) => void this.crashReports.push(r) }
+  readonly memoryReports: Record<string, number>[] = []
+  /** Whether the mock host's memory probe is on: a test switches it */
+  memoryProbeOn = false
+  readonly diagnostics: DiagnosticsPort = {
+    reportCrash: async (r) => void this.crashReports.push(r),
+    reportMemory: async (counts) => {
+      if (counts && this.memoryProbeOn) this.memoryReports.push(counts)
+      return { on: this.memoryProbeOn }
+    },
+    listeners: () => ({}),
+  }
   readonly relaunch = this.keeperMock.relaunch
   readonly background = this.keeperMock.background
   readonly processes = this.keeperMock.processes

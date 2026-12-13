@@ -53,6 +53,13 @@ export const hostParams = {
     /** The build the window runs, to tell windows of a mixed host swap apart */
     version: z.string().max(100).optional(),
   }),
+  /** The memory probe's counts, or none to ask: named whole numbers only (docs/agent-host/host-process.md "Memory probe") */
+  'ui.reportMemory': z.object({
+    counts: z
+      .record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9.]{0,39}$/), z.number().int().nonnegative().max(1e12))
+      .refine((c) => Object.keys(c).length <= 80, 'at most 80 counts')
+      .optional(),
+  }),
   /** Read on every (re)connect: a missed `host_request` event is not sent again */
   'requests.list': z.object({}),
   /**

@@ -4,6 +4,7 @@ import type { Store } from '../dev-services/store.js'
 import type { Drain } from '../drain.js'
 import { detectToken } from '../elevation.js'
 import { HostRequests } from '../host-requests.js'
+import { createMemoryProbe } from '../memory-probe.js'
 import { credentialsReport, readCredentialFile, UsedCredentials, usedEvent, type FullCredential, type KeyCredential } from '../lifecycle/serve-credentials.js'
 import { UsedCredentialsFile, usedCredentialsPath } from '../lifecycle/used-credentials-file.js'
 import { Router, type RoutedMachine } from '../links/router.js'
@@ -54,6 +55,9 @@ export function windowHost(deps: WindowHostDeps) {
    * The limited credential's calls that wait for the person (#1405, host-requests.ts): raised while a window that shows
    * them is attached, run through the router once allowed, as a call this host serves (a drain before a stop refuses or cuts it)
    */
+  /** What this host and its windows hold, a line a minute while switched on (#2792, memory-probe.ts); off, one check a minute */
+  const memoryProbe = createMemoryProbe()
+  memoryProbe.start()
   const requests: HostRequests = new HostRequests({
     emit: deps.emit,
     trashFlow: (askHost, rpc) => members.archive.asking(askHost, rpc),
@@ -90,6 +94,7 @@ export function windowHost(deps: WindowHostDeps) {
         server.broadcast({ type: 'host_handover', handover: h })
       },
       requests,
+      memoryProbe,
     }),
     machines: () => deps.links.all(),
     order: storeProjectOrder(deps.store),

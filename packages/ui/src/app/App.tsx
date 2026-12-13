@@ -105,7 +105,7 @@ export function App({
     cacheTypography(typography)
   }, [prefsArrived, bodyFont, codeFont, lineHeight, textSize])
 
-  useWindowListeners()
+  useWindowListeners(platform)
 
   useEffect(() => {
     // document.hasFocus() can still be stale at the moment of blur, so focus and blur pass the value already known

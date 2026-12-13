@@ -36,6 +36,9 @@ type Entry = { promise: Promise<MessageImage>; bytes: number }
 const cache = new Map<string, Entry>()
 let cachedBytes = 0
 
+/** What the cache holds, for the memory probe (#2792) */
+export const localImageCounts = () => ({ entries: cache.size, kb: Math.round(cachedBytes / 1024) })
+
 const keyOf = (sessionId: string, path: string) => `${sessionId}\u0000${path}`
 
 function evict(): void {

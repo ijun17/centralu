@@ -32,6 +32,7 @@ agent-host/src/
 ├─ terminal/            # the terminals and the Run button's commands, the broker that starts terminals outside the host's work job (#1067), leftover processes (strays.ts)
 ├─ drain.ts             # a stop's wait for calls
 ├─ log-file.ts          # tees stderr to ~/.centralu/host.log (stdout is reserved, see below)
+├─ memory-probe.ts      # what the host and its windows hold, a line a minute while switched on ("Memory probe" below)
 ├─ env-path.ts          # PATH augmentation — a GUI app inherits no login-shell PATH
 ├─ stream-text.ts       # text read off a child's stream: a kept tail, lines, decoded as one stream (#428)
 ├─ timing.ts            # bounded waits (withTimeout, raceTimeout, raceBound, waitForEvent, waitForExit): each clears and unrefs its timer; durationText says a bound or a time in one rule
@@ -159,3 +160,43 @@ The one addition (#280): under the keeper (`CC_KEEPER=1`), the host also writes
 `{"activity":{"busy":true|false}}` to stdout, once at start and whenever it changes
 (`keeper-link.ts`). That is what the keeper's idle rule reads. Started any other way, the host
 writes nothing but the ready line.
+
+## Memory probe
+
+What the host and its windows hold in memory over hours of ordinary use (#2792), to line up with the OS's per-process
+samples (`vmmap`, `footprint`, private bytes) when the window's or the host's memory grows. No test reproduces that
+growth, and a restart gives it back, so it has to be watched in the person's own app; it ships off.
+
+**Where.** `<os temp>/centralu-memory/` (`$TMPDIR` on macOS, `%TEMP%` on Windows), never the data folder: whoever reads
+the lines needs no access to the person's store (owner, 2026-12-13). One file per host start, `<pid>.jsonl`, mode 0600, at
+most 2 MB and one rolled `.1` (about 60 hours).
+
+**The switch.** Off unless a file named `on` is in that folder, which whoever switches it on makes (`mkdir`, then
+`touch on`). The host reads the switch every 60 s (one check; its timer never keeps the host running). On Linux the
+temporary folder is often the shared `/tmp`: a folder another account made, or a link, leaves the probe off, as it could
+otherwise switch the probe on, ask for snapshots or have the lines written where it chose; this account's own folder is
+narrowed to 0700. While on it writes its own line each minute and answers a window's `ui.reportMemory` with
+`on: true`; removing `on` stops both within a minute. While off the window asks every fifth minute and counts nothing;
+a host of an earlier build has no such method, and the window takes that as off.
+
+**What a line holds.** JSON with `at` and one of:
+- `host`: `process.memoryUsage()` (rss, heapTotal, heapUsed, external, arrayBuffers) and V8's used size per heap space, in
+  MB to a tenth; the live handles by kind; uptime.
+- `window`: DOM elements, conversation rows mounted, chat streams, images, animations; the store's entries (sessions,
+  conversation items, history, subagent steps, mail, inline views, drafts, notices); the screen (grid or not, panels),
+  window size, scale and visibility; the caches outside the store (view frames, held events, local images, known files);
+  the handlers listening on the connection.
+- `snapshot`: how long a heap snapshot took and its size, or the error's code.
+
+Named whole numbers only: the protocol refuses a count under any other key or of any other value, so no line can carry
+text, an id or a path. For the same reason two windows on one host write lines that cannot be told apart. WebKit gives a page no heap size; the window's counts are what a jump in its memory is lined up against.
+
+**A heap snapshot.** While the probe is on, a file named `snapshot` in the folder asks for one V8 heap snapshot of the host at the next minute. The
+ask is removed first (one ask, one snapshot; none if it cannot be removed), and the snapshot is written beside the lines as
+`<pid>-<time>.heapsnapshot`, created 0600; one that fails part way is removed. It holds whatever the host holds, the person's text among it: each one needs the
+owner's yes, only a table of constructors, counts and retained sizes leaves the machine, and the file is deleted right
+after (owner, 2026-12-13). It is not cheap: the host stops while V8 builds it, and its memory rises far past the heap's
+size meanwhile. Measured on Windows (Node 22) with heaps of small objects: 60 MB of heap took 2 s, peaking at 680 MB;
+150 MB took 7.4 s, peaking at 1.8 GB, with a 273 MB file. `v8.writeHeapSnapshot` costs the same; the stream is used so
+the file is created 0600 rather than narrowed after.
+
