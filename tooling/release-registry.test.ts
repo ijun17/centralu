@@ -85,7 +85,7 @@ describe('waiting for packages published a moment ago', () => {
 describe('the content signing key in the release script', () => {
   it('leaves the environment before any program starts, so the verify run, tauri build and npm publish never inherit it', () => {
     const source = readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8')
-    const firstStart = source.indexOf('execFileSync(cmd')
+    const firstStart = source.search(/\b(?:execFileSync|execSync|spawnSync|spawn|exec|fork)\(/)
     expect(firstStart).toBeGreaterThan(0)
     const read = source.indexOf('const contentSigningPem = process.env.CONTENT_SIGNING_KEY')
     expect(read).toBeGreaterThan(0)
