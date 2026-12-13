@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { hoverToScroll } from './control.js'
 
 /**
  * What a grid panel asks the compositor for (#364, docs/spikes/2026-10-memory-heavy-store.md §10).
@@ -49,7 +50,7 @@ export function gridLayerTests() {
 
     const first = streams.nth(0)
     await expect.poll(() => first.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
-    await first.hover()
+    await hoverToScroll(first)
     await expect.poll(overflows).toEqual(['auto', 'hidden', 'hidden', 'hidden'])
     const top = await first.evaluate((el) => el.scrollTop)
     await page.mouse.wheel(0, -200)

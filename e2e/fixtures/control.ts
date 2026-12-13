@@ -208,6 +208,17 @@ export function nextFrames(page: Page, n = 2): Promise<void> {
 }
 
 /**
+ * Puts the pointer over a grid conversation and waits until it scrolls: in the grid it scrolls only under the pointer
+ * (docs/design-system.md §7), and WebKit sends a wheel that comes before the frame making it a scroller to a box that
+ * cannot scroll
+ */
+export async function hoverToScroll(stream: Locator): Promise<void> {
+  await stream.hover()
+  await expect.poll(() => stream.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
+  await nextFrames(stream.page())
+}
+
+/**
  * Starts recording whether an element with `testId` is in the page at any moment from now on, and returns the
  * question to ask afterwards.
  *

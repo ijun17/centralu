@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setup, newSession, pickSetting, emitEvent, dropFile, seedLongChat, distanceFromBottom, nextFrames } from './fixtures/control.js'
+import { setup, newSession, pickSetting, emitEvent, dropFile, seedLongChat, distanceFromBottom, nextFrames, hoverToScroll } from './fixtures/control.js'
 import { openMock } from './fixtures/mock-page.js'
 
 /**
@@ -671,7 +671,7 @@ test('scrolled up to read, a grid panel does not yank you back down (#31)', asyn
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
 
   // Scroll up by hand — the wheel, so it is a real user scroll and not an assignment
-  await stream.hover()
+  await hoverToScroll(stream)
   await page.mouse.wheel(0, -4000)
   await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(80)
 
