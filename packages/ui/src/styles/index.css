@@ -1155,7 +1155,18 @@
   .cc-md table:focus-within {
     overflow-x: auto;
   }
-  /* One wider than its box keeps its bar's room while clipped (`data-wide`, wideBlocks.ts), so the bar moves nothing */
+  /*
+   * One wider than its box keeps its bar's room while clipped (`data-wide`, wideBlocks.ts), so the bar moves nothing.
+   * Under the pointer it is `scroll`: WebKit adds an `auto` bar during layout and places what follows as if it took no
+   * room, 10 px up over the bar until the block is laid out again (measured, 2026-12-13); a `scroll` bar is there before
+   * the layout starts
+   */
+  .cc-md pre[data-wide]:hover,
+  .cc-md pre[data-wide]:focus-within,
+  .cc-md table[data-wide]:hover,
+  .cc-md table[data-wide]:focus-within {
+    overflow-x: scroll;
+  }
   .cc-md pre[data-wide]:not(:hover, :focus-within) {
     padding-bottom: calc(0.6em + var(--scrollbar-taken, 0px));
   }

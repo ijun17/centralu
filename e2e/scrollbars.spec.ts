@@ -139,7 +139,8 @@ test('a wide code block and table scroll sideways only under the pointer, and ke
   expect(await read()).toMatchObject({ overflow: 'hidden', wider: true })
   const rest = await below()
   await code.hover()
-  await expect.poll(async () => (await read()).overflow).toBe('auto')
+  // `scroll`, as one marked wide is (styles/index.css): an `auto` bar left what follows 10 px up over it in WebKit
+  await expect.poll(async () => (await read()).overflow).toBe('scroll')
   // Its bar shows in room the block kept at rest: nothing under it moves (here, with bars that take room)
   expect(await below()).toBe(rest)
   await page.mouse.wheel(300, 0)
@@ -149,7 +150,8 @@ test('a wide code block and table scroll sideways only under the pointer, and ke
   expect(await read()).toEqual({ overflow: 'hidden', left, wider: true })
   // The keyboard reaches it too: a wide block takes focus and scrolls while focused
   await code.focus()
-  await expect.poll(async () => (await read()).overflow).toBe('auto')
+  await expect.poll(async () => (await read()).overflow).toBe('scroll')
+  expect(await below()).toBe(rest)
   await code.blur()
   // A table wraps its words (`.cc-md`'s overflow-wrap), so it scrolls only past that; the same rule holds it
   expect(await overflow(table)).toBe('hidden')
