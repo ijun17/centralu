@@ -723,3 +723,31 @@ describe('the grid gives a composer the keyboard only to a person who came to re
     expect(useStore.getState().composerFocusFor).toBe('g2')
   })
 })
+
+describe('a session focus leaves is cut to its window only when no screen shows it (#2882)', () => {
+  const rows = (id: string) =>
+    messagesToChat(Array.from({ length: 120 }, (_, i) => ({ sessionId: id, seq: i + 1, role: 'user' as const, kind: 'text' as const, payload: { text: `row ${i}` }, ts: i })))
+  const twoSessions = (view: 'grid' | 'focus') =>
+    useStore.setState({
+      sessions: { g1: sessionInfo('g1') as never, g2: sessionInfo('g2') as never },
+      gridPanels: [
+        { kind: 'session', sessionId: 'g1' },
+        { kind: 'session', sessionId: 'g2' },
+      ],
+      view,
+      focusedSessionId: 'g1',
+      chat: { g1: rows('g1') },
+    })
+
+  it('moving focus to another grid panel keeps the panel left whole, since it is still on screen', () => {
+    twoSessions('grid')
+    useStore.getState().focusSession('g2', { preferGrid: true })
+    expect(useStore.getState().chat.g1).toHaveLength(120)
+  })
+
+  it('moving focus to a session in the focus view cuts the one left, which no screen shows now', () => {
+    twoSessions('focus')
+    useStore.getState().focusSession('g2')
+    expect(useStore.getState().chat.g1).toHaveLength(50)
+  })
+})

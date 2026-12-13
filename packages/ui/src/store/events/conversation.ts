@@ -2,15 +2,13 @@ import { isInTurn, STOP_NOT_CONFIRMED_LABEL, type NormalizedEvent, type SessionS
 import {
   applyEvent,
   bumpSeq,
-  gridSessionIds,
   markRead as markReadPure,
   nextStateFor,
   type SessionSummary,
 } from '@cc/core'
-import { isOnScreen } from '../../app/onscreen.js'
 import type { StoreGet, StoreSet } from '../state.js'
 import { OFFSCREEN_TRIM_AT, putSubagentSteps, trimWindow, withoutClosedSteps } from '../historyPages.js'
-import { projectScreenSessions } from '../screens.js'
+import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
 import { appendChat, stampSaid, subagentRow, type ChatItem } from '../transcript.js'
@@ -92,12 +90,7 @@ export function conversationEvent(
       chat.length > OFFSCREEN_TRIM_AT &&
       sessionId !== st.focusedSessionId &&
       !st.history[sessionId]?.loading &&
-      !isOnScreen(st.view, sessionId, {
-        focusedSessionId: st.focusedSessionId,
-        assistantId: st.assistantId,
-        gridSessions: gridSessionIds(st.gridPanels),
-        projectScreen: projectScreenSessions(st),
-      })
+      !sessionOnScreen(st, sessionId)
         ? trimWindow(chat)
         : null
     const turnBegan = withSeq.state === 'working' && cur.state !== 'working'

@@ -1,5 +1,6 @@
 import type { Platform } from '@cc/platform/ports'
 import { useStore } from '../store/store.js'
+import { sessionOnScreen } from '../store/screens.js'
 import { viewFrameCounts } from '../store/apps.js'
 import { heldEventCounts } from '../store/sessionList.js'
 import { storeSubscriptionCount } from '../store/connection.js'
@@ -14,6 +15,11 @@ const prefixed = (prefix: string, o: Record<string, number>) => Object.fromEntri
 export function memoryCounts(listeners: () => Record<string, number>): Record<string, number> {
   const s = useStore.getState()
   const chats = Object.values(s.chat)
+  const held = { focused: 0, onScreen: 0, offScreen: 0 }
+  for (const [id, items] of Object.entries(s.chat)) {
+    const where = id === s.focusedSessionId ? 'focused' : sessionOnScreen(s, id) ? 'onScreen' : 'offScreen'
+    held[where] += items.length
+  }
   return {
     domElements: document.getElementsByTagName('*').length,
     chatStreams: document.querySelectorAll('[data-testid="chat-stream"]').length,
@@ -23,6 +29,7 @@ export function memoryCounts(listeners: () => Record<string, number>): Record<st
     'store.sessions': Object.keys(s.sessions).length,
     'store.chatSessions': chats.length,
     'store.chatItems': chats.reduce((n, items) => n + items.length, 0),
+    ...prefixed('store.chatItems', held),
     'store.history': Object.keys(s.history).length,
     'store.subagentSteps': Object.keys(s.subagentSteps).length,
     'store.mailWaiting': s.mail?.waiting.length ?? 0,
@@ -36,6 +43,7 @@ export function memoryCounts(listeners: () => Record<string, number>): Record<st
     'window.height': window.innerHeight,
     'window.scale100': Math.round(window.devicePixelRatio * 100),
     'window.visible': document.visibilityState === 'visible' ? 1 : 0,
+    composerFocused: document.activeElement?.getAttribute('data-testid') === 'prompt-input' ? 1 : 0,
     ...prefixed('frames', viewFrameCounts()),
     ...prefixed('heldEvents', heldEventCounts()),
     ...prefixed('images', localImageCounts()),

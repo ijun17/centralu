@@ -1,10 +1,9 @@
 import { errorMessage, inboxListing, type NormalizedEvent } from '@cc/protocol/client'
-import { badgeCount, countWaiting, gridSessionIds, notificationFor, pendingProposals, proposalCandidates, type NotifyRequest, type SessionSummary } from '@cc/core'
+import { badgeCount, countWaiting, notificationFor, pendingProposals, proposalCandidates, type NotifyRequest, type SessionSummary } from '@cc/core'
 import { notifyPolicyOf } from '@cc/protocol/client'
 import { firstToRaise } from '../../app/notice-claim.js'
-import { isOnScreen } from '../../app/onscreen.js'
 import type { AppState, Notice, StoreGet, StoreSet } from '../state.js'
-import { projectScreenSessions } from '../screens.js'
+import { sessionOnScreen } from '../screens.js'
 import { machineNameOf } from '../names.js'
 
 export function syncBadge(get: () => AppState): void {
@@ -53,12 +52,7 @@ export function noticeEvent(e: NormalizedEvent, sessionId: string, set: StoreSet
     const s = get()
     const seen =
       s.appFocused &&
-      isOnScreen(s.view, sessionId, {
-        focusedSessionId: s.focusedSessionId,
-        assistantId: s.assistantId,
-        gridSessions: gridSessionIds(s.gridPanels),
-        projectScreen: projectScreenSessions(s),
-      })
+      sessionOnScreen(s, sessionId)
     if (seen) set({ completion: { sessionId, at: Date.now() } })
     const forPerson = inboxListing({ state: 'waiting_input', interruption: s.sessions[sessionId]?.interruption ?? null, turnBy: e.turn?.by ?? null }) !== 'never'
     if (forPerson) pushNotice(set, { sessionId, kind: 'done', name: s.sessions[sessionId]?.name ?? sessionId, at: Date.now() })

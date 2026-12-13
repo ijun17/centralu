@@ -6,6 +6,7 @@ import { sidebarProjectIdOf } from '../names.js'
 import { trimWindow, withoutClosedSteps } from '../historyPages.js'
 import { omitKey } from '../patch.js'
 import { assistantScreen } from '../assistant.js'
+import { sessionOnScreen } from '../screens.js'
 import { computeInbox, currentWaitingId } from '../inbox.js'
 
 let searchTargetAt = 0
@@ -82,7 +83,7 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     })
     get().saveWorkspace()
 
-    if (prev && prev !== id) {
+    if (prev && prev !== id && !sessionOnScreen(get(), prev)) {
       const items = get().chat[prev]
       const trimmed = items && trimWindow(items)
       if (trimmed) {
