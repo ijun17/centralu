@@ -1173,6 +1173,21 @@
   .cc-md table[data-wide]:not(:hover, :focus-within) {
     padding-bottom: var(--scrollbar-taken, 0px);
   }
+  /* The conversation's scroller */
+  .cc-chat-stream {
+    overflow-y: auto;
+  }
+  /*
+   * In the grid a conversation scrolls only while the pointer is over its panel or focus is inside it (owner, 2026-12-13):
+   * a box that can scroll is a composited layer in WebKit, one per idle panel (#2792). Keyed on the panel, so the bar drawn
+   * in it and the composer under it keep it scrolling; code still scrolls it to follow an answer. Without hover (touch)
+   * there is no pointer to wait for
+   */
+  @media (hover: hover) {
+    .cc-grid .cc-panel:not(:hover, :focus-within) .cc-chat-stream {
+      overflow-y: hidden;
+    }
+  }
   /* `line-strong` cells and a half-hover-step header, so the table reads inside a bubble (docs/design-system.md §3) */
   .cc-md th,
   .cc-md td {
