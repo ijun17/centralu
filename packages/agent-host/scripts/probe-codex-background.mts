@@ -1,41 +1,3 @@
-/**
- * What happens to a Codex child agent when the parent's turn is interrupted, or when its own turn is (#290).
- *
- * Drives `codex app-server` directly in a throwaway folder. One parent turn spawns one child that runs a long `sleep`,
- * does not wait for it, and runs a shorter `sleep` of its own so the parent's turn is still going. Then:
- *
- *   --mode interrupt   once the child's command has started, `turn/interrupt` on the **parent's** turn
- *   --mode stop        once the parent's turn has ended, `turn/interrupt` on the **child's** turn
- *
- * and keeps reading for 20 seconds. Prints the timeline (threads, statuses, turns, collab items) and whether the
- * child's `sleep` process is still alive. The parent thread is deleted at the end.
- *
- * Run with: PROBE_MODEL=gpt-5.6-luna node --import tsx packages/agent-host/scripts/probe-codex-background.mts --mode interrupt
- * (one small parent turn plus one child turn, at effort low)
- *
- * Measured (2026-10-04, codex-cli 0.160.0, gpt-5.6-luna, effort low):
- *   - The child's `thread/status/changed {idle}` then `{active}` and its `turn/started` arrive in the same millisecond
- *     as the parent's `spawnAgent` `item/completed` that names it (`receiverThreadIds`, `agentsStates: pendingInit`).
- *   - interrupt on the parent's turn: the parent's `turn/completed {status: 'interrupted'}` and `{idle}`. The **child
- *     kept running**: still active, it went on reasoning, and its `sleep` was alive 20 s later. It ended only when the
- *     parent thread was deleted (`turn/completed {status: 'interrupted'}` on the child).
- *   - interrupt on the child's own turn (`turn/interrupt {threadId: child, turnId: child's}`): `{idle}` then
- *     `turn/completed {status: 'interrupted'}` on the child, in the same millisecond. The child's shell process was
- *     still alive 20 s later (Codex does not kill a running command on interrupt); it went with the app-server.
- *
- * `--inventory shell|goal` (#2027, docs/plans/sleep-every-tool.md §4, §11): what a Codex session holds once its turn has ended,
- * which decides whether putting it to sleep (ending its app-server) can end running work.
- *
- *   --inventory shell   two turns, each asked to start a `sleep` that keeps running after the turn (a process Codex keeps, not `&`).
- *                       Turn 1 (`sleep 23`): which `commandExecution` items are still `inProgress` at `turn/completed`, whether the
- *                       `sleep` is alive then, and whether its `item/completed` (with which `exitCode`) arrives after the turn,
- *                       watched for 45 s. Turn 2 (`sleep 197`): the app-server is closed 5 s after the turn ended, and whether the
- *                       `sleep` is still alive 3 s later says whether a sleep would end it
- *   --inventory goal    `thread/goal/set` on an idle thread (no `turn/start` sent), then 5 minutes watched: every `turn/started`
- *                       the probe did not ask for, every goal notification, and the goal's status at the end
- *
- * Each prints a `RESULT` line per question, the line the plan's §3a quotes.
- */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import type { CodexClient, ServerNotification } from '../src/adapters/codex/client.js'
@@ -161,10 +123,8 @@ const threadParams = (cwd: string) => ({
   model: process.env.PROBE_MODEL ?? 'gpt-5.6-luna',
   config: { model_reasoning_effort: 'low' },
 })
-/** Resolved by the next notification `pick` accepts, from the ones arriving after the call */
 type Watch = { pick(n: ServerNotification): boolean; resolve(n: ServerNotification): void }
 
-/** `--inventory shell`: does a `sleep` Codex keeps running outlive the turn, and the app-server? */
 async function inventoryShell(): Promise<void> {
   const dir = probeDir('cc-codex-rest-')
   const t = () => String(Date.now() - dir.t0).padStart(6)
@@ -229,7 +189,6 @@ async function inventoryShell(): Promise<void> {
     return open
   }
 
-  // Turn 1: does the item end by itself after the turn, and with what
   const open1 = await startKept(23)
   if (open1.length > 0) {
     const done = await next((n) => n.method === 'item/completed' && str(asObj(asObj(n.params).item).command).includes('sleep 23'), 45_000)
@@ -239,7 +198,6 @@ async function inventoryShell(): Promise<void> {
     )
   }
 
-  // Turn 2: is the kept process ended with the app-server
   await startKept(197)
   await sleep(5_000)
   const before = alive(/sleep 197/)
@@ -251,7 +209,6 @@ async function inventoryShell(): Promise<void> {
   console.log(`thread ${thread} (left in the CODEX_HOME's sessions); frames: ${dir.log}`)
 }
 
-/** `--inventory goal`: does an active goal start turns on a thread nobody sends to? */
 async function inventoryGoal(): Promise<void> {
   const dir = probeDir('cc-codex-goal-')
   const t = () => String(Date.now() - dir.t0).padStart(6)
@@ -291,7 +248,6 @@ async function inventoryGoal(): Promise<void> {
   console.log(`thread ${thread} (left in the CODEX_HOME's sessions); frames: ${dir.log}`)
 }
 
-// Last, once every const above is initialized
 const inventory = arg('--inventory')
 if (inventory === 'shell') await inventoryShell()
 else if (inventory === 'goal') await inventoryGoal()

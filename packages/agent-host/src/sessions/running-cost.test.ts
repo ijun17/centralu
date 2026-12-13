@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/** A tool that reports only its conversation's running cost (OpenCode through ACP) keeps it across its processes */
 describe("a conversation's running cost, as the launch hands it to the tool", () => {
   let world: ReturnType<typeof managerWorld>
   beforeEach(() => {
@@ -24,7 +23,6 @@ describe("a conversation's running cost, as the launch hands it to the tool", ()
     expect(world.store.settings.appSetting(`running_cost:${s.id}`)).toBe('0.4')
   })
 
-  // A total read as 0 would make the first resumed turn's cost the whole conversation's
   it.each([[''], ['  ']])('hands a resumed conversation no total when %j is kept', async (kept) => {
     const p = (await trustedProject(world.rpc, tmpdir())) as { id: string }
     const s = (await world.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'codex' })) as { id: string }

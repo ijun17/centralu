@@ -14,8 +14,6 @@ describe('alive(pid) in tests (#845)', () => {
     await eventually(() => !alive(child.pid!))
   })
 
-  // A process that exists but may not be signalled answers EPERM: Windows' System process (pid 4) to a user, init
-  // (pid 1) to anyone but root, who may signal it and gets the same answer
   it('a process that exists but may not be signalled is alive', () => {
     expect(alive(process.platform === 'win32' ? 4 : 1)).toBe(true)
   })
@@ -31,12 +29,10 @@ describe('ownProcesses: a cleanup ends only what the test has not seen end (#130
     return child
   }
   afterEach(() => {
-    // By handle: Node sends nothing to a child that has exited
     for (const c of children.splice(0)) c.kill()
   })
 
   it('leaves alone a live process that now has the number of one the test saw end', async () => {
-    // The number the test saw end, now held by another program: a live process answers to it
     const stranger = await live()
     let reusedBy: number | undefined
     const own = ownProcesses((pid) => pid !== reusedBy && alive(pid))
@@ -87,13 +83,11 @@ describe('ownProcesses: a cleanup ends only what the test has not seen end (#130
     const stayedExit = new Promise((r) => stayed.once('exit', r))
     gone.kill()
     await goneExit
-    // The number of the gone one is now someone else's: a live process answers to it
     const stranger = await live()
     const kill = vi.spyOn(process, 'kill')
     try {
       const own = ownProcesses((pid) => pid !== gone.pid && alive(pid))
       await own.endAfter([gone.pid!, stayed.pid!], 200)
-      // Signals only: the existence checks (signal 0) are not
       expect(kill.mock.calls.filter((c) => c[1] !== 0).map((c) => c[0])).toEqual([stayed.pid])
       await stayedExit
     } finally {

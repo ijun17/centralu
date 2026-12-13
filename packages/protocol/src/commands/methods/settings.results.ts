@@ -3,7 +3,6 @@ import { ApprovalScope, GridPanel, UiPreferences } from '../../entities.js'
 import { ThemeFileEntry } from '../../theme.js'
 import { machineField } from '../machine-fields.js'
 
-/** Results of the `settings` methods, read through `parseRpcResult`. Params and what each method does: ./settings.params.ts */
 export const settingsResults = {
   'workspace.save': z.object({ ok: z.literal(true) }),
   'approvals.deleteRule': z.object({ ok: z.literal(true) }),
@@ -24,10 +23,8 @@ export const settingsResults = {
       matcher: z.string(),
       decision: z.string(),
       createdAt: z.number(),
-      /** Without it, the same rule of two projects looks like one row in Settings */
       projectId: z.string().nullable().default(null),
       sessionId: z.string().nullable().default(null),
-      /** A linked machine's rule: its `id` is then folded into a negative number the hub maps back */
       ...machineField,
     }),
   ),

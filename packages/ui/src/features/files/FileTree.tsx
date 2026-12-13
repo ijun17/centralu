@@ -16,19 +16,12 @@ import { TabActions } from '../evidence/tabActions.jsx'
 import { Menu, MenuDivider, MenuItem, thenClose } from '../../components/Menu.jsx'
 import { useHeld } from '../../components/presence.js'
 
-/**
- * The file tree (FR-5), read lazily per opened folder. Ignored files show by default (#17): a hidden row looks absent and
- * the untracked file is often the one sought; the toggle is one app-wide store setting. Four operations only (#18, #19):
- * reveal, drag in, drag around, trash. No create, rename, copy or multi-select: this app watches an agent, it is no editor.
- */
 export function FileTree({ projectId }: { projectId: string }) {
   const showIgnored = useStore((s) => s.showIgnored)
   const setShowIgnored = useStore((s) => s.setShowIgnored)
   const [version, setVersion] = useState<Record<string, number>>({})
   const [menu, setMenu] = useState<MenuState | null>(null)
 
-  // Our own change bumps only the changed directory's stamp, without waiting for the watcher (#34); re-reading the whole
-  // tree would cost one request per open folder.
   const refresh = useCallback((...dirs: string[]) => {
     setVersion((v) => {
       const next = { ...v }
@@ -37,18 +30,12 @@ export function FileTree({ projectId }: { projectId: string }) {
     })
   }, [])
 
-  // Outside changes (#34) bump the same stamps. Only the root and open folders are watched (FR-5), which also keeps clear
-  // of Linux's inotify limit (one watch per directory).
   const platform = usePlatform()
   const expanded = useStore((s) => s.expandedDirs[projectId])
-  // Watches live in the host's memory under the window's connection (#842 item 6), so they are resent on every reconnect
-  // and resync: a restarted or switched host holds none (#972 item 3). A resync also re-reads open folders, since changes
-  // made while nothing watched were never reported.
   const connected = useStore((s) => s.connection === 'connected')
   const hostResyncs = useStore((s) => s.hostResyncs)
   useEffect(() => {
     if (!connected) return
-    // A failed watch must not break the tree; it is reported (#841)
     void useStore.getState().watchProjectDirs(projectId, ['', ...(expanded ?? [])])
   }, [projectId, expanded, connected, hostResyncs])
   const resyncsSeen = useRef(hostResyncs)
@@ -58,7 +45,6 @@ export function FileTree({ projectId }: { projectId: string }) {
     refresh('', ...(useStore.getState().expandedDirs[projectId] ?? []))
   }, [hostResyncs, projectId, refresh])
   useEffect(() => {
-    // Torn down only when leaving the project: re-setting it on each expand would miss changes in between
     return () => {
       void platform.fs.watch(projectId, []).catch(() => {})
     }
@@ -71,11 +57,8 @@ export function FileTree({ projectId }: { projectId: string }) {
     [platform, projectId, refresh],
   )
 
-  // One targeted folder for the whole tree: with per-row state, an inner folder taking the drop leaves the outer one lit
   const [hover, setHover] = useState<string | null>(null)
   const ops = useFileOps(projectId, refresh)
-  // Reveal and trash act on this computer's files, so a linked machine's project (#82) gets VS Code over Remote-SSH
-  // instead, and no menu when VS Code cannot reach it (a WSL machine).
   const remote = useProjectMachine(projectId) !== null
   const remoteIde = useRemoteIde(projectId)
   const openMenu = useCallback(
@@ -92,11 +75,7 @@ export function FileTree({ projectId }: { projectId: string }) {
   return (
     <TreeCtx.Provider value={ctx}>
       <section className="flex min-h-0 flex-1 flex-col" data-testid="file-tree">
-        {/*
-          In the tab strip: a header bar here would repeat the Files tab.
-        */}
         <TabActions>
-          {/* 'Ignored' alone read as a state; it is the showing that is optional */}
           <label
             className="flex shrink-0 items-center gap-1.5 text-xs text-ink-faint"
             title="Show what .gitignore hides — node_modules, build output, local files"
@@ -118,7 +97,6 @@ export function FileTree({ projectId }: { projectId: string }) {
   )
 }
 
-/** Also the root's drop target: the root has no row, so the space below the last row stands for it */
 function TreeRoot({ projectId, showIgnored }: { projectId: string; showIgnored: boolean }) {
   const drop = useDropTarget('')
   return (
@@ -137,14 +115,11 @@ type MenuState = { target: MenuTarget; x: number; y: number }
 
 type TreeContext = {
   projectId: string
-  /** Bumped per directory to re-read */
   version: Record<string, number>
   ops: FileOps
   openMenu: (target: MenuTarget, x: number, y: number) => void
-  /** The targeted folder (`''` is the root) */
   hover: string | null
   setHover: (dir: string | null) => void
-  /** A linked machine's project VS Code can reach (#82); null for this computer's */
   remoteIde: RemoteIde | null
 }
 
@@ -156,10 +131,6 @@ function useTree(): TreeContext {
   return ctx
 }
 
-/**
- * Success is quiet, since the rows move; a failure is always said. Trash also says where the file went, since that it can
- * be put back is the point of #18.
- */
 function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
@@ -187,7 +158,6 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
       move: async (from: string, toDir: string) => {
         try {
           const res = await platform.fs.move(projectId, from, toDir)
-          // moved:false: dropped where it was, a miss rather than a failure
           if (res.moved) refresh(wireParent(from), toDir)
         } catch (e) {
           setToast(errorMessage(e))
@@ -210,7 +180,6 @@ function useFileOps(projectId: string, refresh: (...dirs: string[]) => void) {
 
 type FileOps = ReturnType<typeof useFileOps>
 
-/** Through a data URL, so the browser converts: building the string from bytes froze the screen for tens of seconds on a large file */
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -220,10 +189,6 @@ function readBase64(file: File): Promise<string> {
   })
 }
 
-/**
- * A folder row, or the whole tree for the root. Our path moves, an OS file is imported; anything else is not
- * `preventDefault`ed, so the cursor says it cannot drop here.
- */
 function useDropTarget(dir: string) {
   const { ops, hover, setHover } = useTree()
   const accepts = (dt: DataTransfer) => hasDragPath(dt) || hasDragFiles(dt)
@@ -234,14 +199,11 @@ function useDropTarget(dir: string) {
       onDragOver: (e: ReactDragEvent<HTMLElement>) => {
         if (!accepts(e.dataTransfer)) return
         e.preventDefault()
-        // The closest folder wins
         e.stopPropagation()
-        // The cursor says move or copy before the hand lets go
         e.dataTransfer.dropEffect = hasDragPath(e.dataTransfer) ? 'move' : 'copy'
         setHover(dir)
       },
       onDragLeave: (e: ReactDragEvent<HTMLElement>) => {
-        // Leave also fires on entering a child
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover(null)
       },
       onDrop: (e: ReactDragEvent<HTMLElement>) => {
@@ -275,8 +237,6 @@ function Dir({
   const open = defaultOpen
   const stamp = version[path] ?? 0
 
-  // No "already read" guard on `entries`: it would also block the read for a new project. The deps (`stamp` included)
-  // decide when to read, and useLoad drops a late answer.
   const read = useLoad(() => (open ? platform.fs.listDir(projectId, path) : null), [open, platform, projectId, path], [stamp])
   const entries: FsEntry[] | undefined = read.data
 
@@ -297,7 +257,6 @@ function Dir({
           Empty
         </EmptyState>
       )}
-      {/* A failed read says so, not "Empty" at the top or nothing inside a folder (#850 item 8) */}
       {read.error !== null && (
         <li>
           <LoadFailed
@@ -313,10 +272,6 @@ function Dir({
   )
 }
 
-/**
- * Open folders live on the project (#16): a fact about the code, shared by its sessions and kept across them. The whole
- * `<li>` takes the drop, so letting go over a nested file lands in its folder.
- */
 function DirRow({
   entry,
   projectId,
@@ -346,11 +301,9 @@ function DirRow({
           openMenu({ path: entry.path, name: entry.name, isDir: true }, e.clientX, e.clientY)
         }}
         data-testid={`dir-${entry.path}`}
-        /* A folder moves as a whole too */
         draggable
         onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
       >
-        {/* The icon column's width, so folder and file names line up */}
         <span className="flex w-7 shrink-0 justify-center text-ink-faint">
           <ChevronIcon open={open} />
         </span>
@@ -371,7 +324,6 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
     <li>
       <button
         className={`flex w-full items-center gap-1.5 py-0.5 pr-2 text-left text-sm transition-colors ${
-          // The same hover and selected pair as a changed file and a commit row
           current === entry.path
             ? 'bg-surface-selected text-ink'
             : `hover:bg-surface-hover/20 hover:text-ink ${entry.ignored ? 'text-ink-faint' : 'text-ink-muted'}`
@@ -383,13 +335,11 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
           openMenu({ path: entry.path, name: entry.name, isDir: false }, e.clientX, e.clientY)
         }}
         data-testid={`file-${entry.path}`}
-        /* Into the conversation as a path, or onto a folder as a move: the drop target decides */
         draggable
         onDragStart={(e) => setDragPath(e.dataTransfer, entry.path)}
       >
         <FileKind name={entry.name} />
         <span className="truncate">{entry.name}</span>
-        {/* A file the agent just touched (FR-5): a dot, not a colour */}
         {touched.has(entry.path) && (
           <span
             className="ml-auto mr-1 size-1.5 shrink-0 rounded-full bg-ink-muted"
@@ -403,23 +353,16 @@ function FileRow({ entry, depth }: { entry: FsEntry; depth: number }) {
   )
 }
 
-/**
- * Delete lives on right click (#18, #19), where no hand aiming to open lands. No confirmation (#18): the trash undoes
- * after the press, and a dialog gets clicked through.
- */
 function FileMenu({ state, close }: { state: MenuState | null; close: () => void }) {
   const { ops, remoteIde } = useTree()
   const fileManager = usePlatform().capabilities.fileManagerName
-  // What it showed, for its exit
   const shown = useHeld(state)
   if (!shown) return null
   const { target } = shown
   const pick = thenClose(close)
-  // The point is in zoomed screen pixels (#183, anchored.ts): near the right or bottom edge it opens up and left of it
   return (
     <Menu open={!!state} anchor={{ x: shown.x, y: shown.y }} onClose={close} testId="file-menu" className="w-56">
       {remoteIde ? (
-        // A linked machine's file (#82): a folder opens as a VS Code folder, a file as a file
         <MenuItem
           label={remoteIde.label}
           title={remoteIde.title}
@@ -434,9 +377,6 @@ function FileMenu({ state, close }: { state: MenuState | null; close: () => void
             testId="file-menu-reveal"
             onClick={pick(() => void ops.reveal(target))}
           />
-          {/*
-            Delete sits below a divider: a slip on Reveal opens a window, a slip on delete removes the file.
-          */}
           <MenuDivider />
           <MenuItem
             label={`Move ${target.isDir ? 'folder' : 'file'} to Trash`}
@@ -450,10 +390,6 @@ function FileMenu({ state, close }: { state: MenuState | null; close: () => void
   )
 }
 
-/**
- * In colour: a file's kind is a classification, not a state, so it stays out of the brightness order (brightest = waiting
- * for you); small, low-saturation icons do not pull the eye from the list.
- */
 function FileKind({ name }: { name: string }) {
   return (
     <img
@@ -469,10 +405,6 @@ function FileKind({ name }: { name: string }) {
   )
 }
 
-/**
- * Memoized here: a selector building a new set would re-render forever. Only this project's sessions (#185), since paths
- * are project-relative.
- */
 function useTouched(projectId: string): Set<string> {
   const sessions = useStore((s) => s.sessions)
   return useMemo(() => {

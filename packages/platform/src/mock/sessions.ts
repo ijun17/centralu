@@ -11,44 +11,30 @@ import { putInOrder } from './projects.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
-/** A name cut from a person's words as the host cuts it (`truncate`, external-conversations.ts, #999) */
 const autoName = (text: string) => oneLineText(text, 40)
-/** What the mock host says an archive would lose for a session an agent started: it owes that agent a report (#1512) */
 const MOCK_LOSS = 'A session it started owes it a report; it will not be told, and the report is dropped.'
 
-/** `git check-ref-format --branch`'s rules, which the host asks git itself (`gitValidBranchName`) */
 function validBranchName(name: string): boolean {
   if (!name || name === '@' || name.startsWith('-')) return false
-  // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x20\x7f~^:?*[\\]/.test(name) || name.includes('..') || name.includes('@{') || name.includes('//')) return false
+  if ([...name].some((c) => c <= ' ' || c === '\x7f') || /[~^:?*[\\]/.test(name) || name.includes('..') || name.includes('@{') || name.includes('//')) return false
   if (name.startsWith('/') || name.endsWith('/') || name.endsWith('.')) return false
   return wireSegments(name).every((part) => !part.startsWith('.') && !part.endsWith('.lock'))
 }
 
-/** The session port's everyday operations: creating, sending, settings, resuming, listing and reading */
 export class SessionsMock {
   readonly unresumable = new Set<string>()
   readonly savedAttachments: Attachment[] = []
   readonly sentAttachments: Attachment[] = []
-  /** The bytes the host re-reads from an attachments/ file; the mock's disk is memory */
   readonly attachmentData = new Map<string, string>()
   restarted: string[] = []
 
   lastCreateParams: CreateSessionParams | null = null
-  /** Every call: when two are born at once, "the last one" cannot tell who got what */
   readonly createParamsLog: CreateSessionParams[] = []
   mockWorktreeDirty = false
-  /**
-   * By the path the reply wrote; a path not here is "not found". Whether a reply names it is the host's check
-   * (agent-host message-image tests).
-   */
   readonly messageImages = new Map<string, MessageImage>()
   readonly messageImageCalls: { sessionId: string; path: string }[] = []
-  /** Selecting or viewing a session does not wake it (#568) */
   resumeCalls: string[] = []
-  /** So the screen's "waking" state can be seen (#568) */
   wakeDelayMs = 0
-  /** As the host (#568): `live` and its event after the resume */
   private async wakeUp(sessionId: string): Promise<void> {
     if (this.wakeDelayMs > 0) await new Promise((r) => setTimeout(r, this.wakeDelayMs))
     const s = this.store.sessions.get(sessionId)
@@ -61,7 +47,6 @@ export class SessionsMock {
       this.lastCreateParams = params
       this.createParamsLog.push(params)
       if (params.worktree) this.checkWorktree(params)
-      // As session-start.ts `startFit` (#2643), in the words its failed start says: no session starts in a project that is not trusted
       const held = this.projectStore.list.find((p) => p.id === params.projectId)
       if (held && !held.trusted) {
         throw mockError(`Could not start ${params.tool} session: Project "${held.name}" is not trusted, so starting sessions is refused — trust it from the project menu.`)
@@ -73,7 +58,6 @@ export class SessionsMock {
             branch: params.worktreeBranch?.trim() || `centralu/${id.slice(-8)}`,
           }
         : null
-      // As the host (#561): a worktree session the person makes has no parent
       const parentSessionId: string | null = null
       const info: SessionInfo = mockSessionInfo({
         id,
@@ -85,10 +69,6 @@ export class SessionsMock {
         effort: params.effort ?? null,
         verbosity: params.verbosity ?? null,
         serviceTier: params.serviceTier ?? null,
-        /*
-         * As the host (#69): a branch name the person set is the name, kept from the automatic one. Else it starts as
-         * the automatic branch: with a fixed 'New session' the worktree panel cannot tell its rows apart.
-         */
         name:
           (params.worktreeBranch?.trim() || undefined) ??
           (params.initialPrompt ? autoName(params.initialPrompt) : undefined) ??
@@ -98,25 +78,17 @@ export class SessionsMock {
         createdAt: this.clock.now(),
         model: params.model ?? null,
         permissionPreset: params.permissionPreset ?? HOST_DEFAULT_PRESET,
-        // As the host: a session the person makes is starred (#2633)
         starred: true,
         importedFrom: params.importHistory ? (params.resumeExternalId ?? null) : null,
       })
       if (params.resumeExternalId) info.externalId = params.resumeExternalId
       this.store.sessions.set(id, info)
-      // As session-start.ts `personsPick`: the tool picked becomes the project's default
       const owner = this.projectStore.list.find((p) => p.id === params.projectId)
       if (owner && owner.defaultTool !== params.tool) {
         owner.defaultTool = params.tool
-        // Every window's project shows its default, as the host tells them (session-start.ts)
         this.emit({ type: 'projects_changed' })
       }
-      /*
-       * The host's order (#172): `session_created`, the handoff marker and the first prompt, then the response.
-       * Otherwise early events replay after the response and hide, on the mock only, a response overwriting the screen.
-       */
       this.emit({ type: 'session_created', sessionId: id, session: structuredClone(info) })
-      // As the host's importHistory: the previous conversation comes back already read
       if (params.importHistory && params.resumeExternalId) {
         const history = this.externalSessionsMock.externalHistory.get(params.resumeExternalId) ?? []
         for (const h of history) {
@@ -137,7 +109,6 @@ export class SessionsMock {
         if (listed) info.name = listed.title
         else if (firstUser) info.name = autoName(firstUser.text)
       }
-      // As the host (#102): an inherited note is a marker, not the first message, so it survives a lost file
       if (params.handoff) {
         const seq = (this.store.messages.get(id)?.length ?? 0) + 1
         const { from, note } = params.handoff
@@ -153,7 +124,6 @@ export class SessionsMock {
         this.emit({ type: 'handoff', sessionId: id, seq, from })
       }
       if (params.initialPrompt) {
-        // As the host (#172): the first prompt goes out as `user_message` before the response; emit records it
         this.emit({ type: 'user_message', sessionId: id, seq: (this.store.messages.get(id)?.length ?? 0) + 1, text: params.initialPrompt })
         info.lastReadSeq = info.lastSeq
         if (info.autoNamed && info.name === 'New session') {
@@ -180,7 +150,6 @@ export class SessionsMock {
       if (attachments?.length) this.sentAttachments.push(...attachments)
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
-      // As the host: a sleeping session is woken, then sent to
       if (!s.live) {
         if (this.unresumable.has(sessionId)) {
           throw mockError('Could not resume the conversation: this session cannot be resumed', 'session_not_found')
@@ -192,9 +161,7 @@ export class SessionsMock {
         s.name = autoName(text)
         this.emit({ type: 'session_title', sessionId, title: s.name, auto: true })
       }
-      // As manager.send (#999): `user_message` with its attachments, so every window sees it; emit records it
       this.emit({ type: 'user_message', sessionId, seq, text, ...(attachments?.length ? { attachments } : {}) })
-      // Attachments stay in the payload with image bytes from "disk" (a map here), as loadMessages gives them
       const row = this.store.messages.get(sessionId)?.at(-1)
       if (row && attachments?.length) {
         const stored = attachments.map((a) => (a.kind === 'image' && this.attachmentData.has(a.path) ? { ...a, data: this.attachmentData.get(a.path) } : a))
@@ -203,10 +170,6 @@ export class SessionsMock {
       s.lastReadSeq = s.lastSeq
       this.emit({ type: 'state_change', sessionId, state: 'working' })
     },
-    /*
-     * As SessionLayout.reorderSessions (#999): one order across projects, so only this project's slots take the new
-     * order; a session missing from the list stays at the end of this project's.
-     */
     reorderSessions: async (projectId: string, orderedIds: string[]) => {
       const all = [...this.store.sessions.values()]
       const mine = putInOrder(all.filter((s) => s.projectId === projectId), orderedIds)
@@ -218,10 +181,6 @@ export class SessionsMock {
     switchTool: async (sessionId: string, tool: ToolName) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError('Session not found', 'session_not_found')
-      /*
-       * As manager.switchTool: the thread to resume and the model with its settings go (measured: 'sonnet' kept on
-       * codex fails the first turn with a 400). The worktree belongs to the directory and stays.
-       */
       const next = {
         ...s,
         tool,
@@ -237,26 +196,21 @@ export class SessionsMock {
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
       return next
     },
-    // No model windows or preferences in the mock: the default, sized by the session's context reading
     autoCompact: async (sessionId: string) => {
       const c = DEFAULT_AUTO_COMPACT
       const window = this.store.sessions.get(sessionId)?.context?.window ?? null
       return { controlled: c.controlled, share: c.share, tokens: c.controlled && window ? Math.round(window * c.share) : null }
     },
-    /** A fake worktree, so the UI's "ask, then delete" can be tested */
     worktreeStatus: async (sessionId: string) => {
       const s = this.store.sessions.get(sessionId)
       if (!s?.worktree) return null
       return { ...s.worktree, dirty: this.mockWorktreeDirty, changedFiles: this.mockWorktreeDirty ? 2 : 0 }
     },
-    // Moves it to the session archive (#204) — the tool's file and the worktree wait there until it is deleted for good
     deleteSession: async (sessionId: string, deleteWorktree = false, deleteExternal = false) => {
-      // Archived or never here: the host says it is gone anyway, so a stale row lets go (#999)
       if (!this.store.sessions.has(sessionId)) return this.emit({ type: 'session_deleted', sessionId })
       if (this.store.sessions.get(sessionId)?.starred) throw mockError(STARRED_REFUSAL)
       this.trashMock.moveToTrash(sessionId, deleteWorktree, deleteExternal)
     },
-    // Not the host's rule: a session an agent started stands for "something it holds would be lost" (#1512)
     archiveIfAtRest: async (sessionId: string, deleteExternal = false) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) return { archived: false as const, asks: [] }
@@ -265,7 +219,6 @@ export class SessionsMock {
       this.trashMock.moveToTrash(sessionId, false, deleteExternal)
       return { archived: true as const }
     },
-    // Read only, by the same rule (#1595)
     archiveLosses: async (sessionId: string) => (this.store.sessions.get(sessionId)?.askedBy ? [MOCK_LOSS] : []),
     updateSettings: async (
       sessionId: string,
@@ -284,16 +237,13 @@ export class SessionsMock {
       if (s.verbosity !== undefined) sess.verbosity = s.verbosity
       if (s.serviceTier !== undefined) sess.serviceTier = s.serviceTier
       if (s.permissionPreset) sess.permissionPreset = s.permissionPreset
-      // As manager.updateSettings (#69, #107, #719, #999): the last model and effort become the tool's project default
       const at = sess.projectId ? this.projectStore.list.findIndex((p) => p.id === sess.projectId) : -1
       const owner = at === -1 ? undefined : this.projectStore.list[at]
       if ((s.model !== undefined || s.effort !== undefined) && owner) {
         const before = owner.defaultModels[sess.tool]
-        // A new object, as in setTrusted: the screen learns of it only from the event
         this.projectStore.list[at] = { ...owner, defaultModels: { ...owner.defaultModels, [sess.tool]: { model: sess.model, effort: sess.effort } } }
         if ((before?.model ?? null) !== (sess.model || null) || (before?.effort ?? null) !== (sess.effort || null)) this.emit({ type: 'projects_changed' })
       }
-      // As the host (#659): every client hears of a saved change, the caller included
       this.emit({
         type: 'settings_changed',
         sessionId,
@@ -327,11 +277,9 @@ export class SessionsMock {
       this.emit({ type: 'state_change', sessionId, state: 'idle', reason: 'resumed' })
       return { session: { ...s }, resumed: true }
     },
-    // As manager.rename: a failure is reported, so "renamed, but the list stayed" shows on the mock too
     rename: async (sessionId: string, name: string) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
-      // Refused and put on one line as the host does (session-settings.ts rename, #838, #2755)
       if (FORMAT_CHARS.test(name)) throw mockError(SESSION_NAME_HIDDEN)
       const next = displayName(name)
       if (!next) throw mockError('Session name cannot be empty')
@@ -339,7 +287,6 @@ export class SessionsMock {
       s.autoNamed = false
       this.emit({ type: 'session_title', sessionId, title: next, auto: false })
     },
-    // As SessionSettings.setStarred
     setStarred: async (sessionId: string, starred: boolean) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
@@ -385,7 +332,6 @@ export class SessionsMock {
       this.store.subagentReads += 1
       const key = `${sessionId} ${parentCallId}`
       const all = this.store.subagentMessages.get(key) ?? []
-      // Steps in the session archive (#418) are not read under their card
       return all.filter((m) => m.seq > afterSeq && !this.store.subagentTrashedAt.has(`${key} ${m.seq}`)).slice(0, limit)
     },
     subagentTrashed: async (sessionId: string, parentCallId: string) => {
@@ -395,10 +341,6 @@ export class SessionsMock {
     },
   }
 
-  /**
-   * The host's refusals in its order and words (worktree-sessions.ts createWorktree, #999). Trust is required because
-   * checking out runs the repository's hooks and filters (#407).
-   */
   private checkWorktree(params: CreateSessionParams): void {
     const p = this.projectStore.list.find((x) => x.id === params.projectId)
     const refuse = (message: string) => mockError(message)

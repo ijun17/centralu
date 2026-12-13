@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Fold } from '../../components/Fold.jsx'
 import { ChevronIcon } from '../../components/icons.jsx'
 
-/** A part of the Inbox's list folded under its name and count (and how many are unread, when any), opened in place by a press (All mail) */
 export function FoldedGroup({
   label,
   count,

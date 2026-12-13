@@ -39,51 +39,26 @@ import {
   type ToolCallFields,
 } from './wire.js'
 
-/**
- * One Centralu session on one ACP agent process (docs/plans/acp-adapter.md §3–§5): the ACP wire on the session core
- * (docs/plans/session-core.md §7.2 PR 5). The wire does the handshake, opening the conversation (new or load), the prompt,
- * cancel and approvals; the core (`core/ledger.ts`) queues input (one prompt at a time), keeps the receipts, the Stop's
- * timer, the exit (crash or asleep) and the process.
- */
-
 export type AcpSessionDeps = {
-  /** The tool's name in host.log lines and messages */
   label: string
-  /** How to install the tool (`AcpProfile.descriptor.install`) */
   install?: string
-  /** How to sign in from a terminal (`AcpProfile.descriptor.login`) */
   login: string
-  /** The agent's process: what to start (`AcpProfile.launch`), and how it is started (`startToolProcess`) */
   spec: AgentSpawnSpec
   start: Omit<ToolStart, 'sessionId'>
-  /** The CLI version when the agent does not say it (`agentInfo.version`) */
   version: () => Promise<string | null>
-  /** How long a Stop may wait for the agent's `cancelled` before the person hears it has not taken effect */
   stopConfirmMs: number
-  /** Which of Centralu's own tools a call is, or null (`AcpProfile.centraluToolOf`) */
   centraluToolOf?: (call: ToolCallFields) => string | null
-  /**
-   * The tool's `/compact` compacts without the agent advertising it and leaves no protocol frame (OpenCode 1.19.4, measured), so
-   * the one boundary known is Centralu's own compact turn: ended `end_turn` with a context reading smaller than the one before
-   * it (§5.6, owner 2026-10-26). It is also what makes Centralu send that `/compact` at all (`AcpSession.compactCommand`)
-   */
   infersCompaction?: boolean
-  /** Where this tool's ACP differs from the common shape (`AcpProfile.shape`) */
   shape?: AcpToolShape
-  /** The agent asking for a browser sign-in in this session's process (`AcpProfile.launch`), removed with the session */
   signInWanted?: SignInWanted
-  /** How the tool is told Centralu's text (`AcpProfile.capabilities`): in its session meta (`developer`), else before the first prompt */
   capabilities: Pick<AdapterCapabilities, 'instructionChannel' | 'subagentTool'>
-  /** Where the replay of this session's load is kept as the conversation's lines, and dropped at its end (`AcpAdapter.readExternalHistory`) */
   replays?: { keep(externalId: string, lines: HistoryMessage[]): void; drop(externalId: string, lines: HistoryMessage[]): void }
 }
 
-/** The bridge this session gives the agent as Centralu's server, or null: without it a server named `centralu` is someone else's */
 function centraluBridgeOf(opts: CreateSessionOpts): CreateSessionOpts['centraluBridge'] | null {
   return opts.centraluTools ? (opts.centraluBridge ?? null) : null
 }
 
-/** Centralu's own tools, and the attached apps through its `app` tool (#2231), by the same stdio bridge Codex starts (§6) */
 export function acpMcpServers(opts: CreateSessionOpts): unknown[] {
   const bridge = centraluBridgeOf(opts)
   if (!bridge) return []
@@ -103,48 +78,33 @@ export function acpMcpServers(opts: CreateSessionOpts): unknown[] {
 
 type FailureWords = Pick<AcpSessionDeps, 'label' | 'login' | 'shape'>
 
-/** Not signed in, in the tool line's words; the tool's own error when Centralu signs it in */
 export function acpSignedOut(deps: FailureWords): Error {
   return deps.shape?.signedOut?.() ?? rpcError(notSignedIn({ label: deps.label, login: deps.login }), 'not_logged_in')
 }
 
-/** What the agent refused, as the host reads it: "authenticate first" is not signed in, any other refusal is in the agent's words */
 export function acpFailure(err: unknown, deps: FailureWords): Error {
   if (err instanceof RpcError && err.code === AUTH_REQUIRED) return acpSignedOut(deps)
   if (err instanceof RpcError) return rpcError(`${deps.label}: ${err.message}`, 'internal')
   return err instanceof Error ? err : new Error(String(err))
 }
 
-/** `edit`: the asked call is an edit whose run may come as a new call (`AcpToolShape.editRunsAsNewCall`), with its files; `turn`: the turn that asked */
 type Card = { callId: string; options: PermissionOption[]; edit: string[] | null; turn: Turn; answer(outcome: PermissionOutcome): void }
 
-/** A question the agent asked through a permission request (`AcpToolShape.isQuestion`): one option per answer */
 type QuestionCard = { callId: string; question: string; options: PermissionOption[]; answer(outcome: PermissionOutcome): void }
 
-/**
- * One prompt and what was asked of it. Each turn has its own: a Stop belongs to the turn it was pressed in (`core.stopAsked`),
- * so a cancel the agent answers late can never end the next one.
- */
 type Turn = {
   core: RunningTurn
   input: TurnInput
-  /** Its `session/prompt` is written: until then a Stop has nothing to cancel */
   sent: boolean
   cancelResent: boolean
-  /** The context reading before this turn, and the last one in it (`usage_update.used`) */
   usedBefore: number | null
   used: number | null
-  /** The agent said a compaction in this turn with protocol frames */
   compacted: boolean
-  /** The session's running cost the agent last said in this turn (`usage_update.cost`, a total) */
   costTotal: number | null
-  /** The provider refused this turn (`AcpToolShape.refusalOf`): the tool was cancelled, and the turn ends so when it answers */
   refusal: string | null
-  /** The person denied a card of this turn */
   denied: boolean
 }
 
-/** While a command runs, how often its process tree is noted (`AgentProcess.noteTree`): a shell it starts may be late */
 const TREE_NOTE_MS = 2_000
 
 const CANCELLED: PermissionOutcome = { outcome: { outcome: 'cancelled' } }
@@ -176,10 +136,6 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     return this.wire.takeOpenedSettings()
   }
 
-  /**
-   * The Stop also stops this session's app calls, a card standing for one included, with or without a turn running: an ACP agent
-   * reaches apps through the bridge's `app` tool since #2231, and the agent sends no cancellation to it. As on Claude and Codex
-   */
   override interrupt(): void {
     this.opts.apps?.cancelAll()
     super.interrupt()
@@ -206,12 +162,6 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     return this.wire.commands
   }
 
-  /**
-   * `/compact` when this agent compacts on it, else null: Centralu then neither compacts the session at a break nor takes
-   * `sessions` compact (§5.6). A bare `/compact` sent to an agent without the command is an ordinary prompt to its model, which
-   * compacts nothing (Antigravity 1.4.3 advertises only plan, logout and usage).
-   * The focus line is not passed: no ACP agent measured takes one.
-   */
   compactCommand(): string | null {
     return this.wire.compacts() ? '/compact' : null
   }
@@ -220,11 +170,9 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
     try {
       await super.dispose()
     } finally {
-      // The app attachment closes with the handle: no app is called in the name of a session with no handle
       this.opts.apps?.close()
       this.wire.dropReplay()
       await this.wire.removeSignInWatch()
-      // Gone means nothing the session started still writes into the data folder (#2794)
       await this.wire.kept()
     }
   }
@@ -233,64 +181,44 @@ export class AcpSession extends CoreSession<AcpWire> implements SessionHandle {
 class AcpWire implements ToolWire {
   readonly label: string
   readonly install?: string
-  /** ACP runs one prompt at a time (§5.4); a cancel ends the turn with `cancelled`, so the Stop's timer applies */
   readonly turns: ToolWire['turns']
   readonly launch: ToolWire['launch']
-  /** ACP's `auto` allows (`core/grants.ts`) */
   readonly grants = new Grants('allow')
   readonly preset: PermissionPreset
   commands: { name: string; description?: string; argumentHint?: string }[] = []
   private io!: CoreIo
   private conn!: AcpConnection
-  /** The ACP session the conversation is on this process: the one every frame names */
   private conversation: string | null = null
   private readonly normalizer: AcpNormalizer
   private readonly unmapped: UnmappedTypes
   private readonly cards = new PendingCards<Card>()
   private readonly questions = new PendingCards<QuestionCard>()
-  /** Edits allowed this turn whose run has not come yet, oldest first, and the new calls folded into them (`editRunsAsNewCall`) */
   private readonly allowedEdits: { callId: string; paths: string[] }[] = []
   private readonly folded = new Map<string, string>()
   private readonly cardIds = new CardIds()
   private turn: Turn | null = null
-  /** While `session/load` is answered, every update is the replay of the conversation, not this turn (§4.3) */
   private replaying = false
-  /** That replay, read as the conversation's lines, for an import or a catch-up to take with no process of its own */
   private replay: ReplayedHistory | null = null
-  /** The lines this process kept of it: a later process of the session keeps its own, which this one's end leaves */
   private keptReplay: HistoryMessage[] | null = null
-  /** What the tool's shape is writing of what the agent offered (`onConfigOptions`): done before the session is */
   private keeping: Promise<void> = Promise.resolve()
-  /** Centralu's text for a tool with no system prompt, sent before the first prompt of a new conversation, then null */
   private lead: string | null = null
   private canClose = false
-  /** The agent takes image content in a prompt (`initialize`'s `promptCapabilities.image`); without it every attachment goes by path */
   private imagesInPrompt = false
-  /** Commands running now, by call id, and the clock that notes the tree while any runs */
   private readonly commandsRunning = new Set<string>()
   private treeClock: ReturnType<typeof setInterval> | null = null
-  /** The last context reading taken, for the compact turn's comparison */
   private lastUsed: number | null = null
-  /** The session's running cost as last read at a turn's end: a turn's own cost is what it adds (OpenCode sends the total) */
   private costTotal: number | null = null
-  /** What this process's turns have used, added up: `usage_update.tokens` is a running reading, and ACP reports each turn's alone */
   private tokensSoFar = NO_TOKENS
-  /** The turns' costs added up (null until one is known): the cost of the running reading */
   private costSoFar: number | null = null
 
-  /** The conversation `session/load` or `session/resume` is opening: its commands come during the replay (measured, Antigravity 1.4.3) */
   private opening: string | null = null
-  /** This process's conversation is open (`open` answered): until then a failed open ends the process, after it the wire does */
   private opened = false
   private openedSettings: { model: string | null; effort: string | null } | null = null
   private currentModel: string | null = null
   private currentEffort: string | null = null
   private effortConfigId = 'thought_level'
   private settingsQueue = Promise.resolve()
-  // Picks asked of `settingsQueue` and not yet answered: with none, a message's prompt goes out in the send's own tick,
-  // so an ordinary message waits on nothing and a Stop right after it reaches the agent as a cancel
   private settingsPending = 0
-  /** A field whose last pick the agent refused or never answered, since the record was last put back (`putBackSettings`) */
   private refusedSincePutBack = { model: false, effort: false }
 
   constructor(
@@ -310,13 +238,6 @@ class AcpWire implements ToolWire {
     deps.signInWanted?.watch(() => this.signInWanted())
   }
 
-  /**
-   * The agent wants an interactive sign-in inside this session's process (`SignInWanted`): it would wait for a browser
-   * nobody asked for, and `session/new` would end in "No response" two minutes later with the tool still said ready. What
-   * it was asked fails at once as not signed in, which notes the tool signed out, so its line offers Sign in
-   * (`AcpToolShape.signedOut`). While the conversation opens, the failed open ends the process (the adapter's, or the
-   * relaunch's); once open (a prompt, or idle), the process is ended here, and the next message starts a new one
-   */
   private signInWanted(): void {
     const conn = this.conn as AcpConnection | undefined
     if (!conn || conn.isClosed) return
@@ -325,7 +246,6 @@ class AcpWire implements ToolWire {
     if (this.opened) void conn.dispose(500)
   }
 
-  /** The session's end: the replay its load kept, if nothing took it, goes with it */
   dropReplay(): void {
     if (this.conversation && this.keptReplay) this.deps.replays?.drop(this.conversation, this.keptReplay)
     this.keptReplay = null
@@ -366,7 +286,6 @@ class AcpWire implements ToolWire {
         }
       }
       const kept = this.deps.shape.onConfigOptions?.(options)
-      // A write that failed is the shape's to say (each logs its own): the session still ends
       if (kept) this.keeping = this.keeping.then(() => kept).catch(() => {})
     }
   }
@@ -399,7 +318,6 @@ class AcpWire implements ToolWire {
       .then(async () => {
         if (settings.model) {
           const ok = await this.setConfigOption('model', settings.model)
-          // A later pick of the same field that the agent takes says what the session runs: nothing is left to put back
           this.refusedSincePutBack.model = !ok
           if (ok) {
             this.currentModel = settings.model
@@ -420,7 +338,6 @@ class AcpWire implements ToolWire {
             }
           }
         }
-        // Only at the queue's tail: a pick still queued may yet be taken, and putting back before it would undo it on screen
         if (this.settingsPending === 1 && (this.refusedSincePutBack.model || this.refusedSincePutBack.effort)) {
           this.refusedSincePutBack = { model: false, effort: false }
           this.putBackSettings()
@@ -430,12 +347,6 @@ class AcpWire implements ToolWire {
       .finally(() => this.settingsPending--)
   }
 
-  /**
-   * A pick the agent refused or never answered (a project's own providers can make the menu offer what this session lacks):
-   * the record goes back to what the session runs, as an opened session's does, so the screen never names a model the turns
-   * do not run on. The host takes only the fields that differ from its record (`recordToolSettings`): the one that failed,
-   * as the one that was taken already reads what the session runs. No verbosity is an ACP setting, and no speed is sent
-   */
   private putBackSettings(): void {
     if (this.currentModel === null && this.currentEffort === null) return
     this.emit({ type: 'settings_changed', sessionId: this.sessionId, model: this.currentModel, effort: this.currentEffort, verbosity: null, by: 'tool' })
@@ -444,7 +355,6 @@ class AcpWire implements ToolWire {
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
     this.io = io
     this.opened = false
-    // The process's exit is the core's (it watches the process); the connection only fails what it had asked
     this.conn = new AcpConnection(
       io.process,
       {
@@ -475,7 +385,6 @@ class AcpWire implements ToolWire {
         try {
           opened = OpenedSession.parse((await this.conn.request(method, { ...base, sessionId: resume.externalId }, 150_000)) ?? {})
         } catch (err) {
-          // Not the replay of a load any more: the list below is a call of its own
           this.replaying = false
           this.opening = null
           this.replay = null
@@ -498,7 +407,6 @@ class AcpWire implements ToolWire {
         const opened = OpenedSession.parse(await this.conn.request('session/new', base, 120_000))
         if (!opened.sessionId) throw new Error(`${this.label} opened a session without an id`)
         this.conversation = opened.sessionId
-        // A tool that takes no system prompt reads Centralu's text before the conversation's first prompt
         this.lead = this.deps.capabilities.instructionChannel === 'developer' ? null : (agentTextOf(this.opts, !!(this.opts.centraluTools && this.opts.centraluBridge)) ?? null)
         if (opened.configOptions) {
           this.handleConfigOptions(opened.configOptions)
@@ -529,13 +437,6 @@ class AcpWire implements ToolWire {
     }
   }
 
-  /**
-   * A refused load, read for what it means (#1676). The code says nothing: an ACP agent may refuse an id it does not have
-   * with `-32602 Invalid params`, `-32603` (Grok 1.0.106: `Path not found.`) or ACP's `-32002` (measured). When the
-   * agent lists its conversations and its whole list leaves this one out, it is gone, said as `conversation_gone` for the
-   * host to answer as it does for any tool's missing conversation. Otherwise the agent's own error stands: a sign-in asked
-   * for, a refusal for sending too often (`AcpToolShape.rateLimitCode`), a list not asked, not answered or not whole
-   */
   private async goneOr(err: unknown, id: string, canList: boolean): Promise<unknown> {
     const shape = this.deps.shape
     if (!(err instanceof RpcError) || err.code === AUTH_REQUIRED || err.code === shape?.rateLimitCode || !canList) return err
@@ -560,19 +461,12 @@ class AcpWire implements ToolWire {
   startTurn(input: TurnInput, core: RunningTurn): void {
     const turn: Turn = { core, input, sent: false, cancelResent: false, usedBefore: this.lastUsed, used: null, compacted: false, costTotal: null, refusal: null, denied: false }
     this.turn = turn
-    // `session/prompt` has no earlier answer: the write is the nearest the agent says it took the input (§2.3)
     this.io.inputAccepted(input.id)
     void this.prompt(turn)
   }
 
-  /**
-   * The provider refused the running turn and the tool only retries (`AcpToolShape.refusalOf`): the tool is cancelled so it
-   * stops retrying, and the turn ends as refused when it answers, as a Stop does, so the next input never meets a turn still
-   * unwinding
-   */
   private onStderrLine(line: string): void {
     const turn = this.turn
-    // Not for a turn the person already stopped: their Stop is what it ends as
     const words = turn && !turn.refusal && !turn.core.stopAsked ? this.deps.shape?.refusalOf?.(line, this.conversation ?? '') : null
     if (!turn || !words) return
     turn.refusal = `${this.label}'s model refused the turn: ${words}`
@@ -585,12 +479,9 @@ class AcpWire implements ToolWire {
 
   private async prompt(turn: Turn): Promise<void> {
     const { text, attachments } = turn.input
-    // Every pick made before the prompt goes is the turn's, one made while it waited included: the prompt would otherwise
-    // overtake its `set_config_option`
     while (this.settingsPending > 0) await this.settingsQueue
     const given: PromptBlock[] = attachments ? await promptContent(text, attachments, { cwd: this.opts.cwd, images: this.imagesInPrompt }) : [{ type: 'text', text }]
     const prompt: PromptBlock[] = this.lead ? [{ type: 'text', text: this.lead }, ...given] : given
-    // A Stop pressed while those were awaited ended the turn (`interrupt`): its prompt is never sent
     if (turn.core.stopAsked) return
     turn.sent = true
     this.lead = null
@@ -603,12 +494,10 @@ class AcpWire implements ToolWire {
         return
       }
       const failure = err instanceof Error ? err : new Error(String(err))
-      // Not signed in (`signInWanted`): said as such, so the screen offers the sign-in rather than a retry
       if (Reflect.get(failure, 'code') === 'not_logged_in') {
         turn.core.end({ how: 'failed', error: { code: 'not_logged_in', message: failure.message, retryable: false }, inputError: failure })
         return
       }
-      // Sent too often, after the tool's own retries: the host holds the turn and retries it (`TurnContinue`), as for Codex's 429. Not one the person stopped
       const shape = this.deps.shape
       const limited = !turn.core.stopAsked && failure instanceof RpcError && failure.code === shape?.rateLimitCode && !shape.quotaSpent?.(failure)
       const error = { code: 'internal' as const, message: `${this.label}: ${failure.message}`, retryable: true, ...(limited ? { data: { reason: RATE_LIMITED } } : {}) }
@@ -621,8 +510,6 @@ class AcpWire implements ToolWire {
   private endingOf(result: PromptResult, turn: Turn): TurnEnding {
     switch (result.stopReason) {
       case 'cancelled':
-        // A tool may end the turn whose card the person denied (Grok 1.0.106, recording `approval`): with no Stop of ours, that
-        // is the turn's answer, finished, not an interruption
         return turn.denied && !turn.core.stopAsked ? { how: 'complete' } : { how: 'interrupted' }
       case 'refusal':
         return { how: 'failed', error: { code: 'internal', message: `${this.label} refused to go on with this turn.`, retryable: true }, inputError: null }
@@ -635,17 +522,14 @@ class AcpWire implements ToolWire {
     }
   }
 
-  /** A limit the tool stopped at ends the turn as a retryable error, as a refusal does (#1654, Q7) */
   private limitEnding(what: string): TurnEnding {
     return { how: 'failed', error: { code: 'internal', message: `${this.label} stopped: ${what}.`, retryable: true }, inputError: null }
   }
 
-  /** The turn's usage and an inferred compaction, before the core's own ending event */
   private endEvents(result: PromptResult, turn: Turn): NormalizedEvent[] {
     const sessionId = this.sessionId
     const events: NormalizedEvent[] = []
     const turnTokens = tokenUsage(result)
-    // A turn with no usage reports no cost: its spend stays in the total and is said with the next turn that reports
     const cost = turnTokens ? this.turnCost(turn) : null
     if (turnTokens) {
       if (cost !== null) this.costSoFar = (this.costSoFar ?? 0) + cost
@@ -672,10 +556,6 @@ class AcpWire implements ToolWire {
     this.turn = null
   }
 
-  /**
-   * A command the tool runs may start helpers in a group of their own (a shell, on macOS: #1562), which outlive
-   * the tool if it is killed: its tree is noted while a command runs, so they are ended with it (`noteTree`)
-   */
   private watchCommands(e: NormalizedEvent): void {
     const proc = this.io.process
     if (!proc.noteTree) return
@@ -698,7 +578,6 @@ class AcpWire implements ToolWire {
     this.treeClock = null
   }
 
-  /** What this turn added to the conversation's running cost, once a total from before it is known (`CreateSessionOpts.runningCost`); null otherwise */
   private turnCost(turn: Turn): number | null {
     if (turn.costTotal === null) return null
     const before = this.costTotal
@@ -707,23 +586,18 @@ class AcpWire implements ToolWire {
     return before === null || turn.costTotal < before ? null : turn.costTotal - before
   }
 
-  /** Whether the agent compacts on `/compact`: it advertises the command, or the profile measured that it does without saying so */
   compacts(): boolean {
     return this.deps.infersCompaction === true || this.commands.some((c) => c.name.replace(/^\//, '') === 'compact')
   }
 
-  /** Centralu's own compact turn, with no protocol frame for it, whose reading went down (§5.6) */
   private inferredCompaction(turn: Turn): boolean {
     if (!this.deps.infersCompaction || !turn.input.compact || turn.compacted) return false
     return turn.usedBefore !== null && turn.used !== null && turn.used < turn.usedBefore
   }
 
-  /** ACP's Stop: `session/cancel`; after it the core answers every open permission `cancelled` (measured: the agent withdraws none) */
   interrupt(): void {
     const turn = this.turn
     if (turn && !turn.sent) {
-      // Its prompt still waits (for a pick, or its files): there is nothing to cancel, so the turn ends now rather than when
-      // the wait does, 20 s for a pick the agent does not answer. After the core has set its Stop timer, which the end clears
       queueMicrotask(() => turn.core.end({ how: 'interrupted' }))
       return
     }
@@ -737,7 +611,6 @@ class AcpWire implements ToolWire {
     }
     const read = readUpdate(params)
     if (!read) return
-    // The commands are the process's, not the conversation's history: the ones said during a load's replay are kept
     if ('update' in read && read.update.sessionUpdate === 'available_commands_update' && (read.sessionId === this.conversation || read.sessionId === this.opening)) {
       this.commands = read.update.availableCommands.map((c) => ({ name: c.name, ...(c.description ? { description: c.description } : {}), ...(c.input?.hint ? { argumentHint: c.input.hint } : {}) }))
       return
@@ -757,7 +630,6 @@ class AcpWire implements ToolWire {
     const u = read.update
     switch (u.sessionUpdate) {
       case 'usage_update':
-        // Measured: a cancelled turn reads `used: 0` just before it ends, and the next turn reads the real size again. A share above 1 is a misread field (#1654)
         if (u.used > 0 && u.size > 0 && u.used <= u.size) {
           this.emit({ type: 'context_update', sessionId: this.sessionId, used: u.used, window: u.size, exactness: 'exact' })
           this.lastUsed = u.used
@@ -786,10 +658,6 @@ class AcpWire implements ToolWire {
     }
   }
 
-  /**
-   * A cancel that reached the agent before its turn had begun is lost (ACP's cancel is a notification, answered by nothing
-   * but the turn's end): the turn going on after it, by an update or by a question, gets the cancel once more
-   */
   private resendLostCancel(): void {
     const turn = this.turn
     if (!turn?.core.stopAsked || turn.cancelResent) return
@@ -797,13 +665,11 @@ class AcpWire implements ToolWire {
     this.conn.notify('session/cancel', { sessionId: this.conversation })
   }
 
-  /** Answers a question cancelled, and remembers the call did not run as asked */
   private refused(callId: string): PermissionOutcome {
     this.normalizer.refuse(callId)
     return CANCELLED
   }
 
-  /** Whether a question asked now belongs to a turn that still runs: none after Stop or a refusal (both cancelled), after the turn's end or the close */
   private askable(turn: Turn | null): turn is Turn {
     return turn !== null && this.turn === turn && !turn.core.stopAsked && !turn.refusal
   }
@@ -818,14 +684,12 @@ class AcpWire implements ToolWire {
     const turn = this.turn
     this.resendLostCancel()
     if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
-    // A question is the person's to answer under every preset: never an approval, never answered without them
     if (this.deps.shape?.isQuestion?.(req)) return this.ask(req)
     const call = this.normalizer.call(req.toolCall)
     const detail = detailOf(call, this.opts.cwd)
     const edit = this.deps.shape?.editRunsAsNewCall && call.kind === 'edit' ? editPaths(call) : null
     const once = pick(req.options, 'allow_once')
     const granted = once !== undefined && this.grants.decide(this.grantQuery(detail, call)).grant === 'allow'
-    // Stop, or the turn's end, may have come while the folder was being checked
     if (!this.askable(turn)) return this.refused(req.toolCall.toolCallId)
     if (granted && once) {
       this.allowedEdit(call.toolCallId, edit)
@@ -842,26 +706,17 @@ class AcpWire implements ToolWire {
     return readToolCall(this.deps.shape, call)
   }
 
-  /** An edit was allowed: its run, if it comes as a new call, is folded into this one (`editRunsAsNewCall`) */
   private allowedEdit(callId: string, paths: string[] | null): void {
     if (paths?.length) this.allowedEdits.push({ callId, paths })
   }
 
-  /**
-   * A new edit call whose file is one an allowed edit names is that edit's run (Antigravity 1.4.3: `<session>:<n>`,
-   * "Running edit_file", after the asked call's `allow`): it is said under the asked call's id, so the card the person
-   * answered ends as the edit did. The asked call's own late `failed` ("approved but never executed") then finds it ended
-   */
   private foldEdit(u: ToolCallFields, kind: 'tool_call' | 'tool_call_update'): ToolCallFields {
     const into = this.folded.get(u.toolCallId)
     if (into) return { ...u, toolCallId: into }
-    // An allowed edit that ended with no run of its own (the agent said it failed) waits for none: a later edit of the
-    // same file is folded into its own asked call, not into this ended one
     if (u.status === 'completed' || u.status === 'failed') {
       const at = this.allowedEdits.findIndex((a) => a.callId === u.toolCallId)
       if (at >= 0) this.allowedEdits.splice(at, 1)
     }
-    // A run is said running or ended; a `pending` call is another edit about to be asked, never a run
     if (kind !== 'tool_call' || u.kind !== 'edit' || u.status === 'pending' || this.allowedEdits.length === 0) return u
     const paths = editPaths(u)
     const at = this.allowedEdits.findIndex((a) => a.paths.some((p) => paths.includes(p)))
@@ -871,11 +726,6 @@ class AcpWire implements ToolWire {
     return { ...u, toolCallId: allowed.callId }
   }
 
-  /**
-   * A question the agent asked as a permission request (Antigravity's `interaction_*`, from its binary: one option per
-   * answer, `reject_once` only for a "deny"): Centralu's question card, with the options' names as the answers. The answer
-   * picks the option of that name; anything else is answered `cancelled`, which the agent takes as no answer
-   */
   private ask(req: { toolCall: ToolCallFields; options: PermissionOption[] }): Promise<PermissionOutcome> {
     const requestId = this.cardIds.next('acp-question')
     const text = firstContentText(req.toolCall) || req.toolCall.title || `${this.label} asks`
@@ -900,7 +750,6 @@ class AcpWire implements ToolWire {
     return true
   }
 
-  /** The call as the decision order reads it (`core/grants.ts`): `auto`, Centralu's own tool, or a rule the person saved */
   private grantQuery(detail: ApprovalDetail, call: ToolCallFields): GrantQuery {
     return { ownTool: centraluBridgeOf(this.opts) !== null && Boolean(this.deps.centraluToolOf?.(call)), auto: this.preset === 'auto', alwaysAllowKey: alwaysAllowKey(detail) }
   }
@@ -908,7 +757,6 @@ class AcpWire implements ToolWire {
   respondApproval(requestId: string, decision: ApprovalDecision, matcher?: string): boolean {
     const card = this.cards.take(requestId)
     if (!card) return false
-    // "Always" stays Centralu's rule: passing `allow_always` on would write it into the tool's own allowlist (§5.3)
     this.grants.answered(decision, matcher)
     const option = pick(card.options, decision === 'deny' ? 'reject_once' : 'allow_once')
     if (decision === 'deny' || !option) this.normalizer.refuse(card.callId)
@@ -937,7 +785,6 @@ class AcpWire implements ToolWire {
     if (this.canClose && this.conversation && !this.conn.isClosed) {
       await this.conn.request('session/close', { sessionId: this.conversation }, 2000).catch(() => {})
     }
-    // The core stops the process next: its exit is ours, so the connection fails what it asked as cancelled, not as a crash
     this.conn.close()
   }
 }
@@ -945,7 +792,6 @@ class AcpWire implements ToolWire {
 
 const optionLabel = (o: PermissionOption): string => o.name || o.optionId
 
-/** The text a call's first content block says (a question's wording, when the agent puts it there) */
 function firstContentText(call: ToolCallFields): string {
   for (const c of call.content ?? []) if (c.type === 'content' && c.content?.type === 'text' && c.content.text) return c.content.text
   return ''
@@ -964,7 +810,6 @@ function editPaths(call: ToolCallFields): string[] {
   return [...new Set([...pathsOf(call), ...[str(input.filePath), str(input.path), str(input.file_path)].filter(Boolean)])]
 }
 
-/** The approval card for an ACP tool call, by its kind (the request carries the call, measured on OpenCode 1.19.4) */
 export function detailOf(call: ToolCallFields, cwd: string): ApprovalDetail {
   const input = asObj(call.rawInput)
   if (call.kind === 'execute') return { kind: 'command', command: str(input.command) || call.title || '', cwd: str(input.cwd) || cwd }

@@ -5,14 +5,8 @@ import { Button } from '../../../../packages/ui/src/components/Button.js'
 import stylesheet from '../../../../packages/ui/src/styles/index.css?raw'
 import type { GalleryPage } from './Nav.js'
 
-/**
- * The foundations, drawn from the tokens themselves: names from THEME_TOKENS and the stylesheet's `@theme` block, values
- * from the computed style of the applied theme (docs/design-system.md, docs/themes.md). Nothing here writes a value down.
- */
-
 type PageProps = { theme: ResolvedTheme }
 
-/** The `@theme` block's custom properties under a prefix, in its order: the scale is the stylesheet's, never a list here */
 function scale(prefix: string): string[] {
   const start = stylesheet.indexOf('@theme {')
   const block = stylesheet.slice(start, stylesheet.indexOf('\n}\n', start))
@@ -28,10 +22,6 @@ const RADII = scale('--radius-')
 const SHADOWS = THEME_TOKENS.filter((t) => t.kind === 'shadow')
 const COLOR_GROUPS = [...new Set(THEME_TOKENS.filter((t) => t.kind !== 'shadow').map((t) => t.group))]
 
-/**
- * A reading of the applied theme, taken again when the theme changes. `read` is a module-level function, so the effect
- * runs once per theme; on the server (the render test) effects do not run and `none` is what draws
- */
 function useReading<T>(theme: ResolvedTheme, read: (theme: ResolvedTheme) => T, none: T): T {
   const [value, setValue] = useState(none)
   useEffect(() => setValue(read(theme)), [theme, read])
@@ -45,7 +35,6 @@ const valuesOf = (names: readonly string[]): Record<string, string> => {
 const ALL_NAMES = [...THEME_TOKENS.map((t) => t.cssVar), ...SIZES, ...LEADINGS, ...WEIGHTS, ...FAMILIES, ...TRACKINGS, ...RADII]
 const readValues = () => valuesOf(ALL_NAMES)
 
-/** One token: its sample, its name and what it is for, and its value under the applied theme */
 function TokenRow({ sample, name, label, value }: { sample?: ReactNode; name: string; label?: string; value: string | undefined }) {
   return (
     <li className="flex items-center gap-4 border-b border-line py-2">
@@ -83,7 +72,6 @@ const readInk = (theme: ResolvedTheme) => {
   return { contrasts: inkContrasts(colors), breaks: urgencyBreaks(colors) }
 }
 
-/** docs/themes.md "The urgency order": on every reading surface each ink stands out more than the next */
 function InkOrderPage({ theme }: PageProps) {
   const { contrasts, breaks } = useReading(theme, readInk, { contrasts: [], breaks: [] })
   return (
@@ -145,7 +133,6 @@ function RadiusPage({ theme }: PageProps) {
   return (
     <ul>
       {RADII.map((name) => (
-        // The corner is the token itself, through a variable of the sample's own
         <TokenRow key={name} name={name} value={values[name]} sample={<span className="h-10 w-16 rounded-(--sample-corner) border border-line-strong bg-surface-raised" style={Object.fromEntries([['--sample-corner', `var(${name})`]])} />} />
       ))}
     </ul>
@@ -165,7 +152,6 @@ function ShadowsPage({ theme }: PageProps) {
 
 type Motion = { name: string; animation: string }
 
-/** Every rule of a single class that animates, as the stylesheet has it; the reduced-motion blocks are left out */
 const readMotion = (): Motion[] => {
   const found: Motion[] = []
   const walk = (rules: CSSRuleList) => {
@@ -199,7 +185,6 @@ function MotionRow({ motion }: { motion: Motion }) {
   )
 }
 
-/** docs/design-system.md §9: each class plays again on Replay; the operating system's reduced motion applies here too */
 function MotionPage({ theme }: PageProps) {
   const motions = useReading(theme, readMotion, [])
   return (

@@ -32,17 +32,6 @@ import {
 import { runGit } from './git-exec.js'
 import { itSymlink, linkDir } from '../link.test-helpers.js'
 
-/**
- * Checks the side that **changes** files (#18, #19).
- *
- * Missing a path check on a read exposes someone else's file. Missing one on a write **destroys**
- * it — which is why what is here is a safeguard, not a convenience function, and also why it is
- * split out as a pure function that runs with no filesystem at all.
- *
- * Every real filesystem operation happens only inside a temp directory made with `mkdtemp`. Since
- * what this file deals with is deletion and moving, a test must never reach outside of it.
- */
-
 let root = ''
 const extraDirs: string[] = []
 
@@ -79,13 +68,6 @@ describe('safeJoin — never leaves the project', () => {
     expect(() => safeJoin(root, rel)).toThrow(/outside the project/)
   })
 
-  /**
-   * A sibling directory whose name **merely starts with** the root's is not inside it.
-   *
-   * Checking only `startsWith(root)` would let `/tmp/cc-fs-12` pass for a project at
-   * `/tmp/cc-fs-1`. This is why the separator itself has to be checked too, and it is the most
-   * common leak when a path is judged by a string check.
-   */
   it('a sibling directory whose name overlaps the root\'s is not inside it', () => {
     const sibling = `${root}-sibling`
     mkdirSync(sibling)
@@ -106,23 +88,12 @@ describe('baseName — a path cannot pass itself off as a name', () => {
   it('a name that climbs is not a name', () => {
     expect(() => baseName('..')).toThrow(/Not a file name/)
     expect(() => baseName('')).toThrow(/Not a file name/)
-    // Even shaped like `../../x`, in the name slot it becomes `x` — it cannot leave the destination
     expect(baseName('../../x')).toBe('x')
   })
 
-  /**
-   * Which characters are separators has two answers (#47), and each machine asserts its own. The
-   * wire is POSIX, so `/` is settled by the protocol; `\` is settled by the platform. On macOS
-   * and Linux it is an ordinary character in a file name, so a file really called `a\b.txt` keeps
-   * its name and can still be moved. On Windows `basename` reads that same string as a path, and
-   * `baseName` refuses it rather than quietly moving the file to `b.txt`. Both check the invariant
-   * behind the two answers: whatever comes back is never something this machine would read as a
-   * path.
-   */
   it.runIf(process.platform === 'win32')('the separator decision is left to the platform — on Windows `\\` separates, and such a name is refused', () => {
     expect(() => baseName('src/a\\b.txt')).toThrow(/Not a file name/)
     expect(() => moveTarget('src/..\\..\\x.md', 'dst')).toThrow(/Not a file name/)
-    // A drive-relative path: Windows reads it as a file on drive C, not as a name
     expect(() => baseName('src/C:x.md')).toThrow(/Not a file name/)
     for (const input of ['src/app/a.ts', 'a\\b.txt', '../../.ssh/authorized_keys', 'x.md']) {
       let name: string
@@ -136,7 +107,6 @@ describe('baseName — a path cannot pass itself off as a name', () => {
     }
   })
 
-  // macOS and Linux: Windows reads `\` as a separator, the test above
   it.skipIf(process.platform === 'win32')('the separator decision is left to the platform — here `\\` is part of the name', () => {
     expect(baseName('src/a\\b.txt')).toBe('a\\b.txt')
     for (const input of ['src/app/a.ts', 'a\\b.txt', '../../.ssh/authorized_keys', 'x.md']) {
@@ -144,7 +114,7 @@ describe('baseName — a path cannot pass itself off as a name', () => {
       try {
         name = baseName(input)
       } catch {
-        continue // rejection is a correct answer too (the second one is, on Windows)
+        continue
       }
       expect(name).not.toContain(sep)
     }
@@ -152,16 +122,6 @@ describe('baseName — a path cannot pass itself off as a name', () => {
 })
 
 describe('listDir — a project that is not a repository', () => {
-  /**
-   * A project need not be a git repository. Then `git check-ignore` dies at once and the list we write lands on a
-   * closed pipe (EPIPE); if nobody listens for that EPIPE, **the whole host process dies** with every session in it.
-   *
-   * It only reproduces reliably once the list exceeds the pipe buffer (measured at 65,536 bytes); below that the write
-   * finishes before git is gone. Two Linux CI runners hit it at a much smaller size, on timing alone.
-   *
-   * The list is handed to the same call `listDir` makes rather than made of files (#368): creating enough files took
-   * seconds on a loaded Windows runner, past the 15s limit. A megabyte list overflows any pipe buffer.
-   */
   it('the host survives even if git dies before reading a list longer than the pipe holds', async () => {
     const input = Array.from({ length: 5_000 }, (_, i) => `${String(i).padStart(4, '0')}-${'n'.repeat(200)}.txt`).join('\0')
     expect(input.length).toBeGreaterThan(16 * 65_536)
@@ -169,7 +129,7 @@ describe('listDir — a project that is not a repository', () => {
       () => null,
       (e: { code?: unknown }) => e,
     )
-    expect(failed?.code).toBe(128) // fatal: not a git repository
+    expect(failed?.code).toBe(128)
   })
 
   it('nothing is ignored, so every entry is listed as not ignored', async () => {
@@ -177,17 +137,11 @@ describe('listDir — a project that is not a repository', () => {
     for (const n of names) writeFileSync(join(root, n), '')
     const entries = await listDir(root, '')
     expect(entries.map((e) => e.name)).toEqual(names)
-    // Painting everything as ignored just because git could not be asked would leave the tree empty
     expect(entries.every((e) => !e.ignored)).toBe(true)
   })
 })
 
 describe('listDir — the ignore decision for a Korean name (#176)', () => {
-  /**
-   * `check-ignore`'s line-based output wraps a Korean name as `"\355\254\264…"`. Matching the
-   * line received against the name only disagreed for Korean files, so an ignored Korean file was
-   * never shown dimmed.
-   */
   it('an ignored Korean file is shown as ignored too', async () => {
     execFileSync('git', ['init', '-q'], { cwd: root })
     writeFileSync(join(root, '.gitignore'), '무시됨.log\nascii.log\n')
@@ -199,18 +153,12 @@ describe('listDir — the ignore decision for a Korean name (#176)', () => {
 })
 
 describe('copyTree — the ordinary copy after a clone stops partway (#167)', () => {
-  /**
-   * `cp -Rc` already creates part of the result before it fails. Running an ordinary copy on top
-   * of that died trying to overwrite a directory symlink that had already come across, so the
-   * fallback path failed to actually fall back.
-   */
   itSymlink('deletes the half-finished result and copies again from scratch', async () => {
     const src = join(root, 'src')
     mkdirSync(join(src, 'pkg'), { recursive: true })
     writeFileSync(join(src, 'pkg', 'index.js'), 'module.exports = 1\n')
     symlinkSync('pkg', join(src, 'alias'))
     const dst = join(root, 'dst')
-    // The shape of a clone that created the link and folder, then failed
     const halfClone = async () => {
       mkdirSync(join(dst, 'pkg'), { recursive: true })
       symlinkSync('pkg', join(dst, 'alias'))
@@ -222,8 +170,6 @@ describe('copyTree — the ordinary copy after a clone stops partway (#167)', ()
     expect(lstatSync(join(dst, 'alias')).isSymbolicLink()).toBe(true)
   })
 
-  // A whole link into the project leads to the same place in the worktree, on Windows (copyTreeWindows) and on POSIX
-  // (the `Os`'s copy with `links`), by one rule; kept as written it would lead into the project
   it('a junction or whole link into the project leads into the copy', async () => {
     const project = join(root, 'project')
     mkdirSync(join(project, 'packages', 'a'), { recursive: true })
@@ -370,16 +316,11 @@ describe('moveEntry', () => {
     expect(readFileSync(join(root, 'dest/pkg/sub/deep.ts'), 'utf8')).toBe('x')
   })
 
-  /**
-   * **There is no overwrite.** This side has no way to know whether a file already there is one
-   * an agent is currently editing, and silently replacing it is the one outcome with no way back.
-   */
   it('when the spot is taken, nothing moves and it says what it collided with', async () => {
     mkdirSync(join(root, 'src'))
     writeFileSync(join(root, 'a.ts'), 'new')
     writeFileSync(join(root, 'src/a.ts'), 'old')
     await expect(moveEntry(root, 'a.ts', 'src')).rejects.toThrow('src/a.ts already exists')
-    // Both the source and the destination have to remain untouched — a half-moved state is the worst outcome
     expect(readFileSync(join(root, 'src/a.ts'), 'utf8')).toBe('old')
     expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('new')
   })
@@ -441,12 +382,6 @@ describe('importFile — a file dragged in from outside', () => {
     await expect(importFile(root, '..', 'evil.txt', Buffer.from('x'))).rejects.toThrow(/outside the project/)
   })
 
-  /*
-   * #849: on Windows Node writes through `\\?\` paths, so `nul`, `aux.c` or `notes.` lands as a file of that very
-   * name, which Explorer, cmd and git read as a device or without its dot and cannot open or remove; and
-   * `notes.txt:payload` writes a hidden stream on notes.txt past `wx`. Checked here with this host's rules on
-   * Windows, and with Windows' rules given on any machine.
-   */
   it('refuses on Windows a name Windows does not take as a file\'s, and writes nothing', async () => {
     const windows = process.platform === 'win32' ? [undefined, 'win32' as const] : ['win32' as const]
     for (const platform of windows) {
@@ -455,7 +390,6 @@ describe('importFile — a file dragged in from outside', () => {
       }
     }
     expect(readdirSync(root)).toEqual([])
-    // Elsewhere those are names like any other
     if (process.platform !== 'win32') expect(await importFile(root, '', 'notes.', Buffer.from('x'), 'linux')).toEqual({ path: 'notes.' })
   })
 })
@@ -463,12 +397,9 @@ describe('importFile — a file dragged in from outside', () => {
 describe('resolveExisting — the absolute path handed to the shell', () => {
   it('gives the absolute path of a file that exists', async () => {
     writeFileSync(join(root, 'a.ts'), 'x')
-    // native: the answer is the canonical path, which on Windows expands an 8.3 short temp folder (C:\Users\RUNNER~1); the
-    // JS realpath leaves that name as it is (#14)
     expect(await resolveExisting(root, 'a.ts')).toBe(realpathSync.native(join(root, 'a.ts')))
   })
 
-  /** Handing the shell a path that does not exist does nothing at all — this blocks that silence */
   it('rejects a file that does not exist', async () => {
     await expect(resolveExisting(root, 'gone.ts')).rejects.toThrow(/no longer there/)
   })
@@ -478,11 +409,6 @@ describe('resolveExisting — the absolute path handed to the shell', () => {
   })
 })
 
-/*
- * The trash acts on the entry the person pointed at, never on where a link leads (#838): an untrusted repository's
- * `old-build -> .` resolved to its target sent the project folder itself to the trash. Reveal and open follow a link
- * inside the project, but never to the project folder.
- */
 describe('resolveEntry — the entry itself, for the trash', () => {
   itSymlink('gives a link as the link: to the project folder, above it, to a file or a folder', async () => {
     const real = realpathSync.native(root)
@@ -521,17 +447,6 @@ describe('resolveTarget — what an entry is, for reveal and open', () => {
   })
 })
 
-/**
- * **The string that is checked has to be the string that is used** (#119).
- *
- * The guard walked with `..` left as a segment, following symlinks and then climbing back up to
- * a parent. The path the actual syscall uses is instead built by `safeJoin` folding it first with
- * `resolve()`. When a link's target sits deeper than the link itself, the two disagree: the guard
- * looks inside and allows it, while what actually opens is outside.
- *
- * All four operations are checked, because it is not just reading that leaked — **writing and
- * watching leaked too.**
- */
 describe('a .. past a symlink cannot split the guard from the syscall (#119)', () => {
   let outside = ''
 
@@ -539,9 +454,7 @@ describe('a .. past a symlink cannot split the guard from the syscall (#119)', (
     outside = realpathSync(mkdtempSync(join(tmpdir(), 'cc-outside-')))
     extraDirs.push(outside)
     writeFileSync(join(outside, 'SECRET.txt'), 'outside')
-    // The link's target sits deeper than the link itself — this difference is what split the two paths
     mkdirSync(join(root, 'sub', 'deep'), { recursive: true })
-    // The bait the guard will end up walking. Its name has to match the outside link's
     mkdirSync(join(root, 'sub', 'evil'))
     linkDir(join(root, 'sub', 'deep'), join(root, 'link'))
     linkDir(outside, join(root, 'evil'))
@@ -578,12 +491,6 @@ describe('a .. past a symlink cannot split the guard from the syscall (#119)', (
   })
 })
 
-/**
- * #95: links left behind once worktree provisioning finishes copying.
- *
- * There is one boundary decided here — **pointing outside is a window, pointing inside is just a
- * link.**
- */
 describe('links left in a copied tree', () => {
   itSymlink('a broken link is judged by the text it points to too — becoming a window the moment its target comes to exist', async () => {
     const outside = outsideDir()
@@ -592,7 +499,6 @@ describe('links left in a copied tree', () => {
 
     expect(await dropEscapingLinks(root, root)).toEqual(['later'])
     expect(() => lstatSync(join(root, 'later'))).toThrow()
-    // A broken link pointing inside is left as-is — its target may still come to exist inside this tree
     expect(lstatSync(join(root, 'inside-later')).isSymbolicLink()).toBe(true)
   })
 

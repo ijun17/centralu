@@ -8,15 +8,6 @@ import { SLOW, eventually } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { linkDir } from '../../link.test-helpers.js'
 
-/**
- * Discovery and trust (M4 A-2).
- *
- * Apps are read only from `.centralu/apps/*` under a registered project root and `apps/*` under the
- * host data folder, and an app in an untrusted project **shows up in the list but never starts.**
- * This covers "shows up in the list" and status tracking trust — whether it actually starts (a
- * process being created) is measured by A-3.
- */
-
 let fixture = ''
 let dataRoot = ''
 let projRoot = ''
@@ -51,7 +42,6 @@ describe('discovery', () => {
     expect(byId('notes')?.dir).toBe(join(projRoot, '.centralu', 'apps', 'notes'))
   })
 
-  // #306: the manifest's recommendation reaches the list, clamped; an app without one has none
   it('the panel span an app recommends on the grid is in the list, clamped, and absent when the manifest has none', () => {
     plantApp(join(dataRoot, 'apps'), 'board', { view: { span: { cols: 2, rows: 1 } } })
     plantApp(join(dataRoot, 'apps'), 'wide', { view: { span: { cols: 12, rows: 1 } } })
@@ -81,8 +71,8 @@ describe('discovery', () => {
     const apps = join(projRoot, ...PROJECT_APPS)
     plantApp(apps, 'broken', {}, '{ nope')
     plantApp(apps, 'renamed', { id: 'other-id' })
-    plantApp(apps, 'control') // a reserved id (the retired control app, #97)
-    mkdirSync(join(apps, 'half-made')) // a folder with no manifest yet
+    plantApp(apps, 'control')
+    mkdirSync(join(apps, 'half-made'))
     writeFileSync(join(apps, 'stray-file.txt'), 'not an app')
     rt.refresh()
 
@@ -115,39 +105,11 @@ describe('discovery', () => {
   })
 })
 
-/**
- * Folder watching is measured in two separate pieces (#153).
- *
- * A single test used to wait for real filesystem events all the way through to the list, and it
- * failed roughly one run in three under parallel execution (running these four files together: 6
- * failures out of 20 — all of them the first wait: an app planted right after watching started did
- * not show up in the list within 4 seconds). Measured on macOS, the problem was not the event being
- * late, it was the event **never arriving.** A change right after watching starts, or right after
- * the watched set changes, can be missed while the watch stream is coming up asynchronously (common
- * on a process's first watch — watch.test.ts saw the same thing). An event that did arrive came
- * within 0.1 seconds. So:
- *
- *   - Watching: exercised against the real filesystem, checking only **whether** this project's
- *     event arrives. Waits generously, but if it takes too long, reproduces the same change again —
- *     the contract is "notices eventually", and in the app the next change catches up. Does not
- *     look at the list.
- *   - The list: **injects** the exact event watching would deliver, directly, and checks the list
- *     with no waiting.
- *
- * Where the two meet is the callback watching (DirWatchers) uses to hand an event to the runtime —
- * given by the runtime when it was constructed, and it goes to `rescan`. The watching side only
- * listens there in these tests and does not hand off to the runtime: if it did, the rescan that
- * follows the event would change the watched set and race the next step. The watched set is built
- * with `rt.refresh()` — the same `rescan` an event calls.
- */
 describe('folder watching', () => {
   const watcher = () => (rt as unknown as { watchers: { onChange: (key: string, dirs: string[]) => void } }).watchers
-  /** A generous deadline (× SLOW, through `eventually`) — being slow under load is not a failure */
   const EVENT_DEADLINE_MS = 20_000
-  /** If nothing arrives within this, treat it as missed and reproduce the same change (an event that arrived came within 0.1 seconds) */
   const REDO_MS = 1_000
 
-  /** Makes a change and waits for that folder's event. `undo` reverses it so the same change can be reproduced */
   async function expectHeard(heard: string[][], dir: string, change: () => void, undo?: () => void): Promise<void> {
     heard.length = 0
     change()
@@ -172,12 +134,9 @@ describe('folder watching', () => {
     }
     const apps = join(projRoot, ...PROJECT_APPS)
 
-    // An app appears in a project that did not even have `.centralu` yet — watching should have been
-    // looking at the deepest ancestor (the root)
     rt.refresh()
     await expectHeard(heard, '', () => plantApp(apps, 'notes'), () => rmSync(join(projRoot, '.centralu'), { recursive: true }))
 
-    // The watched set once the app exists — watches the app folder and the apps' folder
     rt.refresh()
     await expectHeard(heard, '.centralu/apps/notes', () => plantApp(apps, 'notes', { name: 'Renamed notes' }))
     await expectHeard(heard, '.centralu/apps', () => rmSync(join(apps, 'notes'), { recursive: true }), () => plantApp(apps, 'notes'))
@@ -189,7 +148,6 @@ describe('folder watching', () => {
     rt.refresh()
     expect(rt.list().filter((a) => a.projectId === 'p1')).toEqual([])
 
-    // The event is what changes the list — nothing changes until it is delivered
     plantApp(apps, 'notes')
     expect(byId('notes')).toBeUndefined()
     deliver('p1', [''])

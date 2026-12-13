@@ -1,11 +1,5 @@
 import type { ViewCspDomains, ViewPermissions } from './csp.js'
 
-/**
- * A `ui://` resource read result as a view document. The runtime passes MCP `resources/read` through as is; what counts as a view is the spec's
- * (ext-apps 2.0) and this side renders it, so the interpretation lives only here: `contents[0]` has `mimeType: "text/html;profile=mcp-app"`
- * and a body in `text` or a base64 `blob`, with security settings in `_meta.ui.csp` and `_meta.ui.permissions`
- */
-
 export const VIEW_MIME_TYPE = 'text/html;profile=mcp-app'
 
 export type ViewDocument = {
@@ -22,10 +16,6 @@ type Content = {
   _meta?: { ui?: { csp?: unknown; permissions?: unknown } }
 }
 
-/**
- * Whether a `mimeType` makes a resource a view, lenient about whitespace and case; the app check (apps/external/check.ts) asks
- * it too, so it never calls a screen broken that this side renders
- */
 export function isViewMimeType(mimeType: unknown): boolean {
   return typeof mimeType === 'string' && mimeType.replace(/\s+/g, '').toLowerCase() === VIEW_MIME_TYPE
 }
@@ -36,11 +26,6 @@ export function viewHtmlOf(item: Pick<Content, 'text' | 'blob'>): string | null 
   return null
 }
 
-/**
- * Throws a reason when the resource is not a view; the message is read by the person building the app. The MIME parameter is
- * lenient about whitespace and case, but plain `text/html` is refused: the spec defines the profile as what counts, and
- * rendering any HTML resource would turn a read-only document into a view where scripts run
- */
 export function viewDocumentFromResource(result: unknown, uri: string): ViewDocument {
   const contents = (result as { contents?: unknown } | null)?.contents
   if (!Array.isArray(contents) || contents.length === 0) throw new Error(`${uri}: the app returned no content for this view`)

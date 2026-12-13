@@ -28,7 +28,6 @@ describe('drain (#280 step 3)', () => {
     expect(err).toBeInstanceOf(DrainCut)
     expect((err as DrainCut).retryable).toBe(true)
     expect((err as DrainCut).message).toContain('0.1s')
-    // The work finishing later changes nothing for the caller that was already answered
     release()
     await sleep(0)
     expect(d.running).toBe(0)

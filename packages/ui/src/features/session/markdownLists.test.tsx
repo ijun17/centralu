@@ -4,10 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { Markdown, MarkdownBlock } from './Markdown.jsx'
 import { advanceSplit, piecesOf, type MarkdownSplit } from './markdownBlocks.js'
 
-/*
- * #2242: a mail (and a reply) that numbers its questions under bold lines must keep its numbers: CommonMark lets only a
- * list starting at 1 interrupt a paragraph, so `2.` would stay words in the bold line's paragraph. The numbers are drawn by `<ol start>`.
- */
 const html = (text: string) => renderToStaticMarkup(<Markdown text={text} projectRoot={null} />)
 
 describe('Markdown: a numbered list that starts above 1', () => {
@@ -18,7 +14,6 @@ describe('Markdown: a numbered list that starts above 1', () => {
     expect(out).toMatch(/<li>Should every session be told \.\.\.\s*<ul>\s*<li>A: \.\.\.<\/li>\s*<\/ul>\s*<\/li>/)
     expect(out).toContain('<li>Who watches the PR checks?</li>')
     expect(out.match(/<ol/g)).toHaveLength(1)
-    // What the repair leaves alone keeps its look: a list at 1, a tight list, code
     expect(html('**A**\n1. one')).toContain('<ol>')
     expect(html('1. one\n2. two')).not.toContain('<p>')
     expect(html('```\ntext\n2. two\n```')).toContain('text\n2. two')
@@ -29,7 +24,6 @@ describe('Markdown: a numbered list that starts above 1', () => {
     const out = html('- a\n  - nested\n\n**More**\n2. two')
     expect(out).toContain('<p><strong>More</strong></p>')
     expect(out).toContain('<ol start="2">')
-    // The lazy line of a tight list is its own: the list stays tight
     expect(html('1. one\nlazy\n2. two')).not.toContain('<p>')
   })
 })

@@ -19,12 +19,6 @@ import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 import { MAIL_TOOL } from './mail-tool.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 
-/*
- * The Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): its action is a command's name,
- * so its schema has no enum and its description names the areas, never the commands, which would ride in every request.
- * find and help reach the commands; a command runs as any tool's action does.
- */
-
 export const COMMANDS: readonly CommandSpec[] = [...UPDATES, ...PROJECTS, ...SESSIONS, ...ARCHIVE, ...MACHINES, ...APPS, ...PREFERENCES, ...LIMITS]
 export const COMMAND_NAMES: readonly string[] = COMMANDS.map((c) => c.name)
 
@@ -36,7 +30,6 @@ const SPEC: ToolSpec<ToolContext> = {
   actions: COMMANDS,
 }
 
-/** find {words}, as the description lists it (W6) */
 const FIND = action({
   name: 'find',
   summary: 'commands for what you want to do. Give a list of short words, synonyms included.',
@@ -57,10 +50,6 @@ const centraluCall = (action: string, args: Parameters<typeof call>[2] = {}) => 
 const commandLine = (c: CommandSpec) => `- ${actionLine(c)}: ${c.summary}`
 const searched = (c: CommandSpec) => [c.name, c.name.replace(/_/g, ' '), c.summary, c.detail, c.area, ...(c.tags ?? [])]
 
-/**
- * What another tool does, which find points to when a word is its action's name or tag (#2791, owner 11-30 #2633). `also`: an
- * optional argument the call shows besides the required ones, where those alone are refused (`model` changes nothing without one)
- */
 const OWNED_ELSEWHERE: readonly { tool: string; name: string; also?: readonly string[] }[] = [
   ...['create_sub', 'create', 'archive', 'stop', 'read'].map((name) => ({ tool: SESSIONS_TOOL.name, name })),
   { tool: SESSIONS_TOOL.name, name: 'model', also: ['effort'] },
@@ -76,10 +65,6 @@ function ownedElsewhere(words: string | readonly string[]): string[] {
   })
 }
 
-/**
- * Commands for `words`, best first, each with its line, after `lead` when the call named no command; the areas when none
- * matches. Another tool's action a word names comes first: what a search here would otherwise miss
- */
 function findCommands(words: string | readonly string[], lead?: string): ToolOutput {
   const hits = find(words, COMMANDS, searched)
   const elsewhere = ownedElsewhere(words)
@@ -97,7 +82,6 @@ function findCommands(words: string | readonly string[], lead?: string): ToolOut
   }
 }
 
-/** help: the areas and their commands' names, one area's commands with their lines, or one command's usage */
 function help(args: unknown): ToolOutput {
   const read = z.object({ area: z.string().optional(), action: z.string().optional() }).safeParse(argsObject(args))
   const { area, action } = read.success ? read.data : {}
@@ -122,31 +106,22 @@ function help(args: unknown): ToolOutput {
 export async function runCentralu(ctx: ToolContext, action: string, args: unknown): Promise<ToolOutput> {
   const name = action.trim()
   if (name === 'help') return help(args)
-  // A wrong call is answered with its usage, as every action's is (W1)
   if (name === 'find') return runAction(SPEC, [FIND], { action: name, args }, ctx)
   if (!COMMANDS.some((c) => c.name === name)) return { ...findCommands(name, `No command ${trustedJsonText(name)}.`), isError: true }
-  // A session is named as every tool names it, by its id as results show it: the commands take its whole id
   const raw = argsObject(args)
   const given = z.object({ sessionId: z.string() }).loose().safeParse(raw)
   if (given.success && given.data.sessionId.trim() && given.data.sessionId.trim() !== ctx.sessionId) {
     const named = sessionNamed(ctx, given.data.sessionId)
     if (!named.ok) return toolRefusal('run', named.why)
-    // The card's answer names the session as the person sees it
     return behindCard(ctx, name, asksFor(name, { ...given.data, sessionId: named.session.name }), (c) => runAction(SPEC, COMMANDS, { action: name, args: { ...given.data, sessionId: named.session.id } }, c))
   }
   return behindCard(ctx, name, asksFor(name, raw), (c) => runAction(SPEC, COMMANDS, { action: name, args: raw }, c))
 }
 
-/** What a command's card asks, in its answer (W24); null for a command that raises none, or arguments that do not parse */
 function asksFor(name: string, args: unknown): string | null {
   return COMMANDS.find((c) => c.name === name)?.asks?.(args) ?? null
 }
 
-/**
- * A command that raises a card answers at once (design §4 ⑤ `asked`) and its outcome comes as a Centralu notice once the
- * person answers (§12 "카드 답 알림"). It runs on a signal of its own, which follows the call's only until then: the card
- * outlives the call and stands again when the turn ends (#673)
- */
 async function behindCard(ctx: ToolContext, name: string, asks: string | null, run: (ctx: ToolContext) => Promise<ToolOutput>): Promise<ToolOutput> {
   const cards = ctx.cards
   if (!cards || asks === null) return run(ctx)

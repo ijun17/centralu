@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { PanelTab } from '../../store/panelLayout.js'
 import { fitTabs } from './fitTabs.js'
 
-// Fixed widths: measuring is the browser's job, the decision is under test here
 describe('fitTabs', () => {
   const ORDER: PanelTab[] = ['files', 'git', 'history', 'terminal']
   const W: Record<string, number> = { files: 50, git: 40, history: 60, terminal: 70 }
@@ -14,7 +13,6 @@ describe('fitTabs', () => {
   })
 
   it('collapses from the back when it does not fit — order stays the same', () => {
-    // files+git+history = 150 + gap 4 = 154, plus `…` and its gap 26 → fits up to here at 180
     const r = fitTabs(ORDER, w, 180, 'files', opts)
     expect(r.shown).toEqual(['files', 'git', 'history'])
     expect(r.hidden).toEqual(['terminal'])
@@ -24,7 +22,6 @@ describe('fitTabs', () => {
     const r = fitTabs(ORDER, w, 180, 'terminal', opts)
     expect(r.shown).toEqual(['files', 'git', 'terminal'])
     expect(r.hidden).toEqual(['history'])
-    // The relative order of the tabs that kept their slot is unchanged
     expect(r.shown.indexOf('files')).toBeLessThan(r.shown.indexOf('git'))
   })
 

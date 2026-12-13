@@ -19,15 +19,6 @@ import { OriginPorts } from './origin-ports.js'
 import { ViewHost } from './view-host.js'
 import { alive } from '../process.test-helpers.js'
 
-/**
- * The fixed view (M4 B-2) — knocks on the real `apps.openView` / `apps.closeView` RPC door.
- *
- * The app comes up as a real child process, in the runtime fixture's `view` mode. Judgment is
- * based not on what the host says but on what the app actually experienced (the fixture's own
- * log: how many times was home called), the run record (who called which tool), and the view
- * document (is the HTML the proxy serves actually from that app's process).
- */
-
 const FIXTURE = fileURLToPath(new URL('./external/test-fixtures/app.mjs', import.meta.url))
 const SECRET = 'app-home-view-test-secret-0123456789abcdef'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
@@ -48,7 +39,6 @@ const plant = (id: string, over: Record<string, unknown> = {}) =>
     ...over,
   })
 
-/** What the app actually experienced — counts how many times `home` was called, from the app's own log */
 const homeCalls = (id: string) => {
   const f = join(appLogs, `${id}.jsonl`)
   if (!existsSync(f)) return 0
@@ -77,7 +67,6 @@ async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number)
   })
   const adapters = new Map<ToolName, AgentAdapter>()
   rpc = createRpcHandler(testHost(store, adapters, () => {}), adapters, { externalApps: rt, views })
-  // Wired as main.ts wires it: a window's connection ending lets go of the views it leased (#392)
   server = new HostServer({
     rights: METHOD_RIGHTS,
     port: 0,
@@ -90,7 +79,6 @@ async function start(timing: Partial<RuntimeTiming> = {}, leaseGraceMs?: number)
   return port
 }
 
-/** A window: a real WebSocket that said hello, making calls the way the web platform does */
 async function window(port: number) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   const answers = new Map<string, (f: { ok: boolean; result?: unknown; error?: { message: string } }) => void>()
@@ -125,12 +113,6 @@ const runs = async (appId: string) => (await rpc('apps.runs', { appId, projectId
 
 const statusOf = (appId: string) => rt.list().find((a) => a.appId === appId)?.status
 
-/**
- * Waits until an app no view holds has been stopped as idle (#845): what proves a held app's idle wait, had it
- * started, has run out too. Its own wait starts here, after the held app's would have, and both are `idleMs`, which
- * Node's timers run in the order they were set; a stop marks the app stopped at once. A fixed sleep proved nothing
- * on a loaded machine, where it could end before a late idle timer fired.
- */
 async function idlePassed(appId = 'control') {
   const v = await openView(appId)
   await rpc('apps.closeView', { instanceId: v.instanceId })
@@ -176,11 +158,8 @@ describe('apps.openView', () => {
     expect(v.instanceId).toMatch(/^[A-Za-z0-9_-]{16,}$/)
     expect(homeCalls('slider')).toBe(1)
 
-    // The record shows "the view called home" — even though a person clicked it, the caller is the
-    // view (the plan's "there is one calling path")
     expect((await runs('slider')).map((r) => [r.tool, r.callerKind, r.status, r.id])).toEqual([['home', 'view', 'ok', v.runId]])
 
-    // The instance's view is the document that app's process actually served
     const frame = (await rpc('apps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })) as { url: string }
     const page = await get(frame.url)
     expect(page.status).toBe(200)
@@ -223,7 +202,6 @@ describe('apps.openView', () => {
     await expect(openView('outside')).rejects.toThrow(/must be a ui:\/\/ URI \(got "https:\/\/evil\.test\/view"\)/)
 
     expect(opened).not.toHaveBeenCalled()
-    // Never called — no record either
     for (const id of ['plain', 'missing', 'outside']) expect(await runs(id)).toEqual([])
   })
 
@@ -271,7 +249,6 @@ describe('apps.closeView', () => {
     await expect(rpc('apps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
     await until(() => alive(pid), (a) => a === false, 3000)
     expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('stopped')
-    // A closed instance's address no longer opens
     await expect(rpc('apps.viewFrame', { appId: 'slider', projectId: 'p1', instanceId: v.instanceId, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
     await expect(rpc('apps.closeView', { instanceId: v.instanceId })).resolves.toEqual({ ok: true })
   })
@@ -290,12 +267,10 @@ describe('apps.viewDocument (a hub asking for a view it serves, #82)', () => {
       resource: { contents: { text?: string }[] }
     }
     expect(d).toMatchObject({ appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', origin: 'opaque' })
-    // The app's own answer, as is: the hub reads the view out of it and applies its own rules
     expect(d.resource.contents[0]?.text).toContain(`view from app process ${v.toolResult._meta?.['fixture/served-by']}`)
 
     await rpc('apps.closeView', { instanceId: v.instanceId })
     await expect(rpc('apps.viewDocument', { instanceId: v.instanceId })).rejects.toThrow(/not open/)
-    // An id of the shape a hub shows its window is never one of this host's own
     await expect(rpc('apps.viewDocument', { instanceId: `m1.${v.instanceId}` })).rejects.toThrow(/not open/)
   })
 })
@@ -314,7 +289,6 @@ describe('a pinned view leased to the window (#392)', () => {
     expect(statusOf('slider')).toBe('running')
     expect(alive(pid)).toBe(true)
 
-    // A reload: the page's socket closes, and the new page opens a socket of its own and none of the old views
     before.ws.close()
     await before.gone()
     const after = await window(port)
@@ -331,17 +305,11 @@ describe('a pinned view leased to the window (#392)', () => {
     const first = await window(port)
     const v = await first.call<Opened>('apps.openView', { appId: 'slider', projectId: 'p1', lease: true })
     const pid = v.toolResult._meta!['fixture/served-by']!
-    // A view the window that comes back does not claim: its close, and its app's idle stop after it, mark the time
     const unclaimed = await first.call<Opened>('apps.openView', { appId: 'control', projectId: 'p1', lease: true })
     first.ws.close()
     await first.gone()
     const back = await window(port)
-    // Another machine's view, qualified by the hub, is not this host's to report missing
     expect(await back.call<{ missing: string[] }>('apps.holdViews', { instanceIds: [v.instanceId, 'm1.other-machine-view-id'] })).toEqual({ missing: [] })
-    /*
-     * Both views waited out the same grace and were swept together (#845); had the claim not held, slider's view
-     * would have been closed in that sweep and its app stopped before control's, whose idle wait started after
-     */
     await until(() => views.describe(unclaimed.instanceId), (d) => d === null, 8000)
     await until(() => statusOf('control'), (s) => s === 'stopped', 8000)
     expect(statusOf('slider')).toBe('running')
@@ -357,7 +325,6 @@ describe('a pinned view leased to the window (#392)', () => {
     const old = await window(port)
     const v = await old.call<Opened>('apps.openView', { appId: 'slider', projectId: 'p1' })
     const pid = v.toolResult._meta!['fixture/served-by']!
-    // A leased view of the same window: once it is closed for want of a claim, and its app stopped, the grace is over (#845)
     const leased = await old.call<Opened>('apps.openView', { appId: 'control', projectId: 'p1', lease: true })
     old.ws.close()
     await old.gone()

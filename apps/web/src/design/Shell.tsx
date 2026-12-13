@@ -9,19 +9,13 @@ import { entryId, EntryView } from './EntryView.js'
 import { Nav } from './Nav.js'
 import { TOKEN_PAGES } from './TokenPages.js'
 
-/**
- * The gallery's frame: the contents on the left, the theme picker above, the token pages and the entries below it in one scroll. A picked
- * theme goes on `<html>` the way the app applies one (app/theme.ts), so the pages read it as the app would.
- */
 export function Shell({ platform }: { platform: Platform }) {
   const [files, setFiles] = useState<readonly ThemeFileEntry[]>([])
-  // Nothing picked yet: an id that names nothing is the dark side's default preset (resolveSide)
   const [id, setId] = useState('')
   useEffect(() => {
     void platform.themes.list().then(setFiles)
   }, [platform])
   const theme = useMemo(() => resolveSide('dark', id, files), [id, files])
-  // Before the pages' own effects read the computed values: layout effects all run before any passive one
   useLayoutEffect(() => applyTheme(theme), [theme])
   return (
     <PlatformProvider platform={platform}>

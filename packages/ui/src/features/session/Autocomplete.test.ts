@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { detectTrigger, scoreCommand } from './Autocomplete.js'
 
-/**
- * If autocomplete **makes people pick something they did not want**, it is worse than not
- * having it at all. Pressing Enter inserts whatever is at the top, so order is correctness.
- */
 describe('sorting slash commands', () => {
   const rank = (names: string[], q: string) =>
     names
@@ -24,7 +20,7 @@ describe('sorting slash commands', () => {
   it('one or two letters only get start or word-boundary matches (a mid-word match is noise)', () => {
     const out = rank(['usage', 'docs-lookup', 'commit', 'usage-credit'], 'u')
     expect(out).toContain('usage')
-    expect(out).not.toContain('docs-lookup') // the 'u' in lookup must not interfere
+    expect(out).not.toContain('docs-lookup')
     expect(out).not.toContain('commit')
   })
 

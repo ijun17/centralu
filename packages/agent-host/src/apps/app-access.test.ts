@@ -10,15 +10,6 @@ import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { PROJECT_HELPERS } from '../projects/projects.test-helpers.js'
 
-/**
- * Apps beyond a session's own project, on demand (#371 part A) — against a real runtime and real app
- * processes. Two trusted projects (p1, p2) and the user folder:
- *
- *   p1     notes                       a session here is the caller
- *   p2     board (its root app), secret (an inner app)   the other project
- *   user   helper                      the person's own folder: available without a card
- */
-
 let w: AttachWorld
 let hub: SessionAppsHub
 let access: AppAccess
@@ -48,7 +39,6 @@ function newAccess(boundaryOpen?: () => boolean): AppAccess {
     texts: ATTACH_TEXTS,
     store,
     ...(boundaryOpen ? { boundaryOpen } : {}),
-    // The projects' trust gate (`ProjectRegistry.trustGate`) over this test's projects and preset
     trustGate: (_id, projectId) => (projects.find((p) => p.id === projectId)?.trusted || boundaryOpen?.() ? null : `Project "${projectId}" is not trusted`),
     session: (id) => sessions.get(id) ?? null,
     projects: () => projects,
@@ -127,11 +117,8 @@ describe('attaching', () => {
     const r = await access.attach('w1', 'Beta/board')
     expect(r).toMatchObject({ ok: true, server: 'app-board' })
     expect((r as { tools: string[] }).tools.sort()).toEqual(['echo', 'hold', 'peek', 'poke'])
-    // The `app` tool lists it from the next call: its name there is the server's without `app-`
     expect(a.current().map((x) => [x.server, x.name])).toEqual([['app-notes', 'notes'], ['app-board', 'board']])
-    // The app's agent tools, plus the host's run_status — the same as an app the rule gives
     expect((await a.tools('app-board')).map((t) => t.name).sort()).toEqual(['echo', 'hold', 'peek', 'poke', 'run_status'])
-    // Already attached is said, not attached twice
     expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true, already: true, server: 'app-board' })
     expect(refs('w1')).toEqual(['helper'])
   })
@@ -144,7 +131,6 @@ describe('attaching', () => {
     expect(out.isError).toBe(false)
     const rows = w.rt.runs({ projectId: 'p2', appId: 'board' })
     expect(rows[0]).toMatchObject({ tool: 'poke', callerKind: 'session', callerSessionId: 'w1', status: 'ok' })
-    // One process, started in the other project's folder, which is the root app's own (`sep`: Windows reports `\p2`)
     expect(w.records('board-p2').find((r) => r.t === 'start')).toMatchObject({ cwd: expect.stringMatching(new RegExp(`\\${sep}p2$`)) })
   })
 
@@ -156,11 +142,6 @@ describe('attaching', () => {
     expect(a.current().map((x) => x.server)).toEqual(['app-board', 'app-notes', 'app-board-2'])
   })
 
-  /*
-   * #1141: counting only the names the session held at that moment, with this project's board gone for a moment (its manifest
-   * mid-edit), Beta's board would take `app-board`; when this project's came back, `app-board` would mean it again and Beta's
-   * would drop out
-   */
   it("never gives a name the session saw another app under, even while that app is gone for a moment", async () => {
     w.plant('p1', 'board')
     w.rt.refresh()
@@ -177,7 +158,6 @@ describe('attaching', () => {
     writeFileSync(manifest, good)
     w.rt.refresh()
     expect(names()).toEqual([['app-board', 'p1'], ['app-notes', 'p1'], ['app-board-2', 'p2']])
-    // Asked for again, Beta's board keeps the name it had
     expect(await access.attach('w1', 'Beta/board')).toMatchObject({ ok: true, already: true, server: 'app-board-2' })
   })
 
@@ -187,7 +167,6 @@ describe('attaching', () => {
     expect(a.current().map((x) => x.server)).toEqual(['app-notes', 'app-helper'])
   })
 
-  // A value another build may write there (#384): only `1` turns it off, so a word this build does not know leaves it on
   it('reads anything but 1 in the off switch as on', () => {
     const ref = { projectId: 'p2', appId: 'board' }
     for (const [value, off] of [['1', true], ['true', false], ['yes', false], ['2', false], ['', false]] as const) {
@@ -205,10 +184,6 @@ describe('attaching', () => {
     expect(await access.attach('w1', 'Beta/secret')).toEqual(refused)
   })
 
-  /*
-   * An attachment an earlier build kept under the person's answer on a card ("always", "once" or "auto", #371) is not read: the
-   * row stays for that build, and this one neither lists the app nor gives it to the session
-   */
   it.each(['always', 'once', 'auto'])("an inner app an earlier build attached under a card's %s is not given to the session", async (consent) => {
     const kept = { projectId: 'p2', appId: 'secret', server: 'app-secret', consent, at: 1 }
     w.store.settings.setAppSetting('session_apps:w1', JSON.stringify([kept]))
@@ -219,10 +194,6 @@ describe('attaching', () => {
 })
 
 describe('how long an attachment lasts', () => {
-  /*
-   * The row is read and written by more than one build (#384). An attachment a newer build stored with a consent this one does
-   * not know is not used (a consent that cannot be read grants nothing), and the next attach, which rewrites the list, keeps it.
-   */
   it('an attachment stored with a consent this build does not know grants nothing, and is kept through an attach', async () => {
     session('w1', 'p1')
     const newer = { projectId: 'p2', appId: 'secret', server: 'app-secret', consent: 'standing' }
@@ -236,7 +207,6 @@ describe('how long an attachment lasts', () => {
     expect(JSON.parse(w.store.settings.appSetting('session_apps:w1')!)).toContainEqual(newer)
   })
 
-  // A handoff (#1638) copies the attachments this build reads; the original keeps its own
   it('a handoff copies the attachments, not one an earlier build kept under a card', () => {
     session('w1', 'p1')
     const root = { projectId: 'p2', appId: 'board', server: 'app-board', consent: 'none', at: 1 }
@@ -263,20 +233,14 @@ describe('how long an attachment lasts', () => {
   })
 })
 
-/**
- * A project that is an app (#1141) takes the user-folder app's place: the Assistant (#1205) and another project's session find
- * and attach it without a card, and its own project's sessions get it with the rest of their project's apps.
- */
 describe('a project that is an app (#1141)', () => {
   it("another project's root app is found and attached without a card, as a user-folder app is, and its tools work", async () => {
     w.plantRoot('p2', 'kanban')
     w.rt.refresh()
     const a = hub.attach(session('w1', 'p1'))
-    // The project's root app is now kanban, in board's place
     expect(refs('w1')).toEqual(['kanban', 'helper'])
     expect(await access.attach('w1', 'Beta/kanban')).toMatchObject({ ok: true, server: 'app-kanban' })
     expect((await a.call('app-kanban', 'poke', { to: 1 })).isError).toBe(false)
-    // By its bare id too, as when it was a user-folder app
     expect(await access.attach('w1', 'kanban')).toMatchObject({ ok: true, already: true, server: 'app-kanban' })
   })
 
@@ -284,7 +248,6 @@ describe('a project that is an app (#1141)', () => {
     w.trust.p2 = false
     w.plantRoot('p2', 'kanban')
     w.rt.refresh()
-    // Every session's boundary is open (auto): #603 opened an untrusted project's apps to its own sessions, and no longer does
     access.dispose()
     hub.dispose()
     hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC,
@@ -324,19 +287,15 @@ describe('a project that is an app (#1141)', () => {
     w.rt.refresh()
     const assistant: AppSessionKey = { id: 'o', kind: 'orchestrator', projectId: null }
     sessions.set('o', assistant)
-    // No root app until it attaches one (#1205): its tool list does not grow with every project that is an app
     expect(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId])).toEqual([
       ['app-helper', null],
       ['app-kit', null],
     ])
-    // Its agent attaches one itself, with nothing for the person to do
     expect(hub.reach(assistant, { projectId: 'p2', appId: 'kit' })).toEqual({ reachable: true })
     expect(refs('o')).toEqual(['Alpha/kit', 'Beta/kit'])
-    // By its id alone it is the user-folder app, which has no project to be named by; a root app is named project/app (design §12)
     expect(await access.attach('o', 'kit')).toMatchObject({ ok: true, server: 'app-kit', already: true })
     expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2' })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit-3' })
-    // Both stay reachable once the root app is attached
     expect(await access.attach('o', 'kit')).toMatchObject({ ok: true, server: 'app-kit', already: true })
     expect(await access.attach('o', 'Alpha/kit')).toMatchObject({ ok: true, server: 'app-kit-2', already: true })
     expect(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId])).toEqual([
@@ -345,20 +304,13 @@ describe('a project that is an app (#1141)', () => {
       ['app-kit-2', 'p1'],
       ['app-kit-3', 'p2'],
     ])
-    // A project's inner app is that project's
     expect(await access.attach('o', 'Beta/secret')).toEqual({ ok: false, notAttachable: { ref: 'Beta/secret', why: 'insideProject' } })
-    // A session of p1 gets its project's apps, its root app among them, under their own names
     expect(hub.refsFor(session('w1', 'p1')).map((h) => h.server)).toEqual(['app-kit', 'app-notes'])
   })
 })
 
-/**
- * A name a session's agent has called never comes to mean another app (#1141): two projects with root apps of one id, the
- * second sorting first, must not take `app-kit` from the first.
- */
 describe('stable app names (#1141)', () => {
   it('a name a session has seen stays with its app: a later app of the same id, sorting first, gets a name of its own', async () => {
-    // Remembered across the hub's own life too, as the store keeps them
     const kept = new Map<string, Record<string, string>>()
     const names = { load: (id: string) => ({ ...(kept.get(id) ?? {}) }), save: (id: string, book: Record<string, string>) => void kept.set(id, { ...book }) }
     const projectName = (id: string) => projects.find((p) => p.id === id)?.name
@@ -377,7 +329,6 @@ describe('stable app names (#1141)', () => {
     w.plantRoot('p2', 'kit')
     w.rt.refresh()
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit' })
-    // Gone from the session for a while, the name stays with it: the user folder's own kit, given by the rule and sorting first, is named apart
     w.store.settings.setAppSetting('session_apps:o', '[]')
     access.dispose()
     access = newAccess()
@@ -385,16 +336,11 @@ describe('stable app names (#1141)', () => {
     w.rt.refresh()
     expect(Object.fromEntries(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-helper': null, 'app-kit-user': null })
     expect(await access.attach('o', 'Beta/kit')).toMatchObject({ ok: true, server: 'app-kit' })
-    // A new hub (a host restart, a swap) reads the same names back
     const next = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, names, projectName, onDemand: { attached: (id) => access.attached(id), allowed: (s, a) => access.allowed(s, a) } })
     expect(Object.fromEntries(next.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))).toEqual({ 'app-helper': null, 'app-kit': 'p2', 'app-kit-user': null })
     next.dispose()
   })
 
-  /*
-   * #1141: a name qualified by its project (`app-<id>-<project>`) or numbered stays unique. A name is no part of a tool's name
-   * (the `app` tool takes it as an argument, #2231), so a long id or project name is kept whole
-   */
   it('a qualified or numbered name keeps a long id whole, and stays unique by its number', async () => {
     const id = 'quarterly-planning-board-for-tea'
     expect(id).toHaveLength(32)
@@ -407,7 +353,6 @@ describe('stable app names (#1141)', () => {
     })
     access = newAccess()
     try {
-      // The longest id: a user-folder app holds the plain name, and each root app the Assistant attaches is numbered
       w.plant('user', id)
       w.plantRoot('p1', id)
       w.plantRoot('p2', id)
@@ -418,7 +363,6 @@ describe('stable app names (#1141)', () => {
       expect(await access.attach('o', `A project whose name goes on and on/${id}`)).toMatchObject({ ok: true })
       const longest = Object.fromEntries(hub.refsFor(assistant).map((h) => [h.server, h.ref.projectId]))
       expect(longest).toEqual({ 'app-helper': null, [`app-${id}`]: null, [`app-${id}-2`]: 'p1', [`app-${id}-3`]: 'p2' })
-      // A shorter id, given by the rule to a session that already holds its plain name: qualified by its project's slug
       const shorter = 'kit-for-team'
       w.plant('user', shorter)
       w.rt.refresh()

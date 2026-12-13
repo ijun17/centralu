@@ -11,14 +11,8 @@ import { LOOKUP_TEXTS, NO_WINDOW } from './words.js'
 import { SESSION_HOUSEKEEPING_TEXTS } from './sessions.js'
 import { AGENT_HOUSEKEEPING_TEXTS } from './updates.js'
 
-/*
- * The centralu commands' answers for the flows that serve several areas (design §10): each area's module words its own commands,
- * and the host is given them whole here
- */
-
 export const HOUSEKEEPING_TEXTS: HousekeepingTexts = { ...LOOKUP_TEXTS, ...SESSION_HOUSEKEEPING_TEXTS, ...AGENT_HOUSEKEEPING_TEXTS, ...PROJECT_HOUSEKEEPING_TEXTS }
 
-/** What every card-asking flow answers when the person denies its card or it is withdrawn */
 const CARD_ANSWERS = {
   noWindow: NO_WINDOW,
   denied: (notDone: string) => cardDenied(`nothing was ${notDone}`),

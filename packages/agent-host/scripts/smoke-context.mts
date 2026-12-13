@@ -1,12 +1,3 @@
-/**
- * L3 smoke test: checks that the context gauge produces sensible values on a real session.
- *
- * Background: back when this was computed from result's modelUsage (a session-wide cumulative
- * figure), it produced "context 533%." The cumulative value grows as turns pile up, so **multiple
- * turns have to run** for this failure mode to show up.
- *
- * Run with: npx tsx packages/agent-host/scripts/smoke-context.mts
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

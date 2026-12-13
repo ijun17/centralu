@@ -3,21 +3,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 
-/**
- * An app shaped like the project board, for `perf:memory --steps appview`: what a view that stays open costs the window
- * over an hour. Built from the app template (its runtime copied as it is), with a server that answers a board of
- * `CARDS` cards that change on every read, and a view that draws the whole board again on every answer (as the
- * board's `show` does with innerHTML), polls a queue tool every 15 s (the board's QUEUE_POLL_MS while its queue has
- * work) and reads the board again whenever Centralu says the app changed. Nothing in it reaches the network or writes.
- */
-
 export const BOARD_APP_ID = 'perf-board'
-/** About a busy board: open issues and pull requests across the Status columns */
 const CARDS = 150
 
 const runtime = fileURLToPath(new URL('../../packages/agent-host/app-template/runtime', import.meta.url))
 
-/** Writes the app into the project's folder and trusts the project in the store, so the host runs it without a prompt */
 export function seedBoardApp(dataDir: string, project: { id: string; path: string }): { appId: string; projectId: string } {
   const dir = join(project.path, '.centralu', 'apps', BOARD_APP_ID)
   mkdirSync(join(dir, 'ui'), { recursive: true })

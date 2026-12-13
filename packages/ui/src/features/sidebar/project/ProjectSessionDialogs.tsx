@@ -11,7 +11,6 @@ export function ProjectSessionDialogs({
   handingOff,
   setHandingOff,
 }: {
-  /** What a session with no tool of its own is said to use: the project's default, or '' */
   defaultTool: string
   sessions: SessionSummary[]
   confirming: string | null
@@ -27,7 +26,6 @@ export function ProjectSessionDialogs({
         <ConfirmDelete
           sessionId={confirming}
           name={sessions.find((s) => s.id === confirming)?.name ?? 'Session'}
-          // Its own tool, not the project default: the dialog says where the transcript stays
           tool={sessions.find((s) => s.id === confirming)?.tool ?? defaultTool}
           onCancel={() => setConfirming(null)}
           onDone={() => setConfirming(null)}
@@ -42,7 +40,6 @@ export function ProjectSessionDialogs({
         <ConfirmHandoff
           name={sessions.find((s) => s.id === handingOff)?.name ?? 'Session'}
           tool={sessions.find((s) => s.id === handingOff)?.tool ?? defaultTool}
-          // Errored or rate-limited (#78): the other tool is pre-selected
           dead={(() => {
             const s = sessions.find((x) => x.id === handingOff)
             return s ? s.state === 'error' || !!s.limit : false

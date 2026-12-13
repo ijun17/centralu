@@ -9,13 +9,6 @@ import { AppVersions, VERSIONS_KEPT, VERSIONS_REL } from './versions.js'
 import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * Versioning for apps outside git (M4 E-1) — exercised with a real app process (env-app.mjs). This
- * app's `version` tool returns the version.txt it read **at startup**: this lets the test hear from
- * the app's own mouth not only that a version was captured, but that after a restore the app really
- * did start again with that code.
- */
-
 const APP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
 
 let root = ''
@@ -39,12 +32,10 @@ const write = (rel: string, text: string) => {
   mkdirSync(join(p, '..'), { recursive: true })
   writeFileSync(p, text)
 }
-/** The version the app read at startup — if it is not running, starts it now and asks */
 const running = async () => {
   const out = await rt.call(ref, 'version', {}, { kind: 'view' })
   return out.result?.content.map((c) => (c.type === 'text' ? c.text : '')).join('') ?? `(${out.status}: ${out.error})`
 }
-/** Starts it again with the current files — the same as the person's Restart (stops it, and the next call starts it) */
 const startAgain = async () => {
   await rt.restart(ref)
   return running()
@@ -75,20 +66,16 @@ afterEach(async () => {
 })
 
 describe('a version is captured when the code changes and starts', () => {
-  // Eight real starts of the app, ~230 ms each with nothing to wait out between them: ~2 s alone,
-  // past 10 s on a loaded machine, so it runs under the app-runtime project's 30 s limit (vitest.config.ts)
   it('one version at first start, unchanged after starting again with the same code, one more version for changed code — only the most recent 5 are kept', async () => {
     make()
     expect(rt.snapshots(ref)).toEqual([])
     expect(await running()).toBe('v1')
     expect(rt.snapshots(ref)).toEqual([expect.objectContaining({ reason: 'started', current: true, files: 2 })])
 
-    // Same code — does not grow
     expect(await startAgain()).toBe('v1')
     expect(rt.snapshots(ref)).toHaveLength(1)
 
     write('version.txt', 'v2')
-    // Not started yet — a version captures the code that starts
     expect(rt.snapshots(ref)).toHaveLength(1)
     expect(rt.snapshots(ref)[0]!.current).toBe(false)
     expect(await startAgain()).toBe('v2')
@@ -103,7 +90,6 @@ describe('a version is captured when the code changes and starts', () => {
     const kept = rt.snapshots(ref)
     expect(kept).toHaveLength(VERSIONS_KEPT)
     expect(readdirSync(join(dataRoot, VERSIONS_REL, '_user', 'ver')).filter((n) => !n.startsWith('.'))).toHaveLength(VERSIONS_KEPT)
-    // The two oldest (v1, v2) were pruned — restoring each remaining version in turn goes from v7 down to v3
     const versions: string[] = []
     for (const s of kept) {
       rt.restoreVersion(ref, s.id)
@@ -120,7 +106,6 @@ describe('a version is captured when the code changes and starts', () => {
     await running()
     const [snap] = rt.snapshots(ref)
     const files = join(dataRoot, VERSIONS_REL, '_user', 'ver', snap!.id, 'files')
-    // readdirSync names nested entries with the OS separator (ui\index.html on Windows)
     expect(readdirSync(files, { recursive: true, encoding: 'utf8' }).map((f) => f.replaceAll('\\', '/')).sort()).toEqual([MANIFEST_FILE, 'ui', 'ui/index.html', 'version.txt'])
     expect(readdirSync(appDir())).not.toContain(VERSIONS_REL)
   })
@@ -136,29 +121,22 @@ describe('restore', () => {
     write('.keep', 'not code')
     write('node_modules/dep/index.js', '// installed')
     expect(await startAgain()).toBe('v2')
-    // v3 was edited but has not started yet — the restore must not lose this
     write('version.txt', 'v3')
 
     const back = rt.restoreVersion(ref, v1.id)
     expect(back.appId).toBe('ver')
     expect(readFileSync(join(appDir(), 'version.txt'), 'utf8')).toBe('v1')
     expect(existsSync(join(appDir(), 'extra.mjs'))).toBe(false)
-    // Anything the version does not cover is untouched
     expect(readFileSync(join(appDir(), '.keep'), 'utf8')).toBe('not code')
     expect(existsSync(join(appDir(), 'node_modules', 'dep', 'index.js'))).toBe(true)
-    // A running app starts again with that code on its own — no need for the person to press Restart
     await until(() => info()?.status, (s) => s === 'running')
     expect(await running()).toBe('v1')
 
     const after = rt.snapshots(ref)
     expect(after.find((s) => s.reason === 'before restore')).toBeDefined()
     expect(after.find((s) => s.id === v1.id)?.current).toBe(true)
-    // A restore can also be undone — back to the v3 that came right before it
     rt.restoreVersion(ref, after.find((s) => s.reason === 'before restore')!.id)
     expect(readFileSync(join(appDir(), 'version.txt'), 'utf8')).toBe('v3')
-    // That restore starts the app again too. Waited for so the test does not end with a start in flight: a process that
-    // comes up after dispose() is stopped without being waited for, and on Windows its working directory (the app
-    // folder) cannot be deleted while it runs (#14)
     expect(await running()).toBe('v3')
   })
 

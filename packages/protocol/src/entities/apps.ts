@@ -3,11 +3,6 @@ import { GitCommit } from './git.js'
 import { GridSpan } from './grid.js'
 import { AppId } from './ids.js'
 
-/**
- * An external app's status (docs/apps/trust-lifecycle-calls.md; `error` says why). `untrusted` and `unconfirmed` never start,
- * attach to no session and refuse every call; `unconfirmed` is sent only by an older host, kept as the protocol only grows.
- * `stopped` starts on first need; `crashed` starts again after a backoff; `failed` waits for `apps.restart`.
- */
 export const ExternalAppStatus = z.enum([
   'invalid',
   'untrusted',
@@ -20,23 +15,18 @@ export const ExternalAppStatus = z.enum([
 ])
 export type ExternalAppStatus = z.infer<typeof ExternalAppStatus>
 
-/** The manifest's `uses`: what the app declares it will use. `agent`: `true` (the person's default agent) or tool names */
 export const AppUses = z.object({
   agent: z.union([z.boolean(), z.array(z.string())]).optional(),
   apps: z.array(z.string()).optional(),
   host: z.array(z.string()).optional(),
-  /** Background work it may keep its process running for with no view open and no call, in the manifest's words */
   background: z.string().optional(),
-  /** It may post notices into a session that called it */
   notices: z.boolean().optional(),
 })
 export type AppUses = z.infer<typeof AppUses>
 
-/** One per (project, id): the same id in two projects is two apps. `projectId: null` is a user-folder app */
 export const ExternalAppInfo = z.object({
   appId: AppId,
   projectId: z.string().nullable(),
-  /** A native path: the screen only ever displays it */
   dir: z.string(),
   name: z.string().nullable(),
   version: z.string().nullable(),
@@ -46,63 +36,26 @@ export const ExternalAppInfo = z.object({
   status: ExternalAppStatus,
   error: z.string().nullable(),
   warnings: z.array(z.string()),
-  /**
-   * Changes only when the app runs on new code, so an open view knows its HTML is stale (docs/apps/views.md); only
-   * compared. Absent: never started on this host
-   */
   codeStamp: z.string().optional(),
-  /**
-   * The latest error bundle's time; absent: none since the host started. The screen refetches the bundle when it
-   * changes, since a read-only tool's failure sends no "changed" (that would loop) (docs/apps/build-loop.md)
-   */
   lastErrorAt: z.number().optional(),
-  /** Declared secrets and whether each is set here. Never the value: this list goes out on every broadcast */
   secrets: z.array(z.object({ name: z.string(), set: z.boolean() })).optional(),
-  /**
-   * The saved secrets file did not read (docs/apps/what-an-app-is.md): `movedTo` the copy it was moved aside to, null
-   * while stuck in place; `reason` in a few words, never what the file holds. Absent from older hosts
-   */
   secretsUnreadable: z
     .object({ movedTo: z.string().nullable(), at: z.number(), reason: z.string().optional() })
     .optional(),
-  /** Which linked machine the app lives on; absent or null for the hub's own (a user-folder app is otherwise ambiguous) */
   machine: z.string().nullable().optional(),
-  /** A user-folder app imported from outside, and when the person turned it on: sent only by an older host, kept as the protocol only grows */
   imported: z.object({ source: z.string(), at: z.number(), confirmedAt: z.number().nullable() }).optional(),
-  /** The panel span the manifest recommends (`view.span`), clamped by the host: a default the person's choices override; absent: 1 × 1 */
   span: GridSpan.optional(),
-  /**
-   * Turned off on this computer (`apps.setOff`, docs/plans/remote-hub.md §13.7): a copy of an app another computer runs,
-   * never started, called or given to a session here; `status` reads `stopped`. Absent: on
-   */
   off: z.boolean().optional(),
-  /** The manifest stands at its project's root, so the project is the app: `dir` is the project's folder */
   root: z.boolean().optional(),
-  /**
-   * What the manifest declares, empty when nothing; absent when it is invalid, or from an older host, which a trust card
-   * reads as not known, never as asking for nothing. A declaration, not a permission
-   */
   uses: AppUses.optional(),
-  /**
-   * The app holds its process for background work now, in its own words. Only with `uses.background`, while its process
-   * runs: the idle rule leaves it running, and `apps.restart` ends the hold
-   */
   busy: z.string().optional(),
 })
 export type ExternalAppInfo = z.infer<typeof ExternalAppInfo>
 
-/**
- * One run of an external app. Arguments only as a summary and a hash; the raw ones are kept in `failure` for the last
- * few failed calls, for the agent fixing the app. A secret value reads `[redacted:name]` everywhere.
- */
 export const AppRun = z.object({
   id: z.string(),
   projectId: z.string().nullable(),
   appId: AppId,
-  /**
-   * `broker`: this app asking Centralu for something (`tool` is then run_agent, call_app or host_data). The rows of a
-   * chain (another app it called, an agent it requested) link by `parentRunId`.
-   */
   kind: z.enum(['tool', 'broker']),
   tool: z.string(),
   callerKind: z.enum(['view', 'session', 'app']),
@@ -114,17 +67,13 @@ export const AppRun = z.object({
   argsSummary: z.string(),
   error: z.string().nullable(),
   createdAt: z.number(),
-  /** The session run_agent stood up; null before it stands up, and on any other row */
   sessionId: z.string().nullable(),
-  /** A run_agent row's tokens as the tool reported them; null on other rows and when it reported none */
   tokens: z.object({ input: z.number(), output: z.number() }).nullable(),
   failure: z.object({ args: z.string(), result: z.string().nullable() }).nullable(),
-  /** A run_agent row whose session was deleted after a clean end: kept in Settings → Archive. Absent from older hosts */
   kept: z.boolean().optional(),
 })
 export type AppRun = z.infer<typeof AppRun>
 
-/** A remembered answer for one app. `current`: a deny, which refuses until forgotten; a remembered allow decides nothing */
 export const AppPermission = z.object({
   capability: z.string(),
   text: z.string(),
@@ -134,23 +83,16 @@ export const AppPermission = z.object({
 })
 export type AppPermission = z.infer<typeof AppPermission>
 
-/** Agent use one app requested over a period, counting only runs that stood up */
 export const AgentUse = z.object({
   runs: z.number(),
-  /** Finished runs only; a running one counts toward `runs` alone */
   durationMs: z.number(),
-  /** Null if no run reported any */
   tokens: z.object({ input: z.number(), output: z.number() }).nullable(),
 })
 export type AgentUse = z.infer<typeof AgentUse>
 
-/** The last day, and the 30 days the record keeps */
 export const AppUsage = z.object({ day: AgentUse, month: AgentUse })
 export type AppUsage = z.infer<typeof AppUsage>
 
-/**
- * An app's failure to start, crash or failed tool call, as `apps.errors` answers it (docs/apps/build-loop.md). A secret value reads `[redacted:name]`, as in the run history.
- */
 export const AppErrorBundle = z.object({
   kind: z.enum(['start', 'crash', 'tool']),
   at: z.number(),
@@ -159,10 +101,6 @@ export const AppErrorBundle = z.object({
   tool: z.string().nullable(),
   args: z.string().nullable(),
   runId: z.string().nullable(),
-  /**
-   * The person denied a request somewhere in this call's chain: not an app error, and that `app`'s Permissions undo it.
-   * Absent from an older host: null
-   */
   denied: z
     .object({
       appId: AppId,
@@ -177,11 +115,6 @@ export const AppErrorBundle = z.object({
 })
 export type AppErrorBundle = z.infer<typeof AppErrorBundle>
 
-/**
- * An app outside git has host-kept snapshots, taken whenever it starts on changed code (the last 5); a project app has
- * the recent commits touching its folder instead (read-only: restore through git). `current`: the folder's code matches.
- * `reason`: `started`, `imported` or `before restore`.
- */
 export const AppSnapshot = z.object({
   id: z.string(),
   at: z.number(),
@@ -198,7 +131,6 @@ export const AppVersions = z.discriminatedUnion('kind', [
 ])
 export type AppVersions = z.infer<typeof AppVersions>
 
-/** `uses` in plain words, one line per capability: the one wording on every card that asks (trust, notice) */
 export function usesLines(uses: AppUses): string[] {
   const out: string[] = []
   if (uses.agent === true) out.push('Run your default agent in a new session')
@@ -212,31 +144,20 @@ export function usesLines(uses: AppUses): string[] {
   return out
 }
 
-/**
- * One "Can …" line per `usesLines` line, on every card that shows a trusted app: in a trusted project what it declares
- * runs without asking (#2237), so it is said as what the app can do
- */
 export function appCanLines(lines: readonly string[]): string[] {
   if (!lines.length) return ['Uses nothing beyond its own tools']
   return lines.map((l) => `Can ${l.charAt(0).toLowerCase()}${l.slice(1)}`)
 }
 
-/** The host data names an app may declare (`HOST_CAPABILITIES`), in plain words */
 const HOST_DATA_WORDS: Record<string, string> = {
   'sessions.list': "the names and states of its project's sessions (sessions.list)",
   'git.status': "its project's branch and changed files (git.status)",
 }
 
-/** A key or token runs to a few hundred characters, a PEM key to a few KiB; each is an environment variable of the app */
 export const SECRET_VALUE_MAX_CHARS = 16 * 1024
 
-/** The shortest value accepted, and so the shortest the host's redactor masks: a shorter one would reach the app's log (#2734) */
 export const SECRET_VALUE_MIN_CHARS = 4
 
-/**
- * Why a secret's value cannot be set, or null; the message goes to the screen, so it never carries the value. An empty
- * one is no value (clearing is `null`), and an environment variable cannot carry a NUL.
- */
 export function secretValueProblem(value: string): string | null {
   if (value.length === 0) return 'Enter a value, or clear the secret instead'
   if (value.length < SECRET_VALUE_MIN_CHARS) return `A secret needs at least ${SECRET_VALUE_MIN_CHARS} characters`

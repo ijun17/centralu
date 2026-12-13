@@ -1,20 +1,11 @@
-/**
- * Store tests: the conversation, its rows and the composer. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { composerTarget, droppedQuestionsText, lastTurnRefusedModel, messagesToChat, useStore, type ChatItem } from './store.js'
 import { delta, line, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-/*
- * The instant lives in the store, so a remount of the "Waiting for response" line does not reset the count; it holds
- * still while a turn streams and goes when it ends. Not `waitingSince`: that is a wait for a human, nulled once working.
- */
 describe('the instant a turn started (issue #23)', () => {
   it('the instant does not move while streaming continues — elapsed time is derived from it', async () => {
     const mock = new MockPlatform()
@@ -49,7 +40,6 @@ describe('the instant a turn started (issue #23)', () => {
 
     await useStore.getState().attach(mock)
 
-    // The host never tells us when the turn really started — the moment we found out is the earliest honest answer
     expect(useStore.getState().workingSince['ws-s3']).toBeDefined()
   })
 })
@@ -61,8 +51,6 @@ describe('preventing the opening prompt from being drawn twice', () => {
     const p = await trustedProject(useStore,'/tmp/ip')
     const info = await useStore.getState().createSession(p.id, { initialPrompt: 'first instruction' })
 
-    // The host (`manager.createSession`) and the mock announce the opening prompt before the response (#172);
-    // a confirmation replayed on reconnect is drawn once
     useStore
       .getState()
       .dispatchEvent({ type: 'user_message', sessionId: info.id, seq: 1, text: 'first instruction' } as NormalizedEvent)
@@ -83,14 +71,12 @@ describe('whether a conversation stood at the bottom (issue #31)', () => {
     expect(useStore.getState().stickToBottom['sb-s1']).toBe(false)
   })
 
-  // The default (bottom) is not stored, so sessions merely passed through leave no entry, as an emptied draft clears itself.
   it('returning to the bottom makes the entry itself disappear', () => {
     useStore.getState().setStickToBottom('sb-s2', false)
     useStore.getState().setStickToBottom('sb-s2', true)
     expect('sb-s2' in useStore.getState().stickToBottom).toBe(false)
   })
 
-  // A new object would re-render every subscriber of the map for the whole scroll.
   it('an unchanged value never creates a new state object — scrolling fires dozens of times a second', () => {
     useStore.getState().setStickToBottom('sb-s3', false)
     const before = useStore.getState().stickToBottom
@@ -100,7 +86,6 @@ describe('whether a conversation stood at the bottom (issue #31)', () => {
 })
 
 describe('messagesToChat — restoring tool output', () => {
-  // The host keeps the call and its result as separate rows; without the result's branch a reopened card keeps only its title.
   const call = (seq: number) => ({
     sessionId: 's',
     seq,
@@ -130,7 +115,6 @@ describe('messagesToChat — restoring tool output', () => {
       payload: { type: 'tool_call', summary: { tool: 'Read', title: 'Read: /repo/a.ts', paths: ['/repo/a.ts'] } },
     }
     expect(messagesToChat([named])[0]).toMatchObject({ kind: 'tool', paths: ['/repo/a.ts'] })
-    // A call that named none (and a row written before `paths` was kept) carries no field
     expect(messagesToChat([call(1)])[0]).not.toHaveProperty('paths')
   })
 
@@ -147,11 +131,6 @@ describe('messagesToChat — restoring tool output', () => {
   })
 })
 
-/*
- * A background agent's card stays open until the agent finishes (the adapter withholds the launch's result) while the
- * parent runs its own tools; pairing by position (longest-open, last-opened row) would swap their outputs. Live and
- * restored paths both.
- */
 describe('a tool row finds its pair by callId — beside an open agent card (#98)', () => {
   const agentCall = {
     type: 'tool_call', callId: 'toolu_agent',
@@ -176,7 +155,6 @@ describe('a tool row finds its pair by callId — beside an open agent card (#98
     send(agentCall)
     send({ type: 'tool_output_delta', callId: 'toolu_agent', text: 'Running in the background\n' })
     send(bashCall)
-    // The agent takes a step while the parent's Bash is still open
     send({ type: 'tool_output_delta', callId: 'toolu_agent', text: 'Grep: boundaries\n' })
     send(bashDone)
 
@@ -206,7 +184,6 @@ describe('a tool row finds its pair by callId — beside an open agent card (#98
     const live = drawn(useStore.getState().chat[s] ?? [])
     expect(live).toEqual(['assistant: Checking the tree, then the tests.', 'Bash'])
     expect(drawn(messagesToChat(mock.messages.get(s) ?? []))).toEqual(live)
-    // The last row is the result's, below the message
     expect(mock.sessions.get(s)!.lastSeq).toBe(3)
   })
 
@@ -234,7 +211,6 @@ describe('a tool row finds its pair by callId — beside an open agent card (#98
   })
 })
 
-// docs/state-management.md §4: a launch card's subagent steps are outside the window (#222)
 describe('a subagent\'s steps under its launch card (#222)', () => {
   const AGENT = 'toolu_agent'
   const step = (sessionId: string, s: object) =>
@@ -289,7 +265,6 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
     await vi.waitFor(() => expect(steps(s)).toEqual(['Grep: boundaries']))
     mock.emit(grepDone(s))
     mock.emit(said(s, 'Found it.'))
-    // The same step arriving again (a replay) is drawn once
     useStore.getState().dispatchEvent({ ...(said(s, 'Found it.') as object), stepSeq: 3 } as NormalizedEvent)
     expect(steps(s)).toEqual(['Grep: boundaries', 'Found it.'])
 
@@ -310,7 +285,6 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
     useStore.getState().toggleSubagentSteps(s, AGENT)
     const OPEN = 'toolu_still_open'
     useStore.setState((st) => ({
-      // A conversation longer than the window, so leaving it cuts it back; and a second card the person left open
       chat: { ...st.chat, [s]: Array.from({ length: 120 }, (_, i) => ({ kind: 'assistant', seq: i + 1, storedSeq: i + 1, text: `L${i + 1}` }) as ChatItem) },
       subagentSteps: { ...st.subagentSteps, [s]: { ...st.subagentSteps[s], [OPEN]: { open: true, rows: [], more: false, loading: false, error: null } } },
     }))
@@ -341,7 +315,6 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
     expect(useStore.getState().subagentSteps[s]?.[AGENT]).toBeUndefined()
   })
 
-  // #418: once the steps are archived, a card still showing them, or reading as "none recorded", is wrong
   it('moving the steps to the session archive and back makes an open card read again and say where they went', async () => {
     const s = 'sub-trash'
     const mock = await setup(s)
@@ -358,7 +331,6 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
     expect(await useStore.getState().restoreSubagentSteps(s)).toBeNull()
     await vi.waitFor(() => expect(steps(s)).toEqual(['Grep: boundaries', 'The test holds.']))
     expect(useStore.getState().subagentSteps[s]![AGENT]!.trashed).toBe(0)
-    // Nothing is in the session archive now, and the host says so
     expect(await useStore.getState().restoreSubagentSteps(s)).toMatch(/No subagent steps .* are in the session archive/)
   })
 
@@ -376,10 +348,6 @@ describe('a subagent\'s steps under its launch card (#222)', () => {
   })
 })
 
-/*
- * A codex rollout can carry the full 400 error in `task_complete`; an empty reply and `waiting_input` would claim it
- * waits for a human. Checked together: the error survives in the transcript, and the state is honest.
- */
 describe('a failed turn reaches the screen (#107)', () => {
   const boom = (sessionId: string, message: string) =>
     ({ type: 'error', sessionId, error: { code: 'internal', message, retryable: true } }) as NormalizedEvent
@@ -448,7 +416,6 @@ describe('a model the provider refused (#1369)', () => {
     expect(last.text).toBe("Codex refused the model gpt-5.5: The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.")
     expect(last.pickModel).toBe(true)
     expect(lastTurnRefusedModel(chat())).toBe(true)
-    // The person's next message starts another turn, which the refusal is not part of
     mock.emit({ type: 'user_message', sessionId: 'mr-1', seq: 9, text: 'go on' })
     expect(lastTurnRefusedModel(chat())).toBe(false)
   })
@@ -497,7 +464,6 @@ describe('messagesToChat — image rows (#40, second pass)', () => {
   })
 })
 
-/** A reasoning summary (#58) — delta rows are restored as one block (the same rule as `assistant`) */
 describe('messagesToChat — reasoning rows', () => {
   it('neighboring reasoning rows are different thoughts — they are never merged (#77)', () => {
     const row = (seq: number, kind: 'reasoning' | 'text', text: string) => ({
@@ -513,10 +479,6 @@ describe('messagesToChat — reasoning rows', () => {
   })
 })
 
-/*
- * A reply after another with no human message between (a background task finished, a card answered) must not run into
- * it: "…still running.All six reviews are in." The host, and the mock, carry the row's number on every chunk (#66).
- */
 describe('neighboring replies are split by stored number (#77)', () => {
   const ask = (sessionId: string, seq: number, text: string) =>
     ({ sessionId, seq, role: 'user' as const, kind: 'text' as const, payload: { text }, ts: seq })
@@ -524,7 +486,6 @@ describe('neighboring replies are split by stored number (#77)', () => {
     ({ sessionId, seq, role: 'assistant' as const, kind: 'text' as const, payload: { type: 'message_delta', text }, ts: seq })
   const shape = (id: string) => useStore.getState().chat[id]!.map((i) => [i.kind, i.storedSeq, line(i)])
 
-  /** Opens a session whose history has four rows — the next message is number 5 */
   async function opened(id: string) {
     const mock = new MockPlatform()
     mock.sessions.set(id, sessionInfo(id))
@@ -539,7 +500,6 @@ describe('neighboring replies are split by stored number (#77)', () => {
     const mock = await opened('s77-a')
     mock.emit(delta('s77-a', 'One review '))
     mock.emit(delta('s77-a', 'is still running.'))
-    // The turn ends, and a new turn stands with no human message in between (a background task finished)
     mock.emit({ type: 'turn_complete', sessionId: 's77-a' } as never)
     mock.emit(delta('s77-a', 'All six reviews are in.'))
     expect(shape('s77-a').slice(-2)).toEqual([
@@ -575,11 +535,9 @@ describe('neighboring replies are split by stored number (#77)', () => {
     const id = 's77-d'
     const mock = new MockPlatform()
     mock.sessions.set(id, sessionInfo(id))
-    // Two neighboring replies already exist at the end of history
     mock.messages.set(id, [ask(id, 1, 'Run the review'), reply(id, 2, 'One review is still running.'), reply(id, 3, 'All six reviews are in.')])
     await useStore.getState().attach(mock)
 
-    // The page is as of the moment it was requested, and the answer arrives later than a message that came after it (same condition as history cursor B)
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const real = mock.agents.loadMessages.bind(mock.agents)
@@ -593,7 +551,6 @@ describe('neighboring replies are split by stored number (#77)', () => {
     release()
     await vi.waitFor(() => expect(useStore.getState().history[id]).toBeDefined())
     mock.agents.loadMessages = real
-    // A new turn's message arriving after the merge also stands separately in the tail
     mock.emit({ type: 'turn_complete', sessionId: id } as never)
     mock.emit(delta(id, 'Anything else?'))
 
@@ -607,10 +564,6 @@ describe('neighboring replies are split by stored number (#77)', () => {
   })
 })
 
-/*
- * `ChatRow` is memoized on the item object, so a streamed chunk re-renders one bubble (measured: 1.0 renders per chunk).
- * Copying every item would grow the cost with the conversation, unseen; renders are measured only in a browser.
- */
 describe('a conversation item\'s identity — only a changed row becomes a new object', () => {
   const idOf = (sessionId: string) => useStore.getState().chat[sessionId] ?? []
 
@@ -627,8 +580,8 @@ describe('a conversation item\'s identity — only a changed row becomes a new o
     useStore.getState().dispatchEvent(delta(s, 'continuing'))
     const after = idOf(s)
     expect(after.length).toBe(2)
-    expect(after[0]).toBe(before[0]) // The human message is untouched — same object
-    expect(after[1]).not.toBe(before[1]) // Only the growing row becomes a new object
+    expect(after[0]).toBe(before[0])
+    expect(after[1]).not.toBe(before[1])
   })
 
   it('a tool result only creates a new object for that tool row — messages that came after it are untouched', async () => {
@@ -648,15 +601,11 @@ describe('a conversation item\'s identity — only a changed row becomes a new o
       type: 'tool_result', sessionId: s, callId: 'c1', ok: true, summary: '12 lines',
     } as NormalizedEvent)
     const after = idOf(s)
-    expect(after[0]).not.toBe(before[0]) // Only the tool row that received the result
-    expect(after[1]).toBe(before[1]) // Messages after it are untouched
+    expect(after[0]).not.toBe(before[0])
+    expect(after[1]).toBe(before[1])
   })
 })
 
-/*
- * The host labels a send by the connection's credential: a window holding the limited one gets its own send back as a
- * script's (#2469). One send is one row, labelled as the host stored it, whichever comes first: the echo or the answer.
- */
 describe('one send is one row when the host labels it as a script’s (#2469)', () => {
   const asScript = { credential: 'unnamed' }
   const users = (id: string) => (useStore.getState().chat[id] ?? []).filter((i) => i.kind === 'user')
@@ -697,20 +646,18 @@ describe('one send is one row when the host labels it as a script’s (#2469)', 
   })
 })
 
-// The composer clears on send (#38) and a failed send removes the bubble; the toast does not return the text.
 describe('restoring written text after a send failure', () => {
   it('a failure returns the sentence to the composer', async () => {
     const s = 'sf-s1'
     const mock = new MockPlatform()
     mock.sessions.set(s, sessionInfo(s))
     await useStore.getState().attach(mock)
-    mock.sessions.delete(s) // The host refuses it (the same trick as the rename-failure test)
+    mock.sessions.delete(s)
 
     await useStore.getState().send(s, 'a sentence that must not be lost')
 
     expect(useStore.getState().drafts[s]?.text).toBe('a sentence that must not be lost')
     expect(useStore.getState().toast).toMatch(/Could not send/)
-    // Still no bubble left behind that looks sent
     expect((useStore.getState().chat[s] ?? []).some((i) => i.kind === 'user')).toBe(false)
   })
 
@@ -740,7 +687,6 @@ describe('restoring written text after a send failure', () => {
   })
 })
 
-// #2696: what a Stop dropped of the person's own messages comes back where they type, and the session rests where the Stop left it
 describe('messages a Stop left undelivered', () => {
   const dropped = (sessionId: string, undelivered?: string[]): NormalizedEvent => ({
     type: 'notice', sessionId, level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', ...(undelivered ? { undelivered } : {}),
@@ -786,8 +732,6 @@ describe('messages a Stop left undelivered', () => {
   })
 })
 
-// #158: a second answer before the first one's result reaches the screen is a vanished request on the host, and
-// records a command that already ran as Denied.
 describe('an approval is sent only once per request (#158)', () => {
   async function pendingCard() {
     const platform = new MockPlatform()
@@ -814,7 +758,6 @@ describe('an approval is sent only once per request (#158)', () => {
     expect(spy.mock.calls.map((c) => c[2])).toEqual(['allow'])
   })
 
-  // #683: ids repeat across sessions (each process counts its own), so the guard is per session
   it('an answer in flight in one session does not swallow the same request id in another', async () => {
     const { platform, id } = await pendingCard()
     const other = await platform.agents.createSession({ projectId: 'p1', cwd: '/tmp/p1', tool: 'claude', permissionPreset: 'ask' })
@@ -852,11 +795,6 @@ describe('an approval is sent only once per request (#158)', () => {
   })
 })
 
-/*
- * #174: text that cannot answer the question (several questions, an attachment) starts a new turn and drops it. The hint
- * and the send use one decision, so the hint never says "write an answer" for it. A handoff never sends its request as
- * the answer.
- */
 describe('an open question and the composer (#174)', () => {
   const q = (requestId: string, ...questions: string[]) => ({
     requestId,
@@ -926,7 +864,6 @@ describe('a failed send returns what was written (#180)', () => {
     await useStore.getState().attach(mock)
     vi.spyOn(mock.projects, 'setWorktreeTrunk').mockRejectedValueOnce(new Error('not a git repository'))
     await expect(useStore.getState().setWorktreeTrunk(proj.id, 'main')).rejects.toThrow('Could not set the trunk: not a git repository')
-    // Set, it is the project's trunk on screen
     await useStore.getState().setWorktreeTrunk(proj.id, 'develop')
     expect(useStore.getState().projects[proj.id]?.worktreeManager?.baseBranch).toBe('develop')
   })
@@ -951,7 +888,6 @@ describe('a failed send returns what was written (#180)', () => {
   })
 })
 
-// Showing another session withdraws a keyboard request, so it never lands later in a session the person has left.
 describe('composerFocusFor (#528)', () => {
   it('is kept while the session asked for is shown, and withdrawn when another one is', async () => {
     const mock = new MockPlatform()

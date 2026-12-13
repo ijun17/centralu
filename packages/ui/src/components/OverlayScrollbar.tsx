@@ -2,15 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { BAR_OVER_ATTR, registerBarLane, SCROLLING_ATTR } from './scrollShown.js'
 
-/** The thinnest a thumb gets, so a very long conversation still leaves something to grab */
 const MIN_THUMB = 24
 
-/**
- * A scrollbar drawn over the content (docs/design-system.md §7): the scroller hides its own (`.cc-scroll-overlay`) and
- * this thumb floats over its right edge. Put it in a `relative` box the size of the scroller. `onGrab` runs when the
- * thumb is pressed, for a scroller that must know a person took over (the conversation's following). It shows as the native
- * bars do (scrollShown.ts): while the pointer is on its lane, just after the person scrolled, and while it is dragged.
- */
 export function OverlayScrollbar({
   scrollRef,
   onGrab,
@@ -46,7 +39,6 @@ export function OverlayScrollbar({
     const el = scrollRef.current
     if (!el) return
     el.addEventListener('scroll', measure, { passive: true })
-    // The content's height changes without a scroll (a row measured, a card folded open): watch every child
     const sizes = new ResizeObserver(measure)
     const watchChildren = () => {
       sizes.disconnect()
@@ -71,7 +63,6 @@ export function OverlayScrollbar({
     }
   }, [scrollRef, measure])
 
-  // The lane the pointer finds the bar by: the thumb's width, the scroller's height (scrollShown.ts)
   const drawn = thumb !== null
   useEffect(() => {
     const el = scrollRef.current

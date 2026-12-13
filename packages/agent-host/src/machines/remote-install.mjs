@@ -1,13 +1,3 @@
-// Centralu's remote installer, step 2 (docs/plans/remote-hub.md §10.2). The hub sends this file over
-// ssh and runs it on the pinned Node that step 1 placed; it never runs on the hub. It imports Node's
-// own modules only, and reads one argument: the base64 of a JSON object the hub wrote
-// ({ version, node, platform, hub, packages: [{ name, tarball, integrity }], activate? }), or a dev build of the host
-// from a git commit in a working copy there ({ action: 'dev', repo, commit, … }; `pnpm remote-dev`, #1036). What an
-// update does after placing (stop, switch, start, check, put back, prune) is the new version's own `serve --switch`.
-//
-// It prints one line for the hub to read, `CENTRALU-INSTALL done <json>` or
-// `CENTRALU-INSTALL fail <code> <detail>`, and nothing that matters on its exit code (exit codes do
-// not survive the way back from Windows; tunnel.ts). The sentences for the person are the hub's.
 import { spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -26,7 +16,6 @@ class Refusal extends Error {
   }
 }
 
-/** The data folder: `CC_DATA_DIR`, else `~/.centralu`, the rule `serve` and the host use */
 export function remoteLayout(dataDir) {
   const root = join(dataDir, 'remote')
   return {
@@ -40,7 +29,6 @@ export function remoteLayout(dataDir) {
   }
 }
 
-/** `current` / `previous`: "<centralu version> <node version>", two plain words, or null */
 export function readPointer(file) {
   try {
     const m = /^\s*(\S+)[ \t]+(\S+)\s*$/.exec(readFileSync(file, 'utf8'))
@@ -50,18 +38,12 @@ export function readPointer(file) {
   }
 }
 
-/**
- * Replaces `file` by a rename over it, so a reader (the launcher, `serve --connection`) sees the old
- * line or the new one and never half of one. Atomic on posix, and measured atomic on Windows
- * (`renameSync` over an existing file replaces it; plan §10.1)
- */
 export function writeAtomic(file, text) {
   const tmp = `${file}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`
   writeFileSync(tmp, text)
   renameSync(tmp, file)
 }
 
-/** Points `current` at `next`, the old `current` becoming `previous` (plan §10.5 step 3) */
 export function switchTo(l, next) {
   const cur = readPointer(l.current)
   if (cur && cur.version === next.version && cur.node === next.node) return { current: next, previous: readPointer(l.previous) }
@@ -70,19 +52,8 @@ export function switchTo(l, next) {
   return { current: next, previous: cur ?? readPointer(l.previous) }
 }
 
-/** A lock folder with no pid in it, younger than this, is held: its installer has made it and not yet written the pid */
 const LOCK_YOUNG_MS = 60_000
 
-/**
- * One installer at a time per data folder; a lock whose process is gone is taken over.
- *
- * Taking it is `mkdir`, which only one installer can do; the pid follows. A lock found with no pid is
- * held while it is young (another installer between the two, which reading it as pid 0 once took
- * over), and stale only after `LOCK_YOUNG_MS` (an installer that died between them). A stale lock is
- * taken over by moving it aside first, so of two installers that both found it stale only one removes
- * it, and one that moved a lock just replaced by a live one puts it back. Unlock removes the lock only
- * while it is still this run's own (its `token`).
- */
 export function lock(l) {
   const token = `${process.pid}-${randomBytes(8).toString('hex')}`
   for (let i = 0; i < 3; i++) {
@@ -102,16 +73,13 @@ export function lock(l) {
     try {
       renameSync(l.lock, aside)
     } catch {
-      continue // gone already, or another installer moved it first
+      continue
     }
     const moved = readFileSafe(join(aside, 'pid'))
     if (moved !== held) {
-      // Replaced by a live lock between reading it and moving it: not ours to remove
       try {
         renameSync(aside, l.lock)
-      } catch {
-        // Someone holds a newer one; this one stays aside, named, and harmless
-      }
+      } catch {}
       throw new Refusal('busy', moved.trim())
     }
     rmSync(aside, { recursive: true, force: true })
@@ -125,7 +93,7 @@ function lockIsStale(dir, pidText) {
   try {
     return Date.now() - statSync(dir).mtimeMs > LOCK_YOUNG_MS
   } catch {
-    return true // gone: the next turn takes the lock
+    return true
   }
 }
 
@@ -146,18 +114,12 @@ function alive(pid) {
   }
 }
 
-/**
- * The system's tar. On Windows the one in System32 (bsdtar): a GNU tar on PATH reads `C:` as a host. Named by its whole
- * path: a `SystemRoot` that is not one from a drive's root is not used (the host's `systemTool` rule, which this script
- * cannot import), since Windows looks a relative program path up in the working directory first (#428).
- */
 export function tarProgram(platform = process.platform, env = process.env) {
   if (platform !== 'win32') return 'tar'
   const root = /^[A-Za-z]:[\\/]/.test(env.SystemRoot ?? '') ? env.SystemRoot : 'C:\\Windows'
   return win32.join(root, 'System32', 'tar.exe')
 }
 
-/** The tarball's bytes, refused unless their sha512 is the integrity the hub read from the signed metadata */
 export async function fetchChecked(pkg) {
   let res
   try {
@@ -172,11 +134,6 @@ export async function fetchChecked(pkg) {
   return bytes
 }
 
-/**
- * Which package brings the host, where the host sits in it, and what of it a remote never runs (plan
- * S6). The host-only package (`@centralu/host-<platform>`) is the host and nothing else; a version
- * published before it existed comes as its platform package, whose window is thrown away
- */
 function hostParts(platform, packages) {
   const hostOnly = `@centralu/host-${platform}`
   if (packages.some((pkg) => pkg.name === hostOnly)) return { pkg: hostOnly, host: join('host', 'main.mjs'), drop: [] }
@@ -194,14 +151,6 @@ function sameInstall(dir, p) {
   }
 }
 
-/**
- * Puts the unpacked `partial` folder in place as `dir`. A `dir` already there (the same version
- * installed again with other bytes, possibly the one `current` runs) is moved aside first and removed
- * only once the new one is in place, and put back if that fails: removing it first would leave
- * `current` naming nothing after a failed rename, and on Windows a removal can stop halfway on the
- * files of a host running from it (moving that folder is allowed, plan §10.5). What cannot be removed
- * stays aside under a dot name, and the next prune tries again
- */
 export function placeVersion(l, partial, dir) {
   const aside = existsSync(dir) ? join(l.root, `.replaced-${basename(dir)}-${process.pid}-${randomBytes(4).toString('hex')}`) : null
   if (aside) renameSync(dir, aside)
@@ -214,13 +163,10 @@ export function placeVersion(l, partial, dir) {
   if (aside) {
     try {
       rmSync(aside, { recursive: true, force: true })
-    } catch {
-      // A Windows program still running from it; harmless where it is
-    }
+    } catch {}
   }
 }
 
-/** Installs `p.version` beside what is there, switches `current` to it, and keeps `previous` */
 export async function install(p, { dataDir = process.env.CC_DATA_DIR || join(homedir(), '.centralu'), platform = process.platform } = {}) {
   if (!WORD.test(p.version) || !WORD.test(p.node)) throw new Refusal('params', 'version')
   const l = remoteLayout(dataDir)
@@ -230,7 +176,6 @@ export async function install(p, { dataDir = process.env.CC_DATA_DIR || join(hom
     const dir = join(l.versions, p.version)
     const parts = hostParts(p.platform, p.packages)
     if (!sameInstall(dir, p)) {
-      // Everything lands in a folder of its own first; the version's folder appears by one rename
       const partial = join(l.root, `.partial-${p.version}-${process.pid}`)
       rmSync(partial, { recursive: true, force: true })
       try {
@@ -238,9 +183,6 @@ export async function install(p, { dataDir = process.env.CC_DATA_DIR || join(hom
           const bytes = await fetchChecked(pkg)
           const dest = join(partial, 'node_modules', ...pkg.name.split('/'))
           mkdirSync(dest, { recursive: true })
-          // No path among the arguments (#849): Windows' tar takes its arguments in the ANSI code page, so a profile
-          // folder outside it (a name in another script) reached it as "?????" and the unpack failed. The archive comes
-          // on stdin, and the destination is the working folder, which Windows hands over whole
           const r = spawnSync(tarProgram(), ['-xzf', '-', '--strip-components', '1'], { cwd: dest, input: bytes, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
           if (r.status !== 0) throw new Refusal('unpack', `${pkg.name}: ${(r.stderr || r.error?.message || '').trim().split('\n').at(-1)}`)
         }
@@ -257,14 +199,10 @@ export async function install(p, { dataDir = process.env.CC_DATA_DIR || join(hom
         rmSync(partial, { recursive: true, force: true })
       }
     }
-    // An update installs beside and switches later, once the running host is stopped (plan §10.5):
-    // nothing is pointed at the new version and nothing is removed yet. Without a `current`, no
-    // launcher either, so the lookup still finds the Centralu that runs now
     if (p.activate === false) {
       return { installed: { version: p.version, node: p.node }, current: readPointer(l.current), previous: readPointer(l.previous), removed: [], left: [] }
     }
     const launcher = await ensureManagedLauncher(l, dir, p.version, platform)
-    // Nothing is pruned here: the switch that replaces a version prunes (the launcher's serve --switch, plan §10.5a)
     return { ...switchTo(l, { version: p.version, node: p.node }), removed: [], left: [], launcher }
   } finally {
     unlock()
@@ -275,7 +213,6 @@ function launcherPath(l, platform) {
   return join(l.bin, platform === 'win32' ? 'centralu.cmd' : 'centralu')
 }
 
-/** The launcher reads `current` at every start and never changes (S8): written once, never over */
 async function ensureManagedLauncher(l, dir, version, platform) {
   const launcher = launcherPath(l, platform)
   if (!existsSync(launcher)) {
@@ -288,7 +225,6 @@ async function ensureManagedLauncher(l, dir, version, platform) {
   return launcher
 }
 
-/** `a` at least `b`, both plain `x.y.z` (a prerelease or build suffix is ignored) */
 function atLeast(a, b) {
   const n = (v) => String(v).replace(/^v/, '').split(/[-+]/)[0].split('.').map((x) => Number(x) || 0)
   const [x, y] = [n(a), n(b)]
@@ -296,19 +232,9 @@ function atLeast(a, b) {
   return true
 }
 
-/** A release a dev build can be cut from: a prerelease, since `<base>.local.N` is SemVer only on one (`isLocalBuildVersion`) */
 const DEV_BASE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/
-/**
- * The placeholder a working copy's version files carry since its release version is stamped from the tag at build time
- * (#1501). Never a dev build's base: `0.0.0-dev.local.N` would be older than every release.
- */
 const PLACEHOLDER = /^0\.0\.0-dev(?:\.|$)/
 
-/**
- * The release a dev build of the working copy is cut from, as `scripts/app-version.mjs` resolves it for a local build
- * (#1501): the newest release tag reachable from HEAD there. A commit from before the switch, in a clone without tags,
- * still carries its version in the shim's manifest, which is taken then. An empty string when neither says.
- */
 function devBase(repo, shim) {
   const r = spawnSync('git', ['-C', repo, 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*'], { cwd: repo, encoding: 'utf8', windowsHide: true })
   const tag = r.status === 0 ? String(r.stdout).trim().replace(/^v/, '') : ''
@@ -317,7 +243,6 @@ function devBase(repo, shim) {
   return PLACEHOLDER.test(own) ? '' : own
 }
 
-/** git in the working copy, by name on PATH as the person runs it there; what it printed, or a refusal */
 function git(repo, args) {
   const r = spawnSync('git', ['-C', repo, ...args], { cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
   if (r.error) throw new Refusal('dev_git', r.error.message)
@@ -325,7 +250,6 @@ function git(repo, args) {
   return r.stdout
 }
 
-/** The last line of what a run printed that says anything */
 function lastSaid(...texts) {
   for (const t of texts) {
     const line = String(t ?? '').trim().split(/\r?\n/).filter((l) => l.trim()).at(-1)
@@ -334,18 +258,6 @@ function lastSaid(...texts) {
   return ''
 }
 
-/**
- * A dev build of the host from a git commit (`pnpm remote-dev`, #1036; docs/plans/remote-hub.md §10.11), placed beside
- * what is there as `<base>.local.N` with nothing switched: the dev build's own `serve --switch` stops, switches, starts
- * and checks it (update.ts `handOver`).
- *
- * Checked before anything is built: the working copy's HEAD is exactly `p.commit`, it has no changes unless
- * `p.allowDirty`, it speaks `p.protocol` (the protocol the hub links on), and this Node (the pinned one `current` runs
- * on) is not below its floor. Then the working copy's own `bundle.mjs` runs on this Node into the new version's folder
- * (`CC_BUNDLE_OUT`), its launcher package is copied beside with the version stamped into its `package.json` (what the
- * host says it is, through `CC_HOST_SOURCE`), and `install.json` says where it came from:
- * `source: { kind: 'dev', commit, dirty }`. What the build printed goes to `<data>/remote/dev-build.log`.
- */
 export function devBuild(p, { dataDir = process.env.CC_DATA_DIR || join(homedir(), '.centralu'), platform = process.platform, arch = process.arch } = {}) {
   if (typeof p.repo !== 'string' || !isAbsolute(p.repo)) throw new Refusal('dev_repo', String(p.repo ?? ''))
   if (typeof p.commit !== 'string' || !/^[0-9a-f]{40}$/.test(p.commit)) throw new Refusal('params', 'commit')
@@ -369,20 +281,16 @@ export function devBuild(p, { dataDir = process.env.CC_DATA_DIR || join(homedir(
     if (protocol !== p.protocol) throw new Refusal('dev_protocol', `${protocol} ${p.protocol}`)
     const floor = /(\d+\.\d+\.\d+)/.exec(String(shim.engines?.node ?? ''))?.[1]
     if (floor && !atLeast(process.versions.node, floor)) throw new Refusal('dev_node', `${process.versions.node} ${floor}`)
-    // Found the way the bundler finds it (its own folder, then up), so a hoisted install passes too
     try {
       createRequire(join(repo, 'packages', 'agent-host', 'package.json')).resolve('esbuild')
     } catch {
       throw new Refusal('dev_deps', repo)
     }
-    // The next number after every dev build of this release still there, and any a pointer names
     const local = new RegExp(`^${base.replace(/[.+-]/g, '\\$&')}\\.local\\.([1-9]\\d*)$`)
     let names = []
     try {
       names = readdirSync(l.versions)
-    } catch {
-      // no versions folder: the first one
-    }
+    } catch {}
     const taken = [...names, current.version, readPointer(l.previous)?.version ?? ''].map((n) => Number(local.exec(n)?.[1] ?? 0))
     const version = `${base}.local.${Math.max(0, ...taken) + 1}`
     if (!WORD.test(version)) throw new Refusal('dev_base', version)
@@ -404,7 +312,6 @@ export function devBuild(p, { dataDir = process.env.CC_DATA_DIR || join(homedir(
       writeFileSync(join(hostPkg, 'package.json'), JSON.stringify({ name: `@centralu/host-${target}`, version, files: ['host'] }, null, 2) + '\n')
       const shimDir = join(partial, 'node_modules', 'centralu')
       cpSync(join(repo, 'packaging', 'npm', 'centralu', 'bin'), join(shimDir, 'bin'), { recursive: true })
-      // The platform packages it names are npm's to fetch; here the host sits beside it, as a hub's install puts it
       const { optionalDependencies: _platforms, ...stamped } = shim
       writeFileSync(join(shimDir, 'package.json'), JSON.stringify({ ...stamped, version }, null, 2) + '\n')
       const source = { kind: 'dev', commit: p.commit, dirty: changes > 0 }
@@ -436,5 +343,4 @@ async function main() {
   }
 }
 
-// Run as a program (not imported by a test). Node names its main module by its real path: compare that
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main()

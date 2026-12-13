@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { askToTrust, untrustedLimited } from './DevTrustBanner.js'
 import { devTabKey } from './dev-tab-key.js'
 
-/** The dev browser tab's banner (docs/security-boundaries/dev-browser-tabs.md): the steps that ask for the trust and keep its key */
 const store = new Map<string, string>()
 beforeEach(() => {
   store.clear()

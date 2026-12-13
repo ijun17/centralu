@@ -6,11 +6,6 @@ import { testHost } from '../test-host.js'
 import { hostBusy } from '../idle.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * The sessions module keeps each session's background work (#290): the live set the adapter reports, the ended tasks it
- * keeps listed, the stop and clear requests, and the idle check #297 builds on.
- */
-
 type Fake = SessionHandle & { emit: EventSink; stopped: string[] }
 
 function fakeAdapter(handles: Fake[], opts: { reports?: boolean; stoppable?: boolean } = {}): AgentAdapter {
@@ -103,10 +98,8 @@ describe('a session\'s background tasks in the sessions module (#290)', () => {
     await mgr.processes.restartSession(session.id)
     expect(handles).toHaveLength(2)
     tasks([agent('n')], undefined, handles[1])
-    // The old process says, late, that its task went with it
     tasks([], [agent('a', { status: 'stopped' })], old)
     expect(info().backgroundTasks.map((t) => [t.id, t.status])).toEqual([['n', 'running'], ['a', 'stopped']])
-    // And with nothing ended, a stale set is dropped entirely
     tasks([], undefined, old)
     expect(info().backgroundTasks.map((t) => t.id)).toEqual(['n', 'a'])
   })
@@ -141,10 +134,6 @@ describe('whether a session is idle (#290, for #297)', () => {
     expect(mgr.processes.sessionIdle(session.id)).toEqual({ idle: true })
   })
 
-  /*
-   * The host-wide rule the keeper's idle exit and #352's automatic apply read, fed the sessions module's own list as the assembly
-   * feeds it: a finished turn is not busy, a waiting question or a running background task is.
-   */
   it('the host idle rule over the sessions module’s list: a finished turn is idle, a waiting question or background work is not', async () => {
     const { mgr, session, handles, tasks } = await setup()
     const h = handles[0]!
@@ -154,7 +143,6 @@ describe('whether a session is idle (#290, for #297)', () => {
     h.emit({ type: 'turn_complete', sessionId: session.id })
     expect(mgr.table.listSessions()[0]!.state).toBe('waiting_input')
     expect(busy()).toBe(false)
-    // A question comes inside a turn; answered, the turn goes on (waiting_approval → working) until it ends (#428)
     h.emit({ type: 'state_change', sessionId: session.id, state: 'working' })
     h.emit({ type: 'question_request', sessionId: session.id, requestId: 'q2', questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }] })
     expect(mgr.table.listSessions()[0]!.state).toBe('waiting_approval')

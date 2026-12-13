@@ -6,12 +6,6 @@ import { ExternalApps, type AppRef } from './runtime.js'
 import { IMPORTS_FILE, PROJECT_APPS, plantApp, plantImportedApp } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * Apps an earlier build imported (M4 E-3), now that the review gate is gone (owner, 12-07): a user-folder app is trusted
- * because the person put it there, so the marks that build kept in `app-imports.json` are left unread. A project app
- * follows its project's trust, as before.
- */
-
 const APP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
 const server = { server: { command: process.execPath, args: [APP, '--env', 'API_KEY'] } }
 
@@ -53,7 +47,6 @@ describe('an app an earlier build imported', () => {
     expect(app).toMatchObject({ status: 'stopped', error: null })
     expect(app).not.toHaveProperty('imported')
     expect((await apps.call(userRef('notes'), 'env', {}, { kind: 'view' })).status).toBe('ok')
-    // Left unread: neither rewritten nor moved aside
     expect(readFileSync(join(dataRoot, IMPORTS_FILE), 'utf8')).toBe(marks)
   })
 

@@ -7,24 +7,17 @@ import type { Platform } from '@cc/platform/ports'
 import { startPlatform } from './bootstrap.js'
 import '../../../packages/ui/src/styles/index.css'
 
-/**
- * The only place that knows an implementation (docs/platform-abstraction.md §4). `?mock=1`: the empty in-memory mock
- * Playwright uses; `?demo[=focus|grid|empty|shot]`: a scene on the mock (`shot` is the README's screen); else the host.
- */
 const rootElement = document.getElementById('root')
 if (!rootElement) throw new Error('Root element #root not found')
 
-// The last run's theme before anything is drawn, and the fonts the app is drawn after (firstPaint.ts says why)
 const firstPaint = prepareFirstPaint()
 
 const params = new URLSearchParams(location.search)
 const demo = params.get('demo')
 const root = createRoot(rootElement)
 let rpcClient: RpcClient | null = null
-// A failure is a screen to draw: thrown, it leaves a blank page
 const started = startPlatform<Platform>(location.search, import.meta.env, {
   mock: seedMock,
-  // A dev tab presents the key of the person's trust in every hello, so a reload keeps it (dev-tab-key.ts)
   host: (opts) => createWebPlatform({ ...opts, onRpcClient: (c) => (rpcClient = c), ...(import.meta.env.DEV ? { devTabKey: devTabKey.read } : {}) }),
 })
 
@@ -47,7 +40,6 @@ if (started.error) {
     </main>,
   )
 } else {
-  // Before drawing: the app asks for its lists as it comes up, and a late scene draws a blank screen first
   if (demo !== null) {
     const { seedDemo, isDemoScene } = await import('@cc/platform/mock/demo')
     await seedDemo(started.platform as never, isDemoScene(demo) ? demo : 'focus')

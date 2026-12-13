@@ -7,7 +7,6 @@ import { sessionInfo } from '../../store/store.test-helpers.js'
 const s = (id: string, over: Partial<SessionSummary> = {}) => ({ id, parentSessionId: null, askedBy: null, ...over }) as SessionSummary
 const shape = (list: SessionSummary[]) => orderAsTree(list).map(({ s, depth }) => `${'  '.repeat(depth)}${s.id}`)
 
-/** The sidebar groups a session's children under it by who started them (#561) */
 describe('orderAsTree', () => {
   it('nests every start_agent child under its parent, in its folder or a worktree, in list order', () => {
     expect(
@@ -25,7 +24,6 @@ describe('orderAsTree', () => {
     expect(shape([s('a'), s('b', { starred: true }), s('c'), s('b-child', { askedBy: 'b' }), s('d', { starred: true })])).toEqual(['b', '  b-child', 'd', 'a', 'c'])
   })
 
-  // Sessions are no longer forked (owner 12-07): a busy session's fork stored before (#684) carries the session that asked for it
   it('a stored forkedFrom no longer places a session: an old fork stands under the session that asked for it', () => {
     const rows = [
       sessionInfo('busy'),
@@ -51,7 +49,6 @@ describe('orderAsTree', () => {
     ).toEqual(['asked', 'orphan', 'root', '  child'])
   })
 
-  // #1416: a linked machine's project lists its child without the parent, which stands in another machine's project
   it('leaves at the top level a child whose asker is on another machine, with its own children under it', () => {
     expect(
       shape([
@@ -113,7 +110,6 @@ describe('orderAsTree', () => {
   })
 })
 
-/** A folded parent keeps its row, and the tree its children; the children leave the rows (#666) */
 describe('treeRows', () => {
   const list = [s('parent'), s('kid-1', { askedBy: 'parent' }), s('kid-2', { parentSessionId: 'parent' }), s('plain')]
   const rowsOf = (sessions: SessionSummary[], folded: string[]) =>

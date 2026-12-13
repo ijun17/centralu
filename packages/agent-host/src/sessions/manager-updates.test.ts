@@ -1,7 +1,3 @@
-/**
- * The host through RPC with an in-memory adapter: agent updates and host switches.
- * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { NormalizedEvent } from '@cc/protocol'
@@ -84,7 +80,6 @@ describe('adapter launch settings after a host switch (#589)', () => {
     const project = await addProject()
     const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
-    // A request before the handoff consumes the newly-created session's cold-start note.
     old.emitEvent({ type: 'usage_update', sessionId: session.id, tokens: { inputTokens: 5, outputTokens: 1, cacheReadTokens: 30_000, cacheCreationTokens: 0 }, request: { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 0 } })
     store.settings.deleteAppSetting(`launch_settings:${session.id}`)
     store.settings.deleteAppSetting(`tool_prefix:${session.id}`)
@@ -141,7 +136,6 @@ describe('adapter launch settings after a host switch (#589)', () => {
   })
 })
 
-/** The Assistant at `preset`: only its `centralu` tool runs update_centralu */
 async function assistantAt(preset: 'auto' | 'ask') {
   const orc = await mgr.assistantSlot.assistant()
   await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
@@ -176,10 +170,6 @@ describe('update_centralu: check and install (#581)', () => {
 })
 
 describe('applying an installed update for the Assistant (#665)', () => {
-  /**
-   * One window, played by the test: it answers each request the way the store does (ready or not) and, told to go,
-   * counts a relaunch and reports it started. `ready: false` with a reason stands for "nothing installed".
-   */
   function windowWith(verdict: { ready: true; version?: string } | { ready: false; reason: string }, failGo?: string) {
     const relaunches: string[] = []
     const asked: NormalizedEvent[] = []
@@ -222,7 +212,6 @@ describe('applying an installed update for the Assistant (#665)', () => {
     const w = windowWith({ ready: true })
     const orc = await assistantAt('ask')
 
-    // Denied: nothing goes to the window, and the agent is told not to ask again
     const denied = update(orc.id, 'apply')
     await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -236,7 +225,6 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect((await call).isError).toBeFalsy()
     expect(w.relaunches).toHaveLength(1)
 
-    // "Always" on the apply card covers the next apply of this session, with no card
     const always = update(orc.id, 'apply')
     await vi.waitFor(() => expect(card(orc.id)).toBeTruthy())
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'always', 'project')
@@ -260,7 +248,6 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect((await apply).isError).toBe(true)
   })
 
-  // #1509 (owner, 2026-10-24): with Automatic updates on and nothing else running, the window would relaunch by itself, so no card
   it('ask: with Automatic updates on and the host at rest, relaunches with no card, apart from the asking session', async () => {
     const w = windowWith({ ready: true, version: '9.9.9' })
     const asked: string[] = []
@@ -271,9 +258,7 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(out.text).toContain('relaunching into 9.9.9')
     expect(w.relaunches).toHaveLength(1)
     expect(card(orc.id)).toBeUndefined()
-    // The caller's own turn is not "busy": the host's answer is asked for this session, at the consent and again right before the relaunch
     expect(asked).toEqual([orc.id, orc.id])
-    // Nothing is remembered: it is judged at each apply
     expect(mgr.updates.asked.updateApplyConsents.has(orc.id)).toBe(false)
   })
 
@@ -295,7 +280,6 @@ describe('applying an installed update for the Assistant (#665)', () => {
     const first = await update(orc.id, 'apply')
     expect(first).toMatchObject({ isError: true, text: expect.stringContaining('The shell refused to relaunch.') })
     expect(card(orc.id)).toBeUndefined()
-    // The host is still at rest, yet the second call is carded
     const again = update(orc.id, 'apply')
     await vi.waitFor(() => expect(card(orc.id)?.detail).toEqual(applyCard))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
@@ -331,7 +315,6 @@ describe('applying an installed update for the Assistant (#665)', () => {
     expect(w.relaunches).toEqual([])
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
     expect((await call).isError).toBe(true)
-    // At rest from now on: the same session is not asked
     atRest = true
     expect((await update(orc.id, 'apply')).isError).toBeUndefined()
     expect(w.relaunches).toHaveLength(1)

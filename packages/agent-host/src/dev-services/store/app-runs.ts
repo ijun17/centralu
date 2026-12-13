@@ -2,10 +2,8 @@ import { oneRow } from './rows.js'
 import type Database from 'better-sqlite3'
 import type { AgentUse } from '@cc/protocol'
 
-/** The cap on chain rows the history screen loads beneath one app's roots (M4 D-6, `listAppRuns`) */
 const CHAIN_ROWS_MAX = 500
 
-/** One row of app_runs — the same shape as the runtime's `AppRunRow` (locked together structurally) */
 export type AppRunRecord = {
   id: string
   projectId: string | null
@@ -24,14 +22,8 @@ export type AppRunRecord = {
   sessionId: string | null
 }
 
-/** The run log for external apps (M4 A-6) and the raw text of the failures it keeps */
 export class AppRunRecords {
   constructor(private readonly db: Database.Database) {}
-
-  // ── The run log for external apps (M4 A-6) — this store fills in the app runtime's `RunLedger` ──
-  //
-  // The runtime does not import this class. The runtime declares the shape it needs (RunLedger),
-  // and main.ts passes these methods in as that shape (inverting the dependency from #97).
 
   beginAppRun(r: AppRunRecord): void {
     this.db
@@ -46,15 +38,10 @@ export class AppRunRecords {
       )
   }
 
-  /** Links a running run_agent row to the session that request set up (M4 D-6) */
   linkAppRunSession(id: string, sessionId: string): void {
     this.db.prepare(`UPDATE app_runs SET session_id = ? WHERE id = ?`).run(sessionId, id)
   }
 
-  /**
-   * Closes a run. `agent` is a run_agent row's request and answer (#378), already masked, with the structured output
-   * as JSON text: kept on the row, so the run says what it was asked and what it answered after its session is gone.
-   */
   endAppRun(
     id: string,
     end: {
@@ -76,7 +63,6 @@ export class AppRunRecords {
       )
   }
 
-  /** One run as the record of a deleted app-agent session reads it (#378); null when the run is not in the log */
   appRun(id: string): (AppRunRecord & { tokens: { input: number; output: number } | null; request: string | null; answer: string | null; output: string | null }) | null {
     const r = this.db
       .prepare<unknown[], (AppRunRecord & { tokensIn: number | null; tokensOut: number | null; request: string | null; answer: string | null; output: string | null })>(
@@ -92,12 +78,6 @@ export class AppRunRecords {
     return { ...rest, tokens: tokensIn === null ? null : { input: tokensIn, output: tokensOut ?? 0 } }
   }
 
-  /**
-   * How much of the agents an app requested since `since` were used (M4 D-5) — only run_agent
-   * rows that had a session stand up (a rejected request never set an agent up). A still-running
-   * row is counted, but its duration is not in yet. A row whose session is gone counts by its kept
-   * request (#378: written only once a session stood up, and left empty when its record is deleted).
-   */
   appAgentUse(projectId: string | null, appId: string, since: number): AgentUse {
     const r = oneRow(
       this.db
@@ -112,11 +92,6 @@ export class AppRunRecords {
     return { runs: r.runs, durationMs: r.durationMs, tokens: r.counted > 0 ? { input: r.input, output: r.output } : null }
   }
 
-  /**
-   * Keeps the raw text of a failure, but only the **most recent `keep`** for that app. The raw
-   * text is large and rarely read — what an agent building the app needs to fix it is the last
-   * handful of failures, not all of them.
-   */
   keepAppRunFailure(f: { runId: string; projectId: string | null; appId: string; args: string; result: string | null; createdAt: number }, keep: number): void {
     const tx = this.db.transaction(() => {
       this.db
@@ -133,18 +108,6 @@ export class AppRunRecords {
     tx()
   }
 
-  /**
-   * One app's run log, most recent first — **including the chain beneath each row** (M4 D-6).
-   * A failure whose raw text is still kept is returned with it.
-   *
-   * A root is one of this app's rows whose parent is not also one of this app's rows (called
-   * from the UI or a session, called by a different app, or requested with no open run at all).
-   * `limit` counts roots. Everything below a root is included by following parent links down —
-   * rows for other apps this app called, down to the rows for agents that app in turn requested.
-   * That is what lets a single history screen read "what the UI clicked → another app → an
-   * agent" as one chain. Rows below the roots are capped at `CHAIN_ROWS_MAX`, so an app that
-   * makes requests without end inside a single call cannot hold the screen hostage.
-   */
   listAppRuns(
     projectId: string | null,
     appId: string,
@@ -185,7 +148,6 @@ export class AppRunRecords {
          ORDER BY isRoot DESC, r.created_at DESC, r.rowid DESC LIMIT ?`,
       )
       .all(appId, projectId, limit, limit + CHAIN_ROWS_MAX)
-    // Filling roots first was only the order used for truncation — what is returned is chronological (most recent first)
     rows.sort((a, b) => b.createdAt - a.createdAt || b.seq - a.seq)
     return rows.map(({ failureArgs, failureResult, tokensIn, tokensOut, kept, seq: _seq, isRoot: _isRoot, ...r }) => ({
       ...r,
@@ -195,10 +157,6 @@ export class AppRunRecords {
     }))
   }
 
-  /**
-   * Removes run records outside the retention window, the kept records of deleted app-agent sessions with them (#378:
-   * the trash keeps those for the run log's own 30 days). @returns the number of runs deleted
-   */
   pruneAppRuns(before: number): number {
     const tx = this.db.transaction(() => {
       this.db.prepare(`DELETE FROM app_run_messages WHERE run_id IN (SELECT run_id FROM app_run_records WHERE started_at < ?)`).run(before)
@@ -210,12 +168,6 @@ export class AppRunRecords {
     return tx()
   }
 
-  /**
-   * Closes out runs that never saw an end (once, at startup). When the host dies, the app
-   * process's input also closes and it ends — a row left at `running` would look like it is
-   * running forever. The same reasoning as fixing session state at startup (`HostTenure`, by
-   * `turnCut`): a "live" state is only true while a process backs it.
-   */
   settleUnfinishedAppRuns(error: string): number {
     return this.db.prepare(`UPDATE app_runs SET status = 'error', error = ? WHERE status = 'running'`).run(error).changes
   }

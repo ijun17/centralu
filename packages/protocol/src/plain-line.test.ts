@@ -26,10 +26,8 @@ describe('the first lines of a body for a card (#2229)', () => {
   })
 })
 
-// #2734: one set for every one-line rule; each character on its side of it
 describe('the one set of what a line does not show', () => {
   const hidden = ['\u0000', '\n', '\u0085', '\u2028', '\u2029', '\u202e', '\u2066', '\u061c', '\u200b', '\u2060', '\ufeff', '\u2061', '\u{e0041}']
-  // A name is written with them; between two letters they make a lookalike of another name
   const joiners = ['\u200d', '\u200c', '\u00ad']
   const shown = ['a', ' ', '\u00a0', '\u0645', '👩']
 
@@ -60,11 +58,9 @@ describe('displayName and oneLineText: a name and free text on one line (#120, #
     expect(oneLineText(' a \t\u00a0 b ')).toBe('a b')
     expect(oneLineText('abcdef', 3)).toBe('abc…')
     expect(oneLineText(undefined)).toBe('')
-    // A value that is not text: a number is written out, an object is no text (not '[object Object]')
     expect(oneLineText(42)).toBe('42')
     expect(oneLineText({ name: 'x' })).toBe('')
     expect(oneLineText(['a', 'b'])).toBe('')
-    // Hidden text in tag characters goes; the joiners a name is written with stay
     expect(oneLineText('ok\u{e0049}\u{e0067}x')).toBe('ok x')
     expect(oneLineText('👩\u200d💻 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 co\u00adop')).toBe(
       '👩\u200d💻 \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645 co\u00adop',
@@ -75,7 +71,6 @@ describe('displayName and oneLineText: a name and free text on one line (#120, #
     expect(displayName('ad\u00admin')).toBe('ad min')
     expect(displayName('[\u200dCentralu]')).toBe('[ Centralu]')
     expect(displayName('a\u200cb')).toBe('a b')
-    // The free-text rule keeps them
     expect(oneLineText('ad\u00admin')).toBe('ad\u00admin')
   })
 })

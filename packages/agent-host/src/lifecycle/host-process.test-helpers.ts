@@ -1,11 +1,3 @@
-/**
- * The host's start and ending, run for real: `main.ts` started as the keeper and the window start
- * it, with a login shell of the test's own as the first child it spawns
- * (docs/runtime-lessons/who-starts-what.md ST16, docs/runtime-lessons/host-contract.md HO3, HO7); on Windows, which
- * asks no login shell, an agent CLI of the test's own that the host runs when asked which agents are installed.
- * These are the rules a unit test of one module cannot see, because they are about the order `main.ts` takes its steps in.
- * The harness of the host-process tests: a host started as the keeper and the window start it, ended after each test (`endHosts`).
- */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,9 +15,7 @@ export const posix = process.platform !== 'win32'
 
 const started: ChildProcess[] = []
 const dirs: string[] = []
-/** Ends the hosts a test started, then removes its folders: each test file runs it after each test */
 export async function endHosts(): Promise<void> {
-  // Each host ends before its folder goes: Windows will not delete a folder a live process still has open
   for (const p of started.splice(0)) {
     if (p.exitCode !== null || p.signalCode !== null) continue
     const exited = new Promise((r) => p.once('exit', r))
@@ -35,13 +25,6 @@ export async function endHosts(): Promise<void> {
   for (const d of dirs.splice(0)) await removeTree(d)
 }
 
-/**
- * A data folder, and a login shell that writes the environment it was given to `probe-env` and
- * answers the PATH probe with a folder of its own: the host's first child, spawned by the PATH step.
- *
- * Windows asks no login shell (PA6). Its PATH step adds the folders the tools' installers write to,
- * so one of them is made to exist (`%APPDATA%\npm`) for the step to have something to say.
- */
 export function setup() {
   const dir = tempRoot('cc-lifecycle-')
   dirs.push(dir)
@@ -65,16 +48,10 @@ export function env(s: ReturnType<typeof setup>, extra: Record<string, string> =
   return { ...withoutPath(process.env), PATH: process.env.PATH, CC_DATA_DIR: s.dir, SHELL: s.shell, APPDATA: s.appData, ...TEST_HOST_ENV, ...extra }
 }
 
-/**
- * The environment without its PATH, so one can be set: on Windows a copy of `process.env` keeps the
- * spelling Windows stored (`Path`), and a `PATH` added beside it makes two, of which the child sees
- * either.
- */
 export function withoutPath(e: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(e).filter(([k]) => k.toUpperCase() !== 'PATH'))
 }
 
-/** Starts the host and resolves with its port once its ready line is out */
 export function startHost(s: ReturnType<typeof setup>, args: string[], extra: Record<string, string> = {}) {
   const p = spawn(process.execPath, ['--import', 'tsx', MAIN, '--db', s.db, '--port', '0', ...args], {
     cwd: ROOT,
@@ -102,10 +79,6 @@ export function startHost(s: ReturnType<typeof setup>, args: string[], extra: Re
 
 export const settle = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/**
- * An agent CLI on PATH (`fakeTool`) in `<dir>/bin` that writes the arguments and environment it was given to
- * `<dir>/cli-runs/<name>-<pid>.json` and answers `--version`.
- */
 export function fakeCliOnPath(dir: string, name: string): string {
   const out = join(dir, 'cli-runs')
   mkdirSync(out, { recursive: true })
@@ -116,7 +89,6 @@ export function fakeCliOnPath(dir: string, name: string): string {
   )
 }
 
-/** Asks a running host one RPC over its WebSocket, as a window does */
 export async function rpc(port: number, token: string, method: string, params: unknown): Promise<unknown> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   try {
@@ -137,7 +109,6 @@ export async function rpc(port: number, token: string, method: string, params: u
   }
 }
 
-/** What a hello with `token` gets: `hello_ok`, or the close code it was refused with */
 export function hello(port: number, token: string): Promise<string> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   return new Promise((resolve, reject) => {
@@ -151,5 +122,4 @@ export function hello(port: number, token: string): Promise<string> {
   })
 }
 
-/** A stop that never reaches the host is a failure in seconds, not the runner's timeout */
 export const exitsSoon = (h: { exited: Promise<number | null> }) => Promise.race([h.exited, settle(30_000 * SLOW).then(() => 'still running')])

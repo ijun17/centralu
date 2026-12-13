@@ -5,9 +5,6 @@ import type { FrameRecorder } from '../frames/recorder.js'
 import { CodexClient } from '../codex/client.js'
 import { tapProcess } from './tool-process.js'
 
-/** The frame tap (docs/plans/session-core.md §6.1): it records the lines a process is written and writes, and changes none */
-
-/** What the recorder was given, in order: `in:<line>`, `out:<line>` and `exit:<code>` */
 const log: string[] = []
 const recorder: FrameRecorder = {
   frame: (direction, line) => log.push(`${direction}:${line}`),
@@ -32,7 +29,6 @@ class FakeProc extends EventEmitter {
   exitCode: number | null = null
   killed = false
   kill = () => true
-  /** What reached the process's end of stdin, byte for byte */
   readonly written: Buffer[] = []
   constructor() {
     super()
@@ -66,7 +62,7 @@ describe('the frame tap', () => {
     const proc = new FakeProc()
     tapProcess(proc, recorder)
     const bytes = Buffer.from('{"t":"한글 ✓"}\n')
-    proc.stdout.write(bytes.subarray(0, 8)) // inside the first Korean character
+    proc.stdout.write(bytes.subarray(0, 8))
     proc.stdout.write(bytes.subarray(8, 14))
     proc.stdout.write(bytes.subarray(14))
     proc.stdin.write('{"a":')
@@ -90,7 +86,6 @@ describe('the frame tap', () => {
     expect(Buffer.concat(proc.written).toString()).toBe('{"x":1}\n\n{"y":2}\n{"z":3}\n')
     expect(called).toBe(3)
     expect(Buffer.concat(got).toString()).toBe('a\r\n\n b\n')
-    // A blank line is not a frame
     expect(direction('out:')).toEqual(['out:{"x":1}', 'out:{"y":2}', 'out:{"z":3}'])
     expect(direction('in:')).toEqual(['in:a', 'in: b'])
   })

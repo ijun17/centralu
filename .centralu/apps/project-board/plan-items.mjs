@@ -1,7 +1,5 @@
-// The items an issue plans, and where each went (#2488): what close_issue and queue_merge hold an issue's closing to (pure).
 import { headingKey, itemState } from './rules.mjs'
 
-/** Where a repository keeps its plans; an issue cites a section of one by this path */
 export const PLANS = 'docs/plans'
 
 const TASK = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/
@@ -10,27 +8,18 @@ const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 const FENCE = /^\s*(`{3,}|~{3,})/
 const TABLE_ROW = /^\s*\|/
 const TABLE_RULE = /^\s*\|[\s:|-]+\|\s*$/
-// A table of work: its first column is the step, unit or pull request ("| # | Area | What | Issue |", "| Step | What | Lands |")
 const WORK_TABLE = /^(?:#|no\.?|steps?|units?|prs?|pull requests?|items?|phases?|parts?)$/i
-// Numbered lines are as often facts, causes, options, a bug's steps or a plan's rules: only those under a heading of work are planned
 const WORK = /pull requests?|\bPRs?\b|\bsteps\b|work units?|follow-?ups?|\blater\b|\bphases\b|what is left|\bproposals?\b|\bto ?do\b|\bfix(?:es)?\b|\bplan\b|\bchanges\b|\bscope\b|what to do/i
-// …but not alternatives to pick from (one is built, the rest are not left over), nor a bug's steps to reproduce it
 const CHOICE = /pick one|\boptions?\b|alternatives|\beither\b|to reproduce|\brepro\b/i
 
 const firstCell = (row) => row.replace(TABLE_ROW, '').split('|')[0].replace(/[*_`]/g, '').trim()
 
-/** The fenced block open after `line` (its marker, or null), given the one open before it. */
 function fenceAfter(fence, line) {
   const f = FENCE.exec(line)
   if (!f || (fence && (f[1][0] !== fence[0] || f[1].length < fence.length))) return fence
   return fence ? null : f[1]
 }
 
-/**
- * The items a Markdown text plans, in order: task-list boxes, and under a heading of work its numbered lines and the numbered rows
- * of a table of work. Each is `{ text, state, where }`; `text` takes the item's indented continuation lines. Fenced code and HTML
- * comments are not read.
- */
 export function planItems(markdown, source = 'the body') {
   const items = []
   let heading = ''
@@ -68,11 +57,8 @@ export function planItems(markdown, source = 'the body') {
   return items.map(({ ticked, ...i }) => ({ ...i, state: itemState(i.text, ticked) }))
 }
 
-// A plan named in an issue (docs/plans/<name>.md, a link or an address of it), and the section it cites, if any: §n, #anchor or
-// "Heading", one section per citation
 const NAMED = new RegExp(String.raw`(?:^|[^\w.-])(?:[\w.-]+/)*${PLANS.split('/').at(-1)}/([\w.-]+\.md)(?:#([\w-]+)|\s*§\s*(\d+(?:\.\d+)*)|\s+"([^"\n]+)")?`, 'g')
 
-/** The plan sections a text cites, once each (`{ file, section }`, where `section` is `§n`, `#anchor` or `"Heading"`), and the plans it names with no section cited. */
 export function citedPlans(text) {
   const cited = new Map()
   const named = new Set()
@@ -87,12 +73,9 @@ export function citedPlans(text) {
   return { sections, bare: [...named].filter((f) => !sections.some((c) => c.file === f)) }
 }
 
-// GitHub's anchor for a heading: lower case, punctuation but hyphens out, spaces to hyphens
 const anchorOf = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-')
-// A heading's number: "13" of "13. The pull requests", "3.1" of "3.1 Detail"
 const NUMBER = /^§?(\d+(?:\.\d+)*)\.?(?:[\s)]|$)/
 
-/** The text of a plan's section (its heading to the next heading of its level or above), or null when it has none. */
 export function planSection(markdown, section) {
   const lines = String(markdown ?? '').replace(/\r\n?/g, '\n').split('\n')
   const named = (title) => {

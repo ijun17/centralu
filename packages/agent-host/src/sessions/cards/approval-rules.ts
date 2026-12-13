@@ -1,21 +1,11 @@
 import type { SessionCore } from '../session-core.js'
 import type { ApprovalScope } from '@cc/protocol'
 
-/**
- * What the approval rules reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire
- * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
- */
 export type ApprovalRulesHost = Pick<SessionCore, 'store'>
 
-/**
- * The remembered "always allow" answers (C-2, FR-3): written when a card is answered "always", read for a session's
- * launch, and listed and deleted from Settings. What it reaches
- * of the sessions is `ApprovalRulesHost`.
- */
 export class ApprovalRules {
   constructor(private readonly host: ApprovalRulesHost) {}
 
-  /** The settings screen must be able to see and delete rules (FR-3: make the outcome visible) */
   listApprovalRules(): {
     id: number
     scope: 'session' | 'project'
@@ -34,7 +24,6 @@ export class ApprovalRules {
         matcher: r.matcher,
         decision: r.decision,
         createdAt: r.createdAt,
-        // Included so the settings screen can say which project or session this rule belongs to (#183)
         projectId: r.projectId,
         sessionId: r.sessionId,
       }))
@@ -44,12 +33,6 @@ export class ApprovalRules {
     this.host.store.permissions.deleteApprovalRule(id)
   }
 
-  /**
-   * Saved rules that apply to this session (session-scoped plus project-scoped). Only an `allow` of a scope this build
-   * knows: a newer build may store another decision or scope (#384), and a rule that cannot be read allows nothing.
-   * A project rule with no project (an earlier build stored one from a session with no project) belongs to no
-   * project, so it applies to no session.
-   */
   rulesFor(sessionId: string, projectId: string | null): string[] {
     return this.host.store
       .permissions.listApprovalRules()
@@ -59,11 +42,6 @@ export class ApprovalRules {
       .filter(Boolean)
   }
 
-  /**
-   * Persisting the rule — the adapter only keeps it in memory, so this is needed for it to survive a
-   * restart (C-2). `matcher` is the card's own key, which the caller has checked (`respondApproval`).
-   * A session with no project (#994) has no project to remember for: its project answer is kept for the session.
-   */
   rememberAlways(sessionId: string, sessionProjectId: string | null, scope: ApprovalScope | undefined, matcher: string): void {
     const projectId = scope === 'project' ? sessionProjectId : null
     this.host.store.permissions.addApprovalRule({

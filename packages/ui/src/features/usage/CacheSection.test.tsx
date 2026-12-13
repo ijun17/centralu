@@ -30,7 +30,6 @@ const render = (cache: CacheStats, toolLabel = 'Claude Code') => {
   const html = renderToStaticMarkup(
     <CacheSection cache={cache} toolLabel={toolLabel} canOpen={(id) => id === 'here'} onOpen={() => {}} />,
   )
-  // Text alone, so assertions read as what a person sees
   return { html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') }
 }
 
@@ -49,15 +48,12 @@ describe('CacheSection', () => {
     expect(text).toContain('Uncached input 18.4k')
     expect(text).toContain('Rebuilds 6 of 412 requests')
     expect(text).toContain('6 rebuilds: 3 cache expired (idle 64 min) · 1 model change · 1 compaction · 1 unknown')
-    // Each session that rebuilt says why, under its name
     expect(text).toContain('Finish the composer 1.1M · 3 rebuilds 2 cache expired · 1 model change')
     expect(text).toContain('Most cache writes')
     expect(text).toContain('Finish the composer 1.1M · 3 rebuilds')
-    // A session this screen has opens; one that is gone is named so and is not a button
     expect(html).toMatch(/<button[^>]*data-testid="usage-cache-session-here"/)
     expect(html).toMatch(/<span[^>]*data-testid="usage-cache-session-gone"/)
     expect(text).toContain('Deleted session 540k · 1 rebuild')
-    // The two windows behind one switch, the first one pressed
     expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="usage-cache-window-5h"/)
     expect(text).not.toContain('reports cache reads only')
   })
@@ -78,7 +74,6 @@ describe('CacheSection', () => {
     expect(text).toContain('Codex reports cache reads only, not writes: the hit rate is cached input over all input.')
     expect(text).toContain('Most uncached input')
     expect(text).toContain('Optimize images 260k')
-    // A request that read less than half its input from cache counts as a rebuild for a reads-only tool
     expect(text).toContain('Rebuilds 1 of 412 requests')
     expect(text).toContain('1 rebuild: 1 thread restart')
   })

@@ -1,17 +1,6 @@
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
 import { appScreenHtml, startFixtureHost, type FixtureHost } from './app-views.js'
 
-/**
- * The project board's reader (an issue read inside the view instead of the browser) and its answer
- * box, run in Chromium (board-reader.spec.ts) and WebKit (board-reader-webkit.spec.ts).
- *
- * The board's real screen runs in a real frame from the fixture host (the sandbox proxy, an opaque
- * inner frame) on the AppFrame test bed. Its tool calls are answered by the mock as the server would
- * answer them (tooling/project-board-reader.test.ts runs the server itself against a fake gh), and
- * recorded, so a test sees exactly what the view asked for. Keys are typed with `page.keyboard`, so
- * where the keyboard really is decides what happens (CONTRIBUTING.md).
- */
-
 const BOARD = new URL('../../.centralu/apps/project-board/', import.meta.url)
 const URI = 'ui://project-board/index.html'
 const REPO = 'someone/centralu'
@@ -42,8 +31,6 @@ const BOARD_STATE = {
   items: [item(113, 'Narrow-window reading', 'Needs decision'), item(101, 'Worktree management', 'Needs decision', { priority: 'Medium' }), item(8, 'Polish the design', 'Ready')],
 }
 
-// What read_item answers: the server's rendered HTML, plus three things a renderer bug could let
-// through, which the view's own cleaning has to stop
 const HOSTILE = '<img src="x" onerror="window.__pwned = 1"><a href="javascript:window.__pwned = 2">bad link</a><script>window.__pwned = 3</script>'
 const thread = (number: number, title: string, status: string, comments: { id: string; author: string; html: string }[], needsDecision: boolean) => ({
   content: [{ type: 'text', text: `#${number} ${title}` }],
@@ -108,7 +95,6 @@ const SUMMARIES = {
 
 let fx: FixtureHost
 
-/** What merge_queue answers (#956): one item in each of the screen's groups */
 const QUEUE = {
   content: [{ type: 'text', text: 'queue' }],
   structuredContent: {
@@ -124,13 +110,11 @@ const QUEUE = {
   },
 }
 
-/** The board on the test bed, its tool calls answered as the server would. `failSaves`: how many saves fail first; `queue`: what merge_queue answers */
 async function showBoard(page: Page, { failSaves = 0, queue = null as typeof QUEUE | null } = {}) {
   await page.evaluate(
     ({ board, threads, summaries, failSaves, recorded, queue }) => {
       const w = window as any
       let failures = failSaves
-      // #101's last answer was recorded by an agent already
       const saved: Record<string, any> = { [recorded.key]: recorded.answer }
       let words: string[] = ['Moonbase']
       const wordList = () => ({ content: [{ type: 'text', text: `${words.length} private words.` }], structuredContent: { count: words.length, words } })
@@ -138,7 +122,6 @@ async function showBoard(page: Page, { failSaves = 0, queue = null as typeof QUE
         if (tool === 'show') return { content: [{ type: 'text', text: 'board' }], structuredContent: board }
         if (tool === 'merge_queue' && queue) return queue
         if (tool === 'private_words') return wordList()
-        // Where the release stands, a step further on each read (an agent tagged in between)
         if (tool === 'release_status') {
           w.__releaseReads = (w.__releaseReads ?? 0) + 1
           return w.__releaseReads === 1
@@ -149,7 +132,6 @@ async function showBoard(page: Page, { failSaves = 0, queue = null as typeof QUE
           words = [...words.filter((x) => !(args.remove ?? []).includes(x)), ...(args.add ?? [])].sort()
           return wordList()
         }
-        // The owner's answers, as the server keeps them on this computer (save_answer)
         const withAnswer = (t: any, key: string) => ({ ...t, structuredContent: { ...t.structuredContent, ownerAnswer: saved[key] ?? null } })
         if (tool === 'read_item') return threads[args.item] ? withAnswer(threads[args.item], args.item) : { content: [{ type: 'text', text: 'missing' }], structuredContent: { ok: false, error: { kind: 'not-found', message: `${args.item} is not there.` } } }
         if (tool === 'list_owner_answers')
@@ -182,7 +164,6 @@ function view(page: Page): FrameLocator {
   return page.getByTestId('frame-a').getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 }
 
-/** The calls the view made to one tool, with their arguments */
 const callsTo = (page: Page, tool: string) =>
   page.evaluate((t) => ((window as any).__mock.appToolCalls as { tool: string; args: unknown }[]).filter((c) => c.tool === t).map((c) => c.args), tool)
 
@@ -211,22 +192,17 @@ export function boardReaderTests(): void {
       await expect(reader).toBeVisible()
       await expect(v.locator('#reader-title')).toHaveText('Narrow-window reading')
       expect(await callsTo(page, 'read_item')).toEqual([{ item: `${REPO}#113` }])
-      // The body and the comments, newest last, with the item's labels and board fields
       await expect(reader.locator('.post')).toHaveCount(3)
       await expect(reader.locator('.post').last()).toContainText('The newest comment.')
       await expect(reader.locator('.post').first().locator('table td')).toHaveText(['1', '2'])
       await expect(v.locator('#reader-meta .tag')).toHaveText(['enhancement', 'ui', 'Needs decision', 'High', 'ui'])
       await expect(v.locator('#reader-meta')).toContainText('Open on GitHub')
-      // What the server would never send is still stopped here: no handler, no script, no javascript: link
       await expect(reader.locator('[onerror], script, a[href^="javascript"]')).toHaveCount(0)
       await expect(reader.locator('a', { hasText: 'bad link' })).not.toHaveAttribute('href')
       expect(await v.locator('body').evaluate(() => (window as any).__pwned ?? null)).toBeNull()
-      // A script is dropped whole, not shown as its source
       await expect(reader.locator('.post').first()).not.toContainText('__pwned')
-      // A long code line scrolls inside its block: nothing overflows the reader sideways
       expect(await v.locator('#reader-scroll').evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(0)
 
-      // Esc closes it, and the keyboard is back on the card: Enter reads the same item again
       await page.keyboard.press('Escape')
       await expect(reader).toBeHidden()
       await expect(title).toBeFocused()
@@ -237,12 +213,6 @@ export function boardReaderTests(): void {
       await expect(title).toBeFocused()
     })
 
-    /*
-     * Someone else moved an item while the reader was open: the board read itself again and its
-     * cards are new elements. The card the reader came from is gone from the page, so the keyboard
-     * goes to the card that stands for the same item (a dialog's own focus return would leave it
-     * nowhere).
-     */
     test('when the board reads itself again behind the reader, Esc still returns to the same item\'s card, and the reader reads it again too', async ({ page }) => {
       const v = await showBoard(page)
       const title = v.locator('.card[data-number="113"] .title')
@@ -266,18 +236,12 @@ export function boardReaderTests(): void {
       await expect(v.locator('#reader-title')).toHaveText('Narrow-window reading')
       await v.locator('#reader-thread a[data-item]', { hasText: '#8' }).first().click()
       await expect(v.locator('#reader-title')).toHaveText('Polish the design')
-      // #8 waits on nobody: no answer box
       await expect(v.locator('#answer')).toBeHidden()
       await page.keyboard.press('Escape')
       await expect(v.locator('dialog#reader')).toBeHidden()
       await expect(title).toBeFocused()
     })
 
-    /*
-     * The repository is public: the owner's answer is saved on this computer and never posted as
-     * written. An agent records the decision in English; until then the answer can be changed or
-     * deleted on the item.
-     */
     test('a decision is answered from the reader: saved on this computer, never posted, then changed and deleted', async ({ page }) => {
       const v = await showBoard(page, { failSaves: 1 })
       await v.locator('.card[data-number="113"] .title').click()
@@ -287,16 +251,12 @@ export function boardReaderTests(): void {
       await expect(v.locator('#answer-hint')).toHaveText('Saved on this computer only, never posted to GitHub as you write it. An agent records the decision on #113 in English.')
       await expect(v.locator('.r-summary')).toContainText('Fold it into #406?')
 
-      // Typed the way a person does, then Ctrl+Enter
       await text.click()
       await page.keyboard.type('A로 갑니다. #406에 합칩니다.')
-      // A Ctrl+Enter the input method took (ending a Korean syllable) is not a save: Playwright has
-      // no input method, so the key is sent as the event an engine gives for it
       await text.evaluate((el) => {
         el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true, bubbles: true, cancelable: true }))
       })
       expect(await callsTo(page, 'save_answer')).toEqual([])
-      // A save that fails says why and keeps the text; the second goes through
       await page.keyboard.press('Control+Enter')
       await expect(v.locator('#answer-error')).toHaveText('Not saved: the data folder could not be written.')
       await expect(text).toHaveValue('A로 갑니다. #406에 합칩니다.')
@@ -314,11 +274,9 @@ export function boardReaderTests(): void {
         { item: `${REPO}#113`, text: 'A로 갑니다. #406에 합칩니다.', title: 'Narrow-window reading' },
         { item: `${REPO}#113`, text: 'A로 갑니다. #406에 합칩니다.', title: 'Narrow-window reading' },
       ])
-      // Nothing on the screen can post to GitHub
       const tools = await page.evaluate(() => ((window as any).__mock.appToolCalls as { tool: string }[]).map((c) => c.tool))
       expect(tools.filter((t) => /post|comment|preview/.test(t))).toEqual([])
 
-      // Edit opens it in the box; Esc steps back out of the change, the saved answer as it was
       await v.locator('#answer-change').click()
       await expect(text).toBeFocused()
       await expect(text).toHaveValue('A로 갑니다. #406에 합칩니다.')
@@ -327,13 +285,11 @@ export function boardReaderTests(): void {
       await expect(v.locator('dialog#reader')).toBeVisible()
       await expect(v.locator('#answer-saved-text')).toHaveText('A로 갑니다. #406에 합칩니다.')
       await expect(v.locator('#answer-change')).toBeFocused()
-      // Changed and saved
       await page.keyboard.press('Enter')
       await text.press('End')
       await page.keyboard.type(' B도 괜찮습니다.')
       await v.locator('#answer-save').click()
       await expect(v.locator('#answer-saved-text')).toHaveText('A로 갑니다. #406에 합칩니다. B도 괜찮습니다.')
-      // Deleted: the box takes a new answer
       await v.locator('#answer-delete').click()
       await expect(saved).toBeHidden()
       await expect(v.locator('#answer-note')).toHaveText('Deleted the saved answer.')
@@ -359,7 +315,6 @@ export function boardReaderTests(): void {
       await expect(v.locator('dialog#reader')).toBeVisible()
       await expect(v.locator('#answer-text')).toBeFocused()
       await page.keyboard.type('B')
-      // Closed, the draft waits, and the keyboard is back on the button
       await page.keyboard.press('Escape')
       await expect(answer).toBeFocused()
       await page.keyboard.press('Enter')
@@ -367,11 +322,9 @@ export function boardReaderTests(): void {
       await page.keyboard.press('Control+Enter')
       await expect(v.locator('#answer-saved')).toBeFocused()
       await page.keyboard.press('Escape')
-      // The card says the answer waits for an agent
       await expect(cards.first()).toContainText('Answered, not recorded yet')
       await expect(cards.first().getByRole('button', { name: 'Read your answer' })).toBeVisible()
 
-      // An answer an agent recorded shows with its decision comment, and a new one can be written
       await cards.nth(1).getByRole('button').click()
       await expect(v.locator('#answer-saved-title')).toHaveText('Your last answer')
       await expect(v.locator('#answer-saved-state')).toContainText('recorded in English')
@@ -390,7 +343,6 @@ export function boardReaderTests(): void {
       const opener = v.locator('#words-open')
       await opener.click()
       await expect(v.locator('#words-list li')).toHaveText(['MoonbaseRemove'])
-      // The field takes the next keystroke
       await expect(v.locator('#words-input')).toBeFocused()
       await page.keyboard.type('Side Quest')
       await page.keyboard.press('Enter')
@@ -410,7 +362,6 @@ export function boardReaderTests(): void {
       const v = await showBoard(page, { queue: QUEUE })
       const queue = v.locator('#queue')
       await expect(queue).toBeVisible()
-      // Merged items are history: collapsed under a toggle until it is clicked
       await expect(queue.locator('.q-group .q-label')).toHaveText(['Needs attention1', 'CI2', 'Waiting1'])
       await queue.locator('#queue-merged-toggle').click()
       await expect(queue.locator('.q-group .q-label')).toHaveText(['Needs attention1', 'CI2', 'Waiting1', 'Merged1'])
@@ -418,12 +369,10 @@ export function boardReaderTests(): void {
       await expect(attention).toContainText('fix(ui): keep focus')
       await expect(attention.locator('.why')).toHaveText('#120 conflicts with main (GitHub: DIRTY) at c0ffee0. Rebase it onto main and push.')
       await expect(queue.locator(`.q-row[data-ref="${REPO}#121"] .tag`)).toHaveText('stack over #119')
-      // In a batch (#962): which one, so a pull request whose own run was cancelled says why
       await expect(queue.locator(`.q-row[data-ref="${REPO}#123"] .tag`)).toHaveText('batch 3')
       await expect(queue.locator(`.q-row[data-ref="${REPO}#123"] .tag`)).toHaveAttribute('title', 'Tested together with others on queue/batch-3')
       await expect(queue.locator('.q-row[data-state="merged"]')).toContainText('merged as abcdef1')
       await expect(queue.locator('.q-row[data-state="merged"] button')).toHaveCount(0)
-      // A title reads the pull request in place, like a card's
       await attention.locator('.title').click()
       expect(await callsTo(page, 'read_item')).toEqual([{ item: `${REPO}#120` }])
       await page.keyboard.press('Escape')
@@ -449,10 +398,9 @@ export function boardReaderTests(): void {
         const c = document.querySelector('.card')!.getBoundingClientRect()
         return { queueHeight: q.height, cardBottom: c.bottom, view: window.innerHeight, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }
       })
-      expect(at.queueHeight).toBeLessThan(100) // a header of at most two lines
+      expect(at.queueHeight).toBeLessThan(100)
       expect(at.cardBottom).toBeLessThanOrEqual(at.view)
       expect(at.sideways).toBeLessThanOrEqual(0)
-      // Opening it lists them, and the section scrolls inside itself instead of growing past a third of the view
       await toggle.focus()
       await page.keyboard.press('Enter')
       await expect(queue.locator('.q-row[data-state="merged"]')).toHaveCount(13)
@@ -475,7 +423,6 @@ export function boardReaderTests(): void {
 
     test('the release dialog shows where the release stands, reads again on demand, and Esc gives the keyboard back', async ({ page }) => {
       const v = await showBoard(page)
-      // Nothing queued (#956): no queue section at all
       await expect(v.locator('#queue')).toBeHidden()
       const opener = v.locator('#release-open')
       await opener.click()

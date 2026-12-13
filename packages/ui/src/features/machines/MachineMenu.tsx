@@ -5,18 +5,12 @@ import { RowMenu } from '../sidebar/menus/RowMenu.jsx'
 import { MachineStatusMark } from './MachineStatusMark.jsx'
 import { connectAction, isTrying } from '../settings/MachinesSection.jsx'
 
-/**
- * What the sidebar's machine badge opens: the link's state, last error and last connection, with Connect, so a project
- * whose machine dropped is brought back from its own line. The switches stay in Settings → Machines.
- */
 export function MachineMenu({ open, machine, anchorEl, onClose }: { open: boolean; machine: string; anchorEl: HTMLElement | null; onClose: () => void }) {
   const info = useStore((s) => s.machines[machine])
   const name = info?.name ?? machine
   const status = info?.status ?? 'unreachable'
   const connected = status === 'connected'
-  // An attempt under way: Connect would only start the same one again
   const action = connectAction(status)
-  // An install, update or rollback under way hides Connect and Disconnect, as in Settings → Machines
   const busy = !!info?.operation
   const trying = isTrying(status)
   const pick = thenClose(onClose)

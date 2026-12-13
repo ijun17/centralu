@@ -1,4 +1,3 @@
-/** `guard/promises`: a code comment that promises later work names its issue or says "dropped" (tooling/promises.ts; #2488) */
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -27,7 +26,7 @@ describe('guard/promises', () => {
       '// dropped: a later release removes nothing here, the owner kept the copies',
       '// TODO(#2522): recount after the keeper goes',
     ].join('\n')
-    expect(unownedPromises('src/x.ts', text)).toEqual(['2: a later release sends', '5: TODO', '6: not supported yet'])
+    expect(unownedPromises('src/x.rs', text)).toEqual(['2: a later release sends', '5: TODO', '6: not supported yet'])
   })
 
   it('asks the sentence that holds the promise for its issue, not the whole block', () => {
@@ -39,7 +38,7 @@ describe('guard/promises', () => {
       '  a later release drops this table',
       '*/',
     ].join('\n')
-    expect(unownedPromises('src/x.ts', text)).toEqual(['1: A later release removes', '3: TODO', '5: a later release drops'])
+    expect(unownedPromises('src/x.rs', text)).toEqual(['1: A later release removes', '3: TODO', '5: a later release drops'])
   })
 
   it('reads only comments, and not a quotation in one or words that only sound like a promise', () => {
@@ -50,7 +49,7 @@ describe('guard/promises', () => {
       '// a todo test is skipped, and a later release\'s failed install keeps the offer',
       '// a delete call must not go by unnoticed when a later version of the vendor\'s tool adds one',
     ].join('\n')
-    expect(unownedPromises('src/x.ts', text)).toEqual([])
+    expect(unownedPromises('src/x.rs', text)).toEqual([])
   })
 
   it('reads YAML comments by their #, and an issue number there carries the promise', () => {

@@ -3,23 +3,6 @@ import type { Recorder } from './recorder.js'
 import { seedSshConfig } from '../fixtures/ssh-hosts.js'
 import { uxPending, uxTask } from './task.js'
 
-/**
- * The core tasks (#518): what a person does with Centralu most. Each has a **discoverable** path,
- * everything it needs on screen, and where one exists a **shortcut** path, the expert's (klm.ts
- * `Access`; owner, 2026-10-12: a shortcut is known only to people who already know it, so a task is
- * judged by its discoverable path). They start in the `?demo` scene
- * (packages/platform/src/mock/demo.ts): two projects, four sessions, one waiting for approval, one
- * long conversation, and the "Finish the collapsed composer" session open.
- *
- * Only discoverable paths carry budgets. They are the baseline's numbers (docs/ux-metrics.md,
- * "Baseline"), lowered with each change that makes a task cheaper so the gain is kept (#528: the
- * composer and the typed Add machine form take the keyboard; #529: the open project's +, the Search
- * button): the operator counts exactly, the KLM time with 2% and 0.05 s of headroom, rounded up to a
- * tenth, because the pointing times follow the boxes on screen and fonts differ a little between
- * machines. A change that makes a task cost more fails here; raising a budget is a decision the pull
- * request states.
- */
-
 const OPEN = 'Finish the collapsed composer'
 const APPROVING = 'Clean up leftover processes'
 const DONE = 'Optimize images'
@@ -39,22 +22,16 @@ async function sessionId(page: Page, name: string): Promise<string> {
   return id
 }
 
-/** Opens a session the way the start state needs it, not counted */
 async function open(page: Page, name: string): Promise<void> {
   const id = await sessionId(page, name)
   await page.evaluate((i) => (window as any).__store.getState().focusSession(i), id)
   await expect(page.getByTestId('session-name')).toHaveText(name)
 }
 
-/** Clicks a session's row in the sidebar, labelled by the session's name rather than its id */
 const clickRow = async (u: Recorder, page: Page, name: string) =>
   u.click(page.getByTestId(`session-row-${await sessionId(page, name)}`), { label: `session row "${name}"` })
 
-/** The last thing the person said in the open session */
 const lastSaid = (page: Page) => page.getByTestId('msg-user').last()
-
-// ---------------------------------------------------------------------------------------------
-// Start a new session
 
 const startedThere = async (page: Page) => {
   await expect(page.getByTestId('session-name')).toHaveText('Fix the login bug')
@@ -78,10 +55,6 @@ uxTask({
     await u.press('Enter')
   },
   goal: startedThere,
-  /*
-   * One click and one mental step more than the + took (owner, 2026-10-18: the + on the project row moved the row's
-   * marks on hover, so it went; the project menu's New session is the one door, and it starts at once)
-   */
   budget: { operators: 30, M: 3, H: 2, seconds: 12.8 },
 })
 
@@ -106,9 +79,6 @@ uxTask({
   goal: startedThere,
 })
 
-// ---------------------------------------------------------------------------------------------
-// Answer an approval waiting in another session
-
 uxTask({
   id: 'approve.keyboard',
   task: 'Answer an approval waiting in another session',
@@ -126,10 +96,6 @@ uxTask({
   },
 })
 
-/**
- * The approval was allowed, by the request id the demo raised, and the session on screen is still the one the person
- * was in: answering from a row (#543) does not open the session
- */
 const allowedInPlace = async (page: Page) => {
   await expect
     .poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers.map((a: { requestId: string; decision: string }) => `${a.requestId}:${a.decision}`)))
@@ -160,7 +126,6 @@ uxTask({
   budget: { operators: 9, M: 2, H: 1, seconds: 6.0 },
 })
 
-// The waiting list's y answers the row under its cursor (#543); the row prints it, but the list is opened by a key here
 uxTask({
   id: 'approve.inbox-keyboard',
   task: 'Answer an approval waiting in another session',
@@ -177,12 +142,8 @@ uxTask({
   goal: allowedInPlace,
 })
 
-// ---------------------------------------------------------------------------------------------
-// Answer an approval while typing in its session's composer
-
 const DRAFT = 'Then rerun the tests and'
 
-/** The approving session open, its composer holding a half-written message and the keyboard, not counted */
 async function typingBesideCard(page: Page): Promise<void> {
   await demo(page)
   await open(page, APPROVING)
@@ -196,7 +157,6 @@ const answeredKeepingDraft = async (page: Page) => {
   await expect(page.getByTestId('prompt-input')).toHaveValue(DRAFT)
 }
 
-// The card's Allow button is on screen, one click from the composer
 uxTask({
   id: 'approve-while-typing.mouse',
   task: 'Answer an approval while typing a message in its session',
@@ -211,7 +171,6 @@ uxTask({
   budget: { operators: 5, M: 1, H: 1, seconds: 3.2 },
 })
 
-// mod+⇧Y has to be known (the card prints it while the composer has the keyboard): a shortcut, so no budget
 uxTask({
   id: 'approve-while-typing.keyboard',
   task: 'Answer an approval while typing a message in its session',
@@ -225,10 +184,6 @@ uxTask({
   goal: answeredKeepingDraft,
 })
 
-// ---------------------------------------------------------------------------------------------
-// Switch between two sessions
-
-/** The person was in DONE, then opened OPEN; the task is going back to DONE */
 async function twoSessions(page: Page): Promise<void> {
   await demo(page)
   await open(page, DONE)
@@ -237,10 +192,6 @@ async function twoSessions(page: Page): Promise<void> {
 
 const backIn = async (page: Page) => expect(page.getByTestId('session-name')).toHaveText(DONE)
 
-/**
- * Back, as this keyboard presses it (app/keys.ts `navKeyOf`): ⌘[ on a Mac, Alt+← elsewhere. Ctrl+[ is
- * not back, so `ControlOrMeta+[` would test nothing on Linux. Two keys either way.
- */
 const BACK = process.platform === 'darwin' ? 'Meta+[' : 'Alt+ArrowLeft'
 
 uxTask({
@@ -297,9 +248,6 @@ uxTask({
   budget: { operators: 5, M: 1, H: 1, seconds: 3.3 },
 })
 
-// ---------------------------------------------------------------------------------------------
-// Send a message to another session
-
 const MESSAGE = 'Also convert the SVGs'
 
 const sentThere = async (page: Page) => {
@@ -341,10 +289,6 @@ uxTask({
   budget: { operators: 36, M: 2, H: 2, seconds: 13.8 },
 })
 
-// ---------------------------------------------------------------------------------------------
-// Find a past conversation
-
-/** Something said in OPEN, found while DONE is open */
 async function searchable(page: Page): Promise<void> {
   await demo(page)
   const id = await sessionId(page, OPEN)
@@ -393,9 +337,6 @@ uxTask({
   budget: { operators: 12, M: 2, H: 2, seconds: 6.5 },
 })
 
-// ---------------------------------------------------------------------------------------------
-// Open another machine's app
-
 const NOTES = 'box:_user/notes'
 
 async function linkedMachine(page: Page): Promise<void> {
@@ -435,7 +376,6 @@ uxTask({
   path: 'mouse',
   access: 'discoverable',
   start: linkedMachine,
-  // The app's name: the row's middle is its machine's badge since #734, which opens Settings → Machines
   notes: ["Pressing the app's name; the machine badge beside it opens Settings → Machines"],
   run: async (u, page) => {
     await u.click(page.getByTestId(`app-row-${NOTES}`).locator('.truncate').first())
@@ -460,9 +400,6 @@ uxTask({
   },
   goal: openedNotes,
 })
-
-// ---------------------------------------------------------------------------------------------
-// Add a linked machine
 
 uxTask({
   id: 'add-machine.mouse-manual',
@@ -506,9 +443,6 @@ uxTask({
   goal: async (page) => expect(page.getByTestId('machine-row-build-box')).toContainText('build-box · Linux or macOS'),
   budget: { operators: 17, M: 4, H: 1, seconds: 11.4 },
 })
-
-// ---------------------------------------------------------------------------------------------
-// Add or create a project
 
 uxTask({
   id: 'add-project.mouse',

@@ -2,21 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { HOST_PLATFORM, pathsOf, programFile, rustTarget } from '../../os.js'
 import { launchFor, type ToolLaunch } from '../../tool-launch.js'
 
-/**
- * The program a Codex app-server is started from (#568): the platform binary the npm package ships, not the package's
- * `node` wrapper (`bin/codex.js`, which finds the binary in `@openai/codex-<platform>` and stays alive forwarding signals).
- * Measured (#561, codex-cli 0.160): an idle `codex app-server` is about 160 MB, of which about 43 MB is that wrapper, in
- * every session and short-lived client (usage, models, history, delete).
- *
- * The host finds the binary as the wrapper does and sets the wrapper's two variables: `CODEX_MANAGED_BY_<NPM|PNPM|BUN>`
- * (how to update it) and `CODEX_MANAGED_PACKAGE_ROOT` (without it, `codex doctor` reports "npm-managed launch is missing
- * package-root provenance"). The binary finds its helpers next to itself through `codex-package.json`.
- *
- * Anything that is not that npm layout (a Homebrew cask, a native install, a binary on PATH, a missing platform package)
- * starts through `launchFor`, as does everything when `CC_CODEX_NATIVE=0`, the switch back to the wrapper.
- */
 export type CodexLaunch = ToolLaunch & {
-  /** The environment to start it with, from the host's own */
   env: (base: NodeJS.ProcessEnv) => NodeJS.ProcessEnv
 }
 
@@ -27,9 +13,7 @@ type Deps = {
   read: (path: string) => string
   realpath: (path: string) => string
   launch: (path: string) => ToolLaunch
-  /** The Node a `.js` entry runs under: the host's own (what `launchFor` puts first for a Windows shim) */
   node: string
-  /** `CC_CODEX_NATIVE`: `0` starts the wrapper as before */
   native: boolean
 }
 
@@ -44,7 +28,6 @@ const realDeps = (): Deps => ({
   native: process.env.CC_CODEX_NATIVE !== '0',
 })
 
-/** The platform package's folder under `@openai/` for each target (bin/codex.js, `PLATFORM_PACKAGE_BY_TARGET`, codex-cli 0.160.0) */
 const PACKAGE_BY_TARGET: Record<string, string> = {
   'x86_64-unknown-linux-musl': 'codex-linux-x64',
   'aarch64-unknown-linux-musl': 'codex-linux-arm64',
@@ -60,7 +43,6 @@ export function codexLaunch(command: string, deps: Deps = realDeps()): CodexLaun
   const launch = deps.launch(command)
   if (!deps.native) return plain(launch)
   const path = pathsOf(deps.platform)
-  // The script the command runs: the one a Windows shim names (`node <script>`), or the command itself (a symlink to it)
   const script = launch.command === deps.node && launch.args.length === 1 ? launch.args[0]! : launch.args.length === 0 ? launch.command : null
   if (!script) return plain(launch)
   let real: string
@@ -81,11 +63,6 @@ export function codexLaunch(command: string, deps: Deps = realDeps()): CodexLaun
   const platformDir = triple ? PACKAGE_BY_TARGET[triple] : undefined
   if (!triple || !platformDir) return plain(launch)
   const exe = programFile('codex', deps.platform)
-  /*
-   * Where the wrapper's `require.resolve('<platform package>/package.json')` finds it, without loading anything:
-   * npm nests it in the package's own node_modules; pnpm and a hoisting install put it beside the package (the
-   * node_modules holding `@openai/codex`); older packages carried `vendor/` themselves, the wrapper's fallback.
-   */
   const candidates = [
     path.join(root, 'node_modules', '@openai', platformDir, 'vendor', triple, 'bin', exe),
     path.join(path.dirname(path.dirname(root)), '@openai', platformDir, 'vendor', triple, 'bin', exe),
@@ -109,12 +86,6 @@ export function codexLaunch(command: string, deps: Deps = realDeps()): CodexLaun
 
 const MANAGED_BY = ['CODEX_MANAGED_BY_NPM', 'CODEX_MANAGED_BY_BUN', 'CODEX_MANAGED_BY_PNPM', 'CODEX_MANAGED_BY_VITE_PLUS']
 
-/**
- * Which package manager installed the package, as the wrapper tells it (`detectPackageManager`), for the update
- * command Codex suggests. Bun's global folder and pnpm's `.modules.yaml` are what it looks for; with neither, npm, which
- * is also what the wrapper says when started from outside a package manager (no `npm_config_user_agent`), as the host
- * always starts it.
- */
 function managedBy(root: string, deps: Pick<Deps, 'platform' | 'exists'>): 'NPM' | 'PNPM' | 'BUN' {
   const path = pathsOf(deps.platform)
   if (/[\\/]\.bun[\\/]install[\\/]global[\\/]/.test(root)) return 'BUN'

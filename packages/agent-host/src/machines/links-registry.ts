@@ -18,15 +18,11 @@ import type { MachineRecord } from '../links/link-deps.js'
 import type { MachineDeps } from './linked-machine-life.js'
 import { LinkedMachine } from './linked-machine-ops.js'
 
-/** The hub's machines, each a `LinkedMachine` (linked-machine-ops.ts) */
-
-/** Every link of this hub, and the registry they come from */
 export class Links {
   private machines = new Map<string, LinkedMachine>()
 
   constructor(private readonly deps: MachineDeps) {}
 
-  /** Starts a link for every machine in the registry. Auto reconnect (#1341) decides what happens after the first attempt */
   start(): void {
     for (const record of this.deps.registry.list()) this.startOne(record)
   }
@@ -43,24 +39,19 @@ export class Links {
     return this.all().map((m) => m.info())
   }
 
-  /** Whether this host links any machine: the registry's, so it holds from boot, before `start` */
   linksMachines(): boolean {
     return this.deps.registry.list().length > 0
   }
 
-  /** Whether a qualified id names a session the hub has heard of on a linked machine (grid panels, #82) */
-  /** The linked machine a qualified project id is on, when the hub's mirror knows that project (grid panels of its apps) */
   projectMachine(id: string): string | null {
     const at = qualifiedMachine(this.machines.values(), id)
     return at && (at.machine.lastKnown('projects') ?? []).some((p) => isObj(p) && p.id === at.id) ? at.machine.id : null
   }
 
-  /** The prefix this hub's own sessions go under on its machines (`ownHubLabel`); null on a host that is no hub */
   label(): string | null {
     return ownHubLabel(this.deps)
   }
 
-  /** Whether a machine id is one the person linked */
   linked(machine: string): boolean {
     return this.machines.has(machine)
   }
@@ -74,7 +65,6 @@ export class Links {
     const trimmed = { name: spec.name.trim(), sshTarget: spec.sshTarget.trim() }
     const remote: RemoteSpec = { shell: spec.shell ?? 'posix', wslDistro: spec.wslDistro?.trim() || null, command: spec.command?.trim() || null, dataDir: spec.dataDir?.trim() || null }
     if (remote.shell === 'wsl' && !remote.wslDistro) throw rpcError('A WSL machine needs the distro name (`wsl.exe -l -v` lists them)')
-    // Refused here, by the rule every WSL command applies: stored, it failed every connect and was retried for good
     const badDistro = remote.shell === 'wsl' ? wslDistroError(remote.wslDistro) : null
     if (badDistro) throw rpcError(`${badDistro}; a distro's name is letters, digits, '.', '_' and '-' (\`wsl.exe -l -v\` lists the ones there)`)
     if (remote.command && /[\r\n]/.test(remote.command)) throw rpcError('The remote command must be one line')
@@ -85,7 +75,6 @@ export class Links {
     if (!trimmed.sshTarget || trimmed.sshTarget.startsWith('-') || /\s/.test(trimmed.sshTarget)) {
       throw rpcError('Not an ssh target: use a host alias from ~/.ssh/config, or user@host')
     }
-    // Never the prefix this hub's own sessions go under on its machines, which the new id would then name too
     const own = this.label()
     const taken = new Set(this.machines.keys())
     if (own) taken.add(own)
@@ -93,10 +82,6 @@ export class Links {
     return this.startOne(record).info()
   }
 
-  /**
-   * The hosts of the person's ssh config (#514), each with the machines already linked through it: the
-   * same alias, typed exactly so (an alias is what `machines.add` stores as the target)
-   */
   async sshHosts(): Promise<SshHostList> {
     const read = await listSshHosts(this.deps.ssh ?? {})
     const linked = this.list()
@@ -114,32 +99,24 @@ export class Links {
     }
   }
 
-  /**
-   * What ssh would connect to for a target (`ssh -G`, which opens no connection and loads no key): the Assistant's
-   * add_machine card shows it before anything connects (#1219)
-   */
   resolve(sshTarget: string): Promise<ResolvedHost> {
     return resolveAlias(sshTarget, this.deps.ssh ?? {})
   }
 
-  /** One BatchMode ssh to tell what runs there (probe.ts); the target need not be linked or in the config */
   probe(sshTarget: string): Promise<MachineProbe> {
     return probeTarget(sshTarget, this.deps.ssh ?? {})
   }
 
-  /** The row's Reconnect, and Connect for a disconnected machine (#1134); with Auto reconnect off (#1341) the only way to try again */
   reconnect(id: string, opts: { start?: boolean } = {}): MachineInfo {
     const m = this.need(id)
     m.connect(opts)
     return m.info()
   }
 
-  /** Why no host is started on the machine just now, or null (#1143): what the Assistant's card is gated on */
   startHeldBack(id: string): string | null {
     return this.need(id).startHeldBack
   }
 
-  /** The row's Disconnect (#1134): the link closes and none is tried; the machine and its lists stay */
   async disconnect(id: string): Promise<MachineInfo> {
     const m = this.need(id)
     const op = m.info().operation
@@ -148,16 +125,10 @@ export class Links {
     return m.info()
   }
 
-  /**
-   * One of the machine's other full credentials withdrawn there (#1405). Over its own ssh, without opening the link: a
-   * reopen would pair at the same time and could bring back the line that still lists it, and a Disconnect is the
-   * person's to undo
-   */
   revokeCredential(id: string, credentialId: string): Promise<MachineInfo> {
     return this.need(id).revokeCredential(credentialId)
   }
 
-  /** Auto reconnect on or off for the machine's link (#1341), kept with the machine */
   setAutoReconnect(id: string, autoReconnect: boolean): MachineInfo {
     const m = this.need(id)
     this.deps.registry.setAutoReconnect(id, autoReconnect)
@@ -174,7 +145,6 @@ export class Links {
     return m.info()
   }
 
-  /** Why an install, update, rollback or uninstall would be refused before it starts, or null (#1219) */
   installRefusal(id: string, kind: MachineOperation['kind']): string | null {
     return this.need(id).operationRefusal(kind)
   }
@@ -187,21 +157,14 @@ export class Links {
     return this.active(id).update(opts)
   }
 
-  /**
-   * Whether an idle `machines.update` of this machine is the catch-up to this hub's version that automatic updates cover
-   * (#1508, `LinkedMachine.followsHub`): the check transport/method-rights.ts asks for an agent's call. False for a machine
-   * that is not linked
-   */
   followsHub(id: string): boolean {
     return this.machines.get(id)?.followsHub() ?? false
   }
 
-  /** Every connected machine on an older release starts following this hub's version (#1508): automatic updates went on */
   followHub(): void {
     for (const m of this.machines.values()) m.followHub()
   }
 
-  /** Ends an update's wait for the sessions there to finish (#1399) */
   cancelUpdate(id: string): MachineInfo {
     const m = this.need(id)
     if (!m.cancelUpdate()) throw rpcError(`No update is waiting for the sessions on ${m.name} to finish`)
@@ -224,12 +187,10 @@ export class Links {
     return this.need(id).activity()
   }
 
-  /** That machine's "Allow auto from a linked computer", read or set over the link (#1273) */
   hubAuto(id: string, allowed?: boolean): Promise<'on' | 'off' | 'unreachable'> {
     return this.need(id).hubAuto(allowed)
   }
 
-  /** Tells every connected machine the agent settings this hub governs (`HUB_SETTINGS`) */
   async offerHubSettings(): Promise<void> {
     await Promise.all([...this.machines.values()].map((m) => m.offerHubSettings()))
   }
@@ -240,10 +201,6 @@ export class Links {
     return m
   }
 
-  /**
-   * The machine, connected first when it was disconnected (#1134): what the person asks of it runs over its ssh, which
-   * the link closed, and an update waits for the new host's hello on the link
-   */
   private active(id: string): LinkedMachine {
     const m = this.need(id)
     m.openForOperation()
@@ -254,14 +211,12 @@ export class Links {
     const m = this.machines.get(id)
     if (!m) throw rpcError(`No linked machine ${id}`)
     this.machines.delete(id)
-    // Its sessions stop seeing this hub at once, while the link can still say so (#550)
     await m.withdrawOffer()
     await m.stop()
     this.deps.registry.remove(id)
     this.deps.mirror.forget(id)
     m.pendingDeletes.forget()
     m.sessionMarks.forget()
-    // Its sessions and projects leave the UI's lists
     this.deps.broadcast({ type: 'machine_resync', machineId: id })
   }
 

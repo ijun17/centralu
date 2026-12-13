@@ -4,16 +4,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { belowFloor, floorOf, oldNodeSentence } from '../packaging/npm/centralu/bin/node-floor.mjs'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
-
-/**
- * The launcher refuses a Node below the floor before it starts a host (#699). The bundled database
- * module declares Node-API 10, which Node has from 22.14.0; under 22.12.0 the host crashed on its
- * first database call (an access violation on Windows, SIGSEGV on macOS) and the person got the raw
- * end of `serve.log`. The floor is `engines.node` of the npm package (`tooling/engines.test.ts`).
- */
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CLI = join(ROOT, 'packaging/npm/centralu/bin/centralu.mjs')
@@ -45,7 +37,6 @@ describe('the floor and its sentence', () => {
     expect(belowFloor('22.14.0', '22.14.0')).toBe(false)
     expect(belowFloor('22.23.3', '22.14.0')).toBe(false)
     expect(belowFloor('24.21.0', '22.14.0')).toBe(false)
-    // A version it cannot read is not a reason to refuse
     expect(belowFloor('', '22.14.0')).toBe(false)
   })
 
@@ -60,7 +51,6 @@ describe('the floor and its sentence', () => {
 })
 
 describe('centralu serve under a Node below the floor', () => {
-  /** Runs the launcher with `process.versions.node` faked, and a host entry that leaves a mark if anything starts it */
   function run(args: string[], fake: string, realEntry = false) {
     const dir = tempDir()
     const preload = join(dir, 'fake-node.mjs')
@@ -84,7 +74,6 @@ describe('centralu serve under a Node below the floor', () => {
     expect(r.stderr.trim()).toBe(`centralu serve: ${oldNodeSentence('22.12.0', '22.14.0')}`)
     expect(r.stdout).toBe('')
     expect(r.started).toBe(false)
-    // Nothing was written either: no state, no log, no data folder
     expect(existsSync(r.data)).toBe(false)
   })
 

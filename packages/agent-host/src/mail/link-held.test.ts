@@ -1,7 +1,3 @@
-/**
- * Mail an earlier build held for its link (`held = 'link'`) never goes now (nothing holds mail for a link, design §9): as the mail starts, each
- * sender is told once with the notice of tasks that did not arrive, and is not told again on the next start. Over a real store.
- */
 import { describe, expect, it } from 'vitest'
 import { Store } from '../dev-services/store.js'
 import { sessionAddress } from '../kernel/address.js'
@@ -26,7 +22,6 @@ describe('mail an earlier build held for its link', () => {
     expect(told()[0]!.message.body).toMatch(new RegExp(`^not-arrived ${ID} to `))
     expect(store.mailbox.messages.recipient(ID, THERE)).toMatchObject({ held: 'link', deliveredAt: null })
     first.stop()
-    // The notice was read and swept since: the next start of the mail on the same store tells it no more
     const notice = told()[0]!.message.id
     store.mailbox.messages.deleteRows([{ messageId: notice, recipient: at('a') }])
     expect(store.mailbox.messages.message(notice)).toBeUndefined()

@@ -15,60 +15,38 @@ import type { RestartHost } from './restart-policy.js'
 import { isAppAgent, wasBuilder } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
-/** `orchestrator_apps_notice:<session id>`: set once an Assistant's first turn by a build since #1205 has gone in (purged with the session) */
 export const ROOT_APPS_NOTICE_PREFIX = 'orchestrator_apps_notice:'
 
-/**
- * What the app wiring reaches of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
- * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
- */
 export type SessionAppWiringHost = Pick<SessionCore, 'adapters' | 'meta' | 'onEvent' | 'store'> &
   { readonly sessionTexts: SessionTexts } &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   { roleOf: (sessionId: string) => RoleName | null } & {
-    /** A session's row, or `session_not_found` */
     sessionOf: (sessionId: string) => SessionInfo
-    /** The tool a session starts on in a project, the app's agent's default: `ToolRegistry.defaultToolFor` */
     defaultToolFor: (projectId: string | null) => ToolName | null
     readonly hostCards: Pick<SessionCards['hostCards'], 'askHost'>
-    /** `AssistantProposals.migrateApprovedMcpServers`, typed here: sessions/assistant/rpc.ts imports back into this file through the MCP tools */
     migrateApprovedMcpServers: (rt: ExternalApps) => void
-    /** The MCP module's words for an app call and an attach, and the `run_status` tool it adds to every app (tools/app-call-texts.ts) */
     readonly appCallTexts: AppCallTexts
     readonly attachTexts: AttachTexts
     readonly runStatusSpec: Omit<AppToolSpec, 'name'>
   }
 
-/**
- * The external app runtime as the sessions meet it (M4 A-5, #371): the hub that attaches apps to a session, another
- * project's apps attached on demand, the session's share of the broker, and an app set that changed under a live process
- */
 export class SessionAppWiring {
   constructor(
     private readonly host: SessionAppWiringHost,
     private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
   ) {}
 
-  /** Where external apps are attached to a session (M4 A-5): null on a host with no runtime (most tests), where a session takes no apps */
   appsHub: SessionAppsHub | null = null
-  /** Another project's apps, attached on demand (#371 part A) — null exactly when `appsHub` is */
   appAccess: AppAccess | null = null
-  /**
-   * What the app checks need of a session being started (`createSession`), by id, until its row is saved (#1638): the tool profile and the preset
-   * are read from the host's record of sessions, which does not have it yet, and a handoff's copied apps are counted when the process starts
-   */
   readonly starting = new Map<string, { permissionPreset: PermissionPreset; role: RoleName | null }>()
 
-  /** The session's share of the broker's body (M4 D) — called only after the runtime's gate has verified the
-   * declaration */
   private brokerHost(): BrokerHost {
     return {
       defaultAgentTool: (projectId) => this.host.defaultToolFor(projectId),
       startAgent: (req) => this.modules().apps.sessions.startAppAgent(req),
       hostData: (name, app) => this.modules().apps.sessions.appHostData(name, app),
       agentLabel: (tool) => this.host.adapters.get(tool)?.descriptor.label ?? tool,
-      // A session of a linked host that called the app hears it there (#1938); one of this host's gets it as mail, needing no reply
       appNotice: async (sessionId, text, app) => {
         const linked = this.linkedNotices.peek()?.(sessionId, text, app)
         if (linked) return linked
@@ -79,22 +57,14 @@ export class SessionAppWiring {
     }
   }
 
-  /** Where an app's notice to a session of a linked host goes (#1938, apps/apps-across.ts `linkedNotices`); unset: its own */
   readonly linkedNotices = later<(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }) => Promise<void> | null>("a linked host's app notices")
-  /** Where a hop for a linked host's session is decided (apps/apps-across.ts `linkedApprovals`) */
   readonly linkedApprovals = later<LinkedApprove>("a linked host's hop asks")
 
-  /** A linked host's ask about a hop of a chain made for a session here (`host.approveAppCall`, `hub.approveAppCall`): `approveForLinked` */
   async linkedApproveIn(peer: { id: string; name: string }, p: LinkedApproveParams, signal: AbortSignal): Promise<{ refused: string | null }> {
     if (!this.host.meta.get(p.session) || !this.appsHub) throw rpcError('That session is not here')
     return { refused: (await this.appsHub.approveForLinked(peer, p, signal)) ?? null }
   }
 
-  /**
-   * A linked host's app's notice to a session here (#1938, `host.appNotice` / `hub.appNotice`): mail from that app, needing no
-   * reply, as an app here sends (design §12), only to a session that has that app now (it called it, so it holds it). The
-   * app's project is named by the host it came from (`hostId`, the link's), never by the notice
-   */
   async linkedNoticeIn(hostId: string, p: LinkedAppNoticeParams): Promise<void> {
     const m = this.host.meta.get(p.session)
     const hub = this.appsHub
@@ -106,27 +76,19 @@ export class SessionAppWiring {
     this.modules().mail.view.appMail(ref, m.id, { text: p.text, needsReply: false })
   }
 
-  /** The app runtime, once it is made (apps/host-runtime.ts): the hub and the on-demand access are built over it */
   attachRuntime(rt: ExternalApps, opts?: Omit<ConstructorParameters<typeof SessionAppsHub>[1], 'onDemand' | 'texts' | 'runStatus' | 'linkedApprovals'>): void {
     this.appAccess?.dispose()
     this.appsHub?.dispose()
-    /*
-     * What a session attached itself (#371 part A) is counted by the hub on every count, through this
-     * port — the hub keeps no copy, so trust and an app's state are read fresh each time.
-     */
     const settings = this.host.store.settings
     this.appsHub = new (this.modules().apps.SessionAppsHub)(rt, {
       ...opts,
       linkedApprovals: this.linkedApprovals,
       texts: this.host.appCallTexts,
       runStatus: this.host.runStatusSpec,
-      // The person's say on an app call, at the call (#2231): the preset now, and the host's card
       approval: {
         preset: (id) => (this.host.meta.get(id) ?? this.starting.get(id))?.permissionPreset ?? UNKNOWN_PRESET,
-        // The preset is decided at the call (`asksAbout`), so the card stands whatever the session's preset
         ask: (id, detail, signal) => this.host.hostCards.askHost(id, detail, signal),
       },
-      // The names a session has seen stay with their apps for its life (#1141), kept with the session
       names: {
         load: (id) => {
           const raw = parseJson(settings.appSetting(`${this.modules().apps.APP_NAMES_PREFIX}${id}`))
@@ -137,12 +99,6 @@ export class SessionAppWiring {
       projectName: (id) => this.host.store.projects.listProjects().find((p) => p.id === id)?.name,
       onDemand: {
         attached: (id) => this.appAccess?.attached(id) ?? [],
-        /*
-         * Only while the session holds the reader set (#382): an `app` call and detach_app are part of it, so a
-         * session the person turned the set off for (or that became a manager) would keep tools it can no
-         * longer detach. The records stay; they count again once the set is back. The Assistant holds them
-         * as commands (#1205), for the root apps it attaches.
-         */
         allowed: (session, app) => {
           const role = this.host.roleOf(session.id) ?? this.starting.get(session.id)?.role ?? null
           return role !== null && (this.appAccess?.allowed(session, app) ?? false)
@@ -163,23 +119,13 @@ export class SessionAppWiring {
       matchProjects: this.modules().projects.matchProjects,
       ...(opts?.toolListWaitMs !== undefined ? { toolListWaitMs: opts.toolListWaitMs } : {}),
     })
-    // An app call's progress ("waiting on the person to approve in session X", M4 D) is running output on its tool card
-    // (`tool_output_delta`: shown, never recorded); without it the card says only "still running"
     this.appsHub.onCallProgress((p) => {
       if (this.host.meta.has(p.sessionId)) this.host.onEvent({ type: 'tool_output_delta', sessionId: p.sessionId, callId: p.callId, text: `${p.message}\n` })
     })
-    // The session's share of the broker's body (M4 D): the runtime knows nothing about sessions
     rt.attachBrokerHost(this.brokerHost())
-    // Migrates a previously approved MCP server into an app (A-7) — this runs before any session comes up, so
-    // the Assistant has it from the very start
     this.host.migrateApprovedMcpServers(rt)
   }
 
-  /**
-   * Whether a session can use one app's tools right now (#308, `apps.reach`) — asked when an item from
-   * that app's view is dropped on the session's composer. Decision 4 with the session as `appsFor`
-   * sees it (a session stood up by an app gets none).
-   */
   appReach(sessionId: string, ref: AppRef): AppReach {
     const m = this.host.sessionOf(sessionId)
     if (!this.appsHub) return { reachable: false, reason: 'unavailable' }
@@ -187,30 +133,15 @@ export class SessionAppWiring {
     return this.appsHub.reach(key, ref)
   }
 
-  /** The hub for a session's app attachments — an inline app view (M4 B-1) listens to a session's app calls
-   * here. null if there is no runtime */
   sessionAppsHub(): SessionAppsHub | null {
     return this.appsHub
   }
 
-  /**
-   * An inline app view's event (M4 B-1). This event is produced by the host (inline-views.ts), not an
-   * adapter, but goes through the same path — recorded (open and rejected only, with no body) and
-   * broadcast. An event for a deleted session is dropped.
-   */
   recordAppView(e: Extract<NormalizedEvent, { type: 'app_view' }>): void {
     if (!this.host.meta.has(e.sessionId)) return
     this.host.onEvent(e)
   }
 
-  /**
-   * The line an Assistant reads once, on its first turn since #1205, when it had root apps attached before: its earlier
-   * turns used `mcp__app-<id>__*` names that are gone now, and nothing else tells it why. Asked on every turn delivered;
-   * the first one for an Assistant marks it (`ROOT_APPS_NOTICE_PREFIX`), whether or not there was anything to say,
-   * so a new Assistant, or one that attaches a root app later, never reads it. "Had root apps" is read from the names
-   * it has seen (`session_app_names:<id>`, #1141): a project's key there, for an Assistant, was a root app given to
-   * it, unless it is attached now (one carried through an adoption, `UserAppAdoptionRecords.carry`).
-   */
   rootAppsNotice(sessionId: string): string | null {
     const m = this.host.meta.get(sessionId)
     if (!m || !isAssistantKind(m.kind)) return null
@@ -225,11 +156,6 @@ export class SessionAppWiring {
     return hadRootApp ? this.host.sessionTexts.rootApps : null
   }
 
-  /**
-   * Turns a project app off on this computer, or on again (#1938, `apps.setOff`, docs/plans/remote-hub.md §13.7). The
-   * runtime reads it fresh; off also stops a running copy, and the session side recounts, so no session here keeps an
-   * app that is off.
-   */
   setAppOff(ref: { projectId: string; appId: string }, off: boolean): void {
     const rt = requireService(this.appsHub, NO_EXTERNAL_APPS).rt
     if (!rt.list().some((a) => sameApp(a, ref))) {
@@ -239,23 +165,11 @@ export class SessionAppWiring {
     rt.appSettingsChanged(ref)
   }
 
-  /** App attachment for a single handle — passed to the adapter, and closed together whenever the adapter
-   * that owns it closes */
   appsFor(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): SessionApps | undefined {
-    /*
-     * No app is ever attached to an agent session stood up at an app's request (M4 D-1) — not even on
-     * resume (a person continuing the conversation after it finished). Attaching one would let that
-     * session's agent call a project's own apps. That would let apps not even in `uses.apps` become
-     * reachable through the agent (the agent carries an app's own declaration past its boundary), and
-     * a called app asking for another agent would form a loop that sits entirely outside the chain (the
-     * depth limit only counts a chain of app-to-app calls). The agent here only ever unpacks a single
-     * piece of text the app handed it.
-     */
     if (this.isAppAgentSession(m)) return undefined
     return this.appsHub?.attach({ id: m.id, kind: m.kind, projectId: m.projectId }) ?? undefined
   }
 
-  /** Is this an agent session stood up at an external app's request (M4 D-1; `isAppAgent` in tool-profiles.ts) */
   isAppAgentSession(m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>): boolean {
     return isAppAgent({ kind: m.kind, appId: m.appId ?? null, builder: wasBuilder(this.host.store.adoption.builders(), m) })
   }

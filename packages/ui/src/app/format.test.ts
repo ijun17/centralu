@@ -129,11 +129,6 @@ describe('formatDuration', () => {
   })
 })
 
-/*
- * The times in the conversation (owner, 2026-10-18): the clock time under a bubble, the day on a divider, both in
- * English whatever the system's language. Moments are built in local time, as the screen reads them. Newer ICU puts a
- * narrow no-break space before AM/PM, so spaces are compared as spaces.
- */
 const spaced = (s: string) => s.replace(/\s/g, ' ')
 
 describe('formatSaidAt', () => {
@@ -162,7 +157,6 @@ describe('dayKey', () => {
     const next = new Date(2026, 9, 19, 0, 0).getTime()
     expect(dayKey(morning)).toBe(dayKey(night))
     expect(dayKey(next)).not.toBe(dayKey(night))
-    // The same day of another month or year is another day
     expect(dayKey(new Date(2026, 10, 18).getTime())).not.toBe(dayKey(morning))
     expect(dayKey(new Date(2027, 9, 18).getTime())).not.toBe(dayKey(morning))
   })

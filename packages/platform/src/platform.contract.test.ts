@@ -1,7 +1,3 @@
-/**
- * One contract suite against every implementation (mock, web, Tauri), so they cannot drift apart. Tauri runs on the
- * same real host with a fake shell; its own seams with the shell are in tauri/*.test.ts.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,7 +27,6 @@ import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '
 import type { ApprovalDecision, NormalizedEvent, ToolName } from '@cc/protocol'
 import { APP_VERSION, DEFAULT_NOTIFY_POLICY, DEFAULT_UI_PREFERENCES as UI_DEFAULTS, REGISTRY_UNREACHABLE, SESSION_NAME_HIDDEN, agentDepthOf } from '@cc/protocol'
 
-/** The defaults as a fresh install reads them: the host has carried the notification switches into the record on the first read (#1306) */
 const DEFAULT_UI_PREFERENCES = { ...UI_DEFAULTS, notifyPolicy: DEFAULT_NOTIFY_POLICY }
 import type { Platform } from './ports/index.js'
 import { createMockPlatform } from './mock/index.js'
@@ -39,20 +34,14 @@ import { trustedProject } from './mock/trusted-project.test-helpers.js'
 import { createWebPlatform } from './web/index.js'
 import { createTauriPlatform } from './tauri/index.js'
 
-/*
- * The Rust shell's commands, answered as on a Mac; everything else goes over the WebSocket to the real host. A command
- * not given here fails, as one missing from the handler list would, with a bare string as Rust's `Err(String)` does.
- */
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd: string, args?: Record<string, unknown>) => fakeShell(cmd, args) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({}) }))
 vi.mock('@tauri-apps/plugin-notification', () => ({ isPermissionGranted: async () => true, requestPermission: async () => 'granted', sendNotification: () => {} }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => null }))
 
-/** The host a Tauri implementation being created attaches to, as the shell's `host_info` reports it */
 let shellHost: { port: number; token: string } | null = null
 
-/** A Tauri command rejects with a plain string, not an Error: what the shell layer has to cope with (#972) */
 function rustRejects(reason: string): never {
   const plain: unknown = reason
   throw plain
@@ -64,7 +53,6 @@ async function fakeShell(cmd: string, args?: Record<string, unknown>): Promise<u
       return shellHost
     case 'host_error':
       return null
-    // The app runs the host itself (`pnpm app:dev`): no keeper, so no relaunch swap and no background mode
     case 'host_build':
       return { mode: 'direct' }
     case 'window_controls_inset':
@@ -73,7 +61,6 @@ async function fakeShell(cmd: string, args?: Record<string, unknown>): Promise<u
       return { mod: '⌘', alt: '⌥', join: '' }
     case 'file_manager_name':
       return 'Finder'
-    // The OS trash takes the file out of its folder; this one does not keep it
     case 'trash_path':
       rmSync(String(args?.path), { recursive: true })
       return null
@@ -85,7 +72,6 @@ async function fakeShell(cmd: string, args?: Record<string, unknown>): Promise<u
   }
 }
 
-/** The minimal real host for testing the web implementation (only the adapter is fake) */
 class EchoHandle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string, private emit: EventSink) {}
@@ -93,12 +79,10 @@ class EchoHandle implements SessionHandle {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text: `echo:${text}` })
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
   }
-  /** Answered requests: a second answer finds nothing to resolve, as a real adapter's (claude session-cards.ts) */
   private readonly answered = new Set<string>()
   respondApproval(requestId: string, decision: ApprovalDecision): boolean {
     if (this.answered.has(requestId)) return false
     this.answered.add(requestId)
-    // The agent goes on with the call it asked about; the turn ends when it does, not with the answer
     this.emit({ type: 'approval_resolved', sessionId: this.sessionId, requestId, decision })
     return true
   }
@@ -106,7 +90,6 @@ class EchoHandle implements SessionHandle {
   async dispose() {}
 }
 class EchoAdapter implements AgentAdapter {
-  /** Each session's event sink, so a test can speak as the agent tool (`Harness.agentSays`) */
   readonly sinks = new Map<string, EventSink>()
   readonly tool: ToolName = 'claude'
   readonly descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' }
@@ -118,22 +101,15 @@ class EchoAdapter implements AgentAdapter {
   }
 }
 
-/**
- * `offerUpdate`: as if that version were on the registry. `makeDir`: the port cannot create a folder (left out on
- * purpose, #19), so a move's target is set up per implementation; the moving itself goes only through the port.
- */
 type Harness = {
   platform: Platform
   cleanup: () => Promise<void>
   offerUpdate: (version: string) => void
   makeDir: (root: string, rel: string) => void
-  /** Puts a theme file somewhere outside the themes folder and answers its path (what Import is given) */
   outsideThemeFile: (name: string, text: string) => string
-  /** Events as the session's agent tool would send them: the host hears them from its adapter, the mock from `emit` */
   agentSays: (events: NormalizedEvent[]) => void
 }
 
-/** The web implementation, connected straight to the real host */
 const makeWeb = () =>
   makeOnRealHost(async (port, token) =>
     createWebPlatform({
@@ -143,7 +119,6 @@ const makeWeb = () =>
     }),
   )
 
-/** The Tauri implementation, started as the desktop starts it, with `fakeShell` for the Rust shell */
 const makeTauri = () =>
   makeOnRealHost(async (port, token) => {
     shellHost = { port, token }
@@ -154,16 +129,11 @@ const makeTauri = () =>
     }
   })
 
-/** A real host (only the agent adapter is fake), with the implementation `connect` builds on top of it */
 async function makeOnRealHost(connect: (port: number, token: string) => Promise<Platform>): Promise<Harness> {
   const store = new Store()
   const echo = new EchoAdapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', echo]])
   const mgr = testHost(store, adapters, (e) => server.broadcast(e))
-  /*
-   * The registry, `npm i -g`, the global package and the installed copy are all fakes (`isolatedUpdateService`):
-   * otherwise a test could reach the real registry, or swap or wait on this machine's global package (#2299).
-   */
   let registryVersion: string | null = null
   const updates = isolatedUpdateService((status) => server.broadcast({ type: 'update_status', status }), {
     fetchLatest: async () =>
@@ -171,11 +141,9 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
         ? { ok: false as const, reason: REGISTRY_UNREACHABLE }
         : { ok: true as const, version: registryVersion },
   })
-  // The themes folder is a temp directory: the real service, never the person's data folder
   const themesRoot = mkdtempSync(join(tmpdir(), 'cc-contract-themes-'))
   const themes = new ThemeFiles(join(themesRoot, 'themes'), () => server.broadcast({ type: 'themes_changed' }))
   await themes.start()
-  // No tool reads an installed version here: this suite never runs a real CLI (#297)
   const agentVersions = new AgentVersionService({
     tools: () => [],
     sessions: mgr.table,
@@ -183,7 +151,6 @@ async function makeOnRealHost(connect: (port: number, token: string) => Promise<
     notes: mgr.sessionSettings,
     publish: (status) => server.broadcast({ type: 'agent_versions', status }),
   })
-  // The person's side of the mailbox over this store (#1347), wired as main.ts wires it; its delivery is not started, so nothing is delivered
   const hostMailbox = hostMail(store, mailSessionsOf(mgr), { hostId: 'hub-contract', texts: MAIL_TEXTS })
   const mail = new MailPerson(hostMailbox.mailbox, store.mailbox, { session: () => undefined })
   const server = new HostServer({
@@ -227,7 +194,6 @@ async function makeMock(): Promise<Harness> {
     offerUpdate: (version) => {
       platform.registryVersion = version
     },
-    // The mock's file tree is "parent path → entries", so one folder is one row under its parent plus an empty list
     makeDir: (_root, rel) => {
       const cut = rel.lastIndexOf('/')
       const parent = cut < 0 ? '' : rel.slice(0, cut)
@@ -266,7 +232,6 @@ describe.each([
   let h: Harness
   let events: NormalizedEvent[]
 
-  // A fresh implementation per case: with one shared, a case run alone (`-t`) or reordered fails for another's reason
   beforeEach(async () => {
     h = await make()
     events = []
@@ -274,7 +239,6 @@ describe.each([
   })
   afterEach(async () => h.cleanup())
 
-  /** A project for this case, trusted so sessions start in it. The temp directory, since the host only registers a folder that is on disk */
   const aProject = () => trustedProject(h.platform.projects, tmpdir())
 
   it('registers a project and it shows up in the list', async () => {
@@ -291,7 +255,6 @@ describe.each([
     expect((await h.platform.projects.list()).length).toBe(before)
   })
 
-  // The run menu draws the commands that come with the project, without asking the list separately
   it('a shell command registered on a project comes back with the list (#44, label 2026-09-06)', async () => {
     const p = await aProject()
     const saved = await h.platform.projects.setCommands(p.id, [
@@ -299,12 +262,10 @@ describe.each([
       { command: '   ' },
       { command: 'pnpm lint', label: '' },
     ])
-    // An empty command is not saved, a label is trimmed, and an empty label means no label
     expect(saved).toEqual([{ command: 'pnpm test', label: 'test' }, { command: 'pnpm lint' }])
     const found = (await h.platform.projects.list()).find((x) => x.id === p.id)
     expect(found?.commands).toEqual([{ command: 'pnpm test', label: 'test' }, { command: 'pnpm lint' }])
 
-    // Deleting also comes through the same door — sending only what remains is the new list
     await h.platform.projects.setCommands(p.id, [{ command: 'pnpm lint' }])
     expect((await h.platform.projects.list()).find((x) => x.id === p.id)?.commands).toEqual([
       { command: 'pnpm lint' },
@@ -362,10 +323,6 @@ describe.each([
     expect(msgs[0]!.role).toBe('user')
   })
 
-  /*
-   * The mock records rows by the host's rules (protocol transcript-rows.ts): one row per message, and a failed turn's
-   * marker row. e2e and the demo draw the mock's rows, so a mock that merged them shows what the host never stores.
-   */
   it('keeps one row per message and the marker row of an error, as the host stores them', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
@@ -388,14 +345,9 @@ describe.each([
       [2, 'assistant', 'text', 'It is still running. Waiting.'],
       [3, 'system', 'marker', 'error'],
     ])
-    // The broadcast error carries its row's number: live drawing matches rows by number (#161)
     expect((events.find((e) => e.type === 'error' && e.sessionId === s.id) as { seq?: number } | undefined)?.seq).toBe(3)
   })
 
-  /*
-   * A text row left open across an image would store text, image, text as one text row above it, while the live screen
-   * draws three (#868). This image names a path and carries no bytes, so nothing is written.
-   */
   it('text, an image, then text are three rows in that order', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
@@ -419,7 +371,6 @@ describe.each([
     ])
   })
 
-  // The same order when the image carries its bytes and the host writes them to a file (each test file has its own data folder)
   it('text, an image with its bytes, then text are three rows in that order, and the image row ends up with its picture', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
@@ -433,7 +384,6 @@ describe.each([
       { type: 'turn_complete', sessionId: s.id },
     ])
     await waitFor(() => events.some((e) => e.type === 'turn_complete' && e.sessionId === s.id))
-    // The host writes the file after the row is taken: the row points at it once it is written
     await waitFor(async () => {
       const image = (await h.platform.agents.loadMessages(s.id)).find((m) => m.kind === 'image')
       const payload = image?.payload as { path?: string; data?: string } | undefined
@@ -447,7 +397,6 @@ describe.each([
     ])
   })
 
-  // e2e drives the mock, so a mock that deleted for real would pass every archive scenario
   it('a deleted session goes to the session archive, reads, comes back, and is deleted for good only from there', async () => {
     const p = await aProject()
     const s = await h.platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
@@ -455,7 +404,6 @@ describe.each([
     await waitFor(async () => (await h.platform.agents.loadMessages(s.id)).length > 0)
     const said = (await h.platform.agents.loadMessages(s.id)).map((m) => [m.seq, m.role, m.payload])
 
-    // A session the person makes is starred, and kept from the archive until it is unstarred
     await expect(h.platform.agents.deleteSession(s.id)).rejects.toThrow(/starred/)
     await h.platform.agents.setStarred(s.id, false)
     await h.platform.agents.deleteSession(s.id)
@@ -464,7 +412,7 @@ describe.each([
     const listed = await h.platform.trash.list()
     const row = listed.sessions.find((x) => x.id === s.id)
     expect(row).toMatchObject({ project: { id: p.id, exists: true }, worktree: null })
-    expect(row!.conversationFile).not.toBe('remove') // nothing was chosen to go with it
+    expect(row!.conversationFile).not.toBe('remove')
     expect(row!.messages).toBe(said.length)
     expect(listed.bytes).toBeGreaterThan(0)
     expect((await h.platform.trash.read(s.id)).map((m) => [m.seq, m.role, m.payload])).toEqual(said)
@@ -482,7 +430,6 @@ describe.each([
     await expect(h.platform.mail.done(missing)).rejects.toMatchObject({ code: 'refused' })
   })
 
-  // The mock never runs an app's agent, but its empty answers match the host's
   it('the session archive lists its app-agent run records, and one that is not there reads and deletes as gone', async () => {
     const listed = await h.platform.trash.list()
     expect(listed.runs).toEqual([])
@@ -516,7 +463,6 @@ describe.each([
 
     await h.platform.trash.trashSubagentSteps(s.id)
     const [seen] = (await h.platform.trash.list()).subagentSteps!
-    // Steps moved after the list was read: neither emptying the archive nor deleting the listed entry takes them
     events.length = 0
     h.agentSays([{ ...step('later'), parentCallId: 'toolu_b' }, { type: 'turn_complete', sessionId: s.id }])
     await waitFor(() => events.some((e) => e.type === 'turn_complete' && e.sessionId === s.id))
@@ -534,17 +480,13 @@ describe.each([
     await expect(h.platform.trash.trashSubagentSteps('nobody')).rejects.toThrow('That session is no longer here')
   })
 
-  // A mock that answers any of these differently makes e2e and the demo show what the app does not
   describe('what the mock used to answer differently (#999)', () => {
     let parent = ''
     let repo = ''
-    // Per case, as the harness is: each case sets up the projects it reads
     beforeEach(() => {
       parent = mkdtempSync(join(tmpdir(), 'cc-contract-new-'))
-      // A real repository for the host; the mock reads any registered folder as one
       repo = mkdtempSync(join(tmpdir(), 'cc-contract-repo-'))
       execFileSync('git', ['init', '-q', repo])
-      // An identity of its own: a runner with none (CI) makes git refuse any commit for that before anything else
       execFileSync('git', ['-C', repo, 'config', 'user.name', 'Contract'])
       execFileSync('git', ['-C', repo, 'config', 'user.email', 'contract@example.invalid'])
     })
@@ -576,7 +518,6 @@ describe.each([
       expect((await sessionNamed(s.id))!.name).toBe(`first line second ${'x'.repeat(22)}…`)
       await h.platform.agents.rename(s.id, 'two\nlines')
       expect((await sessionNamed(s.id))!.name).toBe('two lines')
-      // #2755: a joiner typed between two letters would make it pass for another name, so it is refused, and the name stays
       await expect(h.platform.agents.rename(s.id, 'ad\u00admin')).rejects.toThrow(SESSION_NAME_HIDDEN)
       expect((await sessionNamed(s.id))!.name).toBe('two lines')
     })
@@ -628,12 +569,10 @@ describe.each([
       await waitFor(() => events.some((e) => e.type === 'approval_resolved' && e.sessionId === s.id))
       expect(events.some((e) => e.type === 'turn_complete' && e.sessionId === s.id)).toBe(false)
       expect(await rules()).toEqual([['npm test', 'allow']])
-      // A second click on the same card: no failure, no denial
       events.length = 0
       await h.platform.agents.respondApproval(s.id, 'req-a', 'deny')
       expect(events.filter((e) => e.sessionId === s.id)).toEqual([])
 
-      // A matcher that is not the card's key remembers nothing
       await ask('req-b', 'npm run build')
       await h.platform.agents.respondApproval(s.id, 'req-b', 'always', 'session', 'npm run *')
       expect(await rules()).toEqual([['npm test', 'allow']])
@@ -688,7 +627,6 @@ describe.each([
       await waitFor(() => events.some((e) => e.type === 'session_deleted' && e.sessionId === 'never-here'))
     })
 
-    // Only the shape is shared: the words are git's own and depend on the machine; the mock's are in its git.ts
     it('a commit with nothing staged fails and says why', async () => {
       const r = await h.platform.projects.add(repo)
       expect(r.name).toBe(basename(repo))
@@ -698,21 +636,17 @@ describe.each([
     })
   })
 
-  // The Mac labels for mock and web (`MAC_SHORTCUT_KEYS` says why); Tauri passes on the fake shell's Mac answer
   it('answers what the keyboard calls a modifier combination (#32)', () => {
     const keys = h.platform.capabilities.shortcutKeys
     expect(keys.mod).toBe('⌘')
     expect(keys.alt).toBe('⌥')
-    // The symbols run together (`⌘⇧A`). A separator only appears on a keyboard whose keys become names
     expect(keys.join).toBe('')
   })
 
-  // Files are created through the port too: setup written per implementation would test two different worlds
   describe('file operations (#18, #19)', () => {
     let projectId = ''
     let dir = ''
     const dropIn = (name: string, text: string) => h.platform.fs.importFile(projectId, '', name, btoa(text))
-    /** `dropped.txt` already moved into `sub/`, the state the move cases start from */
     const dropInAndMoveToSub = async () => {
       h.makeDir(dir, 'sub')
       await dropIn('dropped.txt', 'hello')
@@ -720,7 +654,6 @@ describe.each([
     }
 
     beforeEach(async () => {
-      // The real host writes to disk, only inside this temp directory
       dir = mkdtempSync(join(tmpdir(), 'cc-contract-fs-'))
       projectId = (await h.platform.projects.add(dir)).id
     })
@@ -772,17 +705,14 @@ describe.each([
       await dropInAndMoveToSub()
       await dropIn('dropped.txt', 'second')
       await expect(h.platform.fs.move(projectId, 'dropped.txt', 'sub')).rejects.toThrow(/already exists/)
-      // The original stays where it was: nothing is half moved
       expect((await h.platform.fs.listDir(projectId, '')).map((e) => e.name)).toContain('dropped.txt')
     })
 
-    // The file exists, so the refusal can only be about where it would go
     it('cannot move outside the project', async () => {
       await dropIn('dropped.txt', 'hello')
       await expect(h.platform.fs.move(projectId, 'dropped.txt', '../..')).rejects.toThrow()
     })
 
-    // The implementations may differ here (a browser has no trash); the contract is a reason whenever it cannot
     it('the OS trash answers whether it can, and gives a reason if it cannot', async () => {
       await dropIn('dropped.txt', 'hello')
       const res = await h.platform.fs.trash(projectId, 'dropped.txt')
@@ -817,7 +747,6 @@ describe.each([
     await expect(h.platform.agents.send('nope', 'x')).rejects.toThrow()
   })
 
-  // `phase` 'idle': between finding a new version and installing it there is a person's click
   it('announces a new version on the registry but does not install it on its own (#43)', async () => {
     h.offerUpdate('9999.0.0')
     const s = await h.platform.updates.status(true)
@@ -827,17 +756,13 @@ describe.each([
     expect(s.phase).toBe('idle')
   })
 
-  // The screen calls `status(force: false)` on every start, so blocking only the periodic check is not off
   it('turning off automatic checking keeps automatic calls from reaching the registry (#43)', async () => {
     h.offerUpdate('9999.0.0')
     await h.platform.updates.status(true)
     await h.platform.updates.setAuto(false)
     h.offerUpdate('9999.0.1')
-    // The automatic call went nowhere: the answer known before stays
     expect((await h.platform.updates.status(false)).latest).toBe('9999.0.0')
-    // A click from a person still goes through
     expect((await h.platform.updates.status(true)).latest).toBe('9999.0.1')
-    // Turning it back on asks right there — someone who just turned it on wants to know now
     h.offerUpdate('9999.0.2')
     expect((await h.platform.updates.setAuto(true)).latest).toBe('9999.0.2')
   })
@@ -849,10 +774,6 @@ describe.each([
     expect(await h.platform.updates.status(true)).toMatchObject({ latest: APP_VERSION, newer: false, phase: 'idle' })
   })
 
-  /*
-   * `npm i -g` routinely runs past the 30 s RPC timeout, so the answer comes at the start and the end is an event; once
-   * done, the app still runs as it was.
-   */
   it('installing responds to the start and announces completion as an event — does not restart itself (#43)', async () => {
     h.offerUpdate('9999.0.0')
     await h.platform.updates.status(true)
@@ -865,7 +786,6 @@ describe.each([
     expect((await h.platform.updates.status(false)).phase).toBe('restart_required')
   })
 
-  // The agent's `update_centralu install`, or a stale line; recorded as `failed`, it would stay through every check
   it('an install with nothing newer known refreshes first and answers up to date, not failed (#645)', async () => {
     h.offerUpdate(APP_VERSION)
     const s = await h.platform.updates.apply()
@@ -880,7 +800,6 @@ describe.each([
     expect(agentDepthOf(await h.platform.prefs.load())).not.toBe(4)
   })
 
-  // On by default is the owner's decision
   it('moving idle sessions to a new agent CLI starts on, the switch sticks, and nothing older restarts nothing (#297)', async () => {
     expect((await h.platform.agents.versions(true)).autoApply).toBe(true)
     expect((await h.platform.agents.setAutoApplyVersions(false)).autoApply).toBe(false)
@@ -888,7 +807,6 @@ describe.each([
     expect(await h.platform.agents.applyVersions()).toEqual({ restarted: [], busy: [] })
   })
 
-  // An empty read would leave the composer without its settings
   it('screen preferences start at defaults, and writing changes only what was written', async () => {
     expect(await h.platform.prefs.load()).toEqual(DEFAULT_UI_PREFERENCES)
 
@@ -896,11 +814,8 @@ describe.each([
       ...DEFAULT_UI_PREFERENCES,
       sendWithModifierEnter: true,
     })
-    // Asking again gives the same answer: it comes from the record
     expect(await h.platform.prefs.load()).toEqual({ ...DEFAULT_UI_PREFERENCES, sendWithModifierEnter: true })
-    // A write with nothing in it reverts nothing
     expect(await h.platform.prefs.save({})).toEqual({ ...DEFAULT_UI_PREFERENCES, sendWithModifierEnter: true })
-    // The theme choice is one more field, written on its own
     expect(await h.platform.prefs.save({ themeMode: 'system', accent: '#6ea8fe' })).toEqual({
       ...DEFAULT_UI_PREFERENCES,
       sendWithModifierEnter: true,
@@ -914,7 +829,6 @@ describe.each([
       await h.platform.workspace.save({ notifyPolicy: { approval: true, error: true, done: false, allDone: true, whenFocused: false, sound: false } } as never)
       expect((await h.platform.prefs.load()).notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false, sound: false })
       expect((await h.platform.prefs.save({ notifyPolicy: { sound: true } })).notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false })
-      // An older window writes its snapshot again: the record keeps the switch chosen since
       await h.platform.workspace.save({ notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, sound: false, done: true } } as never)
       expect((await h.platform.prefs.load()).notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false })
     })
@@ -993,11 +907,6 @@ describe.each([
   })
 })
 
-/**
- * Separators, which the suite above cannot reach: the host refuses a path not on disk, so a Windows-shaped folder never
- * gets to it here. The mock is pinned to the host's function instead: `ProjectCreation.addProject` names a project with
- * `node:path` `basename`, `win32.basename` on Windows; a mock reading only `/` would name `C:\Users\me\proj` whole.
- */
 describe('Platform contract: path separator (#47)', () => {
   it('the project name the mock builds matches the basename the host uses', async () => {
     const mock = createMockPlatform()
@@ -1008,22 +917,16 @@ describe('Platform contract: path separator (#47)', () => {
     expect((await mock.projects.add(posixDir)).name).toBe(posix.basename(posixDir))
   })
 
-  // The mock reads the wire path's segments from the protocol, as the host does
   it('the mock also rejects a wire path that points outside the root', async () => {
     const mock = createMockPlatform()
     const p = await mock.projects.add('/tmp/sep-contract')
     await expect(mock.fs.importFile(p.id, '../..', 'evil.txt', btoa('x'))).rejects.toThrow(
       /outside the project/,
     )
-    // The inside is still accepted
     expect((await mock.fs.importFile(p.id, '', 'ok.txt', btoa('x'))).path).toBe('ok.txt')
   })
 })
 
-/**
- * Web only: the mock has no host to make a screen address (e2e plugs the real ViewHost into it). Only the ViewSource
- * is a stand-in here.
- */
 describe('Platform contract: app screen (web + real host)', () => {
   it('an opened screen gets an address with a secret path, and resources and tools go to the host', async () => {
     const store = new Store()
@@ -1061,7 +964,6 @@ describe('Platform contract: app screen (web + real host)', () => {
       const frame = await platform.apps.viewFrame('notes', instanceId, { projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })
       expect(frame.url.startsWith(`http://127.0.0.1:${port}/${secret}/views/${instanceId}/?`)).toBe(true)
       expect(frame.sandbox.csp.connectDomains).toEqual([])
-      // Even the same instance does not open if the app name or the project differs
       await expect(platform.apps.viewFrame('other', instanceId, { projectId: 'p1', hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
       await expect(platform.apps.viewFrame('notes', instanceId, { hostOrigin: 'http://127.0.0.1:5174' })).rejects.toThrow(/not open/)
 
@@ -1078,7 +980,6 @@ describe('Platform contract: app screen (web + real host)', () => {
   })
 })
 
-/** Through `apps.invoke` to a real app process; "changed" goes out through main.ts's seam (`broadcastAppChanges`) */
 describe('Platform contract: tool call from a screen (web + real host + real app)', () => {
   it("the app's response arrives intact down to structuredContent, isError and _meta, and a call that could not reach the app is an isError carrying a reason", async () => {
     const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-apps-')))
@@ -1129,23 +1030,18 @@ describe('Platform contract: tool call from a screen (web + real host + real app
         _meta: { 'fixture/served-by': expect.any(Number) },
       })
       expect(ok.isError).toBeFalsy()
-      // The state lives in the app process — the next read sees the same value
       expect((await platform.apps.callTool('slider', 'get_interval', {}, from)).structuredContent).toEqual({ interval: 9 })
 
-      // The app answered with a failure — the shape of the failure also belongs to the screen
       const failed = await platform.apps.callTool('slider', 'set_interval', { seconds: -1 }, from)
       expect(failed).toMatchObject({ isError: true, structuredContent: { field: 'seconds', got: -1 }, content: [{ type: 'text', text: 'seconds must be positive' }] })
 
-      // The host never sent it to the app (a tool not opened to a screen) — the reason arrives as the result
       const refused = await platform.apps.callTool('slider', 'agent_only', {}, from)
       expect(refused.isError).toBe(true)
       expect(refused.structuredContent).toBeUndefined()
       expect(JSON.stringify(refused.content)).toContain('visibility')
 
-      // A screen cannot enter through a built-in app's door (apps.invoke with no projectId) — there is no control in the user folder
       await expect(platform.apps.callTool('control', 'control_notify', { text: 'x' })).rejects.toThrow(/There is no such app: user\/control/)
 
-      // The change this screen produced comes back carrying this screen's instance as the owner — the broadcast does not slip past web's own check
       await waitFor(() => heard.some((e) => e.type === 'external_app_state_changed'))
       const changed = heard.filter((e) => e.type === 'external_app_state_changed')
       for (const e of changed) {
@@ -1165,7 +1061,6 @@ describe('Platform contract: tool call from a screen (web + real host + real app
   })
 })
 
-/** Through the seam main.ts uses (`onExternalAppListChanged`) */
 describe('Platform contract: external app list (web + real host)', () => {
   it('the list comes with a reason, a broadcast arrives when trust changes, and the list re-read at that point is the new state', async () => {
     const fixture = realpathSync(mkdtempSync(join(tmpdir(), 'cc-contract-applist-')))
@@ -1193,7 +1088,6 @@ describe('Platform contract: external app list (web + real host)', () => {
       await waitFor(() => heard.includes('external_apps_changed'))
       expect((await platform.apps.list()).find((a) => a.appId === 'notes')?.status).toBe('stopped')
 
-      // A user-folder app can be deleted (A-7), and the host rejects a project app
       plantApp(join(fixture, 'data', 'apps'), 'helper')
       rt.refresh()
       await waitFor(async () => (await platform.apps.list()).some((a) => a.appId === 'helper'))
@@ -1257,10 +1151,8 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
       expect(v).toMatchObject({ tool: 'home', resourceUri: 'ui://fixture/main', toolInput: {}, toolResult: { structuredContent: { interval: 5 } } })
       const frame = await platform.apps.viewFrame('slider', v.instanceId, { projectId: project.id, hostOrigin })
       expect(frame.url).toContain(`/${secret}/views/${v.instanceId}/`)
-      // Leased to this window's connection, and claimable through it (#392)
       expect(views.list().find((o) => o.id === v.instanceId)?.leased).toBe(true)
       expect(await platform.apps.holdViews([v.instanceId])).toEqual([])
-      // What the run-history panel (B-7) reads — the host's history has "the screen called home"
       expect((await platform.apps.runs('slider', project.id)).map((r) => [r.id, r.tool, r.callerKind, r.status])).toEqual([[v.runId, 'home', 'view', 'ok']])
 
       await expect(platform.apps.openView('plain', project.id)).rejects.toThrow('declares no _meta.ui.resourceUri')
@@ -1269,7 +1161,6 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
       await expect(platform.apps.viewFrame('slider', v.instanceId, { projectId: project.id, hostOrigin })).rejects.toThrow(/not open/)
       expect(await platform.apps.holdViews([v.instanceId])).toEqual([v.instanceId])
 
-      // Restart (B-6) goes to the host's apps.restart — an app that was up comes down, and a nonexistent app is rejected with its name
       expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('running')
       await platform.apps.restart('slider', project.id)
       expect(rt.list().find((a) => a.appId === 'slider')?.status).toBe('stopped')
@@ -1286,7 +1177,6 @@ describe('Platform contract: pinned screen (web + real host + real app)', () => 
   })
 })
 
-/** A rejection arrives in the host's words, which the secret field shows */
 describe('Platform contract: app secrets (web + real host)', () => {
   it('setting one flips the listing to "set" and broadcasts, the value never appears in the listing, and an undeclared name is rejected with the host wording', async () => {
     const VALUE = 'contract-secret-value-42'
@@ -1334,13 +1224,8 @@ describe('Platform contract: app secrets (web + real host)', () => {
   })
 })
 
-/**
- * A local image a reply names, across the real wire: the schema carries the answer both ways, a refusal arrives as an
- * answer with its reason rather than an error, and a browser cannot reveal the file.
- */
 describe('Platform contract: an image a reply names (web + real host)', () => {
   it('reads one a reply wrote, refuses one no reply wrote, and says a browser cannot reveal it', async () => {
-    // native: the host answers with the expanded path, and Windows' temp folder can be an 8.3 short name (RUNNER~1)
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-contract-reply-image-')))
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
     writeFileSync(join(dir, 'shot.png'), png)
@@ -1355,7 +1240,6 @@ describe('Platform contract: an image a reply names (web + real host)', () => {
       await waitFor(() => platform.agents.listSessions().then(() => true).catch(() => false))
       const p = await trustedProject(platform.projects, dir)
       const s = await platform.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-      // The echo agent repeats the message as its reply, so the reply names the path
       await platform.agents.send(s.id, `![shot](${join(dir, 'shot.png')})`)
       expect(await platform.agents.messageImage(s.id, join(dir, 'shot.png'))).toEqual({
         ok: true,

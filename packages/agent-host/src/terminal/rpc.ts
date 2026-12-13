@@ -7,19 +7,12 @@ import type { TerminalHandle, TerminalService } from './terminal.js'
 import type { CommandRunner } from './commands.js'
 import type { SessionProjects } from '../projects/port.js'
 
-/** The RPC methods of terminal (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
-
-/**
- * What the handlers reach: the projects' folders, the terminals and the Run button's commands (the services of rpc/whole-host.ts
- * `RpcServices` it names; main.ts makes them)
- */
 type TerminalContext = {
   readonly projects: { readonly registry: Pick<SessionProjects['registry'], 'folderRoots' | 'cwdOf'> }
   terminals?: TerminalService
   commands?: CommandRunner
 }
 
-/** Internal handle → protocol shape (history is rendered as a fresh snapshot each time) */
 const toInfo = (h: TerminalHandle) => ({
   terminalId: h.id,
   cwd: h.cwd,
@@ -48,7 +41,6 @@ export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
     rights: 'everyday',
     route: project(fields({ terminals: each(terminal) })),
     handler: async ({ projectId }, { terminals, projects }) => {
-      // A terminal's key is the **directory**, not the project (preparation for worktrees)
       const cwd = projects.registry.cwdOf(projectId)
       return { terminals: requireService(terminals, NO_TERMINALS).list(cwd).map(toInfo) }
     },
@@ -91,7 +83,6 @@ export const DECLARATIONS: readonly Declaration<TerminalContext>[] = [
   declare('commands.run', {
     rights: 'everyday',
     route: project(run),
-    // Runner for frequently used commands (#60) — the same cwd rule as the terminal (preparation for worktrees)
     handler: async ({ projectId, command, cols, rows }, { commands, projects }) => {
       const { history: _h, ...rest } = requireService(commands, NO_COMMANDS).run(projects.registry.cwdOf(projectId), command, cols, rows)
       return rest

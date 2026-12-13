@@ -4,8 +4,6 @@ import { RUN_STATUS_TOOL } from './app-call-bounds.js'
 import { namedApp } from './session-apps.js'
 import type { HostApps } from './port.js'
 
-/* What a test outside apps builds or reads of it without a whole host: the values its front door gives the host through `wire()` only */
-
 export { proposedMcpServerNameError } from './contract.js'
 export { AppAccess, readAppOff } from './app-access.js'
 export { gitStatusForApp } from './app-sessions.js'
@@ -26,7 +24,6 @@ export { OriginPorts } from './origin-ports.js'
 export { APP_NAMES_PREFIX, appNameOf, SessionAppsHub } from './session-apps.js'
 export { ViewHost } from './view-host.js'
 
-/** What the app tool reads of apps (`ToolContext.appsModule`) */
 export const TOOL_APPS: Pick<HostApps, 'namedApp' | 'appsNotAsked' | 'offRefusal' | 'insideProjectRefusal' | 'appPlaces' | 'RUN_STATUS_TOOL'> = {
   namedApp,
   appsNotAsked,

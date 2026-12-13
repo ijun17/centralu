@@ -1,22 +1,12 @@
-/**
- * The measurement's summary, as a table to read and as JSON to compare (#513).
- *
- * `summarize` reduces the raw records to the numbers a decision reads; `printSummary` prints them;
- * `compare` prints two summaries side by side, before and after a change. The JSON a run writes holds
- * both the summary and the raw records, so a question the summary did not ask can still be answered
- * from the file.
- */
 import type { ResidentCost } from '../../src/tools/tool-cost.js'
 import type { PartChange, Usage } from './recorder.mjs'
 
 export type Cli = 'claude' | 'codex'
 
-/** One request of a scripted session, as either CLI reports it */
 export type RequestRow = {
   step: string
   event: string
   usage: Usage | null
-  /** Claude, through the recorder: whether the tool list, the system prompt and the history were reused */
   tools?: PartChange
   deferredEntries?: PartChange
   deferredEntryNames?: string[]
@@ -26,33 +16,21 @@ export type RequestRow = {
   appLoaded?: string[]
   deferred?: string[]
   resultChars?: Record<string, number>
-  /** The tool calls the model made: in this request's answer (Claude), or in the turn, on its first row (Codex) */
   toolCalls?: string[]
-  /** The first request counted as sent and without Centralu's tools (Claude, recorder.mts) */
   counted?: { sent: number; withoutOurs: number }
-  /** Characters of the request's tool list, of Centralu's loaded tools in it, and of the system prompt */
   chars?: { tools: number; centralu: number; system: number }
 }
 
 export type SelectionRun = {
-  /** Centralu's calls, in order (`<tool>.<action>`), and every call's count */
   called: string[]
   calls: number
   verdict: 'right' | 'none' | 'wrong'
-  /** 1-based position of the first expected call among all the turn's tool calls (tool search included) */
   steps: number | null
-  /** The first expected call's arguments against the tool's schema; null when it was never called */
   firstArgsValid: boolean | null
-  /** Those arguments, as the model wrote them */
   firstArgs: unknown
   firstOk: boolean | null
-  /**
-   * #512: whether an expected call was made anywhere in the turn (a directing seat often looks at the sessions first,
-   * which `verdict` counts as wrong), and how many calls looked for a tool (tool search, any tool's help)
-   */
   reached?: boolean
   discovery?: number
-  /** #512: the turn's requests, their input tokens summed (cache included), output, cache writes, uncached input, and rebuilds within the turn */
   requests?: number
   tokens?: number
   output?: number
@@ -63,24 +41,17 @@ export type SelectionRun = {
 
 type CacheRows = (RequestRow & { total: number; lost: number | null })[]
 
-/**
- * A role's definitions as a run's file holds them: this build's `ResidentCost`, or an older build's per-profile shape
- * (resident and deferred definitions, and the server's instructions), which `--compare` still reads
- */
 type OlderCost = { profile: string; tools: number; residentTools: number; residentChars: number; deferredChars: number; instructionsChars: number; prefixHash: string }
 export type DefinitionCost = ResidentCost | OlderCost
 
-/** One reading of either shape: what rides in every request is the definitions loaded and the text that comes with them */
 function costOf(c: DefinitionCost): { name: string; tools: number; chars: number; prompt: number; hash: string } {
   if ('role' in c) return { name: c.role, tools: c.tools, chars: c.definitionChars, prompt: c.promptChars, hash: c.prefixHash }
   return { name: c.profile, tools: c.residentTools, chars: c.residentChars, prompt: c.instructionsChars, hash: c.prefixHash }
 }
 
-/** An older build's name for a seat this build calls otherwise: its ordinary session was the `reader` profile and kind */
 const SAME_SEAT: Record<string, string> = { reader: 'session' }
 const seat = (name: string) => SAME_SEAT[name] ?? name
 
-/** A record's entries under this build's seat names, so the two runs' rows line up */
 function bySeat<T>(r: Record<string, T> | undefined): Record<string, T> {
   return Object.fromEntries(Object.entries(r ?? {}).map(([k, v]) => [seat(k), v]))
 }
@@ -103,12 +74,6 @@ export function median(xs: number[]): number {
   return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2)
 }
 
-/**
- * What the cache did not reuse: everything the previous request sent should be readable from cache
- * by the next one (Claude Code marks the newest message; Codex caches prefixes on its own), so the
- * shortfall is what was written or read again in full. More than one cache block (1,024 tokens) is a
- * rebuild.
- */
 export function withLoss<T extends RequestRow>(rows: T[]): (T & { total: number; lost: number | null })[] {
   let prev: Usage | null = null
   return rows.map((r) => {
@@ -215,7 +180,6 @@ export function printSummary(s: Summary, log: (line: string) => void = console.l
   }
 }
 
-/** Two runs side by side: every number the summary holds, as `before → after (Δ)` */
 export function compare(a: Summary, b: Summary, log: (line: string) => void = console.log): void {
   const delta = (x: number | null | undefined, y: number | null | undefined) =>
     x === null || x === undefined || y === null || y === undefined ? '' : ` (${y - x >= 0 ? '+' : ''}${k(y - x)})`

@@ -5,10 +5,6 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../store/store.js'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 
-/*
- * start_agent's card on a linked machine (#1038) drawn as the session shows it. renderToStaticMarkup reads a zustand store's initial state,
- * so `useStore` is replaced by one that reads `state` (as in RowApproval.test.tsx).
- */
 let state: Partial<AppState> = {}
 vi.mock('../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../store/store.js')>()
@@ -37,7 +33,6 @@ const here: Extract<ApprovalDetail, { kind: 'agent_start' }> = { kind: 'agent_st
 
 describe('the start-agent card', () => {
 
-  // #1038: nothing is remembered for another machine's project (#700)
   it('names the machine of a child started on one, and offers only allow once and deny', () => {
     const { html, text } = render({ ...here, machine: 'Windows PC' })
     expect(text).toContain('Start Codex in "site" on "Windows PC", with ask permissions, to write the parser?')
@@ -49,7 +44,6 @@ describe('the start-agent card', () => {
   })
 })
 
-// #2755: a joiner or a soft hyphen between two letters is invisible; every line of a card shows a name as core builds it
 describe('names on every line of a card', () => {
   const hidden = /[\u00ad\u200c\u200d]/
   it('shows each with no joiner: the question, what Always remembers, the untrusted note, the readouts and the notes', () => {

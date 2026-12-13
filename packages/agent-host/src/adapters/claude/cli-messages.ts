@@ -1,18 +1,6 @@
 import type { NormalizedEvent } from '@cc/protocol'
 import { str, type Json } from './json.js'
 
-/**
- * What the CLI says about itself rather than what the model says (`normalizeMessage`): the `system` messages, a
- * conversation reset and the goal's status.
- */
-
-/*
- * `/clear` (#304). Measured (CLI 2.1.289 through SDK 0.3.263, haiku, 2026-10-04): `/clear` passes straight through
- * to the CLI, which sends `conversation_reset {new_conversation_id, trigger: 'clear', user_message_uuid}`, then an
- * `init` carrying a **new `session_id`** (19eced5a… → b7843a7a…) and a result with `num_turns: 0`. This event is the
- * sign on screen that the model knows nothing above this point. The context gauge read 15,967 before and 14,093 after
- * (the system prompt alone).
- */
 export function conversationResetEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const trigger = str(m.trigger)
@@ -20,14 +8,6 @@ export function conversationResetEvents(m: Json, sessionId: string): NormalizedE
   return out
 }
 
-/*
- * A goal-status notification (/goal's Stop hook, SDKActiveGoalMessage). A `value` of null means the goal was cleared
- * (achieved included); while one is set, Claude's only status word is 'active' — the iteration count and the reason
- * it has not been reached are the actual content.
- * **The installed CLI does not send this** (measured 2026-10-03, CLI 2.1.282 through SDK 0.3.263, whose runtime does
- * pass the type through): its headless loop writes it to stdout only in a remote (`CLAUDE_CODE_REMOTE`) session. So
- * `ClaudeGoalTracker` (goal-tracker.ts) drives the badge; this is for a CLI that sends it, and then the tracker stands down.
- */
 export function activeGoalEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const v = (m.value ?? null) as Json | null
@@ -46,7 +26,6 @@ export function activeGoalEvents(m: Json, sessionId: string): NormalizedEvent[] 
   return out
 }
 
-/** A `system` message, by its subtype; one nothing here maps gives no events. */
 export function systemEvents(m: Json, sessionId: string): NormalizedEvent[] {
   switch (str(m.subtype)) {
     case 'informational':
@@ -66,18 +45,11 @@ export function systemEvents(m: Json, sessionId: string): NormalizedEvent[] {
   }
 }
 
-/*
- * Text the CLI shows its own user (#304). `system/informational` carries hook feedback: measured (CLI 2.1.289), a
- * `UserPromptSubmit` hook that exits 2 sends `{content: "UserPromptSubmit operation blocked by hook:\n[<command>]:
- * <its stderr>\n\nOriginal prompt: …", level: 'warning', prevent_continuation: true}`, then a result with
- * `num_turns: 0`. The SDK says level `info` "shows only in transcript mode", so the CLI hides it, and so does this.
- */
 function informationalEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const text = str(m.content).trim()
   const level = str(m.level)
   if (text && level !== 'info') {
-    // Who is speaking and what kind (#342). A hook is part of the person's own setup (theirs or the project's)
     const hook = /\bblocked by hook\b/.test(text)
     out.push({
       type: 'notice',
@@ -92,11 +64,6 @@ function informationalEvents(m: Json, sessionId: string): NormalizedEvent[] {
   return out
 }
 
-/*
- * The CLI's notification queue (#304, not exercised: it carries things like fast-mode credits running out or a model
- * the organization denies). Its colour and priority fold into the notice's level. "Error compacting conversation" is
- * left out: the failed-compaction marker (`status` below) already says so, with the reason.
- */
 function notificationEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const text = str(m.text).trim()
@@ -108,13 +75,6 @@ function notificationEvents(m: Json, sessionId: string): NormalizedEvent[] {
   return out
 }
 
-/*
- * The CLI is retrying a failed API call (#304), the twin of Codex's `error {willRetry}`. Measured (CLI 2.1.289, an
- * `ANTHROPIC_BASE_URL` answering 529, `CLAUDE_CODE_MAX_RETRIES=2`): `{attempt: 1, max_retries: 2, retry_delay_ms: 556,
- * error_status: 529, error: 'overloaded'}`, the same for attempt 2, then a synthetic assistant message "API Error: 529
- * Overloaded…" and an error result, with nothing between the attempts. It shows as the `retrying` activity
- * (`ClaudeStreamNormalizer` puts back what was showing once output flows again) and goes to host.log with the reason.
- */
 function apiRetryEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const status = typeof m.error_status === 'number' ? `${m.error_status} ` : ''
@@ -126,24 +86,15 @@ function apiRetryEvents(m: Json, sessionId: string): NormalizedEvent[] {
   return out
 }
 
-/*
- * What is currently happening. Probed ordering:
- *   status:'compacting' → (39 seconds) → status:null + compact_result:'success' → compact_boundary
- */
 function statusEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   out.push({ type: 'activity', sessionId, activity: m.status === 'compacting' ? 'compacting' : null })
-  // A failed compaction leaves the context as it was and still gets a marker (measured: "Not enough messages to compact.")
   if (str(m.compact_result) === 'failed') {
     out.push({ type: 'compaction', sessionId, failed: true, reason: str(m.compact_error, 'Unknown reason') })
   }
   return out
 }
 
-/*
- * The output of a command the CLI handles locally, like /usage (SDKLocalCommandOutputMessage); it can also arrive as a
- * delta-less assistant message. To the person it reads as something the assistant said.
- */
 function localCommandOutputEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const content = str(m.content)
@@ -151,7 +102,6 @@ function localCommandOutputEvents(m: Json, sessionId: string): NormalizedEvent[]
   return out
 }
 
-/** The point where compaction finished (FR-14): the marker "scroll back past this point" needs */
 function compactBoundaryEvents(m: Json, sessionId: string): NormalizedEvent[] {
   const out: NormalizedEvent[] = []
   const meta = (m.compact_metadata ?? {}) as Json

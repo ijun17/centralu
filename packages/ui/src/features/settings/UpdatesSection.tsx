@@ -7,11 +7,6 @@ import { SettingToggle } from './SettingToggle.jsx'
 import { Button } from '../../components/Button.jsx'
 import { More, SettingsGroup, SettingsRow } from './SettingsLayout.jsx'
 
-/**
- * Updates (#43): what runs, what is out there, and the person decides. It upgrades by itself only with "Automatic
- * updates" on (one switch for checking and applying, #352), and even then waits until nothing runs and nobody types:
- * the swap is not reversible. The host checks, not the launcher, whose installed copy can compare wrongly (#42).
- */
 export function UpdatesSection() {
   const reportedUpdate = useStore((s) => s.update)
   const checkUpdate = useStore((s) => s.checkUpdate)
@@ -24,16 +19,12 @@ export function UpdatesSection() {
   const update = installedUpdate(reportedUpdate, APP_VERSION, relaunch)
   const offer = update?.phase === 'restart_required' ? applyOffer(update, APP_VERSION, relaunch) : null
   const words = applyWords(relaunch)
-  // One switch for the host's `auto` (checking) and `autoApply` (applying when idle): on only when both are, and turning
-  // it on sets both. Saved one after the other; the switch holds until both answers are back.
   const automatic = update ? update.auto && update.autoApply === true : false
   const setAutomatic = async (on: boolean) => {
     await setUpdateAuto(on)
     await setUpdateAutoApply(on)
   }
 
-  // The current version shows before the host answers: the same build's constant (`tooling/brand.test.ts` keeps it
-  // identical), and a comparison missing one side cannot be read
   const current = update?.current ?? APP_VERSION
   const busy = update?.phase === 'checking' || update?.phase === 'updating' || update?.phase === 'waiting_for_npm'
 
@@ -72,8 +63,6 @@ export function UpdatesSection() {
         }
       />
 
-      {/* The hint says what goes out, as no request goes silently. Applying needs a window that can relaunch (#352);
-          its cost and idle wait are `applyWords` (#1895 step 3) */}
       <SettingToggle
         checked={automatic}
         disabled={update === null}
@@ -93,11 +82,6 @@ export function UpdatesSection() {
   )
 }
 
-/**
- * The agent CLIs (#297): installed versions, and whether idle sessions move to a newer one by themselves; beside the
- * app's update, as the same errand. On by default, unlike it (owner's decision): nothing is installed here, and a move
- * waits until nothing would be lost. The conversation continues, with a line saying it moved.
- */
 export function AgentCliUpdates() {
   const versions = useStore((s) => s.agentVersions)
   const tools = useStore((s) => s.tools)

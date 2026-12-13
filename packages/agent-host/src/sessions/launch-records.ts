@@ -8,34 +8,20 @@ import type { RestartHost } from './restart-policy.js'
 import { codeIntelligenceKey } from './session-facts.js'
 import type { SessionsModules } from './other-modules.js'
 
-/**
- * What the launch records reach of the sessions (#428), typed as the sessions wire declares each member. The sessions wire
- * builds it with getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
- */
 export type LaunchRecordsHost = Pick<SessionCore, 'adapters' | 'handles' | 'meta' | 'store'> &
   { readonly restartPolicy: RestartPolicy } &
   Pick<RestartHost, 'restartSession'> &
   {
     readonly tools: Pick<AgentTools, 'prefixHash'>
-    /** The settings files reachable from the session, by what it is and its project's trust now (decision 3, #92) */
     settingFilesFor: (m: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId'>) => Pick<CreateSessionOpts, 'projectTrusted' | 'noSettingFiles'>
   }
 
-/**
- * What a session's process was started with, kept beside the session in the store so a host that adopts the process
- * after a swap knows it (#648, #656): its running background tasks, the tool prefix it was served, its launch
- * settings and its code intelligence; and the restart that applies a change of the last two. What it reaches of the sessions is `LaunchRecordsHost`.
- */
 export class LaunchRecords {
   constructor(
     private readonly host: LaunchRecordsHost,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
-  /**
-   * The running background tasks of a session's process, kept in the store (#648) for a host that adopts the process
-   * after a swap. Written on every change and when a process starts (empty); read by no build the store's floor admits (#2662).
-   */
   backgroundTasksKey(sessionId: string): string {
     return `background_tasks:${sessionId}`
   }
@@ -44,11 +30,6 @@ export class LaunchRecords {
     this.host.store.settings.setAppSetting(this.backgroundTasksKey(m.id), JSON.stringify(m.backgroundTasks.filter((t) => t.status === 'running')))
   }
 
-  /**
-   * The running cost total of the conversation a session's tool reports (`CreateSessionOpts.runningCost`), as its last process
-   * read it: kept so the next process, after a restart, a wake or a host swap, takes a turn's cost as what it added. Read only
-   * for a resumed conversation; anything but a number at or above 0 is none.
-   */
   runningCostFor(sessionId: string, resumed: boolean): NonNullable<CreateSessionOpts['runningCost']> {
     const key = `running_cost:${sessionId}`
     return {
@@ -57,7 +38,6 @@ export class LaunchRecords {
     }
   }
 
-  /** The persisted prefix a process was started with. It is separate from SessionInfo: a screen never needs it. */
   toolPrefixKey(sessionId: string): string {
     return `tool_prefix:${sessionId}`
   }
@@ -71,7 +51,6 @@ export class LaunchRecords {
     if (hash) this.host.store.settings.setAppSetting(this.toolPrefixKey(sessionId), hash)
   }
 
-  /** The stable inputs an adapter may use for its keeper-swap launch fingerprint. */
   launchSettingsFor(session: Pick<SessionInfo, 'id' | 'kind' | 'projectId' | 'appId' | 'model' | 'effort' | 'verbosity' | 'serviceTier' | 'permissionPreset'>, cwd: string): LaunchSettings {
     return {
       cwd,
@@ -85,7 +64,6 @@ export class LaunchRecords {
     }
   }
 
-  /** Whether this session was created without code intelligence (#686, `codeIntelligenceKey`) */
   codeIntelligenceOffFor(sessionId: string): boolean {
     return this.host.store.settings.appSetting(codeIntelligenceKey(sessionId)) === 'off'
   }
@@ -104,36 +82,18 @@ export class LaunchRecords {
     if (fingerprint) this.host.store.settings.setAppSetting(this.launchSettingsKey(session.id), fingerprint)
   }
 
-  /**
-   * A keeper preserves agent processes over a host swap. That also preserves the Centralu MCP
-   * definitions they started with, so compare the exact served prefix rather than assuming a new
-   * host means a new thread. Sleeping sessions have no process and therefore pick it up on wake;
-   * live idle sessions restart now, while a turn or card finishes before its restart.
-   */
   async refreshToolDefinitions(): Promise<void> {
-    // Apply unknown/changed launch policy first: the same restart also refreshes tool definitions.
     await this.refreshLaunchSettings()
     for (const session of [...this.host.meta.values()]) {
-      /*
-       * Only a turn holds this restart (#648): the definitions are what the process may call, so an idle session takes
-       * them now, background work or not, and the conversation says what stopped (`noticeBackgroundStopped`).
-       */
       await this.applyWhenChanged(session, this.toolPrefixKey(session.id), this.toolPrefixHash(session.id), this.host.restartPolicy.definitionsRestartAfterTurn, 'instructions')
     }
   }
 
-  /**
-   * A kept CLI also retains settings derived at launch (sandbox roots, network policy, adapter
-   * environment). The adapter owns the fingerprint; the host only gives it the same safe
-   * boundary behaviour as changed tool definitions.
-   */
   async refreshLaunchSettings(projectId?: string, trustChange = false): Promise<void> {
     for (const session of [...this.host.meta.values()]) {
       if (projectId !== undefined && session.projectId !== projectId) continue
       const cwd = this.host.store.sessions.sessionCwd(session.id)
       if (!cwd) continue
-      // Earlier builds did not record launch settings: a kept process's policy is unknown.
-      // A safety change too, so the same rule as the definitions above
       await this.applyWhenChanged(
         session,
         this.launchSettingsKey(session.id),
@@ -143,17 +103,11 @@ export class LaunchRecords {
         () => {
           if (trustChange) this.host.restartPolicy.trustRestartNotice.add(session.id)
         },
-        // Its restart is refused (#2643), so it stops: one kept from an earlier build, whose settings did not change, too
         session.projectId !== null && !this.modules().projects.registry.projectTrusted(session.projectId),
       )
     }
   }
 
-  /**
-   * What a live process was started with, as stored under `key`, against what it would start with now (`next`): the
-   * same, nothing; a session with no process takes `next` on its next start, so it is only written down; a process in
-   * a turn restarts when the turn ends (`deferred` says why); an idle one restarts now. The rule both refreshes keep.
-   */
   async applyWhenChanged(
     session: SessionInfo,
     key: string,
@@ -161,7 +115,6 @@ export class LaunchRecords {
     deferred: Set<string>,
     cause: RebuildCause,
     beforeRestart?: () => void,
-    /** Restarts a live process even with `next` unchanged */
     always = false,
   ): Promise<void> {
     if (!next || (!always && this.host.store.settings.appSetting(key) === next)) return

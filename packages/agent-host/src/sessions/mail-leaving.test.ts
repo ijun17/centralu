@@ -1,7 +1,3 @@
-/**
- * Mail for a session that is waking while the host starts to leave (#1347, docs/agent-host/lifecycle/turn-endings-and-mail.md "The mailbox's delivery in the host"): the stop cannot cut the
- * wait for the resume, so the delivery looks again when it ends, and sends nothing from the leaving host.
- */
 import { describe, expect, it } from 'vitest'
 import { DELIVERY_STEPS, MailNotAtRest } from '../mail/mail.test-helpers.js'
 import { SessionEvents, type SessionEventsHost } from './session-events.js'

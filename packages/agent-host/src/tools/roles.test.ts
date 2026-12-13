@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROLES } from './roles.js'
 
-/** `refusesChange` (sessions model, #2749): each row of the condition table, read straight from the role table */
 describe('who changes whose model and effort (owner 2026-12-11)', () => {
-  // me started child, child started grandchild, grandchild started great; other was started by the person
   const startedBy: Record<string, string | null> = { me: null, child: 'me', grandchild: 'child', great: 'grandchild', other: null, loop: 'loop' }
   const starterOf = (id: string) => startedBy[id] ?? null
   const target = (id: string) => ({ id, isAssistant: false, startedBy: startedBy[id] ?? null })

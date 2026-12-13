@@ -3,7 +3,6 @@ import { Qualifier } from './qualifier.js'
 import { Router, type RoutedMachine } from './router.js'
 import { ROUTES } from '../rpc.js'
 
-/** A linked machine that records what reached it and answers from a table */
 export class FakeMachine implements RoutedMachine {
   readonly q: Qualifier
   reachable = true
@@ -32,7 +31,6 @@ export class FakeMachine implements RoutedMachine {
   observe(kind: 'sessions' | 'projects', list: unknown[]) {
     this.mirror[kind] = list
   }
-  // The rule a real machine connection hides by
   hides(s: unknown) {
     return hiddenKind(s)
   }

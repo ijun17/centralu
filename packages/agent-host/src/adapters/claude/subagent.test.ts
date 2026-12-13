@@ -1,32 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 
-/**
- * A subagent's messages arrive mixed into the parent's own stream (#98).
- *
- * The order and shape here are exactly as measured (scripts/probe-subagent-stream.mts, CLI
- * 2.1.282, 2026-09-25). While a parent that launched a background agent is streaming text:
- *
- *   stream_event text_delta ×27  parent=null
- *   assistant parent=toolu_…   [thinking]              ← subagent
- *   stream_event text_delta ×17  parent=null
- *   assistant parent=toolu_…   [tool_use Bash]         ← subagent
- *   stream_event text_delta ×32  parent=null
- *   assistant parent=null      [text, 946 characters]  ← the parent's own body
- *   result
- *   user      parent=toolu_…   [tool_result]          ← keeps going while the parent is idle
- *   assistant parent=toolu_…   [text "I am done."]     ← arrives even without forwardSubagentText
- *   system/task_notification {tool_use_id, status, summary, usage}
- *
- * The dogfooding symptom comes straight out of this ordering: the parent's own paragraph gets cut
- * mid-word by someone else's tool call (split across `남았` / Bash / `는지`), and the subagent's
- * full report shows up once as the parent's own answer and once again as the parent's summary —
- * "the answer appears twice".
- *
- * The SDK is swapped for a fake and this runs **the whole of the adapter's loop** — the flag that
- * tracks whether the body already went out as deltas (`textStreamed`) lives in that loop, and this
- * ordering is exactly what trips it.
- */
 const script = vi.hoisted(() => ({ messages: [] as unknown[], release: () => {}, options: {} as Record<string, unknown> }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
@@ -35,7 +9,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     return {
       async *[Symbol.asyncIterator]() {
         for (const m of script.messages) yield m
-        // The adapter treats a closed stream as the CLI having died — this holds it open until the test closes it.
         await new Promise<void>((r) => (script.release = r))
       },
       interrupt: async () => {},
@@ -63,7 +36,6 @@ const parentText = (text: string) => ({
   parent_tool_use_id: null,
   message: { role: 'assistant', content: [{ type: 'text', text }], usage: { input_tokens: 12, output_tokens: 34 } },
 })
-/** A subagent's own assistant message — the usage numbers are deliberately odd values, so they are distinguishable from the parent's. */
 const sub = (content: unknown[]) => ({
   type: 'assistant',
   parent_tool_use_id: AGENT,
@@ -86,7 +58,6 @@ const FIRST = '별도 작업이라 범위에서 뺐고, 결과 보고에 어디�
 const SECOND = '는지 적게 했습니다.'
 const LATER = 'The investigation is back.'
 
-/** The measured ordering: the parent launches a background agent, and that agent works interleaved with the parent's own stream. */
 const backgroundRun = [
   { type: 'system', subtype: 'init', session_id: 'ext-1' },
   {
@@ -157,7 +128,6 @@ const backgroundRun = [
   delta(SECOND),
   parentText(FIRST + SECOND),
   result,
-  // The parent's turn has ended — the subagent keeps working.
   subResult(SUB_1, "describe('ui layer boundary', () => {"),
   sub([{ type: 'tool_use', id: SUB_2, name: 'Grep', input: { pattern: 'boundaries' } }]),
   subResult(SUB_2, 'tooling/boundaries.test.ts'),
@@ -175,7 +145,6 @@ const backgroundRun = [
     summary: REPORT,
     usage: { total_tokens: 13620, tool_uses: 3, duration_ms: 134_000 },
   },
-  // The parent opens a new turn once it receives the notification (measured: system/init arrives again).
   { type: 'system', subtype: 'init', session_id: 'ext-1' },
   delta(LATER),
   parentText(LATER),
@@ -216,7 +185,6 @@ describe('a subagent\'s messages are not the parent\'s conversation (#98)', () =
     const second = events.findIndex((e) => e.type === 'message_delta' && e.text === SECOND)
     expect(first).toBeGreaterThanOrEqual(0)
     expect(second).toBeGreaterThan(first)
-    // Between the two chunks, there must be no event at all that adds a line to the conversation.
     const between = events.slice(first + 1, second).map((e) => e.type)
     expect(between.filter((t) => t === 'tool_call' || t === 'tool_result' || t === 'message_delta')).toEqual([])
   })
@@ -253,22 +221,15 @@ describe('a subagent\'s work attaches to the Agent card that launched it (#98)',
     expect(done?.ok).toBe(true)
     expect(done?.summary).toContain('3 tool uses')
     expect(done?.summary).toContain('I checked all 13 items')
-    // Text meant only for the model ("never quote…") never lands on the person's card.
     expect(done?.summary).not.toContain('Async agent launched')
-    // It closes after the notification arrives, not at the moment it was launched.
     const notified = events.findIndex((e) => e.type === 'tool_output_delta' && e.text.includes('Edit:'))
     expect(events.indexOf(done!)).toBeGreaterThan(notified)
   })
 
-  /*
-   * In a dogfooding session that ran three agents side by side, the parent was writing an update about a different
-   * agent at the exact moment one of the agents finished. The card closes then, and the parent's paragraph stays one
-   * row because each of its chunks names its model call (protocol transcript-rows.ts `setsAsideStreamRow`, #2657).
-   */
   it('closes the card when an agent finishes mid-write, between chunks that name the parent\'s message', async () => {
     const notification = backgroundRun.find((m) => (m as { subtype?: string }).subtype === 'task_notification')
     const events = await run([
-      ...backgroundRun.slice(0, 4), // init, the Agent call, task_started, the launch result
+      ...backgroundRun.slice(0, 4),
       { type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id: 'msg_parent' } } },
       { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Two are back.' } } },
       delta('The local investigation is back too. A Codex'),
@@ -285,7 +246,6 @@ describe('a subagent\'s work attaches to the Agent card that launched it (#98)',
   })
 
   it('does not leave a card open if the session closes before the agent reports back — the agent vanished along with the process', async () => {
-    // Launches it, takes one step, and ends with no notification.
     const events = await run(backgroundRun.slice(0, 7))
     const results = events.filter((e) => e.type === 'tool_result' && e.callId === AGENT)
     expect(results).toEqual([
@@ -301,13 +261,6 @@ describe('a subagent\'s work attaches to the Agent card that launched it (#98)',
 })
 
 describe('the parent body\'s duplicate-prevention flag belongs to the parent (#98)', () => {
-  /*
-   * A body already sent out as deltas is not emitted again from the assistant message
-   * (`textStreamed`). That flag is cleared every time an assistant message arrives — if a
-   * subagent's own assistant message lands between the parent's last delta and the parent's
-   * body, the flag gets cleared early, before the parent's body arrives, and the parent's whole
-   * text is appended a second time.
-   */
   it('the parent\'s text is emitted once even when a subagent message lands between its last delta and its body', async () => {
     const events = await run([
       { type: 'system', subtype: 'init', session_id: 'ext-1' },
@@ -321,17 +274,10 @@ describe('the parent body\'s duplicate-prevention flag belongs to the parent (#9
   })
 })
 
-/*
- * Replayed from rows the store held twice (found 2026-09-30). Five assistant text rows read X+X, written on
- * 2026-09-16 and 2026-09-25 by hosts built before the fix above. The order and the message shapes come from the
- * parent's and the agents' transcripts at those times. The text is replaced, except the CLI's own limit notice.
- */
 describe('replayed from the replies stored twice (#98)', () => {
   it('a background agent thinking while the parent streams its answer does not make the parent say it again', async () => {
-    // 2026-09-25 13:35:01: the parent thought, streamed a paragraph, and called Bash; an agent's thinking-only
-    // message arrived 0.25s before the parent's own body (the same on 2026-09-16 16:22:35, 0.4s before)
     const events = await run([
-      ...backgroundRun.slice(0, 4), // init, the Agent call, task_started, the launch result
+      ...backgroundRun.slice(0, 4),
       result,
       { type: 'system', subtype: 'init', session_id: 'ext-1' },
       delta('The screen groundwork is done too (five commits). '),
@@ -351,12 +297,6 @@ describe('replayed from the replies stored twice (#98)', () => {
     )
   })
 
-  /*
-   * 2026-09-25 19:44:50, 19:45:04 and 19:45:46: three background agents hit the session limit one after another.
-   * Each agent's turn ended in the CLI's own notice (a synthetic assistant message, `error: 'rate_limit'`, no
-   * deltas). Its task notification then woke the parent, and the parent's turn hit the same limit and got the
-   * same notice. Both went out whole into one open row, once per agent.
-   */
   it('the parent says the session limit once when its background agent hit it first', async () => {
     const LIMIT = "You've hit your session limit · resets 7:50pm"
     const notice = (parent: string | null) => ({
@@ -374,7 +314,7 @@ describe('replayed from the replies stored twice (#98)', () => {
       },
     })
     const events = await run([
-      ...backgroundRun.slice(0, 4), // init, the Agent call, task_started, the launch result
+      ...backgroundRun.slice(0, 4),
       result,
       notice(AGENT),
       {
@@ -391,21 +331,13 @@ describe('replayed from the replies stored twice (#98)', () => {
       notice(null),
       { type: 'result', subtype: 'success', is_error: true, result: LIMIT, modelUsage: {} },
     ])
-    // Said once, as the turn's error: the CLI's synthetic message is no bubble of the parent's (#2050)
     expect(texts(events)).toBe('')
-    // The agent's card closes as failed, and the parent's turn ends on the limit
     expect(events.filter((e) => e.type === 'tool_result' && e.callId === AGENT)).toMatchObject([{ ok: false }])
     expect(events.filter((e) => e.type === 'error')).toMatchObject([{ error: { message: LIMIT } }])
   })
 })
 
 describe('a foreground agent\'s result (#98)', () => {
-  /*
-   * In the foreground case, the Agent call's tool_result is itself the completion. Its body
-   * begins with text meant for the model ("[Subagent hand-back] The text below…"), and the SDK
-   * says what should be shown to the person should be drawn from tool_use_result instead
-   * (sdk.d.ts SDKUserMessage.tool_use_result).
-   */
   it('the card carries the report and the step count — not the preamble meant for the model', async () => {
     const events = await run([
       { type: 'system', subtype: 'init', session_id: 'ext-1' },
@@ -472,7 +404,6 @@ describe('what a subagent did is kept under the card that launched it (#222)', (
         input: { file_path: '/repo/tooling/boundaries.test.ts', old_string: 'a', new_string: 'b' },
       },
       { type: 'tool_result', sessionId: 's1', callId: SUB_EDIT, ok: true, summary: 'ok', output: 'ok' },
-      // Its encrypted thinking ("") is not a step; its closing text is
       { type: 'message_delta', sessionId: 's1', role: 'assistant', text: REPORT },
     ])
   })

@@ -5,7 +5,6 @@ import { WaitingCard, WaitingFooter } from './WaitingCard.js'
 
 const press = () => {}
 
-/** An approval as the card draws it: the command, then Allow and Deny with their keys */
 const Approval = ({ command }: { command: string }) => (
   <WaitingCard subtitle="Agent is blocked, waiting">
     <pre className="mt-2 whitespace-pre-wrap break-words px-3 font-mono text-sm leading-body text-ink">{command}</pre>

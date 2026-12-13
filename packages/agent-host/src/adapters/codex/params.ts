@@ -27,11 +27,6 @@ import type { FileChangeRequestApprovalParams } from './generated/v2/FileChangeR
 import type { McpServerElicitationRequestParams } from './generated/v2/McpServerElicitationRequestParams.js'
 import type { ThreadSettingsUpdatedNotification } from './generated/v2/ThreadSettingsUpdatedNotification.js'
 
-/**
- * The params of each notification and server request the adapter reads, as Codex's generated types name them (#1339): the types the
- * adapter is compiled against (codex-bindings.mjs writes them into generated/). A field the adapter reads that Codex
- * renames or drops then fails the build where it is read.
- */
 export type NotificationParams = {
   'item/agentMessage/delta': AgentMessageDeltaNotification
   'item/reasoning/summaryTextDelta': ReasoningSummaryTextDeltaNotification
@@ -62,12 +57,6 @@ export type NotificationParams = {
   'mcpServer/elicitation/request': McpServerElicitationRequestParams
 }
 
-/** `T`'s fields by Codex's names, each read as `unknown`: the names are checked at build, the values as they are read */
 export type Loose<T> = { readonly [K in keyof T]?: unknown }
 
-/**
- * A notification's params, typed by its method. The app-server is another process, maybe another version than the
- * types describe, so every value is still checked where it is read (`str`, `asObj`, `finite`); what this adds is that
- * only a field Codex has can be read.
- */
 export const paramsOf = <M extends keyof NotificationParams>(n: { params?: unknown }, _method: M): Loose<NotificationParams[M]> => asObj(n.params)

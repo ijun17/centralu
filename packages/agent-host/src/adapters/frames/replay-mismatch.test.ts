@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { differs, firstDifference, replaySpawner, streamJsonCodec, type OwnAnswers, type Recording } from './replay.test-helpers.js'
 
-/**
- * How a replay reports that the adapter sent what the recording does not have (#2068): at once, naming the recording, its line
- * and the JSON path that differs, not as a step that waits out its timeout; and what Centralu writes itself is checked against
- * the code, not the recording. The replays of each tool use these; this checks them on lines made for it.
- */
-
 describe('where two lines differ', () => {
   it('names the JSON path, down through objects and arrays', () => {
     expect(firstDifference({ a: { b: [1, { c: 'y' }] } }, { a: { b: [1, { c: 'x' }] } })).toEqual({ path: 'a.b[1].c', want: 'x', sent: 'y' })
@@ -45,7 +39,6 @@ describe('the answers Centralu writes itself', () => {
   const answer = (id: string, result: unknown) => ({ type: 'control_response', response: { subtype: 'success', request_id: id, response: { mcp_response: { jsonrpc: '2.0', id: 1, result } } } })
   const own: OwnAnswers = { server: 'centralu', check: (method, result) => (JSON.stringify(result) === JSON.stringify({ tools: ['now'] }) ? null : `${method} is not what the code makes`) }
 
-  /** The codec asked for the CLI's request, then shown the adapter's answer to it against a recorded one */
   const compare = (sent: unknown, recorded: unknown) => {
     const codec = streamJsonCodec('/work', { own })
     const ids = new Map<string, string | number>()

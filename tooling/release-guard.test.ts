@@ -1,11 +1,3 @@
-/**
- * The release workflow's guard (scripts/release-guard.mjs) decides which version a run builds and
- * whether it publishes (#1501). brand.ts declares no version: the tag alone is the version, and since
- * the tree no longer ties a run to a version, the guard holds the tag to the previous release: only a
- * tag push publishes, the previous release is an ancestor, the tag is the newest, the previous version
- * is on the registry, and npm does not have this version from other code. A brand.ts that still
- * declares the version stops the run.
- */
 import { describe, expect, it } from 'vitest'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,18 +10,14 @@ import { fileURLToPath } from 'node:url'
 type Facts = Record<string, unknown>
 type Decision = { ok: boolean; scheme: string; version: string; dryRun: string; alsoLatest: string; errors: string[]; notes: string[] }
 
-// @ts-expect-error: a plain .mjs script the workflow runs with the runner's own Node
 const load = async () => (await import('../scripts/release-guard.mjs')) as { decide: (f: Facts) => Promise<Decision>; schemeOf: (t: string) => { scheme: string | null; version?: string; problem?: string } }
 
 const WORKFLOW = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-/** This repository's brand.ts: under the tag scheme since #1501 (the version imported from the generated file) */
 const ownBrand = readFileSync(new URL('../packages/protocol/src/brand.ts', import.meta.url), 'utf8')
-/** A brand.ts of the brand scheme, as this repository's was until #1501 */
 const version = '0.2.0-beta.4'
 const brand = `/** Values that identify the app. */\nexport const APP_NAME = 'Centralu'\n\nexport const APP_VERSION = '${version}'\n\nexport const CLIENT_INFO = { name: 'centralu', title: APP_NAME, version: APP_VERSION } as const\n`
 const HEAD = 'a'.repeat(40)
 
-/** A release that is all in order: v1.0.0-beta.2 after v1.0.0-beta.1, on main, nothing of it on the registry yet. */
 const facts = (over: Facts = {}): Facts => ({
   event: 'push',
   ref: 'v1.0.0-beta.2',
@@ -49,12 +37,10 @@ const errors = (d: Decision) => d.errors.join(' ')
 it('reads the scheme from brand.ts: the literal of this repository, the tag scheme only on its marker or no APP_VERSION at all', async () => {
   const { schemeOf } = await load()
   expect(schemeOf(brand)).toEqual({ scheme: 'brand', version })
-  // This repository's own, since the switch: a tag of any version is held to the tag scheme's rules
   expect(schemeOf(ownBrand)).toEqual({ scheme: 'tag' })
   expect(schemeOf("export { APP_VERSION } from './version.generated.js'\n")).toEqual({ scheme: 'tag' })
   expect(schemeOf("import { APP_VERSION } from './version.generated.js'\r\nexport const CLIENT_INFO = { version: APP_VERSION }\r\n")).toEqual({ scheme: 'tag' })
   expect(schemeOf("export const APP_NAME = 'Centralu'\n")).toEqual({ scheme: 'tag' })
-  // A declaration the literal's pattern misses is not the tag scheme: that would let a tag of any version publish (review item 2)
   for (const text of ['export const APP_VERSION = "1.0.0-beta.2"', "export const APP_VERSION: string = '1.0.0-beta.2'", 'export const APP_VERSION = readVersion()', "export const APP_VERSION = '1.0.0'\nexport { APP_VERSION } from './version.generated.js'", "import { APP_VERSION } from './version.generated.js'\nexport const APP_VERSION = \"1\""])
     expect(schemeOf(text), text).toMatchObject({ scheme: null })
 })
@@ -84,8 +70,6 @@ describe('the tag scheme (#1501)', () => {
   })
 
   it('never publishes a manual run, whatever dry_run says', async () => {
-    // A manual publish of a free version would leave it on npm with no tag: the next release would propose it again
-    // and be refused by the registry, stuck until someone tagged by hand (deep review item 1)
     const { decide } = await load()
     const r = await decide(facts({ event: 'workflow_dispatch', ref: 'main', inputs: { dryRun: 'false', version: '1.0.0-beta.3' } }))
     expect(r).toMatchObject({ ok: true, dryRun: 'true', version: '1.0.0-beta.3' })
@@ -105,7 +89,6 @@ describe('the tag scheme (#1501)', () => {
   })
 
   it('refuses a tag on a commit without the previous release, or off main', async () => {
-    // A tag pushed by hand on a main commit from before the previous release passes every other check (deep review item 2)
     const { decide } = await load()
     const asked: string[] = []
     const r = await decide(facts({ ancestor: async (t: string) => (asked.push(t), false), onMain: async () => false }))
@@ -116,14 +99,12 @@ describe('the tag scheme (#1501)', () => {
   })
 
   it('refuses a tag that is not the newest, and one whose previous release is not on the registry yet', async () => {
-    // Two tags at once: both guards pass before either publishes, and the older shim finishing last leaves latest on it (item 4)
     const { decide } = await load()
     expect(errors(await decide(facts({ tags: ['v1.0.0-beta.1', 'v1.0.0-beta.2', 'v1.0.0-beta.3'] })))).toContain('not the newest release tag (v1.0.0-beta.3 is at or after it)')
     expect(errors(await decide(facts({ registry: async () => ({ state: 'absent' }) })))).toContain('centralu@1.0.0-beta.1 (v1.0.0-beta.1) is not on the registry')
   })
 
   it('lets a re-run of the same commit through, and refuses a version npm has from other code', async () => {
-    // The documented recovery is re-running the run; its guard runs again and finds its own packages (item 5)
     const { decide } = await load()
     const registry = (gitHead: string | null) => async (_: string, v: string) => ({ state: 'present', gitHead: v === '1.0.0-beta.2' ? gitHead : 'b'.repeat(40) })
     expect(await decide(facts({ registry: registry(HEAD) }))).toMatchObject({ ok: true, errors: [] })
@@ -133,7 +114,6 @@ describe('the tag scheme (#1501)', () => {
   })
 
   it('refuses a shallow checkout, a tag below what npm has, and a first tag while npm already has centralu', async () => {
-    // With no other tag visible the descent and previous-version checks had nothing to check (review item 3)
     const { decide } = await load()
     expect(errors(await decide(facts({ shallow: true })))).toContain('This checkout is shallow')
     expect(errors(await decide(facts({ event: 'workflow_dispatch', ref: 'main', shallow: true })))).toContain('This checkout is shallow')
@@ -141,7 +121,6 @@ describe('the tag scheme (#1501)', () => {
     const r = await decide(facts({ ...alone, published: async () => ['0.2.0-beta.4', '1.0.0-beta.1'] }))
     expect(errors(r)).toContain('0.9.0 is not after centralu@1.0.0-beta.1')
     expect(errors(r)).toContain('No release tag before v0.9.0 is visible, but the registry has centralu')
-    // The very first release: no tag, nothing on npm
     expect(await decide(facts({ ...alone, published: async () => [] }))).toMatchObject({ ok: true, version: '0.9.0' })
     expect(errors(await decide(facts({ published: async () => Promise.reject(new Error('HTTP 503')) })))).toContain('did not answer (HTTP 503)')
   })
@@ -152,7 +131,6 @@ describe('the tag scheme (#1501)', () => {
   })
 })
 
-// The script as the workflow runs it: real git for the ancestry, a local registry, its outputs and its exit code
 describe('run as the workflow runs it', () => {
   const git = (cwd: string, ...args: string[]) => {
     const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
@@ -165,12 +143,10 @@ describe('run as the workflow runs it', () => {
     git(dir, 'commit', '-q', '-m', message)
   }
 
-  /** Runs the script in a new repository `setup` fills, against a registry that has `published` (path → gitHead). */
   async function run(setup: (dir: string) => void, env: Record<string, string>, published: Record<string, string>) {
     const dir = mkdtempSync(join(tmpdir(), 'cc-release-guard-'))
     const server = createServer((req, res) => {
       const path = decodeURIComponent(req.url ?? '')
-      // A package's document (every version), or one version's
       const versions = Object.fromEntries(Object.entries(published).filter(([p]) => p.startsWith(`${path}/`)).map(([p, gitHead]) => [p.slice(path.length + 1), { gitHead }]))
       const body = published[path] !== undefined ? { gitHead: published[path] } : Object.keys(versions).length ? { versions } : undefined
       res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'application/json' })
@@ -201,7 +177,6 @@ describe('run as the workflow runs it', () => {
     }
   }
 
-  /** main: c0, c1 (tagged v1.0.0-beta.1), c2, with origin/main at c2; v1.0.0-beta.2 on c2, or on a side commit off c0. */
   const history = (dir: string, tagOn: 'main' | 'side') => {
     commit(dir, 'packages/protocol/src/brand.ts', "export { APP_VERSION } from './version.generated.js'\n", 'c0')
     commit(dir, 'a', '1', 'c1')
@@ -261,7 +236,6 @@ describe('run as the workflow runs it', () => {
   })
 })
 
-/** The lines of one top-level job of release.yml, comments dropped (as release-workflow.test.ts reads them). */
 function job(name: string): string {
   const lines = WORKFLOW.split('\n')
   const start = lines.indexOf(`  ${name}:`)
@@ -281,6 +255,5 @@ it('is what the workflow runs, with the history, the version input, and a name t
   expect(guard.indexOf('actions/setup-node')).toBeLessThan(guard.indexOf('- id: plan'))
   expect(WORKFLOW).toContain("run-name: ${{ github.event_name == 'workflow_dispatch' && format('rehearse {0}', inputs.version || 'next') || github.ref_name }}")
   expect(WORKFLOW).toMatch(/\n {6}version:\n {8}description: [^\n]+\n {8}type: string\n {8}required: false/)
-  // Job-level, so `pnpm install` sees it too (deep review item 7)
   for (const name of ['platform', 'shim']) expect(job(name), name).toMatch(/\n {4}env:\n {6}CENTRALU_VERSION: \$\{\{ needs\.guard\.outputs\.version \}\}/)
 })

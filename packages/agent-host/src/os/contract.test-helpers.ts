@@ -2,13 +2,6 @@ import type { Os, OsChild, OsError } from './port.js'
 import type { MemoryOs } from './memory.js'
 import { rmSyncImplementation, timePrecision, type OsFamily } from './rules.js'
 
-/**
- * What the in-memory OS must answer as the real one does (#1599, docs/plans/os-layer.md §7.1): each case runs on an
- * `Os` in a folder of its own and answers a value, or the code of what it threw. `want` is each family's answer, as
- * measured (Windows 11 with Node 22; Linux). `memory.test.ts` holds the in-memory OS to both families' answers on any
- * OS; `real.test.ts` holds the real OS, and the in-memory one as that OS's family, to the answer of the OS it runs on.
- */
-/** `child` once it has written `ready` */
 export function ready(child: OsChild): Promise<OsChild> {
   return new Promise((resolve, reject) => {
     let seen = ''
@@ -23,32 +16,14 @@ export function ready(child: OsChild): Promise<OsChild> {
 export type Contract = {
   name: string
   want: Record<OsFamily, unknown>
-  /**
-   * macOS's answer where it is not Linux's (`want.posix`), as measured on a Mac or as Darwin documents it:
-   * `real.test.ts` holds a Mac's real OS to it, and the in-memory OS (which models Linux) to `want.posix`
-   */
   darwin?: unknown
-  /**
-   * The answer where the file system keeps nanoseconds, not `want`'s microseconds: `timePrecision` (the family and the
-   * running Node's libuv) says which applies, to the real OS and the in-memory one alike
-   */
   nanoseconds?: unknown
-  /**
-   * The Windows answer where `rmSync` is Node's native one (Node 23 and later: `rmSyncImplementation`), when it is not
-   * `want.windows`; the real OS and the in-memory one alike
-   */
   nativeRmSync?: unknown
-  /** Needs the right to make a symlink, which a Windows account without Developer Mode lacks */
   symlinks?: boolean
-  /**
-   * The POSIX answer is Linux's, and macOS answers otherwise: its volume ignores case, and `unlink` of a folder is
-   * `EPERM` there. `real.test.ts` does not hold macOS to it; the in-memory OS follows Linux
-   */
   linux?: boolean
   run(os: Os, root: string, ctx: ContractContext): unknown
 }
 
-/** What a case answers on a family, for the running Node: its `nanoseconds` where the file system keeps them, else `want` */
 export function expectedFor(c: Contract, family: OsFamily): unknown {
   if (family === 'windows' && c.nativeRmSync !== undefined && rmSyncImplementation() === 'native')
     return c.nativeRmSync
@@ -56,21 +31,12 @@ export function expectedFor(c: Contract, family: OsFamily): unknown {
 }
 
 export type ContractContext = {
-  /**
-   * Starts a program that runs until it is stopped, in `cwd`, and answers it once it runs: it writes `ready` to its
-   * stdout. Windows starts holding a process's working folder only once the process itself has set it up, a moment
-   * after its start is reported (`'spawn'`).
-   */
   waiter(cwd: string): Promise<OsChild>
-  /** Puts at `path` a program that exits 0 when started with no arguments (on the real OS, Node under that name) */
   program(path: string): void
-  /** A program that writes its stdin to its stdout, as a command and its arguments */
   readonly cat: { command: string; args: string[] }
-  /** Lets `ms` go by: on the real OS by waiting, on the in-memory one by moving its clock */
   pass(ms: number): Promise<void>
 }
 
-/** The contract's context on an in-memory OS: its waiter, a program that exits 0, and `cat` */
 export function memoryContext(os: MemoryOs): ContractContext {
   const cat = os.paths.path.join(
     os.paths.path.dirname(os.env.execPath),
@@ -87,7 +53,6 @@ export function memoryContext(os: MemoryOs): ContractContext {
   }
 }
 
-/** Everything `stream` gives until it ends, as text */
 function readAll(stream: NodeJS.ReadableStream | null): Promise<string> {
   return new Promise((resolve) => {
     let text = ''
@@ -97,30 +62,20 @@ function readAll(stream: NodeJS.ReadableStream | null): Promise<string> {
   })
 }
 
-/** How a child ended, once it has */
 const exitOf = async (child: OsChild) => {
   const e = await child.exited
   return { code: e.code, signal: e.signal }
 }
 
-/**
- * Ends waiters a case is done with, by their own handles. `stop` reads the process table (the warm reader, as `real.test.ts` sets up) and
- * sweeps what the program left, and on Windows every waiter has one child (probed: 4 children for 4 waiters; most likely `conhost.exe`, which
- * is inferred, not checked), so each stop took 2.6 to 5.5 s under load. On a Windows machine loaded with busy processes the four stops took
- * 15 to 21 s together (9 runs), past the signals case's 15 s limit (#2197, #1773). Killing each by its handle reads nothing and sweeps nothing.
- */
 const endWaiters = async (children: readonly OsChild[]) => {
   for (const child of children) {
     try {
       child.kill('SIGKILL')
-    } catch {
-      // already gone
-    }
+    } catch {}
   }
   await Promise.all(children.map((child) => child.exited))
 }
 
-/** A value, or the error's code; a `Promise` is awaited */
 export async function outcome(fn: () => unknown): Promise<unknown> {
   try {
     return await fn()
@@ -129,15 +84,10 @@ export async function outcome(fn: () => unknown): Promise<unknown> {
   }
 }
 
-/** A signal name no OS has */
 const NO_SUCH_SIGNAL = 'SIGNOPE' as NodeJS.Signals
 
 const both = (v: unknown) => ({ windows: v, posix: v })
 const err = (code: string) => ({ error: code })
-/**
- * The rest of the copy options case: a target through a file is the same refusal from both copies (Windows says no
- * entry there, so the copy fails making the parent; POSIX says ENOTDIR at once)
- */
 const OPTION_TAIL = {
   notRecursive: err('ERR_FS_EISDIR'),
   readOnlyFolder: 'k',
@@ -192,7 +142,6 @@ export const CONTRACT: Contract[] = [
         await outcome(() => os.files.readFileSync(join(root, 'missing'))),
         await outcome(() => os.files.readFileSync(join(root, 'd'))),
         await outcome(() => os.files.readdirSync(join(root, 'f'))),
-        // A path through a file
         await outcome(() => os.files.statSync(join(root, 'f', 'x'))),
         await outcome(() => os.files.writeFileSync(join(root, 'nope', 'x'), '')),
         await outcome(() => os.files.mkdirSync(join(root, 'd'))),
@@ -425,7 +374,6 @@ export const CONTRACT: Contract[] = [
       windows: { rename: err('EBUSY'), remove: err('EBUSY'), renameParent: err('EPERM'), writeInside: 'ok' },
       posix: { rename: 'ok', remove: 'ok', renameParent: 'ok', writeInside: 'ok' },
     },
-    // `rmSync` is native from Node 23 (`rmSyncImplementation`): the same refusal, as EPERM
     nativeRmSync: {
       rename: err('EBUSY'),
       remove: err('EPERM'),
@@ -507,7 +455,6 @@ export const CONTRACT: Contract[] = [
       f.writeFileSync(join(root, 'src', 't', 'in'), 'k')
       f.symlinkSync(join('t', 'in'), join(root, 'src', 's'), 'file')
       f.cpSync(join(root, 'src'), join(root, 'dst'), { recursive: true, verbatimSymlinks: true })
-      // Without verbatimSymlinks, Node's rule: made whole from the source link's folder
       f.cpSync(join(root, 'src'), join(root, 'whole'), { recursive: true })
       return {
         file: f.readFileSync(join(root, 'dst', 't', 'in'), 'utf8'),
@@ -598,7 +545,6 @@ export const CONTRACT: Contract[] = [
       const { join } = os.paths.path
       os.files.mkdirSync(join(root, 's'))
       os.files.writeFileSync(join(root, 's', 'f'), '')
-      // `l` leads to `s`: `l/in` is inside it too
       os.files.symlinkSync(join(root, 's'), join(root, 'l'), 'junction')
       return {
         copy: await outcome(() =>
@@ -607,7 +553,6 @@ export const CONTRACT: Contract[] = [
         viaLink: await outcome(() =>
           os.files.cpSync(join(root, 's'), join(root, 'l', 'in'), { recursive: true }),
         ),
-        // `l/a` and `l/a/b` are not there: Node stops at the first and copies into itself
         deeper: await outcome(() =>
           os.files.cpSync(join(root, 's'), join(root, 'l', 'a', 'b', 'c'), { recursive: true }),
         ),
@@ -744,7 +689,6 @@ export const CONTRACT: Contract[] = [
           ),
         ),
       }
-      // The temporary folder is removed after: nothing read-only is left in it
       for (const name of f.readdirSync(root)) f.chmodSync(join(root, name), 0o644)
       return result
     },
@@ -827,8 +771,6 @@ export const CONTRACT: Contract[] = [
       windows: { seconds: '1700000000123456000', date: '1700000000123000000' },
       posix: { seconds: '1700000000123456000', date: '1700000000122999000' },
     },
-    // libuv decides (`timePrecision`): POSIX, macOS included, cut to microseconds before libuv 1.52.0, which Node 24.22
-    // ships; from it, the nanoseconds of the double it is given are kept
     nanoseconds: { seconds: '1700000000123456716', date: '1700000000122999906' },
     run(os, root) {
       const { join } = os.paths.path
@@ -879,7 +821,6 @@ export const CONTRACT: Contract[] = [
         write: err('EISDIR'),
       },
     },
-    // Darwin's open(2) with O_CREAT of `name/` that is not there answers ENOENT, Linux's EISDIR (measured on macOS 27)
     darwin: {
       stat: err('ENOTDIR'),
       lstat: err('ENOTDIR'),
@@ -924,9 +865,7 @@ export const CONTRACT: Contract[] = [
       f.mkdirSync(join(t, 'b'))
       f.writeFileSync(join(t, 'b', 'z'), '')
       f.writeFileSync(join(t, 'c'), '')
-      // A junction to the folder it is in
       f.symlinkSync(t, join(t, 'j'), 'junction')
-      // Linux lists a folder in no order: each depth is sorted there; NTFS lists by name, as the want says
       const depth = (n: string) => n.split(/[\\/]/).length
       const ordered = (names: string[]) =>
         os.traits.foldsPathCase
@@ -947,7 +886,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: 'a tree with a junction back to its own folder is copied with the junction as a link, by both copies',
-    // Node's own cpSync copied it as the folder it leads to on Windows, for ever, and ended the process (0xC0000409)
     want: both({ copy: 'ok', kept: true, same: true, promised: 'ok', promisedKept: true }),
     async run(os, root) {
       const { join } = os.paths.path
@@ -970,7 +908,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: 'with `links`, a link into the tree leads to the same place in the copy, where it will stand; one outside keeps its target',
-    // carry.ts copies an app's data beside the new key and renames it in: a junction kept as written joined the two keys
     want: both({
       inside: true,
       written: 'n',
@@ -986,10 +923,8 @@ export const CONTRACT: Contract[] = [
       const t = join(root, 't')
       f.mkdirSync(join(t, 'sub'), { recursive: true })
       f.mkdirSync(join(root, 'outside'))
-      // Junctions: on Windows all an app can make without a right, and always a whole path
       f.symlinkSync(join(t, 'sub'), join(t, 'subj'), 'junction')
       f.symlinkSync(join(root, 'outside'), join(t, 'out'), 'junction')
-      // Outside by name, inside where it leads
       f.symlinkSync(t, join(root, 'alias'), 'junction')
       f.symlinkSync(join(root, 'alias', 'sub'), join(t, 'via'), 'junction')
       const final = join(root, 'final')
@@ -1016,7 +951,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: 'with `links`, a whole link to nothing outside the tree keeps its target, by both copies',
-    // Where it really leads cannot be read: it is no link into the tree. Made as a file symlink on Windows
     symlinks: true,
     want: both({ copy: true, promised: true }),
     async run(os, root) {
@@ -1035,7 +969,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: 'a tree with a link in a circle (a -> b -> a, x -> x) is copied with each link as a link, a file link as much as a folder link, the root too',
-    // Node's own cpSync of one ended the process: 0xC0000409 on Windows, an uncaught C++ error (abort) on Linux
     symlinks: true,
     want: both({
       mutual: { copy: 'ok', links: ['loopB', 'loopA'], promised: 'ok' },
@@ -1055,7 +988,6 @@ export const CONTRACT: Contract[] = [
         build(t)
         return t
       }
-      // What each named link in the copy is (`''`: the copy itself), by `read`
       const copyOf = async (
         t: string,
         names: string[],
@@ -1074,7 +1006,6 @@ export const CONTRACT: Contract[] = [
           )
         return result
       }
-      // Made whole from the source's folder (no verbatimSymlinks): the name it leads to
       const text = (link: string) => os.paths.path.basename(f.readlinkSync(link))
       return {
         mutual: await copyOf(
@@ -1140,8 +1071,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: "a copy takes Node's options: force, errorOnExist, preserveTimestamps; a link onto a file is EEXIST, onto a link replaces it",
-    // `timesKept`: a plain copy keeps the change time where copying a file does: Windows' CopyFile; not Linux, nor macOS
-    // (measured on APFS, Node 26)
     want: {
       windows: {
         replaced: 'new',
@@ -1188,7 +1117,6 @@ export const CONTRACT: Contract[] = [
       f.cpSync(s, join(root, 't1'), { recursive: true, preserveTimestamps: true })
       f.cpSync(s, join(root, 't2'), { recursive: true })
       const mtime = (...p: string[]) => f.statSync(join(root, ...p)).mtimeMs
-      // A link copied onto a file, and onto a link: the junction `j` in `l`, over `j` a file in `lf` and a link in `ll`
       const ro = join(root, 'ro')
       f.mkdirSync(ro)
       f.writeFileSync(join(ro, 'in'), 'k')
@@ -1213,7 +1141,6 @@ export const CONTRACT: Contract[] = [
           (f.cpSync(l, join(root, 'll'), { recursive: true }),
           os.paths.same(f.readlinkSync(join(root, 'll', 'j')), s)),
         notRecursive: await outcome(() => f.cpSync(s, join(root, 'nr'))),
-        // A folder's mode is set once its entries are in: a read-only one is copied whole
         readOnlyFolder:
           (f.chmodSync(ro, 0o555),
           f.cpSync(ro, join(root, 'rocopy'), { recursive: true }),
@@ -1224,7 +1151,6 @@ export const CONTRACT: Contract[] = [
         ),
       }
       for (const p of [ro, join(root, 'rocopy')]) f.chmodSync(p, 0o755)
-      // The temporary folder is removed after: nothing read-only is left in it
       for (const p of [join(s, 'ro'), join(root, 't1', 'ro'), join(root, 't2', 'ro')]) f.chmodSync(p, 0o644)
       return result
     },
@@ -1239,7 +1165,6 @@ export const CONTRACT: Contract[] = [
     run(os, root) {
       const { join } = os.paths.path
       for (const n of ['k', 'K', 'I', 'ı', 'é', '_']) os.files.writeFileSync(join(root, n), n)
-      // On Windows this is the file é; on POSIX a new one
       if (!os.files.existsSync(join(root, 'É'))) os.files.writeFileSync(join(root, 'É'), 'É')
       const list = os.files.readdirSync(root)
       return {
@@ -1250,7 +1175,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: 'a path without an extension starts on Windows only as a .com or .exe; elsewhere only as written',
-    // Whether it starts, not how it ends: Node under another name, made in a test, ended by a signal on macOS 27 (code null)
     want: {
       windows: { noExtension: err('ENOENT'), found: 'started' },
       posix: { noExtension: 'started', found: err('ENOENT') },
@@ -1265,7 +1189,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: 'a program that is not there, or not a program, does not start',
-    // POSIX: a file that is there but not executable
     want: { windows: { missing: 'ENOENT', batch: 'EINVAL' }, posix: { missing: 'ENOENT', batch: 'EACCES' } },
     async run(os, root) {
       const { join } = os.paths.path
@@ -1282,9 +1205,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: "a link on PATH that leads nowhere is a tool there only to Windows' search; a start or a shim's target needs what it leads to",
-    // `tools.find` asks of the name itself on Windows (an App Execution Alias, env-path.ts `presentOnWindows`) and of
-    // what it leads to elsewhere; `tools.resolve` and a batch shim's target ask of what it leads to everywhere
-    // (tool-launch.ts). Off Windows `resolve` and `program` give the name as written: the start searches PATH itself.
     symlinks: true,
     want: {
       windows: { live: true, found: true, liveResolved: true, resolved: false, shim: 'shim.exe' },
@@ -1296,7 +1216,6 @@ export const CONTRACT: Contract[] = [
       f.writeFileSync(join(root, 'real.exe'), '')
       f.symlinkSync(join(root, 'real.exe'), join(root, 'live.exe'), 'file')
       f.symlinkSync(join(root, 'gone.exe'), join(root, 'dangling.exe'), 'file')
-      // npm's shape of shim, its target a link that leads nowhere
       f.symlinkSync(join(root, 'gone.exe'), join(root, 'target.exe'), 'file')
       f.writeFileSync(join(root, 'shim.cmd'), '@"%~dp0\\target.exe" %*\r\n')
       const at = (name: string) => {
@@ -1304,7 +1223,6 @@ export const CONTRACT: Contract[] = [
         return found !== null && os.paths.same(found, join(root, name))
       }
       const resolved = (name: string) => os.tools.resolve(name, { env: { PATH: root } }).command !== name
-      // `find` and `program` read the host's own PATH
       const path = os.env.get('PATH')
       os.env.set('PATH', root)
       try {
@@ -1322,8 +1240,6 @@ export const CONTRACT: Contract[] = [
   },
   {
     name: "a change of mode or times moves a file's change time, but fchmod on Windows",
-    // Measured on Windows 11 with Node 22: fchmod sets the read-only attribute and leaves the change time as it was;
-    // chmod and utimes move it. POSIX: chmod(2), fchmod(2) and utimensat(2) each mark it for update
     want: {
       windows: { chmod: true, fchmod: false, utimes: true },
       posix: { chmod: true, fchmod: true, utimes: true },
@@ -1335,7 +1251,6 @@ export const CONTRACT: Contract[] = [
       for (const n of names) f.writeFileSync(join(root, n), 'x')
       const changed = (n: string) => f.statSync(join(root, n)).ctimeMs
       const before = Object.fromEntries(names.map((n) => [n, changed(n)]))
-      // Well past the coarsest change-time clock (Linux's, a scheduler tick)
       await ctx.pass(100)
       f.chmodSync(join(root, 'chmod'), 0o444)
       const fd = f.openSync(join(root, 'fchmod'), 'r+')
@@ -1343,7 +1258,6 @@ export const CONTRACT: Contract[] = [
       f.closeSync(fd)
       f.utimesSync(join(root, 'utimes'), 1_600_000_000, 1_600_000_000)
       const moved = Object.fromEntries(names.map((n) => [n, changed(n) > before[n]!]))
-      // The temporary folder is removed after: nothing read-only is left in it
       for (const n of ['chmod', 'fchmod']) f.chmodSync(join(root, n), 0o644)
       return moved
     },

@@ -5,11 +5,6 @@ import { linkedReader } from '../sessions/remote/linked-reader.test-helpers.js'
 import { Qualifier } from './qualifier.js'
 import type { RoutedMachine } from './router.js'
 
-/**
- * What every method that acts on a linked machine answers for an id no linked machine owns: the same fact for each kind of id (the tools word it,
- * tools/remote-texts.ts `acrossRefused`). Nothing is sent anywhere.
- */
-
 const sent: string[] = []
 const m1: RoutedMachine = {
   id: 'm1',
@@ -73,7 +68,6 @@ describe('a machine unlinked between its lookup and the act', () => {
   })
 })
 
-// A machine's refusal of a new project reaches the hub in that machine's own sentence (owner 12-05: a rare admin error is not a fact)
 describe("a machine's new project refusal", () => {
   it("is the machine's sentence, at the preview and after it", async () => {
     const preview = (answer: unknown) => linkedReader(() => [m1], async () => answer).previewProject('m1', spec)

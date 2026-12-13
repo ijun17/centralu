@@ -5,16 +5,8 @@ import { isRecord } from '@cc/protocol'
 import { realOs } from '../os/real.js'
 import type { HeldIo, ProcRow } from '../lifecycle/keeper-held.js'
 
-/**
- * The sockets of a keeper of beta.48 or older, for `lifecycle/keeper-held.ts` only (#1895 step 4, PR 1 review): its
- * `keeper.sock` read-only `children` op and its children service (`children.sock`), whose wire protocol is that
- * keeper's (`keeper/src/keeper/children/mod.rs` at `keeper-holding-last`), and the process table a terminal's session
- * is read from. Goes with `keeper-held.ts`.
- */
-
 const ASK_TIMEOUT_MS = 3000
 
-/** The keeper serving `dataDir`, as `keeper-held.ts` asks it */
 export function keeperHeldIo(dataDir: string): HeldIo {
   const children = join(dataDir, 'children.sock')
   return {
@@ -25,19 +17,12 @@ export function keeperHeldIo(dataDir: string): HeldIo {
     signalGroup: (pgid, sig) => {
       try {
         process.kill(-pgid, sig)
-      } catch {
-        // that group is already gone
-      }
+      } catch {}
     },
     self: process.pid,
   }
 }
 
-/**
- * Whether anything listens on `sock`. Only a socket that is not there or that nobody listens on (one a keeper that died
- * left, which this build's keeper also removes) is none; any other answer counts as a service, so that a start that
- * cannot tell asks the keeper and, unanswered, ends nothing (`endHeld`).
- */
 function answers(sock: string): Promise<boolean> {
   return new Promise((resolve) => {
     const c = createConnection(sock)
@@ -52,7 +37,6 @@ function answers(sock: string): Promise<boolean> {
   })
 }
 
-/** `ps -A -o pid=,pgid=,tty=` output -> rows; a terminal of `?`, `??` or `-` is none */
 export function parseProcRows(out: string): ProcRow[] {
   return out.split(/\r?\n/).flatMap((line): ProcRow[] => {
     const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s*$/.exec(line)
@@ -62,7 +46,6 @@ export function parseProcRows(out: string): ProcRow[] {
   })
 }
 
-/** The process table; empty when `ps` cannot be read */
 function processes(): ProcRow[] {
   try {
     const r = realOs().processes.runSync('ps', ['-A', '-o', 'pid=,pgid=,tty='], { timeoutMs: 2000 })
@@ -72,10 +55,6 @@ function processes(): ProcRow[] {
   }
 }
 
-/**
- * `lines` on one connection to `sock`, and one answer per line: each the next JSON line that comes back that is not a
- * pushed event (a control connection's `exit`). Bounded by `ASK_TIMEOUT_MS`.
- */
 function askLines(sock: string, lines: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
   return new Promise((resolve, reject) => {
     const answers: Record<string, unknown>[] = []

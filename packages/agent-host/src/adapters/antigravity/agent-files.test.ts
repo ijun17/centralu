@@ -12,12 +12,6 @@ import { InstallFailure } from './failure.js'
 import { AGY_INSTALL_SPACE_BYTES, AGY_RELEASE, type AgyArchive } from './release.js'
 import { tempData } from './agent-files.test-helpers.js'
 
-/**
- * The install (docs/plans/antigravity-adapter.md §3.2) against archives built here: the right one, and each way one can be
- * wrong. The network is a stand-in that serves the bytes in chunks; the disk is a real temporary folder.
- */
-
-/** The bytes each file written through `createWriteStream` reached on disk, by path: what the unpack let through */
 const writtenTo = new Map<string, number>()
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>()
@@ -114,7 +108,6 @@ describe('finding the own Antigravity of the person', () => {
 
 describe('installing the pinned agent', () => {
   it("pins one archive for each platform Google ships, each with a sha256, and the agent's OAuth client with them", () => {
-    // The sign-in's and the session's only sign-in address (`agentSignInUrl`): a bump that forgets it opens no browser
     expect(AGY_RELEASE.oauthClient).toMatch(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/)
     for (const [key, a] of Object.entries(AGY_RELEASE.archives)) {
       expect(a.sha256, key).toMatch(/^[0-9a-f]{64}$/)
@@ -196,7 +189,6 @@ describe('installing the pinned agent', () => {
     mkdirSync(t.home.versionDir, { recursive: true })
     writeFileSync(join(t.home.versionDir, 'agy_acp_server.par'), 'half')
     mkdirSync(join(t.home.geminiHome, 'antigravity-acp'), { recursive: true })
-    // An earlier host's partial install: its owner (a process that has ended) is in the name
     const ended = spawnSync(process.execPath, ['-e', '']).pid
     mkdirSync(join(t.home.root, `.install-${ended}-0-stale0`), { recursive: true })
     await installAgy(t.home, archive, AGY_RELEASE.version, { io: io(zip, { calls: 0 }), signal: new AbortController().signal, platform: 'darwin' })
@@ -208,10 +200,6 @@ describe('installing the pinned agent', () => {
   })
 })
 
-/**
- * A local server that answers the way Google's download server was measured to answer: gzip whenever the
- * request allows it, with `content-length` the gzipped size. `always` gzips even a request that asked for `identity`
- */
 async function gzipServer(body: Buffer, always = false): Promise<{ url: string; asked: IncomingHttpHeaders[]; close(): Promise<void> }> {
   const asked: IncomingHttpHeaders[] = []
   const server = createServer((req, res) => {
@@ -274,8 +262,6 @@ describe('the real download, against a server that gzips', () => {
 
 describe('the unpack', () => {
   it('stops a zip bomb as it passes its declared size, before more than that reaches the disk', async () => {
-    // 8 MB of zeros declared as 1 KB: refused either way, but a check only at the end would write the 8 MB first (8,000 times what is declared;
-    // it took 64 MB here until a CI runner twice as slow took 7 s for it, #2203)
     const declared = 1024
     const zip = makeZip([
       { name: 'agy_acp_server.par', data: Buffer.alloc(8 * 1024 * 1024), mode: 0o100755, declaredSize: declared },
@@ -291,7 +277,6 @@ describe('the unpack', () => {
   })
 
   it('streams a large entry to disk instead of holding it whole in memory', async () => {
-    // 160 MB of zeros: a few hundred KB zipped. Unpacked into one buffer, external memory would grow by the whole entry
     const big = Buffer.alloc(160 * 1024 * 1024)
     const zip = makeZip([
       { name: 'agy_acp_server.par', data: big, mode: 0o100755 },
@@ -309,10 +294,6 @@ describe('the unpack', () => {
     } finally {
       clearInterval(sample)
     }
-    // Measured: about 320 MB held when the archive and the entry were read whole, about 64 MB streamed (garbage the GC
-    // has not yet taken); the bound sits between them
     expect(peak - before).toBeLessThan(big.length * 0.7)
-    // The size is the test: what streaming leaves behind (the garbage the GC has not taken, 30-64 MB) must be a small part of the entry, so it cannot
-    // be cut without a bound of its own. It takes 1.3 s here, 5 s on a CI runner twice as slow (#2203), so the limit is its own
   }, 30_000 * SLOW)
 })

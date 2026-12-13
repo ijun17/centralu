@@ -308,7 +308,6 @@ packages/agent-host/src/temp-dir.test.ts
 packages/agent-host/src/terminal/broker-pty.test.ts
 packages/agent-host/src/terminal/broker-pty.ts
 packages/agent-host/src/terminal/commands.test.ts
-packages/agent-host/src/terminal/commands.ts
 packages/agent-host/src/terminal/pty-broker.mjs
 packages/agent-host/src/terminal/strays.test.ts
 packages/agent-host/src/terminal/strays.ts

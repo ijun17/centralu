@@ -4,12 +4,6 @@ import { Store } from '../../dev-services/store.js'
 import { plantedRepo, type PlantedRepo } from '../../dev-services/planted-repo.test-helpers.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
 
-/*
- * A project's workspace binds the project's trust (#407): the git panel, the file tree and `@` search read through it, so
- * an untrusted project's reads run none of the programs planted in its `.git` and a trusted one's run them (the control,
- * which shows each read reaches them). The writes the person asks for run as plain git does, trusted or not (B14).
- */
-
 const store = new Store()
 afterAll(() => store.close())
 const opened: { files: ProjectFiles; r: PlantedRepo }[] = []

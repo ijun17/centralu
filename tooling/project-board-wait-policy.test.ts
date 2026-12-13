@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { waitForChecks } from '../.centralu/apps/project-board/wait-checks.mjs'
 
 const SHA = 'abc1234000000000000000000000000000000000'
@@ -16,7 +15,6 @@ async function run(reply: Reply = () => undefined, options: Record<string, unkno
     now: () => elapsed,
     sleep: async (ms: number) => {
       elapsed += ms
-      // Makes a missing deadline fail a test instead of spinning forever on a fake clock.
       if (elapsed > 100 * 60_000) throw new Error('test clock exceeded its guard')
     },
     gh: async (args: string[], { timeoutMs }: { timeoutMs: number }) => {

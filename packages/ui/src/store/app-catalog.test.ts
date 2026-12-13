@@ -4,11 +4,6 @@ import type { ExternalAppInfo } from '@cc/protocol'
 import { UNTRUSTED_REASON, appStatus, buildCatalog, isRemoteUserApp, viewMustClose } from './app-catalog.js'
 import { isApp } from './store.js'
 
-/**
- * One app registry (M4 A-8) — every external app stands in one list, and the rule for reading
- * status lives in one place.
- */
-
 const info = (appId: string, over: Partial<ExternalAppInfo> = {}): ExternalAppInfo => ({
   appId, projectId: 'p1', dir: `/x/${appId}`, name: `App ${appId}`, version: '1', description: null, home: null,
   trusted: true, status: 'stopped', error: null, warnings: [], ...over,
@@ -23,10 +18,8 @@ describe('the registry', () => {
       info('notes', { projectId: 'p2', name: null, status: 'invalid', error: 'bad json' }),
     ])
     expect(c.byProject['p1']?.map((a) => a.title)).toEqual(['Alpha', 'Zeta'])
-    // A broken manifest has no name — the folder name stands in
     expect(c.byProject['p2']?.map((a) => [a.title, a.key])).toEqual([['notes', 'p2/notes']])
     expect(c.user.map((a) => a.key)).toEqual(['_user/timer'])
-    // Even the same id is a different app in a different scope
     expect(new Set(c.external.map((a) => a.key)).size).toBe(4)
   })
 })
@@ -36,7 +29,6 @@ describe('an app waiting on review (M4 E-3, #1172)', () => {
     const reason = 'This app changed what it runs or what it uses since you enabled it. Review it and enable it again'
     expect(appStatus(info('a', { projectId: null, status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: null } }))).toMatchObject({ label: 'Not enabled', runnable: false })
     expect(appStatus(info('a', { projectId: null, status: 'unconfirmed', imported: { source: '/s', at: 1, confirmedAt: 2 }, error: reason }))).toMatchObject({ label: 'Needs review', reason })
-    // Held because the record of imports was lost: enabled once, then changed. No mark is sent, so only the reason says it
     expect(appStatus(info('a', { projectId: null, status: 'unconfirmed', error: reason }))).toMatchObject({ label: 'Needs review', reason, runnable: false })
   })
 })
@@ -45,7 +37,6 @@ describe('apps of a linked machine (#82, remote-hub.md §11)', () => {
   it('open like this computer’s: their status is read the same way, a project app’s and a user-folder app’s', () => {
     expect(appStatus(info('board', { projectId: 'm1.p1', machine: 'm1', status: 'running' }))).toMatchObject({ label: 'Running', runnable: true })
     expect(appStatus(info('notes', { projectId: null, machine: 'm1', status: 'stopped' }))).toMatchObject({ label: 'Stopped', runnable: true })
-    // What would stop this computer's app stops theirs too
     expect(appStatus(info('board', { projectId: 'm1.p1', machine: 'm1', status: 'untrusted' }))).toMatchObject({ runnable: false, reason: UNTRUSTED_REASON })
   })
 
@@ -54,7 +45,6 @@ describe('apps of a linked machine (#82, remote-hub.md §11)', () => {
     const c = buildCatalog(apps)
     expect(c.user.map((a) => a.key)).toEqual(['_user/notes'])
     expect(c.byMachine['m1']?.map((a) => a.key)).toEqual(['m1:_user/notes'])
-    // The same key a pinned view of it gets, so the sidebar row and the open view are one app
     expect(appKeyOf(null, 'notes', 'm1')).toBe('m1:_user/notes')
     expect(appKeyOf(null, 'notes')).toBe('_user/notes')
     expect(appKeyOf('m1.p1', 'notes', 'm1')).toBe('m1.p1/notes')
@@ -103,7 +93,6 @@ describe('the rule for reading status', () => {
       runnable: false,
       tone: 'quiet',
     })
-    // A linked machine's app names that machine (ux-writing.md §1), as the catalog builds it
     const remote = info('board', { projectId: 'm1.p1', machine: 'm1', status: 'stopped', off: true })
     expect(buildCatalog([remote], { m1: { name: 'Studio' } }).external[0]?.status).toMatchObject({
       label: 'Off',
@@ -111,7 +100,6 @@ describe('the rule for reading status', () => {
       runnable: false,
     })
     expect(appStatus(info('a', { status: 'stopped', off: false }))).toMatchObject({ label: 'Stopped', runnable: true })
-    // What else stops it comes first, as the host orders it: turning it on would not fix that
     expect(appStatus(info('a', { status: 'untrusted', trusted: false, off: true }))).toMatchObject({ label: 'Not trusted', reason: UNTRUSTED_REASON })
     expect(appStatus(info('a', { status: 'invalid', error: 'server.command is missing', off: true }))).toMatchObject({ label: 'Invalid', reason: 'server.command is missing' })
   })

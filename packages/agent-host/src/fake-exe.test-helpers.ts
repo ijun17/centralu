@@ -5,21 +5,6 @@ import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync,
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
-/**
- * A stand-in for a program the code under test starts by name (`ssh`, `gh`): a Node script that
- * logs its arguments and answers, put where `spawn('ssh')` finds it.
- *
- * On POSIX that is the script itself, with a `#!/usr/bin/env node` line. Windows starts neither a
- * `#!` script nor a `.cmd` without a shell, and a Node binary under another name cannot stand in:
- * node reads `-T` as one of its own options before any script runs. So on Windows the file is a
- * real `.exe`, a small launcher compiled once with the C# compiler every Windows has
- * (`csc.exe`, .NET Framework 4), that starts `node script args…` on the same standard handles and
- * puts it in a job object that dies with the launcher. A test that kills the launcher (as the code
- * under test kills ssh) therefore ends the script too, and the exit code passes through.
- *
- * The script is CommonJS and may `return` at top level, as the ones in the tests did.
- */
-
 const LAUNCHER_CS = String.raw`
 using System;
 using System.Collections.Generic;
@@ -107,7 +92,6 @@ static class Launcher {
 
 let launcherCache: string | undefined
 
-/** The compiled launcher, built once per test run and source in the run's temporary folder (`tooling/vitest-tmp-root.ts`) */
 function launcher(): string {
   if (launcherCache) return launcherCache
   const windir = process.env.SystemRoot || 'C:\\Windows'
@@ -116,7 +100,6 @@ function launcher(): string {
   const exe = join(folder, 'launcher.exe')
   if (!existsSync(exe)) {
     mkdirSync(folder, { recursive: true })
-    // Built under a name of its own, then renamed: two test files may build at the same time
     const unique = `${process.pid}-${Date.now()}`
     const src = join(folder, `launcher-${unique}.cs`)
     const tmp = join(folder, `launcher-${unique}.exe`)
@@ -125,7 +108,6 @@ function launcher(): string {
     try {
       renameSync(tmp, exe)
     } catch {
-      // another build won the race; theirs is as good
       rmSync(tmp, { force: true })
     }
     rmSync(src, { force: true })
@@ -133,34 +115,17 @@ function launcher(): string {
   return (launcherCache = exe)
 }
 
-/**
- * Builds the launcher now, for the run's global setup (`tooling/vitest-tmp-root.ts`): the first fake program a worker made
- * compiled it inside a hook, and on a cold, loaded Windows runner two workers did that at once and held their event loops
- * for 36 s, past the 30 s hook limit. Windows only, as the launcher is; a build that fails is left for the first test that
- * needs it to say. A compiler that never ends is cut off at 120 s the same way, rather than hanging the run.
- */
 export function buildLauncherEarly(): void {
   if (process.platform !== 'win32') return
   try {
     launcher()
-  } catch {
-    // the test that needs it builds it again and fails with the compiler's own words
-  }
+  } catch {}
 }
 
-/**
- * The launcher itself, to be a `node.exe` inside an archive: it runs the Node in `CC_FAKE_NODE` (the
- * environment of whoever runs it) with the arguments it was given. Windows only.
- */
 export function fakeNodeExe(): Buffer {
   return readFileSync(launcher())
 }
 
-/**
- * Puts the program `name` into `dir`, running `source` (CommonJS, optional `#!` line) under Node.
- * Returns the path to hand to the code under test, or to find through a PATH that has `dir`:
- * `<dir>/<name>` on POSIX, `<dir>\<name>.exe` on Windows.
- */
 export function fakeExe(dir: string, name: string, source: string): string {
   mkdirSync(dir, { recursive: true })
   if (process.platform !== 'win32') {
@@ -177,17 +142,6 @@ export function fakeExe(dir: string, name: string, source: string): string {
   return exe
 }
 
-/**
- * Puts the tool `name` into `dir` as `npm i -g` puts one on PATH, running `source` (CommonJS) under this Node from
- * `<dir>/node_modules/<name>.cjs`. Both launchers are written on every OS, and each OS passes over the other's:
- * `<name>.cmd`, the shim Windows finds by PATHEXT, and `<name>`, an `sh` script POSIX finds by the bare name.
- * Returns `dir`, the folder to put on PATH.
- *
- * For code that finds a tool on PATH and may read its shim back for what it starts (`execTool`, `launchFor`,
- * `resolveCommand`). A program started directly, by path or by a name `spawn` looks up without a shell (ssh, gh),
- * where a `.cmd` cannot run, is `fakeExe`. A test of the logic alone, with no real process, adds the program to
- * `memoryOs({ as }).programs` instead.
- */
 export function fakeTool(dir: string, name: string, source: string): string {
   const script = join(dir, 'node_modules', `${name}.cjs`)
   mkdirSync(dirname(script), { recursive: true })
@@ -198,12 +152,6 @@ export function fakeTool(dir: string, name: string, source: string): string {
   return dir
 }
 
-/**
- * Whether `dir` is strictly inside `base`, both as their real paths: on GitHub's Windows runners the temporary folder
- * is named with its short name (`C:\Users\RUNNER~1\…`) while a test's folder is often its real path
- * (`realpathSync.native`, `C:\Users\runneradmin\…`), and comparing the two as written never matched. A path on
- * another drive, or the base itself, is not inside.
- */
 export function insideOf(base: string, dir: string): boolean {
   const real = (p: string) => {
     try {
@@ -216,13 +164,6 @@ export function insideOf(base: string, dir: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
-/**
- * Removes a test's folder without blocking the event loop, and briefly: it tries for 3 s. On Windows a folder something
- * still holds (a process whose working directory is inside it, an antivirus scan: `EBUSY`, `EPERM`, `ENOTEMPTY`) is
- * left to the removal of the test file's temporary folder when the file ends (`tooling/vitest-data-dir.ts`, which tries
- * longer and fails the file if it still cannot) instead of failing the test that used it, when it is inside the temporary
- * folder (#1346, #1312). Anywhere else, or on another platform, the error stands.
- */
 export async function removeFakeDir(dir: string, os: { platform: NodeJS.Platform; tmp: string } = { platform: process.platform, tmp: tmpdir() }): Promise<void> {
   try {
     await removeWithin(dir, 3000)
@@ -233,11 +174,6 @@ export async function removeFakeDir(dir: string, os: { platform: NodeJS.Platform
   }
 }
 
-/**
- * Puts this Node into `dir` as `node` (a symlink; on Windows `node.exe`, a hard link or else a copy),
- * so a PATH made of `dir` alone finds Node and none of the other tools that live beside the machine's
- * own copy (Homebrew's `gh`, for one).
- */
 export function linkNode(dir: string): void {
   mkdirSync(dir, { recursive: true })
   if (process.platform !== 'win32') return symlinkSync(process.execPath, join(dir, 'node'))
@@ -245,16 +181,10 @@ export function linkNode(dir: string): void {
   try {
     linkSync(process.execPath, exe)
   } catch {
-    // another volume, or a file system without hard links
     copyFileSync(process.execPath, exe)
   }
 }
 
-/**
- * What a Windows program needs of its environment to start at all (`SystemRoot` above all: without it
- * Winsock, crypto and most DLL loads fail), for a test that hands a child a minimal `env`. Nothing
- * elsewhere.
- */
 export function windowsSystemEnv(): Record<string, string> {
   if (process.platform !== 'win32') return {}
   const out: Record<string, string> = {}
@@ -265,14 +195,6 @@ export function windowsSystemEnv(): Record<string, string> {
   return out
 }
 
-/**
- * Makes git reachable on a PATH of `dir`, the folder of `linkNode` and nothing else the machine has:
- * returns the folders to add after them. On POSIX that is none: `dir` gets an `sh` wrapper around the real
- * git, so the folder git lives in (Homebrew's often holds the real `gh` too) is never on the PATH. On
- * Windows git's own folder comes last, after `dir`, where a fake `gh` beats any real one; a wrapper there
- * would be an exe starting Node for each of the hundreds of git calls a release test makes, and took
- * the suite from about one minute to six.
- */
 export function gitWrapper(dir: string): string[] {
   if (process.platform !== 'win32') {
     const gitBin = join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), 'git')

@@ -1,4 +1,3 @@
-/** A session's credential (#1405): what an agent's processes call the host with */
 import { describe, expect, it } from 'vitest'
 import { sessionOfToken, sessionToken } from './session-token.js'
 import { bridgeToken } from './bridge-token.js'
@@ -12,7 +11,6 @@ describe("a session's credential", () => {
     expect(c.startsWith(`ccs1:${SID}:`)).toBe(true)
     expect(sessionOfToken('tok', c)).toBe(SID)
     expect(sessionOfToken('other', c)).toBeNull()
-    // Another session's id under this one's mac is no credential
     expect(sessionOfToken('tok', c.replace(SID, '1f8fad5b-d9cb-469f-a165-70867728950e'))).toBeNull()
   })
 

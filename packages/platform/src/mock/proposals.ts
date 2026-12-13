@@ -2,18 +2,15 @@ import type { AgentPort } from '../ports/index.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
-/** What the Assistant proposes (MCP servers, skills) and the skills approved from it (#71, #703) */
 export class ProposalsMock {
   readonly mcpProposalList: { name: string; command: string; args: string[]; why?: string }[] = []
   readonly mcpApproved: string[] = []
   readonly skillProposalList: { name: string; content: string; why?: string }[] = []
-  /** As the host (#703): saves, then broadcasts; pushing to the lists directly skips the broadcast */
   saveProposal(spec: { mcp: { name: string; command: string; args: string[]; why?: string } } | { skill: { name: string; content: string; why?: string } }): void {
     if ('mcp' in spec) this.mcpProposalList.push(spec.mcp)
     else this.skillProposalList.push(spec.skill)
     this.emit({ type: 'assistant_proposals_changed' })
   }
-  /** Reads of either list (#703) */
   proposalReads = 0
   readonly skillList: { name: string; content: string }[] = []
   readonly agents: Pick<AgentPort, 'mcpProposals' | 'resolveMcpProposal' | 'skillProposals' | 'resolveSkillProposal' | 'assistantSkills' | 'deleteAssistantSkill'> = {

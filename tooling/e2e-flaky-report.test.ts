@@ -5,11 +5,6 @@ import type { Suite, TestCase } from '@playwright/test/reporter'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import FlakyReporter, { failedTests, flakyLines, flakySummary, flakyTests, knownFailureLines, knownFailures } from '../e2e/flaky-report.js'
 
-/*
- * e2e/flaky-report.ts: in CI a failed test runs once more (e2e/playwright.config.ts `retries`), and one that passes
- * then must be named on the run, not counted as green (2026-10-19, the owner's decision).
- */
-
 const ROOT = join(tmpdir(), 'repo')
 
 function testCase(title: string, outcome: ReturnType<TestCase['outcome']>, results: Array<{ status: string; message?: string }> = []): TestCase {
@@ -108,11 +103,9 @@ describe('the failures of a local run that the known intermittent failures issue
 
   it('are the ones Playwright calls failed, not the flaky or the passing ones', () => {
     expect(failedTests([broken, flaky, testCase('steady', 'expected', [{ status: 'passed' }])], ROOT).map((t) => t.title)).toEqual(['app › grid.spec.ts › grid › opens a cell'])
-    // Named as CI's log names it, which the issue quotes
     expect(failedTests([broken], ROOT)[0]?.heading).toBe('[app] › e2e/grid.spec.ts:12:3 › grid › opens a cell')
   })
 
-  /** The issue as `gh issue view --json body,comments,state` answers it, and what the fake gh was asked; the board's project.json names it */
   const BOARD = join(import.meta.dirname, '../.centralu/apps/project-board')
   const project: unknown = JSON.parse(readFileSync(join(BOARD, 'project.json'), 'utf8'))
   const NUMBER = typeof project === 'object' && project !== null && 'ci' in project && typeof project.ci === 'object' && project.ci !== null && 'knownFailuresIssue' in project.ci ? project.ci.knownFailuresIssue : null
@@ -124,7 +117,6 @@ describe('the failures of a local run that the known intermittent failures issue
     const state = join(dir, 'issue.json')
     writeFileSync(state, JSON.stringify(issue))
     writeFileSync(join(dir, 'asked.json'), '[]')
-    // Answered in this process by the board's system.mjs, which reads PROJECT_BOARD_FAKE_PROGRAMS once, at the board's first import
     vi.stubEnv('PROJECT_BOARD_FAKE_PROGRAMS', FAKE)
     vi.stubEnv('FLAKY_REPORT_ISSUE', state)
     return () => JSON.parse(readFileSync(join(dir, 'asked.json'), 'utf8')) as unknown
@@ -147,7 +139,6 @@ export function gh(args, { env }) {
 
   it("are set apart with the quote they match, read and matched by the board as ci_status does, the issue's comments included", async () => {
     expect(typeof NUMBER).toBe('number')
-    // The entries are comments on the issue; a main guard note is no judgement and is left out (github.mjs readIssueText)
     const asked = boardGh({ body: 'Known intermittent failures.', comments: ['<!-- main-guard note -->\n- [app] › e2e/grid.spec.ts:12:3 › grid › renames a session', ENTRY] })
     const failed = failedTests([broken, own], ROOT)
     const known = await knownFailures(failed)
@@ -157,7 +148,6 @@ export function gh(args, { env }) {
       '[e2e]   e2e/grid.spec.ts:12 app › grid.spec.ts › grid › opens a cell: matches "page.goto: net::ERR_CONNECTION_RESET at http://127.0.0.1:..."',
     ])
     expect(knownFailureLines([], known)).toEqual([])
-    // By CI's name of the test alone, as the issue lists one whose error varies
     boardGh({ body: '', comments: ['- [app] › e2e/grid.spec.ts:12:3 › grid › renames a session'] })
     expect(knownFailureLines(failedTests([own], ROOT), await knownFailures(failedTests([own], ROOT)))[0]).toBe(`[e2e] 1 of 1 failure(s) are known intermittent ones (#${String(NUMBER)}):`)
   })

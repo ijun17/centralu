@@ -8,12 +8,6 @@ import { runSignIn, signInFailure, signInUrl } from './sign-in.js'
 import { agyStderrLine } from './shape.js'
 import { agyRecording, exists, fakeInstall, HOST_TEST_PLATFORM, inVersion, leftovers, TEST_ARCHIVE, tempData } from './agent-files.test-helpers.js'
 
-/**
- * Antigravity's sign-in inside Centralu (docs/plans/antigravity-adapter.md §4): the recorded `authenticate` replayed, and
- * the parts a recording cannot hold (the address on stderr, a timeout, a cancel) with a scripted agent. No browser opens:
- * the opener is a stand-in that writes down what it was given.
- */
-
 const ADDRESS = 'https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2F&state=s'
 
 const data: { done(): void }[] = []
@@ -41,7 +35,6 @@ describe("Antigravity's sign-in", () => {
       spawn: (spec) => {
         specs.push(spec)
         const p = spawn(spec)
-        // The agent prints its address on stderr as it waits (spike §4); the recording does not keep stderr
         setImmediate(() => p instanceof ReplayPeer && p.stderr.write(`I1027 server.py] Open the following link to authenticate the ACP server: ${ADDRESS}\n`))
         return p
       },
@@ -49,14 +42,11 @@ describe("Antigravity's sign-in", () => {
     expect(state.problems).toEqual([])
     expect(state.left()).toBe(0)
     expect(result.plan).toEqual({ name: 'Antigravity Starter Quota', upgradeUri: expect.stringMatching(/^https:\/\/antigravity\.google\//) })
-    // Isolated as every Antigravity process is, with the BROWSER helper in a folder of its own
     expect(specs[0]!.env).toMatchObject({ GEMINI_HOME: h.geminiHome })
-    // The agent picks its own token store (owner decision on #59): no store is forced
     expect(specs[0]!.env).not.toHaveProperty('AGY_ACP_FORCE_FILE_STORAGE')
     expect(specs[0]!.env?.BROWSER).toMatch(/[\\/]\.sign-in-[^\\/]+[\\/]open-url(\.mjs' %s)?$/)
     expect(specs[0]!.command).toBe(inVersion(h, TEST_ARCHIVE.command))
     expect(opened).toEqual([ADDRESS])
-    // The helper's folder goes with the sign-in
     expect(leftovers(h, '.sign-in-')).toEqual([])
   })
 
@@ -66,7 +56,6 @@ describe("Antigravity's sign-in", () => {
     const peers: FakeAcpPeer[] = []
     const opened: string[] = []
     const run = runSignIn(h, TEST_ARCHIVE, abort.signal, {
-      // On Windows too the host opens it, outside its job: the agent's own launcher would open it in the job
       platform: 'win32',
       openUrl: (u) => opened.push(u),
       spawn: () => {
@@ -102,12 +91,10 @@ describe("Antigravity's sign-in", () => {
   })
 
   it('refuses an address with a user part or a port of its own, and passes on one rebuilt from its parts', () => {
-    // Taken, each of these would keep what stands before the `@` in what goes on
     expect(signInUrl('https://evil.example@accounts.google.com/x')).toBeNull()
     expect(signInUrl('https://user%40mail.example@accounts.google.com/x')).toBeNull()
     expect(signInUrl('https://user:secret@accounts.google.com/x')).toBeNull()
     expect(signInUrl('https://accounts.google.com:8443/x')).toBeNull()
-    // Rebuilt: the host as parsed (lower case), the path, query and fragment, nothing else of the agent's string
     expect(signInUrl(' https://ACCOUNTS.google.com/a/b?c=d#e ')).toBe('https://accounts.google.com/a/b?c=d#e')
     expect(signInUrl('https://accounts.google.com\\@evil.example/x')).toBe('https://accounts.google.com/@evil.example/x')
   })
@@ -127,13 +114,11 @@ describe("Antigravity's sign-in", () => {
     expect(network.reason).toBe('failed')
     expect(network.message).toContain('timed out after 30s')
     expect(signInFailure(new Error('No response for initialize'), live).reason).toBe('failed')
-    // Only the whole message: another call's name after it, or a bound of its own, is not Centralu's authenticate bound
     expect(signInFailure(new Error('No response for authenticate within 300000ms'), live).reason).toBe('failed')
     expect(signInFailure(new Error('No response for authenticateDevice'), live).reason).toBe('failed')
     expect(signInFailure(new Error('connect ETIMEDOUT: timed out'), live).reason).toBe('failed')
   })
 
-  // The two answers 1.4.3 gave (raw captures): the same code and reason, told apart by their words
   const TIMED_OUT = new RpcError(AUTH_REQUIRED, 'Onboarding failed: Timed out waiting for the authentication flow to complete.', { reason: 'onboarding_failed' })
   const VERIFY = 'https://accounts.google.com/v3/signin/continue?flow=example'
   const INELIGIBLE = new RpcError(
@@ -147,7 +132,6 @@ describe("Antigravity's sign-in", () => {
     expect(signInFailure(TIMED_OUT, live).reason).toBe('timed_out')
     const ineligible = signInFailure(INELIGIBLE, live)
     expect(ineligible.reason).toBe('ineligible')
-    // The verification page is carried apart for the screen, never in the words
     expect(ineligible.verifyUri).toBe(VERIFY)
     expect(ineligible.message).not.toContain('https://')
   })
@@ -163,7 +147,6 @@ describe("Antigravity's sign-in", () => {
 
   it("keeps the agent's address, its account's email and its token lines out of host.log", () => {
     expect(agyStderrLine(`Open the following link to authenticate the ACP server: ${ADDRESS}`)).toBeNull()
-    // Each rule on its own: a line with only an address, only an email, only a token word
     expect(agyStderrLine('Opening https://example.com/plain')).toBeNull()
     expect(agyStderrLine('Account someone@example.com chosen')).toBeNull()
     expect(agyStderrLine('refreshed the token')).toBeNull()

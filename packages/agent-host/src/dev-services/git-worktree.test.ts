@@ -4,23 +4,14 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { gitSummary } from './git.js'
-import { gitFetchBranch, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
+import { gitFetchBranch, gitRemoteTips, gitUnpublishedCommits, gitWorktreeAdd, gitWorktreeDirty, gitWorktreeList, gitWorktreeRemove, resolveForkBase } from './git-worktree.js'
 import { canonicalKey } from './path-guard.js'
 import { boundGit } from './git-exec.js'
 
-/**
- * A worktree can only be tested against **real git.**
- * Standing up a fake one would only check the rules we already know about, and would miss
- * exactly git's own rules (rejecting a duplicate branch, rejecting a dirty tree) — every case
- * that actually stops the user in this feature is the latter.
- */
-/** A worktree is only made in a trusted project (#407) */
-/** A trusted project's folder, as its workspace binds it */
 const trusted = (dir: string) => boundGit(dir, true)
 let repo = ''
 let root = ''
 
-// The repository every test starts from, made once and copied (a `git init` and a commit per test were most of the setup)
 let template = ''
 beforeAll(() => {
   template = tempRoot('cc-wt-template-')
@@ -46,7 +37,6 @@ describe('worktrees', () => {
 
     expect(wt).toEqual({ path, branch: 'centralu/abc12345' })
     expect(existsSync(join(path, 'a.txt'))).toBe(true)
-    // The original has to stay on main — that is what isolation means
     expect((await gitSummary(repo)).branch).toBe('main')
     expect((await gitSummary(path)).branch).toBe('centralu/abc12345')
   })
@@ -73,7 +63,6 @@ describe('worktrees', () => {
     const a = join(root, 'outside', 'a')
     const b = join(root, 'outside', 'b')
     await gitWorktreeAdd(trusted(repo), a, 'centralu/dup')
-    // Naming branches by a session id's prefix makes this practically unreachable, but it must not fail silently if it happens
     await expect(gitWorktreeAdd(trusted(repo), b, 'centralu/dup')).rejects.toThrow()
   })
 
@@ -94,14 +83,8 @@ describe('worktrees', () => {
   })
 })
 
-/**
- * Removing a worktree (#1655, #1560): the host removes the folder and git only drops its entry. On Windows git stopped at
- * a path past 260 characters after it had already dropped its entry and the `.git` file, and it deleted through a
- * junction what the junction led to (measured, git 2.47).
- */
 describe('removing a worktree (#1655, #1560)', () => {
   const listed = async (path: string) => (await gitWorktreeList(repo)).some((w) => canonicalKey(w.path) === canonicalKey(path))
-  /** A pnpm-style node_modules: one path past 260 characters, a junction inside the worktree, and one leading out of it */
   const install = (path: string, outside: string) => {
     let deep = join(path, 'node_modules', '.pnpm')
     for (let i = 0; i < 12; i++) deep = join(deep, `segment-${i}-abcdefghijklmnopqrst`)
@@ -130,12 +113,10 @@ describe('removing a worktree (#1655, #1560)', () => {
     const path = join(root, 'worktrees', 'p', 'session-left')
     await gitWorktreeAdd(trusted(repo), path, 'centralu/left')
     install(path, join(root, 'outside'))
-    // What git leaves when its delete stops: the entry and the `.git` file gone, the rest still there
     rmSync(join(path, '.git'))
     fixtureGit(repo, ['worktree', 'prune'])
     expect(await listed(path)).toBe(false)
 
-    // Only inside Centralu's worktree folder: anywhere else an unlisted folder is not taken for a leftover
     await expect(gitWorktreeRemove(repo, path)).rejects.toThrow(/not a worktree/)
     expect(existsSync(path)).toBe(true)
     await gitWorktreeRemove(repo, path, { worktreeRoot: join(root, 'worktrees') })
@@ -155,12 +136,10 @@ describe('removing a worktree (#1655, #1560)', () => {
     expect(existsSync(join(path, 'a.txt'))).toBe(true)
   })
 
-  // A link names its target to git: removing the link took the other worktree, uncommitted work and all
   it('never removes a link, nor the worktree it leads to', async () => {
     const target = join(root, 'worktrees', 'p', 'session-target')
     await gitWorktreeAdd(trusted(repo), target, 'centralu/target')
     writeFileSync(join(target, 'a.txt'), 'not committed\n')
-    // A junction is Windows' own (POSIX makes a symlink of it); a directory symlink may need a right Windows withholds
     for (const type of ['junction', 'dir'] as const) {
       const link = join(root, 'worktrees', 'p', `session-${type}`)
       try {
@@ -172,6 +151,16 @@ describe('removing a worktree (#1655, #1560)', () => {
       expect(existsSync(join(target, 'a.txt'))).toBe(true)
       expect(await listed(target)).toBe(true)
     }
+  })
+
+  it('removes nothing when only a leftover may go and git still lists the folder, as an unreadable list would look', async () => {
+    const path = join(root, 'worktrees', 'p', 'session-listed')
+    await gitWorktreeAdd(trusted(repo), path, 'centralu/listed')
+    writeFileSync(join(path, 'a.txt'), 'not committed\n')
+
+    await expect(gitWorktreeRemove(repo, path, { worktreeRoot: join(root, 'worktrees'), leftoverOnly: true })).rejects.toThrow(/still lists/)
+    expect(existsSync(join(path, 'a.txt'))).toBe(true)
+    expect(await listed(path)).toBe(true)
   })
 
   it('never takes another project\'s folder of worktrees for a leftover', async () => {
@@ -189,7 +178,6 @@ describe('removing a worktree (#1655, #1560)', () => {
     expect(existsSync(join(theirs, 'a.txt'))).toBe(true)
   })
 
-  // A Windows short name (8.3) for the folder: git lists its long name, and its entry has to go too
   it.skipIf(process.platform !== 'win32')('removes a worktree named by its short name, git\'s entry included', async (ctx) => {
     const path = join(root, 'worktrees', 'a-folder-with-a-long-name', 'session-short')
     await gitWorktreeAdd(trusted(repo), path, 'centralu/short')
@@ -235,7 +223,6 @@ describe('removing a worktree (#1655, #1560)', () => {
     expect(existsSync(path)).toBe(false)
   })
 
-  // A folder POSIX lets no one empty; root may empty it anyway
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('says what was left when the folder cannot all be removed, and keeps git\'s entry so it can be tried again', async () => {
     const path = join(root, 'worktrees', 'p', 'session-stuck')
     await gitWorktreeAdd(trusted(repo), path, 'centralu/stuck')
@@ -254,10 +241,6 @@ describe('removing a worktree (#1655, #1560)', () => {
   })
 })
 
-/**
- * Where a new worktree forks from (#1484): the trunk as the remote has it, not what the checkout has checked out.
- * Real git throughout: a bare repository stands for the remote, a second clone moves it ahead.
- */
 describe('the base a new worktree forks from (#1484)', () => {
   const sha = (cwd: string, ref: string) => fixtureGit(cwd, ['rev-parse', ref]).trim()
   const commit = (cwd: string, file: string) => {
@@ -265,7 +248,6 @@ describe('the base a new worktree forks from (#1484)', () => {
     fixtureGit(cwd, ['add', '.'])
     fixtureGit(cwd, ['commit', '-qm', file])
   }
-  /** `repo` with a bare `origin`, pushed; and a second clone that pushes one more commit to origin's main */
   function withRemote(): { remoteTip: string } {
     const bare = join(root, 'origin.git')
     fixtureGit(root, ['init', '-q', '--bare', '-b', 'main', bare])
@@ -289,7 +271,6 @@ describe('the base a new worktree forks from (#1484)', () => {
     const path = join(root, 'wt')
     await gitWorktreeAdd(trusted(repo), path, 'centralu/x', base.sha ?? undefined)
     expect(sha(path, 'HEAD')).toBe(remoteTip)
-    // The merge base with the trunk is the trunk's tip, and the new branch tracks nothing
     expect(fixtureGit(path, ['merge-base', 'HEAD', 'origin/main']).trim()).toBe(remoteTip)
     expect(() => fixtureGit(path, ['rev-parse', '--abbrev-ref', 'centralu/x@{upstream}'])).toThrow()
   })
@@ -321,7 +302,6 @@ describe('the base a new worktree forks from (#1484)', () => {
     const base = await resolveForkBase(trusted(repo), 'main')
     expect(base).toMatchObject({ sha: mainTip, ref: 'main' })
     expect(base.fact).toEqual({ how: 'fromLocal', why: null, ref: 'main', sha: mainTip })
-    // No trunk held: a local main is found
     expect((await resolveForkBase(trusted(repo), null)).sha).toBe(mainTip)
   })
 
@@ -331,10 +311,8 @@ describe('the base a new worktree forks from (#1484)', () => {
     const fetched = sha(repo, 'origin/main')
     fixtureGit(repo, ['remote', 'set-url', 'origin', join(root, 'gone.git')])
     const base = await resolveForkBase(trusted(repo), 'main')
-    // origin/main (as last fetched) is ahead of the stale local main
     expect(base).toMatchObject({ sha: fetched, ref: 'origin/main' })
     expect(base.fact).toMatchObject({ why: expect.stringContaining('Could not fetch origin') })
-    // A trunk with no tracking ref: the local one, and it is not HEAD
     fixtureGit(repo, ['update-ref', '-d', 'refs/remotes/origin/main'])
     fixtureGit(repo, ['switch', '-q', '-c', 'feature'])
     expect((await resolveForkBase(trusted(repo), 'main')).ref).toBe('main')
@@ -348,11 +326,9 @@ describe('the base a new worktree forks from (#1484)', () => {
     expect(first.fact).toMatchObject({ why: expect.stringContaining('Could not fetch origin') })
     expect(first.unfetched).toBe(true)
     fixtureGit(repo, ['remote', 'set-url', 'origin', bare])
-    // The remote is fine now, but the failure is remembered: no fetch, the same words, the local ref
     const second = await resolveForkBase(trusted(repo), 'main')
     expect(second).toEqual(first)
     expect(second.sha).not.toBe(remoteTip)
-    // Another repository is its own
     const other = join(root, 'second')
     fixtureGit(root, ['clone', '-q', bare, other])
     expect((await resolveForkBase(trusted(other), 'main')).sha).toBe(remoteTip)
@@ -362,7 +338,6 @@ describe('the base a new worktree forks from (#1484)', () => {
     const { remoteTip } = withRemote()
     const answers = await Promise.all([1, 2, 3, 4, 5, 6].map(() => gitFetchBranch(trusted(repo), 'origin', 'main')))
     expect(answers).toEqual(answers.map(() => ({ sha: remoteTip })))
-    // And a later one is not held back by a failure remembered from that round
     expect(await gitFetchBranch(trusted(repo), 'origin', 'main')).toEqual({ sha: remoteTip })
   })
 
@@ -371,7 +346,6 @@ describe('the base a new worktree forks from (#1484)', () => {
     const bare = join(root, 'origin.git')
     expect(await gitFetchBranch(trusted(repo), 'origin', 'no-such-branch')).toHaveProperty('why')
     expect(await gitFetchBranch(trusted(repo), 'origin', 'main')).toEqual({ sha: remoteTip })
-    // An unreachable remote, on the other hand, is remembered
     fixtureGit(repo, ['remote', 'set-url', 'origin', join(root, 'gone.git')])
     const down = await gitFetchBranch(trusted(repo), 'origin', 'main')
     expect(down).toHaveProperty('why')
@@ -412,5 +386,25 @@ describe('the base a new worktree forks from (#1484)', () => {
     expect(base).toEqual({ sha: null, ref: 'HEAD', fact: { how: 'noCommit' } })
     const wt = await gitWorktreeAdd(trusted(empty), join(root, 'wt-empty'), 'centralu/e', base.sha ?? undefined)
     expect(wt.branch).toBe('centralu/e')
+  })
+})
+
+describe('commits a force-push replaced', () => {
+  it('count as pushed through the remote branch\'s reflog, so a rebased pull request does not read as unpublished work', async () => {
+    const bare = join(root, 'origin.git')
+    fixtureGit(root, ['init', '-q', '--bare', '-b', 'main', bare])
+    fixtureGit(repo, ['remote', 'add', 'origin', bare])
+    fixtureGit(repo, ['push', '-q', 'origin', 'main'])
+    fixtureGit(repo, ['switch', '-q', '-c', 'feat'])
+    fixtureGit(repo, ['commit', '-q', '--allow-empty', '-m', 'work'])
+    const was = fixtureGit(repo, ['rev-parse', 'HEAD']).trim()
+    fixtureGit(repo, ['push', '-q', 'origin', 'feat'])
+    fixtureGit(repo, ['commit', '-q', '--amend', '--allow-empty', '-m', 'work, reworded'])
+    fixtureGit(repo, ['push', '-q', '--force', 'origin', 'feat'])
+
+    const tips = await gitRemoteTips(repo, 'origin', 'feat')
+    expect(tips).toContain(was)
+    expect(await gitUnpublishedCommits(repo, was, 'feat', 'main')).toBe(1)
+    expect(await gitUnpublishedCommits(repo, was, 'feat', 'main', tips)).toBe(0)
   })
 })

@@ -7,13 +7,6 @@ import type { SessionToolCalls } from '../contract.js'
 import { removeTree } from '../../temp-dir.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * Files in an untrusted project do not reach a Codex thread (M4 decision 3, #92).
- *
- * The whole of this contract is "what did we send when starting the thread" (the same approach as
- * verbosity.test.ts). What Codex does with that value was confirmed only from source and the
- * 0.153.4 binary (logged out — see the comment on repoFilesConfig).
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
 }))
@@ -39,10 +32,8 @@ const configOf = (method: string) => paramsOf(method).config as Record<string, u
 let cwd: string
 beforeEach(() => {
   state.requests.length = 0
-  // macOS's temp folder sits under a /var -> /private/var symlink — a real case where the two spellings diverge
   cwd = mkdtempSync(join(tmpdir(), 'cc-codex-trust-'))
 })
-// Made with mkdtempSync, not tempRoot: the spelling before the symlink is resolved is the point
 afterEach(() => removeTree(cwd))
 
 const start = (permissionPreset: PermissionPreset, projectTrusted: boolean | undefined, extra: Record<string, unknown> = {}) =>
@@ -67,11 +58,9 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
       await start(preset, false)
       const params = paramsOf('thread/start')
       const config = configOf('thread/start')
-      // Both the path as written and the real path (with symlinks resolved), all the way to the root
       const keys = [...new Set([...ancestors(cwd), ...ancestors(realpathSync.native(cwd))])]
       expect(config.projects).toEqual(Object.fromEntries(keys.map((k) => [k, { trust_level: 'untrusted' }])))
       expect(config.project_doc_max_bytes).toBe(0)
-      // The preset's permission mapping is independent of trust — ask follows the user's own ~/.codex/config.toml
       expect({ approvalPolicy: params.approvalPolicy, sandbox: params.sandbox }).toEqual({
         approvalPolicy: PRESET[preset].approvalPolicy,
         sandbox: PRESET[preset].sandbox,
@@ -110,7 +99,7 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
     const config = configOf('thread/start')
     expect(config.projects).toMatchObject({ [cwd]: { trust_level: 'untrusted' } })
     expect(config.project_doc_max_bytes).toBe(0)
-    expect(config.mcp_servers).toBeDefined() // Merged into one block — neither overwrites the other
+    expect(config.mcp_servers).toBeDefined()
   })
 
   const BRIDGE = { centraluTools: {} as SessionToolCalls, centraluBridge: { url: 'ws://127.0.0.1:1', token: 't' } }
@@ -124,11 +113,6 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
     }
   })
 
-  /*
-   * Merely receiving the bridge (Centralu tools) does not turn off AGENTS.md (#152). It used
-   * to load `project_doc_max_bytes: 0` whenever the bridge was present, so the sessions module and the
-   * session that creates the worktree lost AGENTS.md even in a trusted project.
-   */
   it('a project session that receives the bridge (the reader set of an ordinary session, the session that builds an app) follows trust just like a worker — both start and resume', async () => {
     const seen: string[] = []
     for (const toolProfile of ['reader', 'builder'] as const) {
@@ -155,14 +139,6 @@ describe('do files in the repository reach a Codex thread (#92)', () => {
   })
 })
 
-/*
- * An inherited handoff note (#142) — Codex **changes nothing** even when given the note folder.
- * Neither readOnly nor workspaceWrite in the generated type (codex-cli 0.153.4 `SandboxPolicy`)
- * has a read scope — the only thing blocked is writing outside the writable roots
- * (`writableRoots`), so a note in the data folder is already readable. Touching the sandbox would
- * only end up overriding the user's own settings (normal). We could not confirm with a real
- * thread while logged out — what this checks is that "what is sent stays the same."
- */
 describe('the folder for an inherited note (#142)', () => {
   for (const preset of ['ask', 'auto'] as const) {
     it(`${preset}: what is sent to the thread and turn stays the same even when readableDirs is given — neither the writable roots nor the sandbox widens`, async () => {

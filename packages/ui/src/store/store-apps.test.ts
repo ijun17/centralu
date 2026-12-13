@@ -1,18 +1,12 @@
-/**
- * Store tests: external apps, the grid and pinned views. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { appKeyOf, sessionGridPanel } from '@cc/core'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { gridAppViewKey, gridScreenAppKeys, registerPinnedFrame, useStore } from './store.js'
 import { appInfo, resetStore, sessionInfo } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-// The store only counts, per (project, app); re-reading is the open view's job, through its state tool.
 describe('an external app\'s change signal (M4 B-5)', () => {
   it('a broadcast only bumps that (project, app)\'s counter', async () => {
     const mock = new MockPlatform()
@@ -24,7 +18,6 @@ describe('an external app\'s change signal (M4 B-5)', () => {
     await vi.waitFor(() => expect(useStore.getState().externalAppChanges[appKeyOf(null, 'notes')]).toBe(1))
 
     expect(useStore.getState().externalAppChanges).toEqual({ 'p1/notes': 2, '_user/notes': 1 })
-    // The `notes` app of two different projects are two different apps — their keys never collide
     expect(appKeyOf('p2', 'notes')).not.toBe(appKeyOf('p1', 'notes'))
   })
 
@@ -34,7 +27,6 @@ describe('an external app\'s change signal (M4 B-5)', () => {
     mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' } as NormalizedEvent)
     mock.emit({ type: 'external_app_runs_changed', appId: 'notes', projectId: null } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().externalAppRunChanges).toEqual({ 'p1/notes': 1, '_user/notes': 1 }))
-    // A read-only tool's chain also arrives through this signal — waking the view would start #190's loop
     expect(useStore.getState().externalAppChanges).toEqual({})
   })
 
@@ -52,16 +44,11 @@ describe('an external app\'s change signal (M4 B-5)', () => {
     await vi.waitFor(() => expect(seen()).toEqual([2, null]))
     say({ kind: 'view', instanceId: 'frame-b' })
     await vi.waitFor(() => expect(seen()).toEqual([3, 'frame-b']))
-    // A change with no owner (the app came up again, the host merged mixed sources) — everyone hears it
     say()
     await vi.waitFor(() => expect(seen()).toEqual([4, null]))
   })
 })
 
-/*
- * `external_apps_changed` does not say what changed, so the whole `apps.list` is re-read. An app coming up sends them back
- * to back, so reads overlap; an old list landing last would show a running app as "coming up" forever.
- */
 describe('the external app list (M4 A-8)', () => {
   it('reads on the first attach, and re-reads every time a broadcast arrives', async () => {
     const mock = new MockPlatform()
@@ -80,7 +67,6 @@ describe('the external app list (M4 A-8)', () => {
     const list = vi.spyOn(mock.apps, 'list')
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
-    // The first read holds the list as of that moment (coming up) and returns late
     list.mockImplementationOnce(async () => {
       const snap = structuredClone(mock.externalAppList)
       await gate
@@ -105,10 +91,6 @@ describe('the external app list (M4 A-8)', () => {
   })
 })
 
-/*
- * The grid holds tagged references; an app's panel has a view of its own, apart from the pinned view (owner decision:
- * one app can stand in several places, each its own view, one process).
- */
 describe('apps on the grid (#288)', () => {
   const live = async () => {
     const mock = new MockPlatform()
@@ -179,10 +161,6 @@ describe('apps on the grid (#288)', () => {
   })
 })
 
-/*
- * It survives a focus change: created once by the host calling `home`, released when closed. One closed while opening
- * is released once open, or a view nobody watches would hold the app forever.
- */
 describe('a pinned view (M4 B-2)', () => {
   const live = async () => {
     const mock = new MockPlatform()
@@ -236,7 +214,6 @@ describe('a pinned view (M4 B-2)', () => {
       { appId: 'slider', projectId: null, machine: 'm1' },
       { appId: 'slider', projectId: null },
     ])
-    // Two views, one per machine: closing theirs leaves this computer's open
     expect(pinned().map((p) => p.key)).toEqual(['m1:_user/slider', '_user/slider'])
     useStore.getState().closeApp('m1:_user/slider')
     expect(pinned().map((p) => p.key)).toEqual(['_user/slider'])
@@ -346,7 +323,6 @@ describe('a pinned view (M4 B-2)', () => {
 
     const restarting = useStore.getState().restartApp('p1/slider')
     expect(mock.closedViews).toEqual([old])
-    // The screen's effect may try to open it now; it does not, since the restart tears down the app just brought up
     await useStore.getState().startPinnedView('p1/slider')
     release()
     await restarting
@@ -374,10 +350,6 @@ describe('a pinned view (M4 B-2)', () => {
   })
 })
 
-/*
- * A list `codeStamp` other than the one when the view opened means stale HTML. Unknown at open (the app came up that
- * instant), the first value learned is recorded, not read as a change that would reopen a view just opened.
- */
 describe('reopening to follow new code (M4 C-4)', () => {
   const pinned = () => useStore.getState().pinnedViews
 
@@ -404,10 +376,8 @@ describe('reopening to follow new code (M4 C-4)', () => {
     expect(mock.closedViews).toEqual([first.instanceId])
     expect(pinned()).toEqual([expect.objectContaining({ key: 'p1/slider', instanceId: null, codeStamp: null, updatedAt: expect.any(Number) })])
     expect(useStore.getState().focusedApp).toEqual({ projectId: 'p1', appId: 'slider' })
-    // Reopening the view receives the new fingerprint — after that it is quiet, since the fingerprint matches
     await useStore.getState().startPinnedView('p1/slider')
     expect(pinned()[0]).toMatchObject({ phase: 'open', codeStamp: 'bbbb', updatedAt: expect.any(Number) })
-    // A view the person restarted themselves never shows "Updated" — that belongs only to a view that reopened with new code
     await useStore.getState().restartApp('p1/slider')
     expect(pinned()[0]).toMatchObject({ updatedAt: null, codeStamp: null })
   })
@@ -425,14 +395,12 @@ describe('pinned views claimed back after a reconnect (#392)', () => {
     const of = (appId: string) => useStore.getState().pinnedViews.find((p) => p.key === appKeyOf('p1', appId))!
     const kept = of('kept').instanceId!
     const lost = of('lost').instanceId!
-    // The window was away longer than the host waited: it closed the view it no longer saw claimed
     mock.pinnedInstances.delete(lost)
 
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
 
     await vi.waitFor(() => expect(of('lost').phase).toBe('idle'))
-    // Only open views are claimed; one that never opened has nothing to claim
     expect(mock.heldViews).toEqual([[kept, lost]])
     expect(of('lost').instanceId).toBeNull()
     expect(of('kept')).toMatchObject({ phase: 'open', instanceId: kept })
@@ -498,19 +466,16 @@ describe('an orphaned in-conversation view is remembered only while its close is
     const mock = new MockPlatform()
     mock.sessions.set('orph392', sessionInfo('orph392'))
     await useStore.getState().attach(mock)
-    // The host holds a view this window is not drawing (the window reloaded)
     vi.spyOn(mock.apps, 'inlineViews').mockResolvedValue([
       { callId: 'c1', appId: 'viewer', projectId: 'p1', tool: 'show', kept: true, instanceId: 'orphan-392' },
     ])
     let fail: (e: Error) => void = () => {}
     const close = vi.spyOn(mock.apps, 'closeView').mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)))
 
-    // Two reads while the first close is still on its way: one close
     await useStore.getState().loadHistory('orph392')
     await useStore.getState().loadHistory('orph392')
     expect(close).toHaveBeenCalledTimes(1)
 
-    // That close never reached the host, which still holds the view: the next read closes it again
     fail(new Error('disconnected'))
     await vi.waitFor(async () => {
       await useStore.getState().loadHistory('orph392')

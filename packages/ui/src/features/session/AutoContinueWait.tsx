@@ -5,13 +5,6 @@ import { useNowUntil } from '../../app/useLabelNow.js'
 import { Button } from '../../components/Button.jsx'
 import { useHeld, usePresence } from '../../components/presence.js'
 
-/**
- * The wait of a stop Centralu continues by itself (#1415): what it waits for, **Continue now** and **Don't continue**, in
- * the line above the composer (agent-host/lifecycle/auto-continue.md "Where it shows"). The words wrap rather than cut,
- * and the buttons wrap under them as a pair, so a narrow window still reads the cause and the time.
- *
- * While it fades out it keeps the last wait it said and takes no press. `className` places it in the line.
- */
 export function AutoContinueWait({
   sessionId,
   wait: current,

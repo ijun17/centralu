@@ -3,7 +3,6 @@ import { RpcMethods } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
 import { MEMORY_ASK_EVERY, MEMORY_REPORT_MS, memoryCounts, startMemoryProbe } from './memoryProbe.js'
 
-/** The little of a page the counts read: a DOM of 900 elements with two conversations of 30 mounted rows */
 function stubPage() {
   vi.stubGlobal('document', {
     getElementsByTagName: () => ({ length: 900 }),
@@ -15,7 +14,6 @@ function stubPage() {
   vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 840, devicePixelRatio: 2 })
 }
 
-/** The diagnostics port, answering with the host's switch; `null`: a host without the probe */
 function fakeDiagnostics(answers: () => boolean) {
   const calls: (Record<string, number> | undefined)[] = []
   const diagnostics = {
@@ -59,13 +57,11 @@ describe("the window's side of the probe", () => {
     expect(calls).toEqual([undefined])
     on = true
     await vi.advanceTimersByTimeAsync(MEMORY_REPORT_MS * MEMORY_ASK_EVERY)
-    // The ask on the sixth beat finds it on, and the first counts go with it
     expect(calls.slice(1)).toEqual([undefined, expect.objectContaining({ domElements: 900 })])
     await vi.advanceTimersByTimeAsync(MEMORY_REPORT_MS * 2)
     expect(calls.slice(3)).toEqual([expect.objectContaining({ domElements: 900 }), expect.objectContaining({ domElements: 900 })])
     on = false
     await vi.advanceTimersByTimeAsync(MEMORY_REPORT_MS * 3)
-    // The beat that heard off counted; the next counts nothing, and the one after is an ask again
     expect(calls.slice(5)).toEqual([expect.objectContaining({ domElements: 900 }), undefined])
     stop()
   })

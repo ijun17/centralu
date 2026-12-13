@@ -1,9 +1,3 @@
-/**
- * The board app's contribution tools under the real external-app runtime, against a fake `gh` that records every write and
- * never reaches GitHub (`useBoardApp`), and the git repositories rebase_stack and open_pr's pre-pr run on, a bare one
- * standing for GitHub's: what tooling/project-board-contribute.test.ts, project-board-rebase-stack.test.ts and
- * project-board-pre-pr.test.ts share.
- */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +7,6 @@ import { gitWrapper, removeFakeDir } from '../packages/agent-host/src/fake-exe.t
 import { ExternalApps, resultText, type AppCaller, type AppRef } from '../packages/agent-host/src/apps/external/runtime.js'
 import {
   parseConventions,
-  // @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 } from '../.centralu/apps/project-board/rules.mjs'
 import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js'
 import { SLOW } from './test-timing.js'
@@ -102,7 +95,6 @@ fail('fake gh: unexpected call ' + JSON.stringify(args) + '\n')
 export const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
 export const agent: AppCaller = { kind: 'session', sessionId: 's1' }
 export let root = ''
-/** Where git is, when the PATH has to be told (gitWrapper) */
 export let gitDirs: string[] = []
 export let rt: ExternalApps | null = null
 export let gh: FakeGh
@@ -128,15 +120,9 @@ export const pr = (number: number, extra: Partial<Pr>): Pr => ({
   ...extra,
 })
 
-/**
- * git as the app finds it on its PATH: the real binary, called through a wrapper, so the folder git
- * lives in (Homebrew's often holds the real gh too) is never on the app's PATH.
- */
 export function useBoardApp(): void {
-  // The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
   useWarmProcessTable()
   beforeEach(() => {
-    // The long form of the folder, which is what git answers: a runner's temp folder is named with 8.3 (RUNNER~1)
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-project-board-contribute-')))
     mkdirSync(join(root, 'data'))
     gh = fakeGh(root, FAKE_GH, { inProcess: true })
@@ -149,16 +135,12 @@ export function useBoardApp(): void {
     gh.setState(state)
   })
 
-  // Waiting for the app trees can take a while on a loaded Windows machine: grace, kill, the process listing and
-  // a taskkill per leftover, past the default 10 s hook limit (#1312)
   afterEach(async () => {
-    // Until the app and what it left running have ended: they run Node from this folder and write in it
     await rt?.dispose({ awaitTree: true })
     rt = null
     await removeFakeDir(root)
   }, 30_000 * SLOW)
 
-  // A gh that the app was starting when the test ended its tree stays suspended on Windows, for ever (fake-gh.test-helpers.ts)
   afterAll(() => {
     endLeftoverFakes()
   }, 60_000 * SLOW)
@@ -180,7 +162,6 @@ export function runtime() {
 export async function call(name: string, args: Record<string, unknown> = {}, caller: AppCaller = agent) {
   const out = await rt!.call(ref, name, args, caller)
   if (!out.result) throw new Error(`${name} did not answer: ${out.status} ${out.error}`)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each tool's structured answer, read freely as in the test files
   return { text: resultText(out.result), isError: out.result.isError === true, data: out.result.structuredContent as any }
 }
 export const ghCalls = () => gh.calls()
@@ -191,8 +172,6 @@ export function filesNamed(dir: string, name: string): string[] {
 }
 
 
-// --- rebase_stack, on real repositories ------------------------------------------------------------
-
 export const commit = (cwd: string, file: string, text: string, message: string) => {
   writeFileSync(join(cwd, file), text)
   g(cwd, 'add', file)
@@ -202,16 +181,6 @@ export const commit = (cwd: string, file: string, text: string, message: string)
 
 export type Stack = { work: string; origin: string; c0: string; l1: string; l2: string; u1: string; u2: string; squash: string; mainTip: string }
 
-/**
- * A stack as GitHub leaves it after the lower pull request (#1, branch `low`) was squash-merged:
- * `up` (#2) has `low`'s commits under its own, and main has one squash commit with `low`'s change.
- * `origin.git` stands for GitHub; the checkout's remote is GitHub's address, which git rewrites to it,
- * so the app's check that the remote is ijun17/centralu sees what it sees on a real checkout.
- *
- * - `mainMoves`: main gained a commit before the merge: on another file, on `up`'s own file, or two
- *   lines above a line `up` changes (`near`: replays cleanly, but every diff's context differs)
- * - `stale`: `up` was cut from `low`'s first commit, and `low` got its second one after
- */
 export function stack({ mainMoves = 'none', stale = false }: { mainMoves?: 'none' | 'other' | 'conflict' | 'near'; stale?: boolean } = {}): Stack {
   const { origin, work } = githubStandIn(root)
   const lines = (changed: Record<number, string> = {}) => Array.from({ length: 10 }, (_, i) => changed[i + 1] ?? `line ${i + 1}`).join('\n') + '\n'
@@ -239,7 +208,6 @@ export function stack({ mainMoves = 'none', stale = false }: { mainMoves?: 'none
   g(work, 'commit', '-q', '-m', 'low (#1)')
   const squash = g(work, 'rev-parse', 'HEAD')
   g(work, 'push', '-q', 'origin', 'main', 'low', 'up', `${l2}:refs/pull/1/head`)
-  // The person's own work in progress, which nothing here may touch
   g(work, 'checkout', '-q', '-b', 'mine', c0)
   writeFileSync(join(work, 'a.txt'), 'edited, not committed\n')
   writeFileSync(join(work, 'notes.txt'), 'untracked\n')
@@ -250,6 +218,5 @@ export function stack({ mainMoves = 'none', stale = false }: { mainMoves?: 'none
   return { work, origin, c0, l1, l2, u1, u2, squash, mainTip: squash }
 }
 
-/** What the person's checkout looks like: its branch, its head, its changes. Must not move. */
 export const checkout = (work: string) => ({ branch: g(work, 'branch', '--show-current'), head: g(work, 'rev-parse', 'HEAD'), status: g(work, 'status', '--porcelain') })
 export const leftovers = (work: string) => ({ worktrees: g(work, 'worktree', 'list').split('\n').length, refs: g(work, 'for-each-ref', 'refs/centralu-restack') })

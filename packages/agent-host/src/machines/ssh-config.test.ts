@@ -6,12 +6,6 @@ import { execFileSync } from 'node:child_process'
 import { fakeExe } from '../fake-exe.test-helpers.js'
 import { expandGlob, isConcreteAlias, listSshHosts, MAX_HOSTS, parseSshG, readSshConfig, resolveAlias, splitConfigLine, type ResolvedHost } from './ssh-config.js'
 
-/**
- * The ssh config the Add machine dialog lists (#514): read the way OpenSSH reads it, in a temporary
- * home folder (never the person's ~/.ssh), and resolved through a fake `ssh -G` that logs what it was
- * asked.
- */
-
 let home: string
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'cc-sshcfg-'))
@@ -24,11 +18,8 @@ const write = (rel: string, text: string) => {
   writeFileSync(p, text)
   return p
 }
-/** A path as the reader shows it: the home folder as `~`, in this OS's separator */
 const T = (p: string) => p.replaceAll('/', sep)
-/** `chmod` takes no read permission away on Windows, so a file that cannot be read cannot be made there */
 const posix = process.platform !== 'win32'
-/** Whether an ssh client is installed: Windows 10 and later have one, the CI Linux and macOS images too */
 function hasSsh(): boolean {
   try {
     execFileSync('ssh', ['-V'], { stdio: 'ignore' })
@@ -93,10 +84,6 @@ describe('the hosts of a config and what it includes', () => {
     expect(aliases()).toEqual(['first', 'from-a', 'from-b', 'middle', 'orb', 'abs', 'last'])
   })
 
-  /*
-   * #849: Windows' OpenSSH reads `~\` as `~/` (measured with 9.5p2: `Include ~\x` is "include ~/x"), and Windows users
-   * write paths with backslashes. Such an Include was left out, with a note about another user's folder.
-   */
   it.runIf(process.platform === 'win32')('on Windows, reads an Include of ~\\ as ssh does', () => {
     write('.orbstack/ssh/config', 'Host orb\n')
     write('.ssh/config.d/a.conf', 'Host from-a\n')
@@ -126,12 +113,10 @@ describe('the hosts of a config and what it includes', () => {
     expect(r.notes).toEqual([`${T('~/.ssh/config')} includes itself; it was read once`])
   })
 
-  // OpenSSH's READCONF_MAX_DEPTH is 16: across the limit, each step of nesting
   it.each([14, 15, 16, 17, 18])('Includes nested %i deep: read up to 16, refused past it with a note', (depth) => {
     for (let i = 0; i <= depth; i++) write(`.ssh/n${i}`, `Host level-${i}\n${i < depth ? `Include n${i + 1}\n` : ''}`)
     write('.ssh/config', 'Include n0\n')
     const r = readSshConfig({ file: join(home, '.ssh', 'config'), home })
-    // config is depth 0, n0 depth 1, … n15 depth 16
     expect(r.hosts.length).toBe(Math.min(depth + 1, 16))
     expect(r.notes.some((n) => n.includes('nested more than 16 deep'))).toBe(depth >= 16)
   })
@@ -143,7 +128,6 @@ describe('the hosts of a config and what it includes', () => {
     write('.ssh/config', 'Include locked\nHost open\n')
     const r = readSshConfig({ file: join(home, '.ssh', 'config'), home })
     chmodSync(locked, 0o600)
-    // root reads anything; the note is what a person's account gets
     if (posix && process.getuid?.() !== 0) {
       expect(r.hosts.map((h) => h.alias)).toEqual(['open'])
       expect(r.notes).toEqual([`${T('~/.ssh/locked')} could not be read`])
@@ -179,7 +163,6 @@ describe('resolving each alias with ssh -G', () => {
     expect(parseSshG('')).toEqual({ hostName: null, user: null, port: null, proxyCommand: null, proxyJump: null })
   })
 
-  // The Assistant's add_machine card shows where ssh would really go, a proxy included (#1219, #1238)
   it('reads the proxy ssh would go through, and none when ssh -G says none', () => {
     expect(parseSshG('hostname box\nproxycommand ssh -W %h:%p jump\nproxyjump none\n')).toMatchObject({ proxyCommand: 'ssh -W %h:%p jump', proxyJump: null })
     expect(parseSshG('hostname box\nproxyjump me@bastion:2200\n')).toMatchObject({ proxyCommand: null, proxyJump: 'me@bastion:2200' })
@@ -187,7 +170,6 @@ describe('resolving each alias with ssh -G', () => {
 
   it('asks ssh only for -G, never to connect, and lists what it resolved', async () => {
     const log = join(home, 'ssh.log')
-    // A fake ssh: logs its arguments, and answers -G as OpenSSH does (the alias as hostname unless the config says otherwise)
     const fake = fakeExe(
       join(home, 'bin'),
       'ssh',
@@ -209,7 +191,6 @@ process.stdout.write('user me\\nhostname ' + last + '.lan\\nport 2222\\n')
     expect(readFileSync(log, 'utf8').trim().split('\n').sort()).toEqual(['-G -- box', '-G -- broken', '-G -- lab'])
   })
 
-  /** Each chunk was decoded on its own, so a character split between two turned into U+FFFD (#428) */
   it('reads a reason from ssh -G whose character arrives in two pieces as one character', async () => {
     const fake = fakeExe(
       join(home, 'bin'),
@@ -219,8 +200,6 @@ process.stdout.write('user me\\nhostname ' + last + '.lan\\nport 2222\\n')
     expect(await resolveAlias('box', { ssh: fake })).toEqual({ hostName: null, user: null, port: null, error: '설정 오류: 잘못된 줄' })
   })
 
-  // The OpenSSH this computer has (Windows ships one in System32\OpenSSH), asked with -G against a config of the
-  // test's own: it prints what it would use and exits without connecting, so nothing leaves this machine
   it.runIf(hasSsh())('reads hostname, user and port from the real ssh -G, with a Windows path in -F', async () => {
     const config = write('.ssh/config', 'Host box\n  HostName box.invalid\n  User me\n  Port 2222\nHost plain\n  HostName plain.invalid\n  User you\n  Port 22\n')
     const r = await listSshHosts({ home, configFile: config })
@@ -238,7 +217,6 @@ process.stdout.write('user me\\nhostname ' + last + '.lan\\nport 2222\\n')
     expect(r.notes[0]).toMatch(/^ssh -G could not resolve the hosts: Could not run ssh/)
   })
 
-  // The cap on how many aliases are resolved, at and around it and well past it
   it.each([0, 1, MAX_HOSTS - 1, MAX_HOSTS, MAX_HOSTS + 1, 3 * MAX_HOSTS])('%i aliases: at most MAX_HOSTS listed and resolved, 8 at a time, the rest said in a note',async (n) => {
     write('.ssh/config', Array.from({ length: n }, (_, i) => `Host h${i}`).join('\n'))
     const asked: string[] = []

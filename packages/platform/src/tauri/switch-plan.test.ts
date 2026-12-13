@@ -15,7 +15,6 @@ import {
   type ShellStart,
 } from './switch-plan.js'
 
-/** Release builds as the keeper records them: version from the app, `builtAt` from bundle-info.json */
 const beta10: Build = { commit: '2ffcaec5', version: '0.1.0-beta.10', builtAt: '2026-10-01T09:00:00.000Z' }
 const beta11: Build = { commit: '53b9cf7', version: '0.1.0-beta.11', builtAt: '2026-10-06T09:00:00.000Z' }
 
@@ -23,9 +22,7 @@ describe('which of two builds is newer, for restarting by itself only forward (#
   it('orders by app version, prereleases included', () => {
     expect(isNewerBuild(beta11, beta10)).toBe(true)
     expect(isNewerBuild(beta10, beta11)).toBe(false)
-    // Numerically, not as text: beta.10 is newer than beta.9
     expect(isNewerBuild({ commit: 'a', version: '0.1.0-beta.10' }, { commit: 'b', version: '0.1.0-beta.9' })).toBe(true)
-    // A release outranks its prereleases, and a higher core outranks any prerelease
     expect(isNewerBuild({ commit: 'a', version: '0.1.0' }, beta11)).toBe(true)
     expect(isNewerBuild(beta11, { commit: 'a', version: '0.1.0' })).toBe(false)
     expect(isNewerBuild({ commit: 'a', version: '0.2.0-beta.1' }, { commit: 'b', version: '0.1.0' })).toBe(true)
@@ -40,30 +37,23 @@ describe('which of two builds is newer, for restarting by itself only forward (#
     const later = { ...beta10, commit: 'abc1234-dirty', builtAt: '2026-10-02T09:00:00.000Z' }
     expect(isNewerBuild(later, beta10)).toBe(true)
     expect(isNewerBuild(beta10, later)).toBe(false)
-    // The keeper's fallback when bundle-info.json has no builtAt: whole seconds since the epoch
     const fallback = { ...beta10, builtAt: String(Date.parse('2026-10-03T00:00:00Z') / 1000) }
     expect(isNewerBuild(fallback, beta10)).toBe(true)
     expect(isNewerBuild(beta10, fallback)).toBe(false)
-    // The same build is not newer than itself
     expect(isNewerBuild(beta10, { ...beta10 })).toBe(false)
   })
 
   it('what cannot be ordered is never newer, either way', () => {
     const cases: [Build | undefined, Build | undefined][] = [
-      // A side is missing
       [beta11, undefined],
       [undefined, beta10],
-      // No version
       [{ commit: 'abc' }, beta10],
       [beta11, { commit: 'abc' }],
-      // A version that is not semver
       [{ ...beta11, version: 'nightly' }, beta10],
       [beta11, { ...beta10, version: '' }],
-      // Equal versions without both build times, or with one that is not a time
       [beta10, { ...beta10, builtAt: undefined }],
       [{ ...beta10, builtAt: undefined }, beta10],
       [{ ...beta10, builtAt: 'later' }, beta10],
-      // A host run from source (`BuildSource::dev()`), even with a version
       [{ commit: 'dev' }, beta10],
       [beta11, { commit: 'dev' }],
       [{ commit: 'dev', version: '9.9.9' }, beta10],
@@ -82,7 +72,6 @@ describe('what a restart into this build costs (#1895 step 4, PR 3)', () => {
     expect(restartPlan({}).confirm).toBe(true)
   })
 
-  /* A keeper whose host is down reports idle and cannot stop for an update; one of beta.48 still holds agents then */
   it('a plain stop always asks, even from a keeper that reports itself idle', () => {
     expect(restartPlan({ busy: false }).confirm).toBe(true)
     expect(restartPlan({ busy: false, stopsForUpdate: false }).confirm).toBe(true)
@@ -125,18 +114,14 @@ describe('restarting by itself with automatic updates on (#352)', () => {
     expect(autoRestart({ ...idle, build: { ...idle.build, sameBuild: true, keeperSameBuild: true } })).toBe(false)
   })
 
-  /* A keeper whose host is down reports idle and no stopsForUpdate; a beta.48 one still holds agents then */
   it('never a plain stop: a keeper that cannot stop for an update, or does not say, is left to the button', () => {
     expect(autoRestart({ ...idle, build: { ...idle.build, stopsForUpdate: false } })).toBe(false)
     expect(autoRestart({ ...idle, build: { ...idle.build, stopsForUpdate: undefined } })).toBe(false)
   })
 
-  /* A backed-up beta.10 app opened while beta.11 runs must not quietly downgrade; the bar still offers it by hand */
   it('only forward: a window of an older build never restarts by itself', () => {
     expect(autoRestart({ ...idle, build: { ...idle.build, app: beta10, host: beta11, keeper: beta11 } })).toBe(false)
-    // A keeper alone behind, of a newer build than this window, is not moved back either
     expect(autoRestart({ ...idle, build: { ...idle.build, app: beta10, host: beta10, keeper: beta11, sameBuild: true } })).toBe(false)
-    // Nor is a newer host when only the keeper is older than this window
     expect(autoRestart({ ...idle, build: { ...idle.build, app: beta10, host: beta11, keeper: { ...beta10, version: '0.1.0-beta.9' } } })).toBe(false)
   })
 
@@ -144,7 +129,6 @@ describe('restarting by itself with automatic updates on (#352)', () => {
     expect(autoRestart({ ...idle, build: { ...idle.build, host: { commit: '2ffcaec5' }, keeper: { commit: '2ffcaec5' } } })).toBe(false)
     expect(autoRestart({ ...idle, build: { ...idle.build, app: { commit: 'dev' } } })).toBe(false)
     expect(autoRestart({ ...idle, build: { ...idle.build, host: undefined } })).toBe(false)
-    // The same version built twice: only the later one goes ahead by itself
     const rebuilt = { ...beta10, commit: 'abc1234-dirty', builtAt: '2026-10-02T09:00:00.000Z' }
     expect(autoRestart({ ...idle, build: { ...idle.build, app: rebuilt, host: beta10, keeper: beta10 } })).toBe(true)
     expect(autoRestart({ ...idle, build: { ...idle.build, app: beta10, host: rebuilt, keeper: rebuilt } })).toBe(false)

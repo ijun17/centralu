@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- the smokes read the host's raw frames directly */
 import type { ChildProcess } from 'node:child_process'
 import type { WebSocket } from 'ws'
 

@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { durationText, raceBound, raceTimeout, sleep, waitForEvent, waitForExit, withTimeout } from './timing.js'
 
-/** Each bounded wait clears its timer however the race ends (#428): a finished wait held one for the whole bound */
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -74,7 +73,6 @@ describe('waitForEvent and waitForExit', () => {
   })
 })
 
-/** The bounded waits of the delegation, child, start-request and handoff calls (#428), on their own */
 describe('raceBound', () => {
   const never = new Promise<never>(() => {})
 

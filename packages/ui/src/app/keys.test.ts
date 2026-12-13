@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { composingKey, confirmKeyAction, isPlainEnter, isPlainEscape, isTextEntry, letterOf, pressesItself, navButtonOf, navKeyOf } from './keys.js'
 
-/** Only the two fields this function looks at, from a real KeyboardEvent */
 const ev = (key: string, code: string) => ({ key, code }) as Pick<KeyboardEvent, 'key' | 'code'>
 
-/**
- * Values asked of the installed layouts (Carbon UCKeyTranslate):
- *   ABC / U.S.     A = a    ⌥A = å
- *   2-Set Korean   A = ㅁ   ⌥A = a
- */
 describe('letterOf', () => {
   it('trusts a Latin letter as-is when it arrives', () => {
     expect(letterOf(ev('a', 'KeyA'))).toBe('a')
@@ -25,12 +19,10 @@ describe('letterOf', () => {
     expect(letterOf(ev('ㅇ', 'KeyD'))).toBe('d')
   })
 
-  /** The browser gives this name while an IME is swallowing the key — the position stays intact */
   it('reads Process by position too', () => {
     expect(letterOf(ev('Process', 'KeyN'))).toBe('n')
   })
 
-  /** On Dvorak, y (approve) sits at QWERTY's KeyF: position alone would read y for f */
   it('Dvorak: when the character is Latin, position is not consulted — f is f', () => {
     expect(letterOf(ev('f', 'KeyY'))).toBe('f')
     expect(letterOf(ev('y', 'KeyF'))).toBe('y')
@@ -45,7 +37,6 @@ describe('letterOf', () => {
   })
 })
 
-/** #181: a key goes only to what the person is looking at */
 describe('isTextEntry — arrow keys and Enter inside a text field belong to that field (#181)', () => {
   const el = (tagName: string, extra: Record<string, unknown> = {}) => ({ tagName, isContentEditable: false, ...extra }) as unknown as EventTarget
 
@@ -131,12 +122,10 @@ describe('confirmKeyAction — Enter and Esc on the quit confirmation dialog (#1
     expect(confirmKeyAction(k('Enter', { isComposing: true }))).toBeNull()
     expect(confirmKeyAction(k('Escape', { isComposing: true }))).toBeNull()
     expect(confirmKeyAction(k('Process'))).toBeNull()
-    // WebKit's shape: the Enter that ended the composition, dispatched after compositionend
     expect(confirmKeyAction(k('Enter', { keyCode: 229 }))).toBeNull()
   })
 })
 
-/** #181: without the composition check, a Korean alias loses its last syllable */
 describe('isPlainEnter — the save key for a single-line field (#181)', () => {
   it('only a non-composing Enter saves', () => {
     expect(isPlainEnter({ key: 'Enter', isComposing: false, keyCode: 13 })).toBe(true)
@@ -146,7 +135,6 @@ describe('isPlainEnter — the save key for a single-line field (#181)', () => {
   })
 })
 
-/** Each signal has to count alone: each engine sends only some of them (`composingKey`) */
 describe('composingKey — the shapes an IME key arrives in', () => {
   it('Chromium: isComposing set', () => {
     expect(composingKey({ key: 'Enter', isComposing: true, keyCode: 229 })).toBe(true)

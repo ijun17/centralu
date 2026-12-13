@@ -3,34 +3,15 @@ import { authorOf } from './transcript-view.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionReadOpts } from './ports.js'
 
-/**
- * A session's conversation as sessions read shows it: one JSON line per message, a response's several messages as one
- * line, a tool call folded to its title, and every line marked with who wrote it (#838). Moved out of the seat's
- * `readSession` (#1186) so the local and the linked read merge alike.
- */
-
-/**
- * The longest text one line shows in a plain read. Past it the line is cut and says how much of it is shown (#1186)
- */
 const LINE_MAX_CHARS = 2000
-/** The most of one line any read shows, however large its budget */
 const LINE_WINDOW_CHARS = 8000
 
-/**
- * The most characters one read returns for its lines when `maxChars` is not given (#1480). Without a total, 40
- * lines of up to 2,000 characters each come back as about 80,000 characters, all of it read again on every later request of the
- * reader. Large enough that the common read is one call: each further call re-reads the reader's own context
- */
 const READ_BUDGET_CHARS = 12_000
-/** The smallest and largest `maxChars` a read takes; a value outside is brought to the nearest */
 const READ_BUDGET_MIN = 2000
 const READ_BUDGET_MAX = 40_000
 
-/** What a read shows of a tool call: nothing, its first line cut at 100 characters, or its whole title */
 export type ToolLines = 'none' | 'titles' | 'full'
-/** `tools` as a caller gives it: the old `true`/`false`, or the three words; absent is `titles` */
 export const toolLinesOf = (tools: boolean | ToolLines | undefined): ToolLines => (tools === true ? 'full' : tools === false || tools === undefined ? 'titles' : tools)
-/** A sessions read's options as a transcript read takes them: a turn is two messages, the rest passes as given */
 export const readArgsOf = (o: SessionReadOpts) =>
   [
     o.turns === undefined ? undefined : o.turns * 2,
@@ -41,13 +22,10 @@ export const readArgsOf = (o: SessionReadOpts) =>
       ...(o.from !== undefined ? { from: o.from } : {}),
     },
   ] as const
-/** `maxChars` as a caller gives it, within bounds, 12,000 when absent */
 export const budgetOf = (maxChars: number | undefined): number => Math.min(READ_BUDGET_MAX, Math.max(READ_BUDGET_MIN, Math.floor(maxChars ?? READ_BUDGET_CHARS)))
 
-/** One line, before it is written out: its fields and the seq of its first message, where `around` finds it again */
 export type SessionLine = { seq: number; fields: Record<string, unknown> }
 
-/** Who wrote a line another session or an app sent (#838): a child's report or an app's text is not the person's */
 function byWhom(payload: unknown): Record<string, string> {
   const author = authorOf(payload)
   return author.kind === 'session' ? { from: author.name } : author.kind === 'app' ? { fromApp: author.name } : author.kind === 'script' ? { fromScript: author.name } : {}
@@ -55,16 +33,9 @@ function byWhom(payload: unknown): Record<string, string> {
 
 const stamp = (ts: number) => new Date(ts).toISOString().slice(0, 16).replace('T', ' ')
 
-/**
- * The lines of these rows, in order. Two messages of one response are two paragraphs of one line, as `turnAnswer`
- * joins them (#428). **A tool call is folded up**: expanded, a full script or commit message buries the conversation
- * under it (a dogfooding finding); one line says what happened, and `tools` expands it when it is actually needed.
- */
 export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boolean | ToolLines } = {}): SessionLine[] {
   const lines: SessionLine[] = []
   const tools = toolLinesOf(opts.tools)
-  // A tool call left out (`none`) still ends the text before it (#1480): the texts either side stay two lines, as they
-  // are when the call is shown, so the end of a turn is not folded into a line cut at its start
   let afterLeftOutTool = false
   for (const r of rows) {
     const p = r.payload as { text?: string; summary?: { title?: string; tool?: string } }
@@ -81,7 +52,6 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
     } else if (r.kind === 'text') {
       lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'user', ...byWhom(r.payload), text: p.text ?? '' } })
     } else if (r.role === 'system' && (r.payload as { type?: unknown } | null)?.type === 'error') {
-      // The error a turn ended with (#1186): its tool's words, which a report names by kind only and points here for
       const error = (r.payload as { error?: { message?: unknown } }).error
       lines.push({ seq: r.seq, fields: { ts: stamp(r.ts), role: 'error', text: String(error?.message ?? '') } })
     } else if (r.kind === 'tool_call' && p.summary?.title && tools === 'none') {
@@ -94,7 +64,6 @@ export function sessionLines(rows: readonly StoredMessage[], opts: { tools?: boo
   return lines
 }
 
-/** One line as a read gives it, its text (or a tool call's title) cut at `max` characters, saying on itself what it shows of how many */
 export function lineText(line: SessionLine, texts: ReadTexts, max = LINE_MAX_CHARS): string {
   const key = typeof line.fields.text === 'string' ? 'text' : typeof line.fields.title === 'string' ? 'title' : null
   if (!key) return JSON.stringify(line.fields)
@@ -103,15 +72,10 @@ export function lineText(line: SessionLine, texts: ReadTexts, max = LINE_MAX_CHA
   return JSON.stringify({ ...line.fields, [key]: whole.slice(0, max), shown: texts.lineShown(0, max, whole.length) })
 }
 
-/**
- * How much of one line a read shows: 2,000 characters at the default budget, more as `maxChars` grows (a sixth of it, up
- * to `LINE_WINDOW_CHARS`), so a reader who asks for 40,000 sees the middle of a long answer too (#1480)
- */
 export const lineCutOf = (maxChars: number): number => Math.min(LINE_WINDOW_CHARS, Math.max(LINE_MAX_CHARS, Math.floor(maxChars / 6)))
 
 type Window = { lo: number; hi: number }
 
-/** The window of `texts` around `start` that fits `budget`, a line costing its length and a newline; `start` always comes */
 function pick(texts: readonly string[], start: number, sides: 'older' | 'both' | 'newer', budget: number): Window {
   const w = { lo: start, hi: start }
   let size = (texts[start]?.length ?? 0) + 1
@@ -124,15 +88,10 @@ function pick(texts: readonly string[], start: number, sides: 'older' | 'both' |
     else w.hi = at
     return true
   }
-  // One side only, or a line from each side in turn
   for (let older = sides !== 'newer'; take(older) || (sides === 'both' && take(!older)); ) if (sides === 'both') older = !older
   return w
 }
 
-/**
- * The window that fits `maxChars` **with its notes**: the notes are lines of the answer, so they are counted, and a
- * window that overshoots by them is taken again with less. The first line always comes, so a read is never empty.
- */
 function fitWith(texts: readonly string[], start: number, sides: 'older' | 'both' | 'newer', maxChars: number, notes: (w: Window) => { older?: string; newer?: string }): string[] {
   if (texts.length === 0) return []
   let budget = maxChars
@@ -146,22 +105,12 @@ function fitWith(texts: readonly string[], start: number, sides: 'older' | 'both
   }
 }
 
-/** Which way a read fills: back from the newest line, forward from the oldest, or outward from a spot (`around`, an index) */
 export type Fill = 'back' | 'forward' | { around: number }
 
-/** The words of a read's notes (`SESSION_TEXTS`, tools/session-texts.ts) */
 export type ReadTexts = Pick<SessionTexts, 'lineShown' | 'readStopped'>
 
-/** Whether this read is answered to a hub, whose own read may be older than the `before` and `from` the notes name (#1487) */
 export type ReadOn = { viaHub?: boolean }
 
-/**
- * The lines of one read, as many as fit `maxChars` in all, **notes included** (#1480). A plain read fills from the newest
- * line back; a read `from` a line, forward; one around a spot, outward from it a side at a time. A side left out gets a
- * note saying how many lines and the call that reads on **from where this read stopped**, so following it shows
- * nothing twice: `before` for what is older than the oldest line shown, `from` for what starts at the first one not
- * shown. The first line always comes: a read is at most a line's cut over the budget.
- */
 export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: number, texts: ReadTexts, readOn: ReadOn = {}): string[] {
   const cut = lineCutOf(maxChars)
   const shown = lines.map((l) => lineText(l, texts, cut))
@@ -177,13 +126,6 @@ export function fitLines(lines: readonly SessionLine[], fill: Fill, maxChars: nu
 
 const isNote = (line: string | undefined): boolean => line?.startsWith('{"note":') === true
 
-/**
- * The lines a linked machine answered a read with, bounded here when that machine did not (#1480: from before the
- * budget, it answers every line it has) or answered more than it was asked for. A plain read keeps the newest lines
- * that fit; one around a spot (`center`, the index the spot has in a machine's window) the lines nearest it, as the
- * machine's own reads do. The machine's notes at the ends stay and are counted. These lines carry no seq, so a note of
- * ours cannot name the read that goes on: it says to find the passage with `sessions find` and read around its seq
- */
 export function fitMachineLines(lines: readonly string[], maxChars: number, center: number | null, texts: Pick<SessionTexts, 'machineReadStopped'>): string[] {
   if (lines.reduce((sum, l) => sum + l.length + 1, 0) <= maxChars) return [...lines]
   const head = isNote(lines[0]) ? lines.slice(0, 1) : []
@@ -199,12 +141,6 @@ export function fitMachineLines(lines: readonly string[], maxChars: number, cent
   return [...head, ...out, ...tail]
 }
 
-/**
- * The lines of a predecessor in the reader's handoff lineage, marked as its (#1487). The assistant's words become the
- * predecessor's (`role: predecessor`), so they cannot be taken for the reader's own, and every line names the session,
- * so none reads as the reader's conversation or as an instruction to it. What the person said to the predecessor stays
- * `user`, as a line of that session.
- */
 export function asPredecessor(lines: readonly SessionLine[], sessionId: string): SessionLine[] {
   return lines.map((l) => {
     const { ts, role, ...rest } = l.fields

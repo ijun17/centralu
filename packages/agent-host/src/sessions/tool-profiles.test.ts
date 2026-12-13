@@ -7,7 +7,6 @@ import { Store } from '../dev-services/store.js'
 import { testHost } from '../test-host.js'
 import { codeIntelligenceOff, isAppAgent, isOrdinary, wasBuilder, type CodeIntelligenceFacts, type SessionFacts } from './session-facts.js'
 
-/** An ordinary session in a project; each case overrides what makes it different */
 const facts = (over: Partial<SessionFacts> = {}): SessionFacts => ({ kind: 'worker', projectId: 'p1', appId: null, builder: false, ...over })
 
 describe('isAppAgent and isOrdinary', () => {
@@ -26,9 +25,7 @@ describe('isAppAgent and isOrdinary', () => {
     expect(isOrdinary(facts({ projectId: null }))).toBe(false)
     expect(isOrdinary(facts({ appId: 'app-notes' }))).toBe(false)
     expect(isOrdinary(facts({ appId: 'app-notes', builder: true }))).toBe(false)
-    // A row of the removed control app (#372) is no external app's
     for (const reserved of RESERVED_APP_IDS) expect(isOrdinary(facts({ appId: reserved }))).toBe(true)
-    // The builder rule stands on its own: a builder slot is enough, whatever the row's app id says
     for (const appId of [null, ...RESERVED_APP_IDS]) expect(isOrdinary(facts({ appId, builder: true }))).toBe(false)
   })
 
@@ -38,17 +35,12 @@ describe('isAppAgent and isOrdinary', () => {
       isAppAgent({ kind: 'worker', appId: m.appId, builder: wasBuilder(stored, m) })
     expect(asAgent(stored, { id: 'b1', appId: 'app-notes', projectId: 'p1' })).toBe(false)
     expect(asAgent(stored, { id: 'u1', appId: 'todo', projectId: null })).toBe(false)
-    // Another session of the same app, the same id under another app or project: the app's own agents
     expect(asAgent(stored, { id: 'a1', appId: 'app-notes', projectId: 'p1' })).toBe(true)
     expect(asAgent(stored, { id: 'b1', appId: 'app-notes', projectId: 'p2' })).toBe(true)
     for (const unread of [null, 'not json', '"x"']) expect(asAgent(unread, { id: 'b1', appId: 'app-notes', projectId: 'p1' })).toBe(true)
   })
 })
 
-/**
- * The sessions module hands the adapter the session's tools under its role (tools/roles.ts), whichever tool runs the session and
- * whichever preset it runs under. A fake adapter per tool records what it was handed.
- */
 describe('through the sessions module: the same role under either tool and any preset', () => {
   class Adapter implements AgentAdapter {
     readonly descriptor: AgentAdapter['descriptor']
@@ -81,7 +73,6 @@ describe('through the sessions module: the same role under either tool and any p
       const s = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset })
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
       expect(mgr.tools.roleOf(s.id)).toBe('session')
-      // A session an app started (M4 D-1, app-mail.test.ts) is an ordinary session to the role table
       const agent = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool, permissionPreset, appId: 'app-notes' })
       expect(adapters[tool].handed.at(-1)?.centraluTools?.role).toBe('session')
       expect(mgr.tools.roleOf(agent.id)).toBe('session')
@@ -114,14 +105,12 @@ describe('codeIntelligenceOff — which sessions start without a language server
   it("its caller can keep it on for the task (lsp: true); false is the default said aloud", () => {
     expect(codeIntelligenceOff(ci({ askedBy: 'parent', lsp: true }))).toBe(false)
     expect(codeIntelligenceOff(ci({ askedBy: 'parent', lsp: false }))).toBe(true)
-    // A child started in another project has no askedBy there: the start's false is what makes it one
     expect(codeIntelligenceOff(ci({ lsp: false }))).toBe(true)
   })
 
   it("sessions the person starts keep the person's own setting, whatever else they are", () => {
     expect(codeIntelligenceOff(ci())).toBe(false)
     expect(codeIntelligenceOff(ci({ kind: 'orchestrator' }))).toBe(false)
-    // The removed control app's stamp is not an external app's agent (#372)
     expect(codeIntelligenceOff(ci({ appId: RESERVED_APP_IDS[0]! }))).toBe(false)
   })
 })

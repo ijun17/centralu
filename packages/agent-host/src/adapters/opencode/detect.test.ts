@@ -13,7 +13,6 @@ describe("OpenCode's line in the tool list (#2572)", () => {
   })
 })
 
-// The folder's own config and rules reach only a session that reads a trusted project's files, as Grok's folder trust (#2712)
 describe('what OpenCode is started with', () => {
   it.each([
     [true, false, {}],

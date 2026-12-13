@@ -2,13 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { hostCall, Relay } from './real-host.js'
 import { LINKED_RELAY_PORT, LINKED_TOKEN, MACHINE, startPair, type LinkedPair } from './linked-hosts.js'
 
-/**
- * The real UI on a hub linked to a second host (#82, docs/plans/remote-hub.md §8 probes 1 and 2).
- * A function, because it runs in Chromium and in WebKit (linked-hosts-webkit.spec.ts): the desktop
- * app is WKWebView.
- */
-
-/** One call over the hub's own protocol, straight to the hub (not through the relay) */
 export async function hubCall(port: number, method: string, params: unknown): Promise<unknown> {
   return (await hostCall(port, method, params, LINKED_TOKEN)).result
 }
@@ -19,7 +12,6 @@ async function connected(pair: LinkedPair): Promise<void> {
     .toBe('connected')
 }
 
-/** The id of the newest session on the remote machine, as the hub's UI holds it */
 async function remoteSessionIds(pair: LinkedPair): Promise<string[]> {
   const list = (await hubCall(pair.hub.port, 'sessions.list', {})) as { id: string; machine?: string | null }[]
   return list.filter((s) => s.machine === MACHINE).map((s) => s.id)
@@ -43,7 +35,6 @@ export function linkedHostsTests(): void {
       await expect(page.getByTestId('project-remote-project')).toBeVisible()
 
       await test.step('create a session in the remote project', async () => {
-        // The menu's New session starts it at once (owner, 2026-10-18); the real UI exposes no store to read it from
         await page.getByTestId('project-menu-remote-project').click()
         await page.getByTestId('new-session-remote-project').click()
         await expect(page.getByTestId('new-session-dialog')).toHaveCount(0)
@@ -115,7 +106,6 @@ export function linkedHostsTests(): void {
       const s = (await hubCall(pair.hub.port, 'agents.createSession', { projectId: remoteProject.id, cwd: remoteProject.path, tool: 'claude' })) as { id: string }
       await page.goto('/')
       await expect(page.getByTestId(`session-row-${s.id}`)).toBeVisible()
-      // Every resumeSession the page sends, counted at the hub's door
       const resumes: string[] = []
       page.on('websocket', (ws) => ws.on('framesent', (f) => String(f.payload).includes('agents.resumeSession') && resumes.push(String(f.payload))))
 

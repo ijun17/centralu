@@ -2,7 +2,6 @@ import type { AppState, StoreGet, StoreSet } from './state.js'
 import { step, type Screen } from './navHistory.js'
 import { screenExists } from './screens.js'
 
-/** True while `navigate` puts a recorded screen back, so `recordScreen` does not record it as a new visit */
 export let navigating = false
 
 function navigate(get: () => AppState, set: (partial: Partial<AppState>) => void, dir: -1 | 1): void {
@@ -12,7 +11,6 @@ function navigate(get: () => AppState, set: (partial: Partial<AppState>) => void
   try {
     if (history !== st.nav) set({ nav: history })
     if (!screen) return
-    // Through the actions a click uses, so a screen comes back exactly as it opens
     if (screen.kind === 'settings') {
       st.toggleSettings(true)
       return
@@ -57,9 +55,7 @@ export const navigationActions = (set: StoreSet, get: StoreGet): NavigationActio
   focusProject(id) {
     set(() => ({
       focusedProjectId: id,
-      // Always, even for the project already focused: the click asks for the project screen
       focusedSessionId: null,
-      // The project screen exists only in the focus lane (as in `focusSession`)
       view: 'focus',
       viewerPath: null,
       viewerProjectId: null,
@@ -70,7 +66,6 @@ export const navigationActions = (set: StoreSet, get: StoreGet): NavigationActio
   },
 
   setView(view) {
-    // Picking a screen passes the intro (#63); a file or git page over the last one closes (owner, 2026-10-18)
     set({ view, introSeen: true, overlay: null })
     get().saveWorkspace()
   },

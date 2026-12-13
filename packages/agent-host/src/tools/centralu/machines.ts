@@ -6,13 +6,6 @@ import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
 import { flowAnswer, command } from './command.js'
 import { NO_MACHINE_LINKED, noMachineCalled, notPlain } from './words.js'
 
-/*
- * The linked machines, as the Machines screen manages them (#1219). A change to a machine or to this computer's reach
- * waits for the person's card; reconnecting and Auto reconnect do not, except that starting Centralu where it is stopped
- * does (#1143), and so does undoing what the person chose (#1341): reconnecting a machine they disconnected or turned
- * Auto reconnect off for, and turning Auto reconnect back on. `MACHINE_TEXTS` words each answer, with the machine as it is after.
- */
-
 const MACHINE = z.string().describe('The machine, by the name list_machines gives.')
 
 export const MACHINES = [
@@ -111,7 +104,6 @@ export const MACHINES = [
   }),
 ]
 
-/** A linked machine's status in words (#1220); a status this build does not name reads as itself */
 const MACHINE_STATUS: Record<string, string> = {
   connected: 'connected',
   connecting: 'connecting',
@@ -126,21 +118,14 @@ const MACHINE_STATUS: Record<string, string> = {
   stopped: 'not connected (Centralu is stopped there; reconnecting starts it, with a card)',
 }
 
-/**
- * One linked machine for list_machines (#1220) and every machine command's answer (#1219): its name as the person
- * gave it (quoted, since it is theirs), status, OS and shell, and whether it reconnects by itself (#1341).
- */
 export function machineLine(m: MachineInfo, os: string): string {
   const connect = m.autoReconnect ? 'auto reconnect on' : 'auto reconnect off (only the person connects it again)'
   return `- ${trustedJsonText(m.name)} [${m.id}]: ${MACHINE_STATUS[m.status] ?? m.status}; ${os}; ${connect}`
 }
 
-/** A machine's name as one quoted line: it is the person's text */
 const nm = (m: { name: string }) => plainQuoted(m.name)
-/** A version a machine reported, as one quoted line: it is the machine's own text */
 const shownVersion = (version: string): string => plainQuoted(version, 80)
 
-/** The machine commands' answers (design §10), from the facts the flow passes (machines/machine-flow.ts) */
 export const MACHINE_TEXTS: MachineTexts = {
   done: (text, m, os) => `${text}\nNow:\n${machineLine(m, os)}`,
   noLinks: 'This computer links no machines here.',
@@ -183,7 +168,6 @@ export const MACHINE_TEXTS: MachineTexts = {
     return r.on ? `${m.name} starts Centralu when it boots${how}.` : `${m.name} no longer starts Centralu when it boots.`
   },
   sshHosts: (list) => {
-    // The config file's path and ssh's own notes can echo lines of the file: each is quoted
     const notes = list.notes.length ? ` ${list.notes.map((n) => plainQuoted(n, 300)).join(' ')}` : ''
     const file = plainQuoted(list.configFile, 300)
     if (!list.hosts.length) return `No host is named in ${file}.${notes} add_machine also takes user@host.`

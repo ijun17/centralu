@@ -12,7 +12,6 @@ import { createStopGate } from './lifecycle/stop-gate.js'
 import type { TestHost } from './test-host.js'
 import { DevTabs } from './transport/dev-tabs.js'
 
-/** A host with no sessions, for the handlers that read none: the preferences' store is taken from it when the handler is made */
 const NO_HOST = { preferences: {}, toolRegistry: { detect: (a: { detect: () => unknown }) => a.detect() } } as unknown as TestHost
 
 describe('the declarations', () => {
@@ -57,17 +56,11 @@ describe('how each method reaches a linked machine, written down', () => {
     expect(line('a.view')).toBe('- `a.view`: by `projectId`, `instanceId`')
     expect(line('a.away')).toBe('- `a.away`: by `sessionId`; answered here for a remote one')
     expect(line('a.usage')).toBe("- `a.usage`: a tool on the hub's account reads its limits on the hub")
-    // A kind no method has gets no heading
     expect(doc).not.toContain('## chain')
     expect(doc).toContain('## hub')
   })
 })
 
-/**
- * `host.stop` (`centralu serve --stop`, docs/agent-host/remote/serve.md): a serve-started host ends itself in
- * order once the answer is out; a host under the app's keeper refuses, since the app stops it and the
- * keeper would only start it again.
- */
 describe('host.stop', () => {
   const handler = async (services: Parameters<typeof createRpcHandler>[2]) =>
     createRpcHandler(NO_HOST, new Map(), services)
@@ -95,11 +88,6 @@ describe('host.stop', () => {
     await expect(rpc('host.stop', {})).rejects.toThrow(/quit the app instead/)
   })
 
-  /*
-   * #1224: the hand-over into the Windows sign-in asked the activity, then stopped, over two calls; a turn the
-   * hub started in between was ended with the host. `ifIdle` checks and acts in one step on the host, counting calls in
-   * flight (one may be about to start a turn), and from its yes on refuses every new call
-   */
   const idle = { working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 }
 
   it('with ifIdle, a call in flight or work running makes it answer busy and stop nothing; idle, it stops and no turn can start after', async () => {
@@ -107,19 +95,15 @@ describe('host.stop', () => {
     let activity = { ...idle }
     let stopped = 0
     const rpc = await handler({ stopHost: () => void stopped++, stopGate: createStopGate({ drain, activity: () => activity }) })
-    // As the transport runs every call: tracked by the drain
     const call = (method: string, params: unknown) => drain.track(`rpc ${method}`, () => rpc(method, params))
 
-    // A send arrived first and has not started its turn yet
     let release = () => {}
     const send = drain.track('rpc sessions.send', () => new Promise<void>((r) => (release = r)))
     await expect(call('host.stop', { ifIdle: true })).resolves.toEqual({ ok: false, busy: idle, calls: 1 })
     release()
     await send
-    // Its turn runs now
     activity = { ...idle, working: 1 }
     await expect(call('host.stop', { ifIdle: true })).resolves.toEqual({ ok: false, busy: { ...idle, working: 1 }, calls: 0 })
-    // An open terminal counts as much as a turn
     activity = { ...idle, terminals: 1 }
     await expect(call('host.stop', { ifIdle: true })).resolves.toMatchObject({ ok: false })
     await new Promise((r) => setTimeout(r, 100))
@@ -127,7 +111,6 @@ describe('host.stop', () => {
 
     activity = { ...idle }
     await expect(call('host.stop', { ifIdle: true })).resolves.toEqual({ ok: true })
-    // The turn the hub starts now is refused, as retryable, instead of being cut by the stop
     await expect(drain.track('rpc sessions.send', async () => 'started')).rejects.toBeInstanceOf(DrainCut)
     await new Promise((r) => setTimeout(r, 100))
     expect(stopped).toBe(1)
@@ -160,7 +143,6 @@ describe('host.stop', () => {
   })
 })
 
-/** The person's answers to the limited credential's calls (#1405, host-requests.ts), as the window reaches them */
 describe('requests.list and requests.answer', () => {
   const handler = (services: Parameters<typeof createRpcHandler>[2]) => createRpcHandler(NO_HOST, new Map(), services)
   const request = { requestId: 'r1', method: 'trash.purge', question: 'Delete "x" for good?', client: null, session: null, createdAt: 1, expiresAt: 2 }
@@ -182,7 +164,6 @@ describe('requests.list and requests.answer', () => {
   })
 })
 
-/** Every tool's setup in one shape (#59, owner 2026-10-27: the header's donut for each tool installed but signed out) */
 describe('agents.detect and the setup actions', () => {
   const adapter = (name: string, found: { installed: boolean; loggedIn: boolean }, setup?: unknown) =>
     ({
@@ -237,7 +218,6 @@ describe('agents.detect and the setup actions', () => {
   })
 })
 
-/** Parameters are parsed once, in the dispatcher: a call that fails validation answers the schema's own error and runs nothing */
 describe('parameters at the boundary', () => {
   const calls: string[] = []
   const mgr = { inputs: { interrupt: () => void calls.push('interrupt') }, projects: { registry: { listProjects: () => [] } }, preferences: {} } as unknown as TestHost
@@ -263,7 +243,6 @@ describe('parameters at the boundary', () => {
   })
 })
 
-/** Who may ask to be a trusted dev browser tab (docs/security-boundaries/dev-browser-tabs.md): a limited socket without a session only */
 describe('host.devTabCode and host.trustDevTab', () => {
   it('give a code only to a limited caller without a session, and refuse a full caller’s trust call', async () => {
     const rpc = createRpcHandler(NO_HOST, new Map(), { devTabs: new DevTabs() })

@@ -6,11 +6,6 @@ import { plainQuoted, withoutStop } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 import { flowAnswer, command } from './command.js'
 
-/*
- * Updates: Centralu's own, and the agent CLIs it runs (which are installed, which models they offer, moving idle
- * sessions onto a newer one). Never changes the person's automatic-update setting.
- */
-
 export const UPDATES = [
   command('updates', {
     name: 'update_centralu',
@@ -32,13 +27,10 @@ export const UPDATES = [
       if (!r.ok) return { text: `Centralu update did not start: ${r.error ?? 'unavailable'}`, isError: true }
       const s = r.status
       if (!s) return { text: 'Centralu update is unavailable.', isError: true }
-      // The install answers once its target is settled (#645): up to date is a result here, not a failure
       const applies = `The person applies the installed build from Centralu, or ${call('centralu', 'update_centralu', { action: 'apply' })} does; their automatic-update setting was not changed.`
-      // A check says what an install is doing or left (#2279), and that installing tries again (#2282): a check alone never does
       if (s.phase === 'failed') return { text: `Centralu update failed: ${withoutStop(s.error ?? 'unknown error')}. ${call('centralu', 'update_centralu', { action: 'install' })} tries again.` }
       if (s.phase === 'updating' || s.phase === 'waiting_for_npm') return { text: `Installing Centralu ${s.latest ?? ''}. ${applies}` }
       if (action === 'check') {
-        // A release installed and waiting for a restart is not one to install again (#2130)
         if (s.phase === 'restart_required') return { text: `Centralu ${s.latest ?? ''} is installed and waits for a restart. ${applies}` }
         return { text: s.newer && s.latest ? `Centralu ${s.latest} is available.` : (s.error ?? 'Centralu is up to date.') }
       }
@@ -71,7 +63,6 @@ export const UPDATES = [
 const windowText = (w: UsageWindow): string =>
   `${plainQuoted(w.label, 80)}${w.scope ? ` (${plainQuoted(w.scope, 80)})` : ''}: ${Math.round(w.percent)}% used${w.resetsAt ? `, resets ${plainQuoted(w.resetsAt, 40)}` : ''}`
 
-/** The housekeeping answers of the updates area: the agent CLIs and their models */
 export const AGENT_HOUSEKEEPING_TEXTS = {
   noAgent: (only) => (only ? `No agent CLI called ${shown(only)} is known on this computer; agent_status without a tool lists them.` : 'No agent CLI is known on this computer.'),
   agentStatus: (rows) => {
@@ -84,7 +75,6 @@ export const AGENT_HOUSEKEEPING_TEXTS = {
         if (u.usage.plan) out.push(`  Plan: ${plainQuoted(u.usage.plan, 80)}`)
         for (const w of u.usage.windows) out.push(`  ${windowText(w)}`)
       }
-      // The providers a tool signs in to (#2462), each with its windows, or why none
       for (const p of u.usage?.providers ?? []) out.push(`  ${plainQuoted(p.label, 80)}: ${p.reason ? plainQuoted(p.reason, 200) : p.windows.map(windowText).join('; ')}`)
     }
     return ['The agent CLIs on this computer:', ...out].join('\n')

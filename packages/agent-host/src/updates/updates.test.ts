@@ -5,7 +5,6 @@ import { join, win32 } from 'node:path'
 import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { APP_VERSION, type UpdateStatus } from '@cc/protocol'
 
-/** The release this build is in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than all */
 const RELEASE = '0.1.0-beta.20'
 import { installedCopyVersionSource, npmMachine, type Platform } from '../os.js'
 import { resolveCommand } from '../tool-launch.js'
@@ -13,18 +12,10 @@ import { UpdateService, hubUpdatesMachines } from './updates.js'
 import { commandFor, existingCopy, failureDetail, failureLine, platformPackage, readInstalledCopyVersion, runCommand, type GlobalPackage, type LatestResult } from './updates-machine.js'
 import { installedCopyPath } from '../os.js'
 
-/** The global npm package's launcher the fake `npm root -g` finds */
 const LAUNCHER = '/prefix/node_modules/centralu/bin/centralu.mjs'
 const INSTALL: [string, string[]] = ['/host/node', [LAUNCHER, 'install']]
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { bundleVersionCommand, installedPaths, TARGETS, targetFor } from '../../../../packaging/npm/centralu/bin/platform.mjs'
 
-/**
- * Checking for and installing app updates (issue #43).
- *
- * **None of these tests reach out to the registry or run `npm i -g`.** Both pass only through
- * injected seams, and that is the guarantee that this file cannot alter this machine.
- */
 function make(
   opts: {
     fetchLatest?: (timeoutMs: number) => Promise<LatestResult>
@@ -36,7 +27,6 @@ function make(
     wait?: (ms: number) => Promise<void>
     now?: () => number
     schedule?: (fn: () => void, ms: number) => () => void
-    /** The version the build carries; RELEASE when not given, `null` for the build's own (`APP_VERSION`) */
     current?: string | null
     build?: string
     globalPackage?: () => Promise<GlobalPackage | null>
@@ -48,7 +38,6 @@ function make(
   let registry = opts.registry ?? null
   let fetches = 0
   let now = 1000
-  /** The version the last fake `npm i -g` that worked installed, with its platform package (#2282) */
   let npmInstalled: string | null = null
   const svc = new UpdateService((s) => published.push(s), {
     ...(opts.current === null ? {} : { current: opts.current ?? RELEASE }),
@@ -94,7 +83,6 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-/** Waits until state settles into shape — installation finishes after this returns */
 async function settle(): Promise<void> {
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0))
 }
@@ -216,7 +204,6 @@ describe('UpdateService', () => {
       expect(h.calls[1]?.[1]).toContain('centralu@9999.0.1')
     })
 
-    // A release past the one that failed moves past its failure, and the same one keeps it (#2282, 'a release past the one that failed is offered')
     it.each([null])('keeps install errors through a forced check answering %s until another install (#636 review)', async (registry) => {
       let fails = true
       const h = make({ registry: '9999.0.1', run: async () => {
@@ -225,7 +212,6 @@ describe('UpdateService', () => {
       await h.svc.check(true)
       void h.svc.apply()
       await vi.waitFor(() => expect(h.svc.current().phase).toBe('failed'))
-      // Every status, including the in-flight one, must keep the failure visible.
       h.offer(registry)
       const original = h.svc.current()
       const before = h.published.length
@@ -256,7 +242,6 @@ describe('UpdateService', () => {
       void h.svc.apply()
       const during = h.svc.check(true)
       fresh.resolve({ ok: true, version: '9999.0.3' })
-      // Both checks answer with the install's settled target, not a release seen on the way (#2131 review)
       expect(await checking).toMatchObject({ phase: 'updating', latest: '9999.0.3' })
       expect(await during).toMatchObject({ phase: 'updating', latest: '9999.0.3' })
       await vi.waitFor(() => expect(h.calls).toHaveLength(1))
@@ -318,13 +303,6 @@ describe('UpdateService', () => {
     })
   })
 
-  /**
-   * What is currently running is answered by a **build constant.**
-   *
-   * Not the workspace root's package.json — that one is private and is a version nobody installs,
-   * so being wrong there causes nothing to happen. `APP_VERSION` guards that it matches the
-   * published packages, checked by `tooling/brand.test.ts`.
-   */
   it('the current version is the value the build carries', () => {
     expect(make({ current: null }).svc.current().current).toBe(APP_VERSION)
     expect(make().svc.current().current).toBe(RELEASE)
@@ -335,7 +313,6 @@ describe('UpdateService', () => {
     const s = await h.svc.check(true)
     expect(s.latest).toBe('9999.0.0')
     expect(s.newer).toBe(true)
-    // Nothing happens just from finding out
     expect(s.phase).toBe('idle')
     expect(h.calls).toEqual([])
   })
@@ -345,13 +322,6 @@ describe('UpdateService', () => {
     expect((await h.svc.check(true)).newer).toBe(true)
   })
 
-  /**
-   * Failing to reach the registry is **not the same as "up to date."**
-   *
-   * And it does not erase what was found last time. Erasing it would mean a single network
-   * hiccup makes the check undo its own earlier finding, and the screen would look as if nothing
-   * had ever happened.
-   */
   it('does not throw when the registry cannot be reached, and does not erase the previously known answer', async () => {
     const h = make({ registry: '9999.0.0' })
     await h.svc.check(true)
@@ -362,32 +332,16 @@ describe('UpdateService', () => {
     expect(s.error).toMatch(/registry/i)
   })
 
-  /**
-   * When turned off, **nothing is asked anywhere.**
-   *
-   * The screen calls `check(false)` every time the app opens. Without a guard there, this setting
-   * would only block the periodic requests while still letting the once-at-startup call through —
-   * a promise only half kept.
-   */
   it('an automatic call does not reach the registry when auto-check is turned off', async () => {
     const h = make({ registry: '9999.0.0' })
     await h.svc.setAuto(false)
     const before = h.fetches
     await h.svc.check(false)
     expect(h.fetches).toBe(before)
-    // A person clicking it still goes through
     await h.svc.check(true)
     expect(h.fetches).toBe(before + 1)
   })
 
-  /**
-   * Installation **names the exact version.**
-   *
-   * Calling `centralu update` looks like one line, but the judgment of what to install is made by
-   * the runner already installed on the user's machine, and that copy's own comparison can be
-   * wrong (#42) — answering "already up to date" while doing nothing is exactly the symptom of
-   * that defect. Passing the version that was found by name skips that judgment entirely.
-   */
   it("names the exact version found and installs it (does not go through the runner's own judgment)", async () => {
     const h = make({ registry: '9999.0.0' })
     await h.svc.check(true)
@@ -443,11 +397,6 @@ describe('UpdateService', () => {
     expect(s.error).toContain('"centralu install"')
   })
 
-  /**
-   * An install with nothing newer known refreshes before it refuses (#645). The stored answer may be
-   * hours old, or absent with automatic checks off; and "up to date" is a result, never `failed` —
-   * recorded as a failure it stayed on the line through every later check.
-   */
   describe('install with nothing newer known (#645)', () => {
     it.each([true, false])('refreshes first and answers up to date as a result, not a failure (automatic checks=%s)', async (auto) => {
       const h = make({ registry: RELEASE })
@@ -457,7 +406,6 @@ describe('UpdateService', () => {
       expect(s).toMatchObject({ phase: 'idle', latest: RELEASE, newer: false, error: null })
       expect(h.fetches).toBe(1)
       expect(h.calls).toEqual([])
-      // "Checking…" while it looks, never "Installing…" or "Update failed"
       expect(h.published.slice(before).map((p) => p.phase)).toEqual(['checking', 'idle'])
     })
 
@@ -493,13 +441,6 @@ describe('UpdateService', () => {
     })
   })
 
-  /**
-   * What the installed copy holds decides only one thing: whether `centralu install` runs after npm
-   * (#645). npm is the source of truth for releases, so any released version is replaced, a higher one
-   * too (a release pulled from `latest` must not survive in /Applications). The one copy kept is a
-   * maintainer's local build (`<base>.local.N`) newer than the target, waiting for "Apply now". A
-   * version that cannot be read or is malformed is replaced, so a corrupt plist cannot block updates.
-   */
   describe('the installed copy after npm (#645)', () => {
     const copy = '/Applications/Centralu.app'
     const target = '9999.0.1-beta.21'
@@ -514,14 +455,11 @@ describe('UpdateService', () => {
     })
 
     it.each([
-      // A release pulled from `latest`: a terminal `centralu update` put beta.22 there, then npm went back to beta.21
       '9999.0.1-beta.22',
       '9999.0.1',
       target,
       '9999.0.1-beta.20',
-      // An older local build
       '9999.0.1-beta.20.local.9',
-      // Unreadable or malformed: never a reason to keep the copy
       'garbage',
       '$(VERSION)',
       '9999.0.1-beta.21.local.0',
@@ -551,7 +489,6 @@ describe('UpdateService', () => {
         expect(readInstalledCopyVersion(dir, 'win32')).toBeNull()
         writeFileSync(join(dir, 'centralu-version.txt'), '0.2.0-beta.21\n')
         expect(readInstalledCopyVersion(dir, 'win32')).toBe('0.2.0-beta.21')
-        // Linux: the version of the npm package whose AppImage the menu entry starts (#1736)
         const pkg = join(dir, 'pkg dir')
         mkdirSync(pkg)
         writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@centralu/linux-x64', version: '0.2.0-beta.22' }))
@@ -624,11 +561,6 @@ describe('UpdateService', () => {
     expect(h.svc.current()).toMatchObject({ phase: 'failed', error: 'npm did not serve 9999.0.0 within 10 minutes: npm error code ETARGET' })
   })
 
-  /**
-   * npm 11's own stderr, recorded against a registry whose packument lists the version while its tarball answers 404 (#2279),
-   * failing the way `runCommand` throws it. npm adds " - <error>" after the URL only when the 404's body has an `error`
-   * field, as registry.npmjs.org's does and a mirror's may not
-   */
   const npm404 = (url: string, said = ' - Not found') => {
     const stderr = [
       'npm error code E404',
@@ -707,12 +639,7 @@ describe('UpdateService', () => {
     }
   })
 
-  /**
-   * #2282: npm skips an optional dependency whose tarball the edge does not serve yet and exits 0 (npm 8 to 11, measured
-   * against a registry answering 404 for it), so the platform package is checked after npm, not read from its output
-   */
   describe("npm exits 0 without this machine's platform package (#2282)", () => {
-    /** The global package as `npm root -g` finds it after each fake npm: the platform package at `platform()` */
     const withPlatform = (platform: () => string | null, name = '@centralu/linux-x64') => async (): Promise<GlobalPackage> => ({ launcher: LAUNCHER, version: null, platform: { name, version: platform() } })
 
     it.each([
@@ -733,7 +660,6 @@ describe('UpdateService', () => {
       void h.svc.apply()
       await vi.waitFor(() => expect(h.svc.current().phase).toBe('restart_required'))
       expect(h.published.some((s) => s.phase === 'waiting_for_npm' && s.error === 'Waiting for npm to serve 9999.0.0')).toBe(true)
-      // The copy is refreshed only from a package that has its app
       expect(h.calls.map(([f]) => f)).toEqual(['npm', 'npm', '/host/node'])
     })
 
@@ -767,7 +693,6 @@ describe('UpdateService', () => {
         return waits.length > 0
       }
       expect(await waited({ name: '@centralu/linux-x64', version: null })).toBe(true)
-      // A machine it lists none for has none by design: nothing is looked for, so nothing waits ten minutes
       expect(await waited(null)).toBe(false)
     })
 
@@ -782,7 +707,6 @@ describe('UpdateService', () => {
       expect(log.mock.calls.join(' ')).toContain(`npm installed centralu ${RELEASE} without @centralu/linux-x64@${RELEASE}`)
     })
 
-    /** A global prefix laid out as npm leaves it: the launcher, its package.json, and the platform package nested under it */
     function prefix(o: { lists: string[]; installed?: string }) {
       const root = mkdtempSync(join(tmpdir(), 'cc-npm-root-'))
       onTestFinished(() => rmSync(root, { recursive: true, force: true }))
@@ -790,7 +714,6 @@ describe('UpdateService', () => {
       mkdirSync(join(pkg, 'bin'), { recursive: true })
       writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'centralu', version: '9999.0.0', optionalDependencies: Object.fromEntries(o.lists.map((n) => [n, '9999.0.0'])) }))
       writeFileSync(join(pkg, 'bin', 'centralu.mjs'), '')
-      // npm leaves the scope folder behind, empty, when it skipped the package
       mkdirSync(join(pkg, 'node_modules', '@centralu'), { recursive: true })
       if (o.installed !== undefined) {
         mkdirSync(join(pkg, 'node_modules', '@centralu', 'linux-x64'))
@@ -809,11 +732,6 @@ describe('UpdateService', () => {
       expect(platformPackage(skipped.launcher, join(skipped.manifest, 'missing'), 'linux-x64')).toBeNull()
     })
 
-    /**
-     * The host names this machine's platform package itself (`npmMachine`, `platformPackage`) rather than importing the
-     * launcher's `targetFor`: the launcher is a published npm package, not a workspace dependency (os.ts, `installedCopyPath`).
-     * This holds the two to one answer for every machine the launcher publishes for, and to none for one it does not.
-     */
     it('names the platform package as the launcher does, on every machine it publishes for (#2282 review)', () => {
       const targets = TARGETS as Record<string, { pkg: string }>
       const machines = [...Object.keys(targets).map((m) => m.split('-') as [Platform, string]), ['darwin', 'x64'] as [Platform, string]]
@@ -856,13 +774,6 @@ describe('UpdateService', () => {
     expect(h.svc.current().phase).toBe('failed')
   })
 
-  /**
-   * A periodic check after installation finishes must not erase "please restart."
-   *
-   * The disk has the new version while the running process is still the old one, so a check six
-   * hours later would find the exact version just installed as "new" all over again — telling
-   * someone to update when they already have.
-   */
   it('a check does not overwrite the state while a restart is pending', async () => {
     const h = make({ registry: '9999.0.0' })
     await h.svc.check(true)
@@ -871,10 +782,6 @@ describe('UpdateService', () => {
     expect((await h.svc.check(true)).phase).toBe('restart_required')
   })
 
-  /**
-   * A host waiting to be restarted still hears of a later release (#2130). Seen live: beta.50 installed and waiting, beta.51
-   * on npm, and both Check now and the install still said beta.50, since both returned before asking.
-   */
   describe('a release past the one waiting to be restarted into (#2130)', () => {
     async function waiting(o: Parameters<typeof make>[0] = {}) {
       const h = make({ registry: '0.1.0-beta.50', ...o })
@@ -922,7 +829,6 @@ describe('UpdateService', () => {
       h.offer(registry)
       const seen = h.published.length
       expect(await h.svc.check(true)).toMatchObject({ phase: 'restart_required', latest: '0.1.0-beta.50', newer: true })
-      // Nor did the check show "Checking…" over it while it asked
       expect(h.published.slice(seen).map((s) => s.phase)).not.toContain('checking')
       expect(await h.svc.apply()).toMatchObject({ phase: 'restart_required', latest: '0.1.0-beta.50', newer: true })
       await settle()
@@ -942,11 +848,9 @@ describe('UpdateService', () => {
       await h.svc.apply()
       await settle()
       expect(h.svc.current()).toMatchObject({ phase: 'failed', latest: '0.1.0-beta.51', error: 'npm error code EACCES' })
-      // latest goes back to the waiting release: the failure and its retry stay, nothing is installed
       h.offer('0.1.0-beta.50')
       expect(await h.svc.check(true)).toMatchObject({ phase: 'failed', latest: '0.1.0-beta.51', error: 'npm error code EACCES' })
       expect(h.calls).toHaveLength(1)
-      // The next attempt, once 51 is no stale-edge observation any more, finds nothing past the waiting build
       h.elapse(2 * 60 * 60 * 1000)
       expect(await h.svc.apply()).toMatchObject({ phase: 'restart_required', latest: '0.1.0-beta.50', error: null })
       await settle()
@@ -980,7 +884,6 @@ describe('UpdateService', () => {
       await settle()
       expect(h.svc.current()).toMatchObject({ phase: 'failed', latest: '0.1.0-beta.51', error: expect.stringContaining('npm installed 0.1.0-beta.51') })
       expect(h.calls.map(([f]) => f)).toEqual(['npm', '/host/node'])
-      // The backoff's retry runs both steps again and ends waiting on 51
       h.elapse(10 * 60 * 1000)
       pending.shift()?.()
       await settle()
@@ -998,7 +901,6 @@ describe('UpdateService', () => {
       expect(h.calls.filter(([f]) => f === 'npm')).toHaveLength(1)
     })
 
-    // #2131 review: during the install's lookup the status still names 50, which a check would report as available
     it('a check while an install looks up the registry answers with what it installs', async () => {
       const h = await waiting()
       h.offer('0.1.0-beta.51')
@@ -1028,11 +930,6 @@ describe('UpdateService', () => {
     })
   })
 
-  /**
-   * "Apply updates automatically when idle" (#352): off when the host passes no stored switch (the host's stored default is
-   * on since 2026-10-20, update-switches.test.ts), and with it on a newer version
-   * found by any check is installed without a click. Applying it stays the window's, once idle.
-   */
   describe('automatic apply', () => {
     it('is off by default, and a newer version found is only reported', async () => {
       const h = make({ registry: '9999.0.0' })
@@ -1051,7 +948,6 @@ describe('UpdateService', () => {
       expect(h.svc.current().phase).toBe('restart_required')
     })
 
-    // #1501 review: a stored "on" in the real data folder ran npm i -g under `pnpm host`, whose version is the placeholder
     it.each([
       ['a host from source', { build: 'dev' }],
       ['an unstamped build (a source tree, a remote dev build)', { current: '0.0.0-dev' }],
@@ -1104,11 +1000,6 @@ describe('UpdateService', () => {
       expect(h.calls).toEqual([])
     })
 
-    /**
-     * One failed install must not switch automatic installs off for the host's life (#645). Since
-     * checks stopped erasing a failure (#636), "retry at the next check" retried nothing; now a
-     * failure is tried again on a backoff, and the error stays on the line until the next attempt.
-     */
     describe('after a failed install (#645)', () => {
       function timers() {
         const pending: { fn: () => void; ms: number }[] = []
@@ -1135,7 +1026,6 @@ describe('UpdateService', () => {
         await vi.waitFor(() => expect(h.svc.current().phase).toBe('failed'))
         expect(h.calls).toHaveLength(1)
         expect(t.pending.map((p) => p.ms)).toEqual([600_000])
-        // A check that lands before the delay does not start another npm, and the failure stays visible
         h.elapse(300_000)
         await h.svc.check(true)
         await settle()
@@ -1150,7 +1040,6 @@ describe('UpdateService', () => {
           expect(t.pending[0]?.ms).toBe(next)
         }
         expect(h.calls).toHaveLength(4)
-        // Each attempt is announced as an install, with the earlier failure cleared for its duration
         expect(h.published.filter((p) => p.phase === 'updating').every((p) => p.error === null)).toBe(true)
         fails = false
         const due = t.pending.shift()!
@@ -1173,7 +1062,6 @@ describe('UpdateService', () => {
         await h.svc.check(true)
         await vi.waitFor(() => expect(h.calls).toHaveLength(2))
         await vi.waitFor(() => expect(h.svc.current().phase).toBe('failed'))
-        // The second failure of 9999.0.1 waits an hour; 9999.0.2 has not failed yet
         h.offer('9999.0.2')
         await h.svc.check(true)
         await vi.waitFor(() => expect(h.calls).toHaveLength(3))
@@ -1190,13 +1078,11 @@ describe('UpdateService', () => {
         await h.svc.check(true)
         await h.svc.apply()
         await vi.waitFor(() => expect(h.svc.current().phase).toBe('failed'))
-        // The release that failed, seen again, keeps its failure
         await h.svc.check(true)
         expect(h.svc.current()).toMatchObject({ phase: 'failed', error: 'EACCES: install denied', latest: '9999.0.1' })
         h.offer('9999.0.2')
         await h.svc.check(true)
         expect(h.svc.current()).toMatchObject({ phase: 'idle', error: null, latest: '9999.0.2', newer: true })
-        // Without automatic apply, nothing installs by itself
         await settle()
         expect(h.calls).toHaveLength(1)
       })
@@ -1209,7 +1095,6 @@ describe('UpdateService', () => {
         await h.svc.check(true)
         await h.svc.apply()
         await vi.waitFor(() => expect(h.svc.current().phase).toBe('failed'))
-        // A failure without the setting is left for the person (#636)
         expect(t.pending).toEqual([])
         h.elapse(100_000)
         h.svc.setAutoApply(true)
@@ -1239,7 +1124,6 @@ describe('UpdateService', () => {
         fails = false
         const due = t.pending[0]!
         await h.svc.apply()
-        // The click is the attempt: the pending retry went with it
         expect(t.pending).toEqual([])
         due.fn()
         await settle()
@@ -1252,7 +1136,6 @@ describe('UpdateService', () => {
   })
 })
 
-/** Node's own `npm.cmd`, as Node 24.21's Windows installer writes it (read 2026-10-08) */
 const NODE_NPM_CMD = [
   ":: Created by npm, please don't edit manually.",
   '@ECHO OFF',
@@ -1277,7 +1160,6 @@ const NODE_NPM_CMD = [
   '',
 ].join('\r\n')
 
-/** npm's cmd-shim for the launcher, as `npm i -g centralu` wrote it (Windows 11, 2026-10-08) */
 const CENTRALU_SHIM = [
   '@ECHO off',
   'GOTO start',
@@ -1298,12 +1180,6 @@ const CENTRALU_SHIM = [
   '',
 ].join('\r\n')
 
-/**
- * Windows (#14), where the in-app update failed with "spawn npm ENOENT" up to 0.1.0-beta.12:
- * `npm` and `centralu` are batch files there, which `execFile` without a shell cannot start, and
- * the copy `centralu install` makes was never looked for, so it was never refreshed.
- */
-// #1501 re-check: a dev hub, or one at the placeholder, never updates its linked machines by itself
 describe('the hub updating its linked machines (hubUpdatesMachines)', () => {
   it('follows only from a build that may install by itself, with automatic updates on and no swap under way', () => {
     const on = { build: 'abc1234', current: '0.2.0-beta.4', autoApply: true, draining: false }
@@ -1312,8 +1188,6 @@ describe('the hub updating its linked machines (hubUpdatesMachines)', () => {
     expect(hubUpdatesMachines({ ...on, current: '0.0.0-dev' })).toBe(false)
     expect(hubUpdatesMachines({ ...on, autoApply: false })).toBe(false)
     expect(hubUpdatesMachines({ ...on, draining: true })).toBe(false)
-    // The host's own reading of it is held by host-runtime.test.ts. The link's is read as text: assembly.ts is reached only
-    // by a host started whole, whose source build never updates a machine (#1501), so no start can show the line at work
     const assembly = readFileSync(new URL('../assembly.ts', import.meta.url), 'utf8')
     expect(assembly).toContain('autoUpdate: () => hostUpdates.machinesFollow(),')
   })
@@ -1356,7 +1230,6 @@ describe('updating on Windows', () => {
     const home = 'C:\\Users\\Jane Doe'
     const expected = win32.join(home, 'AppData', 'Local', 'Programs', 'Centralu')
     expect(installedCopyPath('win32', { LOCALAPPDATA: `${home}\\AppData\\Local` }, home)).toBe(expected)
-    // The launcher's own fallback when LOCALAPPDATA is not set
     expect(installedCopyPath('win32', {}, home)).toBe(expected)
   })
 
@@ -1390,11 +1263,6 @@ describe('what a failed command says', () => {
   })
 })
 
-/**
- * The real thing, on the Windows CI job: Node's own `npm.cmd` and npm's `centralu.cmd` on disk,
- * started by `runCommand` with nothing but PATH to go on. Before the fix this failed as the app
- * did, "spawn npm ENOENT".
- */
 describe.runIf(process.platform === 'win32')('runCommand with real batch files (Windows)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'centralu-update-'))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -1409,7 +1277,6 @@ describe.runIf(process.platform === 'win32')('runCommand with real batch files (
   writeFileSync(join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'), recorder('npm'))
   writeFileSync(join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-prefix.js'), `console.log(${JSON.stringify(prefix)})\n`)
   writeFileSync(join(prefix, 'centralu.cmd'), CENTRALU_SHIM)
-  // The launcher is an ES module; createRequire keeps the recorder one line
   writeFileSync(
     join(prefix, 'node_modules', 'centralu', 'bin', 'centralu.mjs'),
     `import { createRequire } from 'node:module'\nconst require = createRequire(import.meta.url)\n${recorder('centralu')}`,
@@ -1434,7 +1301,6 @@ describe('the installed copy follows a host a hub installed (#1736)', () => {
     const h = make({ installedCopy: '/Programs/Centralu', installedCopyVersion: () => '0.1.0-beta.19' })
     await h.svc.followHost()
     expect(h.calls).toEqual([['npm', ['i', '-g', '--prefer-online', `centralu@${RELEASE}`]], ['/host/node', [LAUNCHER, 'install']]])
-    // Nobody sees it
     expect(h.published).toEqual([])
     expect(h.svc.current().phase).toBe('idle')
   })
@@ -1472,7 +1338,6 @@ describe('the installed copy follows a host a hub installed (#1736)', () => {
       await h.svc.followHost()
       expect(h.calls, String(was)).toEqual([['npm', ['i', '-g', '--prefer-online', 'centralu@0.1.0-beta.21']], INSTALL])
     }
-    // One whose platform package is there runs only its install, as before
     const whole = make({ installedCopy: '/Programs/Centralu', installedCopyVersion: () => '0.1.0-beta.19', globalPackage: async () => ({ launcher: LAUNCHER, version: '0.1.0-beta.21', platform: { name: '@centralu/linux-x64', version: '0.1.0-beta.21' } }) })
     await whole.svc.followHost()
     expect(whole.calls).toEqual([INSTALL])
@@ -1538,7 +1403,6 @@ describe('the installed copy follows a host a hub installed (#1736)', () => {
     const second = h.svc.followHost()
     void h.svc.apply()
     await new Promise((r) => setTimeout(r, 20))
-    // The install from the app has not even looked yet
     expect(h.fetches).toBe(0)
     expect(h.calls).toEqual([['npm', ['i', '-g', '--prefer-online', `centralu@${RELEASE}`]]])
     npm.resolve()

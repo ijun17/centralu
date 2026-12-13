@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { AwayNote } from './AwayNote.jsx'
 
-// #1398: the note under an away machine's headline in Settings → Machines: when it was last connected, when the next try is due, and ssh's own line as details
 const base = { status: 'away' as const, error: 'ssh could not reach laptop: ssh: connect to host laptop.example.ts.net port 22: Operation timed out' }
 
 describe('the note of a machine that is away', () => {

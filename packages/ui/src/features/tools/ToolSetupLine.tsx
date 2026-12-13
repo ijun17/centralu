@@ -10,19 +10,11 @@ import { useMachineName } from '../../store/selectors.js'
 import { setupOf, setupView, type SetupView } from './setupLine.js'
 import { useToolSetupActions } from './useToolSetup.js'
 
-/** Each place's own words for a tool set up from a terminal */
 export type TerminalHints = {
-  /** Installed, signed out: "<tool> needs a login, run <command> in a terminal" */
   login: (label: string, command: string) => string
-  /** Not installed: "<tool> not found (<detail>)" */
   missing: (label: string, detail: string) => string
 }
 
-/**
- * A tool's setup line (#59), shared by the new-session dialog, the first-run card and the new-app dialog: why the tool
- * cannot be used yet, with the action its state allows (`setupView`). `shown` off folds it away still saying what it said
- * (docs/design-system.md §9). `refusal`: a reason not about setup, said as plain text.
- */
 export function ToolSetupLine({
   status,
   label,
@@ -37,13 +29,11 @@ export function ToolSetupLine({
 }: {
   status: ToolStatus | undefined
   label: string
-  /** The terminal command that signs the tool in (`ToolDescriptor.login`) */
   login: string
   machine?: MachineRef | null
   shown: boolean
   refusal?: string | null
   terminal: TerminalHints
-  /** Reads the list again (a linked machine's install is followed by asking; this computer's by events) */
   redetect?: () => void
   testId: string
   className: string
@@ -51,11 +41,9 @@ export function ToolSetupLine({
   const linked = !!machine
   const machineName = useMachineName(machine)
   const live = useStore((s) => s.toolSetups[status?.name ?? ''])
-  // A tool the list does not know (an older linked host) gets the terminal install line, never an empty one
   const view: SetupView = refusal ? { kind: 'ready' } : status ? setupView(setupOf(status, live, linked), linked) : shown ? { kind: 'terminal_install' } : { kind: 'ready' }
   const actions = useToolSetupActions(status?.name ?? '', machine, view.kind === 'installing', redetect)
 
-  // What it said last, kept while it fades: the render that turns `shown` off already reads a ready or another tool
   const now = { view, refusal: refusal ?? null, label, login, detail: status?.detail ?? 'not installed', machineName }
   const last = useRef(now)
   if (shown && (refusal || view.kind !== 'ready')) last.current = now
@@ -163,7 +151,6 @@ export function ToolSetupLine({
           </>
         )
       case 'ineligible': {
-        // The verification Google gave is offered first, then Sign in again; without an address only the sentence and Sign in again
         const uri = v.verifyUri
         return (
           <>

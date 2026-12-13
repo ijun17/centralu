@@ -2,21 +2,11 @@ import { expect, test, type Page } from '@playwright/test'
 import { setup } from './control.js'
 import { addOn, link } from './sidebar-machines.js'
 
-/**
- * A linked machine whose host an update restarted (#1902): its terminals begin again at 1 and its Run commands start with new
- * run ids, while the window (the hub's) stays connected to this computer's host and is told only by the machine's
- * `machine_resync`. The panel has to read both again: an old tab must never be left drawing another shell under its name, and the
- * Run panel must show the run that is running now with the line saying why it started. On the mock platform, which is told
- * what the machine's host holds; the link itself is exercised against real hosts elsewhere. A function, because it runs in
- * Chromium and in WebKit: the desktop app is WKWebView.
- */
-
 type MockWindow = { __mock: any; __store: any }
 
 const CWD = '/srv/app'
 
 
-/** A linked machine with a project at CWD, which the window has focused with its panel open on the terminal tab */
 async function openRemoteTerminal(page: Page): Promise<string> {
   await setup(page, { projects: ['/tmp/alpha'] })
   const machine = await link(page, 'Box')
@@ -44,18 +34,15 @@ export function updateResyncTests(): void {
     await expect(page.getByTestId('terminal-surface-box.term-2')).toBeVisible()
     await expect(page.getByTestId('terminal-surface-box.term-3')).toBeVisible()
 
-    // The update: the machine's host starts over and reopens two shells, numbered from 1 again; the window hears the machine's resync
     await page.evaluate(() => {
       const w = window as unknown as MockWindow
       w.__mock.terminalState.byCwd.set('/srv/app', [{ id: 'box.term-1', title: 'Terminal 1', history: 'new one> ', alive: true }, { id: 'box.term-2', title: 'Terminal 2', history: 'new two> ', alive: true }])
       w.__mock.emit({ type: 'machine_resync', machineId: 'box' })
     })
 
-    // Both are the new host's, each on its own tab: the one with the id that was not there before is no longer invisible, and the old third is gone
     await expect(page.getByTestId('terminal-surface-box.term-1')).toBeVisible()
     await expect(page.getByTestId('terminal-surface-box.term-3')).toHaveCount(0)
     await expect(surfaces).toHaveCount(2)
-    // What a tab shows is the new shell's screen, not the old one's
     await expect(page.getByTestId('terminal-surface-box.term-2')).toContainText('new two>')
     await expect(page.getByTestId('terminal-surface-box.term-1')).toContainText('new one>')
   })
@@ -64,7 +51,6 @@ export function updateResyncTests(): void {
     await openRemoteTerminal(page)
     await expect(page.getByTestId('terminal-surface-box.term-3')).toBeVisible()
     await page.evaluate(() => (window as unknown as MockWindow).__mock.emit({ type: 'machine_resync', machineId: 'other' }))
-    // The views are the same ones: still the old text, nothing mounted again
     await expect(page.getByTestId('terminal-surface-box.term-3')).toContainText('old two>')
     expect(await page.evaluate(() => (window as unknown as MockWindow).__store.getState().machineResyncs)).toEqual({ other: 1 })
   })
@@ -77,7 +63,6 @@ export function updateResyncTests(): void {
     const was = await page.evaluate((id) => (window as unknown as MockWindow).__store.getState().commandRuns[id]['pnpm dev'].runId as string, projectId)
     await expect(page.getByTestId(`cmd-log-surface-${was}`)).toBeVisible()
 
-    // The update: the machine's host starts the run again, a new run whose log opens with the line
     const now = await page.evaluate(async (id) => {
       const mock = (window as unknown as MockWindow).__mock
       const run = (await mock.commands.run(id, 'pnpm dev', 100, 30)) as { runId: string }

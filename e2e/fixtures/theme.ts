@@ -2,14 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { tokenColor } from './tokens.js'
 import { INK_ORDER, READING_SURFACES, THEME_PRESETS, contrast, urgencyBreaks, type Rgba } from '../../packages/ui/src/app/theme.js'
 
-/**
- * Themes (#312 step 3), run in Chromium (theme.spec.ts) and WebKit (theme-webkit.spec.ts).
- *
- * A custom theme is a file the host watches; here the mock stands in for the folder
- * (`__mock.themeFiles`, `__mock.writeThemeFile` is what an editor or an agent saving the file
- * does). What is checked is what reaches the page: the computed value of a token on `<html>`.
- */
-
 type Mock = {
   themeFiles: Map<string, string>
   writeThemeFile(id: string, text: string): void
@@ -20,13 +12,7 @@ type Mock = {
 }
 
 const DARK_FLOOR = '#1d1d1d'
-/**
- * The rule for the three lines (docs/themes.md "The lines"), checked on the floor, the sidebar and a raised surface, the three
- * grounds a line is drawn on: `line` is at least this much against each, and `line-strong` is stronger than `line-chrome`, which
- * is stronger than `line`, strictly, on each of them (owner, 2026-11-12). 1.1 is a floor under the 1.03 that #2207 found gone.
- */
 const LINE_FLOOR = 1.1
-/** The least contrast of each ink on a reading surface in every preset; the high-contrast presets hold every ink to 4.5:1 besides */
 const INK_FLOORS = [['--color-ink', 7], ['--color-ink-muted', 4.5], ['--color-ink-faint', 3]] as const
 const LINE_GROUNDS = ['--color-surface-floor', '--color-surface-side', '--color-surface-raised'] as const
 
@@ -34,7 +20,6 @@ export async function token(page: Page, name: string): Promise<string> {
   return page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name)
 }
 
-/** The demo, once the app has attached — a theme file written before that could race the first list */
 async function openDemo(page: Page) {
   await page.goto('/?demo')
   await expect(page.getByTestId('chat-stream')).toBeVisible()
@@ -46,7 +31,6 @@ async function openAppearance(page: Page) {
   await expect(page.getByTestId('settings-theme')).toBeVisible()
 }
 
-/** Picks a theme in Settings → Appearance: the one list of every theme, whose side becomes the mode */
 async function pickTheme(page: Page, id: string) {
   await page.getByTestId('settings-theme-pick').selectOption(id)
 }
@@ -71,7 +55,6 @@ async function fileText(page: Page, id: string): Promise<string | undefined> {
   return page.evaluate((i) => (window as never as { __mock: Mock }).__mock.themeFiles.get(i), id)
 }
 
-/** The preset's colours as the page resolves them, read back through a canvas so any syntax lands as sRGB */
 async function presetColors(page: Page, names: readonly string[]): Promise<Record<string, Rgba>> {
   return page.evaluate((list) => {
     const probe = document.createElement('div')
@@ -95,7 +78,6 @@ async function presetColors(page: Page, names: readonly string[]): Promise<Recor
 }
 
 export function presetTests() {
-  // The window's borders are one colour a theme sets (docs/themes.md "The lines"): the top bar's, the sidebar's, a session header's, the evidence panel's edge and header
   const chromeBorders = (page: Page) => [
     [page.getByTestId('app-header'), 'border-bottom-color'],
     [page.getByTestId('sidebar'), 'border-right-color'],
@@ -111,13 +93,11 @@ export function presetTests() {
     expect(chrome).not.toBe(await tokenColor(page, '--color-line'))
     for (const [el, prop] of chromeBorders(page)) await expect(el).toHaveCSS(prop, chrome)
 
-    // A file that sets only `line`: the window borders follow that line, nothing of the preset's chrome colour is mixed in
     await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { line: '#aa0000' } })
     await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'dark', themeDark: 'mine' }))
     await expect.poll(() => token(page, '--color-line')).toBe('#aa0000')
     for (const [el, prop] of chromeBorders(page)) await expect(el).toHaveCSS(prop, 'rgb(170, 0, 0)')
 
-    // A file that sets the token wins
     await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { line: '#aa0000', 'line-chrome': '#00aa00' } })
     for (const [el, prop] of chromeBorders(page)) await expect(el).toHaveCSS(prop, 'rgb(0, 170, 0)')
   })
@@ -131,9 +111,7 @@ export function presetTests() {
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light')
     await expect.poll(() => windowAppearance(page)).toEqual({ scheme: 'light', background: 'rgb(255, 255, 255)' })
-    // The conversation is on the floor, as in Dark (#362)
     expect(await page.getByTestId('session-view').evaluate((el) => getComputedStyle(el).getPropertyValue('--color-surface-floor').trim())).toBe('#ffffff')
-    // The pick is the mode and that side's theme, so the stored preferences keep their shape
     expect(await prefsOf(page)).toMatchObject({ themeMode: 'light', themeLight: 'light' })
   })
 
@@ -143,12 +121,10 @@ export function presetTests() {
     expect(await token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
     expect(await page.evaluate(() => document.documentElement.dataset.themeBase)).toBe('dark')
 
-    // A `system` an older build stored, with a light theme chosen for the light side: still Dark, and the window is held to Dark (not handed back to the OS)
     await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'system', themeLight: 'hc-light' }))
     await expect.poll(() => windowAppearance(page)).toEqual({ scheme: 'dark', background: 'rgb(29, 29, 29)' })
     expect(await token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
 
-    // Picking the light theme is what sets the light side
     await openAppearance(page)
     await expect(page.getByTestId('settings-theme-pick')).toHaveValue('dark')
     await pickTheme(page, 'hc-light')
@@ -156,14 +132,12 @@ export function presetTests() {
     expect(await token(page, '--color-line')).toBe('#767676')
     expect(await prefsOf(page)).toMatchObject({ themeMode: 'light', themeLight: 'hc-light' })
 
-    // And an OS gone dark does not take it away
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.evaluate(() => new Promise((r) => setTimeout(r, 200)))
     expect(await token(page, '--color-surface-floor')).toBe('#ffffff')
     expect(await windowAppearance(page)).toMatchObject({ scheme: 'light' })
   })
 
-  // The edges of the conversation's frames are colours the theme sets, not a rule of the Light preset that every light theme inherits
   test('a frame edge is its token (the panel) or the line (the bubble), and a custom light theme without them follows its own line and strong line', async ({ page }) => {
     const frames = (p: Page) => [
       [p.locator('.cc-panel:not([data-look="answering"]):not([data-look="waiting"]):not([data-look="stopped"])').first(), '--color-line-panel'],
@@ -174,10 +148,8 @@ export function presetTests() {
     await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'light', themeLight: 'light' }))
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#ffffff')
     for (const [el, name] of frames(page)) await expect(el, name).toHaveCSS('border-top-color', await tokenColor(page, name))
-    // Light's own values are the ones the frames drew before they were tokens
     expect(await tokenColor(page, '--color-line-panel')).toBe('rgb(212, 212, 212)')
 
-    // A custom light theme that sets only line and line-strong: its panel edge is its strong line, its bubble edge its line
     await writeFile(page, 'pink', { name: 'Pink', base: 'light', tokens: { line: '#f1cddb', 'line-strong': '#dfb0c4' } })
     await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeMode: 'light', themeLight: 'pink' }))
     await expect.poll(() => token(page, '--color-line-strong')).toBe('#dfb0c4')
@@ -198,7 +170,6 @@ export function presetTests() {
     expect(await token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
   })
 
-  // #2214 (owner, 2026-11-12): a custom theme's id is made from its name, and never a preset's, so both stay selectable
   test('a custom theme named like a preset gets its own id; both are in the picker, and each applies its own tokens (#2214)', async ({ page }) => {
     await openDemo(page)
     const saved = await page.evaluate(() =>
@@ -230,7 +201,6 @@ export function presetTests() {
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#101820')
   })
 
-  // Show a preset and read the colours it resolves to
   const showPreset = async (page: Page, preset: (typeof THEME_PRESETS)[number], names: readonly string[]) => {
     await openDemo(page)
     await page.evaluate(
@@ -246,15 +216,12 @@ export function presetTests() {
       const names = [...READING_SURFACES.map(([n]) => n), ...INK_ORDER.map(([n]) => n)]
       const colors = await showPreset(page, preset, names)
       expect(urgencyBreaks(colors)).toEqual([])
-      // Every ink keeps a floor of its own on every reading surface, the ones Dark's inks keep, so no preset's quieter inks sink (#2208)
       for (const [surface] of READING_SURFACES) {
         for (const [ink, floor] of INK_FLOORS) expect(contrast(colors[ink]!, colors[surface]!), `${ink} on ${surface}`).toBeGreaterThanOrEqual(floor)
-        // High contrast: every ink clears 4.5:1
         if (preset.id.startsWith('hc-')) for (const [ink] of INK_ORDER) expect(contrast(colors[ink]!, colors[surface]!), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
     })
 
-    // The line decision (themes.md "The lines") is judged on its own: Light New misses it until the owner decides, and that must not read as a broken urgency order
     test(`${preset.name} meets the line rule on the floor, the sidebar and a raised surface`, async ({ page }) => {
       const edges = ['--color-line', '--color-line-chrome', '--color-line-strong'] as const
       const frames = ['--color-line-panel', '--color-line-answering', '--color-line-bubble-mine'] as const
@@ -264,7 +231,6 @@ export function presetTests() {
         expect.soft(line, `line on ${surface}`).toBeGreaterThanOrEqual(LINE_FLOOR)
         expect.soft(side, `line-chrome over line on ${surface}`).toBeGreaterThan(line)
         expect.soft(strong, `line-strong over line-chrome on ${surface}`).toBeGreaterThan(side)
-        // High contrast keeps every edge at 3:1: the three lines and each frame's edge (a bubble of yours at 2.5:1 was missed when only two were checked)
         if (preset.id.startsWith('hc-')) for (const n of [...edges, ...frames]) expect.soft(contrast(colors[n]!, colors[surface]!), `${n} on ${surface}`).toBeGreaterThanOrEqual(3)
       }
     })
@@ -280,7 +246,6 @@ export function themeTests() {
     await page.getByTestId('settings-theme-duplicate').click()
     const row = page.getByTestId('theme-file-dark-copy')
     await expect(row).toBeVisible()
-    // The copy is every Dark token spelled out, and it is now the dark side's theme
     const written = JSON.parse((await fileText(page, 'dark-copy'))!)
     expect(written).toMatchObject({ $schema: './theme.schema.json', name: 'Dark copy', base: 'dark' })
     expect(written.tokens['surface-floor']).toBe(DARK_FLOOR)
@@ -292,7 +257,6 @@ export function themeTests() {
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#202830')
     expect(JSON.parse((await fileText(page, 'dark-copy'))!).tokens['surface-floor']).toBe('#202830')
 
-    // A value the browser rejects is marked and never written
     await field.fill('not a colour')
     await field.press('Enter')
     await expect(field).toHaveAttribute('aria-invalid', 'true')
@@ -309,7 +273,6 @@ export function themeTests() {
 
     await writeFile(page, 'mine', { name: 'Renamed', base: 'dark', tokens: {} })
     await expect(name).toHaveValue('Renamed')
-    // Focusing the field and leaving it must not write the old name back over the edit
     await name.click()
     await name.press('Tab')
     await page.evaluate(() => new Promise((r) => setTimeout(r, 100)))
@@ -326,21 +289,18 @@ export function themeTests() {
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#182030')
     expect(await token(page, '--color-ink')).toBe('#dddddd')
 
-    // Halfway through an edit: not JSON. The page keeps the last version that read
     await writeFile(page, 'mine', '{ "name": "Mine", "base": "dark", "tokens": { "surface-floor": ')
     await openAppearance(page)
     await expect(page.getByTestId('theme-problems-mine')).toContainText('cannot be read as a theme')
     await expect(page.getByTestId('theme-problems-mine')).toContainText('Not valid JSON')
     expect(await token(page, '--color-surface-floor')).toBe('#182030')
 
-    // Unknown keys and unusable values are reported next to the theme and skipped
     await writeFile(page, 'mine', { name: 'Mine', base: 'dark', sparkle: 1, tokens: { 'surface-floor': '#223344', glitter: '#fff', ink: 'blue-ish' } })
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#223344')
     const problems = page.getByTestId('theme-problems-mine')
     await expect(problems).toContainText('Unknown key "sparkle" is ignored.')
     await expect(problems).toContainText('Unknown token "glitter" is ignored.')
     await expect(problems).toContainText('"blue-ish" is not a usable value for ink')
-    // The unusable ink is not applied: the Dark ink stays
     expect(await token(page, '--color-ink')).toBe('#f5f5f7')
   })
 
@@ -352,7 +312,6 @@ export function themeTests() {
     const cached = await page.evaluate(() => JSON.parse(localStorage.getItem('cc-theme') ?? 'null'))
     expect(cached.dark.tokens['--color-surface-floor']).toBe('#101820')
 
-    // On the next load the cached theme is on <html> before the app has asked for anything
     await page.addInitScript(() => {
       document.addEventListener('DOMContentLoaded', () => {
         ;(window as any).__floorAtStart = document.documentElement.style.getPropertyValue('--color-surface-floor')
@@ -369,7 +328,6 @@ export function themeTests() {
     await writeFile(page, 'mine', { name: 'Mine', base: 'dark', tokens: { 'surface-floor': '#101820' } })
     await page.evaluate(() => (window as any).__store.getState().setPrefs({ themeDark: 'mine' }))
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#101820')
-    // Half edited, then the window starts: no clean version of the file has been read in this page yet
     await writeFile(page, 'mine', '{ "name": "Mine", "base": "dark", "tokens": { "surface-floor": ')
     await page.reload()
     await expect(page.getByTestId('chat-stream')).toBeVisible()
@@ -392,7 +350,6 @@ export function themeTests() {
     expect(await prefsOf(page)).toMatchObject({ themeMode: 'light', themeLight: 'paper' })
     await expect.poll(() => windowAppearance(page)).toEqual({ scheme: 'light', background: 'rgb(250, 250, 250)' })
 
-    // Picked back to Dark, the window is told so (and its own background is the floor); the light side keeps its theme
     await pickTheme(page, 'dark')
     await expect.poll(() => token(page, '--color-surface-floor')).toBe(DARK_FLOOR)
     await expect.poll(() => windowAppearance(page)).toEqual({ scheme: 'dark', background: 'rgb(29, 29, 29)' })
@@ -406,7 +363,6 @@ export function themeTests() {
     const focus = await token(page, '--color-focus')
     const selection = await token(page, '--color-selection')
     await page.evaluate(() => (window as any).__store.getState().setPrefs({ accent: '#6ea8fe' }))
-    // Theme changes go through the same path an accent would; let one land each way, then read
     await pickTheme(page, 'light')
     await expect.poll(() => token(page, '--color-surface-floor')).toBe('#ffffff')
     await pickTheme(page, 'dark')
@@ -432,7 +388,6 @@ export function themeTests() {
     await page.getByTestId('theme-reveal-sunset').click()
     await expect.poll(() => page.evaluate(() => (window as any).__mock.revealedThemes)).toEqual(['sunset'])
 
-    // Delete puts the side back on its preset rather than pointing at nothing
     await page.getByTestId('theme-delete-sunset').click()
     await expect(page.getByTestId('theme-file-sunset')).toHaveCount(0)
     await expect.poll(() => token(page, '--color-surface-floor')).toBe(DARK_FLOOR)

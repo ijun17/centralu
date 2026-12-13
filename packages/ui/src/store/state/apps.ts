@@ -3,29 +3,15 @@ import type {
   ExternalAppInfo,
 } from '@cc/protocol/client'
 
-/** External apps: the list, their questions and change counters, share and remove. */
 export type AppsSlice = {
-  /** "The state changed" counts per `appKeyOf` (M4 B-5), for apps not in the list too: missing a signal is worse. */
   externalAppChanges: Record<string, number>
-  /** The view whose own call caused the last change (`cause`), else `null`: `AppFrame` skips a rise of one that was its own. */
   externalAppChangedBy: Record<string, string | null>
-  /** `external_app_runs_changed` counts per `appKeyOf` (M4 D-6), read by `RunsPanel` only; read-only tools' calls count too. */
   externalAppRunChanges: Record<string, number>
-  /** The host's `apps.list` (M4 A-8), read again in full on `external_apps_changed`; screens read `app-catalog.ts`'s list. */
   externalApps: ExternalAppInfo[]
   refreshExternalApps(): Promise<void>
-  /**
-   * Apps a trusted project gained since this window last looked (#1141), trusted with it, so the inbox says so once
-   * (`noteAppArrivals`). In the workspace snapshot until opened or Done.
-   */
   appArrivals: AppArrival[]
   appsSeen: Record<string, string[]>
   dismissAppArrival(key: string): void
-  /**
-   * Removes a user-folder app (M4 A-7), on `machine` only (#82); the caller confirms first. Returns whether it was
-   * removed; a failure is toasted.
-   */
   removeUserApp(appId: string, machine?: string | null): Promise<boolean>
-  /** Off on this computer (#1938), for an app another computer runs for the same repository. */
   setAppOff(projectId: string, appId: string, off: boolean): Promise<void>
 }

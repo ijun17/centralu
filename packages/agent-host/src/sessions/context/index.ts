@@ -9,10 +9,8 @@ import type { ContextDeps, SessionContext } from './port.js'
 export type { AutoCompactPlan, CompactOutcome, CompactTexts, ContextDeps, SessionContext } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
-/** The compaction and the context meter, built once for the host (docs/architecture.md §2) */
 export function wire(deps: ContextDeps): SessionContext {
   const { handle, adapter, mailWaiting, note, ...compaction } = deps.compaction
-  // Centralu's own housekeeping, which asks nothing of the person: placed for Centralu, so the line starts closed and its capsule says what happened (#2338)
   const notice = (id: string, text: string, label: string) => note({ type: 'notice', sessionId: id, level: 'info', from: 'Centralu', label, audience: 'centralu', text })
   const nudge = (id: string, text: string) => handle(id)?.nudge?.(text) ?? false
   const modelWindows = new ModelWindows(deps.settings)
@@ -24,7 +22,6 @@ export function wire(deps: ContextDeps): SessionContext {
       if (h?.compactCommand) return h.compactCommand(focus)
       return adapter(tool)?.compactCommand?.(focus) ?? '/compact'
     },
-    // What waits to start a turn behind the compact turn: what the tool holds (a tool that cannot say answers null) and mail waiting for the session
     queued: (id) => {
       const held = handle(id)?.queuedInputs?.()
       return mailWaiting(id) || (held === undefined ? null : held > 0)

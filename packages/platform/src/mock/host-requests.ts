@@ -3,11 +3,9 @@ import type { HostRequestsPort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
 
-/** The host's requests from the limited credential (#1405), raised by a test (`raiseHostRequest`) and answered here */
 export class HostRequestsMock {
   private readonly open: HostRequest[] = []
   readonly hostRequestAnswers: { requestId: string; decision: 'allow' | 'deny' }[] = []
-  /** The dev browser tabs the person trusted, as a test seeds them */
   devTabs: DevTab[] = []
   private next = 0
 
@@ -32,7 +30,6 @@ export class HostRequestsMock {
     return request.requestId
   }
 
-  /** The program went away before an answer */
   withdrawHostRequest(requestId: string): void {
     const i = this.open.findIndex((r) => r.requestId === requestId)
     if (i < 0) return

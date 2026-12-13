@@ -1,9 +1,3 @@
-/**
- * #222: a native subagent's steps are kept under the card that launched it, in a table of their own.
- *
- * Nothing that reads a session's conversation reads them, nothing indexes them, and they belong to the session through
- * the session archive and its purge.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -33,7 +27,6 @@ const KEEP_ALL = { projectId: 'p1', projectName: 'p1', projectPath: '/tmp/p1', r
 const AGENT = 'toolu_agent'
 const OUTPUT = `${'match\n'.repeat(100)}the conclusion is at the end`
 
-/** One subagent's work, as the sessions module stores it */
 const steps = (s: Store, sessionId = 's1', parent = AGENT) => [
   s.messages.appendSubagentMessage(sessionId, parent, { role: 'assistant', kind: 'reasoning', payload: { type: 'reasoning_delta', sessionId, text: 'look at the zebracorn tests' }, ts: 1 }),
   s.messages.appendSubagentMessage(sessionId, parent, {
@@ -91,7 +84,6 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     expect(s.messages.loadMessagesFrom('s1', 0, 200)).toEqual(conversation)
     expect(s.sessions.listSessions().find((x) => x.id === 's1')?.lastSeq).toBe(2)
     expect(s.messages.nextSeq('s1')).toBe(3)
-    // Not indexed, its words included: the parent's own report is what is searchable
     expect(s.messages.searchMessages('zebracorn').map((h) => h.seq)).toEqual([1])
     expect(s.messages.searchMessages('tested twice')).toEqual([])
     s.close()
@@ -104,13 +96,11 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     const before = s.trash.listTrash()
     await s.trash.trashSession('s1', KEEP_ALL)
     expect(s.messages.loadSubagentMessages('s1', AGENT)).toHaveLength(4)
-    // What the session archive says it holds counts them
     const [row] = s.trash.listTrash()
     expect(before).toEqual([])
     const ownBytes = conversation.reduce((n, m) => n + Buffer.byteLength(JSON.stringify(m.payload)), 0)
     expect(row!.bytes).toBeGreaterThan(ownBytes + OUTPUT.length)
     expect(row!.messages).toBe(2)
-    // Chunks smaller than the steps: the purge walks them in several steps, as it walks messages (#179)
     expect(await s.trash.purgeSession('s1', 3)).toBe(true)
     const db = (s as unknown as { db: Database.Database }).db
     expect((db.prepare(`SELECT COUNT(*) as n FROM subagent_messages`).get() as { n: number }).n).toBe(0)
@@ -122,7 +112,6 @@ describe('a subagent\'s steps are kept under the call that launched it (#222)', 
     s.messages.appendMessages(conversation)
     steps(s)
     await s.trash.trashSession('s1', KEEP_ALL)
-    // 4 steps and 2 messages in chunks of 3: the steps take a chunk of their own before the rest goes with the session
     const yields = vi.spyOn(globalThis, 'setImmediate')
     await s.trash.purgeSession('s1', 3)
     expect(yields).toHaveBeenCalledTimes(1)
@@ -149,12 +138,11 @@ describe('v41 — the table for subagent steps (#222)', () => {
     raw.close()
 
     const s = new Store(file)
-    expect(s.migrationsRun).toBe(44) // v41, then v42 (#288), v43 (#306), v44 and v45 (#371), v46 and v47 (#82), v48 (#561), v49 (#646), v50 (#673), v51 (#676), v52 (#677), v53 (#698), v54, v55 (#844), v56 (#423), v57 (#378), v58 (#418), v59 (#1134), v60 (#550), v61 (#1347), v62 (#1452), v63 (#1492), v64 (#1623), v65 (#1684), v66 (#1899), v67 (M3a-person), v68 and v69 (#2133), v70 (#1630), v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80 (#2633), v81 (#2633), v82 (#2633), v83 (#2633), v84 (#2816)
+    expect(s.migrationsRun).toBe(44)
     expect(s.schemaVersion).toBe(s.latestKnownVersion)
     expect(s.messages.loadMessages('s1', 200)).toEqual(conversation)
     expect(steps(s)).toEqual([1, 2, 3, 4])
     s.close()
-    // And it runs once
     const again = new Store(file)
     expect(again.migrationsRun).toBe(0)
     expect(again.messages.loadSubagentMessages('s1', AGENT)).toHaveLength(4)

@@ -6,10 +6,6 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeAll, beforeEach, describe, expect, vi } from 'vitest'
 import { itSymlink } from '../link.test-helpers.js'
 
-/*
- * Every realpath the guard asks, so a test can see that a link was never followed: following one that leads to a share
- * is already the connection, and the old guard refused it too, only afterwards, as outside the project.
- */
 const followed = vi.hoisted(() => [] as string[])
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs/promises')>()
@@ -32,13 +28,6 @@ vi.mock('node:fs', async (importOriginal) => {
 
 const { assertExistingPath, assertExistingPathSync, UnsafePathError } = await import('./path-guard.js')
 
-/*
- * #849 follow-up: the path guard followed a link with `realpath` to see whether it stayed inside the project, and a
- * symlink leading to a share (`docs -> \\host\share`) made Windows open that share over SMB and offer the person's
- * sign-in before the guard refused it. A repository can carry such a symlink (git makes one where symlinks are on).
- * The links here name this machine's own administrative share, so the old guard reached only localhost.
- */
-/** The 8.3 short name Windows gave `path`'s last name, or that name itself on a volume that makes none */
 const shortName = (path: string) =>
   basename(
     spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"for %I in ("${path}") do @echo %~sI"`], {
@@ -47,17 +36,6 @@ const shortName = (path: string) =>
     }).stdout.trim(),
   )
 
-/*
- * Where the tests make their folders (#368). The walk lists every folder from the drive down, so each walk here listed
- * the system's temporary folder, over SMB for a project opened from a share, and a link spelled with the short name of
- * a folder in it had its entries asked one by one. A developer's machine where many sessions run tests holds thousands
- * of entries there, changing all the time (5,860 on one), and these tests timed out at 15 s there, alone as well. So
- * they use a folder of the checkout whose ancestors hold a few dozen entries that nothing else changes.
- *
- * Only on a volume that makes 8.3 short names, which the short-name cases need: a CI runner's checkout is on D:, which
- * makes none, while its temporary folder is on C:, which does, and is nearly empty. There they use the temporary
- * folder, as before. A machine where neither makes short names fails the short-name cases' own check.
- */
 function fixtureParent(): string {
   if (process.platform !== 'win32') return tmpdir()
   const quiet = fileURLToPath(new URL('../../node_modules/.cache/path-guard-share/', import.meta.url))
@@ -87,7 +65,7 @@ describe.skipIf(process.platform !== 'win32')('a link leading to a share, on the
     writeFileSync(join(top, 'kept', 'secret.txt'), 'outside')
   })
   afterEach(() => {
-    for (const l of links.splice(0)) rmdirSync(l) // as a link: a recursive rm would go through it
+    for (const l of links.splice(0)) rmdirSync(l)
     rmSync(top, { recursive: true, force: true })
   })
   const share = (path: string) => `\\\\localhost\\${path[0]}$${path.slice(2)}`
@@ -101,7 +79,6 @@ describe.skipIf(process.platform !== 'win32')('a link leading to a share, on the
     link(`${share(top)}\\kept\\secret.txt`, 'shot-link.txt', 'file')
     link(`\\\\?\\UNC\\localhost\\${top[0]}$${top.slice(2)}\\kept\\secret.txt`, 'device.txt', 'file')
     link(share(join(top, 'kept')), 'remote', 'dir')
-    // A chain of local links ending in one, and a link to a junction whose target cannot be read
     link('shot-link.txt', 'hop.txt', 'file')
     link(`${volume}${top.slice(3)}\\kept`, 'volume-junction', 'junction')
     link('volume-junction', 'to-junction', 'dir')
@@ -111,7 +88,6 @@ describe.skipIf(process.platform !== 'win32')('a link leading to a share, on the
       followed.length = 0
       await expect(assertExistingPath(root, rel), rel).rejects.toThrow(UnsafePathError)
       expect(() => assertExistingPathSync(root, rel), rel).toThrow(UnsafePathError)
-      // The project folder itself, once per walk, and nothing else: no link was followed
       expect(followed, rel).toEqual([root, root])
     }
   })
@@ -125,12 +101,6 @@ describe.skipIf(process.platform !== 'win32')('a link leading to a share, on the
     }
   })
 
-  /*
-   * CI's Windows runner hands out its temp folder by an 8.3 short name (`C:\Users\RUNNER~1\…`), and a tool writes a
-   * link's target in that spelling. The walk refused every name its folder does not list, so every such link was
-   * refused as "cannot be checked". A short name is matched to the entry it names (#1072); a short name of a link to
-   * a share is still that link, refused unread (the case above).
-   */
   itSymlink('follows links whose targets, and a project root, are spelled with short names', async () => {
     const long = join(top, 'a-long-folder-name-for-short-names')
     mkdirSync(join(long, 'project', 'inside'), { recursive: true })
@@ -153,12 +123,6 @@ describe.skipIf(process.platform !== 'win32')('a link leading to a share, on the
     }
   })
 
-  /*
-   * A project that is itself on a share (opened from one on purpose, a mapped drive whose real path is the share,
-   * `\\wsl.localhost\…`): its links stay on that share and are followed as before, pnpm's junctions among them. Only a
-   * link leading to another host or another share is refused; the walk must not refuse every link there because it
-   * took drive paths only (#1072).
-   */
   itSymlink('on a project opened from a share, follows links that stay on it and refuses one to another host or share', async () => {
     const onShare = share(root)
     link(join(root, 'inside'), 'nm', 'junction')
@@ -171,7 +135,6 @@ describe.skipIf(process.platform !== 'win32')('a link leading to a share, on the
       expect((await assertExistingPath(onShare, rel)).isFile(), rel).toBe(true)
       expect(assertExistingPathSync(onShare, rel).isFile(), rel).toBe(true)
     }
-    // On the same share but outside the project: followed, then refused as outside it, as on a drive
     await expect(assertExistingPath(onShare, 'share-outside.txt')).rejects.toThrow('outside the project')
     for (const rel of ['other-host.txt', 'other-share.exe']) {
       followed.length = 0

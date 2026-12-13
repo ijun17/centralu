@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LineTail, Tail, lineSplitter, withStderrTail } from './stream-text.js'
 
-/** '실' is three bytes (EC 8B A4): a cut after the fourth byte is a cut inside '패' */
 const korean = Buffer.from('실패: 한글', 'utf8')
 
 describe('Tail', () => {

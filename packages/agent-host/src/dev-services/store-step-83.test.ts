@@ -1,8 +1,3 @@
-/**
- * Step 83 (#2633, owner 12-06): mail has two kinds, a message and Centralu's notice. Tasks and reports become messages, and the words only
- * earlier builds read (`legacyKind`, settled `reported` and `legacy`) the nearest this build reads. The build of v82 is this build's `Store` with
- * step 83 left out, written to raw, as that build's code wrote kinds and words this one no longer names.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -30,7 +25,6 @@ class Build extends Store {
   }
 }
 
-/** The store as the build whose newest step is `version` opens it: in memory, or the one at `file` */
 function open(version: number, file?: string): Build {
   newest = version
   try {
@@ -53,7 +47,6 @@ const A = 'session:h1/a'
 const B = 'session:h1/b'
 const PERSON = 'person'
 
-/** A message as a build of v82 wrote it: any kind and facts, one row with the given settled word and answer */
 function written(s: Build, id: string, m: { kind: string; sender?: string; to?: string; needsReply?: boolean; replyTo?: string; facts?: object; settled?: string | null; answerId?: string }): string {
   s.raw
     .prepare(`INSERT INTO mail (id, sender, kind, needs_reply, reply_to, root_id, body, facts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100)`)
@@ -64,7 +57,6 @@ function written(s: Build, id: string, m: { kind: string; sender?: string; to?: 
   return id
 }
 
-/** The v82 store every case starts from: a task, its report, and rows settled in the words only earlier builds write */
 function v82(file?: string) {
   const s = open(82, file)
   const ids = {
@@ -74,7 +66,6 @@ function v82(file?: string) {
     heldAnswer: written(s, 'h1.m_held', { kind: 'message', needsReply: true, settled: 'legacy', answerId: 'h1.m_answer' }),
     personOwed: written(s, 'h1.m_person', { kind: 'message', needsReply: true, to: PERSON, settled: 'legacy' }),
     personNote: written(s, 'h1.m_personNote', { kind: 'message', to: PERSON, settled: 'legacy' }),
-    // A task to the person, its needs-reply mark down as an earlier build wrote a task's: never in their Waiting (review L11)
     personTask: written(s, 'h1.m_personTask', { kind: 'task', to: PERSON, settled: 'legacy' }),
     sessionOwed: written(s, 'h1.m_session', { kind: 'message', needsReply: true, settled: 'legacy' }),
     gone: written(s, 'h1.m_gone', { kind: 'task', settled: 'gone' }),
@@ -95,7 +86,6 @@ describe('store step 83', () => {
     expect(raw(s, ids.task)).toEqual({ kind: 'message', needs_reply: 1, reply_to: null, facts: JSON.stringify({ handedOver: true }) })
     expect(raw(s, ids.report)).toEqual({ kind: 'message', needs_reply: 0, reply_to: ids.task, facts: JSON.stringify({ quiet: true }) })
     expect(s.mailbox.messages.message(ids.task)).toMatchObject({ kind: 'message', needsReply: true, facts: { handedOver: true } })
-    // Still watched: the task's open row waits for its reply as a message's does
     expect(s.mailbox.replies.watchedFrom(A).map((r) => r.messageId)).toContain(ids.task)
   })
 
@@ -110,10 +100,8 @@ describe('store step 83', () => {
     expect(settled(s, ids.sessionOwed)).toEqual({ settled: 'done', settled_at: 150, answer_id: null })
     expect(settled(s, ids.gone)).toEqual({ settled: 'done', settled_at: 150, answer_id: null })
     expect(settled(s, ids.answered)).toEqual({ settled: 'answered', settled_at: 150, answer_id: 'h1.m_a2' })
-    // The person's question still waits on them; the session's old one is no longer owed
     expect(s.mailbox.messages.search({ unansweredBy: PERSON }).map((m) => m.id)).toEqual([ids.personOwed])
     expect(s.mailbox.messages.search({ unansweredBy: B }).map((m) => m.id)).toEqual([ids.task])
-    // A dropped held answer opens its row again, as any held answer's
     expect(s.mailbox.replies.answerDropped('h1.m_answer')).toBe(1)
   })
 
@@ -127,12 +115,10 @@ describe('store step 83', () => {
     stores.pop()
     const back = open(82, file)
     expect([back.migrationsRun, back.schemaVersion]).toEqual([0, 83])
-    // What it shows changed in meaning, not in shape: a former task is a question waiting for a reply, its report a plain message answering it
     expect([raw(back, ids.task), raw(back, ids.report)]).toEqual([
       { kind: 'message', needs_reply: 1, reply_to: null, facts: JSON.stringify({ handedOver: true }) },
       { kind: 'message', needs_reply: 0, reply_to: ids.task, facts: JSON.stringify({ quiet: true }) },
     ])
-    // The kinds and settled words a build of v82 writes itself (its `MAIL_KINDS` and `SETTLED`): no default stands in for any of them
     expect(back.raw.prepare<[], { kind: string }>(`SELECT DISTINCT kind FROM mail`).all().map((r) => r.kind)).toEqual(['message'])
     expect(new Set(back.raw.prepare<[], { settled: string | null }>(`SELECT settled FROM mail_recipients`).all().map((r) => r.settled))).toEqual(new Set([null, 'answered', 'done']))
   })
@@ -143,14 +129,12 @@ describe('store step 83', () => {
     const file = `${dir}/store.db`
     v82(file).s.upgrade(83)
     stores.splice(0).forEach((x) => x.close())
-    // The previous build again, after a rollback: it writes its own words, which step 83, already run, never sees
     const back = open(82, file)
     const task = written(back, 'h1.m_late', { kind: 'task' })
     const report = written(back, 'h1.m_lateReport', { kind: 'report', replyTo: 'h1.m_late', settled: 'reported' })
     const gone = written(back, 'h1.m_lateGone', { kind: 'message', needsReply: true, settled: 'gone' })
     back.close()
     stores.pop()
-    // And this build's next open rewrites them
     const again = open(83, file)
     expect([raw(again, task)?.kind, raw(again, task)?.needs_reply, raw(again, report)?.kind]).toEqual(['message', 1, 'message'])
     expect([settled(again, report)?.settled, settled(again, gone)?.settled]).toEqual(['answered', 'done'])

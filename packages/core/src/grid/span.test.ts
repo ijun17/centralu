@@ -14,12 +14,10 @@ import {
   type GridCell,
 } from './span.js'
 
-/** An ordinary screen height: the MAX_PANEL_H guard does nothing (layout.test.ts) */
 const H = 900
 const one = (n: number): GridSpan[] => Array.from({ length: n }, () => ONE_CELL)
 const span = (cols: number, rows: number): GridSpan => ({ cols, rows })
 
-/** No two panels share a cell, and none leaves the grid */
 function expectNoOverlap(cells: GridCell[], cols: number, rows: number) {
   const seen = new Set<string>()
   for (const c of cells) {
@@ -71,7 +69,6 @@ describe('packGrid (#306)', () => {
   })
 
   it('a wide panel that does not fit at the end of a row goes to the next, and a later panel fills the hole it left', () => {
-    // s1 s2 board board? Three columns: the board cannot stand at column 2, so it opens row 1 and s3 takes column 2
     const { rows, cells } = packGrid([ONE_CELL, ONE_CELL, span(2, 1), ONE_CELL], 3, gridSpanRoom(3, H))
     expect(rows).toBe(2)
     expect(cells).toEqual([
@@ -136,13 +133,11 @@ describe('arrangeGrid (#306)', () => {
   })
 
   it('a span that does not fit the window is clamped, and every panel still stands, none below the minimum width', () => {
-    // Room for two columns: a 4 × 1 board is cut to the two there are
     const a = arrangeGrid([span(4, 1), ONE_CELL, ONE_CELL], 800, H)
     expect(a.cols).toBe(2)
     expect(a.cells[0]).toEqual({ col: 0, row: 0, cols: 2, rows: 1 })
     expect(a.cells).toHaveLength(3)
     expectNoOverlap(a.cells, a.cols, a.rows)
-    // One column: everything is 1 × 1
     const narrow = arrangeGrid([span(3, 2), ONE_CELL], 500, H)
     expect(narrow.cols).toBe(1)
     expect(narrow.cells.map((c) => [c.cols, c.rows])).toEqual([
@@ -164,7 +159,6 @@ describe('arrangeGrid (#306)', () => {
       if (a.cols > 1) expect(w / a.cols).toBeGreaterThanOrEqual(MIN_PANEL_W)
       expect(a.cells).toHaveLength(n)
       expectNoOverlap(a.cells, a.cols, a.rows)
-      // The same list in the same room always comes out the same way
       expect(arrangeGrid(list, w, h)).toEqual(a)
     }
   })
@@ -191,17 +185,13 @@ describe('arrangeGrid (#306)', () => {
 
 describe('spanClamped (#306)', () => {
   it('says a panel was cut only when the window has no room for its span, and not when it fills the grid', () => {
-    const room = windowSpanRoom(800, H) // two columns fit
+    const room = windowSpanRoom(800, H)
     expect(room).toEqual(span(2, 2))
-    // A 3 × 1 in a window that holds two columns: cut, and it says so
     expect(spanClamped(span(3, 1), { col: 0, row: 1, cols: 2, rows: 1 }, { cols: 2, rows: 2 }, room)).toBe(true)
-    // Standing at what it asked for
     expect(spanClamped(span(2, 1), { col: 0, row: 1, cols: 2, rows: 1 }, { cols: 2, rows: 2 }, room)).toBe(false)
-    // A lone panel is the whole grid whatever it asked for
     expect(
       spanClamped(span(3, 1), { col: 0, row: 0, cols: 1, rows: 1 }, { cols: 1, rows: 1 }, windowSpanRoom(500, H)),
     ).toBe(false)
-    // Room for three columns, but the arrangement chose two: the panel spans all of them, as wide as it can be — no word
     const wide = windowSpanRoom(1200, H)
     const a = arrangeGrid([ONE_CELL, span(3, 1)], 1200, H)
     expect(a.cols).toBe(2)

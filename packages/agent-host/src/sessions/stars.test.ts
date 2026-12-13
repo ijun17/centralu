@@ -9,12 +9,6 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
-/**
- * The person's star (#2633, docs/agent-host/tool-profiles.md "Stars"): a session the person makes in their window has it, the
- * Assistant never does; the window and the Assistant set it; and no one archives a starred session until it is taken off.
- * Through the real RPC handler on a real store.
- */
-
 let root: string
 let store: Store
 let mgr: TestHost
@@ -66,7 +60,6 @@ describe('the star', () => {
     })
   })
 
-  // Another computer's Assistant reached through a link (a hub's star on it) is refused there by the fact, worded here (design §10)
   it("answers a star on an Assistant by its fact, in the tools' words", async () => {
     mgr.late.window.set((method, params) => rpc(method, params, true))
     const worker = await create(false)
@@ -104,10 +97,6 @@ describe('a starred session is not archived until its star is off', () => {
     expect(store.trash.isTrashed(s.id)).toBe(false)
   })
 
-  /*
-   * The window's handoff (`agents.handoff`, R4) takes the star off and archives the original on the host, in its one call: no
-   * window step sits between them, so a window closed halfway, which nobody answers, leaves no unstarred original behind
-   */
   it("is taken off by the window's handoff and the original archived in the same call, which no one has to wait on", async () => {
     const s = await create(true)
     void rpc('agents.handoff', { sessionId: s.id, tool: 'claude', deleteOld: true }, true)
@@ -126,7 +115,6 @@ describe('a starred session is not archived until its star is off', () => {
   })
 })
 
-// The same one archive (`TrashFlow.archive`) refused for a reason of the archive's own: the fact, worded by the tools (design §10)
 describe('an archive refused while the session is busy in the archive', () => {
   it("answers the agent in the tools' words, never the archive's sentence, and moves nothing", async () => {
     const s = await create(false)

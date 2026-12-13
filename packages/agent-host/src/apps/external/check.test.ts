@@ -8,14 +8,7 @@ import { until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
-// Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
-
-/**
- * App check (M4 C-3) — deliberately breaks the `server.mjs` of an app scaffolded from the template,
- * to see whether `check` catches the problem **in the app actually running.** The template as-is
- * must pass.
- */
 
 let root = ''
 let dataRoot = ''
@@ -49,7 +42,6 @@ function make(timing: Partial<RuntimeTiming> = {}) {
   return rt
 }
 
-/** One template app — if `server` is given, server.mjs is replaced with it (keeping the template's runtime as-is) */
 function app(id: string, server?: string, manifest?: (m: Record<string, unknown>) => void): string {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
@@ -63,7 +55,6 @@ function app(id: string, server?: string, manifest?: (m: Record<string, unknown>
   return dir
 }
 
-/** A server with one screen and one home tool — `extra` adds a malformed tool */
 const serverWith = (extra: string, home = `centralu.tool(server, 'show', { description: 'Show', annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: 'ui://x/index.html' } } }, async () => ({ content: [{ type: 'text', text: 'hi' }] }))`) => `
 serveStdio(() => {
   const server = new McpServer({ name: 'x', version: '0' }, { capabilities: { tools: {}, resources: {} } })
@@ -87,7 +78,6 @@ describe('the template as-is passes', () => {
     expect(r.text).toContain('reset — changes, app')
     expect(r.text).toMatch(/Screen ui:\/\/counter\/index\.html: \d{4,} characters/)
     expect(r.text).toMatch(/Process: pid \d+, (modern|legacy) \(.+\), restarted from the files on disk/)
-    // After a check, the app is a normal running app — its tools can be called as usual
     expect(status('counter')).toBe('running')
     const out = await rt.call(ref('counter'), 'increment', { by: 1 }, { kind: 'session', sessionId: 's1' })
     expect(out.status).toBe('ok')
@@ -147,7 +137,6 @@ describe('a broken app states what is wrong and where', () => {
         [
           tool('fine', 'routine', "'centralu/askWhen': { push: true, path: '*' }, 'centralu/askUnless': { skipPrePr: '*' }"),
           tool('notobject', 'routine', "'centralu/askWhen': 'push'"),
-          // A value that is a list or an object never equals an argument, so the tool would never ask: not a licence
           tool('listvalue', 'routine', "'centralu/askWhen': { push: [true] }"),
           tool('objectvalue', 'routine', "'centralu/askUnless': { skipPrePr: { is: 'set' } }"),
           tool('localtool', 'local', "'centralu/askWhen': { push: true }"),
@@ -223,19 +212,11 @@ describe('a broken app states what is wrong and where', () => {
 })
 
 describe('a check never leaves the app in a strange state', () => {
-  // Eight real node starts (seven that fail, one that passes) take ~1.8 s alone; a loaded machine
-  // has stretched them 2.5x and more, so this test runs under the app-runtime project's 30 s limit
-  // (vitest.config.ts), not an own one: it had 10 s, which a loaded machine ran past. Windows gets three
-  // times that (#368): on windows-2022 each start took 1.0 to 1.8 s, with a process listing for
-  // leftovers after every failed one.
   it('checking an app that fails to start repeatedly never pushes it to a stopped (failed) state, and once fixed, it passes and stays running', async () => {
     const dir = app('fixme', `serveStdio(() => { throw new Error('not yet') })`)
-    // This server stays alive after throwing (S-6), so each of the seven failed starts below waits
-    // out startExitWaitMs for an exit that never comes — at the product's 250 ms, ~1.75 s of nothing
     const r = make({ maxFailures: 3, startExitWaitMs: 20 })
     for (let i = 0; i < 4; i++) expect((await r.check(ref('fixme'))).ok).toBe(false)
     expect(status('fixme')).toBe('crashed')
-    // Even an app stopped by the caller failing it repeatedly — a check tries starting it again (the same as the person's "Restart")
     for (let i = 0; i < 3; i++) await r.tools(ref('fixme')).catch(() => {})
     expect(status('fixme')).toBe('failed')
     writeFileSync(join(dir, 'server.mjs'), readFileSync(join(appTemplateDir(), 'server.mjs'), 'utf8').replaceAll('{{APP_ID}}', 'fixme').replaceAll('{{APP_NAME}}', 'fixme'))
@@ -258,12 +239,11 @@ describe('a check never leaves the app in a strange state', () => {
     await r.tools(ref('busy'))
     const call = r.call(ref('busy'), 'hold', {}, { kind: 'session', sessionId: 's1' })
     await until(() => (r as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.size, (n) => n === 1)
-    // The code changes in the meantime — one more tool is added
     writeFileSync(join(dir, 'server.mjs'), readFileSync(join(dir, 'server.mjs'), 'utf8').replace("  return server\n", "  centralu.tool(server, 'added', { description: 'New', annotations: { readOnlyHint: true } }, async () => ({ content: [] }))\n  return server\n"))
     let checked = false
     const report = r.check(ref('busy')).then((x) => ((checked = true), x))
     await new Promise((res) => setTimeout(res, 300))
-    expect(checked).toBe(false) // it does not shut down before the call finishes
+    expect(checked).toBe(false)
     writeFileSync(gate, '')
     const out = await call
     expect(out.status).toBe('ok')

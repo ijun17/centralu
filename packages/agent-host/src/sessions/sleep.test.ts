@@ -27,11 +27,6 @@ import { SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { MINUTE_MS } from '../kernel/time-constants.js'
 
-/**
- * Putting idle sessions to sleep (#568): a session quiet for the set time, holding nothing a person would lose, has
- * its process ended; the next message resumes it through `resumeSession`, as after a host restart.
- */
-
 const IDLE: SessionIdle = { idle: true }
 
 describe('the rule, as data', () => {
@@ -67,7 +62,6 @@ describe('the rule, as data', () => {
   })
 })
 
-/** Sessions as the sleeper reads them, each settable */
 function fakeSessions() {
   const rows = new Map<string, { s: SessionInfo; idle: SessionIdle; waitsOn: string[] }>()
   const slept: string[] = []
@@ -104,7 +98,6 @@ describe('the sleeper', () => {
     expect(await sleeper.sweep()).toEqual(['a'])
     now += 10 * MINUTE_MS
     expect(await sleeper.sweep()).toEqual(['b'])
-    // Asleep is not slept again
     expect(await sleeper.sweep()).toEqual([])
     expect(f.slept).toEqual(['a', 'b'])
   })
@@ -147,10 +140,6 @@ describe('the sleeper', () => {
   })
 })
 
-/*
- * The act, on a whole host: a fake agent whose process records being disposed, whose conversation has an id to
- * resume, and whose start and end a test can hold.
- */
 class Handle implements SessionHandle {
   sent: string[] = []
   disposed = false
@@ -233,7 +222,6 @@ describe('a session put to sleep, on the sessions module', () => {
   async function idleSession(): Promise<string> {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string }
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
-    // One finished turn, so there is a conversation to resume
     await mgr.inputs.send(s.id, 'hello')
     adapter.last.emit({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'hi' })
     adapter.last.emit({ type: 'turn_complete', sessionId: s.id })
@@ -277,7 +265,6 @@ describe('a session put to sleep, on the sessions module', () => {
   it('a session whose /loop has scheduled its next wake-up stays awake until it is due, as the Claude adapter reports it', async () => {
     const id = await idleSession()
     const h = adapter.last
-    // What the Claude adapter's stream makes of a /loop turn that ends by scheduling the next one
     const stream = new ClaudeStreamNormalizer(id)
     const turn = [
       { type: 'assistant', parent_tool_use_id: null, message: { id: 'm1', role: 'assistant', content: [{ type: 'tool_use', id: 'w1', name: 'ScheduleWakeup', input: { delaySeconds: 1200, reason: 'poll CI', prompt: '/loop poll CI' } }] } },
@@ -288,7 +275,6 @@ describe('a session put to sleep, on the sessions module', () => {
     expect(mgr.processes.sessionIdle(id)).toEqual({ idle: false, reason: 'background' })
     expect(await mgr.processes.sleepSession(id)).toBe(false)
     expect(h.disposed).toBe(false)
-    // The loop stopped: it may sleep
     for (const m of [
       { type: 'assistant', parent_tool_use_id: null, message: { id: 'm2', role: 'assistant', content: [{ type: 'tool_use', id: 'w2', name: 'ScheduleWakeup', input: { stop: true } }] } },
       { type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w2', content: 'stopped' }] }, tool_use_result: { stopped: true } },
@@ -303,7 +289,6 @@ describe('a session put to sleep, on the sessions module', () => {
     const sleeping = mgr.processes.sleepSession(id)
     const sent = mgr.inputs.send(id, 'quick question')
     await new Promise((r) => setTimeout(r, 20))
-    // Not beside the old one
     expect(adapter.created).toHaveLength(1)
     adapter.releaseDispose()
     await Promise.all([sleeping, sent])
@@ -315,7 +300,6 @@ describe('a session put to sleep, on the sessions module', () => {
   it('stays asleep on the next host (a restart or a swap) and wakes there on a message', async () => {
     const id = await idleSession()
     await mgr.processes.sleepSession(id)
-    // The next host opens the same store; nothing of this one's carries over
     const next = build(store)
     expect(next.m.table.listSessions().find((s) => s.id === id)!.live).toBe(false)
     expect(adapter.created).toHaveLength(1)
@@ -338,12 +322,6 @@ describe('a session put to sleep, on the sessions module', () => {
     expect([live(a), live(b)]).toEqual([false, true])
   })
 
-  /*
-   * A new session and the same session woken later hand the adapter the same options (#428, `launchOptions`), apart
-   * from what a wake changes: the conversation to resume and its running cost.
-   */
-
-  /** The options as plain data: functions are named, the tool bundle by the calls it offers */
   function plain(o: CreateSessionOpts): Record<string, unknown> {
     return Object.fromEntries(
       Object.entries(o).map(([k, v]) => [
@@ -367,7 +345,6 @@ describe('a session put to sleep, on the sessions module', () => {
 
     expect(woken.resumeExternalId).toBe(`ext-${s.id}`)
     expect(created.resumeExternalId).toBeUndefined()
-    // The conversation to resume, and the running cost its last process kept (`running-cost.test.ts`), are what a wake changes
     const { resumeExternalId: _a, runningCost: _c, ...a } = plain(created)
     const { resumeExternalId: _b, runningCost: _d, ...b } = plain(woken)
     expect(b).toEqual(a)
@@ -395,11 +372,9 @@ describe('a parent and the agents it started (start_agent, #561)', () => {
 
     expect(w.mgr.processes.waitsOn(parent)).toEqual([child])
     expect(await w.mgr.processes.sleepSession(parent)).toBe(false)
-    // The child is working: not idle
     expect(await w.mgr.processes.sleepSession(child)).toBe(false)
 
     w.adapters.get('claude')!.handles.get(child)!.answer('Parser done.')
-    // The report reaches the parent as a message, which runs a turn there; it ends
     await w.until(() => w.mgr.processes.waitsOn(parent).length === 0)
     await new Promise((res) => setTimeout(res, 20))
     w.adapters.get('claude')!.handles.get(parent)!.event({ type: 'turn_complete', sessionId: parent })
@@ -414,7 +389,6 @@ describe('a Codex session, on the recording of a real app-server (#2027)', () =>
     const log = vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => {
       if (String(a[0]).startsWith(PROBLEM)) problems.push(String(a[0]))
     })
-    // The session's folder is named after the recording it replays: a turn, the thread resumed in a new process, a turn
     const root = temporaryFolder('sleep-codex-')
     const cwd = join(root.path, 'resume')
     mkdirSync(cwd)

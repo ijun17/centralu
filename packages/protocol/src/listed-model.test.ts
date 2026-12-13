@@ -19,7 +19,6 @@ describe('listedModel (#1989)', () => {
   })
 
   it('matches exactly, as the SDK defines resolvedModel: a 1M variant and its base id are different models', () => {
-    // An account's real list: no plain `opus` row; `default` and `opus[1m]` name one model, a 1M row names the base id
     const list = [option('default', 'claude-opus-5[1m]'), option('opus[1m]', 'claude-opus-5[1m]'), option('claude-fable-5-1[1m]', 'claude-fable-5-1')]
     expect(listedModel(list, 'claude-opus-5[1m]')?.id).toBe('opus[1m]')
     expect(listedModel(list, 'claude-opus-5')).toBeUndefined()

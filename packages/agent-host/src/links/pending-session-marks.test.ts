@@ -3,8 +3,6 @@ import type { HeadersMirror } from './link-deps.js'
 import { heldSessionMarks } from './links-world.test-helpers.js'
 import { PendingSessionMarks } from './pending-session-marks.js'
 
-/** Done kept for a linked machine that is away (#2815), on its own. Two real hosts are in linked-session-done.test.ts */
-
 function world() {
   const sessions: Record<string, unknown>[] = [
     { id: 's1', state: 'waiting_input', lastReadSeq: 2 },
@@ -73,7 +71,6 @@ describe('Done kept for a machine that is away (#2815)', () => {
     marks.keep('s1', 5, false)
     await marks.apply(async () => void marks.keep('s1', 9, false), () => true)
     expect(list.read()).toEqual([{ machine: 'm1', sessionId: 's1', seq: 9, clear: false }])
-    // The same seq kept again with a clear while the read mark is given: the clear is still owed
     await marks.apply(async () => void marks.keep('s1', 9, true), () => true)
     expect(list.read()).toEqual([{ machine: 'm1', sessionId: 's1', seq: 9, clear: true }])
     expect(marks.unasked).toBe(true)

@@ -10,20 +10,11 @@ import { remoteSessions } from './remote-sessions.js'
 import { Qualifier } from '../../links/qualifier.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
-/**
- * One suite for the sessions port's two implementations (design §10 "포트마다 시험 묶음 하나를 로컬·원격 구현에 두 번"): this computer's over
- * the sessions' parts, the linked machines' over a fake link. Each world holds the same sessions: `worker`, readable and working; the
- * Assistant, which no one reads; `kept`, whose archive is refused where it lives. What each refusal says is the implementation's own
- * (session-reads.ts's text; a machine's failure as the fact the tools word, with its cause): the suite pins that it is passed on as it is
- */
-
 type World = {
   impl: SessionsImpl
-  /** The ids of `worker`, the Assistant and `kept` in this world */
   ids: { worker: string; assistant: string; kept: string }
   stopped: () => string[]
   archived: () => string[]
-  /** What the archive of `kept` answers here */
   keptRefused: ActOutcome
 }
 
@@ -56,7 +47,6 @@ function localWorld(): World {
   return { impl: localSessions(host, modulesOver({ mail: { view: { addressOf: () => undefined } } })), ids: { worker: 'w', assistant: 'a', kept: 'k' }, stopped: () => stopped, archived: () => archived, keptRefused: { state: 'refused', text: 'kept: refused where it lives' } }
 }
 
-/** The machine's failure to archive `kept`: a fact with its cause */
 const KEPT: AcrossFact = { fact: 'failed', computer: 'Box', cause: 'kept: refused where it lives' }
 
 function remoteWorld(): World {
@@ -67,10 +57,8 @@ function remoteWorld(): World {
     { id: 'm1.a', name: 'Assistant', project: null, state: 'idle', machine: 'Box', isAssistant: true, startedBy: null, parentSessionId: null },
     { id: 'm1.k', name: 'kept', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, parentSessionId: null },
   ]
-  // Typed by the members it fakes, so a change of their answers fails here rather than passing an old shape through
   const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'interrupt' | 'deleteSession' | 'projects'> = {
     mirrored: () => mirrored,
-    // The hub holds no reader facts for a machine's Assistant: no one reads it
     readerFacts: (id: string) => (id === 'm1.a' ? null : { trusted: true }),
     read: async () => ({ ok: true, state: 'working', lines: LINES }),
     recall: async () => ({ hits: [[HIT('m1.w'), HIT('m1.a')]], notSearched: [] }),
@@ -129,11 +117,9 @@ describe.each([
 describe("the linked machines' sessions, past what the port holds in common", () => {
   const remote = (o: { trusted?: boolean; record?: { callerId: string }; projects?: LinkedProject[] } = {}) => {
     const forgotten: string[] = []
-    // Typed by the members it fakes, so a change to one of them breaks the build here
     const reader: Pick<LinkedSessions, 'mirrored' | 'readerFacts' | 'read' | 'recall' | 'deleteSession' | 'projects'> = {
       mirrored: () => [{ id: 'm1.c', name: 'child', project: 'p1', state: 'idle', machine: 'Box', isAssistant: false, startedBy: null, parentSessionId: null, starred: true, lastActive: 42 }],
       projects: async () => ({ projects: o.projects ?? [], away: [], machines: [] }),
-      // The hub holds reader facts only for what the machine's mirror shows
       readerFacts: (id) => (id === 'm1.c' ? { trusted: o.trusted ?? true } : null),
       read: async () => ({ ok: true, state: 'idle', lines: LINES }),
       recall: async () => ({ hits: [[HIT('m1.c')]], notSearched: [{ fact: 'away', computer: 'Desk' }] }),
@@ -188,7 +174,6 @@ describe("the linked machines' sessions, past what the port holds in common", ()
     expect(await impl.archive('h1', 'm1.c')).toEqual({ state: 'refused', text: 'no links' })
   })
 
-  // #2677: a start in a project here makes a new place there, which is a new worktree whether or not the start asked for one
   it("answers a start in a place as one in a new worktree, and one in a linked project named as it asked", async () => {
     const started = { ok: true as const, state: 'working' as const, sessionId: 'm1.c', sessionName: 'child', tool: 'claude', taskMail: 'hub.m_1' }
     const impl = remoteSessions({ reader: () => null, remote: () => ({ start: async () => started, archived: vi.fn(), of: () => undefined }), sessionTexts: { notReadable: (id) => id, notTrusted: '' }, noLinks: 'no links', address: () => undefined, emit: () => {} })
@@ -198,28 +183,18 @@ describe("the linked machines' sessions, past what the port holds in common", ()
   })
 })
 
-/*
- * F4 (R8, B12): the window and `sessions find` draw a linked machine's sessions as one tree, by the window's own parent rule
- * (`sidebarParentOf`): a worktree session under the one that holds it, ahead of the session that started it; a child the
- * hub's session started, and one whose starter was archived there, at the top of their project (the heading that names their
- * machine: sidebar-list.test.ts)
- */
 describe("a linked machine's sessions, one tree for the window and the agents", () => {
-  // As the machine lists them, in its own ids
   const raw = [
     { id: 'lead', askedBy: null, parentSessionId: null },
     { id: 'other', askedBy: null, parentSessionId: null },
     { id: 'wt', askedBy: 'other', parentSessionId: 'lead' },
     { id: 'kid', askedBy: null, parentSessionId: null },
     { id: 'orphan', askedBy: 'gone', parentSessionId: null },
-    // Under its lead by the one who asked it alone, as a child an agent there started
     { id: 'kid2', askedBy: 'lead', parentSessionId: null },
   ]
-  // The hub's record of the child its own session h1 started there (`LinkDeps.ownerOf`)
   const startedHere = (id: string) => (id === 'm1.kid' ? 'h1' : undefined)
   const q = new Qualifier('m1', 1, startedHere)
   const reader: Pick<LinkedSessions, 'mirrored' | 'projects'> = {
-    // As linked-sessions.ts mirrors them: every id qualified by the machine
     mirrored: () =>
       raw.map((s) => ({
         id: q.id(s.id), name: s.id, project: 'p1', state: 'idle', machine: 'Box', isAssistant: false,

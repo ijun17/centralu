@@ -17,20 +17,9 @@ import { bridgeAddress } from '../../transport/keeper-control.js'
 import { bridgeToken } from '../../transport/bridge-token.js'
 import { bridgePath } from '../bridge-path.js'
 
-/**
- * Tests the stdio bridge Codex and ACP agents reach Centralu through, **as a whole bridge**, for apps (#2231) — a real bridge
- * process, a real host WS server, a real host, runtime and app. In Codex's spot, the test itself stands in and speaks MCP
- * over stdio.
- *
- * Why Codex itself is not used: what is checked is what happens once Codex starts this bridge and sends tools/list and
- * tools/call — whether an `app` call passes through the host's session gate, its card, and reaches the one path into the
- * runtime.
- */
-
 class Handle implements SessionHandle {
   externalId = 'ext'
   constructor(readonly sessionId: string) {}
-  /** What a live agent under the person's own bypass said before #2633 (Claude's `bypassPermissions`, Codex's `never`); nothing reads it now */
   bypassesApprovals() {
     return true
   }
@@ -42,7 +31,6 @@ class Handle implements SessionHandle {
   async dispose() {}
 }
 
-/** An adapter that only stands up a handle — the bridge's gate only opens for a live session */
 class NullAdapter implements AgentAdapter {
   constructor(readonly tool: ToolName = 'codex') {}
   descriptor = { name: 'codex', label: 'Codex', mark: 'X', install: 'x', login: 'x' }
@@ -59,7 +47,6 @@ class NullAdapter implements AgentAdapter {
 }
 
 const TOKEN = 'bridge-test-token-0123'
-/** What the sessions module handed the adapter to start each session's bridge with */
 const handedBridge = new Map<string, { url: string; token: string }>()
 let root = ''
 let store: Store
@@ -67,17 +54,11 @@ let rt: ExternalApps
 let mgr: TestHost
 let server: HostServer
 let port = 0
-/** The host's RPC handler, called directly: what the person's own app can do */
 let call: (method: string, params: unknown) => Promise<unknown>
 let projectId = ''
 let bridges: ChildProcessWithoutNullStreams[] = []
-/** A gate file that releases the `hold` tool */
 let gate = ''
 
-/**
- * Starts one bridge and speaks to it as if it were Codex. It holds the credential the adapter was
- * handed for that session (one made the same way for a session that never started).
- */
 function bridge(sessionId: string, env: Record<string, string> = {}) {
   const credential = handedBridge.get(sessionId)?.token ?? bridgeToken(TOKEN, sessionId)
   const child = spawn(process.execPath, [bridgePath()], {
@@ -115,9 +96,7 @@ beforeEach(async () => {
   plantApp(join(dataRoot, 'apps'), 'helper', { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } })
 
   store = new Store()
-  // `opencode` stands for an ACP agent, which reaches Centralu's tools through the same bridge (#2231)
   const adapters = new Map<ToolName, AgentAdapter>([['codex', new NullAdapter()], ['opencode', new NullAdapter('opencode')]])
-  // The host's own wiring (main.ts): each session's bridge gets its own credential, not TOKEN
   mgr = testHost(store, adapters, () => {}, (sessionId) => bridgeAddress(undefined, port, TOKEN, sessionId))
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'], runs: storeRunLedger(store) })
   mgr.apps.attachRuntime(rt)
@@ -142,9 +121,7 @@ afterEach(async () => {
 const worker = async (permissionPreset: 'ask' | 'auto' = 'ask', tool: ToolName = 'codex') =>
   (await mgr.starts.createSession({ projectId, cwd: root, tool, permissionPreset })) as SessionInfo
 
-/** An `app` call as Codex sends it through the bridge */
 const appCall = (app: string, tool: string, input: Record<string, unknown> = {}) => ({ name: 'app', arguments: { action: 'call', args: { app, tool, input } } })
-/** An app's answer as the `app` tool gives it: a line naming the app, then the app's own blocks */
 const fromApp = (app: string, text: string) => [{ type: 'text', text: `From the app "${app}":` }, { type: 'text', text }]
 
 describe("the bridge — apps through Centralu's app tool, end to end, seen from Codex's own spot (#2231)", () => {
@@ -177,7 +154,6 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     const out = await request('tools/call', appCall('nosuch', 'peek'))
     expect(out.result).toMatchObject({ isError: true })
     expect(JSON.stringify(out.result)).toMatch(/no app is named \\"nosuch\\"/i)
-    // A user-folder app asks no consent (#1141): nothing is attached by hand, so the first call reaches it (#2633)
     expect(rt.runs({ projectId: null, appId: 'helper' })).toEqual([])
     expect((await request('tools/call', appCall('helper', 'peek'))).result).toMatchObject({ isError: false })
     expect(rt.runs({ projectId: null, appId: 'helper' }).map((r) => [r.tool, r.callerSessionId])).toEqual([['peek', s.id]])
@@ -191,7 +167,6 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
     expect(rt.runs({ projectId, appId: 'notes' })).toEqual([])
   })
 
-  // Owner 12-06: the person's own CLI settings are not read, so a live agent that runs under their bypass gets the card too
   it("under ask, a write asks the person with the host's card in the session, whatever the CLI's own mode; their Allow runs it, and a read never asks", async () => {
     const s = await worker()
     const { request } = bridge(s.id)
@@ -206,10 +181,6 @@ describe("the bridge — apps through Centralu's app tool, end to end, seen from
   })
 })
 
-/**
- * An ACP agent (opencode, gemini and the like) is given Centralu's tools through this same bridge, so since #2231 it reaches
- * the project's apps as Codex does, under the same host gate and the same presets: under `ask` its writes ask.
- */
 describe('the bridge — an ACP agent reaches apps through the same host gate and card (#2231)', () => {
   it('under ask, its write raises the host card and runs only on Allow; a Deny runs nothing', async () => {
     const s = await worker('ask', 'opencode')
@@ -224,7 +195,6 @@ describe('the bridge — an ACP agent reaches apps through the same host gate an
   })
 })
 
-/** Speaks to the host directly over WebSocket with `token`, the way any other process could */
 async function rawClient(token: string) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   const frames: { kind: string; id?: string; ok?: boolean; error?: { message: string } }[] = []
@@ -242,11 +212,6 @@ async function rawClient(token: string) {
   }
 }
 
-/**
- * The bridge's credential (#382, owner question 4). The bridge's environment can be read by any
- * process of the same user (`ps eww`, measured on macOS 27.0.1), so this is what such a process
- * would get by reading it.
- */
 describe("the bridge — its credential opens only its own session's bridge calls (#382)", () => {
   it("the adapter is handed a credential that is not the host's token, and a bridge holding it reaches the app", async () => {
     const s = await worker('auto')

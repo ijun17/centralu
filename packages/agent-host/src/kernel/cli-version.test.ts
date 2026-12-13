@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { installedCliVersion, npmPackageVersion, type CliVersionDeps } from './cli-version.js'
 
-/**
- * Reading the installed agent CLI's version (#297) against the install layouts measured on 2026-10-05, with the file
- * system and process runs faked: a test must never run the person's real `claude`.
- */
 function deps(files: Record<string, string>, over: Partial<CliVersionDeps> = {}): CliVersionDeps & { runs: string[][] } {
   const runs: string[][] = []
   return {
@@ -30,7 +26,6 @@ const CODEX_PKG = JSON.stringify({ name: '@openai/codex', version: '0.160.0' })
 
 describe('the installed agent CLI version (#297)', () => {
   it('reads npm’s package.json where the symlink on PATH points, and starts no process', async () => {
-    // /opt/homebrew/bin/claude -> ../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe (measured)
     const d = deps(
       { '/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/package.json': CLAUDE_PKG },
       {

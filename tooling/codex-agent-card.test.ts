@@ -2,16 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { appendChat, type ChatItem } from '../packages/ui/src/store/transcript.js'
 
-/**
- * A Codex child agent's steps reach the screen (#843): the adapter's events, in the order a real run sends them, folded
- * into the conversation the way the window folds them (`appendChat`). The adapter test alone passed while the screen
- * showed nothing: the `spawnAgent` item completes before the child does anything, and the conversation draws live
- * output only on a card still open. This crosses the host and the UI, which no package's own tests may import
- * together, so it lives here.
- *
- * The shapes and order are those measured live (scripts/probe-codex-subagent.mts, codex-cli 0.160.0), the same as
- * agent-host's subagent-thread.test.ts.
- */
 const state = vi.hoisted(() => ({
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void },
 }))
@@ -75,7 +65,6 @@ describe("a codex child agent's steps on its launch card, as the window draws th
     notify('item/completed', spawn('item/completed'))
     notify('item/started', command('item/started'))
 
-    // The spawn item already completed; the child is working, and the card says what it does
     expect(card()?.tool).toBe('spawnAgent')
     expect(card()?.result).toBeUndefined()
     expect(card()?.live).toContain("Bash: /bin/zsh -lc 'echo pong-from-child'")
@@ -84,7 +73,6 @@ describe("a codex child agent's steps on its launch card, as the window draws th
     notify('item/completed', { threadId: CHILD, turnId: 'c', item: { type: 'agentMessage', id: 'msg_1', text: 'pong' } })
     notify('turn/completed', { threadId: CHILD, turn: { id: 'c', status: 'completed' } })
 
-    // The child ended: the card closes, and the live tail gives way to the result
     expect(card()?.result).toBeDefined()
     expect(card()?.ok).toBe(true)
     expect(card()?.live).toBeUndefined()

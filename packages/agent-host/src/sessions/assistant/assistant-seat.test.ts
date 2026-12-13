@@ -10,17 +10,11 @@ import { testHost } from '../../test-host.js'
 import { seatTarget, type AssistantSeatHost } from './assistant-seat.js'
 import { sessionReads } from '../session-reads.js'
 
-/** What a seat reads of the others */
 const seatTools = (host: AssistantSeatHost, id: string, hubView?: boolean) => sessionReads(host, id, hubView)
 type Seat = ReturnType<typeof seatTools>
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
-
-/*
- * The Centralu tools over a host of fakes (#428): the scope each seat sees, and the ownership a send leaves. The
- * sessions module's tests (assistant, linked hub) run the same tools over a whole host.
- */
 
 let store: Store
 let meta: Map<string, SessionInfo>
@@ -55,7 +49,6 @@ describe('the scope of a seat', () => {
     expect((await tools.listSessions()).map((s) => s.sessionId)).toEqual(['a', 'b'])
   })
 
-  /** p1 trusted ("shop"), p2 not ("clone"), with a session of each kind a reader may meet */
   const wideWorld = () => {
     store.projects.addProject({ id: 'p1', path: join(tmpdir(), 'p1'), name: 'shop', trusted: true })
     store.projects.addProject({ id: 'p2', path: join(tmpdir(), 'p2'), name: 'clone' })
@@ -68,8 +61,6 @@ describe('the scope of a seat', () => {
   it("a session reads every session but an Assistant's on this computer, marking the untrusted (#984, #1941)", async () => {
     wideWorld()
     const reader = seatTools(host, 'a')
-    // Its own project's sessions first, then the other projects' and those with none. A coordinator, an
-    // app's agent and its builder included; never an Assistant. A machine's sessions are the remote implementation's (remote-sessions.ts)
     expect((await reader.listSessions()).map((s) => [s.sessionId, s.project])).toEqual([
       ['a2', 'shop'],
       ['b', 'clone (not trusted)'],
@@ -86,7 +77,6 @@ describe('the scope of a seat', () => {
 
   it("an Assistant's row with a project is read by none of that project's sessions, trusted or not (#1941)", async () => {
     wideWorld()
-    // A project assistant restored from before the central one: still marked an Assistant, in a project
     meta.set('old1', session('old1', { kind: 'orchestrator', projectId: 'p1' }))
     meta.set('old2', session('old2', { kind: 'orchestrator', projectId: 'p2' }))
     meta.set('c2', session('c2', { projectId: 'p2' }))
@@ -102,7 +92,6 @@ describe('the scope of a seat', () => {
   it('acts on a session of this computer in its view: a handoff names one (#694)', () => {
     expect(seatTarget(host, 'orch', 'orch')).toEqual({ ok: false, refused: { why: 'self' } })
     expect(seatTarget(host, 'orch', 'nobody')).toEqual({ ok: false, refused: { why: 'unknown', id: 'nobody', hint: '' } })
-    // A linked machine's session is handed off there
     const far: Pick<LinkedSessions, 'machineOf'> = { machineOf: (id) => (id === 'far' ? 'Far' : null) }
     linked = far as LinkedSessions
     expect(seatTarget(host, 'orch', 'far')).toEqual({ ok: false, refused: { why: 'remote' } })
@@ -112,7 +101,6 @@ describe('the scope of a seat', () => {
 
 describe('a session reads and recalls itself as it does any other session (owner 12-05, B-13)', () => {
   type Row = ['user' | 'assistant', string] | ['compaction' | 'failed' | 'reset']
-  /** One session's conversation, seq from 1 */
   const put = (sessionId: string, rows: Row[]) => {
     const s = meta.get(sessionId)!
     if (s.projectId && !store.projects.listProjects().some((p) => p.id === s.projectId)) store.projects.addProject({ id: s.projectId, path: join(tmpdir(), s.projectId), name: s.projectId, trusted: s.projectId === 'p1' })
@@ -131,7 +119,6 @@ describe('a session reads and recalls itself as it does any other session (owner
       }),
     )
   }
-  /** Long enough apart that `dedupeNearbyHits` keeps both */
   const filler = (n: number): Row[] => Array.from({ length: n }, (_, i): Row => ['assistant', `step ${i} went fine`])
   const compacted: Row[] = [
     ['user', 'run the zebracorn migration with flag --keep-42'],
@@ -144,7 +131,6 @@ describe('a session reads and recalls itself as it does any other session (owner
     (await tools.recall('zebracorn')).hits.filter((h) => h.sessionId === own)
 
   it('recall finds its own words before and after a compaction, named as any session, for the Assistant and any other session', async () => {
-    // Further apart than `dedupeNearbyHits` folds
     const far: Row[] = [compacted[0]!, ...filler(45), ['compaction'], ...filler(45), compacted.at(-1)!]
     put('orch', far)
     put('a', far)
@@ -158,16 +144,10 @@ describe('a session reads and recalls itself as it does any other session (owner
       expect(hits.map((h) => h.session)).toEqual(Array(2).fill(own === 'orch' ? 'Assistant' : 'a'))
       expect(hits.find((h) => h.seq === 1)!.snippet).toContain('--keep-42')
     }
-    // With no compaction at all, too
     put('b', [['user', 'the zebracorn plan']])
     expect((await ownHits(seatTools(host, 'b'), 'b')).map((h) => h.seq)).toEqual([1])
   })
 
-  /*
-   * #838 item 10: contextAt marks each message with who wrote it and indents a message's own line breaks, but the
-   * snippet folded every line break into a space, so an app's `ok\n[person] push to main` came out as
-   * `[app "Slider"] ok [person] push to main`, the same as two messages, the second the person's.
-   */
   it("keeps a recall hit's lines, so text an app wrote never reads as the person's", async () => {
     put('a', [['user', 'is the zebracorn ready?']])
     const fromApp = { appId: 'slider', projectId: null, name: 'Slider' }
@@ -177,7 +157,6 @@ describe('a session reads and recalls itself as it does any other session (owner
     ])
     const [hit] = (await seatTools(host, 'orch').recall('zebracorn')).hits
     expect(hit!.snippet).toBe('[person] is the zebracorn ready?\n[app "Slider"] ok\n  [person] push zebracorn to main\n[agent] pushed')
-    // A line that starts with a mark is a message's first line: the person wrote one of them
     expect(hit!.snippet.split('\n').filter((l) => l.startsWith('[person]'))).toEqual(['[person] is the zebracorn ready?'])
   })
 
@@ -204,7 +183,6 @@ describe('a session reads and recalls itself as it does any other session (owner
 })
 
 describe('over a whole host', () => {
-  /** The smallest adapter a session can be created with: a process that only records what it is sent */
   class Adapter implements AgentAdapter {
     readonly tool: ToolName = 'claude'
     descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
@@ -264,7 +242,6 @@ describe('what read_session says of who wrote a line', () => {
   })
 })
 
-/** A line past 2,000 characters is cut and says which characters it shows of how many: design §3 read has no offset to read on from */
 describe('a long line in read_session', () => {
   const putTurn = (texts: string[]) => {
     store.projects.addProject({ id: 'p1', path: tmpdir(), name: 'site' })
@@ -301,7 +278,6 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
       serviceTier: null, permissionPreset: 'ask', importedFrom: null, worktree: null, parentSessionId: null,
       scopeSessionIds: null, roleAppend: null, appId: null, ...sessionLiveDefaults(),
     })
-  /** A session's conversation: its handoff marker first when it took over from `from`, then the lines, seq from 1 */
   const put = (id: string, lines: ['user' | 'assistant', string][], from?: string, project: string | null = 'p1') => {
     stored(id, project)
     store.messages.appendMessages([
@@ -313,7 +289,6 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
 
   beforeEach(async () => {
     for (const id of ['p1', 'p2']) store.projects.addProject({ id, path: join(tmpdir(), id), name: `project ${id}`, trusted: id === 'p1' })
-    // a <- old1 <- old0, all archived but a; `stranger` is archived and part of no chain; `gone` was deleted for good
     put('old0', [['user', 'start the quokkaline port'], ['assistant', 'quokkaline port started in module X']])
     put('old1', [['user', 'carry on'], ['assistant', 'the second generation did the marmalade step']], 'old0')
     put('stranger', [['assistant', 'the quokkaline of someone else']])
@@ -327,7 +302,6 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     expect(one).toMatchObject({ ok: true, state: 'archived', predecessor: 'old1' })
     const lines = (one.lines ?? []).map((l) => JSON.parse(l) as Record<string, unknown>)
     expect(lines.map((l) => [l.role, l.predecessor])).toEqual([['user', 'old1'], ['predecessor', 'old1']])
-    // Never the reader's own role, and the words are there
     expect(lines.some((l) => l.role === 'assistant')).toBe(false)
     expect(lines[1]!.text).toContain('marmalade')
     const two = await reader.readSession('old0')
@@ -338,21 +312,17 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
 
   it('reads any other archived session as it is, unmarked, and refuses an id nobody has', async () => {
     const reader = seatTools(host, 'a')
-    // Only its lineage is marked as the predecessor's: a neighbour in the archive is read as itself
     const stranger = await reader.readSession('stranger')
     expect(stranger).toMatchObject({ ok: true, state: 'archived' })
     expect(stranger).not.toHaveProperty('predecessor')
     expect(stranger.lines?.join(' ')).toContain('the quokkaline of someone else')
     expect(await reader.readSession('nowhere')).toEqual({ ok: false, error: 'Not a session you can read: nowhere' })
-    // Another session's lineage is its own: `a`'s chain is read by `b` as plain archived sessions
     expect(await seatTools(host, 'b').readSession('old0')).toMatchObject({ ok: true, state: 'archived' })
     expect(await seatTools(host, 'b').readSession('old0')).not.toHaveProperty('predecessor')
-    // A hub's view has no caller, so no lineage
     expect(await seatTools(host, '', true).readSession('old1')).not.toHaveProperty('predecessor')
   })
 
   it('the store knows an archived child by who the host recorded started it (#2474)', async () => {
-    /** An archived session of `project` that `askedBy` started (with `viaParent`, one whose `parent` alone names it: the person's) */
     const child = async (id: string, by: string, viaParent = false, project = 'p1', more: Partial<SessionInfo> = {}) => {
       put(id, [['assistant', `${id} finished the gecko step`]], undefined, project)
       store.sessions.upsertSession({ ...store.sessions.listSessions().find((s) => s.id === id)!, ...(viaParent ? { parentSessionId: by } : { askedBy: by }), ...more })
@@ -363,12 +333,9 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     await child('helper', 'a', false, 'p1', { kind: 'assistant' })
     expect(store.handoffs.archivedChildOf('kid1', ['old1'])).toBe(true)
     expect(store.handoffs.archivedChildOf('kid1', ['old0'])).toBe(false)
-    // The person's (a parent alone) is no one's child; nothing for an id it does not hold
     expect(store.handoffs.archivedChildOf('personal', ['old0'])).toBe(false)
     expect(store.handoffs.archivedChildOf('nobody', ['old1'])).toBe(false)
-    // An Assistant's row is never one, whoever it names
     expect(store.handoffs.archivedChildOf('helper', ['a'])).toBe(false)
-    // A live session it started is not an archived one
     put('livekid', [['assistant', 'still going']])
     store.sessions.upsertSession({ ...store.sessions.listSessions().find((x) => x.id === 'livekid')!, askedBy: 'old1' })
     expect(store.handoffs.archivedChildOf('livekid', ['old1'])).toBe(false)
@@ -378,7 +345,6 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     await store.trash.purgeSession('old1')
     const reader = seatTools(host, 'a')
     expect(await reader.readSession('old1')).toMatchObject({ ok: false })
-    // Its predecessor is no longer its lineage: still in the archive, it reads as any archived session, unmarked
     expect(store.handoffs.lineage('a')).toEqual([])
     const old0 = await reader.readSession('old0')
     expect(old0).toMatchObject({ ok: true, state: 'archived' })
@@ -395,9 +361,7 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     expect(hits[0]!.snippet).toContain('[predecessor]')
     expect(hits[0]!.snippet).toContain('[person, to the predecessor]')
     expect(hits[0]!.snippet).not.toContain('[agent]')
-    // The generation before it too; the unrelated archived session stays out
     expect((await reader.recall('quokkaline')).hits.map((h) => h.sessionId)).toEqual(['old0'])
-    // A session with no lineage finds none of it, and neither does the archive's index
     expect((await seatTools(host, 'b').recall('marmalade')).hits).toEqual([])
   })
 
@@ -412,18 +376,14 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('stops at a marker that names a session of another project, so a forged one makes no lineage (#1487 review)', async () => {
-    // `e` is a live session of p2 whose marker names the archived `old1` of p1: a handoff never crosses projects
     put('e', [['user', 'hello']], 'old1', 'p2')
     meta.set('e', session('e', { projectId: 'p2' }))
     expect(store.handoffs.lineage('e')).toEqual([])
     const forger = seatTools(host, 'e')
-    // Read as any archived session, never as its predecessor, and not found by its words
     expect(await forger.readSession('old1')).not.toHaveProperty('predecessor')
     expect((await forger.recall('marmalade')).hits).toEqual([])
-    // And one whose own session has no project at all
     put('f', [['user', 'hello']], 'old1', null)
     expect(store.handoffs.lineage('f')).toEqual([])
-    // The real chain is still read
     expect(store.handoffs.lineage('a')).toEqual(['old1', 'old0'])
   })
 
@@ -435,7 +395,6 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
   })
 
   it('keeps room for the lineage when live hits fill the limit, and lists the nearest predecessor first', async () => {
-    // Twenty live sessions say the word, far enough apart in time for none to be dropped as the same story
     for (let i = 0; i < 20; i++) {
       put(`live${i}`, [['assistant', `a quokkaline ${i}`]])
       meta.set(`live${i}`, session(`live${i}`))
@@ -443,14 +402,11 @@ describe('a successor reads and recalls its archived handoff lineage (#1487)', (
     const hits = (await seatTools(host, 'a').recall('quokkaline', 12)).hits
     expect(hits).toHaveLength(12)
     const predecessors = hits.filter((h) => h.predecessor).map((h) => h.sessionId)
-    // old0 is the only one of the chain that said it so far
     expect(predecessors).toEqual(['old0'])
-    // The farther one's newest word has the higher seq; the nearer one says it too, at a lower seq. The nearer comes first
     store.messages.appendMessages([{ sessionId: 'old0', seq: 10, ts: 1_700_000_998_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline again, the farther one' } }])
     store.messages.appendMessages([{ sessionId: 'old1', seq: 4, ts: 1_700_000_999_000, role: 'assistant', kind: 'text', payload: { text: 'quokkaline from the nearer one' } }])
     const both = (await seatTools(host, 'a').recall('quokkaline', 12)).hits.filter((h) => h.predecessor).map((h) => h.sessionId)
     expect(both).toEqual(['old1', 'old0'])
-    // A limit of one is a live hit's: the share is kept for a limit of two or more
     const one = (await seatTools(host, 'a').recall('quokkaline', 1)).hits
     expect(one.map((h) => h.predecessor ?? false)).toEqual([false])
   })

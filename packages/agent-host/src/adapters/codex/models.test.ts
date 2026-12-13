@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { collectModels, toModelOptions } from './models.js'
 
-/**
- * Since we decided not to maintain the list ourselves, **a test must be the first thing** to say
- * so if the response format changes. This is why it is split out as a pure function that can be
- * verified without starting codex.
- */
 describe('toModelOptions', () => {
   const row = (over: Record<string, unknown> = {}) => ({
     id: 'x',
@@ -13,17 +8,6 @@ describe('toModelOptions', () => {
     displayName: 'GPT-5.6 Terra',
     description: 'A description',
     hidden: false,
-    /*
-     * **Uses the generated type exactly.** A shape written from a guess agrees with an implementation making the same
-     * guess and passes on the wrong shape: a test that checks one guess against another guarantees nothing.
-     */
-    /*
-     * The shape is written out here instead of importing the generated
-     * ReasoningEffortOption: generated/ holds only the types the adapter reads
-     * from notifications and requests (codex-bindings.mjs, #1339), and this
-     * answer is not one of them yet. If codex renames these fields, the
-     * contract check is the tripwire — not this literal.
-     */
     supportedReasoningEfforts: [
       { reasoningEffort: 'low', description: 'Fast' },
       { reasoningEffort: 'medium', description: 'Normal' },
@@ -46,7 +30,6 @@ describe('toModelOptions', () => {
     ])
   })
 
-  /** Response-speed tiers — measured shape: serviceTiers: [{id:'priority', name:'Fast', description:'1.5x…'}] */
   it('carries a speed tier through with its name and description — the usage warning text is codex\'s own wording, verbatim', () => {
     const out = toModelOptions([
       row({ serviceTiers: [{ id: 'priority', name: 'Fast', description: '1.5x speed, increased usage' }] }),
@@ -83,10 +66,6 @@ describe('toModelOptions', () => {
   })
 })
 
-/**
- * "Does this actually fetch every model codex has available?" — it did not. Only the first page
- * was being read, and nextCursor was thrown away. This guards against that regression.
- */
 describe('collectModels — follows the cursor all the way to the end', () => {
   const m = (name: string) => ({ model: name, displayName: name, supportedReasoningEfforts: [] })
 
@@ -102,7 +81,6 @@ describe('collectModels — follows the cursor all the way to the end', () => {
       return pages[cursor ?? '']!
     })
     expect(out.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd'])
-    // No cursor is sent on the first request; after that, the cursor received is sent back exactly as-is
     expect(seen).toEqual([null, 'c1', 'c2'])
   })
 

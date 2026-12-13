@@ -16,16 +16,6 @@ import { plantOldCoordinator } from './old-coordinator.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
-/**
- * The setting files a tool receives per session (M4 decision 3, #92/#152) — kind × project trust × preset, both when created
- * and when woken up. assistant, coordinating session: no files at all (Claude's `settingSources: []`, Codex turns off its store
- * layer); worker, worktree agent, an agent a project app assigned (D-1): exactly that project's trust; an agent a user-folder app
- * assigned (D-1): only the person's own settings, as the app wrote the text and a worker can write the folder (assistantHome).
- * A whole host spins up a real adapter with only the tool mocked (Claude's SDK `query` and Codex's app-server client record
- * what they received): the test checks what the tool received; what the CLI reads from it is measured by
- * adapters/claude/project-trust.test.ts (the SDK's merge engine) and scripts/probe-project-trust.mts (the real CLI).
- */
-
 const state = vi.hoisted(() => ({
   claude: [] as Record<string, unknown>[],
   codex: [] as { method: string; params: Record<string, unknown> }[],
@@ -42,10 +32,9 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => {
       return {
         async *[Symbol.asyncIterator]() {
           yield { type: 'system', subtype: 'init', session_id: conversation }
-          // An event must arrive before the sessions module records the conversation id — otherwise the next wake would not be a real resume
           await new Promise((r) => setTimeout(r, 0))
           yield { type: 'system', subtype: 'status', status: null }
-          await new Promise(() => {}) // the session stays alive
+          await new Promise(() => {})
         },
         interrupt: async () => {},
         close: () => {},
@@ -63,10 +52,6 @@ vi.mock('../adapters/codex/client.js', () => ({
       state.codex.push({ method, params: params ?? {} })
       if (method === 'thread/start') {
         const threadId = `codex-${++state.n}`
-        /*
-         * A thread is only resumable after its first turn (#524), and the sessions module records its id from the events
-         * that turn sends — a first turn stands in for that, as the Claude mock's init does above
-         */
         setTimeout(() => {
           const turn = { id: `${threadId}-turn`, items: [], status: 'completed' }
           this.handlers.onNotification({ method: 'turn/started', params: { threadId, turn: { ...turn, status: 'inProgress' } } })
@@ -83,11 +68,6 @@ vi.mock('../adapters/codex/client.js', () => ({
   },
 }))
 
-/**
- * The conversation list and history read the tool's own store (~/.claude's conversation files,
- * the codex app-server) — what this test checks is only the options at spawn time. Without them,
- * the sessions module treats it as "unknown" and does not block waking up (externalIndexOf).
- */
 function offline(a: AgentAdapter): AgentAdapter {
   a.listExternalSessions = undefined
   a.readExternalHistory = undefined
@@ -114,8 +94,6 @@ beforeEach(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   store = new Store()
   adapters = new Map<ToolName, AgentAdapter>([
-    // No gap between Claude starts: on Windows the adapter spaces them 1.5 s apart (#353), and each case here starts
-    // seven sessions, which went past the test's 5 s on the Windows CI job (#14)
     ['claude', offline(new ClaudeAdapter({ startGapMs: 0 }))],
     ['codex', offline(new CodexAdapter({ git: NO_GIT }))],
   ])
@@ -125,11 +103,9 @@ beforeEach(async () => {
   projectId = (await trustedProject(rpc, repo)).id
 })
 
-/** A host over the store as it is now — again, for a session only an older build could have made */
 function openManager(): void {
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
-  // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)
   mgr.apps.attachRuntime(rt)
   rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
@@ -151,7 +127,6 @@ type Kind =
   | 'start_agent child'
 type Files = 'none' | 'user' | 'all'
 
-/** Decision 3's table — the entire contract this file holds */
 const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
   assistant: () => 'none',
   coordinator: () => 'none',
@@ -162,13 +137,11 @@ const FILES: Record<Kind, (projectTrusted: boolean) => Files> = {
   'start_agent child': (t) => (t ? 'all' : 'user'),
 }
 
-/** Stands up a session of that kind through the same path the product uses — right up through the tool's first launch */
 const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   assistant: async (tool) => {
     mgr.assistantSlot.configureAssistant(tool)
     return (await mgr.assistantSlot.assistant()).id
   },
-  // Nothing creates one since the control app went (#372): one an older build left is opened by a new host and woken
   coordinator: async (tool) => {
     const member = (await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo
     const id = plantOldCoordinator(store, { name: 'Crew', memberSessionIds: [member.id], roleAppend: 'Coordinating session', tool })
@@ -178,7 +151,6 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
     return id
   },
   worker: async (tool) => ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id,
-  // An agent another session started in a new worktree (#561), which took the retired worktree manager's place here
   'worktree agent': async (tool) => {
     const parent = ((await rpc('agents.createSession', { projectId, cwd: repo, tool })) as SessionInfo).id
     return (await mgr.starts.createSession({ projectId, cwd: repo, tool, permissionPreset: 'ask', worktree: true, askedBy: parent })).id
@@ -194,12 +166,6 @@ const MAKE: Record<Kind, (tool: ToolName) => Promise<string>> = {
   },
 }
 
-/**
- * A session an app started (M4 D-1, design §7) — stood up through the same door the broker calls (`startAppAgent`); its
- * task goes as mail, which this world does not carry, and what is checked here is only what it received at launch. The
- * adapter is made to report that it is installed and logged in: Codex is not logged in on this machine, and being logged
- * in is not what this test checks.
- */
 async function appAgent(tool: ToolName, appProjectId: string | null, appId: string): Promise<string> {
   const adapter = adapters.get(tool)!
   adapter.detect = async () => ({ tool, installed: true, loggedIn: true, detail: 'test' })
@@ -209,22 +175,17 @@ async function appAgent(tool: ToolName, appProjectId: string | null, appId: stri
 }
 
 const PRESETS: PermissionPreset[] = ['ask', 'auto']
-// No defaultMode is configured in these fixtures: ask must request manual approvals explicitly (#578).
 const CLAUDE_PERMISSION: Record<PermissionPreset, string> = { ask: 'default', auto: 'bypassPermissions' }
 const CODEX_PERMISSION: Record<PermissionPreset, string> = { ask: 'from-settings', auto: 'never/danger-full-access' }
-/** Codex does not turn off the user's ~/.codex per thread — only the store layer can be turned off, so none and user share the same value */
 const CODEX_FILES: Record<Files, string> = { none: 'repo-off', user: 'repo-off', all: 'all' }
 
 const settle = () => new Promise((r) => setTimeout(r, 5))
 const trustedNow = () => store.projects.projectRoots().find((p) => p.id === projectId)!.trusted
 
-/** One line summarizing what the tool that just launched received — which path (new or resumed), which setting files, which permission */
 function launched(tool: ToolName, sessionId: string, preset: PermissionPreset): string {
   const head = `trust=${trustedNow() ? 'yes' : 'no'} preset=${preset}`
   if (tool === 'claude') {
     const o = state.claude.at(-1)!
-    // Check the actual query built by the sessions module for every kind, trust and preset, on start and resume (#569).
-    // Under every preset, auto included (the mailbox plan's slice 0)
     expect(o.settings).toMatchObject({ crossSessionInbound: 'refuse' })
     expect(o.disallowedTools).toEqual(expect.arrayContaining(['ListAgents', 'ListPeers']))
     expect((o.env as Record<string, string>).CLAUDE_CODE_HARBOR_KITE).toBe('0')
@@ -242,7 +203,6 @@ function launched(tool: ToolName, sessionId: string, preset: PermissionPreset): 
     doc === 0 && cwdTrust === 'untrusted' ? 'repo-off'
     : doc === undefined && config.projects === undefined ? 'all'
     : `doc=${doc ?? 'unset'} cwd-trust=${cwdTrust ?? 'unset'}`
-  // A resume (thread/resume) does not carry permissions — what is checked here is the files
   const permission =
     method === 'thread/resume' ? '' : ` permission=${params.approvalPolicy ? `${String(params.approvalPolicy)}/${String(params.sandbox)}` : 'from-settings'}`
   return `${head}: ${method === 'thread/resume' ? 'resume' : 'new'} files=${files}${permission}`
@@ -260,11 +220,9 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
   it.each(kinds)('%s: at creation, and again on every wake across trust × preset', async (kind) => {
     const id = await MAKE[kind](tool)
     await settle()
-    // An app's agent and the Assistant a slot makes start under auto, the default a new session gets (owner 2026-11-05, #2813); the rest here name ask
     const born: PermissionPreset = kind.endsWith('app agent') || kind === 'assistant' ? 'auto' : 'ask'
     const seen = [launched(tool, id, born)]
     const want = [expected(tool, kind, trustedNow(), born, 'new')]
-    // A session whose files follow its project's trust is one of that project: it does not wake while the project is untrusted (#2643)
     const ofProject = FILES[kind](true) !== FILES[kind](false)
     for (const trusted of [false, true]) {
       await rpc('projects.setTrusted', { projectId, trusted })
@@ -274,7 +232,6 @@ describe.each(['claude', 'codex'] as const)('%s — the session\'s kind decides 
       }
       for (const preset of PRESETS) {
         await mgr.sessionSettings.updateSettings(id, { permissionPreset: preset })
-        // Trust only takes effect the next time it launches — relaunch through the wake path (resumeSession)
         expect((await mgr.processes.restartSession(id)).resumed).toBe(true)
         await settle()
         seen.push(launched(tool, id, preset))

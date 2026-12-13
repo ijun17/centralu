@@ -3,26 +3,14 @@ import type { StoredWindow, UsageBucket, UsageRecords } from '../dev-services/st
 import { paidTokens, type Counted } from './cache-ledger.js'
 import { DAY_MS, hourFloor } from '../kernel/time-constants.js'
 
-/**
- * Keeps usage over time (docs/agent-host/usage.md "Usage over time"): the requests `CacheLedger` counts, summed into hourly buckets and
- * written once a minute, and the limit windows' readings. Both come from what the host is told or asks the tool
- * itself, never from the tool's files (§8.1).
- */
-
-/** How long counted requests wait in memory before they are written, and so the most a crash loses */
 const FLUSH_MS = 60_000
-/** How often the limit windows are read while a session of the tool is live */
 const SAMPLE_MS = 10 * 60_000
-/** A turn end reads the limits at most this often per tool */
 export const TURN_END_GAP_MS = 2 * 60_000
-/** How long records are kept */
 export const KEEP_DAYS = 90
-/** The login's fingerprint is looked up again after this long */
 const ACCOUNT_MS = 10 * 60_000
 
 export type RequestSource = {
   sessionId: string
-  /** null for the Assistant */
   projectId: string | null
   tool: ToolName
   model: string | undefined
@@ -38,7 +26,6 @@ export class UsageRecorder {
   constructor(
     private readonly usage: UsageRecords,
     private readonly opts: {
-      /** The fingerprint of the login a tool uses here (`agents.account`); '' when it does not say */
       accountOf: (tool: ToolName) => Promise<string>
       now?: () => number
     },
@@ -48,11 +35,9 @@ export class UsageRecorder {
     return this.opts.now?.() ?? Date.now()
   }
 
-  /** Counts one request in its hour's bucket, in memory until the next flush */
   request(src: RequestSource, r: RequestInput, counted: Counted, at: number = this.now()): void {
     const hour = hourFloor(at)
     const projectId = src.projectId ?? ''
-    // The model that served the request when the tool says (Claude), else the session's setting
     const model = r.model || src.model || ''
     const id = [hour, src.sessionId, projectId, src.tool, model].join('\n')
     let b = this.buckets.get(id)
@@ -67,7 +52,6 @@ export class UsageRecorder {
     b.input += r.inputTokens
     b.cacheRead += r.cacheReadTokens
     b.cacheWrite += write
-    // The API's own split of what the request wrote (#1492), else the whole write under the one lifetime it reported
     b.cacheWrite1h += r.cacheWrite1hTokens ?? (r.cacheTtl === '1h' ? write : 0)
     b.cacheWrite5m += r.cacheWrite5mTokens ?? (r.cacheTtl === '5m' ? write : 0)
     b.output += r.outputTokens ?? 0
@@ -79,7 +63,6 @@ export class UsageRecorder {
     }
   }
 
-  /** Writes the buckets held in memory, one upsert each. Returns how many. A failed write keeps them for the next try */
   flush(): number {
     if (this.buckets.size === 0) return 0
     const list = [...this.buckets.values()]
@@ -93,12 +76,10 @@ export class UsageRecorder {
     return list.length
   }
 
-  /** A session is gone for good: what it counted and has not been written yet goes too (its stored rows go with it) */
   forget(sessionId: string): void {
     for (const [id, b] of this.buckets) if (b.sessionId === sessionId) this.buckets.delete(id)
   }
 
-  /** Stores a reading `agents.usage` took of a tool's limit windows (unchanged windows are left out) */
   async snapshot(tool: ToolName, snapshot: UsageSnapshot, at: number = this.now()): Promise<void> {
     const windows: StoredWindow[] = snapshot.windows.map((w) => ({
       id: w.id,
@@ -124,7 +105,6 @@ export class UsageRecorder {
     return fingerprint
   }
 
-  /** Drops what is older than the keeping time. Once a day at most unless `force` */
   prune(force = false): void {
     const now = this.now()
     if (!force && now - this.lastPrune < DAY_MS) return
@@ -136,10 +116,6 @@ export class UsageRecorder {
     }
   }
 
-  /**
-   * A turn ended: reads the tool's limits through `read`, unless that was done lately. A turn end is when a tool's
-   * window has just moved, and the only moment a quiet account would otherwise not be looked at.
-   */
   turnEnded(tool: ToolName, read: (tool: ToolName) => Promise<unknown>): void {
     const now = this.now()
     if (now - (this.lastRead.get(tool) ?? 0) < TURN_END_GAP_MS) return
@@ -147,10 +123,6 @@ export class UsageRecorder {
     void read(tool).catch(() => undefined)
   }
 
-  /**
-   * Starts the timers: a flush each minute, and each ten minutes a limit reading of every tool in `liveTools` (a tool
-   * with no live session is not started up just to be looked at; the gauge's own polls cover a person who is looking).
-   */
   start(liveTools: () => ToolName[], read: (tool: ToolName) => Promise<unknown>): void {
     this.prune()
     const tick = (ms: number, fn: () => void) => {
@@ -170,7 +142,6 @@ export class UsageRecorder {
     })
   }
 
-  /** Stops the timers and writes what is left (the host is draining) */
   stop(): void {
     for (const t of this.timers) clearInterval(t)
     this.timers = []

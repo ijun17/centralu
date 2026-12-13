@@ -4,10 +4,6 @@ import { projectScreenSessions, useStore } from '../../store/store.js'
 import { isOnScreen } from '../../app/onscreen.js'
 import { PEEK_MS } from '../inbox/InboxPill.jsx'
 
-/**
- * Clears notices (`notices` in the store), in this one place, by the rule for each kind; none goes on its own. The
- * inbox capsule shows them (InboxPill), not cards over the page (docs/design-system.md §6).
- */
 export function Notices() {
   const notices = useStore((s) => s.notices)
   const dismiss = useStore((s) => s.dismissNotices)
@@ -15,17 +11,10 @@ export function Notices() {
   const appFocused = useStore((s) => s.appFocused)
   const focusedSessionId = useStore((s) => s.focusedSessionId)
   const assistantId = useStore((s) => s.assistantId)
-  // Joined into one string, as projectScreen below: a selector that returns a new array on every call never settles
   const gridSessions = useStore((s) => gridSessionIds(s.gridPanels).join(' '))
   const projectScreen = useStore((s) => projectScreenSessions(s).join(' '))
 
-  /*
-   * The rule reads the state as it is, so no path that saw or answered a notice leaves it behind. A finished turn is
-   * seen once its capsule line folded (PEEK_MS) with the app in front and the session on screen; one made while away is
-   * decided on return. The others stand until answered, or until the session leaves the error.
-   */
   const sessions = useStore((s) => s.sessions)
-  // Re-read when a finished turn's line folds: that is when "seen" is decided for it
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const now = Date.now()

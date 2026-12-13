@@ -1,8 +1,3 @@
-/**
- * The machine's side of a hub's key pairing (#1711, docs/plans/key-pairing.md §4.3, §4.4, slice 3): a `centralu serve`
- * host signs a key `prove`, takes a key hello, and closes a socket in by key once its entry goes. The hub's half is
- * played here with the module's own primitives (`link-keys.ts`), as slice 4's `RemoteClient` will.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import { generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { PROTOCOL_VERSION } from '@cc/protocol'
@@ -21,7 +16,6 @@ const KEY = 'k'.repeat(43)
 const HUB_ID = 'aaaaaaaa'
 const LABEL = 'hub:test-0123abcd'
 
-/** A hub's key pair, as slice 4's key file will hold one */
 function hubKeys(): { privateKey: KeyObject; text: string } {
   const { privateKey } = generateKeyPairSync('ed25519')
   return { privateKey, text: linkPublicKeyOf(privateKey)!.text }
@@ -37,14 +31,11 @@ afterEach(async () => {
 
 type Call = { method: string; ctx: RpcContext | undefined }
 
-/** A host as `centralu serve` starts one, its serve.json in memory: `write` replaces it as the launcher does */
 async function serveHost(file: { full?: object[]; keys?: object[] }, opts: { port?: number; frontDoor?: string; credentialSweepMs?: number } = {}) {
   let text = ''
-  /** While set, the file is there but cannot be read (permission denied, a scanner holding it) */
   let denied = false
   const used = new UsedCredentials()
   const heard: unknown[] = []
-  /** What main.ts does at a full hello: the first use of a credential is recorded and told to the hubs (#1712) */
   const told: ReturnType<typeof usedEvent>[] = []
   const write = (f: { full?: object[]; keys?: object[] }) => (text = JSON.stringify({ v: 2, key: KEY, port: null, full: f.full ?? [], ...(f.keys ? { keys: f.keys } : {}) }))
   write(file)
@@ -75,7 +66,6 @@ async function serveHost(file: { full?: object[]; keys?: object[] }, opts: { por
   return { port, write, calls, used, heard, told, text: () => text, deny: (v: boolean) => (denied = v) }
 }
 
-/** One socket to the host (Node's own WebSocket, as a hub's would be a client): what it sends, and what comes back */
 async function peer(port: number) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   const frames: Record<string, unknown>[] = []
@@ -94,7 +84,6 @@ async function peer(port: number) {
     return true
   }
   const send = (f: object) => ws.send(JSON.stringify(f))
-  /** The next frame of `kind`, or null once the socket closed or nothing came */
   const next = async (kind: string) => {
     await wait(() => code !== null || frames.some((f) => f.kind === kind))
     return frames.find((f) => f.kind === kind) ?? null
@@ -111,7 +100,6 @@ async function peer(port: number) {
 
 type Proof = { kind: 'proof'; nonce: string; mac: string; hostNonce?: string; hostKey?: string; sig?: string }
 
-/** The hub's half (§4.3): its own prove, the host's signature checked over the transcript it builds, and the hello it would send */
 async function hubDial(port: number, hub: { privateKey: KeyObject; text: string }, opts: { keyId?: string; address?: string; send?: boolean } = {}) {
   const keyId = opts.keyId ?? HUB_ID
   const p = await peer(port)
@@ -140,12 +128,10 @@ describe('the host signs a key prove and takes a key hello (§4.3)', () => {
     expect(calls.at(-1)?.ctx?.rights).toBe('full')
   })
 
-  // §9 item 2: with `key` the nonce is exactly 24 bytes, and nothing answers a malformed one, the proof under the key included
   it('closes on a key prove whose nonce is not exactly 24 bytes, with no proof at all', async () => {
     const hub = hubKeys()
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
     for (const nonce of ['A'.repeat(22), 'A'.repeat(43), proofNonce().slice(0, 31), `${proofNonce()}A`, Buffer.alloc(25).toString('base64url')]) {
-      // Malformed before anything else: also for an id naming no entry, which is never told "withdrawn" (a hub pairs anew on that)
       for (const key of [HUB_ID, 'cccccccc']) {
         const p = await peer(port)
         p.send({ kind: 'prove', nonce, key })
@@ -156,7 +142,6 @@ describe('the host signs a key prove and takes a key hello (§4.3)', () => {
     }
   })
 
-  // The entry is checked here too, not only where serve.json is read: one whose public key is refused gets no proof
   it('answers no key prove for an entry whose public key is refused, nor for one of another id', () => {
     const hub = hubKeys()
     const identity = Buffer.concat([Buffer.from([1]), Buffer.alloc(31)]).toString('base64url')
@@ -170,7 +155,6 @@ describe('the host signs a key prove and takes a key hello (§4.3)', () => {
 
   it('closes on a key prove naming no entry, or one whose key is refused, as a credential withdrawn', async () => {
     const hub = hubKeys()
-    // The identity point: small order, so on Node 22 a forged signature verifies under it for every message (§4.1)
     const identity = Buffer.concat([Buffer.from([1]), Buffer.alloc(31)]).toString('base64url')
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text), keyEntry('bbbbbbbb', identity, 'hub:x')] })
     for (const key of ['cccccccc', 'bbbbbbbb']) {
@@ -183,13 +167,11 @@ describe('the host signs a key prove and takes a key hello (§4.3)', () => {
 })
 
 describe('what a key hello is refused for (§4.3, §9)', () => {
-  // Relay: the hub forwards to one port, the real host listens on another (§4.3, "Relay")
   it('refuses a transcript naming another address than the one this host signs', async () => {
     const hub = hubKeys()
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
     const elsewhere = linkAddress(port === 65535 ? 1 : port + 1)!
     const d = await hubDial(port, hub, { address: elsewhere })
-    // The hub itself would drop it (the host signed its own address), and the host refuses the hub's signature too
     expect(d.hostSigned).toBe(false)
     expect(await d.p.closed).toBe(4001)
     expect(d.p.frames.some((f) => f.kind === 'hello_ok')).toBe(false)
@@ -200,13 +182,11 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
     const first = await hubDial(port, hub)
     expect(await accepted(first.p)).toBe(true)
-    // The same hello again, on a socket whose prove drew another nonce
     const again = await peer(port)
     again.send({ kind: 'prove', nonce: first.nonce, key: HUB_ID })
     expect(await again.next('proof')).not.toBeNull()
     again.send(first.helloFrame!)
     expect(await again.closed).toBe(4001)
-    // And with no prove at all
     const bare = await peer(port)
     bare.send(first.helloFrame!)
     expect(await bare.closed).toBe(4001)
@@ -220,7 +200,6 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
     expect(await d.p.closed).toBe(4001)
   })
 
-  // §9 item 4: what a prove left is dropped at the first hello attempt, a failed one included
   it('drops the nonces at a failed hello: a good hello right after it on the same socket is refused', async () => {
     const hub = hubKeys()
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
@@ -233,7 +212,6 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
     expect(d.p.frames.some((f) => f.kind === 'hello_ok')).toBe(false)
   })
 
-  // §9 item 3, and the order tests of §10: nothing in the hello stands in for what the prove left
   it('refuses auth on a socket that sent no key prove: no prove, or a prove without key', async () => {
     const hub = hubKeys()
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
@@ -255,17 +233,11 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
     const t = linkTranscript({ hubNonce: d.nonce, hostNonce: d.proof!.hostNonce!, hostKey: d.proof!.hostKey!, hubKey: hub.text, keyId: 'bbbbbbbb', address: linkAddress(port)! })!
     d.p.send({ ...d.helloFrame!, auth: { key: 'bbbbbbbb', sig: signLink('hub', hub.privateKey, t) } })
     expect(await d.p.closed).toBe(4001)
-    // And the signature over the prove's own transcript, under another auth.key: the key the hello names is the prove's
     const e = await hubDial(port, hub, { send: false })
     e.p.send({ ...e.helloFrame!, auth: { ...e.helloFrame!.auth, key: 'bbbbbbbb' } })
     expect(await e.p.closed).toBe(4001)
   })
 
-  /*
-   * §10 "The marker", the other half: a key hello that is good, in a file that also holds the marker's own verifier as a full
-   * entry, is full under its key entry only. Taking the marker as a verifier credential too would record that entry as used
-   * at this hello (and list it as gone later, under a label no hub paired it for)
-   */
   it('takes a good key hello as the key entry alone, not also as a verifier entry equal to the marker', async () => {
     const hub = hubKeys()
     const { port, heard } = await serveHost({ full: [{ id: 'dddddddd', label: 'hub:x', verifier: verifierOf(LINK_AUTH_MARKER), created: 1 }], keys: [keyEntry(HUB_ID, hub.text)] })
@@ -274,15 +246,12 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
     expect(heard).toEqual([expect.objectContaining({ id: HUB_ID, publicKey: hub.text })])
   })
 
-  // The sweep and the key prove read the same file as hellos do, but a prove is answered from what a socket in may keep
   it('answers a key prove from the last key entries while serve.json cannot be read, then refuses the hello for the unreadable file', async () => {
     const hub = hubKeys()
     const { port, deny } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
-    // One read of the file now, so that the last good list is kept
     expect(await accepted((await hubDial(port, hub)).p)).toBe(true)
     deny(true)
     const d = await hubDial(port, hub)
-    // Not "credential withdrawn": the entry is not known to be gone, only unreadable (a hub that was told it pairs anew)
     expect(d.proof?.hostKey).toBe(hostLinkKey(KEY).publicKey.text)
     expect(d.hostSigned).toBe(true)
     expect(await d.p.closed).toBe(4001)
@@ -300,10 +269,6 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
     }
   })
 
-  /*
-   * §10 "The marker": a file whose full entry is the marker's own verifier (written by hand: `--pair` draws 32 random
-   * bytes) still opens nothing by the marker. Without a key hello's own branch the marker would be a verifier credential
-   */
   it('never takes the marker as a full credential of a file paired by verifier', async () => {
     const hub = hubKeys()
     const { port } = await serveHost({ full: [{ id: 'dddddddd', label: 'hub:x', verifier: verifierOf(LINK_AUTH_MARKER), created: 1 }], keys: [keyEntry(HUB_ID, hub.text)] })
@@ -312,7 +277,6 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
     expect(await p.closed).toBe(4001)
   })
 
-  // §9 item 3: an `auth` beside any other token is ignored, so it never upgrades a limited or a verifier hello
   it('ignores auth beside another token: the limited, a session’s and a bridge’s credential stay what they are', async () => {
     const hub = hubKeys()
     const { port, calls } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] })
@@ -331,7 +295,6 @@ describe('what a key hello is refused for (§4.3, §9)', () => {
   })
 })
 
-// §4.1: an entry written by hand with a refused public key is absent, both where hellos are checked and where it is listed
 it('reads and lists no key entry whose public key is refused', () => {
   const hub = hubKeys()
   const identity = Buffer.concat([Buffer.from([1]), Buffer.alloc(31)]).toString('base64url')
@@ -342,11 +305,6 @@ it('reads and lists no key entry whose public key is refused', () => {
   expect(report.credentials?.map((c) => c.id)).toEqual([HUB_ID])
 })
 
-/*
- * #1717 recheck, F1: a key entry has no secret, so a hub that is told of it has no `check` to compare, and takes an entry of
- * its own credential's id for its own. The host therefore takes no key entry whose id a verifier entry of the same file
- * has: not at a hello, not in the list. The verifier entry is untouched, whichever comes first in the file
- */
 describe('a key entry whose id is also a verifier entry’s id (#1717 recheck, F1)', () => {
   const VERIFIER_TOKEN = 'v'.repeat(43)
   const verifierEntry = (id: string) => ({ id, label: LABEL, verifier: verifierOf(VERIFIER_TOKEN), created: 1 })
@@ -386,10 +344,6 @@ describe('a key entry whose id is also a verifier entry’s id (#1717 recheck, F
   })
 })
 
-/*
- * As for a full credential (#1405 review): while the file stays refused, a new key hello names no entry at once, and a
- * socket already in keeps the key entries the file named last, for at most LAST_READ_KEPT_MS
- */
 it('keeps the last key entries for sockets in while the file is refused, and none for a new hello', () => {
   const hub = hubKeys()
   let t = 1_000
@@ -407,7 +361,6 @@ it('keeps the last key entries for sockets in while the file is refused, and non
   expect(readCredentialFile('kept-keys.json', read, () => {}, () => t)).toMatchObject({ keys: [], openKeys: [] })
 })
 
-// §4.4: a key entry used here is still listed only under its id and its public key; another key under that id is another entry
 it('lists a used key entry as gone once its id is listed under another public key', () => {
   const [first, second] = [hubKeys().text, hubKeys().text]
   const used = new UsedCredentials()
@@ -416,7 +369,6 @@ it('lists a used key entry as gone once its id is listed under another public ke
   expect(used.gone([{ ...keyEntry(HUB_ID, second), replaced: true }])).toEqual([expect.objectContaining({ id: HUB_ID, gone: true, publicKey: first })])
 })
 
-// M1 of the #1717 review: whatever a key entry carries, a socket in under it is recorded, so its removal is listed as gone
 describe('a key entry used for a full hello is always recorded (#1717 review, M1)', () => {
   it.each(['handover', 'pair-key', 'window', ''])('lists it as gone once removed, whatever its via (%j)', async (via) => {
     const hub = hubKeys()
@@ -426,9 +378,7 @@ describe('a key entry used for a full hello is always recorded (#1717 review, M1
     expect(await accepted(d.p)).toBe(true)
     expect((await d.p.call('host.sessions'))?.ok).toBe(true)
     expect(calls.at(-1)?.ctx?.rights).toBe('full')
-    // Listed while it is there, with no via of its own
     expect(credentialsReport('link-proof.json', text, used).credentials).toEqual([expect.objectContaining({ id: HUB_ID, publicKey: hub.text })])
-    // Removed before any read of the hub: still told of, as gone, with its public key
     write({})
     const report = credentialsReport('link-proof.json', text, used)
     expect(report.credentials).toEqual([expect.objectContaining({ id: HUB_ID, label: LABEL, gone: true, publicKey: hub.text })])
@@ -442,7 +392,6 @@ describe('a key entry used for a full hello is always recorded (#1717 review, M1
   })
 })
 
-// #1711, with the #1717 review: a key hello is recorded as a hub's key entry and told to the hubs linked, with its public key
 describe('a key hello is told to the hubs (#1712, #1711)', () => {
   it('records it with its public key and tells the hubs linked at once, with no nonce or check, also those in by key', async () => {
     const [one, two] = [hubKeys(), hubKeys()]
@@ -450,7 +399,6 @@ describe('a key hello is told to the hubs (#1712, #1711)', () => {
     const first = await hubDial(port, one)
     expect(await accepted(first.p)).toBe(true)
     expect(told).toEqual([{ type: 'host_credential_used', credential: { id: HUB_ID, label: LABEL, created: 1, replaced: false, publicKey: one.text } }])
-    // The first hub, linked by key, is told when the second says hello (it was told its own use too, in the replay of its hello)
     const second = await hubDial(port, two, { keyId: 'bbbbbbbb' })
     expect(await accepted(second.p)).toBe(true)
     const used = (p: Awaited<ReturnType<typeof peer>>) => p.frames.filter((f) => f.kind === 'event').map((f) => (f.event as { credential: { id: string } }).credential.id)
@@ -469,7 +417,6 @@ describe('a socket in by key (§4.4)', () => {
     write({ keys: [keyEntry(HUB_ID, hubKeys().text)] })
     expect(await d.p.closed).toBe(4001)
     expect(d.p.reason()).toBe('credential withdrawn')
-    // And a verifier entry under the same id keeps nothing open either
     write({ keys: [keyEntry(HUB_ID, hub.text)] })
     const again = await hubDial(port, hub)
     expect(await accepted(again.p)).toBe(true)
@@ -505,7 +452,6 @@ describe('the address a host behind a front door signs (§4.3)', () => {
   it('gives no key path for a door of another form', async () => {
     const hub = hubKeys()
     const { port } = await serveHost({ keys: [keyEntry(HUB_ID, hub.text)] }, { frontDoor: 'ws://localhost:4100' })
-    // Malformed, for an id naming no entry too: no address to sign is not a credential withdrawn
     for (const key of [HUB_ID, 'cccccccc']) {
       const p = await peer(port)
       p.send({ kind: 'prove', nonce: proofNonce(), key })
@@ -516,19 +462,12 @@ describe('the address a host behind a front door signs (§4.3)', () => {
   })
 })
 
-/*
- * §10 "Impersonation": a same-user program reads the whole serve.json, stops the host, listens on its port with the host
- * key it derives, and answers the hub. It can stand in for the host (§2), but nothing it holds or receives opens the real
- * host once that runs again. On the verifier path the same squatter received the hub's full credential (§1)
- */
 describe('a squatter on the port gets nothing it can use at the real host', () => {
   it('answers the hub with the derived key, receives its signature, and is refused with every value it holds', async () => {
     const hub = hubKeys()
     const file = { v: 2, key: KEY, port: null, full: [], keys: [keyEntry(HUB_ID, hub.text)] }
-    // The squatter: a host of its own on the port, holding what the file gives it, so it signs as the real host would
     const derived = hostLinkKey(file.key)
     const { port } = await serveHost({ keys: file.keys })
-    // The hub takes it for the host (the line's hostKey is the derived one) and sends its hello, which the squatter keeps
     const dial = await hubDial(port, hub)
     expect(dial.hostSigned).toBe(true)
     expect(dial.proof?.hostKey).toBe(derived.publicKey.text)
@@ -540,16 +479,13 @@ describe('a squatter on the port gets nothing it can use at the real host', () =
     await server?.close()
     server = null
 
-    // The real host again, on the same port with the same file
     const { port: real } = await serveHost({ keys: file.keys }, { port })
     expect(real).toBe(port)
-    // Its hello replayed after a prove of its own (the real host draws another nonce), and with no prove
     const replay = await peer(port)
     replay.send({ kind: 'prove', nonce: dial.nonce, key: HUB_ID })
     expect(await replay.next('proof')).not.toBeNull()
     replay.send(stolen)
     expect(await replay.closed).toBe(4001)
-    // Every string of the file and every value it received, as the token of a hello, and as an auth's signature
     const values = [file.key, hub.text, HUB_ID, LABEL, derived.publicKey.text, stolen.auth.sig, ownNonce, dial.nonce, LINK_AUTH_MARKER]
     for (const v of values) {
       const p = await peer(port)
@@ -558,7 +494,6 @@ describe('a squatter on the port gets nothing it can use at the real host', () =
       p.send({ kind: 'hello', token: v, protocolVersion: PROTOCOL_VERSION, auth: { key: HUB_ID, sig: stolen.auth.sig } })
       expect(await p.closed, v).toBe(4001)
     }
-    // What the file gives is the limited credential, which it had anyway: everyday calls, never full
     const lim = await peer(port)
     lim.send({ kind: 'hello', token: limitedToken(file.key), protocolVersion: PROTOCOL_VERSION })
     expect(await lim.next('hello_ok')).not.toBeNull()

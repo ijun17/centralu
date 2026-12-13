@@ -3,10 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import type { AppState } from '../../../store/store.js'
 
-/*
- * The Stop button while the tool has not confirmed the stop (#1060). renderToStaticMarkup reads a zustand store's
- * initial state, so `useStore` is replaced by one that reads `state` (as in RowApproval.test.tsx).
- */
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()

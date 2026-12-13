@@ -5,14 +5,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachmentBytes } from './attachments.js'
 
-/**
- * What one session's data folders take, as the session archive shows it (#204, #850 item 19), through the
- * functions the session archive adds up: attachments here, worktree recovery snapshots in
- * sessions/worktree/worktree-recovery.test.ts and the handoff note's in sessions/handoff/handoff-note-files.test.ts. The same rule for all three: regular files count, a link counts for
- * nothing and is never followed, and one entry that cannot be read costs only itself.
- */
-
-// Windows needs a privilege to create a symbolic link; the rule is the same there
 const links = process.platform === 'win32' ? it.skip : it
 
 let dir = ''

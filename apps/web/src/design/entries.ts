@@ -13,13 +13,8 @@ import inboxPanel from '../../../../packages/ui/src/features/inbox/InboxPanel.ga
 import sessionPane from '../../../../packages/ui/src/features/session/SessionPane.gallery.js'
 import type { Entry } from './entry.js'
 
-/** Every entry, by name: the page, the catalog and the completeness test read this one list */
 export const ENTRIES: readonly Entry[] = [badge, button, emptyState, listRow, menu, pill, popover, segmented, surface, textInput, waitingCard, inboxPanel, sessionPane]
 
-/**
- * The components' exports with no entry yet (tooling/design-gallery.test.ts fails on one that is neither here nor in an
- * entry). The list only shrinks: an entry takes its name off, and the test holds a ceiling on its length
- */
 export const NO_ENTRY_YET: readonly string[] = [
   'ChoiceList',
   'CommandLogView',
@@ -45,7 +40,6 @@ export const NO_ENTRY_YET: readonly string[] = [
   'StateDot',
   'Kbd',
   'Tooltip',
-  // icons.tsx
   'PlusIcon',
   'GearIcon',
   'WindowMinIcon',

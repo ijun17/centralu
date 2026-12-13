@@ -11,7 +11,6 @@ describe('workflow dependencies are immutable', () => {
       const references = [...source.matchAll(/^\s*(?:-\s*)?uses:\s*(\S+)/gm)]
       expect(references.length).toBeGreaterThan(0)
       for (const reference of references) {
-        // This repository's own composite action (its remote Actions are pinned inside it, checked below)
         const local = reference[1]!.match(/^\.\/(\.github\/actions\/[\w-]+)$/)
         if (local) {
           expect(existsSync(new URL(`../${local[1]}/action.yml`, import.meta.url)), `${name}: ${reference[1]}`).toBe(true)

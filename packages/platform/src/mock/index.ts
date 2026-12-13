@@ -39,8 +39,6 @@ import { UpdatesMock } from './updates.js'
 import { UsageMock } from './usage.js'
 import { type MemoryFsState } from './memory-fs.js'
 
-/** The in-memory implementation every test uses instead of ad hoc port mocks (docs/platform-abstraction.md §6) */
-
 export type MockOptions = {
   now?: () => number
 }
@@ -129,7 +127,6 @@ export class MockPlatform implements Platform {
   readonly requests = this.hostRequestsMock.requests
   readonly crashReports: { message: string; stack: string; componentStack: string; version?: string }[] = []
   readonly memoryReports: Record<string, number>[] = []
-  /** Whether the mock host's memory probe is on: a test switches it */
   memoryProbeOn = false
   readonly diagnostics: DiagnosticsPort = {
     reportCrash: async (r) => void this.crashReports.push(r),
@@ -149,15 +146,11 @@ export class MockPlatform implements Platform {
     if (opts.now) this.clock.now = opts.now
   }
 
-  // The Mac name, so on-screen text does not vary with the machine e2e runs on (Chromium and WebKit)
   readonly capabilities = defaultCapabilities({ fileManagerName: 'Finder' })
 
-  /** `id`: the host's name for the event, shared by every window (`agents.subscribe`); the mock's own events carry none */
   emit(event: NormalizedEvent, id?: string): void {
-    // Each module records its own families; this runs them in the host's order
     if (event.type === 'subagent_event') {
       const stepSeq = this.store.recordSubagentStep(event)
-      // A step the host keeps no row for is not sent on either (a chunk with no text)
       if (stepSeq !== null) this.bus.broadcast({ ...event, stepSeq })
       return
     }
@@ -182,7 +175,6 @@ export class MockPlatform implements Platform {
     this.filesMock.memoryFs.state = state
   }
 
-  // session-store.ts
   get sessions() { return this.store.sessions }
   set sessions(value: SessionStore['sessions']) { this.store.sessions = value }
   get messages() { return this.store.messages }
@@ -192,7 +184,6 @@ export class MockPlatform implements Platform {
   get subagentReads() { return this.store.subagentReads }
   set subagentReads(value: SessionStore['subagentReads']) { this.store.subagentReads = value }
 
-  // app-registry.ts
   get externalAppList() { return this.registry.externalAppList }
   set externalAppList(value: AppRegistry['externalAppList']) { this.registry.externalAppList = value }
   get appErrors() { return this.registry.appErrors }
@@ -201,11 +192,9 @@ export class MockPlatform implements Platform {
   get inlineInstances() { return this.registry.inlineInstances }
   get inlineRecords() { return this.registry.inlineRecords }
 
-  // project-store.ts
   get projectsList() { return this.projectStore.list }
   set projectsList(value: ProjectStore['list']) { this.projectStore.list = value }
 
-  // sessions.ts
   get unresumable() { return this.sessionsMock.unresumable }
   get savedAttachments() { return this.sessionsMock.savedAttachments }
   get sentAttachments() { return this.sessionsMock.sentAttachments }
@@ -224,15 +213,12 @@ export class MockPlatform implements Platform {
   get wakeDelayMs() { return this.sessionsMock.wakeDelayMs }
   set wakeDelayMs(value: SessionsMock['wakeDelayMs']) { this.sessionsMock.wakeDelayMs = value }
 
-  // approvals.ts
   get approvalAnswers() { return this.approvalsMock.approvalAnswers }
   get approvalScopes() { return this.approvalsMock.approvalScopes }
 
-  // assistant.ts
   get assistantTool() { return this.assistantMock.assistantTool }
   set assistantTool(value: AssistantMock['assistantTool']) { this.assistantMock.assistantTool = value }
 
-  // proposals.ts
   get mcpProposalList() { return this.proposalsMock.mcpProposalList }
   get mcpApproved() { return this.proposalsMock.mcpApproved }
   get skillProposalList() { return this.proposalsMock.skillProposalList }
@@ -240,12 +226,10 @@ export class MockPlatform implements Platform {
   set proposalReads(value: ProposalsMock['proposalReads']) { this.proposalsMock.proposalReads = value }
   get skillList() { return this.proposalsMock.skillList }
 
-  // handoff.ts
   get handoffNotes() { return this.handoffMock.handoffNotes }
   set handoffNotes(value: HandoffMock['handoffNotes']) { this.handoffMock.handoffNotes = value }
   set handoffUnknown(value: boolean) { this.handoffMock.handoffUnknown = value }
 
-  // external-sessions.ts
   get externalSessions() { return this.externalSessionsMock.externalSessions }
   set externalSessions(value: ExternalSessionsMock['externalSessions']) { this.externalSessionsMock.externalSessions = value }
   get externalHistory() { return this.externalSessionsMock.externalHistory }
@@ -254,14 +238,11 @@ export class MockPlatform implements Platform {
   set holdExternalSessions(value: boolean) { this.externalSessionsMock.holdExternalSessions = value }
   releaseExternalSessions(): void { this.externalSessionsMock.releaseExternalSessions() }
 
-  // trash.ts
   get externallyDeleted() { return this.trashMock.externallyDeleted }
   get trashBin() { return this.trashMock.trashBin }
-  /** The app-agent run records in the session archive (#378); a test seeds one with `keepRun` */
   get keptRuns() { return this.trashMock.keptRuns }
   keepRun(...a: Parameters<TrashMock['keepRun']>): void { this.trashMock.keepRun(...a) }
 
-  // tools.ts
   get setupCalls() { return this.toolsMock.setupCalls }
   get detected() { return this.toolsMock.detected }
   set detected(value: ToolsMock['detected']) { this.toolsMock.detected = value }
@@ -273,7 +254,6 @@ export class MockPlatform implements Platform {
   get commandsError() { return this.toolsMock.commandsError }
   set commandsError(value: ToolsMock['commandsError']) { this.toolsMock.commandsError = value }
 
-  // usage.ts
   get usageState() { return this.usageMock.usageState }
   set usageState(value: UsageMock['usageState']) { this.usageMock.usageState = value }
   get toolUsage() { return this.usageMock.toolUsage }
@@ -295,17 +275,14 @@ export class MockPlatform implements Platform {
   get cacheStats() { return this.usageMock.cacheStats }
   set cacheStats(value: UsageMock['cacheStats']) { this.usageMock.cacheStats = value }
 
-  // agent-versions.ts
   get agentVersions() { return this.agentVersionsMock.agentVersions }
   set agentVersions(value: AgentVersionsMock['agentVersions']) { this.agentVersionsMock.agentVersions = value }
   get sleepPolicy() { return this.agentVersionsMock.sleepPolicy }
   set sleepPolicy(value: AgentVersionsMock['sleepPolicy']) { this.agentVersionsMock.sleepPolicy = value }
 
-  // background-tasks.ts
   get stoppedTasks() { return this.backgroundMock.stoppedTasks }
   get interrupts() { return this.backgroundMock.interrupts }
 
-  // apps.ts
   get heldViews() { return this.appsMock.heldViews }
   get restarts() { return this.appsMock.restarts }
   get appRunReads() { return this.appsMock.appRunReads }
@@ -329,21 +306,17 @@ export class MockPlatform implements Platform {
   get appResources() { return this.appsMock.appResources }
   get appResourceReads() { return this.appsMock.appResourceReads }
 
-  // app-reach.ts
   get appAttachments() { return this.appReachMock.appAttachments }
   get reachAsks() { return this.appReachMock.reachAsks }
 
-  // app-settings.ts
   get secretWrites() { return this.appSettingsMock.secretWrites }
   get appPermissions() { return this.appSettingsMock.appPermissions }
   get appUsage() { return this.appSettingsMock.appUsage }
   get forgottenPermissions() { return this.appSettingsMock.forgottenPermissions }
 
-  // app-versions.ts
   get appVersions() { return this.appVersionsMock.appVersions }
   get restoredVersions() { return this.appVersionsMock.restoredVersions }
 
-  // projects.ts
   get takenPaths() { return this.projectsMock.takenPaths }
   set takenPaths(value: ProjectsMock['takenPaths']) { this.projectsMock.takenPaths = value }
   get createProjectCalls() { return this.projectsMock.createProjectCalls }
@@ -353,29 +326,24 @@ export class MockPlatform implements Platform {
   set gitStatusCalls(value: ProjectsMock['gitStatusCalls']) { this.projectsMock.gitStatusCalls = value }
   get trustCalls() { return this.projectsMock.trustCalls }
 
-  // mail.ts: the mailbox as the Inbox sees it. A test or the demo puts a mail in with `seedMail`
   seedMail(...a: Parameters<MailMock['seed']>): ReturnType<MailMock['seed']> {
     return this.mailMock.seed(...a)
   }
-  // machines.ts
   get machinesList() { return this.machinesMock.machinesList }
   set machinesList(value: MachinesMock['machinesList']) { this.machinesMock.machinesList = value }
   get sshConfig() { return this.machinesMock.sshConfig }
   set sshConfig(value: MachinesMock['sshConfig']) { this.machinesMock.sshConfig = value }
   get probeAnswers() { return this.machinesMock.probeAnswers }
   set probeAnswers(value: MachinesMock['probeAnswers']) { this.machinesMock.probeAnswers = value }
-  /** Machines whose "Allow auto from a linked computer" a test turned off (#1273) */
   get hubAutoOff() { return this.machinesMock.hubAutoOff }
   get reconnectPlan() { return this.machinesMock.reconnectPlan }
   set reconnectPlan(value: MachinesMock['reconnectPlan']) { this.machinesMock.reconnectPlan = value }
   finishReconnect(...args: Parameters<MachinesMock['finishReconnect']>): void { this.machinesMock.finishReconnect(...args) }
 
-  // git.ts
   get gitDiffCalls() { return this.gitMock.gitDiffCalls }
   get gitState() { return this.gitMock.gitState }
   set gitState(value: GitMock['gitState']) { this.gitMock.gitState = value }
 
-  // files.ts
   get fileOps() { return this.filesMock.fileOps }
   get existsAsked() { return this.filesMock.existsAsked }
   get sessionFiles() { return this.filesMock.sessionFiles }
@@ -389,18 +357,15 @@ export class MockPlatform implements Platform {
   get revealedImages() { return this.filesMock.revealedImages }
   get revealedMessageFiles() { return this.filesMock.revealedMessageFiles }
 
-  // terminals.ts
   get terminalState() { return this.terminalsMock.terminalState }
   set terminalState(value: TerminalsMock['terminalState']) { this.terminalsMock.terminalState = value }
   get terminalCreateError() { return this.terminalsMock.createError }
   set terminalCreateError(value: TerminalsMock['createError']) { this.terminalsMock.createError = value }
 
-  // commands.ts
   get commandRuns() { return this.commandsMock.commandRuns }
   set commandRuns(value: CommandsMock['commandRuns']) { this.commandsMock.commandRuns = value }
   set stopDoesNotEnd(value: boolean) { this.commandsMock.stopDoesNotEnd = value }
 
-  // system.ts
   get nextPickedDirectory() { return this.systemMock.nextPickedDirectory }
   set nextPickedDirectory(value: SystemMock['nextPickedDirectory']) { this.systemMock.nextPickedDirectory = value }
   get nextPickedFile() { return this.systemMock.nextPickedFile }
@@ -420,7 +385,6 @@ export class MockPlatform implements Platform {
   get alerts() { return this.systemMock.alerts }
   set alerts(value: SystemMock['alerts']) { this.systemMock.alerts = value }
 
-  // keeper.ts
   get strayProcesses() { return this.keeperMock.strayProcesses }
   set strayProcesses(value: KeeperMock['strayProcesses']) { this.keeperMock.strayProcesses = value }
   get backgroundOn() { return this.keeperMock.backgroundOn }
@@ -432,7 +396,6 @@ export class MockPlatform implements Platform {
   get relaunchFails() { return this.keeperMock.relaunchFails }
   set relaunchFails(value: KeeperMock['relaunchFails']) { this.keeperMock.relaunchFails = value }
 
-  // updates.ts
   get registryVersion() { return this.updatesMock.registryVersion }
   set registryVersion(value: UpdatesMock['registryVersion']) { this.updatesMock.registryVersion = value }
   get updateChecks() { return this.updatesMock.updateChecks }
@@ -444,26 +407,22 @@ export class MockPlatform implements Platform {
   get applyReports() { return this.updatesMock.applyReports }
   set applyReports(value: UpdatesMock['applyReports']) { this.updatesMock.applyReports = value }
 
-  // projects.ts: the Delete project dialog's question (#1301)
   get deleteOutlooks() { return this.projectsMock.deleteOutlooks }
   get deleteOutlooksAsked() { return this.projectsMock.deleteOutlooksAsked }
   set deleteOutlookUnknown(value: boolean) { this.projectsMock.deleteOutlookUnknown = value }
   set deleteOutlookHold(value: Promise<void> | null) { this.projectsMock.deleteOutlookHold = value }
 
-  // themes.ts
   get themeFiles() { return this.themesMock.themeFiles }
   set themeFiles(value: ThemesMock['themeFiles']) { this.themesMock.themeFiles = value }
   get themeImportSources() { return this.themesMock.themeImportSources }
   set themeImportSources(value: ThemesMock['themeImportSources']) { this.themesMock.themeImportSources = value }
   get revealedThemes() { return this.themesMock.revealedThemes }
 
-  // preferences.ts
   get workspaceSnapshot() { return this.preferencesMock.workspaceSnapshot }
   set workspaceSnapshot(value: PreferencesMock['workspaceSnapshot']) { this.preferencesMock.workspaceSnapshot = value }
   get uiPrefs() { return this.preferencesMock.uiPrefs }
   set uiPrefs(value: PreferencesMock['uiPrefs']) { this.preferencesMock.uiPrefs = value }
 
-  // rules.ts
   get searchResults() { return this.rulesMock.searchResults }
   set searchResults(value: RulesMock['searchResults']) { this.rulesMock.searchResults = value }
   get searchMessagesError() { return this.rulesMock.searchMessagesError }
@@ -477,7 +436,6 @@ export class MockPlatform implements Platform {
   raiseHostRequest(...args: Parameters<HostRequestsMock['raiseHostRequest']>): string { return this.hostRequestsMock.raiseHostRequest(...args) }
   withdrawHostRequest(requestId: string): void { this.hostRequestsMock.withdrawHostRequest(requestId) }
   get hostRequestAnswers(): HostRequestsMock['hostRequestAnswers'] { return this.hostRequestsMock.hostRequestAnswers }
-  /** A dev browser tab the person trusted, for Settings → Permissions to list */
   seedDevTab(tab: DevTab): void { this.hostRequestsMock.devTabs.push(tab) }
   replaceApprovalUnseen(...args: Parameters<ApprovalsMock['replaceApprovalUnseen']>): ReturnType<ApprovalsMock['replaceApprovalUnseen']> { return this.approvalsMock.replaceApprovalUnseen(...args) }
   saveProposal(...args: Parameters<ProposalsMock['saveProposal']>): ReturnType<ProposalsMock['saveProposal']> { return this.proposalsMock.saveProposal(...args) }

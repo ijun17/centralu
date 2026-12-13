@@ -1,4 +1,3 @@
-/** Data-only policy for local signing; also used by the command before dispatch. */
 import { Buffer } from 'node:buffer'
 import { isNewer } from '../packaging/npm/centralu/bin/semver.mjs'
 import { releaseTag, ROOT } from './app-version.mjs'
@@ -44,11 +43,6 @@ export function chooseLocalVersion(base, installed, requested) {
   return version
 }
 
-/**
- * The release a local build is cut from: the newest release tag reachable from the checkout's HEAD
- * (#1501; git holds no version in a file). Read from trusted checkout data, never from an uploaded
- * manifest; the checkout must have its tags (the signing workflow fetches the whole history).
- */
 export function readReleaseBase(cwd = ROOT) {
   const tag = releaseTag(cwd)
   if (!tag) throw new Error('no release tag (v*) is reachable from the checkout, so there is no base version; fetch the tags')
@@ -84,9 +78,7 @@ export function validateLocalManifest(bytes, appVersion) {
   for (const raw of m.files) {
     const f = record(raw, 'file')
     fields(f, ['path', 'size', 'sha256', 'executable'], 'file')
-    // Narrower than the verifier: only the keeper and files inside host/ may be signed.
-    // eslint-disable-next-line no-control-regex
-    if (typeof f.path !== 'string' || /[\\\u0000-\u001f\u007f]/.test(f.path) || f.path.split('/').some((p) => !p || p === '.' || p === '..') || !(f.path === 'centralu-keeper' || f.path.startsWith('host/'))) throw new Error('unexpected content path')
+    if (typeof f.path !== 'string' || /[\\\p{Cc}]/u.test(f.path) || f.path.split('/').some((p) => !p || p === '.' || p === '..') || !(f.path === 'centralu-keeper' || f.path.startsWith('host/'))) throw new Error('unexpected content path')
     if (!Number.isSafeInteger(f.size) || f.size < 0 || typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256) || typeof f.executable !== 'boolean') throw new Error('invalid file metadata')
     const folded = f.path.replace(/[A-Z]/g, (c) => c.toLowerCase())
     if (seen.has(folded) || Buffer.compare(Buffer.from(previous), Buffer.from(f.path)) >= 0) throw new Error('files must be unique and sorted by UTF-8 bytes')

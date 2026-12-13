@@ -6,17 +6,9 @@ import { dirname, join } from 'node:path'
 import { autostartRemote, parseAutostartLine, removeAutostart } from './autostart.js'
 import { autostartCommand, parseConnectionLine, WINDOWS_INLINE_MAX, type RemoteRun, type RemoteSpec } from '../links/tunnel.js'
 
-/**
- * Starting a linked machine's host at boot from the hub (docs/plans/remote-hub.md §10.4, owner decision 4): the
- * command per shell, the line the remote answers, and how the hub reads it. The remote side, `centralu serve
- * --autostart`, is tooling/launcher-autostart.test.ts.
- */
-
 const decode = (cmd: string) => Buffer.from(cmd.split('-EncodedCommand ')[1]!, 'base64').toString('utf16le')
 
 describe('the autostart command per shell', () => {
-  // Run by a real sh, as a POSIX remote would: the Centralu that answers is the one the link's lookup finds.
-  // Skipped on Windows because the script is the remote's, and a Windows machine has no /bin/sh of its own to be that remote.
   it.skipIf(process.platform === 'win32')('a POSIX remote asks the managed launcher first, through the link’s own lookup', () => {
     const home = mkdtempSync(join(tmpdir(), 'cc-autostart-lookup-'))
     try {
@@ -43,7 +35,6 @@ describe('the autostart command per shell', () => {
     expect(wsl).toContain("wsl.exe -d 'Ubuntu-24.04' -- bash -lc")
     const inner = Buffer.from(/echo ([A-Za-z0-9+/=]+) \|/.exec(wsl)![1]!, 'base64').toString('utf8')
     expect(inner).toContain('then exec "$m" serve --autostart off;')
-    // The distro's own Centralu, never Windows' npm shim through /mnt/c
     expect(inner).toContain("grep -v '^/mnt/'")
     for (const spec of [{ shell: 'powershell' }, { shell: 'wsl', wslDistro: 'Ubuntu-24.04' }] as RemoteSpec[]) {
       expect(autostartCommand(spec, 'status')).toMatch(/^powershell -NoProfile -NonInteractive -EncodedCommand [A-Za-z0-9+/=]+$/)
@@ -71,7 +62,6 @@ describe('what the remote answers', () => {
       parseConnectionLine(JSON.stringify({ v: 1, port: 1, token: 't', version: '1', protocolVersion: 1, dataDir: '/d', hostRunning: true, autostart })).autostart
     expect(line({ on: true, how: 'systemd', linger: false })).toEqual({ on: true, how: 'systemd', linger: false })
     expect(line({ on: false, how: 'task', linger: null })).toEqual({ on: false, how: 'task', linger: null })
-    // Nothing to start it with cannot be on
     expect(line({ on: true, how: 'launchd' })).toEqual({ on: false, how: null, linger: null })
     expect(line({ on: 'yes', how: 'systemd' })).toBeUndefined()
     expect(line(undefined)).toBeUndefined()

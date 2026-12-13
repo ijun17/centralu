@@ -1,10 +1,3 @@
-/**
- * #418: a session's subagent steps go to the session archive without the session, come back under their cards, and leave for
- * good only from the session archive.
- *
- * The case measured: 46 MB of a 237 MB store were one live session's subagent steps, and the only way to let them go was
- * to delete the conversation.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -34,7 +27,6 @@ const KEEP_ALL = { projectId: 'p1', projectName: 'alpha', projectPath: '/tmp/p1'
 const A = 'toolu_a'
 const B = 'toolu_b'
 
-/** `n` steps of the subagent `parent` launched, each a reply naming its number */
 const steps = (s: Store, sessionId: string, parent: string, n: number) => {
   for (let i = 1; i <= n; i++) {
     s.messages.appendSubagentMessage(sessionId, parent, {
@@ -76,17 +68,14 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     expect(s.messages.loadSubagentMessages('s1', A)).toEqual([])
     expect(s.subagentSteps.trashedOf('s1', A)).toBe(3)
     expect(s.subagentSteps.trashedOf('s1', B)).toBe(2)
-    // An image a trashed step named is not a reply the window shows any more
     expect(s.messages.replyTextsContaining('s1', './shot.png')).toEqual([])
     expect(s.subagentSteps.listHeld()).toEqual([])
     expect(s.subagentSteps.listTrashed()).toEqual([
       expect.objectContaining({ sessionId: 's1', runs: 2, steps: 5, deletedAt: 1234 }),
     ])
-    // The conversation and the session are where they were
     expect(s.messages.loadMessages('s1', 200)).toEqual([said])
     expect(s.trash.isTrashed('s1')).toBe(false)
 
-    // A subagent still running numbers its next step after the archived ones, so the two never meet on a restore
     s.messages.appendSubagentMessage('s1', A, { role: 'assistant', kind: 'text', payload: { type: 'message_delta', sessionId: 's1', role: 'assistant', text: 'later' }, ts: 9 })
     expect(seqs(s.messages.loadSubagentMessages('s1', A))).toEqual([4])
 
@@ -113,7 +102,6 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     const s = seeded()
     session(s, 's3', null)
     for (const id of ['s1', 's2', 's3']) steps(s, id, A, 1)
-    // Neither the order they were made in nor its reverse, so the result cannot be the one SQLite happens to give equal times
     for (const id of ['s2', 's3', 's1']) await s.subagentSteps.trash(id, 100)
     expect(s.subagentSteps.listTrashed().map((t) => t.sessionId)).toEqual(['s1', 's3', 's2'])
     s.close()
@@ -140,7 +128,6 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     steps(s, 's1', B, 1)
     const [listed] = s.subagentSteps.listTrashed()
     const yields = vi.spyOn(globalThis, 'setImmediate')
-    // 5 trashed steps in chunks of 2: three chunks, the event loop let go between them
     expect(await s.subagentSteps.purge('s1', listed!.deletedAt, 2)).toBe(true)
     expect(yields).toHaveBeenCalledTimes(2)
     yields.mockRestore()
@@ -154,14 +141,12 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     s.close()
   })
 
-  // #418 review: deleting for good took steps archived after the window read it, more than it had said
   it('deleting for good takes only the steps moved up to what the window listed; a later move, even in the same millisecond, stays', async () => {
     const s = seeded()
     steps(s, 's1', A, 2)
     await s.subagentSteps.trash('s1', 100)
     const [seen] = s.subagentSteps.listTrashed()
     expect(seen).toMatchObject({ steps: 2, deletedAt: 100 })
-    // Another window moves the session's later steps, within the same millisecond
     steps(s, 's1', B, 3)
     await s.subagentSteps.trash('s1', 100)
     expect(s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ steps: 5, deletedAt: 101 })])
@@ -170,12 +155,10 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     expect(s.subagentSteps.trashedOf('s1', A)).toBe(0)
     expect(s.subagentSteps.trashedOf('s1', B)).toBe(3)
     expect(s.subagentSteps.listTrashed()).toEqual([expect.objectContaining({ runs: 1, steps: 3, deletedAt: 101 })])
-    // Nothing is left up to the bound: refused, so a second press does not reach the later move
     expect(await s.subagentSteps.purge('s1', seen!.deletedAt)).toBe(false)
     s.close()
   })
 
-  // #418 review: nothing held the bound that keeps a step written during a move under its card
   it('a step written while a move is under way stays under its card', async () => {
     const s = seeded()
     steps(s, 's1', A, 5)
@@ -188,7 +171,6 @@ describe("a session's subagent steps in the session archive without it (#418)", 
       }
       return real(cb)
     }) as unknown as typeof setImmediate)
-    // Chunks of 2: the step is written between the first chunk and the second
     expect(await s.subagentSteps.trash('s1', 100, 2)).toMatchObject({ steps: 5 })
     spy.mockRestore()
     expect(written).toBe(true)
@@ -202,7 +184,6 @@ describe("a session's subagent steps in the session archive without it (#418)", 
     steps(s, 's1', A, 3)
     await s.subagentSteps.trash('s1')
     await s.trash.trashSession('s1', KEEP_ALL)
-    // Not two entries for the same rows, and nothing to move, restore or purge on their own
     expect(s.subagentSteps.listTrashed()).toEqual([])
     expect(await s.subagentSteps.trash('s1')).toBeNull()
     expect(await s.subagentSteps.restore('s1')).toBe(false)
@@ -235,15 +216,13 @@ describe('v58 — trashed_at on subagent steps (#418)', () => {
     old.close()
     const raw = new Database(file)
     raw.exec(`DROP INDEX subagent_messages_trash; ALTER TABLE subagent_messages DROP COLUMN trashed_at`)
-    // The version just before this step (v57 is #1121's)
     raw.pragma('user_version = 57')
     raw.close()
 
     const s = new Store(file)
-    expect(s.migrationsRun).toBe(27) // v58, then v59 (#1134), v60 (#550), v61 (#1347), v62 (#1452), v63 (#1492), v64 (#1623), v65 (#1684), v66 (#1899), v67 (M3a-person), v68 and v69 (#2133), v70 (#1630), v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80 (#2633), v81 (#2633), v82 (#2633), v83 (#2633), v84 (#2816)
+    expect(s.migrationsRun).toBe(27)
     expect(seqs(s.messages.loadSubagentMessages('s1', A))).toEqual([1, 2])
     s.close()
-    // What the build before v58 writes names no trashed_at: such a step is under its card
     const older = new Database(file)
     older.prepare(`INSERT INTO subagent_messages (session_id, parent_call_id, seq, role, kind, payload, ts) VALUES ('s1', ?, 3, 'assistant', 'text', '{}', 3)`).run(A)
     older.close()

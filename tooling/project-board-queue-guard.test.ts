@@ -5,13 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { gitWrapper } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { SLOW } from './test-timing.js'
 import { g, GIT_ENV, githubStandIn } from './git-fixture.test-helpers.js'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { guardDrives, queueBusy } from '../.centralu/apps/project-board/queue-driver.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { BLAME_KEEP_MS, reachable, carried, cleanGreen, earlierFlakes, mainVerdict, nextStep, passedAfterBlame, rememberBlame, sortCommits } from '../.centralu/apps/project-board/main-guard.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { blameRestedOnMore } from '../.centralu/apps/project-board/main-revert.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { closesProblems } from '../.centralu/apps/project-board/rules.mjs'
 import { REPO_ROOT, R, SHA, ghCheck, ghRun, ghPr, type Gh, ghState, appRef, root, rt, fake, IDLE_SERVER, NO_TIERS, FAST_LAND, runtime, call, gh, patchGh, writes, ghCalls, filesNamed, queueFile, queueOnDisk, notices, until, polls, stateOf, short2, watch, seedQueue, landed, itemsOnDisk, appTmp, forgetApp } from './project-board-queue.test-helpers.js'
 
@@ -40,18 +36,15 @@ describe('agents find the board tool for the gh command they would type', { time
     const names = new Set(tools.map((t) => t.name))
     expect([...named].filter((n) => !names.has(n))).toEqual([])
     for (const n of ['queue_merge', 'rebase_stack', 'ci_status', 'read_failed_job', 'open_pr', 'comment', 'file_issue', 'release']) expect(named.has(n), n).toBe(true)
-    // An auto-tier change goes to integrate, by its name (#1259 step 3)
     expect(first.text).toContain('hand it over with integrate')
   })
 })
 
 describe('the watch command: the queuing session hears about its items', { timeout: 60_000 * SLOW }, () => {
   it('drives the queue while the app is stopped, and exits 3 with the attention message for its owner only', async () => {
-    // This app's server polls only at its start here, so the watch command is what drives the queue
     runtime(ghState({ prs: { '77': ghPr(77, { mergeStateStatus: 'DIRTY' }), '78': ghPr(78, { mergeStateStatus: 'DIRTY' }) } }), IDLE_SERVER)
     const mine = await call('queue_merge', { pr: 77, owner: 'tester' })
     await call('queue_merge', { pr: 78, owner: 'someone else' })
-    // The app goes away (Centralu stops an idle one)
     await rt!.dispose({ awaitTree: true })
     forgetApp()
     const dir = queueFile().replace(/[\\/]merge-queue\.json$/, '')
@@ -61,12 +54,9 @@ describe('the watch command: the queuing session hears about its items', { timeo
     const lines = r.out.trim().split('\n')
     expect(lines[0]).toMatch(/^Merge queue: #77 \(feat\(apps\): change 77\) needs attention: conflict\./)
     expect(r.out).not.toContain('#78')
-    // How to acknowledge it, or it stays listed (#1351)
     expect(lines[1]).toMatch(/^Ack it with the board app's ack tool once handled: ack\(\{ owner: "tester", seqs: \[\d+\] \}\)/)
     expect(lines[2]).toBe('1 still queued for tester. To hear about them, run again in the background:')
-    // Quoted only where the shell needs it, as queue_merge's own command is
     expect(lines[3]).toMatch(/merge-queue\.mjs"? watch --data "?.+"? --owner tester --after \d+$/)
-    // Its lease is let go: the next driver need not wait for it
     expect(filesNamed(dir, 'merge-queue.lease.json')).toEqual([])
   })
 
@@ -96,16 +86,6 @@ describe('the watch command: the queuing session hears about its items', { timeo
   })
 })
 
-// --- The main guard (#1259): main's full runs after landing on the fast tier --------------------------
-
-/**
- * Main as the guard finds it: a green commit, then `commits` (each changing its files), the last one red; pushed to a
- * bare repository standing for GitHub's, which the checkout fetches from (as the conflict tests' checkout does).
- */
-/**
- * Main's history: a green base, then `commits`. `reach`: the base holds the repository's own ci-changes.mjs, which the guard asks what
- * a commit reaches; `noisy`, one that prints a line before its answer
- */
 function mainRepo(commits: { subject: string; files: string[] }[], { reach = false }: { reach?: boolean | 'noisy' } = {}) {
   const { origin, work } = githubStandIn(root)
   writeFileSync(join(work, 'README.md'), 'base\n')
@@ -131,9 +111,7 @@ function mainRepo(commits: { subject: string; files: string[] }[], { reach = fal
   return { work, origin, green, shas }
 }
 
-/** A push run of build.yml on main (`id`, its commit, how it ended), long before any test runs */
 const mainRun = (id: number, sha: string, conclusion: string | null) => ({ ...ghRun(conclusion, 1, sha, { id, head_branch: 'main', event: 'push' }), created_at: '2026-10-17T08:00:00Z' })
-/** A bisect probe's run, made after the probe started (any time from now on) */
 const probeRun = (id: number, sha: string, conclusion: string) => ({ ...ghRun(conclusion, 1, sha, { id, head_branch: `queue/bisect-${sha.slice(0, 12)}`, event: 'workflow_dispatch' }), created_at: '2099-01-01T00:00:00Z' })
 const failedJob = (id: number, name: string) => ({ id, name, status: 'completed', conclusion: 'failure', steps: [{ name: 'pnpm test', conclusion: 'failure' }] })
 
@@ -156,7 +134,6 @@ function guardRuntime(repo: ReturnType<typeof mainRepo>, state: Gh, env: Record<
     gitWrapper(fake.bin),
   )
 }
-/** The guard's state in the queue file; none before the queue first writes it */
 const guardOnDisk = () => (filesNamed(join(root, 'data'), 'merge-queue.json').length ? (queueOnDisk().guard ?? {}) : {})
 const issues = (): { title: string; body: string }[] => gh().issues ?? []
 const mainRedNotices = () => notices().filter((e) => e.kind === 'main-red') as unknown as { kind: string; text: string; owner: string | null }[]
@@ -172,7 +149,6 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     const c = (sha: string, files: string[]) => ({ sha, files })
     const answer = { groups: { 'keeper e2e': 'host' }, reach: { a: false, b: true } }
     expect(reachable([c('a', ['docs/x.md']), c('b', ['apps/desktop/k.rs'])], answer).map((x: { sha: string }) => x.sha)).toEqual(['b'])
-    // No answer (no script at the red commit, or none from it): every candidate can reach
     expect(reachable([c('a', []), c('b', [])], null).map((x: { sha: string }) => x.sha)).toEqual(['a', 'b'])
     const commits = ['a', 'b', 'c', 'd'].map((sha) => c(sha, []))
     const confirm = { index: 2, how: 'by paths' }
@@ -208,19 +184,14 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     expect(mainRedNotices()).toHaveLength(1)
     expect(mainRedNotices()[0]!.owner).toBe('tester')
     expect(mainRedNotices()[0]!.text).toContain('Merge queue: main went red after #81 (feat(ui): change 81 (#81)) landed: verify failed at')
-    // More polls, main still red on that commit: nothing is filed or said again
     await polls(11)
     expect(issues()).toHaveLength(1)
     expect(mainRedNotices()).toHaveLength(1)
     expect(guardOnDisk().hunt).toMatchObject({ red: repo.shas[0], outcome: 'reverting', culprit: { sha: repo.shas[0] } })
-    // No bisect: the only candidate needs no probe (a batch for the revert the queue lands is its own run)
     expect((gh().dispatched ?? []).filter((d: { ref: string }) => d.ref.startsWith('queue/bisect-'))).toEqual([])
   })
 
-  // #2794 (2026-12-11): a host test failed on Windows after #2785, which changed only the window, its scenarios and documents; it
-  // was the only commit since the last green one, so it was blamed and a revert opened
   it("blames no commit whose files the failed job never runs for: the issue says so, and nothing is reverted", async () => {
-    // Its 15 files (92b6b29ac), the guard list in tooling/ among them
     const files = [
       'docs/design-system.md',
       'e2e/inbox-pane.spec.ts',
@@ -269,7 +240,6 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([['pr-create', `revert/${repo.shas[0]!.slice(0, 12)}`, 'revert: fix(host): a change 86']])
   })
 
-  /** A probe's branch, and a dispatch of it answered with a finished run on its commit */
   const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
   const answers = (list: [string, string, number][]) =>
     Object.fromEntries(list.map(([sha, conclusion, id]) => [`dispatch:${probe(sha)}`, { branchRuns: { [probe(sha)]: [probeRun(id, sha, conclusion)] } }]))
@@ -327,7 +297,6 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     await until(() => !!guardOnDisk().hunt?.endedAt, 'giving up')
     expect(guardOnDisk().hunt.culprit ?? null).toBe(null)
     expect(issues()[0]!.body).toContain("(a bisect step) had not finished after")
-    // The first probe, the middle of three: the first commit
     expect(writes().map(short2)).toContain(`delete ${probe(repo.shas[0]!)}`)
   })
 
@@ -379,7 +348,6 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     guardRuntime(repo, {
       branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'verify')] },
-      // GitHub shows the first probe's branch as it was before for two reads, and its first run starts on that old commit
       headStale: { n: 2 },
       dispatchStale: 1,
       on: {
@@ -391,9 +359,7 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect')
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c3 })
     expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c2), probe(c3)])
-    // Two stale reads, then the one that showed the commit, before the first dispatch
     expect(gh().headReads).toBeGreaterThanOrEqual(3)
-    // The run on the old commit is cancelled, once
     expect(writes().filter((w) => w[0] === 'cancel' && w[1] === '960')).toHaveLength(1)
   })
 
@@ -405,13 +371,11 @@ describe('the main guard finds what broke main after it landed (#1259)', { timeo
     guardRuntime(repo, {
       branchRuns: { main: [mainRun(990, c4, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'verify')] },
-      // The first dispatch ran on the old commit; the next two come cancelled, as a lost runner does
       dispatchStale: 1,
       on: { [`dispatch:${probe(c2)}`]: { branchRuns: { [probe(c2)]: [probeRun(991, c2, 'cancelled')] } } },
     })
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect to give up')
-    // The stray restart and the cancelled one are counted apart: three starts, where one shared count gave two
     expect(gh().dispatched.map((d: { ref: string }) => d.ref)).toEqual([probe(c2), probe(c2), probe(c2)])
   })
 
@@ -440,28 +404,23 @@ describe('the main guard reverts what broke main, at the front of the queue (#12
     const culprit = repo.shas[0]!
     seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: culprit, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
     guardRuntime(repo, redOn(repo, culprit))
-    // Stopped at the poll that reverts: the next one would read the revert's own CI
     await until(() => guardOnDisk().hunt?.outcome === 'reverting' && mainRedNotices().length > 0, 'the revert')
-    // The revert: on main's tip, undoing exactly the culprit (its file gone again), and nothing in the checkout moved
     const branch = `revert/${culprit.slice(0, 12)}`
     const tip = g(repo.origin, 'rev-parse', branch)
     expect(g(repo.origin, 'rev-parse', `${tip}^`)).toBe(culprit)
     expect(g(repo.origin, 'rev-parse', `${tip}^{tree}`)).toBe(g(repo.origin, 'rev-parse', `${repo.green}^{tree}`))
     expect(g(repo.work, 'status', '--porcelain')).toBe('')
     expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([['pr-create', branch, 'revert: feat(ui): change 81']])
-    // Its description says why it closes no issue, so queue_merge takes it when it is queued again by hand (#2449)
     expect(closesProblems(gh().prs['600'].body, '#600')).toEqual([])
     const item = queueOnDisk().items.find((i: any) => i.pr === 600)
     expect(item).toMatchObject({ state: 'waiting', owner: 'tester', author: 'writer', title: 'revert: feat(ui): change 81' })
     expect(item.front).toBeTruthy()
-    // Marked as the guard's own: the queue never holds this one for a release's or main's run waiting for a runner (#2115)
     expect(item.guardRevert).toBe(true)
     expect(mainRedNotices()[0]!.text).toContain('Reverted it in #600, queued at the front of the merge queue; it lands after the fast tier.')
     expect(issues()[0]!.body).toContain('Reverted it in #600')
     expect(guardOnDisk().hunt.revert).toMatchObject({ pr: 600, branch })
   })
 
-  // The release no longer makes a bump commit (#1143), so nothing about a commit's title or files exempts it from the revert
   it('finds a chore(release) commit that changes brand.ts as the culprit and reverts it like any other', async () => {
     const subject = 'chore(release): 1.2.3 (#81)'
     const file = 'packages/protocol/src/brand.ts'
@@ -473,7 +432,6 @@ describe('the main guard reverts what broke main, at the front of the queue (#12
     const branch = `revert/${culprit.slice(0, 12)}`
     const tip = g(repo.origin, 'rev-parse', branch)
     expect(g(repo.origin, 'rev-parse', `${tip}^`)).toBe(culprit)
-    // The green tree is restored
     expect(g(repo.origin, 'rev-parse', `${tip}^{tree}`)).toBe(g(repo.origin, 'rev-parse', `${repo.green}^{tree}`))
     expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([['pr-create', branch, `revert: ${subject.replace(/ \(#81\)$/, '')}`]])
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: culprit })
@@ -488,7 +446,6 @@ describe('the main guard reverts what broke main, at the front of the queue (#12
       { subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] },
       { subject: 'feat(ui): change 82 (#82)', files: ['packages/ui/src/a.ts'] },
     ])
-    // Red on #81; #82 landed on it since, changing the same file, its own run still going
     guardRuntime(repo, { ...redOn(repo, repo.shas[0]!), branchRuns: { main: [{ ...mainRun(991, repo.shas[1]!, null), status: 'in_progress' }, mainRun(990, repo.shas[0]!, 'failure'), mainRun(980, repo.green, 'success')] } })
     landedPr(repo.shas[0]!, 81)
     await call('merge_queue')
@@ -499,23 +456,15 @@ describe('the main guard reverts what broke main, at the front of the queue (#12
   })
 })
 
-/** The queue landed `commit` as #`pr` (the guard watches main once the queue has landed something) */
 function landedPr(commit: string, pr = 90) {
   seedQueue([{ repo: R, pr, lowers: [], owner: 'other', state: 'merged', commit, title: `change ${pr}`, updatedAt: new Date().toISOString(), reruns: {} }])
 }
 
-/**
- * The log of the e2e (webkit 4/5) job on 2026-10-21 (#1435), as GitHub keeps it: the browser install failed because a package
- * source answered 403, then the artifact upload that runs after a failure complained too, and was the line quoted.
- */
 const WEBKIT_INSTALL_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-webkit-install-403.txt'), 'utf8')
-/** content verify (macos-14) on 2026-10-28 (job 122750315759): the failing step's lines, cargo unable to resolve index.crates.io */
 const CRATES_DNS_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8')
-/** The artifact upload of `macos tests` on 2026-11-03 (job 125945853592): it kept the test times, and GitHub's artifact service could not be reached */
 const UPLOAD_ENOTFOUND_LOG = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-artifact-upload-enotfound.txt'), 'utf8')
 
 describe("the main guard does not revert a commit for the runner's own failure (#1435)", { timeout: 120_000 * SLOW }, () => {
-  /** e2e (webkit 4/5) as it ended on 2026-10-21: the browser install failed, the test step never ran, the upload that runs after a failure failed too */
   const webkitJob = (id: number) => ({
     id,
     name: 'e2e (webkit 4/5)',
@@ -532,7 +481,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
   })
   const secondAttempt = (sha: string, conclusion: string) => ({ ...mainRun(990, sha, conclusion), run_attempt: 2 })
   const quoted = 'E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease 403 Forbidden [IP: 13.107.246.40 443]'
-  /** Main red on `sha`'s run 990, a setup failure; `rerun` is what GitHub shows once the job was rerun */
   const redInSetup = (repo: ReturnType<typeof mainRepo>, sha: string, rerun: Gh) => ({
     branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
     jobs: { 990: [webkitJob(31)] },
@@ -541,9 +489,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
   })
   const reruns = () => writes().filter((w) => w[0] === 'rerun-failed')
 
-  // 2026-11-03: every test step of `macos tests` passed; only the artifact upload that keeps the test times failed ("Failed to
-  // FinalizeArtifact ... ENOTFOUND"). It was read as a test failure: the only commit since the last green one was blamed and a revert opened.
-  // The job is rerun first, as for any failure; the commit was hunted when the upload failed again (here one that changed the lockfile, which a failed setup step would hunt).
   it('reports a job whose only failed step is the upload that keeps the test times, failing again after the rerun, and reverts nothing', async () => {
     const repo = mainRepo([{ subject: 'chore(deps): bump a package (#81)', files: ['pnpm-lock.yaml'] }])
     const sha = repo.shas[0]!
@@ -601,7 +546,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
     expect(issues()[0]!.title).toBe(`Main is red at ${sha.slice(0, 7)}: an infrastructure failure, not reverted`)
     expect(issues()[0]!.body).toContain('Kind of failure: **infrastructure failure**')
     expect(issues()[0]!.body).toContain('The step that failed first: "Install WebKit"')
-    // The first error line of the step that failed first, not the artifact upload's "No files were found"
     expect(issues()[0]!.body).toContain(quoted)
     expect(issues()[0]!.body).not.toContain('No files were found')
     expect(issues()[0]!.body).toContain('failed the same way again after one rerun. None of the 1 commit since the last green one changed what the setup installs')
@@ -614,8 +558,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
     expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'infrastructure', step: 'Install WebKit', outcome: 'reported' })
   })
 
-  // #1699: cargo names an unreachable registry only in the causes under its error line; the recording (job 122750315759) is that
-  // job's failing step, replayed as the fetch step build.yml runs before anything builds
   it('reports crates that could not be fetched, failing the same way again, as infrastructure, and reverts nothing', async () => {
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
@@ -656,15 +598,11 @@ describe("the main guard does not revert a commit for the runner's own failure (
     expect(guardOnDisk().hunt).toMatchObject({ kind: 'test', outcome: 'reverting' })
   })
 
-  // #1503: three e2e shards ran out of time inside `playwright install` (a slow mirror). GitHub ends the job 'cancelled' and writes
-  // the reason only in its annotation, which the guard did not read for a cancelled job, so the second one looked like a plain
-  // cancel and was hunted like a test failure
   const outOfTime = (id: number, inStep: string) => ({
     ...webkitJob(id),
     conclusion: 'cancelled',
     steps: webkitJob(id).steps.map((s) => (s.name === inStep ? { ...s, conclusion: 'cancelled' } : s.name === 'Install WebKit' ? { ...s, conclusion: 'success' } : s.name.startsWith('Run actions/upload') ? { ...s, conclusion: 'skipped' } : s)),
   })
-  // #1507: the runner shut down under a job's tests; only the log says so. The first time it is the runner's, and the job is rerun.
   const SHUTDOWN_FIXTURE = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-runner-shutdown.txt'), 'utf8')
   const cutShort = (id: number, name: string) => ({ id, name, status: 'completed', conclusion: 'failure', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'pnpm e2e (shard 1/5)', conclusion: 'failure' }] })
 
@@ -681,11 +619,9 @@ describe("the main guard does not revert a commit for the runner's own failure (
     })
     await call('merge_queue')
     await until(() => guardOnDisk().hunt?.outcome === 'reverting' && mainRedNotices().length > 0, 'the revert')
-    // Once: the first shutdown is the runner's, the second on the same job is looked into as a test failure
     expect(reruns()).toEqual([['rerun-failed', '990']])
     expect(writes().filter((w) => w[0] === 'pr-create')).toHaveLength(1)
     expect(guardOnDisk().hunt).toMatchObject({ red: sha, kind: 'test', cause: 'runner', outcome: 'reverting' })
-    // The quote is the shutdown, not a test the shutdown cut short
     expect(JSON.stringify(guardOnDisk().hunt)).not.toContain('archive.spec.ts')
   })
 
@@ -776,7 +712,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
     expect(guardOnDisk().hunt).toMatchObject({ kind: 'test', outcome: 'reverting' })
   })
 
-  /** The install step failing for a reason of the commit's, not the network: a package that is not there */
   const UNKNOWN_PACKAGE_LOG = [
     '2026-10-21T04:11:03.5000000Z ##[group]Run pnpm exec playwright install --with-deps webkit',
     '2026-10-21T04:11:03.5300000Z ##[endgroup]',
@@ -818,7 +753,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
     await call('merge_queue')
     await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
     await polls(11)
-    // The first error line is "E: Unable to locate package": only the warning before it says the network
     expect(issues()[0]!.body).toContain('E: Unable to locate package')
     expect(issues()[0]!.body).toContain('Its failing step names the network or a package source')
     expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([])
@@ -848,7 +782,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
     landedPr(s2, 82)
     const at = (id: number, sha: string, conclusion: string | null, attempt: number) => ({ ...mainRun(id, sha, conclusion), run_attempt: attempt, ...(conclusion === null ? { status: 'in_progress' } : {}) })
     const green = mainRun(980, repo.green, 'success')
-    // A rerun in progress is not red, so main's newest red is the other run; each rerun then ends red again
     guardRuntime(repo, {
       branchRuns: { main: [at(991, s2, 'failure', 1), at(990, s1, 'failure', 1), green] },
       jobs: { 990: [webkitJob(31)], 991: [webkitJob(32)] },
@@ -883,7 +816,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const sha = repo.shas[0]!
     seedQueue([{ repo: R, pr: 81, lowers: [], owner: 'tester', author: 'writer', state: 'merged', commit: sha, title: 'feat(ui): change 81', updatedAt: new Date().toISOString(), reruns: {} }])
-    // GitHub took the request and showed nothing new: the run stays at its first attempt
     guardRuntime(repo, redInSetup(repo, sha, {}), { PROJECT_BOARD_QUEUE_RERUN_STUCK_MS: '300' })
     await call('merge_queue')
     await until(() => issues().length > 0 && mainRedNotices().length > 0, 'the report')
@@ -893,11 +825,6 @@ describe("the main guard does not revert a commit for the runner's own failure (
   })
 })
 
-/*
- * The culprit test runs the guard through three hunts, each poll a burst of processes. Idle it takes 5 s; next to 24 to 48
- * busy loops on 12 cores it took 76 to 176 s (#1571), so 180 s left no margin. The limit is 600 s, about 3.4 times the worst
- * seen; the waits inside end on the poll count, and name their state, long before it.
- */
 describe('the main guard with overlapping failures, and when it acts again (#1259 review)', { timeout: 600_000 * SLOW }, () => {
   it('finds a second culprit that landed after the first, probing its commit without the first, and never blames a known one or a revert again', async () => {
     const repo = mainRepo([
@@ -914,18 +841,14 @@ describe('the main guard with overlapping failures, and when it acts again (#125
       origin: repo.origin,
       branchRuns: { main: [going, mainRun(991, a, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 991: [failedJob(31, 'verify')], 992: [failedJob(32, 'verify')] },
-      // #82 without #81 still fails: it is a culprit of its own
       probeAnswers: { [`queue/bisect-${c.slice(0, 12)}`]: 'failure' },
     })
     await call('merge_queue')
-    // #81's run failed first: the only commit since the last green one, reverted in #600
     await until(() => guardOnDisk().hunt?.culprit?.sha === a && guardOnDisk().hunt?.endedAt, 'the first culprit')
     expect(guardOnDisk().known).toEqual([{ sha: a, subject: 'feat(ui): change 81 (#81)', pr: 600 }])
-    // #82's run fails while that is under way: not dropped, the next hunt, with #81 out of the candidates
     patchGh((s) => (s.branchRuns.main = [mainRun(992, c, 'failure'), mainRun(991, a, 'failure'), mainRun(980, repo.green, 'success')]))
     await until(() => guardOnDisk().hunt?.red === c && guardOnDisk().hunt?.endedAt, 'the second culprit')
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c, how: expect.stringContaining('bisected') })
-    // Its commit was probed without #81: a commit on #82 with #81's change taken out
     const probeBranch = `queue/bisect-${c.slice(0, 12)}`
     const probed = g(repo.origin, 'rev-parse', probeBranch)
     expect(g(repo.origin, 'rev-parse', `${probed}^`)).toBe(c)
@@ -934,7 +857,6 @@ describe('the main guard with overlapping failures, and when it acts again (#125
     expect(writes().filter((w) => w[0] === 'pr-create').map((w) => w[2])).toEqual(['revert: feat(ui): change 81', 'revert: feat(ui): change 82'])
     expect(issues().map((i) => i.title)).toEqual(['Main is red since #81 feat(ui): change 81', 'Main is red since #82 feat(ui): change 82'])
 
-    // #81's revert lands, and main is red on it (as #82 still is): nothing is left but known culprits and their reverts
     g(repo.work, 'revert', '--no-edit', a)
     g(repo.work, 'commit', '-q', '--amend', '-m', 'revert: feat(ui): change 81 (#600)')
     const rv = g(repo.work, 'rev-parse', 'HEAD')
@@ -951,7 +873,6 @@ describe('the main guard with overlapping failures, and when it acts again (#125
     const repo = mainRepo([{ subject: 'feat(ui): change 81 (#81)', files: ['packages/ui/src/a.ts'] }])
     const culprit = repo.shas[0]!
     const branch = `revert/${culprit.slice(0, 12)}`
-    // An earlier try pushed the revert and opened #640, then stopped before the issue
     g(repo.work, 'checkout', '-q', '-b', 'earlier', culprit)
     g(repo.work, 'revert', '--no-edit', culprit)
     const earlier = g(repo.work, 'rev-parse', 'HEAD')
@@ -977,21 +898,11 @@ describe('the main guard with overlapping failures, and when it acts again (#125
     const known = [{ sha: 'a', subject: 'feat: a (#81)', pr: 600 }]
     const { all, commits } = sortCommits(listed, known)
     expect(commits.map((x: { sha: string }) => x.sha)).toEqual(['b', 'd'])
-    // b landed after a and before its revert: it carries a; d is after the revert: it does not
     expect(carried(all, known, 1)).toEqual(['a'])
     expect(carried(all, known, 3)).toEqual([])
-    // Not reverted at all (a release bump, say): every later commit carries it
     expect(carried(all, [{ sha: 'a', subject: '', pr: null }], 3)).toEqual(['a'])
   })
 })
-
-// --- The integrator (#1259 step 3): an auto-tier branch lands without its session opening a pull request ------
-
-/**
- * Main as GitHub has it, with this repository's judge and rules (scripts/tier.mjs, .centralu/tiers.json) and a doc,
- * and `branches` made from it, each adding or changing its files; pushed to a bare repository standing for GitHub's,
- * which the queue's checkout fetches from. The checkout itself is left on a branch of its own with work not committed.
- */
 
 describe('the main guard does not blame a commit for a bisect probe the runner broke (#1453)', { timeout: 120_000 * SLOW }, () => {
   const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
@@ -1030,7 +941,6 @@ describe('the main guard does not blame a commit for a bisect probe the runner b
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt && issues().length > 0, 'the report', 60_000)
     await polls(11)
-    // Main's own red run (a test failure) is rerun first, then the probe's
     expect(rerunsOf()).toEqual([['rerun-failed', '990'], ['rerun-failed', '991']])
     expect(guardOnDisk().hunt.culprit).toBeUndefined()
     expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([])
@@ -1055,7 +965,6 @@ describe('the main guard does not blame a commit for a bisect probe the runner b
     })
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the bisect', 60_000)
-    // Main's own red run (a test failure) is rerun; the probe is not
     expect(rerunsOf()).toEqual([['rerun-failed', '990']])
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2 })
   })
@@ -1069,13 +978,6 @@ describe('the main guard does not blame a commit for a bisect probe the runner b
   })
 })
 
-/*
- * A red is a run whose failed jobs fail again when only they are rerun (#1496). On 2026-10-23 a flaky test failed once on a
- * commit that did not touch it, the hunt bisected a pass on the commit before and that one failure, and the queue opened a revert
- * of reviewed work. Main's red run is rerun once, and a pass makes it green. A failure that keeps passing its rerun is a break
- * after all (it fails now and then, or the rerun finds what the first attempt left behind), and a probe that fails in a test is red
- * on that failure: one that had to fail twice would be passed over for a break that fails half of its runs.
- */
 describe('the main guard blames a commit only for a test that fails again on a rerun (#1496)', { timeout: 120_000 * SLOW }, () => {
   const again = (id: number, sha: string, conclusion: string, probeBranch?: string) => ({ ...(probeBranch ? probeRun(id, sha, conclusion) : mainRun(id, sha, conclusion)), run_attempt: 2 })
   const flakyLog = 'FAIL unit tooling/fake-gh.test.ts > the shared fake gh > reads the state whole while the fake is rewriting it\nAssertionError: expected [ \'Unexpected end of JSON input\' ] to deeply equal []'
@@ -1096,7 +998,6 @@ describe('the main guard blames a commit only for a test that fails again on a r
     await until(() => guardOnDisk().green === sha && comments().length > 0, 'main green again, and the note')
     await polls(11)
     expect(reruns()).toEqual([['rerun-failed', '990']])
-    // No hunt, no probe, no revert, no issue, nothing told to the session that landed it
     expect(gh().dispatched ?? []).toEqual([])
     expect(writes().filter((w) => w[0] === 'pr-create' || w[0] === 'issue')).toEqual([])
     expect(issues()).toEqual([])
@@ -1141,12 +1042,10 @@ describe('the main guard blames a commit only for a test that fails again on a r
     })
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt, 'the culprit')
-    // Main's own red run is rerun once and fails again; neither probe is rerun
     expect(reruns()).toEqual([['rerun-failed', '990']])
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c2, how: expect.stringContaining('bisected') })
   })
 
-  // A flake the guard marked: the run's record in `guard.reruns`, as `noteFlakes` leaves it once the rerun passed
   const marked = (sha: string, line: string) => ({ attempt: 1, at: '2026-10-17T08:00:00Z', what: 'x', shutdown: false, jobs: ['verify'], test: true, sha, url: null, line, flaked: true })
   const line = flakyLog.split('\n')[0]!
 
@@ -1156,12 +1055,10 @@ describe('the main guard blames a commit only for a test that fails again on a r
     const probe = (sha: string) => `queue/bisect-${sha.slice(0, 12)}`
     landed(c3, { reruns: { '985': marked(c2, line), '975': marked(c1, line) } })
     guardRuntime(repo, {
-      // Runs 985 and 975 failed, passed their reruns, and are green now: the last run that never failed is the base
       branchRuns: { main: [mainRun(990, c3, 'failure'), mainRun(985, c2, 'success'), mainRun(975, c1, 'success'), mainRun(970, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'verify')], 991: [failedJob(41, 'verify')], 992: [failedJob(42, 'verify')] },
       logs: { '31': flakyLog },
       on: {
-        // The red commit itself first: it fails again, so the failure is bisected
         [`dispatch:${probe(c3)}`]: { branchRuns: { [probe(c3)]: [probeRun(992, c3, 'failure')] } },
         [`dispatch:${probe(c1)}`]: { branchRuns: { [probe(c1)]: [probeRun(991, c1, 'failure')] } },
       },
@@ -1169,9 +1066,7 @@ describe('the main guard blames a commit only for a test that fails again on a r
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt && issues().length > 0, 'the culprit')
     expect(reruns()).toEqual([])
-    // The two flakes are spent on this hunt: the next failure of the test is counted from one
     expect(Object.values(guardOnDisk().reruns).map((r: any) => r.counted)).toEqual([true, true])
-    // The first commit of the three, not the last one alone (the range started at the green run 985 would have blamed #83)
     expect(guardOnDisk().hunt.culprit).toMatchObject({ sha: c1, how: expect.stringContaining('bisected') })
     expect(guardOnDisk().hunt.green).toBe(repo.green)
     expect(issues()[0]!.body).toContain('The same test failed 3 times on main within its last 20 runs')
@@ -1186,7 +1081,6 @@ describe('the main guard blames a commit only for a test that fails again on a r
       branchRuns: { main: [mainRun(990, sha, 'failure'), mainRun(980, repo.green, 'success')] },
       jobs: { 990: [failedJob(31, 'verify')] },
       logs: { '31': flakyLog, '41': WEBKIT_INSTALL_LOG },
-      // The rerun's attempt fails in a step that sets the job up, before any test ran
       on: { 'rerun-failed:990': { branchRuns: { main: [again(990, sha, 'failure'), mainRun(980, repo.green, 'success')] }, jobs: { 990: [installFailure] } } },
     })
     await call('merge_queue')
@@ -1212,7 +1106,6 @@ describe('the main guard blames a commit only for a test that fails again on a r
     })
     await call('merge_queue')
     await until(() => !!guardOnDisk().hunt?.endedAt && issues().length > 0, 'the report')
-    // Only the red commit was run: no bisect, no culprit, no revert
     expect(gh().dispatched).toHaveLength(1)
     expect(guardOnDisk().hunt.culprit).toBeUndefined()
     expect(writes().filter((w) => w[0] === 'pr-create')).toEqual([])
@@ -1226,27 +1119,20 @@ describe('the main guard blames a commit only for a test that fails again on a r
     const earlier = (reruns: Record<string, unknown>, text: string) => earlierFlakes({ reruns, runs, line: ` First failure: ${text}` })
     const same = 'FAIL unit tooling/a.test.ts > waits 5s for the lock'
     expect(earlier({ 999: flake(`${same} 120ms`) }, `${same} 133ms`)).toEqual(['999'])
-    // Another test whose name has a duration in it is another test
     expect(earlier({ 999: flake('FAIL unit tooling/a.test.ts > waits 5s for the other 120ms') }, `${same} 133ms`)).toEqual([])
-    // A step's bare error names no test: two of them are not the same failure
     const bare = 'Process completed with exit code 1.'
     expect(earlier({ 999: flake(bare), 998: flake(bare) }, bare)).toEqual([])
-    // A flake a hunt has counted is spent
     expect(earlier({ 999: flake(same, { counted: true }), 998: flake(same) }, same)).toEqual(['998'])
-    // Only the newest 20 of main's runs count: 981 is the 20th, 980 is outside
     expect(earlier({ 981: flake(same) }, same)).toEqual(['981'])
     expect(earlier({ 980: flake(same) }, same)).toEqual([])
-    // The same test in another vitest shard (a file moves shard as files are added) is the same flake
     expect(earlier({ 999: flake(same, { jobs: ['verify (vitest 1/3)'] }), 998: flake(same, { jobs: ['verify (vitest 2/3)'] }) }, same).sort()).toEqual(['998', '999'])
   })
 
   it('starts the hunt at the newest clean green run older than the window, else the oldest one', () => {
     const run = (id: number, conclusion = 'success') => ({ id, status: 'completed', conclusion, headSha: `sha${id}` })
     const runs = Array.from({ length: 24 }, (_, i) => run(1000 - i))
-    // Runs 980 and older are outside the 20 newest; 979 passed after a rerun, so it is not clean
     expect(cleanGreen({ runs, reruns: { 980: { flaked: true } } })).toBe('sha979')
     expect(cleanGreen({ runs, reruns: {} })).toBe('sha980')
-    // A list no longer than the window: its oldest clean run
     expect(cleanGreen({ runs: runs.slice(0, 5), reruns: {} })).toBe('sha996')
     expect(cleanGreen({ runs: [run(1, 'failure')], reruns: {} })).toBeNull()
   })
@@ -1280,19 +1166,15 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
   it('guards for queued work, a batch, a hunt or an issue of its own, or a landing in the last hours; for nothing else', () => {
     const none = { items: [], batches: [], guard: {} }
     expect(guardDrives(none, NOW)).toMatchObject({ drives: false })
-    // A second machine whose queue once landed something, long ago
     expect(guardDrives({ ...none, items: [merged(30)] }, NOW)).toMatchObject({ drives: false, why: expect.stringContaining('landed nothing lately') })
     expect(guardDrives({ ...none, items: [{ state: 'closed', updatedAt: new Date(NOW).toISOString() }] }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, items: [merged(2)] }, NOW)).toMatchObject({ drives: true })
     for (const state of ['waiting', 'ci']) expect(guardDrives({ ...none, items: [{ state }] }, NOW)).toMatchObject({ drives: true })
-    // An item stuck in attention is work for a landing's window, not for ever (a second machine that once queued something)
     const attention = (hoursAgo: number) => ({ state: 'attention', updatedAt: new Date(NOW - hoursAgo * hour).toISOString() })
     expect(guardDrives({ ...none, items: [attention(1)] }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, items: [attention(5)] }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, items: [{ ...attention(5), attentionAt: new Date(NOW - hour).toISOString() }] }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, batches: [{ state: 'ci', members: [] }] }, NOW)).toMatchObject({ drives: true })
-    // Its own hunt, and the revert and issue it filed until it has taken them back
-    // Each named, with the commit, the run and what it filed: the reader cannot open the data folder of the machine it runs on
     const red = 'a'.repeat(40)
     expect(guardDrives({ ...none, guard: { hunt: { red, run: 7 } } }, NOW)).toEqual({ drives: true, why: "it is hunting the commit that turned main's red aaaaaaa (run 7)" })
     expect(guardDrives({ ...none, guard: { hunt: { red, run: 7, endedAt: 'x', issue: 5 } } }, NOW)).toEqual({ drives: true, why: "it follows issue #5, filed for main's red aaaaaaa (run 7)" })
@@ -1300,33 +1182,24 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
     expect(guardDrives({ ...none, guard: { hunt: { red: 'a', endedAt: 'x', issue: 5, retracted: { done: 'x' } } } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, guard: { hunt: { red: 'a', endedAt: 'x', outcome: 'explained' } } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, guard: { acting: { red: 'b'.repeat(40), issue: 9 } } }, NOW)).toEqual({ drives: true, why: "it is filing a revert and an issue for main's red bbbbbbb (issue #9)" })
-    // A rerun it asked for lately (its landing may be older: the rerun waits on runners), but not one from long ago
     expect(guardDrives({ ...none, items: [merged(4)], guard: { reruns: { 5: { at: new Date(NOW - hour).toISOString() } } } }, NOW)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, items: [merged(30)], guard: { reruns: { 5: { at: new Date(NOW - 20 * hour).toISOString() } } } }, NOW)).toMatchObject({ drives: false })
-    // A blame kept to be taken back (#2082) is its to follow, for days
     const blamed = { red, run: 1, endedAt: new Date(NOW - 20 * hour).toISOString(), issue: 5, revert: { pr: 4 } }
     expect(guardDrives({ ...none, guard: { blamed: [blamed] } }, NOW)).toEqual({
       drives: true,
       why: `it keeps revert #4 and issue #5, filed for main's red aaaaaaa (run 1), to take back if that run passes when rerun, until 2026-11-09 00:00 UTC`,
     })
-    // Kept for BLAME_KEEP_MS, as rememberBlame and passedAfterBlame keep it: one past that is not followed, and the next live entry is named
     const old = { ...blamed, run: 2, endedAt: new Date(NOW - BLAME_KEEP_MS - hour).toISOString() }
     expect(guardDrives({ ...none, guard: { blamed: [old] } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, guard: { blamed: [old, blamed] } }, NOW)).toMatchObject({ why: expect.stringContaining('(run 1)') })
     expect(guardDrives({ ...none, guard: { blamed: [{ run: 1, endedAt: new Date(NOW - 20 * hour).toISOString(), issue: 5, retracted: { done: 'x' } }] } }, NOW)).toMatchObject({ drives: false })
-    // A red main is never unguarded because the run for a landing waited on runners (#2115): its landing is 3.5 hours old, the run was still
-    // going at the last step, and it guards until a day has passed; one with no run going, or a landing from long ago, does not
     expect(guardDrives({ ...none, items: [merged(3.5)], guard: { pending: true, pendingShas: ['aaa'] } }, NOW)).toMatchObject({ drives: true, why: expect.stringContaining('still going') })
     expect(guardDrives({ ...none, items: [merged(3.5)], guard: { pending: false, pendingShas: [] } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, items: [merged(30)], guard: { pending: true, pendingShas: ['aaa'] } }, NOW)).toMatchObject({ drives: false })
-    // The run going is another instance's landing (a second machine must not guard for as long as the first one lands), or an older state names none
     expect(guardDrives({ ...none, items: [merged(20)], guard: { pending: true, pendingShas: ['bbb'] } }, NOW)).toMatchObject({ drives: false })
     expect(guardDrives({ ...none, items: [merged(20)], guard: { pending: true } }, NOW)).toMatchObject({ drives: false })
-    // An item with no readable time does not make a fresh landing read as long ago
     expect(guardDrives({ ...none, items: [{ state: 'merged' }, merged(1)] }, NOW)).toMatchObject({ drives: true })
-    // An attention a batch set has no attentionAt and a poll moves updatedAt: when it was queued is the fallback
     expect(guardDrives({ ...none, items: [{ state: 'attention', queuedAt: new Date(NOW - 5 * hour).toISOString(), updatedAt: new Date(NOW).toISOString() }] }, NOW)).toMatchObject({ drives: false })
-    // A person's word decides, either way
     expect(guardDrives(none, NOW, true)).toMatchObject({ drives: true })
     expect(guardDrives({ ...none, items: [{ state: 'waiting' }] }, NOW, false)).toMatchObject({ drives: false })
   })
@@ -1353,7 +1226,6 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
     expect(guardOnDisk().hunt ?? null).toBe(null)
     expect(guardOnDisk().passive.why).toContain('landed nothing lately')
     expect(queueBusy(queueOnDisk())).toBe(null)
-    // main is not even read for it
     expect(ghCalls().filter((a) => a.join(' ').includes('/actions/workflows/build.yml/runs'))).toEqual([])
   })
 
@@ -1411,7 +1283,6 @@ describe('only one instance guards main, the one with work of its own (#2087)', 
     expect(first.text).toContain('Main guard: passive (it holds no queued work and landed nothing lately).')
     expect(first.text).toContain('two instances that both landed lately both guard')
     expect(first.text).toContain('"drive": false')
-    // The stored reason follows the rule: told not to drive, the mark says so, not the reason it had
     mkdirSync(dataDirOnDisk(), { recursive: true })
     writeFileSync(join(dataDirOnDisk(), 'queue-driver.json'), JSON.stringify({ drive: false }))
     await until(() => String(guardOnDisk().passive?.why).includes('queue-driver.json'), 'the reason refreshed')
@@ -1427,11 +1298,9 @@ describe("the main guard takes back its revert and issue when the run it blamed 
   const closes = () => writes().filter((w) => w[0] === 'close')
   const mainGreenNotices = () => notices().filter((e) => e.kind === 'main-green')
   const onIssue = () => (gh().comments ?? []).filter((c: { issue: number }) => c.issue === 501)
-  // The hunt's own record, or the kept one once main went green over it; none left once it is taken back
   const entry = () => guardOnDisk().hunt ?? guardOnDisk().blamed?.[0]
   const retracted = () => !!entry()?.retracted?.done || entry() === undefined
 
-  /** A guard that blamed #82, the only commit since the last green one (its rerun failed too), reverted it in #600 and filed #501; the guard is then waiting for the next run */
   async function blamed({ oneFailure = false } = {}) {
     const repo = mainRepo([{ subject: 'feat(ui): change 82 (#82)', files: ['packages/ui/src/b.ts'] }])
     const c2 = repo.shas[0]!
@@ -1444,7 +1313,6 @@ describe("the main guard takes back its revert and issue when the run it blamed 
     await call('merge_queue')
     await until(() => guardOnDisk().hunt?.outcome === 'reverting' && mainRedNotices().length > 0, 'the revert')
     if (oneFailure) {
-      // As a run an older driver, or a person, blamed on after one failed attempt
       const file = queueFile()
       const q = JSON.parse(readFileSync(file, 'utf8'))
       q.guard.hunt.attempt = 1
@@ -1456,23 +1324,19 @@ describe("the main guard takes back its revert and issue when the run it blamed 
   it('closes the revert (out of the queue after the close) and the issue, each with the reason, when the blame rested on one failure, and tells the session that queued the commit', async () => {
     const { repo, c2 } = await blamed({ oneFailure: true })
     expect(guardOnDisk().hunt).toMatchObject({ run: 990, issue: 501, revert: { pr: 600 } })
-    // A person reruns the run; the same job passes
     patchGh((s) => (s.branchRuns = { main: [rerunPassed(990, c2, 3), mainRun(980, repo.green, 'success')] }))
     await until(retracted, 'the retraction')
     await polls(8)
-    // Closed once each, with the reason; the revert is gone from the queue and was never announced as closed without merging
     expect(closes()).toEqual([['close', '600', expect.stringContaining('passed when its jobs were run again (attempt 3)')]])
     expect(stateOfIssue(501)).toEqual({ state: 'closed', state_reason: 'not_planned' })
     expect(onIssue()).toHaveLength(1)
     expect(onIssue()[0].body).toContain('the failure was intermittent')
     expect(itemsOnDisk().some((i: { pr: number }) => i.pr === 600)).toBe(false)
     expect(notices().filter((e) => e.kind === 'closed')).toEqual([])
-    // The session that queued it hears that main is green: once
     expect(mainGreenNotices()).toHaveLength(1)
     expect(mainGreenNotices()[0]).toMatchObject({ owner: 'tester', text: expect.stringContaining(`main is green again at ${c2.slice(0, 7)}`) })
     expect(guardOnDisk().hunt ?? null).toBe(null)
     expect(guardOnDisk().green).toBe(c2)
-    // The note on the known failures issue does not say that nothing was blamed or reverted: something was, and is taken back
     const known = (gh().comments ?? []).filter((c: { issue: number }) => c.issue === 368)
     expect(known).toHaveLength(1)
     expect(known[0].body).toContain('a commit was blamed earlier (revert #600 and issue #501)')
@@ -1485,7 +1349,6 @@ describe("the main guard takes back its revert and issue when the run it blamed 
     patchGh((s) => (s.branchRuns = { main: [rerunPassed(990, c2, 3), mainRun(980, repo.green, 'success')] }))
     await until(retracted, 'the retraction')
     await polls(8)
-    // Main stays as it was: the unmerged revert is closed and out of the queue; the commit is not put back, and a person decides about the issue
     expect(closes()).toEqual([['close', '600', expect.stringContaining('The commit stays on main as it was; a person decides.')]])
     expect(itemsOnDisk().some((i: { pr: number }) => i.pr === 600)).toBe(false)
     expect(stateOfIssue(501)).toBeUndefined()
@@ -1513,14 +1376,12 @@ describe("the main guard takes back its revert and issue when the run it blamed 
 
   it('still takes the blame back when main went green over it first: the revert landed, its run passed, and only then the blamed run passed', async () => {
     const { repo, c2 } = await blamed({ oneFailure: true })
-    // The revert merged, and main's newest run is green: the hunt is over and its record is gone from the guard's state
     patchGh((s) => {
       s.prs['600'].state = 'MERGED'
       s.branchRuns = { main: [mainRun(995, 'a'.repeat(40), 'success'), mainRun(990, c2, 'failure'), mainRun(980, repo.green, 'success')] }
     })
     await until(() => guardOnDisk().hunt === null, 'main green')
     expect(guardOnDisk().blamed).toMatchObject([{ run: 990, issue: 501, revert: { pr: 600 } }])
-    // Then a person's rerun of the blamed run passes
     patchGh((s) => (s.branchRuns = { main: [mainRun(995, 'a'.repeat(40), 'success'), rerunPassed(990, c2, 3), mainRun(980, repo.green, 'success')] }))
     await until(() => onIssue().length > 0 && mainGreenNotices().length > 0, 'the retraction')
     await polls(6)
@@ -1533,7 +1394,6 @@ describe("the main guard takes back its revert and issue when the run it blamed 
 
   it('posts nothing twice across a restart, and leaves an issue a person closed alone', async () => {
     const { repo, c2 } = await blamed({ oneFailure: true })
-    // A try that stopped after its comment: the comment is on the issue (with its mark), the progress was not written
     patchGh((s) => {
       s.comments = [...(s.comments ?? []), { issue: 501, body: '<!-- main-guard-retract run=990 -->\nMain failed and passed.' }]
       s.branchRuns = { main: [rerunPassed(990, c2, 3), mainRun(980, repo.green, 'success')] }
@@ -1564,7 +1424,6 @@ describe("the main guard takes back its revert and issue when the run it blamed 
       s.branchRuns = { main: [rerunPassed(990, c2, 3), mainRun(980, repo.green, 'success')] }
     })
     await polls(4)
-    // Refused: nothing is taken out of the queue, announced or written down as done
     expect(itemsOnDisk().some((i: { pr: number }) => i.pr === 600)).toBe(true)
     expect(entry()?.retracted?.done).toBeUndefined()
     expect(closes()).toEqual([])
@@ -1577,7 +1436,6 @@ describe("the main guard takes back its revert and issue when the run it blamed 
   it('closes nothing while the run is still failing, when only a newer run passed, or when the red run is another one', async () => {
     const { repo, c2 } = await blamed()
     const hunt = guardOnDisk().hunt
-    // A newer run passing says nothing about the run that was blamed: the commit may be what it fixed
     patchGh((s) => (s.branchRuns = { main: [mainRun(995, 'a'.repeat(40), 'success'), mainRun(990, c2, 'failure'), mainRun(980, repo.green, 'success')] }))
     await polls(10)
     expect(closes()).toEqual([])
@@ -1590,17 +1448,14 @@ describe("the main guard takes back its revert and issue when the run it blamed 
     expect(passedAfterBlame({ hunt, runs: [run({ id: 991 })] })).toBeNull()
     expect(passedAfterBlame({ hunt: { ...hunt, retracted: { done: 'x' } }, runs: [run({})] })).toBeNull()
     expect(passedAfterBlame({ hunt: { ...hunt, endedAt: undefined }, runs: [run({})] })).toBeNull()
-    // A blame that rested on the failure coming again and again is not taken back by one rerun that passes: that is what it always does
     expect(passedAfterBlame({ hunt: { ...hunt, repeats: { times: 3, window: 10 } }, runs: [run({})] })).toBeNull()
     expect(passedAfterBlame({ hunt, runs: [run({})] })).toMatchObject({ id: 990 })
-    // Given up on, or older than a kept blame is
     expect(passedAfterBlame({ hunt: { ...hunt, retracted: { gaveUp: 'x' } }, runs: [run({})] })).toBeNull()
     expect(passedAfterBlame({ hunt: { ...hunt, endedAt: new Date(Date.now() - BLAME_KEEP_MS - 60_000).toISOString() }, runs: [run({})] })).toBeNull()
   })
 
   it('posts the comment it owes when a try stopped between closing the issue and commenting on it, not taking the close for a person', async () => {
     const { repo, c2 } = await blamed({ oneFailure: true })
-    // The first comment fails after the issue was closed (a 502): the next step finds it closed, with no mark
     patchGh((s) => {
       s.commentFails = 1
       s.branchRuns = { main: [rerunPassed(990, c2, 3), mainRun(980, repo.green, 'success')] }
@@ -1619,7 +1474,6 @@ describe("the main guard takes back its revert and issue when the run it blamed 
     })
     await until(() => entry()?.retracted?.gaveUp !== undefined, 'the retraction given up')
     expect(entry().retracted).toMatchObject({ tries: 10, gaveUp: expect.any(String) })
-    // The guard went on with its step each time: it read main and remembers its green commit
     expect(guardOnDisk().green).toBe(c2)
     expect(onIssue()).toEqual([])
   })
@@ -1628,16 +1482,13 @@ describe("the main guard takes back its revert and issue when the run it blamed 
     const NOW = Date.parse('2026-11-07T12:00:00Z')
     const ended = (over: object = {}) => ({ run: 990, endedAt: new Date(NOW - 3600_000).toISOString(), issue: 501, revert: { pr: 600 }, probe: { branch: 'x' }, ...over })
     expect(rememberBlame([], ended(), NOW)).toEqual([{ run: 990, endedAt: expect.any(String), issue: 501, revert: { pr: 600 } }])
-    // Nothing filed, still under way, or taken back already: nothing to keep
     expect(rememberBlame([], ended({ issue: undefined, revert: undefined }), NOW)).toBeNull()
     expect(rememberBlame([], ended({ endedAt: undefined }), NOW)).toBeNull()
     expect(rememberBlame([], ended({ retracted: { done: 'x' } }), NOW)).toBeNull()
-    // The list drops what is done or older than the bound, and the same run once
     const old = { run: 1, endedAt: new Date(NOW - BLAME_KEEP_MS - 1).toISOString() }
     const done = { run: 2, endedAt: new Date(NOW).toISOString(), retracted: { done: 'x' } }
     const kept = { run: 3, endedAt: new Date(NOW - 1000).toISOString() }
     expect(rememberBlame([old, done, kept, { run: 990, endedAt: new Date(NOW).toISOString() }], ended(), NOW)!.map((b: { run: number }) => b.run)).toEqual([3, 990])
-    // The evidence the blame rested on
     expect(blameRestedOnMore({ attempt: 1 })).toBe(false)
     expect(blameRestedOnMore({})).toBe(false)
     expect(blameRestedOnMore({ attempt: 2 })).toBe(true)
@@ -1647,7 +1498,6 @@ describe("the main guard takes back its revert and issue when the run it blamed 
 
   it('does not take a revert it could not read for gone: GitHub failing on the read is tried again, so the revert is still closed', async () => {
     const { repo, c2 } = await blamed({ oneFailure: true })
-    // The next two reads of any pull request are dropped connections, not GitHub saying the revert does not exist
     patchGh((s) => {
       s.viewLost = { n: 2 }
       s.branchRuns = { main: [rerunPassed(990, c2, 3), mainRun(980, repo.green, 'success')] }

@@ -1,11 +1,6 @@
 import type { Route } from '../links/routes.js'
 import { generatedFrom } from './method-rights-doc.js'
 
-/**
- * docs/generated/routes.md: how each RPC method reaches a linked machine, read off the declarations' routes (rpc.ts `ROUTES`).
- * Written by `pnpm docs:routes`; a test fails while the committed file and the routes disagree, so a route changed shows in a
- * review as a change of this document
- */
 const KINDS: readonly { kind: Route['kind']; says: string }[] = [
   { kind: 'hub', says: "the hub's own host, whatever the parameters say" },
   { kind: 'internal', says: "the hub's own agents' callbacks, never across a link" },
@@ -21,7 +16,6 @@ const KINDS: readonly { kind: Route['kind']; says: string }[] = [
 
 const code = (s: string) => `\`${s}\``
 
-/** What a route adds to its kind: the ids it reads, and what it rewrites */
 function details(r: Route): string[] {
   const out: string[] = []
   if (r.kind === 'project' && r.key !== undefined) out.push(`by ${code(r.key)}`)

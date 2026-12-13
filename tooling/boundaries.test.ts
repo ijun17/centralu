@@ -1,8 +1,3 @@
-/**
- * Evidence that the boundary rules "actually work". Checks that code violating the documented rules (docs/architecture.md §2,
- * platform-abstraction.md §6) triggers a lint error. Lints a virtual path without creating a
- * file.
- */
 import { describe, expect, it } from 'vitest'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 
@@ -13,14 +8,6 @@ async function lint(filePath: string, code: string) {
   return res?.messages ?? []
 }
 const ruleIds = (msgs: { ruleId?: string | null }[]) => msgs.map((m) => m.ruleId)
-
-/*
- * Two guards that read source files are lint rules (tooling/eslint-guards.js, #1606): the protocol writes no tool name
- * (`guard/no-tool-names`, #59), and the external app runtime borrows only the named physics modules from dev-services
- * (`guard/import-boundary`; dependency-cruiser's `host-app-runtime-physics-only` enforces the same list). That the app
- * runtime does not import the sessions that carry it (#97) is dependency-cruiser's `host-app-guest-pass` and
- * `host-app-runtime-physics-only`.
- */
 
 describe('ui layer boundary', () => {
   it('rejects importing a platform implementation', async () => {
@@ -97,12 +84,6 @@ describe('common layer boundary', () => {
   })
 })
 
-/*
- * `boundaries/element-types` is the table of docs/architecture.md §2, one allow-list per layer. It judges an import by what
- * it resolves to (tooling/eslint-import-resolver-cc), and for a long time resolved none of the `@cc/*` imports the packages
- * use, so it judged nothing (#1847). One case per layer: what it may import and what it may not. An allowed import is
- * checked next to a refused one, since on its own it passes whether or not the rule reads anything.
- */
 describe('layer table (boundaries/element-types)', () => {
   type Style = 'import' | 'export' | 'named-export' | 'dynamic'
   const refused = async (filePath: string, from: string, style: Style = 'import') => {
@@ -122,9 +103,7 @@ describe('layer table (boundaries/element-types)', () => {
     { file: 'packages/platform/src/ports/x.ts', allowed: ['@cc/protocol'], refused: ['@cc/common', '@cc/core'] },
     { file: 'packages/platform/src/web/x.ts', allowed: ['@cc/common', '@cc/platform/ports'], refused: ['@cc/core', '@cc/ui'] },
     { file: 'packages/ui/src/x.tsx', allowed: ['@cc/core', '@cc/platform/ports'], refused: ['@cc/platform/mock', '@cc/platform/tauri'] },
-    // a test takes the mock platform (docs/platform-abstraction.md §6), and no other implementation
     { file: 'packages/ui/src/x.test.tsx', allowed: ['@cc/platform/mock', '@cc/core'], refused: ['@cc/platform/tauri'] },
-    // `agent-host/src/apps/` is a folder of the host, not the apps layer
     { file: 'packages/agent-host/src/adapters/x.ts', allowed: ['@cc/common', '../../apps/contract.js'], refused: ['@cc/core', '@cc/ui'] },
     { file: 'packages/platform/src/x.ts', allowed: ['@cc/protocol', './ports/index.js'], refused: ['@cc/core', '@cc/ui', './web/index.js'] },
     { file: 'packages/platform/src/web/x.ts', allowed: ['../capabilities.js', '../engine.js'], refused: ['../../../ui/src/index.js'] },

@@ -8,16 +8,8 @@ import { CodexAdapter } from './index.js'
 import { CODEX_RECORDINGS, CODEX_REPLAY_SESSION, recordedVersion } from './recorded.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * The Codex adapter against recordings of the real app-server (#1498): its JSON-RPC lines, recorded at the process by
- * `scripts/frames-record.mts` driving this adapter through the scenario, played back in place of the app-server. A replay checks
- * what the adapter sends (each request by its method, each answer to the app-server whole) and what it makes of what came back;
- * the tests below read the events it emitted. A scenario's lines were never written by hand.
- */
-
 type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
 
-/** The recording of `name` played through the adapter; the recording's `<cwd>` is the folder the replay runs in */
 async function replay(dir: string, name: string): Promise<Replayed> {
   const recording = loadRecording(recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === dir)!.file(name))
   const named = scenariosFor('codex').find((s) => s.name === name)!
@@ -57,24 +49,17 @@ const stops = (events: NormalizedEvent[]) => events.filter((e) => e.type === 'st
 describe(`what the adapter makes of the app-server’s real turns (${recordedVersion()})`, () => {
   const run = (name: string) => replay(recordedVersion(), name)
 
-  /*
-   * #2553, #2552: a child under multi-agent v2 (codex-cli 0.172.0, gpt-6-luna, recorded on macOS). The child arrives as `subAgentActivity` items of the
-   * parent (started, interacted, completed) with its thread id, never as a `spawnAgent` collab call; its own items and turns reach the parent's
-   * connection with its threadId. `list_agents` sends no item at all.
-   */
   it('subagents-v2: the child launched by a started activity is linked, counted while it runs, and its steps and end close the launch card', async () => {
     const { events } = await replay(newestVersion(CODEX_RECORDINGS, 'subagents-v2'), 'subagents-v2')
     const calls = of(events, 'tool_call')
     const launch = calls.find((c) => c.summary.tool === 'spawnAgent')!
     expect(launch.summary.title).toBe('/root/agent')
     expect(calls.filter((c) => c.summary.tool === 'spawnAgent')).toHaveLength(1)
-    // The child is a background agent under that card while its turn runs, twice: the follow-up task started another turn
     const tasks = of(events, 'background_tasks')
     const runs = tasks.filter((t) => t.live.length > 0 && !tasks[tasks.indexOf(t) - 1]?.live.length)
     expect(runs).toHaveLength(2)
     expect(tasks.find((t) => t.live.length > 0)!.live[0]).toMatchObject({ kind: 'agent', description: '/root/agent', parentCallId: launch.callId })
     expect(tasks.at(-1)!.live).toEqual([])
-    // Its words are steps of the launch card, and the card closes only once its first turn has ended
     const steps = of(events, 'subagent_event').map((e) => e.step)
     expect(steps.flatMap((s) => (s.type === 'message_delta' ? [s.text] : []))).toEqual(['ready', 'done'])
     const closed = events.findIndex((e) => e.type === 'tool_result' && e.callId === launch.callId)
@@ -89,7 +74,6 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     const calls = of(events, 'tool_call')
     expect(calls.filter((c) => c.summary.tool === 'sendMessage').map((c) => c.summary.title)).toEqual(['Message to /root/agent', 'Message to /root/agent'])
     expect(calls.map((c) => c.summary.tool)).not.toContain('subAgentActivity')
-    // The parent's wait is its own row; the child waited too (its sender is the child), which is a step of the child
     expect(calls.filter((c) => c.summary.tool === 'wait')).toHaveLength(1)
     const stepTools = of(events, 'subagent_event').flatMap((e) => (e.step.type === 'tool_call' ? [e.step.summary.tool] : []))
     expect(stepTools).toEqual(['wait'])
@@ -149,7 +133,6 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
   })
 
   it('rate-limited: a turn whose every request the API answered 429 ends with one error, marked for the host to retry later (#2543)', async () => {
-    // Recorded against a model API of the recorder's own, with no sign-in; only 0.172.0 has it
     const { events, problems } = await replay('codex-0.172.0', 'rate-limited')
     expect(problems).toEqual([])
     expect(of(events, 'error').map((e) => e.error)).toEqual([
@@ -173,7 +156,6 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     expect(of(events, 'tool_output_delta').map((d) => d.text).join('')).toBe('long-done\n')
     expect(of(events, 'tool_result')).toMatchObject([{ ok: true, output: 'long-done\n' }])
     expect(ended(events)).toBe(1)
-    // Done within its turn: nothing is kept past it
     expect(of(events, 'background_tasks')).toEqual([])
   })
 
@@ -181,7 +163,6 @@ describe(`what the adapter makes of the app-server’s real turns (${recordedVer
     const { events } = await run('background-kept')
     const command = "/bin/zsh -lc 'sleep 25; echo kept-done'"
     const kept = events.findIndex((e) => e.type === 'background_tasks' && e.live.length > 0)
-    // Listed before the turn's end goes out, so the session is never idle without it
     expect(kept).toBeGreaterThan(-1)
     expect(kept).toBeLessThan(events.findIndex((e) => e.type === 'turn_complete'))
     expect(of(events, 'background_tasks')).toEqual([

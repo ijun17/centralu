@@ -1,88 +1,32 @@
-/**
- * The Keystroke-Level Model and Fitts's law, as pure functions (#518, docs/ux-metrics.md).
- *
- * The recorder (recorder.ts) writes down what a task physically did: which keys, which clicks and
- * where the pointer went, which waits. This file turns that into the model's operators: it decides
- * where the hand moves between keyboard and mouse (H), places the mental operators (M) by Card,
- * Moran & Newell's heuristic rules, prices every operator, and sums, compares and checks budgets.
- * No Playwright here, so `tooling/ux-klm.test.ts` tests it without a browser.
- */
-
 export type Operator = 'K' | 'P' | 'B' | 'H' | 'M' | 'R'
 export type Hand = 'keyboard' | 'mouse'
 
-/**
- * Seconds per operator. Card, Moran & Newell, *The Psychology of Human-Computer Interaction*
- * (1983), ch. 8, and the KLM paper (Card, Moran & Newell, "The keystroke-level model for user
- * performance time with interactive systems", CACM 23(7), 1980), Fig. 1.
- *
- * - K 0.28 s: the average non-secretary typist (40 wpm). The model's table runs from 0.08 s (the
- *   best typist, 135 wpm) through 0.2 s (an average skilled typist, 55 wpm) to 1.2 s (someone who
- *   does not know the keyboard). The slower value because the people this is for are not all
- *   developers; one value for every task, so two runs stay comparable.
- * - B 0.1 s: pressing *or* releasing a mouse button. A click is B B.
- * - H 0.4 s: moving the hand between the keyboard and the mouse.
- * - M 1.35 s: mental preparation, placed by the rules in `placeMentals`.
- */
 export const SECONDS = { K: 0.28, B: 0.1, H: 0.4, M: 1.35 } as const
 
-/**
- * Fitts's law in its Shannon form (MacKenzie 1992): `T = a + b·log2(D/W + 1)`.
- *
- * b = 0.1 s/bit is Card, Moran & Newell's Model Human Processor value for Fitts's slope (I_M,
- * 100 ms/bit, range 70–120). a = 0.8 s is this project's choice, not a fitted constant: it makes a
- * target of 3 bits (D/W = 7, a typical toolbar button across a window) cost the KLM's average P of
- * 1.1 s, so that a Fitts-priced P and the textbook P agree where they should. What the numbers are
- * for is comparing two versions of a task, and for that a and b only have to stay fixed.
- */
 const FITTS = { a: 0.8, b: 0.1 } as const
 
-/**
- * Hick–Hyman law, `T = I_C · log2(n + 1)` with I_C = 0.15 s/bit (Card, Moran & Newell 1983, the
- * Model Human Processor's choice reaction; Hick 1952, Hyman 1953). Reported beside a choice among
- * n items as a note: KLM's M already stands for the decision, so adding this too would count it twice.
- */
 const HICK_BITS_SECONDS = 0.15
 
 export type Box = { x: number; y: number; width: number; height: number }
 export type Point = { x: number; y: number }
 
-/** Where a pointing went and how hard the target was to hit */
 export type Pointing = {
   from: Point
   to: Point
-  /** Distance travelled, in CSS pixels */
   D: number
-  /** The target's width along the line of approach, in CSS pixels */
   W: number
-  /** Index of difficulty, log2(D/W + 1), in bits */
   ID: number
   seconds: number
 }
 
-/** A choice among n alternatives, priced by Hick–Hyman (a note, not part of the time) */
 export type Choice = { n: number; bits: number; seconds: number }
 
-/**
- * One thing the task did, as the recorder saw it. The operators come from these in `encode`.
- *
- * - `press`: one key or one chord (`ControlOrMeta+k` is two keys, one cognitive unit).
- * - `type`: a text string, one K per key (a capital or a shifted symbol is two: Shift and the key).
- * - `click`: point and click, P B B. `role` says whether the click selects a command (it gets an M)
- *   or an argument (placing the caret in a field: no M), Rule 0.
- * - `point`: point without clicking (hover to reveal), P.
- * - `drag`: point at the thing, press, carry it to where it goes, release: P B P B. A command, so
- *   one M before it (Rule 0); none between its parts (Rule 1).
- * - `wait`: the person waits for the app, R, measured.
- */
 export type Step =
   | {
       kind: 'press'
       label: string
       keys: string[]
-      /** Same cognitive unit as the step before (Rule 2): `ArrowDown ArrowDown` to the second item */
       continues?: boolean
-      /** Terminates something already terminated (Rule 3) */
       redundant?: boolean
       choice?: Choice
     }
@@ -92,19 +36,15 @@ export type Step =
   | { kind: 'drag'; label: string; grab: Pointing | null; drop: Pointing | null }
   | { kind: 'wait'; label: string; ms: number }
 
-/** An operator with its price, the step it came from, and why it is there */
 export type Op = { op: Operator; seconds: number; step: number; why?: string }
 
-/** Keys a string costs: one per character, plus Shift for a capital or a shifted symbol */
 export function strokesOf(text: string): number {
   let n = 0
   for (const ch of text) n += /[A-Z~!@#$%^&*()_+{}|:"<>?]/.test(ch) ? 2 : 1
   return n
 }
 
-/** `ControlOrMeta+Shift+a` → the keys pressed together */
 export function chordKeys(chord: string): string[] {
-  // Split the way Playwright's keyboard does: a '+' with nothing before it is the key itself (`Shift++`)
   const keys: string[] = []
   let building = ''
   for (const ch of chord) {
@@ -117,11 +57,6 @@ export function chordKeys(chord: string): string[] {
   return keys
 }
 
-/**
- * The target's width along the line of approach (MacKenzie & Buxton 1992): the chord of the box
- * through its centre in the direction of travel. Coming in level, a wide button is wide; coming
- * in from above, the same button is only as wide as it is tall.
- */
 export function widthAlong(box: Box, dx: number, dy: number): number {
   const len = Math.hypot(dx, dy)
   if (len === 0) return Math.min(box.width, box.height)
@@ -136,10 +71,6 @@ export function fittsSeconds(D: number, W: number, c: { a: number; b: number } =
   return c.a + c.b * Math.log2(D / W + 1)
 }
 
-/**
- * The pointing from `from` to the centre of `box`, or null when the pointer is already inside the
- * box: nothing to point at, the person only clicks.
- */
 export function pointing(from: Point, box: Box, c: { a: number; b: number } = FITTS): Pointing | null {
   const inside = from.x >= box.x && from.x <= box.x + box.width && from.y >= box.y && from.y <= box.y + box.height
   if (inside) return null
@@ -157,10 +88,6 @@ export function hick(n: number): Choice {
   return { n, bits, seconds: HICK_BITS_SECONDS * bits }
 }
 
-/**
- * The physical operators of the steps, with the hand switches, and every M candidate that Rule 0
- * asks for. Each M carries the rule that decides whether it stays, applied by `placeMentals`.
- */
 type Candidate = Op & { rule?: 'keep' | 'rule1?' | 'rule2' | 'rule3' | 'rule4-constant' | 'rule4-variable' }
 
 function physical(steps: Step[], hand: Hand): Candidate[] {
@@ -175,7 +102,6 @@ function physical(steps: Step[], hand: Hand): Candidate[] {
     const before = previousAction(steps, i)
     if (s.kind === 'press') {
       reach('keyboard', i)
-      // A key that ends a string just typed is its terminator (Rule 4); any other key is a command (Rule 0)
       const terminates = before?.kind === 'type'
       const rule: Candidate['rule'] = s.redundant
         ? 'rule3'
@@ -190,14 +116,11 @@ function physical(steps: Step[], hand: Hand): Candidate[] {
       for (const _ of s.keys) out.push({ op: 'K', seconds: SECONDS.K, step: i })
     } else if (s.kind === 'type') {
       reach('keyboard', i)
-      // Rule 0: no M inside a text string proper
       for (let k = 0; k < s.strokes; k++) out.push({ op: 'K', seconds: SECONDS.K, step: i })
     } else if (s.kind === 'click') {
       reach('mouse', i)
-      // Rule 0: an M before a P that selects a command, none before one that selects an argument
       if (s.role === 'command') out.push({ op: 'M', seconds: SECONDS.M, step: i, rule: s.continues ? 'rule2' : 'rule1?' })
       if (s.pointing) out.push({ op: 'P', seconds: s.pointing.seconds, step: i })
-      // Rule 1 by construction: the button press is anticipated by the pointing, so never an M between P and B
       out.push({ op: 'B', seconds: SECONDS.B, step: i }, { op: 'B', seconds: SECONDS.B, step: i })
     } else if (s.kind === 'point') {
       reach('mouse', i)
@@ -207,7 +130,6 @@ function physical(steps: Step[], hand: Hand): Candidate[] {
       out.push({ op: 'M', seconds: SECONDS.M, step: i, rule: 'rule1?' })
       if (s.grab) out.push({ op: 'P', seconds: s.grab.seconds, step: i })
       out.push({ op: 'B', seconds: SECONDS.B, step: i })
-      // Priced as a pointing: Fitts's law holds for dragging too, with a steeper slope (MacKenzie, Sellen & Buxton 1991) the model does not add
       if (s.drop) out.push({ op: 'P', seconds: s.drop.seconds, step: i })
       out.push({ op: 'B', seconds: SECONDS.B, step: i })
     } else {
@@ -217,27 +139,11 @@ function physical(steps: Step[], hand: Hand): Candidate[] {
   return out
 }
 
-/** The step before `i` that the person did, skipping waits */
 function previousAction(steps: Step[], i: number): Step | undefined {
   for (let j = i - 1; j >= 0; j--) if (steps[j]!.kind !== 'wait') return steps[j]
   return undefined
 }
 
-/**
- * Card, Moran & Newell's heuristic rules for placing M (1980, Fig. 2; 1983, p. 265), applied to
- * the candidates Rule 0 produced:
- *
- * - Rule 0: an M before every K that is not part of a text string proper, and before every P that
- *   selects a command (not an argument). `physical` puts them there, one per key or chord.
- * - Rule 1: if the operator after an M is fully anticipated by the one just before it, delete the
- *   M (P M K → P K). Applied here to an M between a P and a K or B. A click never gets an M
- *   between its P and its B in the first place.
- * - Rule 2: if a string of MKs belongs to one cognitive unit, delete all M's but the first. A chord
- *   is one press, so one M; a step marked `continues` belongs to the unit before it.
- * - Rule 3: if a K is a redundant terminator, delete the M before it.
- * - Rule 4: if a K terminates a constant string (a command name), delete the M before it; if it
- *   terminates a variable string (an argument: a message, a search), keep it.
- */
 function placeMentals(candidates: Candidate[]): Op[] {
   const out: Op[] = []
   for (let i = 0; i < candidates.length; i++) {
@@ -262,21 +168,15 @@ function strip(c: Candidate): Op {
   return op
 }
 
-/** The last operator that is a movement of the hand or the pointer (H and R do not anticipate anything) */
 function lastPhysical(ops: Op[]): Op | undefined {
   for (let i = ops.length - 1; i >= 0; i--) if (ops[i]!.op !== 'H' && ops[i]!.op !== 'R') return ops[i]
   return undefined
 }
 
-/** The operators of a task: hand switches, M's by the rules, every operator priced */
 export function encode(steps: Step[], hand: Hand): Op[] {
   return placeMentals(physical(steps, hand))
 }
 
-/**
- * The operators as one line, runs of three or more written once with their count (`M 2K` stays
- * `M K K`, twelve typed keys are `12K`).
- */
 export function operatorString(ops: Op[]): string {
   const parts: string[] = []
   for (let i = 0; i < ops.length; ) {
@@ -298,7 +198,6 @@ function countOps(ops: Op[]): Counts {
   return counts
 }
 
-/** A step as the report shows it */
 export type StepReport = {
   kind: Step['kind']
   label: string
@@ -309,16 +208,6 @@ export type StepReport = {
   waitMs?: number
 }
 
-/**
- * Whether a person who has never been told anything can take the path (owner, 2026-10-12):
- *
- * - `discoverable`: everything the path needs is on screen — buttons, menus, rows, a visible hint
- *   such as a dialog's "↵ Open". The mouse, or the keyboard only on what the screen shows (Tab,
- *   Enter on a focused control, typing into a field that has the caret). Budgets and the headline
- *   numbers are these paths.
- * - `shortcut`: needs knowing something the screen does not show — ⌘K, ⌘[, y/n/a, any chord. The
- *   expert's path: reported apart, never used to argue that a task is cheap.
- */
 export type Access = 'discoverable' | 'shortcut'
 
 const ACCESS_ORDER: readonly Access[] = ['discoverable', 'shortcut']
@@ -330,15 +219,11 @@ export type TaskResult = {
   access: Access
   operators: string
   counts: Counts
-  /** KLM execution time: every operator but R, in seconds */
   seconds: number
-  /** Measured time the task waited on the app (R), in milliseconds. Not part of `seconds`: see docs/ux-metrics.md */
   waitMs: number
-  /** Total pointer travel, in CSS pixels */
   travelPx: number
   steps: StepReport[]
   notes: string[]
-  /** Budget lines this run went over (empty when within budget or none declared) */
   breaches: string[]
 }
 
@@ -389,10 +274,6 @@ export function analyse(
   }
 }
 
-/**
- * Upper bounds a task may declare. `operators` counts every operator but R; the letters bound one
- * operator each. A run over any of them fails (docs/ux-metrics.md, "Budgets").
- */
 export type Budget = {
   seconds?: number
   operators?: number
@@ -413,13 +294,8 @@ export function budgetBreaches(r: Pick<TaskResult, 'seconds' | 'counts' | 'trave
   return out
 }
 
-/** A task the suite cannot run yet: its feature is not merged */
 export type PendingTask = { id: string; task: string; path: TaskResult['path']; access: Access; waitingOn: string; reason: string }
 
-/**
- * Version 2 tags every task and pending task with its `access`. A version 1 report (before
- * 2026-10-12) has none; `compareReports` borrows the tag from the other report.
- */
 export type Report = {
   version: 2
   engine: string
@@ -442,7 +318,6 @@ export function makeReport(engine: string, tasks: TaskResult[], pending: Pending
 const opsTotal = (c: Counts) => c.K + c.P + c.B + c.H + c.M
 const cell = (s: string) => s.replace(/\|/g, '\\|')
 
-/** What each group of paths is called in a report, discoverable first: those are the headline */
 const ACCESS_HEADING: Record<Access, string> = {
   discoverable: 'Discoverable paths: everything needed is on screen (the headline; budgets apply)',
   shortcut: 'Expert paths: need a shortcut known beforehand (reported apart, never the headline)',
@@ -451,10 +326,6 @@ const ACCESS_HEADING: Record<Access, string> = {
 const byAccess = <T extends { access?: Access }>(items: readonly T[], access: Access) =>
   items.filter((x) => (x.access ?? 'discoverable') === access)
 
-/**
- * The report as Markdown: the discoverable paths first, then the expert (shortcut) paths, each a
- * table with one row per task; then the pending tasks and anything over budget.
- */
 export function formatReport(r: Report): string {
   const lines: string[] = []
   for (const access of ACCESS_ORDER) {
@@ -490,12 +361,6 @@ export function formatReport(r: Report): string {
 
 const signed = (n: number, digits = 0) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toFixed(digits)
 
-/**
- * Two runs side by side: for each task, the operator counts and KLM time before and after, and
- * what changed, the discoverable paths first and the expert paths apart. A task in only one run is
- * listed as added or removed. A task's group is its tag in the later run, or the earlier one's when
- * it was removed; a version 1 report has no tags and takes them from the other.
- */
 export function compareReports(a: Report, b: Report): string {
   const before = new Map(a.tasks.map((t) => [t.id, t]))
   const after = new Map(b.tasks.map((t) => [t.id, t]))

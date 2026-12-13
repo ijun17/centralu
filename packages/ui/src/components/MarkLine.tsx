@@ -4,14 +4,8 @@ import { Fold } from './Fold.jsx'
 import { Pill } from './Pill.jsx'
 
 const Rule = () => <span className="h-px flex-1 bg-line" />
-/** A long line wraps before the rules are gone, so it still reads as a line between messages, not a box of text */
 const WIDE = 'max-w-[34rem]'
 
-/**
- * A line of the conversation that is not a message: a capsule between two rules, or a dashed box for a failure
- * (docs/design-system.md §7). With `folded`, the capsule is a button that opens it as a `Fold`; `open` is how it
- * starts, `onOpen` hears each opening (the mail line reads what it shows then).
- */
 export function MarkLine({
   icon,
   failed,

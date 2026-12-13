@@ -6,36 +6,15 @@ import { expandHome } from '../os/rules.js'
 import { runSsh, SshRunFailure } from '../links/ssh-run.js'
 import { lastLine } from '../links/tunnel.js'
 
-/**
- * The hosts of the person's ssh config, for the Add machine dialog (#514): the dialog lists them,
- * as VS Code's Remote-SSH does, so linking a machine needs no typing.
- *
- * Read here, by the host, and never by the window. Only the config's text is read, the way OpenSSH
- * reads it (readconf.c): `Include` takes globs and paths relative to `~/.ssh` and is read where it
- * stands, nested at most 16 deep; `Host` takes several patterns, quoted or not; `Match` opens a block
- * whose conditions only ssh can evaluate. What an alias resolves to is asked of `ssh -G`, which prints
- * the resolved configuration and exits before it loads any key, so no `IdentityFile` is ever opened,
- * by this file or by ssh.
- */
-
-/** One concrete alias, where it is declared */
 type ConfigHost = { alias: string; file: string; line: number }
 
 export type ConfigRead = {
   hosts: ConfigHost[]
-  /** What was left out, in words for the person */
   notes: string[]
 }
 
-/** OpenSSH's READCONF_MAX_DEPTH: an `Include` nested deeper is refused there too */
 const MAX_DEPTH = 16
 
-/**
- * One config line as OpenSSH 8.7+ splits it (`argv_split` with comments): the keyword ends at
- * whitespace or one `=`, arguments are separated by whitespace, double or single quotes group, a
- * backslash takes the next quote, backslash or space literally, and a `#` that starts an argument
- * ends the line. Null for a blank line or a comment.
- */
 export function splitConfigLine(raw: string): { keyword: string; args: string[] } | null {
   const m = /^\s*([^\s=#]+)\s*(?:=\s*)?([\s\S]*)$/.exec(raw)
   if (!m) return null
@@ -68,14 +47,12 @@ export function splitConfigLine(raw: string): { keyword: string; args: string[] 
   return { keyword: m[1]!.toLowerCase(), args }
 }
 
-/** An alias the person can link: not a pattern (`*`, `?`), not negated, not empty */
 export function isConcreteAlias(pattern: string): boolean {
   return pattern.length > 0 && !/[*?]/.test(pattern) && !pattern.startsWith('!') && !pattern.startsWith('-') && !/\s/.test(pattern)
 }
 
 const MAGIC = /[*?[]/
 
-/** A glob(3) segment as a regular expression: `*`, `?`, `[...]` and `[!...]`; a leading dot is matched only by a dot */
 function segmentRe(seg: string): RegExp {
   let re = ''
   for (let i = 0; i < seg.length; i++) {
@@ -96,13 +73,8 @@ function segmentRe(seg: string): RegExp {
   return new RegExp(`^${re}$`)
 }
 
-/**
- * What a path with glob characters names, sorted as glob(3) sorts: only regular files, a missing
- * folder matching nothing. A path with no glob character is answered as itself
- */
 export function expandGlob(path: string): string[] {
   if (!MAGIC.test(path)) return [path]
-  // The OS's own separator: on a Windows hub `normalize` turns the config's `/` into `\`
   const norm = normalize(path)
   const root = parse(norm).root
   let found = [root || '.']
@@ -137,15 +109,10 @@ export function expandGlob(path: string): string[] {
   })
 }
 
-/** `~` for the home folder, for what the person reads */
 function tildePath(path: string, home: string): string {
   return path === home ? '~' : path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path
 }
 
-/**
- * The concrete aliases of a user ssh config and what it includes, in the order ssh reads them, each
- * once (the first declaration wins, as ssh's first obtained value does)
- */
 export function readSshConfig(opts: { file: string; home: string }): ConfigRead {
   const hosts: ConfigHost[] = []
   const notes: string[] = []
@@ -154,7 +121,6 @@ export function readSshConfig(opts: { file: string; home: string }): ConfigRead 
   const where = (file: string, line: number) => `${tildePath(file, opts.home)}:${line}`
   const reading: string[] = []
   const read = (file: string, depth: number) => {
-    // A file that includes itself, directly or not: ssh would stop at the depth limit; reading it again adds nothing
     if (reading.includes(file)) {
       notes.push(`${tildePath(file, opts.home)} includes itself; it was read once`)
       return
@@ -163,7 +129,6 @@ export function readSshConfig(opts: { file: string; home: string }): ConfigRead 
     try {
       text = readFileSync(file, 'utf8')
     } catch (err) {
-      // The top file missing is the ordinary case (no config yet); an Include that names nothing is skipped by ssh too
       if (depth > 0 && (err as NodeJS.ErrnoException).code !== 'ENOENT') notes.push(`${tildePath(file, opts.home)} could not be read`)
       return
     }
@@ -186,7 +151,6 @@ export function readSshConfig(opts: { file: string; home: string }): ConfigRead 
           continue
         }
         for (const arg of split.args) {
-          // Windows' OpenSSH reads `~\` as `~/` (#849; measured with 9.5p2: `Include ~\x` is "include ~/x")
           let path = expandHome(arg, opts.home, familyOf()) ?? arg
           if (path.startsWith('~')) {
             notes.push(`An Include of another user's folder (${where(file, n + 1)}) was not read`)
@@ -200,16 +164,11 @@ export function readSshConfig(opts: { file: string; home: string }): ConfigRead 
   }
   read(opts.file, 0)
   if (matches.length > 0) {
-    // Its conditions are ssh's to evaluate (exec, user, host); the hosts' details from `ssh -G` already include what it sets
     notes.push(`${matches.length === 1 ? 'A Match block' : `${matches.length} Match blocks`} (${matches.join(', ')}) ${matches.length === 1 ? 'is' : 'are'} not listed; ssh still applies ${matches.length === 1 ? 'it' : 'them'}`)
   }
   return { hosts, notes }
 }
 
-/**
- * What `ssh -G <alias>` resolves: the three fields the dialog shows, and the proxy ssh would go through, which the
- * Assistant's add_machine card shows too (#1219; null when none is set)
- */
 export type ResolvedHost = {
   hostName: string | null
   user: string | null
@@ -219,7 +178,6 @@ export type ResolvedHost = {
   error: string | null
 }
 
-/** `ssh -G`'s lines, `keyword value`, the first of each keyword */
 export function parseSshG(stdout: string): Omit<ResolvedHost, 'error'> {
   const first = new Map<string, string>()
   for (const line of stdout.split('\n')) {
@@ -227,7 +185,6 @@ export function parseSshG(stdout: string): Omit<ResolvedHost, 'error'> {
     if (m && !first.has(m[1]!.toLowerCase())) first.set(m[1]!.toLowerCase(), m[2]!)
   }
   const port = Number(first.get('port'))
-  // ssh -G prints `none` for a proxy that is not set, or leaves the keyword out
   const set = (keyword: string) => {
     const v = first.get(keyword)
     return v && v.toLowerCase() !== 'none' ? v : null
@@ -243,13 +200,11 @@ export function parseSshG(stdout: string): Omit<ResolvedHost, 'error'> {
 
 export type SshGOptions = {
   ssh?: string
-  /** `ssh -F`, for tests: the config ssh reads instead of the person's */
   configFile?: string
   env?: NodeJS.ProcessEnv
   timeoutMs?: number
 }
 
-/** `ssh -G -- <alias>`: no connection, no key loaded (ssh exits after printing its configuration) */
 export function resolveAlias(alias: string, opts: SshGOptions = {}): Promise<ResolvedHost> {
   const args = [...(opts.configFile ? ['-F', opts.configFile] : []), '-G', '--', alias]
   const none = (error: string): ResolvedHost => ({ hostName: null, user: null, port: null, error })
@@ -262,24 +217,16 @@ export function resolveAlias(alias: string, opts: SshGOptions = {}): Promise<Res
   )
 }
 
-/** The most aliases listed, each one `ssh -G`; a config past it is said in a note */
 export const MAX_HOSTS = 100
-/** How many `ssh -G` run at once */
 const RESOLVE_AT_ONCE = 8
 
 export type SshHostsOptions = SshGOptions & {
-  /** The home folder (`~`), for `~/.ssh/config` and relative includes */
   home?: string
-  /** For tests: what resolves an alias in place of `ssh -G` */
   resolve?: (alias: string) => Promise<ResolvedHost>
 }
 
 export type ListedHost = ConfigHost & Omit<ResolvedHost, 'error'>
 
-/**
- * The person's `~/.ssh/config` (or `configFile`), its concrete aliases resolved, at most `MAX_HOSTS`.
- * An alias ssh cannot resolve is listed without its details; when ssh cannot resolve any, that is a note
- */
 export async function listSshHosts(opts: SshHostsOptions = {}): Promise<{ configFile: string; hosts: ListedHost[]; notes: string[] }> {
   const home = opts.home ?? homedir()
   const file = opts.configFile ?? join(home, '.ssh', 'config')

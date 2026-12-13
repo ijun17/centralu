@@ -4,12 +4,6 @@ import { OriginPorts } from './origin-ports.js'
 import { ViewHost, type AppRef, type ViewSource } from './view-host.js'
 import { VIEW_MIME_TYPE } from './view-document.js'
 
-/**
- * The record a planned hand-over leaves for the next host (#280 step 4). The seam with a real
- * runtime, a conversation's views and the RPC door is covered by inline-views.test.ts ("a planned
- * hand-over to the next host"); the address surviving behind a front door by view-host.test.ts.
- */
-
 const NOTES: AppRef = { projectId: 'p1', appId: 'notes' }
 
 function settings(): HandoverSettings & { values: Map<string, string> } {
@@ -48,7 +42,6 @@ describe('the view hand-over record', () => {
     expect(restoreViewHandover(s, next, null, 1_000 + 5_000)).toEqual({ restored: 1, skipped: 0 })
     expect(next.describe(id)).toEqual({ app: NOTES, uri: 'ui://notes/board' })
     expect(s.values.has(VIEW_HANDOVER_KEY)).toBe(false)
-    // A second start finds nothing to reopen
     expect(restoreViewHandover(s, host(), null, 1_000 + 6_000)).toEqual({ restored: 0, skipped: 0 })
   })
 
@@ -103,7 +96,6 @@ describe('the view hand-over record', () => {
     expect(release).toHaveBeenCalledTimes(1)
   })
 
-  // #384: the record is written by the previous host, which may be another build
   it('an element that is not a view is skipped, and the rest of the record still reopens', () => {
     const s = settings()
     const first = host()

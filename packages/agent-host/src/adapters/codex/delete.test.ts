@@ -1,18 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * Deleting the original conversation (dogfooding 2026-09-07: "created a worktree session by
- * mistake and it will not delete").
- *
- * The measured circumstances: codex only issues the id at thread/start and writes the rollout
- * file on **the first turn**. A session that never had a single message exchanged has no file to
- * delete, so thread/delete rejects it with -32600, and if that rejection is thrown from the
- * sessions module, neither the session row nor the worktree gets removed.
- *
- * Contract: **a request to delete something that does not exist succeeds**, and every other
- * failure is still thrown.
- */
 const state = vi.hoisted(() => ({
   requests: [] as string[],
   fail: null as string | null,
@@ -68,7 +56,6 @@ describe('codex deleteExternalConversation', () => {
   })
 })
 
-/** The delete closed its client with a bare `await client.dispose()`, whose failure replaced the outcome (#428) */
 describe('a short-lived codex client that fails to close', () => {
   it('still reports the delete as done', async () => {
     state.disposeFails = true

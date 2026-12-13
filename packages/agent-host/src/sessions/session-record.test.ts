@@ -12,12 +12,6 @@ import { SessionRecord, STREAM_FLUSH_CHARS, STREAM_FLUSH_MS, type SessionRecordH
 import { SessionTable } from './session-core.js'
 import { noModules } from './other-modules.test-helpers.js'
 
-/*
- * What a session's events leave in the store, on its own (#428): one row per streamed message, closed at a boundary
- * and only then searchable (#66), a new row when the message changes (#212), and the events that are their own rows.
- * The sessions module's tests (messages, search, transcripts) run the same rules through real turns.
- */
-
 let store: Store
 let rec: SessionRecord
 const m = { id: 's', lastSeq: 0 } as SessionInfo
@@ -65,7 +59,6 @@ describe('a streamed message', () => {
   })
 
   it("a notice an adapter sends mid-reply is a row of its own, and the reply goes on in a row after it", () => {
-    // The chunks Codex's adapter sends for /goal while the model writes (adapters/codex/compact.test.ts)
     rec.persistMessage(delta('Looking at the tests.', 'msg-1'), m)
     rec.persistMessage(delta('Goal set: all tests green', 'centralu-notice-1'), m)
     rec.persistMessage(delta(' Still looking.', 'msg-1'), m)
@@ -89,13 +82,6 @@ describe('a streamed message', () => {
   })
 })
 
-/*
- * What a host that dies mid-answer leaves on disk (#66, #845). An open message is written when it starts and then only
- * every STREAM_FLUSH_CHARS characters or STREAM_FLUSH_MS, so that much is the most a crash may lose. A regression
- * there (a flush that never comes, or one that writes a stale body) loses a streaming reply on a crash and passes
- * every test that closes the stream first. Read here through a second connection on the file while the stream is
- * still open: what another process finds after this one is gone.
- */
 describe('a message still streaming when the host dies', () => {
   let dir = ''
   let disk: Database.Database
@@ -123,7 +109,6 @@ describe('a message still streaming when the host dies', () => {
     expect(onDisk(seq)).toBe('A')
     let said = 'A'
     let flushes = 0
-    // Every size from the first chunk to a few times the bound, one character at a time
     for (let i = 1; i <= 3 * STREAM_FLUSH_CHARS + 5; i++) {
       const before = onDisk(seq)!
       const chunk = String.fromCharCode(97 + (i % 26))
@@ -133,7 +118,6 @@ describe('a message still streaming when the host dies', () => {
       if (now !== before) flushes++
       expect(said.startsWith(now)).toBe(true)
       expect(said.length - now.length).toBeLessThan(STREAM_FLUSH_CHARS)
-      // Written exactly when the unwritten part reaches the bound, and not before
       expect(now === said).toBe(i % STREAM_FLUSH_CHARS === 0)
     }
     expect(flushes).toBe(3)
@@ -148,18 +132,12 @@ describe('a message still streaming when the host dies', () => {
     vi.setSystemTime(1_000_000 + STREAM_FLUSH_MS)
     rec.persistMessage(delta('arrives'), m)
     expect(onDisk(seq)).toBe('slow answer arrives')
-    // The clock restarts at that write
     vi.setSystemTime(1_000_000 + 2 * STREAM_FLUSH_MS - 1)
     rec.persistMessage(delta('.'), m)
     expect(onDisk(seq)).toBe('slow answer arrives')
   })
 })
 
-/*
- * A message written while tools run (#2657): Codex sends the chunks of one agentMessage with tool calls starting and
- * ending between them. The order is the one #2657 read in a real session's stored rows; the notifications are the real
- * app-server's (long-command recording), only reordered to it.
- */
 describe('a message that tools interrupt', () => {
   const call = { type: 'tool_call', sessionId: 's', callId: 'c1', summary: { tool: 'Read', title: 'Read' } } as NormalizedEvent
   const kinds = () => store.messages.loadMessages('s', 50).map((r) => r.kind)
@@ -178,7 +156,6 @@ describe('a message that tools interrupt', () => {
     rec.closeStream('s')
     expect(texts()).toEqual(['I’ll run the command and wait for it to complete.', 'done'])
     expect(kinds()).toEqual(['text', 'tool_call', 'tool_result', 'text'])
-    // Every chunk of the first message carries its row's number, which the screen joins it by
     expect(new Set(seqs.filter((_, i) => order[i]!.method === 'item/agentMessage/delta').slice(0, first.length))).toEqual(new Set([1]))
     expect(m.lastSeq).toBe(4)
   })
@@ -188,7 +165,6 @@ describe('a message that tools interrupt', () => {
     rec.persistMessage(call, m)
     rec.persistMessage(delta('b', 'm1'), m)
     rec.persistMessage(call, m)
-    // Unnamed: it could be the next message's
     rec.persistMessage(delta('c'), m)
     rec.persistMessage(call, m)
     rec.persistMessage(delta('d', 'm3'), m)
@@ -205,21 +181,17 @@ describe('a message that tools interrupt', () => {
     const seq = rec.persistMessage(delta('needle', 'm1'), m)
     rec.persistMessage(delta(' is', 'm1'), m)
     rec.persistMessage(call, m)
-    // On disk and searchable as written so far while the tool runs (#2666), not only its first chunk
     expect(texts()).toEqual(['needle is'])
     expect(store.messages.searchMessages('needle is', 5).map((h) => h.seq)).toEqual([seq])
-    // Another tool row with no new words between writes nothing again
     const writes = vi.spyOn(store.messages, 'appendMessages')
     rec.persistMessage(call, m)
     expect(writes.mock.calls.map(([rows]) => rows[0]!.kind)).toEqual(['tool_call'])
     writes.mockRestore()
     expect(rec.persistMessage(delta(' found', 'm1'), m)).toBe(seq)
-    // The session's last row is still the tool's, below it
     expect(m.lastSeq).toBe(seq! + 2)
     rec.persistMessage({ type: 'turn_complete', sessionId: 's' }, m)
     expect(rec.streams.has('s')).toBe(false)
     expect(store.messages.searchMessages('needle is found', 5).map((h) => h.seq)).toEqual([seq])
-    // The tool's row came while it was written, so the turn's answer reads past it
     expect(store.messages.loadMessages('s', 50)[0]!.payload).toMatchObject({ grewAfter: seq! + 2 })
   })
 })

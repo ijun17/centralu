@@ -12,7 +12,6 @@ import { noProjectNamed } from './project-texts.js'
 import { askedAssistantText, createRequestText, startedText } from './start-texts.js'
 import { withOps } from './mail-tool.js'
 
-/** What a start answers: at once (design §3); the reply comes by mail. Only create names a project, so only its refusal offers a like one */
 async function startAnswer(r: StartOutcome, project: string | undefined, ctx: ToolContext): Promise<ToolOutput> {
   if (r.state === 'refused') {
     if (!r.like) return toolRefusal('started', r.text)
@@ -23,20 +22,15 @@ async function startAnswer(r: StartOutcome, project: string | undefined, ctx: To
   return toolDone(startedText(r))
 }
 
-/** create_sub and create: a session on a task, which never waits (#2677: create_sub in the caller's project, create in the one named) */
 async function startSession(args: StartOpts, ctx: ToolContext): Promise<ToolOutput> {
-  // The task goes as mail: one the mailbox would refuse is refused before anything is made (owner 12-05 Q2)
   const tooLong = ctx.bodyRefusal(args.task)
   if (tooLong) return mailTooLong('started', tooLong.limit)
   return startAnswer(await ctx.sessions.start(ctx.sessionId, args), args.project?.trim(), ctx)
 }
 
-/** create from any session but the Assistant (owner 2026-12-13, #2829): its ask to the Assistant, which starts the session; nothing starts here */
 async function askAssistant(a: z.infer<typeof CREATE_ARGS>, ctx: ToolContext): Promise<ToolOutput> {
-  // A caller that could start no session of its own (project-trust.md "One gate") asks for none either
   const held = ctx.sessions.callerRefusal(ctx.sessionId)
   if (held) return toolRefusal('started', held)
-  // The mailbox holds the whole request, call and words, to its body limit, and refuses it in mailTooLong's words
   const text = createRequestText({ project: a.project, task: a.task, ...(a.model !== undefined ? { model: a.model } : {}), ...(a.effort !== undefined ? { effort: a.effort } : {}) })
   return withOps(ctx, 'create', async (ops) => askedAssistantText((await ops.send({ to: 'assistant', text, needsReply: true })).id))
 }
@@ -51,7 +45,6 @@ const CREATE_ARGS = z.object({
   effort: EFFORT,
 })
 
-/** The sessions tool's two starts (owner 2026-12-11, #2677), both every session's: create_sub, and create, which only the Assistant's call starts */
 export const START_ACTIONS: readonly ActionSpec<ToolContext>[] = [
   action({
     name: 'create_sub',

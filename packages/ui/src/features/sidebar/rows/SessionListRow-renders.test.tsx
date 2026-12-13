@@ -1,7 +1,3 @@
-/**
- * An event of one session redraws only its row (redrawing all was most of the window's allocation, perf:memory --steps
- * background). Real React, store and `ProjectSessionList`; with no DOM, `SessionRow` is a counting stand-in.
- */
 import { act, createElement, Fragment, useMemo } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,7 +20,6 @@ const { ProjectSessionList } = await import('../project/ProjectSessionList.jsx')
 const keep = () => {}
 const blocks: string[] = []
 
-/** A project's list as its block draws it (ProjectBlock), with the functions the block passes staying the same */
 function Block({ projectId }: { projectId: string }) {
   const sessions = useSidebarSessionsOf(projectId)
   blocks.push(projectId)
@@ -42,7 +37,6 @@ function Block({ projectId }: { projectId: string }) {
   })
 }
 
-/** An element that takes what React puts in it and draws nothing */
 function standIn(tag: string, ownerDocument: object): Element {
   const name = tag.toUpperCase()
   return {

@@ -7,12 +7,6 @@ import { HOST_FAMILY } from '../../os/real.js'
 import type { Os } from '../../os/port.js'
 import { carryAppFiles } from './carry.js'
 
-/**
- * An app's data carried to its new key (#1650): an app writes its own data folder, so whatever links it left there are copied,
- * by the `Os`'s copy, as links. Node's own `cpSync` ended the host over a junction back to the folder (Windows, 0xC0000409) and
- * over a link in a circle. A link into the folder leads into the new key's: kept as written, a junction (always a whole path)
- * tied the new key's data to the old key's folder.
- */
 const os = realOs()
 const { join } = os.paths.path
 const made: string[] = []
@@ -57,14 +51,8 @@ describe('carrying an app to a new key', () => {
     expect(os.paths.same(os.files.readlinkSync(join(to, 'out')), join(root, 'shared'))).toBe(true)
   })
 
-  /*
-   * #1707: an app's data may hold a link into a share that does not answer; Windows waits about 21 s for the first stat of
-   * one, and the synchronous copy held the host's event loop that long (measured: 21.1 s without a tick). The copy is a
-   * promise copy now, and a step that does not answer in time fails the carry. Here an `Os` whose files never answer.
-   */
   describe('when the files do not answer (a link into a share that is not there)', () => {
     const never = () => new Promise<never>(() => {})
-    // Answers every step but the one for a file of the app's data, so the copy beside its place is made before it stalls
     let mkdirs = 0
     const stalling = (root: string): Os => {
       const files = {
@@ -90,7 +78,6 @@ describe('carrying an app to a new key', () => {
       }
       expect(Date.now() - t0).toBeLessThan(5000)
       expect(ticks).toBeGreaterThan(5)
-      // The copy beside its place was started, and is gone
       expect(mkdirs).toBeGreaterThan(0)
       expect(os.files.readdirSync(join(root, 'app-data'))).toEqual(['keyA'])
     })

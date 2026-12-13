@@ -1,9 +1,5 @@
 import type { SurfaceBaseline } from '../contract.js'
 
-/**
- * What the tool offered when its surface was last reviewed (#270, `contract/surface.ts`). Written by
- * `pnpm drift:surface --record`, not by hand: what the adapter limits goes in `surface.ts`'s limitations.
- */
 export const SURFACE_BASELINE: SurfaceBaseline = {
   recorded: '2026-11-28',
   version: 'codex-cli 0.172.0',

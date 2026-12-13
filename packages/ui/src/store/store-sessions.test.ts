@@ -1,21 +1,12 @@
-/**
- * Store tests: sessions' facts, waking, deleting and the session archive. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { sessionGridPanel } from '@cc/core'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { newSessionProjectOf, useStore } from './store.js'
 import { delta, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-/*
- * The while-alive facts (approval, questions, activity, limit, usage) live in the host's memory. Not taken from the list
- * on reconnect or restart, a session sits at waiting_approval with no card, and the approval never shows (measured).
- */
 describe('inheriting while-alive facts', () => {
   const approval = {
     requestId: 'req-9',
@@ -39,7 +30,6 @@ describe('inheriting while-alive facts', () => {
     await useStore.getState().attach(mock)
     expect(useStore.getState().sessions['lf-s2']!.pendingApproval).toEqual(approval)
 
-    // The approval was resolved from another window while disconnected — it is no longer in the host's list
     const resolved = { ...mock.sessions.get('lf-s2')!, state: 'idle' as const, pendingApproval: null }
     mock.sessions.set('lf-s2', resolved)
     mock.setConnectionState('disconnected')
@@ -49,10 +39,6 @@ describe('inheriting while-alive facts', () => {
   })
 })
 
-/*
- * A cold start that takes only `effort` off the list and lets initialSession's defaults fill the rest shows
- * "Default · Normal" under the composer, so this checks every stored setting at once.
- */
 describe('inheriting stored session settings (issue #37)', () => {
   const stored = {
     model: 'claude-fable-5[1m]',
@@ -74,7 +60,6 @@ describe('inheriting stored session settings (issue #37)', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
 
-    // A session created in another window while disconnected — the merge registers it for the first time
     mock.sessions.set('ss-s2', sessionInfo('ss-s2', stored))
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
@@ -83,7 +68,6 @@ describe('inheriting stored session settings (issue #37)', () => {
   })
 })
 
-// A rename shows at once; a refused one goes back to the old name and says so in a toast (#2786).
 describe('renaming a session (issue #5)', () => {
   it('a success changes the name and locks auto-naming', async () => {
     const mock = new MockPlatform()
@@ -100,7 +84,6 @@ describe('renaming a session (issue #5)', () => {
     const mock = new MockPlatform()
     mock.sessions.set('rn-s2', sessionInfo('rn-s2', { name: 'old name' }))
     await useStore.getState().attach(mock)
-    // The host refuses — the actual path is renaming after the session has already disappeared
     mock.sessions.delete('rn-s2')
 
     await useStore.getState().rename('rn-s2', 'new name')
@@ -183,8 +166,6 @@ describe('wake — silently waking along the focus path', () => {
   })
 })
 
-// Woken by use, not by being seen: waking every grid panel at startup, or every session clicked through, would start
-// processes nobody types to (the host sleeps idle sessions after 15 minutes).
 describe('waking a sleeping session (#568)', () => {
   it('the grid\'s sleeping panels stay asleep when the app comes up', async () => {
     const mock = new MockPlatform()
@@ -242,7 +223,6 @@ describe('the command run ledger (#60, moved into the terminal panel)', () => {
     let r = useStore.getState().commandRuns[p.id]!['pnpm dev']!
     expect(r.running).toBe(true)
 
-    // The dev server dies — the runId rides in the terminalId slot and the exit arrives
     mock.exitCommand(p.id, 'pnpm dev', 1)
     r = useStore.getState().commandRuns[p.id]!['pnpm dev']!
     expect(r.running).toBe(false)
@@ -255,18 +235,15 @@ describe('the command run ledger (#60, moved into the terminal panel)', () => {
     const p = await useStore.getState().addProject('/tmp/cmd2')
     await useStore.getState().runCommand(p.id, 'pnpm dev')
 
-    // An unknown terminalId (a shell terminal dying)
     mock.emitTerminalExit('shell-1', 0)
     expect(useStore.getState().commandRuns[p.id]!['pnpm dev']!.running).toBe(true)
 
-    // A known runId on the same channel records the outcome, so the ignore above is not vacuous
     mock.emitTerminalExit(useStore.getState().commandRuns[p.id]!['pnpm dev']!.runId, 0)
     expect(useStore.getState().commandRuns[p.id]!['pnpm dev']!.running).toBe(false)
   })
 
   it('loadCommandRuns projects the host\'s ledger — a running command stays visible even after a UI reload', async () => {
     const mock = new MockPlatform()
-    // A run already running on the host, unbeknownst to the UI (the store)
     const p0 = await mock.projects.add('/tmp/cmd3')
     await mock.commands.run(p0.id, 'pnpm dev', 80, 24)
 
@@ -300,8 +277,6 @@ describe('the command run ledger (#60, moved into the terminal panel)', () => {
   })
 })
 
-// A post-await `set` spreading `{ ...s.sessions[id]!, … }` after `session_deleted` revives a nearly empty row, and code
-// that iterates every session breaks on it.
 describe('a session deleted while awaited is never revived (#163)', () => {
   function stalled<T>() {
     let resolve!: (v: T) => void
@@ -360,7 +335,6 @@ describe('a session deleted while awaited is never revived (#163)', () => {
     ])
   })
 
-  // #378: the host deletes an app's agent session once its run is over
   it('a draft with words in it survives its session\'s deletion, to be copied', () => {
     const id = 'del-draft-378'
     useStore.setState({
@@ -391,10 +365,6 @@ describe('a session deleted while awaited is never revived (#163)', () => {
   })
 })
 
-/*
- * An opened app-agent session stays the person's (#378). markRead sends nothing with nothing unread, and the
- * app's request is read as it arrives, so the host would not hear "opened" and a short run would delete it on screen.
- */
 describe('an app-agent session on screen', () => {
   it('tells the host it is open even with nothing unread, without moving the read position', async () => {
     const mock = new MockPlatform()
@@ -410,8 +380,6 @@ describe('an app-agent session on screen', () => {
   })
 })
 
-// A lock found after a slow background resume handed the session back (#168 item 5): taken as adapter_crashed, the
-// session stays "live" on screen and the note that it is open elsewhere, drawn only from the wake result, never appears.
 describe('a late lock error says the conversation is locked (#168)', () => {
   it('the session turns dormant with the reason and the lock, and the marker does not speak of a turn', () => {
     const id = 'late-lock-168'
@@ -426,7 +394,6 @@ describe('a late lock error says the conversation is locked (#168)', () => {
     const st = useStore.getState()
     expect(st.sessions[id]!.live).toBe(false)
     expect(st.wakeLocked[id]).toBe(true)
-    // The line gives the reason, so the note under the composer does not (#2360)
     expect(st.wakeError[id]).toEqual({ reason: 'This conversation is already open elsewhere', saidByLine: true })
     expect(st.chat[id]!.map((i) => (i as { text?: string }).text)).toEqual([
       'Could not open this conversation — This conversation is already open elsewhere',
@@ -468,10 +435,6 @@ describe('a late lock error says the conversation is locked (#168)', () => {
   })
 })
 
-/*
- * `sessions.list` and `session_created` read tolerantly (`parseTolerant`, #384): an unknown value costs that value only.
- * Parsed strictly, one new word would leave a session the host made out of the sidebar until a reconnect lists it.
- */
 describe('a session a newer host created', () => {
   it('is added from session_created even with a value this build does not know, as the session list would', async () => {
     const mock = new MockPlatform()
@@ -489,7 +452,6 @@ describe('a session a newer host created', () => {
   })
 })
 
-// A handoff moves the original's children to its successor (#1475); `session_owner` rehangs them without a reconnect.
 describe('a child that changed owner (#693)', () => {
   it('takes the owner the host names', async () => {
     const mock = new MockPlatform()
@@ -501,13 +463,11 @@ describe('a child that changed owner (#693)', () => {
     expect(useStore.getState().sessions[child.id]).toMatchObject({ askedBy: 'old-parent', parentSessionId: 'old-parent' })
     useStore.getState().dispatchEvent({ type: 'session_owner', sessionId: child.id, askedBy: 'heir', parentSessionId: null } as NormalizedEvent)
     expect(useStore.getState().sessions[child.id]).toMatchObject({ askedBy: 'heir', parentSessionId: null })
-    // A session this window does not know is not created by it
     useStore.getState().dispatchEvent({ type: 'session_owner', sessionId: 'unknown', askedBy: 'heir', parentSessionId: null } as NormalizedEvent)
     expect(useStore.getState().sessions.unknown).toBeUndefined()
   })
 })
 
-// A user-folder app's builder moves with its folder when it becomes a project; the host says it again with session_created.
 describe('a session moved into a project (#1141)', () => {
   it('session_created for a session this window holds takes its new project and nothing else', async () => {
     const mock = new MockPlatform()
@@ -521,21 +481,14 @@ describe('a session moved into a project (#1141)', () => {
   })
 })
 
-/*
- * Deleting says where the session went; a restore puts it back with any project it registered again, since a row under
- * a project the sidebar does not have is drawn nowhere.
- */
 describe('the session archive (#204)', () => {
-  // Nothing brings an archived session back, so its toast carries no action
   it.each(['deleteSession', 'archiveSession'] as const)('%s says where the session went, with no action on the toast', async (how) => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock, `/tmp/trash-${how}`)
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
     await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s } as NormalizedEvent)
-    // An earlier toast's action does not ride on the archive's
     useStore.getState().setToast('Restored x to the version from today', { label: 'Undo', run: () => {} })
 
     if (how === 'deleteSession') await useStore.getState().deleteSession(s.id)
@@ -562,14 +515,11 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
     const p = await trustedProject(mock, path)
     await useStore.getState().attach(mock)
     const s = await mock.agents.createSession({ projectId: p.id, cwd: p.path, tool: 'claude', permissionPreset: 'ask' })
-    // Made in the window it is starred, which the archive refuses (#2633): the person took the star off
     await mock.agents.setStarred(s.id, false)
     useStore.getState().dispatchEvent({ type: 'session_created', sessionId: s.id, session: s })
     return { mock, p, s }
   }
 
-  // #1589: the first Archive asks the host (read, then move) with the conversation-file box as left; its lines are shown,
-  // and only the next Archive moves anyway
   const bin = (mock: MockPlatform) => (mock as unknown as { trashBin: Map<string, { removeExternal: boolean }> }).trashBin
 
   it('archives at the first Archive when the host finds nothing it holds would be lost, with the file box as the person left it (ticked or not)', async () => {
@@ -622,7 +572,6 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
     expect(useStore.getState().sessions[s.id]).toBeDefined()
   })
 
-  // #1595: with the worktree deleted too the host's check cannot move the session
   it('with the worktree deleted too, reads the losses, gives them back and moves nothing', async () => {
     const { mock, s } = await oneSession('/tmp/archive-w1')
     const lines = ['A session it started owes it a report; it will not be told, and the report is dropped.']
@@ -657,7 +606,6 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
   })
 })
 
-/** Where the palette's "New session" starts one (#529): where the person is, then where they were */
 describe('newSessionProjectOf (#529)', () => {
   const projects = { p1: { id: 'p1' } as never, p2: { id: 'p2' } as never, p3: { id: 'p3' } as never }
   const sessions = { a: { id: 'a', projectId: 'p2' } as never, orch: { id: 'orch', projectId: null } as never }
@@ -681,10 +629,6 @@ describe('newSessionProjectOf (#529)', () => {
   })
 })
 
-/*
- * Owner decision 2026-11-05 (#1525): `auto` in a trusted project, here or linked, the person's choice first. The window
- * sends it, so a client that names none still gets `ask` from the host.
- */
 describe('the preset a new session starts with (#1525)', () => {
   async function started(trusted: boolean, opts?: { permissionPreset?: 'ask' | 'auto' }, machine?: string) {
     const mock = new MockPlatform()
@@ -714,7 +658,6 @@ describe('the preset a new session starts with (#1525)', () => {
   })
 })
 
-// #1647: a mail's Open, a notice or the waiting list bring up the sidebar button's screen, `assistantId`'s conversation.
 describe('focusing the Assistant', () => {
   it('names it as the Assistant the screen shows, in the change that moves to its screen', async () => {
     const mock = new MockPlatform()
@@ -733,7 +676,6 @@ describe('focusing the Assistant', () => {
   })
 })
 
-// #1653: the screen goes back to its start state rather than draw a pane for a gone session; the next question starts one.
 describe('the Assistant session being deleted', () => {
   it('forgets which session is the Assistant, so its screen shows the start state again', async () => {
     const mock = new MockPlatform()
@@ -749,8 +691,6 @@ describe('the Assistant session being deleted', () => {
   })
 })
 
-// #2171: one builder of a row from `SessionInfo`, so `createSession`'s answer neither drops fields nor replaces the row
-// `session_created` (broadcast before the response) registered.
 describe('registering a session from the host\'s answer (#2171)', () => {
   async function createdFrom(answer: (id: string) => SessionInfo, before?: (answer: SessionInfo) => void) {
     const mock = new MockPlatform()

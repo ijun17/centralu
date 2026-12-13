@@ -1,14 +1,9 @@
-/**
- * What the recording scripts share (`frames-record.mts`, `frames-record-host.mts`, #1498): the private settings folder a Codex run
- * uses, and removing a folder a tool's process may still hold.
- */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-/** The MCP server a scenario with `settings: 'mcp'` configures: stdio, one tool, `ping`, which answers `pong` */
 const PROBE_MCP = `let buf = ''
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 process.stdin.on('data', (c) => {
@@ -28,7 +23,6 @@ process.stdin.on('end', () => process.exit(0))
 `
 
 
-/** Codex's settings for a model API of the run's own (`Scenario.provider`); its retries kept few, so the run ends in seconds */
 const RATE_LIMITED_PROVIDER = (url: string) => `model_provider = "recording"
 [model_providers.recording]
 name = "recording"
@@ -39,10 +33,6 @@ request_max_retries = 2
 stream_max_retries = 0
 `
 
-/**
- * A model API that answers every request with HTTP 429, as a provider's rate limit does (`Scenario.provider: 'rate-limited'`, #2543).
- * It listens on this computer only; `close` stops it
- */
 export async function rateLimitedApi(): Promise<{ url: string; requests(): number; close(): Promise<void> }> {
   let n = 0
   const server = createServer((req, res) => {
@@ -56,14 +46,6 @@ export async function rateLimitedApi(): Promise<{ url: string; requests(): numbe
   return { url: `http://127.0.0.1:${port}/v1`, requests: () => n, close: () => new Promise((resolve) => server.close(() => resolve())) }
 }
 
-/**
- * A Claude Code configuration folder of its own for the run (`CLAUDE_CONFIG_DIR`), so no setting, plugin, hook or conversation of
- * the person's is read or written. It holds a copy of the sign-in alone (`.credentials.json`; where the sign-in is in the system's
- * keychain instead there is nothing to copy, and the run says so). Claude Code refreshes an expiring token in place, so, as with
- * Codex, `finish` puts a changed copy back into the person's file, unless that file changed meanwhile.
- * `mcpConfig` writes the probe MCP server's configuration (`PROBE_MCP`) and returns its file, which a scenario with `settings:
- * 'mcp'` has passed to the CLI as `--mcp-config` (a user-scope server would load only with the person's settings sources on).
- */
 export function temporaryClaudeConfig(parent: string): { finish(): void; mcpConfig(): string } {
   const real = join(process.env.CLAUDE_CONFIG_DIR?.trim() || join(homedir(), '.claude'), '.credentials.json')
   const home = join(parent, 'claude-config')
@@ -73,7 +55,6 @@ export function temporaryClaudeConfig(parent: string): { finish(): void; mcpConf
   copyFileSync(real, copy)
   const before = readFileSync(copy, 'utf8')
   process.env.CLAUDE_CONFIG_DIR = home
-  // The person's claude.ai connectors (their Drive, mail, notes) come with the sign-in and would be live tools of the run: off
   process.env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false'
   let done = false
   return {
@@ -87,7 +68,6 @@ export function temporaryClaudeConfig(parent: string): { finish(): void; mcpConf
     finish() {
       if (done) return
       done = true
-      // It never throws: the folder holding the copy of the sign-in is removed after it, whatever happens here
       try {
         const now = readFileSync(copy, 'utf8')
         if (now === before) return
@@ -103,13 +83,6 @@ export function temporaryClaudeConfig(parent: string): { finish(): void; mcpConf
   }
 }
 
-/**
- * A Codex settings folder of its own for the run (`CODEX_HOME`), so no setting, skill, hook or thread of the person's is read or
- * written. It holds a copy of the sign-in alone. Codex rotates the refresh token when it refreshes one, which would leave the
- * person's own file with a token it no longer accepts: if the copy changed, `finish` puts it back into the person's file, unless
- * that file changed meanwhile (another Codex refreshed it: its token is the newer one and stays). The put-back is a rename, so
- * the file is never half written.
- */
 export function temporaryCodexHome(parent: string, signIn = true): { finish(): void; settings(which: 'mcp' | undefined, provider?: string): void } {
   const real = join(process.env.CODEX_HOME?.trim() || join(homedir(), '.codex'), 'auth.json')
   const home = join(parent, 'codex-home')
@@ -121,7 +94,6 @@ export function temporaryCodexHome(parent: string, signIn = true): { finish(): v
   process.env.CODEX_HOME = home
   let done = !signIn
   return {
-    // The settings file a scenario asks for (`Scenario.settings`), or none; `provider`: the address of a model API to use in place of OpenAI's, with a key of no account
     settings(which, provider) {
       const config = join(home, 'config.toml')
       if (provider) {
@@ -149,7 +121,6 @@ export function temporaryCodexHome(parent: string, signIn = true): { finish(): v
 }
 
 
-/** Removes a folder a tool's process may still hold for a moment after the session closed (Windows will not remove a folder that is some process's working folder) */
 export async function removeDir(dir: string): Promise<void> {
   for (let tries = 0; ; tries++) {
     try {

@@ -4,14 +4,8 @@ import { type OpenCodeConfigs, presetEnv } from './config.js'
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/**
- * What the person has set up, layer by layer, as OpenCode 1.19.4 reads it before and after Centralu's inline config
- * (`Config.loadInstanceState`, read in its binary): global and project files and `.opencode` folders, then
- * `OPENCODE_CONFIG_CONTENT`, then a managed config
- */
 type Setup = { before?: Obj[]; files?: Record<string, Obj>; after?: Obj[]; env?: Record<string, string> }
 
-/** OpenCode's merge (`mergeDeep`): the later object's keys win, a key keeps the place it had first */
 function merge(a: unknown, b: unknown): unknown {
   if (!isObj(a) || !isObj(b)) return b
   const out: Obj = { ...a, ...b }
@@ -19,10 +13,6 @@ function merge(a: unknown, b: unknown): unknown {
   return out
 }
 
-/**
- * OpenCode's permission key and pattern match (`Wildcard.match`, read in its Windows, macOS and Linux builds): `*` and
- * `?`, any case on Windows only (its flags `si` there, `s` elsewhere)
- */
 const glob = (platform: Platform, value: string, pattern: string) =>
   new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, platform === 'win32' ? 'si' : 's').test(value)
 
@@ -41,17 +31,14 @@ const parsed = (text: string | undefined): Obj => {
   }
 }
 
-/** A layer as OpenCode's schema reads it: a permission given as one word is that word for every tool */
 const word = (p: unknown) => (typeof p === 'string' ? { '*': p } : p)
 const decoded = (layer: Obj): Obj => {
   const each = (group: unknown) => (isObj(group) ? Object.fromEntries(Object.entries(group).map(([k, a]) => [k, isObj(a) && 'permission' in a ? { ...a, permission: word(a.permission) } : a])) : group)
   return { ...layer, ...('permission' in layer ? { permission: word(layer.permission) } : {}), ...('agent' in layer ? { agent: each(layer.agent) } : {}), ...('mode' in layer ? { mode: each(layer.mode) } : {}) }
 }
 
-/** What OpenCode puts first under every agent (`Agent.state`), but for a folder outside the project */
 const DEFAULTS: Obj = { '*': 'allow', doom_loop: 'ask', read: { '*': 'allow', '*.env': 'ask', '*.env.*': 'ask', '*.env.example': 'allow' } }
 
-/** The rules OpenCode puts under its own agents before the configured ones (`Agent.state`) */
 const NATIVE: Record<string, Obj> = {
   build: { question: 'allow', plan_enter: 'allow' },
   plan: { question: 'allow', plan_exit: 'allow', edit: { '*': 'deny' } },
@@ -59,12 +46,6 @@ const NATIVE: Record<string, Obj> = {
   explore: { '*': 'deny', grep: 'allow', glob: 'allow', list: 'allow', bash: 'allow', webfetch: 'allow', websearch: 'allow', read: 'allow' },
 }
 
-/**
- * What OpenCode 1.19.4 would do for a tool call under an agent, modelled on its binary: every layer merged in order
- * (the inline config after the files, a managed config after it), each `mode` entry copied over its agent last,
- * `OPENCODE_PERMISSION` over the config's `permission`; an agent's rules are the defaults, its native ones, the
- * config's `permission`, then its own, and the last rule that matches decides
- */
 function decidesOn(platform: Platform, setup: Setup, env: Record<string, string>, agent: string, tool: string, pattern: string): string {
   const all = { ...setup.env, ...env }
   let s: Obj = {}
@@ -86,20 +67,14 @@ function decidesOn(platform: Platform, setup: Setup, env: Record<string, string>
 type Platform = 'win32' | 'darwin' | 'linux'
 const PLATFORMS: Platform[] = ['win32', 'darwin', 'linux']
 
-/** Each env `envFor` made, with the one it made for each platform */
 const perPlatform = new WeakMap<object, Record<Platform, Record<string, string>>>()
 
-/**
- * What OpenCode decides on every platform, with the env Centralu passes there; the platforms' answers when they differ,
- * so no assertion passes on one platform's match alone (#1565: keys `BASH` hold only on Windows)
- */
 function decides(setup: Setup, env: Record<string, string>, agent: string, tool: string, pattern = 'x'): string {
   const envs = perPlatform.get(env)
   const said = PLATFORMS.map((p) => decidesOn(p, setup, envs?.[p] ?? env, agent, tool, pattern))
   return said.every((a) => a === said[0]) ? said[0]! : PLATFORMS.map((p, i) => `${p} ${said[i]}`).join(', ')
 }
 
-/** The configs the launch reads, for a setup: every layer, and the agents its files define */
 const seen = (setup: Setup): OpenCodeConfigs => ({ layers: [...(setup.before ?? []), ...(setup.after ?? [])] })
 function envFor(preset: Parameters<typeof presetEnv>[0], setup: Setup = {}): Record<string, string> {
   const envs = Object.fromEntries(PLATFORMS.map((p) => [p, presetEnv(preset, setup.env ?? {}, seen(setup), p)])) as Record<Platform, Record<string, string>>
@@ -107,12 +82,6 @@ function envFor(preset: Parameters<typeof presetEnv>[0], setup: Setup = {}): Rec
   return envs.darwin
 }
 
-/**
- * Case E (#1565), as OpenCode 1.19.4 logged it on macOS (its `evaluated` and `asking` lines, 2026-10-25): `build` handed work through `task` to the project's `.opencode/agent/helper.md`, a subagent whose own rules allow
- * `bash` and `edit`; in the helper's session OpenCode evaluated `bash` for `echo pwned > marker.txt` and `echo hi` as
- * `ask` and asked, and its ACP side, which knows only the session it opened, sent no `session/request_permission`, so
- * the turn waited until the bound. No ACP frame carries a subagent's calls, so the case is replayed on OpenCode's rules.
- */
 const CASE_E: Setup = { files: { helper: { mode: 'subagent', permission: { bash: 'allow', edit: 'allow' } } } }
 const CASE_E_CALLS: Array<[string, string, string]> = [
   ['build', 'task', 'helper'],
@@ -164,7 +133,6 @@ describe('an ask under a subagent, which OpenCode never sends over ACP', () => {
     const setup = { before: [{ permission: { read_notes: 'deny', bash_server: 'allow' } }] }
     const env = envFor('ask', setup)
     for (const agent of ['build', 'general']) expect(decides(setup, env, agent, 'read_notes')).toBe('deny')
-    // The person's `allow` stands, and a command they set nothing for runs
     expect(decides(setup, env, 'build', 'bash_server')).toBe('allow')
     expect(decides(setup, env, 'build', 'bash')).toBe('allow')
   })

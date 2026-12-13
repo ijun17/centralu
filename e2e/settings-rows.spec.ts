@@ -1,11 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * Settings' switches and remembered grants (#850 item 12, `SettingToggle`, `GrantList`): a switch whose change is
- * saving does not take another click, and a grant that cannot be taken back says so and stays listed.
- */
-
 async function openSettings(page: Page, tab: string) {
   await openMock(page)
   await expect(page.getByTestId('intro')).toBeVisible()
@@ -17,7 +12,6 @@ test('the background switch takes no second click while its change is saving', a
   await openSettings(page, 'background')
   const toggle = page.getByTestId('settings-background-toggle')
   await expect(toggle).toBeEnabled()
-  // The keeper answers when the test says so
   await page.evaluate(() => {
     const port = (window as any).__mock.background
     const real = port.set
@@ -28,7 +22,6 @@ test('the background switch takes no second click while its change is saving', a
   })
 
   await toggle.click()
-  // Saving: a second click would send the opposite value while the first is still on its way
   await expect(toggle).toBeDisabled()
   await page.evaluate(() => (window as any).__answerBackground())
   await expect(toggle).toBeEnabled()

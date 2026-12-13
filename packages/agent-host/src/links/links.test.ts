@@ -41,16 +41,8 @@ import { sessionAddress } from '../kernel/address.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 
-/** The version the hub and its hosts are in these tests: a source tree carries the placeholder 0.0.0-dev (#1501), older than every release */
 const RELEASE = '0.1.0-beta.90'
 
-/**
- * Two real hosts in one process (#82): each with its own store, sessions module, RPC handler and
- * server, the hub with the router and links `main.ts` wires, linked to the other as `m1` on
- * loopback. Only the transport differs from a real link (tunnel.test.ts covers ssh).
- */
-
-/** `nodeFloor()` of the host's copy of the npm manifest, which a test can make unreadable */
 const flags = vi.hoisted(() => ({ floorBroken: false }))
 vi.mock('../machines/install.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../machines/machines.test-helpers.js')>()
@@ -65,11 +57,9 @@ vi.mock('../machines/install.js', async (importOriginal) => {
 
 afterEach(runCleanups)
 
-/** What `host.credentials` answers for a test's list, or a test's whole answer (#1405 review) */
 function reportOf(f: () => ListedCredential[] | null | Partial<CredentialsReport>): () => CredentialsReport {
   return () => {
     const r = f()
-    // A host's record holds what it lists (`usedIds`), as every host of this protocol says
     return r === null || Array.isArray(r) ? { credentials: r, unreadable: null, usedUnderHubLabels: [], usedIds: (r ?? []).map((c) => c.id) } : { credentials: null, unreadable: null, usedUnderHubLabels: [], usedIds: [], ...r }
   }
 }
@@ -81,32 +71,22 @@ async function remoteHost(
     version?: string
     activity?: () => HostActivity
     immediate?: boolean
-    /** A message sent into a running turn waits for the next one (`scriptedAdapters`) */
     queueBehind?: boolean
-    /** The first message so held waits for `release` (a test sends in the gap before its turn) */
     holdNext?: boolean
     without?: readonly string[]
-    /** Runs as each call reaches the host, before it is answered: a test acts at that moment */
     onCall?: (method: string) => void
     elevated?: () => boolean | null
     logon?: () => HostLogon | null
     handover?: () => { state: 'waiting' | 'gave_up'; since: number } | null
-    /** What happens on the host before it listens: no hub can see it yet */
     beforeListen?: (mgr: TestHost) => Promise<void>
-    /** The data folder's lists of the turns an update cut (#1618), shared by the hosts that start in the same folder */
     updateResume?: UpdateResumeFolder
-    /** A host from before #1618: its hello says nothing of the turns it continued, and it continues none */
     before1618?: boolean
-    /** A `centralu serve` host's full credentials, as `host.credentials` answers them (#1405) */
     credentials?: (nonce?: string) => ListedCredential[] | null | Partial<CredentialsReport>
-    /** A `centralu serve` host's full credentials as it takes them at hello, read again every 20 ms while one is in */
     full?: () => FullCredential[] | CredentialsRead
-    /** Its mail wired and delivering, taking the hub's mail and tasks (`withMail`), as main.ts wires it (#1948 step 6) */
     mail?: boolean
   } = {},
 ) {
   const adapters = scriptedAdapters({ immediate: o.immediate, queueBehind: o.queueBehind, holdNext: o.holdNext })
-  // Its worktrees and places in a temp folder of the test's own (#2677)
   const mgr = testHost(store, adapters, (e) => server.broadcast(e), undefined, { worktreeRoot: folder(), ...(o.updateResume && !o.before1618 ? { updateResume: o.updateResume } : {}) })
   const hubs = o.mail
     ? new LinkedHubs({ call: (client, method, params, opts) => server.call(client, method, params, opts), record: (sessionId, hub) => recordStartingHub(store.settings, sessionId, hub), settings: store.settings })
@@ -135,12 +115,10 @@ async function remoteHost(
     await server.close()
   }
   cleanups.push(close)
-  /** Opens the turn the scripted agent kept waiting (`holdNext`) for this session */
   const release = (sessionId: string) => {
     const claude = adapters.get('claude')
     if (claude instanceof ScriptedAdapter) claude.release(sessionId)
   }
-  /** Holds a session's next answer to a question there until the returned function is called (`ScriptedAdapter.holdAnswer`) */
   const holdAnswer = (sessionId: string) => {
     const claude = adapters.get('claude')
     if (!(claude instanceof ScriptedAdapter)) throw new Error('not scripted')
@@ -149,7 +127,6 @@ async function remoteHost(
   return { server, mgr, store, port: p, close, release, holdAnswer, mail }
 }
 
-/** A host's mail, as main.ts wires it, delivering on real timers (the delivery waits out its debounce), stopped with the test */
 function withMail(mgr: TestHost, store: Store): HostMail {
   const mail = wireHostMail(mgr, store, {
     hostId: hubSelfId(store),
@@ -165,7 +142,6 @@ function withMail(mgr: TestHost, store: Store): HostMail {
   return mail
 }
 
-/** An RPC handler without these methods, as a build from before them answers */
 function without(handler: ReturnType<typeof createRpcHandler>, methods: readonly string[], onCall?: (method: string) => void): ReturnType<typeof createRpcHandler> {
   return (method, ...rest) => {
     onCall?.(method)
@@ -176,7 +152,6 @@ function without(handler: ReturnType<typeof createRpcHandler>, methods: readonly
 
 type Hub = Awaited<ReturnType<typeof hubHost>>
 
-/** `mail`: the hub's mail wired and delivering, and the machines' mail and tasks taken, as main.ts wires them (#1948 step 6) */
 async function hubHost(line: () => ConnectionLine, store = new Store(), add = true, extra: Partial<MachineDeps> = {}, o: { mail?: boolean } = {}) {
     const adapters = scriptedAdapters()
   const mgr = testHost(store, adapters, (e) => server.broadcast(e))
@@ -215,7 +190,6 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
   across?.linkUp(mailPeers({ hostId: hubSelfId(store), selfName: () => 'Hub mac', machines: links, parentOf: (id) => mgr.remote.linkedHost.remoteAgentParent(id) }))
   mgr.layout.links.set(links)
   mgr.late.reader.set(linkedReader(() => links.all(), (method, params) => router.handle(method, params)))
-  // As main.ts wires it: the Assistant's list_machines reads what machines.list answers (#1220)
   mgr.late.machineList.set(() => links.list())
   mgr.machines.flow.ops.set(links)
   const router = new Router({ routes: ROUTES, local: createRpcHandler(mgr, adapters, { machines: links }), machines: () => links.all() })
@@ -230,7 +204,6 @@ async function hubHost(line: () => ConnectionLine, store = new Store(), add = tr
   return { server, mgr, links, store, port, mail, adapters }
 }
 
-/** A UI on the hub: its own socket, every frame kept */
 async function ui(port: number) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   const frames: Record<string, any>[] = []
@@ -260,7 +233,6 @@ const lineFor = (port: number, over: Partial<ConnectionLine> = {}) => worldLine(
 
 const status = (hub: Hub) => hub.links.list()[0]!.status
 
-/** A remote's store with one project and these sessions, written before its host reads it */
 function seeded(sessions: [id: string, kind: SessionInfo['kind'], inProject: boolean][]): { store: Store; projectId: string } {
   const store = new Store()
   const projectId = 'p-remote'
@@ -270,11 +242,6 @@ function seeded(sessions: [id: string, kind: SessionInfo['kind'], inProject: boo
 }
 
 describe('a hub linked to another host (#82)', () => {
-  /*
-   * Three builds (review of #936): a linked machine newer than the hub raises a card the hub cannot read. The hub's own
-   * windows show a fallback with allow and deny only, but a window from before #844 on that hub still offers "always",
-   * and the machine would keep it for its own kind. So the hub refuses "always" for a card it read as a fallback.
-   */
   it('refuses "always" for a linked machine\'s card the hub could not read, and passes allow on', async () => {
     const remote = await remoteHost()
     await trustedProject(remote.mgr, folder())
@@ -284,7 +251,6 @@ describe('a hub linked to another host (#82)', () => {
     const projects = await u.call('projects.list')
     const s = await u.call('agents.createSession', { projectId: projects[0].id, cwd: projects[0].path, tool: 'claude' })
     const remoteId = s.id.slice(3)
-    // A card kind no build of this protocol has
     const newer = { kind: 'screen_share', from: { id: 'p1', name: 'web' }, text: 'share the screen' }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     remote.server.broadcast({ type: 'approval_request', sessionId: remoteId, requestId: 'r-newer', detail: newer } as unknown as NormalizedEvent)
@@ -299,7 +265,6 @@ describe('a hub linked to another host (#82)', () => {
       return (real as (...a: unknown[]) => unknown)(id, requestId, decision, ...rest)
     })
     await expect(u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-newer', decision: 'always' })).rejects.toThrow(/cannot be allowed always/)
-    // A card the hub read is answered "always" as before
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-known', decision: 'always' }).catch(() => {})
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: 'r-newer', decision: 'allow' }).catch(() => {})
     await eventually(() => answered.length === 2)
@@ -323,7 +288,6 @@ describe('a hub linked to another host (#82)', () => {
 
     const s = await u.call('agents.createSession', { projectId: projects[1].id, cwd: projects[1].path, tool: 'claude' })
     expect(s).toMatchObject({ id: expect.stringMatching(/^m1\./), projectId: projects[1].id, machine: 'm1' })
-    // The session lives on the remote, not on the hub
     expect(remote.mgr.table.listSessions().map((x) => x.id)).toEqual([s.id.slice(3)])
     expect(hub.mgr.table.listSessions()).toEqual([])
 
@@ -336,7 +300,6 @@ describe('a hub linked to another host (#82)', () => {
     await u.call('agents.respondApproval', { sessionId: s.id, requestId: ask.requestId, decision: 'allow' })
     await eventually(() => u.events().some((e) => e.type === 'message_delta' && e.text === 'approved'))
 
-    // Every event reached the UI under the hub's own sequence, in order, with the remote's session qualified
     const seqs = u.frames.filter((f) => f.kind === 'event').map((f) => f.seq)
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b))
     expect(new Set(seqs).size).toBe(seqs.length)
@@ -363,21 +326,13 @@ describe('a hub linked to another host (#82)', () => {
     expect((await u.call('sessions.list')).map((x: any) => x.id)).toEqual(['m1.worker1'])
     remote.server.broadcast({ type: 'session_title', sessionId: 'orch', title: 'secret plan', auto: true })
     remote.server.broadcast({ type: 'session_title', sessionId: 'worker1', title: 'visible', auto: true })
-    /*
-     * The Assistant's title went out first, and a link relays a machine's events in order, as they come (#845):
-     * once the worker's has arrived, the Assistant's would have before it
-     */
     await eventually(() => u.events().some((e) => e.type === 'session_title' && e.sessionId === 'm1.worker1'))
     expect(u.events().filter((e) => e.type === 'session_title').map((e) => e.sessionId)).toEqual(['m1.worker1'])
-    // Hub-only events of the remote stay there
     remote.server.broadcast({ type: 'themes_changed' })
-    // An agent there applying its own update (#665) must not relaunch this window
     remote.server.broadcast({ type: 'update_apply_request', requestId: 'r1' })
     remote.server.broadcast({ type: 'update_apply_go', requestId: 'r1', ticket: 't1' })
-    // The machine's own Assistant's proposals
     remote.server.broadcast({ type: 'assistant_proposals_changed' })
     remote.server.broadcast({ type: 'external_apps_changed' })
-    // A project the remote made (#515) reaches the hub's windows, which re-read the merged list
     remote.server.broadcast({ type: 'projects_changed' })
     await eventually(() => u.events().some((e) => e.type === 'external_apps_changed'))
     await eventually(() => u.events().some((e) => e.type === 'projects_changed'))
@@ -392,7 +347,6 @@ describe('a hub linked to another host (#82)', () => {
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => status(hub) === 'connected')
     const u = await ui(hub.port)
-    // Another window of that machine, reaching it directly, not through the hub
     const other = await ui(remote.port)
     const trustedOnHub = async () => (await u.call('projects.list')).find((p: any) => p.id === `m1.${projectId}`)?.trusted
     expect(await trustedOnHub()).toBe(true)
@@ -441,13 +395,11 @@ describe('a hub linked to another host (#82)', () => {
     expect(err).toMatchObject({ retryable: true, data: { machine: 'm1', reason: 'unreachable' } })
     expect(u.events().some((e: any) => e.type === 'machine_status' && e.machine.status === 'unreachable')).toBe(true)
 
-    // The remote comes back on the same port, a new lifetime: the UI is told to read that machine again
     const resyncsBefore = u.events().filter((e: any) => e.type === 'machine_resync').length
     await remoteHost(remote.port, remoteStore)
     await eventually(() => status(hub) === 'connected')
     await eventually(() => u.events().filter((e: any) => e.type === 'machine_resync').length > resyncsBefore)
     const back = (await u.call('sessions.list')).find((x: any) => x.id === s.id)
-    // The remote restarted without a keeper: its agent is gone, which the fresh list says and the UI wakes
     expect(back).toMatchObject({ live: false })
     expect(back.unreachable).toBeUndefined()
   })
@@ -479,7 +431,6 @@ describe('a hub linked to another host (#82)', () => {
     await eventually(() => status(first) === 'connected')
     await remote.close()
     await first.links.stop()
-    // A new hub on the same store, the machine still away
     const second = await hubHost(() => lineFor(remote.port), hubStore, false)
     const u = await ui(second.port)
     expect(second.links.list().map((m) => m.id)).toEqual(['m1'])
@@ -495,7 +446,6 @@ describe('a hub linked to another host (#82)', () => {
     expect(info.versions).toMatchObject({ older: 'remote', compatible: true, remote: { version: '0.1.0-beta.88' } })
     const u = await ui(hub.port)
     await expect(u.call('sessions.list')).resolves.toEqual([])
-    // The person accepts the pair: kept by the machine's life, so the next connect reads it accepted
     await u.call('machines.acceptVersions', { machineId: 'm1' })
     await eventually(() => status(hub) === 'connected' && hub.links.list()[0]!.versions?.accepted === true)
 
@@ -514,14 +464,11 @@ describe('a hub linked to another host (#82)', () => {
     const u = await ui(hub.port)
     await eventually(() => status(hub) === 'connected')
     expect(hub.links.list()[0]!.elevated).toBe(true)
-    // The window hears it with the row it gets on connect
     await eventually(() => u.events().some((e) => e.type === 'machine_status' && e.machine.status === 'connected'))
     expect(u.events().filter((e) => e.type === 'machine_status').at(-1)!.machine.elevated).toBe(true)
-    // The host restarted through a standard account: its next hello says so, and the row follows
     elevated = false
     await u.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.links.list()[0]!.elevated === false)
-    // A host that says nothing (one that predates it, or could not tell) is not reported either way
     elevated = null
     await u.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.links.list()[0]!.elevated === null)
@@ -536,17 +483,14 @@ describe('a hub linked to another host (#82)', () => {
     expect(hub.links.list()[0]!.logon).toBe('network')
     await eventually(() => u.events().some((e) => e.type === 'machine_status' && e.machine.status === 'connected'))
     expect(u.events().filter((e) => e.type === 'machine_status').at(-1)!.machine.logon).toBe('network')
-    // The host moved into the person's sign-in: its next hello says so, and the row follows
     logon = 'interactive'
     await u.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.links.list()[0]!.logon === 'interactive')
-    // A host that says nothing (not Windows, or one that predates it) is not reported either way
     logon = null
     await u.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.links.list()[0]!.logon === null)
   })
 
-  /** The sign-in's serve waits for the host's work to end, 30 minutes at most, and the row says which (#1224) */
   it('keeps the hand-over a machine’s host says, from its hello and its host_handover events, on the row only', async () => {
     let handover: { state: 'waiting' | 'gave_up'; since: number } | null = { state: 'waiting', since: 7 }
     const remote = await remoteHost(0, new Store(), { logon: () => 'network', handover: () => handover })
@@ -554,12 +498,10 @@ describe('a hub linked to another host (#82)', () => {
     const u = await ui(hub.port)
     await eventually(() => status(hub) === 'connected')
     expect(hub.links.list()[0]!.handover).toEqual({ state: 'waiting', since: 7 })
-    // It gave up while the link was up: the event says so, and the row follows
     handover = { state: 'gave_up', since: 9 }
     remote.server.broadcast({ type: 'host_handover', handover })
     await eventually(() => hub.links.list()[0]!.handover?.state === 'gave_up')
     await eventually(() => u.events().some((e) => e.type === 'machine_status' && e.machine.handover?.state === 'gave_up'))
-    // Kept on the row; the window never gets the machine's own event
     expect(u.events().some((e) => e.type === 'host_handover')).toBe(false)
   })
 
@@ -580,10 +522,8 @@ describe('a hub linked to another host (#82)', () => {
 
   it('a refused token asks the remote again once, then reports and backs off instead of looping', async () => {
     const remote = await remoteHost()
-    // Each ask, and each time the row was reported refused, in order: so a slow check of the row cannot miscount
     const timeline: string[] = []
     const asks: number[] = []
-    /** When the remote refused each socket: noted before the link's client hears of it */
     const refusals: number[] = []
     class Noting extends WsSocket {
       constructor(...args: ConstructorParameters<typeof WsSocket>) {
@@ -606,16 +546,9 @@ describe('a hub linked to another host (#82)', () => {
     )
     await eventually(() => status(hub) === 'refused')
     expect(hub.links.list()[0]!.error).toMatch(/restart `centralu serve` there/)
-    // Asked again once at the first refusal, then reported
     expect(timeline.indexOf('refused')).toBe(2)
-    /*
-     * Backoff from 50 ms doubling (the test's retry), not one ask per event-loop turn: measured from each refusal to
-     * the ask after it, a wait a loaded machine only lengthens (#845). A count of asks within a fixed sleep let a
-     * loop through where each round took long enough, and a wait from ask to ask holds the round's own time
-     */
     await eventually(() => asks.length >= 5)
     const waits = [2, 3, 4].map((k) => asks[k]! - refusals[k - 1]!)
-    // A timer may fire a ms early
     expect(waits[0]).toBeGreaterThanOrEqual(45)
     expect(waits[1]).toBeGreaterThanOrEqual(95)
     expect(waits[2]).toBeGreaterThanOrEqual(190)
@@ -627,12 +560,9 @@ describe('a hub linked to another host (#82)', () => {
     const u = await ui(hub.port)
     await expect(u.call('machines.add', { name: 'x', sshTarget: '-oProxyCommand=evil' })).rejects.toThrow(/Not an ssh target/)
     await expect(u.call('machines.add', { name: 'x', sshTarget: 'box', shell: 'wsl' })).rejects.toThrow(/distro/)
-    // A name WSL would not take is refused at add, by the rule its commands apply, not stored to fail every connect
     await expect(u.call('machines.add', { name: 'x', sshTarget: 'box', shell: 'wsl', wslDistro: 'Ubuntu 22.04' })).rejects.toThrow(/Not a WSL distro name: Ubuntu 22.04/)
-    // A data folder its shell would read into, or of the other system, is refused at add, for the same reason (#1903)
     await expect(u.call('machines.add', { name: 'x', sshTarget: 'box', dataDir: 'C:\\cc' })).rejects.toThrow(/Not a data folder Centralu can name there: C:\\cc \(an absolute path/)
     await expect(u.call('machines.add', { name: 'x', sshTarget: 'box', shell: 'powershell', dataDir: '/tmp/cc' })).rejects.toThrow(/Not a data folder .*\(a drive path/)
-    // The person's own command sets its own data folder; one given beside it would be ignored
     await expect(u.call('machines.add', { name: 'x', sshTarget: 'box', command: 'node x.mjs', dataDir: '/tmp/cc' })).rejects.toThrow(/sets its data folder in that command/)
     expect(await u.call('machines.list')).toEqual([])
     const added: MachineInfo = await u.call('machines.add', { name: 'Remote box', sshTarget: 'box' })
@@ -653,13 +583,11 @@ describe('a hub linked to another host (#82)', () => {
     const u = await ui(hub.port)
     await u.call('machines.add', { name: 'Remote box', sshTarget: 'box' })
     await eventually(() => status(hub) === 'connected')
-    // The mirror learns the machine's projects from the list the window reads
     await u.call('projects.list')
     const panels = [
       { kind: 'app', projectId: 'remote-box.p-remote', appId: 'board' },
       { kind: 'app', projectId: null, appId: 'notes', machine: 'remote-box' },
       { kind: 'app', projectId: null, appId: 'notes' },
-      // A project the mirror never heard of, and a machine nobody linked: nothing the hub could place
       { kind: 'app', projectId: 'remote-box.p-gone', appId: 'board' },
       { kind: 'app', projectId: null, appId: 'notes', machine: 'stranger' },
     ]
@@ -703,7 +631,6 @@ describe('a hub linked to another host (#82)', () => {
     await eventually(() => seen.includes('open'))
     await links.remove('m1')
     release()
-    // The forward an ssh tunnel brought up after the removal would otherwise run until the host exits
     await eventually(() => seen.at(-1) === 'close' && seen.includes('opened'))
     expect(seen).toEqual(['open', 'close', 'opened', 'close'])
   })
@@ -726,7 +653,6 @@ describe('a hub linked to another host (#82)', () => {
   })
 
   describe('a remote host the link finds not running (remote-hub.md §10.9, decision 7)', () => {
-    /** Links over a tunnel whose remote host runs once `startHost` has run, with every status and log line kept */
     async function linkTo(start: () => Promise<HostStart>, exec?: (command: unknown) => Promise<{ code: number; stdout: string; stderr: string }>, over: Partial<ConnectionLine> = {}) {
       const remote = await remoteHost()
       let running = false
@@ -772,29 +698,19 @@ describe('a hub linked to another host (#82)', () => {
       expect(l.logs.join('\n')).toMatch(/its host runs only while this link is up: Windows did not start Centralu through WMI/)
     })
 
-    /**
-     * A link over a forward that stays up, to a machine whose hosts the test controls: `startHost` starts one, which
-     * the line then says runs; `stopped` is the line's mark of the person's stop. Each start and each time the link gave
-     * up on its client is timed (`performance.now()`), and every status kept
-     */
     async function restartable(
       o: {
         dieAfterHello?: boolean
         stopped?: () => ConnectionLine['stopped'] | undefined
-        /** The port of a host started there by someone else, when one runs */
         running?: () => number | null
-        /** A start goes through, and its host stops before it answers */
         neverUp?: boolean
-        /** `serve --detach` says the host it started exited before it answered: one that crashes at boot */
         crashAtBoot?: boolean
-        /** The machine cannot be reached just now (asleep): asking for the line fails */
         asleep?: () => boolean
         extra?: Partial<MachineDeps>
       } = {},
     ) {
       let host: Awaited<ReturnType<typeof remoteHost>> | null = null
       let asks = 0
-      // Every host that starts there removes the person's mark, as the host does once it holds the folder's lock
       let markCleared = false
       const starts: number[] = []
       const gaveUp: number[] = []
@@ -826,7 +742,6 @@ describe('a hub linked to another host (#82)', () => {
         broadcast: (e) => {
           if (e.type !== 'machine_status') return
           statuses.push(e.machine.status)
-          // The host there stops right after it answered: a crash in its first minute
           if (o.dieAfterHello && e.machine.status === 'connected' && host) {
             const h = host
             host = null
@@ -848,10 +763,6 @@ describe('a hub linked to another host (#82)', () => {
       return { links, starts, gaveUp, statuses, asks: () => asks, row: () => links.list()[0]! }
     }
 
-    /*
-     * #1143 review: a host that said hello and then stopped reset the backoff at every hello, and was started again
-     * about every 10 s for good, each start moving the first failure's serve.log away
-     */
     it('starts a host that keeps stopping right after its hello at most three times, then says stopped and starts none until Start', async () => {
       const l = await restartable({ dieAfterHello: true })
       await eventually(() => l.row().status === 'stopped')
@@ -859,12 +770,10 @@ describe('a hub linked to another host (#82)', () => {
       expect(l.row().error).toBe(
         'The Centralu hosts this computer started on Remote box did not stay up (3 starts within 10 minutes), so it starts no more by itself; serve.log and host.log in its data folder there say why. Start tries again',
       )
-      // Asked again on the backoff, and still nothing started
       const asked = l.asks()
       await eventually(() => l.asks() > asked)
       expect(l.starts).toHaveLength(3)
       expect(l.row().status).toBe('stopped')
-      // The person's Start starts one, past the limit
       l.links.reconnect('m1')
       await eventually(() => l.starts.length === 4)
     })
@@ -874,7 +783,6 @@ describe('a hub linked to another host (#82)', () => {
       await eventually(() => l.row().status === 'stopped')
       const at = performance.now()
       const asked = l.asks()
-      // Asked twice more on the backoff, the second well past the window
       await eventually(() => l.asks() >= asked + 2 && performance.now() - at > 1_700)
       expect(l.starts).toHaveLength(3)
       expect(l.row().status).toBe('stopped')
@@ -897,10 +805,6 @@ describe('a hub linked to another host (#82)', () => {
       expect(l.row().error).toMatch(/did not stay up \(3 starts within 10 minutes\)/)
     })
 
-    /*
-     * #1293 re-review: the row flipped to `connecting` at every reading of the line, and to `unreachable` while the
-     * machine slept, and the Assistant's card was gated on that status: it could start what the person stopped
-     */
     it('stays stopped while it reads the line again and while the machine sleeps, and the Assistant’s plain reconnect starts nothing', async () => {
       let asleep = false
       const l = await restartable({ stopped: () => ({ by: 'stop', at: 1 }), asleep: () => asleep })
@@ -912,13 +816,11 @@ describe('a hub linked to another host (#82)', () => {
       asleep = true
       await eventually(() => l.row().status === 'away')
       expect(l.links.startHeldBack('m1')).toMatch(/^Centralu was stopped on Remote box with `centralu serve --stop`/)
-      // The Assistant's reconnect without its card, then the machine wakes: still held back, nothing started
       l.links.reconnect('m1', { start: false })
       asleep = false
       await eventually(() => l.row().status === 'stopped')
       expect(l.starts).toEqual([])
       expect(l.links.startHeldBack('m1')).not.toBeNull()
-      // A Start pressed while the machine sleeps is spent, not kept for when it wakes (it may have been stopped since)
       asleep = true
       await eventually(() => l.row().status === 'away')
       l.links.reconnect('m1')
@@ -927,7 +829,6 @@ describe('a hub linked to another host (#82)', () => {
       asleep = false
       await eventually(() => l.row().status === 'stopped')
       expect(l.starts).toEqual([])
-      // The person's Start is a start, and once it went through nothing is held back
       l.links.reconnect('m1')
       await eventually(() => l.row().status === 'connected')
       expect(l.starts).toHaveLength(1)
@@ -937,9 +838,7 @@ describe('a hub linked to another host (#82)', () => {
     it('starts the backoff over only once a host has stayed up a while, not at its hello', async () => {
       const l = await restartable({ dieAfterHello: true, extra: { restarts: { max: 10, windowMs: 60_000 } } })
       await eventually(() => l.starts.length >= 4)
-      // From giving up on each host to starting the next: the retry's 50 ms doubling, which a hello used to reset to 50
       const waits = [1, 2].map((k) => l.starts[k + 1]! - l.gaveUp[k]!)
-      // A timer may fire a ms early
       expect(waits[0]).toBeGreaterThanOrEqual(95)
       expect(waits[1]).toBeGreaterThanOrEqual(190)
     })
@@ -952,7 +851,6 @@ describe('a hub linked to another host (#82)', () => {
       mark = { by: 'quit', at: null }
       await eventually(() => /by quitting Centralu there/.test(l.row().error ?? ''))
       expect(l.starts).toEqual([])
-      // The link's own reconnect (after an update, say) is no Start
       const asked = l.asks()
       l.links.get('m1')!.link.reconnect()
       await eventually(() => l.asks() > asked)
@@ -966,7 +864,6 @@ describe('a hub linked to another host (#82)', () => {
       let own: number | null = null
       const l = await restartable({ stopped: () => ({ by: 'stop', at: 1 }), running: () => own })
       await eventually(() => l.row().status === 'stopped')
-      // The person runs `centralu serve` there: the line says it runs, and the backoff's next ask finds it
       own = (await remoteHost()).port
       await eventually(() => l.row().status === 'connected')
       expect(l.starts).toEqual([])
@@ -974,7 +871,6 @@ describe('a hub linked to another host (#82)', () => {
 
     it('a host that was there all along replays what it sent while the forward was dead, after the link read its line again', async () => {
       const remote = await remoteHost()
-      // The forward: passes through, or, blocked, takes no connection and cuts the ones it held
       let blocked = false
       const held = new Set<Socket>()
       const forward = createServer((c) => {
@@ -994,7 +890,6 @@ describe('a hub linked to another host (#82)', () => {
       const u = await ui(hub.port)
       blocked = true
       for (const c of held) c.destroy()
-      // Past its redials the link asks the machine again; the line says the host runs, and the forward is still dead
       await eventually(() => /asking the machine again/.test(hub.links.list()[0]!.error ?? ''))
       remote.server.broadcast({ type: 'projects_changed' })
       blocked = false
@@ -1006,7 +901,6 @@ describe('a hub linked to another host (#82)', () => {
       const over: Partial<ConnectionLine> = { starting: { doing: 'copy', step: 76, bytes: 1, since: Date.now() } }
       const l = await linkTo(async () => ({ how: 'detached', note: null }), undefined, over)
       await eventually(() => l.links.list()[0]!.status === 'starting' && /is copying its data before an update/.test(l.links.list()[0]!.error ?? ''))
-      // Asked again, and still nothing started
       await new Promise((r) => setTimeout(r, 300))
       expect(l.starts()).toBe(0)
       delete over.starting
@@ -1023,12 +917,10 @@ describe('a hub linked to another host (#82)', () => {
       })
       await eventually(() => l.links.list()[0]!.status === 'connected')
       expect(l.logs.some((x) => /could not be started/.test(x))).toBe(false)
-      // Before: `not_running` with the answer as a failure to start, on the backoff
       expect(l.statuses).not.toContain('not_running')
     })
 
     it('starts none while the machine runs a switch, says it is updating, then connects and says once how the switch ended', async () => {
-      // The machine's shell: its last switch, under way until the test ends it
       const sw: Record<string, unknown> = { id: 'switch-1903-0001', by: 'other-hub', to: { version: RELEASE, node: '24.21.0' }, keep: null, was: { current: null, previous: null }, step: 'stop', startedAt: Date.now() }
       const asked: string[] = []
       const l = await linkTo(
@@ -1038,7 +930,6 @@ describe('a hub linked to another host (#82)', () => {
           if (String(cmd).includes(' --seen ') || Buffer.from(/^printf %s (\S+) \|/.exec(String(cmd))?.[1] ?? '', 'base64').toString('utf8').includes(' --seen ')) sw.seen = true
           return { code: 0, stdout: `${JSON.stringify({ v: 1, switchStatus: sw })}\n`, stderr: '' }
         },
-        // A switch needs an install the hub manages there
         { install: { managed: true, current: { version: RELEASE, node: '24.21.0' }, previous: null, node: '24.21.0' } },
       )
       await eventually(() => asked.length >= 2 && l.links.list()[0]!.status === 'updating')
@@ -1047,9 +938,7 @@ describe('a hub linked to another host (#82)', () => {
       Object.assign(sw, { step: 'prune', outcome: 'done' })
       await eventually(() => l.links.list()[0]!.status === 'connected')
       expect(l.starts()).toBe(1)
-      // #1907: this computer was not away; its row said `updating` all along, so the update that went through is no news
       expect(l.links.list()[0]!.switchNote).toBeNull()
-      // Reported there, so a hub that links later does not say it again
       await eventually(() => sw.seen === true)
     })
 
@@ -1072,13 +961,11 @@ describe('a hub linked to another host (#82)', () => {
       )
       await eventually(() => l.links.list()[0]!.status === 'connected')
       const reads = asked.length
-      // While this hub was away (a laptop asleep), another hub updated the machine; nobody reported how it ended
       sw = { id: 'switch-1907-0002', by: 'other-hub', to: { version: RELEASE, node: '24.21.0' }, keep: null, was: { current: null, previous: null }, step: 'prune', startedAt: Date.now(), outcome: 'done' }
       install.lastSwitch = { id: 'switch-1907-0002', ended: true, seen: false }
       l.links.reconnect('m1')
       await eventually(() => l.links.list()[0]!.switchNote === `Remote box was updated to Centralu ${RELEASE} while this computer was away`)
       await eventually(() => sw.seen === true)
-      // Reported: the next reach reads nothing more
       const after = asked.length
       expect(after).toBeGreaterThan(reads)
       l.links.reconnect('m1')
@@ -1100,7 +987,6 @@ describe('a hub linked to another host (#82)', () => {
       let host = await remoteHost()
       let starts = 0
       let alive = true
-      // The forward never goes down: only the host behind it does
       const tunnel = Object.assign(new DirectTunnel(() => lineFor(host.port, { hostRunning: alive })), {
         startHost: async (): Promise<HostStart> => {
           starts++
@@ -1169,11 +1055,9 @@ describe('machines.install (#82, plan §10.2)', () => {
     const u = await ui(hub.port)
     const r = await u.call('machines.install', { machineId: 'm1' })
     expect(r).toMatchObject({ machine: { id: 'm1' }, current: { version: RELEASE }, previous: { version: '0.0.1' }, removed: ['0.0.0'] })
-    // Preflight, Node, then the installer, each a script for the machine’s shell
     expect(runs).toHaveLength(3)
     expect(runs.every((c) => c.startsWith('printf %s '))).toBe(true)
     expect(Buffer.from(runs[2]!.split(' ')[2]!, 'base64').toString('utf8')).toContain('/node/v24.21.0/bin/node')
-    // Refused where it cannot: an unknown machine, and a development hub, whose version is not published
     await expect(u.call('machines.install', { machineId: 'nope' })).rejects.toThrow(/No linked machine/)
     const dev = await hubHost(() => lineFor(1), new Store(), true, { tunnelFor: () => tunnel, installer, hub: { version: RELEASE, protocolVersion: PROTOCOL_VERSION, dev: true } })
     const devUi = await ui(dev.port)
@@ -1187,22 +1071,14 @@ describe('a machine whose Node is below the floor (#699)', () => {
   const OLD = { managed: false, current: null, previous: null, node: '22.12.0' }
   const MANAGED = { managed: true, current: { version: RELEASE, node: PINNED }, previous: null, node: PINNED }
 
-  /**
-   * A machine on Node 22.12.0 (what its connection line reports), linked from a hub that can install.
-   * `startHost` is what the machine's launcher answers; the scripted install steps switch the line to
-   * the managed install, the way the machine's own launcher would then answer
-   */
   async function linkTo(o: {
     startHost: (n: number) => Promise<HostStart>
     line?: Partial<ConnectionLine>
     dev?: boolean
     remote?: { shell: 'posix'; command?: string }
-    /** Every command fails, as an install does on a machine that cannot download */
     failInstall?: boolean
-    /** What the commands after the install answer (an uninstall); the machine is then back as it was */
     later?: string[]
   }) {
-    // Its package.json says the protocol it speaks, as a release's does (registry.ts `installVersion`)
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
     cleanups.push(() => reg.close())
     const remote = await remoteHost()
@@ -1211,7 +1087,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     let installed = false
     let running = false
     let starts = 0
-    /** How many times the link opened the tunnel: each retry opens it again */
     let opens = 0
     const answers = [
       'CENTRALU-PREFLIGHT os=Linux arch=x86_64 glibc=2.39 musl=0 freeKb=99999999 tar=1 gzip=1 fetch=curl sha=sha256sum\n',
@@ -1220,7 +1095,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     ]
     const tunnel = Object.assign(new DirectTunnel(() => (opens++, lineFor(remote.port, { hostRunning: running, install: installed ? MANAGED : OLD, ...o.line }))), {
       exec: async (cmd: string) => {
-        // The machine's last switch (plan §10.5a), asked where the hub manages an install: none ran here
         if (cmd === switchStatusCommand(o.remote ?? { shell: 'posix' })) return { code: 0, stderr: '', stdout: '{"v":1,"switchStatus":null}\n' }
         runs.push(cmd)
         if (o.failInstall) return { code: 1, stderr: 'curl: (6) Could not resolve host', stdout: '' }
@@ -1262,7 +1136,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     })
     cleanups.push(() => links.stop())
     links.start()
-    /** Waits until the link has opened the tunnel twice more: a retry has run through, and the next has begun (#845) */
     const retried = async () => {
       const at = opens
       await eventually(() => opens >= at + 2)
@@ -1278,7 +1151,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     })
     await eventually(() => l.calls.length >= 2 && l.row().status === 'not_running')
     expect(l.row().error).toBe('Centralu could not be started on Remote box: centralu serve exited (3221225477) before its host answered')
-    // Its hosts keep crashing at start: past the limit of starts (#1143) the row says so, with the crash's own words
     await eventually(() => l.row().status === 'stopped')
     await l.retried()
     expect(l.runs).toHaveLength(3)
@@ -1300,7 +1172,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
   it('installs the pinned Node before it tries to start a host under the old one, and says so in one sentence', async () => {
     const l = await linkTo({ startHost: async () => ({ how: 'detached', note: null }) })
     await eventually(() => l.row().status === 'connected')
-    // The system Node is never asked to start the host: preflight, Node, Centralu, then the managed launcher starts it
     expect(l.calls).toEqual(['managed'])
     expect(l.runs).toHaveLength(3)
     const note = 'Centralu installed its own Node 24.21.0 on Remote box, because the Node on Remote box (22.12.0) is older than 22.14.0, the oldest Centralu runs on.'
@@ -1339,7 +1210,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
     const l = await linkTo({ failInstall: true, startHost: async () => ({ how: 'detached', note: null }) })
     await eventually(() => l.row().status === 'not_running')
     await l.retried()
-    // Preflight failed once; the retries (every 50 to 200 ms here) report instead of trying again
     expect(l.runs).toHaveLength(1)
     expect(l.row().error).toMatch(/older than 22\.14\.0[\s\S]*installing it failed/)
     expect(l.calls).toEqual([])
@@ -1383,7 +1253,6 @@ describe('a machine whose Node is below the floor (#699)', () => {
 
 describe('machines.install from a hub running a local build (#689)', () => {
   it('installs the release the local build was cut from, and says so; the row it leaves connects although the versions differ', async () => {
-    // Its package.json says the protocol it speaks, as a release's does (registry.ts `installVersion`)
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' }, protocolVersion: PROTOCOL_VERSION })))
     cleanups.push(() => reg.close())
     const remote = await remoteHost()
@@ -1405,7 +1274,6 @@ describe('machines.install from a hub running a local build (#689)', () => {
     const params = JSON.parse(Buffer.from(/"\$f" "([A-Za-z0-9+/=]+)"/.exec(script)![1]!, 'base64').toString('utf8')) as { version: string; hub: string }
     expect(params.version).toBe(RELEASE)
     expect(logs.some((l) => l.includes(`installing the release it was cut from, ${RELEASE}`))).toBe(true)
-    // The remote now runs the base release, not the hub's exact version, and the link takes it
     await eventually(() => status(hub) === 'connected')
     expect(hub.links.list()[0]!.versions).toMatchObject({ older: null, compatible: true })
   })
@@ -1429,12 +1297,10 @@ describe('machines.update never installs an older release than the remote runs (
     const dev = `${RELEASE}.local.3`
     const remote = await remoteHost(0, new Store(), { version: dev })
     const ran: string[] = []
-    // The first step answers nothing the installer can read: what matters is that the update got that far
     const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { version: dev })), { exec: async (cmd: string) => (ran.push(cmd), { code: 0, stderr: '', stdout: '' }) })
     const installer = { runtime: () => ({ node: { version: '24.21.0', archives: {} } }), script: () => '// the installer', registry: {} }
     const hub = await hubHost(() => lineFor(remote.port, { version: dev }), new Store(), true, { tunnelFor: () => tunnel, installer })
     await eventually(() => status(hub) === 'connected' && hub.links.list()[0]!.versions?.remote.version === dev)
-    // A dev build of the hub's own release does not make the hub the older side
     expect(hub.links.list()[0]!.versions).toMatchObject({ older: null, compatible: true })
     const u = await ui(hub.port)
     await expect(u.call('machines.update', { machineId: 'm1' })).rejects.toThrow(/did not answer the install check/)
@@ -1442,19 +1308,12 @@ describe('machines.update never installs an older release than the remote runs (
   })
 })
 
-/**
- * The machine's side of an update as these tests play it (plan §10.5a): the hub hands the switch over in one command
- * (`serve --switch`), which this runs at once through the harness's own stop and start, as the switcher there would,
- * and answers `serve --switch-status` with how it ended. What the switcher did is pushed to `runs` (`pointers`, `prune`,
- * and `tail` before a put-back), the stop and the start push their own. Null for any other command
- */
 function fakeSwitcher(h: { runs: string[]; stop: () => Promise<void>; start: () => Promise<unknown>; answers: (version: string) => boolean; log?: string; blind?: () => boolean }) {
   let state: Record<string, unknown> | null = null
   const out = (stdout: string) => ({ code: 0, stderr: '', stdout })
   return async (cmd: string): Promise<{ code: number; stderr: string; stdout: string } | null> => {
     const b64 = /^printf %s (\S+) \|/.exec(cmd)?.[1]
     const script = b64 ? Buffer.from(b64, 'base64').toString('utf8') : ''
-    // `blind`: the status cannot be read from here (the link down for every command but the handover)
     if (script.includes('serve --switch-status') && h.blind?.()) return { code: 255, stderr: 'ssh: connect to host box port 22: Connection timed out', stdout: '' }
     if (script.includes('serve --switch-status')) {
       const seen = / --seen (\S+)/.exec(script)?.[1]
@@ -1484,7 +1343,6 @@ function fakeSwitcher(h: { runs: string[]; stop: () => Promise<void>; start: () 
 
 describe('machines.update through the link (#82, plan §10.5)', () => {
   const NODE = '24.21.0'
-  /** What each remote command is, read back from the script the hub sent */
   const classify = (cmd: string): string => {
     if (cmd.includes('serve --stop')) return 'stop'
     const b64 = /^printf %s (\S+) \|/.exec(cmd)?.[1]
@@ -1498,7 +1356,6 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
   }
 
   async function setup(o: { startsVersion: string; busy?: boolean; noActivity?: boolean; unmanaged?: boolean; oldVersion?: string; blind?: () => boolean; followMs?: number }) {
-    /** The version the remote runs before the update, and goes back to on a rollback */
     const OLD_VERSION = o.oldVersion ?? '0.0.1'
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
@@ -1517,8 +1374,6 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
         runs.push('stop')
         await running.close()
         line = { ...line, hostRunning: false }
-        // The person presses Reconnect while the host is down: the link must not open, or start a host, now. An open
-        // that is not held says `connecting` before its first wait, so the answer shows it with no time to wait (#845 item 9)
         expect(hub!.links.reconnect('m1').status).toBe('updating')
       },
       start: () => startHost(),
@@ -1548,7 +1403,6 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
       runs.push('start')
       running = await remoteHost(0, new Store(), { version: runs.includes('tail') ? OLD_VERSION : starts })
       line = lineFor(running.port, { version: running === null ? '' : runs.includes('tail') ? OLD_VERSION : starts })
-      // What the pointers say once that host runs: after an update the old one is kept to go back to
       if (starts === RELEASE && !runs.includes('tail')) line = { ...line, install: { managed: true, current: next, previous: old, node: NODE } }
       else if (starts === OLD_VERSION) line = { ...line, install: { managed: true, current: old, previous: null, node: NODE } }
       return { how: 'detached', note: null }
@@ -1563,15 +1417,11 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
     const installer = { runtime: () => ({ node: { version: NODE, archives: { 'linux-x64': { file: `node-v${NODE}-linux-x64.tar.gz`, sha256: 'a'.repeat(64) } } } }), script: () => '// the installer', registry: { registry: reg.url } }
     hub = await hubHost(() => line, new Store(), true, { tunnelFor: () => tunnel, installer, switchPollMs: 20, activityPollMs: 50, ...(o.followMs ? { switchFollowMs: o.followMs } : {}) })
     const u = await ui(hub.port)
-    // An older remote on one protocol connects (#689); the update is offered, not required
     await eventually(() => status(hub) === 'connected')
     return { hub, u, runs, activity, idle, setStarts: (v: string) => (starts = v) }
   }
 
   it('rolls back to the version before, which is older than this hub, and checks it by its connection line (measured 2026-10-11)', async () => {
-    // A rolled-back host is older than the hub, so the link does not open to it (plan §4) and no hello
-    // comes: on a real Windows PC every rollback timed out and put the newer version back
-    // Both after the mail switch (docs/plans/mailbox.md D28): a rollback within one side of it runs
     const before = '0.1.0-beta.88'
     const { hub, u, setStarts } = await setup({ startsVersion: RELEASE, busy: false, oldVersion: before })
     await u.call('machines.update', { machineId: 'm1' })
@@ -1582,10 +1432,6 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
     await eventually(() => hub.links.list()[0]!.versions?.remote.version === before && status(hub) === 'connected')
   })
 
-  /*
-   * #1907: the update said how it ended would show once the machine was reached again, but the hub read a machine's
-   * switch only once while a host ran there, so the outcome showed only after this hub restarted
-   */
   it('says how an update it could not follow ended, once, on the next reach of the machine', async () => {
     let blind = true
     const { hub, u } = await setup({ startsVersion: RELEASE, busy: false, blind: () => blind, followMs: 300 })
@@ -1597,7 +1443,6 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
     blind = false
     hub.links.reconnect('m1')
     await eventually(() => hub.links.list()[0]!.switchNote === `Remote box was updated to Centralu ${RELEASE} while this computer was away`)
-    // Once: the next reach does not say it again
     hub.links.reconnect('m1')
     await eventually(() => status(hub) === 'connected')
     expect(hub.links.list()[0]!.switchNote).toBe(`Remote box was updated to Centralu ${RELEASE} while this computer was away`)
@@ -1605,7 +1450,6 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
 
   it('refuses a rollback back across the mail switch with S17, and runs nothing there (docs/plans/mailbox.md D28)', async () => {
     const { hub, u, runs } = await setup({ startsVersion: RELEASE, busy: false })
-    // Before anything is installed there is nothing to roll back to or uninstall, said before any card (installRefusal)
     expect(hub.links.installRefusal('m1', 'rollback')).toBe('There is no earlier version installed on Remote box to go back to')
     expect(hub.links.installRefusal('m1', 'uninstall')).toBe('Nothing this computer installed is on Remote box')
     await u.call('machines.update', { machineId: 'm1' })
@@ -1621,17 +1465,13 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
 
   it('says what would stop, holds the link while the host is down, reports each step, and answers once the new version said hello', async () => {
     const { hub, u, runs, activity, idle } = await setup({ startsVersion: RELEASE })
-    // The prompt's question, asked of the remote over a connection of its own while the link waits on versions
     expect(await u.call('machines.activity', { machineId: 'm1' })).toEqual({ activity })
     expect(hub.links.list()[0]!.install).toBeNull()
-    // Nothing is in a turn by the time the person updates (with turns running the update waits, below)
     idle()
     const r = await u.call('machines.update', { machineId: 'm1' })
     expect(r).toMatchObject({ current: { version: RELEASE }, previous: { version: '0.0.1' }, machine: { install: { managed: true, current: { version: RELEASE } } } })
-    // The row as it is after the operation, not mid-way: it said `updating` with the last step (#482)
     expect(r.machine.status).not.toBe('updating')
     expect(r.machine.operation).toBeNull()
-    // Nothing opened the link between stopping the old host and starting the new one, though Reconnect was pressed
     const between = runs.slice(runs.indexOf('stop'), runs.indexOf('start'))
     expect(between).toEqual(['stop', 'pointers'])
     expect(runs.filter((k) => k !== 'open')).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
@@ -1639,7 +1479,6 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
       .events()
       .filter((e) => e.type === 'machine_status' && e.machine.operation)
       .map((e) => e.machine.operation.step as string)
-    // The handover, then the steps the switch there says it took (this fake's switch says only its last)
     expect([...new Set(steps)]).toEqual(['preflight', 'registry', 'node', 'centralu', 'stop', 'prune'])
     expect(u.events().some((e) => e.type === 'machine_status' && e.machine.status === 'updating')).toBe(true)
     await eventually(() => status(hub) === 'connected')
@@ -1652,11 +1491,9 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
       /Centralu .* did not start on Remote box \(it did not answer within 30 s\); it runs Centralu 0\.0\.1 again\. The end of its host\.log: host: the store was written by a newer Centralu/,
     )
     expect(runs.filter((k) => k !== 'open')).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'tail', 'stop', 'pointers', 'start'])
-    // Back on the old version, the prompt is there again
     await eventually(() => hub.links.list()[0]!.versions?.remote.version === '0.0.1' && status(hub) === 'connected')
   })
 
-  // #1903: what ran there before was not installed by a hub, so its version is not known; any host that answers is it
   it('counts the Centralu the hub did not install as back once any host answers, not before', async () => {
     const { u, runs } = await setup({ startsVersion: '0.0.9', busy: false, unmanaged: true })
     await expect(u.call('machines.update', { machineId: 'm1' })).rejects.toThrow(/did not start on Remote box \(it did not answer within 30 s\); it runs the Centralu that was there again\./)
@@ -1664,14 +1501,8 @@ describe('machines.update through the link (#82, plan §10.5)', () => {
   })
 })
 
-/*
- * #1399: the hub updated a linked machine while four turns ran there, and each ended with "Centralu quit or restarted". A remote has no
- * keeper to hand agents over, so the update installs beside, waits until no session there is in a turn, and only then stops the host. The
- * person can stop the wait (cancel) or choose to stop the turns (now), which the answer says.
- */
 describe('machines.update waits for the sessions there to finish (#1399)', () => {
   const NODE = '24.21.0'
-  /** The JSON a step of `remote-install.mjs` is run with, as the command carries it; null for any other command */
   const updatePayload = (cmd: string): { action?: string; activate?: boolean } | null => {
     const b64 = /^printf %s (\S+) \|/.exec(cmd)?.[1]
     const script = b64 ? Buffer.from(b64, 'base64').toString('utf8') : ''
@@ -1690,7 +1521,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     return p?.action ?? (p?.activate === false ? 'install_beside' : 'install')
   }
 
-  /** A hub with a remote whose sessions are in a turn (`activity`, changed by the test), recording what ran there */
   async function waiting(
     o: {
       noActivity?: boolean
@@ -1699,23 +1529,17 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       deps?: Partial<MachineDeps>
       old?: string
       gate?: Promise<void>
-      /** The machine runs a host from before #1618, which lists no turn as it stops */
       before1618?: boolean
-      /** The protocol the machine's connection line says before the update: another one holds the link at `versions_differ` */
       protocol?: number
-      /** Installing beside fails, as a registry that does not answer does, until `breakInstall(false)` */
       installFails?: boolean
     } = {},
   ) {
-    /** The version the machine runs before the update */
     const was = o.old ?? '0.0.1'
     const reg = await fakeRegistry(['centralu', '@centralu/linux-x64'].map((name) => ({ name, version: RELEASE, files: { 'package.json': '{}' } })))
     cleanups.push(() => reg.close())
     const activity: HostActivity = { working: 2, approvals: 1, questions: 0, background: 0, terminals: 1, commandRuns: 0 }
-    /** How many times the remote was asked what runs, and how many when the host was stopped */
     let reads = 0
     let readsAtStop = -1
-    /** While set, the remote's answer to what runs fails, as a busy or dropped remote's does */
     let broken = !!o.fails
     let installBroken = !!o.installFails
     const asked = (): HostActivity => {
@@ -1723,19 +1547,16 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       if (broken || step === 'fail') throw new Error('the host could not count')
       return step ? { ...activity, working: 0, approvals: 0, questions: 0, background: 0, ...step } : activity
     }
-    /** The machine's data folder's lists of the turns an update cut (#1618), which every host there reads and writes */
     const folder = memoryUpdateFolder()
     let running = await remoteHost(0, new Store(), { version: was, updateResume: folder, ...(o.before1618 ? { before1618: true } : {}), ...(o.noActivity ? {} : { activity: asked }) })
     let line = lineFor(running.port, { version: was, ...(o.protocol !== undefined ? { protocolVersion: o.protocol } : {}) })
     const runs: string[] = []
-    /** Whether each stop said it is for an update (#1618, `CENTRALU_STOP_FOR=update`), after which the host lists the turns it ends */
     const stops: boolean[] = []
     const old = { version: was, node: NODE }
     const next = { version: RELEASE, node: NODE }
     const done = (x: unknown) => `CENTRALU-INSTALL done ${JSON.stringify(x)}\n`
     const switcher = fakeSwitcher({
       runs,
-      // The switcher's stop is for an update: the stopping host lists the turns it ends (`host.stop { forUpdate }`, #1618)
       stop: async () => {
         runs.push('stop')
         readsAtStop = reads
@@ -1773,7 +1594,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     }
     const startHost = async (): Promise<HostStart> => {
       runs.push('start')
-      // In the same data folder: the same store, and the same list of the turns an update cut
       running = await remoteHost(0, running.store, { version: RELEASE, updateResume: folder })
       line = { ...lineFor(running.port, { version: RELEASE }), install: { managed: true, current: next, previous: old, node: NODE } }
       return { how: 'detached', note: null }
@@ -1810,7 +1630,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     const { hub, u, ran, idle, stepsSeen } = await waiting()
     const call = u.call('machines.update', { machineId: 'm1' })
     await eventually(() => stepsSeen().includes('wait_idle'))
-    // Long enough for several readings of what runs there: the host is still not stopped
     await new Promise((r) => setTimeout(r, 400))
     expect(ran()).toEqual(['preflight', 'node', 'install_beside'])
     expect(hub.links.list()[0]!.operation?.step).toBe('wait_idle')
@@ -1852,7 +1671,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     const call = u.call('machines.update', { machineId: 'm1' })
     const failed = expect(call).rejects.toThrow(/was cancelled while it waited for the sessions there to finish; nothing was switched/)
     await eventually(() => stepsSeen().includes('wait_idle'))
-    // Another install, update, rollback or uninstall asked meanwhile is refused before its card
     expect(hub.links.installRefusal('m1', 'rollback')).toBe('Remote box is busy with update; wait until it is done')
     await u.call('machines.cancelUpdate', { machineId: 'm1' })
     await failed
@@ -1870,7 +1688,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
     expect(stepsSeen()).not.toContain('wait_idle')
     expect(r.note).toMatch(/Updating stopped Centralu on Remote box with 3 sessions in a turn; Centralu continues each of those turns on the new version, and 1 open terminal or project command there closed/)
-    // Said to the host there as it is stopped: it lists the turns it ends, for the one the update starts
     expect(stops).toEqual([true])
   })
 
@@ -1887,26 +1704,21 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     expect((await u.call('machines.update', { machineId: 'm1', when: 'now' })).note).toBeUndefined()
   })
 
-  // The stop takes seconds, and a turn that began in them would end with it: the last reading is taken twice
   it('reads what runs once more right before it stops the host, and keeps waiting when a turn began meanwhile', async () => {
-    // Idle, then a turn, then idle twice: it stops only after the second quiet pair
     const { u, ran, readsAtStop } = await waiting({ script: [{}, { working: 1 }, {}, {}] })
     await u.call('machines.update', { machineId: 'm1' })
     expect(ran()).toContain('stop')
     expect(readsAtStop()).toBeGreaterThanOrEqual(4)
   })
 
-  // #1399 review: a busy or dropped remote fails its readings too, and stopping it then ends the turns the wait is there to keep
   it('keeps waiting through failed readings once a turn has been seen, and stops only on a reading of none', async () => {
     const { u, ran, idle, stepsSeen, breakReads } = await waiting()
     const call = u.call('machines.update', { machineId: 'm1' })
     await eventually(() => stepsSeen().includes('wait_idle'))
     breakReads(true)
     await eventually(() => stepsSeen().includes('wait_unread'))
-    // Many polls (40 ms each) with every reading failing: far more than the two repeats a never-read host gets
     await new Promise((r) => setTimeout(r, 500))
     expect(ran()).toEqual(['preflight', 'node', 'install_beside'])
-    // It reads again, sees the turns end, and goes on
     breakReads(false)
     idle()
     await call
@@ -1915,7 +1727,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
   })
 
   it('does not stop on a failed reading right before the stop, but reads again', async () => {
-    // Idle, then the re-read fails, then idle twice: the host is stopped only on a successful pair
     const { u, ran, readsAtStop } = await waiting({ script: [{}, 'fail', {}, {}] })
     await u.call('machines.update', { machineId: 'm1' })
     expect(ran()).toContain('stop')
@@ -1951,35 +1762,25 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     expect(stepsSeen()).not.toContain('wait_idle')
   })
 
-  /*
-   * #1508 (owner, 2026-10-24): with the hub's automatic updates on, a linked machine on an older release follows the hub's version
-   * with no one's click. The hub finds it older when the link connects (also after the hub's own update, when its new host links
-   * again). #1618 (owner, 2026-10-26): it no longer waits for what runs there, since a machine always busy never updated (two
-   * machines held for hours, #1614). It stops the host at once, and the host it starts continues the turns that stop ended.
-   */
   describe("follows the hub's version while automatic updates are on (#1508)", () => {
     const auto = (on = true) => {
       const state = { on }
       return { state, deps: { autoUpdate: () => state.on, followRetryMs: 150 } satisfies Partial<MachineDeps>, old: OLDER }
     }
-    /** An older release of the hub's own channel: versions of two channels are never ranked, so none is older */
     const OLDER = '0.1.0-beta.88'
 
     it('starts an update by itself once it finds the machine older, stops the turns and terminals there at once, and has the next host continue the turns', async () => {
       const a = auto()
       const logs: string[] = []
       const { hub, ran, stepsSeen, activity, stops } = await waiting({ deps: { ...a.deps, log: (l: string) => logs.push(l) }, old: a.old })
-      // Sessions are in a turn there and a terminal is open: it goes on all the same (it started at the connect, nothing waits)
       expect(activity).toMatchObject({ working: 2, approvals: 1, terminals: 1 })
       await eventually(() => ran().includes('prune'))
       expect(ran()).toEqual(['preflight', 'node', 'install_beside', 'stop', 'pointers', 'start', 'prune'])
       expect(stepsSeen()).not.toContain('wait_idle')
       expect(stepsSeen()).not.toContain('wait_open')
-      // The host there was told the stop is for an update, so it listed the turns it ended for the host the update started
       expect(stops).toEqual([true])
       expect(logs.join('\n')).toMatch(/Updating stopped Centralu on Remote box with 3 sessions in a turn; Centralu continues each of those turns on the new version, and 1 open terminal or project command there closed/)
       await eventually(() => hub.links.list()[0]!.versions?.remote.version === RELEASE && status(hub) === 'connected')
-      // On the hub's version now: no more catch-up, and nothing runs again on the next connect
       expect(hub.links.followsHub('m1')).toBe(false)
       expect(hub.links.list()[0]!.followHub ?? null).toBeNull()
       hub.links.reconnect('m1')
@@ -2014,7 +1815,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       await eventually(() => ran().includes('prune'))
     })
 
-    // Owner, 2026-12-06: an update nobody approved no longer needs to read what runs there; the turns it ends continue on the new version
     it('updates by itself, over SSH and with nothing read, a machine on another protocol whose link is held', async () => {
       const a = auto()
       const { hub, ran, reads } = await waiting({ deps: a.deps, old: a.old, protocol: PROTOCOL_VERSION - 1 })
@@ -2036,20 +1836,16 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       const { hub, ran } = await waiting({ installFails: true, deps: a.deps, old: a.old })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
       expect(hub.links.list()[0]!.followHub?.failed).toMatch(/registry did not answer/)
-      // The retry, after `followRetryMs`; then no more for this version
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt === null)
       await new Promise((r) => setTimeout(r, 400))
       expect(ran().filter((k) => k === 'install_beside')).toHaveLength(2)
       expect(ran()).not.toContain('stop')
-      // Spent for this version: an agent's update asks again (#1508 review)
       expect(hub.links.followsHub('m1')).toBe(false)
     })
 
-    // #1618 review D1: the host there lists what its own stop ends, so a turn that began after the hub read what runs is continued too
     it('has the host there list the turn it ends as it stops, one the hub never read included, and the next host continue it', async () => {
       const a = auto(false)
       const { hub, ran, remote } = await waiting({ deps: a.deps, old: a.old })
-      // A real session there waiting on an approval: in a turn, as host.sessions says
       const project = await trustedProject(remote().mgr, mkdtempSync(join(tmpdir(), 'cc-1618-')))
       const s = await remote().mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
       await remote().mgr.inputs.send(s.id, 'approve this')
@@ -2057,14 +1853,12 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       a.state.on = true
       hub.links.followHub()
       await eventually(() => ran().includes('prune'))
-      // The host the update started continued it, once, on its own data folder's word
       await eventually(() => remote().mgr.tenure.updateContinued().some((c) => c.sessionId === s.id))
       expect(remote().mgr.table.listSessions().find((x) => x.id === s.id)?.state).not.toBe('idle')
     })
 
     it('starts nothing at a reconnect while its retry waits for its time', async () => {
       const a = auto()
-      // The hub's own update fails as it installs, and sets its retry
       const { hub, ran } = await waiting({ deps: { ...a.deps, followRetryMs: 60_000 }, old: a.old, installFails: true })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
       expect(ran().filter((k) => k === 'install_beside')).toHaveLength(1)
@@ -2080,17 +1874,14 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
       const a = auto()
       const { hub } = await waiting({ installFails: true, deps: { ...a.deps, followRetryMs: 100 }, old: a.old, gate })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
-      // Start at boot holds the machine past the retry's time
       const autostart = hub.links.autostart('m1', true).catch(() => undefined)
       await new Promise((r) => setTimeout(r, 300))
       expect(hub.links.list()[0]!.followHub?.retryAt).not.toBeNull()
       release()
       await autostart
-      // The retry ran once the machine was free: its failure says there are no more tries
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt === null)
     })
 
-    // An agent's machines.update that went without a card (method-rights.ts) is held to what the hub's own catch-up is held to
     it("runs a limited caller's unasked update as the hub's own: at once, also where what runs there cannot be read", async () => {
       const a = auto(false)
       const { hub, ran } = await waiting({ noActivity: true, deps: a.deps, old: a.old })
@@ -2103,11 +1894,9 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
     it("runs a retry that came due while the person's update ran, and drops the failure once the machine is on the hub's version", async () => {
       const a = auto()
       a.deps.followRetryMs = 100
-      // The hub's first try fails as it installs, with a retry set
       const { hub, u, ran, breakInstall } = await waiting({ deps: a.deps, old: a.old, installFails: true })
       await eventually(() => hub.links.list()[0]!.followHub?.retryAt != null)
       breakInstall(false)
-      // The person's own update holds the machine past the retry's time: it then succeeds, and the retry finds nothing to do
       const mine = u.call('machines.update', { machineId: 'm1', when: 'now' })
       await new Promise((r) => setTimeout(r, 250))
       await mine
@@ -2119,7 +1908,6 @@ describe('machines.update waits for the sessions there to finish (#1399)', () =>
 })
 
 describe('machines.autostart (#82, plan §10.4, owner decision 4)', () => {
-  /** A machine whose `serve --autostart` keeps its state here, answering as serve.mjs does */
   async function setup(o: { how?: 'systemd' | 'task' | null; refuse?: string; gate?: Promise<void> } = {}) {
     const remote = await remoteHost()
     const how = o.how === undefined ? 'systemd' : o.how
@@ -2142,7 +1930,6 @@ describe('machines.autostart (#82, plan §10.4, owner decision 4)', () => {
   it('reads it from the connection line at link start, off by default', async () => {
     const { hub, runs } = await setup()
     expect(hub.links.list()[0]!.autostart).toEqual({ on: false, how: 'systemd', linger: null })
-    // Nothing was asked over ssh to know it
     expect(runs).toEqual([])
   })
 
@@ -2152,12 +1939,10 @@ describe('machines.autostart (#82, plan §10.4, owner decision 4)', () => {
     expect(r).toMatchObject({ autostart: { on: true, how: 'systemd', linger: false }, machine: { id: 'm1', autostart: { on: true, linger: false } } })
     expect(isOn()).toBe(true)
     await eventually(() => u.events().some((e) => e.type === 'machine_status' && e.machine.autostart?.on === true))
-    // Reading asks the machine, changing nothing
     expect((await u.call('machines.autostart', { machineId: 'm1' })).autostart).toEqual({ on: true, how: 'systemd', linger: false })
     expect((await u.call('machines.autostart', { machineId: 'm1', on: false })).autostart).toEqual({ on: false, how: 'systemd', linger: null })
     expect(runs).toEqual(['on', 'status', 'off'])
     expect(hub.links.list()[0]!.autostart?.on).toBe(false)
-    // The link was never dropped for it: nothing starts or stops there
     expect(status(hub)).toBe('connected')
   })
 
@@ -2166,7 +1951,6 @@ describe('machines.autostart (#82, plan §10.4, owner decision 4)', () => {
     const { hub, u } = await setup({ gate: new Promise<void>((r) => (release = r)) })
     const turning = u.call('machines.autostart', { machineId: 'm1', on: true })
     await eventually(() => hub.links.list()[0]!.operation !== null, 2000)
-    // The row says so, as for an install or an update: the window greys out the buttons that would be refused
     expect(hub.links.list()[0]!.operation).toMatchObject({ kind: 'autostart', step: 'on', target: null })
     await eventually(() => u.events().some((e) => e.type === 'machine_status' && e.machine.operation?.kind === 'autostart'))
     await expect(u.call('machines.autostart', { machineId: 'm1', on: false })).rejects.toThrow('Remote box is busy with autostart; wait until it is done')
@@ -2199,7 +1983,6 @@ describe('machines.sshHosts and machines.probe (#514)', () => {
     const home = folder()
     mkdirSync(join(home, '.ssh'))
     writeFileSync(join(home, '.ssh', 'config'), 'Host *\n  User me\nHost box laptop\n')
-    // A fake ssh: `-G` resolves as OpenSSH does; anything else is the probe, answered as a POSIX shell would
     const ssh = fakeExe(
       home,
       'ssh',
@@ -2225,7 +2008,6 @@ process.exit(127)
 })
 
 describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
-  // Ids as real sessions have them: a tool names a session by its id, at least its first 8 characters, which tell these apart (session-ref.ts)
   const W1 = 'a1000001-0000-4000-8000-000000000000'
   const ORCH = 'a1000002-0000-4000-8000-000000000000'
   const COORD = 'a1000003-0000-4000-8000-000000000000'
@@ -2237,13 +2019,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   const HCOORD = 'b2000003-0000-4000-8000-000000000000'
   const HAPP = 'b2000004-0000-4000-8000-000000000000'
   const HLOOSE = 'b2000005-0000-4000-8000-000000000000'
-  /** A session of the machine as the hub's tools name it: `m1.` and its short id */
   const onM1 = (id: string) => `m1.${id.slice(0, 8)}`
-  /** How the tools show a session: its name and short id */
   const here = (name: string, id: string) => `"${name}" (${id.slice(0, 8)})`
   const there = (name: string, id: string) => `"${name}" (${onM1(id)})`
 
-  /** A conversation in the store: the person's line, then the agent's, `n` exchanges, seq from 1 */
   function talk(store: Store, sessionId: string, lines: [user: string, agent: string][]) {
     store.messages.appendMessages(
       lines.flatMap(([user, agent], i) => [
@@ -2253,14 +2032,11 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     )
   }
 
-  /** A session with a name of its own, which a list shows beside its id */
   const seat = (store: Store, projectId: string | null, id: string, name: string, kind: SessionInfo['kind'] = 'worker', externalId: string | null = null, over: Partial<SessionInfo> = {}) =>
     seedSession(store, projectId, id, kind, externalId, { name, ...over })
 
-  /** A remote with a worker, its Assistant and a coordinator, each with something said; a hub with its own assistant and worker */
   async function rig(o: { worktreeChild?: boolean; wide?: boolean } = {}) {
     const { store: remoteStore } = seeded([])
-    // A conversation the agent can resume, so an instruction reaches it
     seat(remoteStore, 'p-remote', W1, 'w1', 'worker', 'ext-w1')
     seat(remoteStore, null, ORCH, 'orch', 'orchestrator')
     seat(remoteStore, 'p-remote', COORD, 'coord', 'coordinator')
@@ -2270,16 +2046,13 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     ])
     talk(remoteStore, ORCH, [['plan', 'zebracrossing is the remote assistant’s own note']])
     talk(remoteStore, COORD, [['lead', 'zebracrossing from a coordinator']])
-    // A child under w1 makes it a worktree manager there: a seat that directs, whose input the injection gate guards (#120)
     if (o.worktreeChild) seat(remoteStore, 'p-remote', KID, 'kid', 'worker', null, { parentSessionId: W1 })
-    // An app's agent and a session with no project there, each with something said (#1941)
     if (o.wide) {
       seat(remoteStore, 'p-remote', APP1, 'app1', 'worker', null, { appId: 'notes' })
       seat(remoteStore, null, LOOSE, 'loose')
       talk(remoteStore, APP1, [['notes', 'zebracrossing in an app agent']])
       talk(remoteStore, LOOSE, [['scratch', 'zebracrossing with no project']])
     }
-    // Both take each other's mail: what the Assistant gives a session there goes as a task across the link (#1948 step 6)
     const remote = await remoteHost(0, remoteStore, { mail: true })
 
     const hubStore = new Store()
@@ -2288,7 +2061,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     seat(hubStore, null, HUB_ORCH, 'hub-orch', 'orchestrator', 'ext-hub-orch')
     seat(hubStore, hubProject, H1, 'h1')
     talk(hubStore, H1, [['where is the backup', 'zebracrossing lives on the server']])
-    // This computer's coordinator, app builder and session with no project (#1941)
     if (o.wide) {
       seat(hubStore, hubProject, HCOORD, 'hcoord', 'coordinator')
       seat(hubStore, null, HAPP, 'happ', 'worker', null, { appId: 'notes' })
@@ -2298,12 +2070,9 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     }
     const hub = await hubHost(() => lineFor(remote.port), hubStore, true, {}, { mail: true })
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
-    /** A call of one of the hub's Assistant's tools, as the model makes it */
     const tool = async (name: string, action: string, args: Record<string, unknown> = {}) =>
       name === 'centralu' ? await centraluOutcome(hub.mgr, HUB_ORCH, { action, args }) : await hub.mgr.assistantSlot.runCentraluTool(HUB_ORCH, name, { action, args })
-    /** What the machine's session `id` was given from the hub, newest first, as its mailbox there has it */
     const given = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).filter((m) => m.sender !== 'centralu')
-    /** Whether the machine's session `id` answered a delivery whose text holds `words` (the scripted agent echoes what it is given) */
     const answered = (id: string, words: string) => remote.store.messages.loadMessages(id, 20).some((m) => { const t = String((m.payload as { text?: string }).text ?? ''); return t.startsWith('echo:') && t.includes(words) })
     return { remote, hub, tool, given, answered }
   }
@@ -2311,23 +2080,18 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('lists a linked machine’s sessions beside this computer’s, named by the machine, with its coordinators but never its Assistant (#1941)', async () => {
     const { tool } = await rig()
     const text = (await tool('sessions', 'find')).text
-    // Each under its project's heading, the machine's with the machine's name
     expect(text).toContain(`hub-project (p_p-hub) · this machine · not trusted\n  ${here('h1', H1)} · resting\n`)
     expect(text).toContain(`· Remote box · trusted\n  ${there('w1', W1)} · resting\n  ${there('coord', COORD)} · resting\n`)
     expect(text).not.toContain(ORCH.slice(0, 8))
   })
 
-  // Owner 12-05 (option B): the mirror row keeps the last activity; no find asks the machines for it
   it("keeps a machine's sessions' last activity in the mirror: the machine's list at connect, then each state event, never a call per find", async () => {
     const { remote, hub } = await rig()
     const active = async () => new Map((await hub.mgr.sessions.directory.sidebar()).sessions.map((s) => [s.id, s.lastActive]))
-    // W1's last message, to its minute in UTC, as the machine's list says it at connect
     const minute = Math.floor((1_700_000_000_000 + 30) / 60_000) * 60_000
     await eventually(async () => (await active()).get(`m1.${W1}`) === minute)
-    // Said there with no event to the hub: a find does not ask the machine again
     remote.store.messages.appendMessages([{ sessionId: W1, seq: 100, role: 'assistant', kind: 'text', payload: { text: 'later' }, ts: Date.now() }])
     expect((await active()).get(`m1.${W1}`)).toBe(minute)
-    // A turn there moves its state: the hub stamps the row when the event comes
     const before = Date.now()
     await remote.mgr.inputs.send(W1, 'one more step')
     await eventually(async () => ((await active()).get(`m1.${W1}`) ?? 0) >= before)
@@ -2342,12 +2106,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(end.text).not.toContain('zebracrossing')
 
     const found = await tool('sessions', 'find', { words: 'zebracrossing' })
-    // This computer's hit and the machine's; its coordinator's too, never its Assistant's (#1941)
     expect(found.text).toContain(`- ${here('h1', H1)}`)
     expect(found.text).toContain(`- ${there('coord', COORD)}`)
     expect(found.text).not.toMatch(/remote assistant/)
     const hit = found.text.split('\n').find((l) => l.startsWith(`- ${there('w1', W1)}`))
-    // The hit's line ends on its turn; its words follow, quoted (W24)
     const around = / turn (\d+):$/.exec(hit ?? '')
     expect(around).not.toBeNull()
     const at = await tool('sessions', 'read', { sessionId: onM1(W1), around: Number(around![1]), turns: 2 })
@@ -2371,7 +2133,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
       expect(r.text.startsWith(`${label}:`), id).toBe(true)
     }
     expect(await as('read', { sessionId: HUB_ORCH.slice(0, 8) })).toMatchObject({ isError: true, text: expect.stringContaining(`no session you can see has the id "${HUB_ORCH.slice(0, 8)}"`) })
-    // The hub does not know the machine's Assistant: the machine answers that it shares no such session
     expect(await as('read', { sessionId: onM1(ORCH) })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
     const listed = (await as('find')).text
     for (const [label] of readable) expect(listed, label).toContain(`  ${label} · resting`)
@@ -2381,14 +2142,12 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(found).not.toMatch(/remote assistant|talk with the Assistant/)
   })
 
-  // Design §10 (S10-1): a machine that answers it shares no such session is a fact the hub words, never the machine's sentence
   it("words a machine's answer that it shares no such session, never in the machine's sentence", async () => {
     const { tool, remote } = await rig()
     answerReadsWith(remote.mgr, async () => ({ ok: false, error: 'the machine words it' }))
     const read = await tool('sessions', 'read', { sessionId: onM1(W1) })
     expect(read).toMatchObject({ isError: true, text: expect.stringContaining(`${there('w1', W1)} is not a session Remote box shares with this computer`) })
     expect(read.text).not.toContain('the machine words it')
-    // A coordinator there, which a hub reads but does not direct, is refused as the same fact
     const set = await tool('sessions', 'model', { sessionId: onM1(COORD), model: 'opus' })
     expect(set).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
   })
@@ -2396,25 +2155,20 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   it('neither reads nor directs the machine’s assistant', async () => {
     const { tool, remote } = await rig()
     const id = onM1(ORCH)
-    // The hub does not know it, so the machine answers, which shares no Assistant
     expect(await tool('sessions', 'read', { sessionId: id })).toMatchObject({ isError: true, text: expect.stringContaining('is not a session Remote box shares with this computer') })
     const sent = await tool('mail', 'send', { to: id, text: 'do it', kind: 'ask' })
-    // The machine answers mail to it as to a session it does not have (its fact `gone`)
     expect(sent).toMatchObject({ isError: true, text: expect.stringContaining('an archived session gets no mail') })
-    // Named, never by an address
     expect(sent.text).not.toContain('session:')
     expect(remote.store.messages.loadMessages(ORCH, 5).map((m) => (m.payload as { text?: string }).text)).not.toContain('do it')
   })
 
   it("changes no setting of the machine's assistant nor its coordinator, on the hub nor there (#1941 review)", async () => {
     const { tool, remote } = await rig()
-    // The machine shares no Assistant: the hub, which does not know it, asks the machine, which refuses it
     expect(await tool('sessions', 'model', { sessionId: onM1(ORCH), model: 'scripted-1' })).toMatchObject({
       isError: true,
       text: expect.stringContaining('is not a session Remote box shares with this computer'),
     })
     expect(await tool('sessions', 'model', { sessionId: onM1(COORD), model: 'scripted-1' })).toMatchObject({ isError: true })
-    // The machine refuses one itself
     const asHub = await ui(remote.port)
     for (const id of [ORCH, COORD]) {
       await expect(asHub.call('agents.updateSettings', { sessionId: id, model: 'scripted-1', by: 'assistant' })).rejects.toThrow(`Not a session this machine shares: ${id}`)
@@ -2422,7 +2176,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(remote.mgr.table.listSessions().filter((s) => s.model === 'scripted-1')).toEqual([])
   })
 
-  // Design §3 "보관된 세션도 읽기 가능": the hub does not mirror a machine's archive, so an id it lacks goes to the machine, which answers it
   it('reads a session archived on the machine by its id, which the hub no longer lists, and leaves its settings to the machine to refuse', async () => {
     const { tool, remote, hub } = await rig()
     const projectId = remote.mgr.table.sessionInfo(W1)!.projectId!
@@ -2435,7 +2188,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
         const read = await tool('sessions', 'read', { sessionId: id, turns: 2 })
         expect(read.isError, `${id} ${read.text}`).toBeFalsy()
         expect(read.text).toContain('done 29')
-        // Its name, its archived state and its project's trust as the machine answers them (owner 12-05, option A)
         expect(read.text.split('\n')[0]).toBe(`"w1" (${onM1(W1)}), archived:`)
         expect(read.text.includes(untrustedLine), `trusted ${trusted}`).toBe(!trusted)
       }
@@ -2448,7 +2200,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     const sent = await tool('mail', 'send', { to: onM1(W1), text: 'run the backup', kind: 'ask' })
     expect(sent.text).toMatch(/^Sent to "w1 on Remote box" \(m1\.a1000001\) as \S+\. You are woken when it answers/)
     const id = / as (\S+)\. /.exec(sent.text)![1]!
-    // The machine's delivery holds it under the same id, and wakes the session on it
     expect(given(W1)[0]).toMatchObject({ id, kind: 'message', needsReply: true, body: 'run the backup' })
     await eventually(() => answered(W1, id))
     await tool('mail', 'send', { to: onM1(W1), text: 'and again', kind: 'note' })
@@ -2469,7 +2220,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(await tool('sessions', 'model', { sessionId: onM1(W1), model: 'scripted-1' })).toMatchObject({ text: expect.stringContaining(`Changed: "w1" (m1.${W1.slice(0, 8)})`) })
     expect(remote.mgr.table.listSessions().find((s) => s.id === W1)!.model).toBe('scripted-1')
     await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === `m1.${W1}` && e.model === 'scripted-1'))
-    // The Assistant's hand: no session named, so the toast says the Assistant, and the machine remembers it as the project's choice
     expect(u.events().filter((e: any) => e.type === 'settings_changed' && e.sessionId === `m1.${W1}`).every((e: any) => e.bySession === undefined)).toBe(true)
     const w1 = remote.mgr.table.listSessions().find((s) => s.id === W1)!
     expect(remote.store.projects.projectToolDefaults(w1.projectId!)[w1.tool]?.model).toBe('scripted-1')
@@ -2484,7 +2234,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     expect(s).toMatchObject({ projectId: 'p-remote', permissionPreset: 'ask' })
     await eventually(() => answered(s.id, 'hello there'))
 
-    // By name: the machine's project is found by the name its window shows; one name on two machines is not guessed
     const name = (await remote.mgr.projects.registry.listProjects()).find((p) => p.id === 'p-remote')!.name
     expect((await tool('sessions', 'create', { project: name, task: 'and another' })).text).toMatch(/^Started .+ \(m1\.[0-9a-f]{8}\)/)
     hub.store.projects.addProject({ id: 'p-dup', path: folder(), name })
@@ -2508,16 +2257,13 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await eventually(() => !!hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval)
     const card = hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)!.pendingApproval!
     expect(card.detail).toEqual({ kind: 'project_create', name: 'inside', path: join(parent, 'inside'), machine: 'Remote box' })
-    // Nothing is made before the answer
     expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
     await hub.mgr.inputs.respondApproval(HUB_ORCH, card.requestId, 'deny')
     expect((await pending).text).toMatch(/did not approve/)
     expect((await remote.mgr.projects.registry.listProjects()).some((p) => p.path === join(parent, 'inside'))).toBe(false)
 
-    // Under auto too: the folder would be trusted there, in a place the model chose
     await hub.mgr.sessionSettings.updateSettings(HUB_ORCH, { permissionPreset: 'auto' })
     const underAuto = tool('centralu', 'create_project', { name: 'auto-inside', parent, machine: 'Remote box' })
-    // The notice of the denied card goes in as typing would and starts a turn, whose own card may stand first
     const projectCard = async () => {
       await eventually(() => {
         const p = hub.mgr.table.listSessions().find((s) => s.id === HUB_ORCH)?.pendingApproval
@@ -2529,7 +2275,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await hub.mgr.inputs.respondApproval(HUB_ORCH, (await projectCard()).requestId, 'deny')
     expect((await underAuto).text).toMatch(/did not approve/)
 
-    // A clone there asks as here, naming its repository
     await hub.mgr.sessionSettings.updateSettings(HUB_ORCH, { permissionPreset: 'ask' })
     const git = 'https://127.0.0.1:1/game.git'
     const clone = tool('centralu', 'create_project', { name: 'game', git, machine: 'Remote box' })
@@ -2538,7 +2283,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await hub.mgr.inputs.respondApproval(HUB_ORCH, cloneCard.requestId, 'deny')
     expect((await clone).text).toMatch(/did not approve/)
 
-    // A name taken there while the card stood: the machine's refusal reaches the agent in its own sentence, under one head
     const late = tool('centralu', 'create_project', { name: 'late', parent, machine: 'Remote box' })
     const lateCard = await projectCard()
     mkdirSync(join(parent, 'late'))
@@ -2561,12 +2305,10 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     for (const [asked, got] of [[1, 1], [40, 40], [199, 199], [200, 200], [201, 200], [5000, 200]] as const) {
       expect((await reader.read('long', asked, { maxChars: 40_000 })).lines).toHaveLength(got)
     }
-    // The budget (#1480) is the machine's to hold, and it says which it held; a hub from before it reads that as "bounded"
     expect(await reader.read('long', 1)).toMatchObject({ maxChars: 12_000 })
     const small = await reader.read('long', 200, { maxChars: 100, tools: 'none' })
     expect(small.maxChars).toBe(2000)
     expect(small.lines.join('').length).toBeLessThan(2000 + 600)
-    // Hits close together in one session are one story (dedupeNearbyHits), so the cap is reached only with gaps of 40
     talk(store, 'long', Array.from({ length: 2400 }, (_, i): [string, string] => [i % 21 === 0 ? `wombat ${i}` : `filler ${i}`, 'ok']))
     for (const [asked, got] of [[1, 1], [12, 12], [50, 50], [51, 50], [500, 50]] as const) {
       expect(await reader.recall('wombat', asked)).toHaveLength(got)
@@ -2579,7 +2321,6 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
     await remote.close()
     await eventually(() => status(hub) !== 'connected')
     const list = (await tool('sessions', 'find')).text
-    // From the headers mirror, which names a project as the window does (its folder's name; the seed's folder is a temporary one)
     expect(list).toMatch(/· Remote box · trusted · away: not reachable right now\n {2}"w1" \(m1\.a1000001\) · resting$/m)
     const found = await tool('sessions', 'find', { words: 'zebracrossing' })
     expect(found.text).toContain(`- ${here('h1', H1)}`)
@@ -2589,9 +2330,7 @@ describe("the hub's Assistant reads the linked machines (#82 phase 4)", () => {
   })
 })
 
-// Every test here builds a rig: three git checkouts, two hosts and a link between them (about 0.4 s on an idle machine, 12 s with the CPU saturated, #1776); no step of it waits on a clock, so the room is for CPU
 describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30_000 * SLOW }, () => {
-  /** A git folder whose `origin` is `url`, with one commit so a worktree can branch from it */
   function checkout(url: string | null): string {
     const dir = folder()
     const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore' })
@@ -2601,17 +2340,10 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     return dir
   }
 
-  /**
-   * A remote with two projects, one a checkout of the hub's repository written another way, which nothing takes to be the
-   * hub's project (#2677), and a hub whose trusted project's session h1 starts the child, in a new place there. The
-   * machine's clone is of the hub's folder (`clonePlace`): the real clone refuses a local address. `remote`: how the
-   * machine's host answers (a synchronous agent, methods an older build lacks)
-   */
   async function rig(o: { remote?: { immediate?: boolean; queueBehind?: boolean; holdNext?: boolean; without?: readonly string[]; onCall?: (method: string) => void } } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-other', path: checkout('git@github.com:me/other.git'), name: 'other' })
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@GitHub.com:me/app.git'), name: 'app-checkout', trusted: true })
-    // Both take each other's mail, so the child's work goes as tasks across the link (#1948 step 6)
     const remote = await remoteHost(0, remoteStore, { mail: true, ...o.remote })
     const hubStore = new Store()
     const hubFolder = checkout('https://github.com/me/app')
@@ -2621,30 +2353,21 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const hub = await hubHost(() => lineFor(remote.port), hubStore, true, {}, { mail: true })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
-    // A start on a linked machine raises no card (owner 2026-12-12, #2813): what h1 has pending after one is a card that does not belong
     const card = () => hub.mgr.table.listSessions().find((s) => s.id === 'h1')?.pendingApproval
     const records = () => JSON.parse(hub.store.settings.appSetting('remote_agents') ?? '[]') as { sessionId: string; callerId: string }[]
-    /**
-     * A start through the sessions port (design §10) on the machine, which answers as it ended. `sessionId`: the child's whole id, the record the
-     * hub keeps of it; `notice`: its Note line
-     */
     const start = async (opts: Partial<StartOpts> = {}): Promise<{ ok: true; sessionId: string; notice?: string } | { ok: false; error: string }> => {
       const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Remote box', ...opts })
       if (r.state === 'refused') return { ok: false, error: r.text }
       return { ok: true, sessionId: r.session.id, ...(r.note ? { notice: r.note } : {}) }
     }
     const agent = (sessionId: string) => hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'archive', args: { sessionId } })
-    /** The newest mail that needs a reply the machine's session `id` was given, as its mailbox there has it: its task (design §6) */
     const taskOf = (id: string) => remoteStore.mailbox.messages.feedOf(sessionAddress(hubSelfId(remoteStore), id), { limit: 10 }).find((m) => m.needsReply)
-    /** The machine's project a child there works in */
     const projectOf = (sessionId: string) => remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === sessionId)?.projectId
     return { remote, remoteStore, hub, hubFolder, card, start, agent, records, taskOf, projectOf }
   }
 
-  // #2677: no project there is taken to be the hub's, whatever its origin; the start makes a new place, said by its repository only
   it('makes a new place there of the project here, never the checkout with the same origin, and sends it no token', async () => {
     const { remote, remoteStore, hub, hubFolder, start, projectOf } = await rig()
-    // A sign-in written into an http(s) origin stays here (owner 2026-12-12, #2677 Q-A): the machine is sent the address without it
     const sent: string[] = []
     const local = remote.mgr.projects.creation.clonePlace
     remote.mgr.projects.creation.clonePlace = async (git, into, cwd) => (sent.push(git), local(git, into, cwd))
@@ -2663,7 +2386,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
 
   it('refuses a project here it cannot clone or that is not trusted, and a machine that is not linked', async () => {
     const { remoteStore, hub, hubFolder, start, card } = await rig()
-    // No session starts from a project the person does not trust (#2643), and no place of it is made, auto caller or not
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', false)
     await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
     expect(await start()).toMatchObject({ ok: false, error: expect.stringContaining('"app" is not trusted') })
@@ -2671,10 +2393,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(remoteStore.projects.listProjects()).toHaveLength(2)
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
     await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'ask' })
-    // Trusted again, it makes a place: the one project more there
     expect(await start()).toMatchObject({ ok: true })
     expect(remoteStore.projects.listProjects()).toHaveLength(3)
-    // A local folder as the remote names a repository on that computer only
     execFileSync('git', ['-C', hubFolder, 'remote', 'set-url', 'origin', '/srv/git/app.git'], { stdio: 'ignore' })
     expect(await start()).toEqual({ ok: false, error: expect.stringContaining('This project has a local folder as its origin remote, so Remote box has nothing to clone it from') })
     execFileSync('git', ['-C', hubFolder, 'remote', 'remove', 'origin'], { stdio: 'ignore' })
@@ -2684,13 +2404,7 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(remoteStore.projects.listProjects()).toHaveLength(3)
   })
 
-  /**
-   * An auto caller's child on another machine runs auto there too (#1273), where that machine's "Allow auto from a linked computer" switch
-   * lets it; a machine whose switch is off, or one from before this, runs it under ask, and the start's answer says why. No start on a
-   * machine raises a card (owner 2026-12-12, #2813)
-   */
   describe("an auto caller's child there (#1273)", () => {
-    /** The start, which answers at once: one that raised a card where none belongs is a failure */
     const unasked = async (start: Awaited<ReturnType<typeof rig>>['start'], card: () => unknown, opts: Partial<StartOpts> = {}) => {
       const r = await start({ lsp: true, ...opts })
       return card() ? { ok: false as const, error: 'a card was raised' } : r
@@ -2705,10 +2419,8 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       if (!r.ok) return
       const id = r.sessionId.slice('m1.'.length)
       expect(remote.mgr.table.listSessions().find((s) => s.id === id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
-      // The hub's windows read the same of it, for its row and header
       const u = await ui(hub.port)
       expect((await u.call('sessions.list')).find((s: { id: string }) => s.id === r.sessionId)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
-      // An ask caller is not asked either, and its child runs under ask there
       await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'ask' })
       const asked = await unasked(start, card, { task: 'once more' })
       if (!asked.ok) throw new Error(asked.error)
@@ -2726,7 +2438,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)).toMatchObject({ permissionPreset: 'ask' })
     })
 
-    // #1273 review (owner decision): a machine with no window of its own is set from the hub's Settings → Machines
     it("reads and sets the machine's own switch from the hub, which the machine then keeps to", async () => {
       const { remote, hub, card, start } = await rig()
       const u = await ui(hub.port)
@@ -2741,7 +2452,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(remote.mgr.preferences.store.uiPreferences().hubAuto).toBe(true)
     })
 
-    // #1273 review: any failure there read as the link being down
     it('says a failure there in its own words, not as the link being down', async () => {
       const { hub } = await rig({
         remote: {
@@ -2755,7 +2465,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
       expect(await u.call('machines.hubAuto', { machineId: 'm1' })).toEqual({ state: 'on' })
     })
 
-    // #1273 review (RVIA 4): a caller that left auto while the machine made its child kept that auto child
     it('starts nothing when the caller leaves auto while the machine makes its child', async () => {
       const { remote, hub, card, start } = await rig()
       await hub.mgr.sessionSettings.updateSettings('h1', { permissionPreset: 'auto' })
@@ -2771,7 +2480,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     })
   })
 
-  // #2677: the place is the start's worktree, on the branch its answer names, forked where the clone stood
   it('starts it in its place on the branch its answer names, and says where that forked', async () => {
     const { remote, start, projectOf } = await rig()
     const r = await start({ worktree: true })
@@ -2783,11 +2491,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const head = execFileSync('git', ['-C', path, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
     expect(r.notice).toContain(`branch ${branch} from `)
     expect(r.notice).toContain(` at ${head}`)
-    // The child works in the place itself, with no worktree of its own there
     expect(remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)?.worktree).toBeFalsy()
   })
 
-  // End-S1 pass §2 item 10: the archive of a session there is that machine's own archive; its place, which nothing was saved in, then goes (#2677 D2)
   it('archives it on its machine as a local archive does, and its place goes there once nothing in it is unsaved', async () => {
     const { remote, start, agent, records, projectOf } = await rig()
     const r = await start()
@@ -2797,11 +2503,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(placeOf).toMatchObject({ projectId: 'p-hub' })
     expect((await agent(r.sessionId)).text).toMatch(/^Archived /)
     expect([remote.mgr.table.listSessions().some((s) => `m1.${s.id}` === r.sessionId), records()]).toEqual([false, []])
-    // After the archive has answered: the folder, and the project with its record
     await eventually(async () => !existsSync(path) && !(await remote.mgr.projects.registry.listProjects()).some((p) => p.id === place))
   })
 
-  // Design §3: what the archive's answer says, "it stays readable", holds for a child archived on its machine
   it('reads the child it archived there by the id the archive answered with', async () => {
     const { start, agent, hub } = await rig()
     const r = await start()
@@ -2810,11 +2514,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(next).toBe(`m1.${r.sessionId.slice('m1.'.length, 'm1.'.length + 8)}`)
     const read = await hub.mgr.assistantSlot.runCentraluTool('h1', 'sessions', { action: 'read', args: { sessionId: next } })
     expect(read.isError, read.text).toBeFalsy()
-    // Named and stated as the machine answers (owner 12-05, option A), not by its id
     expect(read.text.split('\n')[0]).toBe(`"say hello" (${next}), archived:`)
   })
 
-  // Design §6 "별", W24: the machine's star refuses it there, and the hub words that fact, never the machine's sentence
   it('refuses it in W24\'s words when the person starred it on its machine, and nothing moves', async () => {
     const { remote, start, agent, records } = await rig()
     const r = await start()
@@ -2827,7 +2529,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect([remote.mgr.table.listSessions().some((s) => s.id === id), records().length]).toEqual([true, 1])
   })
 
-  // #1038 review: a child deleted there while the link was down, or on a removed machine, was kept for good
   it("forgets a child deleted on its machine while the link was down, and a removed machine's child", async () => {
     const { remote, remoteStore, hub, hubFolder, start, records } = await rig()
     const begin = async (task: string) => {
@@ -2844,7 +2545,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const back = await remoteHost(remote.port, remoteStore, { mail: true })
     back.mgr.projects.creation.clonePlace = async (_git, into) => void execFileSync('git', ['clone', '-q', '--', hubFolder, into], { stdio: 'ignore' })
     await eventually(() => status(hub) === 'connected' && hub.links.get('m1')?.takesMail === true)
-    // The link's resync reads the machine's sessions and finds the child gone (`RemoteAgents.caughtUp`)
     await eventually(() => records().length === 0)
     await begin('please approve this one too')
     expect(records()).toHaveLength(1)
@@ -2852,7 +2552,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     await eventually(() => records().length === 0)
   })
 
-  // #1038: the sidebar hangs the child under its parent, as a local child, not under the machine's project
   it("names the session that started it as the child's owner in the hub's rows and events, and keeps it once that session is archived (as a local child's)", async () => {
     const { hub, start, projectOf } = await rig()
     const u = await ui(hub.port)
@@ -2860,14 +2559,12 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     if (!r.ok) throw new Error(r.error)
     const row = async () => (await u.call('sessions.list')).find((s: any) => s.id === r.sessionId)
     expect(await row()).toMatchObject({ askedBy: 'h1', projectId: `m1.${projectOf(r.sessionId)}`, machine: 'm1' })
-    // A row the windows already hold from the machine's own event moves too
     await eventually(() => u.events().some((e) => e.type === 'session_owner' && e.sessionId === r.sessionId && e.askedBy === 'h1'))
     await hub.mgr.archive.trash.trashSession('h1')
     expect(u.events().some((e) => e.type === 'session_owner' && e.sessionId === r.sessionId && e.askedBy === null)).toBe(false)
     expect(await row()).toMatchObject({ askedBy: 'h1' })
   })
 
-  // #2265: one rule for a named model's effort, here and on a machine; with nothing named, the machine picks
   it("gives a named model the person's effort for it, else the project's remembered one; with no model named, the machine's own", async () => {
     const { remote, hub, start } = await rig()
     const tool = hub.mgr.table.listSessions().find((s) => s.id === 'h1')!.tool
@@ -2879,7 +2576,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const listed = (id: string) => ({ id, label: id, efforts: ['low', 'medium', 'high'], defaultEffort: 'low', tiers: [] })
     let reads = 0
     hub.adapters.get(tool)!.listModels = async () => (reads++, [listed('scripted-1'), listed('scripted-2'), { ...listed('scripted'), resolved: 'scripted-1' }])
-    // Nothing to compare, so no list is read and nothing waits on one (#660): no model named, or an effort named with it
     await child({ task: 'none named' })
     await child({ model: 'scripted-1', effort: 'low', task: 'both named' })
     expect(reads).toBe(0)
@@ -2888,11 +2584,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     expect(await child({ model: 'scripted-1' })).toMatchObject({ model: 'scripted-1', effort: 'high' })
     expect(await child({ model: 'scripted-2', task: 'remembered' })).toMatchObject({ model: 'scripted-2', effort: 'medium' })
     expect((await child({ task: 'nothing named' })).model).not.toBe('scripted-2')
-    // An alias meets the person's id by this host's list for the tool, the one Settings picked it from
     expect(await child({ model: 'scripted', task: 'alias' })).toMatchObject({ model: 'scripted', effort: 'high' })
   })
 
-  // #2749: the parent here changes its child there, and the hub's windows are told whose hand it was
   it("lets the session that started it change its model there, naming that session to the hub's windows, and not as the project's choice there", async () => {
     const { remote, remoteStore, hub, start } = await rig()
     const u = await ui(hub.port)
@@ -2903,11 +2597,9 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const child = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
     expect(child.model).toBe('scripted-1')
     await eventually(() => u.events().some((e: any) => e.type === 'settings_changed' && e.sessionId === r.sessionId && e.bySession === 'h1'))
-    // The machine took it as a session's hand: not the project's remembered choice there
     expect(remoteStore.projects.projectToolDefaults(child.projectId!)[child.tool]?.model).not.toBe('scripted-1')
   })
 
-  // One archive rule (design §6; R2-3): a parent archived leaves its children's parent link as it is, here and on a machine
   it("keeps the caller's children's records here when the caller is archived, as a local child keeps its parent", async () => {
     const { remote, hub, start, records } = await rig()
     const r = await start({})
@@ -2923,7 +2615,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
     const r = await start()
     if (!r.ok) throw new Error(r.error)
     expect(card()).toBeFalsy()
-    // It is a session of its place there, at its top (level 1): levels are counted in a machine's own sidebar; its task came as mail (#1948 step 6)
     const child = remote.mgr.table.listSessions().find((s) => `m1.${s.id}` === r.sessionId)!
     expect(child).toMatchObject({ projectId: projectOf(r.sessionId), permissionPreset: 'ask', level: 1 })
     expect(taskOf(child.id)).toMatchObject({ kind: 'message', needsReply: true, body: 'say hello' })
@@ -2932,10 +2623,6 @@ describe('start_agent starts a child on a linked machine (#1038)', { timeout: 30
   })
 })
 
-/*
- * The forward's local end is a loopback port another account on the hub can take first (#838). A remote whose line says
- * `proof` is asked to prove it holds the token before the hello carries it there.
- */
 describe('a link to a host that can prove it holds the token', () => {
   it('comes up with the real host', async () => {
     const remote = await remoteHost()
@@ -2948,7 +2635,6 @@ describe('a link to a host that can prove it holds the token', () => {
     await new Promise<void>((r) => wss.once('listening', () => r()))
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
     const got: string[] = []
-    // It answers like a host would after a hello, and with a proof it cannot make
     wss.on('connection', (ws) => ws.on('message', (d) => {
       got.push(String(d))
       const f = JSON.parse(String(d)) as { kind: string; nonce?: string }
@@ -2962,13 +2648,7 @@ describe('a link to a host that can prove it holds the token', () => {
   })
 })
 
-/**
- * The Assistant's add_project on a linked machine, and list_machines (#1220): the folder's facts are read by that
- * machine's host, the card names the machine, and Allow registers the folder through that machine's `projects.add`, the
- * call its group's Add project makes.
- */
 describe('add_project and list_machines on a linked machine (#1220)', () => {
-  /** The hub's Assistant's add-folder card, if one stands */
   const addCard = (hub: Hub, orcId: string) => {
     const pending = hub.mgr.table.listSessions().find((s) => s.id === orcId)?.pendingApproval
     return pending?.detail.kind === 'project_add' ? { requestId: pending.requestId, detail: pending.detail } : undefined
@@ -3002,7 +2682,6 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
       origin: 'https://example.com/me/site.git',
       text: `Add the existing folder ${site} on Remote box as the project site? It is a git repository (origin https://example.com/me/site.git).`,
     })
-    // Nothing on either machine while the card stands
     expect(remote.store.projects.listProjects()).toEqual([])
     expect(hub.store.projects.listProjects()).toEqual([])
 
@@ -3014,7 +2693,6 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
     expect(hub.store.projects.listProjects()).toEqual([])
     expect(r.text).toContain(`the project site (p_${kept!.id.slice(0, 8)}) on Remote box.`)
     expect(r.text).toContain('on Remote box')
-    // The hub's windows hear it under the id they list it by, to ask about its trust
     await eventually(() => u.events().some((e) => e.type === 'projects_changed' && e.added === `m1.${kept!.id}`))
     expect((await u.call('projects.list')).map((p: { id: string }) => p.id)).toContain(`m1.${kept!.id}`)
   })
@@ -3044,7 +2722,6 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
       expect(r.isError, path).toBe(true)
       expect(r.text, path).toMatch(reason)
       expect(addCard(hub, orc.id), path).toBeUndefined()
-      // The project there, by the id the hub's windows and tools know it by
       if (path === dir) expect(r.text).toContain(`[m1.${kept.id}]`)
     }
     expect(remote.store.projects.listProjects().length).toBe(1)
@@ -3055,7 +2732,6 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
     const site = folder()
     const call = addProject(hub, orc.id, { path: site, machine: 'Remote box' })
     await eventually(() => !!addCard(hub, orc.id))
-    // Someone added it there meanwhile: that machine's projects.add would hand back the project it already has
     const meanwhile = await remote.mgr.projects.creation.addProject(site)
     hub.mgr.inputs.respondApproval(orc.id, addCard(hub, orc.id)!.requestId, 'allow')
     const r = await call
@@ -3075,10 +2751,6 @@ describe('add_project and list_machines on a linked machine (#1220)', () => {
   })
 })
 
-/**
- * The Assistant's machine commands against a real hub (#1219): the same calls on the links as the Machines screen's,
- * a card where the change is the person's, none for reconnecting or Auto reconnect.
- */
 describe('the machine commands on a real hub (#1219)', () => {
   const machineCard = (hub: Hub, orcId: string) => {
     const pending = hub.mgr.table.listSessions().find((s) => s.id === orcId)?.pendingApproval
@@ -3144,7 +2816,6 @@ describe('the machine commands on a real hub (#1219)', () => {
     expect((await call).isError).toBeFalsy()
     expect(hub.links.list()).toEqual([])
     expect((await u.call('projects.list')).map((p: { id: string }) => p.id)).toEqual([here.id])
-    // Nothing on the machine changed: its project is still there
     expect(remote.store.projects.listProjects().length).toBe(1)
   })
 
@@ -3166,7 +2837,6 @@ describe('the machine commands on a real hub (#1219)', () => {
     expect(r.isError).toBeFalsy()
     expect(status(hub)).toBe('disconnected')
     expect(machineCard(hub, orc.id)).toBeUndefined()
-    // Connecting it again is the person's (#1341)
     const back = run(hub, orc.id, 'reconnect_machine', { machine: 'Remote box' })
     await eventually(() => !!machineCard(hub, orc.id))
     hub.mgr.inputs.respondApproval(orc.id, machineCard(hub, orc.id)!.requestId, 'deny')
@@ -3186,7 +2856,6 @@ describe('the machine commands on a real hub (#1219)', () => {
 })
 
 describe('machines.revokeCredential (#1405)', () => {
-  /** A machine whose connection line names two other full credentials and this hub's own, and whose `serve --revoke` answers as serve-run.mjs does */
   async function setup() {
     const remote = await remoteHost()
     const runs: string[] = []
@@ -3198,7 +2867,6 @@ describe('machines.revokeCredential (#1405)', () => {
       held = held.filter((h) => h !== id)
       return { code: revoked ? 0 : 1, stderr: '', stdout: `${JSON.stringify({ v: 1, revoked, id })}\n` }
     }
-    // Every line names both, as a line read before a revoke lands would: the row must not take it back
     const others = () => ['aaaa1111', 'bbbb2222'].map((id) => ({ id, label: id === 'aaaa1111' ? 'hub:studio' : 'agent-script', created: 5, replaced: false }))
     const tunnel = Object.assign(new DirectTunnel(() => lineFor(remote.port, { credential: 'cccc3333', others: others() })), { exec })
     const hub = await hubHost(() => lineFor(remote.port), new Store(), true, { tunnelFor: () => tunnel })
@@ -3220,16 +2888,13 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(row.otherCredentials).toEqual([{ id: 'aaaa1111', label: 'hub:studio', created: 5, replaced: false, hubsName: false }])
     expect(runs).toEqual(['revoke bbbb2222'])
     await eventually(() => u.events().some((e) => e.type === 'machine_status' && e.machine.otherCredentials?.length === 1))
-    // The link was never dropped for it
     expect(status(hub)).toBe('connected')
   })
 
   it('keeps a withdrawn credential off the row even when a line read before the revoke still names it', async () => {
     const { hub, u } = await setup()
     await u.call('machines.revokeCredential', { machineId: 'm1', credentialId: 'aaaa1111' })
-    // The machine's link drops and comes back: its new line may have been read before the revoke landed
     await u.call('machines.disconnect', { machineId: 'm1' })
-    // Not while disconnected: an earlier link's list is not the present one
     expect(hub.links.list()[0]!.otherCredentials).toBeNull()
     await u.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => status(hub) === 'connected')
@@ -3240,14 +2905,11 @@ describe('machines.revokeCredential (#1405)', () => {
     const { hub, u, runs } = await setup()
     await u.call('machines.disconnect', { machineId: 'm1' })
     await u.call('machines.revokeCredential', { machineId: 'm1', credentialId: 'bbbb2222' })
-    // The person's Disconnect stands
     expect(status(hub)).toBe('disconnected')
-    // Asked again, there is none: answered, not an error
     await u.call('machines.revokeCredential', { machineId: 'm1', credentialId: 'bbbb2222' })
     expect(runs).toEqual(['revoke bbbb2222', 'revoke bbbb2222'])
   })
 
-  /** A serve machine whose credentials change while the link is up, read every few milliseconds here (every 30 s in use) */
   async function serveMachine(start: ListedCredential[], o: { without?: string[] } = {}) {
     let listed = start
     const remote = await remoteHost(0, new Store(), { credentials: () => listed, ...(o.without ? { without: o.without } : {}) })
@@ -3260,7 +2922,6 @@ describe('machines.revokeCredential (#1405)', () => {
   const own = cred('cccc3333', 'hub:hub-mac-0123abcd', true)
 
   it('remembers what the person withdrew from the row across a restart of the hub, so a record the host keeps does not bring it back (#1712)', async () => {
-    // The host still keeps its record of the credential (listed as used and gone), for a week after it was withdrawn
     const remote = await remoteHost(0, new Store(), { credentials: () => [own, { ...cred('aaaa1111', 'agent-script'), gone: true }] })
     const store = new Store()
     const exec = async () => ({ code: 0, stderr: '', stdout: `${JSON.stringify({ v: 1, revoked: true, id: 'aaaa1111' })}
@@ -3271,7 +2932,6 @@ describe('machines.revokeCredential (#1405)', () => {
     await eventually(() => first.links.list()[0]!.otherCredentials?.some((c) => c.id === 'aaaa1111') === true)
     await (await ui(first.port)).call('machines.revokeCredential', { machineId: 'm1', credentialId: 'aaaa1111' })
     expect(first.links.list()[0]!.otherCredentials?.map((c) => c.id)).toEqual([])
-    // The hub starts again on the same store: the row reads the host's list, which still has it, and does not list it
     await first.links.stop()
     const second = await hubHost(line, store, false, { tunnelFor, credentialsMs: 60_000 })
     await eventually(() => second.links.list()[0]!.otherCredentials !== null)
@@ -3279,7 +2939,6 @@ describe('machines.revokeCredential (#1405)', () => {
   })
 
   it('keeps what the person withdrew until the machine’s host holds no record of it, however long no hub read it, and forgets it then (#1712)', async () => {
-    // The hub did not read the machine for 20 days after the withdrawal: its host first found the credential gone only now, so it keeps its record for a week more
     let record: string[] = ['aaaa1111']
     const remote = await remoteHost(0, new Store(), {
       credentials: () => ({ credentials: [own, ...record.map((id) => ({ ...cred(id, 'agent-script'), gone: true }))], usedIds: record }),
@@ -3289,11 +2948,9 @@ describe('machines.revokeCredential (#1405)', () => {
     const line = () => lineFor(remote.port, { credential: 'cccc3333', pairedAs: 'hub:hub-mac-0123abcd', others: [] })
     const hub = await hubHost(line, store, true, { credentialsMs: 20 })
     await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
-    // Read several times, with the host's record still held: not listed, and still remembered
     await new Promise((r) => setTimeout(r, 120))
     expect(hub.links.list()[0]!.otherCredentials?.map((c) => c.id)).toEqual([])
     expect(store.settings.appSetting('links.revoked.m1')).toContain('aaaa1111')
-    // The host drops its record: the next read forgets the withdrawal, which is kept no longer than that
     record = []
     await eventually(() => store.settings.appSetting('links.revoked.m1') === null)
     expect(hub.links.list()[0]!.otherCredentials?.map((c) => c.id)).toEqual([])
@@ -3318,7 +2975,6 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(registry.list()[0]!.revoked).toBeUndefined()
     registry.setRevoked?.('m1', { aaaa1111: 5, bbbb2222: 6 })
     expect(registry.list()[0]!.revoked).toEqual({ aaaa1111: 5, bbbb2222: 6 })
-    // Only the newest 256
     registry.setRevoked?.('m1', Object.fromEntries(Array.from({ length: 300 }, (_, i) => [i.toString(16).padStart(8, '0'), i + 1])))
     expect(Object.keys(registry.list()[0]!.revoked ?? {})).toHaveLength(256)
     expect(registry.list()[0]!.revoked?.['0000012b']).toBe(300)
@@ -3335,11 +2991,9 @@ describe('machines.revokeCredential (#1405)', () => {
     const { hub, set } = await serveMachine([own])
     await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
     expect(hub.links.list()[0]!.otherCredentials).toEqual([])
-    // Something of that user ran `serve --connection --pair window` there, on a machine whose window never paired
     set([own, cred('dddd4444', 'window')])
     await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
     expect(hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'dddd4444', label: 'window', created: 7, replaced: false, hubsName: false }])
-    // Paired again under the same label: the row says it replaced the earlier one
     set([own, cred('eeee5555', 'window', true)])
     await eventually(() => hub.links.list()[0]!.otherCredentials?.[0]?.id === 'eeee5555')
     expect(hub.links.list()[0]!.otherCredentials?.[0]).toMatchObject({ label: 'window', replaced: true })
@@ -3350,7 +3004,6 @@ describe('machines.revokeCredential (#1405)', () => {
     const { hub, set } = await serveMachine([own])
     await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
     expect(hub.links.list()[0]!.ownCredentialGone).toBe(false)
-    // `--pair <this hub's label>` there replaced this hub's own: a credential that would otherwise read as the hub's
     set([cred('ffff6666', 'hub:hub-mac-0123abcd', true)])
     await eventually(() => hub.links.list()[0]!.ownCredentialGone)
     expect(hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'ffff6666', label: 'hub:hub-mac-0123abcd', created: 7, replaced: true, hubsName: true }])
@@ -3365,7 +3018,6 @@ describe('machines.revokeCredential (#1405)', () => {
     let full: FullCredential[] = [{ id: 'cccc3333', label, verifier: verifierOf(paired[0]!.token) }]
     const remote = await remoteHost(0, new Store(), { full: () => full, credentials: () => full.map((c) => ({ id: c.id, label: c.label, created: 7, replaced: false })) })
     let links = 0
-    // Each link pairs: the first gets cccc3333, the next dddd4444
     const line = () => {
       const p = paired[Math.min(links++, 1)]!
       return lineFor(remote.port, { token: p.token, credential: p.id, pairedAs: label, others: [] })
@@ -3373,11 +3025,9 @@ describe('machines.revokeCredential (#1405)', () => {
     const hub = await hubHost(line, new Store(), true, { credentialsMs: 20 })
     await eventually(() => status(hub) === 'connected' && hub.links.list()[0]!.otherCredentials !== null)
     expect(hub.links.list()[0]!.ownCredentialGone).toBe(false)
-    // Something of that user ran `--pair <this hub's label>` there, then the hub's next link took its place
     full = [{ id: 'dddd4444', label, verifier: verifierOf(paired[1]!.token) }]
     await eventually(() => links >= 2 && status(hub) === 'connected')
     await eventually(() => hub.links.list()[0]!.ownCredentialGone)
-    // Connected on its new credential, the mark stands: the poll alone would have seen nothing amiss
     await new Promise((r) => setTimeout(r, 100))
     expect(status(hub)).toBe('connected')
     expect(hub.links.list()[0]!.ownCredentialGone).toBe(true)
@@ -3392,19 +3042,12 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(hub.links.list()[0]!.otherCredentialsMore).toBe(2)
   })
 
-  /*
-   * #1405 review, gap (b): the person on the machine drops the hub's link, pairs under the hub's own label, uses it and
-   * withdraws it; the hub's next link pairs again. The host takes the hub's new credential for the old one's pairer
-   * again and lists nothing; only the hub knows which ids it paired itself
-   */
   it("lists one used under this hub's own label that this hub did not pair, as gone, and none of its own", async () => {
     const label = 'hub:hub-mac-0123abcd'
     const used = [
-      // Under this label before this hub's run: not this run's to judge
       { id: '0000aaaa', label, created: 1 },
       { id: 'cccc3333', label, created: 2 },
       { id: 'abab1212', label, created: 3 },
-      // Another hub's: that hub's to judge
       { id: 'efef3434', label: 'hub:studio-89abcdef', created: 4 },
     ]
     const remote = await remoteHost(0, new Store(), { credentials: () => ({ credentials: [own], usedUnderHubLabels: used }) })
@@ -3415,12 +3058,6 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(row.ownCredentialGone).toBe(false)
   })
 
-  /*
-   * #1405 review: the hub's own credential was decided by id alone. A program of that user writes an entry into
-   * serve.json under the id this hub's credential has, with a secret of its own (the file is that user's to write), uses
-   * it and removes it. The hub holds its own secret, so it compares the host's check of this read's nonce with its own:
-   * the entry that only reuses the id is another's, listed as used and gone
-   */
   it("lists one that reuses this hub's credential id with another secret, as gone, and the hub's own is still not listed", async () => {
     const label = 'hub:hub-mac-0123abcd'
     const other = verifierOf('another secret of that user')
@@ -3462,11 +3099,6 @@ describe('machines.revokeCredential (#1405)', () => {
     await eventually(() => hub.links.list()[0]!.ownCredentialGone)
   })
 
-  /*
-   * #1717 recheck, F1: a key entry has no secret, so the host sends no `check` for it, and a hub took an entry with no
-   * check for one to compare by id alone. A key entry under this hub's own credential id was then taken for the hub's own
-   * and left off the row. An entry that carries a public key is never the verifier credential this hub holds under its id
-   */
   describe('a hub’s key entry that has this hub’s credential id (#1717 recheck, F1)', () => {
     const label = 'hub:hub-mac-0123abcd'
     const publicKey = 'K'.repeat(43)
@@ -3502,7 +3134,6 @@ describe('machines.revokeCredential (#1405)', () => {
     })
   })
 
-  // Self-check: the read after a list with checks answers "unreadable", so no new list; the last one stands, and its checks were of the last nonce
   it("keeps taking its own credential for its own across a read that cannot be read there, though the list was checked under an earlier nonce", async () => {
     const mine = verifierOf(TOKEN)
     let unreadable = false
@@ -3520,7 +3151,6 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(hub.links.list()[0]!.otherCredentials).toHaveLength(1)
   })
 
-  // #1405 review: chmod 000 on the machine's serve.json. The hub took its own credential for withdrawn, for its whole run
   it("says the machine's credential file cannot be read, keeps the last list, and does not take its own for gone", async () => {
     let report: Partial<CredentialsReport> = { credentials: [own, cred('dddd4444', 'window')] }
     const remote = await remoteHost(0, new Store(), { credentials: () => report })
@@ -3530,10 +3160,8 @@ describe('machines.revokeCredential (#1405)', () => {
     report = { credentials: null, unreadable: 'EACCES' }
     await eventually(() => hub.links.list()[0]!.credentialFileUnreadable)
     expect(hub.links.list()[0]).toMatchObject({ ownCredentialGone: false, otherCredentials: [expect.objectContaining({ id: 'dddd4444' })] })
-    // Readable again: no longer said
     report = { credentials: [own] }
     await eventually(() => !hub.links.list()[0]!.credentialFileUnreadable)
-    // Moved aside after that: no file to read is not one that cannot be read (self-check)
     report = { credentials: null, unreadable: 'EACCES' }
     await eventually(() => hub.links.list()[0]!.credentialFileUnreadable)
     report = { credentials: null, unreadable: null }
@@ -3588,16 +3216,10 @@ describe('machines.revokeCredential (#1405)', () => {
     expect(runs).toEqual([])
   })
 
-  /*
-   * #1712: the machine's host tells the hub, over the open link, that a full credential said hello, as it lets it in.
-   * The hub reads `host.credentials` every 30 s (never within a test here), so a use withdrawn before the next read, or a
-   * host stopped right after, was never on the row
-   */
   describe('a full hello the machine’s host tells the hub of as it is let in (#1712)', () => {
     const label = 'hub:hub-mac-0123abcd'
     const told = (id: string, secret: string, o: { label?: string; nonce?: string } = {}) => usedEvent({ id, verifier: verifierOf(secret), label: o.label ?? 'agent-script', created: 9, replaced: false }, o.nonce ?? 'bm9uY2Vub25jZQ')
 
-    /** A serve machine whose `host.credentials` answers `listed` */
     async function machine(listed: (nonce?: string) => ListedCredential[] | Partial<CredentialsReport>) {
       let reads = 0
       const remote = await remoteHost(0, new Store(), {
@@ -3614,7 +3236,6 @@ describe('machines.revokeCredential (#1405)', () => {
     it('lists a use told of, on the row, though the host stops before the hub can read it: as held, since no read has said it was withdrawn', async () => {
       let stopped = false
       const m = await machine(() => {
-        // The host is gone by the time the read the event starts is asked: it answers nothing
         if (stopped) throw new Error('the host stopped')
         return [own]
       })
@@ -3622,10 +3243,8 @@ describe('machines.revokeCredential (#1405)', () => {
       stopped = true
       m.remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => m.hub.links.list()[0]!.otherCredentials?.length === 1)
-      // Nothing says it is not still held: the row shows it as a held credential does, not "used, then withdrawn"
       expect(m.hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'abab1212', label: 'agent-script', created: 9, replaced: false, hubsName: false }])
       expect(JSON.stringify(m.hub.links.list()[0])).not.toMatch(/"check"|"nonce"/)
-      // And the link going down with the host does not take it off the row
       await m.remote.close()
       await eventually(() => status(m.hub) !== 'connected')
       expect(m.hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'abab1212', label: 'agent-script', created: 9, replaced: false, hubsName: false }])
@@ -3636,7 +3255,6 @@ describe('machines.revokeCredential (#1405)', () => {
       const remote = await remoteHost(0, new Store(), {
         credentials: () => {
           if (!answers) throw new Error('the read fails')
-          // Answered: it is not listed, and the host's record does not hold it either (it started again without it)
           return { credentials: [own], usedIds: [] }
         },
       })
@@ -3645,19 +3263,16 @@ describe('machines.revokeCredential (#1405)', () => {
       remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
       expect(hub.links.list()[0]!.otherCredentials?.[0]).not.toHaveProperty('gone')
-      // A later read answers, and the list does not name it: withdrawn
       answers = true
       remote.server.broadcast(told('abab1212', 'a secret of that user', { nonce: 'c2Vjb25kbm9uY2U' }))
       await eventually(() => hub.links.list()[0]!.otherCredentials?.[0]?.gone === true)
     })
 
     it('leaves it to the host’s own answer once a read has answered: the report is only for the time before', async () => {
-      // The host's own answer is its record, which has what it told (it is written before the event is sent); here a host that judged it no news
       const m = await machine(() => ({ credentials: [own], usedIds: [own.id, 'abab1212'] }))
       const reads = m.reads()
       m.remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => m.reads() > reads)
-      // A read that succeeds is the host's own answer (which has what it told, in its record): it replaces the report
       await eventually(() => m.hub.links.list()[0]!.otherCredentials?.length === 0)
     })
 
@@ -3669,7 +3284,6 @@ describe('machines.revokeCredential (#1405)', () => {
       m.remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => m.reads() > reads)
       await eventually(() => m.hub.links.list()[0]!.otherCredentials?.length === 1)
-      // Still held, so not "used, then withdrawn"
       expect(m.hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'abab1212', label: 'agent-script', created: 7, replaced: false, hubsName: false }])
     })
 
@@ -3680,9 +3294,7 @@ describe('machines.revokeCredential (#1405)', () => {
         return [{ ...own, check: credentialCheck(verifierOf(TOKEN), nonce!) }]
       })
       stopped = true
-      // Its own hello at the link: the check is of the secret it holds under that id
       m.remote.server.broadcast(told('cccc3333', TOKEN, { label }))
-      // Another secret under the same id is another's
       m.remote.server.broadcast(told('cccc3333', 'another secret', { label, nonce: 'b3RoZXJub25jZQ' }))
       await eventually(() => (m.hub.links.list()[0]!.otherCredentials?.length ?? 0) > 0)
       expect(m.hub.links.list()[0]!.otherCredentials).toEqual([{ id: 'cccc3333', label, created: 9, replaced: false, hubsName: true }])
@@ -3708,15 +3320,12 @@ describe('machines.revokeCredential (#1405)', () => {
       const remote = await remoteHost(0, new Store(), { credentials: () => ({ credentials: listed, usedIds: ids }) })
       const hub = await hubHost(() => lineFor(remote.port, { credential: 'cccc3333', pairedAs: label, others: [] }), new Store(), true, { credentialsMs: 60_000 })
       await eventually(() => hub.links.list()[0]!.otherCredentials !== null)
-      // The host answers without a record of it: the file was removed or could not be written there
       remote.server.broadcast(told('abab1212', 'a secret of that user'))
       await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 1)
       expect(hub.links.list()[0]!.otherCredentials?.[0]).toMatchObject({ id: 'abab1212', gone: true })
-      // Its record holds it (and the list judged it no news): the host's own answer stands
       ids = ['abab1212']
       remote.server.broadcast(told('abab1212', 'a secret of that user', { nonce: 'c2Vjb25kbm9uY2U' }))
       await eventually(() => hub.links.list()[0]!.otherCredentials?.length === 0)
-      // A host from before the ids is taken at its word
       ids = undefined
       listed = [own]
       remote.server.broadcast(told('dddd4444', 'x'))

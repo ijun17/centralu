@@ -9,10 +9,6 @@ import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { adoptOpenedSettings } from './opened-settings.js'
 
-/**
- * The record follows what the tool's conversation runs (#1369): an imported Codex thread keeps the model it was started with,
- * not the model it was recorded with.
- */
 const handleOf = (opened: { model: string | null; effort: string | null } | null) => ({ takeOpenedSettings: () => opened })
 
 describe('adoptOpenedSettings', () => {
@@ -46,7 +42,6 @@ describe('adoptOpenedSettings', () => {
   })
 })
 
-/** A tool that reports the model its conversation turned out to run */
 class OpeningAdapter extends FakeAdapter {
   opened: { model: string | null; effort: string | null } | null = { model: 'gpt-5.5', effort: 'medium' }
   override async createSession(opts: CreateSessionOpts, emit: EventSink) {
@@ -72,7 +67,6 @@ describe('a session whose conversation runs another model than the record', () =
     mgr = testHost(new Store(), adapters, (e) => events.push(e))
     rpc = createRpcHandler(mgr, adapters)
   })
-  /** The process runs with the model and effort the record says, so no restart waits for them (`RestartPolicy.settingsDrifted`) */
   const runsAsRecorded = (id: string) => {
     const row = mgr.table.listSessions().find((x) => x.id === id)
     expect(row).toBeDefined()
@@ -109,13 +103,11 @@ describe('a session whose conversation runs another model than the record', () =
   it('a woken one is recorded with it too, and the restart check compares with what runs', async () => {
     const p = await addProject()
     adapter.opened = null
-    // A tool that reports its background work can be put to sleep
     Object.assign(adapter.capabilities, { backgroundTasks: true })
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', model: 'gpt-5.6-terra' })) as { id: string }
     expect(await mgr.processes.sleepSession(s.id)).toBe(true)
     adapter.opened = { model: 'gpt-5.5', effort: null }
     events.length = 0
-    // What the process is registered as running with, as it is at that moment: the record is registered by reference
     const running = mgr.processes.running
     const registered: (string | null)[] = []
     const set = running.set.bind(running)

@@ -8,13 +8,6 @@ import { fakeExe } from '../fake-exe.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { alive as isAlive } from '../process.test-helpers.js'
 
-/**
- * The probe the Add machine dialog runs when the person picks a host (#514), against a fake `ssh`
- * that plays the three shells a command can land in: a POSIX shell (no `powershell`, exit 127),
- * Windows OpenSSH under cmd.exe or PowerShell (it decodes the `-EncodedCommand` as PowerShell would
- * and answers from a registry it is given), and ssh's own failure (255).
- */
-
 const FAKE_SSH = String.raw`#!/usr/bin/env node
 const fs = require('node:fs')
 const args = process.argv.slice(2)
@@ -58,7 +51,6 @@ describe('the probe command', () => {
   it('is one short line of base64 after `powershell`, which cmd.exe, PowerShell and sh all pass on untouched', () => {
     const c = probeCommand()
     expect(c).toMatch(/^powershell -NoProfile -NonInteractive -EncodedCommand [A-Za-z0-9+/=]+$/)
-    // cmd.exe's line is 8,191 characters (#489); this one has to fit with room to spare
     expect(c.length).toBeLessThan(WINDOWS_INLINE_MAX / 2)
   })
 
@@ -143,14 +135,8 @@ describe('what it tells apart', () => {
     expect(await probe('odd')).toMatchObject({ reachable: true, os: null, error: 'This account is restricted' })
   })
 
-  /** The probe sent TERM alone: an ssh that ignored it ran on with nobody waiting for it (#428) */
-  // A shell script that traps TERM: there is no TERM to ignore on Windows, where the bound ends ssh with TerminateProcess
   it.skipIf(process.platform === 'win32')('an ssh that ignores TERM past its deadline is KILLed', async () => {
     const pidFile = join(dir, 'pid')
-    /*
-     * An ssh that ignores TERM, as one stuck in a ProxyCommand can. A shell, so TERM is ignored from its first
-     * instant: a Node fake on a loaded machine could still be starting when the deadline's TERM came, and die of it
-     */
     const stubborn = join(dir, 'ssh-stubborn')
     writeFileSync(stubborn, `#!/bin/sh\ntrap '' TERM\necho $$ > "${pidFile}"\nwhile :; do sleep 1; done\n`)
     chmodSync(stubborn, 0o755)
@@ -158,7 +144,6 @@ describe('what it tells apart', () => {
     expect(r).toMatchObject({ reachable: false, error: 'ssh to win-pc did not answer in time' })
     const pid = Number(readFileSync(pidFile, 'utf8'))
     const alive = () => isAlive(pid)
-    // The KILL follows the TERM after 2 s (`RUN_STOP_GRACE_MS`)
     for (let i = 0; i < 100 && alive(); i++) await new Promise((res) => setTimeout(res, 50))
     const left = alive()
     if (left) process.kill(pid, 'SIGKILL')
@@ -175,7 +160,6 @@ describe('what it tells apart', () => {
   })
 
   it("reads the answer measured on a Windows 11 PC (2026-10-12: cmd.exe, WSL Ubuntu and docker-desktop)", () => {
-    // The probe's real output over Tailscale, 1.15 s; stderr is PowerShell 5.1 preparing a module on first use
     const run = {
       code: 0,
       stdout: 'CENTRALU-PROBE platform=Win32NT\r\nCENTRALU-PROBE shell=\r\nCENTRALU-PROBE wsl=docker-desktop\r\nCENTRALU-PROBE wsl-default=Ubuntu\r\n',

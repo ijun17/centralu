@@ -3,10 +3,6 @@ import { inboxListing, type NormalizedEvent } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { inTurn } from '../idle.js'
 
-/**
- * What started a session's latest turn (#2816): a turn only agent mail started that ended normally is not the person's to look at, and
- * the Inbox, its counters and the notice read that from the session and from the event that ended the turn. Anything else is the person's.
- */
 describe('what started a turn (#2816)', () => {
   let w: CrossWorld
   beforeEach(async () => {
@@ -14,10 +10,6 @@ describe('what started a turn (#2816)', () => {
   })
   afterEach(() => w.dispose())
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
-  /**
-   * A tool that names the input a turn opens from, at that opening only (`turnStartInputs`: null on any other `working`), as Codex does.
-   * Its input given mid-turn is merged into the running turn: the fake says `working` for every send, which opens nothing
-   */
   const naming = (id: string) => {
     const h = handleOf(id)
     let opening: string | undefined
@@ -32,7 +24,6 @@ describe('what started a turn (#2816)', () => {
       return named ? [named] : null
     }
   }
-  /** Mail handed to the tool; its delivery settles only when the turn it went into ends, so the test ends that turn first */
   const mail = async (id: string, byAgents: boolean | 'centralu'): Promise<{ delivered: Promise<void> }> => {
     const before = w.adapters.get('claude')!.handles.get(id)?.sent.length ?? 0
     const by = byAgents === 'centralu' ? {} : { by: byAgents ? ('agentMail' as const) : ('person' as const) }
@@ -93,7 +84,6 @@ describe('what started a turn (#2816)', () => {
     let taken: string[] = []
     h.turnStartInputs = () => starts
     h.turnInputs = () => taken
-    /** At rest the send is said working at once; the CLI names its input after, and the turn is said working again (claude/session.ts) */
     const named = (inputId: string) => {
       starts = [inputId]
       h.event({ type: 'state_change', sessionId: id, state: 'working' })

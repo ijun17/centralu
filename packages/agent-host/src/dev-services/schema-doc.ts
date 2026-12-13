@@ -3,24 +3,12 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Store } from './store.js'
 
-/**
- * The schema layer of the domain model (docs/generated/schema.md), read off a real store.
- *
- * The concept layer (docs/domain-model.md) is written by hand; the columns are not, because a hand-kept column list is
- * stale by the next migration. A fresh `Store` runs schema.sql and every migration step, exactly as a new install
- * does, and the document is whatever SQLite then says the tables are. A test renders it again and compares it with the
- * committed file, so a migration that changes the schema fails until the document is regenerated
- * (`pnpm docs:schema`).
- */
-
 type SchemaColumn = {
   name: string
   type: string
   notNull: boolean
   defaultValue: string | null
-  /** Position in the primary key, 1-based; 0 when the column is not part of it */
   pk: number
-  /** Where a new store first gets the column: 'schema.sql' or the migration step, `v<N>` */
   addedIn: string
 }
 
@@ -30,7 +18,6 @@ type SchemaIndex = { name: string; unique: boolean; columns: string[] }
 
 type SchemaTable = {
   name: string
-  /** True for an FTS5 or other virtual table */
   virtual: boolean
   addedIn: string
   columns: SchemaColumn[]
@@ -42,13 +29,11 @@ export type Schema = { version: number; tables: SchemaTable[] }
 
 type Db = Database.Database
 
-/** A store as this file reaches into it: a probe that never ran its constructor */
 class SchemaStore extends Store {
   get database(): Db {
     return this.db
   }
 
-  /** A store that never ran its constructor, over `db`: it may only call the migration methods */
   static probe(db: Db): SchemaStore {
     const bare: unknown = Object.create(SchemaStore.prototype)
     if (!(bare instanceof SchemaStore)) throw new Error('A probe made from the store is not a store')
@@ -66,7 +51,6 @@ class SchemaStore extends Store {
 
 const SCHEMA_SQL = fileURLToPath(new URL('../../../protocol/src/schema/schema.sql', import.meta.url))
 
-/** The tables SQLite keeps for itself or for a virtual table's storage, which nobody reads by name */
 function isInternal(name: string, virtualNames: string[]): boolean {
   return name.startsWith('sqlite_') || virtualNames.some((v) => name.startsWith(`${v}_`))
 }
@@ -103,7 +87,6 @@ function foreignKeysOf(db: Db, table: string): SchemaForeignKey[] {
 }
 
 function indexesOf(db: Db, table: string): SchemaIndex[] {
-  // Only the indexes someone wrote: SQLite's own (`sqlite_autoindex_*`) are the primary key and UNIQUE columns again
   const rows = db
     .prepare<unknown[], { name: string; uq: number }>(`SELECT name, "unique" AS uq FROM pragma_index_list(?) WHERE origin = 'c' ORDER BY name`)
     .all(table)
@@ -116,22 +99,14 @@ function indexesOf(db: Db, table: string): SchemaIndex[] {
   }))
 }
 
-/** Table name → its column names, the part of a schema a step can add to */
 function shape(db: Db): Map<string, string[]> {
   return new Map(tableNames(db).map((t) => [t.name, columnsOf(db, t.name).map((c) => c.name)]))
 }
 
-/**
- * Which step first gives a new store each table and column. The steps are replayed one at a time on an empty database,
- * the way a new install runs them, with a look at the tables after each. Of the runner's bookkeeping only its first
- * write runs: on a new store it records `min_reader_version` before any step, which is what creates `app_settings`
- * there (v16 names the table, and finds it in place).
- */
 function provenance(): { tables: Map<string, string>; columns: Map<string, string>; final: Map<string, string[]> } {
   const db = new Database(':memory:')
   try {
     db.pragma('foreign_keys = ON')
-    // A probe has no concept modules (store/*.ts): it may only call the migration methods
     const probe = SchemaStore.probe(db)
     const tables = new Map<string, string>()
     const columns = new Map<string, string>()
@@ -155,7 +130,6 @@ function provenance(): { tables: Map<string, string>; columns: Map<string, strin
   }
 }
 
-/** The schema a new store ends up with, through the real `Store` constructor, so every migration has run */
 export function readSchema(): Schema {
   const store = new SchemaStore(':memory:')
   try {
@@ -169,10 +143,6 @@ export function readSchema(): Schema {
       foreignKeys: foreignKeysOf(db, name),
       indexes: indexesOf(db, name),
     }))
-    /*
-     * The replay runs the step bodies without the constructor around them. If the two ever end up with different
-     * tables, the "added in" column would be guessing, so this stops rather than print it.
-     */
     const real = JSON.stringify(tables.map((t) => [t.name, t.columns.map((c) => c.name)]))
     const replayed = JSON.stringify([...history.final].sort(([a], [b]) => (a < b ? -1 : 1)))
     if (real !== replayed) {
@@ -186,7 +156,6 @@ export function readSchema(): Schema {
 
 const cell = (s: string) => s.replace(/\|/g, '\\|')
 
-/** Mermaid takes one word for a type; a virtual table's columns have none */
 const erType = (t: string) => (t === '' ? 'ANY' : t.replace(/[^A-Za-z0-9_]/g, '_'))
 
 function erDiagram(schema: Schema): string[] {
@@ -194,7 +163,6 @@ function erDiagram(schema: Schema): string[] {
   for (const t of schema.tables) {
     for (const fk of t.foreignKeys) {
       const col = t.columns.find((c) => c.name === fk.from)
-      // A nullable reference may point at nothing; a NOT NULL or key column always points at one row
       const parent = col && (col.notNull || col.pk > 0) ? '||' : '|o'
       out.push(`  ${fk.table} ${parent}--o{ ${t.name} : "${fk.from}"`)
     }

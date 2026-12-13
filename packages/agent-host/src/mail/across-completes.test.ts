@@ -4,11 +4,6 @@ import { MailAcross } from './mail.test-helpers.js'
 import { sessionAddress } from '../kernel/address.js'
 import type { AcrossPeers } from './across-core.js'
 
-/**
- * Which address a copy sent across is kept under (#2703): the one the host that has the session answered, when it is that
- * session with its id completed, and the one the sender gave for anything else a peer may answer
- */
-
 const HUB = 'hub-00000001'
 const HERE = 'hub-0000000f'
 const FULL = '68310000-0000-4000-8000-000000000000'
@@ -34,7 +29,6 @@ describe('completes: an answered address is the session the sender named (#2703)
 })
 
 describe('an answer a peer crafted never fails the send nor moves the copy (#2703)', () => {
-  /** This host's mail across, whose peer answers every send with `address`, on the mailbox's own check of an id; the copies it keeps, by the address they name */
   function host(peers: (call: (method: string, params: unknown) => Promise<unknown>) => AcrossPeers) {
     const kept: string[] = []
     const a = new MailAcross({
@@ -53,7 +47,6 @@ describe('an answer a peer crafted never fails the send nor moves the copy (#270
   it("on a hub, a machine's address too long to be one of its sessions here", async () => {
     const { a, kept, answer } = host((call) => ({ selfName: () => 'Hub', machine: (id) => ({ id, name: 'Box', reachable: true, mail: true, call }) }))
     const named = at(HERE, 'm1.68310000')
-    // The machine's own address of the session, completed, and then one too long to be a session of it here
     answer.address = at('host-m1', FULL)
     await a.sendFrom(at(HERE, 'w1'), { to: named, text: 'hello', needsReply: true })
     answer.address = at('host-m1', 'a'.repeat(64))
@@ -64,7 +57,6 @@ describe('an answer a peer crafted never fails the send nor moves the copy (#270
   it.each([['m1.'], ['m1..x'], ['m1.-x']])("on a machine, the hub's name of this machine's own session that is no id: %s", async (own) => {
     const { a, kept, answer } = host((call) => ({ selfName: () => 'Box', hub: () => ({ name: 'Hub', reachable: true, you: 'm1', call }) }))
     const named = at(HUB, '68310000')
-    // The hub's session, completed, and then a name of this machine's own that is no id
     answer.address = at(HUB, FULL)
     await a.send('w1', { to: named, text: 'hello', needsReply: true })
     answer.address = at(HUB, own)

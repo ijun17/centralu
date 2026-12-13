@@ -57,7 +57,6 @@ function stats(w: CacheWindowStats, countingSince = new Date(NOW - 24 * 3600_000
 
 describe('cacheWriteShare (#1492)', () => {
   it('is what the writes were of the weighted cache cost, where the hit rate by tokens says 96%', () => {
-    // 96,000 read at 0.1 and 3,500 written for five minutes at 1.25 and 500 for an hour at 2, per 100,000 input tokens
     const w = { inputTokens: 0, cacheReadTokens: 96_000, cacheCreationTokens: 4_000, cacheReadCost: 9_600, cacheWriteCost: 3_500 * 1.25 + 500 * 2 }
     expect(cacheHitRate(w)).toBeCloseTo(0.96)
     expect(cacheWriteShare(w)).toBeCloseTo(5_375 / 14_975)
@@ -81,7 +80,6 @@ describe('cacheHitRate', () => {
   })
 
   it('for a tool that reports reads only, is cached input over all input', () => {
-    // Codex: 4,000 cached of 5,000 input, no write figure
     expect(cacheHitRate({ inputTokens: 1_000, cacheReadTokens: 4_000, cacheCreationTokens: 0 })).toBeCloseTo(0.8)
   })
 
@@ -121,7 +119,6 @@ describe('percentOf', () => {
 describe('cacheWindowName', () => {
   it('names the window by itself when the host counted all of it', () => {
     expect(cacheWindowName(win(), new Date(NOW - 6 * 3600_000).toISOString())).toBe('last 5 h')
-    // Started exactly when the window begins: still all of it
     expect(cacheWindowName(win(), FIVE_HOURS_AGO)).toBe('last 5 h')
   })
 

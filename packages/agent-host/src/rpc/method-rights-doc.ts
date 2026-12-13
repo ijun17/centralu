@@ -1,13 +1,6 @@
 import type { Rights } from '../transport/method-rights.js'
 import { METHOD_RIGHTS } from '../rpc.js'
 
-/**
- * docs/generated/method-rights.md: what the limited credential may call, method by method (#1405), read off
- * `METHOD_RIGHTS`. Written by `pnpm docs:rights`; a test fails while the committed file and the table disagree, so the
- * document a reviewer reads is the one the host enforces.
- */
-
-/** The first line of a document written from the RPC declarations by `pnpm <script>` */
 export const generatedFrom = (script: string) => `Generated from the RPC declarations (\`packages/agent-host/src/rpc/\`) by \`pnpm ${script}\`; do not edit by hand.`
 
 const CLASSES: readonly { name: Exclude<Rights, object>; says: string }[] = [
@@ -30,7 +23,6 @@ export function renderMethodRightsDoc(): string {
   ]
   const named = (m: string) => `\`${m}\``
   for (const c of CLASSES) {
-    // A method that only refuses a session's credential something (`own` alone) is everyday otherwise
     const plain = rows.filter(([, r]) => r === c.name || (c.name === 'everyday' && typeof r === 'object' && r.asks === undefined)).map(([m]) => m)
     out.push(`## ${c.name}`, '', `With the limited credential: ${c.says}.`, '')
     if (c.name === 'asks') {

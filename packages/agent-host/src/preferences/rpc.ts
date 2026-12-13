@@ -8,12 +8,6 @@ import { setPreferences } from './hub-settings.js'
 import type { ThemeFiles } from './themes.js'
 import type { UiPreferenceStore } from './ui-preferences.js'
 
-/** The RPC methods of preferences (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
-
-/**
- * What the handlers reach: this host's preferences, the themes folder, the hubs that offered on a connection and the links
- * told of a hub setting (the services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
- */
 type PreferencesContext = {
   readonly prefs: Pick<UiPreferenceStore, 'uiPreferences' | 'setUiPreferences' | 'hubStamp' | 'hostId'>
   themes?: ThemeFiles
@@ -34,7 +28,6 @@ export const DECLARATIONS: readonly Declaration<PreferencesContext>[] = [
     rights: { asks: prefsWiden, when: 'it sets the agent depth, or turns approval notifications or their sound off' },
     route: HUB,
     handler: async (p, { hubs, machines, prefs }, ctx) => {
-      // The hub's agent settings govern the machines it links (#1376, #2621): they are told at once, and at every connect
       const fromHub = ctx !== undefined && hubs?.on?.(ctx.client) !== undefined
       const { saved, handOn } = setPreferences(prefs, p.patch, { stamp: p.stamp, fromHub, linksMachines: machines?.linksMachines?.() ?? false })
       if (handOn) void machines?.offerHubSettings?.()

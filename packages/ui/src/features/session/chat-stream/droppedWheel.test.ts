@@ -9,7 +9,6 @@ class FakeElement {
   overflowY = 'visible'
 }
 
-/** The conversation: a box 500 high holding 5000, at 3000; `scrolled` fires its scroll listeners */
 function stream() {
   const el = Object.assign(new FakeElement(), { scrollTop: 3000, scrollHeight: 5000, clientHeight: 500, overflowY: 'auto' })
   const listeners = new Set<() => void>()

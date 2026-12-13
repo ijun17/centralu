@@ -14,31 +14,17 @@ import { ArchiveRunReader, ArchiveRuns, runsHaveRow } from './ArchiveRuns.jsx'
 import { SubagentStepsHeldList, TrashedSubagentStepsRow, stepsCount } from './SubagentStepsArchive.jsx'
 import { SettingsCard, SettingsEmpty, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
-/**
- * Settings → Archive (#204): where a deleted session stays, which is otherwise gone to the person (FR-20). Each
- * can be read or deleted for good (only here), with what it still takes on this machine: a store of all ever
- * pasted should not keep it out of sight. Nothing empties the archive by itself, so the total leads.
- */
 export function ArchiveSection() {
   const platform = usePlatform()
   const trashSubagentSteps = useStore((s) => s.trashSubagentSteps)
   const restoreSubagentSteps = useStore((s) => s.restoreSubagentSteps)
-  // The session archive list is read by `useLoad`: a failure is an error beside an empty box (with a retry), never "Loading…"
-  // for good, and an answer to an older read cannot overwrite a newer one
   const list = useLoad(() => platform.trash.list(), [platform])
   const trash = list.data ?? null
   const [reading, setReading] = useState<TrashedSession | null>(null)
-  /** A kept app-agent run being read (#378) */
   const [readingRun, setReadingRun] = useState<TrashedRun | null>(null)
   const [busy, setBusy] = useState(false)
-  /** A refusal stays next to the row it is about — a toast is gone before it is read */
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null)
   const [emptyReport, setEmptyReport] = useState<string | null>(null)
-  /**
-   * The one confirmation open on the whole screen: `all` for the whole trash, `session:<id>` for an archived session,
-   * `steps:<id>` for a session's steps in the session archive and `held:<id>` for moving them there (#418), `runs:<key>` for a
-   * kept app run or an app's runs (#378). One state, so a second "Delete for good…" closes the first
-   */
   const [confirming, setConfirming] = useState<string | null>(null)
   const [held, setHeld] = useState<{ sessions: SubagentStepsHeld[]; unreached?: { machineId: string; name: string }[] } | null>(null)
   const [heldError, setHeldError] = useState<string | null>(null)
@@ -78,10 +64,6 @@ export function ArchiveSection() {
     }
   }
   const errorOf = (id: string) => (rowError?.id === id ? rowError.text : null)
-  /*
-   * A session's subagent steps in the session archive (#418), deleted up to the `deletedAt` this screen listed: steps moved there
-   * after it read the session archive (another window, a machine not reached then) are not deleted unseen
-   */
   const purgeStepsOf = (t: TrashedSubagentSteps) => platform.trash.purgeSubagentSteps(t.sessionId, t.deletedAt)
   const purgeSteps = (t: TrashedSubagentSteps) =>
     act(`steps:${t.sessionId}`, () =>
@@ -97,7 +79,6 @@ export function ArchiveSection() {
         (e: unknown) => errorMessage(e),
       ),
     )
-  /** One call per machine (#378): a linked machine's records are deleted there */
   const purgeRunsOf = async (list: readonly TrashedRun[]) => {
     const byMachine = new Map<string | null, string[]>()
     for (const r of list) byMachine.set(r.machine ?? null, [...(byMachine.get(r.machine ?? null) ?? []), r.runId])
@@ -110,11 +91,6 @@ export function ArchiveSection() {
         (e: unknown) => errorMessage(e),
       ),
     )
-  /*
-   * The sessions, then the run records and the subagent steps this screen listed (#378, #418): `trash.empty` leaves both
-   * alone, so what a linked machine or another window put in the session archive since is never deleted unseen. A trash holding
-   * only records or steps is emptied too: `trash.empty` is asked only when there are sessions
-   */
   const emptyAll = () =>
     act(null, async () => {
       const listed = trash?.runs ?? []
@@ -299,7 +275,6 @@ export function ArchiveSection() {
   )
 }
 
-/** What else deleting for good takes, as the person chose when deleting — said on the row, not only in the confirm */
 function GoesWith({ session: s }: { session: TrashedSession }) {
   const tool = useToolMeta(s.tool).label
   return (
@@ -339,17 +314,11 @@ function Confirm({ text, busy, onYes, onNo }: { text: string; busy: boolean; onY
 
 const PAGE = 200
 
-/**
- * An archived conversation, read-only and plain (words, tool calls by name, boundaries): it is here to be recognised
- * before deleting, so nothing in it can be answered, opened or run.
- */
 function ArchiveReader({ session, onBack }: { session: TrashedSession; onBack: () => void }) {
   const platform = usePlatform()
-  /** The stored messages read so far, one per `seq`, oldest first: a page that overlaps the rows held is not drawn twice */
   const [msgs, setMsgs] = useState<StoredMessage[] | null>(null)
   const [more, setMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** A page is on its way: pressing "Load earlier messages" again would ask for the same page */
   const inFlight = useRef(false)
   const oldest = msgs?.[0]?.seq ?? null
   const items = useMemo(() => (msgs ? messagesToChat(msgs) : null), [msgs])

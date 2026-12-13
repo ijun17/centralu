@@ -30,17 +30,11 @@ import { usePlatform } from '../../app/PlatformProvider.js'
 import { ComposerFooter } from './ComposerFooter.jsx'
 import { EMPTY_CHAT, EMPTY_QUESTIONS } from './empty.js'
 
-/**
- * Hands a drop on the pane to the composer (#116). Resolves whether something went in (a file
- * can be too large or fail to save): a folded composer opens only then, never onto an empty field.
- */
 export type ComposerDrop = {
   accept: (dt: DataTransfer) => Promise<boolean>
-  /** An item dragged out of an app view and dropped on the pane (#308, app-frame/dragRelay.ts) */
   acceptAppLink: (drop: AppLinkDrop) => boolean
 }
 
-/** When the person last pressed Tab: a focus that follows it is theirs (#590) */
 let lastTabAt = 0
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
@@ -51,12 +45,6 @@ function tabbedRecently(): boolean {
   return performance.now() - lastTabAt < 500
 }
 
-/**
- * The composer (FR-7), the only reader of the draft, which changes on every keystroke. Read in
- * SessionPane, it would re-render the header, the stream and every row per character (measured: 1.0
- * renders per character for the pane and the stream, 2.0 per row, doubled while streaming).
- * `chat` is read with `getState()` on an arrow key, never subscribed, for the same reason.
- */
 export const Composer = memo(function Composer({
   sessionId,
   onMenuOpenChange,
@@ -64,34 +52,23 @@ export const Composer = memo(function Composer({
   framed = true,
 }: {
   sessionId: string
-  /** Whether the row's menu below is open — a collapsed composer must not fold away while it is (fold) */
   onMenuOpenChange?: (open: boolean) => void
-  /** A handle that hands off anything dropped anywhere on the pane to this composer's own handling (#116) */
   dropRef?: Ref<ComposerDrop>
-  /** Its own top border; false inside a folded card, whose rounded border already is the edge */
   framed?: boolean
 }) {
-  // What the text becomes for an open question (#125, #174): a string, not the questions array (a
-  // new reference every time). Attachments count as in the store's send (`composerTarget`), so the
-  // placeholder never promises an answer that would go as a new turn.
   const target = useStore((s) =>
     composerTarget(s.sessions[sessionId]?.pendingQuestions ?? EMPTY_QUESTIONS, (s.drafts[sessionId]?.attachments.length ?? 0) > 0),
   )
 
-  // Single fields, not the session object, which changes on every streamed delta
   const alive = useStore((s) => !!s.sessions[sessionId])
   const projectId = useStore((s) => s.sessions[sessionId]?.projectId ?? '')
   const isAssistant = useStore((s) => isAssistantKind(s.sessions[sessionId]?.kind))
   const send = useStore((s) => s.send)
   const wake = useStore((s) => s.wake)
   const sendWithModifierEnter = useStore((s) => s.prefs.sendWithModifierEnter)
-  // The draft is the session's (docs/state-management.md "Composer text and selection"): the focus
-  // view reuses this component across sessions and the grid unmounts it
   const draft = useStore((s) => s.drafts[sessionId] ?? EMPTY_DRAFT)
   const setDraft = useStore((s) => s.setDraft)
 
-  // A sent message recalled with the arrow keys (#38), shown over the draft, which stays untouched
-  // underneath, so stepping past the newest entry brings it back
   const [recall, setRecall] = useState<{ at: number; text: string } | null>(null)
   const text = recall ? recall.text : draft.text
   const attachments = draft.attachments
@@ -121,28 +98,16 @@ export const Composer = memo(function Composer({
     },
     [patchDraft],
   )
-  // Stable, so the memoised attachment strip does not re-render on every keystroke
   const removeAttachment = useCallback(
     (index: number) => setAttachments((p) => p.filter((_, j) => j !== index)),
     [setAttachments],
   )
   const [caret, setCaret] = useState(0)
-  /*
-   * An IME is mid-composition (#12): between `compositionstart` and `compositionend`, not one key.
-   * It gates autocomplete only (`한` arrives as `ㅎ`, `하`, `한`, each an `fs.search` after `@`);
-   * the text and its height still update on every event. Removes work; a latency gain was never measured.
-   */
   const [composing, setComposing] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const { requestSelection, insertDropped } = useCaretInsert(inputRef, setText, setCaret)
-  /** The person pressed the composer, so the focus that follows is theirs (#590) */
   const pressed = useRef(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  /*
-   * Takes the keyboard when asked through the store (#528): a session just picked in the palette or
-   * created. Otherwise the first key goes nowhere (a Tab reaches the box only in WebKit on macOS).
-   * Taken once nothing covers the session, as the dialog asks while still closing; rules in `composerFocusAnswer`.
-   */
   const focusAsked = useStore((s) => s.composerFocusFor === sessionId)
   const focusCovered = useStore((s) => s.composerFocusFor === sessionId && approvalCardCovered(s, sessionId))
   const focusApproval = useStore((s) => s.composerFocusFor === sessionId && !!s.sessions[sessionId]?.pendingApproval)
@@ -157,16 +122,12 @@ export const Composer = memo(function Composer({
     })
     if (answer === 'wait') return
     if (answer === 'take') {
-      // The app gives the keyboard here, the person did not ask to type yet: this focus does not wake (#590)
       input?.focus({ preventScroll: true })
     }
     if (useStore.getState().composerFocusFor === sessionId) useStore.getState().askComposerFocus(null)
   }, [sessionId, focusAsked, focusCovered, focusApproval])
   const attachFile = useStore((s) => s.attachFile)
-  // Nothing sends while an attachment uploads (#180): a chip enters the draft only once stored, so
-  // one finishing late would ride on the next message
   const uploading = useStore((s) => s.uploading[sessionId] ?? 0)
-  // The height follows the value, whatever changed it (a send, autocomplete, a paste); measured before paint
   useLayoutEffect(() => {
     const el = inputRef.current
     if (!el) return
@@ -174,16 +135,10 @@ export const Composer = memo(function Composer({
   }, [text])
 
 
-  // Another session ends a recall (#38), in layout: as an effect, A's text would flash in B's box for a frame
   useLayoutEffect(() => {
     setRecall(null)
   }, [sessionId])
 
-  /*
-   * The line under a link dropped from an app this session cannot reach (#308): it says what would
-   * give the agent the app's tools. Another session, a send, a dismissal or the next drop clears it;
-   * `asked` drops a late answer to an earlier drop.
-   */
   const platform = usePlatform()
   const [appNotice, setAppNotice] = useState<{ text: string; reason: string } | null>(null)
   const asked = useRef(0)
@@ -198,15 +153,11 @@ export const Composer = memo(function Composer({
     projectId,
     text,
     caret,
-    // Not while composing (#12): a half-formed syllable is not a query. Closed, the arrows go back to the caret.
     enabled: alive && caret >= 0 && !composing,
-    // The Assistant has no file tree: its `@` picks a session
     atSource: isAssistant ? 'sessions' : 'files',
   })
 
   const pick = (item: Suggestion) => {
-    // A GUI command runs on the pick, not on a second Enter. A session command's value ends in a
-    // space, so a real skill of the same name is not taken for one.
     const gui = item.value.endsWith(' ') ? null : guiCommandFor(item.value)
     if (gui) {
       setRecall(null)
@@ -219,15 +170,9 @@ export const Composer = memo(function Composer({
     setText(next.text)
   }
 
-  /**
-   * Recalls a sent message (#38); true when history took the key. Only with no selection and the
-   * caret on the first (up) or last (down) line, wrapped lines counted. History is scanned on the
-   * key, not kept: that would rescan the conversation on every streamed delta.
-   */
   const recallHistory = (el: HTMLTextAreaElement, dir: -1 | 1): boolean => {
     if (el.selectionStart !== el.selectionEnd) return false
     const caret = el.selectionStart
-    // Newlines first (free); only then the mirror, for a wrapped line that has none
     const onEdge =
       dir === -1
         ? onFirstLine(text, caret) && onFirstVisualLine(el)
@@ -242,13 +187,11 @@ export const Composer = memo(function Composer({
     if (step.kind === 'none') return false
 
     const next = step.kind === 'draft' ? draft.text : step.text
-    // The caret at the end, as a shell puts it: a one-line entry can keep stepping, a multi-line one stops to be edited
     requestSelection({ text: next, caret: next.length })
     setRecall(step.kind === 'draft' ? null : { at: step.at, text: step.text })
     return true
   }
 
-  // Whether anything was attached: a folded composer opens only then (#116)
   const takeFiles = async (files: FileList | File[] | null) => {
     if (!files || !alive) return false
     let added = false
@@ -262,9 +205,7 @@ export const Composer = memo(function Composer({
     return added
   }
 
-  // Every drop on the pane or the composer, one handling (#116); the pane reaches it through `dropRef`
   const acceptDrop = async (dt: DataTransfer) => {
-    // A path from the tree goes into the sentence; its `files` is empty
     const path = readDragPath(dt)
     if (path) {
       setText((prev) => {
@@ -274,12 +215,8 @@ export const Composer = memo(function Composer({
       })
       return true
     }
-    // Only a file from outside the app is attached (#286): in WebKit a session or panel dragged
-    // inside the app carries the images it shows as files, and that drop is the grid's
     const types = [...dt.types]
     if (isOsFileDrag(types)) return takeFiles(dt.files)
-    // A link or text at the caret (#308), after the file check: an OS file carries its `file:`
-    // address as `text/uri-list` too
     if (!isTextDrag(types)) return false
     const dropped = droppedText(dt.getData('text/uri-list'), dt.getData('text/plain'))
     if (!dropped) return false
@@ -288,11 +225,6 @@ export const Composer = memo(function Composer({
   }
 
 
-  /**
-   * An item dragged out of an app view (#308): the link goes in, and the host says whether this
-   * session can use the app's tools (`apps.reach`). A user-folder app on another computer is told
-   * by the window (`appDropVerdict`); an older host with no answer leaves the line off.
-   */
   const acceptAppLink = (drop: AppLinkDrop): boolean => {
     const dropped = droppedText(drop.uri, drop.text)
     if (!dropped) return false
@@ -317,7 +249,6 @@ export const Composer = memo(function Composer({
     )
     return true
   }
-  // No deps: the handlers close over this render's draft
   useImperativeHandle(dropRef, () => ({ accept: acceptDrop, acceptAppLink }))
 
   if (!alive) return null
@@ -330,7 +261,6 @@ export const Composer = memo(function Composer({
         const t = text.trim()
         if (!t && attachments.length === 0) return
         if (uploading > 0) return
-        // A GUI command (`/usage`) opens a screen; with an attachment the person is talking to the session
         const gui = attachments.length === 0 ? guiCommandFor(t) : null
         if (gui) {
           setRecall(null)
@@ -338,7 +268,6 @@ export const Composer = memo(function Composer({
           gui.run({ sessionId })
           return
         }
-        // Both, or the cleared one's text comes back where the message was sent (#38)
         setRecall(null)
         setDraft(sessionId, EMPTY_DRAFT)
         asked.current++
@@ -380,19 +309,10 @@ export const Composer = memo(function Composer({
           className={BOX_TEXT}
           rows={1}
           value={text}
-          /*
-              The one wake ahead of a send (#568): the resume (about 0.7 s on Claude) happens while
-              typing, and the slash list answers from the live process, not the disk cache (which
-              can list an uninstalled plugin's commands). wake() dedups.
-            */
           onPointerDown={() => {
             pressed.current = true
           }}
           onFocus={() => {
-            /*
-              Only the person's focus wakes it, a press or a Tab (#590). A focus the app gives (a
-              session opened, #528, or focus returned by a palette or dialog) waits for the first key.
-            */
             if (pressed.current || tabbedRecently()) void wake(sessionId)
             pressed.current = false
           }}
@@ -402,20 +322,17 @@ export const Composer = memo(function Composer({
           onChange={(e) => {
             setText(e.target.value)
             setCaret(e.target.selectionStart)
-            // Also wakes a session put to sleep under a focused box (#568); after a failed wake, its Retry does
             const st = useStore.getState()
             if (st.sessions[sessionId]?.live === false && !st.wakeError[sessionId]?.reason) void wake(sessionId)
           }}
           onKeyDown={(e) => {
             const composing = composingKey(e.nativeEvent)
-            // The list's keys, unless the input method is using them (#181): an `@파일` still composing
             if (ac.open && !composing) {
               const action = autocompleteKeyAction(e)
               if (action === 'down') return (e.preventDefault(), ac.move(1))
               if (action === 'up') return (e.preventDefault(), ac.move(-1))
               if (action === 'close') return (e.preventDefault(), setCaret(-1))
               if (action === 'pick') {
-                // The list on screen answers the previous keystroke: wait for this one's answer, never send meanwhile
                 if (ac.stale) return void e.preventDefault()
                 const item = ac.items[ac.index]
                 if (item) {
@@ -425,19 +342,12 @@ export const Composer = memo(function Composer({
                 }
               }
             }
-            /*
-                While an IME composes, Enter and the arrows are the candidate list's (#38, #12): an
-                Enter that commits a Korean syllable must not send. Read from the key, not `composing`,
-                which a lost `compositionend` could leave stuck true, and then nothing sends;
-                `composingKey` also reads WebKit's keyCode 229 on the Enter after `compositionend`.
-              */
             if (!composing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
               if (recallHistory(e.currentTarget, e.key === 'ArrowUp' ? -1 : 1)) {
                 e.preventDefault()
                 return
               }
             }
-            // With the setting on, a plain Enter is left to the textarea, which breaks the line
             const sendKey = { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, composing }
             if (isComposerSendKey(sendKey, sendWithModifierEnter)) {
               e.preventDefault()
@@ -451,7 +361,6 @@ export const Composer = memo(function Composer({
               void takeFiles(files)
             }
           }}
-          // What a send does to an open question, said before the send (#125)
           placeholder={
             target === 'answer'
               ? 'Type your answer to the question'
@@ -460,16 +369,12 @@ export const Composer = memo(function Composer({
                 : 'Type a message'
           }
           data-testid="prompt-input"
-          // Not a combobox (#842 item 7): a <textarea> may not take that role, and would lose its multi-line editing
           aria-haspopup="listbox"
           aria-expanded={ac.open}
           aria-controls={ac.open ? suggestionsId : undefined}
           aria-activedescendant={ac.open && ac.items[ac.index] ? suggestionId(suggestionsId, ac.index) : undefined}
-          // Whose composer this is: that session's approval card takes mod+⇧Y/D/L from here, where y/n/a are letters
           data-composer-session={sessionId}
         />
-        {/* Opened by the attach button, an IconButton as send is,
-            so the two match */}
         <input
           ref={fileRef}
           type="file"
@@ -477,7 +382,6 @@ export const Composer = memo(function Composer({
           className="hidden"
           data-testid="attach-input"
           onChange={(e) => {
-            // Cleared so the same file fires `change` again (#180); copied first, as `files` is live
             const files = Array.from(e.currentTarget.files ?? [])
             e.currentTarget.value = ''
             void takeFiles(files)
@@ -494,10 +398,6 @@ export const Composer = memo(function Composer({
         </IconButton>
         <SendButton disabled={(!text.trim() && attachments.length === 0) || uploading > 0} testId="send" />
       </ComposerCard>
-      {/* The settings sit under the box, chosen just before a send,
-          not in the header across the screen */}
-      {/* No shortcut hint: Enter to send is learned once,
-          and a hint takes room every time */}
       <ComposerFooter sessionId={sessionId} onMenuOpenChange={onMenuOpenChange} />
     </form>
   )

@@ -7,7 +7,6 @@ describe('one app as a string', () => {
     expect(appKeyOf(null, 'notes')).toBe(`${USER_APP_SCOPE}/notes`)
     expect(appKeyOf(undefined, 'notes')).toBe('_user/notes')
     expect(appKeyOf(null, 'notes', 'm1')).toBe('m1:_user/notes')
-    // A project already names its machine: the machine is ignored
     expect(appKeyOf('m1.p1', 'board', 'm1')).toBe('m1.p1/board')
     for (const [projectId, appId, machine] of [
       ['p1', 'notes'],

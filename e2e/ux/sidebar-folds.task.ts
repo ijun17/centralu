@@ -1,15 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { uxTask } from './task.js'
 
-/**
- * Folding what stands under a session in the sidebar (#666): its chevron, in the gutter left of the row, is the
- * discoverable path (a visible control with a tooltip that says what it does). Left and Right on the focused row are
- * the shortcut for people who know them, and are not measured here: a shortcut is never the evidence that a task is
- * cheap (docs/usability.md).
- *
- * The `?demo` scene has no session that started others, so the start state gives one two children.
- */
-
 const PARENT = 'Finish the collapsed composer'
 
 async function parentWithKids(page: Page, folded: boolean): Promise<string> {

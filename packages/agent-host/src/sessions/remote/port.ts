@@ -10,13 +10,10 @@ import type { SessionsModules } from '../other-modules.js'
 export type { AcrossHost, LinkedHostHost, RemoteAgentsHost }
 export type { AcrossRefusal, LinkedProject, LinkedSessions } from '../../kernel/linked-sessions.js'
 
-/** The linked machines' sessions as the core and the assembly take them (docs/architecture.md §2) */
 export type SessionRemote = {
   readonly linkedHost: LinkedHost
   readonly remoteAgents: RemoteAgents
-  /** The sessions port over this host and the linked machines (`sessionsAcross`), with the children above */
   across(remoteHost: Omit<RemoteSessionsHost, 'remote' | 'emit'>): SessionsPort
-  /** The reads and acts on the linked machines' sessions, through the links' port (`linkedSessions`) */
   reader: typeof linkedSessions
 }
 

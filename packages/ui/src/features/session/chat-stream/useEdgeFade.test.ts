@@ -7,7 +7,6 @@ describe('edgeFadeLevels (#1706)', () => {
   it('has no fade where nothing is cut: not at the very top, not at the very end', () => {
     expect(at(0)).toEqual({ top: 0, bottom: 1 })
     expect(at(1500)).toEqual({ top: 1, bottom: 0 })
-    // A position that rounds to either end is that end
     expect(at(0.6).top).toBe(0)
     expect(at(1499.4).bottom).toBe(0)
   })

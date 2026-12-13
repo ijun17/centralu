@@ -4,37 +4,12 @@ import { SECRET_VALUE_MIN_CHARS } from '@cc/protocol'
 import { isObj } from '../../kernel/json-value.js'
 import { PrivateJsonFile, type FileTrouble } from './private-json-file.js'
 
-/**
- * The values behind app secrets (M4 A-3, from the plan "data and secrets live outside the
- * repository").
- *
- * The manifest lists **only the names** (since it gets committed and shared with the team). Values
- * live in a single mode-0600 file in this machine's host data folder — v1 uses a file instead of the
- * keychain (the plan allows either). Each app gets its own section, and only the names an app
- * **declares** are put into that app's environment: even if a value is stored, removing its name
- * from the manifest means the app no longer receives it.
- *
- * This file never writes a value anywhere (logs, the run ledger, error text). Masking values is the
- * writer's job (`redactor`) — it lives here because this is where the list of values to mask is
- * known.
- */
-
 export const SECRETS_FILE = 'app-secrets.json'
 
 type SecretsDoc = Record<string, Record<string, string>>
 
 export class SecretStore {
-  /*
-   * An unreadable file is moved aside, not overwritten (#841 item 2): read as empty, it would be replaced by the next `set()`,
-   * and one damaged byte would cost every app every value. Moving it aside rather than refusing every `set()` until a person
-   * repairs it by hand: the copy aside keeps the values for whoever wants them back, and re-entering a key on the screen is the
-   * fix a person can actually reach. `set()` is refused only while the file could not be moved and is still in place.
-   */
   private file: PrivateJsonFile<SecretsDoc>
-  /**
-   * Why each copy this host moved aside could not be read (#944). The file forgets at its next write, and one app's value
-   * entered again says nothing of the others', whose lines keep saying why while this host runs
-   */
   private whyMoved = new Map<string, string>()
 
   constructor(private readonly dataRoot: string) {
@@ -46,13 +21,6 @@ export class SecretStore {
     })
   }
 
-  /**
-   * Whether the saved secrets could not be read, as it concerns this app (#944): the file is stuck in place (null for where it
-   * went, until it reads again), or a copy moved aside is in the data folder and this app has no value in the current file. One
-   * file holds every app's values: re-entering app A's value says nothing of app B's, so each app's line goes when that app has
-   * a value again. Read from the folder, not kept, so a restart finds it; why the copy was moved is known only to the host that
-   * moved it, and said while that host runs.
-   */
   trouble(appKey: string): FileTrouble | null {
     const doc = this.read()
     const met = this.file.trouble
@@ -63,7 +31,6 @@ export class SecretStore {
     return copy && why ? { ...copy, reason: why } : copy
   }
 
-  /** The document, noting why a copy it moved aside could not be read (`whyMoved`) */
   private read(): SecretsDoc {
     const doc = this.file.read()
     const met = this.file.trouble
@@ -71,7 +38,6 @@ export class SecretStore {
     return doc
   }
 
-  /** The newest `app-secrets.json.unreadable-<ms>` in the data folder, or null */
   private newestCopy(): { movedTo: string; at: number } | null {
     let names: string[]
     try {
@@ -87,22 +53,14 @@ export class SecretStore {
     return newest
   }
 
-  /** All values stored for this app (regardless of declaration) */
   all(appKey: string): Record<string, string> {
     return { ...(this.read()[appKey] ?? {}) }
   }
 
-  /**
-   * The names that have a value stored for this app — **never carries the values.** This is what
-   * the app list uses to show "which secrets are set" (E, the secrets section). Since the list gets
-   * re-read on every broadcast, the return type itself prevents a value-carrying object from ever
-   * reaching the list side.
-   */
   names(appKey: string): Set<string> {
     return new Set(Object.keys(this.read()[appKey] ?? {}))
   }
 
-  /** The values to hand to the app — only the names its manifest declares */
   forApp(appKey: string, declared: readonly string[]): Record<string, string> {
     const stored = this.read()[appKey] ?? {}
     const out: Record<string, string> = {}
@@ -113,10 +71,6 @@ export class SecretStore {
     return out
   }
 
-  /**
-   * Clears every value kept for the apps of one scope (`<scope>/<app id>` keys) — a deleted project's (#1141). Writes
-   * nothing when there is none, so a project without app secrets never touches the file
-   */
   forgetScope(scope: string): void {
     const doc = this.read()
     const gone = Object.keys(doc).filter((key) => key.startsWith(`${scope}/`))
@@ -125,11 +79,6 @@ export class SecretStore {
     this.file.write(doc)
   }
 
-  /**
-   * Copies one app's values to another key (#1141): a user-folder app registered as a project. Only names the new key
-   * has no value for, so a value set since is never written over; the old key keeps its values (a previous build may
-   * still read them). Writes nothing when there is nothing to copy.
-   */
   carry(from: string, to: string): void {
     const doc = this.read()
     const have = doc[to] ?? {}
@@ -139,7 +88,6 @@ export class SecretStore {
     this.file.write(doc)
   }
 
-  /** Writes a value (`value`) or clears it (`null`) */
   set(appKey: string, name: string, value: string | null): void {
     const doc = this.read()
     const cur = { ...(doc[appKey] ?? {}) }
@@ -151,39 +99,16 @@ export class SecretStore {
   }
 }
 
-/** The shortest line of a multi-line secret masked on its own: a PEM line is 64, a JSON key's line longer */
 const SECRET_LINE_MIN_CHARS = 16
 
-/**
- * What `redactor` returns. `reach` is the length of the longest text it masks: a reader that has to cut a stream
- * somewhere keeps that many characters back, so the cut never lands inside a value (#1142). Absent on a plain function.
- */
 export type Redact = ((text: string) => string) & { reach?: number }
 
-/**
- * Builds a function that replaces secret values with `[redacted:name]`. If there are no values,
- * returns the identity function.
- *
- * Longer values are replaced first — if one secret is a substring of another (a token and its
- * prefix), replacing the shorter one first would leave the remainder of the longer one exposed.
- * Values shorter than `SECRET_VALUE_MIN_CHARS` are never masked (a store written before that floor may hold one):
- * masking a value like `a` or `1` would turn the whole record into confetti.
- */
 export function redactor(secrets: Record<string, string>): Redact {
-  /*
-   * Each value also in its JSON-escaped form (#838): a run record keeps the arguments as JSON (`describeArgs`), where a value
-   * with a line break, a quote, a backslash or a control character is spelled differently (`\n`, `\"`), so a multi-line key (a
-   * PEM, a service account's JSON) passed as an argument would be kept unmasked. Both forms are sorted together, longest first,
-   * by the same rule as the values. And each line of a multi-line value on its own: the app's log is masked a line at a time
-   * (`AppLog`), so a PEM printed raw never matches the whole value, and every line of the key would go to the log. A line
-   * shorter than `SECRET_LINE_MIN_CHARS` is left out, as a short value is: `}` or an empty line would mask half the log.
-   */
   const pairs = Object.entries(secrets)
     .filter(([, v]) => v.length >= SECRET_VALUE_MIN_CHARS)
     .flatMap(([name, v]): [string, string][] => {
       const escaped = JSON.stringify(v).slice(1, -1)
       const forms: [string, string][] = escaped === v ? [[name, v]] : [[name, v], [name, escaped]]
-      // A value with a line break in it, however many of its lines are long enough to mask
       if (!/[\r\n]/.test(v)) return forms
       const lines = v.split(/\r?\n|\r/).map((l) => l.trim()).filter((l) => l.length >= SECRET_LINE_MIN_CHARS)
       return [...forms, ...lines.map((l): [string, string] => [name, l])]
@@ -198,10 +123,6 @@ export function redactor(secrets: Record<string, string>): Redact {
   return Object.assign(redact, { reach: pairs[0]![1].length })
 }
 
-/**
- * An error the app raised, with its message masked (#1142). The same error when nothing in it needed masking;
- * otherwise a new one under the same name, since the stack of the original holds the unmasked message too.
- */
 export function maskedError(err: unknown, redact: (text: string) => string): Error {
   if (!(err instanceof Error)) return new Error(redact(String(err)))
   const message = redact(err.message)

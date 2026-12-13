@@ -5,15 +5,8 @@ import { logToolStderr, stopToolProcess } from '../core/tool-process.js'
 import { PendingRequests } from '@cc/common'
 import { lineSplitter } from '../../transport/json-lines.js'
 
-/**
- * JSON-RPC 2.0 over newline-delimited stdio, as the Agent Client Protocol speaks it (docs/plans/acp-adapter.md §11).
- * Requests go both ways: the agent asks the client for permission (`session/request_permission`) and for its own
- * extensions. Nothing of ACP's meaning lives here; `wire.ts` reads the params and `session.ts` acts on them.
- */
-
 export type RpcId = string | number
 
-/** A JSON-RPC error, from either side. Callers branch on `code`, never on the message */
 export class RpcError extends Error {
   constructor(
     readonly code: number,
@@ -25,18 +18,13 @@ export class RpcError extends Error {
 }
 
 export const METHOD_NOT_FOUND = -32601
-/** ACP's code for "authenticate first" (measured on Grok 1.0.106: `{code: -32000, message: "Authentication required"}`) */
 export const AUTH_REQUIRED = -32000
 
 export type AcpConnectionHandlers = {
   onNotification(method: string, params: unknown): void
-  /** The agent's request. A thrown `RpcError` is answered as that error; any other throw as an internal error */
   onRequest(id: RpcId, method: string, params: unknown): Promise<unknown>
-  /** `expected`: this side closed it */
   onExit(code: number | null, expected: boolean): void
-  /** An answer to a request this connection never sent: the previous host's, after a swap (§4.4) */
   onStrayResponse?(id: RpcId, result: unknown, error: RpcError | null): void
-  /** A whole line the process wrote to stderr (`AcpToolShape.refusalOf` reads them) */
   onStderrLine?(line: string): void
 }
 
@@ -48,7 +36,6 @@ const FRAME = z.looseObject({
   error: z.looseObject({ code: z.number(), message: z.string(), data: z.unknown().optional() }).optional(),
 })
 
-/** A turn may run for hours; a request still has to end if the agent never answers. The longest a timer can wait */
 export const NO_TIMEOUT_MS = 2 ** 31 - 1
 
 export class AcpConnection {
@@ -61,7 +48,6 @@ export class AcpConnection {
     private readonly proc: AgentProcess,
     private readonly handlers: AcpConnectionHandlers,
     private readonly label: string,
-    /** A stderr line as host.log may carry it, or null to leave it out (`AcpToolShape.stderrLine`) */
     stderrLine?: (line: string) => string | null,
   ) {
     proc.on('error', (err) => this.finish(null, new Error(`${label} failed to start: ${err.message}`)))
@@ -91,8 +77,6 @@ export class AcpConnection {
     try {
       raw = JSON.parse(line)
     } catch {
-      // Logged, not fatal: failing the waiting requests would end a running prompt while the agent goes on with it, and the
-      // next prompt would go into a busy agent. A broken answer leaves its request to its timeout (a prompt, to Stop)
       console.error(`[${this.label}] non-JSON output:`, line.slice(0, 200))
       return
     }
@@ -126,7 +110,6 @@ export class AcpConnection {
     }
   }
 
-  /** The answer, unread: each caller parses it with the schema of what it asked (`wire.ts`) */
   request(method: string, params: unknown, timeoutMs = 120_000): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error(`${this.label} has already exited`))
     const id = String(this.nextId++)
@@ -153,17 +136,14 @@ export class AcpConnection {
     this.proc.stdin.write(line + '\n')
   }
 
-  /** Fails every request still waiting with `error`: the caller knows why none will be answered (the process is left to it) */
   failPending(error: Error): void {
     this.pending.rejectAll(error)
   }
 
-  /** This side is ending the process (the session core stops it next): its exit is expected, and nothing more is written */
   close(): void {
     this.closed = true
   }
 
-  /** stdin EOF first, so the agent can end its own children; the whole tree is killed after `graceMs` */
   async dispose(graceMs = 2000): Promise<void> {
     if (this.closed) return
     this.closed = true

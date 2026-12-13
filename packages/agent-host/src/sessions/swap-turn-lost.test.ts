@@ -10,12 +10,6 @@ import { testHost } from '../test-host.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * An update's stop while a session's turn runs (#1618): the turn is over, and Centralu itself cut it, so the next host
- * continues it (#1966). When that Continue cannot be sent (the tool takes no input), the session says so as a quit does:
- * idle, with the quit mark and its line, not `working` forever with a Stop that does nothing (#1562).
- */
-
 class Handle implements SessionHandle {
   externalId: string | null = 'ext-1'
   constructor(
@@ -25,7 +19,6 @@ class Handle implements SessionHandle {
     private readonly failSend = false,
   ) {}
   readonly sent: string[] = []
-  /** How many times Centralu tried to send something in, taken or not */
   attempts = 0
   send(text: string) {
     this.attempts++
@@ -82,7 +75,6 @@ function host(updateResume: UpdateResumeFolder, failSend = false) {
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
-/** A session mid-turn on the first host, which an update then stops; the next host tries to continue the turn it cut */
 async function updateMidTurn() {
   const folder = memoryUpdateFolder()
   const a = host(folder)
@@ -91,7 +83,6 @@ async function updateMidTurn() {
   a.adapter.last.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
   a.mgr.tenure.stopForUpdate()
   await a.mgr.tenure.disposeAll()
-  // The next host's tool takes no input: its Continue fails
   const b = host(folder, true)
   await eventually(() => b.adapter.created.length > 0 && b.session(s.id).state === 'idle')
   return { b, id: s.id }
@@ -100,7 +91,6 @@ async function updateMidTurn() {
 describe("a turn an update cut whose Continue cannot be sent (#1562 review)", () => {
   it('ends the turn as a quit does', async () => {
     const { b, id } = await updateMidTurn()
-    // It was tried before the turn was given up
     expect(b.adapter.last.attempts).toBe(1)
     expect(b.session(id)).toMatchObject({ state: 'idle', live: true, interruption: { reason: 'quit' } })
     expect(events.some((e) => e.type === 'notice' && e.sessionId === id && /Centralu quit or restarted/.test(e.text))).toBe(true)

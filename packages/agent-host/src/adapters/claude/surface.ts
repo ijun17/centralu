@@ -5,19 +5,6 @@ import { compareSurface, surfaceLogLines } from '../surface-drift.js'
 import { Declarations, helpSurface, literalsOf, needInput } from '../surface-read.js'
 import { SURFACE_BASELINE } from './surface-baseline.js'
 
-/**
- * What Claude Code offers, as this adapter reads it (#270, `contract/surface.ts`).
- *
- * The SDK only defines the protocol; what runs is the person's installed `claude`. So the surface comes from both:
- *
- *   message     the SDK's stdout union (`StdoutMessage`, or `SDKMessage` in an SDK without it), keyed as normalize.ts
- *               keys them: `type`, or `system/<subtype>`
- *   capability  the SDK's `Options` keys (`option:`) and `Query` methods (`query:`), and the CLI's `--help` flags and
- *               subcommands (`flag:`, `subcommand:`)
- *   command     only at run time: the init message's `slash_commands` (session.ts). Nothing the CLI prints without a
- *               session lists them, so the drift run leaves this kind out and the baseline has none.
- */
-
 const SDK = '@anthropic-ai/claude-agent-sdk'
 
 const need = (inputs: SurfaceInputs, key: string): string => needInput(inputs, key, 'Claude')
@@ -45,10 +32,6 @@ export function readClaudeSurface(inputs: SurfaceInputs): ToolSurface {
   }
 }
 
-/**
- * What this adapter blocks, drops or works around, each with what it was measured on. The rule for a new one: a
- * dated comment that says "this does not work" gets an entry here, so the drift run re-checks it when the tool moves.
- */
 export const CLAUDE_LIMITATIONS: readonly SurfaceLimitation[] = [
   {
     kind: 'command',
@@ -71,7 +54,6 @@ export const CLAUDE_LIMITATIONS: readonly SurfaceLimitation[] = [
       'Declared, but the CLI writes it to stdout only in a remote session, so the goal badge is read off the stream ' +
       '(`ClaudeGoalTracker`). When a CLI sends it, the tracker stands down.',
   },
-  // The #58 survey's "show or store it, wire it when it is seen" rows: out of CLAUDE_KNOWN_TYPES on purpose
   ...['auth_status', 'tool_use_summary', 'system/memory_recall'].map(
     (name): SurfaceLimitation => ({
       kind: 'message',
@@ -84,11 +66,6 @@ export const CLAUDE_LIMITATIONS: readonly SurfaceLimitation[] = [
   ),
 ]
 
-/**
- * The init message's `slash_commands` against the command limitations, as host.log lines (#270): the one part of the
- * surface only a running CLI says. Once per process (session.ts). A limitation the adapter already follows at run time
- * (`followsOffer`, `/goal`) says nothing.
- */
 export function initSurfaceLines(
   sessionId: string,
   slashCommands: readonly unknown[],

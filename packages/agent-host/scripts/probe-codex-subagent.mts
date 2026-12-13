@@ -1,14 +1,3 @@
-/**
- * What a Codex child agent sends on the parent's connection (#222).
- *
- * Drives `codex app-server` directly in a throwaway folder: one turn that asks the model to `spawn_agent` one child
- * that runs one shell command and replies, then `wait` for it. Prints the timeline of every notification with the
- * thread it belongs to, the parent's collab items with their `receiverThreadIds`, and writes every frame to a file.
- * The parent thread is deleted at the end (which also removes the child's rollout, measured in #222).
- *
- * Run with: PROBE_MODEL=gpt-5.6-luna node --import tsx packages/agent-host/scripts/probe-codex-subagent.mts
- * (one small model turn plus one child turn, at effort low)
- */
 import { readFileSync } from 'node:fs'
 import { openProbe } from './codex-probe-kit.mjs'
 

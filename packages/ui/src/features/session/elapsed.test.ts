@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatElapsed, nextElapsedTick } from './elapsed.js'
 
-/**
- * Elapsed time is a number that answers "did it stop?"
- * If 3 seconds and 3 minutes look the same, showing it is pointless.
- */
 describe('formatElapsed', () => {
   it('under 10 seconds, by the second', () => {
     expect(formatElapsed(0)).toBe('0s')

@@ -10,18 +10,12 @@ import { barSeries } from './weekly.js'
 
 const DAY_MS = 24 * 3_600_000
 const DAYS = 7
-/** How many sessions or projects the list names */
 const TOP = 5
-/** What the list can be grouped by here: a model or a tool is one key per tool, not worth a list */
 const GROUPS: { by: Extract<UsageHistoryBy, 'session' | 'project'>; label: string }[] = [
   { by: 'session', label: 'Sessions' },
   { by: 'project', label: 'Projects' },
 ]
 
-/**
- * The last seven days in the usage dropdown (docs/agent-host/usage.md "Usage over time"). Asked on open and on regroup;
- * an older host or a failed read says so in a line (`LoadFailedFold`).
- */
 export function HistorySection({
   tool,
   machine = null,
@@ -32,13 +26,11 @@ export function HistorySection({
   tool: ToolName
   machine?: string | null
   preferredWindow?: string | null
-  /** Whether a session is on this screen to be opened */
   canOpen: (sessionId: string) => boolean
   onOpen: (sessionId: string) => void
 }) {
   const platform = usePlatform()
   const [by, setBy] = useState<'session' | 'project'>('session')
-  // Another grouping reads again over the last answer; the panel is keyed by tool and machine, so another one starts anew
   const read = useLoad(
     () => {
       const now = Date.now()
@@ -61,7 +53,6 @@ export function HistorySection({
   )
 }
 
-/** What the section shows for an answer; apart from the question so it can be drawn from an answer alone */
 export function HistoryView({
   history,
   from,
@@ -150,7 +141,6 @@ export function HistoryView({
   )
 }
 
-/** The top bar's window's percent as steps, each reading held until the next; no axis, as the figure beside it is the latest */
 function UsageLine({ series, from, to }: { series: NonNullable<ReturnType<typeof barSeries>>; from: number; to: number }) {
   const W = 200
   const H = 36
@@ -162,7 +152,6 @@ function UsageLine({ series, from, to }: { series: NonNullable<ReturnType<typeof
   if (!first || !last) return null
   const path = points.map((p, i) => (i === 0 ? `M${x(p.t)},${y(p.percent)}` : `H${x(p.t)} V${y(p.percent)}`)).join(' ') + ` H${W}`
   const label = `${series.label}${series.scope ? ` · ${series.scope}` : ''}`
-  // Less than a day of readings against a seven-day axis is a dot at the edge, not a line: the figure says it
   const drawn = to - first.t >= DAY_MS
   return (
     <div className="mt-2" data-testid="usage-history-line">

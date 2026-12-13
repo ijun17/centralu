@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { levelAtStart, levelRefusal, levelsAllowed } from './levels.js'
 
-/** A session's level and the limit on starting others by it (docs/agent-host/tool-profiles.md "Levels") */
-
 const meta = new Map([
   ['top', { projectId: 'p', level: 1 }],
   ['child', { projectId: 'p', level: 2 }],
@@ -22,7 +20,6 @@ describe('levelAtStart', () => {
     expect(levelAtStart(made({ askedBy: 'child' }), meta)).toBe(3)
     expect(levelAtStart(made(), meta)).toBe(1)
     expect(levelAtStart(made({ appId: 'notes' }), meta)).toBe(2)
-    // A starter in another project is no parent here: the session stands at the top of its project
     expect(levelAtStart(made({ askedBy: 'elsewhere' }), meta)).toBe(1)
   })
 

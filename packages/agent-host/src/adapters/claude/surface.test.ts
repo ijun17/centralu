@@ -7,7 +7,6 @@ import { SURFACE_BASELINE } from './surface-baseline.js'
 
 const fixture = (name: string) => readFileSync(new URL(`../surface-fixtures/${name}`, import.meta.url), 'utf8')
 
-// Recorded 2026-10-18: SDK 0.3.302 (an excerpt of its sdk.d.ts) and Claude Code 2.1.302's --version and --help
 const recorded = {
   'package.json': JSON.stringify({ name: '@anthropic-ai/claude-agent-sdk', version: '0.3.302' }),
   'sdk.d.ts': fixture('claude-sdk-0.3.302-excerpt.d.ts.txt'),
@@ -16,7 +15,6 @@ const recorded = {
 }
 const surface = readClaudeSurface(recorded)
 
-/** The SDK's own framing: control requests and keep-alives the SDK answers itself, before the adapter's message loop */
 const SDK_FRAMING = new Set(['control_request', 'control_response', 'control_cancel_request', 'keep_alive'])
 
 describe('the Claude surface', () => {
@@ -58,10 +56,6 @@ describe('the Claude surface', () => {
 })
 
 describe('what the Claude adapter writes down', () => {
-  /*
-   * The rule that keeps the list honest: what was reviewed is accounted for. A type the SDK adds reaches the drift run's
-   * issue first (it is not in the baseline); re-recording the baseline without sorting it fails here.
-   */
   it.each([
     ['the reviewed baseline', SURFACE_BASELINE.offered.message],
     ['the recorded 0.3.302 union', surface.offered.message],
@@ -86,7 +80,6 @@ describe('what the Claude adapter writes down', () => {
 })
 
 describe('initSurfaceLines', () => {
-  // An excerpt of an init message's slash_commands from CLI 2.1.282 (2026-10-03, #270)
   const init = ['clear', 'compact', 'context', 'goal', 'review', 'usage']
 
   it('says nothing of /goal: the session already sends it when the CLI offers it', () => {

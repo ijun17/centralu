@@ -14,13 +14,6 @@ import { loadRecording, recordedFolders } from '../adapters/frames/replay.test-h
 import { CODEX_RECORDINGS } from '../adapters/codex/recorded.test-helpers.js'
 import { turnError } from '../adapters/codex/model-rejected.js'
 
-/**
- * A turn the provider ends because its servers are at capacity is retried by the host (#1693): the session stays in its
- * turn, a line says when the next try is, and after the wait the turn is continued through Centralu's channel. The turns
- * of the issue had run 14 to 44 minutes, so the wait grows and the tries are few.
- */
-
-/** The error Codex's adapter sends for `codexErrorInfo: "serverOverloaded"` (`turnError`) */
 const overloaded = (sessionId: string): NormalizedEvent => ({
   type: 'error',
   sessionId,
@@ -41,7 +34,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** Whether the host was already marked as leaving when each error was said (a quit names a turn's end by that) */
 let leavingAtError: boolean[]
 
 function host() {
@@ -61,7 +53,6 @@ function host() {
   return { mgr, adapter, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
-/** A session in a turn on a first host */
 async function working() {
   const a = host()
   const p = (await trustedProject(a.rpc, dir)) as { id: string }
@@ -77,7 +68,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   it('stays in its turn, says when it is retried, and is continued after the wait through Centralu’s channel', async () => {
     const { a, id } = await working()
     a.adapter.last.emit(overloaded(id))
-    // Not ended: no error, still working, and the line says what happens
     expect(errors(id)).toHaveLength(0)
     expect(a.session(id).state).toBe('working')
     expect(retryLines(id)).toHaveLength(1)
@@ -97,7 +87,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
       a.adapter.last.emit(overloaded(id))
       expect(retryLines(id)).toHaveLength(i + 1)
       expect(retryLines(id)[i]!.text).toContain(`(retry ${i + 1} of ${DELAYS_MS.length})`)
-      // The wait in words a person reads: 30 seconds, then whole minutes (never `120 s`)
       expect(retryLines(id)[i]!.text).toContain(`in ${['30 seconds', '2 minutes', '5 minutes', '10 minutes'][i]} (retry`)
       await vi.advanceTimersByTimeAsync(DELAYS_MS[i]!)
       expect(a.adapter.last.sent).toHaveLength(i + 1)
@@ -108,7 +97,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
     expect(errors(id)[0]!.error.message).toContain('Selected model is at capacity')
     expect(errors(id)[0]!.error.message).toContain('retried this turn 4 times')
     expect(a.session(id).state).toBe('error')
-    // Nothing is waiting any more
     await vi.advanceTimersByTimeAsync(DELAYS_MS[3] * 2)
     expect(a.adapter.last.sent).toHaveLength(4)
   })
@@ -143,9 +131,7 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
     expect(events.some((e) => e.type === 'state_change' && e.sessionId === id && e.state === 'waiting_input' && e.reason === 'interrupted')).toBe(true)
     await vi.advanceTimersByTimeAsync(DELAYS_MS[0] * 2)
     expect(a.adapter.last.sent).toHaveLength(0)
-    // The tool had no turn to stop
     expect(a.adapter.last.stops).toBe(0)
-    // A new turn of the person's starts the count from none
     a.adapter.last.emit({ type: 'state_change', sessionId: id, state: 'working' })
     a.adapter.last.emit(overloaded(id))
     expect(retryLines(id).at(-1)!.text).toContain('(retry 1 of 4)')
@@ -162,11 +148,9 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   it('is cancelled by a turn the tool opens from a message it had queued behind the failed one, which carries the work on', async () => {
     const { a, id } = await working()
     a.adapter.last.emit(overloaded(id))
-    // An ACP tool's queue drains as the failed turn ends: the next turn opens at once
     a.adapter.last.emit({ type: 'state_change', sessionId: id, state: 'working' })
     await vi.advanceTimersByTimeAsync(DELAYS_MS[0] * 2)
     expect(a.adapter.last.sent).toHaveLength(0)
-    // That turn's own refusal is held as a first one, not ended for a wait that stood for the turn before
     a.adapter.last.emit(overloaded(id))
     expect(errors(id)).toHaveLength(0)
     expect(retryLines(id).at(-1)!.text).toContain('in 30 seconds (retry 1 of 4)')
@@ -190,7 +174,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   })
 
   it('the note is sent only while the retry stands, even when a restart is waited out between the time and the tool', async () => {
-    // A restart under way holds every input (`deferredRestarts`): the note is on its way, not yet handed to the tool
     const hold = async (id: string, a: Awaited<ReturnType<typeof working>>['a']) => {
       let release!: () => void
       const gate = new Promise<void>((r) => (release = r))
@@ -199,7 +182,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
       return release
     }
     {
-      // Stop while it waits: the Stop ends the turn (it did not find the retry any more), and nothing is sent after
       const { a, id } = await working()
       a.adapter.last.emit(overloaded(id))
       const release = await hold(id, a)
@@ -210,7 +192,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
       expect(a.adapter.last.sent).toHaveLength(0)
     }
     {
-      // A message of the person's meanwhile: theirs goes in, the note does not
       const { a, id } = await working()
       a.adapter.last.emit(overloaded(id))
       const release = await hold(id, a)
@@ -223,7 +204,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   })
 
   describe('once the note is with the tool, the turn is the tool’s', () => {
-    /** The retry's note is handed to a tool that has not said it took it yet */
     async function handed() {
       const { a, id } = await working()
       const take = a.adapter.last.slowTake()
@@ -315,10 +295,6 @@ describe('a turn the provider ended for want of capacity (#1693)', () => {
   })
 })
 
-/**
- * The error the Codex adapter makes of the turn that ended once every request was answered 429, as recorded (#2543,
- * `codex-0.172.0/rate-limited.jsonl`; codex/replay.test.ts replays it through the adapter to this same error)
- */
 function rateLimited(sessionId: string): NormalizedEvent {
   const folder = recordedFolders(CODEX_RECORDINGS).find((f) => f.dir === 'codex-0.172.0')
   const ended = folder && loadRecording(folder.file('rate-limited')).frames.find((f) => f.msg?.method === 'turn/completed')?.msg?.params

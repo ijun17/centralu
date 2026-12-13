@@ -36,7 +36,6 @@ describe('ids (§5.2)', () => {
     seen.push(maker.next(1_800_000_000_001))
     expect([...seen].sort()).toEqual(seen)
     expect(new Set(seen).size).toBe(seen.length)
-    // The time part orders two hosts' ids by when they were made
     const a = new UlidMaker().next(1_800_000_000_000)
     const b = new UlidMaker().next(1_800_000_001_000)
     expect(a < b).toBe(true)

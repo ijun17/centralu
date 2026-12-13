@@ -31,7 +31,6 @@ describe('remoteIdeUrl (#82, Remote-SSH links)', () => {
       ok: true,
       url: 'vscode://vscode-remote/ssh-remote+me@box/home/me/my%20proj/a%23b%3Fc%25d/%ED%95%9C%EA%B8%80.ts:3',
     })
-    // What VS Code reads back after decoding is the path that was meant
     if (r.ok) expect(decodeURIComponent(new URL(r.url).pathname)).toBe('/ssh-remote+me@box/home/me/my proj/a#b?c%d/한글.ts:3')
   })
 

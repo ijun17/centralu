@@ -1,11 +1,3 @@
-/**
- * App view hosting (M4 B-3a) — on top of a real HostServer.
- *
- * Here `ViewSource` is a test stand-in. What the stand-in returns is exactly the shape of an MCP
- * `resources/read` answer. The seam where the real runtime meets a real app process is covered by
- * `app-views.test.ts`, and whether it actually comes up in a browser is covered by e2e
- * (app-frame.spec.ts).
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { request } from 'node:http'
 import { HostServer } from '../transport/server.js'
@@ -73,7 +65,6 @@ async function start(source: ViewSource | null, opts: { addressPort?: () => numb
 function get(url: string) {
   return new Promise<{ status: number; body: string; csp: string | undefined; referrer: string | undefined }>((resolve, reject) => {
     const u = new URL(url)
-    // Each request on its own connection: a kept-alive one may be a relay to a host the test has just closed
     const req = request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET', agent: false }, (res) => {
       let body = ''
       res.on('data', (d) => (body += d))
@@ -91,7 +82,6 @@ function get(url: string) {
   })
 }
 
-/** The config JSON embedded in the proxy page */
 function pageConfig(body: string): Record<string, string> {
   const m = /<script type="application\/json" id="cc-view-config">(.*?)<\/script>/s.exec(body)
   if (!m?.[1]) throw new Error('no config block')
@@ -113,17 +103,13 @@ describe('ViewHost — opaque origin (default)', () => {
     const page = await get(frame.url)
     expect(page.status).toBe(200)
     expect(page.referrer).toBe('no-referrer')
-    // The policy the srcdoc document inherits — only the declared connect, everything else blocked
     expect(page.csp).toContain('connect-src https://api.example.com')
     expect(page.csp).toContain("frame-src 'none'")
     const cfg = pageConfig(page.body)
     expect(cfg).toMatchObject({ mode: 'opaque', hostOrigin: HOST_ORIGIN, sandbox: 'allow-scripts allow-forms' })
-    // The app's HTML is embedded escaped inside the JSON — it cannot escape the block with `</script>`.
-    // The host's drag relay rides along at its end (#308)
     expect(cfg.html).toBe(withDragRelay('<p>board</p></script><script>alert(1)</script>'))
     expect(cfg.html).toContain(DRAG_RELAY_SCRIPT)
     expect(page.body.match(/<\/script>/g)).toHaveLength(2)
-    // The document is read once in frame(), and the proxy page uses that
     expect(reads).toEqual(['p1/notes ui://notes/board'])
   })
 
@@ -215,31 +201,25 @@ describe('ViewHost — per-app origin', () => {
     expect(appPort).toBeLessThanOrEqual(32767)
     const appOrigin = `http://127.0.0.1:${appPort}`
     expect(cfg).toMatchObject({ mode: 'app', appOrigin, sandbox: 'allow-scripts allow-same-origin allow-forms' })
-    // The proxy's own policy: only its own script (hash) and that one app's origin
     expect(page.csp).toContain(`script-src '${PROXY_SCRIPT_HASH}'`)
     expect(page.csp).toContain(`frame-src ${appOrigin}`)
     expect(PROXY_SCRIPT_HASH).toBe(`sha256-${createHash('sha256').update(PROXY_SCRIPT).digest('base64')}`)
 
-    // The view's address carries a derived secret, not the host secret (this is the value the view reads via location.href)
     const src = new URL(cfg.src!)
     expect(src.origin).toBe(appOrigin)
     expect(src.pathname).not.toContain(SECRET)
     const doc = await get(cfg.src!)
     expect(doc.status).toBe(200)
-    // The per-app origin's document carries the drag relay too (#308)
     expect(doc.body).toBe(withDragRelay('<p>notes</p>'))
     expect(doc.body).toContain(DRAG_RELAY_SCRIPT)
     expect(doc.csp).toContain('script-src \'unsafe-inline\' https://cdn.example.com')
     expect(doc.csp).toContain("connect-src 'none'")
 
-    // That port does not serve another app's instance, and does not open with the host secret either
     expect((await get(cfg.src!.replace(notes.instanceId, other.instanceId))).status).toBe(404)
     expect((await get(`${appOrigin}/${SECRET}/views/${notes.instanceId}/view`)).status).toBe(404)
-    // A derived secret does not work on the host port
     const derived = src.pathname.split('/')[1]!
     expect((await get(`http://127.0.0.1:${port}/${derived}/views/${notes.instanceId}/?host=${encodeURIComponent(HOST_ORIGIN)}`)).status).toBe(404)
 
-    // A different app gets a different port and a different secret
     const otherCfg = pageConfig((await get((await v.frame({ app: OTHER, instanceId: other.instanceId, hostOrigin: HOST_ORIGIN })).url)).body)
     expect(otherCfg.appOrigin).not.toBe(appOrigin)
     expect(new URL(otherCfg.src!).pathname.split('/')[1]).not.toBe(derived)
@@ -266,7 +246,6 @@ describe('ViewHost — per-app origin', () => {
     let present = true
     let appsChanged = () => {}
     const { views: v, book } = await start({ ...source, exists: () => present, onAppsChanged: (l) => ((appsChanged = l), () => {}) })
-    // Every port a server for the app came up on. Removed and put back just after the first was asked for, while it binds
     const served: Promise<number>[] = []
     let during: (() => void) | null = null
     const serve = OriginPorts.prototype.serve
@@ -304,11 +283,6 @@ describe('ViewHost — per-app origin', () => {
 })
 
 describe('ViewHost — an open view holds the app open', () => {
-  /**
-   * Counts holds per app. The release function counts every time it is called — the runtime's
-   * retainView ignores a second release, but releasing exactly once is something ViewHost itself
-   * has to guarantee (a different ViewSource could behave differently).
-   */
   function holdingSource() {
     const held = new Map<string, number>()
     const bump = (app: AppRef, by: number) => held.set(ViewHost.originKey(app), (held.get(ViewHost.originKey(app)) ?? 0) + by)
@@ -348,7 +322,6 @@ describe('ViewHost — an open view holds the app open', () => {
     const { views: v } = await start(source)
     v.open(OTHER, 'ui://other/main')
     for (let i = 0; i < MAX_INSTANCES; i++) v.open(NOTES, 'ui://notes/board')
-    // The oldest one (other) was pushed out
     expect(held.get('p1/other')).toBe(0)
     expect(held.get('p1/notes')).toBe(MAX_INSTANCES)
     await v.dispose()
@@ -356,16 +329,11 @@ describe('ViewHost — an open view holds the app open', () => {
   })
 })
 
-/**
- * The keeper's front door as far as views care (apps/desktop/src-tauri/keeper/src/keeper/front_door.rs):
- * one loopback port that relays bytes, unread, to whichever host is current.
- */
 async function frontDoor(): Promise<{ port: number; pointAt(port: number): void; close(): Promise<void> }> {
   let target = 0
   const door: NetServer = createServer((client) => {
     const host = connect(target, '127.0.0.1')
     client.pipe(host).pipe(client)
-    // One side gone closes the other, as the keeper closes what is relayed through it on a swap
     client.on('close', () => host.destroy())
     host.on('close', () => client.destroy())
     client.on('error', () => {})
@@ -395,12 +363,10 @@ describe('ViewHost — a planned hand-over (#280 step 4)', () => {
       await views!.dispose()
       await server!.close()
 
-      // The next host: the same derived secret, behind the same door
       const second = await start(source, { addressPort: () => door.port })
       door.pointAt(second.port)
       expect(second.port).not.toBe(first.port)
       expect(second.views.restore(handed)).toEqual([instanceId])
-      // The address the UI already holds is served by the new host, and asking again gives the same one
       const page = await get(before.url)
       expect(page.status).toBe(200)
       expect(pageConfig(page.body).html).toBe(withDragRelay('<p>board</p>'))
@@ -431,7 +397,6 @@ describe('ViewHost — a planned hand-over (#280 step 4)', () => {
     ])
     expect(restored).toEqual(['a'.repeat(22)])
     expect(held.get('notes')).toBe(1)
-    // The id already open still belongs to the app it was opened for
     expect(v.describe(open)?.app).toEqual(OTHER)
     expect(v.describe('b'.repeat(22))).toBeNull()
     v.close('a'.repeat(22))
@@ -440,7 +405,6 @@ describe('ViewHost — a planned hand-over (#280 step 4)', () => {
 })
 
 describe('ViewHost — a view leased to a window (#392)', () => {
-  /** A ViewHost with no server, counting holds per app: what is under test is only which instances live */
   function leasing(leaseGraceMs?: number) {
     const held = new Map<string, number>()
     const source: ViewSource = {
@@ -470,7 +434,6 @@ describe('ViewHost — a view leased to a window (#392)', () => {
 
   it('a window that reloads leaves views no one claims, and they close once the grace has passed, letting their app go', () => {
     const { v, held } = leasing()
-    // The window on connection 1 opens two pinned views, then reloads: the new page is connection 2 and opens its own
     const old = [v.open(NOTES, 'ui://notes/board', 1).instanceId, v.open(NOTES, 'ui://notes/board', 1).instanceId]
     v.holderGone(1, T)
     const fresh = v.open(NOTES, 'ui://notes/board', 2).instanceId
@@ -491,7 +454,6 @@ describe('ViewHost — a view leased to a window (#392)', () => {
     v.holderGone(1, T)
     expect(v.hold([kept, closed], 2)).toEqual([closed])
     expect(v.sweepUnclaimed(T + 10 * LEASE_GRACE_MS)).toBe(0)
-    // It is connection 2's now: that one ending starts the wait again
     v.holderGone(2, T + 20 * LEASE_GRACE_MS)
     expect(v.sweepUnclaimed(T + 21 * LEASE_GRACE_MS)).toBe(1)
     expect(v.describe(kept)).toBeNull()

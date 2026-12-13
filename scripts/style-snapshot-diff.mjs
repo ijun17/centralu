@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * Compares two folders written by e2e/style-snapshot.spec.ts and prints every value that moved.
- *
- *   node scripts/style-snapshot-diff.mjs <before> <after>
- *
- * Exits 1 when a computed colour differs, an element gained or lost one, or a scene was recorded
- * on one side only. Screenshots that are not byte-identical are listed but do not fail the run:
- * two runs of the same code already differ by a few antialiased pixels (a native select, where a
- * focus ring lands), so a pixel difference is a prompt to look at the two PNGs, not a verdict.
- */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -22,7 +12,6 @@ const MAX_PER_SCENE = 20
 let differences = 0
 const screenshots = []
 
-/** Recorded browsers are subfolders (chromium, webkit); compare each that exists on either side. */
 const browsers = [...new Set([...readdirSync(before), ...readdirSync(after)])].filter((b) => !b.startsWith('.'))
 for (const browser of browsers) {
   const a = join(before, browser)

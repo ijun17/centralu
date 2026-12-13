@@ -3,44 +3,24 @@ import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import { CENTRALU, PERSON_ID, isPerson, parseAddress, sessionAddress } from '../kernel/address.js'
 import { AcrossCore, type AcrossPeers, type Route } from './across-core.js'
 
-/**
- * What became of mail that crossed a link (docs/plans/linked-mail.md §6): receipts both ways as the rows' state (`*.mailRows`), Centralu's notices
- * owed to the other side and passed there, and a hub's handoff moves told to its machines
- */
-
-/**
- * How far before the kept mark (`toldAt`) crossing rows are read again: a row's `settled_at` can be the other side's
- * time, merged from its rows, and a clock behind this one would put a row settled after the mark before it (#2067)
- */
 const TOLD_SLACK_MS = 10 * 60_000
 
-/** The most ids one `host.mailMove` takes (`MailMoveParams`) */
 const MOVE_IDS_PER_CALL = 500
 
 export class AcrossReceipts extends AcrossCore {
-  /** The state of each crossing row the other side was told last, by `<message id>|<recipient>` */
   private readonly told = new Map<string, string>()
   private syncing = false
   private again = false
-  /** Reports being passed on now (`passOn`): a change and a connect at once send one once */
   private readonly passing = new Set<string>()
-  /** Messages whose `pass` was asked for again while one was under way */
   private readonly passAgain = new Set<string>()
-  /** On a hub: handoff moves a machine has not been told yet (`movedAcross`), by machine id, told again at each round of receipts */
   private readonly untoldMoves = new Map<string, MailMoveParams[]>()
 
-  /** Mail starts crossing the links, once they exist: rows the other side may not have heard of yet are sent now and at each connect */
   linkUp(peers: AcrossPeers): void {
     this.peers = peers
     peers.onConnect?.(() => this.changed())
     this.changed()
   }
 
-  /**
-   * On a hub: a handoff moved tasks it gave linked machines' sessions to another session here (`Handoffs.handOver`, #1948 step 6). Each machine is
-   * told, so its copy names the heir and reads as handed over; the report it sends back goes to the heir either way, by this host's task. A message a
-   * machine's session sent that moved goes to that machine (#2530), which gives its row to the heir
-   */
   async movedAcross(moves: readonly { from: string; to: string; ids: readonly string[] }[]): Promise<void> {
     for (const move of moves) {
       const byMachine = new Map<string, Set<string>>()
@@ -55,13 +35,8 @@ export class AcrossReceipts extends AcrossCore {
     }
   }
 
-  /**
-   * Tells a machine a handoff moved tasks (`host.mailMove`). One that cannot be told now is kept and told again at the next round of receipts
-   * (`syncOnce`): until it is, the machine's copy names the old sender, and its withdrawals and the heir's do not match
-   */
   protected async tellMove(machineId: string, params: MailMoveParams): Promise<void> {
     const m = this.peers?.machine?.(machineId)
-    // The ids go in chunks the call takes
     for (let i = 0; i < params.ids.length; i += MOVE_IDS_PER_CALL) {
       const part = { ...params, ids: params.ids.slice(i, i + MOVE_IDS_PER_CALL) }
       const r = m?.reachable ? await m.call('host.mailMove', part).then(() => null, (e: unknown) => errorMessage(e)) : 'not reachable'
@@ -71,10 +46,6 @@ export class AcrossReceipts extends AcrossCore {
     }
   }
 
-  /**
-   * On a machine: a hub's handoff moved the tasks it gave here (`host.mailMove`). Only from and to that hub's own sessions (never this machine's, never
-   * another host's), and only tasks that hub's sessions sent and rows of messages this machine's sessions sent `from` (#2530); anything else is refused and logged
-   */
   moveFromHub(hub: { id: string; name: string }, p: MailMoveParams): { ok: true; moved: number } | { ok: false; why: string; text: string } {
     const [from, to] = [this.fromHubNames(hub.id, p.from), this.fromHubNames(hub.id, p.to)]
     const ours = (a: string) => {
@@ -90,20 +61,15 @@ export class AcrossReceipts extends AcrossCore {
     return { ok: true, moved }
   }
 
-  // ── Receipts ──
-
-  /** Something in the mailbox changed: the rows that crossed are compared with what the other side was told, soon */
   changed(): void {
     if (!this.peers) return
     if (this.syncing) {
       this.again = true
       return
     }
-    // A round that fails (the store closing under it) is said, never an unhandled rejection: the next change runs it again
     ;(this.d.soon ?? ((fn) => setImmediate(fn)))(() => void this.sync().catch((e: unknown) => this.d.log?.(`[mail] receipts across could not be compared: ${errorMessage(e)}`)))
   }
 
-  /** Tells the other side of each crossing row what changed since it was last told; a row that could not be told is tried again on the next change */
   async sync(): Promise<void> {
     if (this.syncing || !this.peers) return
     this.syncing = true
@@ -125,13 +91,11 @@ export class AcrossReceipts extends AcrossCore {
     }
     this.retryOwed()
     const out = new Map<string, { peer: { kind: 'hub'; id: string } | { kind: 'machine'; id: string }; rows: (MailRowState & { sender: string })[]; keys: [string, string][] }>()
-    // Read before the rows: a row that changes after is newer, and its change runs this again
     const at = this.now()
     let all = true
     const mark = this.d.toldAt?.get() ?? null
     for (const row of this.d.records.moves.acrossRows(this.d.hostId, mark === null ? 0 : Math.max(0, mark - TOLD_SLACK_MS))) {
       const copy = this.foreign(row.recipient)
-      // The copy's side tells only a withdrawal; the recipient's side tells everything else
       if (copy && row.settled !== 'withdrawn') continue
       const toward = this.route(copy ? row.recipient : row.sender)
       if (!toward || toward.kind === 'here') continue
@@ -150,14 +114,12 @@ export class AcrossReceipts extends AcrossCore {
     await Promise.all(
       [...out.values()].map(async (b) => {
         const p = b.peer.kind === 'hub' ? this.peers?.hub?.(b.peer.id) : this.peers?.machine?.(b.peer.id)
-        // A side no longer linked is never told, and does not hold the mark back; one linked and away is told when it connects
         if (!p) return
         if (!p.reachable) return void (all = false)
         try {
           for (let i = 0; i < b.rows.length; i += 200) await p.call(b.peer.kind === 'hub' ? 'hub.mailRows' : 'host.mailRows', { rows: b.rows.slice(i, i + 200) })
           for (const [key, sig] of b.keys) this.told.set(key, sig)
         } catch (e) {
-          // Told again at the next change or connect
           all = false
           this.d.log?.(`[mail] ${p.name} could not be told what became of ${b.rows.length} message(s): ${errorMessage(e)}`)
         }
@@ -166,41 +128,26 @@ export class AcrossReceipts extends AcrossCore {
     if (all) this.d.toldAt?.set(at)
   }
 
-  /**
-   * The other side's rows (`hub.mailRows`, `host.mailRows`). Each is merged into the row here when this host has it; on a
-   * hub, a row of mail between two machines is passed on to the machine it is for (by the sender for a receipt, by the
-   * recipient for a withdrawal). `from`: the hub whose names they are, on a machine
-   */
   async rows(rows: readonly (MailRowState & { sender?: string })[], from: { hub: string } | { machine: string }): Promise<void> {
     const onward = new Map<string, MailRowState[]>()
     for (const raw of rows) {
       const recipient = 'hub' in from ? this.fromHubNames(from.hub, raw.recipient) : raw.recipient
       const sender = raw.sender === undefined ? undefined : 'hub' in from ? this.fromHubNames(from.hub, raw.sender) : raw.sender
       const row = { ...pickState(raw), recipient }
-      // The row of a send whose answer was lost: the other side has it, so the copy is kept here now
       if (this.tells(from, recipient)) this.adopt(row.messageId, recipient)
       const here = this.d.records.messages.recipient(row.messageId, recipient)
       if (here) {
         const side = this.foreign(recipient) ? 'copy' : 'recipient'
-        // Who may tell it, read off what is stored here, never off what the row says: a receipt is the recipient's side's
-        // (the copy's recipient), a withdrawal the sender's side's (the stored message's sender)
         const message = this.d.records.messages.message(row.messageId)
         const stored = message?.sender
         if (!this.tells(from, side === 'copy' ? recipient : stored)) continue
-        // A row a hub passes on from another machine names the sender that machine told; it must be the one stored here. On a hub, a machine's
-        // receipt on a message a handoff moved (fact `handedOver`, `Handoffs.handOver`) names the old sender while the machine was not told of the
-        // move: the receipt is the machine's to tell, so it is merged, and the machine is told the move again (`tellMove`). Any other sender
-        // named that is not the stored one is refused, a reply or a plain message included (review L9)
         if (sender !== undefined && sender !== stored) {
           if (!('machine' in from) || side !== 'copy' || message?.facts.handedOver !== true || stored === undefined) continue
           this.untoldMoves.set(from.machine, [...(this.untoldMoves.get(from.machine) ?? []), { from: sender, to: stored, ids: [row.messageId] }])
           this.changed()
         }
         if (this.d.records.moves.mergeAcross(row, side)) {
-          // A card a machine's session withdrew leaves the person's screen here (docs/plans/mail-kinds.md §5, receipts)
           if (isPerson(recipient)) this.d.mailbox.announce(message?.rootId)
-          // What this side now has is what the other side told: not told back. A row that also changed here while the link was down (a withdrawal
-          // here, a read there) holds more than the other side told, and that part is still owed to it
           const merged = this.d.records.messages.recipient(row.messageId, recipient)
           const sig = merged && JSON.stringify(stateOf(merged))
           if (sig && sig === JSON.stringify(stateOf(row))) this.told.set(`${row.messageId}|${recipient}`, sig)
@@ -208,9 +155,6 @@ export class AcrossReceipts extends AcrossCore {
         continue
       }
       if (!('machine' in from)) continue
-      // Between two machines: on to the other one. This hub keeps no copy of such mail, so the machine that tells it must be
-      // the side it is about (the recipient's for a receipt, the sender's for a withdrawal), and the other machine checks
-      // the sender against the message it has
       const withdrawn = row.settled === 'withdrawn'
       const target = this.route(withdrawn ? recipient : (sender ?? ''))
       if (target?.kind !== 'machine' || target.machineId === from.machine || !this.tells(from, withdrawn ? sender : recipient)) continue
@@ -224,10 +168,6 @@ export class AcrossReceipts extends AcrossCore {
     )
   }
 
-  /**
-   * Whether the side that sent rows (`from`) is the one `address` is on, and so may tell what became of its row: a machine
-   * this hub links for its own sessions, a hub for the sessions on its side
-   */
   protected tells(from: { hub: string } | { machine: string }, address: string | undefined): boolean {
     if (address === undefined) return false
     const r = this.route(address)
@@ -235,22 +175,12 @@ export class AcrossReceipts extends AcrossCore {
     return r?.kind === 'hub' && r.hubId === from.hub
   }
 
-  // ── Notices ──
-
-  /** A Centralu notice written here to a session on the other side (`pass`): a stop notice, the "no longer watched" notice to a sender there */
   async passOn(messageId: string): Promise<void> {
     const m = this.d.records.messages.message(messageId)
     if (m?.sender === CENTRALU) return this.pass(m)
   }
 
-  /**
-   * Centralu's notice to a session on the other side, passed there as one (`notice`), which that side writes as this computer's words. While that side
-   * cannot be reached (a machine counts as reachable once it answered this connection's offer), it stays undelivered here and goes at the next connect or change (`retryOwed`),
-   * under that side's dedupe by its id. A side no longer linked at all, or one whose answer said it takes no mail from this one, never reads it: it is
-   * dropped, said in the log.
-   */
   protected async pass(m: MailRow): Promise<void> {
-    // Asked again while it is under way (the machine answered the offer while the send before it was in flight): run once more after it, on what is known then
     if (this.passing.has(m.id)) return void this.passAgain.add(m.id)
     this.passing.add(m.id)
     try {
@@ -268,7 +198,6 @@ export class AcrossReceipts extends AcrossCore {
         }
         if (!peer.reachable) continue
         const sent = await this.ask(peer, r.kind === 'hub' ? 'hub.mail' : 'host.mail', this.frameOf(m, r, row.recipient))
-        // Not known to have arrived: tried again at the next change or connect. One the other side answered with an error is not: it is news
         if (!sent.ok && sent.why === 'link_down') continue
         if (!sent.ok) this.d.log?.(`[mail] ${peer.name} refused the ${m.kind} ${m.id}: ${sent.text ?? sent.why}`)
         this.passed(row.recipient, m.id)
@@ -280,29 +209,22 @@ export class AcrossReceipts extends AcrossCore {
     }
   }
 
-  /** `pass`, not awaited: one that fails (the store closing under it) is said, never an unhandled rejection; the next change or connect tries it again */
   protected passSoon(m: MailRow): void {
     this.pass(m).catch((e: unknown) => this.d.log?.(`[mail] ${m.id} could not be passed on: ${errorMessage(e)}`))
   }
 
-  /**
-   * The frame Centralu's notice `m` goes in to the other side, with its id. `hub.mail` names a session of the machine as its sender; a notice has none,
-   * and the hub writes it as that machine's Centralu's
-   */
   protected frameOf(m: MailRow, r: Exclude<Route, { kind: 'here' }>, recipient: string): HubMailParams | HostMailParams {
     return r.kind === 'hub'
       ? ({ sessionId: CENTRALU, to: this.asHubNames(r.hubId, recipient), text: m.body, notice: true, id: m.id } satisfies HubMailParams)
       : ({ from: CENTRALU, to: r.sessionId, text: m.body, notice: true, id: m.id } satisfies HostMailParams)
   }
 
-  /** Centralu's mail to the other side, its row here marked delivered and read: passed on, refused there, or told here instead */
   protected passed(recipient: string, messageId: string): void {
     const now = this.now()
     this.d.records.delivery.markDelivered(recipient, [messageId], now, null)
     this.d.records.delivery.markRead(recipient, [messageId], now)
   }
 
-  /** Centralu's mail to the other side still undelivered here (`pass`), passed on again: at a connect, or any change */
   protected retryOwed(): void {
     for (const recipient of this.d.records.delivery.dueRecipients()) {
       if (!this.foreign(recipient)) continue
@@ -311,7 +233,6 @@ export class AcrossReceipts extends AcrossCore {
   }
 }
 
-/** A row as the other side reads it: a stored row, or one the other side sent */
 type RowLike = Omit<Pick<RecipientRow, 'messageId' | 'recipient' | 'deliveredAt' | 'readAt' | 'settledAt' | 'answerId' | 'releasedAt'>, never> & { settled: string | null; releasedWhy: string | null }
 
 function stateOf(r: RowLike): MailRowState {

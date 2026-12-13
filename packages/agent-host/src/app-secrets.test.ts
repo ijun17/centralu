@@ -12,20 +12,7 @@ import { Store } from './dev-services/store.js'
 import { createRpcHandler } from './rpc.js'
 import { testHost } from './test-host.js'
 
-/**
- * The secrets field (M4 E) — does a value the person enters **leak nowhere inside the host**, and
- * does the app receive it?
- *
- * A real RPC door (`createRpcHandler`), a real run record from the store (`storeRunLedger`), a
- * real app process (env-app.mjs). Every place a value could pass through is collected and searched
- * as text: the app's log file, the run record (arguments, errors, a failure it left behind), error
- * bundles, the list, broadcasts, the host's console, and RPC answers and rejection messages. The
- * app deliberately leaks the value (into stderr on startup, into a failure message, into an
- * argument) — redaction cannot be tested with an app that never leaks it.
- */
-
 const APP = fileURLToPath(new URL('./apps/external/test-fixtures/env-app.mjs', import.meta.url))
-/** The value to enter — 4 characters or longer, so it is subject to redaction (short values are not redacted, see secrets.ts) */
 const VALUE = 'sk-live-6f1d2c9a8b7e'
 
 let root = ''
@@ -68,7 +55,6 @@ function make(timing: Record<string, number> = {}) {
     emitChanged: (r) => changedRefs.push(r),
   })
   rt.refresh()
-  // The same seam as the host's main — broadcasts whenever the list changes
   onExternalAppListChanged(rt, () => {
     broadcasts++
     events.push({ type: 'external_apps_changed' })
@@ -86,7 +72,6 @@ beforeEach(() => {
   broadcasts = 0
   changedRefs = []
   consoleText = []
-  // The host's console is searched too — if the value slips into a `[apps] …` line, it ends up in host.log
   for (const m of ['error', 'log', 'warn'] as const) {
     vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void consoleText.push(a.map(String).join(' ')))
   }
@@ -115,12 +100,10 @@ describe('set or unset is visible, but the value is not', () => {
     ])
     await until(() => broadcasts, (n) => n > before)
     expect(JSON.stringify(rt.list())).not.toContain(VALUE)
-    // Clearing it returns it to not set
     await setSecret('API_KEY', null)
     expect(info().secrets?.[0]).toEqual({ name: 'API_KEY', set: false })
   })
 
-  // #944: the Secrets section showed every value missing, with no word of why
   it('the list says the saved secrets could not be read, on an app that declares any, until that app has a value', async () => {
     writeFileSync(join(dataRoot, 'app-secrets.json'), '{"p1/keys": {"API_KEY": "sk-')
     plant([], ['API_KEY'])
@@ -131,7 +114,6 @@ describe('set or unset is visible, but the value is not', () => {
     expect(info().secretsUnreadable).toBeUndefined()
   })
 
-  // #944: and why, in words that carry nothing of the file
   it('the list says why the saved secrets could not be read: damaged, or not readable at all', async () => {
     writeFileSync(join(dataRoot, 'app-secrets.json'), `{"p1/keys": {"API_KEY": "${VALUE}`)
     plant([], ['API_KEY'])
@@ -161,7 +143,6 @@ describe("an entered value becomes the app's environment on its next startup", (
     expect(first.text).toContain('API_KEY=(none)')
 
     await setSecret('API_KEY', VALUE)
-    // No call is in progress, so it shuts down immediately — the next call starts a new process
     const second = await envSeen()
     expect(second.text).toContain(`API_KEY=${VALUE}`)
     expect(second.pid).not.toBe(first.pid)
@@ -190,11 +171,9 @@ describe("an entered value becomes the app's environment on its next startup", (
     make()
     await expect(setSecret('NOT_DECLARED', VALUE)).rejects.toThrow('This app does not declare a secret named NOT_DECLARED')
     await expect(setSecret('API_KEY', '')).rejects.toThrow('Enter a value, or clear the secret instead')
-    // Shorter than the redactor masks: it would reach the app's log as written (#2734); the shortest masked is accepted
     await expect(setSecret('API_KEY', 'abc')).rejects.toThrow('A secret needs at least 4 characters')
     await setSecret('API_KEY', 'abcd')
     await setSecret('API_KEY', null)
-    // A value that is too long is blocked first by the RPC's shape check — that message carries no value either
     const long = VALUE.repeat(1000)
     const err = await setSecret('API_KEY', long).then(
       () => null,
@@ -217,7 +196,6 @@ describe('the value is left nowhere inside the host', () => {
     plant(['--leak'])
     make()
     const reply = await setSecret('API_KEY', VALUE)
-    // The app received the value — redaction cannot be tested with an app that never receives it
     expect((await envSeen()).text).toContain(VALUE)
     await rt.call(ref, 'echo', { text: `the key is ${VALUE}` }, { kind: 'view' })
     await rt.call(ref, 'leak_fail', {}, { kind: 'session', sessionId: 's1' })
@@ -235,18 +213,14 @@ describe('the value is left nowhere inside the host', () => {
       'setSecret reply': JSON.stringify(reply),
     }
     for (const [where, text] of Object.entries(places)) expect(text, where).not.toContain(VALUE)
-    // Redacted by name — the place it leaked is not erased, a name stands in its place
     expect(places['app log']).toContain('[redacted:API_KEY]')
     expect(places['run records']).toContain('[redacted:API_KEY]')
     expect(places['error bundles']).toContain('[redacted:API_KEY]')
 
-    // The one place the value lives is this file, with mode 0600
     const file = join(dataRoot, SECRETS_FILE)
     expect(readFileSync(file, 'utf8')).toContain(VALUE)
-    // Windows has no mode bits (Node reports 0o666); the file is guarded by the profile folder's ACL there
     if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
   })
-  // #850 round 4: stderr and a tool's failure were masked, the text of a failed start was not
   it('an app that fails to start with the value in its error leaves only the name in the list, the bundles, the check and the refusal', async () => {
     plant(['--leak-list'])
     make({ maxFailures: 1 })
@@ -269,7 +243,6 @@ describe('the value is left nowhere inside the host', () => {
     expect(places['app list']).toContain('[redacted:API_KEY]')
     expect(places.check).toContain('[redacted:API_KEY]')
   })
-  // #1142: the check quoted what the app's own error said, in two places #850's masking did not reach
   it('a check report quotes a failed screen read with the name of a secret, not its value', async () => {
     plant(['--leak-read'])
     make()
@@ -286,7 +259,6 @@ describe('the value is left nowhere inside the host', () => {
     expect(listed.text).toContain('could not list tools again with API_KEY=[redacted:API_KEY]')
     expect(JSON.stringify(listed)).not.toContain(VALUE)
   })
-  // #1142: a screen read that fails goes on to the UI and over the linked-machine relay (apps.readResource, apps.viewDocument)
   it('a resource read that fails with the value in its error reaches the caller with the name of the secret', async () => {
     plant(['--leak-read'])
     make()
@@ -299,16 +271,13 @@ describe('the value is left nowhere inside the host', () => {
     expect(failure?.message).not.toContain(VALUE)
     expect(failure?.stack).not.toContain(VALUE)
   })
-  // #1142: a long stderr line is cut at 8192 characters; a value across the cut was masked in neither piece
   it('a value straddling the cut of a long stderr line does not reach the app log', async () => {
     plant(['--leak-straddle'])
     make()
     await setSecret('API_KEY', VALUE)
     await envSeen()
     const logFile = join(dataRoot, 'app-logs', 'p1', 'keys.log')
-    // The second half is written 300 ms after the first; the line ends with it
     const half = Math.floor(VALUE.length / 2)
-    // Unmasked, the text is in the log as two pieces; masked, as the name once the line ends (a full line of x's comes first)
     const text = await until(
       () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : ''),
       (t) => t.includes('[redacted:API_KEY]') || t.includes(VALUE.slice(half)),

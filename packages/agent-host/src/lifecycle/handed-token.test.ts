@@ -2,7 +2,6 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { readHandedToken } from './handed-token.js'
 
-/** What a reader of the same stream sees after the token line was taken */
 function rest(input: PassThrough): Promise<string> {
   return new Promise((resolve) => {
     let got = ''

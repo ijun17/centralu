@@ -1,7 +1,3 @@
-/**
- * The host through RPC with an in-memory adapter: projects, their trust, order and defaults.
- * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
@@ -28,10 +24,8 @@ beforeEach(() => {
 })
 
 const addProject = () => trustedProject(rpc, tmpdir())
-/** A project as a window registers one: untrusted */
 const registerProject = () => rpc('projects.add', { path: tmpdir() }) as Promise<{ id: string; path: string }>
 
-/** A new empty folder for a project of a test's own, removed after the test (#845) */
 const projectDir = projectDirs()
 
 describe('projects', () => {
@@ -51,21 +45,12 @@ describe('projects', () => {
     expect((await rpc('projects.list', {}) as unknown[]).length).toBe(1)
   })
 
-  /*
-   * #849: `C:\proj\`, `c:\proj` and `C:\Proj` were registered as three projects of one folder. A trailing separator does
-   * that anywhere; case, the drive letter's included, and a short name (`RUNNER~1`) only where paths fold case.
-   */
-  /*
-   * #849: JS's case folding lowers the Kelvin sign (U+212A) to k, while Windows keeps the two folders apart, so only the real
-   * spelling on disk is compared.
-   */
   it('keeps two folders apart whose names only JS folds together', async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-two-projects-')))
     try {
       const kelvin = join(dir, 'Keep')
       const plain = join(dir, 'keep')
       mkdirSync(kelvin)
-      // A file system that folds them too (APFS) has one folder here, and nothing to keep apart
       if (!existsSync(plain)) {
         mkdirSync(plain)
         const one = (await rpc('projects.add', { path: kelvin })) as { id: string }
@@ -82,7 +67,6 @@ describe('projects', () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-one-project-long-name-')))
     try {
       const first = (await rpc('projects.add', { path: `${dir.slice(0, 1).toLowerCase()}${dir.slice(1)}${sep}` })) as { id: string; path: string }
-      // Kept without the separator, and the drive letter (Windows) in capitals
       expect(first.path).toBe(dir)
       const spellings = [dir]
       if (process.platform === 'win32') {
@@ -101,11 +85,6 @@ describe('projects', () => {
     }
   })
 
-  /*
-   * The sidebar's change count re-asks through this door every time a turn ends (issue #41).
-   * So this must be a path that measures **only one** project — if it builds the whole list and
-   * keeps just one row, a single turn runs git status once per registered project.
-   */
   it('gitStatus returns the one project asked about, and rejects an unknown id', async () => {
     const p = await addProject()
     const one = (await rpc('projects.gitStatus', { projectId: p.id })) as { id: string; path: string }
@@ -114,12 +93,6 @@ describe('projects', () => {
     await expect(rpc('projects.gitStatus', { projectId: 'nope' })).rejects.toThrow(/Project not found/)
   })
 
-  /*
-   * #407: adding a folder is enough for the host to read it, so every read a project's screens make
-   * must run none of the repository's programs until the person trusts it. The reads themselves are
-   * covered one by one in git-untrusted.test.ts; this is the wiring — each door passes the
-   * project's trust, read fresh, rather than a default.
-   */
   it('runs none of the repository’s programs before project trust, through every door that reads it', async () => {
     const planted = plantedRepo()
     try {
@@ -147,17 +120,8 @@ describe('projects', () => {
     } finally {
       await removeTree(planted.root)
     }
-    /*
-     * Its own limit, because the work is the point: a planted repository and every door that reads it, each a real
-     * git process (about twenty). That took 2.3 to 4.0 s on windows-2022 and 17.4 s once on a loaded runner, past the
-     * 15 s default (#845); nothing here waits on time, so there is nothing to wait on instead.
-     */
   }, 30_000 * SLOW)
 
-  /*
-   * The tool the person last picked in their window becomes the project's default; a start an agent, a script or a
-   * linked hub makes never moves it (#2350).
-   */
   it('a session the person creates in their window makes that tool the project default; no other start does', async () => {
     const p = await addProject()
     const list = async () => ((await rpc('projects.list', {})) as { id: string; defaultTool: string }[])
@@ -167,11 +131,9 @@ describe('projects', () => {
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, window)
     expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('codex')
 
-    // Switching back follows the same path — the last choice always wins.
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' }, window)
     expect((await list()).find((x) => x.id === p.id)!.defaultTool).toBe('claude')
 
-    // A linked hub (a full credential, no window), a script (the limited one) and the host's own starts do not move it
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex', fromHub: { callerPreset: 'ask' } }, { client: 2, rights: 'full' })
     await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'codex' }, { client: 3, rights: 'limited', label: 'script' })
     await mgr.starts.createSession({ projectId: p.id, cwd: p.path, tool: 'codex', permissionPreset: 'ask' })
@@ -179,16 +141,8 @@ describe('projects', () => {
   })
 })
 
-/**
- * When project trust reaches a session (M4 decision 3, #92).
- *
- * A repository's files (.claude/, .codex/) are read once when the tool process starts. So the
- * sessions module passes along the trust value **at the moment the session is launched**, and changing
- * trust afterward does not swap out a running process — it takes effect the next time one starts.
- */
 describe('project trust → session (#92)', () => {
   it('no session starts in an untrusted project (#2643); trusted, one starts with the trust value, and a restart after trust is taken away is refused', async () => {
-    // A newly registered project is untrusted (v33's default)
     const p = await registerProject()
     const refusal = `Project "${basename(p.path)}" is not trusted, so starting sessions is refused — trust it from the project menu.`
     await expect(rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })).rejects.toThrow(refusal)
@@ -208,14 +162,6 @@ describe('project trust → session (#92)', () => {
   })
 })
 
-/**
- * M2.6 dogfooding. There is no "Hide (archive)" beside this: it would be a door in (`d` in the inbox) but no door out, so to a
- * person it would look the same as delete. Only delete is left, which makes what delete actually erases matter more.
- */
-/*
- * #288 changed the grid's RPC from bare session ids to tagged panels, by expanding it (protocol.md §4) rather than
- * bumping PROTOCOL_VERSION: a UI one build older still speaks the old shape to this host, and must keep working.
- */
 describe('the grid RPC speaks panels only (#288, #1143)', () => {
   it('refuses a save of bare session ids, the shape of a window before panels', async () => {
     const p = await addProject()
@@ -240,7 +186,6 @@ describe('the grid RPC speaks panels only (#288, #1143)', () => {
     await expect(rpc('grid.set', {})).rejects.toThrow()
   })
 
-  // #306: the span the person chose for an app panel goes through the RPC and comes back with it
   it('an app panel’s span is saved and read back with its placement, and one out of bounds is refused', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as SessionInfo
@@ -257,15 +202,10 @@ describe('the grid RPC speaks panels only (#288, #1143)', () => {
   })
 })
 
-/**
- * Order is one global sequence (sidebar_order). Dragging to reorder within one project must not
- * scramble another project's order too — only the slots this project occupied change.
- */
 describe('reordering within a project does not disturb the global order', () => {
   it('a session that was not moved stays exactly where it was', async () => {
     const p1 = await trustedProject(rpc, projectDir('cc-p1-'))
     const p2 = await trustedProject(rpc, projectDir('cc-p2-'))
-    // Global order: a1, b1, a2, b2 (creation order)
     const mk = async (proj: { id: string; path: string }) =>
       ((await rpc('agents.createSession', { projectId: proj.id, cwd: proj.path, tool: 'claude' })) as { id: string }).id
     const a1 = await mk(p1)
@@ -273,12 +213,9 @@ describe('reordering within a project does not disturb the global order', () => 
     const a2 = await mk(p1)
     const b2 = await mk(p2)
 
-    // Reverse the order only within p1.
     const after = mgr.layout.reorderSessions(p1.id, [a2, a1]).map((s) => s.id)
 
-    // Only p1's slots (1st and 3rd) change; p2 stays the same.
     expect(after).toEqual([a2, b1, a1, b2])
-    // The storage matches the same order — it must not fall out of sync with the screen after a restart.
     expect(store.sessions.listSessions().map((s) => s.id)).toEqual([a2, b1, a1, b2])
   })
 
@@ -288,7 +225,6 @@ describe('reordering within a project does not disturb the global order', () => 
       ((await rpc('agents.createSession', { projectId: p1.id, cwd: p1.path, tool: 'claude' })) as { id: string }).id
     const a1 = await mk()
     const a2 = await mk()
-    // What a module reaching the sessions holds, taken before the reorder
     const held = mgr.table.meta
 
     mgr.layout.reorderSessions(p1.id, [a2, a1])
@@ -298,13 +234,6 @@ describe('reordering within a project does not disturb the global order', () => 
   })
 })
 
-/**
- * The foundation of the session tree (#69-1): a worktree session never stands without a manager.
- *
- * The #1 documented failure in this category is the orphan worktree (Vibe Kanban
- * #1764/#2335/#1571). Orphans happen when nobody is responsible, so membership is enforced at
- * two points — attached at creation, and adopted at startup.
- */
 describe('the last model/effort chosen becomes the project default (#69 5) — per tool (#107)', () => {
   type Listed = { id: string; defaultModels: Record<string, { model: string | null; effort: string | null }> }
   const defaultsOf = async (projectId: string) =>
@@ -318,12 +247,6 @@ describe('the last model/effort chosen becomes the project default (#69 5) — p
     expect(await defaultsOf(p.id)).toEqual({ claude: { model: 'opus', effort: 'high' } })
   })
 
-  /*
-   * #107, a real incident: a project with `default_tool=codex` was holding
-   * `default_model=opus[1m]`, and a codex session born there died with a 400 on every turn. This
-   * happened because there was only one slot — the two tools' selections must not be able to
-   * overwrite each other.
-   */
   it('selections for different tools do not overwrite each other', async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
@@ -349,7 +272,6 @@ describe('project trust changes restart live sessions (#663)', () => {
     await mgr.projects.registry.setProjectTrusted(project.id, false)
 
     expect(old.disposed).toBe(true)
-    // Stopped, not replaced: its restart is refused
     expect(adapter.handleOf(session.id)).toBe(old)
     expect(trustNotices()).toHaveLength(1)
     expect(trustNotices()[0]).toMatchObject({ sessionId: session.id, text: expect.stringContaining('Stopped the agent: this project is no longer trusted') })
@@ -374,7 +296,6 @@ describe('project trust changes restart live sessions (#663)', () => {
     const project = await addProject()
     const session = await mgr.starts.createSession({ projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' })
     const old = adapter.handleOf(session.id)!
-    // Its fingerprint is written as the untrusted launch would be, so only the trust rule can stop it
     store.projects.setProjectTrusted(project.id, false)
     mgr.launches.rememberLaunchSettings(mgr.table.listSessions().find((s) => s.id === session.id)!, project.path)
 

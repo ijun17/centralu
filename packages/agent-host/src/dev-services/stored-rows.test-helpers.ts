@@ -3,10 +3,6 @@ import type { StoredMessage } from '@cc/protocol'
 import type { Store } from './store.js'
 import { readRows } from './store/messages.js'
 
-/**
- * A session's rows as they are on disk, a tool's `input` and `output` included: what the store keeps past every reader,
- * which gets only the card (#221). Subagent steps are read under the card that launched them.
- */
 export function storedRows(store: Store, sessionId: string, launch?: string): StoredMessage[] {
   const db = (store as unknown as { db: Database.Database }).db
   const raw = launch === undefined

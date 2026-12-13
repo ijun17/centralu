@@ -28,7 +28,6 @@ export function ProjectSessionList({
   setConfirming: (id: string | null) => void
 }) {
   const focusedSessionId = useSelectedSessionId()
-  // Read at the drop, so the handler stays one function and unchanged rows are not redrawn (SessionListRow)
   const latest = useRef({ sessions, byApp: groupedSessions.byApp })
   useLayoutEffect(() => {
     latest.current = { sessions, byApp: groupedSessions.byApp }
@@ -36,14 +35,12 @@ export function ProjectSessionList({
   const onReorder = useCallback(
     (rowId: string, draggedId: string, before: boolean) => {
       const { sessions: listed, byApp } = latest.current
-      // An app-owned row belongs by its appId, not its position
       if ([...byApp.values()].some((owned) => owned.some((session) => session.id === draggedId))) return
       const order = ownOrder(listed, projectId, draggedId, rowId, before)
       if (order) void useStore.getState().reorderSessions(projectId, order)
     },
     [projectId],
   )
-  // The first session is always a row, so no sessions is no rows
   if (groupedSessions.project.length === 0) return null
   return (
     <ul>

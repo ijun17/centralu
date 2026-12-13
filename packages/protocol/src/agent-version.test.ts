@@ -22,10 +22,8 @@ describe('reading an agent CLI version (#297)', () => {
 describe('whether a session runs an older CLI than the installed one (#297)', () => {
   it('is older only when the installed version outranks the running one', () => {
     expect(runsOlderCli('2.1.282', '2.1.290')).toBe(true)
-    // numeric, not string: 2.1.290 is newer than 2.1.29
     expect(runsOlderCli('2.1.29', '2.1.290')).toBe(true)
     expect(runsOlderCli('2.1.290', '2.1.290')).toBe(false)
-    // a session started after a downgrade runs the newer one: that is not "older"
     expect(runsOlderCli('2.1.290', '2.1.282')).toBe(false)
     expect(runsOlderCli('0.160.0-alpha.1', '0.160.0')).toBe(true)
   })

@@ -1,8 +1,6 @@
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
 import type { AgentAdapter, CreateSessionOpts, EventSink, SessionHandle } from '../adapters/contract.js'
 
-/** The fakes of a claude session on the direct path: a session handle whose turns a test drives, and an adapter that makes them */
-
 export class Handle implements SessionHandle {
   externalId: string | null
   sent: string[] = []
@@ -17,7 +15,6 @@ export class Handle implements SessionHandle {
     this.sent.push(text)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  /** The turn ends with this as its final text */
   answer(text: string) {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text })
     this.emit({ type: 'turn_complete', sessionId: this.sessionId })
@@ -25,7 +22,6 @@ export class Handle implements SessionHandle {
   respondApproval() {
     return false
   }
-  /** Any event of the tool's, as the CLI sends it */
   emitEvent(e: NormalizedEvent) {
     this.emit(e)
   }

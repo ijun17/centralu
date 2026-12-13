@@ -4,12 +4,6 @@ import { HOST_FAMILY } from '../os/real.js'
 import { parseUpdateResume, recordUpdateCut, UpdateResumeLists, type UpdateResumeFolder } from './update-resume.js'
 import { memoryUpdateFolder } from './update-resume.test-helpers.js'
 
-/**
- * The data folder's lists of the turns an update cut (#1618): each written by a host an update stops, as it stops, and read
- * by the next. A turn is the one that stop cut by its mark (where its conversation ended then), not by its session alone,
- * and a list goes only once every turn it names was dealt with, so no stop or failed start in between loses one. The folder
- * is played by a map here; endings.test.ts reaches the real one.
- */
 afterEach(() => vi.restoreAllMocks())
 
 describe('the turns an update cut, in the data folder', () => {
@@ -18,11 +12,9 @@ describe('the turns an update cut, in the data folder', () => {
     recordUpdateCut(f, [{ id: 's1', seq: 4 }, { id: 's2', seq: 9 }])
     const lists = new UpdateResumeLists(f)
     expect([...lists.ids()]).toEqual(['s1', 's2'])
-    // Read again (a start that failed its check, before anything was sent): still all there
     expect([...new UpdateResumeLists(f).ids()]).toEqual(['s1', 's2'])
     lists.done('s1')
     expect(f.ids()).toEqual(['s2'])
-    // A start killed now: the next reads what is still to deal with, and only that
     expect([...new UpdateResumeLists(f).ids()]).toEqual(['s2'])
     lists.done('s2')
     expect(f.ids()).toBeNull()
@@ -43,13 +35,11 @@ describe('the turns an update cut, in the data folder', () => {
     const f = memoryUpdateFolder()
     recordUpdateCut(f, [{ id: 's1', seq: 4, woken: true }, { id: 's2', seq: 9 }])
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    // Killed before the rename, or the rename still failing after its tries: nothing changed on disk, as a Stop still on its way is not taken
     const failing: UpdateResumeFolder = { ...f, replace: () => { throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' }) } }
     new UpdateResumeLists(failing).done('s1')
     expect(f.turns()).toEqual([{ id: 's1', seq: 4, woken: true }, { id: 's2', seq: 9 }])
     expect(f.files.size).toBe(1)
     expect(said.mock.calls.some((c) => String(c[0]).includes('could not be written again') && String(c[0]).includes('EPERM'))).toBe(true)
-    // After the rename (whether the host lived on or was killed then): one list, s1 gone from it, s2 still to deal with
     new UpdateResumeLists(f).done('s1')
     const next = new UpdateResumeLists(f)
     expect(next.cut('s1', 4, true)).toBe(false)
@@ -63,7 +53,6 @@ describe('the turns an update cut, in the data folder', () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const failing: UpdateResumeFolder = { ...f, replace: () => { throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' }) } }
     new UpdateResumeLists(failing).done('s1', true)
-    // The next start continues neither: s2 ends as a quit's does, with its Continue
     const next = new UpdateResumeLists(f)
     expect(next.cut('s1', 4, true)).toBe(false)
     expect(next.cut('s2', 9)).toBe(false)
@@ -88,7 +77,6 @@ describe('the turns an update cut, in the data folder', () => {
     recordUpdateCut(f, [{ id: 's1', seq: 4 }])
     const lists = new UpdateResumeLists(f)
     expect(lists.cut('s1', 4)).toBe(true)
-    // A turn begun since, under any version, recorded its input first
     expect(lists.cut('s1', 5)).toBe(false)
     expect(lists.cut('s2', 4)).toBe(false)
   })
@@ -106,14 +94,12 @@ describe('the turns an update cut, in the data folder', () => {
   it('a second stop writes its own list beside the first, never replacing it: none is continued zero times (#1618 review D2)', () => {
     const f = memoryUpdateFolder()
     recordUpdateCut(f, [{ id: 's1', seq: 4 }, { id: 's2', seq: 9 }])
-    // The next host was stopped again before it continued either, with s3 running too
     recordUpdateCut(f, [{ id: 's1', seq: 4 }, { id: 's2', seq: 9 }, { id: 's3', seq: 2 }])
     expect(f.files.size).toBe(2)
     const lists = new UpdateResumeLists(f)
     expect([...lists.ids()]).toEqual(['s1', 's2', 's3'])
     lists.done('s1')
     lists.done('s2')
-    // The first list is dealt with; the second still names s3
     expect(f.files.size).toBe(1)
     lists.done('s3')
     expect(f.files.size).toBe(0)
@@ -130,17 +116,12 @@ describe('the turns an update cut, in the data folder', () => {
     new UpdateResumeLists(f).done('s1')
     expect(f.files.size).toBe(1)
     f.remove = remove
-    // The next start finds s1's conversation further on: not that turn, so nothing to continue, and the list goes
     const later = new UpdateResumeLists(f)
     expect(later.cut('s1', 12)).toBe(false)
     later.done('s1')
     expect(f.files.size).toBe(0)
   })
 
-  /*
-   * A virus scanner holds the list just written (EBUSY on Windows), and a start that gave up at once ended
-   * the turn as a quit's although the list was intact.
-   */
   const busy = () => Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
 
   const windows = HOST_FAMILY === 'windows'
@@ -176,12 +157,10 @@ describe('the turns an update cut, in the data folder', () => {
     expect([...lists.ids()]).toEqual([])
     expect(said.mock.calls.map((c) => String(c[0])).some((l) => l.includes('kept for a later start') && l.includes('EBUSY'))).toBe(true)
     expect(f.files.size).toBe(1)
-    // The hold is gone at a later start: the list is read whole
     f.read = read
     expect(new UpdateResumeLists(f).cut('s1', 4)).toBe(true)
   })
 
-  // POSIX holds no file: a list refused there (EPERM, EACCES) cannot be read, and is not waited on (os/held.ts)
   it.runIf(!windows)('a list refused on POSIX is final at once, with no wait and no "held" line, and kept for a later start', () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     const f = memoryUpdateFolder()

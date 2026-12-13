@@ -1,12 +1,9 @@
 import type { FsFile } from '../ports/index.js'
 import { MemoryFs } from './memory-fs.js'
 
-/** The `fs` port over MemoryFs, with the records tests read (reads, watches, trashed and revealed paths) */
 export class FilesMock {
-  /** Each `fs.exists` call, so a test can count the batches */
   readonly existsAsked: { projectId: string; paths: string[]; sessionId?: string }[] = []
   readonly fileOps: { op: 'read' | 'reveal'; projectId: string; path: string; sessionId?: string }[] = []
-  /** A session's worktree files that differ from the project's, read first as the host does (#1209) */
   readonly sessionFiles = new Map<string, Record<string, string>>()
   readonly memoryFs = new MemoryFs()
   watchedDirs = new Map<string, string[]>()
@@ -24,7 +21,6 @@ export class FilesMock {
       return this.memoryFs.search(query, limit)
     },
     listDir: async (_projectId: string, path: string) => this.memoryFs.listDir(path),
-    // Only records the set; a test emits fs_changed itself
     watch: async (projectId: string, paths: string[]) => {
       this.watchedDirs.set(projectId, [...paths])
       return { watched: paths.length }
@@ -35,7 +31,6 @@ export class FilesMock {
       if (own !== undefined) return { text: own, truncated: false, binary: false, bytes: own.length }
       return this.memoryFs.readFile(path)
     },
-    // The host's order: the path as written, then as the tail of a file (`fs.exists`, #39)
     exists: async (projectId: string, paths: string[], sessionId?: string) => {
       this.existsAsked.push({ projectId, paths: [...paths], ...(sessionId ? { sessionId } : {}) })
       const own = sessionId ? Object.keys(this.sessionFiles.get(sessionId) ?? {}) : []

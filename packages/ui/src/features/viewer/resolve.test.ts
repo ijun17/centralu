@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { suffixMatches } from './resolve.js'
 
-// A path an agent wrote → the real file, as in a real case: `Media/ImageSearch.cs` ↔ `Widgets.Cli/Media/ImageSearch.cs`
 describe('suffixMatches', () => {
   const files = [
     'Widgets.Cli/Media/ImageSearch.cs',

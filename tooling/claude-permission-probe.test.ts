@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
-// @ts-expect-error The drift job runs this plain JavaScript module directly in Node.
 import { permissionModeFindings } from '../scripts/claude-permission-probe.mjs'
 
 type ProbeOptions = { permissionMode: string; spawnClaudeCodeProcess: (spec: { args: string[] }) => never }

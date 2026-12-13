@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-/** The same scenario runs in each CI engine; no host or model event makes the label advance. */
 test('a visible unfocused response label advances at its own boundary and catches up when shown (#615)', async ({ page }) => {
   await page.clock.install()
   await page.goto('/?demo')
@@ -17,7 +16,6 @@ test('a visible unfocused response label advances at its own boundary and catche
   await page.clock.runFor(30_010)
   await expect(label).toHaveText('3h 29m')
 
-  // Headless browsers do not minimize their native window; deliver WKWebView's visibility signal.
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
     document.dispatchEvent(new Event('visibilitychange'))

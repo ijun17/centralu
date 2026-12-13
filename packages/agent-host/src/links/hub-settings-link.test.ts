@@ -14,14 +14,8 @@ import { TOKEN, cleanups, folder, lineFor, nothingOwed, runCleanups, seedSession
 import { eventually } from '../../../../tooling/test-timing.js'
 import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
-/**
- * The agent settings a hub governs on a linked machine (`HUB_SETTINGS`): when agents compact (#1376) and the agent depth (#2621).
- * The person's settings live on the hub, a machine starts and judges its own sessions from its own preferences, so the hub
- * tells every machine its settings at connect and when they change, and a session's menu asks the machine what its next start passes. Real hosts in one process, as reverse-asks.test.ts has them.
- */
 afterEach(runCleanups)
 
-/** The machine, optionally as a build from before the setting answers it */
 async function machineHost(o: { older?: boolean } = {}) {
   const store = new Store()
   store.projects.addProject({ id: 'p-remote', path: folder(), name: 'remote-project' })
@@ -44,7 +38,6 @@ async function machineHost(o: { older?: boolean } = {}) {
   return { mgr, port, rpc: handler }
 }
 
-/** The hub, with its compaction share at 0.5 and `prefs` set before it links the machine */
 async function hubHost(machinePort: number, prefs: UiPreferencesPatch = {}) {
   const store = new Store()
   const adapters = scriptedAdapters()
@@ -89,12 +82,10 @@ describe('when agents compact on a linked machine (#1376)', () => {
     await eventually(() => machine.mgr.preferences.store.uiPreferences().autoCompact?.share === 0.5)
     expect(machine.mgr.preferences.store.uiPreferences().autoCompact).toEqual({ controlled: true, share: 0.5, idleShare: 0.4, nudge: true, nudgeFirst: 0.35, nudgeSecond: null })
 
-    // The person turns Centralu's control off on the hub: the machine hands control back too
     await hub.router.handle('prefs.set', { patch: { autoCompact: { controlled: false } } })
     await eventually(() => machine.mgr.preferences.store.uiPreferences().autoCompact?.controlled === false)
     expect(machine.mgr.preferences.store.uiPreferences().autoCompact).toEqual({ controlled: false, share: 0.5, idleShare: 0.4, nudge: true, nudgeFirst: 0.35, nudgeSecond: null })
 
-    // The notices' settings are the hub's too (#1492), also the one that follows the share
     await hub.router.handle('prefs.set', { patch: { autoCompact: { nudge: false, nudgeFirst: 0.4, nudgeSecond: 0.45 } } })
     await eventually(() => machine.mgr.preferences.store.uiPreferences().autoCompact?.nudgeFirst === 0.4)
     expect(machine.mgr.preferences.store.uiPreferences().autoCompact).toEqual({ controlled: false, share: 0.5, idleShare: 0.4, nudge: false, nudgeFirst: 0.4, nudgeSecond: 0.45 })
@@ -108,7 +99,6 @@ describe('when agents compact on a linked machine (#1376)', () => {
     await eventually(() => hub.machine().status === 'connected')
     await hub.router.handle('prefs.set', { patch: { autoCompact: { nudgeFirst: 0.2, nudgeSecond: 0.45 } } })
     await eventually(() => machine.mgr.preferences.store.uiPreferences().autoCompact?.nudgeSecond === 0.45)
-    // The share alone moves under the second one: the hub takes the second down with it, and the machine takes all of it
     await hub.router.handle('prefs.set', { patch: { autoCompact: { share: 0.4 } } })
     await eventually(() => machine.mgr.preferences.store.uiPreferences().autoCompact?.share === 0.4)
     expect(machine.mgr.preferences.store.uiPreferences().autoCompact).toEqual({ controlled: true, share: 0.4, idleShare: 0.4, nudge: true, nudgeFirst: 0.2, nudgeSecond: 0.35 })
@@ -121,7 +111,6 @@ describe('when agents compact on a linked machine (#1376)', () => {
     await eventually(() => hub.machine().status === 'connected')
     await eventually(() => machine.mgr.preferences.store.uiPreferences().autoCompact?.share === 0.5)
     const answer = await hub.router.handle('agents.autoCompact', { sessionId: 'm1.w1' })
-    // The machine has read no window of this model yet: it passes nothing, and says so
     expect(answer).toEqual({ controlled: true, share: 0.5, tokens: null })
   })
 
@@ -134,7 +123,6 @@ describe('when agents compact on a linked machine (#1376)', () => {
   })
 })
 
-/** How deep agents may start agents (#2621): a machine judges its sessions' starts by its own preferences */
 describe("the hub's agent limits on a linked machine (#2621)", () => {
   const limits = (m: { mgr: TestHost }) => {
     const { agentDepth } = m.mgr.preferences.store.uiPreferences()
@@ -170,7 +158,6 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
     await first.router.handle('prefs.set', { patch: { agentDepth: 2 } })
     await eventually(() => limits(machine).agentDepth === 2)
     await first.links.disconnect('m1')
-    // A replaced computer or a reset data folder: its settings carry no stamp, and are offered at time 0
     await hubHost(machine.port, { agentDepth: 3 })
     await eventually(() => limits(machine).agentDepth === 3)
   })
@@ -184,7 +171,6 @@ describe("the hub's agent limits on a linked machine (#2621)", () => {
   })
 })
 
-/** A host that links the machines at the ports given to `link` before `links.start()`, and may be linked itself, counting the settings it is handed */
 async function meshHost() {
   const store = new Store()
   const adapters = scriptedAdapters()
@@ -227,13 +213,11 @@ async function meshHost() {
   return { mgr, router, links, handed, port, link, depth, other: () => links.get('m1')! }
 }
 
-/** Two hosts that link each other, each with `before` made there before they link; `aFirst`: b's link starts once a's has governed b */
 async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}, {}], o: { aFirst?: boolean } = {}) {
   const a = await meshHost()
   const b = await meshHost()
   a.link(b.port)
   b.link(a.port)
-  // Before their links start, as in a host's boot: b's is the later change, its time past a's
   await a.router.handle('prefs.set', { patch: before[0] })
   await eventually(() => Date.now() > (a.mgr.preferences.store.hubStamp()?.at ?? 0))
   await b.router.handle('prefs.set', { patch: before[1] })
@@ -241,12 +225,10 @@ async function linkedPair(before: [UiPreferencesPatch, UiPreferencesPatch] = [{}
   if (o.aFirst) await eventually(() => b.mgr.preferences.store.uiPreferences().agentDepth === a.mgr.preferences.store.uiPreferences().agentDepth)
   b.links.start()
   await eventually(() => a.other().info().status === 'connected' && b.other().info().status === 'connected')
-  // Calls over a link arrive in order: a round trip each way lets every offer already sent arrive first
   const roundTrips = async (n: number) => {
     for (let i = 0; i < n; i++) await Promise.all([a.other().call('prefs.get', {}), b.other().call('prefs.get', {})])
   }
   const sets = () => a.handed.sets + b.handed.sets
-  /** Settled: the same settings on both, and no set crosses in 20 more round trips each way */
   const settled = async () => {
     await eventually(() => JSON.stringify(hubSettingsOf(a.mgr.preferences.store.uiPreferences())) === JSON.stringify(hubSettingsOf(b.mgr.preferences.store.uiPreferences())))
     await roundTrips(3)
@@ -269,7 +251,6 @@ describe('two hosts that link each other (#2621 review)', () => {
   })
 
   it('different settings on the two before they link: the first link to connect governs, and both settle on its settings', async () => {
-    // b's is the later change, yet a's link connects first: a is b's hub, and b's settings give way
     const { a, b, settled } = await linkedPair([{ agentDepth: 2 }, { agentDepth: 3 }], { aFirst: true })
     expect(await settled()).toBeLessThanOrEqual(3)
     expect(hubSettingsOf(a.mgr.preferences.store.uiPreferences())).toMatchObject({ agentDepth: 2 })
@@ -291,7 +272,6 @@ describe('two hosts that link each other (#2621 review)', () => {
   })
 })
 
-/** hub → middle → leaf, each linking the next; the hub's settings are set before it links */
 async function chain(hubPrefs: UiPreferencesPatch = {}) {
   const leaf = await meshHost()
   const middle = await meshHost()
@@ -311,7 +291,6 @@ describe('a chain of linked hosts (#2632)', () => {
     await hub.router.handle('prefs.set', { patch: { agentDepth: 2 } })
     await eventually(() => leaf.depth() === 2)
     await hub.links.stop()
-    // A replaced computer or a reset data folder: its settings carry no stamp, and are offered at time 0
     const replaced = await meshHost()
     replaced.mgr.preferences.store.setUiPreferences({ agentDepth: 3 })
     replaced.link(middle.port)
@@ -345,7 +324,6 @@ describe('a chain of linked hosts (#2632)', () => {
 })
 
 describe('an offer and the hosts it passed through (#2632)', () => {
-  /** The preferences of a host that links machines, as `prefs.set` sees them */
   function prefsHere() {
     const mgr = testHost(new Store(), scriptedAdapters(), () => {})
     cleanups.push(() => mgr.tenure.disposeAll())
@@ -365,12 +343,10 @@ describe('an offer and the hosts it passed through (#2632)', () => {
     const prefs = prefsHere()
     setPreferences(prefs, { agentDepth: 2 }, { fromHub: false, linksMachines: true })
     const older = prefs.hubStamp()!.at - 1
-    // Come round a loop of links: older than the change held here, so refused
     expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, [prefs.hostId(), 'hub-1'])).handOn).toBe(false)
     expect(prefs.uiPreferences().agentDepth).toBe(2)
     expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(true)
     expect(prefs.uiPreferences().agentDepth).toBe(3)
-    // The stamp held here, offered again, goes no further
     expect(setPreferences(prefs, { agentDepth: 3 }, offered(older, ['hub-1'])).handOn).toBe(false)
   })
 

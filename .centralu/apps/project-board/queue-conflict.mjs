@@ -1,30 +1,3 @@
-// The merge queue's conflicts (#1182): a queued pull request that conflicts with the default branch.
-// Before, the queue stopped the item and said so; a person or the queuing session merged main by
-// hand, and the item then waited again behind everything queued since (#1091 conflicted three times).
-//
-// Now the queue merges the default branch into the pull request's branch itself, in a temporary
-// worktree of the checkout this app is committed in (as rebase_stack does, so the person's checkout
-// is never touched). When every conflicted file is one project.json lists as mechanical
-// (`queue.conflicts.mechanical`: files a command regenerates, such as the lockfile or a golden file),
-// it takes the default branch's version of each, runs the commands the list gives, commits the merge
-// and pushes it, never forced: the push is a fast-forward of the head the queue read, refused if the
-// branch moved. The pushed commit is a new head, so CI runs on it again before anything lands. A file
-// on `queue.conflicts.never` (decided by the owner: the UX baseline, store migration steps and their
-// numbers) is never regenerated, whatever the mechanical list says; any other conflict is handed to
-// the pull request's author session (queue.mjs handoffReason).
-//
-// A pull request stacked on one this queue has just landed as a squash (#1221 on #1218, 2026-10-19):
-// GitHub moves its base to the default branch, but its branch still carries the lower's original
-// commits, which conflict with their own squash on the default branch. Merging the default branch in
-// cannot fix that. So when the branch contains the head of a pull request the queue landed (and the
-// default branch does not: it was squashed), the queue rebases the branch onto the default branch
-// without those commits (`git rebase --onto <default> <landed head>`) and pushes with a lease on the
-// head it read (`--force-with-lease`: refused when the branch moved since, as the merge's push is). The
-// owner asked for that push (2026-10-19); it is the only one the queue forces. Only a rebase that
-// itself conflicts is handed off.
-//
-// Every step answers how long it took, for the queue's events (the daily metrics count conflicts the
-// queue handled without a person).
 import { now } from './clock.mjs'
 import { runProgram } from './system.mjs'
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, symlink, unlink } from 'node:fs/promises'
@@ -34,29 +7,19 @@ import { GitError, fetchRefs, git, isAncestor, remoteFor, topLevel } from './git
 import { pathMatches } from './versions.mjs'
 import { alive, listSome, short } from './util.mjs'
 
-/** Where fetched refs land for a moment (git.mjs fetchRefs): one driver at a time, so names never collide. */
 const REF_SPACE = 'refs/centralu-queue'
-/** A worktree folder's name starts so, then the pid that made it: a sweep removes those of processes gone */
 const TMP_PREFIX = 'centralu-queue-merge-'
 const HOOKS_OFF = ['-c', 'core.hooksPath=/dev/null']
-// A conflict marker left in a file a command was meant to regenerate (not `=======`: a Markdown heading's underline)
 const MARKER = /^(?:<{7}|>{7})(?: |$)/m
 
 const matches = (patterns, path) => (patterns ?? []).some((p) => pathMatches(p, path))
 const commandLine = (argv) => argv.join(' ')
 
-/**
- * What to do with a merge's conflicted `files`, by the lists (`mechanical`: `{ files, run }` entries;
- * `never`: patterns). Answers `{ handoff: false, entries, commands }` when every file is named by a
- * mechanical entry and none is on `never` (no files at all: nothing to regenerate), else
- * `{ handoff: true, never, other }`: the files on `never`, and those no entry names.
- */
 export function conflictPlan(files, { mechanical = [], never = [] } = {}) {
   const barred = files.filter((f) => matches(never, f))
   const other = files.filter((f) => !barred.includes(f) && !mechanical.some((e) => matches(e.files, f)))
   if (barred.length || other.length) return { handoff: true, never: barred, other }
   const entries = mechanical.filter((e) => files.some((f) => matches(e.files, f)))
-  // Each command once, in the list's order: the lockfile is regenerated before an install needs it
   const seen = new Set()
   const commands = []
   for (const argv of entries.flatMap((e) => e.run ?? [])) {
@@ -66,7 +29,6 @@ export function conflictPlan(files, { mechanical = [], never = [] } = {}) {
   return { handoff: false, entries, commands }
 }
 
-/** Why the files of a plan that hands off are not the queue's to regenerate, in words. */
 function planWhy(plan) {
   const parts = []
   if (plan.never.length) parts.push(`${listSome(plan.never, 6)} ${plan.never.length === 1 ? 'is' : 'are'} never regenerated (project.json queue.conflicts.never)`)
@@ -74,13 +36,6 @@ function planWhy(plan) {
   return parts.join('; ')
 }
 
-/**
- * The environment a regeneration command gets (#1182 review). The commands run code of the pull
- * request (its package scripts, its build.rs, its tests) on the queue's computer, so they get only
- * what finding programs, a home and a temporary folder needs, and none of the queue's own
- * variables: no GH_TOKEN or GITHUB_TOKEN, no API keys, nothing Centralu passes its apps. An allow
- * list, so a secret under a name nobody thought of is not passed either.
- */
 const COMMAND_ENV = new Set(
   [
     'PATH',
@@ -132,15 +87,8 @@ export function commandEnv(env = process.env) {
   return out
 }
 
-/** A link to a folder: a junction on Windows (no privilege needed), a symbolic link elsewhere */
 const LINK = process.platform === 'win32' ? 'junction' : 'dir'
 
-/**
- * Removes every link (symbolic link or junction) under `dir` without following it, descending only
- * into real folders (#1182 review): a recursive removal that followed the links `mirrorModules`
- * makes would delete the checkout's own node_modules. Skips `.git` and the `.pnpm` store of an
- * install made in the worktree, whose links point inside it.
- */
 export async function dropLinks(dir) {
   let names
   try {
@@ -157,11 +105,6 @@ export async function dropLinks(dir) {
   }
 }
 
-/**
- * Whether the merged tree's lockfile is the default branch's and the one the checkout installed:
- * then the checkout's node_modules are the merged tree's, and nothing needs installing. The checkout
- * must have been installed (pnpm's `node_modules/.modules.yaml`).
- */
 async function sameLock(root, tmp, mainTip) {
   try {
     await lstat(join(root, 'node_modules', '.modules.yaml'))
@@ -176,15 +119,6 @@ async function sameLock(root, tmp, mainTip) {
   }
 }
 
-/**
- * Gives the worktree the checkout's node_modules without installing (#1182 review): pnpm's
- * node_modules of the root and of each workspace package are mirrored as real folders of links.
- * A link to a package of the workspace points at that package in the worktree (the merged source,
- * not the checkout's own); any other link, to the store or a folder, at what it is in the checkout.
- * Plain files (pnpm's state) are copied. Answers how many folders were mirrored. scripts/pre-pr-worktrees.mjs has its own,
- * not shared: this app imports nothing outside its folder, and that one is synchronous, gives no plain files and keeps
- * what a run before it left, for pre-pr's tsc and revert runs, where the queue's regenerating needs pnpm's state.
- */
 async function mirrorModules(root, tmp) {
   const rootReal = await realpath(root)
   const inWorkspace = (target) => {
@@ -195,7 +129,6 @@ async function mirrorModules(root, tmp) {
     try {
       await symlink(target, path, LINK)
     } catch {
-      // A link to a file (a junction cannot be one): its copy does
       await copyFile(target, path).catch(() => {})
     }
   }
@@ -211,7 +144,6 @@ async function mirrorModules(root, tmp) {
         const rel = inWorkspace(target)
         await link(rel ? join(tmp, rel) : target, d)
       } else if (st.isDirectory()) {
-        // A scope holds links of its own, which may be workspace packages
         if (name.startsWith('@')) await mirror(s, d)
         else await link(s, d)
       } else if (st.isFile()) await copyFile(s, d)
@@ -232,19 +164,12 @@ async function mirrorModules(root, tmp) {
   return count
 }
 
-/**
- * What a run killed half way leaves (#1182 review): its worktree folder in the temporary folder, its
- * registration in the checkout, refs it fetched. Removed at the start of each run: the folders of
- * processes that have ended, and this one's (it runs one merge at a time), the registrations git no
- * longer finds, and every fetched ref (one driver at a time holds the queue). Best effort.
- */
 export async function sweep(root, base = tmpdir()) {
   const names = await readdir(base).catch(() => [])
   for (const name of names.filter((n) => n.startsWith(TMP_PREFIX))) {
     const pid = Number(name.slice(TMP_PREFIX.length).split('-')[0])
     if (pid !== process.pid && alive(pid)) continue
     const path = join(base, name)
-    // Its links first: neither git nor the removal below may follow one into the checkout
     await dropLinks(path)
     await git(root, ['worktree', 'remove', '--force', path]).catch(() => {})
     await rm(path, { recursive: true, force: true }).catch(() => {})
@@ -254,7 +179,6 @@ export async function sweep(root, base = tmpdir()) {
   for (const r of refs) await git(root, ['update-ref', '-d', r]).catch(() => {})
 }
 
-/** `git diff --numstat` lines as `{ file, added, removed }` (null counts for a binary file). */
 const numstat = (text) =>
   text
     .split('\n')
@@ -265,11 +189,6 @@ const numstat = (text) =>
     })
 export const statLine = (s) => `${s.file} ${s.added === null ? '(binary)' : `+${s.added} -${s.removed}`}`
 
-/**
- * Runs one command of the list in `cwd`, without a shell, with `commandEnv`. On Windows a command that is a `.cmd`
- * shim (pnpm, npx) cannot be started that way, so one that is not found is tried once more through
- * cmd.exe, with its arguments quoted; the list is project.json's, never input from outside.
- */
 function run(cwd, argv, timeoutMs, extraEnv = {}) {
   const once = (file, args, extra = {}) =>
     runProgram(file, args, { cwd, timeoutMs, maxBuffer: 64 * 1024 * 1024, env: { ...commandEnv(), ...extraEnv }, ...extra })
@@ -288,7 +207,6 @@ const lastLine = (s) =>
     .filter(Boolean)
     .at(-1) ?? ''
 
-/** A command that failed, in one line: how, and the last line it wrote. */
 function failure(argv, e, timeoutMs) {
   if (e.killed) return `${commandLine(argv)} did not finish within ${Math.round(timeoutMs / 60_000)} minutes`
   if (e.code === 'ENOENT') return `${argv[0]} was not found`
@@ -296,14 +214,8 @@ function failure(argv, e, timeoutMs) {
   return `${commandLine(argv)} failed (exit ${e.code ?? '?'})${said ? `: ${said.length > 200 ? `${said.slice(0, 199)}…` : said}` : ''}`
 }
 
-/** Whether `a` is an ancestor of `b` in `dir`; false on any error, as when a landed head is not in the checkout (a deleted branch). */
 const ancestor = (dir, a, b) => isAncestor(dir, a, b).catch(() => false)
 
-/**
- * The pull request the queue landed as a squash whose original commits `branchTip` still carries: of
- * `landed` (`{ pr, head }`, the queue's merged items), those whose head is in the branch and not in the
- * default branch (squashed, not merged), the nearest one (the others are under it). Null when none.
- */
 export async function landedUnder(dir, landed, branchTip, mainTip) {
   let best = null
   for (const l of landed ?? []) {
@@ -314,12 +226,6 @@ export async function landedUnder(dir, landed, branchTip, mainTip) {
   return best
 }
 
-/**
- * Rebases the branch (checked out detached in `tmp` at `branchTip`) onto the default branch without
- * the commits of `under`, the pull request the queue landed as a squash, and pushes it with a lease on
- * `branchTip`. Answers as mergeMain does; `steps` gain `rebase` (`dropped`: that pull request, `files`
- * when it conflicted) and `push` (`lease: true`).
- */
 async function restack({ root, tmp, remote, branch, branchTip, mainTip, defaultBranch, under, renew, clock, steps, handoff }) {
   const started = clock()
   const how = `git rebase --onto ${defaultBranch} ${short(under.head)}`
@@ -342,7 +248,6 @@ async function restack({ root, tmp, remote, branch, branchTip, mainTip, defaultB
   if (!renew()) return { outcome: 'yielded' }
   const pushing = clock()
   try {
-    // A lease on the head that was read: refused when the branch moved since (its author pushed)
     await git(root, ['push', '--quiet', `--force-with-lease=refs/heads/${branch}:${branchTip}`, remote, `${sha}:refs/heads/${branch}`])
   } catch (e) {
     const [tip] = await fetchRefs(root, remote, [`refs/heads/${branch}`], REF_SPACE).catch(() => [null])
@@ -356,21 +261,6 @@ async function restack({ root, tmp, remote, branch, branchTip, mainTip, defaultB
   return { outcome: 'pushed', sha, files: [], steps, dropped: under.pr }
 }
 
-/**
- * Merges `defaultBranch` into the pull request's branch and, when the conflicts are mechanical,
- * regenerates them, commits and pushes. `pr` is what GitHub said (`headRefName`, `headRefOid`);
- * `dir` a checkout of `repo`; `conflicts` the lists (`mechanical`, `never`, `timeoutMs`); `renew`
- * answers whether this is still the driver (asked before the push). Answers one of:
- * - `{ outcome: 'pushed', sha, files, steps }`: the merge is on the branch now;
- * - `{ outcome: 'handoff', files, why, steps }`: nothing pushed, and why, for the author session;
- * - `{ outcome: 'moved' }`: the branch is not at the head GitHub reported (look again next poll);
- * - `{ outcome: 'superseded', tip, steps }`: the push was refused because the branch moved while the
- *   queue worked (its author pushed first): nothing to tell, the queue takes that head;
- * - `{ outcome: 'yielded' }`: another driver holds the queue now; nothing pushed.
- * `steps` are `{ step, ms, … }`: `merge` (with the conflicted files), `regenerate` (the commands,
- * and `stat`: each regenerated file's lines added and removed against the default branch's version),
- * `push` (the commit), `superseded`.
- */
 export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew, landed = [], clock = now }) {
   const branch = pr.headRefName
   const steps = []
@@ -389,11 +279,9 @@ export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew
   await sweep(root)
   try {
     const [mainTip, branchTip] = await fetchRefs(root, remote, [`refs/heads/${defaultBranch}`, `refs/heads/${branch}`], REF_SPACE)
-    // GitHub and the remote can disagree for a moment after a push: read it again on the next poll
     if (branchTip !== pr.headRefOid) return { outcome: 'moved' }
     tmp = await mkdtemp(join(tmpdir(), `${TMP_PREFIX}${process.pid}-`))
     await git(root, [...HOOKS_OFF, 'worktree', 'add', '--detach', '--quiet', tmp, branchTip])
-    // Stacked on a pull request the queue landed as a squash: its old commits go, not main comes in
     const under = await landedUnder(tmp, landed, branchTip, mainTip)
     if (under) return await restack({ root, tmp, remote, branch, branchTip, mainTip, defaultBranch, under, renew, clock, steps, handoff })
     const message = `Merge ${defaultBranch} into ${branch}`
@@ -404,8 +292,6 @@ export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew
       files = (await git(tmp, ['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean)
       if (!files.length) throw e
     }
-    // "Already up to date": the default branch is in the branch already, yet GitHub says it conflicts.
-    // There is nothing to push, and waiting for a new head would wait forever: a session looks at it
     if (!files.length && (await git(tmp, ['rev-parse', 'HEAD'])).trim() === branchTip)
       return handoff(`GitHub says it conflicts, but ${defaultBranch} at ${short(mainTip)} is already merged into ${branch}, so the queue has nothing to push. Look at the pull request on GitHub.`)
     steps.push({ step: 'merge', ms: clock() - started, files, main: mainTip })
@@ -417,15 +303,10 @@ export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew
     let sha
     if (files.length) {
       const regenerating = clock()
-      // The default branch's version of each, then the commands regenerate them from the merged sources
       for (const f of files) {
         await git(tmp, ['checkout', '--theirs', '--', f]).catch(() => git(tmp, ['rm', '--quiet', '--', f]))
       }
       const timeoutMs = conflicts.timeoutMs ?? 30 * 60_000
-      // node_modules, decided once the lockfile is regenerated (#1182 review): the merged lockfile is
-      // main's and the checkout's, so the checkout's node_modules are linked and no install runs; or
-      // it is not, and the list's installs run, with --ignore-scripts (a native module may then be
-      // missing, and its command fails: handed off)
       let modules = null
       const prepare = async () => {
         if (modules) return
@@ -444,16 +325,12 @@ export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew
         if (!lockfileOnly) await prepare()
         if (install && !lockfileOnly && modules === 'linked') continue
         try {
-          // CC_LINT_BASE: main's tip just fetched, not an `origin/main` the checkout may not have. The allowlists read it: the lint's
-          // check compares with main's lists (#1423), and the OS layer's (`os:tighten` for the renames since main,
-          // tooling/os-layer.test.ts for no line new against main's list, #1599)
           await run(tmp, argv, timeoutMs, { CC_LINT_BASE: mainTip })
         } catch (e) {
           await git(tmp, ['merge', '--abort']).catch(() => {})
           return handoff(`The queue merged ${defaultBranch} into ${branch} itself and could not regenerate ${listSome(files, 6)}: ${failure(argv, e, timeoutMs)}. It pushed nothing.`, files)
         }
       }
-      // Only what the list names, or what conflicted: anything else a command wrote stays behind
       const changed = (await git(tmp, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']))
         .split('\0')
         .filter(Boolean)
@@ -470,10 +347,6 @@ export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew
         await git(tmp, ['merge', '--abort']).catch(() => {})
         return handoff(`The queue merged ${defaultBranch} into ${branch} itself and ran ${plan.commands.map(commandLine).join(', ')}, but ${listSome([...new Set([...left, ...marked])], 6)} still conflict${left.length + marked.length === 1 ? 's' : ''}. It pushed nothing.`, files)
       }
-      // What regenerating made of each file, against the default branch's version: a golden approved
-      // without a person is at least visible to one (the commit and the queue's event both say it)
-      // Files the commands changed that did not conflict (`pnpm lint:tighten` lowers every allowlist the merged tree no longer
-      // needs, #1423) are in the commit too, so they are shown with the rest
       const extra = named.filter((p) => !files.includes(p))
       const stat = numstat(await git(tmp, ['diff', '--cached', '--numstat', '--no-renames', mainTip, '--', ...files, ...extra]))
       const body = [
@@ -489,10 +362,8 @@ export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew
     if (!renew()) return { outcome: 'yielded' }
     const pushing = clock()
     try {
-      // Never forced: a fast-forward of the head that was read, refused when the branch moved since
       await git(root, ['push', '--quiet', remote, `${sha}:refs/heads/${branch}`])
     } catch (e) {
-      // Refused because the branch moved meanwhile (its author pushed first): that head is the news
       const [tip] = await fetchRefs(root, remote, [`refs/heads/${branch}`], REF_SPACE).catch(() => [null])
       if (tip && tip !== branchTip) {
         steps.push({ step: 'superseded', ms: clock() - pushing, sha, tip })
@@ -507,7 +378,6 @@ export async function mergeMain({ repo, pr, defaultBranch, dir, conflicts, renew
     return handoff(`The queue could not merge ${defaultBranch} into ${branch} itself: ${e.message}`)
   } finally {
     if (tmp) {
-      // The links into the checkout's node_modules go first, unfollowed
       await dropLinks(tmp)
       await git(root, ['worktree', 'remove', '--force', tmp]).catch(() => {})
       await rm(tmp, { recursive: true, force: true }).catch(() => {})

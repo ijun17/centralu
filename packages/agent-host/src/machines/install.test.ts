@@ -12,27 +12,14 @@ import { installCommand, installRemote, installScript, nodeCommand, preflight, p
 import { VERSION_WORD } from '../links/registry.js'
 import { powershell } from '../os.js'
 import { connectionCommand, SshTunnel, WINDOWS_INLINE_MAX, type RemoteCommand, type RemoteSpec } from '../links/tunnel.js'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { findHostEntry } from '../../../../packaging/npm/centralu/bin/platform.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { POINTER_WORD } from '../../../../packaging/npm/centralu/bin/serve-install.mjs'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 
-/**
- * The installer of plan §10.2 (#82, phase 3 step 3). The scripts run for real: a fake `ssh` hands
- * the remote command to this machine's `sh`, under a fake HOME, with `uname` and `getconf` saying
- * "Linux x86_64, glibc 2.39"; Node archives and npm packages come from a fake registry on loopback
- * (fake-registry.test-helpers.ts). The "pinned Node" in the archive is a script that runs this Node.
- */
-
 const SERVE_MJS = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packaging/npm/centralu/bin/serve.mjs')
 const NODE_V = '24.21.0'
 
-/*
- * A version word is written into commands and pointer lines by three programs that cannot import each other: the hub,
- * the launcher there, and the script the hub sends (which runs alone). One rule, held in each
- */
 describe('the word a version is written as', () => {
   it('is the same rule in the hub, the launcher and the script the hub sends', () => {
     const sent = /^const WORD = (\/.+\/)$/m.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'remote-install.mjs'), 'utf8'))?.[1]
@@ -81,8 +68,6 @@ describe('the install scripts per shell (plan §10.2)', () => {
   const params = { version: '0.1.0-beta.14', node: NODE_V, platform: 'win32-x64' as const, hub: 'h', packages: [{ name: 'centralu', tarball: 'https://registry.npmjs.org/centralu/-/centralu-0.1.0-beta.14.tgz', integrity: `sha512-${'A'.repeat(86)}==` }] }
 
   it('fits cmd.exe\'s command line on Windows, sending a long step\'s script on stdin (#482 follow-up)', () => {
-    // Windows OpenSSH's default shell is cmd.exe, which takes 8,191 characters; the installer's step is
-    // several times that as one -EncodedCommand ("The command line is too long.", measured 2026-10-11)
     const steps = (spec: RemoteSpec) => [
       preflightCommand(spec),
       nodeCommand(spec, { version: NODE_V, url: 'https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip', sha256: 'a'.repeat(64) }),
@@ -93,10 +78,8 @@ describe('the install scripts per shell (plan §10.2)', () => {
         const line = typeof cmd === 'string' ? cmd : cmd.command
         expect(line.length).toBeLessThanOrEqual(WINDOWS_INLINE_MAX)
         expect(line).toMatch(/^powershell -NoProfile -NonInteractive -EncodedCommand [A-Za-z0-9+/=]+$/)
-        // The script as base64, then the line that ends it (stdin-frame.test.ts)
         if (typeof cmd !== 'string') expect(cmd.stdin).toMatch(/^[A-Za-z0-9+/=]+\n\.\n$/)
       }
-      // The installer step is the one that does not fit: it goes on stdin, whole
       const install = steps(spec)[2]!
       expect(typeof install).toBe('object')
       const script = Buffer.from((install as { stdin: string }).stdin, 'base64').toString('utf8')
@@ -112,28 +95,12 @@ describe('the install scripts per shell (plan §10.2)', () => {
     expect(ps.indexOf('node_hash')).toBeLessThan(ps.indexOf('tar.exe') + 100)
   })
 
-  /*
-   * #849, for real: System32's tar takes its arguments in the ANSI code page, so with the data folder under a profile
-   * named outside it, the archive's path reached tar as "?????" and the step said "fail unpack node". The pinned Node is
-   * this Node, zipped and served from loopback.
-   */
   it.runIf(process.platform === 'win32')('on Windows, installs Node into a data folder named outside the ANSI code page', async () => {
     const { out, placed } = await windowsNodeStep('ทดสอบ-😀')
     expect(out).toBe('CENTRALU-INSTALL node ok')
     expect(placed).toBe(true)
   }, 120_000 * SLOW)
 
-  /*
-   * #368: on windows-2022 runners the step failed now and then with "Access to the path '…\.partial-node-…\keep' is
-   * denied", at the rename that puts `keep` in place right after the node.exe in it, just unpacked, was run. Measured
-   * on Windows 11: a process running that node.exe, or one holding it open while letting it be deleted, does not stop
-   * the rename; one holding it without letting it be deleted does ("in use"). "Access denied" there is what a file
-   * system filter answers while it looks at the file: an on-access scanner, on a new executable, which a real install
-   * meets as well. Here a process holds the file, without letting it be deleted, for a second and a half from the
-   * moment it is in `keep`; the step waits it out. The step is told to wait for that process before its rename
-   * (CENTRALU_TEST_NODE_PLACE_GATE, a file the process creates once it holds the node.exe): on a fast runner the rename
-   * otherwise came before the process had opened the file, and nothing was tested.
-   */
   it.runIf(process.platform === 'win32')('on Windows, places Node even when something still holds the node.exe it just ran', async () => {
     const { out, placed, held } = await windowsNodeStep('held', { holdMs: 1_500 })
     expect(held, 'the stand-in for the scanner never got hold of keep\\node.exe').toBe(true)
@@ -141,11 +108,6 @@ describe('the install scripts per shell (plan §10.2)', () => {
     expect(placed).toBe(true)
   }, 120_000 * SLOW)
 
-  /**
-   * The Node step's PowerShell script run for real against a zip of this Node served from loopback, the data folder
-   * named `name`. `holdMs`: a PowerShell beside it opens `keep\node.exe` as soon as it is there, sharing read only,
-   * and keeps it that long, as a scanner does; the step renames `keep` only once that PowerShell says it holds the file.
-   */
   async function windowsNodeStep(name: string, o: { holdMs?: number } = {}): Promise<{ out: string; placed: boolean; held: boolean }> {
     const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-node-step-')))
     const top = 'node-v24.21.0-win-x64'
@@ -178,10 +140,6 @@ describe('the install scripts per shell (plan §10.2)', () => {
     }
   }
 
-  /**
-   * Opens `<remote>\.partial-node-*\keep\node.exe` the moment it appears, sharing read only, for `ms`. Once it holds the
-   * file it creates `gate`, which the step waits for before its rename.
-   */
   function holdNodeExe(base: string, remote: string, gate: string, ms: number) {
     const script = join(base, 'hold.ps1')
     writeFileSync(
@@ -217,7 +175,6 @@ exit 1
   })
 })
 
-/** The installer's own module, as the remote runs it */
 type Layout = { root: string; current: string; previous: string; versions: string; node: string; bin: string; lock: string }
 type InstallModule = {
   remoteLayout(dataDir: string): Layout
@@ -229,7 +186,6 @@ type InstallModule = {
   install(p: unknown, o: { dataDir: string; platform: string }): Promise<unknown>
 }
 
-/** Windows looks a relative program path up in the working directory first: tar is named by a whole path (#428) */
 describe('remote-install.mjs: the tar it runs', () => {
   it('is System32\'s on Windows, never under a SystemRoot that is not a whole path from a drive', async () => {
     const mod = (await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'remote-install.mjs')).href)) as InstallModule
@@ -241,10 +197,6 @@ describe('remote-install.mjs: the tar it runs', () => {
   })
 })
 
-/**
- * #849: Windows' tar (System32, bsdtar) takes its arguments in the ANSI code page, so a data folder under a profile whose
- * name is outside it (another script, an emoji) reached tar as "?????" and every unpack failed. Real tar, real folder.
- */
 describe('remote-install.mjs: unpacking under a folder named outside the ANSI code page', () => {
   it('unpacks the package there', async () => {
     const mod = (await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'remote-install.mjs')).href)) as InstallModule
@@ -281,9 +233,6 @@ describe('remote-install.mjs: the pointer files (plan §10.1, S11)', () => {
     const ino = () => statSync(file, { bigint: true }).ino
     const before = ino()
     mod.writeAtomic(file, '1.0.1 24.21.0\n')
-    // A new inode: the reader had the old file whole, or has the new one whole. Compared as
-    // bigints: an NTFS file id is above 2^53, and as Numbers the old file's id and the next one
-    // came out equal on Windows (#368, path-guard.ts)
     expect(ino()).not.toBe(before)
     expect(readFileSync(file, 'utf8')).toBe('1.0.1 24.21.0\n')
     expect(readdirSync(dir)).toEqual(['current'])
@@ -298,7 +247,6 @@ describe('remote-install.mjs: the pointer files (plan §10.1, S11)', () => {
     mod.switchTo(l, { version: '1.0.1', node: NODE_V })
     expect(readFileSync(l.current, 'utf8')).toBe(`1.0.1 ${NODE_V}\n`)
     expect(readFileSync(l.previous, 'utf8')).toBe(`1.0.0 ${NODE_V}\n`)
-    // The same version again moves nothing: previous stays the rollback target
     mod.switchTo(l, { version: '1.0.1', node: NODE_V })
     expect(readFileSync(l.previous, 'utf8')).toBe(`1.0.0 ${NODE_V}\n`)
   })
@@ -327,13 +275,10 @@ describe('remote-install.mjs: one installer at a time (install.lock)', () => {
   }
 
   it('treats a lock folder with no pid in it yet as held, not as stale', () => {
-    // Another installer between making the folder and writing its pid (how an older hub's installer
-    // takes it): taking it over here would put two installers in one data folder
     fresh()
     mkdirSync(l.lock)
     expect(busy(() => mod.lock(l))).toBe('busy')
     expect(existsSync(l.lock)).toBe(true)
-    // …until it is old enough that its installer died between the two
     const old = new Date(Date.now() - 120_000)
     utimesSync(l.lock, old, old)
     mod.lock(l)()
@@ -364,7 +309,6 @@ describe('remote-install.mjs: one installer at a time (install.lock)', () => {
   it('unlocks only a lock that is still its own', () => {
     fresh()
     const unlock = mod.lock(l)
-    // Taken over meanwhile (this run judged stale by another): the other installer's lock stays
     writeFileSync(join(l.lock, 'token'), 'someone else')
     unlock()
     expect(existsSync(l.lock)).toBe(true)
@@ -403,7 +347,6 @@ describe('remote-install.mjs: replacing a version folder and naming pointers', (
     expect(readdirSync(l.root).sort()).toEqual(['versions'])
   })
 
-  // The switcher writes the pointers of a switch (serve-switch.mjs, plan §10.5a), in the layout this installer places
   it('refuses a previous that names a version that is not there, and writes neither pointer', async () => {
     const { setPointers } = (await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '../../../../packaging/npm/centralu/bin/serve.mjs')).href)) as {
       setPointers(dataDir: string, current: { version: string; node: string }, previous: { version: string; node: string } | null, platform: string): void
@@ -417,14 +360,11 @@ describe('remote-install.mjs: replacing a version folder and naming pointers', (
     expect(() => setPointers(dir, current, { version: '0.5.0', node: NODE_V }, 'linux')).toThrow(`Centralu 0.5.0 on Node ${NODE_V} is not there`)
     expect(readFileSync(l.current, 'utf8')).toBe(`0.9.0 ${NODE_V}\n`)
     expect(existsSync(l.previous)).toBe(false)
-    // With a previous that is there, both are written
     setPointers(dir, current, null, 'linux')
     expect(readFileSync(l.current, 'utf8')).toBe(`1.0.0 ${NODE_V}\n`)
   })
 })
 
-// A Linux remote, played by this machine's sh, uname and tar. Windows has none of them to be that remote; its counterpart,
-// a Windows remote played by a real PowerShell, is install-windows.test.ts.
 describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh into a real sh (plan §10.2)', () => {
   let root: string
   let home: string
@@ -459,10 +399,7 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     root = mkdtempSync(join(tmpdir(), 'cc-install-'))
     home = join(root, 'home')
     mkdirSync(home, { recursive: true })
-    // What a Node archive carries beyond what the install keeps
     machine = linuxRemote(root, NODE_V, { 'include/node/node.h': '/* 67 MB in the real one */', 'lib/node_modules/npm/package.json': '{}' })
-    // 9.9.1 to 9.9.3 as published before the host-only packages; 9.9.4 and 9.9.5 with one, as a
-    // release publishes it now: beside the platform package, which npm installs keep using
     reg = await fakeRegistry([...pkgs('9.9.1'), ...pkgs('9.9.2'), ...pkgs('9.9.3'), ...pkgs('9.9.4'), hostOnly('9.9.4'), ...pkgs('9.9.5'), hostOnly('9.9.5')])
     reg.addNodeArchive(machine.archive)
     runtime = machine.runtime
@@ -483,15 +420,12 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
   it('installs Node pruned and both packages beside it, writes the launcher and current, and the lookup runs it', async () => {
     const r = await install('9.9.1')
     expect(r).toEqual({ current: { version: '9.9.1', node: NODE_V }, previous: null, removed: [], left: [] })
-    // Node: the binary and its licence, nothing of npm or the headers (plan S6)
     expect(readdirSync(remote('node', `v${NODE_V}`)).sort()).toEqual(['LICENSE', 'bin'])
     expect(existsSync(remote('versions', '9.9.1', 'node_modules', '@centralu', 'linux-x64', 'host', 'main.mjs'))).toBe(true)
     expect(existsSync(remote('versions', '9.9.1', 'node_modules', '@centralu', 'linux-x64', 'Centralu.AppImage'))).toBe(false)
     expect(JSON.parse(readFileSync(remote('versions', '9.9.1', 'install.json'), 'utf8'))).toMatchObject({ version: '9.9.1', node: NODE_V, platform: 'linux-x64' })
     expect(readFileSync(remote('current'), 'utf8')).toBe(`9.9.1 ${NODE_V}\n`)
-    // Nothing half-done is left behind
     expect(readdirSync(remote()).filter((n) => n.startsWith('.'))).toEqual([])
-    // The hub's lookup now finds the managed launcher, which runs current's centralu.mjs on its Node
     const out = execFileSync('/bin/sh', ['-c', connectionCommand({ shell: 'posix' })], { env: env(), encoding: 'utf8' })
     expect(JSON.parse(out)).toEqual({ ran: '9.9.1', argv: ['serve', '--connection'], managed: '1' })
   }, 60_000 * SLOW)
@@ -516,7 +450,6 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     expect(existsSync(v('node_modules', '@centralu', 'host-linux-x64', 'host', 'main.mjs'))).toBe(true)
     expect(existsSync(v('node_modules', '@centralu', 'linux-x64'))).toBe(false)
     expect(JSON.parse(readFileSync(v('install.json'), 'utf8')).packages.map((p: { name: string }) => p.name)).toEqual(['centralu', '@centralu/host-linux-x64'])
-    // The shim's own lookup, resolving from where the installed centralu.mjs sits, finds that host
     const req = createRequire(v('node_modules', 'centralu', 'bin', 'centralu.mjs'))
     const found = findHostEntry('linux', 'x64', {
       resolveRoot: (name: string) => {
@@ -541,7 +474,6 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     expect(existsSync(remote('current'))).toBe(false)
   }, 60_000 * SLOW)
 
-  // Pruning is the switch's (serve --switch, plan §10.5a): an install that activates keeps every version it finds
   it('moves the old current to previous at each install and removes nothing: a third version keeps the first', async () => {
     await install('9.9.1')
     const launcher = readFileSync(remote('bin', 'centralu'))
@@ -551,7 +483,6 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
     const third = await install('9.9.3')
     expect(third).toMatchObject({ current: { version: '9.9.3' }, previous: { version: '9.9.2' }, removed: [] })
     expect(readdirSync(remote('versions')).sort()).toEqual(['9.9.1', '9.9.2', '9.9.3'])
-    // The launcher was written once and never again (S8)
     expect(readFileSync(remote('bin', 'centralu'))).toEqual(launcher)
   }, 90_000 * SLOW)
 
@@ -589,7 +520,6 @@ describe.skipIf(process.platform === 'win32')('installRemote over a fake ssh int
 })
 
 describe('an install step that did not answer as asked', () => {
-  // What the machine answered is given whole, however long (owner 12-05 Q5: no cap nobody stated)
   it('says the whole answer', () => {
     const long = `placed ${'1.0.0 '.repeat(60).trim()}`
     expect(() => readStep({ code: 0, stdout: `${STEP} ${long}

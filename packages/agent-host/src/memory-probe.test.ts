@@ -14,7 +14,6 @@ afterEach(async () => {
   for (const r of roots.splice(0)) await removeTree(r)
 })
 
-/** A probe over a folder of the test's own, with a fixed host sample and a snapshot that writes a small file */
 function probe(o: { snapshot?: (path: string) => Promise<number>; os?: Os } = {}) {
   const root = tempRoot('cc-memory-probe-')
   roots.push(root)
@@ -57,7 +56,6 @@ describe('the memory probe', () => {
     switchOn()
     await p.tick()
     expect(p.report({ counts: { domElements: 900, 'store.chatItems': 4000 } })).toEqual({ on: true })
-    // A window that only asks writes nothing
     expect(p.report({})).toEqual({ on: true })
     await p.tick()
     expect(lines()).toEqual([
@@ -106,7 +104,6 @@ describe('the memory probe', () => {
     if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
     const written = readFileSync(join(dir, '7.jsonl'), 'utf8')
     expect(written).toMatch(/"snapshot":\{"ms":\d+,"mb":[\d.]+\}/)
-    // A second ask in the same millisecond finds the file there and writes nothing over it
     writeFileSync(join(dir, 'snapshot'), '')
     await p.tick()
     expect(readFileSync(join(dir, '7.jsonl'), 'utf8')).toContain('"failed":"EEXIST"')

@@ -1,10 +1,6 @@
 import { useRef } from 'react'
 import { Fold } from './Fold.jsx'
 
-/**
- * What a list shows when reading it failed (#850 item 8): what, why, and Retry, where its "empty" line would be. A
- * failed read drawn as empty ("No changes") says there is nothing when nobody answered. `className` places it.
- */
 export function LoadFailed({
   what,
   error,
@@ -12,7 +8,6 @@ export function LoadFailed({
   className = '',
   testId,
 }: {
-  /** What was being read, as it ends "Could not read …" */
   what: string
   error: string
   onRetry?: () => void
@@ -39,10 +34,6 @@ export function LoadFailed({
   )
 }
 
-/**
- * `LoadFailed` for a list that can fail and recover on screen (a search): it folds in and out
- * (docs/design-system.md §9), keeping the last reason for its exit so the words do not blank while it leaves.
- */
 export function LoadFailedFold({ error, ...rest }: { what: string; error: string | null; onRetry?: () => void; className?: string; testId?: string }) {
   const last = useRef('')
   if (error !== null) last.current = error

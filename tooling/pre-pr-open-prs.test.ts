@@ -3,24 +3,15 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { prePr, realRunners } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { guardWarnings } from '../scripts/pre-pr-open-prs.mjs'
 import { fakeRunners, git, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 import { GUARDS } from './guards.js'
 
 yieldBetweenTests()
 
-/** Git's empty tree: a diff from it holds every file */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
-/**
- * A repository-wide guard a branch adds is run against the open pull requests with the branch merged in, and
- * the ones it would fail are listed, as warnings: never a refusal. The pull requests' heads are served by a
- * real bare repository under refs/pull/N/head, as GitHub does; `gh` and vitest are fakes. The fake guard
- * `tooling/guard.test.ts` says `no <word> in <folder>` and fails when a file of the folder holds the word.
- */
 describe('pre-pr and the guards a branch adds', () => {
   let repo = ''
   let bare = ''
@@ -32,12 +23,7 @@ describe('pre-pr and the guards a branch adds', () => {
     git(repo, 'add', '-A')
     git(repo, 'commit', '-q', '-m', message)
   }
-  /** src/notes.txt with its first and last lines as given: the branch changes the first, a pull request the last, and they merge */
   const notes = (first: string, last: string) => `${[first, ...Array.from({ length: 8 }, (_, i) => `line ${i + 2}`), last].join('\n')}\n`
-  /**
-   * A pull request: a branch off main, served as refs/pull/N/head, listed with its files. It changes src/notes.txt, as the branch
-   * does, unless `apart`
-   */
   const openPr = (number: number, files: Record<string, string>, over: Record<string, unknown> = {}, apart = false) => {
     git(repo, 'checkout', '-q', '-b', `pr${number}`, 'main')
     for (const [path, text] of Object.entries(files)) write(path, text)
@@ -52,7 +38,6 @@ describe('pre-pr and the guards a branch adds', () => {
   const GUARD = 'no banned in src :: src :: banned\n'
   const clock = { t: 0 }
   let step = 1000
-  // How long a test file takes where it is not `step`
   const fileMs: Record<string, number> = {}
   const vitestCalls: string[][] = []
   const vitestPatterns: (string | undefined)[] = []
@@ -61,12 +46,10 @@ describe('pre-pr and the guards a branch adds', () => {
     return {
       ...fake.runners,
       gh: () => JSON.stringify(prs),
-      // `needs-install` in a worktree: its dependencies would need an install, which a guard run does not do
       prepare: (dir: string, _root: string, options?: { linkOnly?: boolean }) => (options?.linkOnly && existsSync(join(dir, 'needs-install')) ? false : undefined),
       vitest: (dir: string, files: string[], options?: { testNamePattern?: string }) => {
         vitestCalls.push(files)
         vitestPatterns.push(options?.testNamePattern)
-        // The files run side by side: the pass ends with the slowest
         const startTime = clock.t
         clock.t += Math.max(...files.map((f) => fileMs[f] ?? step))
         return {
@@ -92,7 +75,6 @@ describe('pre-pr and the guards a branch adds', () => {
       ...extra,
     }
   }
-  // The guards at the head are not what is under test here: their runs would take the clock's time
   const AT_HEAD = { 'repo-guards': 'the guards at the head are tested above' }
   const run = (rs: ReturnType<typeof runners>, over: Record<string, unknown> = {}) =>
     prePr({ cwd: repo, head: 'feat', main: 'main', remote: 'origin', fetch: false, runners: rs, now: () => clock.t, ...over, exempt: { revert: 'the fake guard is not what is under test', ...AT_HEAD, ...(over.exempt as object) } })
@@ -101,7 +83,6 @@ describe('pre-pr and the guards a branch adds', () => {
     throw new Error('gh was called')
   }
 
-  // The repository and its origin every test starts from, built once and copied (the init, the commit and the origin per test were most of the setup)
   let template = ''
   let templateBare = ''
   beforeAll(() => {
@@ -128,7 +109,6 @@ describe('pre-pr and the guards a branch adds', () => {
     for (const f of Object.keys(fileMs)) delete fileMs[f]
     vitestCalls.length = 0
     vitestPatterns.length = 0
-    // Each test copies the template's repository and its own origin: no test writes to another's
     repo = tempDir('cc-prepr-guard-')
     bare = tempDir('cc-prepr-bare-')
     cpSync(template, repo, { recursive: true })
@@ -147,10 +127,6 @@ describe('pre-pr and the guards a branch adds', () => {
     write('src/notes.txt', notes('feat', 'line 10'))
     commit('feat: a guard')
   }
-  /**
-   * The guard with the fix it comes with: main has a banned word and the branch removes it, so the guard fails without the
-   * branch, the revert check finds nothing, and the run goes on to the guards
-   */
   const addGuardWithFix = () => {
     git(repo, 'checkout', '-q', 'main')
     write('src/old.txt', 'banned once\n')
@@ -164,7 +140,6 @@ describe('pre-pr and the guards a branch adds', () => {
   it("reads the guards tooling/guards.ts declares, and the ones a range of commits changes, with the checkout's own tsx", () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const declared = GUARDS.map(({ test, tests }) => (tests ? { test, tests } : { test }))
-    // From the empty tree every file is new, each guard's test with it
     expect(realRunners.guards(root, EMPTY_TREE, 'HEAD')).toEqual({ guards: declared, changed: GUARDS.map((g) => g.test) })
     expect(realRunners.guards(root, 'HEAD', 'HEAD')).toEqual({ guards: declared, changed: [] })
   }, 60_000 * SLOW)
@@ -177,12 +152,10 @@ describe('pre-pr and the guards a branch adds', () => {
     const own = { number: 25, title: 'this branch', headRefName: 'feat-renamed', headRefOid: git(repo, 'rev-parse', 'feat'), isDraft: false }
     const r = run(runners([bad, clean, draft, own]))
     expect(guardsOf(r)).toEqual(['#21 "pull request 21" (pr21) would fail tooling/guard.test.ts > no banned in src with this branch merged in: AssertionError: src/bad.txt holds "banned". Fix it in this change, or tell its author.'])
-    // The guard ran against 21 and 22 only: not the draft, not this branch's own
     expect(vitestCalls).toEqual([['tooling/guard.test.ts'], ['tooling/guard.test.ts']])
     expect(r.notes).toContain('tooling/guard.test.ts run against 2 open pull request(s): 1 would fail, 0 skipped, 0 not reached.')
     expect(r.findings).toEqual([])
     expect(r.ok).toBe(true)
-    // None failing and none left: no warning
     expect(guardWarnings({ failing: [], skipped: [], unchecked: [] }, ['a.test.ts'])).toEqual([])
   })
 
@@ -199,7 +172,6 @@ describe('pre-pr and the guards a branch adds', () => {
     const only = ['#21 "pull request 21" (pr21) would fail tooling/guard.test.ts > no banned in src with this branch merged in: AssertionError: src/bad.txt holds "banned". Fix it in this change, or tell its author.']
     expect(guardsOf(run(runners([pr])))).toEqual(only)
     expect(vitestPatterns).toEqual(['banned'])
-    // Two guards' patterns in one run: a test one names in its own file only, so the other file's "other" is no guard of it
     declare([{ test: 'tooling/guard.test.ts', tests: 'banned' }, { test: 'tooling/plain.test.ts', tests: 'worse|other' }], 'feat: a second guard')
     vitestPatterns.length = 0
     expect(guardsOf(run(runners([pr])))).toEqual(only)
@@ -258,7 +230,6 @@ describe('pre-pr and the guards a branch adds', () => {
   it('stops at its time limit and names the pull requests it did not reach', () => {
     addGuard()
     const prs = [21, 22, 26].map((n) => openPr(n, { [`src/p${n}.txt`]: 'fine\n' }))
-    // Each guard run takes 1000 ms of the fake clock
     const r = run(runners(prs), { guardsLimitMs: 1500 })
     expect(vitestCalls).toHaveLength(2)
     expect(guardsOf(r)).toEqual(['tooling/guard.test.ts was not run against: #26 (time limit reached).'])
@@ -270,7 +241,6 @@ describe('pre-pr and the guards a branch adds', () => {
     write('src/a.txt', 'mine\n')
     commit('feat: changes a file')
     const prs = [openPr(21, { 'src/p21.txt': 'fine\n' }), openPr(22, { 'src/a.txt': 'theirs\n' }), openPr(26, { 'src/p26.txt': 'fine\n' })]
-    // #21 uses the guards' second; #22 would come after it, with no time left, and conflicts: it says so, where #26, that merges, says the time ran out
     const r = run(runners(prs), { guardsLimitMs: 1000 })
     expect(guardsOf(r)).toEqual(['tooling/guard.test.ts was not run against: #22 (does not merge cleanly with this branch (src/a.txt)); #26 (time limit reached).'])
   })
@@ -279,15 +249,11 @@ describe('pre-pr and the guards a branch adds', () => {
     addGuard()
     step = 31_000
     const prs = [21, 22, 26].map((n) => openPr(n, { [`src/p${n}.txt`]: 'fine\n' }))
-    // 61.5 s in all: two runs of 31 s use it up, though the guards' own limit is ten minutes
     const r = run(runners(prs), { limitMs: 61_500 })
     expect(vitestCalls).toHaveLength(2)
     expect(guardsOf(r)).toEqual(['tooling/guard.test.ts was not run against: #26 (time limit reached).'])
   })
 
-  // #1816: one run of project-board-queue.test.ts takes more than the five minutes a pull request was given, so the guards spent
-  // their ten minutes cutting two runs off half way and learned nothing. The guards took as long in the revert check's run as one
-  // run of them needs at the least: a pull request is started with that much time left or not at all, and given more than five minutes when it took more.
   const withRevert = (rs: ReturnType<typeof runners>, over: Record<string, unknown> = {}) =>
     prePr({ cwd: repo, head: 'feat', main: 'main', remote: 'origin', fetch: false, runners: rs, now: () => clock.t, exempt: AT_HEAD, ...over })
 
@@ -295,7 +261,6 @@ describe('pre-pr and the guards a branch adds', () => {
     addGuardWithFix()
     step = 30_000
     const prs = [21, 22, 26].map((n) => openPr(n, { [`src/p${n}.txt`]: 'fine\n' }))
-    // 100 s in all: the revert check's run takes 30 s, and the guards have 70 s left. #21 runs (40 s left), #22 runs (10 s left), and #26 would be cut off
     const r = withRevert(runners(prs), { limitMs: 100_000 })
     expect(vitestCalls).toHaveLength(3)
     expect(guardsOf(r)).toEqual(['tooling/guard.test.ts was not run against: #26 (not started: a run takes about 30 s and 10 s were left).'])
@@ -308,8 +273,6 @@ describe('pre-pr and the guards a branch adds', () => {
     step = 30_000
     fileMs['src/slow.test.mjs'] = 300_000
     const prs = [21, 22, 26].map((n) => openPr(n, { [`src/p${n}.txt`]: 'fine\n' }))
-    // 370 s in all: the revert check's run takes 300 s, because of the slow test, and the guard file in it 30 s. The 70 s left hold
-    // two runs of the guard (sized by the slow test, none would start; without the gate, all three would)
     const r = withRevert(runners(prs), { limitMs: 370_000 })
     expect(vitestCalls.filter((f) => f.length === 1 && f[0] === 'tooling/guard.test.ts')).toHaveLength(2)
     expect(guardsOf(r)).toEqual(['tooling/guard.test.ts was not run against: #26 (not started: a run takes about 30 s and 10 s were left).'])
@@ -319,7 +282,6 @@ describe('pre-pr and the guards a branch adds', () => {
     addGuardWithFix()
     const prs = [openPr(21, { 'src/p21.txt': 'fine\n' })]
     const given: (number | undefined)[] = []
-    // The revert check's run takes 400 s; the guards' run is stopped at the limit it is given
     const cutOff = (clockStep: number) => {
       let calls = 0
       return runners(prs, {
@@ -337,7 +299,6 @@ describe('pre-pr and the guards a branch adds', () => {
     const slow = withRevert(cutOff(400_000))
     expect(given).toEqual([600_000])
     expect(guardsOf(slow)).toEqual(['tooling/guard.test.ts was not run against: #21 (vitest was stopped after 600 s, the most it was given, before it had finished).'])
-    // Quick tests keep the five minutes a pull request always had
     clock.t = 0
     given.length = 0
     const quick = withRevert(cutOff(1_000))
@@ -352,7 +313,6 @@ describe('pre-pr and the guards a branch adds', () => {
     addGuard()
     const r = run(runners([], { gh: noGh }), { exempt: { guards: 'a guard that only reads docs' } })
     expect(r.exempted.map((x: { check: string }) => x.check).sort()).toEqual(['guards', 'repo-guards', 'revert'])
-    // gh unreadable: a warning, not a failure of the run
     const unreadable = run(
       runners([], {
         gh: () => {

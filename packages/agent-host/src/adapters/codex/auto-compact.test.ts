@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * Where a Codex thread compacts by itself (#1376): `model_auto_compact_token_limit` in the per-thread config, on start and on
- * resume, a value that overrides the person's `config.toml` without editing it. Nothing is sent when Centralu does not
- * control it. The client is swapped for a fake and the request parameters inspected, as in verbosity.test.ts.
- */
 const state = vi.hoisted(() => ({ requests: [] as { method: string; params: Record<string, unknown> | undefined }[] }))
 
 vi.mock('./client.js', () => ({

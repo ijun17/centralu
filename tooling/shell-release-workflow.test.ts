@@ -1,21 +1,3 @@
-/**
- * `.github/workflows/shell-release.yml` builds one shell version, once (docs/plans/thin-shell.md §3,
- * §6.1). It is run by hand, rarely, and its output is pinned for every release after it, so a
- * property lost in an edit shows up only on the day a shell version is published, when it is too
- * late: the bytes are out and a second build would be a second identity for macOS.
- *
- * Pinned here:
- * - it runs only when someone asks (`workflow_dispatch`), never on a push, tag or schedule;
- * - it builds on an Apple silicon runner, with no cache, no feature and no secret;
- * - it ad-hoc signs, checks the signature, the identity and what the binary links, and zips
- *   reproducibly (the zip is made twice and compared);
- * - it prints the zip's sha256, the cdhash and the `shell.lock` entry;
- * - it publishes a prerelease `shell-v<N>` that is never marked latest, from a job that builds
- *   nothing, and the only job that can write;
- * - the version comes in through the environment, never pasted into a script.
- *
- * Not a YAML parser, for the reason tooling/release-workflow.test.ts gives.
- */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 
@@ -23,7 +5,6 @@ const WORKFLOW = '.github/workflows/shell-release.yml'
 const text = readFileSync(new URL(`../${WORKFLOW}`, import.meta.url), 'utf8')
 const lines = text.split('\n').filter((l) => !l.trim().startsWith('#'))
 
-/** The lines of one top-level key (`on`, `permissions`, `jobs`) */
 function topLevel(name: string): string[] {
   const start = lines.indexOf(`${name}:`)
   expect(start, `${WORKFLOW} has no top-level "${name}"`).toBeGreaterThan(-1)
@@ -32,7 +13,6 @@ function topLevel(name: string): string[] {
   return end === -1 ? rest : rest.slice(0, end)
 }
 
-/** The lines of one job */
 function job(name: string): string[] {
   const jobs = topLevel('jobs')
   const start = jobs.indexOf(`  ${name}:`)
@@ -61,7 +41,6 @@ describe('the shell release workflow', () => {
 
   it('builds on an Apple silicon runner, from a fresh target folder with no cache', () => {
     const build = job('build').join('\n')
-    // macos-14 and later are arm64 (macos-14 itself is retired, see workflow-runners.test.ts); macos-13 and the -large images are Intel.
     expect(build).toMatch(/runs-on: macos-1[5-9]$/m)
     expect(build).not.toMatch(/rust-cache|actions\/cache/)
     expect(build).toMatch(/shell-bundle\.mts build --out "\$RUNNER_TEMP\/shell" --target-dir "\$RUNNER_TEMP\/shell-target"/)
@@ -80,7 +59,6 @@ describe('the shell release workflow', () => {
     expect(build).toContain("grep -q '^Identifier=app.centralu.agent$'")
     expect(build).toMatch(/lipo -archs .* = "arm64"/)
     expect(build).toMatch(/otool -L .*libSystem\.B\.dylib.*libiconv\.2\.dylib/)
-    // Runs the binary itself, never through LaunchServices.
     expect(text).not.toMatch(/\bopen -/)
     expect(build).toMatch(/s\.testBuild !== false/)
   })
@@ -112,7 +90,6 @@ describe('the shell release workflow', () => {
     expect(guard).toContain('INPUT_VERSION: ${{ inputs.version }}')
     expect(guard).toMatch(/already pins shell/)
     expect(guard).toMatch(/gh release view "shell-v\$INPUT_VERSION"/)
-    // `${{ inputs.* }}` only in `env:` values and names, never inside a script.
     for (const l of lines.filter((x) => x.includes('${{ inputs.'))) expect(l, l).toMatch(/^\s+[A-Z_]+: \$\{\{ inputs\.version \}\}$/)
   })
 })

@@ -7,16 +7,6 @@ import type { AcpLookup } from './lookup.js'
 import type { AcpToolShape } from './profile.js'
 import { listAllPages, offers, SessionList } from './wire.js'
 
-/**
- * The conversations an ACP tool keeps (#2479), each asked of a lookup's process (`withAcpLookup`), and each only of a tool
- * whose `initialize` offers it: a list (`session/list`) and one read back (`session/load`, whose replay is the record).
- */
-
-/**
- * The conversations of `cwd`, newest first. A conversation of another folder is never one of them, whatever the tool lists.
- * Complete only when the tool's whole list was read (`listAllPages`) and none was left out: a row of another folder says
- * the tool's list is not the folder's alone, and a conversation missing from it is then unknown, never gone
- */
 export async function listConversations(lookup: AcpLookup, label: string, shape: AcpToolShape | undefined, cwd: string, limit: number): Promise<ExternalSessionList> {
   if (!offers(lookup.init.agentCapabilities?.sessionCapabilities?.list)) throw new Error(`${label} does not list its past conversations`)
   const here = await canonical(cwd)
@@ -27,12 +17,10 @@ export async function listConversations(lookup: AcpLookup, label: string, shape:
     if (s.cwd && (await canonical(s.cwd)) === here) found.push(summaryOf(s))
     else dropped = true
   }
-  // ACP sets no order for the list
   const newest = found.sort((a, b) => b.updatedAt - a.updatedAt)
   return Object.assign(newest.slice(0, limit), { complete: listed.complete && !dropped && newest.length <= limit })
 }
 
-/** A folder as one key for every spelling of it: its real path (a link, a short name), or its spelling's key when it cannot be read */
 async function canonical(path: string): Promise<string> {
   const os = realOs()
   return os.paths.key(await os.files.promises.realpath(path).catch(() => path))
@@ -40,11 +28,9 @@ async function canonical(path: string): Promise<string> {
 
 function summaryOf(s: z.infer<typeof SessionList>['sessions'][number]): ExternalSessionSummary {
   const at = s.updatedAt ? Date.parse(s.updatedAt) : Number.NaN
-  // A time the tool does not give reads as now: catching up then reads the conversation again, never skips it
   return { externalId: s.sessionId, title: cleanTitle(s.title ?? '') || 'Untitled session', updatedAt: Number.isFinite(at) ? at : Date.now() }
 }
 
-/** The last `limit` lines of conversation `id`, from the replay its load sends */
 export async function readConversation(
   lookup: AcpLookup,
   label: string,
@@ -56,7 +42,6 @@ export async function readConversation(
   if (!lookup.init.agentCapabilities?.loadSession) throw new Error(`${label} cannot read back a past conversation`)
   const history = new ReplayedHistory(shape)
   lookup.onUpdate(id, (u) => history.add(u))
-  // Every update of the replay comes before the answer (measured on all three tools): the answer itself is not read
   await lookup.request('session/load', { cwd, mcpServers: [], sessionId: id }, z.unknown())
   return history.read(limit)
 }

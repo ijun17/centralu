@@ -1,8 +1,3 @@
-/**
- * The launcher's side of a hub's key pairing (#1711, docs/plans/key-pairing.md §4.2, slice 3): `--pair-key` and
- * `--key-paired`, `keys` in serve.json, the probe of the running host and its four outcomes, and the launcher's copy of
- * the key rules held to the host's (`link-keys.ts`) and to the pinned vector.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
@@ -38,7 +33,6 @@ import {
   probeKeyProof,
   linkTranscript as launcherTranscript,
   SERVE_STATE_FILE,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -51,12 +45,9 @@ afterEach(async () => {
   for (const c of closers.splice(0)) await c()
 })
 
-/** A hub's public key, as slice 4's key file will hold one */
 const hubKey = () => linkPublicKeyOf(generateKeyPairSync('ed25519').privateKey)!.text
-/** The identity point, a small-order key (§4.1) */
 const IDENTITY = Buffer.concat([Buffer.from([1]), Buffer.alloc(31)]).toString('base64url')
 
-/** `centralu serve <args>` in a temporary data folder: exit code, the last stdout line as JSON, stderr */
 async function cli(dataDir: string, args: string[], extra: NodeJS.ProcessEnv = {}): Promise<{ code: number; line: Record<string, any> | null; stderr: string }> {
   return await new Promise((resolve) => {
     execFile(
@@ -68,9 +59,7 @@ async function cli(dataDir: string, args: string[], extra: NodeJS.ProcessEnv = {
         let line: Record<string, any> | null = null
         try {
           line = JSON.parse(last) as Record<string, any>
-        } catch {
-          // no line
-        }
+        } catch {}
         resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, line, stderr })
       },
     )
@@ -131,7 +120,6 @@ describe('the launcher holds the host’s key rules (§4.1, §4.3)', () => {
     const proof = { kind: 'proof', nonce: hubNonce, mac: 'x', hostNonce: Buffer.alloc(24, 0x22).toString('base64url'), hostKey: v.hostKey, sig: v.hostSig }
     const want = { hubNonce, hubKey: v.hubKey, keyId: 'a1b2c3d4', port: 4100 }
     expect(signedHostKey(proof, want)).toBe(v.hostKey)
-    // The hub's signature is not the host's (role labels), and every other value changes what was signed
     expect(signedHostKey({ ...proof, sig: v.hubSig }, want)).toBeNull()
     expect(signedHostKey(proof, { ...want, port: 4101 })).toBeNull()
     expect(signedHostKey(proof, { ...want, keyId: 'a1b2c3d5' })).toBeNull()
@@ -139,7 +127,6 @@ describe('the launcher holds the host’s key rules (§4.1, §4.3)', () => {
     expect(signedHostKey(proof, { ...want, hubNonce: Buffer.alloc(24, 0x12).toString('base64url') })).toBeNull()
     expect(signedHostKey({ ...proof, hostKey: hubKey() }, want)).toBeNull()
     expect(signedHostKey({ kind: 'proof', nonce: hubNonce, mac: 'x' }, want)).toBeNull()
-    // An answer to another prove: the nonce it echoes is not this one
     expect(signedHostKey({ ...proof, nonce: Buffer.alloc(24, 0x12).toString('base64url') }, want)).toBeNull()
   })
 })
@@ -163,14 +150,11 @@ describe('serve --connection --pair-key (§4.2)', () => {
     const r = await cli(d, ['--connection', '--pair-key', 'hub:a', IDENTITY])
     expect(r.code).toBe(2)
     expect(r.line).toBeNull()
-    // Refused for its key, not as an option this serve does not know (an older one exits 2 for that)
     expect(r.stderr).toMatch(/--pair-key needs an Ed25519 public key/)
     expect(existsSync(join(d, SERVE_STATE_FILE))).toBe(false)
-    // The same command with a key the host takes pairs
     const good = tempDir()
     expect((await cli(good, ['--connection', '--pair-key', 'hub:a', hubKey()])).code).toBe(0)
     expect(fileOf(good).keys).toHaveLength(1)
-    // And the writer refuses one handed to it directly
     ensureServeState(d)
     const before = readFileSync(join(d, SERVE_STATE_FILE), 'utf8')
     expect(() => pairKeyServe(d, 'hub:a', IDENTITY)).toThrow(/refused public key/)
@@ -194,13 +178,11 @@ describe('serve --connection --pair-key (§4.2)', () => {
     expect(file.keys.map((k: { label: string }) => k.label).sort()).toEqual(['hub:a', 'hub:b'])
     expect(file.keys.filter((k: { label: string }) => k.label === 'hub:a')).toEqual([second.entry])
     expect(file.full).toEqual([expect.objectContaining({ id: verifier.id, label: 'hub:a' })])
-    // --key-paired's removal takes the verifier entry and leaves the key entries
     dropVerifierUnder(d, 'hub:a')
     expect(fileOf(d).full).toEqual([])
     expect(fileOf(d).keys).toHaveLength(2)
   })
 
-  // #1717 review, L2: the host takes the first entry of an id, so an entry ahead of the hub's with its id would keep the hub from linking
   it('gives the hub’s entry a new id when another key entry shares its id, and keeps the id when none does', () => {
     const d = tempDir()
     const k1 = hubKey()
@@ -213,12 +195,10 @@ describe('serve --connection --pair-key (§4.2)', () => {
     expect(again.id).not.toBe(mine.id)
     const ids = fileOf(d).keys.map((k: { id: string }) => k.id)
     expect(new Set(ids).size).toBe(ids.length)
-    // The other entry stays, and the next call finds no clash
     expect(fileOf(d).keys).toContainEqual(expect.objectContaining({ label: 'hub:x', id: mine.id }))
     expect(pairKeyServe(d, 'hub:a', k1, process.platform, 3).entry).toEqual(again)
   })
 
-  // #1717 recheck, F1: the host takes no key entry whose id a verifier entry has, so the hub's entry must not keep such an id
   it('gives the hub’s entry a new id when a verifier entry has its id, and leaves the verifier entry as it is', () => {
     const d = tempDir()
     const k1 = hubKey()
@@ -247,17 +227,12 @@ describe('serve --connection --pair-key (§4.2)', () => {
     expect(readServeState(d).keys).toEqual([])
   })
 
-  /*
-   * §10 "Old builds": the launcher of the previous release (#1405) reads a file with `keys` and keeps its `full`; this is
-   * its `parseServeState`, as it was, since a launcher rolled back to it is what reads the file next
-   */
   it('leaves a file the previous release’s launcher reads whole: its full credentials and key', () => {
     const d = tempDir()
     const v = pairServe(d, 'hub:a')
     pairKeyServe(d, 'hub:a', hubKey())
     const before = previousParseServeState(readFileSync(join(d, SERVE_STATE_FILE), 'utf8'))
     expect(before).toMatchObject({ v: 2, key: readServeState(d).key, full: [expect.objectContaining({ id: v.id, label: 'hub:a' })] })
-    // And the host of the previous release takes the same full credential
     expect(readCredentialFile(join(d, SERVE_STATE_FILE), (p) => readFileSync(p, 'utf8')).full.map((c) => c.id)).toEqual([v.id])
   })
 
@@ -271,7 +246,6 @@ describe('serve --connection --pair-key (§4.2)', () => {
   })
 })
 
-/** The previous release's `parseServeState` (serve-files.mjs at #1714), kept as a fixture: what a launcher rolled back reads */
 function previousParseServeState(raw: string) {
   const isListedEntry = (e: any) => typeof e?.id === 'string' && /^[0-9a-f]{8}$/.test(e.id) && typeof e.label === 'string' && /^[A-Za-z0-9:._-]{1,80}$/.test(e.label) && typeof e.verifier === 'string' && /^[0-9a-f]{64}$/.test(e.verifier)
   try {
@@ -289,16 +263,11 @@ function previousParseServeState(raw: string) {
   }
 }
 
-/*
- * The probe and what the line says for each outcome (§4.2 step 3), through the real `centralu serve --connection`: a host
- * that signs, one that answers without a signature, one that says nothing, and nothing at all
- */
 describe('what --pair-key reports for the host on the port', () => {
   const { WebSocketServer } = createRequire(join(ROOT, 'packages/agent-host/package.json'))('ws') as {
     WebSocketServer: new (o: { port: number; host: string }) => { on(e: string, f: (...a: any[]) => void): void; once(e: string, f: () => void): void; close(f: () => void): void }
   }
 
-  /** A folder whose recorded port is free, and a hub's key */
   async function folder() {
     const d = tempDir()
     ensureServeState(d)
@@ -307,7 +276,6 @@ describe('what --pair-key reports for the host on the port', () => {
     return { d, port, hub: hubKey() }
   }
 
-  /** A host of this build on the folder's port: its key from the file, its credentials those the file names */
   async function newHost(d: string, port: number, key = String(readServeState(d).key)) {
     const server = new HostServer({ rights: new Map(), port, token: key, fullCredentials: () => readCredentialFile(join(d, SERVE_STATE_FILE), (f) => readFileSync(f, 'utf8'), () => {}), onRpc: async () => ({ ok: true }) })
     await server.listen()
@@ -315,7 +283,6 @@ describe('what --pair-key reports for the host on the port', () => {
     return server
   }
 
-  /** A host from before key pairing: a proof under the key, mac only, and a hello_ok for whoever proved it */
   async function oldHost(d: string, port: number) {
     const key = String(readServeState(d).key)
     const wss = new WebSocketServer({ port, host: '127.0.0.1' })
@@ -341,7 +308,6 @@ describe('what --pair-key reports for the host on the port', () => {
     expect(line!.token).toBeUndefined()
     expect(line!.credential).toBeUndefined()
     expect(fileOf(d).full).toEqual([])
-    // Another hub's key entry is listed with its public key; the one this line pairs is not
     expect(line!.others).toEqual([expect.objectContaining({ label: 'hub:b', publicKey: other })])
   })
 
@@ -374,25 +340,21 @@ describe('what --pair-key reports for the host on the port', () => {
     const { d, port, hub } = await folder()
     pairServe(d, 'hub:a')
     pairServe(d, 'window', process.platform, Date.now(), 'window')
-    // No host signs (one from before key pairing runs): a verifier pairing, and the verifier entry is not removed
     await oldHost(d, port)
     const old = await cli(d, ['--connection', '--pair-key', 'hub:a', hub, '--key-paired'])
     expect(old.line).toMatchObject({ token: expect.any(String), credential: expect.any(String) })
     expect(old.line!.takes).not.toContain('pairKey')
     expect(old.line!.hostKey).toBeUndefined()
     expect(fileOf(d).full.map((e: { label: string }) => e.label).sort()).toEqual(['hub:a', 'window'])
-    // The key entry stays: public, and used once a host that signs runs
     expect(fileOf(d).keys).toEqual([expect.objectContaining({ label: 'hub:a', publicKey: hub })])
     await closers.pop()!()
     await newHost(d, port)
-    // A key line without --key-paired (the hub's first key link) leaves the verifier entry alone
     const first = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
     expect(first.line!.takes).toContain('pairKey')
     expect(fileOf(d).full.map((e: { label: string }) => e.label).sort()).toEqual(['hub:a', 'window'])
     const keyed = await cli(d, ['--connection', '--pair-key', 'hub:a', hub, '--key-paired'])
     expect(keyed.line!.takes).toContain('pairKey')
     expect(fileOf(d).full.map((e: { label: string }) => e.label)).toEqual(['window'])
-    // Listed with the others: the window's verifier entry, never the key entry this line pairs
     expect(keyed.line!.others).toEqual([expect.objectContaining({ label: 'window' })])
   })
 
@@ -416,7 +378,6 @@ describe('what --pair-key reports for the host on the port', () => {
     expect(line!.takes).not.toContain('pairKey')
   }, 30_000 * SLOW)
 
-  // Something listens and takes the WebSocket, then closes it before any proof: not nothing, so not a key derived from the file
   it('a port that accepts the connection and closes it before a proof: unknown, a verifier pairing, never the derived key', async () => {
     const { d, port, hub } = await folder()
     const wss = new WebSocketServer({ port, host: '127.0.0.1' })
@@ -439,17 +400,12 @@ describe('what --pair-key reports for the host on the port', () => {
 
   it('nothing listening while something holds the folder (a keeper’s host, one starting): unknown, a verifier pairing', async () => {
     const { d, hub } = await folder()
-    // This test's own process as the holder: alive, and named by host.lock as a keeper's host would be
     writeFileSync(join(d, 'host.lock'), JSON.stringify({ pid: process.pid, started: null, by: 'keeper' }))
     const { line } = await cli(d, ['--connection', '--pair-key', 'hub:a', hub])
     expect(line).toMatchObject({ token: expect.any(String), credential: expect.any(String) })
     expect(line!.hostKey).toBeUndefined()
   })
 
-  /*
-   * §7: `--rotate-token` with a host running. The sweep closes the hub's socket (its entry is gone), the next link writes
-   * a new key entry, and the line reports the key the running host signs with, its old one, so the hub links at once
-   */
   it('after --rotate-token with a host running, reports the key that host signs with, and the hub links with it at once', async () => {
     const { d, port } = await folder()
     const oldKey = String(readServeState(d).key)
@@ -466,7 +422,6 @@ describe('what --pair-key reports for the host on the port', () => {
   })
 })
 
-/** The hub's key handshake (§4.3) against the host on `port`: `hello_ok`, or why not */
 async function keyHello(port: number, hubPrivate: ReturnType<typeof generateKeyPairSync>['privateKey'], hub: string, keyId: string, lineHostKey: string): Promise<string> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`)
   const nonce = Buffer.from(Array.from({ length: 24 }, (_, i) => i)).toString('base64url')

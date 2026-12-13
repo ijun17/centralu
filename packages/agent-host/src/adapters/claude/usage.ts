@@ -4,16 +4,6 @@ import { withTimeout } from '../../timing.js'
 import { filled, finite, isObj } from '../../kernel/json-value.js'
 import { usedPercent } from '../usage-percent.js'
 
-/**
- * Claude usage and limits (FR-9): **subscription limits only**; `extra_usage` (extra paid credits) is not read.
- * The SDK names this API unstable (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`); still better than
- * scraping files: if it disappears the call throws, and only that card collapses, never a silently wrong number.
- * Measured windows (max plan):
- *   kind=session       group=session   8%  → 5-hour window
- *   kind=weekly_all    group=weekly   15%  → weekly, all models
- *   kind=weekly_scoped group=weekly    6%  → weekly, per model
- */
-
 const LABEL: Record<string, string> = {
   session: '5 hours',
   weekly_all: 'Weekly',
@@ -29,10 +19,8 @@ type RawLimit = {
 }
 
 
-/** Response shape to our shape. This is the boundary that keeps the tool's type from leaking out. */
 export function toSnapshot(raw: unknown): UsageSnapshot {
   const res = (raw ?? {}) as { subscription_type?: unknown; rate_limits?: { limits?: unknown } | null }
-  // A list item that is not an object reads as no limit (#1339): a `null` here failed the whole usage read
   const limits = Array.isArray(res.rate_limits?.limits) ? (res.rate_limits.limits.filter(isObj) as RawLimit[]) : []
 
   const windows: UsageWindow[] = []
@@ -53,12 +41,10 @@ export function toSnapshot(raw: unknown): UsageSnapshot {
   return {
     plan: filled(res.subscription_type),
     windows,
-    // Claude's plan limits have no daily window (measured). Leaving it empty makes the UI collapse that row.
     daily: [],
   }
 }
 
-/** Only the usage part of the SDK Query. */
 export type UsageQuery = {
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: () => Promise<unknown>
 }
@@ -72,18 +58,8 @@ async function readUsage(q: UsageQuery | null): Promise<UsageSnapshot> {
   return toSnapshot(await fn.call(q))
 }
 
-/** How long one live session gets to answer before the next is asked (#481); the sessions module allows 15 s in all */
 const USAGE_ASK_MS = 4_000
 
-/**
- * Usage from the first of `queries` that answers, newest first (#481).
- *
- * Any live session can answer for the account, but not every one does: one still re-attaching after
- * an update, an app's agent session, a query that is ending but not yet removed. Asking only the
- * newest one showed "Usage unavailable" while an older session was working fine. Each gets
- * `timeoutMs`; every failure is logged with its session so the next report can be traced.
- * When none answers, the newest one's reason is thrown.
- */
 export async function readUsageFromAny(
   queries: readonly { query: UsageQuery; sessionId: string | null }[],
   { timeoutMs = USAGE_ASK_MS, log = (line: string) => console.error(line) }: { timeoutMs?: number; log?: (line: string) => void } = {},
@@ -96,21 +72,12 @@ export async function readUsageFromAny(
       first ??= e
       const why = e instanceof Error ? e.message : String(e)
       log(`[usage] claude: session ${sessionId ?? 'unknown'} could not read usage (${i + 1} of ${queries.length}): ${why}`)
-      if (why === UNSUPPORTED) break // the same SDK serves every session
+      if (why === UNSUPPORTED) break
     }
   }
   throw first instanceof Error ? first : new Error('A running session is required to read usage')
 }
 
-/**
- * Which account `claude auth status --json` describes, as an opaque fingerprint (#726), or null when it does not say.
- *
- * The hub compares its own with a linked machine's to know both share one account's limits. The organisation id alone
- * is not enough, since a team's members share it and each has their own limits, so the email goes in too; but only
- * the hash leaves this host, never the email or the organisation id. Null for a login that is not an account's
- * (an API key, a cloud provider) and for output without an organisation and an email: when it cannot be said, the
- * two are not taken for the same.
- */
 export function accountFingerprint(status: unknown): string | null {
   const s = (status ?? {}) as { loggedIn?: unknown; orgId?: unknown; email?: unknown }
   if (s.loggedIn !== true) return null

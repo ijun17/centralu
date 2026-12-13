@@ -1,11 +1,3 @@
-/**
- * The content manifest writer (scripts/content-manifest.mts), and its agreement with the Rust
- * verifier in apps/desktop/content-verify.
- *
- * The writer's fixture there was signed by this writer; the crate's tests/writer.rs verifies it
- * and copies it byte for byte. The first test here holds the writer to the same bytes, so a change
- * to either side that the other does not follow fails one of the two suites.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -56,7 +48,6 @@ function put(dir: string, rel: string, bytes: string | Buffer, mode = 0o644) {
 const opts = { appVersion: '0.1.0-beta.12', platform: 'test-platform' }
 
 describe('the writer and the Rust verifier agree', () => {
-  // The fixture's executable bit does not survive a Windows checkout, and nothing signs there (the macOS shell reads this content).
   it.skipIf(process.platform === 'win32')('the writer produces exactly the manifest bytes the Rust fixture verifies', () => {
     const dir = join(WRITER, 'content')
     const committed = readFileSync(join(dir, MANIFEST_NAME))
@@ -151,7 +142,6 @@ describe('the manifest', () => {
     return { dir, keys, ...out }
   }
 
-  // Windows has no exec bit to read: every file there is not executable, and the rest of the listing is the same.
   it('lists every regular file with its size, hash and exec bit, sorted by bytes', () => {
     const { manifest } = signed({ 'b.sh': '#!/bin/sh\n', 'B': 'upper', '_': '', 'a/z': 'z', 'a/y/x': 'x' })
     const m = JSON.parse(manifest.toString('utf8'))
@@ -227,14 +217,12 @@ describe('the writer refuses what the verifier would refuse', () => {
     try {
       symlinkSync('real', join(dir, 'link'))
     } catch (err) {
-      // Windows lets only an administrator, or Developer Mode, make one
       if (process.platform === 'win32' && (err as NodeJS.ErrnoException).code === 'EPERM') return ctx.skip()
       throw err
     }
     expect(() => buildManifest(dir, opts)).toThrow(/symlink/)
   })
 
-  // Windows cannot hold a file named with a backslash or a control character, so there is nothing to refuse there
   it.skipIf(process.platform === 'win32')('a name with a backslash or a control character', () => {
     for (const name of ['a\\b', 'a\nb']) {
       const dir = temp()
@@ -246,7 +234,6 @@ describe('the writer refuses what the verifier would refuse', () => {
   it('two names that differ only in ASCII case', () => {
     expect(() => assertNoCaseCollisions(['host/Main.mjs', 'host/main.mjs'])).toThrow(/differ only in case/)
     expect(() => assertNoCaseCollisions(['HOST/x', 'host/x'])).toThrow(/differ only in case/)
-    // ASCII only, as the Rust verifier folds: these are two names to it as well.
     expect(() => assertNoCaseCollisions(['\u00c9', '\u00e9', 'a/x', 'b/x'])).not.toThrow()
   })
 

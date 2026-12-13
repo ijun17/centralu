@@ -1,24 +1,4 @@
 #!/usr/bin/env -S npx tsx
-/**
- * The recordings' canary (#1498 step 3, owner decision 2026-11-09): a new CLI version is not re-recorded whole. A few
- * representative scenarios are recorded on it, compared one by one with the same scenario on the newest version recorded
- * before, and only where they differ is more re-recorded. This script decides that, not an agent's judgement:
- *
- *   pnpm frames:canary <claude | codex> [--compare-only]
- *
- * - The installed CLI's version (as the host reads it) names its folder, `adapters/<tool>/recordings/<tool>-<version>/`.
- *   The canary scenarios that folder lacks are recorded there by `scripts/frames-record.mts` (it spends model calls on
- *   the cheapest model; `--compare-only` records nothing and compares what is there).
- * - Each canary scenario is compared with itself on the newest earlier version that has them all, by what the adapter
- *   depends on and a run does not choose: the kinds of frame, their fields, the fields the adapter reads, their JSON
- *   types, the values of the fields it tells apart, and the order of the kinds sent once in a turn (`diffShapes`). Never
- *   the frames' text, ids or timing, so two runs that differ only in what the model said read the same.
- * - No difference: it says the earlier version's recordings still hold, exit 0. A difference: it prints it per scenario
- *   and names the scenarios to re-record (`toRerecord`), exit 1. New fields are printed, not counted.
- * - Either way, the new recordings stay: the replay tests run every version's folder.
- *
- * What a canary run cost is read from the recordings it made (Claude Code's `total_cost_usd`); Codex's frames carry none.
- */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,35 +8,11 @@ import { isObj, str, type Obj } from '../packages/agent-host/src/kernel/json-val
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ADAPTERS = join(ROOT, 'packages/agent-host/src/adapters')
 
-/**
- * The scenarios a canary records, per tool: few and cheap (a whole canary run on Claude Code costs about two cents on the
- * cheapest model), and between them every kind of frame a session lives on and every kind the adapter branches on that a short
- * run brings: a plain turn, a tool call the person approves, the model's thinking or reasoning, an interrupt, a background
- * agent (`system:task_*`, `system:background_tasks_changed`), a compaction (`system:compact_boundary`) and an app's MCP server
- * in the host (`control_request:mcp_message`). docs/agent-host/adapters/adding-a-tool.md says what no canary scenario brings
- */
 export const CANARY: Record<string, readonly string[]> = {
   claude: ['basic', 'approval', 'thinking', 'interrupt', 'background-agent', 'compact', 'mcp-app'],
-  // Codex shows its reasoning in every turn: `basic` carries it. An MCP tool call stands in for the thinking scenario
   codex: ['basic', 'approval', 'interrupt', 'mcp-call'],
 }
 
-/**
- * What the canary knows of a tool's frames beyond their shape, per kind (as `frameKind` names it; a key ending in `*` names
- * every kind it begins):
- *
- * - `read`: fields the adapter reads. Missing from every frame of a kind when an earlier frame of it had one, it counts, though
- *   not every earlier frame had it (`user_message_uuid` only on the message that starts a turn, `is_error` not on every result).
- * - `enums`: fields whose values the adapter tells apart; a value the earlier recording of the scenario never had counts.
- * - `optional`: kinds a run sends or not whatever the version, as the model or a timer chooses: gone from a scenario, they
- *   count only in the scenarios listed with them (the thinking scenario's thinking).
- * - `unordered`: kinds whose place in a turn is a timer's or the CLI's housekeeping, left out of the order.
- * - `stateful`: kinds whose fields follow the account's state (how near a limit it is), so a field gone from them is no change
- *   unless the adapter reads it.
- *
- * Kept by hand, as what the adapter reads is code, not data. The canary's test checks that every field named here is one the
- * recordings hold, so a misspelt or renamed entry does not pass unnoticed
- */
 export type Rules = {
   read: Readonly<Record<string, readonly string[]>>
   enums: Readonly<Record<string, readonly string[]>>
@@ -105,7 +61,6 @@ export const RULES: Record<string, Rules> = {
       'in system:compact_boundary': ['compact_metadata.trigger'],
     },
     optional: {
-      // Whether the model thinks, and whether it says something, before an answer or a call is its choice on that run
       'in assistant:thinking': THINKING,
       'in stream_event:content_block_start/thinking': THINKING,
       'in stream_event:content_block_delta/thinking_delta': THINKING,
@@ -114,11 +69,9 @@ export const RULES: Record<string, Rules> = {
       'in assistant:text': [],
       'in stream_event:content_block_start/text': [],
       'in stream_event:content_block_delta/text_delta': [],
-      // A timer's or the account's
       'in rate_limit_event': [],
       'out control_request:get_context_usage': [],
       'in command_lifecycle': [],
-      // The CLI's own push of the command list when skills are found (#2291): the adapter ignores it, as the SDK keeps the list
       'in system:commands_changed': [],
     },
     unordered: ['in rate_limit_event', 'out control_request:get_context_usage', 'in control_response:success', 'in command_lifecycle', 'in system:commands_changed', 'in system:thinking_tokens', 'exit'],
@@ -155,33 +108,22 @@ export const RULES: Record<string, Rules> = {
   },
 }
 
-/** No knowledge beyond the shape: what a comparison without a tool's rules uses */
 export const NO_RULES: Rules = { read: {}, enums: {}, optional: {}, unordered: ['exit'], stateful: [] }
 
-/** Whether a rule's key names a kind: exactly, or by the beginning before its `*` */
 export const kindMatches = (kind: string, key: string) => (key.endsWith('*') ? kind.startsWith(key.slice(0, -1)) : kind === key)
 const ruleFor = (table: Readonly<Record<string, readonly string[]>>, kind: string) => Object.entries(table).flatMap(([k, v]) => (kindMatches(kind, k) ? v : []))
 
-/** The recordings folder of each tool, and the prefix of its version folders */
 const FOLDERS: Record<string, { dir: string; prefix: string }> = {
   claude: { dir: join(ADAPTERS, 'claude', 'recordings'), prefix: 'claude-code-' },
   codex: { dir: join(ADAPTERS, 'codex', 'recordings'), prefix: 'codex-' },
 }
 
-/** One recorded line: which way it went (`in` from the tool, `out` to it, `exit`), and the message */
 export type Frame = { dir: string; msg?: unknown }
 
-/** A JSON-RPC message (Codex's app-server), as against a stream-json line (Claude Code) */
 const isRpc = (m: Obj) => 'jsonrpc' in m || (typeof m.method === 'string' && !('type' in m)) || ('id' in m && ('result' in m || 'error' in m) && !('type' in m))
 
-/** The kinds of a content list (`text`, `tool_use`, …), in order, without repeats */
 const contentKinds = (content: unknown): string => (Array.isArray(content) ? [...new Set(content.map((c) => (isObj(c) ? str(c.type) : typeof c)))].join('+') : typeof content)
 
-/**
- * What kind of frame this is, as a word that does not depend on values a run chooses (ids, text, times): the message's type
- * and subtype, a stream event's type and its delta's, a message's content kinds, a JSON-RPC method (an answer: the method it
- * answers, which `methods` remembers by id)
- */
 export function frameKind(f: Frame, methods: Map<string, string> = new Map()): string {
   if (f.dir === 'exit') return 'exit'
   const m = f.msg
@@ -209,18 +151,12 @@ export function frameKind(f: Frame, methods: Map<string, string> = new Map()): s
   return `${f.dir} ${type}${typeof m.subtype === 'string' ? `:${m.subtype}` : ''}`
 }
 
-/**
- * A key that is data rather than a name: an id (`toolu_01Qj…`, a uuid), a path, a number, a model's or a server's name used
- * as a key (`claude-haiku-5-5`)
- */
 const dataKey = (k: string) =>
   k.length > 40 || /^\d+$/.test(k) || /[/\\.:\s@]/.test(k) || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(k) || /^[a-z]+_[A-Za-z0-9]{16,}$/.test(k) || /-\d/.test(k)
 
 
-/** A field's JSON type, as the comparison tells them apart */
 const typeOf = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
 
-/** Every field of a message, as its path (`message.content[].type`) and value; keys that are data read `*` */
 function walk(v: unknown, at: string, visit: (path: string, value: unknown) => void, depth = 0, filled?: (path: string) => void): void {
   if (depth > 8) return
   if (Array.isArray(v)) {
@@ -236,23 +172,14 @@ function walk(v: unknown, at: string, visit: (path: string, value: unknown) => v
   }
 }
 
-/** The field names a message holds, as paths (`message.content[].type`), never its values; keys that are data read `*` */
 export function fieldPaths(v: unknown): Set<string> {
   const out = new Set<string>()
   walk(v, '', (p) => out.add(p))
   return out
 }
 
-/**
- * One kind of frame in a recording: how many frames of it there were, in how many of them each field name was, the JSON types
- * each field had, the values of the fields its rules name as `enums`, and the lists that had items in some frame (`a.b[]`)
- */
 export type KindShape = { frames: number; fields: Map<string, number>; types: Map<string, Set<string>>; values: Map<string, Set<string>>; filled: Set<string> }
 
-/**
- * A recording's shape: its kinds of frame, and per turn (from each prompt sent: Claude Code's `user` line, Codex's
- * `turn/start`) the kinds in the order they came
- */
 export type Shape = { kinds: Map<string, KindShape>; turns: string[][] }
 
 const TURN_START = ['out user:*', 'out turn/start']
@@ -280,53 +207,22 @@ export function shapeOf(frames: readonly Frame[], rules: Rules = NO_RULES): Shap
   return { kinds, turns }
 }
 
-/** How a scenario's frames on a new version differ from its frames on the earlier one; every list empty when they do not */
 export type ShapeDiff = {
-  /** Kinds of frame the scenario sent only on the earlier version */
   gone: string[]
-  /** Kinds of frame the scenario sent on the new version that no recording of the earlier version holds */
   added: string[]
-  /**
-   * Per kind both sent: the field names every frame of it held before and none holds now (`gone`), and the names only the new
-   * version has (`added`, printed, not counted). A name only some frames held before is one a run may leave out, so its
-   * absence alone is no change; nor are the fields of a list's items when no frame's list has items now (an empty
-   * `mcp_servers`), nor a field of a kind that follows the account's state (`Rules.stateful`)
-   */
   fields: { kind: string; gone: string[]; added: string[] }[]
-  /** Per kind both sent: the fields the adapter reads (`Rules.read`) that some frame had before and none has now */
   read: { kind: string; fields: string[] }[]
-  /**
-   * Per field both versions sent: the JSON types it has now and never had before (a number that came as a string). Not
-   * `null`, nor a field that was only ever `null` before: that is how the CLI says a value is not there on this run
-   */
   types: { kind: string; field: string; before: string[]; now: string[] }[]
-  /** Per field the adapter tells the values of (`Rules.enums`): the values it has now and never had before */
   values: { kind: string; field: string; added: string[] }[]
-  /**
-   * Per turn: the kinds sent once in it on both versions, where their order is not the same. Only those: a kind sent several
-   * times (a text delta, a tool's call when the model made two) has no one place, and the order of the frames within a
-   * message is the stream's. Timers' kinds (`Rules.unordered`) are left out
-   */
   order: { turn: number; before: string[]; now: string[] }[]
 }
 
-/** The kinds sent exactly once in a turn, in their order, without the unordered ones */
 function onceIn(turn: readonly string[], unordered: readonly string[]): string[] {
   const count = new Map<string, number>()
   for (const k of turn) count.set(k, (count.get(k) ?? 0) + 1)
   return turn.filter((k) => count.get(k) === 1 && !unordered.some((u) => kindMatches(k, u)))
 }
 
-/**
- * Compares one scenario's recording on the earlier version (`before`) with the same scenario on the new one (`now`).
- *
- * - `unread`: kinds whose absence changes nothing, as the adapter makes nothing of them (its surface's dropped messages).
- * - `known`: every kind the earlier version's recordings hold, of any scenario: one the model sent in another scenario then is
- *   no new kind (the replay tests of those recordings cover it). By default, `before`'s own kinds.
- * - `scenario`: its name, for the kinds that are optional but in some scenarios (`Rules.optional`).
- *
- * The process's exit is never counted: whether it lands before the recorder stops is the run's timing
- */
 export function diffShapes(
   before: Shape,
   now: Shape,
@@ -346,7 +242,6 @@ export function diffShapes(
   for (const kind of both) {
     const b = before.kinds.get(kind)!
     const n = now.kinds.get(kind)!
-    // A field within a list's items is missing only where the list has items now
     const missing = (p: string) => !n.fields.has(p) && (!p.includes('[]') || n.filled.has(p.slice(0, p.lastIndexOf('[]') + 2)))
     const stateful = rules.stateful.some((s) => kindMatches(kind, s))
     const lost = stateful ? [] : [...b.fields].filter(([p, count]) => count === b.frames && missing(p)).map(([p]) => p).sort()
@@ -375,23 +270,14 @@ export function diffShapes(
   return { gone, added, fields, read, types, values, order }
 }
 
-/**
- * Whether the new version sends something the earlier recording of the scenario does not hold. A new field alone is not: the
- * adapter reads none it was not written for, and the replay tests say when one it was written for is missing
- */
 export const differs = (d: ShapeDiff) =>
   d.gone.length > 0 || d.added.length > 0 || d.fields.some((f) => f.gone.length > 0) || d.read.length > 0 || d.types.length > 0 || d.values.length > 0 || d.order.length > 0
 
-/**
- * Each canary scenario on the new version (`now`) compared with itself among the earlier version's recordings (`earlier`, all
- * of them: a kind any of them holds is known)
- */
 export function compareVersions(earlier: ReadonlyMap<string, Shape>, now: ReadonlyMap<string, Shape>, o: { rules?: Rules; unread?: ReadonlySet<string> } = {}): Map<string, ShapeDiff> {
   const known = new Set([...earlier.values()].flatMap((s) => [...s.kinds.keys()]))
   return new Map([...now].map(([n, shape]) => [n, diffShapes(earlier.get(n) ?? { kinds: new Map(), turns: [] }, shape, { ...o, known, scenario: n })]))
 }
 
-/** What a scenario's difference is, a line each, for the person who runs the canary */
 export function describeDiff(d: ShapeDiff): string[] {
   return [
     ...(d.gone.length ? [`kinds of frame gone: ${d.gone.join(', ')}`] : []),
@@ -404,11 +290,6 @@ export function describeDiff(d: ShapeDiff): string[] {
   ]
 }
 
-/**
- * The scenarios to re-record on the new version: every canary scenario that differs, and every scenario recorded on the earlier
- * version whose frames hold a kind that is gone, lost a field or changed a field's type in one of them (a new value or another
- * order is the scenario's own, and a new kind is in the scenario that showed it)
- */
 export function toRerecord(diffs: ReadonlyMap<string, ShapeDiff>, earlier: ReadonlyMap<string, Shape>): string[] {
   const names = new Set<string>()
   const changed = new Set<string>()
@@ -421,7 +302,6 @@ export function toRerecord(diffs: ReadonlyMap<string, ShapeDiff>, earlier: Reado
   return [...names].sort()
 }
 
-/** What a recording's run cost, from Claude Code's `total_cost_usd` (cumulative within a process): null when its frames carry none */
 export function costOf(frames: readonly Frame[]): number | null {
   let total = 0
   let process = 0
@@ -441,7 +321,6 @@ export function costOf(frames: readonly Frame[]): number | null {
   return seen ? total + process : null
 }
 
-/** The frames of a recording file (its header line left out) */
 export function readFrames(file: string): Frame[] {
   return readFileSync(file, 'utf8')
     .split('\n')
@@ -452,7 +331,6 @@ export function readFrames(file: string): Frame[] {
 
 const versionOf = (name: string, prefix: string) => name.slice(prefix.length)
 const semver = (v: string) => v.split(/[.-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : x))
-/** Newest first */
 const byVersion = (a: string, b: string) => {
   const x = semver(a)
   const y = semver(b)
@@ -464,12 +342,10 @@ const byVersion = (a: string, b: string) => {
   return 0
 }
 
-/** The newest version other than `version` whose folder holds every scenario of `names` */
 export function earlierVersion(versions: readonly string[], version: string, has: (v: string) => boolean): string | null {
   return [...versions].filter((v) => v !== version && byVersion(v, version) > 0 && has(v)).sort(byVersion)[0] ?? null
 }
 
-/** The kinds of frame an adapter drops on purpose (its surface's `dropped` messages), as `frameKind` names them */
 export function unreadKinds(tool: string, limitations: readonly { kind: string; name: string; treatment: string }[]): Set<string> {
   const dropped = limitations.filter((l) => l.kind === 'message' && l.treatment === 'dropped').map((l) => l.name)
   return new Set(dropped.map((n) => (tool === 'claude' ? `in ${n.replace('/', ':')}` : `in ${n}`)))
@@ -536,7 +412,6 @@ async function main(): Promise<number> {
     cost = costs.every((c) => c === null) ? null : costs.reduce<number>((s, c) => s + (c ?? 0), 0)
   }
 
-  // Every recording of the earlier version: what to re-record is chosen among them, and a kind any of them holds is known
   const earlier = new Map<string, Shape>()
   for (const n of readdirSync(folder(before)).filter((n) => n.endsWith('.jsonl'))) earlier.set(n.replace(/\.jsonl$/, ''), shapeOf(readFrames(join(folder(before), n)), rules))
   const now = new Map(names.map((n) => [n, shapeOf(readFrames(file(version, n)), rules)]))

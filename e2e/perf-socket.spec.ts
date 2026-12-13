@@ -1,16 +1,6 @@
 import { expect, test, type WebSocketRoute } from '@playwright/test'
 import { RECOVERY_RELAY_PORT, Relay, freePort, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
-/**
- * Frames and main-thread time while sessions stream over the real socket (#2792): the real web platform against a real
- * host, in the `recovery` project. The mock platform hands events over in the caller's task, where React batches them;
- * a socket brings each message in a task of its own, which is what the window meets.
- *
- * The events are injected into the page's socket (`routeWebSocket`) after the host's last number, at a model's pace:
- * a delta every 40 ms per session. The host is idle meanwhile, so none of its own numbers is shadowed. A number, not a
- * pass or fail, as the other perf specs: `pnpm perf perf-socket`.
- */
-
 test.beforeEach(() => {
   test.skip(!process.env.PERF, 'Only when PERF=1 — `pnpm perf`')
 })

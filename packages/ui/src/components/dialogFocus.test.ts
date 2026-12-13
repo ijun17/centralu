@@ -45,7 +45,6 @@ describe('tabKey (#842 item 7 review)', () => {
 
   it('leaves a Tab an input method is composing with to the input method', () => {
     expect(tabKey(k({ isComposing: true }))).toBe(false)
-    // WKWebView reports a composing key as keyCode 229
     expect(tabKey(k({ keyCode: 229 }))).toBe(false)
   })
 })

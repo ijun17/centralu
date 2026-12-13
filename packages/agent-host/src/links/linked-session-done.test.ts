@@ -4,11 +4,6 @@ import { hubHost, machineHost, W1 } from './reverse-link.test-helpers.js'
 import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-/**
- * Done on a row of a linked machine whose link is down (#2815). Done is the person's own record of having looked: the hub
- * keeps it, its lists say it at once, and the machine takes it at its next hello. Two real hosts linked over a loopback socket.
- */
-
 afterEach(runCleanups)
 
 describe('Done on a row of a machine that is not connected (#2815)', () => {
@@ -31,7 +26,6 @@ describe('Done on a row of a machine that is not connected (#2815)', () => {
     expect(there().lastReadSeq).toBe(0)
 
     await hub.router.handle('machines.reconnect', { machineId: 'm1' })
-    // The hello gives the marks and lets each go once the machine answered, before the link is said connected (`onHello`)
     await eventually(() => hub.machine().status === 'connected')
     expect(there().lastReadSeq).toBe(7)
     expect(hub.store.settings.list('hub.pendingSessionMarks', () => true).read()).toEqual([])
@@ -47,7 +41,6 @@ describe('Done on a row of a machine that is not connected (#2815)', () => {
     await hub.router.handle('machines.disconnect', { machineId: 'm1' })
     await eventually(() => !m1.reachable)
 
-    // The person's Done lands between the marks given and the machine's lists read, as the router keeps it while not connected
     const apply = m1.sessionMarks.apply.bind(m1.sessionMarks)
     let once = true
     vi.spyOn(m1.sessionMarks, 'apply').mockImplementation(async (call, up) => {

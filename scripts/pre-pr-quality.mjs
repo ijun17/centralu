@@ -1,15 +1,8 @@
-// pre-pr's `quality` and `quality-baseline` checks (scripts/pre-pr.mjs, #2626): the code-quality ratchet of scripts/quality.mjs
-// on what a pull request changes, and quality-baseline.json's own rules. Two names, so that a raise of the baseline, exempted with
-// its reason, leaves the code's findings on. The rules and why: docs/quality-ratchet.md.
-//
-// open_pr runs main's copy of this folder (scripts/pre-pr.mjs): import nothing from outside `scripts/`.
 import { git, textAtCommit } from './pre-pr-worktrees.mjs'
 import { BASELINE_FILE, baselineFindings, check, isQualitySource, packageOf, readText, sealedFrontDoors, typescriptOf } from './quality.mjs'
 
-/** The real check, with the worktree's own typescript; `input` as scripts/quality.mjs's `check` takes it. Tests replace it. */
 export const qualityRunner = (dir, input) => check({ ...input, ts: typescriptOf(dir), doors: sealedFrontDoors(dir) })
 
-/** The baseline at a commit: null where there is none; an error that says so where it does not parse */
 function baselineAt(root, commit) {
   const text = textAtCommit(root, commit, BASELINE_FILE)
   try {
@@ -19,10 +12,6 @@ function baselineAt(root, commit) {
   }
 }
 
-/**
- * The step, on pre-pr's run `c`, for the checks of the two it wants. Its tools are fetched by npx, and the baseline is read from
- * the commits: one that cannot be had is the check not run, which refuses unless it is exempted.
- */
 export function qualityStep(c) {
   const code = c.want('quality')
   let kept = c.want('quality-baseline')

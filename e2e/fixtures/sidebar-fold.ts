@@ -1,16 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { setup, newSession } from './control.js'
 
-/**
- * The folds of the sidebar: clicking a project's row background (or arrow) toggles its fold, and a project's rows and
- * the Assistant's children slide open and closed (#1605). Run in Chromium (sidebar-fold.spec.ts) and in WebKit
- * (sidebar-fold-webkit.spec.ts): the desktop app is WKWebView, and a height animation has to be smooth there too.
- *
- * The exit (`usePresence`, 150 ms) runs on Playwright's clock, which the tests move by hand; the transition itself runs
- * on the browser's own time. A fold is waited on by its end state (`data-fold` on the list's `Fold`), never by a sleep.
- */
-
-/** How long a leaving list stays: LEAVE_MS in components/presence.ts */
 const LEAVE_MS = 150
 
 const rows = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('[data-testid^="session-row-"]')
@@ -28,7 +18,6 @@ async function foldedProject(page: Page, opts: { sessions?: number } = {}) {
   await page.clock.pauseAt(new Date(Date.now() + 60_000))
 }
 
-/** Coordinates on the row's empty space: right of the name, left of the menu button */
 async function emptySpacePoint(page: Page): Promise<{ x: number; y: number; hit: string }> {
   const box = (await header(page, 'alpha').boundingBox())!
   const x = box.x + box.width * 0.62
@@ -40,14 +29,12 @@ async function emptySpacePoint(page: Page): Promise<{ x: number; y: number; hit:
   return { x, y, hit }
 }
 
-/** Clicks the row's empty space and returns what element sat under the pointer */
 async function clickEmptySpace(page: Page): Promise<string> {
   const pt = await emptySpacePoint(page)
   await page.mouse.click(pt.x, pt.y)
   return pt.hit
 }
 
-/** The list's height, sampled as fast as the page answers until it has stopped changing (for a list that must not move at all) */
 async function heightsWhileMoving(list: Locator, final?: number): Promise<number[]> {
   const seen: number[] = []
   let still = 0
@@ -59,14 +46,8 @@ async function heightsWhileMoving(list: Locator, final?: number): Promise<number
   return seen
 }
 
-/** Slows every fold to 4 s, so a test can take hold of its transition before it ends */
 const slowFolds = (page: Page) => page.addStyleTag({ content: '.cc-fold, .cc-fold[data-drawn] { transition-duration: 4s !important; }' })
 
-/**
- * Takes hold of the list's running transition of the grid track and reads its height at 0, 1/4, 1/2, 3/4 and the end of it:
- * what the engine draws along the way, without depending on how fast the page answers. A track that did not interpolate
- * (WebKit before it could) would show 0 and the full height only.
- */
 async function heightsAlongTransition(list: Locator): Promise<{ property: string; heights: number[] }> {
   return list.evaluate((el) => {
     const t = el.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty === 'grid-template-rows')
@@ -82,23 +63,19 @@ async function heightsAlongTransition(list: Locator): Promise<{ property: string
   })
 }
 
-/** Whether the list is still part way: shorter than the rows it holds */
 const stillMoving = (list: Locator) => list.evaluate((el) => el.getBoundingClientRect().height < (el.firstElementChild?.scrollHeight ?? 0))
 
 const nondecreasing = (hs: number[]) => hs.every((h, i) => i === 0 || h >= hs[i - 1]!)
 const nonincreasing = (hs: number[]) => hs.every((h, i) => i === 0 || h <= hs[i - 1]!)
-/** Strictly part way at the middle three samples: it interpolates, it does not jump */
 const smooth = (hs: number[]) => hs.slice(1, 4).every((h) => h > hs[0]! && h < hs[4]!) || hs.slice(1, 4).every((h) => h < hs[0]! && h > hs[4]!)
 
 export function sidebarFoldTests() {
   test('Fold: clicking the empty space of a project row expands and collapses it', async ({ page }) => {
     await foldedProject(page)
-    // Over the row itself, not over its name or a button
     expect(await clickEmptySpace(page)).toBe('the row')
     await expect(rows(page, 'alpha')).toHaveCount(1)
     await expect(page.getByTestId('project-fold-alpha')).toHaveAttribute('aria-label', 'Collapse alpha')
     expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects?.length)).toBe(0)
-    // Clicking the row background again folds it back
     expect(await clickEmptySpace(page)).toBe('the row')
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'closing')
     await page.clock.runFor(LEAVE_MS + 1)
@@ -126,7 +103,6 @@ export function sidebarFoldTests() {
     await clickEmptySpace(page)
     await expect(rows(page, 'alpha')).toHaveCount(1)
     await clickEmptySpace(page)
-    // Folded as far as the project goes, but nothing is taken away yet: no blink
     await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'closing')
     await expect(rows(page, 'alpha')).toHaveCount(1)
@@ -143,7 +119,6 @@ export function sidebarFoldTests() {
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'opening')
     await clickEmptySpace(page)
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'closing')
-    // Click again before the exit ends
     await clickEmptySpace(page)
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'opening')
     await expect(rows(page, 'alpha')).toHaveCount(1)
@@ -157,7 +132,6 @@ export function sidebarFoldTests() {
     await slowFolds(page)
     await clickEmptySpace(page)
     const opening = await heightsAlongTransition(region(page, 'alpha'))
-    // From nothing to the full list, part way in between and never back: it did not arrive in one frame
     expect(opening.heights[0]).toBe(0)
     expect(opening.heights[4]).toBeGreaterThan(60)
     expect(nondecreasing(opening.heights)).toBe(true)
@@ -176,7 +150,6 @@ export function sidebarFoldTests() {
     await slowFolds(page)
     await clickEmptySpace(page)
     await expect(region(page, 'alpha')).toHaveAttribute('data-fold', 'opening')
-    // The second session is the open one; the first is pressed while the list is still moving
     const first = rows(page, 'alpha').first()
     await expect(first).not.toHaveAttribute('aria-current', 'page')
     await first.click()
@@ -215,7 +188,6 @@ export function sidebarFoldTests() {
     await away(page)
     await page.clock.pauseAt(new Date(Date.now() + 60_000))
     await page.getByTestId('project-fold-alpha').click()
-    // The clock is paused and never moved: a list that waited for a timer would still be here
     await expect(region(page, 'alpha')).toHaveCount(0)
     await expect(rows(page, 'alpha')).toHaveCount(0)
   })
@@ -227,13 +199,11 @@ export function sidebarFoldTests() {
     const list = region(page, 'alpha')
     await expect(rows(page, 'alpha')).toHaveCount(3)
     await expect(list).toHaveCSS('transition-property', 'opacity')
-    // Full height from the first frame: no frame of it is part way
     const opening = await heightsWhileMoving(list)
     expect(new Set(opening).size).toBe(1)
     const full = opening[0]!
     expect(full).toBeGreaterThan(60)
     await clickEmptySpace(page)
-    // Fading out in place: as tall as before until the rows are taken away, then gone at once
     await expect(list).toHaveAttribute('data-fold', 'closing')
     expect((await heightsWhileMoving(list, full)).every((h) => h === full)).toBe(true)
     await expect(rows(page, 'alpha')).toHaveCount(3)
@@ -242,7 +212,6 @@ export function sidebarFoldTests() {
   })
 }
 
-/** An Assistant with children (`current`, started by it) and `earlier` ones; the clock is paused after setup and moved by hand */
 export async function assistantWithChildren(page: Page, opts: { current?: string[]; earlier?: string[] } = { current: ['alpha', 'beta'] }): Promise<Record<string, unknown> & { id: string }> {
   await page.clock.install()
   await setup(page, { projects: ['/tmp/consumer'] })
@@ -258,7 +227,6 @@ export async function assistantWithChildren(page: Page, opts: { current?: string
     },
     [orc, opts.current ?? [], opts.earlier ?? []] as const,
   )
-  // setup() lands on the Assistant screen; leave it so the tests start with the children folded
   await page.getByTestId('grid-button').click()
   await expect(page.getByTestId('assistant-children')).toHaveCount(0)
   await away(page)

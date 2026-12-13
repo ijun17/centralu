@@ -2,9 +2,6 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
-// The icon studio opens with the shipped icon and saves panes.svg whole. Its defaults, the
-// settings recorded in panes.svg's header and the drawing below them must stay one thing, or
-// the next save from the studio quietly changes the icon.
 const sources = new URL('../apps/desktop/src-tauri/icons/sources/', import.meta.url)
 
 function studioIconFile(): string {

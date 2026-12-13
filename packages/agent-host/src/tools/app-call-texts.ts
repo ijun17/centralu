@@ -4,9 +4,6 @@ import { call, FILL } from '../kernel/call-shape.js'
 import { durationText } from '../timing.js'
 import { projectChoice } from './project-texts.js'
 
-/* What an app call, an attach and app check tell an agent, worded from the facts the sessions module passes, and the run_status tool */
-
-/** The words of the host's `run_status` tool, which apps adds to every app's list under its name (apps/session-apps.ts `withRunStatus`) */
 export const RUN_STATUS_SPEC: Omit<AppToolSpec, 'name'> = {
   title: 'Run status',
   description:

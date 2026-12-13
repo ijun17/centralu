@@ -6,19 +6,9 @@ import { at, hostWorld } from '../packages/agent-host/src/mail/host-mail.test-he
 import { PERSON } from '../packages/agent-host/src/kernel/address.js'
 import { MailPerson } from '../packages/agent-host/src/mail/person.js'
 
-/**
- * The mock mailbox (`MailMock`, what `?mock=1`, `?demo` and the UI's e2e run on) answers as the host's `MailPerson` does (#2233). The mock once set a mark
- * on a reply that the host did not: every e2e on the card passed on the mock and the card stayed on screen against the real host. The same script is played on
- * both and what the window reads after each step (the Inbox's two lists, and the mail each step acted on, opened) is compared whole, each id replaced by its
- * mail's words. The host's rules are tested in agent-host's mail/person.test.ts. The mock cannot import the host's rules (a platform package takes nothing
- * from agent-host), so it writes them again, and this test is what keeps the two from drifting: change one and it fails until the other follows.
- */
-
 const A = at('a')
-/** A note, then two questions, the first with choices */
 const MAILS = [{ body: 'Fixed it.', needsReply: false }, { body: 'First?', needsReply: true, choices: ['x', 'y'] }, { body: 'Second?', needsReply: true }] as const
 
-/** Which mail a step acts on: one of the seeded ones by its words, or the person's newest reply */
 type Which = 'First?' | 'Second?' | 'mine'
 type Step = { answer: Which; text: string; choice?: number } | { done: Which } | { read: Which }
 type Driver = { asks(): Promise<void>; inbox(): Promise<{ waiting: MailItem[]; feed: MailItem[] }>; answer(id: string, text: string, choice?: number): Promise<void>; done(id: string): Promise<void>; read(id: string): Promise<MailItem> }
@@ -28,7 +18,6 @@ afterEach(() => {
   for (const s of stops.splice(0)) s()
 })
 
-/** A mail as the window reads it, with every id named by the words of its mail */
 function look(m: MailItem, words: (id: string | null) => string | null) {
   return { body: m.body, from: m.sender.kind, to: m.to.kind, replyTo: words(m.replyTo), choice: m.choice, choices: m.choices, unread: m.unread, needsReply: m.needsReply, answered: m.answered, root: words(m.rootId ?? m.id), chainSize: m.chainSize }
 }
@@ -69,7 +58,6 @@ function mockDriver(): Driver {
   }
 }
 
-/** One script: the three mails, then the steps; the Inbox and the mail acted on, read after each */
 async function play(d: Driver, steps: readonly Step[]) {
   await d.asks()
   const all = async () => (await d.inbox()).feed
@@ -111,10 +99,8 @@ describe('the mock mailbox and the host answer the same script the same way (#22
 
   it('the host’s own marks, written out, so that a change that moves both together is still seen', async () => {
     const [start, picked] = await play(hostDriver(), [{ answer: 'First?', text: 'x', choice: 1 }])
-    // Only the two questions wait, newest first; all three are unread
     expect(start!.waiting.map((m) => m.body)).toEqual(['Second?', 'First?'])
     expect(start!.feed.map((m) => [m.body, m.unread])).toEqual([['Second?', true], ['First?', true], ['Fixed it.', true]])
-    // The pick is a reply that names its mail and its choice; the mail it answered is answered, read, and waits no more
     expect(picked!.feed[0]).toMatchObject({ body: 'x', from: 'person', to: 'session', replyTo: 'First?', choice: { n: 1, text: 'x' }, needsReply: false })
     expect(picked!.opened).toMatchObject({ body: 'First?', unread: false, needsReply: false, answered: true })
     expect(picked!.waiting.map((m) => m.body)).toEqual(['Second?'])

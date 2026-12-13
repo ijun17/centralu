@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 
 const COPIED_MS = 2000
 
-/** `copied` is true for a moment after a copy that worked; no clipboard access, or a refusal, leaves it false */
 export function useCopied(): { copied: boolean; copy: (text: string) => void } {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)

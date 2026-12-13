@@ -16,13 +16,6 @@ import { createRpcHandler } from '../rpc.js'
 import { ownProcesses } from '../process.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 
-/**
- * The contract for the frequently used command runner (#60):
- *   - one, the most recent run per command (running again kills the old one and starts fresh, replacing the log)
- *   - different commands run at the same time
- *   - once it ends, a log with an exit code is left (no distinction between one-shot and long-running)
- */
-
 function fakePty() {
   const instances: {
     kill: ReturnType<typeof vi.fn>
@@ -31,7 +24,6 @@ function fakePty() {
     emitExit: (code: number) => void
   }[] = []
   const mod = {
-    /** Giving a real pid brings the group-kill path to life — only ever do this in a test that has mocked process.kill */
     pid: undefined as number | undefined,
     spawn(_file: string, args: string[], _opts: Record<string, unknown>) {
       let onData = (_d: string) => {}
@@ -89,7 +81,6 @@ describe('CommandRunner', () => {
     expect(fake.instances[0]!.kill).toHaveBeenCalled()
     expect(r2.runId).not.toBe(r1.runId)
     expect(svc.log('/tmp/p', 'pnpm dev')!.history).toBe('')
-    // The dying old process's last output does not mix into the new log
     fake.instances[0]!.emitData('ghost output')
     expect(svc.log('/tmp/p', 'pnpm dev')!.history).toBe('')
   })
@@ -142,24 +133,7 @@ describe('CommandRunner', () => {
   })
 })
 
-/**
- * The bug where Stop did not actually work (dogfooding, 2026-09-07): node-pty's kill() sends a
- * signal to only one pty child pid, but a command is launched via `zsh -lc`, so the real server was
- * a tree underneath it.
- * The contract: given a pid, SIGTERM goes to the process **group** (-pid); if it has not died
- * within the grace period, SIGKILL follows.
- */
-// Process groups and signals: not on Windows, which ends the tree with taskkill (the real-pty block after this one)
 describe.skipIf(process.platform === 'win32')('CommandRunner — tree kill', () => {
-  /*
-   * The pid has to be **genuinely alive.** killTree walks the tree with ps, and if ps was read but
-   * that pid is missing from it, it is treated as "already dead" and nothing is fired at all (the
-   * rule against hitting a recycled pid). A made-up pid would trip that rule and leave nothing here
-   * to actually verify.
-   *
-   * Launched detached so it gets **its own process group** — if it stayed in our own group,
-   * killTree would see it as "itself" and skip it.
-   */
   const spawned: number[] = []
   const livePid = (): number => {
     const child = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
@@ -170,10 +144,8 @@ describe.skipIf(process.platform === 'win32')('CommandRunner — tree kill', () 
   afterEach(() => {
     for (const pid of spawned.splice(0)) {
       try {
-        process.kill(-pid, 'SIGKILL') // actually cleans it up (the process.kill mock has already been restored by this point)
-      } catch {
-        // already gone
-      }
+        process.kill(-pid, 'SIGKILL')
+      } catch {}
     }
   })
 
@@ -190,7 +162,6 @@ describe.skipIf(process.platform === 'win32')('CommandRunner — tree kill', () 
       svc.run('/tmp/p', 'pnpm dev')
       svc.stop('/tmp/p', 'pnpm dev')
       expect(killSpy).toHaveBeenCalledWith(-pid, 'SIGTERM')
-      // this never fell back to a single-pid kill — the group is the target
       expect(fake.instances[0]!.kill).not.toHaveBeenCalled()
 
       vi.advanceTimersByTime(3000)
@@ -213,7 +184,7 @@ describe.skipIf(process.platform === 'win32')('CommandRunner — tree kill', () 
 
       svc.run('/tmp/p', 'pnpm dev')
       svc.stop('/tmp/p', 'pnpm dev')
-      fake.instances[0]!.emitExit(143) // died after receiving SIGTERM
+      fake.instances[0]!.emitExit(143)
       vi.advanceTimersByTime(3000)
       expect(killSpy).not.toHaveBeenCalledWith(-pid, 'SIGKILL')
     } finally {
@@ -250,12 +221,6 @@ describe.skipIf(process.platform === 'win32')('CommandRunner — tree kill', () 
   })
 })
 
-/**
- * Stop on Windows (#849), with the real pty (ConPTY) and the real cmd.exe a command runs under. The command ignores the
- * hang-up its closing console sends, and starts two processes below it that are outside every job and have no console
- * (`plantTreeScript`), as a dev server started by a script runner is: closing the pty never reaches those two, and
- * only `taskkill /T` does.
- */
 describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree on Windows (#849)', () => {
   const ptyModule = createRequire(import.meta.url)('node-pty') as PtyModule
   let dir = ''
@@ -265,12 +230,10 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
     pids = []
   })
 
-  /** Runs the tree as a project command; returns the runner, the pids of cmd.exe and the tree, and whether the run has ended */
   async function runTree(): Promise<{ svc: CommandRunner; command: string; ended: () => boolean }> {
     dir = mkdtempSync(join(tmpdir(), 'cc-cmd-tree-'))
     const pidFile = join(dir, 'pids')
     const shells: number[] = []
-    // The real node-pty, with the pid of each cmd.exe it starts noted down
     const recording: PtyModule = {
       spawn: (file, args, opts) => {
         const pty = ptyModule.spawn(file, args, opts)
@@ -304,20 +267,9 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
     const r = await runTree()
     r.svc.disposeAll()
     expect(await settle(() => pids.filter(alive), (left) => left.length === 0, 15_000)).toEqual([])
-    /*
-     * And the pty has reported its end, as the Stop test waits for. Until then its console host still has the
-     * folder as its working directory, and removing the folder failed with EBUSY on windows-2022 after 21 s of
-     * rmSync's retries (#845). The slot still reports the exit after disposeAll (PtySlot.kill leaves the handle).
-     */
     expect(await settle(r.ended, (x) => x, 10_000)).toBe(true)
   }, 60_000 * SLOW)
 
-  /*
-   * #849: node-pty frees nothing of a Windows pty that has ended. Every one kept a worker thread, its pipes (17 handles)
-   * and 21 MB of private memory in the host until it exited, stopped by taskkill or ended on its own (measured with 20
-   * per round). The slot lets go of them when the pty ends (`releaseEnded`). Ten runs, half of each kind, against a
-   * baseline taken after one warm-up round: what node-pty loads once is not counted.
-   */
   it('runs that ended, stopped or on their own, leave no threads, handles or memory behind in the host', async () => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-cmd-leak-')))
     let ended = 0
@@ -328,7 +280,6 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
     const round = async (n: number) => {
       ended = 0
       for (let i = 0; i < n; i++) svc.run(dir, i % 2 ? `echo run ${i}` : long(i))
-      // Every long one is running (its pty has printed nothing yet, so wait on the short ones' exits)
       expect(await settle(() => ended, (x) => x >= Math.floor(n / 2), 30_000)).toBeGreaterThanOrEqual(Math.floor(n / 2))
       for (let i = 0; i < n; i += 2) svc.stop(dir, long(i))
       expect(await settle(() => ended, (x) => x === n, 30_000)).toBe(n)
@@ -337,20 +288,14 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
     const before = processCounters()
     const n = 10
     await round(n)
-    // The worker threads end asynchronously: wait until the counts are back, or the bound runs out and the check names them
     const grew = () => {
       const now = processCounters()
       return { threads: now.threads - before.threads, handles: now.handles - before.handles, privateMb: now.privateMb - before.privateMb }
     }
     const left = await settle(grew, (g) => g.threads <= 2 && g.handles <= n * 5 && g.privateMb <= n * 4, 20_000)
-    // Before the fix, measured on Windows 11: +10 threads, +110 handles, +121 MB
     expect({ threads: left.threads <= 2, handles: left.handles <= n * 5, privateMb: left.privateMb <= n * 4 }, `grew by ${JSON.stringify(left)}`).toEqual({ threads: true, handles: true, privateMb: true })
   }, 120_000 * SLOW)
 
-  /*
-   * #849: with the ConPTY of Windows, every command left its console host (`conhost.exe`, ~7 MB) running until the host
-   * exited, also one that ended on its own: node-pty never closes a pseudoconsole whose shell has ended.
-   */
   it('a command that ends on its own takes its console host with it', async () => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-cmd-conhost-')))
     const before = consoleHosts()
@@ -358,7 +303,6 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
     const svc = new CommandRunner((f) => {
       if (f.exitCode !== undefined) ended = true
     }, ptyModule)
-    // Long enough to see its console host while it runs
     const command = 'ping -n 4 127.0.0.1 >nul && echo done'
     svc.run(dir, command)
     const started = consoleHosts().filter((pid) => !before.includes(pid))
@@ -368,26 +312,18 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
     expect(await settle(() => started.filter(alive), (left) => left.length === 0, 20_000)).toEqual([])
   }, 90_000 * SLOW)
 
-  /*
-   * #857. node-pty's own Windows kill(), after our taskkill had ended the tree, forked an agent to list the gone shell's
-   * console ("AttachConsole failed" on the host's stderr) and 5 s later process.kill()ed the shell's pid, which Windows
-   * may have given to another process by then. Both are watched for well past those 5 s.
-   */
   it('Stop leaves no late kill by pid and no console-list agent behind (#857)', async () => {
-    // node-pty forks through the CommonJS module object, so the spy goes there; it still forks
     const childProcess = createRequire(import.meta.url)('node:child_process') as typeof import('node:child_process')
     const fork = vi.spyOn(childProcess, 'fork')
     const kills: number[] = []
     const realKill = process.kill.bind(process)
     const kill = vi.spyOn(process, 'kill').mockImplementation((pid: number, signal?: string | number) => {
-      // Signal 0 only asks whether a pid is alive (this test's own `alive`)
       if (signal !== 0) kills.push(pid)
       return realKill(pid, signal)
     })
     try {
       const r = await runTree()
       const shell = pids[0]!
-      // The grace's and node-pty's timers are set by the stop: the clock runs, and is then moved past both
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
       r.svc.stop(dir, r.command)
       expect(await settle(() => pids.filter(alive), (left) => left.length === 0, 15_000)).toEqual([])
@@ -402,18 +338,10 @@ describe.runIf(process.platform === 'win32')('CommandRunner — the whole tree o
   }, 90_000 * SLOW)
 })
 
-/**
- * A saved command removed while it runs is stopped first (#2472): its row holds the only
- * Stop on screen, so a run that outlived its row could not be stopped until the app quit. Through the RPC door the
- * window knocks on, with a real process standing in for the pty's shell: it leads a group of its own as node-pty's
- * does, so the stop is the same tree stop a run gets.
- */
-
 const own = ownProcesses()
 const started: ChildProcess[] = []
 let removeDir = ''
 
-/** Each run is a real Node process that idles until it is ended */
 const realProcesses: PtyModule = {
   spawn() {
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true })
@@ -429,7 +357,6 @@ const realProcesses: PtyModule = {
   },
 }
 
-/** A run that no stop ends */
 const deafProcesses: PtyModule = {
   spawn: () => ({ onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} }),
 }

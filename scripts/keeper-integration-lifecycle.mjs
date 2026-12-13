@@ -1,7 +1,3 @@
-/**
- * Keeper scenarios (`keeper-integration.mjs`): the keeper and its host with background mode off and
- * on, stop, a busy host holding off the idle limit, and a keeper killed outright.
- */
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { alive, hostClient, request, sleep, status, waitFor } from './keeper-test-processes.mjs'
@@ -59,7 +55,6 @@ async function scenarioBackgroundOff() {
   app.kill()
   const gone = await waitFor(() => !alive(hostPid) && !alive(k1.pid), 15_000)
   check(gone, 'killing the attached client stops the host and the keeper', `host alive ${alive(hostPid)}, keeper alive ${alive(k1.pid)}`)
-  // Stopped through its own shutdown() (sessions, store, WAL checkpoint), not killed outright
   check(
     readFileSync(join(data, 'host.log'), 'utf8').includes(`[agent-host] shutting down (pid ${hostPid}, stopped)`),
     'the host shut down through its own shutdown path',
@@ -99,7 +94,6 @@ async function scenarioBackgroundOn() {
     `pid ${first?.view?.hostPid} vs ${view.hostPid}`,
   )
 
-  // A keeper runs one build for its life (#1895 step 4, PR 4): an earlier window's switch is refused, the host untouched
   const sw = await request(sock, { op: 'switch', source: { commit: 'fakecommit2', hostDir: HOST_SRC } })
   check(!sw.ok && String(sw.error).startsWith('gone: '), 'switch answers gone', JSON.stringify(sw))
   const up = await status(sock)
@@ -179,8 +173,6 @@ async function scenarioKeeperDies() {
     return ready(v) && v
   }, 30_000)
   if (!check(view, 'the keeper brings the host up')) return
-  // The host reads the keeper's stdin pipe (--watch-parent): a keeper killed outright still takes
-  // its host with it, so a crashed keeper never leaves an unowned host behind.
   process.kill(k.pid, 'SIGKILL')
   const gone = await waitFor(() => !alive(view.hostPid), 10_000)
   check(gone, 'a SIGKILLed keeper takes its host with it', `host ${view.hostPid} alive ${alive(view.hostPid)}`)

@@ -5,15 +5,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { CoreSession } from './ledger.js'
 import type { CoreIo, RunningTurn, ToolWire, TurnEnding, TurnInput } from './seam.js'
 
-/**
- * The ledger once, on a scripted wire in memory (docs/plans/session-core.md §6.2, §7.2 PR 5): no frames, no real process.
- * The main test is model-based: random sequences of inputs, Stops, the tool's turn ends, exits and the close, run against
- * the ledger and against a small model of what it promises, for two kinds of tool: one prompt at a time (ACP), and a tool
- * whose Stop ends its process and whose id comes late (`agy`, §8). A tool that takes input mid-turn has a ledger of its own
- * (`mid-turn-ledger.test.ts`).
- */
-
-/** A process as far as the ledger goes: ends on stdin's end, on SIGKILL, and (the `agy` measurement) on SIGINT */
 class FakeProc extends EventEmitter {
   readonly stdin = new PassThrough()
   readonly stdout = new PassThrough()
@@ -50,21 +41,17 @@ const TURNS: Record<Kind, ToolWire['turns']> = {
   agy: { interruptEndsProcess: true },
 }
 
-/** A wire that writes nothing: it says what it was asked, and the test ends its turns */
 class ScriptedWire implements ToolWire {
   readonly label = 'Tool'
   readonly install = 'Install it with its installer.'
-  /** The tool was removed since the session started: its launch answers null, or its program is not there */
   gone: 'no' | 'launch' | 'spawn' = 'no'
   readonly turns: ToolWire['turns']
   readonly log: string[] = []
   readonly launches: ({ externalId: string } | null)[] = []
   readonly opens: ({ externalId: string } | null)[] = []
-  /** What the wire was asked to write, `<text>@<process>` */
   readonly writes: string[] = []
   readonly turnsSeen: RunningTurn[] = []
   readonly ios: CoreIo[] = []
-  /** `agy`: the id comes in `init`, after the first input, not from `open` */
   private readonly idLate: boolean
   private saidId = new Set<CoreIo>()
 
@@ -86,7 +73,6 @@ class ScriptedWire implements ToolWire {
   async open(io: CoreIo, resume: { externalId: string } | null): Promise<{ externalId: string | null }> {
     this.ios.push(io)
     this.opens.push(resume)
-    // A real wire waits for the tool's first answer, so a start that failed is heard while it opens
     if (this.gone === 'spawn') await new Promise((r) => setImmediate(r))
     if (this.idLate) return { externalId: null }
     return { externalId: resume?.externalId ?? 'conv-1' }
@@ -124,13 +110,11 @@ class ScriptedWire implements ToolWire {
     this.log.push(`close:${opts.turnRunning}`)
   }
 
-  /** Ends the turn the core started last */
   end(ending: TurnEnding): void {
     this.turnsSeen.at(-1)?.end(ending)
   }
 }
 
-/** Lets the ledger's own awaits (a launch, an open, a stop) run out */
 async function settle(): Promise<void> {
   for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
 }
@@ -147,7 +131,6 @@ function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | nul
         spawn: () => {
           const proc = new FakeProc(`p${spawned.length + 1}`)
           spawned.push(proc)
-          // As Node's spawn says a program that is not there: an `error` on the next tick, never an `exit`
           if (wire.gone === 'spawn') process.nextTick(() => proc.emit('error', Object.assign(new Error('spawn tool ENOENT'), { code: 'ENOENT' })))
           return proc
         },
@@ -160,14 +143,12 @@ function world(kind: Kind, opts: { stopConfirmMs?: number; resume?: string | nul
   return { wire, events, session, spawned }
 }
 
-/** The events the ledger owns, in a short form */
 function said(events: readonly NormalizedEvent[]): string[] {
   return events.flatMap((e) => {
     if (e.type === 'state_change') return [e.state === 'working' ? 'working' : `waiting:${e.reason ?? ''}`]
     if (e.type === 'turn_complete') return ['complete']
     if (e.type === 'session_live') return [`live:${e.reason ?? ''}`]
     if (e.type === 'error') return [e.error.code === 'adapter_crashed' ? 'crashed' : e.error.message.includes('still queued') ? 'undelivered' : `error:${e.error.retryable}`]
-    // What a Stop drops is a warning (#2696): an error would hold the session in `error` past the turn's end
     if (e.type === 'notice' && e.text.includes('still queued')) return ['stop dropped']
     return []
   })
@@ -175,7 +156,6 @@ function said(events: readonly NormalizedEvent[]): string[] {
 
 type Action = { do: 'send' } | { do: 'stop' } | { do: 'end'; how: 'complete' | 'interrupted' | 'failed' | 'refused' } | { do: 'exit' } | { do: 'dispose' }
 
-/** What the ledger promises, as plainly as it can be said */
 class Model {
   phase: 'ready' | 'closed' = 'ready'
   running: string[] | null = null
@@ -198,10 +178,8 @@ class Model {
       case 'stop':
         if (this.phase !== 'ready' || !this.running) break
         this.stopAsked = true
-        // What waits behind the turn is dropped, not run after the Stop (#1640)
         if (this.queue.length) this.said.push('stop dropped')
         for (const q of this.queue.splice(0)) this.outcome.set(q, 'fail')
-        // `agy`: SIGINT ends the process, and its exit ends the turn it stopped
         if (this.kind === 'agy') {
           this.procAlive = false
           this.end('interrupted')
@@ -243,7 +221,6 @@ class Model {
     while (this.phase === 'ready' && this.queue.length) {
       if (this.running) return
       if (!this.procAlive) {
-        // Only a tool whose Stop ends its process gets here: the next input starts a new one on the same conversation
         this.proc++
         this.procAlive = true
       }
@@ -258,7 +235,6 @@ class Model {
   }
 }
 
-/** mulberry32: a small seeded generator, so a failing sequence can be run again from its seed */
 function rng(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -342,7 +318,6 @@ describe('the ledger, case by case', () => {
     w.wire.end({ how: 'interrupted' })
     await new Promise((r) => setTimeout(r, 40))
     expect(w.events.filter((e) => e.type === 'notice')).toHaveLength(1)
-    // Every Stop pressed reaches the tool (ACP sends `session/cancel` each time); the timer runs once a turn
     expect(w.wire.log.filter((l) => l === 'interrupt')).toHaveLength(3)
     await w.session.dispose()
   })
@@ -386,7 +361,6 @@ describe('the ledger, case by case', () => {
     await w.session.dispose()
   })
 
-  // #1639: whose a turn is, decided again by the input it opens with: the one the ledger starts it with, or none named
   it('names the input each turn opens with while its working is handled, and none outside it', async () => {
     const w = world('acp')
     await w.session.ready
@@ -487,7 +461,6 @@ describe('a tool whose Stop ends its process (agy, session-core.md §8)', () => 
     w.session.interrupt()
     expect(w.spawned[0]?.signalCode).toBe('SIGINT')
     await settle()
-    // A Stop is a stop (#1640): what waited behind the turn is said not delivered, and runs no turn after it
     expect(w.wire.writes).toEqual(['one@p1'])
     w.session.send('three')
     await settle()
@@ -582,7 +555,6 @@ describe('a tool whose Stop ends its process (agy, session-core.md §8)', () => 
 
 describe('interruptForInput on human input', () => {
   it('interrupts running turn on human input when interruptForInput is true, without dropping the queue', async () => {
-    // When not enabled, human input does not interrupt
     const disabled = world('acp')
     await disabled.session.ready
     disabled.session.send('first')
@@ -596,20 +568,16 @@ describe('interruptForInput on human input', () => {
     expect(w.wire.writes).toEqual(['first@p1'])
     expect(w.wire.log).toEqual([])
 
-    // Non-human input does not interrupt
     w.session.send('auto', { origin: { kind: 'channel', server: 'centralu' } })
     expect(w.wire.log).toEqual([])
 
-    // Human input interrupts running turn without dropping the queue
     w.session.send('second', { origin: { kind: 'human' } })
     expect(w.wire.log).toEqual(['interrupt', 'releaseCards'])
     expect(w.events.some((e) => e.type === 'error' && e.error.message.includes('still queued'))).toBe(false)
 
-    // The running turn ends as interrupted
     w.wire.end({ how: 'interrupted' })
     await settle()
 
-    // Now drain() picks up 'auto' and then 'second'
     expect(w.wire.writes).toEqual(['first@p1', 'auto@p1'])
     w.wire.end({ how: 'complete' })
     await settle()

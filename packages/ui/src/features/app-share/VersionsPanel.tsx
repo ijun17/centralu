@@ -9,41 +9,28 @@ import { Badge } from '../../components/Badge.jsx'
 import { Button } from '../../components/Button.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 
-/**
- * Beside the pinned view, as the evidence panel. A user-folder app's versions are the host's snapshots per start on new
- * code (the last 5), with "Restore previous version" on top for an app a building session broke. A project app's history
- * is git: only the commits touching its folder are read.
- */
 export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
   const refresh = useStore((s) => s.refreshExternalApps)
-  // A restore that failed; reading the list fails on its own (`read.error`)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // A linked machine's user-folder app (#82): its versions are that machine's
   const machine = userAppMachine(app.info)
 
-  // A restart on new code makes a version, so a new codeStamp re-reads
   const read = useLoad(() => platform.apps.versions(app.appId, app.projectId, machine), [platform, app.appId, app.projectId, machine], [app.info.codeStamp])
   const versions: AppVersions | null = read.data ?? null
   const error = restoreError ?? read.error
-  // A list read again after a failed restore clears that failure
   useEffect(() => setRestoreError(null), [read.data])
 
-  // One press restores (#1512). The host first keeps the current files as a version, so the toast's Undo can go back: to
-  // the version current before, or to the `before restore` copy for unstarted edits. An `undo` restore offers no Undo.
   const restore = async (snap: AppSnapshot, undo = false) => {
     setBusy(true)
     setRestoreError(null)
     try {
-      // Read just before, not from the panel's last reading: the way back is whatever is current now
       const before = await platform.apps.versions(app.appId, app.projectId, machine)
       const kept = before.kind === 'snapshots' ? before.snapshots : []
       const wasCurrent = kept.find((s) => s.current)
       await platform.apps.restoreVersion(app.appId, app.projectId, snap.id, userAppMachine(app.info))
       const now = await platform.apps.versions(app.appId, app.projectId, machine).catch(() => null)
-      // This restore's copy is the new one; an older 'before restore' is another restore's
       const copy = now?.kind === 'snapshots' ? now.snapshots.find((s) => s.reason === 'before restore' && !kept.some((k) => k.id === s.id)) : undefined
       const back = wasCurrent && wasCurrent.id !== snap.id ? wasCurrent : copy && copy.id !== snap.id ? copy : null
       const text = `Restored ${app.title} to the version from ${when(snap.at)}`
@@ -59,7 +46,6 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
 
   const snaps = versions?.kind === 'snapshots' ? versions.snapshots : []
   const at = snaps.findIndex((s) => s.current)
-  // The version before the current code; with unstarted edits (no version matches), the newest
   const previous = at >= 0 ? snaps[at + 1] : snaps[0]
 
   return (
@@ -131,7 +117,6 @@ export function VersionsPanel({ app }: { app: ExternalCatalogApp }) {
   )
 }
 
-/** Read-only: git is a project app's history */
 function GitHistory({ versions }: { versions: Extract<AppVersions, { kind: 'git' }> }) {
   return (
     <div data-testid="versions-git">

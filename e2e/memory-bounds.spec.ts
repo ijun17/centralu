@@ -1,14 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { newSession, setup } from './fixtures/project-screen.js'
 
-/**
- * What the window holds for rows it no longer shows (#392).
- *
- * The focus view draws every session through one conversation pane, and its virtual scroller
- * keeps a measured height per row key with no path that removes one. Before the pane pruned it,
- * reading through a long session and moving on left every one of those heights behind, for as
- * long as the window stayed open.
- */
 test('The conversation keeps row heights only for the rows of the session it shows (#392)', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   const long = await newSession(page, 'alpha')
@@ -27,7 +19,6 @@ test('The conversation keeps row heights only for the rows of the session it sho
   }, long)
   const stream = page.getByTestId('chat-stream')
   await expect(stream).toContainText('passage 200.')
-  // Read it end to end, the way a person does, so the scroller measures the rows it passes
   for (let step = 30; step >= 0; step--) {
     await stream.evaluate(async (el, f) => {
       el.scrollTo({ top: el.scrollHeight * f })

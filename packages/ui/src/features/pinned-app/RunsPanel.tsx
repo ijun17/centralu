@@ -9,21 +9,12 @@ import { isApp, useStore } from '../../store/store.js'
 import { Badge } from '../../components/Badge.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 
-/**
- * One app's run history (M4 B-7) beside the pinned view: the local half of "record who ran what" (A-6). View, agent
- * and brokered calls take one path and leave a row each. Re-read on open, on Refresh, and on each
- * `external_app_runs_changed` for a row here, which covers rejections, read-only calls and their chains;
- * `external_app_state_changed` skips read-only calls (#190). A failure gets a bright left line and its reason (the
- * palette rule). Chained rows (M4 D-6) indent under their cause; an agent's row offers Open session.
- */
-/** `machine`: a linked machine's user-folder app (#82), whose runs, answers and agent use are that machine's */
 export function RunsPanel({ appId, projectId, machine }: { appId: string; projectId: string | null; machine?: string | null }) {
   const platform = usePlatform()
   const changed = useStore((s) => s.externalAppRunChanges[appKeyOf(projectId, appId)] ?? 0)
   const sessions = useStore((s) => s.sessions)
   const apps = useStore((s) => s.externalApps)
   const focusSession = useStore((s) => s.focusSession)
-  // Every time `changed` changes — a row visible in this panel was created or ended
   const read = useLoad(() => platform.apps.runs(appId, projectId, 100, machine), [platform, appId, projectId, machine], [changed])
   const runs = read.data ?? null
   const error = read.error
@@ -71,16 +62,10 @@ export function RunsPanel({ appId, projectId, machine }: { appId: string; projec
   )
 }
 
-/**
- * Remembered capability answers for this app (M4 D-4). Nothing asks any more (owner 12-06 Q4): the declared uses run
- * unasked, a decline holds for every caller until Forget, and a remembered allow decides nothing ("outdated").
- * Re-read on open, on history changes and after Forget.
- */
 function Permissions({ appId, projectId, machine, changed }: { appId: string; projectId: string | null; machine?: string | null; changed: number }) {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
   const [again, setAgain] = useState(0)
-  // A failed read shows no section, as an empty one does: the runs below say when the host does not answer
   const list: AppPermission[] | undefined = useLoad(
     () => platform.apps.permissions(appId, projectId, machine),
     [platform, appId, projectId, machine],
@@ -124,10 +109,6 @@ function Permissions({ appId, projectId, machine, changed }: { appId: string; pr
   )
 }
 
-/**
- * The agent usage this app asked for (M4 D-5): count, time and tokens over a day and 30 days, as it borrows the
- * person's agent; a looping app shows here first. Absent for an app that never asked. Re-read with `runs`.
- */
 function AgentUseSection({ appId, projectId, machine, runs }: { appId: string; projectId: string | null; machine?: string | null; runs: AppRun[] | null }) {
   const platform = usePlatform()
   const use: AppUsage | undefined = useLoad(() => platform.apps.usage(appId, projectId, machine), [platform, appId, projectId, machine], [runs]).data
@@ -158,10 +139,6 @@ function UseLine({ label, use, testId }: { label: string; use: AgentUse; testId:
   )
 }
 
-/**
- * The history as a chain (M4 D-6), from the host's one newest-first list: a row goes under its listed parent, else at
- * the top. The top level is newest first; under a parent, in the order things happened, to read top to bottom.
- */
 export function chainRuns(runs: AppRun[]): { run: AppRun; depth: number }[] {
   const ids = new Set(runs.map((r) => r.id))
   const kids = new Map<string, AppRun[]>()
@@ -176,16 +153,13 @@ export function chainRuns(runs: AppRun[]): { run: AppRun; depth: number }[] {
     if (seen.has(r.id)) return
     seen.add(r.id)
     out.push({ run: r, depth })
-    // Reversing the newest-first list puts rows sharing a timestamp back in order (the sort is stable)
     for (const c of [...(kids.get(r.id) ?? [])].reverse().sort((a, b) => a.createdAt - b.createdAt)) walk(c, depth + 1)
   }
   for (const r of roots) walk(r, 0)
-  // A row whose parent is itself (never expected) is still kept
   for (const r of runs) walk(r, 0)
   return out
 }
 
-/** The outcome as a person reads it — the record's word (`rejected`) and the view's word (refused) are the same thing */
 const STATUS: Record<AppRun['status'], string> = {
   running: 'running',
   ok: 'ok',
@@ -205,18 +179,14 @@ function RunRow({
   onOpenSession,
 }: {
   run: AppRun
-  /** Depth within the chain — 0 is the top level */
   depth: number
-  /** Is this a row of this panel's own app — otherwise it is another app's row further down the chain */
   own: boolean
   appName: string
   sessionName: string | undefined
-  /** Jumps to the agent session this row created — only when the session still exists */
   onOpenSession: (() => void) | undefined
 }) {
   const failed = run.status === 'error' || run.status === 'rejected'
   const when = new Date(run.createdAt)
-  // A broker row is something an app asked Centralu for — it states the app that asked, not the caller
   const broker = run.kind === 'broker'
   const caller = broker
     ? `Asked by ${appName}`
@@ -269,7 +239,6 @@ function RunRow({
             Open session
           </button>
         )}
-        {/* Its session was deleted once the run ended cleanly (#378); what it did waits in the session archive */}
         {!onOpenSession && run.kept && (
           <span className="shrink-0 text-2xs text-ink-faint" data-testid="run-kept">
             in Settings → Archive

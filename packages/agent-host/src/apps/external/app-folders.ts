@@ -10,41 +10,20 @@ import type { ExternalAppsDeps } from './runtime-types.js'
 import { AppUnavailableError } from './unavailable.js'
 import { realOs } from '../../os/real.js'
 
-/**
- * Making and removing an app folder (M4 A-7) — an approved MCP server turned into an app, and a
- * user-folder app moved to the trash. The bodies of the runtime's doors (`ExternalApps.installUserApp`,
- * `removeUserApp`); where a folder goes and how
- * it is written is `placement.ts`.
- */
-
-/** What these doors reach in the runtime (`ExternalApps.folderHost`) */
 export type FoldersHost = {
   disposed(): boolean
   readonly deps: Pick<ExternalAppsDeps, 'dataRoot' | 'reservedIds' | 'projects'>
-  /** Rescans the user folder right now — scans everything if it has never scanned before */
   rescanUser(): void
   find(ref: AppRef): AppEntry | undefined
   require(ref: AppRef): AppEntry
   info(e: AppEntry): ExternalAppInfo
   dataDirOf(ref: AppRef): string
-  /** Apps being removed, by `appKeyOf` — none of them starts again while its folder moves (`blocker`) */
   readonly removing: Set<string>
   readonly lifecycle: AppLifecycle
 }
 
 export type UserAppSpec = { id: string; name: string; description: string; server: { command: string; args: string[] } }
 
-/**
- * Creates a screen-less app in the user folder (M4 A-7, decision 8): where an MCP server a person approved turns into an app,
- * so it takes the one path every other app takes instead of a separate registry whose calls skip the broker and the run ledger;
- * as a user-folder app it attaches to the Assistant (decision 4). The manifest is built and passed through `parseManifest`
- * before it is written (the id rule of #93 lives there; a reserved id cannot be taken). **An app with the same id:** the same
- * server returns it as-is (an interrupted move can run again), a different one is refused (a person-made app is never
- * overwritten). Written through `placeAppFolder`: a dot-named temp folder, then renamed, so discovery never reads a
- * half-written manifest; the parent goes through the path guard, so an `apps/` that is a link out of the data folder stops it.
- * Rescanned right after writing, as nothing is watched while `apps/` does not exist (watching the data folder wakes on every
- * write to store.db). **This never starts it.**
- */
 export function installUserApp(host: FoldersHost, spec: UserAppSpec): ExternalAppInfo {
   if (host.disposed()) throw new AppUnavailableError('The app runtime has shut down')
   const refusal = appIdRefusal(spec.id, host.deps.reservedIds)
@@ -83,7 +62,6 @@ export function installUserApp(host: FoldersHost, spec: UserAppSpec): ExternalAp
       writeFileSync(join(staging, MANIFEST_FILE), text + '\n')
     })
   } catch (err) {
-    // A folder of that id the scan did not take for an app (a broken manifest) belongs to someone too
     if (err instanceof AppFolderTaken) throw alreadyThere()
     throw new AppUnavailableError(`Could not write the app folder: ${(err as Error).message}`)
   }
@@ -94,16 +72,10 @@ export function installUserApp(host: FoldersHost, spec: UserAppSpec): ExternalAp
   return host.info(made)
 }
 
-/** Where a user-folder app's folder goes in `app-trash/` at this moment (`<id>-<ms>`) */
 export function appTrashEntry(dataRoot: string, appId: string, at: number): string {
   return join(dataRoot, 'app-trash', `${appId}-${at}`)
 }
 
-/**
- * Where a user-folder app's folder goes when it leaves (`<data folder>/app-trash/<id>-<ms>`): removed from Settings, or
- * given back by a deleted project it had become (#1204). Moved, never deleted: it may be a hand-made app, and a person
- * brings it back by moving it into the user folder again. Returns where it went
- */
 export function moveToAppTrash(dataRoot: string, dir: string, appId: string, at = Date.now()): string {
   const trash = join(dataRoot, 'app-trash')
   mkdirSync(trash, { recursive: true })
@@ -112,16 +84,6 @@ export function moveToAppTrash(dataRoot: string, dir: string, appId: string, at 
   return to
 }
 
-/**
- * Removes a user-folder app (M4 A-7): the path for withdrawing an approved MCP server from the list. The folder is moved to
- * `app-trash/` in the data folder, not deleted: it could be a hand-made app. The run ledger, data folder and secrets survive
- * (`runs` still reads a removed app's records). **This never removes a project app**: that is a file in a repository, and the
- * place to withdraw it is git. A running app is stopped and waited for **before** the folder moves (#14): Windows refuses to
- * move a folder a process has as its working directory, and an app runs in its own folder, so moving first failed with EBUSY
- * and left the app running. Nothing starts it again meanwhile (`removing`). Rescanned after moving: an attached session
- * detaches (appsChanged); a Claude session drops it from its server set without restarting, a Codex thread keeps the tool name
- * until its next thread, but calling it is refused with "not an attached app" (attaching to a session re-checks on every call).
- */
 export async function removeUserApp(host: FoldersHost, ref: AppRef): Promise<void> {
   if (ref.projectId !== null) {
     throw new AppUnavailableError("A project app is part of the project's repository — remove it there")

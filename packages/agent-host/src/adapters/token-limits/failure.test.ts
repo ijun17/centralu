@@ -23,7 +23,6 @@ describe('a limits read whose failures carry the reader’s reasons (#2459, #246
     await expect(readWithReasons('tool', REASONS, deps, async () => 7)()).resolves.toBe(7)
     const failing = readWithReasons('tool', REASONS, deps, async () => Promise.reject(new LimitsFailure('refused', 'usage: HTTP 403')))
     await expect(failing()).rejects.toMatchObject({ kind: 'refused', detail: 'usage: HTTP 403', message: 'refused' })
-    // Anything else is an answer that could not be read, by the error's name only
     const odd = readWithReasons('tool', REASONS, deps, async () => Promise.reject(new TypeError('secret text')))
     await expect(odd()).rejects.toMatchObject({ kind: 'unreadable', detail: 'TypeError', message: 'unreadable' })
     expect(c.lines.join('\n')).not.toContain('secret')

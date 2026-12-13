@@ -9,12 +9,6 @@ import { trustedProject } from '../trusted-project.test-helpers.js'
 import { testHost, type TestHost } from '../../test-host.js'
 import { THEN_SETTLE_MS } from './self-compaction.js'
 
-/**
- * A `sessions compact` with a `then` across a restart (#2024). Two session managers over one store: the leaving host ends its processes
- * (`disposeAll`), the next one comes up with none. The step goes exactly once, and when the new host cannot tell whether the compaction
- * happened the session is told.
- */
-
 const STEP = 'Continue with step 3 of the plan in docs/x.md'
 
 let store: Store
@@ -25,7 +19,6 @@ const dir = projectDirs()
 beforeEach(() => {
   store = new Store()
   events = []
-  // The moment a step waits after the compact turn ended is moved by hand
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 const settle = () => vi.advanceTimersByTimeAsync(THEN_SETTLE_MS + 1)
@@ -45,7 +38,6 @@ function host() {
   return { mgr, claude, rpc: createRpcHandler(mgr, adapters) }
 }
 
-/** A session on the first host that asked to be compacted with a step, up to the point `until` names */
 async function asking(a: ReturnType<typeof host>, until: 'asked' | 'sent' | 'compacted') {
   const p = (await trustedProject(a.rpc, dir('compact-then-'))) as { id: string }
   const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: dir('compact-then-cwd-'), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
@@ -60,7 +52,6 @@ async function asking(a: ReturnType<typeof host>, until: 'asked' | 'sent' | 'com
     expect(h.sent).toEqual(['hello', '/compact'])
   }
   if (until === 'compacted') {
-    // The compact turn: the tool starts it and reports the compaction; it is still running when the host leaves
     h.emitEvent({ type: 'state_change', sessionId: s.id, state: 'working' })
     h.emitEvent({ type: 'compaction', sessionId: s.id, failed: false })
   }
@@ -79,11 +70,9 @@ describe('sessions compact with then across a restart (#2024)', () => {
     const a = host()
     const { id, h } = await asking(a, 'compacted')
     await a.mgr.tenure.disposeAll()
-    // The compact turn ends after the old host let go: it must not act on it
     h.finishTurn()
     await settle()
     expect(stepsSentTo(h)).toEqual([])
-    // The host after it starts the session's tool anew
     const b = host()
     b.mgr.context.start()
     await expect.poll(() => (b.claude.last ? stepsSentTo(b.claude.last).length : 0)).toBe(1)
@@ -95,7 +84,6 @@ describe('sessions compact with then across a restart (#2024)', () => {
     const a = host()
     a.mgr.mail.view.hooks.set({ sessionGone: () => undefined, sessionChanged: () => undefined, compactCycles: (id, count) => void warned.push([id, count]) })
     const { id, h } = await asking(a, 'compacted')
-    // Six cycles went in the hour before this one
     const now = Date.now()
     store.settings.setAppSetting(`compact_cycles:${id}`, JSON.stringify([1, 2, 3, 4, 5, 6].map((n) => now - n * 60_000)))
     h.finishTurn()
@@ -109,7 +97,6 @@ describe('sessions compact with then across a restart (#2024)', () => {
       const a = host()
       const { id } = await asking(a, until)
       await a.mgr.tenure.disposeAll()
-      // The restarted host has no process for it: the note is a turn that wakes it, not a note that waits in the store for someone to type
       const b = host()
       b.mgr.context.start()
       await expect.poll(() => (b.claude.last ? b.claude.last.sent.length : 0)).toBe(1)

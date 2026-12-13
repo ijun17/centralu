@@ -1,16 +1,3 @@
-/**
- * L3 smoke test: does goal state actually flow through (2026-09-07 — dogfooding: "the badge did
- * not show up").
- *
- * claude: measured conclusion — the headless SDK **has no** /goal (zero active_goal events at the
- *   source; the model only role-played having a goal). Checks that the adapter intercepts it and
- *   refuses honestly.
- * codex: /goal is our own interception → thread/goal/set, get, clear. Checks, using only the
- *   protocol with no token, whether set's updated notification becomes a goal event, and whether
- *   clear comes back as null.
- *
- * Run with: npx tsx packages/agent-host/scripts/smoke-goal.mts [claude|codex]
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -66,13 +53,6 @@ async function codexSmoke() {
 }
 
 async function claudeSmoke() {
-  /*
-   * Measured conclusion (2026-09-07): the headless SDK **has no** /goal — a probe at the source
-   * found zero active_goal events, zero local_command_output events, and the model only
-   * role-played having a goal. So the adapter intercepts it and answers with one honest line.
-   * This smoke test records that refusal, and the note that this should be measured again once
-   * the SDK exposes a goal API (the wiring to receive active_goal already exists).
-   */
   const { ClaudeAdapter } = await import('../src/adapters/claude/index.js')
   const cwd = mkdtempSync(join(tmpdir(), 'cc-goal-c-'))
   const events: NormalizedEvent[] = []

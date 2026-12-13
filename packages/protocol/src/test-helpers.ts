@@ -2,9 +2,6 @@ import type { z } from 'zod'
 import { SessionInfo, sessionLiveDefaults } from './commands.js'
 import { isRecord } from './tolerant.js'
 
-// Test-only helpers for docs/protocol.md §4: a field added to a host payload has a default, and the client applies
-// it. Not exported from the package index, so nothing ships them.
-
 type Def = {
   type: string
   innerType?: z.ZodType
@@ -19,7 +16,6 @@ type Def = {
 
 const defOf = (s: z.ZodType) => s.def as unknown as Def
 
-/** The schema a value is read by once optional, nullable, default, catch, lazy and pipe wrappers are taken off */
 function core(schema: z.ZodType): z.ZodType {
   const def = defOf(schema)
   switch (def.type) {
@@ -39,7 +35,6 @@ function core(schema: z.ZodType): z.ZodType {
   }
 }
 
-/** Whether a missing value parses to something: a `.default()` anywhere among the field's wrappers */
 function hasDefault(field: z.ZodType): boolean {
   const def = defOf(field)
   if (def.type === 'default' || def.type === 'prefault') return true
@@ -47,7 +42,6 @@ function hasDefault(field: z.ZodType): boolean {
   return false
 }
 
-/** The branch of a union this value belongs to: by its tag when the union has one, else the first that accepts it */
 function branchOf(schema: z.ZodType, value: unknown): z.ZodType | undefined {
   const def = defOf(schema)
   if (def.discriminator && isRecord(value)) {
@@ -58,10 +52,6 @@ function branchOf(schema: z.ZodType, value: unknown): z.ZodType | undefined {
   return def.options!.find((o) => o.safeParse(value).success)
 }
 
-/**
- * The payload with every field that has a `.default()` taken out, at every depth: a superset of any older host's
- * omissions, since a field added later always has a default (docs/protocol.md §4).
- */
 export function withoutDefaultedFields(schema: z.ZodType, value: unknown): unknown {
   const c = core(schema)
   const def = defOf(c)
@@ -94,7 +84,6 @@ export function withoutDefaultedFields(schema: z.ZodType, value: unknown): unkno
   }
 }
 
-/** Every path at which a field with a default is missing from `value` — empty when the client applied them all */
 export function missingDefaults(schema: z.ZodType, value: unknown, path = '$'): string[] {
   const c = core(schema)
   const def = defOf(c)
@@ -124,7 +113,6 @@ export function missingDefaults(schema: z.ZodType, value: unknown, path = '$'): 
   }
 }
 
-/** A session as the current host lists it, with every live field filled in */
 export function currentSession(id: string): SessionInfo {
   return SessionInfo.parse({
     id,

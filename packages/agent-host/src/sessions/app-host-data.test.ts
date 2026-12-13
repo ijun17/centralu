@@ -9,12 +9,6 @@ import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-hel
 import { gitStatusForApp } from '../apps/apps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * Host data (M4 D-3) — what the sessions module gives back for each name. Checked with a whole host,
- * store, git and app process. The gate's own refusals (declaration, a closed list) are covered by
- * apps/external/host-data.test.ts.
- */
-
 let w: BrokerWorld
 
 beforeEach(async () => {
@@ -43,7 +37,6 @@ describe('sessions.list', () => {
     const sessions = (r.structured as { sessions: Record<string, unknown>[] }).sessions
     expect(sessions.map((s) => [s.id, s.project, s.kind, s.tool])).toEqual([[mine.id, 'repo', 'worker', 'claude']])
     expect(Object.keys(sessions[0]!).sort()).toEqual(['appId', 'branch', 'createdAt', 'id', 'kind', 'live', 'name', 'project', 'state', 'tool', 'waitingSince'])
-    // The name is only the sidebar's name (the first 40 characters of the first message) — nothing after it appears anywhere
     expect(sessions[0]!.name).toBe('plan the launch — the codename is BLUEBI…')
     expect(JSON.stringify(r.structured)).not.toContain('BLUEBIRD')
   })
@@ -73,7 +66,6 @@ describe('sessions.list for a project that is an app (#1141)', () => {
     const assistant = await w.mgr.assistantSlot.assistant()
     const mine = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude' })) as SessionInfo
     const elsewhere = (await w.rpc('agents.createSession', { projectId: otherId, cwd: other, tool: 'claude' })) as SessionInfo
-    // The Assistant reaches a root app when it needs one (#1205): app find names it, as its agent does
     const attached = await w.mgr.assistantSlot.runCentraluTool(assistant.id, 'app', { action: 'find', args: { app: 'board' } })
     expect(attached.text).toMatch(/^board, \d+ tools\./)
     expect(attached.isError).toBeFalsy()

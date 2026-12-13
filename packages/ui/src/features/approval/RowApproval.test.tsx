@@ -6,10 +6,6 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../store/store.js'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 
-/*
- * The row's approval line (#543) drawn from a seeded session. renderToStaticMarkup reads a zustand store's initial
- * state, so `useStore` is replaced by one that reads `state` (as in ChatRow.test.tsx).
- */
 let state: Partial<AppState> = {}
 vi.mock('../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../store/store.js')>()
@@ -19,7 +15,6 @@ vi.mock('../../store/store.js', async (importOriginal) => {
 
 const { RowApproval, pathParts, rowsKey, rowView, tooltipText } = await import('./RowApproval.jsx')
 
-// Only what the row reads from the platform: the key names its Kbd prints
 const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥' } } } as unknown as Platform
 
 beforeEach(() => {
@@ -35,7 +30,6 @@ function waiting(detail: ApprovalDetail, over: Partial<SessionSummary> = {}): Se
     state: 'waiting_approval',
     pendingApproval: { requestId: 'r7', detail },
     pendingQuestions: [],
-    // The session's own folder, which an edit's path is shown relative to
     worktree: { path: '/work/site', branch: 'b' },
     ...over,
   } as SessionSummary
@@ -61,13 +55,11 @@ describe('RowApproval', () => {
     expect(button(html, 'approve-allow')).toContain('aria-label="Allow run kill -TERM 40321 in Clean up"')
     expect(button(html, 'approve-deny')).not.toBeNull()
     expect(button(html, 'approve-open')).toBeNull()
-    // The waiting list's y and n press these, by these marks
     expect(button(html, 'approve-allow')).toContain('data-row-answer="allow"')
     expect(button(html, 'approve-deny')).toContain('data-row-answer="deny"')
   })
 
   it('does not answer until it has measured that the line fits whole, even once the rows have settled', () => {
-    // The measurement is a layout effect, which a static render never runs: the buttons stay disabled
     const { html } = render(waiting(command('kill -TERM 40321')), { settled: true })
     expect(button(html, 'approve-allow')).toContain('disabled=""')
     expect(button(html, 'approve-deny')).toContain('disabled=""')
@@ -80,7 +72,6 @@ describe('RowApproval', () => {
     expect(button(html, 'approve-allow')).not.toBeNull()
   })
 
-  // #683: requests that say nothing on their line, or carry a risk it does not show, open the session
   it('an empty, flagged, multi-line or outside-the-folder request shows Open', () => {
     const open = (d: ApprovalDetail) => {
       const { html, text } = render(waiting(d), { settled: true })
@@ -88,7 +79,6 @@ describe('RowApproval', () => {
       expect(button(html, 'approve-open'), JSON.stringify(d)).not.toBeNull()
       return text
     }
-    // A Codex network approval with no command says what it asks, not `Run ` and nothing
     expect(open({ kind: 'command', command: '', cwd: '/w', network: { host: 'docs.example.com', protocol: 'https' } })).toContain('Run network access to docs.example.com')
     open({ ...command('curl x'), unsandboxed: true })
     expect(open({ ...command('y'), stdin: true })).toContain('Type y')
@@ -100,7 +90,6 @@ describe('RowApproval', () => {
   })
 
   it('does not answer before the rows have stood still', () => {
-    // The list's own hook has not settled on the first render
     const { html } = render(waiting(command('ls')))
     expect(button(html, 'approve-allow')).toContain('disabled=""')
     expect(button(html, 'approve-deny')).toContain('disabled=""')
@@ -154,23 +143,18 @@ describe('what a row says', () => {
     expect(pathParts('/work/site/a.ts', '/work/site/')).toEqual({ name: 'a.ts', dir: '', inside: true })
     expect(pathParts('src/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: 'src/', inside: true })
     expect(pathParts('C:\\Work\\Site\\src\\a.ts', 'c:\\work\\site')).toEqual({ name: 'a.ts', dir: 'src/', inside: true })
-    // Outside, or nothing to compare with: the whole folder, and not inside
     expect(pathParts('/work/site-2/a.ts', '/work/site')).toEqual({ name: 'a.ts', dir: '/work/site-2/', inside: false })
     expect(pathParts('../x/a.ts', '/work/site').inside).toBe(false)
     expect(pathParts('/etc/hosts', null)).toEqual({ name: 'hosts', dir: '/etc/', inside: false })
   })
 
-  // #683: comparing only the front of an absolute path would call this "inside" and show "Edit zshrc src/…"
   it('normalizes a path before comparing it, so one that climbs out of the folder is outside', () => {
     expect(pathParts('/Users/me/proj/src/../../../../etc/zshrc', '/Users/me/proj')).toEqual({ name: 'zshrc', dir: '/etc/', inside: false })
     expect(pathParts('/Users/me/proj/src/./a/../b.ts', '/Users/me/proj')).toEqual({ name: 'b.ts', dir: 'src/', inside: true })
     expect(pathParts('/Users/me/proj//src///b.ts', '/Users/me/proj/')).toEqual({ name: 'b.ts', dir: 'src/', inside: true })
     expect(pathParts('/Users/me/proj/../proj-2/a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '/Users/me/proj-2/', inside: false })
-    // The folder itself, or its parent through a dot segment, is not a file inside it
     expect(pathParts('/Users/me/proj/src/..', '/Users/me/proj').inside).toBe(false)
-    // A root given with dot segments is read the same way
     expect(pathParts('/Users/me/proj/a.ts', '/Users/me/x/../proj').inside).toBe(true)
-    // Relative: a .. that stays inside is fine, one that climbs out is not
     expect(pathParts('src/../a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '', inside: true })
     expect(pathParts('src/../../a.ts', '/Users/me/proj')).toEqual({ name: 'a.ts', dir: '../', inside: false })
   })
@@ -179,7 +163,6 @@ describe('what a row says', () => {
     expect(pathParts('C:\\proj\\..\\x', 'C:\\proj')).toEqual({ name: 'x', dir: 'C:/', inside: false })
     expect(pathParts('C:\\proj\\src\\..\\..\\Windows\\win.ini', 'c:\\Proj')).toEqual({ name: 'win.ini', dir: 'C:/Windows/', inside: false })
     expect(pathParts('c:/PROJ/src/./a.ts', 'C:\\proj')).toEqual({ name: 'a.ts', dir: 'src/', inside: true })
-    // Another drive is outside
     expect(pathParts('D:\\proj\\a.ts', 'C:\\proj').inside).toBe(false)
   })
 

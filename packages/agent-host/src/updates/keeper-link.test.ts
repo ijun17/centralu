@@ -25,7 +25,6 @@ describe('hostBuild', () => {
     })
   })
 
-  /** The identity is the code's own; a record can describe a build, not rename it */
   it('keeps its own commit when the record names another', () => {
     expect(hostBuild('abc1234', JSON.stringify({ commit: 'zzz' })).commit).toBe('abc1234')
   })
@@ -63,7 +62,6 @@ describe('hostBusy', () => {
     ).toBe(true)
     const shell = { id: 't1', kind: 'shell' as const, description: 'sleep 100', status: 'running' as const }
     expect(hostBusy({ ...idle, sessions: [{ state: 'waiting_input', live: true, backgroundTasks: [shell] }] })).toBe(true)
-    // Housekeeping the tool calls ambient, and ended tasks, are not activity
     expect(hostBusy({ ...idle, sessions: [{ state: 'waiting_input', live: true, backgroundTasks: [{ ...shell, ambient: true }, { ...shell, id: 't2', status: 'completed' }] }] })).toBe(false)
   })
 

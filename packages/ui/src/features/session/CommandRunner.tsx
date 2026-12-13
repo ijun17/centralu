@@ -25,15 +25,9 @@ import { usePresence } from '../../components/presence.js'
 import { useStore, type ChatItem, type CommandRun } from '../../store/store.js'
 import { formatElapsed, nextElapsedTick } from './elapsed.js'
 
-/*
- * Saved commands (docs/product-spec.md §5.6). Comes and goes with `usePresence`, held by SessionView,
- * so `leaving` is its exit.
- */
-
 const NO_COMMANDS: SavedCommand[] = []
 const NO_RUNS: Record<string, never> = {}
 const NO_ITEMS: ChatItem[] = []
-/** How many of the agent's commands are offered under the add field */
 const SUGGESTIONS = 3
 
 export function CommandRunnerOverlay({
@@ -43,9 +37,7 @@ export function CommandRunnerOverlay({
   onClose,
 }: {
   projectId: string
-  /** The session it was opened from: the agent's commands there are offered to save */
   sessionId?: string
-  /** On its way out (usePresence in SessionView): plays the exit and takes no presses or keys */
   leaving?: boolean
   onClose: () => void
 }) {
@@ -56,12 +48,9 @@ export function CommandRunnerOverlay({
   const runs: Record<string, CommandRun> = useStore((s) => s.commandRuns[projectId] ?? NO_RUNS)
   const chat = useStore((s) => (sessionId ? s.chat[sessionId] : undefined) ?? NO_ITEMS)
 
-  /** The row the keys are on */
   const [rawCursor, setCursor] = useState(0)
   const cursor = Math.min(rawCursor, Math.max(commands.length - 1, 0))
-  /** The command whose log is open under its row (the command string is the key) */
   const [logOf, setLogOf] = useState<string | null>(null)
-  /** The command whose name is being edited */
   const [renaming, setRenaming] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [draftName, setDraftName] = useState('')
@@ -70,27 +59,21 @@ export function CommandRunnerOverlay({
   const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const addRef = useRef<HTMLInputElement>(null)
-  // A layer that covers the pane — while it is open, the approval card underneath does not receive y/n/a (#158)
   useOpenLayer()
 
-  // Reads the host's run record on open — a run keeps going with the window closed, so reopening picks it up.
-  // (The grid has no evidence panel, so this has to be read here too, right after a UI reload)
   useEffect(() => {
     void useStore.getState().loadCommandRuns(projectId)
   }, [projectId])
 
-  // The keyboard comes here as the window opens: to the list, or to the add field when there is nothing to list yet
   const hasCommands = commands.length > 0
+  const openedWithCommands = useRef(hasCommands)
   useEffect(() => {
-    if (hasCommands) listRef.current?.focus()
+    if (openedWithCommands.current) listRef.current?.focus()
     else addRef.current?.focus()
-    // Only as it opens: a list emptied while open does not pull the keyboard around
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const suggestions = useMemo(() => agentCommands(chat, commands), [chat, commands])
 
-  // Running and stopping go through the store's record — the terminal tab and the header button see the same fact
   const run = useCallback((command: string) => void runCommand(projectId, command), [runCommand, projectId])
   const stop = (command: string) => void stopCommand(projectId, command)
   const toggleLog = useCallback(
@@ -99,18 +82,14 @@ export function CommandRunnerOverlay({
   )
 
   useEffect(() => {
-    // Leaving, it no longer answers keys: the Esc that closed it must not reach it twice
     if (leaving) return
     const onKey = (e: KeyboardEvent) => {
       if (isPlainEscape(e)) {
         e.stopPropagation()
-        // While a name is edited, Esc cancels the edit — closing the window too would collapse both steps at once
         if (renaming !== null) setRenaming(null)
         else onClose()
         return
       }
-      // Fields keep their keys (the add field's Enter adds, a rename's Enter saves), and so does anything outside this
-      // window: in the grid, another pane's keys must not run this pane's commands
       const inside =
         e.target === document.body || (e.target instanceof Node && !!rootRef.current?.contains(e.target))
       if (!inside || isTextEntry(e.target) || commands.length === 0) return
@@ -118,17 +97,14 @@ export function CommandRunnerOverlay({
         e.preventDefault()
         const step = e.key === 'ArrowDown' ? 1 : -1
         setCursor(Math.min(Math.max(cursor + step, 0), commands.length - 1))
-        // The keys stay with the list, not a button Tab left focused, so ↵ means the row's run from here on
         listRef.current?.focus()
         return
       }
-      // A focused button presses itself on Enter and Space
       if (pressesItself(e.target)) return
       const c = commands[cursor]
       if (!c) return
       if (isPlainEnter(e)) {
         e.preventDefault()
-        // Enter never stops or restarts a server: on a running row it shows the log instead
         if (runs[c.command]?.running) setLogOf(c.command)
         else run(c.command)
       } else if (e.key === ' ') {
@@ -144,7 +120,6 @@ export function CommandRunnerOverlay({
     const clean = command.trim()
     if (!clean) return
     const name = label.trim()
-    // The same command twice would be two rows sharing one run and one log: the row that is there is pointed at instead
     const at = commands.findIndex((c) => c.command === clean)
     setDraft('')
     setDraftName('')
@@ -159,7 +134,6 @@ export function CommandRunnerOverlay({
   const rename = (command: string, label: string) => {
     setRenaming(null)
     const clean = label.trim()
-    // The name it already has: nothing to save, as in SessionNameInput
     if (clean === (commands.find((c) => c.command === command)?.label ?? '')) return
     void save(
       projectId,
@@ -179,10 +153,6 @@ export function CommandRunnerOverlay({
   const showSuggestions = suggestions.length > 0 && !draft && (adding || commands.length === 0)
 
   return (
-    /*
-      Clicking the outer margin closes it — ignored if the window itself started the mousedown.
-      It does not dim the pane: a dropdown does not take the screen away (the inbox's rule).
-    */
     <div
       ref={rootRef}
       className={`absolute inset-0 z-40 flex items-start justify-end px-2 pb-4 pt-8 ${leaving ? 'pointer-events-none' : ''}`}
@@ -192,7 +162,6 @@ export function CommandRunnerOverlay({
         if (e.target === rootRef.current) onClose()
       }}
     >
-      {/* A dropdown under the header's run button (2026-09-06): only as tall as its rows, and taller once a log opens */}
       <Surface
         role="dialog"
         aria-label="Commands"
@@ -203,8 +172,6 @@ export function CommandRunnerOverlay({
         <header className="flex shrink-0 items-center gap-2 border-b border-line py-2 pl-3 pr-2">
           <h2 className="text-sm font-medium text-ink">Commands</h2>
           {hasCommands && (
-            /* Each key stays with its word, and the pairs stand apart, so a narrow window drops whole pairs at the end
-               rather than squeezing a key into the next word (owner, 2026-10-19) */
             <span className="ml-auto flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap text-2xs text-ink-faint">
               <span className="flex shrink-0 items-center gap-1">
                 <Kbd>↑</Kbd>
@@ -227,10 +194,6 @@ export function CommandRunnerOverlay({
           )}
         </header>
 
-        {/*
-          The rows, drawn as a menu: no box per row (boxed rows on a slab read as a column of empty fields, 2026-09-07),
-          rows rounded inside the list's inset, the menu's hover, and the row the keys are on on `surface-selected`.
-        */}
         <ul
           ref={listRef}
           tabIndex={-1}
@@ -249,7 +212,6 @@ export function CommandRunnerOverlay({
           )}
           {commands.map((c, i) => (
             <CommandRow
-              // With the index: a list saved before duplicates were refused may hold the same command twice
               key={`${i}-${c.command}`}
               projectId={projectId}
               index={i}
@@ -269,7 +231,6 @@ export function CommandRunnerOverlay({
           ))}
         </ul>
 
-        {/* Adding, below a hairline: where the list ends is the boundary. The command comes first, the name after it */}
         <div className="shrink-0 border-t border-line p-2">
           <div className="flex items-center gap-1">
             <TextInput
@@ -289,7 +250,6 @@ export function CommandRunnerOverlay({
               data-testid="run-add-input"
               className="min-w-0 flex-1"
             />
-            {/* Asked once there is a command to name: an empty name field beside an empty command field is noise */}
             {draft.trim() && (
               <TextInput
                 size="sm"
@@ -307,7 +267,6 @@ export function CommandRunnerOverlay({
                 className="w-32 shrink-0"
               />
             )}
-            {/* As tall as the fields beside it: the small button alone would sit shorter than them */}
             <Button
               variant="quiet"
               size="sm"
@@ -320,11 +279,6 @@ export function CommandRunnerOverlay({
             </Button>
           </div>
 
-          {/*
-            What the agent ran in this session, to keep in one click: shown while the add field is focused and empty, or
-            when nothing is saved yet. A press here does not take focus from the field, so the list does not fold away
-            under the pointer before the click lands.
-          */}
           {showSuggestions && (
             <div className="mt-1.5" data-testid="run-suggestions">
               <p className="px-2 pb-0.5 text-2xs text-ink-faint">Run by the agent in this session</p>
@@ -354,10 +308,6 @@ export function CommandRunnerOverlay({
   )
 }
 
-/**
- * One saved command: Run or Stop at its start, its name and command, how it stands, then Restart while it runs and
- * the quiet edits at the end. Its log opens under it.
- */
 function CommandRow({
   projectId,
   index: i,
@@ -392,13 +342,8 @@ function CommandRow({
   const ref = useRef<HTMLLIElement>(null)
   const log = usePresence(logOpen)
   const running = !!r?.running
-  // Stop was pressed and the exit has not come back yet
   const stopping = running && !!r?.stopped
   const name = c.label ?? c.command
-  /*
-   * Enter saves and takes the field away, and its going fires one more blur: the same name must not be saved twice
-   * (SessionNameInput's guard). Reset each time the field opens.
-   */
   const renamed = useRef(false)
   useEffect(() => {
     if (renaming) renamed.current = false
@@ -409,7 +354,6 @@ function CommandRow({
     onRenamed(label)
   }
 
-  // The row the keys move to, and a log just opened, are brought into view in a list that scrolls
   useEffect(() => {
     if (current || logOpen) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [current, logOpen])
@@ -422,7 +366,6 @@ function CommandRow({
       aria-current={current || undefined}
     >
       <div className="flex items-center gap-0.5 pl-1 pr-1">
-        {/* The common act, one click from the list: Run, or Stop while it runs */}
         {running ? (
           <IconButton
             label={stopping ? 'Stopping…' : `Stop ${name}`}
@@ -452,16 +395,13 @@ function CommandRow({
               data-testid={`run-rename-input-${i}`}
               className="w-full"
               onKeyDown={(e) => {
-                // An Enter that ends a composition does not save (#181) — it would drop the last syllable of a Korean name
                 if (isPlainEnter(e.nativeEvent)) finishRename((e.target as HTMLInputElement).value)
-                // Esc is cleared from `renaming` by the window's listener; the field going away must not save what was typed
                 else if (isPlainEscape(e.nativeEvent)) renamed.current = true
               }}
               onBlur={(e) => finishRename(e.target.value)}
             />
           </div>
         ) : (
-          /* A press on the row opens its log, never runs it: running is the button before it */
           <button
             type="button"
             data-testid={`run-command-${i}`}
@@ -469,7 +409,6 @@ function CommandRow({
             onClick={onToggleLog}
             className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-left"
           >
-            {/* The name leads and the command backs it up: every place that shows a name shows its command (2026-09-06) */}
             <span className="min-w-0 flex-1">
               {c.label ? (
                 <>
@@ -506,7 +445,6 @@ function CommandRow({
             <RestartIcon size={13} />
           </IconButton>
         )}
-        {/* Naming and removing come up on hover or focus: a permanent set on every row makes the list noisy */}
         {!renaming && (
           <IconButton
             label={c.label ? `Rename ${c.command}` : `Name ${c.command}`}
@@ -518,8 +456,6 @@ function CommandRow({
             <PencilIcon size={12} />
           </IconButton>
         )}
-        {/* At the far end, away from Run, since a removal cannot be undone. A running one is stopped first (#2472):
-            its row holds its only Stop, so the host ends it before the list loses it, and keeps it listed if it will not end */}
         <IconButton
           label={`${running ? 'Stop and remove' : 'Remove'} ${c.command}`}
           onClick={onRemove}
@@ -531,8 +467,6 @@ function CommandRow({
         </IconButton>
       </div>
 
-      {/* Its last run's log, in place. A re-run gives a new runId, and the view starts again from scratch */}
-      {/* The log opens downward and closes back up (owner, 2026-10-19): kept through its exit by usePresence */}
       {log.shown && (
         <div
           className={`grid px-1 ${log.leaving ? 'cc-collapse' : 'cc-expand'}`}
@@ -565,11 +499,6 @@ function CommandRow({
   )
 }
 
-/**
- * How a command stands, in the readout face: a breathing dot and how long it has run, or a ring and how it ended.
- * A failure (a non-zero exit, or a run that never started) is the dashed ring; a run stopped from Centralu is a stop,
- * not a failure, whatever its signal's exit code.
- */
 function RunState({ run: r, index: i }: { run: CommandRun; index: number }) {
   if (r.running) return <Running startedAt={r.startedAt} index={i} />
   const failed = !r.stopped && r.exitCode !== 0
@@ -596,7 +525,6 @@ function Running({ startedAt, index: i }: { startedAt: number; index: number }) 
   const now = useLabelNow(next)
   return (
     <span className="readout flex shrink-0 items-center gap-1.5 text-2xs text-ink-muted">
-      {/* A steady breathe, as the terminal tab's dot: alive, and nothing waits on the person, so not white */}
       <span
         className="breathe size-1.5 shrink-0 rounded-full bg-ink"
         data-testid={`run-running-${i}`}
@@ -608,7 +536,6 @@ function Running({ startedAt, index: i }: { startedAt: number; index: number }) 
   )
 }
 
-/** First words of a look around (reading files, searching, moving about): not what a person saves to run again */
 const LOOKS_AROUND = new Set([
   'awk',
   'cat',
@@ -633,13 +560,8 @@ const LOOKS_AROUND = new Set([
   'which',
 ])
 
-/** A shell wrapper Codex reports a command inside (`/bin/zsh -lc 'pnpm test'`), unwrapped to what was run */
 const SHELL_WRAP = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/
 
-/**
- * The agent's shell commands in this conversation that are worth saving, most repeated first, then most recent: one
- * line, not too long, not a look around, not saved already. Both tools report a shell command as a `Bash` card.
- */
 function agentCommands(items: readonly ChatItem[], saved: readonly SavedCommand[]): string[] {
   const have = new Set(saved.map((c) => c.command))
   const seen = new Map<string, { count: number; last: number }>()

@@ -7,32 +7,21 @@ import { Surface } from '../../components/Surface.jsx'
 import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 
-/**
- * The intro (#63), once on the first run: meet the Assistant, as a person only uses what they have tried. Each card is
- * also the tool's detection: live when ready, else dim with its fix on the spot. A click only records the choice; the
- * Assistant starts with the first question on the next screen.
- */
 export function Intro() {
   const platform = usePlatform()
   const completeIntro = useStore((s) => s.completeIntro)
-  // A failed detection is not "no tool is ready" (#850 item 8): an empty list would point at a command "above" that is not there
   const detected = useLoad<ToolStatus[]>(() => platform.agents.detect(), [platform])
   const tools = useLiveTools(detected.data ?? null)
   useReloadOnReconnect(detected.reload)
   const detect = detected.reload
 
-  // Every tool can be the Assistant (#2712): a card is ready once its tool is installed and signed in
   const ready = (t: ToolStatus) => t.installed && t.loggedIn
   const anyReady = (tools ?? []).some(ready)
-  // detect returns **every** tool along with its status — the reason even an uninstalled tool gets a card
   const cards = tools ?? []
 
   return (
     <div className="flex flex-1 items-center justify-center px-8" data-testid="intro">
       <div className="w-full max-w-xl">
-        {/*
-          One line, as a longer intro goes unread; the next screen's suggested questions do the rest
-        */}
         <h1 className="text-display font-medium tracking-tight text-ink" data-testid="intro-role">
           Meet your <span className="text-ink">Assistant</span>.
         </h1>
@@ -44,12 +33,10 @@ export function Intro() {
         <div className="mt-2 grid grid-cols-2 gap-3">
           {cards.map((t) => {
             const ok = ready(t)
-            // A tool Centralu installs or signs in itself holds its action in the card; the others show the command to run
             const managed = t.setup?.install === 'centralu' || t.setup?.signIn === 'centralu'
             const pick = () => void completeIntro(t.name)
             return (
               <Surface
-                // A card whose line holds buttons of its own (Install, Sign in) is not a <button>, which may not hold one: it acts as one once it can be picked
                 as={managed ? 'div' : 'button'}
                 key={t.name}
                 data-testid={`intro-card-${t.name}`}
@@ -63,11 +50,6 @@ export function Intro() {
                       onKeyUp: (e: React.KeyboardEvent) => e.target === e.currentTarget && e.key === ' ' && pick() }
                     : {}
                   : { disabled: !ok, onClick: pick })}
-                /*
-                 * Not ready is dim, the convention for "not available now". A card with an action dims its words, not the
-                 * action: a dimmed Install reads as disabled. Dimmed only before it is installed: installed and waiting for
-                 * a sign-in it is the person's next step, so not faded
-                 */
                 dim={!ok && !(managed && t.installed)}
                 className={`px-4 py-4 text-left transition-colors ${
                   ok ? 'hover:border-line-strong' : managed ? 'cursor-default' : 'cursor-not-allowed opacity-40'
@@ -92,7 +74,6 @@ export function Intro() {
                   <span className="readout mt-1 block text-xs text-ink-faint">{t.detail}</span>
                 ) : (
                   <>
-                    {/* The diagnosis first, for an eye that does not know a terminal; the command below it */}
                     <span className="mt-1 block text-sm text-ink-muted" data-testid={`intro-card-${t.name}-status`}>
                       Not connected
                     </span>
@@ -106,7 +87,6 @@ export function Intro() {
           })}
         </div>
 
-        {/* A low-stakes choice is what makes a click happen — this pick does not nail anything down */}
         <p className="mt-2 text-xs text-ink-faint">You can change this later in Settings.</p>
 
         {tools === null && detected.error === null ? (
@@ -121,7 +101,6 @@ export function Intro() {
                 No tool is ready yet — run a command above in your terminal, then check again.
               </p>
             )}
-            {/* Always there, for someone back from installing in a terminal */}
             <button
               className="mt-1.5 text-xs text-ink-faint underline-offset-2 hover:text-ink hover:underline"
               onClick={() => void detect()}

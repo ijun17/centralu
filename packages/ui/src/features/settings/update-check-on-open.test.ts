@@ -5,11 +5,6 @@ import type { UpdateStatus } from '@cc/protocol'
 import { useStore } from '../../store/store.js'
 import { useUpdateCheckWhileOpen } from './apply-update.js'
 
-/**
- * The check Updates asks for as Settings opens (#2155), not as the view mounts: reopened during its closing fade, it is
- * still mounted. Real React without a DOM: the container is just enough to mount an empty component (useChatScroll.test.ts).
- */
-
 const status: UpdateStatus = {
   current: '0.1.0-beta.2',
   latest: '0.1.0-beta.2',
@@ -57,10 +52,8 @@ describe('Updates asks again each time Settings opens (#2155)', () => {
 
   it('asks again when Settings is reopened while the view is still mounted', () => {
     act(() => root.render(createElement(Probe)))
-    // Closing: the fade keeps the view mounted, and closing asks nothing
     act(() => useStore.setState({ settingsOpen: false }))
     expect(checkUpdate).toHaveBeenCalledTimes(1)
-    // Reopened before the fade ended: the same mounted view
     act(() => useStore.setState({ settingsOpen: true }))
     expect(checkUpdate).toHaveBeenCalledTimes(2)
   })

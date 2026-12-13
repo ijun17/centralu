@@ -2,22 +2,10 @@ import { useMemo } from 'react'
 import { isRecord } from '@cc/protocol/client'
 import { Markdown } from '../Markdown.jsx'
 
-/** How many rows a closed card shows before "N more" */
 const CLOSED_ROWS = 3
 
 type Row = Record<string, unknown>
 
-/**
- * What a call to Centralu's own tools answered, drawn for a person, not as raw JSON (owner, 2026-10-18).
- *
- * The answer's shape decides the drawing, not the tool's name, so a tool that changes its words keeps working:
- *  - one JSON object per line with a `role` (read_session's transcript): a small conversation, who said what;
- *  - one JSON object per line, or a JSON array of objects (lists of sessions, hits, apps): a list, each row its main
- *    words first and the rest as quiet key: value pairs;
- *  - one JSON object: its fields as key: value lines;
- *  - anything else: the text as Markdown (start_agent's sentence, app_guide's guide).
- * Closed, a card shows the first rows and how many more; open, all of them.
- */
 export function CentraluCallBody({ result, open, onOpen }: { result: string; open: boolean; onOpen: () => void }) {
   const shape = useMemo(() => readShape(result), [result])
   if (shape.kind === 'text') {
@@ -54,22 +42,17 @@ function readShape(result: string): Shape {
     const whole: unknown = JSON.parse(text)
     if (Array.isArray(whole) && whole.length > 0 && whole.every(isRecord)) return listOrTranscript(whole)
     if (isRecord(whole)) {
-      // An object that wraps its list (`{ sessions: [...] }`) is that list
       const lists = Object.values(whole).filter((v) => Array.isArray(v) && v.length > 0 && v.every(isRecord)) as Row[][]
       if (lists.length === 1 && Object.keys(whole).length <= 2) return listOrTranscript(lists[0]!)
       return { kind: 'fields', row: whole }
     }
-  } catch {
-    // not one JSON value: maybe one per line
-  }
+  } catch {}
   const lines = text.split('\n').filter((l) => l.trim())
   if (lines.length > 0 && lines.every((l) => l.trim().startsWith('{'))) {
     try {
       const rows = lines.map((l) => JSON.parse(l) as unknown)
       if (rows.every(isRecord)) return listOrTranscript(rows)
-    } catch {
-      // a line that is not JSON: the whole is text
-    }
+    } catch {}
   }
   return { kind: 'text', text }
 }
@@ -78,14 +61,12 @@ const listOrTranscript = (rows: Row[]): Shape => (rows.every((r) => typeof r.rol
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 
-/** Who wrote a line of `read_session`: a session, an app or a script wrote a user line the person did not (#1468) */
 export function rowAuthor(row: Row): string {
   const role = str(row.role)
   if (role !== 'user') return role === 'assistant' ? 'agent' : role
   return str(row.from) || (row.fromScript ? `script ${str(row.fromScript)}` : row.fromApp ? `app ${str(row.fromApp)}` : 'person')
 }
 
-/** One line of a session's conversation: who, when, and what they said or ran */
 function TranscriptRow({ row }: { row: Row }) {
   const role = str(row.role)
   const who = rowAuthor(row)
@@ -104,10 +85,8 @@ function TranscriptRow({ row }: { row: Row }) {
   )
 }
 
-/** The words a row is known by, first of the fields that usually carry them */
 const TITLE_KEYS = ['name', 'title', 'text', 'label', 'summary', 'id']
 
-/** One item of a list: its name, then the other short fields quietly */
 function ItemRow({ row }: { row: Row }) {
   const key = TITLE_KEYS.find((k) => typeof row[k] === 'string' && row[k])
   const title = key ? str(row[key]) : ''
@@ -124,7 +103,6 @@ function ItemRow({ row }: { row: Row }) {
   )
 }
 
-/** One object's fields as key: value lines */
 function Fields({ row }: { row: Row }) {
   return (
     <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs" data-testid="centralu-call-fields">

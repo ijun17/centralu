@@ -4,17 +4,6 @@ import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { THEME_PRESETS } from '../packages/ui/src/app/theme.js'
 
-/**
- * The first-paint script in index.html (#340).
- *
- * Theme step 3 (#329) stopped forcing the desktop window to Dark so System mode could follow the OS,
- * and from then on WKWebView painted its own default, white under a light appearance, until the CSS
- * bundle loaded: the cached-theme bootstrap runs from main.tsx, after the bundle. The script runs
- * before any stylesheet or module and paints the last theme's floor. These check the parts of it
- * that a browser cannot: that the desktop CSP lets it run, that both pages carry the same one, and
- * that its floors are the stylesheet's. e2e/first-paint.spec.ts checks it in a page.
- */
-
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
 function inlineScript(page: string): string {
@@ -34,7 +23,6 @@ function scriptSrc(): string[] {
 
 type Cache = { mode: string; dark: Record<string, unknown>; light: Record<string, unknown> } | string | null
 
-/** Runs the script against a stand-in page and answers what it left on <html> */
 function firstPaint(cache: Cache, systemDark = true): { backgroundColor?: string; colorScheme?: string } {
   const style: { backgroundColor?: string; colorScheme?: string } = {}
   runInNewContext(inlineScript('apps/desktop/index.html'), {
@@ -52,7 +40,6 @@ const choice = (mode: string, dark = side('dark', 'dark'), light = side('light',
 describe('the first paint (#340)', () => {
   it('is allowed by the desktop CSP: script-src is our own files plus this one inline script, by hash', () => {
     const hash = `'sha256-${createHash('sha256').update(inlineScript('apps/desktop/index.html')).digest('base64')}'`
-    // A mismatch means the script changed: put this hash in tauri.conf.json's script-src
     expect(scriptSrc()).toEqual(["'self'", hash])
   })
 
@@ -72,7 +59,6 @@ describe('the first paint (#340)', () => {
   it('paints the dark floor when nothing is cached, or the cache is unreadable', () => {
     expect(firstPaint(null)).toEqual({ backgroundColor: '#1d1d1d', colorScheme: 'dark' })
     expect(firstPaint('{not json')).toEqual({ backgroundColor: '#1d1d1d', colorScheme: 'dark' })
-    // Nothing cached is the stylesheet's Dark even on a light OS: no theme has been chosen yet
     expect(firstPaint(null, false)).toEqual({ backgroundColor: '#1d1d1d', colorScheme: 'dark' })
   })
 
@@ -83,17 +69,14 @@ describe('the first paint (#340)', () => {
   it('does not follow the OS: a System mode an older build cached is the dark side, on a light OS or a dark one', () => {
     expect(firstPaint(choice('system'), false)).toEqual({ backgroundColor: '#1d1d1d', colorScheme: 'dark' })
     expect(firstPaint(choice('system'), true)).toEqual({ backgroundColor: '#1d1d1d', colorScheme: 'dark' })
-    // And a held Light stays Light under a dark OS
     expect(firstPaint(choice('light'), true)).toEqual({ backgroundColor: '#ffffff', colorScheme: 'light' })
   })
 
   it("paints a high-contrast preset's floor, Dark's for a cached Graphite, and a custom theme's own floor", () => {
     expect(firstPaint(choice('dark', side('hc-dark', 'dark')))).toEqual({ backgroundColor: '#000000', colorScheme: 'dark' })
-    // Graphite left the presets when Dark took its values (#2335): a window that last showed it opens exactly as Dark does
     expect(firstPaint(choice('dark', side('graphite', 'dark')))).toEqual(firstPaint(choice('dark')))
     const custom = { ...side('mine', 'light', { '--color-surface-floor': '#fdf6e3' }), preset: 'light' }
     expect(firstPaint(choice('light', undefined, custom))).toEqual({ backgroundColor: '#fdf6e3', colorScheme: 'light' })
-    // A value the browser cannot use falls back to the preset's floor
     const broken = { ...side('mine', 'light', { '--color-surface-floor': 'url(x)' }), preset: 'light' }
     expect(firstPaint(choice('light', undefined, broken))).toEqual({ backgroundColor: '#ffffff', colorScheme: 'light' })
   })

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatClock, formatDay, formatWhen } from './clock.js'
 
-/** Built from local fields, so the expected text does not depend on the machine's time zone */
 const local = (y: number, mo: number, d: number, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).getTime()
 
 describe('formatClock', () => {

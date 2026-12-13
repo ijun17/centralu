@@ -8,15 +8,9 @@ import { PartyName } from './PartyName.js'
 import { mailStateLabel } from './mailLabels.js'
 import type { ChainRow } from './inboxList.js'
 
-/**
- * A mail as a row of the inbox's "All mail" (design §8, docs/plans/mailbox.md §12.3 B), drawn by `Inbox`: who to whom, its first line, its marks
- * and its age. Unread is the dot and the brighter words. Nothing here takes the list's keys, so Move, Open and Done still mean what they meant for
- * the sessions.
- */
 export function MailRow({ chain }: { chain: ChainRow }) {
   const open = useStore((s) => s.openMail)
   const m = { ...chain.latest, unread: chain.unread }
-  // Named by its chain, as it stays one row while the chain grows; it opens on the mail waiting on the person, else the latest
   const id = chainRoot(m)
   return (
     <ListRow onClick={() => void open((chain.waits ?? m).id)} testId={`mail-row-${id}`}>
@@ -25,7 +19,6 @@ export function MailRow({ chain }: { chain: ChainRow }) {
           ●
         </span>
         <People owner={m.sender} assignee={m.to} testId={`mail-people-${id}`} />
-        {/* The first line takes the width left over, so on a crowded row it is cut before the names (#2258). `ink` while it asks to be read, else `ink-muted` (themes.md, the urgency order) */}
         <span className={`min-w-0 truncate text-md ${m.unread ? 'text-ink' : 'text-ink-muted'}`} data-testid={`mail-subject-${id}`}>
           {plainLine(m.body, 140)}
         </span>
@@ -45,11 +38,6 @@ export function MailRow({ chain }: { chain: ChainRow }) {
   )
 }
 
-/**
- * A mail waiting on the person's reply, as a row of the inbox's Waiting (design §8), drawn by `Inbox`: who sent it and their project, as a
- * session row names it, its age, and its first line; every such mail waits on the person, so it says no state. Its words, choices and
- * Done are in the pane beside the list (`MailView`).
- */
 export function WaitingMailRow({ mail: m, active, leaving, onClick }: { mail: MailItem; active: boolean; leaving: boolean; onClick: () => void }) {
   const project = useStore((s) => {
     const own = m.sender.sessionId === null ? undefined : s.sessions[m.sender.sessionId]
@@ -71,10 +59,6 @@ export function WaitingMailRow({ mail: m, active, leaving, onClick }: { mail: Ma
   )
 }
 
-/**
- * Who the work is between, from the person's side: the one who gave it, and the one who has it with its live dot (#2258 option A: the assignee's state,
- * not the giver's). The person, as the giver, goes unsaid
- */
 function People({ owner, assignee, testId }: { owner: MailParty; assignee: MailParty | null; testId?: string }) {
   const from = owner.kind === 'person' ? null : owner
   if (!from && !assignee) return null

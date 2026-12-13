@@ -1,12 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './fixtures/project-screen.js'
 
-/**
- * The four "are you sure" asks share one component (`InlineConfirm`, #428): Cancel first, then the action, and the
- * action cannot be pressed again while it runs. Before, Settings' app Remove and a machine's Remove stayed pressable, and
- * a second press started the same removal twice (the second one failing, with a toast saying so).
- */
-
 const NOTES = {
   appId: 'notes',
   projectId: null,
@@ -22,7 +16,6 @@ const NOTES = {
   warnings: [],
 }
 
-/** Makes a platform call take a moment and counts it, so a second press has time to land while it runs */
 const slowAndCounted = (page: Page, target: 'apps' | 'machines') =>
   page.evaluate((t) => {
     const w = window as any

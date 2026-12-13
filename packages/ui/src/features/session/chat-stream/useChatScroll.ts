@@ -18,12 +18,6 @@ import {
   type LaidOutRow,
 } from '../scroll.js'
 
-/*
- * Where the conversation's view sits (#428), the DOM and store side of scroll.ts's judgments; the
- * rules are docs/state-management.md "The conversation's scroll position".
- */
-
-/** A generous ceiling on frames spent arriving (#31) */
 const LANDING_FRAMES = 30
 
 function mountedRows(scroller: HTMLElement): LaidOutRow[] {
@@ -51,7 +45,6 @@ export function useChatScroll({
   scrollRef: RefObject<HTMLDivElement | null>
   chat: ChatItem[]
   virtualizer: Virtualizer<HTMLDivElement, Element>
-  /** ChatStream's, read by the virtualizer too */
   stickToBottom: RefObject<boolean>
   searchTarget: { seq: number; at: number } | null
   syncSticky: StickyUserState['syncSticky']
@@ -64,10 +57,8 @@ export function useChatScroll({
   const setScrollAnchor = useStore((s) => s.setScrollAnchor)
   const clearSearchTarget = useStore((s) => s.clearSearchTarget)
 
-  /** The last scrollTop seen; while following, the highest seen at the bottom (`stickAfterScroll`) */
   const lastTop = useRef(0)
 
-  // The person's last input on the list, and a pointer held on it (the scrollbar), released anywhere
   const lastInputAt = useRef(-Infinity)
   const held = useRef(false)
   const noteInput = () => {
@@ -79,8 +70,6 @@ export function useChatScroll({
       held.current = false
       noteInput()
     }
-    // Not in a field (the composer's ArrowUp walks history) nor another pane; the body counts, as
-    // a click on the conversation's text leaves focus there
     const onKey = (e: KeyboardEvent) => {
       const el = scrollRef.current
       const t = e.target
@@ -102,9 +91,6 @@ export function useChatScroll({
     }
   }, [scrollRef])
 
-  // The row at the top of the view, and whether it was at the bottom, taken on every scroll, as the
-  // cleanup on leaving runs after the next session has rendered (#61, the doc's third rule).
-  // `wasAtBottom` is not `stickToBottom`: the follow effect also drops that on a single frame's guess.
   const anchor = useRef<{ seq: number; offset: number } | null>(null)
   const wasAtBottom = useRef(true)
 
@@ -116,7 +102,6 @@ export function useChatScroll({
     wasAtBottom.current = stickToBottom.current
     lastTop.current = next.lastTop
     if (!stillLanding.current) anchor.current = anchorAt(el.scrollTop, virtualizer.measurementsCache, chat)
-    // A search hit stays marked through new events and catch-ups until the reader's own scroll
     if (
       searchTarget &&
       !stillLanding.current &&
@@ -127,27 +112,22 @@ export function useChatScroll({
     scheduleStickyOverlap.current()
   }
 
-  // Reset per session in a layout effect: the focus view keeps this component and swaps `sessionId`,
-  // the follow effect reads the flag in the same commit, and the cleanup runs while the element is attached
   const landed = useRef(false)
   const landing = useRef(0)
   const stillLanding = useRef(false)
   const landedSearchAt = useRef<number | null>(null)
 
-  // Read through refs: as dependencies they would restart arriving on every growth (#61)
   const chatRef = useRef(chat)
   chatRef.current = chat
   const virtRef = useRef(virtualizer)
   virtRef.current = virtualizer
 
-  // The reader took over (#31): `scrollTop` alone cannot tell a wheel from the browser holding the view while rows measure
   const endLanding = () => {
     cancelAnimationFrame(landing.current)
     stillLanding.current = false
     setSettling(false)
   }
 
-  // Hidden while arriving (#61), shown the moment the aim holds
   const [settling, setSettling] = useState(false)
 
   useLayoutEffect(() => {
@@ -160,7 +140,6 @@ export function useChatScroll({
     anchor.current = null
     return () => {
       cancelAnimationFrame(landing.current)
-      // From the refs, not `el`, which already holds the next session; nothing while still arriving
       if (el && !stillLanding.current) {
         setScrollAnchor(sessionId, wasAtBottom.current ? null : anchor.current)
       }
@@ -169,13 +148,6 @@ export function useChatScroll({
     }
   }, [sessionId, scrollRef, setStickToBottom, setScrollAnchor, stickToBottom])
 
-  /*
-   * Arrives at a search hit, the row left behind or the bottom (#31, #61; the doc's second rule).
-   * Not the follow effect's job: it reads a falling `scrollTop` as the reader, and a settling list
-   * lowers it too. Not "wait for two quiet frames": measuring can come several frames late. History
-   * arrives after the mount, hence `chat.length`. Ends on the reader's input (`endLanding`) or on
-   * anything else pulling the view up from the end.
-   */
   useEffect(() => {
     if (searchTarget && landedSearchAt.current !== searchTarget.at) {
       landed.current = false
@@ -184,7 +156,6 @@ export function useChatScroll({
     if (landed.current || chat.length === 0) return
     if (searchTarget) {
       const index = chat.findIndex((c) => c.storedSeq === searchTarget.seq)
-      // Its page is still on the way; the effect runs again when it arrives
       if (index < 0) return
       landed.current = true
       stickToBottom.current = false
@@ -215,7 +186,6 @@ export function useChatScroll({
     }
     landed.current = true
 
-    // The row left behind (#61): its place settles only once every row above it is measured
     if (!stickToBottom.current) {
       const anchor = useStore.getState().scrollAnchor[sessionId]
       if (!anchor) return
@@ -227,7 +197,6 @@ export function useChatScroll({
         const el = scrollRef.current
         if (!el) return
         const index = chatRef.current.findIndex((c) => c.seq === anchor.seq)
-        // The row is gone (history reloaded): stay rather than land somewhere approximate
         if (index < 0) {
           stillLanding.current = false
           setSettling(false)
@@ -258,8 +227,6 @@ export function useChatScroll({
     const step = () => {
       const el = scrollRef.current
       if (!el) return
-      // Only a pull up is someone else: Chrome's scroll anchoring moves `scrollTop` down (+32px a
-      // frame here) as rows above measure taller, and any change would stop on the third frame
       if (mine >= 0 && el.scrollTop < mine - MOVED_UP_SLACK) {
         stillLanding.current = false
         setSettling(false)
@@ -276,18 +243,13 @@ export function useChatScroll({
       }
     }
     landing.current = requestAnimationFrame(step)
-    // No cleanup: this re-runs on every growth, and cancelling there would throw the arrival away when a
-    // message comes first (under load the panel stayed at the top). The session's change or the unmount cancels it.
   }, [sessionId, chat, searchTarget, scrollRef, stickToBottom])
 
-  // Follows the total height, not `chat.length`: a streamed answer grows its last row. Once more on
-  // the next frame, where a new row is measured.
   const totalSize = virtualizer.getTotalSize()
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
 
-    // One writer while arriving (#31): `decideFollow` on a measuring list would let go short of the end
     if (stillLanding.current) return
 
     const decision = decideFollow({
@@ -311,7 +273,6 @@ export function useChatScroll({
       lastTop.current = later.scrollTop
     })
     return () => cancelAnimationFrame(id)
-    // bottomPad grows with the composer card
   }, [totalSize, pending, working, bottomPad, scrollRef, stickToBottom])
 
   return { onScroll, endLanding, noteInput, held, settling }

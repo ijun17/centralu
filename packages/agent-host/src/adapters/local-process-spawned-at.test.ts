@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WinProcRow } from '../os/kill-tree.js'
 
-/**
- * The Windows sweep of an agent CLI's leftovers matches a child to its root by creation time (`orphansOf`): a child of
- * the root was created after the root was started. That start must be taken **before** the spawn (`EndedRoot`); taken
- * after it, as it was here, a child the CLI started at once was older than its root's start and no longer its own
- * (#428). `spawn` is wrapped to read the clock at the moment of the spawn, and the clock moves 1 s at each reading.
- */
 const clock = vi.hoisted(() => ({ spawnAt: 0 }))
 vi.mock('node:child_process', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:child_process')>()
@@ -31,7 +25,6 @@ describe('an agent CLI started without a keeper (Windows)', () => {
       platform: 'win32' as const,
       taskkill: (pid: number) => {
         killed.push(pid)
-        // Ends what it names, as taskkill does: a taskkill that succeeded is not followed by a kill of our own (#857)
         if (pid === p.pid) process.kill(pid)
       },
       listProcesses: async (): Promise<WinProcRow[]> => [{ pid: orphan, ppid: p.pid!, created: clock.spawnAt }],

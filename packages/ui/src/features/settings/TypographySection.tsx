@@ -12,11 +12,6 @@ const LINE_HEIGHTS: { id: LineHeight; label: string }[] = [
   { id: 'relaxed', label: 'Relaxed' },
 ]
 
-/**
- * Text in Appearance (#312 step 5): the app-wide text size, the body and code fonts, and the line
- * height. Each applies as soon as it is picked (App.tsx writes it on the root) and is kept in the
- * preferences with the theme.
- */
 export function TypographySection() {
   const prefs = useStore((s) => s.prefs)
   const setPrefs = useStore((s) => s.setPrefs)
@@ -65,15 +60,6 @@ export function TypographySection() {
   )
 }
 
-/**
- * The app-wide text size — five steps, with the middle one as the default.
- *
- * The preview is the label: each button's "가Aa" is rendered at that step's own size, so the
- * result is known before it is clicked. That is why a number (85%…) is not written separately —
- * a ratio can be read, but size has to be seen to be understood. The size is the body size times
- * the step, divided by the zoom already on, so each button shows its real size whichever step is
- * on now.
- */
 function TextSize({ value, onPick }: { value: number; onPick: (size: number) => void }) {
   return (
     <SettingsRow
@@ -105,11 +91,6 @@ function TextSize({ value, onPick }: { value: number; onPick: (size: number) => 
   )
 }
 
-/**
- * A short list, plus "Other…" for any installed font by name. What is typed is checked by the
- * browser before it is kept (a value CSS refuses is marked and not saved), and the sample under
- * the field is drawn with the token itself, so it shows what the screen is using now.
- */
 function FontPicker({
   kind,
   label,

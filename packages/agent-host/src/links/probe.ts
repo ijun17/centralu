@@ -3,19 +3,6 @@ import { runSsh, SshRunFailure } from './ssh-run.js'
 import { lastLine, powershell, WSL_DISTRO_RE } from './tunnel.js'
 import { rpcError } from '../kernel/rpc-error.js'
 
-/**
- * What runs at the other end of an ssh target, asked once before it is linked (#514), so the Add machine dialog offers "Windows",
- * "WSL (Ubuntu)" or "Linux or macOS". **One command for every shell:** `powershell -NoProfile -NonInteractive -EncodedCommand
- * <base64>`, as every Windows command is sent (tunnel.ts), means the same to the three shells an ssh command can land in:
- *   cmd.exe     Windows OpenSSH's default shell (no `DefaultShell`): `cmd.exe /c "<command>"` starts PowerShell
- *   PowerShell  a `DefaultShell` of powershell.exe or pwsh.exe
- *   sh          has no `powershell` and says so with exit 127, POSIX's "command not found"
- * Base64 is letters, digits, `+`, `/` and `=`, which no shell re-parses, and the line is about 1,700 characters, far under
- * cmd.exe's 8,191 (`WINDOWS_INLINE_MAX`, #489). **The script only reads the registry:** `HKLM\SOFTWARE\OpenSSH\DefaultShell` (where
- * Windows OpenSSH reads its shell; empty: cmd.exe) and the WSL distros under `HKCU\...\Lxss` (where `wsl.exe -l` reads them;
- * `DefaultDistribution` marks the default). That avoids `wsl.exe -l`'s UTF-16 output and does not start the WSL service.
- */
-
 const PROBE_MARK = 'CENTRALU-PROBE'
 
 const PROBE_PS = [
@@ -28,15 +15,10 @@ const PROBE_PS = [
     `if ($n) { if ($_.PSChildName -eq $d) { "${PROBE_MARK} wsl-default=$n" } else { "${PROBE_MARK} wsl=$n" } } }`,
 ].join('\n')
 
-/** The probe's one command line (above) */
 export function probeCommand(): string {
   return powershell(PROBE_PS)
 }
 
-/**
- * What the probe's run says. `code` is ssh's exit code: 255 is ssh's own failure (not reached, a
- * key refused, a host key not known), anything else is the remote shell's
- */
 export function parseProbe(target: string, run: { code: number | null; stdout: string; stderr: string }): MachineProbe {
   const base = { sshTarget: target, windowsShell: null, wslDistros: [], error: null }
   if (run.code === 255) return { ...base, reachable: false, os: null, error: lastLine(run.stderr) || 'ssh could not reach it' }
@@ -50,7 +32,6 @@ export function parseProbe(target: string, run: { code: number | null; stdout: s
     const shell = (facts.get('shell')?.[0] ?? '').replace(/^"|"$/g, '')
     const exe = shell.split(/[\\/]/).pop()!.toLowerCase()
     const windowsShell = !shell || exe === 'cmd.exe' ? 'cmd' : exe === 'powershell.exe' ? 'powershell' : exe === 'pwsh.exe' ? 'pwsh' : 'other'
-    // docker-desktop's own distros are not places to run Centralu; a name WSL would not take is not offered
     const distro = (name: string) => WSL_DISTRO_RE.test(name) && !/^docker-desktop/i.test(name)
     const wslDistros = [
       ...(facts.get('wsl-default') ?? []).filter(distro).map((name) => ({ name, default: true })),
@@ -58,9 +39,7 @@ export function parseProbe(target: string, run: { code: number | null; stdout: s
     ]
     return { ...base, reachable: true, os: 'windows', windowsShell, wslDistros }
   }
-  // PowerShell on a Unix (pwsh installed as `powershell`) answered for a Unix shell
   if (platform === 'Unix') return { ...base, reachable: true, os: 'posix' }
-  // No PowerShell there: a POSIX shell says so with 127 (sh, bash, dash, zsh, fish); csh's words differ
   if (run.code === 127 || /powershell: (command )?not found|not found: powershell|Unknown command:? .?powershell/i.test(run.stderr)) {
     return { ...base, reachable: true, os: 'posix' }
   }
@@ -69,27 +48,17 @@ export function parseProbe(target: string, run: { code: number | null; stdout: s
 
 export type ProbeOptions = {
   ssh?: string
-  /** `ssh -F`, for tests */
   configFile?: string
   env?: NodeJS.ProcessEnv
-  /** The whole run, connection included; ssh's own `ConnectTimeout` is 10 s */
   timeoutMs?: number
 }
 
-/**
- * Runs the probe over the person's own ssh, BatchMode as every link does: a password, a passphrase
- * or an unknown host key fails at once instead of waiting for an answer nobody can give
- */
 export function probeTarget(target: string, opts: ProbeOptions = {}): Promise<MachineProbe> {
   const t = target.trim()
   if (!t || t.startsWith('-') || /\s/.test(t)) {
     return Promise.reject(rpcError('Not an ssh target: use a host alias from ~/.ssh/config, or user@host'))
   }
   const args = [...(opts.configFile ? ['-F', opts.configFile] : []), '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', t, probeCommand()]
-  /*
-   * A run that did not get to its end is not reached: what it says is the reason. The probe's answer is a few short
-   * lines, so the default bounds on output are far past it.
-   */
   return runSsh({ ssh: opts.ssh, args, env: opts.env, timeoutMs: opts.timeoutMs ?? 30_000, label: t }).then(
     (run) => parseProbe(t, run),
     (e: unknown) => {

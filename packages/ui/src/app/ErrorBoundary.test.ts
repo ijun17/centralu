@@ -6,14 +6,12 @@ import { ErrorBoundary, reportCrash } from './ErrorBoundary.jsx'
 
 type Report = Parameters<Platform['diagnostics']['reportCrash']>[0]
 
-/** The one port the boundary uses, recording what it is given */
 function fakePlatform(call?: (r: Report) => Promise<void>) {
   const crashReports: Report[] = []
   const platform = { diagnostics: { reportCrash: (r: Report) => (crashReports.push(r), call ? call(r) : Promise.resolve()) } } as unknown as Platform
   return { platform, crashReports }
 }
 
-/** componentDidCatch as React calls it, with no DOM; the platform is the one App hands the boundary */
 function caught(platform: Platform, error: unknown, componentStack: string) {
   const boundary = new ErrorBoundary({ children: null, platform })
   boundary.componentDidCatch(error as Error, { componentStack })

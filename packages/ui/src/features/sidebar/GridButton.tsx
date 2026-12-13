@@ -3,11 +3,6 @@ import { useStore } from '../../store/store.js'
 import { catalogByKey } from '../../store/app-catalog.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from '../grid/drop.js'
 
-/**
- * The door to the grid, in a rounded box: a way of watching, not one more project. Dropping a session or an app (#288)
- * on it opens the grid with it added. No Experimental badge: on this always-visible lane a warning that warns nobody is
- * clutter.
- */
 export function GridButton() {
   const view = useStore((s) => s.view)
   const setView = useStore((s) => s.setView)
@@ -24,13 +19,11 @@ export function GridButton() {
             ? 'border-line-strong bg-surface-hover text-ink'
             : 'border-line bg-surface-raised text-ink-muted hover:border-line-strong hover:text-ink'
         } ${over ? 'shadow-[inset_0_0_0_2px_var(--color-focus)]' : ''}`}
-        // A selection like the other rows, not a toggle: a toggle reads as a layer over the previous screen
         onClick={() => setView('grid')}
         aria-pressed={active}
         data-testid="grid-button"
         title="See sessions and apps side by side."
         onDragOver={(e) => {
-          // The grid's own rule (grid/drop.ts)
           if (!gridTakes(e.dataTransfer.types)) return
           e.preventDefault()
           setOver(true)
@@ -46,14 +39,12 @@ export function GridButton() {
           )
           if (!panel) return
           e.preventDefault()
-          // At the end; one already on the grid stays where it is
           void setGridPanels(droppedGridList(panels, panel, null, false))
           setView('grid')
         }}
       >
         <GridIcon />
         <span className="truncate font-medium tracking-tight">Grid</span>
-        {/* No panel count: not what the button is read for */}
       </button>
     </div>
   )

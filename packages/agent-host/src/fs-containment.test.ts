@@ -10,17 +10,6 @@ import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 import { canSymlink, itSymlink, linkDir, linkFile } from './link.test-helpers.js'
 
-/**
- * Never steps through a link inside the project and out, from the RPC door (#86). The dev-service tests (fs.test.ts,
- * watch.test.ts, git.test.ts, fs-read-safety.test.ts) call the functions directly, which leaves uncovered whether the door the
- * webview knocks on reaches them: a module swapped for a helper that bypasses the guard, or a new fs method, would leave them
- * green while a hole opens. #86 spans five surfaces, so one place proves all five stay closed from outside. The repository is a
- * real `git init`, as in a plain temp directory `git ls-files` and `check-ignore` return nothing and the test would pass for
- * having nothing to look at. Three decoy shapes, as the way a link reaches the guard differs: `leakfile` (the last segment is a
- * file outside), `nest/leak/…` (a middle segment is a directory outside) and `link/../evil` (a path that climbs with `..` after
- * following a link, the split #119 closed)
- */
-
 let fixture = ''
 let root = ''
 let outside = ''
@@ -29,14 +18,10 @@ let projectId = ''
 
 const git = (args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'ignore' })
 
-/** The place all three decoys are run through — blocking only one is useless if the rest are windows */
 const ESCAPING_DIRS = ['leak', 'nest/leak', 'link/../evil'] as const
-// `leakfile` is a link to a file, which a junction cannot be: without symlink rights on Windows it is not planted (and not asserted on)
 const ESCAPING_FILES = [...(canSymlink ? ['leakfile'] : []), 'leak/secret.txt', 'nest/leak/secret.txt', 'link/../evil/secret.txt']
 
 beforeEach(async () => {
-  // native: on Windows the temp folder can be an 8.3 short name (C:\Users\RUNNER~1), which only the native call expands,
-  // and the host answers with the expanded path (#14)
   fixture = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-contain-')))
   root = join(fixture, 'project')
   outside = join(fixture, 'outside')
@@ -54,12 +39,10 @@ beforeEach(async () => {
   if (canSymlink) linkFile(join(outside, 'secret.txt'), join(root, 'leakfile'))
   mkdirSync(join(root, 'nest'))
   linkDir(outside, join(root, 'nest', 'leak'))
-  // The link's target sits deeper than the link itself: the shape where the guard and the syscall disagreed (#119)
   mkdirSync(join(root, 'sub', 'deep'), { recursive: true })
   mkdirSync(join(root, 'sub', 'evil'))
   linkDir(join(root, 'sub', 'deep'), join(root, 'link'))
   linkDir(outside, join(root, 'evil'))
-  // Lets the repository track the link — a link planted by a checkout is this item's threat model
   git(['add', '-A'])
   git(['commit', '-qm', 'plant'])
 
@@ -70,7 +53,6 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  // Leaving the watcher running would hold onto the deleted directory and keep the process from ending
   await rpc('fs.watch', { projectId, paths: [] })
   rmSync(fixture, { recursive: true, force: true })
 })
@@ -105,12 +87,6 @@ describe('surface 2 — listing', () => {
     }
   })
 
-  /**
-   * In the root listing, a link comes back as a **file** (`isDir: false`). This is because
-   * readdir's Dirent uses lstat and does not follow the link, which in turn means the tree never
-   * tries to expand that entry. What is checked here is that no name from outside slips into the
-   * listing.
-   */
   it('no name from outside is mixed into the root listing', async () => {
     const entries = (await rpc('fs.listDir', { projectId, path: '' })) as { name: string; isDir: boolean }[]
     expect(entries.map((e) => e.name)).not.toContain('secret.txt')
@@ -161,11 +137,6 @@ describe('surface 4 — write destination', () => {
 })
 
 describe('surface 5 — paths passed through to the OS', () => {
-  /**
-   * Trash, "Reveal in Finder," and "Open in IDE" all pass through this one door (`fs.resolve`).
-   * The shell has no concept of a project, so once a path leading outside is produced here, there
-   * is no further check downstream.
-   */
   it('does not produce an absolute path for a path that points outside', async () => {
     for (const path of [...ESCAPING_FILES, ...ESCAPING_DIRS]) {
       await expect(rpc('fs.resolve', { projectId, path }), path).rejects.toThrow(/outside the project/i)
@@ -178,10 +149,6 @@ describe('surface 5 — paths passed through to the OS', () => {
     })
   })
 
-  /*
-   * A repository can carry `old-build -> .` (#838): resolved to its target, the trash got the project folder itself.
-   * For the trash the entry is the link; for revealing or opening, the target, never the project folder.
-   */
   it('a link to the project folder: the trash gets the link, reveal and open are refused', async () => {
     linkDir('.', join(root, 'old-build'))
     await expect(rpc('fs.resolve', { projectId, path: 'old-build', purpose: 'trash' })).resolves.toEqual({ path: join(realpathSync(root), 'old-build') })
@@ -193,14 +160,11 @@ describe('surface 5 — paths passed through to the OS', () => {
     }
   })
 
-  // "Delete project and trash folder" has its own door (#838): the file tree's trash never reaches the folder
   it('the project folder goes to the trash only through its own purpose, or an older window’s literal root', async () => {
     linkDir('.', join(root, 'old-build'))
     const folder = { path: realpathSync(root) }
     await expect(rpc('fs.resolve', { projectId, path: 'anything', purpose: 'project' })).resolves.toEqual(folder)
-    // An older window's dialog sends '.' with no purpose
     await expect(rpc('fs.resolve', { projectId, path: '.' })).resolves.toEqual(folder)
-    // The file tree never: not with the trash purpose, and not through a link with none
     await expect(rpc('fs.resolve', { projectId, path: '.', purpose: 'trash' })).rejects.toThrow(/project folder itself/)
     await expect(rpc('fs.resolve', { projectId, path: 'old-build' })).rejects.toThrow(/project folder itself/)
   })
@@ -219,15 +183,6 @@ describe('surface 5 — paths passed through to the OS', () => {
   })
 })
 
-/**
- * A hard link is a case this guard cannot answer, so it is not blocked, and this pins that down. A symbolic link has a target
- * to follow and can be labeled "outside"; a hard link has none, as the entry sits inside the project as another name for the
- * same inode as the file outside, and the checked string is exactly the string used. Rejecting by link count (`nlink > 1`)
- * would turn a third of an ordinary clone into "files that cannot be opened": `git clone --local` gives 214 of 670 files an
- * nlink of 2, as git links `.git/objects` and pnpm does the same without clonefile. So the defense sits elsewhere: sending a
- * hard link to the trash deletes only the project-side name and the outside file remains, which `fs.resolve` returning the path
- * inside the project proves
- */
 describe('hard link — a limit that cannot be answered by path alone', () => {
   it('the path passed to the OS is the name inside the project — trash does not delete the outside file', async () => {
     linkSync(join(outside, 'secret.txt'), join(root, 'hard.txt'))

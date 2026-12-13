@@ -4,15 +4,6 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { bridgePath } from '../bridge-path.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
-/**
- * The Codex bridge across a host swap (#280 step 3).
- *
- * Under the keeper the bridge's CC_HOST_URL is the front door, which stays put while the host behind it
- * is replaced, and a swap closes every connection through it. A running codex keeps the bridge it
- * started, so the bridge has to fail the call that was cut off at once and reach the next host on the
- * following call, instead of sitting on a dead socket until the call's own 60 s timeout.
- */
-
 let wss: WebSocketServer | null = null
 let child: ChildProcessWithoutNullStreams | null = null
 
@@ -32,7 +23,6 @@ describe('the Codex bridge across a host swap (#280 step 3)', () => {
       ws.on('message', (raw) => {
         const f = JSON.parse(String(raw)) as { kind: string; id?: string }
         if (f.kind === 'hello') return void ws.send(JSON.stringify({ kind: 'hello_ok', protocolVersion: 1, currentSeq: 0 }))
-        // The first host goes away mid-call (the swap); the one after it answers
         if (n === 1) return void ws.close(1001, 'host shutting down')
         ws.send(JSON.stringify({ kind: 'res', id: f.id, ok: true, result: { text: 'from the next host' } }))
       })

@@ -4,7 +4,6 @@ import { ToolCallFields } from '../acp/wire.js'
 import { loadRecording, recordedFolders, recordingAt } from '../frames/replay.test-helpers.js'
 import { GROK_OWN_NOTIFICATIONS, grokListPartial, grokQuotaSpent, readGrokCall } from './shape.js'
 
-/** A first `tool_call` as Grok 1.0.106 sends it (recordings `approval`, `basic`, `tool-error`, `centralu-mail`): its kind in its own `_meta` */
 const first = (ownKind: string, rawInput: Record<string, unknown>, more: Record<string, unknown> = {}) =>
   ToolCallFields.parse({ toolCallId: 'c', title: 'x', rawInput, _meta: { 'x.ai/tool': { version: 1, name: 'x', kind: ownKind } }, ...more })
 
@@ -14,7 +13,6 @@ describe("Grok's calls read in the core's shape", () => {
     expect(readGrokCall(first('read', { target_file: 'a.txt' })).kind).toBe('read')
     expect(readGrokCall(first('write', { file_path: 'a.txt', content: 'x' })).kind).toBe('edit')
     expect(readGrokCall(first('search_tool', { query: 'q' })).kind).toBeUndefined()
-    // A frame that names ACP's kind keeps it
     expect(readGrokCall(first('write', { file_path: 'a.txt' }, { kind: 'delete' })).kind).toBeUndefined()
     expect(readGrokCall(ToolCallFields.parse({ toolCallId: 'c', rawInput: { command: 'ls' } })).kind).toBeUndefined()
   })
@@ -81,7 +79,6 @@ describe("Grok's own notifications", () => {
 })
 
 describe("Grok's spent quota", () => {
-  // Its source's code for it (FREE_USAGE_EXHAUSTED_ERROR_CODE, xai-grok-shell sampling/error.rs:29), wherever the error carries it
   it('is a -32003 whose message or detail carries subscription:free-usage-exhausted, and no other', () => {
     const code = 'subscription:free-usage-exhausted: 601362/600000'
     expect(grokQuotaSpent(new RpcError(-32003, 'Rate limited', `API error (status 429 Too Many Requests): ${code}`))).toBe(true)

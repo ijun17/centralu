@@ -16,49 +16,19 @@ import { PERSON, sessionAddress } from '../../packages/agent-host/src/kernel/add
 import { UlidMaker, messageIdOf } from '../../packages/agent-host/src/kernel/ids.js'
 import { DAY_MS } from '../../packages/agent-host/src/kernel/time-constants.js'
 
-/**
- * A store that looks like one somebody has used for months, for measuring what Centralu costs
- * (#364 "Performance"). Based on `measure/seed.mts` by GyuHo123 in #400 (one project, one long
- * session and five ordinary ones); this one is parameterised and shaped after a real store.
- *
- * The shape comes from counting one real store (2026-10, about 20 sessions): roughly 61k tool
- * calls, 61k tool results, 20k assistant texts, 10k reasoning rows and a few dozen images. So a
- * turn here is a person's message, then mostly tool calls with their results, a text every few
- * calls and some reasoning. Tool output follows each tool's usual size (a Read is long, an Edit
- * short), capped at 50 KB as the tools cap it; the card's `summary` is its first 300 characters,
- * as the Claude adapter writes it. A few calls launch a subagent whose steps go to their own
- * table, a few ask for approval, long sessions are compacted now and then, and images are real
- * PNG files under the data folder's `attachments/`, the way the host keeps them.
- *
- * Everything is deterministic: one seeded generator, fixed timestamps, so two runs with the same
- * profile, seed and folder write the same rows. Nothing here reads the clock or `Math.random`. The
- * folder is part of the content (tool inputs name files under its projects), so another folder
- * moves the counts by a fraction of a percent.
- *
- * It writes only into the folder it is given, and refuses a folder that already holds a store.
- * Never point it at a real data folder (`~/.centralu`).
- */
-
 export type StoreProfile = 'small' | 'owner' | 'stress'
 
 type ProfileSpec = {
-  /** Row targets, one per session, longest first. The first is the "long session" scenarios open */
   sessions: number[]
   projects: number
-  /** Agent images (screenshots) over the whole store */
   images: number
-  /** Session panels in the saved grid */
   gridPanels: number
-  /** Rows in the app-run log */
   appRuns: number
-  /** Mail between the sessions and the person, when a run asks for it (`mailAt`) */
   mail: number
 }
 
 export const PROFILES: Record<StoreProfile, ProfileSpec> = {
-  // About the store #400 measured: one long session, five ordinary ones
   small: { sessions: [2_100, 180, 180, 180, 180, 180], projects: 1, images: 2, gridPanels: 4, appRuns: 20, mail: 40 },
-  // About the owner's store: ~150k rows over 24 sessions, the longest 20k
   owner: {
     sessions: [
       20_000, 16_000, 14_000, 12_000, 10_000, 9_000, 8_000, 8_000, 7_000, 6_000, 6_000, 5_000, 5_000, 4_000,
@@ -70,7 +40,6 @@ export const PROFILES: Record<StoreProfile, ProfileSpec> = {
     appRuns: 400,
     mail: 400,
   },
-  // Several times that: ~350k rows over 60 sessions
   stress: {
     sessions: [
       ...Array.from({ length: 2 }, () => 50_000),
@@ -102,29 +71,22 @@ export type SeedSummary = {
   db: string
   projects: { id: string; name: string; path: string }[]
   sessions: SeededSession[]
-  /** The longest session — the one the scenarios open */
   longSessionId: string
   gridSessionIds: string[]
   rowsByKind: Record<string, number>
   toolsByName: Record<string, number>
-  /** Bytes of the full tool output kept in the store (never sent to the window) */
   toolOutputBytes: number
   subagentLaunches: number
   subagentSteps: number
   approvals: number
   appRuns: number
-  /** Mail messages seeded, 0 unless the run asked for mail */
   mail: number
-  /** The first message of each mail chain, newest first */
   mailRoots: string[]
   images: number
   imageBytes: number
   dbBytes: number
 }
 
-// ── A seeded generator ─────────────────────────────────────────────────────────────────────
-
-/** mulberry32: small, fast, and the same sequence on every platform */
 export function rng(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -147,7 +109,6 @@ class Gen {
   pick<T>(xs: readonly T[]): T {
     return xs[Math.floor(this.next() * xs.length)]!
   }
-  /** Picks by weight: `[[value, weight], …]` */
   weighted<T>(xs: readonly (readonly [T, number])[]): T {
     const total = xs.reduce((s, [, w]) => s + w, 0)
     let r = this.next() * total
@@ -157,15 +118,12 @@ class Gen {
     }
     return xs[xs.length - 1]![0]
   }
-  /** A log-normal size: `median` in the middle, `spread` its sigma, clamped to [lo, hi] */
   size(median: number, spread: number, lo: number, hi: number): number {
     const u = Math.max(this.next(), 1e-9)
     const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * this.next())
     return Math.round(Math.min(hi, Math.max(lo, median * Math.exp(spread * z))))
   }
 }
-
-// ── Material: words, paths, code, command output ──────────────────────────────────────────
 
 const WORDS = (
   'the host keeps conversation window draws again after every restart session store event panel grid focus ' +
@@ -275,7 +233,6 @@ type ToolName2 =
   | 'Agent'
   | 'mcp__centralu__sessions'
 
-// Roughly how often each tool is called in a Claude Code session
 const TOOL_MIX: (readonly [ToolName2, number])[] = [
   ['Bash', 36],
   ['Read', 25],
@@ -288,7 +245,6 @@ const TOOL_MIX: (readonly [ToolName2, number])[] = [
   ['mcp__centralu__sessions', 1],
 ]
 
-/** One block of pseudo-prose made once, sliced for every text — generating every text word by word is too slow */
 function corpus(g: Gen, chars: number): string {
   const out: string[] = []
   let n = 0
@@ -320,7 +276,6 @@ class Material {
     for (let i = 0; i < n; i++) out.push(`${String(from + i).padStart(6)}\t${this.g.pick(CODE)}`)
     return out.join('\n')
   }
-  /** Markdown as the agents write it: paragraphs, sometimes a list, sometimes a code block */
   markdown(len: number): string {
     const parts: string[] = []
     let n = 0
@@ -341,7 +296,6 @@ class Material {
     }
     return parts.join('\n\n')
   }
-  /** Fills to `len` with lines made by `line` */
   lines(len: number, line: (i: number) => string): string {
     const out: string[] = []
     let n = 0
@@ -471,8 +425,6 @@ function makeCall(g: Gen, m: Material, tool: ToolName2, cwd: string): Call {
   }
 }
 
-// ── Images ─────────────────────────────────────────────────────────────────────────────────
-
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
@@ -498,10 +450,6 @@ function chunk(type: string, data: Buffer): Buffer {
   return Buffer.concat([len, td, crc])
 }
 
-/**
- * A screenshot-like PNG: flat panels and text-like stripes with some noise, so it compresses about as badly as a
- * real screenshot (a few hundred KB at 1440×900) instead of to nothing.
- */
 export function screenshotPng(seed: number, width: number, height: number): Buffer {
   return drawPng(new Gen(rng(seed)), width, height)
 }
@@ -546,8 +494,8 @@ function drawPng(g: Gen, width: number, height: number): Buffer {
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(width, 0)
   ihdr.writeUInt32BE(height, 4)
-  ihdr[8] = 8 // bit depth
-  ihdr[9] = 2 // RGB
+  ihdr[8] = 8
+  ihdr[9] = 2
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr),
@@ -556,16 +504,8 @@ function drawPng(g: Gen, width: number, height: number): Buffer {
   ])
 }
 
-// ── The seeding itself ─────────────────────────────────────────────────────────────────────
-
-/** 2026-09-01T00:00:00Z — every timestamp counts from here, so a seed never depends on when it ran */
 const T0 = Date.UTC(2026, 8, 1)
 
-/**
- * `mailAt` seeds the profile's mail too, dated in the week up to it. It is the caller's clock, not the fixture's: the host
- * deletes settled mail older than 30 days when it starts (MAILBOX_RETENTION), so mail dated by `T0` would be gone before
- * the window saw it. Without it the store holds no mail, as before, so a run without mail starts from the same store
- */
 export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner', seed = 1, opts: { mailAt?: number } = {}): SeedSummary {
   const spec = PROFILES[profile]
   const db = join(dataDir, 'store.db')
@@ -573,9 +513,7 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
   try {
     statSync(db)
     exists = true
-  } catch {
-    // No store yet — the only case this writes into
-  }
+  } catch {}
   if (exists) throw new Error(`${db} already exists; the fixture only writes a fresh store`)
   mkdirSync(dataDir, { recursive: true })
 
@@ -612,15 +550,12 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       return p
     })
 
-    // Images go to sessions in proportion to their length, a few of them near the end of the long one so the page
-    // a person opens has some in it
     const total = spec.sessions.reduce((a, b) => a + b, 0)
     const imagesFor = spec.sessions.map((n) => Math.floor((spec.images * n) / total))
     imagesFor[0] = (imagesFor[0] ?? 0) + spec.images - imagesFor.reduce((a, b) => a + b, 0)
 
     const sessions: SeededSession[] = []
     spec.sessions.forEach((target, si) => {
-      // The first project holds most of the work, as one person's main repository does
       const project =
         si < spec.sessions.length / 2
           ? projects[0]!
@@ -645,7 +580,6 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
           lastReadSeq,
           ...sessionLiveDefaults(),
         })
-      // The row goes in first: a subagent's steps refer to their session
       store.sessions.upsertSession(info(0, 0))
       const s = seedSession(store, g, m, {
         id,
@@ -667,7 +601,6 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       approvals += s.approvals
       images += s.images
       imageBytes += s.imageBytes
-      // Most are read; every fourth has a few unread rows, as a morning's sidebar does
       store.sessions.upsertSession(info(s.lastSeq, si % 4 === 1 ? Math.max(0, s.lastSeq - g.int(3, 40)) : s.lastSeq))
       sessions.push({ id, name, projectId: project.id, tool, rows: s.rows, lastSeq: s.lastSeq })
     })
@@ -702,7 +635,6 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
       })
     }
 
-    // Last, so the rows before it, and their ids, are the same with mail or without
     const mailRoots = opts.mailAt === undefined ? [] : seedMail(store, g, m, sessions, spec.mail, opts.mailAt)
 
     summary = {
@@ -730,17 +662,10 @@ export function seedHeavyStore(dataDir: string, profile: StoreProfile = 'owner',
   } finally {
     store.close()
   }
-  // Measured after `close`, which folds the WAL into the file
   return { ...summary, dbBytes: statSync(db).size }
 }
 
-/**
- * Mail as a working day leaves it: chains of one to four messages between a session and the person, a session's note,
- * report or question (one in four asks, with two answers to pick) and the person's replies. Most are read; the newest
- * tenth is not. Answers the chains' first messages, newest first
- */
 function seedMail(store: Store, g: Gen, m: Material, sessions: readonly SeededSession[], count: number, at: number): string[] {
-  // The host id in every address and message id, fixed so the same seed writes the same ids (hubSelfId keeps it)
   const host = 'hub-5eed0001'
   store.settings.setAppSetting(HUB_SELF_KEY, host)
   const ulids = new UlidMaker((n) => Uint8Array.from({ length: n }, () => g.int(0, 255)))
@@ -791,17 +716,14 @@ function seedMail(store: Store, g: Gen, m: Material, sessions: readonly SeededSe
           },
         ],
       )
-      // The person's reply answers the question it follows, as the host's reply ends the ask (Mailbox.reply)
       if (byPerson && previous === root && asks) store.mailbox.replies.answer(root, PERSON, t, id)
       previous = id
       written++
       last = t
-      // None dated after `at`: the window would show it as sent in the future
       t = Math.min(at, t + g.int(30_000, 3 * 3_600_000))
     }
     roots.push({ id: root, at: last })
   }
-  // By their latest message, as the Inbox lists them
   return roots.sort((a, b) => b.at - a.at).map((r) => r.id)
 }
 
@@ -837,13 +759,10 @@ function seedSession(store: Store, g: Gen, m: Material, s: SessionSeed) {
   const push = (role: StoredMessage['role'], kind: StoredMessage['kind'], payload: unknown) => {
     ts += g.int(200, 20_000)
     batch.push({ sessionId: s.id, seq: ++seq, role, kind, payload, ts })
-    // A person's text is counted apart from the agent's
     const key = role === 'user' ? 'user' : kind
     rowsByKind[key] = (rowsByKind[key] ?? 0) + 1
     if (batch.length >= 2_000) flush()
   }
-  // Where the images go: spread over the session, plus a few in its last page. Each lands after the first tool
-  // result at or past its spot, the way a screenshot follows the call that took it
   const imageAt: number[] = []
   for (let i = 0; i < s.images - s.imagesNearEnd; i++) imageAt.push(g.int(1, Math.max(1, s.target - 300)))
   for (let i = 0; i < s.imagesNearEnd; i++) imageAt.push(s.target - 60 + i * 15)
@@ -867,7 +786,6 @@ function seedSession(store: Store, g: Gen, m: Material, s: SessionSeed) {
   }
 
   while (seq < s.target) {
-    // A person's message
     push('user', 'text', { text: m.text(g.size(220, 1.0, 12, 4_000)) })
     if (g.chance(0.5))
       push('assistant', 'reasoning', {
@@ -906,7 +824,6 @@ function seedSession(store: Store, g: Gen, m: Material, s: SessionSeed) {
         subagentLaunches++
         subagentSteps += seedSubagent(store, g, m, s, callId, ts)
       }
-      // A command that needed the person's yes
       if (tool === 'Bash' && g.chance(0.03)) {
         const requestId = `req-${s.id}-${seq}`
         const command = (call.input as { command: string }).command
@@ -951,11 +868,9 @@ function seedSession(store: Store, g: Gen, m: Material, s: SessionSeed) {
       role: 'assistant',
       text: m.markdown(g.size(900, 0.8, 80, 8_000)),
     })
-    // A long session is compacted every few thousand rows
     if (s.target > 3_000 && g.chance(0.012))
       push('system', 'marker', { type: 'compaction', sessionId: s.id, failed: false })
   }
-  // An image whose spot came after the last tool result still belongs to this session
   for (const _ of imageAt) writeImage()
   flush()
   return {
@@ -972,7 +887,6 @@ function seedSession(store: Store, g: Gen, m: Material, s: SessionSeed) {
   }
 }
 
-/** The steps of one subagent launch: ~80 tool calls with their results and a few texts (#222's measured average) */
 function seedSubagent(
   store: Store,
   g: Gen,

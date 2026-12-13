@@ -10,11 +10,6 @@ import { handoffCard, handoffRefused, heirTold, movedWork, originalTold, resetTo
 import { quittingNow } from '../kernel/tool-answers.js'
 import { worktreeSetupNotice } from './start-texts.js'
 
-/*
- * The sessions module's notes and notices that are no tool's answer, worded here from the facts it passes
- * (sessions/session-texts.ts), as the mailbox's `MailTexts` and a start's `StartTexts` are
- */
-
 const sha9 = (sha: string) => sha.slice(0, 9)
 const NO_REMOTE = 'This repository has no remote to fetch from'
 
@@ -90,14 +85,12 @@ export const SESSION_TEXTS: SessionTexts = {
     const on = side === 'older'
       ? `${call('sessions', 'read', { sessionId: FILL, before: seq })} reads on, back from the oldest line shown.`
       : `${call('sessions', 'read', { sessionId: FILL, from: seq })} reads on, forward from the first line not shown.`
-    // A hub from before `before` and `from` strips them from the call (its schema lacks them) and the machine answers the newest lines again (#1487)
     const hub = viaHub ? ` If your read takes no before or from, the hub needs an update to read on; until then around=${seq} reads near the same spot.` : ''
     return `Stopped at the ${budget}-character budget: ${linesOf(count, side)} not shown. ${on}${hub}`
   },
   machineReadStopped: ({ budget, count, side }) =>
     `Stopped at the ${budget}-character budget: ${linesOf(count, side)} not shown. That machine runs a Centralu from before the budget, so it cannot name the read that goes on: find the passage with ${call('sessions', 'find', { words: FILL })} and read around it, or update that machine`,
   lineage: (ids) => {
-    // Only ids the host itself made are written
     const real = ids.filter((id) => /^[\w-]+$/.test(id))
     return real.length
       ? `handoff lineage (the sessions before you, nearest first; ${call('sessions', 'read', { sessionId: FILL })} reads them even when archived, and a deleted one ends the list): ${real.join(', ')}\n`

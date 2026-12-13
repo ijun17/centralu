@@ -1,6 +1,5 @@
 import type { GitBranch, GitCommit, GitDiff, GitFileStatus } from '@cc/protocol/client'
 
-/** The mock's git, behind the `git` port: the state tests manipulate and the calls they check */
 export class GitMock {
   readonly gitDiffCalls: { path: string; staged: boolean }[] = []
   gitState: {
@@ -9,16 +8,10 @@ export class GitMock {
     commits: GitCommit[]
     branches: GitBranch[]
     dirty: string[]
-    /**
-     * Keys (path or sha) of diffs reported truncated, which the host does past 400,000 characters (#121).
-     * A key, so a test need not build a 400KB string.
-     */
     truncated: string[]
-    /** What git ignores: the setup window's copy candidates (#76) */
     ignored: { path: string; bytes: number | null }[]
     lastCommitMessage?: string
     pushed: boolean
-    /** A commit or push waits until `cancel` (a hook or a sign-in that does not end on its own, #1007) */
     holdWrites?: boolean
   } = { files: [], diffs: {}, commits: [], branches: [], dirty: [], truncated: [], ignored: [], pushed: false }
 
@@ -60,7 +53,6 @@ export class GitMock {
       )
     },
     commit: async (_projectId: string, message: string) => {
-      // Nothing staged: `git commit` fails and the host passes git's own words on (gitCommit, #999)
       if (!this.gitState.files.some((f) => f.staged)) {
         return {
           ok: false,

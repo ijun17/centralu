@@ -1,12 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 
-/**
- * Entry points a person can see (#529). The task-cost baseline (docs/ux-metrics.md) found three
- * core tasks with no short path anyone could find without being told a key: starting a session took
- * three clicks behind a menu that only shows on hover, searching past conversations opened only by
- * ⌘K, and the palette did not list apps. These are the doors that answer them, and what each opens.
- */
-
 async function demo(page: Page): Promise<void> {
   await page.goto('/?demo')
   await expect(page.getByTestId('session-name')).toHaveText('Finish the collapsed composer')
@@ -16,21 +9,14 @@ test('the Search button opens the palette and says its key', async ({ page }) =>
   await demo(page)
   const search = page.getByTestId('search-button')
   await expect(search).toBeVisible()
-  // The key is printed on the door itself, by this keyboard's name for it (the mock's is ⌘)
   await expect(search).toContainText('⌘K')
   await search.click()
   await expect(page.getByTestId('palette-input')).toBeFocused()
   await expect(page.getByTestId('palette-input')).toHaveAttribute('placeholder', /apps/)
 })
 
-/*
- * Sessions start from the project's menu only (owner, 2026-10-18): the + on the project row, shown on hover, moved the
- * row's other marks as the pointer passed. The menu's one New session starts a session at once; the window that
- * chooses a tool, a past conversation or a worktree opens from the palette (below) or a worktree proposal.
- */
 test("a project row carries no +, and its menu holds the one New session", async ({ page }) => {
   await demo(page)
-  // Nothing on the row moves when the pointer arrives: the menu's button stands where it stood
   const actions = page.getByTestId('project-actions-centralu')
   await page.mouse.move(900, 500)
   const away = await actions.boundingBox()
@@ -48,7 +34,6 @@ test("a project row carries no +, and its menu holds the one New session", async
 
 test("the menu's New session starts a session at once with the project's tool, model and effort, and the caret is in its message box (#543)", async ({ page }) => {
   await demo(page)
-  // What the project remembers: Codex, its model and effort (the demo's default is Claude Code)
   await page.evaluate(() => {
     const s = (window as any).__store
     const p = s.getState().projects
@@ -59,7 +44,6 @@ test("the menu's New session starts a session at once with the project's tool, m
 
   await newSessionFromMenu(page)
 
-  // No dialog in between: the session exists, is the open one, and carries the remembered settings
   await expect.poll(() => page.evaluate(() => Object.keys((window as any).__store.getState().sessions).length)).toBe(before + 1)
   await expect(page.getByTestId('new-session-dialog')).toHaveCount(0)
   const made = await page.evaluate(() => {
@@ -73,7 +57,6 @@ test("the menu's New session starts a session at once with the project's tool, m
   await expect(page.getByTestId('msg-user').last()).toContainText('Fix the login bug')
 })
 
-/** Makes the named tools unusable (logged out) on the mock, and the project's remembered tool the first of them */
 async function logOut(page: Page, tools: string[], remembered: string): Promise<void> {
   await page.evaluate(
     ([out, tool]) => {
@@ -88,7 +71,6 @@ async function logOut(page: Page, tools: string[], remembered: string): Promise<
   )
 }
 
-/** The project menu's New session, as a person reaches it */
 async function newSessionFromMenu(page: Page): Promise<void> {
   await page.getByTestId('project-menu-centralu').click()
   await page.getByTestId('new-session-centralu').click()
@@ -133,7 +115,6 @@ test("the palette's New session names the project it starts in and opens its dia
   await expect(item).toContainText('in centralu')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('new-session-dialog')).toContainText('centralu')
-  // The dialog keeps the keyboard: Enter starts the session (its Start button holds the focus)
   await expect(page.getByTestId('create-session-confirm')).toBeFocused()
 })
 

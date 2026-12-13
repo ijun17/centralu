@@ -9,12 +9,6 @@ import { testHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * #418 through the RPC: a session's subagent steps, listed with what they take, archived while the session
- * stays, restored under their cards, and deleted for good one at a time or with the rest of the session archive. The store's side
- * is store-subagent-trash.test.ts.
- */
-
 class QuietHandle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string, private emit: EventSink) {}
@@ -87,7 +81,6 @@ describe("a session's subagent steps, to the session archive and back without th
     expect(await usage()).toEqual([])
     expect(await card(s.id)).toEqual([])
     expect(await trashedOnCard(s.id)).toEqual({ steps: 4 })
-    // The session is where it was
     expect(((await rpc('sessions.list', {})) as SessionInfo[]).map((x) => x.id)).toContain(s.id)
     const t = await trash()
     expect(t.sessions).toEqual([])
@@ -117,13 +110,11 @@ describe("a session's subagent steps, to the session archive and back without th
     await rpc('trash.purgeSubagentSteps', { sessionId: a.id, upTo: upTo(a.id) })
     expect((await trash()).subagentSteps.map((x) => x.sessionId)).toEqual([b.id])
     expect(await trashedOnCard(a.id)).toEqual({ steps: 0 })
-    // Named as the person knows it, never by its id
     await expect(rpc('trash.restoreSubagentSteps', { sessionId: a.id })).rejects.toMatchObject({
       code: 'session_not_found',
       message: `No subagent steps of “${a.name}” are in the session archive`,
     })
 
-    // Emptying the session archive deletes the sessions in it, never subagent steps: the window deletes each entry it listed
     expect(await rpc('trash.empty', {})).toEqual({ purged: 1, failed: [] })
     expect((await trash()).subagentSteps.map((x) => x.sessionId)).toEqual([b.id])
     await rpc('trash.purgeSubagentSteps', { sessionId: b.id, upTo: upTo(b.id) })
@@ -131,14 +122,12 @@ describe("a session's subagent steps, to the session archive and back without th
     expect(((await rpc('sessions.list', {})) as SessionInfo[]).map((x) => x.id).sort()).toEqual([a.id, b.id].sort())
   })
 
-  // #418: neither way of deleting for good takes steps moved after the window read the session archive
   it('steps moved after the window read the session archive survive deleting the entry it listed, and deleting all archived sessions', async () => {
     const p = await project()
     const s = await newSession(p)
     steps(s.id, 2)
     await rpc('subagents.trash', { sessionId: s.id })
     const [seen] = (await trash()).subagentSteps
-    // Another window moves more of the session's steps after this one read the session archive
     store.messages.appendSubagentMessage(s.id, 'toolu_later', { role: 'assistant', kind: 'text', payload: { type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'later' }, ts: 9 })
     await rpc('subagents.trash', { sessionId: s.id })
 
@@ -159,10 +148,7 @@ describe("a session's subagent steps, to the session archive and back without th
     })
     await rpc('agents.deleteSession', { sessionId: s.id })
     await expect(rpc('subagents.trash', { sessionId: s.id })).rejects.toMatchObject({ code: 'session_not_found' })
-    // Its steps are in its own trash entry, not listed again
     expect(await usage()).toEqual([])
     expect((await trash()).subagentSteps).toEqual([])
   })
 })
-
-// That only the RPC handler and deleting all archived sessions purge subagent steps is the lint rule `guard/subagent-purge-callers` (tooling/eslint-guards.js, #1606)

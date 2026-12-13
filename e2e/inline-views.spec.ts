@@ -3,17 +3,6 @@ import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './fixtures/
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * App views inline in a conversation (M4 B-1) — real UI on a mock platform, a real ViewHost, and
- * a test view built with the official ext-apps `App`.
- *
- * What the host does (listening for the agent's call, opening an instance and emitting
- * `app_view`, matching it to the card id, blocking impersonation) is covered with a real app by
- * agent-host's inline-views.test.ts. Here what is checked is what the UI does once it receives
- * that event: the instance is opened on the real ViewHost this worker started (`fx.open`), and
- * events are streamed through the mock's `emit` the way the host would.
- */
-
 type AppInfo = {
   appId: string
   projectId: string | null
@@ -59,7 +48,6 @@ test.beforeEach(async ({ page }) => {
     (appId: string, instanceId: string, opts: { projectId?: string | null; hostOrigin: string }) =>
       fx.views.frame({ app: { appId, projectId: opts.projectId ?? null }, instanceId, hostOrigin: opts.hostOrigin }),
   )
-  // A pinned view is also opened on the same ViewHost — as if the host called home and opened the instance
   await page.exposeFunction('__openView', (appId: string, projectId: string | null) => {
     const instanceId = fx.open({ projectId, appId }, `ui://${appId}/main`)
     return {
@@ -71,7 +59,6 @@ test.beforeEach(async ({ page }) => {
       runId: `run-${instanceId}`,
     }
   })
-  // Reopen also opens a new instance on the same ViewHost — the input and result are what the mock held onto, the way the host would
   await page.exposeFunction('__openInline', (appId: string, projectId: string | null) => fx.open({ projectId, appId }, `ui://${appId}/main`))
   await openMock(page)
   await page.evaluate(() => {
@@ -82,7 +69,6 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-/** One trusted project and one session in it — left with the session visible */
 async function sessionWithApp(page: Page): Promise<{ pid: string; sid: string }> {
   await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
   await page.getByTestId('add-project').click()
@@ -103,19 +89,15 @@ const toolCall = (sid: string, callId: string, tool: string) => ({
   callId,
   summary: { tool, title: callId, paths: [] },
 })
-/** As if the host opened it — opens an instance on the real ViewHost and streams `open` */
 async function openInline(page: Page, pid: string, sid: string, callId: string, toolInput: Record<string, unknown>): Promise<string> {
   const instanceId = fx.open({ projectId: pid, appId: 'viewer' }, 'ui://viewer/main')
   await emit(page, { type: 'app_view', sessionId: sid, callId, appId: 'viewer', projectId: pid, tool: 'show', phase: 'open', instanceId, toolInput })
   return instanceId
 }
 
-/** The conversation row that card is on — the card and the view live on the same row */
 const rowOf = (page: Page, callId: string): Locator =>
   page.locator('[data-index]').filter({ has: page.getByTestId('tool-card').filter({ hasText: callId }) })
-/** The inner frame the app's HTML runs in (the outer one is the proxy) */
 const viewIn = (scope: Locator): FrameLocator => scope.getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
-/** The keys of the lines the view logged, in the order they were written */
 const keys = async (v: FrameLocator) => v.locator('li[data-k]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.k ?? ''))
 async function logged(v: FrameLocator, k: string, nth = 0): Promise<unknown> {
   const li = v.locator(`li[data-k="${k}"]`).nth(nth)
@@ -135,14 +117,12 @@ test('the view shows below its own call card, receiving input and then the resul
   await expect(inline).toHaveAttribute('data-call', 'toolu_1')
   await expect(inline.getByTestId('inline-view-title')).toHaveText('Viewer')
   await expect(inline.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
-  // Nothing shows below the other cards
   await expect(rowOf(page, 'toolu_before').getByTestId('inline-view')).toHaveCount(0)
   await expect(rowOf(page, 'toolu_after').getByTestId('inline-view')).toHaveCount(0)
   await expect(page.getByTestId('inline-view')).toHaveCount(1)
 
   const v = viewIn(inline)
   expect(await logged(v, 'tool-input')).toEqual({ q: 'weather' })
-  // The call is done — the result arrives once, after the input
   await emit(page, {
     type: 'app_view', sessionId: sid, callId: 'toolu_1', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
     toolResult: { content: [{ type: 'text', text: 'sunny' }], structuredContent: { forecast: 'sunny' } },
@@ -175,7 +155,6 @@ test('the view\'s ui/message asks before sending it to this conversation, and th
   const ask = inline.getByTestId('inline-view-ask')
   await expect(ask).toContainText('Viewer wants to send this to this conversation:')
   await expect(ask.getByTestId('inline-view-ask-text')).toHaveText('hello from the view')
-  // It has only asked — the view is waiting for an answer, and nothing has gone to the conversation yet
   await expect(v.locator('li[data-k="msg-result"]')).toHaveCount(0)
   expect(await sent()).toEqual([])
 
@@ -188,7 +167,6 @@ test('the view\'s ui/message asks before sending it to this conversation, and th
   await inline.getByTestId('inline-view-ask-send').click()
   await expect.poll(sent).toEqual([{ sessionId: sid, instanceId, text: 'hello from the view' }])
   expect(await logged(v, 'msg-result', 1)).toEqual({})
-  // It shows in the conversation as sent by the app — not as a human speech bubble
   const said = page.getByTestId('msg-user').filter({ hasText: 'hello from the view' })
   await expect(said.getByTestId('msg-user-from-app')).toHaveText('Viewer app')
 })
@@ -220,7 +198,6 @@ test('when the host closes a view, it sends teardown then collapses into a place
   await expect(inline.getByTestId('inline-view-reason')).toHaveText('· This app was removed')
   await expect(inline.getByTestId('app-frame')).toHaveCount(0)
 
-  // A view rejected for impersonation — only the reason, with no frame and no way to open the app
   await emit(page, toolCall(sid, 'toolu_s', 'mcp__app-viewer__spoof'))
   await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_s', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This app does not serve ui://other/main' })
   const refused = rowOf(page, 'toolu_s').getByTestId('inline-view')
@@ -237,7 +214,6 @@ const viewState = (page: Page, sid: string, callId: string) =>
     const v = (window as any).__store.getState().inlineViews[s]?.[c]
     return v ? { state: v.state as string, reason: (v.reason ?? null) as string | null, instanceId: v.instanceId as string | null } : null
   }, { s: sid, c: callId })
-/** The conversation list's scrolling panel — the ancestor that scrolls, of the box the rows sit on with absolute positioning */
 const chatScrollTop = (page: Page, set?: 'bottom') =>
   page.evaluate((where) => {
     const row = document.querySelector('[data-index]') as HTMLElement | null
@@ -247,16 +223,10 @@ const chatScrollTop = (page: Page, set?: 'bottom') =>
     if (where === 'bottom') el.scrollTop = el.scrollHeight
     return el.scrollTop
   }, set)
-/*
- * Up by a wheel, as a person does (#368). Set by script, a scrollTop of 0 with no input behind it is what the list
- * reads as layout moving the view, not the reader: when a row finished measuring in the same frame (WebKit, 2 of 20
- * runs), the follow effect put the view back at the bottom and the row above never mounted.
- */
 const scrollChat = async (page: Page, to: 'top' | 'bottom') => {
   if (to === 'bottom') return void (await chatScrollTop(page, 'bottom'))
   await page.locator('[data-index]').first().hover()
   await page.mouse.wheel(0, -100_000)
-  // WebKitGTK animates a wheel's scroll over several frames (see e2e/fixtures/app-theme.ts)
   await expect.poll(() => chatScrollTop(page)).toBe(0)
 }
 
@@ -269,20 +239,16 @@ test('a view scrolled far out of view sends teardown then collapses into a place
   const inline = rowOf(page, 'toolu_1').getByTestId('inline-view')
   expect(await logged(viewIn(inline), 'tool-result')).toEqual({ forecast: 'sunny' })
 
-  // The conversation grows long enough to push that row far up (following the bottom)
-  // Answers, not tool calls: the calls between them would fold into one line (#2007)
   for (let i = 0; i < 60; i++) {
     await emit(page, { type: 'message_delta', sessionId: sid, role: 'assistant', text: `more ${i}` })
     await emit(page, { type: 'turn_complete', sessionId: sid })
   }
   await scrollChat(page, 'bottom')
   await expect.poll(() => viewState(page, sid, 'toolu_1')).toEqual({ state: 'parked', reason: 'Closed when it scrolled out of view', instanceId: null })
-  // teardown was sent first (the view received it and saved), and the host was told to close the instance
   expect(await teardowns(page)).toBe(1)
   expect(await closedViews(page)).toEqual([first])
   await expect(page.getByTestId('inline-view')).toHaveCount(0)
 
-  // Scrolling back shows the placeholder
   await scrollChat(page, 'top')
   const placeholder = rowOf(page, 'toolu_1').getByTestId('inline-view-placeholder')
   await expect(placeholder).toContainText("Viewer's view is closed · Closed when it scrolled out of view")
@@ -293,7 +259,6 @@ test('a view scrolled far out of view sends teardown then collapses into a place
   const reopened = await viewState(page, sid, 'toolu_1')
   expect(reopened?.state).toBe('live')
   expect(reopened?.instanceId).not.toBe(first)
-  // The new view receives the same input and result in the spec's order — the tool was not called again
   const v = viewIn(again)
   expect(await logged(v, 'tool-input')).toEqual({ q: 'weather' })
   expect(await logged(v, 'tool-result')).toEqual({ forecast: 'sunny' })
@@ -323,7 +288,6 @@ test('up to three views stay alive in one conversation — opening a fourth send
 test('a view that lost its instance (the host restarted) collapses into a placeholder instead of a broken frame, and Reopen revives it', async ({ page }) => {
   const { pid, sid } = await sessionWithApp(page)
   await emit(page, toolCall(sid, 'toolu_lost', 'mcp__app-viewer__show'))
-  // An instance the host does not know — the restarted host has no record of the old instance
   await emit(page, {
     type: 'app_view', sessionId: sid, callId: 'toolu_lost', appId: 'viewer', projectId: pid, tool: 'show', phase: 'open',
     instanceId: 'gone-instance-0000000000', toolInput: { q: 'again' },
@@ -340,7 +304,6 @@ test('a view that cannot be reopened states the reason and withdraws Reopen — 
   const { pid, sid } = await sessionWithApp(page)
   await emit(page, toolCall(sid, 'toolu_big', 'mcp__app-viewer__show'))
   await openInline(page, pid, sid, 'toolu_big', {})
-  // The host is not holding the result (it was too big)
   await emit(page, {
     type: 'app_view', sessionId: sid, callId: 'toolu_big', appId: 'viewer', projectId: pid, tool: 'show', phase: 'result',
     toolResult: { content: [{ type: 'text', text: 'huge' }] }, kept: false,
@@ -352,17 +315,6 @@ test('a view that cannot be reopened states the reason and withdraws Reopen — 
   await expect(inline.getByTestId('inline-view-open-app')).toBeVisible()
 })
 
-/**
- * After the UI is reopened (M4 B-1). The transcript keeps only the card and the fact that some
- * app's view stood below it — no input, no result. So the past card gets a placeholder rather
- * than the frame being redrawn. If the host is still holding that call, "Reopen" opens it without
- * calling the tool again. If the host has restarted and is not holding it, only "Open app" (the
- * pinned view) remains.
- *
- * Reopening is simulated the same way as the control-*.spec.ts scenarios: the in-memory conversation is
- * cleared and read back from storage. The mock persists the card and the app-view row the way the
- * host does, and keeps the call's input and result separately, in memory.
- */
 async function reopenUi(page: Page, sid: string) {
   await page.evaluate((id) => {
     const store = (window as any).__store
@@ -382,13 +334,11 @@ test('UI reopened: a past card gets a placeholder (no frame), and Reopen brings 
   await expect(rowOf(page, 'toolu_past').getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
 
   await reopenUi(page, sid)
-  // The card comes back from the transcript, and below it is a placeholder rather than a frame
   await expect(rowOf(page, 'toolu_past').getByTestId('tool-card')).toBeVisible()
   const past = rowOf(page, 'toolu_past').getByTestId('inline-view')
   await expect(past.getByTestId('inline-view-placeholder')).toContainText("Viewer's view is closed")
   await expect(past.getByTestId('app-frame')).toHaveCount(0)
   await expect(past.getByTestId('inline-view-open-app')).toBeVisible()
-  // The reopened UI has no knowledge of the instance left open — it closes it to let the app go
   await expect.poll(() => closedViews(page)).toEqual([first])
 
   await past.getByTestId('inline-view-reopen').click()
@@ -404,7 +354,6 @@ test('UI reopened: when the host is not holding the call (it restarted), only Op
   await openInline(page, pid, sid, 'toolu_gone', { q: 'x' })
   await emit(page, toolCall(sid, 'toolu_spoof', 'mcp__app-viewer__spoof'))
   await emit(page, { type: 'app_view', sessionId: sid, callId: 'toolu_spoof', appId: 'viewer', projectId: pid, tool: 'spoof', phase: 'rejected', reason: 'This app does not serve ui://other/main' })
-  // The host restarted — the input and result it was holding in memory are gone
   await page.evaluate(() => (window as any).__mock.inlineRecords.clear())
 
   await reopenUi(page, sid)

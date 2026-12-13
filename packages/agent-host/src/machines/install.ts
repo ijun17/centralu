@@ -7,48 +7,27 @@ import { NotPublished, VERSION_WORD, verifiedPackage, type RegistryOptions, type
 import { floorOf } from '../links/node-floor.js'
 import { lastLine, remoteScript, type RemoteCommand, type RemoteRun, type RemoteSpec } from '../links/tunnel.js'
 
-/**
- * The hub's installer for a linked machine (docs/plans/remote-hub.md §10.2): over the link's ssh, with nothing on the remote
- * but a shell, `tar` and a way to download.
- *   0. preflight   a script per shell reports what the machine is; the hub decides whether it can install there
- *   1. Node        the pinned Node from nodejs.org, checked against the SHA-256 this release pinned (`remote-runtime.json`),
- *                  unpacked with the system's tar and pruned to the binary and its licence
- *   2. Centralu    `remote-install.mjs`, sent from here and run on that Node: both npm tarballs, each checked against the
- *                  integrity the hub read from signed registry metadata (registry.ts), unpacked beside what is there
- * The remote never trusts a value that travelled with the file it checks (plan §10.3). Scripts and values cross the shells as
- * base64 or plain words, as in tunnel.ts.
- */
-
-/** `packaging/remote-runtime.json`, which the release copies beside the host's `main.mjs` */
 export type RemoteRuntime = { node: { version: string; archives: Record<string, { file: string; sha256: string }> } }
 
 export type RemotePlatform = 'linux-x64' | 'linux-arm64' | 'win32-x64'
 
-/** What the preflight script reports (`CENTRALU-PREFLIGHT key=value …`) */
 export type PreflightFacts = {
   os: string
   arch: string
-  /** `getconf GNU_LIBC_VERSION`'s number; null where there is no glibc */
   glibc: string | null
   musl: boolean
-  /** Free space where `<data>` is or would be, in KiB; null when unknown */
   freeKb: number | null
   tar: boolean
   gzip: boolean
-  /** `curl`, `wget`, `iwr` (PowerShell's own), or null */
   fetch: string | null
-  /** A SHA-256 tool, or null */
   sha: string | null
 }
 
 const PREFLIGHT = 'CENTRALU-PREFLIGHT'
 export const STEP = 'CENTRALU-INSTALL'
-/** The oldest glibc the published native modules load on (they reference GLIBC_2.34 symbols; plan §10.2) */
 export const MIN_GLIBC = [2, 34] as const
-/** Space a first install needs at its peak: downloads and unpacked folders side by side (plan §10.7), with room */
 export const NEED_MB: Record<'linux' | 'win32', number> = { linux: 600, win32: 300 }
 
-/** The data folder on the remote, in each shell: `CC_DATA_DIR`, else `~/.centralu` (serve.mjs's rule) */
 export const DATA_SH = 'd="${CC_DATA_DIR:-$HOME/.centralu}"; r="$d/remote"'
 export const DATA_PS = "$d = if ($env:CC_DATA_DIR) { $env:CC_DATA_DIR } else { Join-Path $env:USERPROFILE '.centralu' }; $r = Join-Path $d 'remote'"
 
@@ -71,12 +50,10 @@ $fetch = if (Test-Path (Join-Path $env:SystemRoot 'System32\\curl.exe')) { 'curl
 "${PREFLIGHT} os=Windows arch=$arch glibc= musl=0 freeKb=$free tar=$tar gzip=1 fetch=$fetch sha=Get-FileHash"
 `
 
-/** Step 0 in the remote's shell */
 export function preflightCommand(spec: RemoteSpec): RemoteCommand {
   return remoteScript(spec, { sh: PREFLIGHT_SH, ps: PREFLIGHT_PS })
 }
 
-/** Reads the preflight line; throws when there is none */
 export function parsePreflight(stdout: string): PreflightFacts {
   const line = stdout.split(/\r?\n/).reverse().find((l) => l.startsWith(`${PREFLIGHT} `))
   if (!line) throw new Error('The remote did not answer the install check')
@@ -96,10 +73,6 @@ export function parsePreflight(stdout: string): PreflightFacts {
   }
 }
 
-/**
- * Whether the hub can install on a machine like this, and for which published platform; otherwise
- * one sentence that says why not (plan S7), before anything is downloaded.
- */
 export function preflight(f: PreflightFacts, runtime: RemoteRuntime): { ok: true; platform: RemotePlatform } | { ok: false; reason: string } {
   const no = (reason: string) => ({ ok: false as const, reason })
   let platform: RemotePlatform
@@ -130,14 +103,6 @@ export function preflight(f: PreflightFacts, runtime: RemoteRuntime): { ok: true
 
 const SAFE_URL = /^https?:\/\/[0-9A-Za-z.:-]+(\/[0-9A-Za-z._~%/-]*)?$/
 
-/**
- * Step 1 in the remote's shell: the pinned Node, checked against its SHA-256 and pruned.
- *
- * On Windows, tar is given names relative to the folder it runs in, never a path (#849): System32's tar takes its
- * arguments in the ANSI code page, so a profile folder named outside it reached tar as "?????" and the unpack failed.
- * The working folder is handed over whole. curl.exe takes the same path whole and needs no such care (both measured on
- * Windows 11 with a folder named in Thai and an emoji).
- */
 export function nodeCommand(spec: RemoteSpec, n: { version: string; url: string; sha256: string }): RemoteCommand {
   if (!VERSION_WORD.test(n.version) || !SAFE_URL.test(n.url) || !/^[0-9a-f]{64}$/.test(n.sha256)) throw new Error('Not a Node archive to install')
   const sh = `${DATA_SH}; V="${n.version}"; n="$r/node/v$V"
@@ -201,26 +166,15 @@ export type InstallParams = {
   version: string
   node: string
   platform: RemotePlatform
-  /** Who installed it, for `install.json` */
   hub: string
   packages: { name: string; tarball: string; integrity: string }[]
-  /** False: install beside and point nothing at it yet (an update switches after stopping the host) */
   activate?: boolean
 }
 
-/**
- * A dev build there from a git commit (`devBuild` in remote-install.mjs, #1036): run on the Node `current` runs on,
- * `version` being `current`'s, only checked as a word. `protocol` is the one the hub links on
- */
 export type DevParams = { action: 'dev'; version: string; node: string; repo: string; commit: string; allowDirty: boolean; protocol: number; hub: string }
 
 export type { InstalledVersion }
 
-/**
- * Step 2 in the remote's shell: writes `remote-install.mjs` (gzip, then base64, so it fits one
- * PowerShell command line) beside the install and runs it on the pinned Node with `params` as one
- * base64 word.
- */
 export function installCommand(spec: RemoteSpec, script: string, params: InstallParams | DevParams): RemoteCommand {
   if (!VERSION_WORD.test(params.version) || !VERSION_WORD.test(params.node)) throw new Error('Not a version to install')
   const gz = gzipSync(Buffer.from(script, 'utf8'), { level: 9 }).toString('base64')
@@ -241,20 +195,15 @@ Remove-Item -Force $f -ErrorAction SilentlyContinue
   return remoteScript(spec, { sh, ps })
 }
 
-/** What an install did: the version now `current`, the one kept as `previous`, and what was removed */
 export type InstallResult = {
   current: InstalledVersion
   previous: InstalledVersion | null
-  /** With `activate: false`: what was placed beside (`current` and `previous` are then unchanged, and may be null) */
   installed?: InstalledVersion
   removed: string[]
-  /** Folders that could not be removed (a Windows program still running from them) */
   left: string[]
-  /** Something the person should know about how it went (a store put back as it was before a dev build, #1036) */
   note?: string
 }
 
-/** The sentence for a step's failure code, for the person */
 function failure(target: string, code: string, detail: string): string {
   switch (code) {
     case 'node_hash':
@@ -308,7 +257,6 @@ function failure(target: string, code: string, detail: string): string {
   }
 }
 
-/** The step's `CENTRALU-INSTALL` line: `<ok word> [json]`, or throws the sentence for its failure */
 export function readStep(run: RemoteRun, ok: string, target: string): string {
   const line = run.stdout.split(/\r?\n/).reverse().find((l) => l.startsWith(`${STEP} `))
   if (!line) {
@@ -325,35 +273,20 @@ export function readStep(run: RemoteRun, ok: string, target: string): string {
 }
 
 export type InstallOptions = {
-  /** Runs one command on the remote (`Tunnel.exec`) */
   exec: (command: RemoteCommand) => Promise<RemoteRun>
   spec: RemoteSpec
-  /** For the sentences: the ssh target */
   target: string
-  /** The Centralu version to install: the hub's own (plan §4) */
   version: string
   runtime: RemoteRuntime
-  /** `remote-install.mjs`'s text (`installScript()`) */
   script: string
   registry?: RegistryOptions
-  /** Where Node archives are downloaded from; tests serve one on loopback */
   nodeDist?: string
-  /** Each step as it starts, for progress */
   onStep?: (step: 'preflight' | 'registry' | 'node' | 'centralu') => void
-  /** False: install beside without switching `current` or removing anything (`machines.update`) */
   activate?: boolean
 }
 
-/** The package with the host alone, without the window (docs/releasing.md "Host-only packages") */
 export const hostOnlyPackage = (platform: RemotePlatform) => `@centralu/host-${platform}`
 
-/**
- * The package that brings the host to a remote (plan §10.9, owner decision 2): the host-only one,
- * about 4 MB, where this version has one; else the platform package, which carries the window too
- * (an 81 MB AppImage on Linux, thrown away after unpacking) and is the only one a version published
- * before the host-only packages has. Only "not published" falls back: metadata whose signature does
- * not check out, or a registry that does not answer, refuses as it would for any package.
- */
 export async function hostPackage(platform: RemotePlatform, version: string, registry?: RegistryOptions): Promise<VerifiedPackage> {
   try {
     return await verifiedPackage(hostOnlyPackage(platform), version, registry)
@@ -363,7 +296,6 @@ export async function hostPackage(platform: RemotePlatform, version: string, reg
   }
 }
 
-/** Steps 0 to 2 against one machine. Rejects with one sentence for the person */
 export async function installRemote(o: InstallOptions): Promise<InstallResult> {
   o.onStep?.('preflight')
   const pf = preflight(parsePreflight((await o.exec(preflightCommand(o.spec))).stdout), o.runtime)
@@ -382,7 +314,6 @@ export async function installRemote(o: InstallOptions): Promise<InstallResult> {
   return { current: r.current, previous: r.previous ?? null, removed: r.removed ?? [], left: r.left ?? [], ...(r.installed ? { installed: r.installed } : {}) }
 }
 
-/** A file the host bundle carries beside `main.mjs` (bundle.mjs), or the source tree's copy while developing */
 export function bundled(name: string, source: string): string {
   for (const url of [new URL(`./${name}`, import.meta.url), new URL(source, import.meta.url)]) {
     const file = fileURLToPath(url)
@@ -391,20 +322,14 @@ export function bundled(name: string, source: string): string {
   throw new Error(`${name} is missing from this host`)
 }
 
-/** The installer's step 2, as the hub sends it */
 export function installScript(): string {
   return bundled('remote-install.mjs', './remote-install.mjs')
 }
 
-/** The Node remotes run, pinned by the release (plan §10.3) */
 export function remoteRuntime(): RemoteRuntime {
   return JSON.parse(bundled('remote-runtime.json', '../../../../packaging/remote-runtime.json')) as RemoteRuntime
 }
 
-/**
- * The oldest Node the host runs on: `engines.node` of the npm package, which the bundle carries as
- * `centralu-package.json`. The launcher checks the same value (`packaging/npm/centralu/bin/node-floor.mjs`)
- */
 export function nodeFloor(): string {
   const pkg = JSON.parse(bundled('centralu-package.json', '../../../../packaging/npm/centralu/package.json')) as { engines?: { node?: string } }
   return floorOf(pkg.engines?.node ?? '')

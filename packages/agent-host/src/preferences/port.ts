@@ -11,10 +11,6 @@ export type { UiPreferenceStore, UiPreferenceStoreHost } from './ui-preferences.
 
 export type PreferencesDeps = { readonly host: UiPreferenceStoreHost & PreferencesFlowHost }
 
-/**
- * The preferences, built once for the host: this host's stored preferences, the flow the Assistant's preference commands
- * run, the theme files main.ts makes with its data folder, and what other modules take of preferences
- */
 export type HostPreferences = {
   readonly store: UiPreferenceStore
   readonly flow: PreferencesFlow

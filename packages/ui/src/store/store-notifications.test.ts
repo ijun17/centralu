@@ -1,12 +1,7 @@
-/**
- * Store tests: notices, toasts, updates and proposals waiting on the person. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, UpdateStatus } from '@cc/protocol'
 import { NO_PATH } from '@cc/protocol'
 import { countWaiting } from '@cc/core'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { appliedVersionsText, messagesToChat, useStore } from './store.js'
 import { computeInbox } from './inbox.js'
@@ -37,9 +32,7 @@ describe('a store listener that throws during a conversation event (#2070)', () 
       vi.restoreAllMocks()
     }
     expect(seen).toContain('waiting_approval')
-    // `notifyStateChange`, the last step of `conversationEvent`
     expect(useStore.getState().notices.filter((n) => n.sessionId === s).map((n) => n.kind)).toEqual(['approval'])
-    // And thrown again on its own, so it is still an uncaught error
     const thrown = later.flatMap((f) => {
       try {
         f()
@@ -52,8 +45,6 @@ describe('a store listener that throws during a conversation event (#2070)', () 
   })
 })
 
-// `dispatchEvent` drops an event with no session silently: an app-wide event handled after that guard arrives and
-// does nothing, with no error (#43). The order is the contract.
 describe('update status (#43)', () => {
   const status = {
     current: '0.1.0-beta.2', latest: '9999.0.0', newer: true, auto: true, autoApply: false,
@@ -83,8 +74,6 @@ describe('update status (#43)', () => {
     spy.mockRestore()
   })
 
-  // The window's check, the forced check as Updates opens and an install each ask on their own, so answers come in any
-  // order; here the later request is answered first.
   describe('an answer older than the one on screen (#2155)', () => {
     function heldAnswers(platform: MockPlatform, method: 'status' | 'apply') {
       const answers: Array<(value: UpdateStatus) => void> = []
@@ -125,8 +114,6 @@ describe('update status (#43)', () => {
       install.spy.mockRestore()
     })
 
-    // #2155: a switch's answer seated with neither check would let a host connection gone since replace the
-    // newer host's state
     it("drops a switch's answer that comes back after the host connection it was asked on is gone", async () => {
       const platform = new MockPlatform()
       const answers: Array<(value: UpdateStatus) => void> = []
@@ -172,8 +159,6 @@ describe('update status (#43)', () => {
     apply.mockRestore()
   })
 
-  // The host asks over the event stream; the window answers with its button's checks and, told to go, runs
-  // `applyUpdateNow`. The mock plays the host's half (`agentApply`).
   describe('an agent applying the installed update (#665)', () => {
     const installed = { ...status, current: '0.0.1', latest: '9999.0.0', phase: 'restart_required' as const }
     function windowOf(platform: MockPlatform) {
@@ -187,7 +172,6 @@ describe('update status (#43)', () => {
       const stop = windowOf(platform)
       const applyNow = vi.fn(useStore.getState().applyUpdateNow)
       useStore.setState({ applyUpdateNow: applyNow })
-      // What the host had heard when the shell was asked to relaunch: "started" comes first (#665)
       const relaunch = platform.relaunch.relaunch
       let heardBefore: unknown[] = []
       platform.relaunch.relaunch = async () => {
@@ -209,7 +193,6 @@ describe('update status (#43)', () => {
       const stop = windowOf(platform)
       useStore.getState().dispatchEvent({ type: 'update_apply_go', requestId: 'r', ticket: 'someone-else' })
       expect(await platform.agentApply()).toEqual({ ok: true })
-      // The same go again, as a reconnect would replay it
       useStore.getState().dispatchEvent({ type: 'update_apply_go', requestId: 'apply-1', ticket: 'ticket-apply-1' })
       await Promise.resolve()
       expect(platform.relaunches).toBe(1)
@@ -246,7 +229,6 @@ describe('update status (#43)', () => {
   })
 })
 
-// App-wide like update status, so handled before `dispatchEvent`'s session check
 describe('agent CLI versions (#297)', () => {
   it('the installed versions reach the store though they belong to no session', () => {
     useStore.getState().dispatchEvent({ type: 'agent_versions', status: { installed: { claude: '2.1.290' }, autoApply: true, checkedAt: 1 } })
@@ -261,6 +243,19 @@ describe('agent CLI versions (#297)', () => {
     await vi.waitFor(() => expect(useStore.getState().agentVersions?.installed.claude).toBe('2.1.291'))
   })
 
+  it('an older host that does not know the call leaves the reading, the sleep policy and the waiting requests as they were, and nothing throws', async () => {
+    const platform = new MockPlatform()
+    const unknown = () => Promise.reject(new Error('Unknown method'))
+    platform.agents.versions = unknown
+    platform.agents.sleepPolicy = unknown
+    platform.requests.list = unknown
+    useStore.setState({ platform, agentVersions: null, sleepPolicy: null, hostRequests: [] })
+    await expect(useStore.getState().checkAgentVersions(true)).resolves.toBeUndefined()
+    await expect(useStore.getState().loadSleepPolicy()).resolves.toBeUndefined()
+    await expect(useStore.getState().refreshHostRequests()).resolves.toBeUndefined()
+    expect(useStore.getState()).toMatchObject({ agentVersions: null, sleepPolicy: null, hostRequests: [] })
+  })
+
   it('the header action’s line says how many moved and how many were busy', () => {
     expect(appliedVersionsText(2, 0)).toBe('Restarted 2 sessions on the installed version')
     expect(appliedVersionsText(1, 1)).toBe('Restarted 1 session on the installed version; 1 busy keeps its version for now')
@@ -269,15 +264,12 @@ describe('agent CLI versions (#297)', () => {
   })
 })
 
-// The host says when a list changed. The Assistant's `tool_call` comes before the host saves the proposal, so a read
-// on it returns the old list (#703).
 describe('MCP server suggestions', () => {
   it('the card appears when the host saves the proposal after the tool_call arrived (#703)', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('mcp-s1', sessionInfo('mcp-s1'))
     await useStore.getState().attach(mock)
 
-    // The order the host really has: the call starts (the event goes out), and only then is the proposal saved
     mock.emit({
       type: 'tool_call', sessionId: 'mcp-s1', callId: 'c1',
       summary: { tool: 'mcp__centralu__propose_mcp_server', title: 'playwright', paths: [] },
@@ -309,8 +301,6 @@ describe('MCP server suggestions', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
-  // An older host without `orchestrator_proposals_changed` (one still serving during a swap) sends only tool events. The
-  // result comes after the save, so it re-reads: the one place a guess at the tool name stays.
   it('the tool_result of a proposal call re-reads both lists, for a host that does not broadcast', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('mcp-s3', sessionInfo('mcp-s3'))
@@ -321,13 +311,11 @@ describe('MCP server suggestions', () => {
     const result = (callId: string, sessionId = 'mcp-s3') => mock.emit({ type: 'tool_result', sessionId, callId, ok: true, summary: '' } as NormalizedEvent)
     const read = vi.spyOn(mock.agents, 'mcpProposals')
 
-    // An unrelated call's result reads nothing
     call('Bash', 'other')
     result('other')
     await Promise.resolve()
     expect(read).not.toHaveBeenCalled()
 
-    // Call ids may repeat between sessions (a Codex id is unique per thread): another session's result is not this call's
     call('centralu_run', 'same-id')
     result('same-id', 'mcp-s3b')
     await Promise.resolve()
@@ -336,7 +324,6 @@ describe('MCP server suggestions', () => {
     await vi.waitFor(() => expect(read).toHaveBeenCalled())
     read.mockClear()
 
-    // The old host saved without announcing (the lists change silently), then the call returned
     call('centralu_run', 'run-1')
     mock.mcpProposalList.push({ name: 'playwright', command: 'npx', args: [] })
     mock.skillProposalList.push({ name: 'weekly-report', content: 'a summary every Friday' })
@@ -355,7 +342,6 @@ describe('MCP server suggestions', () => {
     await vi.waitFor(() => expect(useStore.getState().mcpProposals).toHaveLength(1))
     expect(mock.badge).toBe(1)
 
-    // While the socket was down the person answered in another window and the Assistant proposed a skill: no event arrived
     mock.mcpProposalList.splice(0)
     mock.skillProposalList.push({ name: 'weekly-report', content: 'a summary every Friday' })
     expect(useStore.getState().mcpProposals).toHaveLength(1)
@@ -390,7 +376,6 @@ describe('MCP server suggestions', () => {
     mock.saveProposal({ mcp: { name: 'playwright', command: 'npx', args: [] } })
     await vi.waitFor(() => expect(useStore.getState().mcpProposals).toHaveLength(1))
 
-    // The other window's answer: the host drops the proposal and broadcasts
     mock.mcpProposalList.splice(0)
     mock.emit({ type: 'assistant_proposals_changed' })
 
@@ -411,7 +396,6 @@ describe('MCP server suggestions', () => {
   })
 })
 
-/** A skill suggestion (#71) — the same rail as an MCP suggestion: the host's broadcast wakes the list, and approval goes to the host */
 describe('skill suggestions', () => {
   it('the card appears when the host saves the proposal after the tool_call, and approving leads to a save', async () => {
     const mock = new MockPlatform()
@@ -437,7 +421,6 @@ describe('skill suggestions', () => {
   })
 })
 
-/** A pending proposal waits on the person like an approval does (#703): it is counted, listed and jumped to */
 describe('pending proposals wait on the person', () => {
   it('count and list with the approvals, and a jump lands on the Assistant screen', async () => {
     const mock = new MockPlatform()
@@ -450,13 +433,11 @@ describe('pending proposals wait on the person', () => {
     await vi.waitFor(() => expect(computeInbox(useStore.getState())).toHaveLength(2))
 
     const items = computeInbox(useStore.getState())
-    // Newest first by when the window first saw each, so the order of two read in one tick is not asserted here
     expect(items.map((i) => [i.state, i.proposal?.name]).sort()).toEqual([
       ['waiting_approval', 'playwright'],
       ['waiting_approval', 'weekly-report'],
     ])
     expect(countWaiting([...items])).toMatchObject({ approval: 2 })
-    // The dock badge counts them too
     expect(mock.badge).toBe(2)
 
     await useStore.getState().openWaiting(items[0]!.id)
@@ -476,7 +457,6 @@ describe('pending proposals wait on the person', () => {
   })
 })
 
-// The toast states what the host did, not always "(from next turn)."
 describe('the settings-change toast (#164)', () => {
   it.each([
     ['after_turn', 'Effort: high (applies when this turn ends)'],
@@ -493,8 +473,6 @@ describe('the settings-change toast (#164)', () => {
   })
 })
 
-// It names the matcher sent, not the card's wording: a kind with none (`other`) is not announced as "Always allow in
-// this session: other".
 describe('the always-allow notification (#170)', () => {
   async function answerAlways(detail: Record<string, unknown>, scope: 'session' | 'project' = 'session') {
     const platform = new MockPlatform()
@@ -514,7 +492,6 @@ describe('the always-allow notification (#170)', () => {
     expect(r.toast).toBe('Always allow in this project: /x/a.ts')
   })
 
-  // An edit whose path is unknown has nothing to remember (#428): no "(no path)" is sent or toasted as a rule
   it('a file edit with no path sends no matcher and says it was allowed once', async () => {
     const r = await answerAlways({ kind: 'file_edit', path: NO_PATH, diffPreview: '', multi: false })
     expect(r.matcher).toBeUndefined()
@@ -529,8 +506,6 @@ describe('the always-allow notification (#170)', () => {
   })
 })
 
-// A fresh conversation and a notice are one quiet line each, live and reopened; a tool's model switch updates the
-// model shown without a toast.
 describe('resets, notices and switches the tool made (#304)', () => {
   const HOOK =
     'UserPromptSubmit operation blocked by hook:\n[node block-hook.mjs]: Prompts containing BLOCKME are not allowed here.'
@@ -565,9 +540,7 @@ describe('resets, notices and switches the tool made (#304)', () => {
   it("a line's kind comes from its event, live and restored alike, never from its words (#2338)", async () => {
     const events: NormalizedEvent[] = [
       { type: 'compaction', sessionId: 'n-6', failed: false },
-      // A failed compaction is a failure, though its words would not say "could not finish"
       { type: 'compaction', sessionId: 'n-6', failed: true, reason: 'the tool timed out' },
-      // The successor's first message is a handoff's record: no line (#2360)
       { type: 'handoff', sessionId: 'n-6', from: 'Earlier', note: 'n' },
       { type: 'conversation_reset', sessionId: 'n-6', trigger: 'clear' },
       { type: 'notice', sessionId: 'n-6', level: 'warning', text: 'The agent could not finish this turn' },
@@ -588,7 +561,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
     const items = messagesToChat([
       { sessionId: 'n-4', seq: 1, role: 'system', kind: 'marker', ts: 1, payload: { type: 'from_a_newer_host', text: 'x' } },
       { sessionId: 'n-4', seq: 2, role: 'system', kind: 'marker', ts: 2, payload: { type: 'compaction', failed: false } },
-      // A payload with no kind it could name has no line kind either (#2338)
       { sessionId: 'n-4', seq: 3, role: 'system', kind: 'marker', ts: 3, payload: { type: 7, text: 'x' } },
     ])
     expect(items.map((i) => (i as { text: string }).text)).toEqual(['Earlier messages were compacted here'])
@@ -654,10 +626,8 @@ describe('resets, notices and switches the tool made (#304)', () => {
       'Codex · warning: Exceeded skills context budget.',
       'Codex · deprecation · for Centralu: Full-history hydration is deprecated.',
       HOOK,
-      // Centralu speaking for Centralu: the audience adds nothing, and the copied text leaves it out as the capsule does
       'Centralu · next step after compaction: Centralu sent the agent its next step after the compaction',
     ])
-    // No summary: the text is the line itself, so there is nothing to show on demand
     expect(items[0]).toMatchObject({ notice: { head: 'Codex · warning', from: 'Codex' } })
     expect((items[0] as { notice?: { original?: string } }).notice?.original).toBeUndefined()
     expect((items[2] as { notice?: unknown }).notice).toBeUndefined()
@@ -672,7 +642,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
       { text: '2 messages from a session of your project and Centralu', notice: { head: '', body: '2 messages from a session of your project and Centralu', mail: true, delivered: [{ threadId: 't1', messageId: 'm1' }] } },
       { text: '1 message, from Centralu', notice: { head: '', body: '1 message, from Centralu', mail: true } },
     ])
-    // A row stored before #2333 names no messages, so its line does not fold
     expect((items[1] as { notice?: { delivered?: unknown } }).notice?.delivered).toBeUndefined()
   })
 
@@ -704,8 +673,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
     expect(useStore.getState().toast).toMatch(/^A session changed .*: model sonnet$/)
   })
 
-  // A window other than the caller (or any window, when an agent made the change) learns it from the host's events. The
-  // mock emits what the host emits for `agents.updateSettings`.
   it('a settings change another client made shows the new model and permission preset, without the Assistant toast (#659)', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('n-4', sessionInfo('n-4', { model: 'fable', permissionPreset: 'ask' }))
@@ -723,7 +690,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
     mock.sessions.set('n-5', sessionInfo('n-5', { model: 'fable', permissionPreset: 'ask' }))
     await useStore.getState().attach(mock)
     mock.setConnectionState('disconnected')
-    // The list is read with this row; the settings events below are newer than it
     mock.sessions.get('n-5')!.permissionPreset = 'ask'
     const list = holdList(mock)
     const recovery = useStore.getState().recoverAfterReconnect(true)

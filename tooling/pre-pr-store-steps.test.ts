@@ -1,18 +1,12 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { prePr } from '../scripts/pre-pr.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { STEP_DIR, stepNumbers, stepsAddedByDiff } from '../scripts/pre-pr-store-steps.mjs'
 import { fakeRunners, git, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 
 yieldBetweenTests()
 
-/**
- * A store step number is claimed by the first pull request to land; two branches picking the same number each
- * pass CI alone (#1203). The open pull requests are read through `gh`, here a fake that answers from a table.
- */
 describe('pre-pr and store step numbers', () => {
   const step = (n: number) => `      {
         to: ${n},
@@ -45,7 +39,6 @@ ${ns.map(step).join('')}    ]
     git(repo, 'commit', '-q', '-m', message)
   }
   type Pr = { number: number; title: string; headRefName: string; headRefOid: string; files: Record<string, string> }
-  /** `gh pr list`, `gh pr diff --name-only` and `gh pr diff`, answered from these pull requests */
   const fakeGh = (prs: Pr[], calls: string[][] = []) => (args: string[]) => {
     calls.push(args)
     if (args[0] === 'pr' && args[1] === 'list') return JSON.stringify(prs.map(({ files: _f, ...pr }) => pr))
@@ -59,7 +52,6 @@ ${ns.map(step).join('')}    ]
   }
   const stepFiles = (r: { findings: { check: string; message: string }[] }) => r.findings.filter((f) => f.check === 'store-step').map((f) => f.message)
 
-  // The repository every test starts from, built once and copied: the init and the commits per test were most of the setup
   let template = ''
   beforeAll(() => {
     repo = tempDir('cc-prepr-step-template-')
@@ -91,7 +83,6 @@ ${ns.map(step).join('')}    ]
     expect(stepNumbers('const to: number = 3\n')).toEqual([])
     const path = `${STEP_DIR}v60.ts`
     expect(stepsAddedByDiff(diffAdding(path, 60) + diffAdding('docs/x.ts', 61))).toEqual([60])
-    // A step moved to another file is no new number
     expect(stepsAddedByDiff(diffAdding(path, 60) + `diff --git a/${STEP_DIR}old.ts b/${STEP_DIR}old.ts
 -        to: 60,
 `)).toEqual([])
@@ -103,14 +94,11 @@ ${ns.map(step).join('')}    ]
     const r = run({}, fakeGh([unrelated], calls))
     expect(stepFiles(r)).toEqual([])
     expect(r.ok).toBe(true)
-    // The list, and the file names of the one pull request: no full diff of a pull request that touches no step
     expect(calls).toEqual([['pr', 'list', '--state', 'open', '--limit', '500', '--json', 'number,title,headRefName,headRefOid,isDraft,changedFiles,files'], ['pr', 'diff', '9', '--name-only']])
-    // A list that holds all of a pull request's files answers them without a diff
     calls.length = 0
     const listed = { ...unrelated, changedFiles: 1, files: [{ path: 'README.md' }] }
     expect(run({}, (args) => (calls.push(args), args[1] === 'list' ? JSON.stringify([listed]) : '')).ok).toBe(true)
     expect(calls.map((a) => a[1])).toEqual(['list'])
-    // A branch that adds no step never calls gh
     git(repo, 'checkout', '-q', '-b', 'plain', 'main')
     write('docs/a.md', 'a\n')
     commit('plain')
@@ -130,7 +118,6 @@ ${ns.map(step).join('')}    ]
     const feat = git(repo, 'rev-parse', 'HEAD')
     const other = { number: 12, title: 'feat(store): index the thing', headRefName: 'other', headRefOid: 'b'.repeat(40), files: { [`${STEP_DIR}v58.ts`]: '58' } }
     const elsewhere = { number: 13, title: 'feat(store): another', headRefName: 'else', headRefOid: 'c'.repeat(40), files: { [`${STEP_DIR}v59.ts`]: '59' } }
-    // This branch's own pull request, open already: found by its commit, and by its branch
     const own = { number: 14, title: 'feat: step 58', headRefName: 'feat', headRefOid: feat, files: { [`${STEP_DIR}v58.ts`]: '58' } }
     const lower = { number: 15, title: 'lower', headRefName: 'old-name', headRefOid: feat, files: { [`${STEP_DIR}v58.ts`]: '58' } }
     const r = run({}, fakeGh([other, elsewhere, own, lower]))

@@ -2,13 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 import { openFolds } from './folds.js'
 
-/**
- * Centralu's own tool calls in a conversation (#730), driven through the mock platform with the events the host sends:
- * a sessions create_sub is drawn with the Centralu mark, what it did and its job, and opens the child its answer names; an
- * ordinary MCP call next to it stays an ordinary card.
- *
- * A function because it runs in Chromium and in WebKit (centralu-calls-webkit.spec.ts): the desktop app is WKWebView.
- */
 async function emit(page: Page, sessionId: string, event: Record<string, unknown>) {
   await page.evaluate(([sid, e]) => (window as any).__mock.emit({ ...(e as object), sessionId: sid }), [sessionId, event] as const)
 }
@@ -18,7 +11,6 @@ export function centraluCallTests(): void {
     test('a sessions start stands apart from an ordinary MCP call, and opens the child it started', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const parent = await newSession(page, 'consumer')
-      // A start's answer names the child by its short id, the first 8 characters of a host's session id
       const child = '5e7a91c4-2b3d-4f6e-8a9b-0c1d2e3f4a5b'
       await page.evaluate(
         ([c, p]) => {
@@ -62,10 +54,6 @@ export function centraluCallTests(): void {
       await expect(ordinary.getByTestId('centralu-call-mark')).toHaveCount(0)
       await expect(ordinary).toContainText('mcp__browser__list_tabs')
 
-      /*
-       * A rounder card on its own tint with a stronger hairline (owner, 2026-10-18), not the signal's white (urgency is
-       * told by brightness)
-       */
       const look = (el: Element) => {
         const st = getComputedStyle(el)
         return { width: st.borderTopWidth, edge: st.borderTopColor, tint: st.backgroundColor }
@@ -81,7 +69,6 @@ export function centraluCallTests(): void {
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(child)
     })
 
-    // #1948: more work for a session is a mail send; its card shows the words and opens the session it went to
     test('a mail send to a child says "Sent mail" with its words, and opens the child', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const child = await newSession(page, 'consumer')
@@ -133,18 +120,14 @@ export function centraluCallTests(): void {
         const [a, b] = await Promise.all([mark.boundingBox(), pill.boundingBox()])
         const apart = a!.x + a!.width <= b!.x + 0.5 || b!.x + b!.width <= a!.x + 0.5 || a!.y + a!.height <= b!.y + 0.5 || b!.y + b!.height <= a!.y + 0.5
         expect(apart, `at ${width}px the failed mark ${JSON.stringify(a)} overlaps the pill ${JSON.stringify(b)}`).toBe(true)
-        // A zero-width box overlaps nothing: what the person reads must keep a usable width. The card itself keeps its room
-        // at the widths the app really has (the project panel is open here), so narrowing it is caught too
         const cardBox = await card.boundingBox()
         const room = ({ 1280: 600, 900: 250 } as Record<number, number>)[width]
         if (room !== undefined) expect(cardBox!.width, `at ${width}px the card is ${cardBox!.width}px wide`).toBeGreaterThanOrEqual(room)
-        // The label is a few words: none of them may be cut
         if (cardBox!.width >= 200) expect(await card.getByTestId('centralu-call-label').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `at ${width}px the label is cut`).toBe(true)
         for (const [id, least] of [['tool-card-title', 80], ['centralu-call-reason', 100]] as const) {
           const box = await card.getByTestId(id).boundingBox()
           await expect(card.getByTestId(id)).toBeVisible()
           expect(box!.width, `at ${width}px (card ${cardBox!.width}px) ${id} is ${box!.width}px wide`).toBeGreaterThan(0)
-          // Below 200px the pane has no room (the whole session pane is 0px at 480 on main too): only the words must still be there
           if (cardBox!.width >= 200) expect(box!.width, `at ${width}px (card ${cardBox!.width}px) ${id} is ${box!.width}px wide`).toBeGreaterThanOrEqual(least)
         }
       }

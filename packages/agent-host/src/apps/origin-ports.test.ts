@@ -1,9 +1,3 @@
-/**
- * Per-app origin ports (M4 B-3). WebKit keeps storage separated by origin (port included). So the
- * same app has to keep getting the same port across runs, and a port that has been assigned once
- * must never be given to a different app. "Host restart" means keeping only the store that holds
- * the assignment table and rebuilding the allocator from scratch.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import { randomInt } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
@@ -15,7 +9,6 @@ afterEach(async () => {
   await Promise.all(open.splice(0).map((s) => new Promise<void>((r) => (s.listening ? s.close(() => r()) : r()))))
 })
 
-/** An assignment table that behaves like disk — serializes on every save (sharing a reference could not simulate a restart) */
 function diskStore(): PortBookStore & { raw: string | null } {
   return {
     raw: null,
@@ -28,11 +21,8 @@ function diskStore(): PortBookStore & { raw: string | null } {
   }
 }
 
-// Below the normal Linux/macOS/Windows ephemeral ranges and the production origin range, and outside tooling/free-port.ts's (12000-16999).
-// listen(0) elsewhere must not claim a candidate between its probe and the test's bind.
 const CANDIDATE_RANGE = [10000, 11999] as const
 
-/** Probe distinct candidates, holding them until the whole set has been collected. */
 async function freePorts(n: number): Promise<number[]> {
   const out: number[] = []
   const held: Server[] = []
@@ -50,7 +40,6 @@ async function freePorts(n: number): Promise<number[]> {
         })
       } catch (e) {
         const code = (e as NodeJS.ErrnoException).code
-        // Windows reports EACCES for ports reserved by Hyper-V or WSL.
         if (code === 'EADDRINUSE' || code === 'EACCES') continue
         throw e
       }
@@ -64,7 +53,6 @@ async function freePorts(n: number): Promise<number[]> {
   }
 }
 
-/** Hands out candidates in a fixed order. Once exhausted, gives an out-of-range value so it fails */
 function sequence(ports: number[]): () => number {
   let i = 0
   return () => ports[i++] ?? -1
@@ -86,7 +74,6 @@ async function stop(server: Server) {
 describe('OriginPorts', () => {
   describe('a port the OS reserves (EACCES)', () => {
     const [P1, P2] = [21001, 21002]
-    /** Binds like the OS: EACCES for the reserved ports, a real loopback server otherwise */
     const listenWithReserved = (reserved: number[]) => (port: number, handler: Parameters<typeof createServer>[1]) =>
       reserved.includes(port)
         ? Promise.reject(Object.assign(new Error('listen EACCES'), { code: 'EACCES' }))
@@ -115,7 +102,6 @@ describe('OriginPorts', () => {
       expect(disk.load()).toEqual({ assigned: { k: P1 }, retired: [] })
       expect(lines).toHaveLength(1)
       await stop(first.server)
-      // The reservation is gone at the next start: the recorded port is used
       expect((await serve(new OriginPorts(disk, { range: [P1, P2], pick: sequence([P2]), log: noop, listen: listenWithReserved([]) }), 'k')).port).toBe(P1)
     })
   })
@@ -135,7 +121,6 @@ describe('OriginPorts', () => {
     const [pA, pB, pC] = await freePorts(3)
     const disk = diskStore()
 
-    // First run: same-named apps from two projects each get their own port
     const first = new OriginPorts(disk, { range: RANGE, pick: sequence([pA!, pB!]), log: noop })
     const a = await serve(first, 'p1/notes')
     const b = await serve(first, 'p2/notes')
@@ -143,13 +128,10 @@ describe('OriginPorts', () => {
     await stop(a.server)
     await stop(b.server)
 
-    // Restart: the allocator is new, and all that remains is the store. Even if a candidate for
-    // someone else's port comes up first, it is not taken
     const second = new OriginPorts(disk, { range: RANGE, pick: sequence([pA!, pB!, pC!]), log: noop })
     const again = await serve(second, 'p1/notes')
     expect(again.port).toBe(pA)
     const fresh = await serve(second, '_user/new-app')
-    // p2/notes is not currently running, so pB is free — it is still not given to the new app
     expect(fresh.port).toBe(pC)
     expect(disk.load()).toEqual({ assigned: { 'p1/notes': pA, 'p2/notes': pB, '_user/new-app': pC }, retired: [] })
   })
@@ -166,7 +148,6 @@ describe('OriginPorts', () => {
     const first = await serve(new OriginPorts(disk, { range: RANGE, pick: sequence([pA!]), log: noop }), 'p1/notes')
     await stop(first.server)
 
-    // Another program holds pA
     const squatter = createServer()
     await new Promise<void>((r) => squatter.listen(pA, '127.0.0.1', () => r()))
     open.push(squatter)
@@ -178,7 +159,6 @@ describe('OriginPorts', () => {
     expect(disk.load()).toEqual({ assigned: { 'p1/notes': pB }, retired: [pA] })
     expect(lines.join('\n')).toMatch(new RegExp(`port ${pA} for p1/notes is taken`))
 
-    // Even after that program leaves, pA never comes back out
     await stop(squatter)
     const third = new OriginPorts(disk, { range: RANGE, pick: sequence([pA!, pC!]), log: noop })
     expect((await serve(third, 'p3/other')).port).toBe(pC)
@@ -207,7 +187,6 @@ describe('OriginPorts', () => {
       { range: RANGE, pick: sequence([p!]), log: noop },
     )
     await expect(ports.serve('k', (_q, r) => r.end())).rejects.toThrow('disk full')
-    // The port is free — nobody is holding it
     const probe = createServer()
     await new Promise<void>((resolve, reject) => {
       probe.once('error', reject)
@@ -226,13 +205,7 @@ describe('OriginPorts', () => {
     expect(ports.book()).toEqual({ assigned: {}, retired: [] })
   })
 
-  /*
-   * The book is one row another build reads and writes too (#384): during a host swap, and after a person goes back
-   * a release. Whatever it holds that this build cannot read must not cost the promise above, that a port once given
-   * to an app is never given to another one.
-   */
   describe('a book another build wrote', () => {
-    /** The row as main.ts reads it: text, parsed by `parsePortBook` */
     function textStore(raw: string): PortBookStore & { raw: string; said: string[] } {
       return {
         raw,
@@ -286,8 +259,6 @@ describe('OriginPorts', () => {
   it('gives up a port that another writer recorded while it was being bound', async () => {
     const [taken, other] = await freePorts(2)
     const disk = diskStore()
-    // The writer of the shared store (the other host of a swap) records `taken` for its own key
-    // right before this serve() commits
     let rival = true
     const store: PortBookStore = {
       load: () => disk.load(),
@@ -304,7 +275,6 @@ describe('OriginPorts', () => {
     const got = await serve(ports, 'mine')
     expect(got.port).toBe(other)
     expect(disk.load()).toEqual({ assigned: { 'rival/app': taken, mine: other }, retired: [] })
-    // The port given up was closed again
     const probe = createServer()
     await new Promise<void>((resolve, reject) => {
       probe.once('error', reject)
@@ -355,7 +325,6 @@ describe('OriginPorts', () => {
       },
     }
     const lines: string[] = []
-    // No entry for `k` at first, so this serve() allocates; the entry appears just before it records
     const got = await serve(new OriginPorts(store, { range: RANGE, pick: sequence([mine!]), log: (l) => lines.push(l) }), 'k')
     expect(got.port).toBe(mine)
     expect(disk.load()).toEqual({ assigned: { k: mine }, retired: [theirs] })

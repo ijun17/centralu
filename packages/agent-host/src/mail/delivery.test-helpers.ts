@@ -1,9 +1,5 @@
 import { type MailDeliveryOptions, type MailInput, type MailSessions, type ReceiverState } from './delivery.js'
 
-/**
- * What every delivery test world has: a scheduler that moves only when the test moves `clock` (`advance` runs what falls due, in order, letting each
- * delivery finish), the receivers' states, and the sessions' side of a delivery, which records what it was given and fails or waits as `behaviour` says
- */
 export function deliveryCore(clock: { t: number }) {
   const timers: { at: number; fn: () => void; id: number }[] = []
   let nextId = 1
@@ -15,7 +11,6 @@ export function deliveryCore(clock: { t: number }) {
     delivered.push({ sessionId, input })
     if (late) lates.push(late)
     if (behaviour.hold) await behaviour.hold
-    // The session's gate, right before the send (`SessionEvents.deliverMail`)
     if (behaviour.fail) throw behaviour.fail
   }
   const schedule: NonNullable<MailDeliveryOptions['schedule']> = (ms, fn) => {

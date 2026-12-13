@@ -4,52 +4,29 @@ import { ProtocolError } from './entities.js'
 import { HostHandover, HostLogon } from './host-logon.js'
 import { LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES, base64urlShape } from './link-wire.js'
 
-/** Transport envelope (docs/protocol.md §1). One WS text frame equals one value of this type. */
-
-/**
- * 2 since #2633: the person's mail is one mail at a time (`mail.inbox`, `mail.read`), and the thread methods and fields went
- * without an older answer (design §11, docs/protocol.md §4): a window or machine of an earlier build does not connect
- */
 export const PROTOCOL_VERSION = 2
 
-/** Where a host came from: the same record the keeper keeps for it */
 export const HostBuild = z.object({
-  /** The commit stamped at bundle time (`abc1234`, `abc1234-dirty`, `unknown`), or `dev` from source */
   commit: z.string(),
   protocolVersion: z.number().int(),
   version: z.string().optional(),
-  /** The app bundle the build was copied from */
   bundlePath: z.string().optional(),
-  /** The per-build copy the host runs from, under the data folder */
   copyDir: z.string().optional(),
 })
 export type HostBuild = z.infer<typeof HostBuild>
 
-/** The fields past `streamEpoch` are each in docs/protocol.md §1 or §3 (`host.handover`) */
 export const HelloServer = z.object({
   kind: z.literal('hello_ok'),
   protocolVersion: z.number(),
-  /** True when afterSeq falls outside the buffer — the UI must reload the snapshot */
   resyncRequired: z.boolean().default(false),
   currentSeq: z.number().int().nonnegative(),
-  /** Identifies this host lifetime; seq numbers restart with every new one */
   streamEpoch: z.string().min(1).optional(),
-  /** Under the keeper a window of another build can be attached to this host; absent from an older host */
   build: HostBuild.optional(),
-  /** Administrator rights: an elevated token on Windows, root elsewhere. Absent until the host finds out */
   elevated: z.boolean().optional(),
-  /** A `network` logon cannot open the user's Credential Manager vault, so Git there cannot use a saved sign-in */
   logon: HostLogon.optional().catch(undefined),
-  /** A sign-in's `serve` waiting to take over from this host, or one that gave up */
   handover: HostHandover.optional().catch(undefined),
-  /**
-   * The turns this host continues because an update cut them (`host.stop { forUpdate }`), `at` on this host's clock.
-   * Empty: it continues such turns; absent: it predates that
-   */
   updateContinued: z.array(z.object({ sessionId: z.string(), at: z.number() })).optional().catch(undefined),
-  /** Sent when the socket authenticated with the limited credential (`'limited'`); absent on full connections and older hosts */
   rights: z.enum(['full', 'limited']).optional().catch(undefined),
-  /** The hello's `devTabKey` restored the person's trust on this socket; absent when it did not, or none was sent */
   trustedDev: z.literal(true).optional().catch(undefined),
 })
 export type HelloServer = z.infer<typeof HelloServer>
@@ -75,10 +52,6 @@ export const EventPush = z.object({
 })
 export type EventPush = z.infer<typeof EventPush>
 
-/**
- * Terminal output, outside the resend buffer (no seq): its volume would push out the real events, and what was missed
- * comes back whole from the host's scrollback on reattach.
- */
 export const TerminalPush = z.object({
   kind: z.literal('term'),
   terminalId: z.string(),
@@ -97,18 +70,14 @@ export const ProofServer = z.object({
   kind: z.literal('proof'),
   nonce: z.string(),
   mac: z.string(),
-  /** For a `prove` naming `key` (docs/protocol.md §1). Shape only here; a hub takes the three together or none */
   hostNonce: z.string().regex(base64urlShape(LINK_NONCE_BYTES)).optional().catch(undefined),
   hostKey: z.string().regex(base64urlShape(LINK_PUBLIC_KEY_BYTES)).optional().catch(undefined),
   sig: z.string().regex(base64urlShape(LINK_SIGNATURE_BYTES)).optional().catch(undefined),
 })
 export type ProofServer = z.infer<typeof ProofServer>
 
-/** A host withdraws a call it sent a hub with a reverse call of this method, `{ id }` (docs/protocol.md §1) */
 export const CANCEL_CALL_METHOD = 'call.cancel'
 
-// 'res' splits into two branches by ok, so discriminatedUnion('kind') does not work here — use a plain union.
-// `rpc` here is a host's call to a hub linked to it (`RpcAnswer`)
 export const ServerFrame = z.union([
   HelloServer,
   ProofServer,

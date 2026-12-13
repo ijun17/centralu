@@ -1,33 +1,3 @@
-/**
- * What happens to a Claude session's background tasks when the turn is interrupted, or one task is
- * stopped (#290).
- *
- * One haiku turn in a throwaway folder that launches a background subagent (the Agent tool with
- * `run_in_background`) and a backgrounded Bash, then runs a foreground `sleep` so the turn is still
- * going. Once both tasks are in `background_tasks_changed`:
- *
- *   --mode interrupt   calls `query.interrupt()` mid-turn
- *   --mode stop        waits for the turn to end, then calls `query.stopTask(<the shell's id>)`
- *
- * and keeps reading for 25 seconds. Prints every task-related system message, the turn's results, and
- * whether the two `sleep` processes are still alive afterwards (each has its own duration to find it).
- *
- * Run with: node --import tsx packages/agent-host/scripts/probe-background-tasks.mts --mode interrupt
- * (one small haiku turn plus one subagent turn)
- *
- * Measured (2026-10-04, CLI 2.1.282, SDK 0.3.263, haiku):
- *   - Each launch arrives as `background_tasks_changed` (the whole live set: task_id, task_type, description; no
- *     tool_use_id) and then `task_started` (task_id, tool_use_id, task_type `local_bash` / `local_agent`,
- *     is_backgrounded, `owned_by_subagent` for a shell a subagent started). The level came first every time.
- *   - interrupt, mid-turn, 8 s after both launched: the **subagent stopped** — `background_tasks_changed` without it,
- *     `task_updated {status: 'killed'}`, `task_notification {status: 'stopped', tool_use_id}` in the same millisecond,
- *     then `result/error_during_execution`. The **backgrounded shell kept running**: still in the live set and its
- *     `sleep` still alive 25 s later. Same result interrupting 50 ms after launch.
- *   - stopTask(<the shell's id>) after the turn ended: `background_tasks_changed` without it, `task_updated
- *     {status: 'killed'}`, `task_notification {status: 'stopped'}`; the process was gone.
- *   - A shell a subagent started (`owned_by_subagent`) outlived that subagent's completion.
- *   - `close()` killed the remaining shell, and nothing was emitted for it.
- */
 import { execFileSync } from 'node:child_process'
 import { openClaudeProbe } from './claude-probe-kit.mjs'
 
@@ -63,7 +33,6 @@ const timer = setTimeout(() => {
 
 const act = async () => {
   acted = true
-  // Let the subagent reach its own `sleep` first, so what is stopped is a task that is really running.
   await new Promise((r) => setTimeout(r, 8000))
   console.log(`${ms()} -- live before acting: ${JSON.stringify(live)} alive=${JSON.stringify(alive())}`)
   if (mode === 'interrupt') {

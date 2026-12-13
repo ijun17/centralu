@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NOTIFY_POLICY } from '@cc/core'
 import { DEFAULT_UI_PREFERENCES, notifyPolicyOf } from '@cc/protocol'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
 import { resetStore } from './store.test-helpers.js'
 
-/**
- * The switches are the host's (#1306): read from the preferences, saved only as changed, updated by other writers (the
- * Assistant, another window); the workspace snapshot's copy counts only for a host that has none.
- */
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => resetStore())
@@ -18,7 +13,6 @@ describe('the notification switches live in the host (#1306)', () => {
   it("take the host's record over the workspace snapshot's copy", async () => {
     const mock = new MockPlatform()
     mock.uiPrefs = { ...DEFAULT_UI_PREFERENCES, notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, sound: false } }
-    // An older window's snapshot says the opposite: the record, not the snapshot, is the source
     mock.workspaceSnapshot = { notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, sound: true, approval: false } } as never
     await useStore.getState().attach(mock)
     await tick()
@@ -28,13 +22,11 @@ describe('the notification switches live in the host (#1306)', () => {
   it("take the snapshot's copy from a host that answers without them, as before", async () => {
     const mock = new MockPlatform()
     mock.workspaceSnapshot = { notifyPolicy: { ...DEFAULT_NOTIFY_POLICY, done: false } } as never
-    // A host from before the switches: its record has no such field and it never will, and it strips the one a save sends
     vi.spyOn(mock.prefs, 'load').mockResolvedValue({ ...DEFAULT_UI_PREFERENCES })
     const save = vi.spyOn(mock.prefs, 'save').mockResolvedValue({ ...DEFAULT_UI_PREFERENCES })
     await useStore.getState().attach(mock)
     await tick()
     expect(notifyPolicyOf(useStore.getState().prefs)).toEqual({ ...DEFAULT_NOTIFY_POLICY, done: false })
-    // A change is sent to the host (which drops it) and kept here, and a later reading from that host does not undo it
     useStore.getState().setNotifyPolicy({ ...notifyPolicyOf(useStore.getState().prefs), sound: false })
     await tick()
     expect(save).toHaveBeenCalledWith({ notifyPolicy: { sound: false } })
@@ -50,15 +42,12 @@ describe('the notification switches live in the host (#1306)', () => {
     useStore.getState().setNotifyPolicy({ ...notifyPolicyOf(useStore.getState().prefs), sound: false })
     await tick()
     expect(save).toHaveBeenCalledWith({ notifyPolicy: { sound: false } })
-    // No second copy in the workspace snapshot (#2168)
     expect((mock.workspaceSnapshot as { notifyPolicy?: unknown } | null)?.notifyPolicy).toBeUndefined()
-    // The Assistant turned another one off meanwhile; this window turns a third off
     await mock.prefs.save({ notifyPolicy: { error: false } })
     await tick()
     useStore.getState().setNotifyPolicy({ ...notifyPolicyOf(useStore.getState().prefs), allDone: false })
     await tick()
     expect(mock.uiPrefs.notifyPolicy).toEqual({ ...DEFAULT_NOTIFY_POLICY, sound: false, error: false, allDone: false })
-    // Nothing changed, nothing sent
     save.mockClear()
     useStore.getState().setNotifyPolicy({ ...notifyPolicyOf(useStore.getState().prefs) })
     await tick()
@@ -69,7 +58,6 @@ describe('the notification switches live in the host (#1306)', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     await tick()
-    // The Assistant's set_preferences: the host's record changes and every window is told
     await mock.prefs.save({ notifyPolicy: { whenFocused: true, approval: false } })
     await tick()
     await tick()
@@ -99,7 +87,6 @@ describe('the notification switches live in the host (#1306)', () => {
       return realSave(patch)
     })
     useStore.getState().setNotifyPolicy({ ...DEFAULT_NOTIFY_POLICY, sound: false })
-    // A reading is asked for while the save waits (another change's event): it waits too, rather than putting an older record over the change
     const load = vi.spyOn(mock.prefs, 'load')
     await useStore.getState().refreshPrefs()
     expect(load).not.toHaveBeenCalled()
@@ -107,7 +94,6 @@ describe('the notification switches live in the host (#1306)', () => {
     release()
     await tick()
     await tick()
-    // ...and happens once the save is done, showing the record with the change in it
     expect(load).toHaveBeenCalledTimes(1)
     expect(notifyPolicyOf(useStore.getState().prefs).sound).toBe(false)
     expect(useStore.getState().prefs.notifyPolicy?.sound).toBe(false)
@@ -126,7 +112,6 @@ describe('the notification switches live in the host (#1306)', () => {
     })
     const saving = useStore.getState().setPrefs({ foldedGroups: ['session:a'] })
     const savingTwo = useStore.getState().setPrefs({ foldedGroups: ['session:a', 'session:b'] })
-    // Shown at once (#2786); the read waits for the saves, so it cannot put the older record over them
     await useStore.getState().refreshPrefs()
     expect(useStore.getState().prefs.foldedGroups).toEqual(['session:a', 'session:b'])
     release()

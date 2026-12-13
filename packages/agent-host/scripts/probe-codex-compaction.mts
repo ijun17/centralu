@@ -1,19 +1,3 @@
-/**
- * What a Codex compaction leaves on the wire and in the record (#303).
- *
- * codex-cli 0.160.0 stopped sending `thread/compacted`, the notification the adapter made its compaction marker
- * from; the generated binding calls it deprecated in favour of the `contextCompaction` item. This drives
- * `codex app-server` directly in a throwaway git folder and records three things:
- *
- *   1. a manual compaction (`thread/compact/start`, what `/compact` sends) after one short turn,
- *   2. an automatic one, forced cheaply by a per-thread `model_auto_compact_token_limit` (no config.toml change),
- *   3. what `thread/read` and `thread/resume` return afterwards, and the rollout file's compaction lines.
- *
- * Every frame goes to a file next to the folder; a timeline without the deltas is printed.
- *
- * Run with: node --import tsx packages/agent-host/scripts/probe-codex-compaction.mts
- * (two or three short model turns. PROBE_MODEL picks the model, default gpt-5.6-luna at low effort.)
- */
 import { readFileSync } from 'node:fs'
 import type { CodexClient } from '../src/adapters/codex/client.js'
 import { openProbe, probeDir } from './codex-probe-kit.mjs'
@@ -51,7 +35,6 @@ const say = async (client: CodexClient, threadId: string, text: string) => {
   await done
 }
 
-// 1. A manual compaction
 const { client: a } = await open('A')
 const started = await a.request<{ thread?: { id?: string; path?: string } }>('thread/start', {
   cwd,
@@ -70,7 +53,6 @@ record('A response', { method: 'thread/compact/start', params: res as Record<str
 await compacted
 await say(a, threadId, 'Reply with the single word "after".')
 
-// 2. An automatic compaction, on a second thread with a tiny auto-compact limit
 const auto = await a.request<{ thread?: { id?: string; path?: string } }>('thread/start', {
   cwd,
   approvalPolicy: 'never',
@@ -85,7 +67,6 @@ await say(a, autoId, 'Write four short sentences about mountains.')
 await say(a, autoId, 'Reply with the single word "done".')
 await a.dispose()
 
-// 3. What the record says afterwards, from a fresh process (as history import and resume would see it)
 const { client: b } = await open('B')
 for (const id of [threadId, autoId]) {
   const read = await b.request<{ thread?: { turns?: { items?: unknown[] }[] } }>('thread/read', { threadId: id, includeTurns: true })

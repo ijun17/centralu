@@ -5,10 +5,8 @@ import { useSelectedSessionId } from '../../../store/selectors.js'
 import { SessionListRows } from '../rows/SessionListRow.jsx'
 import { ProjectSessionDialogs } from '../project/ProjectSessionDialogs.jsx'
 
-/** An app's rows keep their order: its appId, not a position, is what they belong to */
 const NO_REORDER = () => {}
 
-/** A listed project app owns these rows, so they cannot be reordered into the project's session list. */
 export function ProjectAppSessions({ sessions, projectId, folded }: { sessions: SessionSummary[]; projectId: string; folded: boolean }) {
   const selected = useSelectedSessionId()
   const defaultTool = useStore((s) => s.projects[projectId]?.defaultTool ?? '')
@@ -18,7 +16,6 @@ export function ProjectAppSessions({ sessions, projectId, folded }: { sessions: 
   const [renaming, setRenaming] = useState<string | null>(null)
   return (
     <>
-      {/* The app's group folded away leaves the dialogs of a row that was open (rename, delete) where they are */}
       {!folded && (
         <SessionListRows
           sessions={sessions}

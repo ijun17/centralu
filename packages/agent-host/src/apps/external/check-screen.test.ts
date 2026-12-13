@@ -3,12 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { viewDocumentFromResource } from '../view-document.js'
 import { checkScreen } from './check.js'
 
-/**
- * The app check judges a screen the way the renderer reads it (#850 round 4): it kept its own strict copy of the MIME
- * test and its own reading of the body, so it called screens broken that render (a Python SDK server writes
- * `text/html; profile=mcp-app`), and skipped the page checks of a blob screen the renderer shows.
- */
-
 const URI = 'ui://x/index.html'
 const read = (content: Record<string, unknown>) => ({ contents: [{ uri: URI, ...content }] }) as ReadResourceResult
 const problems = (r: ReturnType<typeof checkScreen>) => r.findings.filter((f) => f.level === 'problem').map((f) => f.message)

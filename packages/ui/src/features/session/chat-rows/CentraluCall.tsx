@@ -6,12 +6,6 @@ import { AppIcon, CentraluMarkIcon, ChevronIcon } from '../../../components/icon
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 
-/**
- * The session a Centralu call names (#730): the one in its arguments (`sessionId`, whole or its short id), else, for a
- * start, the `(short id)` its answer names first (`Started "name" (9b3e10f2)`). Any other answer may name many (a find's
- * list): its first id is an arbitrary session, so only the one its arguments name is linked. Only a session the window
- * has, named by one id alone (a deleted one gets no link), never the one it is in. The answer is read once per answer.
- */
 function useNamedSession(item: ToolItem, call: NonNullable<ToolSummary['centralu']>, selfId: string) {
   const fromAnswer = useMemo(() => (/^Started "/.test(item.result ?? '') ? (item.result?.match(/\(([0-9a-f]{8})\)/)?.[1] ?? null) : null), [item.result])
   return useStore((s) => {
@@ -25,10 +19,6 @@ function useNamedSession(item: ToolItem, call: NonNullable<ToolSummary['centralu
   })
 }
 
-/**
- * Why a failed call failed, in the host's own words: the first sentence of its answer, cut short. The rest of the answer
- * is in the card once opened (#1544: the row said only that the call failed).
- */
 function failureReason(result: string | undefined): string | null {
   const first = result?.trim().split('\n')[0]?.trim()
   if (!first) return null
@@ -36,13 +26,6 @@ function failureReason(result: string | undefined): string | null {
   return sentence.length > 160 ? `${sentence.slice(0, 159)}…` : sentence
 }
 
-/**
- * The title row of a call to Centralu's own tools (#730): the Centralu mark (an app's window icon and name for an app's
- * tool) and what the call did in words, where an ordinary card shows the raw tool name; the argument the call is
- * followed by; and the way to the session it names. The person most wants to follow these calls: they are where an
- * agent reaches other sessions, projects, machines or apps. The rest of the card (output, folding) is the ordinary
- * card's.
- */
 export function CentraluCallHeader({
   item,
   call,
@@ -51,7 +34,6 @@ export function CentraluCallHeader({
   onToggle,
 }: {
   item: ToolItem
-  /** The session this card is in: a call naming it gets no link to where the person already is */
   sessionId: string
   call: NonNullable<ToolSummary['centralu']>
   open: boolean
@@ -65,12 +47,6 @@ export function CentraluCallHeader({
   const running = item.result === undefined && item.ok === undefined
   const reason = item.ok === false ? failureReason(item.result) : null
   return (
-    /*
-     * One row, never wrapped: the chevron stays at the right end however long the words or the session's name are
-     * (owner, 2026-11-06); inside the words, the Failed capsule may still drop under a long label. What gives way is the long part: the words and the chip's name are cut with an ellipsis, the
-     * chip taking at most 30% of the row so the words keep their room in a narrow card (#1544), and the whole text stays
-     * in the tooltip (`title`).
-     */
     <div className="flex w-full items-center gap-2 py-2 pl-2.5 pr-2">
       <button
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
@@ -78,7 +54,6 @@ export function CentraluCallHeader({
         aria-expanded={open}
         data-testid="tool-card-toggle"
       >
-        {/* The mark on its own small tile: Centralu's, or the app's window for an app's tool */}
         <span
           className="flex size-6 shrink-0 items-center justify-center rounded-md bg-surface-hover/60 text-ink"
           data-testid="centralu-call-mark"
@@ -88,7 +63,6 @@ export function CentraluCallHeader({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-1.5">
-            {/* A project's name is the person's own and may be long, and a narrow card has little room: the words are cut with an ellipsis before the mark and the chevron give way */}
             <span
               className="max-w-full min-w-0 truncate text-sm font-medium text-ink"
               title={label}
@@ -116,7 +90,6 @@ export function CentraluCallHeader({
         </span>
       </button>
       {named && (
-        /* The session it reached, as a chip that opens it: where the person most wants to go from here */
         <button
           type="button"
           className="flex h-6 max-w-[30%] min-w-0 shrink items-center gap-1 rounded-full border border-line bg-surface-hover/30 px-2.5 text-xs text-ink-muted transition-colors hover:border-line-strong hover:text-ink"

@@ -6,11 +6,6 @@ import { resolveSide } from '../../../../packages/ui/src/app/theme.js'
 import { Shell } from './Shell.js'
 import { TOKEN_PAGES } from './TokenPages.js'
 
-/**
- * The gallery drawn on the server, as the shared-looks test draws components: effects do not run here, so the values it
- * reads from the browser's computed style (the contrast table, the motion list) are checked only in the browser, on
- * /design.html under `pnpm dev`
- */
 const dark = resolveSide('dark', 'dark', [])
 
 describe('the design gallery', () => {
@@ -39,7 +34,6 @@ describe('the design gallery', () => {
     const radius = renderToStaticMarkup(<Radius theme={dark} />)
     for (const name of ['--text-2xs', '--text-display', '--leading-body', '--font-weight-semibold', '--tracking-caps', '--font-mono']) expect(type).toContain(`>${name}<`)
     for (const name of ['--radius-sm', '--radius-bubble', '--radius-full']) expect(radius).toContain(`>${name}<`)
-    // A weight is a weight, not also a family: `--font-` takes both prefixes
     expect(type.split('>--font-weight-medium<').length - 1).toBe(1)
   })
 })

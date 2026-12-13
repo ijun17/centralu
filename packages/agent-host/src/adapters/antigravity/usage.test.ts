@@ -12,7 +12,6 @@ afterEach(() => {
   for (const d of data.splice(0)) d.done()
 })
 
-/** A temporary data folder with the agent installed and signed in */
 function temp() {
   const t = tempData()
   data.push(t)
@@ -21,7 +20,6 @@ function temp() {
   return t
 }
 
-/** The agent's own login request as it hands it to `BROWSER` (the state and PKCE challenge stand in) */
 const AGENT_LOGIN = `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=${AGY_RELEASE.oauthClient}&redirect_uri=http%3A%2F%2F127.0.0.1%3A60382%2F&state=s&code_challenge=c`
 
 const SAMPLE_MARKDOWN = `### Session Usage
@@ -222,7 +220,6 @@ describe('readAgyUsage with recorded and scripted peers', () => {
     data.push(temp)
     fakeInstall(temp.home, HOST_TEST_ARCHIVE)
     fakeSignIn(temp.home)
-    // Pre-seed usage-session.json with a stale id
     write(pathIn(temp.home.root, 'usage-session.json'), JSON.stringify({ sessionId: 'stale-ses' }))
 
     const methodsCalled: string[] = []
@@ -249,7 +246,6 @@ describe('readAgyUsage with recorded and scripted peers', () => {
     expect(methodsCalled).toContain('session/new')
   })
 
-  /** The agent asks for its own browser login at "/usage" (its stored sign-in stopped working), or a command opens `address` */
   function asking(address: string) {
     const t = temp()
     const specs: AgentSpawnSpec[] = []
@@ -301,7 +297,6 @@ describe('readAgyUsage with recorded and scripted peers', () => {
       return { result: null }
     }
     const spawn = (spec: AgentSpawnSpec) => {
-      // What the agent writes into its TEMP at start: the unpack on Windows, a certificate file on macOS and Linux
       const own = String(spec.env?.TEMP)
       temps.push(own)
       write(pathIn(own, 'written-at-start'), 'stand-in')

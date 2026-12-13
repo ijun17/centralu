@@ -15,6 +15,5 @@ export default defineConfig({
     alias: aliases({ '@cc/platform/mock/demo': 'packages/platform/src/mock/demo.ts' }),
   },
   build: { rolldownOptions: { treeshake: { manualPureFunctions: PURE_CALLS } } },
-  // The e2e suite's main port: its run reuses this server when it serves the same checkout
   server: { host: '127.0.0.1', port: Number(new URL(MAIN_URL).port), strictPort: true },
 })

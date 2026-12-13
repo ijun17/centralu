@@ -1,34 +1,3 @@
-/**
- * A probe measuring **the shape in which a subagent's messages get mixed into the parent
- * stream** (#98).
- *
- * A subagent's tool calls and final report got embedded in the parent session's conversation as
- * if they were the parent's own (dogfooding — the report showed up once as the parent's answer and
- * once again in the parent's summary: "the answer shows up twice"). Before fixing it, check what
- * actually arrives:
- *
- *   - which types (stream_event, assistant, user, system) carry parent_tool_use_id
- *   - does the subagent's **text** arrive even without turning on forwardSubagentText
- *   - what does a background agent's completion arrive as (task_* system messages,
- *     task-notification)
- *
- * Run with: node --import tsx packages/agent-host/scripts/probe-subagent-stream.mts [--fg]
- * (small cost — one haiku turn plus one subagent)
- *
- * Measured (2026-09-25, CLI 2.1.282, SDK 0.3.263, forwardSubagentText not enabled):
- *   - The subagent's assistant and user messages carry parent_tool_use_id = the id of the Agent
- *     call that launched it. Every stream_event has parent=null — the subagent's text arrives with
- *     no deltas, all at once.
- *   - Background: the subagent's assistant messages (thinking, tool_use) are interleaved between
- *     the parent's deltas. Even the final text ("I am done.") **does** arrive as an assistant
- *     message carrying a parent (unlike what the docs say).
- *   - The instant it launches, the Agent's tool_result arrives: tool_use_result
- *     {status:'async_launched', agentId}. It ends with system/task_notification {tool_use_id,
- *     status, summary, usage{tool_uses, duration_ms}}. A notification also arrives for a Bash call
- *     inside the subagent (task_started owned_by_subagent, a different tool_use_id).
- *   - Foreground: the subagent's final text was not in the stream, and the Agent's tool_result
- *     body started with "[Subagent hand-back] The text below is the final report…"
- */
 import { openClaudeProbe } from './claude-probe-kit.mjs'
 
 const FG = process.argv.includes('--fg')

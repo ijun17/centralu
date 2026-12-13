@@ -15,22 +15,6 @@ import { FIXTURE_APP, type PlantKit } from '../apps/session-apps.test-helpers.js
 import { wireHostMail } from './host-mail.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 
-/**
- * A test world that follows an app's mediation (M4 D) all the way through the sessions module — a whole
- * host, runtime, app process (the fixture's `mediation`) and run record. Only the adapter is
- * fake: it records the options it received, and emits the agent's answer however the test
- * dictates.
- *
- * (A test-only file. Planting app folders is handed off to test files, the same way
- * `session-apps.test-helpers.ts` does.)
- */
-
-/**
- * The timers the fakes run on (a fake agent answers a send later, the person's answer to a card comes later). One that
- * fires after the world closed its store writes to a closed database, and the run reports an unhandled rejection with every
- * test passing (#1354). So the world waits for these before it closes the store (`settle`), and a timer asked for after
- * that is an error by name (`close`), not a write to a closed store.
- */
 export class WorldTimers {
   private readonly pending = new Set<Promise<void>>()
   private closed = false
@@ -50,12 +34,10 @@ export class WorldTimers {
     this.pending.add(done)
   }
 
-  /** Resolves once every timer asked for so far, and every timer those asked for in turn, has fired */
   async settle(): Promise<void> {
     for (let round = 0; this.pending.size > 0; round++) {
       if (round >= 50) throw new Error('The fakes keep starting timers for each other; the test never settles')
       await Promise.all([...this.pending])
-      // What a timer started without awaiting (a fire-and-forget rpc) runs in a later turn of the event loop
       await new Promise<void>((resolve) => setImmediate(resolve))
     }
   }
@@ -71,9 +53,7 @@ export class FakeHandle implements SessionHandle {
   readonly answered: { requestId: string; decision: string }[] = []
   interrupted = false
   disposed = false
-  /** A close the test holds open: `dispose` resolves when this does, as a real CLI's exit takes its time */
   closing: Promise<void> | null = null
-  /** How long the fake takes to answer a send, in ms */
   answerDelayMs = 5
   constructor(
     readonly sessionId: string,
@@ -86,14 +66,12 @@ export class FakeHandle implements SessionHandle {
   }
   send(text: string) {
     this.sent.push(text)
-    // The tool answers later — answering on the same tick would test an ordering that does not actually occur
     this.timers.after(this.answerDelayMs, () => this.onSend(this, text))
   }
   respondApproval(requestId: string, decision: string) {
     this.answered.push({ requestId, decision })
     return true
   }
-  /** Like the Claude adapter: stopping cancels every app call this session made */
   interrupt() {
     this.interrupted = true
     this.opts.apps?.cancelAll()
@@ -116,13 +94,10 @@ export class FakeAdapter implements AgentAdapter {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   loggedIn = true
-  /** How to answer what the agent receives — silence by default (the test decides) */
   onSend: (h: FakeHandle, text: string) => void = () => {}
   handles = new Map<string, FakeHandle>()
   opened: CreateSessionOpts[] = []
-  /** A start the test holds: the next `createSession` (a wake included) resolves when this does */
   starting: Promise<void> | null = null
-  /** How long each handle this adapter opens takes to answer a send (`FakeHandle.answerDelayMs`) */
   answerDelayMs = 5
   constructor(readonly tool: ToolName, label: string, private readonly timers: WorldTimers) {
     this.descriptor = { name: tool, label, mark: label[0]!, install: 'x', login: `${tool} login` }
@@ -153,28 +128,18 @@ export type BrokerWorld = {
   claude: FakeAdapter
   codex: FakeAdapter
   mgr: TestHost
-  /** The host's mail, wired as `main.ts` wires it: a session an app starts is given its task as mail (design §7) */
   mail: HostMail
   rpc: ReturnType<typeof createRpcHandler>
   events: NormalizedEvent[]
   projectId: string
-  /**
-   * Answers the host's card for an app call made through `appCall` (#2231: a write asks under safe and normal) in place
-   * of a person — allowed by default, for a test about something else. null means nobody answers.
-   */
   answerAppCalls: 'allow' | 'deny' | null
-  /** Plants the fixture app (`--mode mediation`) — in the project (`repo`) or the user folder, with the manifest's `uses` */
   plant(where: 'project' | 'user', id: string, uses: Record<string, unknown>): string
-  /** Calls one of the session's apps as its agent would: through the session's live attachment, the door Centralu's `app` tool calls through (#2231) */
   appCall(session: SessionInfo, server: string, tool: string, args: Record<string, unknown>, opts?: AppCallOpts): Promise<AppToolResult>
-  /** Calls the attached app's `ask_broker` as a session's agent would (`appCall`) */
   callFromSession(session: SessionInfo, server: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<AppToolResult>
-  /** The sessions the app stood up (excluding the calling session) */
   agentSessions(): SessionInfo[]
   dispose(): Promise<void>
 }
 
-/** The mediation's answer, returned by `ask_broker` (the fixture carries it in structuredContent) */
 export const brokerSaid = (r: AppToolResult) => r.structuredContent as { isError: boolean; text: string; structured: unknown }
 
 export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}): Promise<BrokerWorld> {
@@ -193,22 +158,19 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     ['codex', codex],
   ])
   const events: NormalizedEvent[] = []
-  // eslint-disable-next-line prefer-const -- the world (w) is only assigned after the host is made. The broadcast listener reads that later w
-  let w: BrokerWorld
-  /** The app calls open through `appCall`, by session: the start of the card each would raise (`<app>: <tool> `) */
+  const made: { w?: BrokerWorld } = {}
   const openCalls = new Map<string, string[]>()
   const onEvent = (e: NormalizedEvent) => {
     events.push(e)
-    if (e.type === 'approval_request' && e.detail.kind === 'other' && isAppCall(e.detail) && w?.answerAppCalls) {
+    const world = made.w
+    if (e.type === 'approval_request' && e.detail.kind === 'other' && isAppCall(e.detail) && world?.answerAppCalls) {
       const raw = e.detail.raw
       if ((openCalls.get(e.sessionId) ?? []).some((start) => raw.startsWith(start))) {
-        const answer = w.answerAppCalls
+        const answer = world.answerAppCalls
         timers.after(5, () => {
           try {
-            w.mgr.inputs.respondApproval(e.sessionId, e.requestId, answer)
-          } catch {
-            // the card was already closed in the meantime
-          }
+            world.mgr.inputs.respondApproval(e.sessionId, e.requestId, answer)
+          } catch {}
         })
       }
     }
@@ -229,7 +191,7 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
   const rpc = createRpcHandler(mgr, adapters, { externalApps: rt })
   const projectId = ((await rpc('projects.add', { path: repo })) as { id: string }).id
   await rpc('projects.setTrusted', { projectId, trusted: true })
-  w = {
+  const w: BrokerWorld = {
     answerAppCalls: 'allow',
     root,
     repo,
@@ -261,7 +223,6 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
     },
     agentSessions: () => mgr.table.listSessions().filter((s) => s.appId !== null),
     async dispose() {
-      // The timers still to fire land while the store is open, before and after the sessions are let go of (#1354)
       await timers.settle()
       await mgr.tenure.disposeAll()
       await rt.dispose()
@@ -271,5 +232,6 @@ export async function brokerWorld(kit: PlantKit, timing: Partial<RuntimeTiming> 
       rmSync(root, { recursive: true, force: true })
     },
   }
+  made.w = w
   return w
 }

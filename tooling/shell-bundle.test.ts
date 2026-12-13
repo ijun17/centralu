@@ -1,19 +1,3 @@
-/**
- * The shell that holds macOS permissions (docs/plans/thin-shell.md §3, §6.1), checked without
- * building it.
- *
- * The shell is built once per shell version and its bytes are pinned: every mistake that reaches
- * that one build ships to every person, and fixing it costs each of them a trip to System Settings.
- * So what decides those bytes is checked on every pull request:
- *
- * - **The keys.** A shell people install trusts `packaging/shell/keys.json` and nothing else. The
- *   only other key is the integration test's throwaway key, behind the `test-key` feature, which a
- *   release build refuses to compile and which nothing on the way to a release turns on.
- * - **The identity.** The bundle id, the name people see in the permission prompt, `LSUIElement`,
- *   and one shell version in the source, the Info.plist and the lock.
- * - **The lock.** `packaging/shell/shell.lock` parses, and a download that is not the pinned bytes
- *   is refused.
- */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -33,7 +17,6 @@ import {
 } from '../scripts/shell-bundle.mjs'
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
-/** With line comments gone (`//` for Rust, `#` for TOML), so a word inside a comment never counts */
 const stripped = (p: string, comment: RegExp) =>
   read(p)
     .split('\n')
@@ -58,7 +41,6 @@ describe('the keys a shell trusts', () => {
   it('a test key exists only behind the test-key feature, which a release build refuses to compile', () => {
     const keys = rust(`${SHELL}/src/keys.rs`)
     expect(keys).toMatch(/#\[cfg\(all\(feature = "test-key", not\(debug_assertions\)\)\)\]\s*compile_error!/)
-    // Every mention of the test key's variable is inside code compiled only with the feature.
     const fnStart = keys.indexOf('fn test_key()')
     expect(keys.slice(0, fnStart).trimEnd().endsWith('#[cfg(feature = "test-key")]')).toBe(true)
     const fnEnd = keys.indexOf('\n}\n', fnStart)
@@ -72,15 +54,10 @@ describe('the keys a shell trusts', () => {
     const manifest = toml(`${SHELL}/Cargo.toml`)
     expect(manifest).toMatch(/^test-key = \[\]$/m)
     expect(manifest).not.toMatch(/^default\s*=/m)
-    // No crate depends on the shell, so no dependency can turn a feature of it on.
     for (const p of ['apps/desktop/src-tauri/Cargo.toml', 'apps/desktop/src-tauri/keeper/Cargo.toml', 'apps/desktop/content-verify/Cargo.toml']) {
       expect(toml(p), p).not.toMatch(/centralu-shell\s*=|path = "\.\.?\/?shell"/)
     }
-    // The guard keys on `debug_assertions`: a release profile that turned them on would let a
-    // release build carry the test key.
     expect(toml('apps/desktop/src-tauri/Cargo.toml')).not.toMatch(/debug-assertions/)
-    // The bundle the release workflow builds goes through `build`, which never passes a test key
-    // (tooling/shell-release-workflow.test.ts checks that the workflow passes no feature either).
     const script = read('scripts/shell-bundle.mts')
     const build = script.slice(script.indexOf('export function build('))
     expect(build.slice(0, build.indexOf('\n}\n'))).toMatch(/buildShellExe\(\{ targetDir: opts\.targetDir, release: opts\.release \}\)/)
@@ -126,7 +103,6 @@ describe("the shell's identity", () => {
         .map((l) => /^([\w-]+)\s*=/.exec(l)?.[1])
         .filter(Boolean)
     expect(names('dependencies]')).toEqual(['content-verify', 'centralu-keeper-core', 'serde_json'])
-    // No runtime dependency of its own for unix any more: libc is a dev-dependency (the tests signal processes)
     expect(names("target.'cfg(unix)'.dependencies]")).toEqual([])
   })
 

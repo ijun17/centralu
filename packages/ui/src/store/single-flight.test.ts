@@ -1,18 +1,11 @@
-/**
- * The lists the host announces changes of (apps, mail, projects) are read one at a time through `coalescedRead` (#2172). A
- * read that finishes after `attach` swapped the platform writes nothing, and the new platform's ask is not handed the old
- * platform's read.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalAppInfo, ProjectInfo } from '@cc/protocol/client'
-// eslint-disable-next-line no-restricted-imports -- tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { useStore } from './store.js'
 import { resetStore } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-/** A promise a test settles by hand: the platform's answer arrives when the test says */
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((r) => (resolve = r))

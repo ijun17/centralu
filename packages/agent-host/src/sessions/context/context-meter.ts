@@ -1,23 +1,6 @@
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { inTurn } from '../../idle.js'
 
-/**
- * The context figure during a turn (#1492, docs/agent-host/context-compaction.md). The tool's own reading comes at a turn's end
- * (Claude reads it just after the turn ends), so a long turn would leave the meter where the turn before put it while the
- * context grew past a share. Each model request of the session's own conversation says how big its prompt was
- * (`usage_update.request`), and that moves the figure as a `context_update` marked `estimate` (drawn like a reading, #1572), so
- * a hub and an older window see it as a reading. **The tool's reading is the authority:** it replaces an estimate whatever the
- * two say, and estimates stop for the rest of a turn once the tool has read the size in it (Codex does). **A reading owed for
- * the turn before is not this turn's:** one that lands after the next turn's first request moved the figure would put an older,
- * smaller size over a newer one, so it is dropped when this turn has an estimate of its own (`stale`). The denominator is the
- * window of the session's last reading (`SessionInfo.context.window`, #1553), so the meter does not change it mid-turn; with no
- * reading yet there is no window and no estimate.
- */
-
-/**
- * At most one estimate per session in this time: a tool-heavy turn makes a request every second or less, and the meter need not
- * redraw for each; the turn's end brings the reading
- */
 export const ESTIMATE_GAP_MS = 3_000
 
 type State = { working: boolean; estimated: boolean; readThisTurn: boolean; owed: boolean; at: number }
@@ -33,26 +16,16 @@ export class ContextMeter {
     return s
   }
 
-  /**
-   * Whether a context reading, before it is applied, is the turn before's landing in a turn that has an estimate of its own: then it
-   * must not become the session's figure. Sees the tool's readings only; an estimate is never stale.
-   */
   stale(e: NormalizedEvent): boolean {
     if (e.type !== 'context_update' || e.exactness === 'estimate') return false
     const s = this.state(e.sessionId)
     const late = s.owed
     s.owed = false
-    // A reading owed for the turn before is not a reading in this one
     if (late) return s.working && s.estimated
     s.readThisTurn = true
     return false
   }
 
-  /**
-   * After an event is applied (`m` is the session as it now is): the estimate it brings, if any, as the event to apply.
-   * `perRequest`: the tool reads the size with every request (Codex sends it right after the request's token count), so the
-   * figure is exact without an estimate, which could only flicker in front of it (#1504)
-   */
   observe(e: NormalizedEvent, m: SessionInfo, perRequest = false): NormalizedEvent | null {
     const s = this.state(m.id)
     if (e.type === 'session_deleted') {
@@ -64,11 +37,9 @@ export class ContextMeter {
       s.estimated = false
       s.readThisTurn = false
     }
-    // A turn that ended with no reading in it owes one: the tool reads after the turn ends (the next one to come is its)
     if (s.working && !working) s.owed = !s.readThisTurn
     s.working = working
     if (perRequest || e.type !== 'usage_update' || !e.request || e.request.agent !== undefined) return null
-    // A subagent has a prompt of its own, and the tool's reading is in this turn already
     if (!working || s.readThisTurn || !m.context || m.context.window <= 0) return null
     const used = Math.min(m.context.window, e.request.inputTokens + e.request.cacheReadTokens + (e.request.cacheCreationTokens ?? 0))
     const now = this.now()

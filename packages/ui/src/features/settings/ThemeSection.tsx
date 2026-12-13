@@ -24,15 +24,6 @@ import { Badge } from '../../components/Badge.jsx'
 import { TextInput } from '../../components/TextField.jsx'
 import { SettingsGroup, SettingsRow } from './SettingsLayout.jsx'
 
-/**
- * Settings → Appearance → Theme (#312).
- *
- * The choice (mode, a theme per side) is a preference; a custom theme is a file in
- * the data folder (`themes/<id>.json`), so it can be edited here, in an editor, or by an agent,
- * and every one of those shows up live. This screen only ever writes the file — the host
- * watches the folder and the list comes back through `themes_changed`, the same way a hand edit
- * does.
- */
 export function ThemeSection() {
   const platform = usePlatform()
   const prefs = useStore((s) => s.prefs)
@@ -50,7 +41,6 @@ export function ThemeSection() {
   const duplicate = async () => {
     const current = resolveSide(showing, prefs[sideKey(showing)], usable)
     const file = usable.find((f) => f.id === current.id)
-    // A theme file is copied as written; a preset is read off the stylesheet, every token spelled out
     const tokens = file ? { ...file.tokens } : readPresetTokens(current.preset)
     try {
       const saved = await platform.themes.save(null, { name: `${current.name} copy`, base: current.base, tokens })
@@ -80,11 +70,6 @@ export function ThemeSection() {
       title="Theme"
       hint="Custom themes are files you can also edit by hand or ask an agent to write; a saved change shows at once."
     >
-      {/*
-        One list of every theme (owner, 2026-10-19): no Dark/Light/System switch and no theme per side. Picking one
-        sets the mode to its side and that side's choice, so the stored preferences keep their shape and an older
-        build reads them the same way. The app never follows the OS.
-      */}
       <SettingsRow
         label="Theme"
         control={
@@ -169,9 +154,7 @@ function ThemeFileRow({
   open,
   onToggle,
 }: {
-  /** As the host read it now (may be broken) */
   file: ThemeFileEntry
-  /** What the screen applies (the last clean read, while the file is broken) */
   shown: ThemeFileEntry
   fileManager: string
   open: boolean
@@ -190,7 +173,6 @@ function ThemeFileRow({
       setToast(res.reason ?? 'Could not move the theme to the trash')
       return
     }
-    // A side that showed this theme goes back to its preset rather than pointing at nothing
     const patch: Record<string, string> = {}
     if (prefs.themeDark === file.id) patch.themeDark = 'dark'
     if (prefs.themeLight === file.id) patch.themeLight = 'light'
@@ -253,7 +235,6 @@ function ThemeFileRow({
   )
 }
 
-/** The order check for a theme file, resolved the way the page would draw it */
 function urgencyOf(file: ThemeFileEntry): string[] {
   if (typeof document === 'undefined') return []
   const tokens: Record<string, string> = {}
@@ -268,7 +249,6 @@ function urgencyOf(file: ThemeFileEntry): string[] {
 function TokenEditor({ file }: { file: ThemeFileEntry }) {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
-  // Follows the file's name when it is changed outside (the file edited by hand), as a token row follows its value
   const [name, setName] = useFollowed(file.name)
   if (file.broken) {
     return <p className="mt-2 text-xs text-ink-faint">Fix the file (Open file) to edit it here.</p>
@@ -342,7 +322,6 @@ function TokenRow({
   value: string
   onCommit: (value: string) => void
 }) {
-  // A change from outside (the file edited by hand) replaces the draft
   const [draft, setDraft] = useFollowed(value)
   const valid = draft.trim() === '' || isValidTokenValue(tokenKey, draft.trim())
   const commit = () => {

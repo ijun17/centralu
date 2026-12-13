@@ -1,36 +1,10 @@
-/**
- * The two launchers and the install they reach: `<data>/bin/centralu` that `serve` keeps for an npm
- * install, and the managed install the hub writes over ssh (`<data>/remote/`, docs/plans/remote-hub.md
- * §10.1), with the launcher that never changes and the pointers it reads.
- */
 import { chmodSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { replaceFile, say } from './serve-util.mjs'
 
-/**
- * The launcher `serve` keeps at `<data folder>/bin/centralu` (`centralu.cmd` on Windows).
- *
- * The client runs `ssh -T -o BatchMode=yes <target> centralu …`, and a non-interactive SSH shell
- * reads no profile: npm's global bin under nvm, fnm, volta or `~/.npm-global` is not on its PATH,
- * and often neither is `node`. So the plain name fails with exit 127, and the person, who just ran
- * `centralu serve` in their own shell, sees no reason why. This file names both by absolute path,
- * so `~/.centralu/bin/centralu` works from any shell. It is rewritten whenever it differs from
- * what this run would write, which follows a Node upgrade or a moved npm prefix on the next start.
- */
 export function launcherScript(platform, execPath, cliPath) {
   if (platform === 'win32') {
-    // A batch file reads every % as the start of a variable (`100% cli.mjs" %*` came out as `100*`); %% is a literal one
     const lit = (v) => String(v).replaceAll('%', '%%')
-    /*
-     * The file is UTF-8, and cmd.exe reads each line of a batch file in the console's code page as it reaches it: 949
-     * on a Korean Windows, where a profile folder named in Korean came out as other characters and node found no
-     * centralu.mjs there (#849). So the lines before the paths, all ASCII, switch the console to UTF-8 (65001), and the
-     * code page it had is put back on the line with the paths, ahead of node: cmd.exe reads and decodes a whole line
-     * before it runs any of it, so the paths are already read as UTF-8 by then. The console is the shell's that ran
-     * this, and node runs on the page it had; a Ctrl+C answered at "Terminate batch job (Y/N)?" ends this file
-     * before any later line, and a restore there was skipped. chcp is named by its full path: the shell's PATH may
-     * not have System32 on it.
-     */
     return [
       '@echo off',
       "rem Written by `centralu serve`: reaches this install without npm's folder on PATH.",
@@ -52,16 +26,13 @@ export function launcherScript(platform, execPath, cliPath) {
   )
 }
 
-/** Writes the launcher if it is missing or out of date. Returns its path. Never fatal to the caller */
 export function ensureLauncher(dataDir, { platform = process.platform, execPath = process.execPath, cliPath }) {
   const file = join(dataDir, 'bin', platform === 'win32' ? 'centralu.cmd' : 'centralu')
   const want = launcherScript(platform, execPath, cliPath)
   let have = null
   try {
     have = readFileSync(file, 'utf8')
-  } catch {
-    // not there yet
-  }
+  } catch {}
   if (have !== want) {
     mkdirSync(dirname(file), { recursive: true })
     replaceFile(file, want, { mode: 0o755 })
@@ -70,14 +41,6 @@ export function ensureLauncher(dataDir, { platform = process.platform, execPath 
   return file
 }
 
-/**
- * ensureLauncher, with a failure said on stderr instead of thrown: the launcher is a convenience.
- *
- * Not under the managed launcher (`CENTRALU_MANAGED=1`, docs/plans/remote-hub.md §10.1): an install
- * the hub made over ssh has its own launcher in `<data>/remote/bin/`, which reads `current`. Writing
- * `<data>/bin/centralu` from there would point an npm install's launcher at one managed version, and
- * the two would rewrite each other's file on every start.
- */
 export function keepLauncher(dataDir, cliPath, env) {
   if (!cliPath || env?.CENTRALU_MANAGED === '1') return
   try {
@@ -87,11 +50,6 @@ export function keepLauncher(dataDir, cliPath, env) {
   }
 }
 
-/**
- * The install the hub manages on this machine (docs/plans/remote-hub.md §10.1): side-by-side
- * versions, the pinned Node they run on, and two pointer files naming what runs and what to roll
- * back to. The hub's installer writes it; `serve` only reads it.
- */
 export function remoteLayout(dataDir) {
   const root = join(dataDir, 'remote')
   return {
@@ -104,36 +62,22 @@ export function remoteLayout(dataDir) {
   }
 }
 
-/** A word a pointer file may hold: a folder name, nothing a path could escape with */
 export const POINTER_WORD = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/
 
-/** `current` / `previous`: one line, "<centralu version> <node version>". null for anything else */
 export function parsePointer(text) {
   const m = /^\s*(\S+)[ \t]+(\S+)\s*$/.exec(String(text ?? ''))
   if (!m || !POINTER_WORD.test(m[1]) || !POINTER_WORD.test(m[2])) return null
   return { version: m[1], node: m[2] }
 }
 
-/**
- * Where a managed version came from, from its `install.json`: `{ kind: 'dev', commit, dirty }` for a dev build put
- * there from a git commit (`pnpm remote-dev`, #1036), null for a release (or anything unreadable). The hub shows it
- * on the machine's row, so a build no release produced is never mistaken for one.
- */
 function installSource(versionDir) {
   try {
     const s = JSON.parse(readFileSync(join(versionDir, 'install.json'), 'utf8')).source
     if (s?.kind === 'dev' && typeof s.commit === 'string' && /^[0-9a-f]{7,64}$/.test(s.commit)) return { kind: 'dev', commit: s.commit, dirty: s.dirty === true }
-  } catch {
-    // no install.json, or not one this reads
-  }
+  } catch {}
   return null
 }
 
-/**
- * The connection line's `install` field (docs/plans/remote-hub.md §10.5): whether this command was
- * started by the managed launcher, the managed install's `current` and `previous`, and the Node
- * running this command. Read from the machine at every ask, never kept by the hub (S12).
- */
 export function installInfo(dataDir, env, nodeVersion = process.versions.node) {
   const l = remoteLayout(dataDir)
   const read = (file) => {
@@ -149,11 +93,6 @@ export function installInfo(dataDir, env, nodeVersion = process.versions.node) {
   return { managed: env.CENTRALU_MANAGED === '1', current: read(l.current), previous: read(l.previous), node: nodeVersion, lastSwitch: lastSwitchOf(l.root) }
 }
 
-/**
- * The last switch there (`switch.json`, serve-switch.mjs), as much as a hub needs to know whether to read it: its id,
- * whether it ended, and whether its outcome was reported (`--seen`). A hub that was away for the whole of it, or
- * restarted since, learns from this at its next open that there is an outcome to say (#1907). Null when none ran
- */
 function lastSwitchOf(root) {
   try {
     const s = JSON.parse(readFileSync(join(root, 'switch.json'), 'utf8'))
@@ -163,19 +102,6 @@ function lastSwitchOf(root) {
   }
 }
 
-/**
- * The managed launcher, `<data>/remote/bin/centralu` (`centralu.cmd` on Windows), as the installer
- * writes it (docs/plans/remote-hub.md §10.1, S8).
- *
- * **Its text never changes.** It reads `current` at every start and runs that version's
- * `centralu.mjs` on that version's Node, so switching versions is one file replaced by a rename,
- * atomic on both systems. A launcher rewritten per version would be replaced while it may be
- * running, and cmd.exe reads a batch file by offset as it runs. It sets `CENTRALU_MANAGED=1`, so
- * the `serve` it starts leaves `<data>/bin/` to an npm install on the same machine.
- *
- * Both refuse a pointer that holds anything but plain version words, so an edited `current` cannot
- * point it outside the install.
- */
 export function managedLauncherScript(platform) {
   if (platform === 'win32') {
     return (

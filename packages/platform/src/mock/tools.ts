@@ -2,18 +2,14 @@ import { setupOfDetection, type AdapterCapabilities, type ToolName, type ToolSet
 import type { Emit } from './event-bus.js'
 import type { AgentPort, MachineRef } from '../ports/index.js'
 
-/** What the ACP-based tools declare on the real host: no subagents or peer messaging */
 const ACP_TOOL: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'processModel' | 'builtInSubagents' | 'peerMessaging'> = { verbosities: [], exclusiveWriter: false, toolDeferral: false, processModel: 'per-session', builtInSubagents: false, peerMessaging: false }
 
-/** The agent tools the mock knows: what is detected, their models and capabilities, and the slash command list */
 export class ToolsMock {
   constructor(private readonly emit: Emit) {}
   setupCalls: { action: string; tool: ToolName; machine?: MachineRef }[] = []
 
-  /** Open so a test can build "a tool that is not logged in" */
   detected: ToolStatus[] = [
     {
-      // eslint-disable-next-line agent/agent-adapter-checks -- Mock detection depicts this CLI's installed state.
       name: 'claude',
       label: 'Claude Code',
       mark: 'C',
@@ -24,7 +20,6 @@ export class ToolsMock {
       detail: 'mock 2.1.0',
     },
     {
-      // eslint-disable-next-line agent/agent-adapter-checks -- Mock detection depicts this CLI's installed state.
       name: 'codex',
       label: 'Codex',
       mark: 'X',
@@ -36,12 +31,10 @@ export class ToolsMock {
     },
   ]
 
-  /** The mock's adapter catalogue follows the same data shape as the host registry, not branches in its ports. */
   private readonly mockToolProfiles = new Map<ToolName, {
     models: { id: string; label: string; efforts: string[]; defaultEffort: string | null; tiers: { id: string; name: string; description: string }[] }[]
     capabilities: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'instructionChannel' | 'processModel' | 'builtInSubagents' | 'peerMessaging'>
   }>([
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['claude', {
       models: [
         { id: 'sonnet', label: 'Sonnet', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: null, tiers: [] },
@@ -51,7 +44,6 @@ export class ToolsMock {
       ],
       capabilities: { verbosities: [], exclusiveWriter: false, toolDeferral: true, instructionChannel: 'server', processModel: 'per-session', builtInSubagents: true, peerMessaging: true },
     }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['codex', {
       models: [
         { id: 'gpt-5.6-terra', label: 'gpt-5.6-terra', efforts: ['low', 'medium', 'high'], defaultEffort: 'medium', tiers: [{ id: 'priority', name: 'Fast', description: '1.5x speed, increased usage' }] },
@@ -59,11 +51,8 @@ export class ToolsMock {
       ],
       capabilities: { verbosities: ['low', 'medium', 'high'], exclusiveWriter: true, toolDeferral: false, instructionChannel: 'developer', processModel: 'per-session', builtInSubagents: true, peerMessaging: false },
     }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['antigravity', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['grok', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'developer' } }],
-    // eslint-disable-next-line agent/agent-adapter-checks -- Fixture catalogue supplies this CLI's model and capability data.
     ['opencode', { models: [], capabilities: { ...ACP_TOOL, instructionChannel: 'server' } }],
   ])
 
@@ -72,19 +61,15 @@ export class ToolsMock {
     if (!first) throw new Error('no mock agent is registered')
     return first
   }
-  /** By machine id (#82) */
   machineDetected: Record<string, ToolStatus[]> = {}
 
-  /** `ready: false` stands for "the tool is not ready yet" */
   commandState: { ready: boolean; commands: { name: string; description: string; argumentHint: string }[] } =
     {
       ready: true,
       commands: [],
     }
-  /** What a tool declares it cannot keep (`keepsRepoFilesOut`) */
   capabilityLimits: Record<ToolName, Partial<AdapterCapabilities>> = {}
   commandsError: string | null = null
-  /** Moves a tool to a setup and tells the app, as the host's `tool_setup` event does; detect answers it from then on */
   private setSetup(tool: ToolName, setup: ToolSetup, machine?: MachineRef): ToolSetup {
     const list = (machine && this.machineDetected[machine]) || this.detected
     const t = list.find((x) => x.name === tool)
@@ -134,7 +119,6 @@ export class ToolsMock {
       ...this.mockToolProfiles.get(tool)?.capabilities,
       ...this.capabilityLimits[tool],
     }),
-    /** A linked machine answers `machineDetected[machine]` when a test set one (#82), else what this computer has */
     detect: async (machine?: MachineRef) => (machine && this.machineDetected[machine]) || this.detected,
   }
 }

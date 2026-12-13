@@ -1,4 +1,3 @@
-/** `test-env/data-dir` keeps a test file from writing CC_DATA_DIR by hand (#845, #1602). */
 import { describe, expect, it } from 'vitest'
 import { guardLinter } from './eslint-virtual.test-helpers.js'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +8,6 @@ import { EXCEPTIONS } from './eslint-test-data-dir.js'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const eslint = guardLinter()
 
-/** The lines the rule reports in `code`, linted as the file at `filePath` */
 async function reported(filePath: string, code: string): Promise<number[]> {
   const [result] = await eslint.lintText(code, { filePath: join(ROOT, filePath), warnIgnored: false })
   return (result?.messages ?? []).filter((message) => message.ruleId === 'test-env/data-dir').map((message) => message.line)
@@ -17,7 +15,6 @@ async function reported(filePath: string, code: string): Promise<number[]> {
 const inTest = (code: string) => reported('packages/agent-host/src/x.test.ts', code)
 
 describe('a data folder written by hand in a test file', () => {
-  // The eight forms the unit test that read every test file caught (#845)
   it.each([
     ['dot assignment', "process.env.CC_DATA_DIR = '/x'"],
     ['bracket assignment', "process.env['CC_DATA_DIR'] = '/x'"],
@@ -79,7 +76,6 @@ describe('a data folder written by hand in a test file', () => {
     ['delete through an optional chain', 'delete process?.env.CC_DATA_DIR'],
     ['delete behind an assertion', 'delete (process.env as Env).CC_DATA_DIR'],
   ])('is reported, in a spelling the old check did not name: %s', async (_form, code) => {
-    // On the line of the write, the last of the case
     expect(await inTest(code)).toEqual([code.split('\n').length])
   })
 
@@ -104,7 +100,6 @@ describe('a data folder written by hand in a test file', () => {
     ['a template key that cannot be told', "process.env[`${name}`] = '/x'"],
     ['passing it to a child process', "spawn('node', [], { env: { ...process.env, CC_DATA_DIR: dir } })"],
   ])('is not reported, and the write after it is: %s', async (_form, code) => {
-    // The write after it keeps this from passing for want of a rule at all
     expect(await inTest(`${code}\nprocess.env.CC_DATA_DIR = '/x'`)).toEqual([code.split('\n').length + 1])
   })
 })
@@ -138,7 +133,6 @@ describe('which files the rule reads', () => {
   })
 
   it('has no exceptions, and each one added later names its file and its reason', () => {
-    // A ceiling: it is lowered when a line goes, never raised (#1602)
     expect(Object.keys(EXCEPTIONS).length).toBeLessThanOrEqual(0)
     const tracked = new Set(execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n'))
     for (const [file, reason] of Object.entries(EXCEPTIONS)) {

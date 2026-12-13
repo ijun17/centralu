@@ -2,26 +2,10 @@ import { isObj, tryParseJson } from '../kernel/json-value.js'
 import type { Readable, Writable } from 'node:stream'
 import { spawn as startProcess, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { isPtyModule, type Pty, type PtyModule } from './pty-slot.js'
-
-/**
- * **Terminals outside the work job** (Windows, #1067; the broker itself is `pty-broker.mjs`).
- *
- * The host joins a job object that ends its work with it (`lifecycle/work-job.ts`). A terminal is the person's, not
- * the host's work: what they start there (`code .`, the browser `claude auth login` opens) must outlive a host that
- * crashes or is replaced (the owner's decision on #840 item 7). So terminals are started by the broker, a process the
- * host starts **before** it joins the job, which is in no job of the host's; Run commands, agents, git and app servers
- * are still started here, in the job.
- *
- * `brokerPtyModule` has node-pty's surface as `terminal.ts` takes it. The pid arrives a moment after the spawn: a kill
- * before it goes to the broker, which ends the pty once it exists (kill-tree's Windows shot falls back to `kill()` when there is no pid).
- *
- * A broker that is gone ends its terminals with the reason in their output; terminals opened after it start here, in
- * the job, rather than not at all.
- */
+import type { Pty, PtyModule } from './pty-slot.js'
+import { loadNodePty } from './terminal.js'
 
 type BrokerEvent =
   | { ev: 'ready' }
@@ -30,10 +14,6 @@ type BrokerEvent =
   | { ev: 'data'; id: number; data: string }
   | { ev: 'exit'; id: number; exitCode: number; signal: number | null }
 
-/**
- * One line of the broker's output as an event, or null for a line that is none: not JSON, not an object (`null`
- * included), or an event whose fields are not what it names (a `data` event with no text).
- */
 export function parseBrokerEvent(line: string): BrokerEvent | null {
   const v = tryParseJson(line)
   if (!isObj(v)) return null
@@ -50,10 +30,6 @@ export function parseBrokerEvent(line: string): BrokerEvent | null {
   return null
 }
 
-/**
- * Beside this file in the source tree, and beside `main.mjs` (which this file is bundled into) in the bundle, where
- * `scripts/bundle.mjs` copies it. The same relative name either way.
- */
 export function brokerPath(): string {
   const path = fileURLToPath(new URL('./pty-broker.mjs', import.meta.url))
   if (!existsSync(path)) throw new Error(`terminal broker not found: ${path}`)
@@ -87,30 +63,25 @@ export class BrokerPty implements Pty {
     if (!this.ended) this.broker.send({ op: 'resize', id: this.id, cols, rows })
   }
 
-  /** node-pty's kill on Windows ends the pseudoconsole and its shell; the signal means nothing there */
   kill(): void {
     if (!this.ended) this.broker.send({ op: 'kill', id: this.id })
   }
 
-  /** @internal the broker's events for this pty */
   spawned(pid: number): void {
     this.pid = pid
   }
 
-  /** @internal */
   data(data: string): void {
     if (this.ended) return
     for (const cb of this.dataCbs) cb(data)
   }
 
-  /** @internal node-pty's shape: a signalled child reports exit code 0 and the signal */
   exited(exitCode: number, signal: number | null): void {
     if (this.ended) return
     this.ended = true
     for (const cb of this.exitCbs) cb({ exitCode, ...(signal !== null ? { signal } : {}) })
   }
 
-  /** @internal never a silent black screen: the reason is the only clue (as `KeeperPty.failed`) */
   failed(message: string): void {
     this.data(`\r\n\x1b[2mCould not start: ${message}\x1b[0m\r\n`)
     this.exited(1, null)
@@ -133,11 +104,9 @@ export class PtyBroker {
     stderr.on('data', (d: Buffer) => process.stderr.write(d))
     child.once('error', (e) => this.end(`the terminal service could not start: ${e.message}`))
     child.once('exit', (code) => this.end(`the terminal service ended (${code})`))
-    // A write after it ended must not become an uncaught error in the host
     stdin.on('error', () => {})
   }
 
-  /** Starts the broker. Called before the host joins its work job, so the broker is outside it */
   static start(script: string = brokerPath()): PtyBroker {
     const child = startProcess(process.execPath, [script], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     const { stdin, stdout, stderr } = child
@@ -152,7 +121,6 @@ export class PtyBroker {
     return this.gone === null
   }
 
-  /** The broker's pid, for tests and the log */
   get pid(): number | undefined {
     return this.child.pid
   }
@@ -167,23 +135,17 @@ export class PtyBroker {
     return p
   }
 
-  /** @internal */
   send(message: Record<string, unknown>): void {
     if (this.gone) return
     this.stdin.write(`${JSON.stringify(message)}\n`)
   }
 
-  /**
-   * Opens an `https` address in the person's browser, started by the broker, so outside the host's work job: the browser
-   * outlives what asked for it and the host (#1685). False when the broker is gone (nothing is sent)
-   */
   openUrl(url: string): boolean {
     if (this.gone || !/^https:\/\//i.test(url)) return false
     this.send({ op: 'open', url })
     return true
   }
 
-  /** Ends the broker; its terminals end with it */
   close(): void {
     this.stdin.end()
   }
@@ -214,21 +176,12 @@ export class PtyBroker {
   }
 }
 
-/**
- * An address opened for the person: through the broker, outside the job, while it runs; in the host (inside the job, as
- * a terminal is then too) once it is gone, rather than not at all
- */
 export function openForPerson(broker: PtyBroker, url: string, inHost: (url: string) => void = openInHost): void {
   if (broker.openUrl(url)) return
   console.error('[agent-host] the terminal service is gone; an address for the person opens in the host')
   inHost(url)
 }
 
-/**
- * What the adapters are given to open an address for the person (`createAdapters` in `main.ts`): through the broker
- * while there is one. Without it the sign-in falls back to the host's own opener, inside the job on Windows, which brought
- * back the browser that ended with a Stop (#1687)
- */
 export function personOpener(broker: PtyBroker | null): { openUrl?: (url: string) => void } {
   return broker ? { openUrl: (url) => openForPerson(broker, url) } : {}
 }
@@ -238,30 +191,16 @@ function openInHost(url: string): void {
     const child = startProcess('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true })
     child.on('error', () => {})
     child.unref()
-  } catch {
-    // Nothing to tell beyond what asked for it (a sign-in times out)
-  }
+  } catch {}
 }
 
-const require = createRequire(import.meta.url)
 
-function loadNodePty(): PtyModule {
-  const loaded: unknown = require('node-pty')
-  if (!isPtyModule(loaded)) throw new Error('node-pty did not load as a terminal module')
-  return loaded
-}
-
-/** An environment as the values that are text; a value that is not text is no variable */
 function stringEnv(env: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [name, value] of Object.entries(env)) if (typeof value === 'string') out[name] = value
   return out
 }
 
-/**
- * A node-pty-shaped module whose `spawn` asks the broker (as `keeperPtyModule` asks the keeper), or node-pty in this
- * host once the broker is gone (`fallback`, for tests).
- */
 export function brokerPtyModule(broker: PtyBroker, fallback: () => PtyModule = loadNodePty): PtyModule {
   return {
     spawn(file: string, args: string[] | string, opts: Record<string, unknown>): Pty {

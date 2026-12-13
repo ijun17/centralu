@@ -6,13 +6,6 @@ import { ExternalApps, type AppRef, type HostCapability } from './runtime.js'
 import { PROJECT_APPS, fakeBrokerHost, plantApp } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * Host data (M4 D-3) — when an app asks for `host_data` over fd 3, the desk consults the closed
- * list and the declaration before it ever asks the host. What the host actually gives back is the
- * sessions module's job (sessions/app-host-data.test.ts checks that for real); here the host is a stand-in,
- * and the only thing under test is **when it gets asked**.
- */
-
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
 let root = ''

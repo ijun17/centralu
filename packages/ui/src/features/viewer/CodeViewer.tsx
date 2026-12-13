@@ -18,45 +18,23 @@ import { useVirtualCopy } from './useVirtualCopy.js'
 import { clearViewerJump, currentViewerJump, requestViewerJump, useViewerJump } from './jump.js'
 import { suffixMatches } from './resolve.js'
 
-/**
- * Code viewer (FR-6, C-3), read-only. No CodeMirror or Shiki: an editor engine is overkill here, and Shiki's default
- * engine is WASM, against Tauri's CSP (no `wasm-unsafe-eval`). Grayscale emphasis instead; "Open in IDE" for the rest.
- */
-/** `sessionId`: the session whose folder the file is in (#1209), read from its worktree; null for the project's own */
 export function CodeViewer({ projectId, sessionId = null }: { projectId: string; sessionId?: string | null }) {
-  // An IDE on this computer cannot open another machine's file (#82); VS Code over Remote-SSH can, where it reaches
   const remote = useProjectMachine(projectId) !== null
   const remoteIde = useRemoteIde(projectId)
   const platform = usePlatform()
   const path = useStore((s) => s.viewerPath)
   const setToast = useStore((s) => s.setToast)
-  // Hooks come before the `if (!path)` early return below — placed after it, the hook count would differ per render
   const sc = useShortcut()
   const jump = useViewerJump()
   const [file, setFile] = useState<FsFile | null>(null)
-  /**
-   * Shown on screen, not only as a toast: a link is checked when drawn (`knownFiles.ts`), not when clicked, and a tool
-   * card's path or an older host's link not at all, so a missing file still happens, and this overlay covers the 2.5s
-   * toast's lane, which would leave "Loading…" forever.
-   */
   const [error, setError] = useState<string | null>(null)
-  /** Several files end with the written path (resolve.ts): the person picks, as picking for them would be a guess */
   const [candidates, setCandidates] = useState<string[]>([])
-  /** A place already opened once — so if even that file cannot be read, the same place is not reopened forever */
   const resolved = useRef(new Set<string>())
-  /** The row a `path:123` click asked for — highlighted, because landing mid-file is disorienting */
   const [landedIndex, setLandedIndex] = useState(-1)
   const [query, setQuery] = useState('')
-  /** An SVG is both source and a picture, so the person picks which one to look at. */
   const [svgPreview, setSvgPreview] = useState(true)
   const scrollRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
-  /**
-   * The widest row drawn so far in this file (#139): an absolute row cannot widen its parent, so a `w-full` row paints
-   * only the visible width, and scrolling right loses a short row's background and sticky line number (GitPanel's
-   * `w-max min-w-full` covers only long lines). Only drawn rows can be measured; it never shrinks, so the view does not
-   * jump left when a long line scrolls away.
-   */
   const [rowsWidth, setRowsWidth] = useState(0)
 
   useEffect(() => {
@@ -67,14 +45,12 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     setLandedIndex(-1)
     setSvgPreview(true)
     if (!path) return
-    // While switching files or projects, a late response must never be drawn as **another file's content**
     let alive = true
     void platform.fs
       .readFile(projectId, path, sessionId ?? undefined)
       .then((f) => alive && setFile(f))
       .catch((e: unknown) => {
         if (!alive) return
-        // Not at the root is not a dead link (resolve.ts). Searched only after the read failed; the host holds the index
         void platform.fs
           .search(projectId, path, 20)
           .catch(() => [] as { path: string; name: string }[])
@@ -87,7 +63,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
             if (found.length === 1) {
               const target = found[0]!
               resolved.current.add(target)
-              // The line was asked for under the old path; ask again under the new one
               const jumpNow = currentViewerJump()
               if (jumpNow?.path === path) requestViewerJump(target, jumpNow.line)
               useStore.getState().openFile(target, projectId, sessionId)
@@ -95,7 +70,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
             }
             setCandidates(found.slice(0, 8))
             setError(errorMessage(e))
-            // No reason to stack a toast on top when the screen is already asking the person to pick a candidate
             if (found.length === 0) setToast(errorMessage(e))
           })
       })
@@ -115,7 +89,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     lines.forEach((l, i) => l.toLowerCase().includes(q) && hit.add(i))
     return hit
   }, [lines, query])
-  // Enter and ⇧Enter step through matches, wrapping (#183): in a virtual list an off-screen match is not found by eye
   const matchLines = useMemo(() => [...matches], [matches])
   const [matchAt, setMatchAt] = useState(-1)
   useEffect(() => setMatchAt(-1), [matchLines])
@@ -135,7 +108,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     virtualizer.scrollToIndex(matchLines[next]!, { align: 'center' })
   }
 
-  // Lands on a `path:123` line (#39), once `file` has rows. Clamped: an agent's line can outrun a stale or truncated file
   useEffect(() => {
     if (!file || !jump || jump.path !== path) return
     clearViewerJump()
@@ -144,15 +116,12 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     virtualizer.scrollToIndex(index, { align: 'center' })
   }, [file, jump, path, lines.length, virtualizer])
 
-  // Returns the same array if the virtual list's range is unchanged — remeasures only when the drawn rows change
   const virtualItems = virtualizer.getVirtualItems()
-  // Measured before painting — so a short row is never seen, even for one frame, painted only as wide as the visible width
   useLayoutEffect(() => {
     const el = rowsRef.current
     if (!el) return
     let widest = 0
     for (const row of Array.from(el.children)) {
-      // The row itself is the width of the container, so its content's (line number + code) width is summed instead
       let w = 0
       for (const cell of Array.from(row.children)) w += cell.getBoundingClientRect().width
       widest = Math.max(widest, Math.ceil(w))
@@ -160,7 +129,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
     if (widest > rowsWidth) setRowsWidth(widest)
   }, [virtualItems, file, showingImage, rowsWidth])
 
-  // Copy and ⌘A over rows that are not all mounted: one rule with the diff (useVirtualCopy)
   const copyLines = useMemo(() => lines.map((text) => ({ text })), [lines])
   const wholeText = useMemo(() => (file ? wholeFileText(file.text, file.truncated) : null), [file])
   const copyProps = useVirtualCopy({
@@ -190,7 +158,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" data-testid="code-viewer">
-      {/* The panel's tab row height (31px, PanelTabs), so this bar's line meets the tabs' line beside it */}
       <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
         <span className="readout truncate text-xs text-ink-muted" data-testid="viewer-path">
           {path}
@@ -322,11 +289,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
           {file.previewError ?? `Binary file (${formatBytes(file.bytes)})`}
         </p>
       ) : (
-        /*
-         * `tabIndex={0}` region, as GitPanel's diff (#139): it scrolls sideways, and at -1 the keyboard could not come back
-         * once focus left. Named just `Code`: the header states the path. 18px is estimateSize's row height, a number, not
-         * a step of the line-height scale, so a theme's `--leading-code` cannot desynchronise the rows from it.
-         */
         <div
           ref={scrollRef}
           role="region"
@@ -371,7 +333,6 @@ export function CodeViewer({ projectId, sessionId = null }: { projectId: string;
   )
 }
 
-/** The host is the primary gate; this keeps a malformed adapter response from becoming a data URL. */
 function isViewerImage(image: NonNullable<FsFile['image']>): boolean {
   return ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/svg+xml'].includes(
     image.mime,

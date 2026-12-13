@@ -24,21 +24,7 @@ import type { SandboxGit } from './sandbox.js'
 export { CODEX_TOOL_TIMEOUT_SEC, LAZY_RESUME_WAIT_MS, repoFilesConfig }
 
 
-/**
- * Codex adapter (protocol and approval-override verification completed in M0).
- *
- * Design verification target (A-4): does adding only this directory leave the UI and core
- * unchanged? Rule: Codex types end here — the only thing that leaves is NormalizedEvent.
- */
-
-/**
- * The verbosity levels (#54). `model/list` does not report them per model, so we write them here
- * instead — but tied to the generated type (generated/Verbosity.ts, extracted by ts-rs from codex
- * source): if codex adds or removes a level, one of the two checks below **fails at compile time**.
- * Measured (codex exec, same question): low 82 words, high 269 words — the names earn their keep.
- */
 const CODEX_VERBOSITIES = ['low', 'medium', 'high'] as const satisfies readonly Verbosity[]
-// Checks that no level is missing — satisfies only catches a "wrong value", not a "missing value"
 type MissingVerbosity = Exclude<Verbosity, (typeof CODEX_VERBOSITIES)[number]>
 const _allVerbositiesListed: MissingVerbosity extends never ? true : never = true
 void _allVerbositiesListed
@@ -46,13 +32,11 @@ void _allVerbositiesListed
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
   constructor(private readonly deps: { git: SandboxGit }) {}
-  /** The API a ChatGPT sign-in talks to, or the one a key's base URL names (`AgentAdapter.apiUrl`, `codexApiUrl`) */
   apiUrl(): Promise<string> {
     return codexApiUrl()
   }
   readonly cacheBilling = 'openai' as const
   readonly contextAtRequest = true
-  /** What Codex offers against what this adapter limits (#270) */
   readonly surface = CODEX_SURFACE
 
   readonly descriptor: ToolDescriptor = {
@@ -64,17 +48,13 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   readonly capabilities: AdapterCapabilities = {
-    approvals: true, // Measured in M0: thread/start's approvalPolicy overrides the global setting
-    contextUsage: 'exact', // thread/tokenUsage/updated
-    resume: true, // thread/resume
-    autoTitle: true, // thread/name/updated
+    approvals: true,
+    contextUsage: 'exact',
+    resume: true,
+    autoTitle: true,
     attachments: ['image', 'file'],
     verbosities: [...CODEX_VERBOSITIES],
-    // The app-server's writer lock ("already has an active writer" — the error client.ts
-    // translates). This is a guarantee that every record change while we hold the handle is ours,
-    // and the sessions module marks a catch-up skip on top of it (the basis for skipping a 48.6MB/8-second thread/read).
     exclusiveWriter: true,
-    // Child agents, from their threads' status and turns (#290), and a command or an active goal kept past a turn (#2027): CodexChildTracker
     backgroundTasks: true,
     toolDeferral: false,
     instructionChannel: 'developer',
@@ -82,25 +62,14 @@ export class CodexAdapter implements AgentAdapter {
     builtInSubagents: true,
     subagentTool: CODEX_SUBAGENT_TOOL,
     peerMessaging: false,
-    // 0.160 TurnStartParams: turn/start steers an already-active regular turn; compact/review input is queued.
     midTurnInput: true,
-    /*
-     * Put to sleep like Claude (#568, #2027; docs/plans/sleep-every-tool.md §3a, measured 2026-11-13 on codex-cli 0.160.0,
-     * gpt-5.6-luna): the woken turn read the cache as the live one did (.99 against .91-.97 live, at 2 and 16 min, rollouts
-     * of 1, 47 and 513 MB), and the wake added 3.4-4.8 s, nearly all of it the new process's first model request: a new
-     * app-server was ready in 30-70 ms and `thread/resume` without turns took 33-73 ms even for 513 MB.
-     */
     sleep: true,
   }
 
   launchSettingsFingerprint(settings: import('../contract.js').LaunchSettings): string {
-    // The working directory participates in the sandbox roots. Bump the version when the
-    // adapter derives a different sandbox, network or bridge launch policy from these settings.
-    // v2: #597 changes auto's sandbox to full access. Kept sessions must restart to pick it up.
     return JSON.stringify({ v: 2, cwd: settings.cwd, permission: settings.permissionPreset, sandbox: permissionOptionsFor(settings.permissionPreset).sandbox, trusted: !!settings.projectTrusted, noSettings: !!settings.noSettingFiles })
   }
 
-  /** The installed Codex CLI (#297), from npm's `package.json` where it came from npm, else `codex --version` */
   installedVersion(): Promise<string | null> {
     return installedCliVersion('codex', '@openai/codex')
   }
@@ -110,7 +79,6 @@ export class CodexAdapter implements AgentAdapter {
     try {
       const { stdout } = await execTool('codex', ['--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
-      // Login status is judged by whether the auth file exists (cheap — no need to start the CLI)
       const loggedIn = existsSync(join(codexHome(), 'auth.json'))
       return {
         tool: 'codex',
@@ -132,39 +100,20 @@ export class CodexAdapter implements AgentAdapter {
     return listCodexThreads(cwd, limit, toolCommand('codex'))
   }
 
-  /**
-   * Deletes the original thread (the thread/delete RPC). A short-lived client: the session has already
-   * been disposed of, so there is no process left to hold onto.
-   * This call is what makes the tool itself reclaim the rollout file (measured: a 550MB one
-   * disappears here).
-   */
   async deleteExternalConversation(externalId: string, cwd: string): Promise<void> {
     await withCodexClient({ cwd, command: toolCommand('codex') }, async (client) => {
       try {
         await client.request('thread/delete', { threadId: externalId })
       } catch (e) {
-        /*
-         * **Asking to delete something that does not exist is not a failure.** Measured: codex issues the thread id at
-         * thread/start and writes the rollout file on **the first turn**, so a session with no message has no file and
-         * thread/delete rejects it with -32600 "no rollout found for thread id". Thrown, it would stop the sessions module and
-         * leave the session row and the worktree undeleted; nothing is left on the tool side, so it is success.
-         * Any other failure is thrown: answering "deleted" while the original still exists is the worst outcome.
-         */
         if (!/no rollout found/i.test((e as Error).message)) throw e
       }
     })
   }
 
-  /** The last compact summary of a dead codex process (#78) — read from the rollout file, with no binary involved (rollout.ts) */
   async lastCompactSummary(externalId: string): Promise<string | null> {
     return rolloutLastCompactSummary(externalId)
   }
 
-  /**
-   * Account usage (FR-9).
-   * Asked with a short-lived client, since it has nothing to do with any session — we do not
-   * pile the lookup onto a thread that is mid-conversation.
-   */
   async listUsage() {
     return readCodexUsage(toolCommand('codex'))
   }
@@ -179,16 +128,6 @@ export class CodexAdapter implements AgentAdapter {
 
   async createSession(opts: CreateSessionOpts, emit: EventSink): Promise<SessionHandle> {
     const session = new CodexSession(opts, emit, this.deps.git)
-    /*
-     * **Resume works like Claude's — we do not make the person wait for it** (dogfooding: the same thread took 3 seconds
-     * in the CLI, 13+ seconds on our path, thread/resume re-reading the whole file). Resume already knows the thread id,
-     * so handing out the handle early loses nothing; send gets queued on ready. The answer carries no history
-     * (`excludeTurns`, #342), but what Codex spends loading a long rollout is not measured, so the early handle stays.
-     *
-     * We do wait synchronously for 3 seconds, though: a lock error ("already has an active writer") arrives in ~0.3s
-     * (measured), and it has to be thrown within this window, so the session says at once that it is open elsewhere.
-     * A brand-new thread (thread/start) waits to completion: resume is only possible once an id exists (M1.5 defect 5).
-     */
     if (opts.resumeExternalId) {
       session.externalId = opts.resumeExternalId
       const outcome = await raceTimeout(
@@ -212,12 +151,6 @@ export class CodexAdapter implements AgentAdapter {
     try {
       await session.ready
     } catch (err) {
-      /*
-       * A session that failed to become ready never has its handle handed out — there is nobody
-       * left to call dispose on it. If we did not reclaim the app-server the constructor already
-       * started here, a child process would leak silently, one at a time, every time resuming a
-       * locked thread failed.
-       */
       await session.dispose().catch(() => {})
       throw err
     }

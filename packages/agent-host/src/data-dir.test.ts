@@ -1,14 +1,10 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
-import { chmodSync, existsSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { DATA_DIR_LEGACY } from '@cc/protocol'
+import { chmodSync, existsSync, readdirSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
-import { chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
+import { dirname, join, resolve, sep } from 'node:path'
+import { assistantAgentsRoot, assistantHome, chooseDataDir, dataRoot, keepDataFolderPrivate, migrateLegacyDataDir, privateDataFolderFor } from './data-dir.js'
 
-/**
- * This function moves **the folder holding the user's conversation history**.
- * So what is being tested is less "does it move" than **"in which cases does it leave things
- * alone."**
- */
 let root = ''
 const seed = (dir: string, body: string) => {
   mkdirSync(dir, { recursive: true })
@@ -22,7 +18,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 describe('data folder move', () => {
   it('moves everything whole (content unchanged) when only the old folder exists', () => {
-    const from = join(root, '.control-center') // legacy-name
+    const from = join(root, DATA_DIR_LEGACY.prod)
     const to = join(root, '.centralu')
     seed(from, 'real conversation history')
     writeFileSync(join(from, 'store.db-wal'), 'the WAL too')
@@ -31,47 +27,38 @@ describe('data folder move', () => {
 
     expect(existsSync(from)).toBe(false)
     expect(readFileSync(join(to, 'store.db'), 'utf8')).toBe('real conversation history')
-    // Leaving the WAL behind would lose tens of megabytes of recent conversation — the reason the
-    // whole folder is moved
     expect(readFileSync(join(to, 'store.db-wal'), 'utf8')).toBe('the WAL too')
   })
 
   it('does **nothing** when the new folder already exists', () => {
-    const from = join(root, '.control-center') // legacy-name
+    const from = join(root, DATA_DIR_LEGACY.prod)
     const to = join(root, '.centralu')
     seed(from, 'old record')
     seed(to, 'new record')
 
     expect(migrateLegacyDataDir(from, to)).toBe(false)
 
-    // Merging the two is not ours to decide — we do not know which one is the real one. Both are left in place
     expect(readFileSync(join(to, 'store.db'), 'utf8')).toBe('new record')
     expect(readFileSync(join(from, 'store.db'), 'utf8')).toBe('old record')
   })
 
   it('silently does nothing when the old folder does not exist (a fresh install)', () => {
-    expect(migrateLegacyDataDir(join(root, '.control-center'), join(root, '.centralu'))).toBe(false) // legacy-name
+    expect(migrateLegacyDataDir(join(root, DATA_DIR_LEGACY.prod), join(root, '.centralu'))).toBe(false)
     expect(existsSync(join(root, '.centralu'))).toBe(false)
   })
 
   it('does not damage the old folder when the move fails', () => {
-    const from = join(root, '.control-center') // legacy-name
+    const from = join(root, DATA_DIR_LEGACY.prod)
     seed(from, 'record that must survive')
-    // A destination that cannot be moved to (the parent is a file, so the directory cannot be created)
     const blocker = join(root, 'blocker')
     writeFileSync(blocker, 'x')
 
     expect(migrateLegacyDataDir(from, join(blocker, 'nested', '.centralu'))).toBe(false)
 
-    // If it failed, the original must be left untouched — no state is created where only half of it remains
     expect(readFileSync(join(from, 'store.db'), 'utf8')).toBe('record that must survive')
   })
 })
 
-/*
- * The data folder was 0755 with store.db and host.log 0644 (#838): on a machine with other accounts, any of them could
- * read every conversation. The folder is made its owner's only, and the files that hold the most with it.
- */
 describe.skipIf(process.platform === 'win32')('the data folder is its owner’s only', () => {
   const mode = (p: string) => statSync(p).mode & 0o777
 
@@ -88,7 +75,6 @@ describe.skipIf(process.platform === 'win32')('the data folder is its owner’s 
     expect([mode(join(dir, 'store.db')), mode(join(dir, 'store.db-wal')), mode(join(dir, 'host.log'))]).toEqual([0o600, 0o600, 0o600])
     expect(mode(join(dir, 'notes.txt'))).toBe(0o644)
     expect(changed).toHaveLength(4)
-    // Once private, nothing more to say
     expect(keepDataFolderPrivate(dir)).toEqual([])
   })
 
@@ -113,10 +99,8 @@ describe.skipIf(process.platform === 'win32')('the data folder is its owner’s 
   })
 })
 
-// Compared as real paths (#838 review): a trailing slash or a link to the data folder used to skip the mode fix
 describe('which folder is the data folder to make private', () => {
   it('the store’s folder when it is the data folder, however the data folder is spelled; none elsewhere', () => {
-    // native: on Windows the temp folder can be an 8.3 short name (RUNNER~1), which only the native call expands, as canonicalPath does
     const data = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-private-')))
     try {
       expect(privateDataFolderFor(join(data, 'store.db'), `${data}${sep}`)).toBe(data)
@@ -142,7 +126,6 @@ describe('which data folder the host uses (#973)', () => {
   it('uses CC_DATA_DIR when it is set, in development too, and moves no legacy folder into it', () => {
     expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me')).toEqual({ dir: '/tmp/x', legacy: null })
     expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x', CC_DEV: '1' }, '/home/me')).toEqual({ dir: '/tmp/x', legacy: null })
-    // A --db does not move a CC_DATA_DIR that is set
     expect(chooseDataDir({ CC_DATA_DIR: '/tmp/x' }, '/home/me', join('/elsewhere', 'store.db'))).toEqual({ dir: '/tmp/x', legacy: null })
   })
 
@@ -153,21 +136,31 @@ describe('which data folder the host uses (#973)', () => {
   })
 
   it('falls back to the home folder, dev apart from the packaged app, with the legacy folder to move', () => {
-    expect(chooseDataDir({}, '/home/me')).toEqual({ dir: join('/home/me', '.centralu'), legacy: join('/home/me', '.control-center') }) // legacy-name
+    expect(chooseDataDir({}, '/home/me')).toEqual({ dir: join('/home/me', '.centralu'), legacy: join('/home/me', DATA_DIR_LEGACY.prod) })
     expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me')).toEqual({
       dir: join('/home/me', '.centralu-dev'),
-      legacy: join('/home/me', '.control-center-dev'), // legacy-name
+      legacy: join('/home/me', DATA_DIR_LEGACY.dev),
     })
   })
 })
 
 describe('the root of the data folder', () => {
-  // The guard behind "never write to the real data folder": tests point CC_DATA_DIR at a temp folder.
-  // The variable is stubbed, and vitest undoes the stub (#845)
   it('is CC_DATA_DIR when it is set, and the home folder otherwise', () => {
     vi.stubEnv('CC_DATA_DIR', join(root, 'chosen'))
     expect(dataRoot()).toBe(join(root, 'chosen'))
     vi.stubEnv('CC_DATA_DIR', '')
     expect(dataRoot()).toBe(join(homedir(), '.centralu'))
+  })
+})
+
+describe("the Assistant's folders", () => {
+  it("the Assistant's own folder is a new empty one in the data folder, apart from the folders of the sessions it starts, whose writes would reach the session that directs every other one", () => {
+    vi.stubEnv('CC_DATA_DIR', join(root, 'data'))
+    const home = assistantHome()
+    expect(readdirSync(home)).toEqual([])
+    expect(dirname(home)).toBe(join(root, 'data'))
+    expect(home).not.toBe(assistantAgentsRoot())
+    expect(home.startsWith(`${assistantAgentsRoot()}${sep}`)).toBe(false)
+    expect(assistantAgentsRoot().startsWith(`${home}${sep}`)).toBe(false)
   })
 })

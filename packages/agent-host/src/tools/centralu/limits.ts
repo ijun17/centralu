@@ -11,21 +11,14 @@ import { flowAnswer, command } from './command.js'
 import type { ToolContext } from '../context.js'
 import { DAY_MS, HOUR_MS } from '../../kernel/time-constants.js'
 
-/*
- * Limits: on agents (how deep sessions start others), the standing approval rules, and the usage history a
- * pace is weighed against. Changing a limit waits for the person's card; removing a rule acts at once.
- */
-
 export const LIMITS = [
   command('limits', {
     name: 'set_agent_limits',
     about: "Changes how many levels of sessions a project may have. The person approves a card first.",
     asks: () => 'to change the limits on agents',
     args: z.object({
-      // The first level and at least one below it, up to the deepest the setting allows
       levels: z.number().int().min(2).max(AGENT_DEPTH_MAX + 1).describe("2 to 4: a session the person starts is level 1, its children 2, and none starts a child past the last level."),
     }),
-    // The setting is stored as the levels below the first, as the window sets it
     run: ({ levels }, ctx) => flowAnswer(ctx.trust.setLimits(ctx.sessionId, { levels }, ctx.signal)),
   }),
   command('limits', {
@@ -56,7 +49,6 @@ export const LIMITS = [
   }),
 ]
 
-/** One approval rule: what it answers, for whom, where and since when */
 function ruleLine(r: ApprovalRuleRow, o: RuleOwners): string {
   const project = r.projectId ? o.all.projects.find((p) => p.id === r.projectId) : undefined
   const sessionName = r.sessionId ? o.sessions.get(r.sessionId) : undefined
@@ -72,8 +64,6 @@ function ruleLine(r: ApprovalRuleRow, o: RuleOwners): string {
   return `- [${r.id}] ${decision} ${shown(r.matcher)} for ${owner}${machine}, since ${new Date(r.createdAt).toISOString().slice(0, 10)}`
 }
 
-/** The trust answers of the limits area: the approval rules and the limits on agents */
-/** The limits by name, as the answers say them */
 const LIMIT_NAMES: Record<LimitValue['key'], string> = { agentDepth: 'Levels of sessions in a project' }
 const limitWords = (limits: readonly LimitValue[]): string => limits.map((l) => `${LIMIT_NAMES[l.key]} ${l.value}`).join('; ')
 
@@ -96,10 +86,6 @@ export const LIMIT_TRUST_TEXTS = {
 
 const num = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n))
 
-/**
- * The Assistant's `usage_history` (docs/agent-host/usage.md "Usage over time"): the top keys by tokens with their cache hit rate and
- * rebuilds, then how each limit window moved. A few lines: it is read to pace work, so it stays short.
- */
 export function usageHistoryText(h: UsageHistory, days: number, sums: Pick<ToolContext['usage'], 'addRow' | 'tokensOf'>): string {
   const total = new Map<string, { name: string; row: UsageHistoryRow }>()
   for (const r of h.rows) {

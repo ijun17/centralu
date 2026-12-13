@@ -8,10 +8,6 @@ import { alive, cleanUp, plantTreeScript, settle, treePids } from '../packages/a
 import { latestEnv, runSurfaceDrift, skippedTools, type Gh } from '../scripts/surface-drift.mjs'
 import { SLOW } from './test-timing.js'
 
-/*
- * The weekly run (#270) with recorded readings and a fake gh: what it files, when it leaves an issue alone, and when it
- * goes red. The readings are cut from the real ones: the Codex adapter's baseline (codex-cli 0.160.0) against 0.163.0.
- */
 const baseline = {
   recorded: '2026-10-18',
   version: 'codex-cli 0.160.0',
@@ -34,7 +30,6 @@ const surfaceOf = (reading: ToolSurface | Error, over: Partial<AdapterSurface> =
 })
 const env: SurfaceEnv = { packageDir: async () => '', run: async () => '', tempDir: () => '' }
 
-/** A fake gh: answers `issue list` from `open`, records every call */
 function fakeGh(open: { number: number; body: string }[] = []) {
   const calls: { args: readonly string[]; input?: string }[] = []
   const gh: Gh = async (args, input) => {
@@ -159,7 +154,6 @@ describe('the surface drift run', () => {
 
 describe('the real environment the run reads tools in', () => {
   let dir = ''
-  // Read again here, so a run that failed before it read them still has its tree ended
   const pidsOf = () => (dir ? treePids(join(dir, 'pids')) : [])
   afterEach(async (test) => {
     await cleanUp(pidsOf(), test)
@@ -167,11 +161,6 @@ describe('the real environment the run reads tools in', () => {
     dir = ''
   })
 
-  /*
-   * The tool answers nothing to `--version` and has started a child, which started its own, both outside the tool's job
-   * on Windows (`plantTreeScript`). It is on PATH as a `.cmd` shim on Windows (which the run starts through its entry, as
-   * npm's) and as a shell script elsewhere.
-   */
   it('ends a tool that never answers, and what it started, at the run limit (#2346)', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-drift-hang-'))
     const pidFile = join(dir, 'pids')

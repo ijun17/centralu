@@ -2,14 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { attachCommitSessions, looksLikeGitCommit, parseCommitSha } from './git-attrib.js'
 import type { GitCommit } from '@cc/protocol'
 
-/** Commit attribution (#50) — the contract for the side that picks it up from tool output, without a hook */
-
 describe('parseCommitSha', () => {
   it('picks it up from the [branch hash] line of git commit output', () => {
     expect(parseCommitSha('[main 4ce6fc7] fix(grid): columns\n 3 files changed')).toBe('4ce6fc7')
     expect(parseCommitSha('[feature/x abc1234def] msg')).toBe('abc1234def')
     expect(parseCommitSha('[detached HEAD 9f8e7d6] msg')).toBe('9f8e7d6')
-    // the root commit
     expect(parseCommitSha('[main (root-commit) 1a2b3c4] first')).toBe('1a2b3c4')
   })
 

@@ -1,5 +1,3 @@
-// close_issue (#2488): an issue that plans items closes only when each was built, carried by another issue or dropped with a
-// reason; and the same question for an issue a pull request closes, which queue_merge and integrate ask.
 import { z } from './runtime/centralu-app-runtime.mjs'
 import { forget, itemInput, itemOf } from './board.mjs'
 import { GitHubError, ownFailure, postComment, readIssue, readRepo, readRepoFile, setIssueClosed } from './github.mjs'
@@ -13,10 +11,6 @@ import { privateWords } from './words-tools.mjs'
 
 const HOW = 'tick it, name the issue or pull request that carries it (#N), or add "dropped: <why>" to it'
 
-/**
- * The items an issue's body plans, then those of each plan section it cites, read from the default branch; the citations that did
- * not read (`unread`), and the plans it names with no section, whose items are not read (`bare`, a warning).
- */
 async function issueItems(repo, body) {
   const items = planItems(body)
   const unread = []
@@ -37,10 +31,6 @@ async function issueItems(repo, body) {
 const cut = (text) => (text.length > 100 ? `${text.slice(0, 99)}…` : text)
 const itemLine = (item, n) => `item ${n}: "${cut(item.text)}" (${item.where})`
 
-/**
- * The open issues among `issues` (as closedIssues names them) that plan items gone nowhere: a problem for each, which says how
- * to account for them or leave the issue open. An issue or a plan that does not read is a warning; an outage is thrown, as for any read.
- */
 export async function itemsLeftProblems(repo, issues, what) {
   const problems = []
   const warnings = []
@@ -70,7 +60,6 @@ export async function itemsLeftProblems(repo, issues, what) {
 
 const REASONS = { completed: 'completed', 'not planned': 'not_planned' }
 
-/** What the closing comment says of each item: where it went, as `items` gives it or as the issue says. */
 function itemRecord(item, n, given) {
   const to = given ?? (item.state === 'ticked' ? 'done (ticked)' : 'as the item says')
   return `- Item ${n}, "${cut(item.text)}": ${to}`
@@ -85,7 +74,6 @@ async function closeIssueChecked({ item, comment, reason = 'completed', items: g
   if (issue.pull) throw new GitHubError('input', `${want.ref} is a pull request; close_issue closes issues (a pull request closes when it lands, or with gh pr close).`)
   if (issue.state !== 'OPEN') throw new GitHubError('input', `${want.ref} is closed already; nothing was sent to GitHub.`)
   const { items, unread, bare } = await issueItems(want.repo, issue.body)
-  // A citation that does not read would close the issue with its plan unchecked: the issue's citation is fixed first
   problems.push(...unread.map((u) => `${u}: correct the citation in ${want.ref}, or take it out if the plan is not its plan.`))
   const given = new Map()
   for (const [k, to] of Object.entries(givenItems)) {
@@ -97,7 +85,6 @@ async function closeIssueChecked({ item, comment, reason = 'completed', items: g
       problems.push(...publicTextProblems(to, words, `items.${k}`))
     }
   }
-  // Not planned too: an item left is dropped only with its own reason, or switching the reason would get past this
   const open = items.map((x, i) => ({ item: x, n: i + 1 })).filter((x) => !x.item.state && !given.has(x.n))
   if (open.length)
     problems.push(`${want.ref} plans ${plural(open.length, 'item')} not built, carried or dropped. For each, in ${want.ref}: ${HOW}; or give items: { "<n>": "#N" or "dropped: <why>" }, which the closing comment records.`)
@@ -109,7 +96,6 @@ async function closeIssueChecked({ item, comment, reason = 'completed', items: g
   const body = record.length ? `${said}\n\nPlanned items (${items.length}):\n${record.join('\n')}` : said
   const warnings = [...bare, ...foreignBareIssueWarnings(body, want.repo, 'The comment')]
   if (dryRun) return linesAnswer(`Ready to close ${want.ref} as ${reason} (dry run, nothing sent). The comment:`, [['body', '', [body]], ['warnings', 'Warnings:', warnings]], { ok: true, body })
-  // The record first, so a closed issue always says where its items went; a close that fails after it leaves the issue open, and closing again posts a second record
   let c
   try {
     c = await postComment(want.repo, want.number, body)

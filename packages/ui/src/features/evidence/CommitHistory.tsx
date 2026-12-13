@@ -11,14 +11,9 @@ import { EmptyState } from '../../components/EmptyState.jsx'
 import { useLoad } from '../../app/useLoad.js'
 import { useGitRefreshKey } from './GitChanges.jsx'
 
-/**
- * The History tab, where the log is read (#21). A full-width tab has room for the lane graph beside the date; a click
- * opens the commit in the wide overlay (`openCommit`).
- */
 export function CommitHistory({ projectId }: { projectId: string }) {
   const platform = usePlatform()
   const openCommit = useStore((s) => s.openCommit)
-  // The commit the wide view shows is the selected row, as with a changed file or a tree row
   const openSha = useStore((s) => (s.overlay?.kind === 'git' && s.overlay.sub === 'history' ? (s.overlay.sha ?? null) : null))
   const touched = useGitRefreshKey(projectId)
   const log = useLoad(() => platform.git.log(projectId, COMMIT_LIMIT), [platform, projectId], [touched])
@@ -30,7 +25,6 @@ export function CommitHistory({ projectId }: { projectId: string }) {
     return { rows, lanes: laneCount(rows) }
   }, [commits])
 
-  // A failed read is never "No commits yet" (#850 item 8): it stands in place of no history, or above a stale one
   const failed = log.error !== null && (
     <LoadFailed
       what="the history"
@@ -65,7 +59,6 @@ export function CommitHistory({ projectId }: { projectId: string }) {
         {commits.map((c, i) => (
           <li key={c.sha}>
             <button
-              /* A fixed height, so the graph's lines meet at row boundaries */
               className={`flex w-full items-center gap-1.5 pr-3 text-left transition-colors ${
                 openSha === c.sha ? 'bg-surface-selected' : 'hover:bg-surface-hover/20'
               }`}
@@ -74,7 +67,6 @@ export function CommitHistory({ projectId }: { projectId: string }) {
               data-testid={`history-commit-${c.shortSha}`}
               title={`${c.subject} — ${c.author}`}
             >
-              {/* The graph pads its own left (PAD_L); px-3 here would double it */}
               <CommitGraph row={graph.rows[i]!} commit={c} lanes={graph.lanes} head={i === 0} />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate text-sm ${openSha === c.sha ? 'text-ink' : 'text-ink-muted'}`}>
@@ -85,7 +77,6 @@ export function CommitHistory({ projectId }: { projectId: string }) {
                   {[
                     ...(withAuthor ? [c.author] : []),
                     ...(c.parents.length > 1 ? ['merge'] : []),
-                    // The session that made it (#50), observed without a hook; absent for a person's commit
                     ...(c.sessionName ? [c.sessionName] : []),
                   ].map((text) => ` · ${text}`).join('')}
                 </span>
@@ -94,7 +85,6 @@ export function CommitHistory({ projectId }: { projectId: string }) {
           </li>
         ))}
       </ul>
-      {/* A silent cut would claim there are no older commits */}
       {commits.length >= COMMIT_LIMIT && (
         <p
           className="shrink-0 border-t border-line px-3 py-1.5 text-2xs text-ink-faint"

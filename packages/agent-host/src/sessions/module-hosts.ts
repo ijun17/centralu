@@ -12,10 +12,6 @@ import type { SessionHandoff } from './handoff/index.js'
 import type { LevelsAllowed } from './levels.js'
 import type { SessionCore } from './session-core.js'
 
-/**
- * What the MCP module's tools reach of the sessions (design §10): who a session is, the levels, the cards, the linked machines'
- * list, and the Assistant's commands. The module ports its tools call come from the assembly, not from here
- */
 export type ToolsHost = Pick<SessionCore, 'meta'> & {
   readonly levelsAllowed: LevelsAllowed
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
@@ -28,17 +24,10 @@ export type ToolsHost = Pick<SessionCore, 'meta'> & {
 
 type EveryHost = ProjectsDeps['host'] & PreferencesDeps['host'] & UpdatesDeps['host'] & MachinesDeps['host'] & AppsDeps['host'] & MailDeps['host'] & ToolsHost
 
-/** Each module's words, as the assembly hands them (tools/host-texts.ts `HOST_TEXTS.modules`): they never pass through the sessions' parts */
 export type ModuleTexts = Pick<EveryHost, 'creationTexts' | 'registryTexts' | 'trustTexts' | 'preferencesTexts' | 'updatesTexts' | 'machineTexts' | 'appCheckTexts' | 'appUpkeepTexts' | 'mailSessionTexts' | 'archiveTexts'>
 
-/** What the hosts below are read from of the sessions: the sessions' members each module's host names */
 export type ModuleHostsSource = Omit<EveryHost, keyof ModuleTexts>
 
-/**
- * What each module built over the sessions is handed (docs/architecture.md §2), and the MCP module: only the members its own host type
- * names, each read from the sessions' parts when used (a text, the store and the tables as they are). A module reaches another module
- * through the port the assembly hands it, never through these
- */
 export type ModuleHosts = {
   readonly projects: ProjectsDeps['host']
   readonly preferences: PreferencesDeps['host']

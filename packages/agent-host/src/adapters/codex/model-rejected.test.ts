@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelRejection, turnError } from './model-rejected.js'
 
-/**
- * Which failures are "the provider refuses this session's model" (#1369): only those whose sentence has the model as
- * its subject. Picking another model is the fix for them, and retrying is not.
- */
 const bad = (message: string) =>
   JSON.stringify({ type: 'error', status: 400, error: { type: 'invalid_request_error', message } })
 
@@ -39,7 +35,6 @@ describe('modelRejection', () => {
     const plain = "The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account."
     expect(modelRejection(plain, 'badRequest')?.model).toBe('gpt-5.5')
     expect(modelRejection(plain, null)).toBeNull()
-    // The catch-all names nothing: it reads as no kind, the provider's 400 must still be there
     expect(modelRejection(plain, 'other')).toBeNull()
     expect(modelRejection(bad(plain), 'other')?.model).toBe('gpt-5.5')
     for (const kind of ['usageLimitExceeded', 'contextWindowExceeded', 'unauthorized', { httpConnectionFailed: { httpStatusCode: 400 } }]) {
@@ -54,7 +49,6 @@ describe('modelRejection', () => {
     expect(modelRejection(plain, 'modelNotFound')?.model).toBe('gpt-5.5')
     expect(modelRejection(plain, { modelNotFound: {} })?.model).toBe('gpt-5.5')
     expect(turnError(plain, 'modelNotFound')).toMatchObject({ retryable: false, data: { reason: 'model_rejected', model: 'gpt-5.5' } })
-    // Not named: no model to show, so it stays the ordinary failure it was
     expect(turnError('Model not found', 'modelNotFound')).toMatchObject({ retryable: true })
     expect(turnError("Tool 'image_generation' is not supported with model 'gpt-5-nano'.", 'modelNotFound')).toMatchObject({ retryable: true })
   })

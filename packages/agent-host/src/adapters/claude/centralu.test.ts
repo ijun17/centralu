@@ -10,16 +10,6 @@ import { CLAUDE_CENTRALU_SCENARIOS } from './centralu-scenarios.test-helpers.js'
 import { ClaudeAdapter } from './index.js'
 import { CLAUDE_RECORDINGS, recordedVersion } from './recorded.test-helpers.js'
 
-/**
- * Claude Code calling Centralu's own tools, as a real host served them (`scripts/frames-record-host.mts claude`, #1498): the CLI's
- * stream-json at its process, replayed through the real SDK and adapter. Centralu's tools are an in-process MCP server of the host,
- * so the CLI's calls to it (`mcp_message`) are in the recording with the host's answers; the replay has no host, so those answers
- * are not compared (`streamJsonCodec`'s `hostAnswers`), while what the CLI then does with them (the call and its result as the
- * screen draws them) is read from the events. The tools the host served are stand-ins that note what the adapter handed them (the
- * arguments the CLI's call carried, through the adapter's MCP server to the session's one door), so a call that never reached
- * it, or reached it with other arguments, fails.
- */
-
 async function replay(name: string) {
   const handed: Handed[] = []
   const dir = recordedVersion(name)
@@ -31,7 +21,6 @@ async function replay(name: string) {
     async run(d) {
       for (const raw of spec.turns) {
         const text = raw.replaceAll('{other}', 'frames-record-other')
-        // As the host sends a person's message: named, so the CLI says it back on the input
         d.session().send(text, { id: centraluInputId() })
         await d.waitFor(`the end of the turn "${text.slice(0, 30)}"`, (e) => e.type === 'turn_complete' || e.type === 'error')
       }
@@ -72,7 +61,6 @@ describe(`Claude Code calling Centralu's tools through a host (${recordedVersion
     expect(of(events, 'approval_request')).toEqual([])
   })
 
-  // Recorded before #2633, when a mail send to a started agent gave it more work (#1948): the recording keeps that build's words
   it('centralu-session: a mail send to the started agent, and agent_session waiting for its answer, as recorded; the tools are looked up first as they are deferred', async () => {
     const { events } = await replay('centralu-session')
     expect(of(events, 'tool_call').map((c) => c.summary.tool)).toEqual(expect.arrayContaining(['mcp__centralu__start_agent', 'ToolSearch', 'mcp__centralu__mail', 'mcp__centralu__agent_session']))
@@ -102,7 +90,6 @@ describe(`Claude Code calling Centralu's tools through a host (${recordedVersion
 })
 
 describe('what the adapter hands Centralu’s tools when the CLI calls them', () => {
-  // These runs were recorded with the tools before #2633: only `mail` is still served, so only its call reaches the session's tools
   it("centralu-session: the mail send reaches the session's tools with the fields the tool's schema has (its old `to` and `text` beside the action are not); the calls of tools no longer served reach nothing", async () => {
     const { events, handed } = await replay('centralu-session')
     expect(of(events, 'tool_call').find((c) => c.summary.centralu?.tool === 'mail')?.input).toMatchObject({ action: 'send', text: 'Reply with exactly: two' })

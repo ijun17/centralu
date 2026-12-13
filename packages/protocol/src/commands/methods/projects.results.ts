@@ -3,7 +3,6 @@ import { Attachment, GitBranch, GitCommit, GitDiff, GitFileStatus } from '../../
 import { FsEntry, FsFile } from '../files.js'
 import { ProjectInfo, SavedCommand } from '../projects.js'
 
-/** Results of the `projects` methods, read through `parseRpcResult`. Params and what each method does: ./projects.params.ts */
 export const projectsResults = {
   'git.status': z.array(GitFileStatus),
   'git.diff': GitDiff,
@@ -47,7 +46,6 @@ export const projectsResults = {
     project: z.object({ id: z.string(), name: z.string() }).nullable(),
   }),
   'projects.create': ProjectInfo,
-  /** `base`: where its branch forked, as a local worktree start words it (#1488) */
   'places.make': ProjectInfo.extend({ base: z.string() }),
   'projects.createPreview': z.object({
     parent: z.string(),

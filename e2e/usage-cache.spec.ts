@@ -1,17 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './fixtures/control.js'
 
-/**
- * The prompt cache in the usage gauge (docs/agent-host/prompt-cache.md): one line in the donut's tooltip, and the breakdown in
- * the dropdown its click opens. The figures are the mock's, as a host would answer them; how a host counts them is
- * unit-tested where it is done (`cache-ledger.test.ts`, the adapters' normalize tests).
- */
-
 type MockWindow = { __mock: any; __store: any }
 
 const HOUR = 3600_000
 
-/** The answer a host gives: Claude mostly hits (94.1%) with six rebuilds, Codex reports reads only (90.5%) */
 function figures(here: string) {
   const now = Date.now()
   const since = new Date(now - 5 * HOUR).toISOString()
@@ -59,7 +52,6 @@ function figures(here: string) {
         },
       ],
     },
-    // A linked machine counts its own: 71.0%, a session of its own (the hub qualifies the id)
     'box.claude': {
       writes: true,
       countingSince,
@@ -89,7 +81,6 @@ async function answer(page: Page, cacheStats: unknown): Promise<void> {
     }
     m.cacheStats = c
   }, cacheStats)
-  // The donuts ask on mount and when the host connection comes back: this is the second
   await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
   await expect(page.getByTestId('connection')).toBeVisible()
   await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
@@ -120,7 +111,6 @@ test('the gauge says the cache hit rate on hover, and its dropdown breaks it dow
     await expect(page.getByTestId('usage-cache-causes')).toHaveText(
       '6 rebuilds · 1M written: 3 cache expired (idle 64 min) · 1 model change · 1 compaction · 1 launch settings changed',
     )
-    // #1492: the writes weigh more than their tokens say: 96% by tokens (reads 0.1, writes 1.25 to 2) is 43% of the cache cost
     await expect(page.getByTestId('usage-cache-write-share')).toHaveText('writes: 43.3% of cache cost')
     await expect(page.getByTestId('usage-cache-sessions')).toContainText('1.1M · 3 rebuilds (600k)')
     await expect(page.getByTestId(`usage-cache-session-causes-${cached}`)).toHaveText('2 cache expired · 1 model change')
@@ -160,7 +150,6 @@ test('Codex is said to report cache reads only', async ({ page }) => {
   await expect(page.getByTestId('usage-cache-reads-only')).toHaveText(
     'Codex reports cache reads only, not writes: the hit rate is cached input over all input.',
   )
-  // For a reads-only tool, a rebuild is a request that read less than half its input from cache
   await expect(page.getByTestId('usage-cache-rebuilds')).toContainText('0 of 96 requests')
   await expect(page.getByTestId('usage-cache-causes')).toHaveCount(0)
 })

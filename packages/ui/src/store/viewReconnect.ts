@@ -1,6 +1,5 @@
 import type { Platform } from '@cc/platform/ports'
 
-/** Only for idempotent view operations, never for an app tool or a message. */
 export async function viewReconnect<T>(
   platform: Platform,
   call: () => Promise<T>,
@@ -9,7 +8,6 @@ export async function viewReconnect<T>(
   let generation = 0
   let connected = true
   let wake: (() => void) | null = null
-  // Subscribe before calling: the reconnect/resync can precede the dropped call's rejection.
   const unsubscribe = platform.agents.onConnectionChange((state) => {
     connected = state === 'connected' || state === 'resync_required'
     if (connected) generation += 1

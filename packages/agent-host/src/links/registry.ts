@@ -1,21 +1,11 @@
 import { createPublicKey, verify } from 'node:crypto'
 import { isLocalBuildVersion, isNewerVersion, releaseOf } from '@cc/protocol'
 
-/**
- * What the hub reads from the npm registry before it installs a version on a remote
- * (docs/plans/remote-hub.md §10.3): the version's metadata, with its `dist.signatures` checked
- * against the registry's published keys, the way `npm audit signatures` checks them. The remote
- * then checks the tarball's bytes against the `integrity` this answers, a value that did not travel
- * with the file.
- */
-
 const NPM_REGISTRY = 'https://registry.npmjs.org'
 
-/** One package version as the remote fetches and checks it */
 export type VerifiedPackage = { name: string; version: string; tarball: string; integrity: string }
 
 export type RegistryOptions = {
-  /** The registry's address. Tests serve one on loopback */
   registry?: string
   fetch?: typeof globalThis.fetch
   now?: () => number
@@ -24,18 +14,8 @@ export type RegistryOptions = {
 type RegistryKey = { keyid: string; key: string; expires: string | null }
 
 const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
-/**
- * A version or a Node version as the hub writes it into a command or a pointer line there: one word, no shell or path
- * characters. The launcher (`POINTER_WORD`, serve-install.mjs) and the script the hub sends (`WORD`, remote-install.mjs)
- * hold the same; install.test.ts checks they agree
- */
 export const VERSION_WORD = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/
 
-/**
- * The registry has no such package, or no such version of it (it answers 404 for both). Its own
- * class because the installer acts on it: a version published before the host-only packages
- * existed is installed from its platform package instead (install.ts)
- */
 export class NotPublished extends Error {
   constructor(readonly id: string) {
     super(`${id} is not on the npm registry`)
@@ -47,7 +27,6 @@ async function getJson(url: string, f: typeof globalThis.fetch, id?: string): Pr
   try {
     res = await f(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30_000) })
   } catch (err) {
-    // `fetch failed` and `The operation was aborted` say nothing to the person: name what could not be reached
     const why = (err as { cause?: { message?: string } })?.cause?.message ?? (err as Error)?.message ?? 'no answer'
     throw new Error(`Could not reach the npm registry (${new URL(url).origin}); check this computer’s network connection: ${why}`)
   }
@@ -56,11 +35,6 @@ async function getJson(url: string, f: typeof globalThis.fetch, id?: string): Pr
   return res.json()
 }
 
-/**
- * `name@version` from the registry, refused unless one of its signatures checks out with a
- * registry key that has not expired, over exactly `<name>@<version>:<integrity>` (what npm signs).
- * The tarball must come from the registry itself, and the integrity must be a sha512.
- */
 export async function verifiedPackage(name: string, version: string, opts: RegistryOptions = {}): Promise<VerifiedPackage> {
   if (!PACKAGE_NAME.test(name) || !VERSION_WORD.test(version)) throw new Error(`Not a package to install: ${name}@${version}`)
   const registry = (opts.registry ?? NPM_REGISTRY).replace(/\/+$/, '')
@@ -98,20 +72,8 @@ export async function verifiedPackage(name: string, version: string, opts: Regis
   return { name, version, tarball, integrity }
 }
 
-/** The version to install on a remote, and, when it is not the hub's own, the sentence that says why */
 export type InstallVersion = { version: string; note: string | null }
 
-/**
- * The version a hub puts on a remote (#689). A published release is installed as it is. A local
- * build (`<base>.local.N`) was never published, so the remote gets what it was cut from:
- *
- *   1. `<base>`, when the registry has it *and* it speaks the hub's protocol (`protocolVersion` in
- *      the package's `package.json`; releases before the field existed spoke protocol 1). A local build that raised the protocol is not the same protocol as its base,
- *      and a remote installed at the base would be refused by the link;
- *   2. else the newest published release that is not newer than `<base>` and has the hub's protocol.
- *
- * Nothing that speaks another protocol is offered. With no such release this throws, saying why.
- */
 export async function installVersion(hubVersion: string, protocolVersion: number, opts: RegistryOptions = {}): Promise<InstallVersion> {
   if (!isLocalBuildVersion(hubVersion)) return { version: hubVersion, note: null }
   const base = releaseOf(hubVersion)

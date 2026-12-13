@@ -6,15 +6,9 @@ import type { HistoryMessage } from '../contract.js'
 import { ReplayedHistory } from './history.js'
 import { readUpdate, SessionUpdate } from './wire.js'
 
-/**
- * The one mapper from a `session/load` replay to the lines an import stores (#2479), for OpenCode, Antigravity and Grok alike:
- * against the replays the recordings hold, and against hand-written frames for what no recording has.
- */
-
 const ACP = (path: string) => new URL(`./recordings/${path}`, import.meta.url)
 const AGY = (path: string) => new URL(`../antigravity/recordings/${path}`, import.meta.url)
 
-/** The updates a recording's `session/load` replayed, in order */
 function replayed(url: URL): SessionUpdate[] {
   const frames = recordingAt(url).frames
   const at = frames.findIndex((f) => f.dir === 'out' && f.msg?.method === 'session/load')
@@ -28,7 +22,6 @@ function replayed(url: URL): SessionUpdate[] {
   return out
 }
 
-/** `updates` read as the wire reads a frame, then mapped */
 function read(updates: readonly unknown[], limit = 200, shape?: ConstructorParameters<typeof ReplayedHistory>[0]): HistoryMessage[] {
   const history = new ReplayedHistory(shape)
   for (const u of updates) history.add(SessionUpdate.parse(u))
@@ -54,7 +47,6 @@ describe('a conversation read back from its load replay', () => {
     const lines = read(replayed(AGY('antigravity-1.5.2/load.jsonl')), 200, { readCall: readAgyCall })
     expect(words(lines)).toEqual(['user: Run the shell command `echo hello-from-shell`. Then say done.', 'tool_call', 'tool_result:true', 'assistant: done'])
     const call = lines[1]
-    // Its command is in a string of JSON of its own: read as the session reads it, the card names the command
     expect(call?.role === 'system' && call.event.type === 'tool_call' ? call.event.summary : null).toMatchObject({ tool: 'Bash', title: 'echo hello-from-shell' })
     expect(call?.role === 'system' && call.event.type === 'tool_call' ? call.event.input : null).toMatchObject({ command: 'echo hello-from-shell' })
   })

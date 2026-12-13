@@ -26,14 +26,8 @@ import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { Switch } from '../../components/Switch.jsx'
 import { More, SettingsCard, SettingsPage, SettingsRow } from './SettingsLayout.jsx'
 
-/**
- * Settings → Machines (#82, docs/plans/remote-hub.md), for three errands: link a machine, see why one is not connected,
- * settle differing versions. A row says its state, its last error as what to do (core's `machineProblem`), then the
- * version prompt. Adding is the consent to reach it (plan §3.2), over the person's own ssh and keys, never a password.
- */
 export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category: 'background') => void }) {
   const machines = useStore((s) => s.machines)
-  // Automatic updates cover the linked machines too (#1508): each one on an older release follows this computer's version
   const follows = followHubLead(useStore((s) => s.update?.autoApply === true))
   const list = Object.values(machines)
   const [adding, setAdding] = useState(list.length === 0)
@@ -74,13 +68,8 @@ export function MachinesSection({ onOpenCategory }: { onOpenCategory: (category:
   )
 }
 
-/** An attempt to connect is under way: the link opening, a host being started, or an update holding it */
 export const isTrying = (status: MachineInfo['status'] | undefined): boolean => status === 'connecting' || status === 'starting' || status === 'updating'
 
-/**
- * The row's button that opens the link (`machines.reconnect`): Connect for a disconnected machine (#1134), Start where
- * Centralu is stopped (#1143), which this computer then starts there, Reconnect otherwise
- */
 export function connectAction(status: MachineInfo['status']): { label: string; title?: string } {
   if (status === 'disconnected') return { label: 'Connect', title: 'Stays connected until you disconnect it' }
   if (status === 'stopped') return { label: 'Start', title: 'Starts Centralu there, which this computer does not do by itself' }
@@ -116,7 +105,6 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
                 variant="ghost"
                 size="sm"
                 onClick={() => void reconnect(m.id)}
-                // An attempt under way: pressing again would only start the same one
                 disabled={isTrying(m.status)}
                 data-testid={`machine-reconnect-${m.id}`}
                 title={isTrying(m.status) ? undefined : connectAction(m.status).title}
@@ -218,7 +206,6 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
         )}
         {problem && m.status !== 'versions_differ' && (
           <div className="mt-1.5 text-xs leading-body" data-testid={`machine-problem-${m.id}`}>
-            {/* A machine that is away is in a state, not in error: the title is in the ink of a note */}
             <p className={m.status === 'away' ? 'text-ink-muted' : 'text-ink'}>{problem.title}</p>
             {problem.fix && <p className="mt-0.5 text-ink-muted">{withCode(problem.fix)}</p>}
             <AwayNote m={m} testId={`machine-away-${m.id}`} />
@@ -234,20 +221,10 @@ export function MachineRow({ m, onOpenCategory }: { m: MachineInfo; onOpenCatego
   )
 }
 
-/**
- * A change that stops the host there (update, rollback), asked first with what it stops (plan §10.5): the remote's
- * own count of what is running, read when the question opens. Without a keeper on the remote its agents end; their
- * sessions resume on the version that starts.
- */
 function StopConfirm({ m, action, onCancel, onConfirm }: { m: MachineInfo; action: string; onCancel: () => void; onConfirm: (when?: 'idle' | 'now') => void }) {
   const machineActivity = useStore((s) => s.machineActivity)
-  /*
-   * Undefined while the machine is being asked. A failed question reads as an unknown answer (null), which the
-   * sentence words as such; left undefined, the confirmation would stay asking, with its button disabled, for good.
-   */
   const asked = useLoad(() => machineActivity(m.id), [machineActivity, m.id])
   const activity: HostActivity | null | undefined = asked.error !== null ? null : asked.data
-  // An update with sessions in a turn there waits for them (#1399); stopping them is a second, plain choice
   const waits = action === 'Update' && activity !== undefined ? updateWaits(m.name, activity) : null
   return (
     <div className="space-y-1">
@@ -270,10 +247,6 @@ function StopConfirm({ m, action, onCancel, onConfirm }: { m: MachineInfo; actio
   )
 }
 
-/**
- * What this computer installed there (plan §10.5): the version, roll back one step while an earlier one is kept, and
- * remove it. Install when nothing is there to run. Each answers when done; its steps show as the row's operation.
- */
 function InstalledRow({ m }: { m: MachineInfo }) {
   const change = useStore((s) => s.changeMachineInstall)
   const [asking, setAsking] = useState<'rollback' | 'uninstall' | null>(null)
@@ -348,11 +321,6 @@ function InstalledRow({ m }: { m: MachineInfo }) {
   )
 }
 
-/**
- * Auto reconnect (#1341), on by default: this computer connects when it starts and after every drop. Off, it tries once
- * at start, then only on Connect, which suits a laptop often closed or a server used once a week. The box shows what
- * the host answered, as the autostart switch does.
- */
 function AutoReconnectSwitch({ m }: { m: MachineInfo }) {
   const setAutoReconnect = useStore((s) => s.setMachineAutoReconnect)
   const [pending, setPending] = useState(false)
@@ -382,11 +350,6 @@ function AutoReconnectSwitch({ m }: { m: MachineInfo }) {
   )
 }
 
-/**
- * Start at boot (plan §10.4, owner decision 4): per machine, off by default. The Centralu there writes its own entry (a
- * systemd user unit, a Windows scheduled task at sign-in); nothing starts or stops now, so nothing is asked first. The
- * switch shows what the machine answered: it moves when the row does, not when it is clicked.
- */
 function AutostartSwitch({ m }: { m: MachineInfo }) {
   const setAutostart = useStore((s) => s.setMachineAutostart)
   const [pending, setPending] = useState(false)
@@ -414,7 +377,6 @@ function AutostartSwitch({ m }: { m: MachineInfo }) {
 }
 
 
-/** What the row of a machine's "Allow auto" says under its switch: a change that failed, a read that failed in its own words, or what the state means */
 export function hubAutoNote(name: string, state: 'on' | 'off' | 'unreachable' | undefined, unread: string | null, failed: string | null): string {
   if (failed) return `Not changed: ${failed}`
   if (state === undefined) return unread ?? ''
@@ -422,23 +384,13 @@ export function hubAutoNote(name: string, state: 'on' | 'off' | 'unreachable' | 
   return `${name}'s own "Allow auto from a linked computer", set from here. On, an agent that a session under auto here starts there runs under auto too, without asking; off, it runs under Ask and you are asked each time.`
 }
 
-/**
- * The machine's own "Allow auto from a linked computer" (#1273), read and set over the link, so a machine with
- * no window (`centralu serve`) can be set from here. Read at each start: off, a child this computer's `auto` session
- * starts there runs under Ask, and this computer asks first. The switch shows the machine's answer; while the link
- * is down, or on an older machine without it, it says so instead.
- */
 function HubAutoSwitch({ m }: { m: MachineInfo }) {
   const platform = usePlatform()
-  // The machine's answer to the last change, kept only while the link is as it was then (#1273): a link that
-  // goes or comes back reads the machine again, and that read is what shows
   const [set, setSet] = useState<{ state: 'on' | 'off' | 'unreachable'; status: MachineInfo['status'] } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  // Read again when the link comes and goes
   const read = useLoad(() => platform.machines.hubAuto(m.id), [platform, m.id], [m.status])
   const state = (set && set.status === m.status ? set.state : undefined) ?? read.data
-  // A read that failed says why in the machine's words ("did not answer within 15 s"): the link may be up
   const unread = state === undefined ? read.error : null
   if (state === undefined && !unread) return null
   const turn = (allowed: boolean) => {
@@ -474,11 +426,6 @@ function HubAutoSwitch({ m }: { m: MachineInfo }) {
 }
 
 
-/**
- * The version prompt (plan §4): bring the older side up to the newer one, and connect anyway when both speak one
- * protocol. An older remote is updated from here (plan §10.5) after the person read what that stops there; where this
- * computer cannot (a development build, a command of the person's own), the exact command to run there is given.
- */
 function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: (category: 'background') => void }) {
   const accept = useStore((s) => s.acceptMachineVersions)
   const update = useStore((s) => s.update)
@@ -496,7 +443,6 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
       </p>
       {p.older === 'hub' && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          {/* The same door as Settings → Updates: npm, then a relaunch that keeps agents running */}
           <Button
             variant="secondary"
             size="sm"
@@ -580,16 +526,9 @@ function VersionPrompt({ m, onOpenCategory }: { m: MachineInfo; onOpenCategory: 
   )
 }
 
-/**
- * Who else holds full access to the machine (#1405): each full credential it holds besides this computer's own, by who
- * it was made for and when, with a way to withdraw it. Another computer linked to it, the machine's own window on
- * Windows, or a program of that user that asked for one itself: the label is what the asker said, never checked, so it
- * is shown quoted. Nothing shows while it is not known, or when there is none.
- */
 function OtherCredentials({ m }: { m: MachineInfo }) {
   const others = m.otherCredentials
   if (!others?.length && !m.ownCredentialGone && !m.credentialFileUnreadable) return null
-  // One that is gone no longer gives access: listed, since something used it, but not counted (#1405)
   const count = (others ?? []).filter((c) => !c.gone).length + m.otherCredentialsMore
   return (
     <div className="mt-1 text-xs leading-body" data-testid={`machine-credentials-${m.id}`}>
@@ -611,9 +550,7 @@ function OtherCredentials({ m }: { m: MachineInfo }) {
             <span>
               {JSON.stringify(c.label)}
               {c.created ? `, since ${new Date(c.created).toLocaleDateString()}` : ''}
-              {/* A pairing under a label already there is a change, not a silent swap (#1405) */}
               {c.hubsName ? ', under this computer’s own name but not made by it' : c.replaced ? ', which replaced an earlier one of that name' : ''}
-              {/* Used there, then withdrawn before a read listed it (#1405): nothing left to revoke */}
               {c.gone ? ', used, then withdrawn' : ''}
             </span>
             {!c.gone && (

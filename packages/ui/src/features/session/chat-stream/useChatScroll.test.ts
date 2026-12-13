@@ -5,12 +5,6 @@ import type { Virtualizer } from '@tanstack/react-virtual'
 import { useStore, type ChatItem } from '../../../store/store.js'
 import { useChatScroll } from './useChatScroll.js'
 
-/*
- * The conversation's scroll position (#31, #61) in real React, without a DOM (a DOM library has no layout): a clamping
- * scroller, rows of ROW px, frames run on a test's word, and `onScroll` called where a browser would fire it.
- */
-
-/** A scroller with layout: the browser clamps scrollTop between 0 and the end */
 class Scroller {
   clientHeight = 500
   scrollHeight = 0
@@ -36,7 +30,6 @@ const ROW = 100
 const rows = (from: number, n: number): ChatItem[] =>
   Array.from({ length: n }, (_, i) => ({ kind: 'assistant', seq: from + i, storedSeq: from + i, text: `L${from + i}` }))
 
-/** The virtual scroller as the hook reads it: every row measured at ROW px, the last one `grown` px taller */
 function virtualizerFor(chat: ChatItem[], grown: number) {
   const measurementsCache = chat.map((_, i) => ({ index: i, start: i * ROW, size: ROW, end: (i + 1) * ROW, key: i, lane: 0 }))
   return { measurementsCache, getTotalSize: () => chat.length * ROW + grown } as unknown as Virtualizer<HTMLDivElement, Element>
@@ -48,7 +41,6 @@ let root: Root
 let scroller: Scroller
 let view: ReturnType<typeof useChatScroll>
 
-/** Runs the frames the hook asked for, and those they ask for in turn, up to `n` rounds */
 function runFrames(n = 60) {
   for (let i = 0; i < n && frames.size; i++) {
     const due = [...frames.values()]
@@ -58,7 +50,6 @@ function runFrames(n = 60) {
 }
 
 function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
-  // ChatStream's refs are the same objects for the component's life; the hook's effects depend on that
   const scrollRef = useRef(scroller as unknown as HTMLDivElement)
   const stickToBottom = useRef(true)
   view = useChatScroll({
@@ -77,13 +68,11 @@ function Probe(props: { sessionId: string; chat: ChatItem[]; grown: number }) {
   return null
 }
 
-/** Shows `chat` for `sessionId` in the one pane, the way the focus view swaps sessions under one component */
 function show(sessionId: string, chat: ChatItem[], grown = 0) {
   scroller.scrollHeight = chat.length * ROW + grown
   act(() => root.render(createElement(Probe, { sessionId, chat, grown })))
 }
 
-/** A wheel on the conversation, as ChatStream wires it, then the scroll event the move fires */
 function wheelTo(top: number) {
   act(() => {
     view.endLanding()
@@ -103,7 +92,6 @@ beforeEach(() => {
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
-  // Just enough of a container for React DOM to mount a component that renders nothing
   const doc = { addEventListener() {}, removeEventListener() {}, defaultView: { document: { activeElement: null }, HTMLIFrameElement: class {} } }
   root = createRoot({
     nodeType: 1, tagName: 'DIV', nodeName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc,
@@ -131,7 +119,6 @@ describe('landing when a conversation opens', () => {
     const chat = rows(1, 20)
     show('s1', chat)
     runFrames(1)
-    // The rows measured: the end moved down after the first aim
     scroller.scrollHeight += 700
     runFrames()
     expect(scroller.scrollTop).toBe(scroller.bottom)
@@ -217,7 +204,6 @@ describe('returning to the row left behind', () => {
 
     show('s2', rows(101, 20))
     expect(useStore.getState().stickToBottom['s1']).toBe(false)
-    // Row 13 (from 1200) is at the top, 34 px of it scrolled past: a row, not a pixel, survives re-measuring
     expect(useStore.getState().scrollAnchor['s1']).toEqual({ seq: 13, offset: 34 })
     runFrames()
 
@@ -233,7 +219,6 @@ describe('returning to the row left behind', () => {
     show('s2', rows(101, 20))
     runFrames()
 
-    // Reading back put ten older rows above the one left behind
     show('s1', [...rows(-9, 10), ...rows(1, 20)])
     runFrames()
     expect(scroller.scrollTop).toBe(1234 + 10 * ROW)
@@ -250,7 +235,6 @@ describe('returning to the row left behind', () => {
     wheelTo(scroller.bottom)
 
     show('s2', rows(101, 20))
-    // Sticking is the default, recorded by not being recorded
     expect(useStore.getState().stickToBottom['s1']).toBeUndefined()
     expect(useStore.getState().scrollAnchor['s1']).toBeUndefined()
     runFrames()

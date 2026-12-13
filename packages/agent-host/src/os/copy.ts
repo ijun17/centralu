@@ -3,18 +3,6 @@ import type { CopyTreeOptions, LinkKind, OsDirent, OsError, OsStats } from './po
 import type { PlatformPath } from 'node:path'
 import { retarget, type OsFamily } from './rules.js'
 
-/**
- * The `Os`'s tree copy (`cpSync`, `promises.cp`), one definition for the real and the in-memory OS (#1650,
- * docs/plans/os-layer.md §7.1). It never walks into a link: every link in the tree, the root too, is made again as a link,
- * asking of what is behind one only whether it is a folder (on Windows, for the right kind) and, with `links`, where it leads.
- * An entry is copied as what `lstat` or the listing says, so a change while copying cannot make it endless either. Node's
- * `cpSync` follows links in places and ended the host on a link in a circle (`a -> b -> a`: exit 0xC0000409 on Windows, a C++
- * `filesystem_error` abort on Linux) and on a Windows junction back into the tree; checking first did not close it (10 of 40
- * copies). The steps are written once (`copySteps`) and carried out with an `Os`'s sync or promise calls, so the async copy
- * never blocks the event loop
- */
-
-/** What the copy asks of the files, sync or not: the `Os`'s own calls of the same names */
 export type CopyStep =
   | { op: 'lstat'; path: string }
   | { op: 'stat'; path: string }
@@ -29,7 +17,6 @@ export type CopyStep =
   | { op: 'chmod'; path: string; mode: number }
   | { op: 'utimes'; path: string; atimeMs: number; mtimeMs: number }
 
-/** The answer to a step: what was read, or `done` */
 export type CopyAnswer =
   | { op: 'lstat'; stat: OsStats | undefined }
   | { op: 'stat'; stat: OsStats | undefined }
@@ -49,7 +36,6 @@ function* lstat(path: string): Steps<OsStats | undefined> {
   if (a.op !== 'lstat') throw unexpected('lstat', a)
   return a.stat
 }
-/** Through links; no entry is undefined (as `throwIfNoEntry: false`), any other refusal throws */
 function* stat(path: string): Steps<OsStats | undefined> {
   const a = yield { op: 'stat', path }
   if (a.op !== 'stat') throw unexpected('stat', a)
@@ -76,42 +62,22 @@ function* readlink(path: string): Steps<string> {
   return a.text
 }
 
-/** One of Node's own copy errors, by its code and message */
 function cpError(code: string, message: string, path: string): OsError {
   return Object.assign(new Error(message), { code, syscall: 'cp', path })
 }
 
-/** One entry by `dev` and `ino`, as Node's `areIdentical`: one the volume gives no number (`ino` or `dev` 0) is no other */
 const sameEntry = (a: OsStats, b: OsStats) => !!a.ino && !!a.dev && a.ino === b.ino && a.dev === b.dev
 
 type Kind = 'file' | 'dir' | 'link' | 'other'
 const kindOf = (e: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }): Kind =>
   e.isSymbolicLink() ? 'link' : e.isDirectory() ? 'dir' : e.isFile() ? 'file' : 'other'
 
-/**
- * The kind of link a copy makes on Windows for a link whose target is `target`: to a folder, a junction when the target is a
- * whole drive path (it needs no right, where a directory symlink needs Developer Mode or an administrator), else a directory
- * symlink (a relative target or a share, which a junction cannot hold); to a file or nothing, a file symlink. Node cannot tell
- * a junction from a directory symlink to a whole path (`readlink`, `lstat` and the listing answer alike) and both lead to the
- * same place, so the copy keeps what they share. POSIX has one kind: none is given
- */
 export function copiedLinkKind(target: string, toFolder: boolean, family: OsFamily): LinkKind | undefined {
   if (family !== 'windows') return undefined
   if (!toFolder) return 'file'
   return /^(\\\\\?\\)?[A-Za-z]:[\\/]/.test(target) ? 'junction' : 'dir'
 }
 
-/**
- * The steps of copying `from` to `to`, Node's `cp` with the options the `Os` offers. Node's refusals come first: the same file
- * or a folder into itself (`ERR_FS_CP_EINVAL`: a parent of `to` that is `from` by `dev` and `ino`, as `checkParentPaths`, so
- * through a link, a share to the same disk or a bind mount too), a folder onto a non-folder and back, a folder without
- * `recursive`, anything not a file, folder or link (a FIFO, which `copyFile` would wait on for ever). A folder takes its
- * source's mode once its entries are in; a file there is replaced (`force`), kept, or `ERR_FS_CP_EEXIST` with `errorOnExist`,
- * and takes the source's mode and, with `preserveTimestamps`, its times. A link (by the listing or `lstat`, so a reparse point
- * `lstat` cannot read is never walked into) is made again with its target as written with `verbatimSymlinks`, else read from
- * the link's folder as Node does; with `links`, a whole target inside `links.from` leads inside `links.to` (`retarget`). An
- * entry gone since its folder was listed is not copied
- */
 export function* copySteps(
   from: string,
   to: string,
@@ -147,7 +113,6 @@ export function* copySteps(
       to,
     )
   if (srcKind === 'dir') {
-    // Every parent of `to` up to the root, through links; one not there yet is passed over
     for (
       let above = P.dirname(P.resolve(to)), last = '';
       above !== last;
@@ -165,10 +130,8 @@ export function* copySteps(
   }
   yield { op: 'mkdir', path: P.dirname(P.resolve(to)), parents: true }
 
-  // Where the tree `links.from` really is, asked once and only for a link lexically outside it
   let realFrom: string | null | undefined
 
-  // Depth first in listing order, as Node's; a folder's mode is set once what is in it is copied
   type Task =
     | { kind: Kind; from: string; to: string; stat: OsStats | undefined }
     | { kind: 'mode'; to: string; mode: number }
@@ -181,8 +144,6 @@ export function* copySteps(
     if (t.kind === 'other')
       throw cpError('ERR_FS_CP_UNKNOWN', `Cannot copy an unknown file type: ${t.from}`, t.from)
     const there = yield* lstat(t.to)
-    // A link by the listing or by `lstat` is a link: the listing sees a reparse point `lstat` cannot read, and `lstat`
-    // a folder swapped for a link since the listing. An entry gone since then is not copied
     const stat = t.kind === 'link' ? undefined : (t.stat ?? (yield* lstat(t.from)))
     if (t.kind !== 'link' && !stat) continue
     if (!stat || stat.isSymbolicLink()) {
@@ -191,7 +152,6 @@ export function* copySteps(
         o.verbatimSymlinks || P.isAbsolute(written) ? written : P.resolve(P.dirname(t.from), written)
       if (o.links && P.isAbsolute(target)) {
         let moved = retarget(target, o.links, family)
-        // Outside by name, it may still lead inside: another case or a short name of the tree, a link on the way
         if (moved === null) {
           if (realFrom === undefined) realFrom = yield* real(o.links.from)
           const leads = realFrom === null ? null : yield* real(t.from)
@@ -251,13 +211,11 @@ export function* copySteps(
       yield { op: 'unlink', path: t.to }
     }
     yield { op: 'copyFile', from: t.from, to: t.to }
-    // A read-only file takes its times before its mode (measured: utimes of one is no refusal on Windows or Linux)
     if (o.preserveTimestamps) yield { op: 'utimes', path: t.to, atimeMs: stat.atimeMs, mtimeMs: stat.mtimeMs }
     yield { op: 'chmod', path: t.to, mode: stat.mode }
   }
 }
 
-/** The calls `copyTreeSync` makes: an `Os`'s `files` */
 export type CopyFilesSync = {
   lstatSync(path: string, options: { throwIfNoEntry: false }): OsStats | undefined
   statSync(path: string, options: { throwIfNoEntry: false }): OsStats | undefined
@@ -272,7 +230,6 @@ export type CopyFilesSync = {
   utimesSync(path: string, atime: number | Date, mtime: number | Date): void
 }
 
-/** The calls `copyTreeAsync` makes: an `Os`'s `files.promises` */
 export type CopyFilesAsync = {
   lstat(path: string): Promise<OsStats>
   stat(path: string): Promise<OsStats>
@@ -288,7 +245,6 @@ export type CopyFilesAsync = {
 }
 
 const DONE: CopyAnswer = { op: 'done' }
-/** What `throwIfNoEntry: false` answers as no entry: ENOENT only (a path through a file throws ENOTDIR on POSIX) */
 const isMissing = (e: unknown) => errnoCode(e) === 'ENOENT'
 
 function answerSync(f: CopyFilesSync, s: CopyStep): CopyAnswer {
@@ -388,7 +344,6 @@ async function answerAsync(f: CopyFilesAsync, s: CopyStep): Promise<CopyAnswer> 
   }
 }
 
-/** `copySteps` with sync calls */
 export function copyTreeSync(
   f: CopyFilesSync,
   from: string,
@@ -401,10 +356,6 @@ export function copyTreeSync(
   for (let s = steps.next(); !s.done;) s = steps.next(answerSync(f, s.value))
 }
 
-/**
- * The step's answer, or `ETIMEDOUT` once `ms` pass without one (`CopyTreeOptions.stepMs`); only for steps that read a name, as
- * a file's copy takes as long as the file is large and is no question the OS fails to answer
- */
 function answeredWithin(answer: Promise<CopyAnswer>, ms: number | undefined, step: CopyStep): Promise<CopyAnswer> {
   if (ms === undefined || step.op === 'copyFile') return answer
   let timer: NodeJS.Timeout
@@ -418,7 +369,6 @@ function answeredWithin(answer: Promise<CopyAnswer>, ms: number | undefined, ste
   return Promise.race([answer, late]).finally(() => clearTimeout(timer))
 }
 
-/** `copySteps` with promise calls: nothing in it blocks the event loop */
 export async function copyTreeAsync(
   f: CopyFilesAsync,
   from: string,

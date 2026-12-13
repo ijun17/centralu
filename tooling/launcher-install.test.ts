@@ -6,15 +6,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { APP_VERSION } from '@cc/protocol'
 
-/**
- * `centralu install` and an installed copy it must not replace (#645): a maintainer's local build
- * newer than the package is kept unless `--force` is given.
- *
- * **Never the real /Applications or %LOCALAPPDATA%.** The copy lives in a temporary folder:
- * `CENTRALU_INSTALLED_COPY` on macOS, `LOCALAPPDATA` on Windows. And nothing is ever copied: the
- * platform package is not installed in this checkout, so past the keep check `install` stops at
- * "Could not find the app package" — which is what shows `--force` got past it.
- */
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const CLI = join(ROOT, 'packaging/npm/centralu/bin/centralu.mjs')
 const dirs: string[] = []
@@ -22,7 +13,6 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/** A copy carrying `version`, where this platform's launcher looks for it, and the env that points it there */
 function copyAt(version: string): { env: NodeJS.ProcessEnv; versionFile: string } {
   const root = mkdtempSync(join(tmpdir(), 'cc-launcher-install-'))
   dirs.push(root)
@@ -54,7 +44,6 @@ function install(env: NodeJS.ProcessEnv, ...args: string[]) {
   return spawnSync(process.execPath, [CLI, 'install', ...args], { encoding: 'utf8', env, timeout: 30_000 })
 }
 
-// Linux has no copy to keep: its install writes a menu entry pointing into the package
 describe.runIf(process.platform === 'darwin' || process.platform === 'win32')('centralu install over a newer local build (#645)', () => {
   const local = `${APP_VERSION}.local.1`
 

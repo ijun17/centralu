@@ -1,30 +1,11 @@
 import type { AgentAdapter } from '../contract.js'
 
-/**
- * Claude Code's side of the wire, for a test that runs the real `ClaudeAdapter` in a real host (#2318 review): the factory of
- * `vi.mock('@anthropic-ai/claude-agent-sdk', …)`, spread over the module's own exports (`importOriginal`). It imports
- * nothing of the SDK, so the mock can load it. What it does is what Claude Code 2.1.296 was measured to do (raw CLI, stream-json, haiku):
- *
- *   - an input that asks for a turn is receipted first (`command_lifecycle` "queued" with its id, as the recordings of 2.1.296 have it),
- *     before a process says anything else. That one the CLI then never runs (`notifyNext('drop')`) is receipted too is assumed, not measured:
- *     no recording has a receipted input that never ran
- *   - a process says its `init` only once it read its first input, so what the adapter tracks before it waits for that init
- *     (`tracksInputs`), and again at every turn it begins
- *   - a turn an input begins names it on its first frame (`user_message_uuid`) and in its result (`user_message_uuids`)
- *   - a background task that ended while the session rested makes the CLI run a turn of its own for the notification, which names no input,
- *     before the turn of the input that came with it (`notifyNext`)
- *   - quiet input (`shouldQuery: false`) is answered by a result naming it, with no turn
- *
- * An input whose words hold "long job", or an update's Continue, starts a turn that ends at `finish`; any other is answered at once. Not modelled:
- * a Stop's `cancel_queued` (an interrupt ends the open turn and cancels nothing queued), tool rounds, and inputs folded into a running turn
- */
 type Frame = Record<string, unknown>
 type Input = { uuid: string; text: string }
 type Prompt = AsyncIterable<{ uuid?: unknown; shouldQuery?: unknown; message?: { content?: unknown } }>
 
 const textOf = (content: unknown): string =>
   typeof content === 'string' ? content : Array.isArray(content) ? content.map((c: { text?: unknown }) => (typeof c?.text === 'string' ? c.text : '')).join('') : ''
-/** The words of the input itself, not the mailbox's frame around delivered mail */
 const wordsOf = (text: string) => text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
 const longTurn = (words: string) => words.includes('long job') || words.includes('Continue where you stopped')
 
@@ -34,9 +15,7 @@ const result = (uuids: readonly string[]): Frame => ({
 })
 
 class FakeClaudeProcess {
-  /** The words of each input a turn ran for, in order */
   readonly ran: string[] = []
-  /** The inputs of the open turn that waits for `finish` */
   long: Input[] | null = null
   private readonly read: Input[] = []
   private busy = false
@@ -75,7 +54,6 @@ class FakeClaudeProcess {
     if (this.long) this.end(this.long, words)
   }
 
-  /** The stream ends with nothing more said: closed by the adapter, or the process died (`FakeClaudeCli.crash`) */
   stop(): void {
     this.closed = true
     this.long = null
@@ -113,15 +91,12 @@ class FakeClaudeProcess {
     const notified = this.cli.takeNotify()
     if (!notified) return this.turn(this.read.shift()!)
     void notified.until.then(() => {
-      // The notification's turn: no input begins it, and its result names none
       this.say(this.init(), this.assistant('The background command finished.'), result([]))
-      // The CLI lost the input: no turn runs it
       if (notified.how === 'drop') {
         this.ran.push(this.read.shift()!.text)
         this.busy = false
         return
       }
-      // A moment later, as the CLI reads the next input after its own turn
       setTimeout(() => this.turn(this.read.shift()!), 20)
     })
   }
@@ -136,7 +111,6 @@ class FakeClaudeProcess {
     this.end([input], `echo: ${input.text.trim()}`)
   }
 
-  /** `words`: what the turn says last; null: it was stopped */
   private end(inputs: Input[], words: string | null): void {
     this.long = null
     if (words !== null) this.say(this.assistant(words))
@@ -146,13 +120,11 @@ class FakeClaudeProcess {
   }
 }
 
-/** The CLI of every process a test's real `ClaudeAdapter` starts (`claudeCli`) */
 export class FakeClaudeCli {
   readonly processes: FakeClaudeProcess[] = []
   private notify: { how: true | 'drop'; until: Promise<void> } | null = null
   private conversations = 0
 
-  /** The module `vi.mock` gives for `@anthropic-ai/claude-agent-sdk` */
   sdk() {
     return {
       query: ({ prompt, options }: { prompt: Prompt; options?: { resume?: unknown } }) => {
@@ -163,10 +135,6 @@ export class FakeClaudeCli {
     }
   }
 
-  /**
-   * A background task of the session ended while it rested: its notification's turn runs before the next input's; `'drop'`: and that input never
-   * runs. `until`: that turn waits for it, so a test acts while the input waits
-   */
   notifyNext(how: true | 'drop' = true, until: Promise<void> = Promise.resolve()): void {
     this.notify = { how, until }
   }
@@ -177,17 +145,14 @@ export class FakeClaudeCli {
     return notified
   }
 
-  /** Whether a turn ran for an input holding `words` (a dropped one counts: the CLI read it) */
   ran(words: string): boolean {
     return this.processes.some((p) => p.ran.some((t) => t.includes(words)))
   }
 
-  /** The newest process dies: its stream ends with nothing more said */
   crash(): void {
     this.processes.at(-1)?.stop()
   }
 
-  /** Ends the one turn that waits for its end, saying `words` */
   finish(words: string): void {
     const open = this.processes.filter((p) => p.long)
     if (open.length !== 1) throw new Error(`${open.length} turns wait for their end`)
@@ -202,7 +167,6 @@ export class FakeClaudeCli {
 
 export const claudeCli = new FakeClaudeCli()
 
-/** A real `ClaudeAdapter` over the fake CLI, with nothing read from the machine's own Claude Code: no conversation list, no history, installed */
 export function offlineClaude(a: AgentAdapter): AgentAdapter {
   a.listExternalSessions = undefined
   a.readExternalHistory = undefined

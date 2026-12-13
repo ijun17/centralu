@@ -1,15 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 
-/**
- * Project row folding on click (never on hover): clicking the project row background or chevron toggles the saved fold,
- * while clicking the project name opens the project screen without toggling the fold.
- */
 const rows = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('[data-testid^="session-row-"]')
 const header = (page: Page, project: string) => page.getByTestId(`project-${project}`).locator('header')
 const name = (page: Page, project: string) => page.getByTestId(`project-header-${project}`)
 
-/** A list that folds stays 150 ms (usePresence) on the fake clock: wait until it is leaving, then let the exit end */
 async function exitEnds(page: Page, project: string) {
   await expect(page.getByTestId(`project-rows-${project}`)).toHaveAttribute('data-fold', 'closing')
   await page.clock.runFor(151)
@@ -47,18 +42,15 @@ test('Project row: hovering a folded project name or row background never expand
 test('Project row: clicking the row background toggles fold open and closed without opening the project screen', async ({ page }) => {
   await foldedProjects(page, ['alpha'])
   await expect(page.getByTestId('project-view')).toHaveCount(0)
-  // Expand via row background click
   await clickRowBackground(page, 'alpha')
   await expect(rows(page, 'alpha')).toHaveCount(1)
   await expect(page.getByTestId('project-alpha')).not.toHaveAttribute('data-folded', 'true')
   await expect(page.getByTestId('project-fold-alpha')).toHaveAttribute('aria-label', 'Collapse alpha')
   await expect(page.getByTestId('project-view')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__mock.workspaceSnapshot?.foldedProjects?.length)).toBe(0)
-  // Leaving the row keeps it open
   await page.mouse.move(900, 600)
   await page.clock.runFor(1000)
   await expect(rows(page, 'alpha')).toHaveCount(1)
-  // Collapse via row background click again
   await clickRowBackground(page, 'alpha')
   await exitEnds(page, 'alpha')
   await expect(rows(page, 'alpha')).toHaveCount(0)
@@ -69,13 +61,11 @@ test('Project row: clicking the row background toggles fold open and closed with
 
 test('Project row: clicking the project name opens the project screen without toggling fold', async ({ page }) => {
   await foldedProjects(page, ['alpha'])
-  // Folded: clicking name opens project screen and keeps it folded
   await name(page, 'alpha').click()
   await expect(page.getByTestId('project-view')).toBeVisible()
   await expect(page.getByTestId('project-view-name')).toHaveText('alpha')
   await expect(rows(page, 'alpha')).toHaveCount(0)
   await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
-  // Expand via row background, then click name again: stays expanded
   await clickRowBackground(page, 'alpha')
   await expect(rows(page, 'alpha')).toHaveCount(1)
   await name(page, 'alpha').click()
@@ -97,7 +87,6 @@ test('Project row: clicking the chevron toggles once without double-toggling fro
 
 test('Project row: clicking the status summary chips toggles fold', async ({ page }) => {
   await foldedProjects(page, ['alpha'])
-  // Make the session working so FoldSummary renders a chip
   await page.evaluate(() => {
     const s = Object.values((window as any).__store.getState().sessions)[0] as { id: string }
     ;(window as any).__mock.emit({ type: 'state_change', sessionId: s.id, state: 'working' })
@@ -116,7 +105,6 @@ test('Project row: clicking the menu button or an item inside the menu does not 
   await page.getByTestId('project-menu-alpha').click()
   await expect(page.getByTestId('project-menu-open-alpha')).toBeVisible()
   await expect(rows(page, 'alpha')).toHaveCount(0)
-  // Clicking a menu item must not bubble into <header> and expand the folded project
   await page.getByTestId('toggle-trust-alpha').click()
   await expect(rows(page, 'alpha')).toHaveCount(0)
   await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
@@ -170,25 +158,21 @@ test('Project row: hovering row background lights the chevron and row tint, whil
   const nameBtn = name(page, 'alpha')
   const machineBtn = page.getByTestId('project-machine-alpha')
 
-  // Wait for both header and chevron transitions to settle after setup moves the pointer away
   await expect(hdr).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect.poll(() => foldBtn.evaluate((el) => el.getAnimations().length)).toBe(0)
   const idleChevron = await foldBtn.evaluate((el) => getComputedStyle(el).color)
 
-  // Hover row background: tint appears, chevron brightens, name is not underlined
   const box = (await hdr.boundingBox())!
   await page.mouse.move(box.x + box.width * 0.72, box.y + box.height / 2)
   await expect.poll(() => hdr.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
   await expect.poll(() => foldBtn.evaluate((el) => getComputedStyle(el).color)).not.toBe(idleChevron)
   await expect(nameBtn).not.toHaveCSS('text-decoration-line', /underline/)
 
-  // Hover project name: name underlines, row tint and chevron return to idle
   await nameBtn.hover()
   await expect(nameBtn).toHaveCSS('text-decoration-line', /underline/)
   await expect(hdr).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect.poll(() => foldBtn.evaluate((el) => getComputedStyle(el).color)).toBe(idleChevron)
 
-  // Hover machine badge: row tint and chevron stay idle (and clicking it does not toggle fold)
   await machineBtn.hover()
   await expect(hdr).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect.poll(() => foldBtn.evaluate((el) => getComputedStyle(el).color)).toBe(idleChevron)

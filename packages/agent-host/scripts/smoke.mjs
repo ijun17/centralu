@@ -1,10 +1,3 @@
-/**
- * G3 smoke test: verifies the host end-to-end against a real Claude session (WS client → RPC → SDK
- * → events).
- * Includes one approval round trip (checks whether the permission override verified in M0 also
- * works in the actual code).
- * Run with: node packages/agent-host/scripts/smoke.mjs
- */
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,9 +32,6 @@ try {
   })
   log('session created:', session.id)
 
-  // Something requiring approval (M0: a safe command like echo gets auto-approved, so a file write
-  // is used instead). The path is pinned as absolute to remove any chance of the model picking a
-  // different file.
   const target = join(cwd, 'smoke.txt')
   await rpc('agents.send', {
     sessionId: session.id,

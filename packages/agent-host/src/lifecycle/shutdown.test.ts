@@ -1,7 +1,3 @@
-/**
- * The host's shutdown as data (docs/runtime-lessons/host-contract.md HO8, HO15, #396): the order its steps run
- * in, that every one runs, and that leaving happens once.
- */
 import { describe, expect, it } from 'vitest'
 import { STOPS_SETTLE_MS } from '../os/stop-bounds.js'
 import { both, runSteps, type Step } from './steps.js'
@@ -57,7 +53,6 @@ describe('running the steps of a shutdown (#396)', () => {
   })
 })
 
-/** Fake services that record what was done to them, with sessions whose cleanup the test releases */
 function parts() {
   const did: string[] = []
   let releaseSessions!: () => void
@@ -184,7 +179,6 @@ describe('the stop plan (HO8)', () => {
 })
 
 describe('the git calls still running (#982)', () => {
-  // Git runs in a group of its own, out of reach of a Ctrl+C; nothing else ends it
   it('ends them before the sessions are let go of', async () => {
     const f = parts()
     f.releaseSessions()
@@ -212,7 +206,6 @@ describe('leaving, once (HO8)', () => {
     return { s, logged, exits, logStopped: () => logStopped, fireBound: () => timers.forEach((f) => f()) }
   }
 
-  // #1397: the host asks the system whether it is ending before its agents go, whichever way the leave began
   it('waits for what comes before a leave, once, and stops nothing until it is done; with nothing to wait for it begins at once', async () => {
     let answer: () => void = () => {}
     let asked = 0
@@ -230,7 +223,6 @@ describe('leaving, once (HO8)', () => {
     expect(ran).toEqual(['terminals'])
     expect(t.exits).toEqual([0])
 
-    // With nothing to wait for (no question where the system cannot be asked), the leave begins in the call, as before (HO8)
     const sync: string[] = []
     const u = shutdown(() => [{ name: 'terminals', run: () => void sync.push('terminals') }], () => undefined)
     void u.s.leave()

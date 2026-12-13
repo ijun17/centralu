@@ -7,13 +7,6 @@ import { fakeAgentCli, goneWithin, helperPid, killLeftovers, ownCli } from '../f
 import { SessionProcess, startToolProcess, stopToolProcess, type ToolLaunch } from './tool-process.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
-/**
- * The process seam (docs/plans/session-core.md §7.2 PR 3): one start and one stop for every tool, and what Antigravity
- * needs of it as measured on `agy` 1.4.7 (#1654): a launch asked again for each new process, an id learned after the
- * start, and a Stop that denies every open gate request before the process hears of it.
- */
-
-// Real processes below: a node start costs seconds on a loaded machine
 vi.setConfig({ testTimeout: 30_000 * SLOW })
 
 const recorded: string[] = []
@@ -23,7 +16,6 @@ beforeEach(() => {
   recorded.length = 0
 })
 
-/** A process as far as the seam goes; `log` is what was done to it, in order */
 class FakeProc extends EventEmitter {
   readonly stdin = new PassThrough()
   readonly stdout = new PassThrough()
@@ -34,7 +26,6 @@ class FakeProc extends EventEmitter {
   constructor(
     readonly log: string[],
     readonly name = 'p',
-    /** What it does on stdin's end: exit at once, or nothing (a wedged tool) */
     endsOnEof = true,
   ) {
     super()
@@ -124,7 +115,6 @@ describe("a session's process across its replacements (agy)", () => {
   it('asks the launch again for each process, on the conversation whose id the tool said after it started', async () => {
     const { sp, asked } = session()
     await sp.start()
-    // agy says its id only in `init`, after the first input
     sp.noteExternalId('conv-1')
     await sp.relaunch()
     expect(asked).toEqual([null, { externalId: 'conv-1' }])
@@ -158,7 +148,6 @@ describe("a session's process across its replacements (agy)", () => {
     await expect(sp.start()).rejects.toMatchObject({ code: 'tool_not_installed' })
   })
 
-  /** A session whose launch waits until `go()` (agy is looked for, its plugin root written) */
   function slowSession() {
     const log: string[] = []
     const waiting: (() => void)[] = []
@@ -188,7 +177,6 @@ describe("a session's process across its replacements (agy)", () => {
   it('starts nothing once closed while a launch was asked for', async () => {
     const { sp, procs, go } = slowSession()
     const started = sp.start()
-    // The launch has been asked for
     await new Promise((r) => setImmediate(r))
     const closed = sp.close()
     await go()

@@ -1,7 +1,3 @@
-// The merge queue (#956): queue_merge, merge_queue and unqueue. The queue lives in the app's data
-// folder (queue-driver.mjs) and is driven by this server while it runs and by the watch command a
-// session runs in the background; the decisions are queue.mjs's. Its news is posted into the queuing
-// session (`tellSessions`, #1161 item 1); the watch command still reads it for an older Centralu.
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
@@ -28,16 +24,10 @@ const dataDir = () => centralu.dataDir
 const WATCH = join(APP_DIR, 'bin', 'merge-queue.mjs')
 const quote = shellQuote
 
-/** The command a session runs in the background to hear about its items (bin/merge-queue.mjs). */
 export function watchCommand({ owner, after }) {
   return ['node', quote(WATCH), 'watch', '--data', quote(dataDir()), ...(owner ? ['--owner', quote(owner)] : []), '--after', String(after)].join(' ')
 }
 
-/**
- * Holds this app's process while the queue has work, and lets it go once it has none (#1236): Centralu would
- * otherwise stop it after 5 minutes with no screen and no call, and the queue with it. After every tick (either
- * driver may have changed the queue) and every change a tool makes. A file that does not read changes nothing.
- */
 function holdWhileWork() {
   let q
   try {
@@ -48,18 +38,11 @@ function holdWhileWork() {
   void centralu.busy(queueBusy(q) ?? false)
 }
 
-/** A message posted this many times without Centralu taking it is given up on (`told: 'failed'`); `watch` still has it */
 const TELL_TRIES = 6
-/** Between tries of one message: Centralu may be restarting (a swap takes seconds to a minute) */
 const TELL_RETRY_MS = Number(process.env.PROJECT_BOARD_QUEUE_TELL_RETRY_MS) || 30_000
 const tellTries = new Map()
-/** The same for posting a message again (#1351) */
 const repostTries = new Map()
 
-/**
- * Posts one message into its session, counting tries in `tries`: answers whether it was posted, false once given
- * up on after TELL_TRIES, or null to try again later (not taken yet, or tried too recently).
- */
 async function post(tries, e, text, now) {
   const tried = tries.get(e.seq)
   if (tried && now < tried.at + TELL_RETRY_MS) return null
@@ -74,32 +57,21 @@ async function post(tries, e, text, now) {
 }
 let telling = false
 
-/**
- * Posts the queue's messages into the sessions they are for (#1161 item 1): each `notify` event that carries the
- * queuing session's notice address (`to`, queue.mjs pushEvent) and is not yet `told`, as a report arrives there, so
- * the session hears without a watch command. Whichever driver wrote the event (this server or a watch command), this
- * server posts it, after every tick. One at a time, in order; one Centralu did not take is tried again a few times
- * (a restart), then marked failed. A session on an older Centralu gets no address, and its watch command still works.
- */
 async function tellSessions(now = clock()) {
   if (telling) return
   telling = true
   try {
     const q = readQueue(dataDir())
     for (const e of q.events.filter((x) => x.notify && x.to && !x.told)) {
-      // One that needs attention says how to acknowledge it, or it stays listed (#1351)
       const ok = await post(tellTries, e, noticeText(e), now)
       if (ok === null) continue
       updateQueue(dataDir(), (fresh) => {
         const ev = fresh.events.find((x) => x.seq === e.seq)
         if (!ev) return
         ev.told = ok ? true : 'failed'
-        // When, for posting it again if it stays unacknowledged (#1351)
         if (ok) ev.toldAt = new Date(now).toISOString()
       })
     }
-    // A message that needs attention and is still unacknowledged after 30 minutes is posted again, once (#1351)
-    // A post Centralu does not take is tried again, as a first post is, and only then given up on
     for (const e of dueReposts(readQueue(dataDir()), now).filter((x) => x.to)) {
       const ok = await post(repostTries, e, `Merge queue: still not acknowledged after ${Math.round((now - Date.parse(e.toldAt)) / 60_000)} minutes: ${noticeText(e)}`, now)
       if (ok === null) continue
@@ -112,17 +84,14 @@ async function tellSessions(now = clock()) {
   }
 }
 
-/** This server's driver, once started: `merge_queue` steps it when STEP_ON_READ */
 let serverDriver = null
 
-/** Starts this server's driver; called once from server.mjs. */
 export function startQueue() {
   const holder = `server:${process.pid}`
   holdWhileWork()
   const driver = startDriver(dataDir(), {
     holder,
     manual: STEP_ON_READ,
-    // Stepped (tests), a tick ends once its messages are posted, so the read after it sees them told
     onTick: (_r, at) => {
       holdWhileWork()
       const telling = tellSessions(at)
@@ -130,20 +99,16 @@ export function startQueue() {
     },
   })
   serverDriver = driver
-  // Stopped (Centralu closes its input, and the runtime exits): the lease goes with it, so the next
-  // driver need not wait for it to run out
   process.once('exit', () => driver.stopNow())
   return driver
 }
 
-/** Who drives the queue now, in words: this server, a watch command, or nobody. */
 function driverLine(q, now = clock()) {
   const lease = readLease(dataDir())
   const active = q.items.some((i) => ACTIVE.has(i.state))
   const pause = q.pause && Date.parse(q.pause.until) > now ? ` Paused until ${q.pause.until.slice(11, 19)} UTC: ${q.pause.reason}` : ''
   const held = QUEUE.guard && (q.guard?.unfinished ?? 0) > QUEUE.guard.maxMainRuns ? ` Landing held: ${q.guard.unfinished} of main's full runs unfinished (at most ${QUEUE.guard.maxMainRuns}, #1259).` : ''
   if (!active) return `Nothing queued.${pause}${held}`
-  // The lease is on the system's clock (queue-driver.mjs takeLease)
   if (lease && Date.parse(lease.until) > systemNow()) return `Driven by ${String(lease.holder).startsWith('server:') ? 'the board app' : 'a watch command'}.${pause}${held}`
   return `Driven by the board app, which keeps running while the queue has work, and by a watch command while one runs.${pause}${held}`
 }
@@ -156,11 +121,6 @@ const COUNTS = [
   ['closed', 'closed'],
 ]
 
-/**
- * The queue for agents and the screen: one line per item, attention first. Within a state the items waiting or acting
- * are in the queue's order (those fixed after a conflict first, then as they were queued: queueOrder), which a poll does not change (it sets `updatedAt` on every read, so by that the
- * order followed whichever was read last); those ended come newest first.
- */
 function queueView({ all = false } = {}) {
   const q = readQueue(dataDir())
   const order = ['attention', 'ci', 'waiting', 'merged', 'closed']
@@ -170,7 +130,6 @@ function queueView({ all = false } = {}) {
   const counts = Object.fromEntries(COUNTS.map(([s]) => [s, items.filter((i) => i.state === s).length]))
   const parts = COUNTS.filter(([s]) => counts[s]).map(([s, words]) => `${counts[s]} ${words}`)
   const summary = `Merge queue: ${parts.length ? parts.join(', ') : 'empty'}. ${driverLine(q)}`
-  // Batches (#962): the running ones, and those ended in the last day (or all, with `all`)
   const batches = (q.batches ?? []).filter((b) => all || BATCH_ACTIVE.has(b.state) || clock() - Date.parse(b.updatedAt) < 24 * 3600_000)
   const byId = new Map((q.batches ?? []).map((b) => [b.id, b]))
   return {
@@ -210,7 +169,6 @@ function queueView({ all = false } = {}) {
       lastError: i.lastError ?? null,
       batch: i.batch != null && byId.has(i.batch) ? { id: i.batch, branch: byId.get(i.batch).branch, state: byId.get(i.batch).state } : null,
     })),
-    // Without the notice address: a session's, for this app only, and nothing a reader needs
     events: q.events
       .filter((e) => e.notify)
       .slice(-10)
@@ -224,14 +182,12 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   const other = under.find((l) => l.repo.toLowerCase() !== top.repo.toLowerCase())
   if (other) throw new GitHubError('input', `Not queued: ${other.ref} is in another repository than ${top.ref}; a stack lands in one.`)
   if (under.some((l) => l.number === top.number)) throw new GitHubError('input', `Not queued: ${top.ref} cannot be its own lower.`)
-  // Who is asking comes first: a contributor's agent queues nothing
   const { permissions, defaultBranch } = await readRepo(top.repo)
   if (!canMerge(permissions)) return asError(answer(`Not queued: ${NO_PERMISSION.reason}`, { queued: false, kind: 'permission' }))
   const p = await readPr(top.repo, top.number)
   const problems = []
   if (p.state !== 'OPEN') problems.push(`${top.ref} is ${String(p.state).toLowerCase()}, not open.`)
   if (p.isDraft) problems.push(`${top.ref} is a draft; mark it ready for review first.`)
-  // open_pr posts it on the head pre-pr passed on; a head pushed since has none (#1886). A stack's top's run covered its lowers
   if (p.state === 'OPEN' && !(await readPrePr(top.repo, p.headRefOid))) problems.push(`${top.ref}'s head ${short(p.headRefOid)} has no pre-pr status: pnpm pre-pr has not passed on it through open_pr or pre_pr. ${prePrAsk(top.ref, p.headRefOid)}`)
   const lowerPrs = []
   for (const l of under) {
@@ -241,11 +197,8 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   }
   if (p.baseRefName !== defaultBranch && !lowerPrs.some((lp) => lp.headRefName === p.baseRefName))
     problems.push(`${top.ref} is based on ${p.baseRefName}, not ${defaultBranch}: give the PRs under it as lowers, so the stack lands through ${top.ref}.`)
-  // The squash subject is "Title (#N)" and must fit (#1593: before any batch, as integrate does, #1222); a stack lands through its top
   const long = longSubject(p)
   if (long) problems.push(longSubjectText(long))
-  // The top's Closes section, when the template has one, closes with a keyword or says why not (#2449). A stack lands as its top's squash and its lowers
-  // close as landed, so only the top's keywords close anything, wherever in its description GitHub reads them
   const asks = await asksCloses(top.repo, defaultBranch)
   if (asks) problems.push(...closesProblems(p.body, top.ref))
   const carried = new Set(closedIssues(p.body, top.repo))
@@ -253,12 +206,9 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
     const left = closedIssues(lp.body, top.repo).filter((n) => !carried.has(n))
     if (left.length) problems.push(`${under[i].ref} closes ${left.join(', ')}, and lands as ${top.ref}'s squash, whose description does not: add ${left.map((n) => `"Closes ${n}"`).join(', ')} to ${top.ref}'s ${asks ? 'Closes section' : 'description'}, or take it out of ${under[i].ref}'s description if it should stay open.`)
   }
-  // An issue the merge closes must not leave planned items behind (#2488): GitHub closes it whatever its body still plans
   const left = await itemsLeftProblems(top.repo, [...carried], top.ref)
   problems.push(...left.problems)
-  // "Closes #a #b" closes #a only (#2194): open_pr writes one keyword per issue, but a description edited by hand can have it
   const multiClosing = [...multiClosingWarnings(p.body), ...left.warnings]
-  // `kind` is 'subject' only when that is the one reason; with others it is 'refused', and `subject` says the title is among them
   if (problems.length) return asError(answer(`Not queued: ${problems.join(' ')}`, { queued: false, kind: long && problems.length === 1 ? 'subject' : 'refused', subject: Boolean(long) }))
 
   const r = enqueueFor({ repo: top.repo, number: top.number, lowers: under.map((l) => l.number), owner, author, deleteBranch, title: p.title, prePrHead: p.headRefOid })
@@ -269,27 +219,14 @@ async function queueMerge({ pr, lowers = [], owner, author, deleteBranch = true 
   return queuedAnswer(multiClosing.length ? `${summary}\nWarning: ${multiClosing.join(' ')}` : summary, r)
 }
 
-/**
- * Queues one pull request (with its lowers) for the calling session, and holds the app while the queue has work.
- * `owner` and `author` as the tools take them; `mark` fields of its own on the item (the integrator's, #1259 step 3), else
- * `prePrHead`, the head queue_merge found the pre-pr status on (#1886).
- * Answers enqueue's `{ item, replaced }` with the event's `seq` and how many are active, or `{ error }`.
- */
 function enqueueFor({ repo, number, lowers = [], owner, author, deleteBranch = true, title, mark = null, prePrHead }) {
-  // No owner given: a new id, unless it is queued already (queued again, it stays the session's that
-  // queued it first, whose watch command still listens for that owner)
   const given = owner?.trim() || null
-  // The PR's author session (#1182), which a conflict is handed to: given, else the caller's own,
-  // which is the owner it names (an app server cannot tell which session called it, docs/apps/trust-lifecycle-calls.md
-  // "Tool visibility"), else the one recorded when it was queued before. A generated owner id is no session.
   const authorGiven = author?.trim() || given
-  // The queuing session's address, where the queue posts its news (#1161 item 1); null from a view or an older Centralu
   const notice = centralu.noticeAddress()
   const at = new Date(clock()).toISOString()
   const r = updateQueue(dataDir(), (q) => {
     const who = given ?? findItem(q, repo, number)?.owner ?? `queue-${randomBytes(3).toString('hex')}`
     const out = enqueue(q, { repo, pr: number, lowers, owner: who, author: authorGiven, notice, deleteBranch, title, at }, queueRef)
-    // Queued with queue_merge, an integrated record is a pull request of its own tier again: no longer judged as auto
     if (out.item && mark) Object.assign(out.item, mark)
     else if (out.item) {
       delete out.item.auto
@@ -302,10 +239,8 @@ function enqueueFor({ repo, number, lowers = [], owner, author, deleteBranch = t
   return r
 }
 
-/** The answer for a session that queued (enqueueFor's `r`): its news comes in as messages, or through the watch command. */
 function queuedAnswer(summary, r, extra = {}) {
   const watch = watchCommand({ owner: r.item.owner, after: r.seq })
-  // Its news comes into this session as a message (#1161 item 1); without an address (an older Centralu, a view), the watch command
   const told = r.notice !== null && r.item.notice === r.notice
   const text = told
     ? [
@@ -317,19 +252,9 @@ function queuedAnswer(summary, r, extra = {}) {
   return answer(text, { queued: true, owner: r.item.owner, author: r.item.author ?? null, watch, seq: r.seq, told, ...extra })
 }
 
-// --- The integrator (#1259 step 3): an auto-tier branch lands without its session opening a pull request ----
-
 const refused = (text, extra = {}, lines = []) => asError(linesAnswer(`Not integrated: ${text}`, [['because', 'The files that put it there:', lines]], { integrated: false, ...extra }))
-/** What an auto-tier change answers for the template's kept headings: no code runs in it */
 const AUTO_NA = 'n/a: an auto-tier change (docs, fixture data or UI assets), in which no code runs.'
 
-/**
- * integrate: the session's pushed branch, judged by the integrator (queue-integrate.mjs) and, when its tier is auto,
- * opened as a pull request that is the record and queued for the session, as queue_merge would. The cheap checks first
- * (who asks, the branch, the title and the description, a dry run of open_pr), then the judgment (a fetch), then the
- * writes, one at a time with the board's other writes. An open pull request from the branch (an earlier hand-over, or
- * one the session opened) is the record, not a second one.
- */
 async function integrate({ branch, title, why, whatChanged, verified, notExercised, plannedNotBuilt = 'None', closes, owner }) {
   const repo = config.repository
   const name = String(branch ?? '').trim().replace(/^refs\/heads\//, '')
@@ -338,9 +263,6 @@ async function integrate({ branch, title, why, whatChanged, verified, notExercis
   const { permissions, defaultBranch } = await readRepo(repo)
   if (!canMerge(permissions)) return refused(`${NO_PERMISSION.reason} Open a pull request (open_pr) and mark it ready (mark_ready) for the maintainer.`, { kind: 'permission' })
   if (name === defaultBranch) return refused(`${name} is ${repo}'s default branch; push your change to a branch of its own, made from ${defaultBranch}.`, { kind: 'input' })
-  // The squash subject is "Title (#N)" and must fit (#1222: before any batch, not after it)
-  // It lands only through a batch running the quick tier on what lands: without batches or two tiers of CI, a draft record
-  // would have no gate at all (its own run is CI's changes job only)
   if (!QUEUE.batch || !CI.fullTier) return refused(`this repository's merge queue does not batch with two tiers of CI (project.json queue.batch, ci.fullTier), which integrate needs. Open a pull request (open_pr) and queue it (queue_merge).`, { kind: 'setup' })
   const squash = [...String(title ?? '')].length + ' (#9999)'.length
   if (squash > SUBJECT_MAX) return refused(`the squash subject "${title} (#N)" would be about ${squash} characters, over ${SUBJECT_MAX}. Shorten the title.`, { kind: 'subject' })
@@ -348,7 +270,6 @@ async function integrate({ branch, title, why, whatChanged, verified, notExercis
   const dry = await openPr({ title, head: name, base: defaultBranch, ...sections, verifiedNote: verified, dryRun: true })
   if (dry.isError) return refused(dry.content[0].text.replace(/^Not opened: /, ''), { kind: 'record' })
 
-  // The integrator's own judgment, from GitHub's copy of main and the branch: never the session's word
   const j = await judgeBranch({ dir: QUEUE.conflicts.checkout, repo, branch: name, defaultBranch })
   if (j.setup) return refused(`this board cannot judge branches here: ${j.unjudged}. Open a pull request (open_pr) and queue it (queue_merge).`, { kind: 'setup' })
   if (j.retry) return refused(`GitHub's copy of ${name} or ${defaultBranch} could not be fetched to judge it (${j.unjudged}). Nothing was written; integrate again in a moment.`, { kind: 'retry' })
@@ -359,26 +280,20 @@ async function integrate({ branch, title, why, whatChanged, verified, notExercis
 }
 
 async function integrateWrites({ repo, name, defaultBranch, title, sections, verified, owner, j, body }) {
-  // A fork's pull request whose branch has the same name is not this branch's
   const open = (await prsWithHead(repo, name)).find((p) => p.state === 'OPEN' && !p.isCrossRepository) ?? null
   if (open && open.baseRefName !== defaultBranch)
     return refused(`#${open.number} is open from ${name} into ${open.baseRefName}, not ${defaultBranch}; the integrator lands nothing stacked. Close it, or land it with queue_merge.`, { kind: 'stacked', pr: open.number })
-  // A tier a person (or open_pr) set by label only raises it: one above auto is not the integrator's to land
   const labelled = open ? labelTier(open.labels) : null
   if (labelled && labelled !== 'auto')
     return refused(`#${open.number}, open from ${name}, is labelled tier:${labelled}, and integrate lands only auto. Land it as a pull request of that tier (its review, then queue_merge), or take the label off if it was wrong.`, { kind: 'label', pr: open.number, tier: labelled })
-  // An open pull request is the record as it is, so its own Closes section must close with a keyword or say why not (#2449)
   const taken = open ? await readPr(repo, open.number) : null
   const unclosed = taken && (await asksCloses(repo, defaultBranch)) ? closesProblems(taken.body, queueRef(repo, open.number)) : []
   if (unclosed.length) return refused(`${unclosed.join(' ')} Edit its description, then integrate again.`, { kind: 'record', pr: open.number })
-  // What the record closes leaves no planned item behind (#2488), as queue_merge asks
   const left = await itemsLeftProblems(repo, closedIssues(taken?.body ?? body, repo), taken ? queueRef(repo, open.number) : 'The record')
   if (left.problems.length) return refused(`${left.problems.join(' ')} Then integrate again.`, { kind: 'record', ...(open ? { pr: open.number } : {}) })
   let number
   let url
   let opened = false
-  // The record stays a draft until the queue squashes it (#1259 review): GitHub and every version of the queue
-  // refuse to merge a draft, so no path but this queue's, which judges it first, can land it
   if (open) {
     number = open.number
     url = `https://github.com/${repo}/pull/${number}`
@@ -400,32 +315,25 @@ async function integrateWrites({ repo, name, defaultBranch, title, sections, ver
   return queuedAnswer(summary, r, { integrated: true, pr: number, url, opened, tier: j.tier, line: j.line })
 }
 
-/** The messages an owner (every owner when none is given) has not acknowledged, for merge_queue and the screen (#1351) */
 function unackedView(owner = null) {
   return unacked(readQueue(dataDir()), owner).map(({ seq, at, owner: o, kind, pr, text }) => ({ seq, at, owner: o, kind, pr, text }))
 }
 
 async function mergeQueue({ all = false, owner }) {
-  // Tests only (STEP_ON_READ): the read moves the queue one poll first, in place of the timer
   if (STEP_ON_READ) await serverDriver?.step()
   const v = queueView({ all })
   const who = owner?.trim() || null
   const waiting = unackedView(who)
-  // What its owner has not acknowledged comes first, with how to (#1351); without an owner only how many, by owner
   const owners = [...new Set(waiting.map((e) => e.owner))]
   const head = !waiting.length
     ? []
     : who
       ? [`${plural(waiting.length, 'message')} not acknowledged by ${who}; act on each, then ack({ owner, seqs }) (or upTo: ${waiting.at(-1).seq}):`, ...waiting.map((e) => `#${e.seq} ${e.text}`)]
       : [`${plural(waiting.length, 'message')} not acknowledged, for ${owners.map((o) => `${o} (${waiting.filter((e) => e.owner === o).length})`).join(', ')}; merge_queue({ owner }) lists them.`]
-  // No new batch while a release or main's run waits for a runner (#2115): said, so a queue that stands still is not a mystery
   const hold = readQueue(dataDir()).runnerHold ?? null
   const holdLines = hold ? [`New batches are held: ${hold.why}${hold.expired ? ' (held longer than the limit, so they are formed anyway)' : ''}, since ${hold.since.slice(11, 16)} UTC.`] : []
-  // Whether this instance guards main, and why: an operator who finds a revert nobody here made asks which instance filed it (#2087)
   const guard = guardStatus(dataDir())
-  // How old this instance's own code is, and a warning when it drives on old code (#2121)
   const age = await codeAge(config.repository)
-  // The queue loop runs while an item waits or is in CI; the guard by its own rule (queue-driver.json decides only that one)
   const driving = readQueue(dataDir()).items.some((i) => WORKING.has(i.state))
   const warning = staleWarning(age, { queue: driving, guard: guard?.state === 'driving' })
   const codeLines = age ? [age.text, ...(warning ? [warning] : [])] : []
@@ -435,7 +343,6 @@ async function mergeQueue({ all = false, owner }) {
 
 async function ack({ owner, seqs = [], upTo }) {
   const who = owner.trim()
-  // A blank owner would match every owner's messages: refused
   if (!who) return asError(answer('Nothing acknowledged: give the owner you queued with.', { acked: 0 }))
   if (!seqs.length && upTo === undefined) return asError(answer('Nothing acknowledged: give seqs, or upTo.', { acked: 0 }))
   const at = new Date(clock()).toISOString()

@@ -9,19 +9,8 @@ type Probe = {
   run?: (file: string, args: string[]) => Promise<string>
 }
 
-/** What this host's token says about it: `elevated` (#702) and, on Windows, which logon it runs in (#1224) */
 export type HostToken = { elevated: boolean | null; logon: HostLogon | null }
 
-/**
- * Whether this host runs with administrator rights (#702): an elevated token on Windows, root elsewhere
- * (`elevationSource`), and on Windows which logon it runs in (`logonFromGroups`, #1224). Both are said in every
- * `hello_ok` (`HelloServer.elevated`, `HelloServer.logon`), so a hub can tell the person that agents on a linked
- * machine run as an administrator, or without the person's Windows sign-in. Null when it could not be told: then
- * nothing is said. Elsewhere the logon is always null: the person's saved sign-ins there do not depend on it.
- *
- * Asked once, in the background, at startup: `whoami` takes tens of milliseconds on Windows, and a hello sent before
- * the answer simply says nothing yet. One `whoami` answers both.
- */
 export function detectToken(o: Probe = {}): Promise<HostToken> {
   const source = elevationSource(o.platform ?? HOST_PLATFORM, o.env ?? process.env)
   if (source.kind === 'uid') {

@@ -1,33 +1,4 @@
 #!/usr/bin/env node
-/* global process, Buffer, setTimeout, clearTimeout, WebSocket */
-/**
- * Probe 4 of docs/plans/remote-hub.md (§10.6): where the hub's ssh should live across a blue-green hub swap.
- *
- *   node probe4-swap.mjs --keeper <centralu-keeper> --host <resources/host> --target <user@host>
- *        --identity <key> --command <remote command> [--shell powershell|posix] [--mode child|persist]
- *        [--swaps 5]
- *
- * A real keeper (`--keeper`, the released executable or a `cargo build`) runs the real bundled host on a
- * temporary CC_DATA_DIR; through the front door the probe links that hub to a remote `centralu serve`
- * over the real ssh, then asks the keeper to swap the host between two builds (the same host folder
- * under two commits) and times, for every swap:
- *
- *   door closed   the old host drained (the front door closed the probe's connection)
- *   host serving  a new connection through the front door got hello_ok from the new host
- *   link up       the new host's `machines.list` says the machine is connected
- *
- * Modes, through an `ssh` wrapper first on the hub's PATH (the host runs `ssh` by name):
- *   child    phase 1 as built: plain ssh, children of the host, ended with it
- *   persist  the same commands with OpenSSH ControlMaster=auto and ControlPersist: the first ssh
- *            becomes a master that backgrounds itself; later ones are its mux clients
- *
- * The keeper-child option has no code yet, so it is estimated: with the forward of the current link
- * left up, a fresh hello plus `sessions.list` and `projects.list` over it, which is what a new host
- * would pay if the forward had survived (`--reuse 10` repetitions, after the swaps).
- *
- * Starts nothing outside its temporary folders, and at the end stops the keeper and everything it
- * started (`keeper-test-processes.mjs`), and in persist mode asks the master to exit. Prints no token.
- */
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
@@ -67,7 +38,6 @@ async function waitFor(fn, ms, step = 50) {
   }
 }
 
-// Short: unix socket paths are limited to 104 bytes on macOS
 const work = mkdtempSync('/tmp/c4-')
 const data = join(work, 'd')
 const bin = join(work, 'bin')
@@ -81,7 +51,6 @@ writeFileSync(
 )
 chmodSync(join(bin, 'ssh'), 0o755)
 
-// Two builds of one host: the keeper swaps only between different commits
 const info = JSON.parse(readFileSync(join(a.host, 'bundle-info.json'), 'utf8'))
 const builds = ['p4a', 'p4b'].map((commit) => {
   const dir = join(work, `src-${commit}`)
@@ -93,7 +62,6 @@ const builds = ['p4a', 'p4b'].map((commit) => {
 const started = []
 const cleanup = once(() => {
   if (a.mode === 'persist') {
-    // The master backgrounded itself out of the keeper's family; ask it to go
     spawnSync('/usr/bin/ssh', ['-o', `ControlPath=${controlPath}`, '-O', 'exit', a.target], { stdio: 'ignore' })
   }
   killFamily(started)
@@ -172,7 +140,6 @@ async function reconnect(port, token) {
   }
 }
 
-/** The ssh processes of this probe: under the keeper, or (persist) carrying this probe's ControlPath */
 function sshProcs() {
   const out = spawnSync('ps', ['-axo', 'pid=,ppid=,pgid=,command='], { encoding: 'utf8' }).stdout
   const family = new Set(familyOf(started))
@@ -206,7 +173,6 @@ try {
     return v?.status?.state === 'ready' && v
   }, 60_000)
   if (!view) throw new Error(`the keeper did not bring its host up:\n${readFileSync(join(data, 'keeper.log'), 'utf8').slice(-3000)}`)
-  // A window stand-in: an attach connection held open, so the keeper does not end for lack of one
   const attach = createConnection(sock)
   attach.on('connect', () => attach.write(`${JSON.stringify({ op: 'attach', protocol: 1, build: { commit: builds[0].commit } })}\n`))
   attach.on('data', () => {})
@@ -236,7 +202,6 @@ try {
     const doorClosed = await Promise.race([c.closed, sleep(60_000).then(() => null)])
     c = await reconnect(port, token)
     const serving = Date.now()
-    // hello_ok.build.commit is the host's compiled-in commit; the keeper's view names the build it runs
     const runs = (await request(sock, { op: 'status' })).view?.source?.commit
     if (runs !== to.commit) log(`  (the keeper runs ${runs}, expected ${to.commit})`)
     let seen = null
@@ -270,7 +235,6 @@ try {
   }
   log(`\nmedian over ${rows.length} swaps: door closed ${med('doorClosedMs')}, host serving ${med('hostServingMs')}, link up ${med('linkUpMs')}, link after serving ${med('linkAfterServingMs')}, link away ${med('gapMs')}`)
 
-  // The keeper-child estimate: the forward of the current link stays; a fresh client over it
   const m = (await c.call('machines.list', {})).find((x) => x.id === added.id)
   const ask = spawnSync(join(bin, 'ssh'), ['-T', '-o', 'BatchMode=yes', '--', a.target, connectionCommand()], { encoding: 'utf8' })
   const line = JSON.parse(ask.stdout.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{')).pop() ?? '{}')
@@ -286,7 +250,6 @@ try {
   reuse.sort((x, y) => x - y)
   log(`over a forward that survived: hello + sessions.list + projects.list ${reuse.length ? `median ${reuse[Math.floor(reuse.length / 2)]} ms (min ${reuse[0]}, max ${reuse.at(-1)})` : 'not measured'}`)
   for (const p of sshProcs().filter((x) => x.kind === 'master')) {
-    // Every forward a host asked the master for, still listening after that host is gone?
     const l = spawnSync('lsof', ['-nP', '-a', '-p', String(p.pid), '-iTCP', '-sTCP:LISTEN', '-Fn'], { encoding: 'utf8' }).stdout
     const ports = [...new Set(l.split('\n').filter((x) => x.startsWith('n')).map((x) => x.split(':').pop()))]
     log(`master ${p.pid} listens on ${ports.length} ports: ${ports.join(', ')}`)
@@ -301,7 +264,6 @@ try {
   log(`after cleanup: ssh ${describe(sshProcs())}`)
 }
 
-/** The remote's connection command, as tunnel.ts builds it for this shell and `--command` */
 function connectionCommand() {
   if (a.shell === 'posix') return `${a.command} serve --connection`
   const full = `[Console]::OutputEncoding=[Text.Encoding]::UTF8\n${a.command} serve --connection`

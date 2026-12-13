@@ -8,12 +8,6 @@ import type { UiPreferenceStore } from '../preferences/port.js'
 import type { AppsAcrossDoor } from '../apps/port.js'
 import type { MachinesPort } from './port.js'
 
-/** The RPC methods of machines (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
-
-/**
- * What the handlers reach: the links, the hubs that offered on a connection, whether mail and apps cross, and this host's
- * preferences (the services of rpc/whole-host.ts `RpcServices` it names; that file takes the assembly, which builds this module)
- */
 type MachinesContext = {
   readonly prefs: Pick<UiPreferenceStore, 'setUiPreferences' | 'uiPreferences'>
   machines?: MachinesPort
@@ -29,7 +23,6 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     rights: 'everyday',
     route: HUB,
     raw: true,
-    // Linked machines (#82). The hub's own: the router never forwards these (their routes are `HUB`)
     handler: async (_p: unknown, { machines }) => machines?.list() ?? [],
   }),
   declare('machines.add', {
@@ -73,10 +66,6 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).disconnect(RpcMethods['machines.disconnect'].params.parse(p).machineId),
   }),
   declare('machines.revokeCredential', {
-    /**
-     * It only narrows: a credential there is withdrawn, and nothing gains access by it. The holder pairs again (a hub at
-     * its next link, the window at its next start); the same user could run `serve --revoke` over ssh anyway
-     */
     rights: 'everyday',
     route: HUB,
     handler: async ({ machineId, credentialId }, { machines }) => {
@@ -109,10 +98,6 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     },
     route: HUB,
     handler: async ({ machineId, when }, { machines }, ctx) => {
-      /*
-       * A limited caller's update that went without a card (#1508, method-rights.ts; the transport's verdict, not judged again here)
-       * stops no session it cannot see and gives up once automatic updates go off, as the hub's own catch-up does
-       */
       const unasked = ctx?.covered === true
       return requireService(machines, NO_MACHINES).update(machineId, { when: when ?? 'idle', ...(unasked ? { unasked } : {}) })
     },
@@ -143,14 +128,12 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     handler: async (p: unknown, { machines }) => ({ activity: await requireService(machines, NO_MACHINES).activity(RpcMethods['machines.activity'].params.parse(p).machineId) }),
   }),
   declare('machines.cancelUpdate', {
-    /** Ends an update's wait for the sessions there (#1399): the update fails and nothing is switched, as Disconnect only narrows */
     rights: 'everyday',
     route: HUB,
     raw: true,
     handler: async (p: unknown, { machines }) => requireService(machines, NO_MACHINES).cancelUpdate(RpcMethods['machines.cancelUpdate'].params.parse(p).machineId),
   }),
   declare('machines.hubAuto', {
-    /** Reads the switch, or turns it on or off: neither asks (owner decision 2026-11-05) */
     rights: 'everyday',
     route: HUB,
     handler: async ({ machineId, allowed }, { machines }) => {
@@ -161,24 +144,19 @@ export const DECLARATIONS: readonly Declaration<MachinesContext>[] = [
     rights: 'link',
     route: HUB,
     raw: true,
-    // Whether a hub's auto session's child here runs auto (#1273): the hub reads it before it decides on its card
     handler: async (_p: unknown, { prefs }) => ({ allowed: hubAutoOf(prefs.uiPreferences()) }),
   }),
   declare('host.setHubAuto', {
     rights: 'link',
     route: HUB,
-    // Who else holds full access here (#1405): the hub's machine row reads it between links
-    // The hub's Settings → Machines sets it for a machine with no window of its own (#1273)
     handler: async (p, { prefs }) => ({ allowed: hubAutoOf(prefs.setUiPreferences({ hubAuto: p.allowed }).saved) }),
   }),
   declare('host.hubOffer', {
     rights: 'link',
-    // A hub offering itself to this host (#550): answered here, never passed on
     route: HUB,
     handler: async (p, { hubs, mailAcross, appsAcross }, ctx) => {
       const offer = p
       if (hubs && ctx) hubs.offer(ctx.client, offer)
-      // This host takes mail from the hub (#2067 item 2); `host` names this host's sessions in its mail, which the hub's Tasks reads in the hub's terms (#2268)
       return {
         ok: true as const,
         ...(mailAcross && hubs ? { mail: true, mailKinds: true, host: mailAcross.hostId } : {}),

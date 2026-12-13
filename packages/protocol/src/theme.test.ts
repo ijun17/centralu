@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_UI_PREFERENCES, parseUiPreferences } from './entities.js'
+import { agentDepthOf, DEFAULT_UI_PREFERENCES, parseUiPreferences } from './entities.js'
 import {
   RETIRED_THEME_TOKENS,
   THEME_TOKENS,
@@ -39,7 +39,6 @@ describe('the theme file format (#312)', () => {
       problems: [],
       broken: false,
     })
-    // A name that never was a token is still reported
     expect(
       parseThemeFile('odd', '/odd', '{"name":"O","base":"dark","tokens":{"activity-6":"#f00"}}').problems,
     ).toEqual(['Unknown token "activity-6" is ignored.'])
@@ -58,7 +57,6 @@ describe('the theme file format (#312)', () => {
       problems: ['Unknown token "line-from-a-newer-build" is ignored.'],
       broken: false,
     })
-    // An older file without line-chrome reads without a problem: the window line is the file's line (app/theme.ts resolveSide)
     expect(parseThemeFile('old', '/old', JSON.stringify({ name: 'Old', base: 'dark', tokens: { line: '#111111' } }))).toMatchObject({ tokens: { line: '#111111' }, problems: [], broken: false })
   })
 
@@ -109,6 +107,11 @@ describe('the theme file format (#312)', () => {
 })
 
 describe('screen preferences, field by field', () => {
+  it('lets only the sessions the person started start agents until they raise it: children each starting their own ran twelve sessions at once (#862)', () => {
+    expect(agentDepthOf(parseUiPreferences({}))).toBe(1)
+    expect(agentDepthOf({ agentDepth: 3 })).toBe(3)
+  })
+
   it('one bad field falls back alone and keeps the others', () => {
     expect(
       parseUiPreferences({ sendWithModifierEnter: true, themeMode: 'sepia', accent: '#123456' }),

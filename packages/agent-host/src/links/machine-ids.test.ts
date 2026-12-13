@@ -7,14 +7,12 @@ describe('machine-qualified ids (#82)', () => {
     const id = qualify('ubuntu', '7dd9d2ba-8d4e-47e7-9083-299051f6ecba')
     expect(SessionId.safeParse(id).success).toBe(true)
     expect(splitQualified(id)).toEqual({ machine: 'ubuntu', id: '7dd9d2ba-8d4e-47e7-9083-299051f6ecba' })
-    // A per-host counter keeps its own shape after the prefix
     expect(splitQualified('m1.term-3')).toEqual({ machine: 'm1', id: 'term-3' })
   })
 
   it('an id without a machine-shaped prefix is the hub’s own', () => {
     expect(splitQualified('7dd9d2ba-8d4e-47e7-9083-299051f6ecba')).toBeNull()
     expect(splitQualified('term-3')).toBeNull()
-    // Not a machine id: starts with a digit, has an upper-case letter, or nothing follows the dot
     expect(splitQualified('1m.x')).toBeNull()
     expect(splitQualified('Ubuntu.x')).toBeNull()
     expect(splitQualified('m1.')).toBeNull()
@@ -25,9 +23,7 @@ describe('machine-qualified ids (#82)', () => {
     expect(folded).toBeLessThan(0)
     expect(decodeNumber(folded)).toEqual({ slot: 1, n: 7 })
     expect(decodeNumber(encodeNumber(3, 0))).toEqual({ slot: 3, n: 0 })
-    // Two machines' rule 7 stay apart
     expect(encodeNumber(1, 7)).not.toBe(encodeNumber(2, 7))
-    // A local id is never read as a folded one
     expect(decodeNumber(7)).toBeNull()
     expect(decodeNumber(0)).toBeNull()
   })
@@ -36,7 +32,6 @@ describe('machine-qualified ids (#82)', () => {
     expect(newMachineId('Ubuntu server', new Set())).toBe('ubuntu-server')
     expect(newMachineId('ubuntu', new Set(['ubuntu']))).toBe('ubuntu-2')
     expect(newMachineId('My.Box', new Set())).toBe('my-box')
-    // Nothing usable in the name: a random one, still a machine id
     expect(newMachineId('서버', new Set())).toMatch(/^m-[0-9a-f]{6}$/)
   })
 
@@ -51,7 +46,6 @@ describe('machine-qualified ids (#82)', () => {
   it("shows a hub here under the label it offered, suffixed as a hub's own when one of this host's machines has that id, the same each time", () => {
     expect(labelHere('studio', 'Studio', ['m1'])).toBe('studio')
     expect([labelHere('studio', 'Studio', ['m1', 'studio']), labelHere('studio', 'Studio', ['studio', 'm1'])]).toEqual(['studio-2', 'studio-2'])
-    // An older hub offers none: made from its name, never this machine's id there
     expect(labelHere(null, 'M1', ['m1'])).toBe('m1-2')
   })
 })
@@ -66,7 +60,6 @@ describe('finding the machine an id names', () => {
 
   it('finds the machine a qualified id names, with the id inside it', () => {
     expect(qualifiedMachine(machines, 'ubuntu.s-1')).toEqual({ machine: machines[0], id: 's-1' })
-    // Any iterable of machines reads the same
     expect(qualifiedMachine(new Set(machines).values(), 'mac.p.2')).toEqual({ machine: machines[1], id: 'p.2' })
   })
 

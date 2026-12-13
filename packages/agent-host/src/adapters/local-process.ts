@@ -7,55 +7,18 @@ import { ExitAfterDrain } from '../exit-after-drain.js'
 import { Tail } from '../kernel/stream-text.js'
 import type { AgentProcess, AgentSpawnSpec } from './contract.js'
 
-/**
- * An agent CLI this host starts itself (every path, under a keeper too: #1895 step 4), as the `ChildProcess` subset the SDK's
- * `spawnClaudeCodeProcess` and `CodexClient` take (`AgentProcess`). Stopping it ends its helpers (Claude Code's LSP tool's
- * `typescript-language-server` and `tsserver`, one reached 3.4 GB; MCP servers; shells): the SDK and `CodexClient` signal the CLI's pid
- * alone, which leaves them under launchd/init when it was KILLed, crashed or does not clean up.
- *
- * - **macOS and Linux.** The CLI leads its own process group (`detached`; the host's group is never a target), stopped by
- *   `kill-tree.ts`'s TERM to every group in its tree, then KILL to what remains after the grace. After it exits, `stopGroup`
- *   sweeps its group again, reaching helpers no longer under it in `ps` (a group's number is not reused while it has members).
- * - **Windows** has no groups: one forceful shot in the order of `os/kill-tree.ts` (the table read while the tree is whole,
- *   the CLI ended alone, then what it started, parents first; `taskkill /T` only when the table cannot be read in time).
- *   After it exits, what it left is found by parent links and creation times and ended the same way (`collectOrphansWindows`).
- */
-
-/** What this needs from the OS, as a parameter so the Windows path can be tested on any OS */
 export type LocalProcessOs = KillOs
 
 export type LocalSpawnSpec = AgentSpawnSpec & {
-  /** The SDK passes one: aborting it stops the process, as `spawn`'s own `signal` option would */
   signal?: AbortSignal
 }
 
-/** The lookup that comes first in `HOST_WATCH` (see the comment below it): what Node's spawn would have raised, said on fd 4 */
 export const FIND_CLI =
-  // A name with a slash is tested here, not looked up: `command -v` answers differently for a file that cannot be run
-  // (macOS's sh fails where dash prints the path), and Node says ENOENT for none, EACCES for a folder or a file not runnable
   'case $1 in */*) [ -e "$1" ] || { echo enoent >&4; exit 127; }; ' +
   'if [ -d "$1" ] || [ ! -x "$1" ]; then echo eacces >&4; exit 126; fi;; ' +
-  // A bare name is looked up on PATH as libuv does, not with `command -v`, which differs by shell too: dash 0.5.11 (Ubuntu
-  // 22.04) prints the first file of that name, runnable or not, and without a folder when an empty entry found it; 0.5.12
-  // skips one that cannot be run. The first runnable file runs, so says nothing; else a match that cannot be run is
-  // EACCES and nothing is ENOENT. An empty entry, and a PATH set but empty, is the folder it starts in (`/dev/null` ends the
-  // list so a trailing empty one is not split away). `exec` then searches the same PATH and skips what cannot be run, as libuv does.
   '*) (IFS=:; set -f; e=2; for d in ${PATH+$PATH:}/dev/null; do f=${d:-.}/$1; if [ -f "$f" ] && [ -x "$f" ]; then exit 0; fi; ' +
   '[ -e "$f" ] && e=1; done; exit $e); case $? in 1) echo eacces >&4; exit 126;; 2) echo enoent >&4; exit 127;; esac;; esac; '
 
-/**
- * The guard a CLI that must end with the host starts behind (`AgentSpawnSpec.endsWithHost`, macOS and Linux): `sh` keeps a
- * reader on fd 3, a pipe whose other end only this host holds, and `exec`s the CLI in its place with fd 3 closed. The
- * kernel closes the host's end when the host goes, however it goes (SIGKILL included), and the reader then ends the whole
- * group (`kill -9 0`): the CLI, its MCP servers and the shells in its group. It needs no stdin's end to reach anyone.
- * Before that it ends the helper groups a shell the CLI starts in a group of its own lives in, and what that shell runs:
- * those of the CLI's descendants then (`watchTreeGroups`, read by parent links when the pipe closes, so a command
- * started a moment before the host died is reached too, see #1562), and those the host told it of on the pipe
- * (`+<pgid>` noted, `-<pgid>` dropped once empty, `noteTree`), which reach a helper whose shell has gone.
- *
- * First the shell looks the CLI up (`FIND_CLI`) and says on fd 4 what Node's spawn would raise (`enoent`, `eacces`), which the
- * host raises as that 'error' (`LocalAgentProcess.readStatus`); the `exec` closes fd 4, so a CLI that starts says nothing.
- */
 export const HOST_WATCH =
   FIND_CLI +
   '{ g=; while read -r l; do case $l in +*) g="$g ${l#+}";; -*) n=; for p in $g; do [ "$p" = "${l#-}" ] || n="$n $p"; done; g=$n;; esac; done; ' +
@@ -63,10 +26,6 @@ export const HOST_WATCH =
   watchTreeGroups() +
   '); do kill -9 -"$p" 2>/dev/null; done; kill -9 0 2>/dev/null; } <&3 >/dev/null 2>&1 4>&- & exec "$@" 3<&- 4>&-'
 
-/**
- * The process groups of the CLI's descendants, its own aside, as the watch reads them: `$$` in the watch's subshell is the
- * CLI's pid (the `sh` that `exec`ed it)
- */
 function watchTreeGroups(): string {
   return (
     'ps -A -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v r="$$" \'{ p[$1] = $2; g[$1] = $3 } END { d[r] = 1; ' +
@@ -75,10 +34,8 @@ function watchTreeGroups(): string {
   )
 }
 
-/** How often held helper groups are read again (`noteTree`) */
 const GROUP_CHECK_MS = 2_000
 
-/** The end of stderr kept for a failure message: the SDK only keeps it for processes it spawns itself */
 const STDERR_TAIL = 8 * 1024
 
 export class LocalAgentProcess extends EventEmitter implements AgentProcess {
@@ -87,18 +44,14 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   readonly stderr: Readable | null
   killed = false
   private readonly tail = new Tail(STDERR_TAIL)
-  /** The helper groups its tree had when last asked (`noteTree`) and that still have a member, swept once it has gone */
   private groups = new Set<number>()
-  /** While groups are held: they are read again, so one that has emptied is dropped before its number is reused */
   private groupClock: ReturnType<typeof setInterval> | null = null
   private noting: Promise<void> | null = null
   private readonly status: Promise<void>
-  /** Reported once the output has all arrived, so a reader never sees the exit before the last line */
   private readonly exitReport = new ExitAfterDrain(() => this.emit('exit', this.child.exitCode, this.child.signalCode))
 
   private constructor(
     private readonly child: ChildProcess,
-    /** Its start and exit times (`spawnGrouped`): the Windows sweep matches what it left by creation time */
     private readonly started: GroupedChild,
     private readonly os: LocalProcessOs | undefined,
     private readonly spec: AgentSpawnSpec,
@@ -107,30 +60,18 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     this.stdin = child.stdin!
     this.stdout = child.stdout!
     this.stderr = child.stderr
-    // Always read: a CLI whose stderr nobody drains blocks once the pipe is full
     child.stderr?.on('data', (d: Buffer) => this.tail.push(d))
     child.stdin?.on('error', () => {})
-    // The host-watch pipe: a write after its reader has gone is no error of the host's
     child.stdio[3]?.on('error', () => {})
     this.status = this.readStatus(child.stdio[4])
     child.on('error', (e) => {
       this.emit('error', e)
-      /*
-       * A CLI that never started (no pid: not there, or refused outright, `notStarted`) also ends, after its 'error',
-       * so whoever waits for 'exit' is not left waiting. Node itself sends a never-started process 'error' and 'close'
-       * only, never 'exit' (measured: ENOENT on Windows and Linux).
-       */
       if (child.pid === undefined) this.onExit()
     })
-    // The shell's word on a CLI it could not start comes before the exit is reported
     child.once('exit', () => void this.status.then(() => this.onExit()))
   }
 
   static spawn(spec: LocalSpawnSpec, os?: LocalProcessOs): LocalAgentProcess {
-    /*
-     * A group of its own, which its helpers join. Not on Windows: there `detached` means a process
-     * with no console, whose every console child opens a visible window (`spawnGrouped`).
-     */
     let started: ReturnType<typeof spawnGrouped>
     try {
       const watched = !!spec.endsWithHost && hasProcessGroups(os?.platform)
@@ -148,10 +89,6 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     return p
   }
 
-  /**
-   * What the shell behind the watch said before it started the CLI (`FIND_CLI`, on fd 4): a CLI it could not find or run is
-   * an 'error' as Node's spawn gives, not an exit code. Settles once fd 4 has ended, which the `exec` or the shell's exit does
-   */
   private readStatus(pipe: Readable | Writable | null | undefined): Promise<void> {
     if (!(pipe instanceof Readable)) return Promise.resolve()
     const r = pipe
@@ -200,11 +137,6 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     return this.noting
   }
 
-  /**
-   * The host watch (`HOST_WATCH`) is told each helper group as it is noted and as it is dropped, so a host killed outright
-   * still ends them: they are in groups of their own, which the watch's own `kill -9 0` does not reach (#1562 on macOS:
-   * a CLI's `zsh -c` and the command it runs otherwise outlive a SIGKILLed host)
-   */
   private tellWatch(before: ReadonlySet<number>, after: ReadonlySet<number>): void {
     const watch = this.child.stdio[3]
     if (!watch || !('write' in watch) || watch.destroyed) return
@@ -217,7 +149,6 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     this.groupClock = null
   }
 
-  /** The end of what the CLI wrote to stderr */
   stderrTail(): string {
     return this.tail.text
   }
@@ -226,15 +157,10 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     return this.child.exitCode !== null || this.child.signalCode !== null
   }
 
-  /** Whether the CLI got a group of its own (`hasProcessGroups`) */
   private get grouped(): boolean {
     return hasProcessGroups(this.os?.platform)
   }
 
-  /**
-   * Stops the CLI and what it started (see the file header). TERM is the polite one, with KILL to
-   * the survivors after `KILL_GRACE_MS`; KILL is at once. On Windows every signal is that one ordered stop.
-   */
   kill(signal: NodeJS.Signals = 'SIGTERM'): boolean {
     if (this.ended || this.child.pid === undefined) return false
     this.killed = true
@@ -251,7 +177,6 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   }
 
   private onExit(): void {
-    // The host-watch pipe (`HOST_WATCH`) has nothing left to watch: its reader ends with what is left of the group
     const watch = this.child.stdio[3]
     if (watch && 'destroy' in watch) watch.destroy()
     this.sweep()
@@ -259,11 +184,9 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
     this.exitReport.exited(this.stdout.readableEnded)
   }
 
-  /** What the CLI left running once it has exited, however it ended */
   private sweep(): void {
     const pid = this.child.pid
     if (pid === undefined) return
-    // Groups of its own its helpers started (a shell the CLI runs commands in), which its group's sweep does not reach
     this.stopGroupClock()
     for (const g of this.groups) stopGroup(g, KILL_GRACE_MS)
     void sweepLeftovers(this.started, this.os?.platform, this.os).then((ended) => {
@@ -272,18 +195,11 @@ export class LocalAgentProcess extends EventEmitter implements AgentProcess {
   }
 }
 
-/** The error Node's spawn gives for a program that is not there (`ENOENT`) or cannot be run (`EACCES`) */
 function startError(code: 'ENOENT' | 'EACCES', spec: AgentSpawnSpec): Error {
   const errno = code === 'ENOENT' ? -2 : -13
   return Object.assign(new Error(`spawn ${spec.command} ${code}`), { code, errno, syscall: `spawn ${spec.command}`, path: spec.command, spawnargs: spec.args })
 }
 
-/**
- * A process that never started, reporting why as an 'error' on the next tick, the way Node reports one that is not there
- * (ENOENT). Node throws instead for a command it refuses outright: a `.cmd` on Windows (EINVAL), a name with a NUL. That
- * throw reached the adapters' constructors (`CodexClient`), so a shim we could not read turned into a crash where a
- * missing CLI is a message (#849). Its streams take writes and end at once, as a dead process's pipes would.
- */
 function notStarted(err: Error): ChildProcess {
   const stand = new EventEmitter() as ChildProcess
   const stdout = new PassThrough()

@@ -1,18 +1,3 @@
-/**
- * OpenCode through the ACP adapter, end to end on a real host and the installed OpenCode CLI (docs/plans/acp-adapter.md §7):
- *
- *   O1  the tool is detected and installed
- *   O2  an untrusted project is refused before any process starts (`launchRefusal`)
- *   O3  a turn under ask in a trusted project, OpenCode's own settings asking before a command: the command's card, allowed, then its output reads back ok; the context
- *       share is read from OpenCode's `usage_update`
- *   O4  the host restarts and the next message opens the conversation again (`session/load`) and remembers it
- *   O5  killing the host leaves no `opencode acp` of this run behind
- *
- * Runs on OpenCode's default model (its own free one needs no account). Never touches the real data folder: the host runs
- * with a temporary `CC_DATA_DIR` and `--db`, and OpenCode with temporary XDG folders, so its settings and conversations
- * are this run's. It counts and stops only the agent processes its own hosts started. Run with:
- * node packages/agent-host/scripts/smoke-opencode.mjs
- */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,7 +20,6 @@ const check = (ok, label, extra = '') => {
   if (!ok) failures++
 }
 
-/** The hosts this run started: a run that fails part way stops them, and their agents, as it exits */
 const hosts = []
 process.on('exit', () => {
   for (const host of hosts) {
@@ -44,9 +28,7 @@ process.on('exit', () => {
     for (const pid of agents) {
       try {
         process.kill(Number(pid))
-      } catch {
-        /* already gone */
-      }
+      } catch {}
     }
   }
 })
@@ -54,7 +36,6 @@ process.on('exit', () => {
 async function open() {
   const c = await openHost({ db: DB, env: { ...XDG, CC_DATA_DIR: DATA } })
   hosts.push(c.host)
-  // Resolved by the event itself; the bound only ends a run whose CLI stopped answering, with what OpenCode logged
   const next = c.next
   c.next = (pred, what, ms = 300_000, from) =>
     next(pred, what, ms, from).catch((e) => {
@@ -65,10 +46,6 @@ async function open() {
 
 const textOf = (events, sessionId) => events.filter((e) => e.sessionId === sessionId && e.type === 'message_delta').map((e) => e.text).join('')
 
-/**
- * The last error OpenCode logged in this run's folders, as a reason: a turn its model's provider refused (its free
- * models' usage limit) is retried inside OpenCode, which sends no ACP frame meanwhile, so the run sees only silence
- */
 function openCodeError() {
   if (!existsSync(OPENCODE_LOG)) return ''
   const last = readFileSync(OPENCODE_LOG, 'utf8').split('\n').filter((l) => /level=ERROR/.test(l)).at(-1)
@@ -76,7 +53,6 @@ function openCodeError() {
   return said ? `; OpenCode logged: ${said.slice(0, 200)}` : ''
 }
 
-/** The `opencode acp` processes of this run still running (`ownAgents`); its host watch is not one */
 const acpPidsOf = ownAgents((cmd) => /opencode/i.test(cmd) && /\bacp\b/.test(cmd))
 
 const c1 = await open()
@@ -127,9 +103,7 @@ check(left.length === 0, 'O5 killing the host leaves no agent process of this ru
 for (const pid of left) {
   try {
     process.kill(Number(pid))
-  } catch {
-    /* already gone */
-  }
+  } catch {}
 }
 
 log(failures === 0 ? 'all passed' : `${failures} failed`, `(data folder ${DATA})`)

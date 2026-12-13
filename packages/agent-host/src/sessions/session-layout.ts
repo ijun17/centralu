@@ -3,23 +3,14 @@ import type { GridPanel, SessionInfo } from '@cc/protocol'
 import { appKeyOf, gridWithSuccessor } from '@cc/protocol'
 import { later } from '../kernel/later.js'
 
-/** What the session layout reaches of the sessions (#1143) */
 export type SessionLayoutHost = Pick<SessionCore, 'meta' | 'orderSessions' | 'store'> & {
-  /** Every session this host knows, as the windows list them */
   listSessions: () => SessionInfo[]
 }
 
-/** Where sessions and apps sit on the screen: the sidebar order of sessions and the grid's panels, a linked machine's among them */
 export class SessionLayout {
   constructor(private readonly host: SessionLayoutHost) {}
 
   reorderSessions(projectId: string, orderedIds: readonly string[]): SessionInfo[] {
-    /*
-     * The order is **a single global one** (sidebar_order). Renumbering just this project's own
-     * from 0 would collide with other projects' values, so sorting one project would scramble the
-     * whole list. So only **the slots this project occupied** in the global order are swapped in
-     * with the new order, and every other session is left exactly where it was.
-     */
     const all = this.host.listSessions()
     const mine = new Set(all.filter((s) => s.projectId === projectId).map((s) => s.id))
     const rest = [...mine].filter((id) => !orderedIds.includes(id))
@@ -27,36 +18,18 @@ export class SessionLayout {
     let k = 0
     const globalOrder = all.map((s) => (mine.has(s.id) ? replacement[k++]! : s.id))
     this.host.store.sessions.setSessionOrder(globalOrder)
-    // The in-memory copy too: saving alone leaves it out of sync with the screen until the next launch
     this.host.orderSessions(globalOrder)
     return this.host.listSessions()
   }
 
-  /** Grid layout — sessions and apps, in order (#288) */
   grid(): GridPanel[] {
     return this.host.store.grid.listGridView()
   }
 
-  /**
-   * Saves the layout.
-   *
-   * **Unknown sessions are filtered out.** If a deleted session's id stays in the layout and comes
-   * back, the screen tries to draw something that no longer exists — filtering once at save time
-   * means nobody has to worry about it afterward. An app panel is kept while its project is
-   * registered (a user-folder app has none). Whether the app itself exists is the screen's
-   * question: the app list is read from folders and can lag behind, and a panel dropped here for
-   * that reason would not come back once the list caught up.
-   */
   setGridView(panels: readonly GridPanel[]): GridPanel[] {
     const known = new Set(this.host.meta.keys())
     const projects = new Set(this.host.store.projects.listProjects().map((p) => p.id))
-    // A linked machine's session (#82) is kept while the hub's mirror knows it (links/links.ts)
     const remote = (id: string) => !known.has(id) && (this.links.peek()?.knowsSession(id) ?? false)
-    /*
-     * Another machine's app (#82, remote-hub.md §11.8) is kept while that machine is linked and, for a project app,
-     * while the hub's mirror knows its project: the machine of a user-folder app is named by `machine`, a project
-     * app's by its qualified project. A `machine` on a panel of this host's own app is dropped: it would name nothing.
-     */
     const appMachine = (p: Extract<GridPanel, { kind: 'app' }>): string | null =>
       p.projectId === null ? (p.machine && this.links.peek()?.linked(p.machine) ? p.machine : null) : (this.links.peek()?.projectMachine(p.projectId) ?? null)
     const seen = new Set<string>()
@@ -71,7 +44,6 @@ export class SessionLayout {
       }
       const { machine: _machine, ...own } = p
       const elsewhere = projects.has(p.projectId ?? '') ? null : appMachine(p)
-      // A panel naming a machine this host does not link is nobody's app here
       if (!elsewhere && (p.machine || (p.projectId !== null && !projects.has(p.projectId)))) continue
       const panel: GridPanel = elsewhere && p.projectId === null ? { ...own, machine: elsewhere } : own
       const key = `app:${appKeyOf(p.projectId, p.appId, elsewhere)}`
@@ -83,12 +55,10 @@ export class SessionLayout {
     return clean
   }
 
-  /** A handoff's successor takes its original's panel (#78) in the stored grid, here or as the hub hears a machine's; windows only redraw */
   handedOff(from: string, to: string): void {
     const grid = gridWithSuccessor(this.grid(), from, to)
     if (grid) this.setGridView(grid)
   }
 
-  /** The linked machines (#82), set by the machines' runtime: which sessions and apps of theirs a panel may name. None without links */
   readonly links = later<{ knowsSession(sessionId: string): boolean; linked(machine: string): boolean; projectMachine(projectId: string): string | null }>('the linked machines')
 }

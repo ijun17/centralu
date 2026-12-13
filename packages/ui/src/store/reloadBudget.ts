@@ -1,7 +1,3 @@
-/**
- * How many times each view may reopen on its own within a window (apps-plan C-4, `followAppCode`). Each ask sweeps
- * the keys whose reopens all fall outside the window: a closed view never asks again, so its key would stay forever.
- */
 export type ReloadBudget = {
   allow(key: string, now?: number): boolean
   size(): number

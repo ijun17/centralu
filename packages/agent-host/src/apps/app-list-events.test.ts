@@ -7,22 +7,6 @@ import { onExternalAppListChanged } from './app-list-events.js'
 import { ExternalApps, type RuntimeTiming } from './external/runtime.js'
 import { PROJECT_APPS, plantApp, until } from './external/test-helpers.js'
 
-/**
- * The external app list "changed" broadcast (M4 A-8) — the exact `onExternalAppListChanged` that
- * main.ts uses.
- *
- * The sidebar's app row and the fixed view's "starting, stopped, reason" re-read `apps.list` when
- * this broadcast arrives. So there are two things checked here: does a broadcast go out on every
- * path where the list changes (discovery, trust, an app's lifecycle), and is `list()` already in
- * its new shape at the moment the broadcast goes out. If the receiver reads a stale list, that is
- * the same as no broadcast at all. So each broadcast records the list as of that moment, and
- * judgment is based on that.
- *
- * Folder changes are scanned directly with `refresh()` instead of waiting on the watcher's fs
- * events — the same rescan the watcher calls. Measured (c772e49): macOS fs events can lag by
- * several seconds under parallel execution. The watcher itself is covered by discovery.test.ts.
- */
-
 const FIXTURE = fileURLToPath(new URL('./external/test-fixtures/app.mjs', import.meta.url))
 
 let fixture = ''
@@ -30,7 +14,6 @@ let dataRoot = ''
 let projRoot = ''
 let projects: { id: string; path: string; trusted: boolean }[] = []
 let rt: ExternalApps
-/** Each time a broadcast goes out, the list as of that moment, as `app:status` */
 let heard: string[] = []
 
 const snapshot = () =>
@@ -52,7 +35,6 @@ const make = (timing: Partial<RuntimeTiming> = {}) => {
   return rt
 }
 
-/** Notifications are collected and go out one tick later */
 const settle = () => new Promise((r) => setTimeout(r, 30))
 
 const plant = (id: string, mode = 'normal', over: Record<string, unknown> = {}) =>
@@ -84,7 +66,6 @@ describe('discovery', () => {
     await settle()
     expect(heard).toEqual(['notes:stopped'])
 
-    // The manifest was edited — even though status is unchanged, the list (name) changed, so it broadcasts
     plant('notes', 'normal', { name: 'Renamed notes' })
     rt.refresh()
     await settle()
@@ -127,7 +108,6 @@ describe('trust', () => {
     await settle()
     expect(heard).toEqual(['notes:untrusted', 'notes:stopped'])
 
-    // The project was deleted — its scope is not scanned, it just drops out entirely
     projects = []
     rt.refresh()
     await settle()

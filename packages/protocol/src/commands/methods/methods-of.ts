@@ -2,13 +2,6 @@ type Joined<P, R extends Record<keyof P, unknown>> = {
   readonly [K in keyof P]: { readonly params: P[K]; readonly result: R[K] }
 }
 
-/**
- * Joins a group's params (host-parsed) and results (client-read), kept apart so the UI's bundle carries only the
- * results. Both must name the same methods, or this does not compile.
- *
- * Not bounded by `z.ZodType`: that bound cost `tsc --noEmit` 830k more symbols and 870k more instantiations (#1671; a
- * release rehearsal ran out of heap on macOS). The modules building the halves hold only zod schemas.
- */
 export function methodsOf<P extends Record<string, unknown>, R extends Record<keyof P, unknown>>(
   params: P,
   results: R & { readonly [K in keyof R]: K extends keyof P ? unknown : never },
@@ -24,7 +17,6 @@ export function methodsOf<P extends Record<string, unknown>, R extends Record<ke
   return joined
 }
 
-/** Whether `joined` pairs every key of `params`, which is what `Joined` says of it. */
 function pairsEvery<P extends Record<string, unknown>, R extends Record<keyof P, unknown>>(
   joined: Record<string, unknown>,
   params: P,

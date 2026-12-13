@@ -2,19 +2,6 @@ import { type Interruption, type NormalizedEvent } from '@cc/protocol'
 import { INTERRUPTED_BY_TOOL } from '../adapters/contract.js'
 import { failureSentence, isNetworkFailure, isPlanLimit, planLimitResetAt } from './error-kind.js'
 
-/**
- * How an event changes a session's interruption, or `undefined` when it does not (only the reason: live state is `applyStateHint`'s):
- *
- *   a new turn (working)                       cleared
- *   a network error that ended a running turn  network, with the tool's words
- *   a usage limit that ended a running turn    limit (#1415): the tool's limit event, or an error its words call one;
- *                                              with its reset when known (`limitReset`)
- *   a limit report at rest while a limit       the same stop with the report's reset: the host keeps one current
- *   stop stands                                reset, which the wait follows (`TurnContinue.armAfter`)
- *   any other error, a finished turn           cleared: what shows is the error itself, or nothing to tell
- *   an interrupt nobody here asked for         interrupted
- *   a Stop of ours                             cleared: the person or the Assistant knows
- */
 export function interruptionAfter(
   e: NormalizedEvent,
   now: number,
@@ -24,17 +11,14 @@ export function interruptionAfter(
   const limit = session.limit ?? undefined
   switch (e.type) {
     case 'error':
-      // Only an error that ended a running turn: one at rest stopped nothing, and a crash is the process going away, which the screen already says
       if (!e.sessionId || !endedTurn || e.error.code === 'adapter_crashed') return undefined
       if (isNetworkFailure(e.error.message)) return { reason: 'network', at: now, detail: failureSentence(e.error.message).slice(0, 600) }
       return isPlanLimit(e.error.message) ? { reason: 'limit', at: now, detail: failureSentence(e.error.message).slice(0, 600), ...resetOf(e, limit, now) } : null
     case 'limit_reached': {
       if (!e.sessionId) return undefined
       if (endedTurn) return { reason: 'limit', at: now, ...resetOf(e, limit, now) }
-      // Codex reports its limits at any time (`account/rateLimits/updated`): one at rest stops nothing, but says the standing limit stop's reset
       const current = session.interruption
       if (current?.reason !== 'limit') return undefined
-      // A credits limit has no reset: one said before it is not this limit's
       if (e.credits && current.resetAt !== undefined) {
         const { resetAt: _, ...stop } = current
         return stop
@@ -54,12 +38,6 @@ export function interruptionAfter(
   }
 }
 
-/**
- * A usage limit's reset as the host knows it (#1415): the tool's data first (ISO: Claude's limit event, a Codex rate-limit update the
- * session holds as its `limit`), else the time the tool's words name (`planLimitResetAt`, Codex's "try again at 5:02 PM"). Undefined
- * with neither, and for a credits or spend limit, which no time resets: the `resumeAt` Codex reports beside it is its primary
- * window's, not this limit's. The one source of `Interruption.resetAt` and of a limit wait's time
- */
 function limitReset(e: NormalizedEvent, limit: SessionLimit | undefined, now: number): number | undefined {
   if (e.type === 'limit_reached' ? e.credits : limit?.credits) return undefined
   const said = Date.parse((e.type === 'limit_reached' ? e.resumeAt : limit?.resumeAt) ?? '')
@@ -74,20 +52,10 @@ const resetOf = (e: NormalizedEvent, limit: SessionLimit | undefined, now: numbe
   return resetAt === undefined ? {} : { resetAt }
 }
 
-/**
- * How long the tool may stay `retrying` before the session is flagged `reconnecting` (#698). Codex waits for the network
- * without end; Claude Code gives up after about three minutes, so this bound mostly catches Codex. Silence alone is never
- * flagged: a session polling CI with 15–40 s sleeps is not frozen.
- */
 export const RECONNECTING_FLAG_MS = 5 * 60_000
 
-/** Why a session stopped: the person's Stop, an error, a usage limit, or a cut the host made (the network, a quit, a lost process) */
 export type StopWhy = 'stopped' | 'error' | 'limit' | 'network' | 'interrupted' | 'quit' | 'shutdown' | 'uncontinued'
 
-/**
- * Why the turn this event ended did not finish, for the senders of the questions it left unanswered (docs/plans/turn-owned-by-no-one.md §4.1); null when
- * it ended normally. `interruption` is the session's, after this event: the network is told from it
- */
 export function stopOf(e: NormalizedEvent, interruption: Interruption | null | undefined): StopWhy | null {
   switch (e.type) {
     case 'error':
@@ -102,13 +70,10 @@ export function stopOf(e: NormalizedEvent, interruption: Interruption | null | u
   }
 }
 
-/** A turn that went with its process: Centralu quit, or the system ended under the host (#1397). Both wait for the person's Continue, and neither is a failure of the work */
 export const wentWithItsProcess = (i: Interruption | null | undefined): boolean => i?.reason === 'quit' || i?.reason === 'shutdown'
 
-/** A stop Centralu holds to continue by itself once its cause clears (#1415): told as a stop only when that wait ends without going on */
 export const heldToContinue = (i: Interruption | null | undefined): boolean => !!i?.autoContinue
 
 export const UPDATE_CONTINUE_LINE = 'Centralu was updated during this turn, which stopped it; Centralu continued it on the new version.'
 
-/** The line where a session at rest was told the update stopped its background tasks (#1902) */
 export const UPDATE_TASKS_LINE = 'Centralu was updated, which stopped background work of this session; Centralu told the agent so it can start again what it needs.'

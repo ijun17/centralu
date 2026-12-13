@@ -8,18 +8,12 @@ import { MAIL_TOOL } from './mail-tool.js'
 import { FIRST_LEVEL, shownActions, TOOL_NAMES, ROLES, type RoleName, type Standing, type CentraluToolName } from './roles.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 
-/*
- * The tools a session is served and the one door every call comes in by, on every path (Claude's in-process server, the
- * stdio bridge): what a role is shown is what it may call, both read from the role table.
- */
-
 const SPECS: Record<Exclude<CentraluToolName, 'centralu'>, ToolSpec<ToolContext>> = { mail: MAIL_TOOL, sessions: SESSIONS_TOOL, app: APP_TOOL }
 
 export type ServedTool = AnyServedTool & { name: CentraluToolName }
 
 const CENTRALU_SHAPE = { action: z.string(), args: ACTION_ARGS }
 
-/** The tools this role is served, each with the actions it is shown, described for a session that stands where `standing` says */
 export function servedTools(role: RoleName, standing: Standing = FIRST_LEVEL): ServedTool[] {
   return TOOL_NAMES.flatMap((name): ServedTool[] => {
     if (!ROLES[role].tools[name]) return []
@@ -33,7 +27,6 @@ export function servedTools(role: RoleName, standing: Standing = FIRST_LEVEL): S
   })
 }
 
-/** One call: a tool the role is not shown is refused with the ones it has */
 export async function runTool(ctx: ToolContext, name: string, input: Record<string, unknown>): Promise<ToolOutput> {
   const tool = TOOL_NAMES.find((t) => t === name && ROLES[ctx.role].tools[t])
   if (!tool) {

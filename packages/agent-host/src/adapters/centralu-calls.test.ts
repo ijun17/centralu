@@ -4,12 +4,6 @@ import { toolSummary } from './claude/normalize.js'
 import { normalizeNotification } from './codex/normalize.js'
 import { keepAttachedAppMarks } from './tool-titles.js'
 
-/**
- * Centralu's own tool calls, marked by the adapter that knows the server (#730). Claude names the server in the tool
- * name, Codex apart from it: the screen could only have told Codex's from another server's tool of the same name by
- * reading the title. Both adapters mark them the same way, with what the call did in words (its action, #2633) and the
- * argument a person follows it by.
- */
 const codex = (server: string, tool: string, args: unknown): ToolSummary =>
   (normalizeNotification('s', { method: 'item/started', params: { item: { type: 'mcpToolCall', id: 'm', server, tool, status: 'inProgress', arguments: args } } })[0] as { summary: ToolSummary }).summary
 
@@ -23,11 +17,9 @@ describe.each([
     const s = summary('centralu', 'sessions', { action: 'create_sub', args: { task: 'write the parser\nthen test it', tool: 'codex', difficulty: 'heavy' } })
     expect(s.centralu).toEqual({ tool: 'sessions', label: 'Started a session' })
     expect(s.title).toBe('write the parser … (codex, heavy)')
-    // The arguments as JSON text, as an agent may send them, read the same
     expect(summary('centralu', 'sessions', { action: 'create_sub', args: JSON.stringify({ task: 'write the parser' }) }).title).toBe('write the parser')
   })
 
-  // #2677: create is a start too; an older conversation's `start` reads as one in the tests below
   it('sessions create: a start, titled by its job', () => {
     expect(summary('centralu', 'sessions', { action: 'create', args: { task: 'write the parser', project: 'shop' } })).toMatchObject({ centralu: { tool: 'sessions', label: 'Started a session' }, title: 'write the parser' })
   })
@@ -41,7 +33,6 @@ describe.each([
     expect(summary('centralu', 'sessions', { action: 'find', args: { words: 'release notes' } })).toMatchObject({ title: 'release notes', centralu: { label: 'Looked for sessions' } })
   })
 
-  // #1948: more work for a session is a mail send, so a send keeps the words and the chip of the session it names
   it('mail send: "Sent mail", the first line, and the session it names by id apart', () => {
     const s = summary('centralu', 'mail', { action: 'send', args: { to: CHILD, text: 'and the linter\nthen push' } })
     expect(s.centralu).toEqual({ tool: 'mail', label: 'Sent mail', sessionId: CHILD })
@@ -64,19 +55,15 @@ describe.each([
     const call = summary('centralu', 'app', { action: 'call', args: { app: 'board', tool: 'list_items', input: { status: 'open' } } })
     expect(call.centralu).toEqual({ tool: 'list_items', app: 'board' })
     expect(call.title).toBe('{"status":"open"}')
-    // A call naming no app is a call of the tool itself
     expect(summary('centralu', 'app', { action: 'call', args: {} }).centralu).toEqual({ tool: 'app', label: 'Called an app' })
-    // A look for apps says what it looked for
     expect(summary('centralu', 'app', { action: 'find' })).toMatchObject({ centralu: { tool: 'app', label: 'Looked for apps' }, title: 'Looked for apps' })
     expect(summary('centralu', 'app', { action: 'find', args: { app: 'board' } })).toMatchObject({ centralu: { tool: 'app', label: 'Looked for apps' }, title: 'board' })
-    // Since #2231 an app-<x> server is the repository's or the person's, never Centralu's
     expect(summary('app-board', 'list_items', {}).centralu).toBeUndefined()
     const other = summary('other', 'sessions', { action: 'start', args: { task: 'x' } })
     expect(other.centralu).toBeUndefined()
     expect(other.title).not.toBe('x')
   })
 
-  // A conversation from before #2633 holds calls of tools that are gone: each is still Centralu's, by its name, with no label of its own
   it('a call of a tool before #2633 is still marked, by its name alone', () => {
     expect(summary('centralu', 'start_agent', { task: 'write the parser' }).centralu).toEqual({ tool: 'start_agent' })
     expect(summary('centralu', 'agent_session', { sessionId: 'c1', action: 'delete' }).centralu).toEqual({ tool: 'agent_session', sessionId: 'c1' })
@@ -115,7 +102,6 @@ describe('review follow-ups (#730)', () => {
     const step = { type: 'subagent_event' as const, sessionId: 's', parentCallId: 'p', step: call }
     const strayStep = keepAttachedAppMarks(step, () => [])
     expect(strayStep.type === 'subagent_event' && strayStep.step.type === 'tool_call' && strayStep.step.summary.centralu).toBeUndefined()
-    // Centralu's own server is never stripped
     const own = { ...call, summary: toolSummary('mcp__centralu__sessions', { action: 'start', args: { task: 'x' } }) }
     expect(keepAttachedAppMarks(own, () => [])).toBe(own)
   })

@@ -4,11 +4,9 @@ import { lazyComponent } from '../../components/lazy.jsx'
 import { GitChanges } from './GitChanges.jsx'
 import { CommitHistory } from './CommitHistory.jsx'
 
-/** xterm is ~300 KB, so it loads with the tab's first showing */
 const TerminalPane = lazyComponent(() => import('./Terminal.jsx').then((m) => m.TerminalPane))
 
 
-/** The active tab of every group renders through here */
 export function TabBody({
   tab,
   projectId,
@@ -22,8 +20,6 @@ export function TabBody({
 
   if (tab === 'terminal') return <TerminalPane projectId={projectId} />
 
-  // Git and history need a repository. Their tabs are disabled without one, but a saved snapshot or a non-repo project
-  // moving in under an open tab still leads here.
   if (tab === 'files' || !isRepo) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -39,8 +35,6 @@ export function TabBody({
 
   if (tab === 'history') return <CommitHistory projectId={projectId} />
 
-  // No history strip under the changes (#20): a fixed-height block overflows a short split half onto the next group's
-  // strip, and the History tab (#21) has a full column.
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <GitChanges projectId={projectId} denied={project.git?.denied} />

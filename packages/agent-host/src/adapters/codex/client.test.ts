@@ -5,18 +5,6 @@ import type { AgentProcess } from '../contract.js'
 import { CodexClient } from './client.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
-/**
- * **A shutdown we caused is not the same as the other side dying.**
- *
- * Without this distinction, an entire day of investigation was lost. When resuming a locked
- * conversation failed, the sessions module cleaned the session up (dispose), and that **ordinary
- * shutdown** came back through the adapter as `adapter_crashed`, printing "codex app-server
- * exited" on screen. The real reason ("already has an active writer") was buried underneath, out
- * of sight, and the person was told that a process which had never died had died.
- *
- * This is confirmed by launching a real process — this contract is the process lifecycle itself,
- * and mocking it would miss exactly the spot where it actually goes wrong.
- */
 const exitOf = (args: string[]) =>
   new Promise<{ code: number | null; expected: boolean }>((resolve) => {
     const client = new CodexClient(
@@ -27,7 +15,6 @@ const exitOf = (args: string[]) =>
       },
       { command: process.execPath, args },
     )
-    // We can only close a process that is still alive — the case of one that dies right after starting is covered by the test below
     if (args[1]?.includes('setTimeout')) setTimeout(() => void client.dispose(), 150)
   })
 
@@ -43,13 +30,6 @@ describe('codex app-server exit judgment', () => {
     expect(code).toBe(3)
   })
 
-  /*
-   * A spawn failure (ENOENT — when the path is off because of an nvm switch or codex being
-   * removed) arrives as 'error', not 'exit'. With no listener, it bubbles up as an
-   * uncaughtException, killing the entire host and disconnecting every live Claude session too,
-   * just because one codex was missing. Only this session must fail: the waiting request is
-   * rejected with a reason, and onExit fires exactly once.
-   */
   it('a nonexistent command fails only this session, without killing the process', async () => {
     let exits = 0
     const client = new CodexClient(
@@ -63,30 +43,15 @@ describe('codex app-server exit judgment', () => {
       { command: '/nonexistent/cc-no-such-codex' },
     )
 
-    // A short timeout: the rejection comes from spawn's 'error', but this keeps a leftover timer from holding the test runner open
     await expect(client.request('initialize', {}, 1000)).rejects.toThrow(/^codex app-server failed to start: codex CLI not found$/)
-    // onExit fires only once even if both 'error' and 'exit' arrive (the finished flag)
     await new Promise((r) => setTimeout(r, 100))
     expect(exits).toBe(1)
-    // Requesting again on a client that has already ended is rejected immediately, not left hanging silently
     await expect(client.request('x')).rejects.toThrow(/already exited/)
   })
 })
 
-/**
- * A very long line does not get chopped up (the actual culprit behind a real resume incident).
- *
- * `readline.createInterface` silently split a 23,244,422-byte `thread/resume` response into
- * 22,049,101 bytes plus the remainder — neither piece was valid JSON anymore, the response was
- * dropped as "non-JSON output", and that request's promise never resolved. Capturing the raw
- * stream showed codex sent the line whole — we were the ones who cut it.
- *
- * This is checked at real size (24MB). readline also passes at a smaller size — this bug's
- * **condition is the size itself**, so shrinking it would leave the test guarding nothing.
- */
 describe('CodexClient stream truncation', () => {
   it('a 24MB single-line response arrives intact', async () => {
-    // A stand-in for app-server: on receiving one request line, it writes one huge response line (no real codex needed)
     const fake = [
       `process.stdin.once('data', (d) => {`,
       `  const id = JSON.parse(String(d).split(String.fromCharCode(10))[0]).id`,
@@ -108,18 +73,8 @@ describe('CodexClient stream truncation', () => {
   }, 30_000 * SLOW)
 })
 
-/**
- * A broken frame is not dropped silently (this is itself the safeguard against a repeat of the
- * readline incident).
- *
- * Why this layer stays even after the truncation fix: we do not know where the next truncation
- * will come from — a parser regression, codex writing over the buffer, a new runtime. Wherever it
- * comes from, it must **fail with a reason instead of hanging**, so a retry has a point and a
- * person is left with a readable cause.
- */
 describe('a broken frame', () => {
   it('a non-JSON line starting with { wakes the waiting request with a reason', async () => {
-    // A stand-in that **deliberately** produces a broken frame (truncated JSON) on receiving a request
     const fake = [
       `process.stdin.once('data', (d) => {`,
       `  const id = JSON.parse(String(d).split(String.fromCharCode(10))[0]).id`,
@@ -158,13 +113,6 @@ describe('a broken frame', () => {
     }
   })
 
-  /**
-   * A property check for framing: the frame must come out the same **no matter how the stream is
-   * chopped up on arrival**. The readline incident was a violation of exactly this property —
-   * checking the property, rather than one instance, is what catches the next violation too.
-   * This covers arriving one character at a time (the worst-case boundary), including a
-   * multi-byte Korean character landing right on a chunk boundary.
-   */
   it('the frame stays intact even streamed one character at a time, and even with Korean text split across a boundary', async () => {
     const fake = [
       `process.stdin.once('data', async (d) => {`,
@@ -190,7 +138,6 @@ describe('a broken frame', () => {
   })
 })
 
-/** An app-server stand-in held in memory: what the client writes arrives on `sent`, and `reply` answers it */
 function fakeProcess(init: { exitCode?: number | null; signalCode?: NodeJS.Signals | null } = {}) {
   const proc = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
@@ -217,10 +164,6 @@ function fakeProcess(init: { exitCode?: number | null; signalCode?: NodeJS.Signa
 
 const quiet = { onNotification: () => {}, onServerRequest: () => {}, onExit: () => {} }
 
-/**
- * A request's timeout goes with it however it settles. The timer used to run its full 120 s after the answer came,
- * one per request, keeping each request's closure alive that long.
- */
 describe('a request timer', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -267,7 +210,6 @@ describe('a frame that is JSON but not a JSON-RPC message (#1339)', () => {
 `)
     reply({ id: sent[0]!.id, result: { ok: true } })
     await expect(answered).resolves.toEqual({ ok: true })
-    // Each one said once in host.log
     expect(logged.mock.calls.filter(([what]) => String(what).includes('not a JSON-RPC message'))).toHaveLength(5)
     logged.mockRestore()
   })
@@ -281,7 +223,6 @@ describe('a frame with a null id (#1383 review)', () => {
     const client = new CodexClient({ ...quiet, onNotification: (n) => notified.push(n), onServerRequest: (r) => requested.push(r) }, { spawn: () => proc })
     const answered = client.request('probe')
     await vi.waitFor(() => expect(sent).toHaveLength(1))
-    // A JSON-RPC error answer to a request the server could not read carries a null id: it belongs to no request here
     emitter.stdout.write(`${JSON.stringify({ id: null, error: { code: -32700, message: 'parse error' } })}\n`)
     emitter.stdout.write(`${JSON.stringify({ id: null, method: 'warning', params: { message: 'w' } })}\n`)
     reply({ id: sent[0]!.id, result: { ok: true } })
@@ -292,11 +233,6 @@ describe('a frame with a null id (#1383 review)', () => {
 })
 
 describe('closing a codex app-server', () => {
-  /*
-   * A process killed by a signal has no exit code, only a signal code, and its 'exit' is reported only once its
-   * output drains. Checking the exit code alone treated it as still running: dispose waited for an exit that, for
-   * a process that never reports one, ends in the 2 s wait and a SIGKILL to a process that is already gone.
-   */
   it('does not wait for or kill a process that a signal already ended', async () => {
     const { proc } = fakeProcess({ signalCode: 'SIGTERM' })
     const client = new CodexClient(quiet, { spawn: () => proc })

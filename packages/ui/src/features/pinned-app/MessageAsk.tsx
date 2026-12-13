@@ -5,12 +5,6 @@ import { useStore } from '../../store/store.js'
 import { projectLabelOf } from '../../store/names.js'
 import { useToolMeta } from '../../store/selectors.js'
 
-/**
- * A pinned view's `ui/message` (M4 B-4): the person picks the session. A pinned view has no conversation, and letting
- * the app's code pick would put messages anywhere unseen, so nothing goes before the pick; cancel tells the view it was
- * declined. The text shows as is; a non-text part is said to be dropped. This app's project first, then the Assistant
- * and the rest; a user-folder app belongs to the Assistant (decision 4), so it comes first.
- */
 export type MessageAskState = { text: string; dropped: number; resolve: (sent: boolean) => void }
 
 export function MessageAsk({
@@ -90,7 +84,6 @@ function Target({ session, project, onPick }: { session: SessionSummary; project
   )
 }
 
-/** Sessions it can be sent to, nearest first — this app's project, the Assistant, then the rest */
 export function messageTargets(all: SessionSummary[], projectId: string | null): SessionSummary[] {
   const rank = (s: SessionSummary) => {
     if (projectId && s.projectId === projectId) return 0
@@ -100,7 +93,6 @@ export function messageTargets(all: SessionSummary[], projectId: string | null):
   return [...all].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Only the text from the parts a view sent — the rest are counted */
 export function messageText(content: unknown[]): { text: string; dropped: number } {
   const texts: string[] = []
   let dropped = 0

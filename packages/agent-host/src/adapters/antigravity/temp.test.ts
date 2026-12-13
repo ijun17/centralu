@@ -7,13 +7,6 @@ import { AGY_RELEASE } from './release.js'
 import { runSignIn } from './sign-in.js'
 import { driven, endHosts, fakeInstall, fakeSignIn, folder, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, inFolder, leftovers, linkTo, modeOf, otherHost, pathIn, sessionOpts, tempData, TEST_ARCHIVE, write } from './agent-files.test-helpers.js'
 
-/**
- * The agent's TEMP, a folder of Centralu's because the agent leaves what it writes there when killed. On Windows 1.4.3
- * unpacks itself there on every start (337 MB): a session's own across its processes, any other process's gone with it. On
- * macOS and Linux a 137 KB certificate file: each process's own folder. The agent is a scripted peer that writes a
- * stand-in where its TEMP says, as the real one does
- */
-
 const WINDOWS = AGY_RELEASE.archives['windows-x86_64']
 
 const data: { done(): void }[] = []
@@ -28,7 +21,6 @@ function temp() {
   return t
 }
 
-/** The agent's answers to a session's calls */
 const script: PeerScript = async (method) => {
   if (method === 'initialize') return { result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } }
   if (method === 'session/new') return { result: { sessionId: 'ses-t' } }
@@ -37,7 +29,6 @@ const script: PeerScript = async (method) => {
   return { result: null }
 }
 
-/** A process that unpacks itself into its TEMP, as 1.4.3's does on start, and answers a session's calls; never outside `root` */
 function unpacking(root: string, specs: AgentSpawnSpec[], peers: FakeAcpPeer[]) {
   return (spec: AgentSpawnSpec) => {
     specs.push(spec)
@@ -66,13 +57,11 @@ describe("the agent's TEMP", () => {
     expect(env.TEMP).toBe(sessionTemp(t.home, 'agy-t1'))
     expect([env.TMP, env.TMPDIR]).toEqual([env.TEMP, env.TEMP])
     write(pathIn(String(env.TEMP), 'daemon.sock'), 'a command kept this for a later turn')
-    // Asleep: the host disposes the handle once its process is gone (here killed, as on Windows), and wakes it in a new one
     peers[0]!.exit(null, 'SIGKILL')
     await w.event((e) => e.type === 'session_live' && !e.live)
     await first.dispose()
     expect(inFolder(String(env.TEMP))).toEqual(['daemon.sock'])
     expect(leftovers(t.home, '.sign-in-')).toEqual([])
-    // An unpack the end could not remove (a tree that still held it) goes at the session's next start
     folder(pathIn(String(env.TEMP), '_MEI-held'))
     const next = await adapter.createSession(sessionOpts('agy-t1', 'ask', { resumeExternalId: 'ses-t' }), w.emit)
     expect(specs[1]!.env?.TEMP).toBe(env.TEMP)
@@ -88,7 +77,6 @@ describe("the agent's TEMP", () => {
     const specs: AgentSpawnSpec[] = []
     const adapter = new AntigravityAdapter(antigravityProfile({ dataDir: t.dir, platform: 'win32', arch: 'x64' }), unpacking(t.dir, specs, []))
     const earlier = await adapter.createSession(sessionOpts('agy-t4'), driven().emit)
-    // The host lets go of a handle and disposes it without waiting (a crash, an app agent's end), and the next message starts another
     const later = await adapter.createSession(sessionOpts('agy-t4', 'ask', { resumeExternalId: 'ses-t' }), driven().emit)
     await earlier.dispose()
     expect(inFolder(sessionTemp(t.home, 'agy-t4'))).toEqual(['_MEI2'])
@@ -134,7 +122,6 @@ describe("the agent's TEMP", () => {
       platform: 'win32',
       spawn: (spec) => {
         const p = failing(spec)
-        // Not signed in: the sign-in ends with the agent's refusal, its process killed
         setImmediate(() => p.exit(null, 'SIGKILL'))
         return p
       },
@@ -155,7 +142,6 @@ describe("the agent's TEMP", () => {
       const made = await posixTemp(tmp)
       expect(made.startsWith(pathIn(tmp, `cc-agy-${ownerTag()}-`))).toBe(true)
       expect(inFolder(made)).toEqual([])
-      // Windows keeps no POSIX mode bits
       if (HOST_TEST_PLATFORM !== 'win32') expect(modeOf(made)).toBe(0o700)
       expect(inFolder(tmp).sort()).toEqual([made.split(/[\\/]/).at(-1), `cc-agy-${live.tag}-abc123`, 'cc-agy-not-a-host'].sort())
     })
@@ -209,9 +195,7 @@ describe("the agent's TEMP", () => {
     })
   })
 
-  // A POSIX helper cannot be written under a path with a drive's `:`: these run on macOS and Linux only
   describe.skipIf(HOST_TEST_PLATFORM === 'win32')('on macOS and Linux (#2467)', () => {
-    /** A session's process, its TEMP in `tmp`: the agent writes its certificate file there at start, as 1.4.3 does */
     function posixSession(t: ReturnType<typeof temp>, tmp: string) {
       fakeInstall(t.home, HOST_TEST_ARCHIVE)
       fakeSignIn(t.home)
@@ -245,7 +229,6 @@ describe("the agent's TEMP", () => {
       await w.event((e) => e.type === 'session_live' && !e.live)
       await first.dispose()
       expect(inFolder(tmp)).toEqual([])
-      // The session's next process gets a folder of its own again
       const next = await adapter.createSession(sessionOpts('agy-p1', 'ask', { resumeExternalId: 'ses-t' }), w.emit)
       expect(inFolder(tmp)).toHaveLength(1)
       expect(specs[1]!.env?.TMPDIR).not.toBe(env.TMPDIR)
@@ -286,8 +269,6 @@ describe("the agent's TEMP", () => {
   it("on Windows is refused past 118 characters with the session's id (1.4.3 unpacks into at most 122), saying so and leaving no folder", async () => {
     const t = temp()
     const id = 'agy-t3'
-    // The data folder's length that makes a session's TEMP `length` characters long (one separator, one character). A
-    // short id, as a session's 36 would leave no room under the system's temporary folder on macOS
     const tail = `/tools/antigravity/tmp/${id}`.length
     const at = (length: number) => {
       const pad = length - tail - t.dir.length - 1
@@ -311,7 +292,6 @@ describe("the agent's TEMP", () => {
     const t = temp()
     fakeInstall(t.home, WINDOWS)
     fakeSignIn(t.home)
-    // Where the sessions' TEMP folders go, a file
     write(pathIn(t.home.root, 'tmp'), 'not a folder')
     const specs: AgentSpawnSpec[] = []
     const adapter = new AntigravityAdapter(antigravityProfile({ dataDir: t.dir, platform: 'win32', arch: 'x64' }), unpacking(t.dir, specs, []))

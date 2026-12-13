@@ -7,17 +7,10 @@ import { TextInput } from '../../components/TextField.jsx'
 import { useStore } from '../../store/store.js'
 import { userAppMachine, type ExternalCatalogApp } from '../../store/app-catalog.js'
 
-/**
- * An app's secrets (M4 E): per declared name, set or not, and a field to set, replace or clear it. The value never
- * comes back (the host's list says set or not, so it never rides a broadcast), so Replace is an empty password field,
- * hidden even when screen sharing. A value reaches the app on its next start (the host stops a running one after its
- * call), said in one line. Shared by the pinned view's panel and the Settings app row.
- */
 export function AppSecrets({ app }: { app: ExternalCatalogApp }) {
   const slots = app.info.secrets ?? []
   const trouble = app.info.secretsUnreadable
   if (slots.length === 0) return null
-  // Still in place and unreadable: nothing can be saved over it, and the Save button says why instead of failing
   const stuck =
     trouble?.movedTo !== null
       ? null
@@ -39,11 +32,6 @@ export function AppSecrets({ app }: { app: ExternalCatalogApp }) {
   )
 }
 
-/**
- * The saved secrets could not be read (#944): said once above the fields, or all-missing reads as never entered. Moved
- * aside, the values are in that copy, and the line goes once one is saved again; still in place, the file must be
- * fixed or removed first. `reason`: why, when the host knows, never quoting the file.
- */
 function SecretsUnreadable({ movedTo, reason }: { movedTo: string | null; reason?: string }) {
   return (
     <p className="mb-2 rounded-md border border-danger bg-danger-bg px-2 py-1.5 text-xs leading-body text-ink" role="alert" data-testid="secrets-unreadable">
@@ -66,7 +54,6 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
   const refresh = useStore((s) => s.refreshExternalApps)
-  // Open only when unset or on Replace: a standing field would hide that a value is set
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -78,13 +65,11 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
     setError(null)
     try {
       await platform.apps.setSecret(app.appId, app.projectId, name, value, userAppMachine(app.info))
-      // Forgotten once sent
       setDraft('')
       setEditing(false)
       setToast(value === null ? `Cleared ${name}` : `Saved ${name}. ${app.title} gets it the next time it starts`)
       void refresh()
     } catch (e) {
-      // The host's wording, which never contains the value
       setError(errorMessage(e))
     } finally {
       setBusy(false)
@@ -177,7 +162,6 @@ function SecretRow({ app, name, set, stuck }: { app: ExternalCatalogApp; name: s
   )
 }
 
-/** Beside the pinned view, as the Runs panel: where a missing key is found while using the app */
 export function SecretsPanel({ app }: { app: ExternalCatalogApp }) {
   return (
     <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-surface-side" data-testid="secrets-panel" aria-label="Secrets">
@@ -191,7 +175,6 @@ export function SecretsPanel({ app }: { app: ExternalCatalogApp }) {
   )
 }
 
-/** Unset secrets, counted for the pinned view's header and the Settings row */
 export function missingSecrets(app: ExternalCatalogApp | undefined): number {
   return app?.info.secrets?.filter((s) => !s.set).length ?? 0
 }

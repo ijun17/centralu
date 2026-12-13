@@ -1,15 +1,3 @@
-// Posts one Discord message for a GitHub event, so that what other people say on the
-// repository reaches the owner without opening GitHub (2026-10-03: a contributor's reply on
-// #82 went unanswered for two weeks; nothing had told anyone it was there).
-//
-// Run by .github/workflows/discord-notify.yml. Reads the event from GITHUB_EVENT_PATH and
-// posts to DISCORD_WEBHOOK. Everything taken from the event is used as data only (JSON in,
-// JSON out); nothing from it reaches a shell, which matters because pull_request_target runs
-// with secrets on events that strangers can trigger.
-//
-// Local check: GITHUB_EVENT_NAME=issue_comment GITHUB_EVENT_PATH=event.json \
-//   DISCORD_WEBHOOK=http://127.0.0.1:8787/ node .github/scripts/discord-notify.mjs
-
 import { readFileSync } from 'node:fs'
 
 const webhook = process.env.DISCORD_WEBHOOK ?? ''
@@ -37,7 +25,6 @@ if (skip.includes(actor.toLowerCase())) {
 
 const COLOR = { open: 0x2da44e, closed: 0x8250df, comment: 0x0969da, review: 0xbf8700 }
 
-/** Discord rejects an embed description over 4096 characters; a notification needs far less. */
 const excerpt = (text, max = 700) => {
   const t = (text ?? '').trim()
   return t.length > max ? `${t.slice(0, max - 1)}…` : t

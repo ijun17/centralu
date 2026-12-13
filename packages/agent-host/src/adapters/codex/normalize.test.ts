@@ -7,22 +7,10 @@ import { CompactionMarks, normalizeNotification } from './normalize.js'
 import { __resetWarningsForTest, CodexRequestInputs } from './token-readings.js'
 import { recordedNotifications, recordedServerRequests } from './recorded.test-helpers.js'
 
-/**
- * A-2 contract tests. The fixtures are trimmed-down versions of protocol output **actually
- * recorded** during the M0 spike (docs/spikes/m0-findings.md). They must run without a real
- * process so CI can use them.
- *
- * Where a case can be had from a real run, the test takes the notification from the recordings of the real app-server
- * (`real`, #1498) instead of a line written by hand. What stays written by hand is a case no cheap real run produces
- * (a plan, an MCP call, a limit being hit, a child agent, a malformed value) or a variation on a recorded one; each says so.
- */
-
 const S = 'sess-1'
 const n = (method: string, params?: unknown) => normalizeNotification(S, { method, params })
 
-/** A value inside what the app-server sent, by a dotted path */
 const dig = (v: unknown, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), v)
-/** The first notification of `method` that the real app-server sent in the recorded `scenario` and `pick` accepts, and what the adapter makes of it */
 function real(scenario: string, method: string, pick: (params: unknown) => boolean = () => true) {
   const found = recordedNotifications(scenario, method).find((r) => pick(r.params))
   if (!found) throw new Error(`no ${method} in the ${scenario} recording`)
@@ -42,18 +30,11 @@ describe('streaming and tool calls', () => {
     }
   })
 
-  /*
-   * Reasoning summary (measured for #58). This stream only arrives when model_reasoning_summary
-   * is turned on in the thread settings, and the measured shape is {itemId, delta, summaryIndex}.
-   * The full summary text on the completed item is not emitted — it is text that already
-   * streamed through the deltas.
-   */
   it('reasoning summaryTextDelta → reasoning_delta', () => {
     const { params, out } = real('approval', 'item/reasoning/summaryTextDelta')
     expect(out).toEqual([{ type: 'reasoning_delta', sessionId: S, text: dig(params, 'delta') }])
   })
 
-  // Hand-written for the second paragraph: every recorded reasoning has one paragraph (summaryIndex 0 only)
   it('from the second paragraph on, the boundary becomes a blank line — there is nothing before the first paragraph', () => {
     expect(real('approval', 'item/reasoning/summaryPartAdded').out).toEqual([])
     expect(n('item/reasoning/summaryPartAdded', { itemId: 'rs-1', summaryIndex: 1 })).toEqual([
@@ -65,11 +46,6 @@ describe('streaming and tool calls', () => {
     expect(real('approval', 'item/completed', (p) => dig(p, 'item.type') === 'reasoning').out).toEqual([])
   })
 
-  /*
-   * Plan progress (measured for #58, 2026-08-26). Measured shape: a full snapshot every time,
-   * {threadId, turnId, explanation: null, plan: [{step, status}]}. A plan never arrives as an
-   * item — this notification is the only path to the screen.
-   */
   it('turn/plan/updated → plan_update (the snapshot, unchanged)', () => {
     expect(
       n('turn/plan/updated', {
@@ -102,13 +78,11 @@ describe('streaming and tool calls', () => {
     expect(n('turn/plan/updated', {})).toEqual([])
   })
 
-  // Output while a command is running (measured for #58): {threadId, turnId, itemId, delta}
   it('commandExecution outputDelta → tool_output_delta', () => {
     const { params, out } = real('long-command', 'item/commandExecution/outputDelta')
     expect(out).toEqual([{ type: 'tool_output_delta', sessionId: S, callId: dig(params, 'itemId'), text: 'long-done\n' }])
   })
 
-  // Hand-written: no run sends an empty chunk
   it('an empty output chunk says nothing', () => {
     expect(n('item/commandExecution/outputDelta', { itemId: 'exec-1', delta: '' })).toEqual([])
   })
@@ -126,7 +100,6 @@ describe('streaming and tool calls', () => {
     ])
   })
 
-  // Nothing reads it and every card folds; this guess called every `git` command read-only, `git push` too (#428)
   it('a command carries no read-only guess', () => {
     const out = n('item/started', { item: { type: 'commandExecution', id: 'e', command: "/bin/zsh -lc 'git push'" } })
     expect((out[0] as { summary: object }).summary).not.toHaveProperty('readOnly')
@@ -160,7 +133,6 @@ describe('streaming and tool calls', () => {
     expect(out[0]).not.toHaveProperty('output')
   })
 
-  // Hand-written: a declined edit, an interrupted agent call and a failed dynamic call are not produced by a cheap real run
   it('a declined edit, an interrupted agent call and a failed dynamic call close as not ok and say so (#843)', () => {
     const edit = n('item/completed', { item: { type: 'fileChange', id: 'f', status: 'declined', changes: [{ path: 'src/a.ts', diff: '+1', kind: { type: 'update' } }] } })
     expect(edit[0]).toMatchObject({ type: 'tool_result', ok: false, summary: '(declined)' })
@@ -170,17 +142,6 @@ describe('streaming and tool calls', () => {
     expect(dynamic[0]).toMatchObject({ type: 'tool_result', ok: false })
   })
 
-  /*
-   * An MCP call's answer is carried in a **different place** from commandExecution (result and
-   * error). Because that place was not read, a failed MCP card was red with not a single
-   * character of reason (dogfooding 2026-09-08: the same tool was succeeding in a neighboring
-   * session).
-   */
-  /*
-   * There was a case where a single differing argument name kept one session failing on its own
-   * (dogfooding 2026-09-08: the call that worked used {message}, the one that failed used
-   * {query}). With only the tool name on the card, the two look identical on screen.
-   */
   it('an MCP call card shows arguments too — the argument is what distinguishes two calls of the same tool', () => {
     const out = n('item/started', {
       item: {
@@ -194,10 +155,6 @@ describe('streaming and tool calls', () => {
     )
   })
 
-  /*
-   * The Assistant's commands (#512, #2633): the screen re-reads the proposal lists and fills a worktree window by the call's
-   * name and title, so a command run through the `centralu` tool must arrive as the command.
-   */
   it('a centralu card is the command it runs, with its arguments', () => {
     const summary = (tool: string, args: unknown) =>
       (n('item/started', { item: { type: 'mcpToolCall', id: 'r0', server: 'centralu', tool, status: 'inProgress', arguments: args } })[0] as {
@@ -208,11 +165,9 @@ describe('streaming and tool calls', () => {
       tool: 'update_centralu',
       title: 'check',
     })
-    // Called from inside exec, the item carries no arguments: it stays the call, which the screen answers by re-reading both lists
     expect(summary('centralu', {}).tool).toBe('centralu')
     expect(summary('centralu', { action: 'mcp__x__y' }).tool).toBe('centralu')
     expect(summary('centralu', { action: 'help' }).tool).toBe('centralu')
-    // `centralu_run` of a conversation before #2633 is no longer re-read as its command
     expect(summary('centralu_run', { command: 'propose_skill', args: { name: 'weekly-report' } }).tool).toBe('centralu_run')
   })
 
@@ -221,12 +176,10 @@ describe('streaming and tool calls', () => {
     expect(out[0]).toMatchObject({ type: 'tool_call', summary: { tool: 'ping', title: 'probe: ping' } })
   })
 
-  // The recordings hold the tools before #2633: one that is gone is still Centralu's, by its name and titled by its arguments, with no label
   it('Centralu’s own tools are drawn by what they did, with the mark the card draws them by (#730)', () => {
     const { out } = real('centralu-read', 'item/started', (p) => dig(p, 'item.server') === 'centralu' && dig(p, 'item.tool') === 'read_session')
     expect(out[0]).toMatchObject({ summary: { tool: 'read_session', title: 'centralu: read_session {tools: titles}', centralu: { tool: 'read_session' } } })
     expect((out[0] as { summary: { centralu: { label?: string } } }).summary.centralu.label).toBeUndefined()
-    // A mail send keeps its words
     const sent = real('centralu-mail', 'item/started', (p) => dig(p, 'item.tool') === 'mail' && dig(p, 'item.arguments.action') === 'send')
     expect(sent.out[0]).toMatchObject({ summary: { tool: 'mail', centralu: { tool: 'mail', label: 'Sent mail' } } })
   })
@@ -271,10 +224,6 @@ describe('streaming and tool calls', () => {
   })
 })
 
-/*
- * #303: a compaction can have two signs, the completed item and the deprecated `thread/compacted`. Every measured CLI
- * sent only the item, but one that sends both must still leave one marker, in either order.
- */
 describe('one compaction marker per compaction (CompactionMarks)', () => {
   const item = (turnId: string) => ({ method: 'item/completed', params: { turnId, item: { type: 'contextCompaction', id: 'c' } } })
   const notice = (turnId: string) => ({ method: 'thread/compacted', params: { threadId: 't', turnId } })
@@ -295,7 +244,6 @@ describe('one compaction marker per compaction (CompactionMarks)', () => {
     expect([marks.admit(item('u1')), marks.admit(item('u1')), marks.admit(notice('u1')), marks.admit(notice('u1'))]).toEqual([
       true, true, false, false,
     ])
-    // A notice for a turn whose item already found its partner is a compaction of its own
     expect(marks.admit(notice('u1'))).toBe(true)
   })
 })
@@ -303,11 +251,9 @@ describe('one compaction marker per compaction (CompactionMarks)', () => {
 describe('approval request conversion (the basis for approving right from the banner)', () => {
   it('a command approval → kind=command (a shape the banner can approve directly)', () => {
     const asked = recordedServerRequests('approval').find((r) => r.method === 'item/commandExecution/requestApproval')!
-    // The real request carries the command and folder itself, not an `item`
     expect(approvalDetailFrom(asked.method, asked.params as Record<string, unknown>)).toEqual({ kind: 'command', command: "/bin/zsh -lc 'touch probe-1.txt'", cwd: '<cwd>' })
   })
 
-  // Hand-written: the older shape, which names an item (what the first version of this test assumed the app-server sends)
   it('a command approval that names its item in `item` is read the same', () => {
     const d = approvalDetailFrom('item/commandExecution/requestApproval', {
       item: { command: 'npm run build', cwd: '/tmp/p' },
@@ -352,12 +298,10 @@ describe('approval request conversion (the basis for approving right from the ba
   })
 
   it('reads a list where an object was meant as empty, not as files named 0, 1, … (#850)', () => {
-    // `obj` took a list for an object here, where the links' `isObj` did not: its indices became the card's paths
     const d = approvalDetailFrom('applyPatchApproval', { fileChanges: [{ type: 'update', unified_diff: '-a\n+b\n' }] })
     expect(d).toEqual({ kind: 'file_edit', path: '(no path)', diffPreview: '', multi: false })
   })
 
-  // #683: without these fields a network approval draws `Run ` and nothing, and a delete reads as an edit
   it('keeps what a command approval says beyond its command: the network host, stdin, the reason', () => {
     expect(
       approvalDetailFrom('item/commandExecution/requestApproval', {
@@ -387,7 +331,6 @@ describe('approval request conversion (the basis for approving right from the ba
     expect(one({ type: 'update', move_path: 'b.ts' })).toMatchObject({ change: 'move', movePath: 'b.ts' })
     expect(one({ type: 'update', move_path: null })).toMatchObject({ change: 'update' })
     expect(one({ type: 'add' })).toMatchObject({ change: 'add' })
-    // The older request carries the same kinds
     expect(approvalDetailFrom('applyPatchApproval', { fileChanges: { 'old.ts': { type: 'delete', content: 'x' } } })).toMatchObject({ path: 'old.ts', change: 'delete' })
   })
 
@@ -400,16 +343,9 @@ describe('approval decision mapping (the ones we use, out of the six confirmed i
   it('allow, deny, always allow', () => {
     expect(toCodexDecision('allow')).toBe('accept')
     expect(toCodexDecision('deny')).toBe('decline')
-    // The protocol has a value that maps exactly to "always allow, this session"
     expect(toCodexDecision('always')).toBe('acceptForSession')
   })
 
-  /*
-   * Regression: we read `contextWindow`, Codex sends `modelContextWindow`
-   * (generated/v2/ThreadTokenUsage.ts). Nothing failed — `usage_update` still went out, so
-   * tokens looked right and only the percentage was missing, while the adapter went on
-   * declaring `contextUsage: 'exact'`. The shape below is copied from the generated type.
-   */
   describe('the context window comes from modelContextWindow', () => {
     const notification = {
       method: 'thread/tokenUsage/updated',
@@ -417,7 +353,6 @@ describe('approval decision mapping (the ones we use, out of the six confirmed i
         threadId: 't1',
         turnId: 'turn1',
         tokenUsage: {
-          // total is cumulative across the thread; last is this turn. They differ on purpose here.
           total: { totalTokens: 900000, inputTokens: 800000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 100000, reasoningOutputTokens: 0 },
           last: { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 200, reasoningOutputTokens: 0 },
           modelContextWindow: 200000,
@@ -428,14 +363,9 @@ describe('approval decision mapping (the ones we use, out of the six confirmed i
     it('emits context_update so a percentage can be shown', () => {
       const events = n(notification.method, notification.params)
       const ctx = events.find((e) => e.type === 'context_update')
-      // 1200 (this turn), not 900000 (everything the thread has spent)
       expect(ctx).toMatchObject({ used: 1200, window: 200000, exactness: 'exact' })
     })
 
-    /*
-     * Regression: reading `total` put the thread's running spend against a fixed window, and
-     * the gauge reported 149,084% on a real session before anyone noticed.
-     */
     it('a value larger than the window is a misread, not a reading, so it is not emitted', () => {
       __resetWarningsForTest()
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -453,6 +383,20 @@ describe('approval decision mapping (the ones we use, out of the six confirmed i
       spy.mockRestore()
     })
 
+    it('a Codex that predates the rename, sending the window as contextWindow on the usage or on the notification, still gets its gauge', () => {
+      const { modelContextWindow: _gone, ...usage } = notification.params.tokenUsage
+      const onUsage = n(notification.method, { ...notification.params, tokenUsage: { ...usage, contextWindow: 200000 } })
+      const onParams = n(notification.method, { ...notification.params, tokenUsage: usage, contextWindow: 200000 })
+      expect(onUsage.find((e) => e.type === 'context_update')).toMatchObject({ used: 1200, window: 200000 })
+      expect(onParams.find((e) => e.type === 'context_update')).toMatchObject({ used: 1200, window: 200000 })
+    })
+
+    it('cached input that Codex reports as more than the input it is part of is clamped, so the uncached part is never negative (#850)', () => {
+      const over = { ...notification.params.tokenUsage, total: { ...notification.params.tokenUsage.total, inputTokens: 100, cachedInputTokens: 500 } }
+      const usage = n(notification.method, { ...notification.params, tokenUsage: over }).find((e) => e.type === 'usage_update')
+      expect(usage).toMatchObject({ tokens: { inputTokens: 0, cacheReadTokens: 100 } })
+    })
+
     it('when the window is missing, that fact is not buried silently', () => {
       __resetWarningsForTest()
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -466,10 +410,6 @@ describe('approval decision mapping (the ones we use, out of the six confirmed i
   })
 })
 
-/*
- * Prompt cache accounting (docs/agent-host/prompt-cache.md): the request a token usage notification closes is `last`, once.
- * Codex sends the count again with other updates; a repeat has the same `total`.
- */
 describe('CodexRequestInputs', () => {
   const breakdown = (input: number, cached: number) => ({
     totalTokens: input + 10, inputTokens: input, cachedInputTokens: cached, cacheWriteInputTokens: 0, outputTokens: 10, reasoningOutputTokens: 0,
@@ -534,7 +474,6 @@ describe('a spawnAgent card held open while its child runs (#843)', () => {
 describe('what a Codex thread keeps past a turn, when the process ends (#2027)', () => {
   it('a kept command ends stopped with the process; an active goal leaves the list with no ending, as the thread keeps it', () => {
     const tracker = new CodexChildTracker(S)
-    // The real frames: the kept command's start and the turn that ended with it running, then the goal set
     const kept = recordedNotifications('background-kept')
     const firstEnd = kept.findIndex((n) => n.method === 'turn/completed')
     for (const n of kept.slice(0, firstEnd + 1)) tracker.own(n)
@@ -551,13 +490,11 @@ describe('what a Codex thread keeps past a turn, when the process ends (#2027)',
     const tracker = new CodexChildTracker(S)
     for (const n of recordedNotifications('goal-set', 'thread/goal/updated')) tracker.own(n)
     expect(tracker.release('Ended with the session process')).toEqual([{ type: 'background_tasks', sessionId: S, live: [] }])
-    // Nothing listed, nothing said
     expect(tracker.release('Ended with the session process')).toEqual([])
   })
 })
 
 describe('an active goal whose turn was stopped (#2027, #2248 review)', () => {
-  // Real frames, in the order they came: the goal set, then from `interrupt` the turn the person stopped and the turn that started after it
   const goal = recordedNotifications('goal-set', 'thread/goal/updated')
   const frames = recordedNotifications('interrupt')
   const stop = frames.findIndex((n) => n.method === 'turn/completed' && asObj(asObj(n.params).turn).status === 'interrupted')

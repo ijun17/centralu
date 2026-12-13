@@ -1,17 +1,9 @@
-/**
- * `local/platform-checks` (tooling/eslint-platform-checks.js): asking which OS this is is reported
- * everywhere in the shipped code except the platform modules. Lints virtual paths, as
- * boundaries.test.ts does, so no file is created.
- */
 import { describe, expect, it } from 'vitest'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-// @ts-expect-error — the lint configuration is plain JavaScript, no types on purpose
-import { PLATFORM_MODULES as MODULES } from '../eslint.config.js'
-
-const PLATFORM_MODULES = MODULES as string[]
+import { PLATFORM_MODULES } from './os-layer.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const eslint = virtualFileLinter()
@@ -34,7 +26,6 @@ describe('asking which OS this is, outside a platform module', () => {
     expect(await checks(HOST, "import os from 'node:os'\nexport const p = os.platform()\n")).toHaveLength(1)
     expect(await checks(HOST, "import * as os from 'os'\nexport const t = os.type()\n")).toHaveLength(1)
     expect(await checks(HOST, "import { platform } from 'node:os'\nexport const p = platform()\n")).toHaveLength(1)
-    // Other things from os are fine
     expect(await checks(HOST, "import { homedir } from 'node:os'\nexport const h = homedir()\n")).toEqual([])
   })
 
@@ -46,7 +37,6 @@ describe('asking which OS this is, outside a platform module', () => {
     expect(
       await checks(HOST, "declare const p: string\nexport function f() {\n  switch (p) {\n    case 'win32':\n      return 1\n  }\n  return 0\n}\n"),
     ).toHaveLength(1)
-    // A string that only contains an OS name is not a check
     expect(await checks(HOST, code("deps.platform === 'win32-x64'"))).toEqual([])
   })
 

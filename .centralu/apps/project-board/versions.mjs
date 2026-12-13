@@ -1,10 +1,5 @@
-// The release's version rules as pure functions (no git, no gh, no IO): the next prerelease, the order of two
-// versions, which scheme a commit's version source is in, and which files a pattern names. release.mjs puts them to work.
-
-// SemVer without build metadata (content-verify's Rust parser refuses `+meta`, npm drops it); a numeric prerelease id has no leading zero
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/
 
-/** `1.2.3-beta.4` as numbers and prerelease parts; null when it is not a version. */
 export function parseVersion(text) {
   const m = SEMVER.exec(String(text ?? ''))
   if (!m) return null
@@ -13,7 +8,6 @@ export function parseVersion(text) {
 
 const isNum = (s) => /^\d+$/.test(s)
 
-/** Negative, zero or positive, as semver orders them (a prerelease comes before its release). */
 export function compareVersions(a, b) {
   const x = typeof a === 'string' ? parseVersion(a) : a
   const y = typeof b === 'string' ? parseVersion(b) : b
@@ -34,10 +28,6 @@ export function compareVersions(a, b) {
   return 0
 }
 
-/**
- * The prerelease after `current`: the last number of its prerelease counted up (`1.2.0-beta.3` → `1.2.0-beta.4`).
- * Throws a sentence when there is no such version.
- */
 export function nextVersion(current) {
   const v = parseVersion(current)
   if (!v) throw new Error(`"${current}" is not a version (major.minor.patch, with an optional -prerelease).`)
@@ -49,7 +39,6 @@ export function nextVersion(current) {
   return `${v.major}.${v.minor}.${v.patch}-${pre.join('.')}`
 }
 
-/** The version a source file declares, by `pattern` (a regular expression whose first group is it). */
 export function declaredVersion(text, pattern) {
   const m = new RegExp(pattern, 'm').exec(String(text ?? ''))
   return m?.[1] ?? null
@@ -57,23 +46,12 @@ export function declaredVersion(text, pattern) {
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/**
- * Which release scheme a commit's version source is in (#1501), read the same way by the release workflow's guard
- * (scripts/release-guard.mjs) and by the board, so the two never disagree about a commit. `source`: project.json
- * `release.source`, `{ pattern, marker, name }`.
- * - `{ scheme: 'brand', version }`: `pattern` finds the literal, and `marker` is absent.
- * - `{ scheme: 'tag' }` only on positive evidence: the `marker` line (the version imported from the generated file),
- *   with no other declaration of `name`; or `name` not in the file at all.
- * - `{ scheme: null, problem }` for anything else: a declaration it cannot read (other quotes, a type annotation, a
- *   computed value) is never taken for the tag scheme, which would let a tag of any version through.
- */
 export function sourceScheme(text, { pattern, marker, name } = {}) {
   const t = String(text ?? '')
   const version = pattern ? declaredVersion(t, pattern) : null
   const marked = marker ? new RegExp(marker, 'm').test(t) : false
   if (version !== null && !marked) return { scheme: 'brand', version }
   const id = name ? escape(name) : null
-  // A declaration of the name other than the marker: `const NAME`, `let NAME`, `NAME =`, `NAME: string =`
   const declares = id ? new RegExp(`\\b(?:const|let|var|function|class)\\s+${id}\\b|\\b${id}\\s*(?::[^=\\n]*)?=(?![=>])`).test(t) : false
   if (marked && version === null && !declares) return { scheme: 'tag' }
   if (id && !marked && !new RegExp(`\\b${id}\\b`).test(t)) return { scheme: 'tag' }
@@ -87,10 +65,6 @@ export function sourceScheme(text, { pattern, marker, name } = {}) {
   }
 }
 
-/**
- * Whether `path` is named by `pattern`: a path, where `*` stands for any characters inside one folder
- * name (`packaging/npm/*\/package.json`) and `**` for any number of folders.
- */
 export function pathMatches(pattern, path) {
   const re = String(pattern)
     .split('/')
@@ -99,13 +73,8 @@ export function pathMatches(pattern, path) {
   return new RegExp(`^${re.replace(/\/$/, '')}$`).test(path)
 }
 
-/** The files of `all` that `patterns` name, in the order of `all`. */
 export const filesNamed = (patterns, all) => all.filter((p) => patterns.some((pat) => pathMatches(pat, p)))
 
-/**
- * The release notes draft: the subjects merged since the last release, newest first, without the
- * release commits themselves.
- */
 export function releaseNotes(subjects) {
   return subjects.map((s) => String(s).trim()).filter((s) => s && !/^chore\(release\):/.test(s))
 }

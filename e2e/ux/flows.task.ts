@@ -3,21 +3,6 @@ import type { Recorder } from './recorder.js'
 import { uxTask } from './task.js'
 import { unstar } from '../fixtures/control.js'
 
-/**
- * Frequent flows beyond the core tasks (#518, the 2026-10 audit in docs/ux-metrics.md): opening a
- * diff or a file, attaching a file, renaming, stopping, deleting and restoring a session, a worktree
- * session, the grid, a remote project, updating the app, usage, the theme, the terminal, reordering
- * projects, a question card, handing a session to another tool, a saved command, a commit and the
- * model. Each is measured on its **discoverable** path, the one the screen shows, in the `?demo`
- * scene (packages/platform/src/mock/demo.ts).
- *
- * Their budgets are looser than the core tasks': the operator count with two to spare, the M's
- * exactly, and the KLM time plus 10%, rounded up to a tenth. They were written to find what costs
- * too much, not to hold a gain yet; the margin keeps a pixel from failing CI, while a change that
- * adds a decision (an M) or a step (four operators) still fails. A pull request that makes one of
- * these cheaper tightens its budget to the new numbers.
- */
-
 const OPEN = 'Finish the collapsed composer'
 const QUESTION = 'Pick the hero copy'
 const DONE = 'Optimize images'
@@ -28,10 +13,6 @@ async function demo(page: Page): Promise<void> {
   await expect(page.getByTestId('session-name')).toHaveText(OPEN)
 }
 
-/**
- * The demo with the done session's star off: the scene's sessions are made as the person makes one, starred, and Archive waits for the
- * star to be off (#2633). Not part of a task: a person archives a session they starred only after deciding to drop it
- */
 async function demoUnstarred(page: Page): Promise<string> {
   await demo(page)
   const id = await sessionId(page, DONE)
@@ -48,10 +29,6 @@ async function sessionId(page: Page, name: string): Promise<string> {
   return id
 }
 
-/**
- * A session's ⋯ menu, as a person reaches it: the ⋯ shows only while the pointer is over the row,
- * so the pointer goes to the row first, then to the ⋯, then to the item.
- */
 async function sessionMenu(u: Recorder, page: Page, name: string, item: 'rename' | 'handoff' | 'delete'): Promise<string> {
   const id = await sessionId(page, name)
   await u.point(page.getByTestId(`session-row-${id}`), { label: `session row "${name}" (hover reveals ⋯)` })
@@ -60,9 +37,6 @@ async function sessionMenu(u: Recorder, page: Page, name: string, item: 'rename'
   await u.click(page.getByTestId(`${item}-session-${id}`), { among: page.getByTestId(`session-menu-open-${id}`).getByRole('button') })
   return id
 }
-
-// ---------------------------------------------------------------------------------------------
-// Files and changes
 
 uxTask({
   id: 'open-diff.mouse',
@@ -80,7 +54,6 @@ uxTask({
 
 const STYLES = 'packages/ui/src/styles/index.css'
 
-/** A project tree shaped like a small monorepo, folder by folder down to the file */
 const TREE: Record<string, { name: string; isDir?: boolean }[]> = {
   '': [{ name: 'docs', isDir: true }, { name: 'e2e', isDir: true }, { name: 'packages', isDir: true }, { name: 'package.json' }, { name: 'README.md' }],
   packages: ['agent-host', 'core', 'platform', 'protocol', 'ui'].map((name) => ({ name, isDir: true })),
@@ -147,12 +120,10 @@ uxTask({
     await expect(page.getByTestId('fold-line').last()).toBeVisible()
   },
   run: async (u, page) => {
-    // The call stands in a run folded into one line (#2007): one press opens it, then the path is a link
     await u.click(page.getByTestId('fold-line').last())
     await u.click(page.getByTestId('tool-card').getByTestId('file-link'))
   },
   goal: viewing,
-  // One press more than before: the folded run opens first (#2007, owner's decision). `H M P B B M P B B`, 5.55 s
   budget: { operators: 9, M: 2, seconds: 5.6 },
 })
 
@@ -211,9 +182,6 @@ uxTask({
   budget: { operators: 46, M: 2, seconds: 18.0 },
 })
 
-// ---------------------------------------------------------------------------------------------
-// A session's life
-
 uxTask({
   id: 'stop-session.mouse',
   task: 'Stop a session that is working',
@@ -238,7 +206,6 @@ uxTask({
   run: async (u, page) => {
     const id = await sessionMenu(u, page, DONE, 'rename')
     const field = page.getByTestId(`session-name-input-${id}`)
-    // The field opens with the old name selected, so typing replaces it
     await u.until('the name field', () => expect(field).toBeFocused())
     await u.type('Compress the images')
     await u.press('Enter')
@@ -271,7 +238,6 @@ uxTask({
   start: async (page) => {
     await demo(page)
     const id = await sessionId(page, DONE)
-    // The demo keeps no subagent steps: one launch card with a step of its own
     await page.evaluate((sid: string) => {
       const m = (window as any).__mock
       m.emit({ type: 'tool_call', sessionId: sid, callId: 'toolu_ux', summary: { tool: 'Agent', title: 'Research', paths: [] } })
@@ -311,11 +277,6 @@ uxTask({
     await expect(page.getByTestId('new-session-dialog')).toBeHidden()
     await expect(page.getByTestId('worktree-badge').first()).toBeVisible()
   },
-  /*
-   * The chevron beside the + went first (2026-10-17), then the + and the menu's dialog (2026-10-18): the project menu's
-   * New session starts at once, and the dialog that offers a worktree opens from the palette. A worktree session is
-   * the rarer start; the common one is the menu's single New session.
-   */
   budget: { operators: 17, M: 4, seconds: 11.3 },
 })
 
@@ -353,7 +314,6 @@ uxTask({
     await u.until('the choices', () => expect(choices).toBeVisible())
     await u.click(choices, { among: page.locator('[data-testid^="mail-ask-choices-"] button') })
   },
-  // Answered: no mail waits on the person
   goal: async (page) => expect(page.locator('[data-testid^="mail-waiting-"]')).toHaveCount(0),
   budget: { operators: 9, M: 2, seconds: 6.0 },
 })
@@ -376,12 +336,10 @@ uxTask({
     await u.fill(page.getByTestId('mail-reply'), 'Neither: ask the owner')
     await u.click(page.getByTestId('mail-send'))
   },
-  // Answered: no mail waits on the person
   goal: async (page) => expect(page.locator('[data-testid^="mail-waiting-"]')).toHaveCount(0),
   budget: { operators: 38, M: 2, seconds: 15.0 },
 })
 
-/** Three sessions of the demo's first project whose turn just finished, unread, as the Inbox lists them (FR-15); their ids */
 async function finishedTurns(page: Page): Promise<string[]> {
   await demo(page)
   return page.evaluate(async () => {
@@ -407,7 +365,6 @@ async function finishedTurns(page: Page): Promise<string[]> {
 const finishedIds = (page: Page) =>
   page.evaluate(() => Object.values((window as any).__store.getState().sessions as Record<string, { id: string; name: string }>).filter((s) => ['Move the dialogs', 'Probe start-up', 'Tidy the tests'].includes(s.name)).map((s) => s.id))
 
-// T2 of the Inbox proposal (B17): what needs nothing more than a look is cleared one Done at a time
 uxTask({
   id: 'clear-finished.mouse',
   task: 'Clear three finished turns from the Inbox',
@@ -428,7 +385,6 @@ uxTask({
   budget: { operators: 19, M: 4, seconds: 12.1 },
 })
 
-// T3 of the Inbox proposal (B17): what a finished turn said, read beside the list, without leaving the Inbox
 uxTask({
   id: 'read-finished.mouse',
   task: 'Read what a finished turn said, from the Inbox',
@@ -459,7 +415,6 @@ uxTask({
   },
   goal: async (page) => {
     await expect(page.getByTestId('confirm-handoff')).toBeHidden()
-    // The note comes from the record by default (#694): the successor opens with it
     await expect(page.getByTestId('chat-stream')).toContainText('Handoff Record')
   },
   budget: { operators: 20, M: 4, seconds: 12.9 },
@@ -509,9 +464,6 @@ uxTask({
   goal: async (page) => expect(page.locator('[data-testid^="terminal-surface-"]').first()).toBeVisible(),
   budget: { operators: 7, M: 1, seconds: 3.5 },
 })
-
-// ---------------------------------------------------------------------------------------------
-// The grid
 
 const SLIDER = '_user/slider'
 
@@ -568,9 +520,6 @@ uxTask({
   budget: { operators: 12, M: 2, seconds: 7.3 },
 })
 
-// ---------------------------------------------------------------------------------------------
-// Projects and machines
-
 uxTask({
   id: 'reorder-projects.mouse',
   task: 'Move a project to the top of the sidebar',
@@ -614,9 +563,6 @@ uxTask({
   goal: async (page) => expect(page.getByTestId('project-machine-api')).toHaveText('Box'),
   budget: { operators: 27, M: 3, seconds: 12.7 },
 })
-
-// ---------------------------------------------------------------------------------------------
-// The app itself
 
 uxTask({
   id: 'update-app.mouse',

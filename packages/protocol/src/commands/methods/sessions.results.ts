@@ -24,9 +24,7 @@ import {
   UpdateSettingsResult,
 } from '../sessions.js'
 
-/** Results of the `sessions` methods, read through `parseRpcResult`. Params and what each method does: ./sessions.params.ts */
 export const sessionsResults = {
-  /** `worktreeBase`: where a new worktree forked from, and what could not be done to make it current. Absent from an older host */
   'agents.createSession': SessionInfo.extend({ worktreeBase: z.string().optional() }),
   'agents.send': z.object({ ok: z.literal(true) }),
   'agents.respondApproval': z.object({ ok: z.literal(true) }),
@@ -72,9 +70,7 @@ export const sessionsResults = {
       branch: z.string(),
       dirty: z.boolean(),
       changedFiles: z.number(),
-      /** At least `changedFiles` (the host's count stopped at its cap) */
       more: z.boolean().optional(),
-      /** git did not answer: `dirty` is true because clean is not known */
       unknown: z.boolean().optional(),
     })
     .nullable(),
@@ -87,7 +83,6 @@ export const sessionsResults = {
     session: SessionInfo,
     resumed: z.boolean(),
     reason: z.string().optional(),
-    /** Someone else holds the conversation. The screen says only that, on this alone, never by parsing `reason` */
     lockedElsewhere: z.boolean().optional(),
   }),
   'agents.switchTool': SessionInfo,
@@ -139,16 +134,9 @@ export const sessionsResults = {
     supported: z.boolean(),
     reason: z.string().optional(),
     usage: UsageSnapshot.nullable(),
-    /** With `supported: false`: the tool cannot report limits at all, not a failed read (docs/rpc/usage.md) */
     notReported: z.boolean().optional(),
-    /**
-     * Stands in for a read of the tool's own command still running: `usage` is empty (slower than the host waits) or the
-     * old answer with its `totals.asOf`. `settle` waits for the read.
-     */
     provisional: z.boolean().optional(),
-    /** On the hub's answer for a linked machine: `usage` is the hub's own, both on one account; the meter says so */
     sameAccountAsHub: z.boolean().optional(),
-    /** Counted by this host (docs/agent-host/prompt-cache.md), whatever `supported` says. Absent from an older host */
     cache: CacheStats.optional(),
   }),
   'agents.account': z.object({ loggedIn: z.boolean().nullable(), fingerprint: z.string().nullable() }),
@@ -157,7 +145,6 @@ export const sessionsResults = {
     runs: z.array(TrashedRun).default([]),
     bytes: z.number(),
     unreached: z.array(UnreachedMachine).optional(),
-    /** Steps moved without their session, most recent first, counted in `bytes` (docs/protocol.md §3). Absent from an older host */
     subagentSteps: z.array(TrashedSubagentSteps).optional(),
   }),
   'trash.readRun': z.object({

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { APP_ID_MAX_LENGTH, newAppIdProblem, serverNameProblem } from './app-id.js'
 
-// The app id rule the host and the "new app" window share. The host's wording is tested in apps/contract.test.ts,
-// the window's in ui's newAppId.test.ts.
 describe('serverNameProblem', () => {
   it('character rule: lowercase, digits, hyphens, not starting with a hyphen, up to 32 characters', () => {
     for (const ok of ['notes', 'a', '0', 'resource-search', 'a-b-c', 'x'.repeat(APP_ID_MAX_LENGTH)]) {

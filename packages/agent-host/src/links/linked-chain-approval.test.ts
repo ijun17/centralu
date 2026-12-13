@@ -7,19 +7,10 @@ import { linkedApprovals } from '../apps/apps.test-helpers.js'
 import { recordStartingHub } from './starting-hub.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-/**
- * A hop of an app chain made for a session of the other host is decided by that session's own host (#2633, owner 12-06, review D2): the ask
- * crosses the link (`host.approveAppCall` to a machine, `hub.approveAppCall` to a hub), the card stands in that session's slot there, and its
- * answer comes back; only for a session with an app call into the asking host (review H1). A withdrawal here withdraws the card there
- * (`call.cancel`). Two real hosts in one process, wired as main.ts wires them
- */
-
 afterEach(runCleanups)
 
-/** The machine's session `w1`, started by the hub, and the fixture app `board` in the hub's project that `w1` calls */
 async function linked() {
   const machine = await machineHost({ sessions: ['w1'], apps: true })
-  // Its copy in the machine's checkout gives the name `w1` calls; the hub's runs (reverse-app-calls.test.ts)
   machine.apps!.plant(kit, 'p-remote', 'board')
   const hub = await hubHost(machine.port, { apps: true, children: [remoteChild('w1')] })
   await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
@@ -28,12 +19,9 @@ async function linked() {
   await eventually(() => machine.hubs.appsPeer(hub.id)?.answers === true)
   recordStartingHub(machine.store.settings, W1, { id: hub.id, name: hub.name, apps: true })
   const live = machine.mgr.apps.sessionAppsHub()!.attach({ id: W1, kind: 'worker', projectId: 'p-remote' })
-  /** `w1` calls a tool on the hub that ends at once */
   const peek = async () => expect((await live.call('app-board', 'peek', {})).content).toEqual([{ type: 'text', text: 'peeked' }])
-  /** `w1` calls a tool on the hub whose run goes on until `done`, as a chain on the hub starts: meanwhile the hub may ask about it */
   const holding = async () => {
     const call = live.call('app-board', 'hold', {})
-    // `hold` changes things, so `w1`'s own call asks first; allowed, it goes to the hub and stays open there
     await eventually(() => cardOf(machine, W1) !== null)
     machine.mgr.inputs.respondApproval(W1, cardOf(machine, W1)!.requestId, 'allow')
     await eventually(() => cardOf(machine, W1) === null && machine.apps!.linked.calledInto(W1, hub.id))
@@ -80,7 +68,6 @@ describe('a chain hop for a linked host session is decided there (review D2)', (
     await peek()
     const decide = () => linkedApprovals({ machines: hub.links })('m1', ask(W1), new AbortController().signal)!
     await expect(decide()).rejects.toThrow(`That session called no app on ${hub.name}`)
-    // A run that went on past the call's answer counts until it ends, and no longer
     const held = await holding()
     await held.done()
     await expect(decide()).rejects.toThrow(`That session called no app on ${hub.name}`)

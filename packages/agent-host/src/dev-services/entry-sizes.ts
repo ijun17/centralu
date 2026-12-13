@@ -2,16 +2,11 @@ import { lstat, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { execText, type ExecFailure } from '../os/exec.js'
 
-/** How much the entries git ignores take on disk (`gitIgnoredEntries`): du where it runs, a file system walk elsewhere. */
-
-/** How long measuring the ignored entries may take before the list goes without sizes */
 const SIZE_BUDGET_MS = 5000
 
-/** One call to du asks for all of them; keyed by the path without its trailing slash */
 export async function duSizes(cwd: string, paths: string[]): Promise<Map<string, number>> {
   const sizes = new Map<string, number>()
   try {
-    // du exits non-zero if even one entry cannot be read — whatever it did print is used anyway
     const out = await execText('du', ['-sk', ...paths], { cwd, timeoutMs: SIZE_BUDGET_MS, maxBuffer: 1 << 20 }).then(
       (r) => r.stdout,
       (e: ExecFailure) => e.stdout ?? '',
@@ -22,17 +17,10 @@ export async function duSizes(cwd: string, paths: string[]): Promise<Map<string,
       const p = rest.join('\t').trim()
       if (p && kb) sizes.set(p.replace(/\/$/, ''), Number(kb) * 1024)
     }
-  } catch {
-    // proceed without sizes
-  }
+  } catch {}
   return sizes
 }
 
-/**
- * The same sizes read from the file system, where du is not run (`measuresWithDu`, Windows, #849): bytes in files, not
- * blocks on disk, and a link counts for nothing and is never followed. An entry not finished within the budget has
- * no size, as one du did not reach.
- */
 export async function walkedSizes(cwd: string, paths: string[]): Promise<Map<string, number>> {
   const deadline = Date.now() + SIZE_BUDGET_MS
   const sizes = new Map<string, number>()
@@ -44,20 +32,9 @@ export async function walkedSizes(cwd: string, paths: string[]): Promise<Map<str
   return sizes
 }
 
-/** How many lstat calls the size walk has in flight at once, and how many entries it reads before giving up */
 const SIZE_BATCH = 256
 const MAX_SIZED_ENTRIES = 1_000_000
 
-/**
- * The bytes in regular files under `path` (or `path` itself, a file), null when there is nothing at `path`, past
- * `deadline` or past `maxEntries` entries. The files of one folder are measured SIZE_BATCH at a time, with the
- * deadline checked between batches, so one folder of a million files never queues a million lstat calls at once. A
- * link counts as nothing and is not asked about, `path` itself included: `lstat` follows one whose target
- * libuv cannot read, and following it could reach anywhere. An entry that cannot be read, or is gone by the time it
- * is, counts as nothing too.
- *
- * The host's own data folders are sized with it too (`dataBytes`, with no deadline and no cap).
- */
 export async function treeBytes(path: string, deadline: number, maxEntries: number = MAX_SIZED_ENTRIES): Promise<number | null> {
   const top = await lstat(path).catch(() => null)
   if (!top) return null
@@ -75,7 +52,6 @@ export async function treeBytes(path: string, deadline: number, maxEntries: numb
     if (seen > maxEntries) return null
     const files: string[] = []
     for (const entry of entries) {
-      // A junction or symlink is neither: it is not walked into
       if (entry.isDirectory()) folders.push(join(folder, entry.name))
       else if (entry.isFile()) files.push(join(folder, entry.name))
     }

@@ -6,33 +6,14 @@ import { rpcError } from '../kernel/rpc-error.js'
 import { asObj, str, tryParseJson } from '../kernel/json-value.js'
 import { EventCursor, PendingRequests } from '@cc/common'
 
-/**
- * The hub's connection to one linked machine's host (docs/plans/remote-hub.md §2, §5). **A port of `packages/platform/src/web/
- * rpc-client.ts`, not a shared copy:** agent-host may depend on `@cc/protocol` alone (docs/architecture.md §2) and a socket must
- * not go into the package everything depends on. The measured rules are ported: nothing is sent before `hello_ok`, a cursor
- * travels with its host lifetime (`streamEpoch`), an event at or below it is a repeat (#82), a first contact drops the replay up
- * to `currentSeq` (#173), as those events are older than the snapshot the hub reads next.
- * - **A call fails at once while the link is down**, not after its timeout behind a machine that may be gone for hours.
- * - **A refusal is reported, not retried**: a wrong token (4001) or another protocol (4002) gets the same answer every time (§4).
- * - **It stops redialling after `redials` tries** (#1143): a forward can stay up while the host behind it is gone.
- * - **It answers a request only through `RemoteClientEvents.call`** (#550, §12.7): a host's call is dropped unless the link gave
- *   that allowlisted handler, so a compromised remote cannot reach the hub otherwise. At most `MAX_INCOMING_CALLS` run at once.
- */
-
 export type RemoteHello = {
-  /** True when what the hub holds about this machine has to be read again from its snapshot */
   resync: boolean
-  /** The first answer from this host lifetime (a new remote process, or the hub's first contact) */
   newLifetime: boolean
   protocolVersion: number
   build?: HostBuild
-  /** The remote host runs with administrator rights (#702); absent when it did not say */
   elevated?: boolean
-  /** Which Windows logon the remote host runs in (#1224); absent when it did not say */
   logon?: HostLogon
-  /** A sign-in's serve waiting to take over from the remote host, or one that gave up (#1224); absent when none */
   handover?: HostHandover
-  /** The turns the remote host continued after an update cut them (#1618); absent when it predates that */
   updateContinued?: { sessionId: string; at: number }[]
 }
 
@@ -41,38 +22,14 @@ export type RemoteRefusal = { code: 4001 | 4002; reason: string; error?: Protoco
 export type RemoteClientOptions = {
   url: string
   token: string
-  /** For tests */
   WebSocketImpl?: typeof WebSocket
-  /** How long an open socket may go without `hello_ok` before it is dropped and retried */
   handshakeTimeoutMs?: number
-  /** Every call's bound, when it is not each method's own (`call`'s `timeoutMs`, else this, else `DEFAULT_CALL_TIMEOUT_MS`). Tests, and the probe */
   callTimeoutMs?: number
   maxBackoffMs?: number
-  /**
-   * How many times in a row it dials the same address again without reaching the host's hello, before it stops and
-   * reports `gaveUp`. Absent: without end. The link sets it (linked-machine-connection.ts): past these few, whether a
-   * host still runs there is the machine's to say, through its connection line, and only the link can ask that
-   */
   redials?: number
-  /**
-   * A host that drops within this long of its hello is short-lived, and `redials` short-lived hellos in a row end the
-   * redialling like `redials` dials with no hello do. Absent: no hello counts as short-lived. The link sets it to the time
-   * its own backoff waits (linked-machine-connection.ts `STABLE_MS`): a host that answers and drops at once is not a host
-   * that is back, and counted from each hello it was dialled again every 200 ms for good. A host swapped in place is a few
-   * of these, each redialled from the first delay, so a swap or two in a minute is still recovered here
-   */
   stableMs?: number
-  /** The protocol number sent in hello. Only tests set it */
   protocolVersion?: number
-  /**
-   * The host must prove it holds the token before the token is sent (#838): its connection line says it can
-   * (`ConnectionLine.proof`). Whatever listens on the forward's local port and cannot prove it never sees the token.
-   */
   proveHost?: boolean
-  /**
-   * The id of the full credential `token` is (#1405, `centralu serve --pair`): the host proves with that credential's
-   * verifier, which this derives from the token, instead of with the token itself, which it never holds
-   */
   credential?: string
 }
 
@@ -80,32 +37,22 @@ export type RemoteClientEvents = {
   hello?: (h: RemoteHello) => void
   event?: (event: unknown) => void
   terminal?: (frame: { terminalId: string; data?: string; exitCode?: number | null }) => void
-  /** `detail`: which side ended the connection and with what code, for the log only (the row says `reason`) */
   down?: (reason: string, detail: string) => void
-  /** Dialled again `redials` times in a row and no host answered: it dials no more (the owner closes it) */
   gaveUp?: (reason: string) => void
   refused?: (r: RemoteRefusal) => void
-  /**
-   * Answers a call the remote host makes to the hub (#550, the reverse direction). Absent: every such call is dropped,
-   * as before the reverse direction existed. `signal` fires when the host withdraws the call or the socket goes
-   */
   call?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
-/** How many calls from the remote may run on the hub at once (#550): one past it is refused, not queued */
 export const MAX_INCOMING_CALLS = 16
 
-/** The hub's own calls (`host.*`, `hub.*`, the first lists): generous. A window's call forwarded through the router has its method's own budget (`callBudgetMs`) */
 const DEFAULT_CALL_TIMEOUT_MS = 200_000
 
-/** A call the link could not carry: the window's sentence, with the fact (`reason`) links/linked-sessions failed() reads */
 const linkError = (message: string, retryable: boolean, fact: { reason: 'closed' | 'unreachable' | 'dropped' }) => rpcError(message, 'internal', { retryable, data: fact })
 
 export class RemoteClient {
   private ws: WebSocket | null = null
   private readonly pending = new PendingRequests()
   private nextId = 1
-  /** The cursor into the machine's events, as the window keeps its own (`EventCursor`, #2163) */
   private readonly cursor = new EventCursor()
   private ready = false
   private closed = false
@@ -113,11 +60,8 @@ export class RemoteClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
   private handshakeTimer: ReturnType<typeof setTimeout> | undefined
   private stableTimer: ReturnType<typeof setTimeout> | undefined
-  /** The hello of this socket is younger than `stableMs`: a drop now makes it short-lived */
   private settling = false
-  /** The hellos in a row that dropped within `stableMs`; cleared by a hello that stayed up that long and by every `updateEndpoint` */
   private shortLived = 0
-  /** The refusal that came before the close, if one did: it names why the host closes */
   private refusal: ProtocolError | undefined
   private readonly WS: typeof WebSocket
 
@@ -132,7 +76,6 @@ export class RemoteClient {
     return this.ready
   }
 
-  /** Whether it asks the host to prove it holds the token (`RemoteClientOptions.proveHost`) */
   get provesHost(): boolean {
     return this.opts.proveHost === true
   }
@@ -164,30 +107,23 @@ export class RemoteClient {
       if (this.ws !== ws) return
       if (this.proving !== null) {
         this.proving = null
-        // Closed before it proved anything: not this machine's host, or one that went away
         return this.lost(ws, `the forward's port closed before the host proved it holds the token (${code})`)
       }
       this.onClose(ws, code, reason)
     })
-    ws.on('error', () => {
-      /* 'close' follows */
-    })
+    ws.on('error', () => {})
   }
 
-  /** The nonce of the `prove` this socket sent, until the host's proof arrives (#838) */
   private proving: string | null = null
 
-  /** The remote's calls the hub is running (#550), by the remote's id, each with what aborts it */
   private incoming = new Map<string, AbortController>()
 
-  /** The host's answer to `prove`: the token goes out only once it is proven; anything else drops the socket */
   private onProof(ws: WebSocket, raw: string): void {
     const nonce = this.proving!
     this.proving = null
     const f = asObj(tryParseJson(raw))
     const proven = this.opts.credential ? provesCredential(verifierOf(this.opts.token), nonce, f.mac) : provesToken(this.opts.token, nonce, f.mac)
     if (f?.kind === 'proof' && f.nonce === nonce && proven) return this.sendHello(ws)
-    // Something else holds the port (another account's program, #838): it never gets the token
     this.lost(ws, "the forward's port answered without proving it is the machine's host")
   }
 
@@ -209,26 +145,17 @@ export class RemoteClient {
       this.ready = false
       this.clearTimers()
       this.failAll(`The host refused the link: ${this.refusal?.message ?? String(reason)}`)
-      // Not retried: the same hello gets the same answer (the link decides what to do next)
       this.on.refused?.({ code, reason: String(reason), ...(this.refusal ? { error: this.refusal } : {}) })
       return
     }
-    // 1006: no close frame came, the socket was lost under this side (ssh or the network); any other code is the host's own close
     const text = String(reason)
     this.lost(ws, `closed (${code})`, code === 1006 ? 'closed (1006) with no close frame: this side noticed first, the connection was lost' : `the machine's host closed it first: ${code}${text ? ` ${text}` : ''}`)
   }
 
-  /**
-   * Points the client at another address or token (the tunnel came back on another port, or the token rotated), and
-   * the id of the credential the token is, when it was paired (#1405). Every call, the same address or not, starts the
-   * dials and the count of short-lived hellos over: the link has read the connection line again, which is the answer
-   * the redials were a stand-in for
-   */
   updateEndpoint(url: string, token: string, credential?: string): void {
     const sameHost = this.opts.url === url
     this.opts = { ...this.opts, url, token, credential }
     if (!sameHost) {
-      // Another address may be another host: its numbers mean nothing to our cursor
       this.cursor.forget()
     }
     this.attempt = 0
@@ -244,19 +171,12 @@ export class RemoteClient {
     this.connect()
   }
 
-  /** The id of the paired credential this client says hello with (#1405), if it was paired */
   get credential(): string | undefined {
     return this.opts.credential
   }
 
-  /**
-   * `signal`, or the time running out, withdraws the call on the machine (`call.cancel`), as a host withdraws its calls to a hub
-   * (transport/server.ts `call`): a card standing there for it goes. A machine of a build without it answers the withdrawal with an
-   * unknown-method error, which no call here waits for
-   */
   call(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown> {
     if (this.closed) return Promise.reject(linkError('The link is closed', false, { reason: 'closed' }))
-    // Fails now rather than waiting for a machine that may not come back (see the header)
     if (!this.ready || !this.ws) return Promise.reject(linkError('The machine is not reachable right now', true, { reason: 'unreachable' }))
     if (signal?.aborted) return Promise.reject(rpcError('The call was cancelled', 'internal'))
     const ws = this.ws
@@ -264,9 +184,7 @@ export class RemoteClient {
     const withdraw = () => {
       try {
         ws.send(JSON.stringify({ kind: 'rpc', id: String(this.nextId++), method: CANCEL_CALL_METHOD, params: { id } }))
-      } catch {
-        // A socket that is gone withdrew the call with it
-      }
+      } catch {}
     }
     const within = this.opts.callTimeoutMs ?? timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS
     const answer = this.pending.wait(id, within, () => {
@@ -300,12 +218,10 @@ export class RemoteClient {
     if (json === undefined) return
     const parsed = parseServerFrame(json)
     if (!parsed.success) {
-      // A failure answer the schema could not read still ends its call (the UI client's `salvage`, 2026-09-10)
       const f = asObj(json)
       if (f.kind === 'res' && f.ok === false && typeof f.id === 'string') {
         this.pending.reject(f.id, rpcError(str(asObj(f.error).message, 'Malformed answer from the machine'), 'internal', { retryable: false }))
       }
-      // Anything else is dropped
       return
     }
     const frame = parsed.data
@@ -333,7 +249,6 @@ export class RemoteClient {
     }
     if (frame.kind === 'res') {
       if (!this.ready && !frame.ok && frame.error.code === 'version_mismatch') {
-        // The refusal before a 4002 close: kept, so the close can say why
         this.refusal = frame.error
         return
       }
@@ -354,10 +269,6 @@ export class RemoteClient {
     if (frame.kind === 'term_exit') this.on.terminal?.({ terminalId: frame.terminalId, exitCode: frame.exitCode })
   }
 
-  /**
-   * A call from the remote host (#550): answered only through the handler the link gave, on the socket it came in on.
-   * Without a handler it is dropped.
-   */
   private onCall(id: string, method: string, params: unknown): void {
     const handle = this.on.call
     if (!handle) return
@@ -389,13 +300,11 @@ export class RemoteClient {
       })
   }
 
-  /** The remote's calls still running are withdrawn: their socket is gone, and no answer can reach them */
   private abortIncoming(): void {
     for (const ctl of this.incoming.values()) ctl.abort()
     this.incoming.clear()
   }
 
-  /** Every call in flight gets an answer: its outcome on the remote is unknown, and it is not sent again (#82, #173) */
   private failAll(reason: string): void {
     this.pending.rejectAll(linkError(`${reason} before the machine answered; it may or may not have done this`, false, { reason: 'dropped' }))
   }
@@ -412,7 +321,6 @@ export class RemoteClient {
     this.failAll('The link dropped')
     if (this.closed) return
     if (wasReady) this.on.down?.(reason, detail)
-    // `attempt` counts the dials since the last hello
     if (this.opts.redials !== undefined && (this.attempt >= this.opts.redials || this.shortLived >= this.opts.redials)) {
       this.on.gaveUp?.(reason)
       return
@@ -425,13 +333,10 @@ export class RemoteClient {
     if (!ws) return
     this.abortIncoming()
     ws.removeAllListeners()
-    // A late error after the listeners are gone must not become an unhandled 'error' event
     ws.on('error', () => {})
     try {
       ws.terminate()
-    } catch {
-      // Already gone
-    }
+    } catch {}
   }
 
   private clearTimers(): void {

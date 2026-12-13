@@ -3,12 +3,6 @@ import { addSessionPanels, appPanelTests, dragRow, dragPanel, newSession, panels
 import { columnsThrough } from './fixtures/columns.js'
 import { unstar } from './fixtures/control.js'
 
-/**
- * The project screen (#203): clicking a project's name opens an explicit list of panels that move like the
- * grid's. Panels are added by dragging sidebar rows, and membership and order are remembered. The helpers, the app panels'
- * scenarios and the sidebar drops live in fixtures/project-screen.ts, which project-screen-webkit.spec.ts runs again
- * in WebKit.
- */
 test('an untouched project starts empty, sidebar dragging adds its sessions, and new sessions never appear automatically', async ({
   page,
 }) => {
@@ -25,15 +19,12 @@ test('an untouched project starts empty, sidebar dragging adds its sessions, and
   await addSessionPanels(page, [a, b])
   expect(await panels(page)).toEqual([`session:${a}`, `session:${b}`])
   await expect(page.getByTestId(`project-panel-session:${other}`)).toHaveCount(0)
-  // A panel is the focus view's pane, not a picture of it — the composer is there to type into
   await expect(page.getByTestId(`project-panel-session:${b}`).getByTestId('prompt-input')).toBeVisible()
-  // The evidence panel stays: this screen is one project, so there is one repository to show
   await expect(page.getByTestId('evidence-panel')).toBeVisible()
 
   await dragPanel(page, `session:${b}`, `session:${a}`, 'before')
   expect(await panels(page)).toEqual([`session:${b}`, `session:${a}`])
 
-  // A session's panel carries the session too: dropped on the Grid button it goes onto the grid and opens it, like a sidebar row
   await page.evaluate((id) => {
     const dt = new DataTransfer()
     const header = document.querySelector(`[data-testid="project-panel-${id}"] [data-testid="pane-header"]`)!
@@ -59,8 +50,6 @@ test('an untouched project starts empty, sidebar dragging adds its sessions, and
 test('a panel let go before its preview has shown still lands on the half it was let go over, as on the grid (#509)', async ({
   page,
 }) => {
-  // React renders a dragover's update in a later task, so a quick release can drop before the preview of that last
-  // dragover is on the screen. Here the dragover and the drop go in one task, so nothing renders between them.
   await setup(page, ['/tmp/alpha'])
   const a = await newSession(page, 'alpha')
   const b = await newSession(page, 'alpha')
@@ -85,14 +74,12 @@ test('a panel let go before its preview has shown still lands on the half it was
     card.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, ...at }))
     return shown
   }, `session:${b}`)
-  // The drop really came before the preview
   expect(previewAtDrop).toBeNull()
 
   await expect.poll(() => panels(page)).toEqual([`session:${b}`, `session:${a}`])
 })
 
 test('the order survives a reload, and the global grid keeps its own', async ({ page }) => {
-  // The demo scene grows the same ids on every load, so what was arranged by hand comes back (CONTRIBUTING)
   await page.goto('/?demo=grid')
   await expect(page.getByTestId('grid')).toBeVisible()
   const gridBefore = await page.evaluate(() => (window as any).__store.getState().gridPanels.map((p: any) => p.sessionId) as string[])
@@ -110,7 +97,6 @@ test('the order survives a reload, and the global grid keeps its own', async ({ 
 
   await page.reload()
   await expect(page.getByTestId('grid')).toBeVisible()
-  // The grid is untouched by the project screen: the same panels, in the same order
   expect(await page.evaluate(() => (window as any).__store.getState().gridPanels.map((p: any) => p.sessionId) as string[])).toEqual(
     gridBefore,
   )
@@ -123,7 +109,6 @@ test('the order survives a reload, and the global grid keeps its own', async ({ 
 
   await page.getByTestId('project-header-centralu').click()
   expect(await panels(page)).toEqual(arranged)
-  // The other project has an arrangement of its own, untouched
   await page.getByTestId('project-header-landing-site').click()
   expect(await panels(page)).toEqual([])
 })
@@ -149,13 +134,11 @@ test('an archived session leaves its screen and a removed panel returns only whe
   const a = await newSession(page, 'alpha')
   const b = await newSession(page, 'alpha')
   const c = await newSession(page, 'alpha')
-  // Arranged first, so the remembered order names the session that then goes to the session archive
   await page.getByTestId('project-header-alpha').click()
   await addSessionPanels(page, [a, b, c])
   await dragPanel(page, `session:${b}`, `session:${a}`, 'before')
   expect(await panels(page)).toEqual([`session:${b}`, `session:${a}`, `session:${c}`])
 
-  // A session made in the window starts starred, and Archive waits for the star to come off (#2633)
   await unstar(page, b)
   await page.getByTestId(`session-menu-${b}`).click()
   await page.getByTestId(`delete-session-${b}`).click()
@@ -167,7 +150,6 @@ test('an archived session leaves its screen and a removed panel returns only whe
 
   await page.getByTestId(`project-remove-session:${a}`).click()
   expect(await panels(page)).toEqual([`session:${c}`])
-  // Removal leaves the session in the sidebar; adding it again takes one drag
   await expect(page.getByTestId(`session-row-${a}`)).toBeVisible()
   await expect(page.getByTestId('project-hidden')).toHaveCount(0)
   await dragRow(page, page.getByTestId(`session-row-${a}`), 'padding')
@@ -188,20 +170,13 @@ test('a session that finishes on the project screen gets the breeze and is done 
     page.evaluate((id) => ((window as any).__store.getState().notices as { sessionId: string }[]).some((n) => n.sessionId === id), a)
   await page.evaluate((id) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: id }), a)
   await expect(page.getByTestId('gust')).toHaveCount(1)
-  // A notice either way (owner, 2026-10-18), written out in the capsule; on screen it is done with once its line folds
   await expect.poll(done, { timeout: 15_000 }).toBe(false)
 
-  // Removed, it is off screen again, and its notice stays
   await page.getByTestId(`project-remove-session:${a}`).click()
   await page.evaluate((id) => (window as any).__mock.emit({ type: 'turn_complete', sessionId: id }), a)
   await expect.poll(done).toBe(true)
 })
 
-/*
- * The column count is decided in real pixels (grid/real-size.ts). Two panels stand one above the other at 1280×720 at
- * the default text size and at the largest; a width measured at one size and multiplied by the other stood them
- * side by side in between, and an app's view laid over its panel went there and back.
- */
 test('changing the text size leaves the panels in the columns they stand in, never a count neither size lays out', async ({
   page,
 }) => {
@@ -222,7 +197,6 @@ test('a project without sessions explains sidebar dragging and offers a new sess
   await setup(page, ['/tmp/alpha'])
   await page.getByTestId('project-header-alpha').click()
   await expect(page.getByTestId('project-empty')).toContainText("Drag this project's sessions and apps here from the sidebar")
-  // The evidence panel stands beside the screen and says so itself; the empty screen does not point at it
   await expect(page.getByTestId('project-empty')).not.toContainText('evidence panel')
   await page.getByTestId('project-empty-new-session').click()
   await expect(page.getByTestId('new-session-dialog')).toBeVisible()

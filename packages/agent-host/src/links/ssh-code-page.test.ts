@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * The bytes of an ssh error that are in the machine's ANSI code page are read with the code page `reg.exe` names
- * (`unescapeBytes`, #849). That `reg.exe` is a Windows system program: it is started by its full path under
- * `%SystemRoot%\System32` and only when `SystemRoot` is a whole path from a drive's root, the one rule every
- * system program of the host follows (`systemTool`, #428), so a planted folder cannot stand in for it.
- */
-
 const windowsRoot = 'C:\\Windows\\System32\\reg.exe'
 
 describe('which reg.exe reads the ANSI code page', () => {
@@ -17,7 +10,6 @@ describe('which reg.exe reads the ANSI code page', () => {
   beforeEach(() => {
     started.length = 0
     vi.resetModules()
-    // The host runs it through the OS layer: the program it names is what is checked, not what the machine answers
     vi.doMock('../os/real.js', () => ({
       realOs: () => ({
         processes: {
@@ -39,7 +31,6 @@ describe('which reg.exe reads the ANSI code page', () => {
     vi.resetModules()
   })
 
-  /** Bytes that are not UTF-8 (a Korean sign-in message in code page 949), so the code page is asked for */
   const needsCodePage = '\\276\\313\\267\\301'
 
   it.each([

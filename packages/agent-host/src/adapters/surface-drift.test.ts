@@ -2,12 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { SurfaceBaseline, SurfaceLimitation, ToolSurface } from './contract.js'
 import { baselineSource, compareSurface, findingsKey, surfaceLogLines, surfaceReport } from './surface-drift.js'
 
-/*
- * The case #270 was opened for, as recorded: the Claude adapter refused `/goal` on the strength of a measurement from
- * 2026-09-07 (SDK 0.3.231 and 0.3.263), while the installed CLI 2.1.282 listed `goal` in its init message's
- * `slash_commands` (2026-10-03) and SDK 0.3.288 declared `active_goal` in its stdout union. The command list below is
- * an excerpt of that init message; the message lists are cut from the SDK readings.
- */
 const goalBlock: SurfaceLimitation = {
   kind: 'command',
   name: 'goal',

@@ -4,12 +4,6 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { bridgePath } from '../bridge-path.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
-/**
- * The Codex bridge reads its stdin as one UTF-8 stream. A pipe can split a multibyte character between two
- * chunks; decoding each chunk on its own turned both halves into U+FFFD, and the tool's arguments reached the
- * host corrupted.
- */
-
 let wss: WebSocketServer | null = null
 let child: ChildProcessWithoutNullStreams | null = null
 
@@ -57,14 +51,12 @@ describe('the Codex bridge reading its stdin', () => {
       }
       return got.find((m) => m.id === id)!
     }
-    // Wait until the bridge reads its stdin, or both halves below would sit in the pipe and arrive as one chunk
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })}\n`)
     await answered(1)
 
     const line = Buffer.from(
       `${JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'send_message', arguments: { text: '한국어' } } })}\n`,
     )
-    // Cut inside the first character of '한' (three bytes in UTF-8) and let the halves arrive as separate chunks
     const cut = line.indexOf(Buffer.from('한')) + 1
     child.stdin.write(line.subarray(0, cut))
     await new Promise((r) => setTimeout(r, 150))
@@ -94,7 +86,6 @@ async function initializeResult(instructions: string): Promise<Record<string, un
 }
 
 describe("the bridge's initialize answer", () => {
-  // How the tools are used is the session's system prompt and their descriptions (#2633): no environment gives the bridge words of its own
   it('carries no instructions, even when the environment holds the variable that once carried them', async () => {
     const result = await initializeResult('Use mail to reach the parent.')
     expect(result).toMatchObject({ serverInfo: { name: 'centralu' }, capabilities: { tools: {} } })

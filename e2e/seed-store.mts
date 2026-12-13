@@ -1,12 +1,3 @@
-/**
- * Seeds a store for measuring: `pnpm seed:store <empty folder> [--profile small|owner|stress] [--seed N]`
- *
- * The folder becomes a data folder (`store.db`, `attachments/`, `projects/`). Serve it with
- * `CC_DATA_DIR=<folder> pnpm host --db <folder>/store.db`. The fixture is `e2e/fixtures/heavy-store.ts`;
- * `pnpm perf:memory` seeds its own and measures against it.
- *
- * Based on measure/seed.mts by GyuHo123 in #400.
- */
 import { homedir } from 'node:os'
 import { resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'

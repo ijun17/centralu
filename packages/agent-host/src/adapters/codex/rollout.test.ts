@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/** How many chunks the reader took from a rollout */
 let reads = 0
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs/promises')>()
@@ -15,12 +14,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...real, open }
 })
 const { findRolloutPath, lastCompactSummary } = await import('./rollout.js')
-
-/**
- * Extracting a dead codex process's compact summary (#78) — pinning the rollout format as
- * measured (2026-09-04). compacted.payload.message is empty, and replacement_history's first user
- * message is the summary text. The file is found by its file name (thread id) — zero dependency on the binary.
- */
 
 const SUMMARY = '# 1. Project and Goals\n\n' + 'Sprite effect work status and rules. '.repeat(20)
 
@@ -73,18 +66,15 @@ describe("codex rollout's compact summary (#78)", () => {
     expect(s).not.toContain('first summary')
   })
 
-  /** JSON leaves U+2028 raw inside a string, and readline ended a line there: the summary was a broken line, skipped (#428) */
   it('reads a summary holding a line separator, which JSON leaves raw', async () => {
     put('t-ls', [compactedLine('', 'pasted from a web page:\u2028 ' + SUMMARY)])
     expect(await lastCompactSummary('t-ls', dir)).toContain('pasted from a web page:\u2028 ')
   })
 
   it('a short fragment, a broken line, or no compaction at all — all give null, a failure lying down quietly while the builder falls back', async () => {
-    // Under 200 characters is not a summary, but a preserved ordinary message
     put('t-short', [compactedLine('', 'short')])
     expect(await lastCompactSummary('t-short', dir)).toBeNull()
 
-    // The last line the tool left half-written — broken JSON is skipped and the intact one before it is used
     put('t-broken', [compactedLine('', 'intact summary. ' + SUMMARY), '{"type":"compacted","payl'])
     expect(await lastCompactSummary('t-broken', dir)).toContain('intact summary')
 
@@ -94,12 +84,6 @@ describe("codex rollout's compact summary (#78)", () => {
     expect(await lastCompactSummary('t-missing', dir)).toBeNull()
   })
 
-  /*
-   * A remote compaction (codex-cli 0.153.4 on a ChatGPT login, measured 2026-10-03) keeps the
-   * summary encrypted. The line below is the measured one, with the encrypted blob and metadata
-   * shortened: the first user message is the person's own prompt (215 characters, so it passes
-   * the length check), not a summary.
-   */
   const PROMPT =
     'Use the spawn_agent tool to start exactly one sub-agent. Its task: reply with the single word pong and do nothing else. ' +
     'Wait for it to finish, then reply with the single word done. Do not run commands or read files.'
@@ -127,17 +111,14 @@ describe("codex rollout's compact summary (#78)", () => {
     expect(await lastCompactSummary('t-mixed', dir)).toBeNull()
   })
 
-  // #2786: read from the end back to the last compaction, so a gigabyte rollout costs its tail
   it('stops at the last compaction, never reading what is before it, and reads the same summary whatever the chunk', async () => {
     const big = JSON.stringify({ type: 'response_item', text: 'x'.repeat(200_000) })
     put('t-tail', [...Array.from({ length: 20 }, () => big), compactedLine('', 'tail summary. ' + SUMMARY), JSON.stringify({ type: 'response_item' })])
     reads = 0
     expect(await lastCompactSummary('t-tail', dir, 4096)).toContain('tail summary')
-    // 20 lines of 200 kB before it would be about a thousand chunks of 4 kB
     expect(reads).toBeGreaterThan(0)
     expect(reads).toBeLessThan(5)
 
-    // A line and a character split across chunks
     put('t-chunks', [
       compactedLine('', 'older summary. ' + SUMMARY),
       JSON.stringify({ type: 'response_item', text: '한국어 응답 '.repeat(30) }),

@@ -3,8 +3,6 @@ import { listedSession, sessionLabel, type ListedSession, type ProjectRow } from
 import { LINES_PER_PROJECT, LIST_LINES, headingProject, sidebarList } from './sidebar-list.js'
 import { sinceOf } from './since.js'
 
-/** How `sessions find` folds what does not fit (docs/agent-host/tool-profiles.md "Finding sessions"): never a silent cut */
-
 const project = (n: number): ProjectRow => ({ id: `${n}`.padStart(8, '0') + '-0000-4000-8000-000000000000', name: `project-${n}`, machine: null, machineId: null, trusted: true })
 const session = (p: ProjectRow, n: number, o: Partial<ListedSession> = {}): ListedSession => ({
   id: `${p.id.slice(0, 4)}${`${n}`.padStart(4, '0')}-0000-4000-8000-000000000000`,
@@ -65,10 +63,6 @@ describe('sidebarList', () => {
   })
 })
 
-/*
- * B12 (owner's condition): every session of a linked machine is listed under the heading that names its machine, wherever the
- * window's parent rule places it: a parent of its own project there, or none, never a session of this computer that started it
- */
 describe("a linked machine's sessions", () => {
   it('stand under the heading that names their machine, a worktree session under its holder, a child this computer started at the top', () => {
     const home: ProjectRow = { id: 'hp', name: 'home', machine: null, machineId: null, trusted: true }
@@ -101,7 +95,6 @@ describe('a place (#2677)', () => {
   const app: ProjectRow = { id: 'hp', name: 'app', machine: null, machineId: null, trusted: true }
   const place: ProjectRow = { id: 'm1.pl', name: 'app', machine: 'Box', machineId: 'm1', trusted: true, placeOf: 'hp' }
   const starter = listedSession({ id: 'h1', name: 'starter', project: 'hp', state: 'idle', isAssistant: false, startedBy: null }, null, () => false, 0)
-  // As remote-sessions.ts lists it: its parent only among its own project's sessions on its machine, so none here
   const kid = listedSession({ id: 'm1.kid', name: 'kid', project: 'm1.pl', state: 'idle', machine: 'Box', isAssistant: false, startedBy: 'h1' }, null, () => false, 0)
 
   it('is listed in the project it was made of, under the session that started it, naming its machine', () => {
@@ -111,7 +104,6 @@ describe('a place (#2677)', () => {
       `    ${sessionLabel(kid)} · idle · on Box`,
     ])
     expect(headingProject([app, place], 'app')).toBe(app)
-    // Once its project is gone it keeps a heading of its own, its sessions naming no machine but the heading
     expect(sidebarList([place], [kid], {}, null)).toEqual(['app (p_pl) · Box · trusted', `  ${sessionLabel(kid)} · idle`])
     expect(headingProject([place], 'app')).toBe(place)
   })

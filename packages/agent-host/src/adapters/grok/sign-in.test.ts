@@ -5,11 +5,6 @@ import { GrokAdapter, grokProfile } from './index.js'
 
 const SIGNED_OUT = new URL('../acp/recordings/grok-1.0.106/signed-out.jsonl', import.meta.url)
 
-/**
- * The line reads a sign-in from its file alone (`grokSignedIn`), never its contents, so a stored one Grok no longer takes
- * still reads signed in there. The session's start is what tells: Grok refuses `session/new` with -32000, as the recording
- * of a run with no sign-in holds
- */
 describe('a stored Grok sign-in that no longer works', () => {
   it('reads signed in on the line, and the session start refuses it as not signed in, naming grok login', async () => {
     const os = memoryOs({ as: 'posix' })

@@ -15,10 +15,8 @@ describe('how often a view may reopen on its own (M4 C-4)', () => {
     budget.allow('open view', 30_000)
     expect(budget.size()).toBe(2)
 
-    // The closed view never asks again: the next ask by any view sweeps it
     budget.allow('open view', 60_000)
     expect(budget.size()).toBe(1)
-    // A view still inside its window keeps its count through the sweep
     expect(budget.allow('open view', 61_000)).toBe(true)
     expect(budget.allow('open view', 62_000)).toBe(false)
   })

@@ -1,4 +1,3 @@
-/** `local/agent-adapter-checks` protects the adapter boundary in docs/architecture.md §2. */
 import { describe, expect, it } from 'vitest'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 import { fileURLToPath } from 'node:url'
@@ -39,12 +38,11 @@ describe('agent CLI identity outside adapters', () => {
     expect(await checks('apps/web/src/tool.mts', "export const tool = 'codex'\n")).toHaveLength(1)
   })
 
-  it('allows CLI fixtures in tests and explained eslint-disable lines', async () => {
+  it('allows CLI fixtures in tests, and the demo that depicts a CLI', async () => {
     const code = "export const tool = 'codex'\n"
     expect(await checks('packages/agent-host/src/sessions/policy.test.ts', code)).toEqual([])
     expect(await checks('apps/web/src/tool.test.mts', code)).toEqual([])
-    expect(await checks('packages/platform/src/mock/demo.ts',
-      '// eslint-disable-next-line agent/agent-adapter-checks -- The demo names the CLI it depicts.\n' + code)).toEqual([])
+    expect(await checks('packages/platform/src/mock/demo.ts', code)).toEqual([])
   })
 
   it('allows identities inside adapters and the registry', async () => {

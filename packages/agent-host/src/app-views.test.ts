@@ -18,16 +18,6 @@ import { SLOW } from '../../../tooling/test-timing.js'
 import { alive } from './process.test-helpers.js'
 import { removeTree } from './temp-dir.test-helpers.js'
 
-/**
- * The seam between app views and the external app runtime (M4 B-3 ↔ A) — the exact
- * `runtimeViewSource` that main.ts uses.
- *
- * Each of the two layers is green with a stand-in in its own tests. Here, a real app process (the
- * runtime fixture's `view` mode) is put face to face with a real HostServer and ViewHost, and the
- * wire between them is checked: is the view document actually from the app, does the manifest's
- * origin request reach the proxy, does an open view hold the app open.
- */
-
 const FIXTURE = fileURLToPath(new URL('./apps/external/test-fixtures/app.mjs', import.meta.url))
 const SECRET = 'app-views-test-secret-0123456789abcdef'
 const HOST_ORIGIN = 'http://127.0.0.1:5174'
@@ -90,7 +80,6 @@ function pageConfig(body: string): Record<string, string> {
   return JSON.parse(m[1]) as Record<string, string>
 }
 
-/** Reads state as if the view called it — the answer's `_meta` carries the pid of the app process that answered */
 async function servingPid(appId: string): Promise<number> {
   const out = (await rpc('apps.invoke', { appId, projectId: 'p1', name: 'get_interval', args: {} })) as { result: { _meta: Record<string, number> } }
   return out.result._meta['fixture/served-by']!
@@ -122,12 +111,9 @@ describe('the view document is what the runtime read from the app', () => {
     const page = await get(frame.url)
     expect(page.status).toBe(200)
     const pid = await servingPid('slider')
-    // The document's pid matches the tool answer's pid — this is the document that app process
-    // actually served, not a stand-in — with the host's drag relay added at its end (#308)
     expect(pageConfig(page.body).html).toBe(withDragRelay(`<!doctype html><p id="served">view from app process ${pid}</p>`))
     expect(page.csp).toContain('connect-src https://api.fixture.test')
 
-    // The view's onreadresource takes the same path
     const read = (await rpc('apps.readResource', { appId: 'slider', projectId: 'p1', uri: 'ui://fixture/main', instanceId })) as { contents: { text: string }[] }
     expect(read.contents[0]?.text).toContain(`view from app process ${pid}`)
   })
@@ -150,15 +136,12 @@ describe("the origin method is decided by the manifest's view.origin", () => {
     expect(appPort).toBeGreaterThanOrEqual(20000)
     expect(appPort).toBeLessThanOrEqual(32767)
     expect(pageConfig(optInPage.body)).toMatchObject({ mode: 'app', appOrigin: `http://127.0.0.1:${appPort}` })
-    // What is served from the per-app origin is also the app process's document
     const doc = await get(pageConfig(optInPage.body).src!)
     expect(doc.body).toContain('view from app process')
 
     const plain = views.open(ref('plain'), 'ui://fixture/main')
     const plainPage = await get((await views.frame({ app: ref('plain'), instanceId: plain.instanceId, hostOrigin: HOST_ORIGIN })).url)
     expect(pageConfig(plainPage.body)).toMatchObject({ mode: 'opaque', sandbox: 'allow-scripts allow-forms' })
-    // An app that did not request one is never even assigned a port — assignment is irreversible
-    // (the table never shrinks)
     expect(Object.keys(book?.assigned ?? {})).toEqual(['p1/mapper'])
   })
 })
@@ -183,8 +166,6 @@ describe('an open view holds the app open', () => {
     const { instanceId } = views.open(ref('slider'), 'ui://fixture/main')
     const first = await servingPid('slider')
 
-    // The building session edits the app — the runtime shuts down the old process and starts a new
-    // one on the next need
     const manifestPath = join(appsDir(), 'slider', MANIFEST_FILE)
     const m = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
     writeFileSync(manifestPath, JSON.stringify({ ...m, description: 'edited while the view is open' }))
@@ -209,7 +190,6 @@ describe('an open view holds the app open', () => {
 })
 
 describe("a removed app's origin server goes with it (#392)", () => {
-  /** Whether something accepts connections on the port: the per-app origin server, while it is up */
   const listening = (port: number) =>
     new Promise<boolean>((resolve) => {
       const s = connect({ host: '127.0.0.1', port })
@@ -224,11 +204,6 @@ describe("a removed app's origin server goes with it (#392)", () => {
     await views.frame({ app: ref(appId), instanceId, hostOrigin: HOST_ORIGIN })
     return { instanceId, port: book!.assigned[`p1/${appId}`]! }
   }
-  /**
-   * Removes a project app's folder the way it can be removed on Windows: its process stopped first. An app runs in its
-   * own folder, and Windows refuses to delete a folder a process has as its working directory (EBUSY), as the host's
-   * own `removeUserApp` knows (#14). `restart` stops it without starting it again; the open view does not either.
-   */
   const removeApp = async (appId: string) => {
     const pid = await servingPid(appId)
     await rt.restart(ref(appId))
@@ -245,7 +220,6 @@ describe("a removed app's origin server goes with it (#392)", () => {
     const atlas = await originPort('atlas')
     expect(await listening(mapper.port)).toBe(true)
 
-    // Removed while its view is open: that view is still served from its origin until the window closes it
     await removeApp('mapper')
     await until(() => rt.exists(ref('mapper')), (e) => e === false)
     await new Promise((r) => setTimeout(r, 50))

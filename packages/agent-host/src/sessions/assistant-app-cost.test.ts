@@ -10,17 +10,6 @@ import { servedDefinitions } from '../tools/tool-cost.js'
 import { APP_CALL_TEXTS, ATTACH_TEXTS, RUN_STATUS_SPEC } from '../tools/app-call-texts.js'
 import { PROJECT_HELPERS } from '../projects/projects.test-helpers.js'
 
-/**
- * What a session's tool list costs as it gets more apps (#1205, #2231). Since #1141 every trusted project's root app was its
- * own MCP server in the Assistant, so the list grew with each one, used or not; #1205 made the Assistant attach the one it
- * needs. Since #2231 no session carries an app's tools at all: it reaches every app through Centralu's one `app` tool, so
- * its list is Centralu's definitions whatever the number of apps it has, attached or given; every CLI is handed the same list.
- *
- * Each root app here is the template's (packages/agent-host/app-template/server.mjs): the agent sees `show`
- * and `increment` (`reset` is the screen's alone), and the host adds `run_status`. Counted as the model is sent them
- * (`definitionChars`, the same count as tool-cost.ts). The before and after figures are on #2231.
- */
-
 const TEMPLATE_TOOLS = [
   {
     name: 'show',
@@ -40,7 +29,6 @@ const TEMPLATE_TOOLS = [
 
 type FakeApp = Pick<ExternalAppInfo, 'appId' | 'projectId' | 'root' | 'status' | 'name' | 'description'>
 
-/** Only what the hub and AppAccess read of the runtime: the list, the known tools, its change signal, and where the hub decides calls */
 function fakeRuntime(apps: FakeApp[]): ExternalApps {
   return {
     list: () => apps as ExternalAppInfo[],
@@ -65,7 +53,6 @@ const ORCH: AppSessionKey = { id: 'orc', kind: 'orchestrator', projectId: null }
 type World = { hub: SessionAppsHub; access: AppAccess; apps: FakeApp[]; projects: { id: string; name: string; trusted: boolean }[] }
 let worlds: World[] = []
 
-/** A hub and AppAccess over `rootApps` trusted projects that are apps, plus `extra` apps as given */
 function world(rootApps: number, extra: FakeApp[] = []): World {
   const apps = [...Array.from({ length: rootApps }, (_, i) => rootApp(i + 1)), ...extra]
   const projects = apps.filter((a) => a.projectId !== null).map((a) => ({ id: a.projectId!, name: `Project ${a.projectId}`, trusted: a.status !== 'untrusted' }))
@@ -82,7 +69,6 @@ function world(rootApps: number, extra: FakeApp[] = []): World {
       settings: { ...rows, list: <T extends object>(key: string, has: (x: Obj) => boolean) => listSetting<T>(rows, key, has) },
     },
     session: (id) => (id === ORCH.id ? ORCH : null),
-    // The Assistant has no project for the trust gate to read (#1205)
     trustGate: () => {
       throw new Error('the Assistant passed the project-trust gate')
     },
@@ -102,10 +88,6 @@ afterEach(() => {
   worlds = []
 })
 
-/**
- * A role's whole served tool list: Centralu's definitions, which are what the adapter sends since #2231 (no app is a server
- * of the session). `apps` is what the session has, counted to show it adds nothing.
- */
 function cost(role: RoleName, apps: readonly AttachedApp[]) {
   const served = servedDefinitions(role)
   return { apps: apps.length, tools: served.length, chars: served.reduce((n, d) => n + d.chars, 0) }
@@ -141,7 +123,6 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect(live.current().map((a) => a.server)).toEqual(['app-app3'])
     expect((await live.tools('app-app3')).map((t) => t.name)).toEqual(['show', 'increment', 'run_status'])
     expect(hub.reach(ORCH, { projectId: 'p3', appId: 'app3' })).toEqual({ reachable: true })
-    // Asked for again by its bare id, it is the same app under the same name
     expect(await access.attach(ORCH.id, 'app3')).toMatchObject({ ok: true, already: true, server: 'app-app3' })
   })
 
@@ -156,7 +137,6 @@ describe("the Assistant's tool list as root apps are trusted (#1205)", () => {
     expect(hub.reach(ORCH, { projectId: 'p9', appId: 'app9' })).toMatchObject({ reachable: false, reason: 'untrusted' })
   })
 
-  // #1252: the reason names what the person can fix, trusting the project again
   it("says a root app it attached is untrusted once its project loses trust, and refuses its calls", async () => {
     const { hub, access, apps } = world(3)
     const live = hub.attach(ORCH)

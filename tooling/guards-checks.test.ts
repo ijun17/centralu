@@ -1,18 +1,10 @@
-/**
- * The `guard/*` lint rules (tooling/eslint-guards.js): guards that were unit tests reading every source file of a
- * folder (#1606). Each is tried on virtual files: what it reports, what only looks like it, which files it reads, and
- * the exception lines (tooling/guard-exceptions.js, tooling/comments-held.js) that let a file through.
- */
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { readdirSync, readFileSync } from 'node:fs'
 import { guardLinter, virtualFileLinter } from './eslint-virtual.test-helpers.js'
 import { ARCHIVE_ALLOWED, EXCEPTIONS } from './guard-exceptions.js'
-import { COMMENT_SHARE_HELD, COMMENTS_LEFT } from './comments-held.js'
-import { clearedOf } from './comments-tighten.js'
-import { COMMENT_SHARE_PCT, COMMENTS_SWEPT_HOST_FOLDERS, COMMENTS_UNSWEPT_HOST_FOLDERS, commentPctOf, commentShareOf, guardConfigs, guards } from './eslint-guards.js'
+import { guardConfigs, guards } from './eslint-guards.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const eslint = guardLinter()
@@ -20,14 +12,12 @@ const NL = '\n'
 
 type Hit = { rule: string; line: number }
 
-/** What the guard rules report in `code`, linted as the file at `file` */
 async function hits(file: string, code: string): Promise<Hit[]> {
   const [result] = await eslint.lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
   return (result?.messages ?? []).filter((m) => m.ruleId?.startsWith('guard/')).map((m) => ({ rule: m.ruleId!.slice('guard/'.length), line: m.line }))
 }
 const lines = async (file: string, code: string, rule?: string) => (await hits(file, code)).filter((h) => !rule || h.rule === rule).map((h) => h.line)
 
-/** `code` reports on each of `at`; and the same file with `positive` after it reports only that line (so a case that is not reported fails without the rule) */
 async function quiet(file: string, rule: string, code: string, positive: string) {
   const all = await lines(file, code + NL + positive, rule)
   expect(all).toEqual([code.split(NL).length + 1])
@@ -140,7 +130,6 @@ describe('guard/ui-type-scale', () => {
   it('lets the two listed sizes through in their files, and says when one is gone', async () => {
     const code = "const c = 'leading-[18px]'"
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', code, 'ui-type-scale')).toEqual([])
-    // Another size in that file is a finding; the listed one is no longer there, so the line is stale too
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', "const c = 'leading-[19px]'", 'ui-type-scale')).toEqual([1, 1])
     expect(await lines('packages/ui/src/features/git/GitPanel.tsx', code, 'ui-type-scale')).toEqual([1, 1])
   })
@@ -207,7 +196,6 @@ describe('guard/hidden-children', () => {
     ["execFile('git', [], {" + NL + '  cwd,' + NL + '  windowsHide: true,' + NL + '}, () => {})'],
     ["const hide = true" + NL + "start('git', [], { windowsHide: hide })"],
     ["start('git', [], { ...base, windowsHide: true })"],
-    // A method of the same name, a name that is not from child_process, and a file that imports nothing from it
     ["/x/.exec(line); db.exec('BEGIN'); keeper.spawn({ kind: 'pty' })"],
   ])('does not report %s', async (body) => {
     expect(await found(body)).toEqual([])
@@ -238,7 +226,6 @@ describe('guard/hidden-children', () => {
   })
 
   it('reads the host sources, not its tests or fixtures', async () => {
-    // Plain JavaScript: the .mjs and .cjs files are not parsed as TypeScript
     const code = "import { spawn as start } from 'node:child_process'" + NL + "start('git')"
     const result = Object.fromEntries(
       await Promise.all(
@@ -374,7 +361,6 @@ describe('guard/display-name (#2755)', () => {
     expect(await lines(card, 'const a = <p>{detail?.source?.branch}</p>', 'display-name')).toEqual([1])
     expect(await lines(card, 'const a = <p>{text.name}{detail.path}</p>', 'display-name')).toEqual([])
     expect(await lines(card, 'const a = detail.to.machine && <p>{notes.remembered}</p>', 'display-name')).toEqual([])
-    // Elsewhere in the window a detail's field is not this rule's
     expect(await lines('packages/ui/src/features/x/X.tsx', 'const a = <p>{detail.to.name}</p>', 'display-name')).toEqual([])
   })
   it('lets tests through, and reads every package', async () => {
@@ -471,7 +457,6 @@ describe('guard/no-hand-coded-error', () => {
 })
 
 describe('guard/purge-callers and guard/subagent-purge-callers', () => {
-  /** What archive/rpc.ts may reach, as tooling/guard-exceptions.js lists it */
   const RPC_LISTED = ['archive.trash.emptyTrash()', 'archive.purgeSession(id)', 'archive.trash.purgeTrashedRuns(ids)']
   it.each([
     ['guard purge', 'packages/agent-host/src/sessions/x.ts', 'mgr.purgeSession(id)', 'purge-callers'],
@@ -545,7 +530,6 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
     const listed = RPC_LISTED.join(NL)
     expect(await lines(rpc, listed, 'purge-callers')).toEqual([])
-    // The same receiver spelled another way is the same listed reference; a second one of that receiver is a finding, and so is a kind the file does not list
     expect(await lines(rpc, [RPC_LISTED[0], "archive['purgeSession'](id)", RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([])
     expect(await lines(rpc, listed + NL + 'archive.purgeSession.bind(archive)(id)', 'purge-callers')).toEqual([2, 4])
     expect(await lines(rpc, listed + NL + 'const { purgeSession } = archive', 'purge-callers')).toEqual([4])
@@ -554,16 +538,13 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
   it('lets a listed file make the calls listed for it, and no others', async () => {
     const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
     expect(await lines(rpc, RPC_LISTED.join(NL), 'purge-callers')).toEqual([])
-    // Another receiver in the same file is a finding
     expect(await lines(rpc, [...RPC_LISTED, 'other.purgeSession(id)'].join(NL), 'purge-callers')).toEqual([4])
-    // A listed call that is no longer made says so
     expect(await lines(rpc, [RPC_LISTED[0], RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([1])
   })
   it('lets a listed call be made as many times as listed: a second identical call is a finding (#204)', async () => {
     const trash = 'packages/agent-host/src/sessions/archive/session-purge.ts'
     const once = ['this.host.store.trash.purgeSession(id)', 'this.purgeSession(id)'].join(NL)
     expect(await lines(trash, once, 'purge-callers')).toEqual([])
-    // The listed line did not make it free: the second call is reported, with the first (the finding is a count, not a place)
     expect(await lines(trash, once + NL + 'this.purgeSession(other)', 'purge-callers')).toEqual([2, 3])
     expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', [RPC_LISTED[0], 'archive.purgeSession(a)', 'archive.purgeSession(b)', RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([2, 3])
     expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', 'archive.trash.purgeSubagentSteps(a)' + NL + 'archive.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
@@ -756,7 +737,6 @@ describe('guard/assistant-kind', () => {
     ["s.kind === 'coordinator'"],
     ["kind === 'orchestrator'"],
     ["s.profile === 'assistant'"],
-    // A chat row's kind says `assistant` too
     ["item.kind === 'assistant'"],
     ["// s.kind === 'orchestrator' is what this forbids"],
     ["const kind: SessionKind = 'orchestrator'"],
@@ -794,7 +774,6 @@ describe('guard/assistant-kind', () => {
 describe('the guard rules as a set', () => {
   it('has every rule switched on somewhere, and names no rule that is not there', () => {
     const on = new Set(guardConfigs.flatMap((c) => Object.entries(c.rules).filter(([, level]) => level !== 'off').map(([r]) => r.slice('guard/'.length))))
-    // `type-assertions` counts for tooling/lint.ts, which turns it on itself (ASSERTION_RULE in lint-allowlist.ts)
     expect([...on].sort()).toEqual(Object.keys(guards.rules).sort())
     for (const rule of Object.keys(EXCEPTIONS)) expect(Object.keys(guards.rules), rule).toContain(rule)
   })
@@ -804,7 +783,6 @@ describe('the guard rules as a set', () => {
     expect(pass?.linterOptions?.noInlineConfig).toBe(true)
     const main = await virtualFileLinter().calculateConfigForFile(join(ROOT, 'packages/agent-host/src/x.test.ts'))
     for (const rule of Object.keys(main?.rules ?? {})) expect(/^(guard|test-env|test-limits)\//.test(rule), rule).toBe(false)
-    // And the pass holds these rules only, in every file kind it reads
     for (const file of ['packages/agent-host/src/x.ts', 'packages/ui/src/x.tsx', 'packages/protocol/src/x.ts', 'packages/agent-host/src/x.test.ts', 'e2e/x.ts', 'packages/agent-host/src/x.cjs']) {
       const rules = Object.keys((await eslint.calculateConfigForFile(join(ROOT, file)))?.rules ?? {})
       expect(rules.length, file).toBeGreaterThan(0)
@@ -819,7 +797,6 @@ describe('the guard rules as a set', () => {
       for (const file of built) expect(await linter.isPathIgnored(join(ROOT, file)), file).toBe(true)
       for (const file of source) expect(await linter.isPathIgnored(join(ROOT, file)), file).toBe(false)
     }
-    // And a guard finds what is in such a source folder
     expect(await lines('packages/agent-host/src/dist/x.ts', "execFileSync('git')", 'git-start')).toEqual([1])
   })
 
@@ -839,7 +816,6 @@ describe('the guard rules as a set', () => {
     }
   })
 
-  // The ways a comment was found to switch a rule off (the review of #1620): none of them does anything in the pass
   describe('cannot be switched off by a comment', () => {
     const host = 'packages/agent-host/src/x.mjs'
     const spawnGit = ["import { spawn } from 'node:child_process'", "spawn('git', ['x'])"].join(NL)
@@ -858,7 +834,7 @@ describe('the guard rules as a set', () => {
     it.each(cases)('%s', async (_what, file, code, expected) => {
       const [result] = await eslint.lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
       const found: Record<string, number[]> = {}
-      for (const m of result?.messages ?? []) if (m.ruleId?.startsWith('guard/')) (found[m.ruleId.slice('guard/'.length)] ??= []).push(m.line)
+      for (const m of result?.messages ?? []) if (m.ruleId?.startsWith('guard/') && m.ruleId !== 'guard/no-comments') (found[m.ruleId.slice('guard/'.length)] ??= []).push(m.line)
       expect(found).toEqual(expected)
       expect(result?.suppressedMessages).toEqual([])
     })
@@ -874,14 +850,12 @@ describe('the guard rules as a set', () => {
         const reasons = typeof entry.reason === 'string' ? { '': entry.reason } : entry.reason
         for (const [kind, reason] of Object.entries(reasons)) expect(reason.length, `${rule}: ${file} ${kind} says why`).toBeGreaterThan(10)
         if (entry.count !== undefined) expect(entry.count, `${rule}: ${file}`).toBeGreaterThan(0)
-        // One reason for each kind of finding the file is let through for, when the reasons are told apart
         if (entry.counts) {
           if (typeof entry.reason !== 'string') expect(Object.keys(reasons).sort(), `${rule}: ${file}`).toEqual(Object.keys(entry.counts).sort())
           for (const n of Object.values(entry.counts)) expect(n).toBeGreaterThan(0)
         }
       }
     }
-    // A ceiling: lowered when a line goes, raised only by a new guard for the sites it starts with (#1606, #1607)
     expect(count).toBeLessThanOrEqual(41)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
@@ -895,11 +869,9 @@ describe('guard/timed-start', () => {
     ["execFileSync('ps', args, { encoding: 'utf8', timeout: 2000 })"],
     ["const run = promisify(execFile)" + NL + "await run('npm', ['root'], { timeout: 60_000, windowsHide: true })"],
     ["cp.exec(command, { cwd, timeout: 90_000 }, cb)"],
-    // Options spread from elsewhere may carry a timeout the rule cannot see (git-exec's `...DEFAULTS` did)
     ["const run = promisify(execFile)" + NL + "await run('git', args, { cwd, ...DEFAULTS, windowsHide: true })"],
     ["execFileSync('ps', args, { ...base, encoding: 'utf8' })"],
   ])('reports %s', async (code) => {
-    // Reported on its one line: for its limit, and once more when it is also a probe
     expect(new Set(await lines(file, code, 'timed-start')).size).toBe(1)
   })
   it.each([["os.processes.run('claude', args, { timeoutMs: 5000 })"], ["setTimeout(stop, 5000)"], ["new Database(path, { timeout: 0 })"], ["spawn('node', args, { ...base, stdio: 'ignore' })"]])('does not report %s', async (code) => {
@@ -953,148 +925,26 @@ describe('guard/timed-start', () => {
   })
 })
 
-describe('guard/comments (#2355)', () => {
-  const file = 'packages/core/src/x.ts'
-  const code = (n: number) => Array.from({ length: n }, (_, i) => `const a${i} = ${i}`).join(NL)
-  // A JSDoc of n lines of text (its /** and */ lines carry none)
-  const block = (n: number) => ['/**', ...Array.from({ length: n }, (_, i) => ` * line ${i}`), ' */'].join(NL)
-  it.each([
-    ['// This used to wait for the host.'],
-    ['/** The list used to be sorted here. */'],
-    ['/*\n * The check that used\n * to run here.\n */'],
-    ['// Previously the host sent it twice.'],
-    ['// The host sends it once. Previously it sent it twice.'],
-    ['/**\n * - Previously: two sends\n */'],
-    ['// The pane keeps the claim (#842 review)'],
-    ['/** Asked once (#730\n * review item 2) */'],
-    ['// The pane keeps the claim (review of #1072)'],
-    ['// Asked once (deep review of\n// #1687)'],
-    ['// The pane keeps the claim (#2142 re-check)'],
-    ['// Asked once (#1717 recheck)'],
-    ['// A recheck of #2142 found it'],
-    ["// Asked once (#1224's review)"],
-    ['// #1224’s re-check: asked once'],
-  ])('reports history in %j', async (text) => {
-    expect((await lines(file, 'f()' + NL + text, 'comments')).length).toBe(1)
+describe('guard/no-comments (#2866)', () => {
+  it.each(['packages/core/src/x.ts', 'packages/ui/src/x.tsx', 'scripts/x.mjs', 'scripts/x.mts', 'tooling/x.js', 'packages/agent-host/src/x.cjs', 'e2e/x.spec.ts', 'packages/core/src/x.test.ts'])(
+    'reports a comment in %s',
+    async (file) => {
+      expect(await lines(file, ['f()', '// a line', 'g() /* a block */', '/** a doc */', 'h()'].join(NL), 'no-comments')).toEqual([2, 3, 4])
+    },
+  )
+  it('reports a comment inside JSX and the directives no rule reads any more', async () => {
+    const code = ['const a = <div>{/* note */}</div>', '// eslint-disable-next-line no-x', 'f()', '// @ts-expect-error', 'g()'].join(NL)
+    expect(await lines('packages/ui/src/x.tsx', code, 'no-comments')).toEqual([1, 2, 4])
   })
-  it.each([
-    ['// The key is used to sign requests.'],
-    ['// It can be used to sign requests.'],
-    ['// These are only used to sort.'],
-    ['// It is then used to sort.'],
-    ['// They are always used to sort.'],
-    ["// It's used to sort."],
-    ['// The waiting list is\n// used to sort.'],
-    ['// It was previously sent: a repeat is dropped.'],
-    ["const a = 'it used to wait'"],
-    ['// The pane keeps the claim (#842)'],
-    ['// A change the owner chose (#842 reviewer)'],
-  ])('lets %j through', async (text) => {
-    await quiet(file, 'comments', 'f()' + NL + text, '// It used to wait.')
+  it('lets through what a tool reads: a shebang, a triple-slash reference and a Vite ignore', async () => {
+    const code = ['#!/usr/bin/env node', '/// <reference types="vite/client" />', 'await import(/* @vite-ignore */ url)', '// x'].join(NL)
+    expect(await lines('scripts/x.mjs', code, 'no-comments')).toEqual([4])
   })
-  it.each([
-    ['// It reviews the claim of #1072'],
-    ['// A re-check of the host (#2142)'],
-    ['// It re-checked the host (#2142 re-checked)'],
-    ['// A reviewer of #842 chose it'],
-    ["// A change #1224's reviewer chose"],
-  ])('lets the review words of %j through', async (text) => {
-    await quiet(file, 'comments', 'f()' + NL + text, '// Kept (review of #1072)')
+  it('reads no comment-like text in a string or a template', async () => {
+    expect(await lines('packages/core/src/x.ts', ["const a = '// no'", 'const b = `/* no */`'].join(NL), 'no-comments')).toEqual([])
   })
-  it.each([
-    ['// Two sounds: - a ring - a beep', [2]],
-    ['// In order: 1. read it 2. write it', [2]],
-    ['// - a ring - a beep - a buzz', [2]],
-    // A list re-wrapped as a paragraph: one marker on a line, another ending the next
-    ['/**\n * What it holds: - `a`: one thing,\n * and more. - `b`: another. -\n * `c`: the last.\n */', [3]],
-    ['// a ring -\n// a beep -\n// a buzz', [2]],
-    ['// One - a ring\n// two - a beep', [2]],
-    ['// x - a - b\n//\n// y - c - d', [2, 4]],
-    // The first item starts the line, the rest run in
-    ['// 1. x 2. y', [2]],
-    ['// - `a`: one, - `b`: two', [2]],
-    ['/**\n * - `a`: one thing, - `b`: another\n * thing, and - `c`: the last.\n */', [3]],
-    ['// - a: one, - b: two\n// - c: three, - d: four', [2, 3]],
-  ])('reports list items run into the text of %j', async (text, at) => {
-    expect(await lines(file, 'f()' + NL + text, 'comments')).toEqual(at)
-  })
-  it.each([
-    ['// Pages 3-5 and 7-9 hold it.'],
-    ['// Step 1. Read the file.'],
-    ['// It is at least 1. Counted along\n// a setting of 2. A session'],
-    ['// The host starts it - the keeper waits.'],
-    ['// The margin is 16 * level - 30 - gutter.'],
-    ['/**\n * Two sounds:\n * - a ring - loud\n * - a beep\n * 1. read it\n * 2. write it\n */'],
-    ['/**\n * One - a\n *\n * Two - b\n */'],
-    ['/**\n * Holds:\n * - `a` - the first\n * - `b` - the second\n */'],
-    ['/**\n * @param a - the first\n * @param b - the second\n */'],
-  ])('lets the list markers of %j through', async (text) => {
-    await quiet(file, 'comments', 'f()' + NL + text, '/* Two sounds: - a ring - a beep */')
-  })
-  it('holds a file header to 3 lines of text', async () => {
-    expect(await lines(file, '// one\n// two\n// three\n\n' + code(3), 'comments')).toEqual([])
-    expect(await lines(file, block(3) + NL + NL + code(3), 'comments')).toEqual([])
-    expect(await lines(file, block(4) + NL + NL + code(3), 'comments')).toEqual([1])
-    expect(await lines(file, '// one\n// two\n// three\n// four\n\n' + code(3), 'comments')).toEqual([1])
-    // A doc right on the first declaration is that declaration's, held to the block limit
-    expect(await lines(file, block(6) + NL + code(3), 'comments')).toEqual([])
-  })
-  it('holds a comment block to 10 lines', async () => {
-    expect(await lines(file, code(1) + NL + block(10) + NL + code(1), 'comments')).toEqual([])
-    expect(await lines(file, code(1) + NL + block(11) + NL + code(1), 'comments')).toEqual([2])
-  })
-  it('holds a source file to 35% comment lines, from 30 lines, tests aside', async () => {
-    // 20 code lines, then n two-line comments each followed by a line of code
-    const third = (n: number) => [code(20), ...Array.from({ length: n }, (_, i) => `// note ${i}${NL}// more${NL}const b${i} = ${i}`)].join(NL)
-    expect(await lines(file, third(4), 'comments')).toEqual([])
-    expect(await lines(file, third(8), 'comments')).toEqual([1])
-    expect(await lines('packages/core/src/x.test.ts', third(8), 'comments')).toEqual([])
-    expect(await lines(file, '// a\nf()\n// b\ng()', 'comments')).toEqual([])
-  })
-  it('does not join notes after code on consecutive lines into one block', async () => {
-    const trailing = Array.from({ length: 12 }, (_, i) => `const a${i} = ${i} // note ${i}`).join(NL)
-    expect(await lines(file, 'f()' + NL + trailing, 'comments')).toEqual([])
-    const own = Array.from({ length: 12 }, (_, i) => `// note ${i}`).join(NL)
-    expect(await lines(file, 'f()' + NL + own, 'comments')).toEqual([2])
-  })
-  it('holds a listed file at its own share, not at 35%', async () => {
-    const held = 'packages/platform/src/ports/system.ts'
-    expect(COMMENT_SHARE_HELD.files[held]).toBe(62)
-    // `codeLines` lines of code, then the comments in blocks of five, each block followed by a line of code
-    const shareOf = (comments: number, codeLines: number) =>
-      [code(codeLines), ...Array.from({ length: comments }, (_, i) => `// n${i}`).flatMap((c, i) => (i % 5 === 4 ? [c, 'f()'] : [c]))].join(NL)
-    const half = shareOf(20, 16)
-    const seventy = shareOf(35, 8)
-    expect([half, seventy].map((t) => commentShareOf(t))).toEqual([{ comment: 20, lines: 40 }, { comment: 35, lines: 50 }])
-    expect(await lines(held, half, 'comments')).toEqual([])
-    expect(await lines(file, half, 'comments')).toEqual([1])
-    expect(await lines(held, seventy, 'comments')).toEqual([1])
-  })
-  it('lists each held file at its share now: a file brought down lowers its line, or leaves the list at 35% or under', () => {
-    const now = Object.fromEntries(
-      Object.keys(COMMENT_SHARE_HELD.files).map((f) => [f, commentPctOf(readFileSync(join(ROOT, f), 'utf8'), f)]),
-    )
-    expect(COMMENT_SHARE_HELD.files).toEqual(now)
-    expect(Object.values(now).filter((pct) => (pct ?? 0) <= COMMENT_SHARE_PCT)).toEqual([])
-  })
-  it('reads only the folders whose comments are swept', async () => {
-    expect(await lines('packages/core/src/x.ts', 'f()\n// It used to wait.', 'comments')).toEqual([2])
-    const hostSrc = 'packages/agent-host/src'
-    const reads = (file: string) => lines(file, 'f()\n// It used to wait.', 'comments')
-    expect(await reads(`${hostSrc}/x.ts`)).toEqual([2])
-    for (const folder of COMMENTS_SWEPT_HOST_FOLDERS) expect(await reads(`${hostSrc}/${folder}/x.ts`), folder).toEqual([2])
-    for (const folder of COMMENTS_UNSWEPT_HOST_FOLDERS) expect(await reads(`${hostSrc}/${folder}/x.ts`), folder).toEqual([])
-    const onDisk = readdirSync(join(ROOT, hostSrc), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
-    expect([...COMMENTS_SWEPT_HOST_FOLDERS, ...COMMENTS_UNSWEPT_HOST_FOLDERS].sort()).toEqual(onDisk.sort())
-    // A file in COMMENTS_LEFT is not read yet
-    expect(COMMENTS_LEFT.length).toBeGreaterThan(0)
-    expect(await lines(COMMENTS_LEFT[0]!, 'f()\n// It used to wait.', 'comments')).toEqual([])
-  })
-  it('lists in COMMENTS_LEFT only tracked files', () => {
-    const tracked = execFileSync('git', ['ls-files', '--', ...COMMENTS_LEFT], { cwd: ROOT, encoding: 'utf8' }).split(NL).filter(Boolean)
-    expect([...COMMENTS_LEFT].sort()).toEqual(tracked.sort())
-  })
-  it('lists in COMMENTS_LEFT only files that still have a finding, so a file that is cleared leaves the list', async () => {
-    expect(await clearedOf(ROOT, COMMENTS_LEFT)).toEqual([])
+  it('leaves the comments of the app template, which teach whoever edits a new app', async () => {
+    expect(await lines('packages/agent-host/app-template/server.mjs', ['// Edit this file', 'f()'].join(NL), 'no-comments')).toEqual([])
+    expect(await lines('packages/agent-host/src/apps/server.mjs', ['// Edit this file', 'f()'].join(NL), 'no-comments')).toEqual([1])
   })
 })

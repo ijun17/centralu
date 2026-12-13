@@ -1,18 +1,15 @@
 import type { UsageHistoryRow } from '@cc/protocol/client'
 import { cacheHitRate } from './cache.js'
 
-/** docs/agent-host/usage.md "Usage over time" */
 export type UsageTop = {
   key: string
   name: string
-  /** Uncached input, cache reads, cache writes and output */
   tokens: number
   hitRate: number | null
   requests: number
   rebuilds: number
 }
 
-/** The host's folded row (`*`, "Others") is never named as a top */
 export function topUsage(rows: readonly UsageHistoryRow[], count: number): UsageTop[] {
   const sums = new Map<string, UsageHistoryRow>()
   for (const r of rows) {

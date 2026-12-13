@@ -8,16 +8,6 @@ import { createRpcHandler } from '../rpc.js'
 import { testHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * Moving a session to a newly installed agent CLI waits for its background work (#297): a session whose agent runs a
- * background shell is busy, and the restart that moves it would end that work. It is left alone, and moved once the
- * work ends. The host spawns each agent itself (the direct path); the move itself, with real processes, is in
- * direct-process.test.ts, and an idle and a working session in agent-versions-direct.test.ts.
- *
- * The adapter is a stand-in that, like a real one, reports the CLI version a new process runs and is disposed on a
- * restart. Each handle stands for one process.
- */
-
 class Handle implements SessionHandle {
   externalId: string | null = 'ext-1'
   disposed = false
@@ -27,7 +17,6 @@ class Handle implements SessionHandle {
     readonly emit: EventSink,
     version: string,
   ) {
-    // A new process says which CLI it is (Claude's init, Codex's initialize)
     emit({ type: 'agent_version', sessionId, version })
   }
   send() {}
@@ -46,7 +35,6 @@ class Adapter implements AgentAdapter {
   readonly capabilities: AdapterCapabilities = {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: true,
   }
-  /** The version a process started now runs */
   cli = '2.1.282'
   created: Handle[] = []
   async detect() {
@@ -55,7 +43,6 @@ class Adapter implements AgentAdapter {
   async installedVersion() {
     return this.cli
   }
-  /** The conversation is there to resume — a restart resumes it */
   async listExternalSessions() {
     return [{ externalId: 'ext-1', title: 'x', updatedAt: Date.now() }]
   }
@@ -81,7 +68,6 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true)
 }
 
-/** One host: its sessions module, and the version service wired as the assembly wires it */
 function host(adapter: Adapter) {
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
   const events: NormalizedEvent[] = []
@@ -117,7 +103,6 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     const p = (await trustedProject(a.rpc, tmpdir())) as { id: string }
     const s = (await a.rpc('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })) as { id: string }
     const agent = adapter.created.at(-1)!
-    // A background shell is running in the agent
     agent.emit({ type: 'background_tasks', sessionId: s.id, live: [{ id: 't1', kind: 'shell', description: 'sleep 100', status: 'running' }] })
     adapter.cli = '2.1.290'
     await a.svc.check(true)
@@ -126,7 +111,6 @@ describe('moving a session to a newly installed CLI (#297)', () => {
     expect(adapter.created).toHaveLength(1)
 
     agent.emit({ type: 'background_tasks', sessionId: s.id, live: [], ended: [{ id: 't1', kind: 'shell', description: 'sleep 100', status: 'completed' }] })
-    // With the setting on (the default) it moves by itself once quiet (quietMs is 0 here)
     await until(() => adapter.created.length === 2)
     expect(agent.disposed).toBe(true)
     await until(() => a.mgr.table.listSessions().find((x) => x.id === s.id)!.agentVersion === '2.1.290')

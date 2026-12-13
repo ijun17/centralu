@@ -12,49 +12,26 @@ import type { MachineRecord } from '../src/links/link-deps.js'
 import { connectionCommand, NOT_FOUND, parseConnectionLine, SshTunnel, type ConnectionLine, type RemoteSpec, type SshTunnelOptions } from '../src/links/tunnel.js'
 import type { HostControl, UpdateStep } from '../src/machines/update.js'
 
-/**
- * `pnpm remote-dev <machine> --ref <commit> --repo <path there>` (#1036, docs/plans/remote-hub.md §10.11): a
- * maintainer's command on the hub that puts a dev build of the host, made there from one commit of a working copy
- * there, on a linked machine (dev-build.ts). It runs over the link's own ssh, the way the hub reaches that machine,
- * and is no RPC: nothing an agent or a linked machine can call gains anything.
- *
- * The machine is found in the hub's store, read only (`linked_machines`), by id, name or ssh target. The commit is
- * resolved here, in the hub's working copy, to all 40 digits; the remote's checkout must be exactly that commit. The
- * protocol it must speak is this working copy's own `PROTOCOL_VERSION`, the one the hub this command belongs to speaks.
- *
- * The machine runs the swap itself (`serve --switch`, update.ts `handOver`): a hub's link that finds no host running
- * meanwhile waits for it instead of starting the old version mid-swap (`--detach` refuses then, and the link reads the
- * switch first), and reconnects to the new host by itself.
- */
-
 export type RemoteDevOptions = {
   machine: string
-  /** A commit, branch or tag of the hub's working copy (`cwd`) */
   ref: string
-  /** The working copy on the remote, as an absolute path there */
   repo: string
   allowDirty?: boolean
-  /** The hub's data folder, whose store lists the linked machines */
   dataDir?: string
-  /** The hub's working copy, where `ref` is resolved */
   cwd?: string
   log?: (line: string) => void
-  /** For tests: the ssh binary, config and environment */
   ssh?: Pick<SshTunnelOptions, 'ssh' | 'configFile' | 'env'>
 }
 
-/** The hub's data folder, chosen as the host chooses it (`chooseDataDir`): `CC_DATA_DIR`, else `~/.centralu`, `~/.centralu-dev` for a dev hub */
 export function hubDataDir(env: NodeJS.ProcessEnv = process.env): string {
   return chooseDataDir(env).dir
 }
 
-/** The linked machine named `name` (its id, its name or its ssh target) in the hub's store, opened read only */
 export function findMachine(dataDir: string, name: string): MachineRecord {
   const file = join(dataDir, 'store.db')
   if (!existsSync(file)) throw new Error(`No Centralu store at ${file}; set CC_DATA_DIR to the hub's data folder`)
   const db = new Database(file, { readonly: true, fileMustExist: true })
   try {
-    // The store's own reading of the table; it only reads, so the read-only handle is enough
     const rows = new LinkedMachineRecords(db, new SettingsRecords(db)).listLinkedMachines()
     const hit = rows.find((r) => r.id === name) ?? rows.find((r) => r.name === name) ?? rows.find((r) => r.sshTarget === name)
     if (!hit) {
@@ -67,7 +44,6 @@ export function findMachine(dataDir: string, name: string): MachineRecord {
   }
 }
 
-/** `ref` as the commit it names in the hub's working copy, all 40 digits */
 export async function resolveCommit(ref: string, cwd: string): Promise<string> {
   if (!ref || ref.startsWith('-')) throw new Error(`Not a commit: ${ref || '(none)'}`)
   try {
@@ -77,14 +53,12 @@ export async function resolveCommit(ref: string, cwd: string): Promise<string> {
   }
 }
 
-/** The remote's connection line, asked over ssh as the link asks it */
 async function lineThere(tunnel: SshTunnel, spec: RemoteSpec, target: string): Promise<ConnectionLine> {
   const r = await tunnel.exec(connectionCommand(spec))
   if (r.stdout.includes(NOT_FOUND)) throw new Error(`Centralu is not installed on ${target}`)
   return parseConnectionLine(r.stdout, spec)
 }
 
-/** Builds `ref` there and swaps to it (dev-build.ts); rejects with one sentence, the machine as it was */
 export async function remoteDev(o: RemoteDevOptions): Promise<InstallResult & { machine: string }> {
   const log = o.log ?? (() => {})
   const record = findMachine(o.dataDir ?? hubDataDir(), o.machine)
@@ -105,7 +79,6 @@ export async function remoteDev(o: RemoteDevOptions): Promise<InstallResult & { 
       machine: record.name,
       by: 'pnpm remote-dev',
       script: installScript(),
-      // The switch there keeps every link from starting a host until it is done
       hold: () => undefined,
       step: (s: UpdateStep) => log(`${record.name}: ${s}`),
     }

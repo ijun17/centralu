@@ -1,28 +1,9 @@
-// Whether a tagged release run may skip `pnpm verify` (#1042, owner decision 2026-10-18).
-//
-// `pnpm verify` ran in every platform job and in the shim of every release run: about 13 minutes of
-// a tagged run, after the rehearsal had run the very same checks on the very same files minutes
-// before. The rehearsal stays the place verify runs on macOS, ubuntu-22.04 and arm64; a tag push
-// skips it only when a rehearsal passed on the same tree. `guard` asks GitHub here, rather than
-// trusting the board's word that one ran, so a tag pushed by hand cannot skip anything.
-//
-// What counts: a completed, successful run of release.yml started by workflow_dispatch (a rehearsal
-// never skips verify: only a tag push asks this), on a commit whose tree is the tagged commit's.
-// The workflow file is part of that tree, so the rehearsal ran these same jobs. Anything GitHub does
-// not answer, or answers otherwise, runs verify: the safe answer is the one that costs minutes.
-//
-// In the workflow: node scripts/release-rehearsal.mjs   (GITHUB_TOKEN with actions: read)
-
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { isMain } from './is-main.mjs'
 
 export const WORKFLOW = 'release.yml'
 
-/**
- * The newest successful rehearsal on `tree`, or null. `api(path)` answers GitHub's REST JSON for a
- * path under https://api.github.com/.
- */
 export async function rehearsalFor({ repo, tree, api }) {
   const page = await api(`repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&status=success&per_page=100`)
   const trees = new Map()
@@ -34,7 +15,6 @@ export async function rehearsalFor({ repo, tree, api }) {
   return null
 }
 
-/** What the guard writes: `skip_verify`, and the line that says why. Never throws. */
 export async function decide({ event, repo, tree, api }) {
   if (event !== 'push') return { skip: false, why: 'Not a tag push: verify runs, as in every rehearsal.' }
   try {

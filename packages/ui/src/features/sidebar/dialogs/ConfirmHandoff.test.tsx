@@ -3,10 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { AppState } from '../../../store/store.js'
 
-/*
- * The handoff dialog as it first opens (#1477). renderToStaticMarkup draws the initial state, which is what the defaults
- * are: `useStore` reads a seeded state (as in SessionListRow.test.tsx) and the modal's portal is replaced by its children.
- */
 let tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
   { name: 'codex', label: 'Codex', mark: 'X', install: '', deletesConversation: true },
@@ -26,7 +22,6 @@ const render = (over: Partial<Parameters<typeof ConfirmHandoff>[0]> = {}) =>
     <ConfirmHandoff name="Fix login" tool="claude" dead={false} backgroundTasks={0} working={false} onConfirm={() => {}} onCancel={() => {}} {...over} />,
   )
 
-/** The archive box's own tag, so a `checked` elsewhere cannot pass for it */
 const archiveBox = (html: string) => /<input[^>]*type="checkbox"[^>]*>/.exec(html)![0]
 
 describe('the handoff dialog defaults (#1477)', () => {
@@ -43,7 +38,6 @@ describe('the handoff dialog defaults (#1477)', () => {
     const button = /<button[^>]*data-testid="confirm-handoff-yes"[^>]*>/.exec(html)![0]
     expect(button).not.toContain('danger')
     expect(html).not.toContain('bg-danger-bg')
-    // Only the sentence about deleting it for good, later and elsewhere, is marked
     expect(html.match(/text-danger/g)).toHaveLength(1)
   })
 
@@ -77,7 +71,6 @@ describe('the handoff dialog defaults (#1477)', () => {
   it('hands off to a listed tool whatever the list became after the pick', () => {
     const named = (...n: string[]) => n.map((name) => ({ name }))
     expect(heirOf(named('claude', 'codex'), 'codex', 'claude')).toBe('codex')
-    // The pick left the list: another listed tool, else the session's own, the one listed
     expect(heirOf(named('claude', 'grok'), 'codex', 'claude')).toBe('grok')
     expect(heirOf(named('claude'), 'codex', 'claude')).toBe('claude')
     expect(heirOf([], 'codex', 'claude')).toBeNull()

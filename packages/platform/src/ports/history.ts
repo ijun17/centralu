@@ -18,7 +18,6 @@ export interface ApprovalRulesPort {
       matcher: string
       decision: string
       createdAt: number
-      /** The owner: projectId for project scope, sessionId for session scope (#183) */
       projectId?: string | null
       sessionId?: string | null
     }[]
@@ -26,10 +25,6 @@ export interface ApprovalRulesPort {
   remove(id: number): Promise<void>
 }
 
-/**
- * The session archive (#204, docs/protocol.md §3). Its ways out are the person's (Settings → Archive); nothing empties
- * on its own, so `list` carries the total size.
- */
 export interface TrashPort {
   list(): Promise<{
     sessions: TrashedSession[]
@@ -39,7 +34,6 @@ export interface TrashPort {
     subagentSteps?: TrashedSubagentSteps[]
   }>
   read(sessionId: string, limit?: number, beforeSeq?: number): Promise<StoredMessage[]>
-  /** Deletes for good, with what the person chose to remove with it */
   purge(sessionId: string): Promise<void>
   empty(): Promise<{ purged: number; failed: { sessionId: string; name: string; error: string }[] }>
   readRun(runId: string, limit?: number, beforeSeq?: number, machine?: string | null): Promise<{ request: string; answer: string; output?: unknown; messages: StoredMessage[] }>

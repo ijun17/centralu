@@ -6,9 +6,7 @@ import { Pill } from './Pill.jsx'
 import { Segmented, segmentedTabStop, segmentedTarget } from './Segmented.jsx'
 import { TextField, TextInput } from './TextField.jsx'
 
-/** The opening tag of the first element whose attributes match */
 const tag = (html: string, name: string) => new RegExp(`<${name}\\b[^>]*>`).exec(html)?.[0] ?? ''
-/** The opening tag of the element a test id names */
 const byId = (html: string, id: string) => new RegExp(`<[a-z]+\\s[^>]*data-testid="${id}"[^>]*>`).exec(html)?.[0] ?? ''
 const classes = (html: string, name: string) => (/class="([^"]*)"/.exec(tag(html, name))?.[1] ?? '').split(' ')
 
@@ -77,13 +75,11 @@ describe('Button', () => {
     const pill = (variant: 'quiet' | 'secondary' | 'choice', size?: 'xs' | 'lg') => buttonClass({ variant, size, shape: 'pill' }).split(' ')
     for (const variant of ['quiet', 'secondary'] as const) {
       expect(pill(variant)).toEqual(expect.arrayContaining(['rounded-full', 'border', 'border-line', 'px-2.5', 'py-0.5', 'text-xs', 'enabled:hover:bg-surface-hover', 'disabled:opacity-50']))
-      // The frame's brighter edge is not a capsule's hover, and no frame corner or frame size comes with it
       expect(pill(variant)).not.toContain('enabled:hover:border-line-strong')
       expect(pill(variant)).not.toContain('rounded-md')
     }
     expect(pill('quiet', 'lg')).toEqual(pill('quiet', 'xs'))
     expect(pill('quiet')).toEqual(expect.arrayContaining(['text-ink-muted', 'enabled:hover:text-ink']))
-    // The choice keeps its own fill under the pointer
     expect(pill('choice')).toEqual(expect.arrayContaining(['border-line-strong', 'enabled:hover:bg-surface-selected']))
     expect(pill('choice')).not.toContain('enabled:hover:bg-surface-hover')
   })
@@ -202,7 +198,6 @@ describe('Pill', () => {
     expect(bar).toEqual(expect.arrayContaining(['rounded-full', 'border', 'h-7', 'px-2.5', 'bg-surface-hover/30']))
     const label = classes(renderToStaticMarkup(<Pill size="label" edge="solid" tone="bright">Agent is asking</Pill>), 'span')
     expect(label).toEqual(expect.arrayContaining(['rounded-full', 'border', 'px-2', 'py-px', 'text-2xs', 'border-ink-signal', 'text-ink-signal']))
-    // A label has no fill and no bar height
     expect(label.filter((c) => c.startsWith('bg-') || c.startsWith('h-'))).toEqual([])
   })
 
@@ -212,7 +207,6 @@ describe('Pill', () => {
     expect(edge('live')).toEqual(expect.arrayContaining(['border-solid', 'border-line-strong']))
     expect(edge('solid')).toEqual(expect.arrayContaining(['border-solid', 'border-ink-signal']))
     expect(edge('dashed')).toEqual(expect.arrayContaining(['border-dashed', 'border-ink-signal', 'text-ink-signal']))
-    // What waits on the person is the signal ink at full strength: no fraction of it, and not the plain ink
     for (const e of ['solid', 'dashed'] as const) {
       expect(edge(e).filter((c) => c.startsWith('border-ink'))).toEqual(['border-ink-signal'])
     }
@@ -291,7 +285,6 @@ describe('TextField', () => {
     expect(html).toContain(`id="${describedBy}"`)
     expect(html).toContain('data-testid="id-problem"')
     expect(tag(html, 'input')).toContain('aria-invalid="true"')
-    // A problem shown while typing is a hint: the frame stays the hairline unless the field is `invalid`
     expect(classes(html, 'input')).toContain('border-line')
   })
 })

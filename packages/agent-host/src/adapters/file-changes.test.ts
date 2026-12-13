@@ -6,7 +6,6 @@ describe('the diff of an edit given as the whole text before and after', () => {
     const file = (changed: string) => Array.from({ length: 400 }, (_, i) => (i === 200 ? changed : `line ${i} of the file`)).join('\n') + '\n'
     const diff = lineDiff(file('old'), file('new'))
     expect(diff).toBe([' line 198 of the file', ' line 199 of the file', '-old', '+new', ' line 201 of the file', ' line 202 of the file'].join('\n'))
-    // Listing every old line before every new one would cut the new text off the card
     expect(DIFF_PREVIEW_CHARS).toBeLessThan(file('old').length)
   })
 

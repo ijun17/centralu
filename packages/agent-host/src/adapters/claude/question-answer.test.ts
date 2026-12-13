@@ -2,17 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdk, type QueryOptions } from './claude-sdk-fake.test-helpers.js'
 
-/**
- * An answered choice goes back as the SDK's own answer, not as a denial (2026-09-30).
- *
- * The answer to an AskUserQuestion card used to travel as a deny's message. The model read it, but the CLI marks a
- * denied tool's result as an error, so every answered card read "Failed". It now goes back as an allow with
- * `updatedInput.answers` (question text → chosen labels, joined with ", "). Measured against the real CLI the same
- * day, that finishes the tool with `is_error: false` and the model gets the answer. A choice closed without an
- * answer is still a deny, because that one did fail.
- *
- * The SDK is swapped for a fake, and the callback the adapter passed is called directly.
- */
 const sdk = vi.hoisted(() => ({ options: null as null | QueryOptions }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () =>
@@ -65,11 +54,6 @@ describe('answering an AskUserQuestion card', () => {
   })
 })
 
-/**
- * A card the CLI withdraws closes. The SDK aborts the callback's `signal` when the CLI cancels a permission request
- * itself (the tool was aborted, or the turn ended without our Stop). The adapter ignored it, so the card stayed open
- * forever and an answer resolved a promise nobody was waiting on.
- */
 describe('a card the CLI withdraws', () => {
   it('an approval card closes as denied when its request is cancelled, and a late answer reaches nothing', async () => {
     const events: NormalizedEvent[] = []

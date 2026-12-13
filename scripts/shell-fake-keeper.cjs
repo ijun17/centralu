@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * A stand-in keeper for scripts/shell-integration.mts. It is put into signed test content as
- * `centralu-keeper`, so the shell starts it exactly as it would start the real one. It records where
- * it runs from, its arguments and its process group in `<data>/fake-keepers.jsonl`, writes a line to
- * stdout and stderr (which the shell sends to keeper.log), and answers `status` and `stop` on
- * `<data>/keeper.sock` like a keeper. `<data>/fake-mode` containing `exit1` makes it exit at once.
- */
 const fs = require('node:fs')
 const net = require('node:net')
 const { execFileSync } = require('node:child_process')
@@ -48,5 +41,4 @@ const server = net.createServer((c) => {
   c.on('error', () => {})
 })
 server.listen(sock)
-// Never outlives a run that forgot it.
 setTimeout(() => process.exit(0), 120_000)

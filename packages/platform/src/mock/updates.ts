@@ -4,13 +4,10 @@ import type { UpdatePort } from '../ports/index.js'
 import type { MockClock } from './clock.js'
 import type { Emit } from './event-bus.js'
 
-/** App updates (issue #43), behind the `updates` port, and the agent's "Apply now" (#665) */
 export class UpdatesMock {
-  /** The registry's `latest` (#43); null: unreachable, not "up to date" */
   registryVersion: string | null = null
   updateChecks: boolean[] = []
 
-  /** `npm i -g` fails (it is never run) */
   updateFails: string | null = null
 
   updateStatus: UpdateStatus = {
@@ -24,14 +21,9 @@ export class UpdatesMock {
     checkedAt: null,
   }
 
-  /**
-   * As the host (#43): protocol's `isNewerVersion`, and installing answers before it finishes, the rest as events; `npm
-   * i -g` never runs. Not mirrored: the backoff retry of a failed automatic install (#645), so `updateFails` stays shown.
-   */
   readonly updates: UpdatePort = {
     status: async (force = false) => {
       this.updateChecks.push(force)
-      // With automatic checking off it asks nowhere until the person clicks
       if (!force && !this.updateStatus.auto) return { ...this.updateStatus }
       if (!force && this.updateStatus.checkedAt !== null) return { ...this.updateStatus }
       if (this.updateStatus.phase === 'updating' || this.updateStatus.phase === 'waiting_for_npm' || this.updateStatus.phase === 'restart_required') {
@@ -42,10 +34,8 @@ export class UpdatesMock {
     setAuto: async (enabled: boolean) => {
       if (this.updateStatus.auto === enabled) return { ...this.updateStatus }
       this.setUpdateStatus({ auto: enabled })
-      // Turned on just now: ask now, not in six hours
       return enabled ? this.runUpdateCheck() : { ...this.updateStatus }
     },
-    // Turning it on installs a newer version already known (#352)
     setAutoApply: async (enabled: boolean) => {
       if (this.updateStatus.autoApply === enabled) return { ...this.updateStatus }
       this.setUpdateStatus({ autoApply: enabled })
@@ -53,7 +43,6 @@ export class UpdatesMock {
       return { ...this.updateStatus }
     },
     apply: async () => this.installUpdate(),
-    // The window's half of an agent's "Apply now" (#665), as update-apply.ts answers for one window
     answerApply: async (a) => {
       this.applyAnswers.push(a)
       const waiting = this.applyWaits.get(a.requestId)
@@ -77,7 +66,6 @@ export class UpdatesMock {
   private applyOutcomes = new Map<string, (error: string | undefined) => void>()
   private applyRequests = 0
 
-  /** As if an agent's allowed `update_centralu` "apply" (#665); resolves with what the tool would say */
   async agentApply(): Promise<{ ok: true } | { ok: false; error: string }> {
     const requestId = `apply-${++this.applyRequests}`
     const answer = await new Promise<{ ticket: string } | { error: string }>((resolve) => {
@@ -102,9 +90,7 @@ export class UpdatesMock {
 
   private installUpdate(): UpdateStatus {
     if (this.updateStatus.phase === 'updating' || this.updateStatus.phase === 'waiting_for_npm' || this.updateStatus.phase === 'restart_required') return { ...this.updateStatus }
-    // Nothing newer known: refresh before refusing (#645), as the host does. Up to date is a result, not a failure.
     const known = this.updateStatus.newer && this.updateStatus.latest ? this.updateStatus.latest : null
-    // As UpdateService, without a network or an npm command
     const age = this.updateStatus.checkedAt === null ? Infinity : this.clock.now() - this.updateStatus.checkedAt
     let error: string | null = null
     let target = known
@@ -126,9 +112,8 @@ export class UpdatesMock {
         }
       }
     }
-    if (target === null) return { ...this.updateStatus } // unreachable: a null target refreshed or returned above
+    if (target === null) return { ...this.updateStatus }
     this.setUpdateStatus({ phase: 'updating', error })
-    // After the response: installing routinely exceeds the RPC timeout, so the end only arrives as an event
     setTimeout(() => {
       if (this.updateFails) this.setUpdateStatus({ phase: 'failed', error: this.updateFails })
       else this.setUpdateStatus({ phase: 'restart_required', error })
@@ -138,7 +123,6 @@ export class UpdatesMock {
   private runUpdateCheck(): UpdateStatus {
     const failure = this.updateStatus.phase === 'failed' ? { error: this.updateStatus.error } : null
     if (this.registryVersion === null) {
-      // Unreachable: what was found last time stays
       this.setUpdateStatus({ phase: failure ? 'failed' : 'idle', error: failure ? failure.error : REGISTRY_UNREACHABLE })
       return { ...this.updateStatus }
     }

@@ -1,12 +1,7 @@
 import { useOf, type Entry } from './entry.js'
 
-/**
- * docs/design-system/catalog.md, the gallery for a reader that cannot see the page (an agent): every entry as text, from
- * the same entries the page draws. `pnpm docs:design` writes it; tooling/design-gallery.test.ts fails while it differs
- */
 export function renderCatalog(entries: readonly Entry[], designSystem: string, noEntryYet: readonly string[]): string {
   const cell = (text: string) => text.replaceAll('|', '\\|')
-  // §11's words are written from docs/, and this file is one folder down
   const fromDocs = (text: string) => text.replace(/\]\((?![a-z]+:|#|\/)/g, '](../')
   const out = [
     '# The shared components',

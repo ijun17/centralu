@@ -3,11 +3,6 @@ import { sessionLiveDefaults, type AgentVersions, type SessionInfo } from '@cc/p
 import { AgentVersionService, restartDecision, type VersionSessions } from './agent-versions.js'
 import type { SessionIdle } from '../idle.js'
 
-/**
- * Moving sessions to a newly installed agent CLI (#297): the decision as data, and the service's timing with the
- * sessions module faked — the restart itself, including under the keeper, is in sessions/agent-versions-restart.test.ts.
- */
-
 const IDLE: SessionIdle = { idle: true }
 
 describe('whether to restart a session on the installed CLI (#297)', () => {
@@ -58,7 +53,6 @@ class FakeSessions implements VersionSessions {
   async restartSession(id: string) {
     this.restarted.push(id)
     const s = this.sessions.get(id)!
-    // The new process reports the version it runs
     s.agentVersion = '2.1.290'
     return { resumed: true }
   }
@@ -128,7 +122,6 @@ describe('the agent version service (#297)', () => {
     expect(sessions.moved).toEqual([['a', '2.1.282', '2.1.290']])
   })
 
-  // #841: a move that failed was logged only, so the session looked like it was never tried
   it('says once in the conversation when a move did not happen, and why', async () => {
     sessions.sessions.set('a', session('a'))
     sessions.restartSession = async (id: string) => {
@@ -142,7 +135,6 @@ describe('the agent version service (#297)', () => {
       await svc.check(true)
       await advance(60_000)
       expect(sessions.failed).toEqual([['a', '2.1.290', 'the conversation file is locked']])
-      // Tried again after the next quiet spell: not said again
       svc.observe({ type: 'turn_complete', sessionId: 'a' })
       await advance(60_000)
       expect(sessions.restarted).toEqual(['a', 'a'])
@@ -159,7 +151,6 @@ describe('the agent version service (#297)', () => {
     await svc.check(true)
     await advance(120_000)
     expect(sessions.restarted).toEqual([])
-    // It finishes: the next event schedules a look, and after the quiet period it moves
     sessions.idle.set('a', IDLE)
     svc.observe({ type: 'background_tasks', sessionId: 'a', live: [] })
     await advance(60_000)
@@ -200,10 +191,8 @@ describe('the agent version service (#297)', () => {
     await advance(300_000)
     svc.observe({ type: 'user_message', sessionId: 'a', seq: 2, text: 'next' })
     await advance(10_000)
-    // Asked for by an agent: the session spoke ten seconds ago, so it is left and named busy
     expect(await svc.applyNow({ keepQuiet: true })).toEqual({ restarted: [], busy: ['a'] })
     expect(sessions.restarted).toEqual([])
-    // The person's own button: no wait
     expect(await svc.applyNow()).toEqual({ restarted: ['a'], busy: [] })
   })
 
@@ -229,7 +218,6 @@ describe('the agent version service (#297)', () => {
     expect(sessions.restarted).toEqual([])
   })
 
-  // #2544: a CLI update must not leave the old CLI's model list cached
   it('says which tool changed when a reading differs from the one before, not for the first reading nor the same one', async () => {
     const changed: string[] = []
     const svc = new AgentVersionService({

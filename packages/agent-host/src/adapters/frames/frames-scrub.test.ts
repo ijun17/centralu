@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { scrub } from '../../../../../scripts/frames-scrub.mjs'
 
-/**
- * What the scrub does to Claude Code's stream-json (#1498): the recordings it makes are committed, and carry the person's
- * account, connectors and folders in frames nobody wrote by hand. `recordings-private.test.ts` checks the files; this checks
- * the rules that make them, on lines made for it.
- */
-
 const CWD = 'C:\\Users\\alice\\AppData\\Local\\Temp\\run-1'
 const HOME = 'C:\\Users\\alice'
 const MARK = 'ce47a1ce47a1'
@@ -188,7 +182,6 @@ describe('scrubbing Codex’s frames', () => {
   it('drops the random suffix of a folder’s name that a streamed answer cuts into pieces (#2065)', () => {
     const delta = (itemId: string, piece: string) => line('in', { method: 'item/agentMessage/delta', params: { threadId: 't', turnId: 'u', itemId, delta: piece } })
     const pieces = ['Your project ', 'frames-record', '-other', '-B', 'GK', 'Z', 'To', ' is not trusted, nor frames-', 'data-', 'a1B2c3', '.']
-    // Another item's text is another text: what ends one item's name and starts another's is not joined into a name
     const apart = [delta('m2', 'frames-record'), delta('m2', '-other'), delta('m3', '-B'), delta('m3', 'GKZTo')]
     const frames = macRun([...pieces.map((p) => delta('m1', p)), ...apart]).map((f) => (f.msg.params as { delta: string }).delta)
     expect(frames.slice(0, pieces.length).join('')).toBe('Your project frames-record-other is not trusted, nor frames-data.')

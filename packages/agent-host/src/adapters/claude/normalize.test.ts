@@ -1,7 +1,3 @@
-/**
- * Contract tests (T3-2): without the real SDK, this checks against fixtures of the actual message
- * shapes observed during the spike. If the SDK's format changes, this is what breaks first.
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { DIFF_PREVIEW_CHARS } from '../file-changes.js'
@@ -27,18 +23,11 @@ describe('streaming deltas', () => {
     expect(sent.join('')).toContain('150')
   })
 
-  /*
-   * Thinking (measured in #58): the body is always "" (encrypted), and only an
-   * `estimated_tokens` increment arrives, which is `null` on the delta that closes the block (recorded). So only the
-   * fact of progress (`estTokens`) becomes an event — an empty delta is still nothing at all.
-   */
   it('a thinking_delta\'s token estimate becomes a reasoning_delta, and the closing one with none is nothing', () => {
-    // The run on 2.1.296, where the model thought before its plain answer (on 2.1.316's it did not: the model's choice)
     const out = deltas('basic', 'thinking_delta', 'claude-code-2.1.296').map((m) => n(m))
     expect(out).toEqual([[{ type: 'reasoning_delta', sessionId: SID, estTokens: 50 }], []])
   })
 
-  // No real run sends it: the CLI encrypts its thinking, so a delta never carries the words (hand-written on purpose)
   it('if thinking ever arrives with text, it flows through as-is', () => {
     const out = n({
       type: 'stream_event',
@@ -52,16 +41,6 @@ describe('streaming deltas', () => {
   })
 })
 
-/*
- * A body that arrives with no deltas (dogfooding: "the CC usage skill's message isn't showing
- * up?").
- *
- * An answer the CLI synthesizes locally, like /usage, produces zero stream_events and one
- * whole-body assistant message (measured — 0 deltas, a 1,046-character body). Rendering the body
- * only from deltas means the command ran but the answer never shows up in the UI at all.
- * Conversely, emitting it again on a turn that was streamed appends the same text twice — the
- * `textStreamed` flag is the fork in that road.
- */
 describe('an assistant body that arrives with no deltas', () => {
   const assistant = {
     type: 'assistant',
@@ -76,6 +55,14 @@ describe('an assistant body that arrives with no deltas', () => {
   it('does not emit a body again once it already went out as deltas — appearing twice would be a new bug', () => {
     const events = normalizeMessage(sdk(assistant), SID, { textStreamed: true })
     expect(events.filter((e) => e.type === 'message_delta')).toEqual([])
+  })
+
+  it('a stopped turn that streamed text ends no body with an assistant message, yet the next turn whole body with no deltas is still shown (#168)', () => {
+    const stream = new ClaudeStreamNormalizer(SID)
+    stream.push(sdk({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'half a sent' } } }))
+    stream.push(sdk({ type: 'result', subtype: 'error_during_execution', modelUsage: {} }))
+    const events = stream.push(sdk(assistant))
+    expect(events).toContainEqual({ type: 'message_delta', sessionId: SID, role: 'assistant', text: 'Usage: 18%' })
   })
 
   it('local command output (system/local_command_output) is also a body — the same generalized channel', () => {
@@ -118,7 +105,6 @@ describe('tool calls (the actual shape from the spike)', () => {
     expect(out[0]).toMatchObject({ type: 'tool_call', callId: 'toolu_000003', summary: { tool: 'Bash', title: 'touch tools-done.txt' } })
   })
 
-  // Found by the recordings: on Windows the CLI offers a PowerShell tool beside Bash, and it ran the commands. It is a command like Bash is
   it('a PowerShell tool_use is a command too: its command is the title, and the approval it asks for is a command card', () => {
     const out = recordedWhere('approval', (m) => m.type === 'assistant' && JSON.stringify(m).includes('"name":"PowerShell"')).flatMap(n).filter((e) => e.type === 'tool_call')
     expect(out[0]).toMatchObject({ summary: { tool: 'PowerShell', title: 'touch probe-1.txt' } })
@@ -184,7 +170,6 @@ describe('tool calls (the actual shape from the spike)', () => {
         { text: 'Run the tests', status: 'pending' },
       ],
     })
-    // An emptied list clears the panel; a subagent's list is not the session's plan
     expect(n({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't2', name: 'TodoWrite', input: { todos: [] } }] } })[1]).toEqual({
       type: 'plan_update', sessionId: SID, steps: [],
     })
@@ -200,10 +185,6 @@ describe('tool calls (the actual shape from the spike)', () => {
     expect(out.map((e) => e.type)).toEqual(['tool_call'])
   })
 
-  /*
-   * The Assistant's commands (#512, #2633): the screen re-reads the proposal lists and fills a worktree window by the call's
-   * name and title, so a command run through the `centralu` tool must arrive as the command, and the record keeps the call.
-   */
   it('a centralu call is summarized as the command it runs', () => {
     const out = n({
       type: 'assistant',
@@ -215,19 +196,15 @@ describe('tool calls (the actual shape from the spike)', () => {
       input: { action: 'update_centralu', args: { action: 'check' } },
     })
     expect(toolSummary('mcp__centralu__centralu', { action: 'propose_skill', args: '{"name":"a","content":"b"}' }).tool).toBe('mcp__centralu__propose_skill')
-    // Its help, a name that is no command, and no name at all leave the card as the call
     for (const input of [{ action: 'help' }, { action: 'x__y' }, {}]) expect(toolSummary('mcp__centralu__centralu', input).tool).toBe('mcp__centralu__centralu')
-    // Another server's tool of the same name is not Centralu's (#843: Codex already read the server)
     expect(toolSummary('mcp__other__centralu', { action: 'update_centralu' }).tool).toBe('mcp__other__centralu')
     expect(toolSummary('mcp__other__update_centralu', { action: 'check' }).title).toBe('mcp__other__update_centralu')
   })
 
-  // A conversation from before #2633 holds calls of `centralu_run`, `{ command, args }`: it is no longer re-read as its command
   it('a centralu_run call of a conversation before #2633 stays the call, a Centralu one by its name', () => {
     expect(toolSummary('mcp__centralu__centralu_run', { command: 'propose_skill', args: { name: 'a' } })).toMatchObject({ tool: 'mcp__centralu__centralu_run', centralu: { tool: 'centralu_run' } })
   })
 
-  // Nothing reads it and every card folds; the two adapters' guesses had drifted (#428)
   it('a summary carries no read-only guess', () => {
     expect(toolSummary('Read', { file_path: '/a.ts' })).not.toHaveProperty('readOnly')
   })
@@ -235,7 +212,6 @@ describe('tool calls (the actual shape from the spike)', () => {
   it('tool_result decides ok: a read or a command that ran is, a command the person refused is not', () => {
     const results = (scenario: string) => recordedWhere(scenario, (m) => m.type === 'user' && JSON.stringify(m).includes('"tool_result"')).flatMap(n).filter((e) => e.type === 'tool_result')
     expect(results('tools')[0]).toMatchObject({ type: 'tool_result', callId: 'toolu_000001', ok: true, summary: '1\tThe sky is red.\n2\t' })
-    // The scenario's own commands: a run on Windows also checks each file with `Test-Path`, read-only and run without asking
     const touches = new Set(
       recordedWhere('approval', (m) => m.type === 'assistant')
         .flatMap((m) => (m as unknown as { message: { content: { type: string; id?: string; input?: { command?: string } }[] } }).message.content)
@@ -257,11 +233,8 @@ describe('tool calls (the actual shape from the spike)', () => {
       recordedWhere(scenario, (m) => m.type === 'assistant')
         .flatMap(n)
         .flatMap((e) => (e.type === 'tool_call' && e.summary.tool.startsWith('mcp__') ? [e.summary.centralu] : []))
-    // These conversations were recorded with the tools before #2633: a tool that is gone is still Centralu's, by its name, with no label of its own
     expect(marks('centralu-agents')).toEqual([{ tool: 'recall' }, { tool: 'read_session', sessionId: 'ses-1' }, { tool: 'start_agent' }])
-    // The mail actions that are still there keep their words; `inbox` is gone
     expect(marks('centralu-mail')).toEqual([{ tool: 'mail' }, { tool: 'mail', label: 'Sent mail' }])
-    // An app call with app and tool beside the action, the shape before #2633, names no app
     expect(marks('mcp-app')).toEqual([{ tool: 'find_apps' }, { tool: 'app' }, { tool: 'app', label: 'Called an app' }])
   })
 
@@ -287,21 +260,15 @@ describe('tool calls (the actual shape from the spike)', () => {
     expect(out[0]).toMatchObject({ summary: long.slice(0, RESULT_SUMMARY_CHARS), output: long })
   })
 
-  /*
-   * An image carried in a tool result (#40). The measured shape (from a Read of an image file):
-   * content: [{type:'image', source:{type:'base64', data, media_type}}]
-   */
   it("a tool_result's image block becomes a message_image (recorded: a Read of a PNG)", () => {
     const [result] = recordedWhere('image', (m) => m.type === 'user' && JSON.stringify(m).includes('"tool_result"'))
     const out = n(result)
-    // The tool line stays as-is (what actually ran), and the image comes out separately.
     expect(out[0]).toMatchObject({ type: 'tool_result', ok: true, summary: '' })
     expect(out[1]).toMatchObject({ type: 'message_image', sessionId: 's1', mime: 'image/png', data: expect.stringMatching(/^iVBORw0KGgo/) })
     expect(out).toHaveLength(2)
   })
 
   it('an image that is too large explains why instead of rendering it', () => {
-    // One byte over the ceiling an image read from disk is held to: the two ceilings are one (#843)
     const big = 'a'.repeat(Math.ceil(((IMAGE_MAX_BYTES + 1) * 4) / 3) + 4)
     const out = n({
       type: 'user',
@@ -335,7 +302,6 @@ describe('tool calls (the actual shape from the spike)', () => {
 
 describe('normalizing an approval request (input to the banner\'s judgment)', () => {
   it('Bash becomes command (in-place banner approval is possible)', () => {
-    // The edit is asked too (the `edits` preset grants it later, in the session's cards); the command is the one that reaches the person
     const asked = recordedApprovals('tools').filter((x) => x.tool === 'Bash')
     expect(asked).toHaveLength(1)
     expect(approvalDetail(asked[0]!.tool, asked[0]!.input, '/p')).toEqual({ kind: 'command', command: 'touch tools-done.txt', cwd: '/p' })
@@ -358,7 +324,6 @@ describe('normalizing an approval request (input to the banner\'s judgment)', ()
     const replaced = approvalDetail('Write', { file_path: '/old.ts', content: 'a\nb\n' }, '/p', false)
     expect(replaced).toMatchObject({ kind: 'file_edit', path: '/old.ts', diffPreview: '(replaces the whole file)\na\nb' })
     expect(replaced).not.toHaveProperty('change')
-    // Not known in time: it says what it does without claiming either
     expect(approvalDetail('Write', { file_path: '/x.ts', content: 'a' }, '/p')).toMatchObject({ diffPreview: '(writes the whole file)\na' })
   })
 
@@ -371,7 +336,6 @@ describe('normalizing an approval request (input to the banner\'s judgment)', ()
     expect(approvalDetail('WebFetch', { url: 'http://x' }, '/p').kind).toBe('other')
   })
 
-  // A Bash call that turns the sandbox off is not a plain command card, so no list row answers it (#683)
   it('keeps a Bash call that runs outside the sandbox, and an edit that names no file says so', () => {
     expect(approvalDetail('Bash', { command: 'curl x', dangerouslyDisableSandbox: true }, '/p')).toEqual({
       kind: 'command', command: 'curl x', cwd: '/p', unsandboxed: true,
@@ -385,12 +349,7 @@ describe('a limit (M0 finding: rate_limit_event)', () => {
     expect(n({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: 1786750200 } })).toEqual([])
   })
 
-  /*
-   * These three are all the SDK ever says ('allowed' | 'allowed_warning' | 'rejected'): a made-up status such as
-   * 'blocked' would hide a `!== 'allowed'` check that also swallows `allowed_warning`.
-   */
   it('a warning is not a limit — no event for allowed_warning', () => {
-    // The run on 2.1.296, made while the account was near a limit (on 2.1.316's it was not, and the CLI said `allowed`)
     const warnings = recordedWhere('basic', (m) => m.type === 'rate_limit_event', 'claude-code-2.1.296')
     expect(warnings).not.toHaveLength(0)
     expect(warnings.every((w) => (w as unknown as { rate_limit_info: { status: string } }).rate_limit_info.status === 'allowed_warning')).toBe(true)
@@ -417,17 +376,10 @@ describe('the result message (usage, context, completion)', () => {
   }
 
   it('does not compute context usage from modelUsage (it accumulates, and would exceed the window)', () => {
-    /*
-     * `modelUsage` is a session-wide accumulation. Re-reading the cache adds to it every turn, so
-     * summing it here makes the ratio run away the more turns pile up — measured as "context
-     * 533%". What is currently in the window is known by the SDK's own `getContextUsage()`, which
-     * the adapter asks and emits from.
-     */
     expect(n(RESULT).find((e) => e.type === 'context_update')).toBeUndefined()
   })
 
   it('carries usage and cost', () => {
-    // The run on 2.1.296, whose counts these are
     const [first] = recordedWhere('basic', (m) => m.type === 'result', 'claude-code-2.1.296')
     const cost = (first as unknown as { total_cost_usd: number }).total_cost_usd
     expect(n(first).find((e) => e.type === 'usage_update')).toMatchObject({ tokens: { inputTokens: 1176, outputTokens: 21, cacheReadTokens: 17575, cacheCreationTokens: 3512, costUsd: cost } })
@@ -440,13 +392,6 @@ describe('the result message (usage, context, completion)', () => {
     expect(n(failed).some((e) => e.type === 'turn_complete')).toBe(false)
   })
 
-  /*
-   * A single turn can involve more than one model (M4 D-5). Measured (an app-requested agent,
-   * real Claude): the record panel showed "1.1k tokens" on every run, with log lines of 1108/13
-   * and 1038/16, while the model actually seen in the CLI log (Opus) used 200/363 output tokens
-   * against 24k-80k cache input tokens. The first entry in `modelUsage` was the small titling
-   * model. The shape here is exactly that run — the small model arrives first.
-   */
   it('usage sums every model in modelUsage — the main model\'s own share is not dropped even when the small model arrives first', () => {
     const u = n({
       ...RESULT,
@@ -472,25 +417,17 @@ describe('the result message (usage, context, completion)', () => {
     ])
   })
 
-  // No cheap real run ends this way (it needs a turn limit or a schema the model cannot meet), so these two are written by hand
   it('emits an error on failure', () => {
     const out = n({ ...RESULT, subtype: 'error_max_turns', is_error: true, result: 'max turns exceeded' })
     expect(out.at(-1)).toMatchObject({ type: 'error', error: { code: 'internal', message: 'max turns exceeded' } })
   })
 
-  /*
-   * A turn answered with a schema (M4 D-1, an app-requested agent). The fixture is a measured
-   * ending (SDK 0.3.263, CLI 2.1.282, haiku): the model answered in text first, "Red and
-   * yellow.", and the structured output existed only in this ending — `result` is that JSON as
-   * text, `structured_output` is the value.
-   */
   it('moves structured output to turn_complete.output — it is not in the text', () => {
     const out = n({ ...RESULT, result: '{"colors":["red","yellow"]}', structured_output: { colors: ['red', 'yellow'] } })
     expect(out.at(-1)).toEqual({ type: 'turn_complete', sessionId: SID, output: { colors: ['red', 'yellow'] } })
   })
 
   it('is an error when structured output never manages to match — not a blank ending, and carries the reason if there is one', () => {
-    // The shape of a failed ending (sdk.d.ts SDKResultError): no `result`, only `errors`.
     const bare = n({ ...RESULT, subtype: 'error_max_structured_output_retries', is_error: true, errors: [] })
     expect(bare.at(-1)).toMatchObject({ type: 'error', error: { message: 'Turn failed: error_max_structured_output_retries' } })
     const said = n({ ...RESULT, subtype: 'error_max_structured_output_retries', is_error: true, errors: ['output did not match the schema'] })
@@ -498,10 +435,6 @@ describe('the result message (usage, context, completion)', () => {
   })
 })
 
-/*
- * The fixture is not made up — it is the actual message a probe observed. The observed ordering:
- * status:'compacting' → (39.1 seconds) → status:null (+compact_result) → compact_boundary
- */
 describe('compaction — saying what is currently happening', () => {
   const statuses = (status: string | null) => recordedWhere('compact', (m) => m.type === 'system' && m.subtype === 'status' && m.status === status)
 
@@ -513,8 +446,6 @@ describe('compaction — saying what is currently happening', () => {
     expect(statuses('requesting').flatMap(n)).toEqual(statuses('requesting').map(() => ({ type: 'activity', sessionId: SID, activity: null })))
     expect(statuses(null).flatMap(n)).toEqual([{ type: 'activity', sessionId: SID, activity: null }])
   })
-
-  // A compaction the CLI refuses cannot be asked for cheaply (it needs a conversation too short to compact): written by hand
 
   it('does not swallow a compaction failure — records the reason as well', () => {
     const out = n({
@@ -532,22 +463,15 @@ describe('compaction — saying what is currently happening', () => {
 
   it('compact_boundary becomes a marker (Claude never had this marker until now)', () => {
     const boundary = recordedWhere('compact', (m) => m.type === 'system' && m.subtype === 'compact_boundary')
-    // The counts are the run's own: the newest recording's, whichever version that is
     const meta = (boundary[0] as unknown as { compact_metadata: { pre_tokens: number; post_tokens: number } }).compact_metadata
     expect(meta.pre_tokens).toBeGreaterThan(meta.post_tokens)
     expect(boundary.flatMap(n)).toEqual([{ type: 'compaction', sessionId: SID, failed: false, before: meta.pre_tokens, after: meta.post_tokens, trigger: 'manual' }])
-    // The tool's own at its threshold says so, which Centralu does not take for its compact (#1451); an automatic one needs a window to fill, so it is written by hand
     expect(n({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 900000, post_tokens: 20000 } })).toEqual([
       { type: 'compaction', sessionId: SID, failed: false, before: 900000, after: 20000, trigger: 'auto' },
     ])
   })
 })
 
-/**
- * After `/compact` the CLI writes the summary it feeds back as a user message whose `message.content` is a plain string, not a
- * list of blocks. A reader that called `.filter` on it threw inside the adapter's stream loop, and the adapter reported the whole
- * process as crashed: the marker arrived, then the turn failed with "(intermediate value) ?? []).filter is not a function".
- */
 describe('a message whose content is words, not blocks (after /compact)', () => {
   const SUMMARY = 'This session is being continued from a previous conversation. Summary: the user asked for X, and Y was done.'
   const afterCompact = [
@@ -562,7 +486,6 @@ describe('a message whose content is words, not blocks (after /compact)', () => 
     const events: NormalizedEvent[] = []
     for (const m of afterCompact) expect(() => events.push(...stream.push(sdk(m)))).not.toThrow()
     expect(events).toContainEqual({ type: 'compaction', sessionId: SID, failed: false, before: 25485, after: 3686, trigger: 'manual' })
-    // The summary is for the model: nothing of it reaches the screen as a result or a message
     expect(events.map((e) => e.type)).not.toContain('tool_result')
     expect(JSON.stringify(events)).not.toContain('is being continued')
   })
@@ -622,14 +545,6 @@ describe('an unknown message is ignored silently', () => {
   })
 })
 
-/**
- * Thinking that streamed is not repeated from the finished message (2026-09-30).
- *
- * Measured in a live session: a message that thought and then called a tool, with no text in between, stored
- * its thinking twice in one row ("...진행해보겠습니다.\n\n...진행해보겠습니다.\n\n") and showed it twice.
- * The thinking streamed as `thinking_delta`s, then the finished assistant message carried the same block, and
- * the only guard was `textStreamed`, which a message without text never set.
- */
 describe('streamed thinking is not repeated from the finished message', () => {
   const THOUGHT = 'Looking at why the click did not register after the permission was granted.\n\n'
   const thinkingDelta = {
@@ -678,10 +593,6 @@ describe('streamed thinking is not repeated from the finished message', () => {
   })
 })
 
-/*
- * A tool call is kept whole (#221). The card's summary stays as it was — a result's opening (`RESULT_SUMMARY_CHARS`), a
- * file edit's path — and the record goes in `output` and `input`.
- */
 describe('the whole record of a tool call (#221)', () => {
   const resultOf = (content: unknown, extra: Record<string, unknown> = {}) =>
     n({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content }] }, ...extra })[0] as {
@@ -706,7 +617,6 @@ describe('the whole record of a tool call (#221)', () => {
     ])
     expect(result.output).toBe('first\nsecond\n{"type":"tool_reference","tool_name":"WebFetch"}')
     expect(result.output).not.toContain('aWJs')
-    // An image alone leaves nothing to keep
     expect(resultOf([{ type: 'image', source: { type: 'base64', data: 'aWJs', media_type: 'image/png' } }])).not.toHaveProperty('output')
   })
 
@@ -797,16 +707,13 @@ describe('unmapped message types (#58)', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const one = new ClaudeStreamNormalizer('aaaaaaaa-1')
-      // A type nothing maps is said once however often it comes (the CLI sends `tool_use_summary` and `memory_recall` only when asked to, and no cheap run records them: hand-written messages)
       one.push(sdk({ type: 'system', subtype: 'memory_recall', mode: 'select', memories: [] }))
       one.push(sdk({ type: 'system', subtype: 'memory_recall', mode: 'select', memories: [] }))
       one.push(sdk({ type: 'tool_use_summary', summary: 'Read 3 files' }))
-      // Mapped, and ignored on purpose: no line
       one.push(sdk({ type: 'system', subtype: 'init', session_id: 'x' }))
       one.push(sdk({ type: 'system', subtype: 'task_started', task_id: 't' }))
       one.push(sdk({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } } }))
       one.push(sdk({ type: 'conversation_reset', new_conversation_id: 'c1', trigger: 'clear' }))
-      // Another session has not said it yet
       new ClaudeStreamNormalizer('bbbbbbbb-2').push(sdk({ type: 'system', subtype: 'memory_recall', mode: 'select', memories: [] }))
       expect(unmappedLines(spy)).toEqual([
         '[claude] aaaaaaaa unmapped message type: system/memory_recall',
@@ -818,11 +725,6 @@ describe('unmapped message types (#58)', () => {
     }
   })
 
-  /*
-   * #2291: three types the CLI sends in nearly every session (measured on 2.1.296 and 2.1.316) were said once per session in host.log with
-   * nothing on screen to show for it. Each is ignored on purpose now; the recordings are the proof that nothing is lost, as what each
-   * says is carried by another message.
-   */
   describe('the types ignored on purpose', () => {
     const ignored = ['system/commands_changed', 'command_lifecycle', 'system/permission_denied']
     const typeOf = (m: { type?: string; subtype?: string }) => (m.subtype ? `${m.type}/${m.subtype}` : String(m.type))
@@ -847,7 +749,6 @@ describe('unmapped message types (#58)', () => {
       expect(sent.flatMap((m) => normalizeMessage(sdk(m), SID))).toEqual([])
     })
 
-    // The reason `system/permission_denied` needs no card of its own: what the person sees of a denied call is its tool card, ended failed
     it('a call the CLI denied without asking ends its card failed with the words it gave the model, so the denial says nothing more', () => {
       const sent = recordedMessages('permission-denied')
       const denied = sent.find((m) => typeOf(m as { type?: string; subtype?: string }) === 'system/permission_denied') as unknown as { tool_use_id: string; message: string }
@@ -856,17 +757,11 @@ describe('unmapped message types (#58)', () => {
       const results = events.filter((e) => e.type === 'tool_result')
       expect(results).toMatchObject([{ callId: denied.tool_use_id, ok: false }])
       expect(JSON.stringify(results)).toContain(denied.message.slice(0, 60))
-      // The turn went on and ended, the denial being a result for the model to answer
       expect(events.filter((e) => e.type === 'turn_complete')).toHaveLength(1)
     })
   })
 })
 
-/**
- * What the CLI tells its own user (#304). The payloads marked "measured" are copied from a probe through SDK 0.3.263
- * and the installed CLI 2.1.289 (haiku, a temp folder, 2026-10-04); the refusal pair could not be triggered and uses
- * the shapes in sdk.d.ts.
- */
 describe('resets, notices, retries and refusals (#304)', () => {
   const launched = { model: 'opus', effort: 'high', verbosity: null, serviceTier: null }
 
@@ -921,7 +816,6 @@ describe('resets, notices, retries and refusals (#304)', () => {
       expect(activity({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm1' } } })).toEqual([
         { type: 'activity', sessionId: SID, activity: null },
       ])
-      // Once is enough: the next chunk changes nothing
       expect(activity({ type: 'stream_event', event: { type: 'message_start', message: { id: 'm2' } } })).toEqual([])
       expect(spy.mock.calls.map((c) => c.join(' '))).toContain('[claude] s1 retrying after: 529 overloaded (attempt 2/2 in 556ms)')
     } finally {
@@ -974,14 +868,12 @@ describe('resets, notices, retries and refusals (#304)', () => {
       { type: 'notice', sessionId: SID, level: 'warning', text: 'This request looks like malware development.', from: 'Claude Code', label: 'refusal' },
       { type: 'turn_complete', sessionId: SID },
     ])
-    // Said once: the next turn's result is its own
     expect(quiet.push(sdk({ type: 'result', subtype: 'success', is_error: false, result: '', modelUsage: {} }))).toEqual([
       { type: 'turn_complete', sessionId: SID },
     ])
   })
 
   it('an API error the CLI writes as an assistant message is no bubble, and is said even if the turn then succeeds (#2050)', () => {
-    // A failed turn is the recorded `failed` scenario (replay.test.ts); a turn that goes on after one is not recorded
     const n = new ClaudeStreamNormalizer(SID)
     const synthetic = {
       type: 'assistant', parent_tool_use_id: null, error: 'max_output_tokens',
@@ -992,7 +884,6 @@ describe('resets, notices, retries and refusals (#304)', () => {
       { type: 'notice', sessionId: SID, level: 'warning', text: 'Output limit hit', from: 'Claude Code', label: 'api-error' },
       { type: 'turn_complete', sessionId: SID },
     ])
-    // A failed result keeps its own reason, and a process that ends before the result takes the words along
     n.push(sdk(synthetic))
     expect(n.push(sdk({ type: 'result', subtype: 'error_max_turns', is_error: true, errors: ['Reached max turns'], modelUsage: {} }))).toEqual([
       { type: 'error', sessionId: SID, error: { code: 'internal', message: 'Reached max turns', retryable: true } },
@@ -1003,10 +894,6 @@ describe('resets, notices, retries and refusals (#304)', () => {
   })
 })
 
-/*
- * Prompt cache accounting (docs/agent-host/prompt-cache.md): one `request` per model request. The CLI can send one response as
- * several assistant messages, one per content block, each repeating the response's usage under the same message id.
- */
 describe('a model request, for prompt cache accounting', () => {
   const usage = { input_tokens: 9, output_tokens: 40, cache_read_input_tokens: 80_412, cache_creation_input_tokens: 4_213 }
   const block = (id: string, content: unknown[], extra: Record<string, unknown> = {}) => ({
@@ -1039,12 +926,9 @@ describe('a model request, for prompt cache accounting', () => {
       message: { id: 'msg_sub', role: 'assistant', content: [{ type: 'text', text: 'x' }], usage: { input_tokens: 3, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 21_000 } },
     }
     const out = stream.push(sdk(sub))
-    // Named by the call that launched it, so its own prompt and cache are judged apart from the parent's
     expect(requests(out)).toEqual([{ inputTokens: 3, cacheReadTokens: 0, cacheCreationTokens: 21_000, agent: 'tu1' }])
-    // The reading is still the parent's: the subagent's 21k write is not what the session's figures show
     const reading = out.find((e) => e.type === 'usage_update')
     expect(reading).toMatchObject({ tokens: { inputTokens: 9, cacheReadTokens: 80_412, cacheCreationTokens: 4_213 } })
-    // Repeats of the same subagent message are not counted again
     expect(requests(stream.push(sdk(sub)))).toEqual([])
   })
 
@@ -1064,7 +948,6 @@ describe('a model request, for prompt cache accounting', () => {
     const ttl = (id: string, split: Record<string, number>) => requests(stream.push(sdk(withSplit(id, split))))[0]?.cacheTtl
     expect(ttl('m1h', { ephemeral_1h_input_tokens: 4_213, ephemeral_5m_input_tokens: 0 })).toBe('1h')
     expect(ttl('m5m', { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 4_213 })).toBe('5m')
-    // Wrote nothing, or no split: the lifetime is not known from this request
     expect(ttl('none', { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 })).toBeUndefined()
   })
 
@@ -1080,11 +963,9 @@ describe('a model request, for prompt cache accounting', () => {
     const first = [...stream.push(sdk(block('msg_1', [{ type: 'text', text: 'a' }]))), ...stream.push(sdk(block('msg_1', [{ type: 'text', text: 'b' }])))]
     expect(first.filter((e) => e.type === 'usage_update').map((e) => (e as { tokens: unknown }).tokens)).toEqual([
       { inputTokens: 109, outputTokens: 1_040, cacheReadTokens: 2_080_412, cacheCreationTokens: 54_213, costUsd: 0.5 },
-      // The same request repeated by a second message of one response is not counted again
       { inputTokens: 109, outputTokens: 1_040, cacheReadTokens: 2_080_412, cacheCreationTokens: 54_213, costUsd: 0.5 },
     ])
     expect(tokensOf(stream.push(sdk(block('msg_2', []))))).toMatchObject({ tokens: { cacheReadTokens: 2_160_824 } })
-    // The next result is the process's total again, and the requests since start over from it
     stream.push(sdk({ type: 'result', subtype: 'success', modelUsage: { m: { inputTokens: 200, outputTokens: 2_000, cacheReadInputTokens: 3_000_000, cacheCreationInputTokens: 60_000 } } }))
     expect(tokensOf(stream.push(sdk(block('msg_3', []))))).toMatchObject({ tokens: { inputTokens: 209, cacheReadTokens: 3_080_412 } })
   })
@@ -1100,13 +981,10 @@ describe('a model request, for prompt cache accounting', () => {
     const stream = new ClaudeStreamNormalizer(SID)
     const recorded = recordedMessages('files')
     const out = recorded.flatMap((m) => stream.push(m))
-    // Recorded: two responses whose assistant messages carry 8 and 5 output tokens (the stream's start), and whose
-    // message_delta says 395 and 430; the turn's result says 825
     const outputs = requests(out).map((r) => r.outputTokens)
     expect(outputs).toEqual([395, 430])
     const result = recorded.find((m) => m.type === 'result') as { usage?: { output_tokens?: number } } | undefined
     expect(outputs.reduce((a, b) => a! + b!, 0)).toBe(result?.usage?.output_tokens)
-    // Still one request per response, with its input as the assistant messages carried it
     expect(requests(out).every((r) => r.inputTokens > 0 || r.cacheReadTokens > 0)).toBe(true)
   })
 
@@ -1114,15 +992,11 @@ describe('a model request, for prompt cache accounting', () => {
     const stream = new ClaudeStreamNormalizer(SID)
     const start = (id: string) => sdk({ type: 'stream_event', event: { type: 'message_start', message: { id, usage: { output_tokens: 1 } } } })
     stream.push(start('msg_a'))
-    // Held, not carried yet: its output count has not come
     expect(requests(stream.push(sdk(block('msg_a', [{ type: 'text', text: 'Part' }]))))).toEqual([])
-    // The next response starts with no message_delta for the first: the first goes, without output
     expect(requests(stream.push(start('msg_b')))).toEqual([{ inputTokens: 9, cacheReadTokens: 80_412, cacheCreationTokens: 4_213 }])
     stream.push(sdk(block('msg_b', [{ type: 'text', text: 'More' }])))
-    // The turn ends (stopped) with msg_b still held: it goes before the result's own reading
     const ended = stream.push(sdk({ type: 'result', subtype: 'error_during_execution', modelUsage: {} }))
     expect(requests(ended)).toEqual([{ inputTokens: 9, cacheReadTokens: 80_412, cacheCreationTokens: 4_213 }])
-    // A message_delta that comes after it was let go adds nothing
     expect(requests(stream.push(sdk({ type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 50 } } })))).toEqual([])
   })
 
@@ -1131,10 +1005,8 @@ describe('a model request, for prompt cache accounting', () => {
     const start = (id: string) => sdk({ type: 'stream_event', event: { type: 'message_start', message: { id, usage: { output_tokens: 1 } } } })
     stream.push(start('msg_a'))
     stream.push(sdk(block('msg_a', [{ type: 'text', text: 'Part' }])))
-    // A new stream's delta is not msg_a's: msg_a goes without output at that stream's start, and the delta finds nothing held
     expect(requests(stream.push(start('msg_b')))).toHaveLength(1)
     expect(requests(stream.push(sdk({ type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 70 } } })))).toEqual([])
-    // msg_c is held when the process dies (no delta, no result): the release still counts it
     stream.push(start('msg_c'))
     stream.push(sdk(block('msg_c', [{ type: 'text', text: 'Cut' }])))
     expect(requests(stream.release('process lost'))).toEqual([{ inputTokens: 9, cacheReadTokens: 80_412, cacheCreationTokens: 4_213 }])
@@ -1153,10 +1025,6 @@ describe('a model request, for prompt cache accounting', () => {
   })
 })
 
-/*
- * Claude Code's task tools as the plan (#843): TaskCreate/TaskUpdate rather than TodoWrite (task-plan.ts). Shapes from transcripts (CLI 2.1.223): a TaskCreate's id comes only with
- * its result, in `tool_use_result.task` and in the text.
- */
 describe("Claude Code's task list as the session's plan (#843)", () => {
   const use = (id: string, name: string, input: unknown, extra: Record<string, unknown> = {}) => ({
     type: 'assistant', ...extra, message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] },
@@ -1173,7 +1041,6 @@ describe("Claude Code's task list as the session's plan (#843)", () => {
       [{ text: 'Read the code', status: 'pending' }],
     ])
     stream.push(sdk(use('c2', 'TaskCreate', { subject: 'Fix the bug', description: 'd' })))
-    // Without the record (a message carrying several results), the id is read from the text
     expect(plans(stream.push(sdk(result('c2', 'Task #2 created successfully: Fix the bug'))))).toEqual([
       [{ text: 'Read the code', status: 'pending' }, { text: 'Fix the bug', status: 'pending' }],
     ])

@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 
-/**
- * A tool switch that waits on the tool while the session is deleted (#839, item 13). It read the session once, waited
- * (the new tool's check, the old process's close), then wrote what it read: the deleted session's row in the session
- * archive was rewritten with the new tool, and the windows were told a state for a session no longer there.
- */
 describe('a session deleted while a switch waits (#839)', () => {
   let w: CrossWorld
   beforeEach(async () => {
@@ -21,7 +16,6 @@ describe('a session deleted while a switch waits (#839)', () => {
     w.adapters.get('claude')!.handles.get(id)!.event({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'Ready.' })
     return id
   }
-  /** Holds a promise the code under test waits on, until the returned function is called */
   const held = () => {
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))

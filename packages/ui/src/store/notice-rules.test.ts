@@ -1,16 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
 import { computeInbox } from './inbox.js'
-
-/*
- * Owner, 2026-10-18: a notice is a line the inbox's capsule (InboxPill) shows for a few seconds, so a finished turn, an
- * approval, an agent start request, a question and an error each leave one, on screen or not; Notices.tsx clears each
- * by its kind's rule. The store is one module for the file, so each test uses its own session ids.
- */
 
 function sessionInfo(id: string): SessionInfo {
   return {
@@ -22,7 +15,6 @@ function sessionInfo(id: string): SessionInfo {
   }
 }
 
-/** A session that is working, on screen, with the app in front: a case where a notice is still made */
 async function onScreen(id: string): Promise<MockPlatform> {
   const mock = new MockPlatform()
   mock.sessions.set(id, sessionInfo(id))
@@ -97,7 +89,6 @@ describe('a notice is made for the session on screen too', () => {
 })
 
 describe('a turn only agent mail started (owner, 2026-12-12, #2816)', () => {
-  /** The app behind and the session off screen: a finished turn would make a notice, a notification and a To check row */
   async function behind(id: string): Promise<MockPlatform> {
     const mock = await onScreen(id)
     useStore.setState({ appFocused: false, focusedSessionId: null })
@@ -111,7 +102,6 @@ describe('a turn only agent mail started (owner, 2026-12-12, #2816)', () => {
     expect(useStore.getState().sessions['nr-mail']).toMatchObject({ state: 'waiting_input', turnBy: 'agentMail' })
     expect(noticesOf('nr-mail')).toEqual([])
     expect(listed('nr-mail')).toBe(false)
-    // The person's next turn sounds once: the agent mail's turn raised none before it
     send({ type: 'state_change', sessionId: 'nr-mail', state: 'working' })
     send({ type: 'turn_complete', sessionId: 'nr-mail', seq: 2, turn: { by: 'person' } })
     await vi.waitFor(() => expect(mock.alerts.map((a) => a.kind)).toEqual(['done']))

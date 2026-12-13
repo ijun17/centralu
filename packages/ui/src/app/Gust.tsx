@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/store.js'
 
-/** Must match cc-gust in the CSS */
 const GUST_MS = 1100
 
-/** Leaves the DOM once it passes: a transparent full-screen layer left behind ends up covering something */
 export function Gust() {
-  // Only the timestamp: the store judged visibility when the session finished. Reading screen state here would blow a
-  // gust when a session that finished earlier comes into view
   const at = useStore((s) => s.completion?.at ?? null)
   const [blowing, setBlowing] = useState<number | null>(null)
   const blown = useRef<number | null>(null)
@@ -27,8 +23,6 @@ export function Gust() {
       data-testid="gust"
       aria-hidden
     >
-      {/* key: when the same session finishes back to back, the animation
-          restarts */}
       <div key={blowing} className="cc-gust" />
     </div>
   )

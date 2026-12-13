@@ -6,11 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { isInside as rulesIsInside } from '../os/rules.js'
 import { assertCreatePath, assertExistingPath, assertExistingPathSync, isInside, pathParts, UnsafePathError } from './path-guard.js'
 
-/**
- * The segments the guard walks, under Windows path rules (#14), checked with `path.win32` so it
- * runs on any OS. On Windows `relative()` returns an absolute path for another drive or a UNC
- * share, which split into segments would be walked inside the project.
- */
 describe('path segments under Windows rules', () => {
   const root = 'C:\\Users\\me\\proj'
 
@@ -36,11 +31,6 @@ describe('path segments under Windows rules', () => {
   })
 })
 
-/*
- * #849: a root spelled with a Windows short name (GitHub's runners give temp folders as `C:\Users\RUNNER~1\…`). The
- * sync walk used the JS realpath, which keeps the short spelling, while a junction's target comes back in full, so a
- * link inside the project was refused as leaving it; the async walk's realpath already gave the long name.
- */
 describe.skipIf(process.platform !== 'win32')('a project root spelled with a short name', () => {
   const dirs: string[] = []
   afterEach(() => {
@@ -62,16 +52,10 @@ describe.skipIf(process.platform !== 'win32')('a project root spelled with a sho
   })
 })
 
-/*
- * A junction to a volume path (`\\?\Volume{…}\…`) needs no privilege to make, and libuv cannot read its target, so
- * `lstat` follows it and calls it a plain folder. The walk went on inside it as if it were in the project: the file
- * tree listed the folder it led to and a dropped file was written there (measured on Windows 11).
- */
 describe.skipIf(process.platform !== 'win32')('a junction to a volume path', () => {
   const dirs: string[] = []
   const links: string[] = []
   afterEach(() => {
-    // Removed as links first: a recursive rm would go through one into what it leads to
     for (const l of links.splice(0)) rmdirSync(l)
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
   })
@@ -98,7 +82,6 @@ describe.skipIf(process.platform !== 'win32')('a junction to a volume path', () 
       const at = join(root, name)
       symlinkSync(viaVolume(target), at, 'junction')
       links.push(at)
-      // What the walk has to go by
       expect(lstatSync(at).isSymbolicLink()).toBe(false)
       return at
     }
@@ -114,7 +97,6 @@ describe.skipIf(process.platform !== 'win32')('a junction to a volume path', () 
       await expect(assertExistingPath(root, `${name}/secret.txt`), name).rejects.toThrow(UnsafePathError)
       await expect(assertExistingPath(root, name), name).rejects.toThrow(UnsafePathError)
       expect(() => assertExistingPathSync(root, `${name}/secret.txt`), name).toThrow(UnsafePathError)
-      // A file dropped into it would have been written outside
       await expect(assertCreatePath(root, `${name}/dropped.txt`), name).rejects.toThrow(UnsafePathError)
     }
   })
@@ -140,9 +122,7 @@ describe('isInside (#428)', () => {
     expect(isInside('/a/wt', '/a/wt-old')).toBe(false)
     expect(isInside('/a/wt', '/a')).toBe(false)
     expect(isInside('/a/wt', '/a/wt/../b')).toBe(false)
-    // A name that only starts with two dots is a name, not a step up
     expect(isInside('/a/wt', '/a/wt/..cache/x')).toBe(true)
-    // The file system's root holds everything
     expect(isInside('/', '/etc/hosts')).toBe(true)
   })
 
@@ -153,7 +133,6 @@ describe('isInside (#428)', () => {
     expect(isInside('C:\\Work\\Proj', '\\\\evil\\share\\Proj\\a', win32)).toBe(false)
   })
 
-  // One definition of inside (`isInside` in os/rules.ts): NTFS tells the Kelvin sign (U+212A) from `k`, which Node's `relative()` does not
   it('takes the Kelvin sign for another letter than k on Windows, as the OS layer does', () => {
     const kelvin = '\u212a'
     expect(isInside('C:\\a\\k', 'C:\\a\\K\\f', win32)).toBe(true)
@@ -161,7 +140,6 @@ describe('isInside (#428)', () => {
     expect(isInside('C:\\a\\k', `C:\\a\\${kelvin}\\f`, win32)).toBe(rulesIsInside('C:\\a\\k', `C:\\a\\${kelvin}\\f`, 'windows'))
   })
 
-  // A drive root as the project (#849): judged by a prefix with a separator added, `D:\` became `D:\\` and held nothing
   it('takes a drive root as holding everything on that drive, and nothing on another', () => {
     expect(isInside('D:\\', 'D:\\src\\a.ts', win32)).toBe(true)
     expect(isInside('D:\\', 'd:\\', win32)).toBe(true)

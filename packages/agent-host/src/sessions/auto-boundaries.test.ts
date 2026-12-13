@@ -7,7 +7,6 @@ import { ASK_THE_PERSON } from '../tools/start-texts.js'
 
 const AT_LIMIT = 'the deepest the person allows'
 
-/** Every opened host boundary reads the caller's own preset; no global or project grant is manufactured. */
 describe('auto Centralu boundaries (#603)', () => {
   let w: CrossWorld
   beforeEach(async () => {
@@ -33,7 +32,6 @@ describe('auto Centralu boundaries (#603)', () => {
 
   it("does not open the project-trust gate under auto: trust is the person's alone (#2643)", async () => {
     await w.mgr.projects.registry.setProjectTrusted(w.caller.id, false)
-    // Until its row is saved, a new session's preset is only in `starting` (#1638)
     w.mgr.apps.starting.set('unborn-auto', { permissionPreset: 'auto', role: 'session' })
     const refusal = `Project "${w.caller.name}" is not trusted, so attaching apps is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`
     expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBe(refusal)
@@ -41,13 +39,7 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(w.mgr.projects.registry.trustGate('unborn-auto', w.caller.id, 'attaching apps')).toBeNull()
   })
 
-  /*
-   * How deep sessions may start others, by level (#867, levels.ts). `auto` does not open this boundary (#862: round-4 refactor
-   * sessions under auto each started sessions of their own, twelve ran at once and the load average reached 216): a setting,
-   * 2 levels by default, that no preset crosses.
-   */
   describe('the levels (#867)', () => {
-    /** A start through the sessions port, where the level is checked for every start (sessions-across.ts), in the shape `startAgent` answers */
     const start = async (id: string, o: { task: string; model?: string } = { task: 'check' }) => {
       const r = await w.mgr.sessions.start(id, o)
       if (r.state === 'started') return { ok: true as const, state: 'working' as const, sessionId: r.session.id }
@@ -55,7 +47,6 @@ describe('auto Centralu boundaries (#603)', () => {
       throw new Error(`not a start or a refusal: ${JSON.stringify(r)}`)
     }
     const atLevel = (n: number) => `you are at level ${n} of your project, the deepest the person allows`
-    /** An auto chain from a session the person started down to `depth` children; the last one's id */
     const chainTo = async (depth: number) => {
       let id = await session('auto')
       for (let level = 1; level <= depth; level++) {
@@ -76,7 +67,6 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(w.events.filter((e) => e.type === 'approval_request')).toEqual([])
     })
 
-    // Every value, each against the level right above it and the first one at it
     it.each([1, 2, 3])('at %i below the first, sessions above it start agents and the first one at it is refused', async (limit) => {
       w.mgr.preferences.store.setUiPreferences({ agentDepth: limit })
       const above = await chainTo(limit - 1)
@@ -88,7 +78,6 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(w.mgr.table.listSessions().filter((s) => s.askedBy === at)).toEqual([])
     })
 
-    // The first gate, before anything is read or asked: whether the start got as far as the tool's detection, a model check, a card or the consent `auto` opens and logs for it
     it.each(['auto', 'ask'] as const)('%s: a caller at it is refused before the tool is detected, a model checked or a card raised', async (preset) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       const parent = await session(preset)
@@ -133,7 +122,6 @@ describe('auto Centralu boundaries (#603)', () => {
     })
   })
 
-  // #2133: a child's question to its parent (or to any other session) is delivered as mail, never given to it as a task
   it("keeps a child's mail to its parent mail under auto: the parent reads it as mail", async () => {
     const owner = await session()
     const child = await start(owner)
@@ -146,7 +134,6 @@ describe('auto Centralu boundaries (#603)', () => {
     expect(handle(owner).sent[0]).toContain('> which branch?')
   })
 
-  // Owner 2026-12-12 (#2777): the task from the session that started it reads as that, not as a stranger's ask
   it("gives a child its starter's task as the starter's, at the person's request", async () => {
     const owner = await session()
     const child = await start(owner)
@@ -174,7 +161,6 @@ describe('auto Centralu boundaries (#603)', () => {
       expect(sent.isError).toBeFalsy()
       expect(sent.text).toMatch(/^Sent to /)
     }
-    // The start's task, then each send: messages all, the note needing no reply
     const mail = w.store.mailbox.messages.feedOf(addressOf(child.sessionId), { limit: 10 }).filter((m) => m.sender === addressOf(owner)).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
     expect(mail.map((m) => [m.kind, m.body, m.needsReply])).toEqual([['message', 'check', true], ['message', 'and the docs ', true], ['message', 'and the docs note', false]])
   })

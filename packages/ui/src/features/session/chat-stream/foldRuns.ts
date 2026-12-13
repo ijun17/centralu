@@ -1,45 +1,27 @@
 import type { ChatItem } from '../../../store/store.js'
 import { formatElapsed } from '../elapsed.js'
 
-/**
- * Folding what the agent did between its words into one line per run (#2007; what never folds: docs/design-system.md §7).
- * One virtual row per chat row stays, so the indexes the scroller, the banner
- * and a search hit speak in do not move: a run's first row draws the line, the rest stand at no height.
- */
-
-/** One run of foldable rows */
 export type Fold = {
-  /** The index of its first and of its last row */
   first: number
   last: number
-  /** The keys of its rows (`foldKeys`), which is how the run is remembered as open */
   keys: string[]
-  /** How many of each it holds, and how many tool calls failed */
   thoughts: number
   tools: number
   failed: number
-  /** From when its first row was said to when its last was, in seconds, when both carry a time */
   seconds: number | null
 }
 
-/**
- * A row's names for the open state: the host's number when it has one (it survives a re-read), and the render key (a
- * row streaming live has no host number until it is stored, and it must not close the run it is in when it gets one).
- */
 export function foldKeys(item: Pick<ChatItem, 'seq' | 'storedSeq'>): string[] {
   return item.storedSeq !== undefined ? [`s${item.storedSeq}`, `r${item.seq}`] : [`r${item.seq}`]
 }
 
-/** Whether the row folds into a run; `hasView` says whether a tool call opened an app view in the conversation */
 function foldable(item: ChatItem, hasView: (callId: string) => boolean): boolean {
   if (item.kind === 'reasoning') return true
   if (item.kind !== 'tool') return false
-  // A manager's worktree proposal waits on the person to take it (ChatRow `WorktreeProposalRow`)
   if (/propose_worktree_session$/.test(item.tool)) return false
   return !(item.callId && hasView(item.callId))
 }
 
-/** The runs of a conversation, and for each row the first index of the run it is in, or -1 */
 export function foldRuns(chat: readonly ChatItem[], hasView: (callId: string) => boolean): { runs: Fold[]; runOf: Int32Array } {
   const runs: Fold[] = []
   const runOf = new Int32Array(chat.length).fill(-1)
@@ -74,26 +56,17 @@ export function foldRuns(chat: readonly ChatItem[], hasView: (callId: string) =>
   return { runs, runOf }
 }
 
-/** A run that is shown open: pressed open, or holding the row a search found (so the hit is on the page) */
 export function foldIsOpen(fold: Fold, opened: Record<string, true> | undefined, hit: number | null): boolean {
   if (hit !== null && hit >= fold.first && hit <= fold.last) return true
   return !!opened && fold.keys.some((k) => opened[k])
 }
 
-/**
- * What a live run is doing now, for its line (so a folded run still visibly moves): its last row, a tool call by its
- * words (a Centralu call by its own label) and "Thinking" for a thought.
- */
 export function liveStep(chat: readonly ChatItem[], fold: Fold): string | null {
   const last = chat[fold.last]
   if (last?.kind === 'tool') return toolStep(last)
   return last ? 'Thinking' : null
 }
 
-/**
- * The run the turn is in, if the turn is live: the last run, when only decided approvals stand after it (the tool the
- * approval let through is still running, its row before the approval's).
- */
 export function liveRun(chat: readonly ChatItem[], runs: readonly Fold[], working: boolean): Fold | null {
   const run = runs.at(-1)
   if (!working || !run) return null
@@ -103,7 +76,6 @@ export function liveRun(chat: readonly ChatItem[], runs: readonly Fold[], workin
 
 function toolStep(item: Extract<ChatItem, { kind: 'tool' }>): string {
   const name = item.centralu?.label ?? item.tool
-  // One line: a command that runs over several is cut at its first, and the line's own width cuts the rest
   const title = item.title.split('\n').find((l) => l.trim() !== '')?.trim() ?? ''
   const more = item.title.trim().includes('\n') ? ' …' : ''
   return !title || title === item.tool ? name : `${name}: ${title}${more}`
@@ -111,7 +83,6 @@ function toolStep(item: Extract<ChatItem, { kind: 'tool' }>): string {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** The words of a run's line: what it holds, and how long it took when that is worth saying */
 export function foldSummary(fold: Fold): string {
   const parts: string[] = []
   if (fold.thoughts > 0) parts.push(plural(fold.thoughts, 'thought', 'thoughts'))
@@ -120,11 +91,6 @@ export function foldSummary(fold: Fold): string {
   return parts.join(' · ')
 }
 
-/**
- * A day divider that stands on a row a fold hides is not lost with it. A run that changes the day inside it leaves the
- * rows after it in the new day, so the divider goes to the first row after the run (when that row has none of its own,
- * which then says its own day); a run that ends the conversation has its line carry it.
- */
 export function dayBreaksOnPage(breaks: Map<number, string>, runs: readonly Fold[], chatLength: number, isOpen: (fold: Fold) => boolean): Map<number, string> {
   const out = new Map(breaks)
   for (const fold of runs) {
@@ -144,11 +110,6 @@ export function dayBreaksOnPage(breaks: Map<number, string>, runs: readonly Fold
   return out
 }
 
-/**
- * How many drawn rows lie between a row and the range the list draws (0 inside it). The rows a closed run hides stand
- * at no height, so they are not distance: an app view held beside a closed run would otherwise be told it left the
- * screen a fold line's height after it did. Counting stops once it passes the limit.
- */
 export function rowsBeyond(range: { startIndex: number; endIndex: number }, index: number, hidden: ArrayLike<number>, limit = 1_000): number {
   let drawn = 0
   if (index < range.startIndex) for (let i = index; i < range.startIndex && drawn <= limit; i++) drawn += hidden[i] ? 0 : 1

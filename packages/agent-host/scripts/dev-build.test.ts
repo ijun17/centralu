@@ -18,19 +18,9 @@ import { rollbackRemote, type HostControl } from '../src/machines/update.js'
 import { WIN_NODE_FILE, WIN_NODE_V, windowsNodeZip, windowsPackages, windowsRemoteEnv, windowsRemoteSsh, windowsRuntime, nodeWithoutEnv, SWITCH_MARK } from '../src/links/windows-remote.test-helpers.js'
 import { SLOW } from '../../../tooling/test-timing.js'
 
-/**
- * A dev build of the host on a linked machine from a git commit (#1036, `pnpm remote-dev`): the checks and the build
- * `remote-install.mjs` runs there, then the whole command against this machine playing the remote, over a fake ssh into
- * a real PowerShell (Windows) or a real sh (elsewhere), with a release installed from a fake registry first. The
- * working copy is a real git repository whose `bundle.mjs` stands in for the real one: it writes a host into
- * `CC_BUNDLE_OUT`, or fails when `FAKE_BUILD_FAILS` is set.
- */
-
 const SERVE_MJS = resolve(dirname(fileURLToPath(import.meta.url)), '../../../packaging/npm/centralu/bin/serve.mjs')
 const SERVE_SHIM = `export { managedLauncherScript } from ${JSON.stringify(pathToFileURL(SERVE_MJS).href)}\n`
-/** The real `installInfo`, so the connection line's `install` (and a dev build's `source` in it) is the launcher's own */
 const INSTALL_INFO = pathToFileURL(resolve(dirname(SERVE_MJS), 'serve-install.mjs')).href
-/** Every version here runs its switch through the real launcher's `serve --switch` (fakeServe's `realServe`, plan §10.5a) */
 const REAL = pathToFileURL(SERVE_MJS).href
 const BASE = '9.9.1-beta.1'
 
@@ -50,7 +40,6 @@ console.log('[bundle] built on Node ' + process.version)
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
-/** A Centralu working copy at one commit: the launcher package of release `base`, the protocol, and a stand-in bundler */
 function fakeRepo(dir: string, o: { base?: string; protocol?: number; floor?: string; tag?: string } = {}): { repo: string; commit: string } {
   const repo = join(dir, 'repo')
   const files: Record<string, string> = {
@@ -61,7 +50,6 @@ function fakeRepo(dir: string, o: { base?: string; protocol?: number; floor?: st
     'packaging/npm/centralu/bin/centralu.mjs': fakeServe('', { fromPackage: true, installInfo: INSTALL_INFO, realServe: REAL }),
     'packaging/npm/centralu/bin/serve.mjs': SERVE_SHIM,
     'packaging/npm/centralu/bin/serve-switch.mjs': SWITCH_MARK,
-    // Installed dependencies, which git ignores
     'packages/agent-host/node_modules/esbuild/package.json': '{"main":"index.js"}',
     'packages/agent-host/node_modules/esbuild/index.js': '',
   }
@@ -72,7 +60,6 @@ function fakeRepo(dir: string, o: { base?: string; protocol?: number; floor?: st
   git(repo, 'init', '-q')
   git(repo, 'add', '-A')
   git(repo, 'commit', '-q', '-m', 'a host change')
-  // A release tag on it, as a working copy of main after #1501 has: its files carry the placeholder
   if (o.tag) git(repo, 'tag', '-a', o.tag, '-m', o.tag)
   return { repo, commit: git(repo, 'rev-parse', 'HEAD') }
 }
@@ -89,7 +76,6 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  /** A machine where the hub installed the release `BASE`, and a working copy at one commit */
   const setup = (repo: Parameters<typeof fakeRepo>[1] = {}) => {
     root = mkdtempSync(join(tmpdir(), 'cc-devbuild-'))
     const data = join(root, 'data')
@@ -116,7 +102,6 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
     const out = build(s)
     const version = `${BASE}.local.1`
     expect(out).toEqual({ installed: { version, node: NODE, source: { kind: 'dev', commit: s.commit, dirty: false } }, current: { version: BASE, node: NODE }, previous: null, removed: [], left: [] })
-    // The host where a hub's install puts it, and the launcher package saying the version the host will report
     expect(existsSync(s.r('versions', version, 'node_modules', '@centralu', 'host-linux-x64', 'host', 'main.mjs'))).toBe(true)
     expect(JSON.parse(readFileSync(s.r('versions', version, 'node_modules', '@centralu', 'host-linux-x64', 'package.json'), 'utf8'))).toMatchObject({ name: '@centralu/host-linux-x64', version })
     const shim = JSON.parse(readFileSync(s.r('versions', version, 'node_modules', 'centralu', 'package.json'), 'utf8'))
@@ -124,11 +109,9 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
     expect(shim.optionalDependencies).toBeUndefined()
     expect(existsSync(s.r('versions', version, 'node_modules', 'centralu', 'bin', 'centralu.mjs'))).toBe(true)
     expect(JSON.parse(readFileSync(s.r('versions', version, 'install.json'), 'utf8'))).toMatchObject({ version, node: NODE, by: 'hub (pnpm remote-dev)', source: { kind: 'dev', commit: s.commit, dirty: false } })
-    // Built on the Node that runs this script (the pinned one there), its output kept
     expect(readFileSync(s.r('dev-build.log'), 'utf8')).toContain(`[bundle] built on Node ${process.version}`)
     expect(readFileSync(s.r('current'), 'utf8')).toBe(`${BASE} ${NODE}\n`)
     expect(readdirSync(s.r()).filter((n) => n.startsWith('.'))).toEqual([])
-    // The next one is the next number
     expect(build(s).installed.version).toBe(`${BASE}.local.2`)
   })
 
@@ -155,13 +138,10 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
     rmSync(root, { recursive: true, force: true })
     expect(refusal(() => build(setup({ base: '1.0.0' })))).toBe('dev_base 1.0.0')
     rmSync(root, { recursive: true, force: true })
-    // A working copy on the tag scheme (#1501) without its tags: its files carry the placeholder, never a base
     expect(refusal(() => build(setup({ base: '0.0.0-dev' })))).toBe('dev_base')
     rmSync(root, { recursive: true, force: true })
     const bare = setup()
     rmSync(join(bare.repo, 'packages', 'agent-host', 'node_modules'), { recursive: true })
-    // The runner's own NODE_PATH (pnpm's, under vitest) would find the workspace's esbuild; the machine being built for has none
-    // (`_initPaths` is Node's own re-read of NODE_PATH, which the types leave out)
     const modules = Module as unknown as { _initPaths(): void }
     const nodePath = process.env.NODE_PATH
     delete process.env.NODE_PATH
@@ -172,7 +152,6 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
       if (nodePath !== undefined) process.env.NODE_PATH = nodePath
       modules._initPaths()
     }
-    // A hoisted install keeps esbuild at the root, where the bundler finds it too (#1700)
     mkdirSync(join(bare.repo, 'node_modules', 'esbuild'), { recursive: true })
     writeFileSync(join(bare.repo, 'node_modules', 'esbuild', 'package.json'), '{"main":"index.js"}')
     writeFileSync(join(bare.repo, 'node_modules', 'esbuild', 'index.js'), '')
@@ -180,12 +159,10 @@ describe('remote-install.mjs: a dev build from a commit (#1036)', () => {
   })
 
   it('cuts a working copy on the tag scheme from the newest release tag reachable from its HEAD (#1501)', () => {
-    // Its files carry the placeholder; the release it was cut from is the tag, as scripts/app-version.mjs resolves it
     const s = setup({ base: '0.0.0-dev', tag: `v${BASE}` })
     expect(build(s).installed.version).toBe(`${BASE}.local.1`)
     expect(JSON.parse(readFileSync(s.r('versions', `${BASE}.local.1`, 'node_modules', 'centralu', 'package.json'), 'utf8')).version).toBe(`${BASE}.local.1`)
     rmSync(root, { recursive: true, force: true })
-    // The tag is the base even where the files still say a version (a commit from before the switch)
     expect(build(setup({ base: '9.9.0-beta.7', tag: `v${BASE}` })).installed.version).toBe(`${BASE}.local.1`)
   })
 
@@ -236,10 +213,6 @@ describe('the command’s lookups (#1036)', () => {
   })
 })
 
-/**
- * The whole command, this machine playing the remote. `remote` gives what differs per shell: the ssh, its environment,
- * the platform's packages and the pinned Node archive.
- */
 function wholeCommand(o: {
   shell: RemoteSpec['shell']
   prepare: (root: string, home: string) => Promise<{ ssh: string; env: (over?: Record<string, string>) => Record<string, string>; runtime: RemoteRuntime; archive: NodeArchive; packages: (version: string) => FakePackage[] }>
@@ -277,10 +250,6 @@ function wholeCommand(o: {
   const tunnel = (env?: Record<string, string>) => new SshTunnel({ target: 'box', remote: spec, ssh: ctx.ssh, env: ctx.env(env) })
   const node = () => ctx.runtime.node.version
 
-  /**
-   * The release installed by the hub and running, as after `machines.install` and a link that started it. Installed once for
-   * the suite and its folder copied for the next test: on Windows an install runs PowerShell, curl and tar for 2 to 3 s
-   */
   const releaseRunning = async () => {
     const t = tunnel()
     const installed = join(root, 'installed')
@@ -297,7 +266,6 @@ function wholeCommand(o: {
   }
   const dev = (repo: string, over: { allowDirty?: boolean; env?: Record<string, string> } = {}) => {
     const said: string[] = []
-    // A switcher started through WMI reads what the fake versions are told from the data folder, not this environment
     mkdirSync(data(), { recursive: true })
     writeFileSync(data('fake-env.json'), JSON.stringify(over.env ?? {}))
     return { said, done: remoteDev({ machine: 'Box', ref: 'HEAD', repo, cwd: repo, dataDir: join(root, 'hub'), allowDirty: over.allowDirty, log: (l) => said.push(l), ssh: { ssh: ctx.ssh, env: ctx.env(over.env) } }) }
@@ -314,30 +282,22 @@ function wholeCommand(o: {
     const r = await done
     const version = `${BASE}.local.1`
     expect(r).toMatchObject({ machine: 'Box', current: { version, node: node(), source: { kind: 'dev', commit, dirty: false } }, previous: { version: BASE, node: node() } })
-    // The release stopped itself through its own launcher, run by the dev build's switch there, then the dev build
-    // started and answered as itself. The switch's stop is for an update (#1618): the dev build's host continues the turns it cut
     expect(events()).toEqual([`stop ${BASE} (for update)`, `start ${version}`])
     expect(running()).toBe(version)
-    // The handover, then the switch's steps as the command read them, the last of them the prune
     const steps = said.filter((l) => /^Box: [a-z_]+$/.test(l))
     expect(steps.slice(0, 2)).toEqual(['Box: build', 'Box: stop'])
     expect(steps.at(-1)).toBe('Box: prune')
-    // The store as the release left it, copied before the dev build first opened it
     expect(readFileSync(remote('store-backup', BASE, 'store.db'), 'utf8')).toBe('the release’s store')
     expect(readFileSync(remote('current'), 'utf8')).toBe(`${version} ${node()}\n`)
     expect(readFileSync(remote('previous'), 'utf8')).toBe(`${BASE} ${node()}\n`)
-    // The machine's own connection line says so, as the hub's row will show it
     expect((await lineNow()).install).toMatchObject({ managed: true, current: { version, source: { kind: 'dev', commit, dirty: false } }, previous: { version: BASE } })
     expect((await lineNow()).install?.previous).not.toHaveProperty('source')
 
-    // A second dev build keeps the release as the way back, and the first dev build goes
     git(repo, 'commit', '-q', '--allow-empty', '-m', 'another host change')
     const again = await dev(repo).done
     expect(again).toMatchObject({ current: { version: `${BASE}.local.2` }, previous: { version: BASE }, removed: [version] })
-    // The release's copy stays; the first dev build's goes with it
     expect(readdirSync(remote('store-backup')).sort()).toEqual([BASE])
 
-    // Back to the release, as `machines.rollback` does it
     const t = tunnel()
     const c: HostControl = {
       exec: (cmd) => t.exec(cmd),
@@ -348,7 +308,6 @@ function wholeCommand(o: {
       step: () => {},
       pollMs: 100,
     }
-    // The release reads the store as the dev builds left it: it is kept, nothing put back
     writeFileSync(data('store.db'), 'written on the dev build')
     expect(await rollbackRemote(c, { current: again.current, previous: again.previous! })).not.toHaveProperty('note')
     expect(running()).toBe(BASE)
@@ -356,7 +315,6 @@ function wholeCommand(o: {
     expect(readFileSync(data('store.db'), 'utf8')).toBe('written on the dev build')
   }, 240_000 * SLOW)
 
-  /** A HostControl for `machines.rollback` and `update`, as LinkedMachine gives one */
   const control = (): HostControl => {
     const t = tunnel()
     return { exec: (cmd) => t.exec(cmd), spec, target: 'box', script: installScript(), hold: () => {}, step: () => {}, pollMs: 100 }
@@ -366,7 +324,6 @@ function wholeCommand(o: {
     await releaseRunning()
     const { repo } = fakeRepo(root)
     const version = `${BASE}.local.1`
-    // It migrates the store past what the release reads, then dies (or a heavy migration outlasts the check)
     await expect(dev(repo, { env: { FAKE_MIGRATES: version, FAKE_BROKEN: version } }).done).rejects.toThrow(
       new RegExp(`it runs Centralu ${BASE.replaceAll('.', '\\.')} again\\. Its store is as it was before the dev build first opened it`),
     )
@@ -405,7 +362,6 @@ function wholeCommand(o: {
 
   it('checks the commit’s protocol against the hub’s own, not against what the machine’s release says', async () => {
     await releaseRunning()
-    // The machine claims protocol 6 (its host off, the installed release's), and so does the commit: the hub speaks another
     const { repo } = fakeRepo(root, { protocol: PROTOCOL_VERSION + 5 })
     await expect(dev(repo, { env: { FAKE_PROTOCOL: String(PROTOCOL_VERSION + 5) } }).done).rejects.toThrow(
       `That commit speaks protocol ${PROTOCOL_VERSION + 5}, and the Centralu this command runs from speaks protocol ${PROTOCOL_VERSION}`,
@@ -426,7 +382,6 @@ function wholeCommand(o: {
   }, 180_000 * SLOW)
 }
 
-// The install scripts ask the machine for its architecture, and only x64 Windows has a build
 describe.runIf(process.platform === 'win32' && process.arch === 'x64')('pnpm remote-dev against a Windows machine over a fake ssh into a real PowerShell (#1036)', () => {
   wholeCommand({
     shell: 'powershell',
@@ -444,14 +399,12 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('pnpm rem
   })
 })
 
-// A Linux remote played by this machine's sh (`linuxRemote`)
 describe.skipIf(process.platform === 'win32')('pnpm remote-dev against a Linux machine over a fake ssh into a real sh (#1036)', () => {
   const NODE_V = '24.21.0'
   wholeCommand({
     shell: 'posix',
     prepare: async (root) => {
       const machine = linuxRemote(root, NODE_V)
-      // git is found where this machine has it; the fake tools come first
       const gitDir = dirname(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim())
       return {
         ...machine,

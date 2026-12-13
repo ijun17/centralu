@@ -5,15 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { CodexClient } from './client.js'
 import { codexLaunch } from './native.js'
 
-/**
- * Starting Codex's platform binary instead of npm's `node` wrapper (#568). The wrapper is a second process per
- * app-server that only forwards signals: about 43 MB of an idle app-server's 160 MB (#561, codex-cli 0.160).
- */
-
 const NPM_ROOT = '/opt/homebrew/lib/node_modules/@openai/codex'
 const NESTED = `${NPM_ROOT}/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex`
 
-/** A file system holding `files`, with `links` resolved by realpath */
 function fakeDeps(over: { files?: Record<string, string>; links?: Record<string, string>; platform?: NodeJS.Platform; arch?: string; native?: boolean; node?: string; launch?: (p: string) => { command: string; args: string[] } } = {}) {
   const files = over.files ?? {}
   const links = over.links ?? {}
@@ -114,10 +108,6 @@ describe('which program a Codex app-server starts from', () => {
   })
 })
 
-/*
- * The real thing, off Windows: an npm layout on disk whose wrapper and binary each leave a mark, started the way every
- * Codex client starts (`CodexClient`, which the session, usage, models, history and delete all use).
- */
 const TRIPLE: Record<string, string> = { 'darwin-arm64': 'aarch64-apple-darwin', 'darwin-x64': 'x86_64-apple-darwin', 'linux-x64': 'x86_64-unknown-linux-musl', 'linux-arm64': 'aarch64-unknown-linux-musl' }
 const triple = TRIPLE[`${process.platform}-${process.arch}`]
 
@@ -139,7 +129,6 @@ describe.skipIf(!triple)('a Codex client on an npm install', () => {
     const wrapper = join(root, 'bin', 'codex.js')
     writeFileSync(wrapper, `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(join(dir, 'ran-wrapper'))}, '1')\nprocess.stdin.resume()\n`)
     chmodSync(wrapper, 0o755)
-    // Leaves its arguments and the wrapper's variables, then runs until its stdin ends, as codex does
     writeFileSync(join(bin, 'codex'), `#!/bin/sh\necho "$* $CODEX_MANAGED_BY_NPM $CODEX_MANAGED_PACKAGE_ROOT" > ${JSON.stringify(join(dir, 'ran-native'))}\ncat > /dev/null\n`)
     chmodSync(join(bin, 'codex'), 0o755)
     symlinkSync(wrapper, join(dir, 'bin', 'codex'))

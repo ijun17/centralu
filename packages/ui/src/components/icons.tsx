@@ -1,10 +1,6 @@
 import type { ReactNode } from 'react'
 import type { MarkKind } from '../store/transcript.js'
 
-/**
- * Icons: SVG in `currentColor`, no emoji (docs/design-system.md §5); emoji differ per OS and carry hue, which this app
- * keeps for the body of a diff. The parent's text-* class decides the colour, so hover and disabled follow.
- */
 export function PlusIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -13,10 +9,6 @@ export function PlusIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/**
- * A gear — settings. Eight even teeth around a hollow centre (computed, so every tooth is the same), drawn with the
- * magnifier's stroke weight beside it in the top bar.
- */
 export function GearIcon({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -31,7 +23,6 @@ export function GearIcon({ size = 16 }: { size?: number }) {
   )
 }
 
-/** The window's own controls where the top bar draws them (Windows): minimize, maximize, restore. Thin, as the OS draws them */
 export function WindowMinIcon({ size = 10 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 10" fill="none" aria-hidden className="shrink-0">
@@ -56,7 +47,6 @@ export function WindowCloseIcon({ size = 10 }: { size?: number }) {
   )
 }
 
-/** A filled square — stop, as on any player */
 export function StopIcon({ size = 10 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden className="shrink-0">
@@ -65,11 +55,6 @@ export function StopIcon({ size = 10 }: { size?: number }) {
   )
 }
 
-/**
- * A ring: how a run ended (the saved commands list), solid when it ended well or was stopped, dashed when it failed, as
- * in the background work list. Drawn, not a bordered span, so it is not read as a capsule. The dash divides the
- * circumference evenly, so no seam shows.
- */
 export function RingIcon({ dashed = false, size = 8 }: { dashed?: boolean; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 8 8" fill="none" aria-hidden className="shrink-0">
@@ -85,7 +70,6 @@ export function RingIcon({ dashed = false, size = 8 }: { dashed?: boolean; size?
   )
 }
 
-/** Two cards, one behind the other — work going on behind the conversation (background tasks) */
 export function BackgroundIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -113,7 +97,6 @@ export function BackgroundIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/** An envelope — the inbox: what waits for the person */
 export function MailIcon({ size = 15 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -129,7 +112,6 @@ export function MailIcon({ size = 15 }: { size?: number }) {
   )
 }
 
-/** A magnifier — search (#529) */
 export function SearchIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -139,7 +121,6 @@ export function SearchIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-/** Three dots — "there is more here". A shape, not a glyph (⋯), so it does not depend on the font */
 export function DotsIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden>
@@ -150,10 +131,6 @@ export function DotsIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/**
- * The crown: an Assistant's role, shared by the sidebar and the session header so a role has one face. A role, not a
- * state, so it does not compete with the border that spins while responding.
- */
 export function CrownIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -167,7 +144,6 @@ export function CrownIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-/** The app (M4 B-2): its row stands among session rows, so it differs from a tool-letter chip by shape */
 export function AppIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -178,7 +154,6 @@ export function AppIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-/** A folder with a plus: add a folder as a project (the sidebar's Projects row) */
 export function FolderPlusIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -193,12 +168,6 @@ export function FolderPlusIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-/**
- * Centralu's mark (#730): the app icon's four panes (`apps/desktop/src-tauri/icons/sources/panes.svg`, #1705), in one
- * ink: three faint, the different one (top right, its inner corner cut) full. Outer corners rounder than inner, as there.
- * It marks a call to Centralu's own tools in a conversation, the points where an agent reaches other sessions,
- * projects, machines or apps. Kind by shape: it is emphasis, never the signal's brightness.
- */
 export function CentraluMarkIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden className="shrink-0">
@@ -220,10 +189,6 @@ export function CloseIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-/**
- * The expand/collapse chevron (docs/design-system.md §5): right when closed, rotated down when open. One glyph rotated,
- * since two drawings differ subtly in weight and jump on toggle.
- */
 export function ChevronIcon({ open, size = 12 }: { open: boolean; size?: number }) {
   return (
     <svg
@@ -245,7 +210,6 @@ export function ChevronIcon({ open, size = 12 }: { open: boolean; size?: number 
   )
 }
 
-/** Back or forward between screens (#374): the same chevron as the fold's, pointing the way it goes */
 export function StepIcon({ dir, size = 14 }: { dir: -1 | 1; size?: number }) {
   return (
     <svg
@@ -267,7 +231,6 @@ export function StepIcon({ dir, size = 14 }: { dir: -1 | 1; size?: number }) {
   )
 }
 
-/** Send. A paper airplane is nearly a universal symbol for "send", so it reads faster than text */
 export function SendIcon({ size = 15 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -282,7 +245,6 @@ export function SendIcon({ size = 15 }: { size?: number }) {
   )
 }
 
-/** Rename: a pencil. Beside delete at a session row's right end, a word would truncate every row's name */
 export function PencilIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -297,11 +259,6 @@ export function PencilIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-/**
- * Run: a filled, drawn triangle (the chevron's rule is about font triangles); an outline reads as described, not
- * pressed. Ink, not canvas, sets perceived size: beside the restart icon's 11-unit circle at 14px, a 7 x 9.2 triangle
- * at 13px looked half as wide, so it fills 8.8 x 10.8 at 15px. Rounded corners, as every other icon's round caps.
- */
 export function PlayIcon({ size = 15 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -313,7 +270,6 @@ export function PlayIcon({ size = 15 }: { size?: number }) {
   )
 }
 
-/** Restart: an arrow circling; the arrowhead makes it read as "around again", not "revert" */
 export function RestartIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -334,7 +290,6 @@ export function RestartIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/** A branching trunk: the worktree manager (#76), read at once as "something git" */
 export function BranchIcon({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -342,7 +297,6 @@ export function BranchIcon({ size = 13 }: { size?: number }) {
       <circle cx="4.5" cy="12.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
       <circle cx="11.5" cy="3.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
       <path d="M4.5 5.1v5.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      {/* Branching and merging in one stroke */}
       <path
         d="M11.5 5.1v1.4a2.4 2.4 0 01-2.4 2.4H6.9"
         stroke="currentColor"
@@ -353,7 +307,6 @@ export function BranchIcon({ size = 13 }: { size?: number }) {
   )
 }
 
-/** Uncommitted changes: a page with the diff's plus over minus, so the sidebar's count does not read as a bare number */
 export function ChangesIcon({ size = 12 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -373,12 +326,6 @@ export function ChangesIcon({ size = 12 }: { size?: number }) {
   )
 }
 
-/*
- * The categories of Settings, one mark each beside its name in the rail. Drawn on the same 16-unit grid and stroke as
- * the sidebar's marks, so the rail reads as the same family.
- */
-
-/** A bell — notifications */
 export function BellIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -393,7 +340,6 @@ export function BellIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/** A screen on a stand — a machine */
 export function MonitorIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -403,7 +349,6 @@ export function MonitorIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/** A circle half filled — appearance (light and dark) */
 export function ContrastIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -413,7 +358,6 @@ export function ContrastIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/** A shield — permissions */
 export function ShieldIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -427,7 +371,6 @@ export function ShieldIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/** A box with a lid — the session archive. Not the bin: the archive is put-away sessions, and a bin invited "empty it" (#1404) */
 export function ArchiveIcon({ size = 14 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
@@ -437,13 +380,8 @@ export function ArchiveIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-/**
- * An icon in a line of text is the text's cap height on its baseline (docs/design-system.md §5, #2332): Pretendard's
- * 0.73em, filling its box; the inline SVG's bottom edge is the baseline a flex row aligns on.
- */
 const CAP_BOX = 'inline-block size-[0.73em] shrink-0 align-baseline'
 
-/** An icon in a line of text, on a 10-unit grid: drawn to fill its cap-height box (`CAP_BOX`) */
 function CapIcon({ children }: { children: ReactNode }) {
   return (
     <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={CAP_BOX}>
@@ -452,7 +390,6 @@ function CapIcon({ children }: { children: ReactNode }) {
   )
 }
 
-/** "From", after a relayed message's source line (#1948): down, then right. Drawn: the font's ⤷ sits high (#2332) */
 const FROM_ARROW = 'M1.75.75v4a2.25 2.25 0 0 0 2.25 2.25h5M6.75 4.75 9 7 6.75 9.25'
 
 export function FromArrowIcon() {
@@ -463,11 +400,6 @@ export function FromArrowIcon() {
   )
 }
 
-/**
- * A line between messages, by its kind (#2338): a fresh conversation, a notice, a failure. On `CapIcon`'s 10-unit
- * grid, set like the mail line's `MailIcon size={12}`: 12px, the glyph about 9px. A compaction has none: its sentence
- * says what happened (owner, 2026-11-22).
- */
 const MARK_PATH: Record<Exclude<MarkKind, 'compaction'>, string> = {
   reset: 'M8.75 5a3.75 3.75 0 1 1-1.1-2.65M5.6 2.35h2.05V.3',
   notice: 'M5 .75 9.5 9.25h-9zM5 3.75v2.5M5 7.6v.1',
@@ -483,7 +415,6 @@ export function MarkIcon({ kind }: { kind: MarkKind }) {
   )
 }
 
-/** A plan step's state (#58), by shape, not hue, at the text's cap height (`CAP_BOX`; docs/design-system.md §5) */
 export function PlanStepIcon({ status }: { status: 'pending' | 'inProgress' | 'completed' }) {
   return (
     <CapIcon>
@@ -498,7 +429,6 @@ export function PlanStepIcon({ status }: { status: 'pending' | 'inProgress' | 'c
   )
 }
 
-/** The person's star on a session (#2633): filled, as a mark that is on */
 export function StarIcon({ size = 11 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="shrink-0">

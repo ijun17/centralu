@@ -1,11 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * The answers an app's capabilities remembered (M4 D-4) — real UI on a mock platform. No card asks any more (owner 12-06
- * Q4): a remembered deny refuses until the person forgets it here, which `apps/external/capabilities.test.ts` checks
- */
-
 type AppInfo = {
   appId: string
   projectId: string | null
@@ -73,7 +68,6 @@ test('a remembered answer shows on the Permissions tab of the record panel, and 
   const rows = pinned.getByTestId('runs-permissions').getByTestId('permission-row')
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0).getByTestId('permission-decision')).toHaveText('denied')
-  // A remembered allow decides nothing now (owner 12-06 Q4); a deny refuses until forgotten
   await expect(rows.nth(1).getByTestId('permission-decision')).toHaveText('outdated')
 
   await rows.nth(0).getByTestId('permission-forget').click()

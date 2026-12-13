@@ -1,7 +1,3 @@
-/**
- * `MailStore`, the v65 tables' queries (docs/plans/mailbox.md §5, §6, M1). Nothing reads them yet; these tests
- * hold the semantics the message service (M2) is built on.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
@@ -71,7 +67,6 @@ describe('writing and the chain', () => {
   })
 
   it('in any reply tree, each root is the first message of the chain, and the chain reaches it', () => {
-    // Seeded random trees: a failing seed can be run again
     for (let seed = 1; seed <= 25; seed++) {
       let s = seed
       const random = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648)
@@ -104,7 +99,6 @@ describe('writing and the chain', () => {
     expect(other).toMatchObject({ duplicate: false, body: 'other sender' })
     expect(again).toMatchObject({ duplicate: true, id: first.id, body: 'first' })
     expect(box.messages.recipients(first.id).map((r) => r.recipient)).toEqual([A])
-    // No key: never a duplicate
     expect(box.messages.insert(mail({ sender: A }), [to(B)]).duplicate).toBe(false)
     expect(box.messages.insert(mail({ sender: A }), [to(B)]).duplicate).toBe(false)
   })
@@ -123,7 +117,6 @@ describe('writing and the chain', () => {
     expect(box.messages.message(b)?.facts).toEqual({})
     expect(box.messages.recipient(a, B)).toMatchObject({ settled: 'done', releasedWhy: null })
     expect(warn).toHaveBeenCalledTimes(1)
-    // A key a newer build added is kept
     db.prepare(`UPDATE mail SET facts = '{"quiet":true,"newer":{"x":1}}' WHERE id = ?`).run(b)
     expect(box.messages.message(b)?.facts).toEqual({ quiet: true, newer: { x: 1 } })
   })
@@ -142,7 +135,6 @@ describe('reading', () => {
 })
 
 describe('delivery', () => {
-  // A withdrawn mail is still delivered: withdrawing takes only its needs-reply mark down (design §5.4)
   it('pendingFor lists what may be delivered, oldest first, withdrawn too; due, held, read and released rows are not', () => {
     const { box, send } = world()
     const ids = [send({ sender: A }, B), send({ sender: A }, to(B, { dueAt: NOW + 1000 })), send({ sender: A }, to(B, { held: 'policy' })), send({ sender: A }, B), send({ sender: A, needsReply: true }, B), send({ sender: A, needsReply: true }, B)]
@@ -255,6 +247,16 @@ describe('handoff and trash', () => {
     expect(box.messages.recipient(own, A)).toBeDefined()
   })
 
+  it('moveRows renames the recipient in the facts of a message the person released, so it is never held again for the heir', () => {
+    const { box, send, db } = world()
+    const released = send({ sender: C, facts: { releasedTo: [A, ORC] } }, A)
+    const other = send({ sender: C, facts: { releasedTo: [ORC] } }, A)
+    expect(box.moves.moveRows(A, B, 'all')).toEqual([released, other])
+    const facts = (id: string) => JSON.parse(db.prepare<[string], { facts: string }>(`SELECT facts FROM mail WHERE id = ?`).get(id)?.facts ?? '{}')
+    expect(facts(released).releasedTo).toEqual([B, ORC])
+    expect(facts(other).releasedTo).toEqual([ORC])
+  })
+
   it('moveRows with a scope moves only mail from those recipients', () => {
     const { box, send } = world()
     const fromC = send({ sender: C, needsReply: true }, A)
@@ -283,7 +285,6 @@ describe('handoff and trash', () => {
   it('moveRole takes a row sent to the role under the Assistant’s new name too (#2133)', () => {
     const { box, send } = world()
     const NEW = 'session:h1/orc2'
-    // A later build writes via 'assistant'; the row waits for the role, not for the session that held it
     const renamed = send({ sender: A, needsReply: true }, to(ORC, { via: 'assistant' }))
     expect(box.moves.moveRole(NEW)).toEqual([renamed])
     expect(box.messages.recipient(renamed, NEW)).toMatchObject({ via: 'assistant' })
@@ -335,7 +336,6 @@ describe('retention (§6.4)', () => {
 describe('what a store must not trust', () => {
   it('insert refuses a reply its own chain answers', () => {
     const { box } = world()
-    // From another machine, a message can arrive before the one it answers (its root given)
     const x = box.messages.insert(mail({ sender: A, replyTo: 'h2.m_y', rootId: 'h2.m_root' }), [to(B)]).id
     expect(() => box.messages.insert(mail({ id: 'h2.m_y', sender: B, replyTo: x, rootId: 'h2.m_root' }), [to(A)])).toThrow(MailConflict)
     expect(() => box.messages.insert(mail({ id: 'h1.m_self', sender: B, replyTo: 'h1.m_self', rootId: 'h1.m_self' }), [to(A)])).toThrow(expect.objectContaining({ what: 'cycle' }))
@@ -430,7 +430,6 @@ describe('what the message service reads (M2)', () => {
     const plain = send({ sender: A }, B)
     const delivered = send({ sender: C }, B)
     const read = send({ sender: A }, B)
-    // Held by an earlier build
     send({ sender: A }, to(B, { held: 'policy' }))
     send({ sender: A }, to(B, { held: 'loop' }))
     const uncertain = send({ sender: A }, to(B, { held: 'uncertain' }))
@@ -455,7 +454,6 @@ describe('what the message service reads (M2)', () => {
     box.delivery.markRead(B, [readNote], NOW)
     box.replies.settle(settled, B, 'done', NOW)
     box.delivery.markRead(B, [settled], NOW)
-    // Watched and unsettled, or unread; not what is read and needs nothing, not what is settled and read, and not mail from the heir itself
     expect(box.moves.movable(B, ORC, 'all')).toEqual([watched, unreadNote, own])
     expect(box.moves.movable(B, C, 'all')).toEqual([watched])
     expect(box.moves.movable(B, ORC, { senders: [C] })).toEqual([unreadNote, own])

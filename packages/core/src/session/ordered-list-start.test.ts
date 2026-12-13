@@ -10,7 +10,6 @@ describe('startNumberedLists (#2242)', () => {
   it('does it under a line of prose of any kind, for a `)` marker, and for `01.`, which CommonMark does not take as a 1', () => {
     expect(startNumberedLists('Questions:\n5) five')).toBe('Questions:\n\n5) five')
     expect(startNumberedLists('text\n01. one')).toBe('text\n\n01. one')
-    // A line that only starts like a heading, a fence or HTML is prose
     expect(startNumberedLists('#1324 Watches\n2. x')).toBe('#1324 Watches\n\n2. x')
     expect(startNumberedLists('`foo()` returns:\n2. x')).toBe('`foo()` returns:\n\n2. x')
     expect(startNumberedLists('~~old~~ text\n2. x')).toBe('~~old~~ text\n\n2. x')
@@ -42,7 +41,6 @@ describe('startNumberedLists (#2242)', () => {
       expect(startNumberedLists(text)).toBe(text)
     }
     expect(startNumberedLists('```\ncode\n```\ntext\n2. two')).toBe('```\ncode\n```\ntext\n\n2. two')
-    // Right under a fence the line is not under prose
     expect(startNumberedLists('```\ncode\n```\n2. two')).toBe('```\ncode\n```\n2. two')
   })
 

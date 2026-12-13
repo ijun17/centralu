@@ -58,10 +58,6 @@ type Rule = {
   sessionId?: string | null
 }
 
-/**
- * The name of a rule's owner (#183): otherwise one command allowed in two projects makes two identical rows. A
- * session-scoped rule uses the session's name; a deleted owner is said, as a blank would be ambiguous again.
- */
 function RuleOwner({ rule }: { rule: Rule }) {
   const name = useStore((s) =>
     rule.scope === 'project'
@@ -81,28 +77,15 @@ function RuleOwner({ rule }: { rule: Rule }) {
   )
 }
 
-/**
- * The window's categories, named after the errand someone arrives with (stop being pinged, take back an always-allow),
- * not the module behind it, which the person cannot know. A new category earns its place; a setting first looks for
- * one it belongs in. Updates (#43) share Background: both answer "what does Centralu do while I am not looking". The
- * shortcut table is in the command palette: it is looked up in passing, not set.
- */
 const CATEGORIES = [
-  // The installation has one Assistant, so its tool is switched here (AssistantSettings); the intro screen points here too
   { id: 'assistant', label: 'Assistant', Icon: CrownIcon },
-  // How the agents any session starts behave; apart from the Assistant, under which they would read as its settings
   { id: 'agents', label: 'Agents', Icon: BranchIcon },
-  // An experimental feature is an app (#81): "unused, it disappears" needs a place to turn it off
   { id: 'apps', label: 'Apps', Icon: AppIcon },
   { id: 'notifications', label: 'Notifications', Icon: BellIcon },
-  // "What happens to my agents when I quit?" (#280): the switch only where a keeper can do it; the category everywhere
-  // (#568), for what happens to idle agents, which every host answers
   { id: 'background', label: 'Background & updates', Icon: BackgroundIcon },
-  // Linked machines (#82): an errand of its own ("link my server", "why is it away"), a list, a form and a prompt
   { id: 'machines', label: 'Machines', Icon: MonitorIcon },
   { id: 'appearance', label: 'Appearance', Icon: ContrastIcon },
   { id: 'permissions', label: 'Permissions', Icon: ShieldIcon },
-  // Deleted sessions (#204): the only place a conversation is deleted for good
   { id: 'archive', label: 'Archive', Icon: ArchiveIcon },
 ] as const
 
@@ -110,43 +93,32 @@ type Category = (typeof CATEGORIES)[number]['id']
 
 const categoryOf = (id: string | undefined): Category | null => CATEGORIES.find((c) => c.id === id)?.id ?? null
 
-/**
- * Settings (E-3, E-4, E-5): saved policies and rules are seen and deleted here. One category at a time from the rail:
- * one scroll reads at three sections and fails at eight, and settings only ever arrive.
- */
 export function Settings() {
   const open = useStore((s) => s.settingsOpen)
-  // Closing gives the keyboard back to where it was, the composer included (#115)
   const toggle = useStore((s) => s.toggleSettings)
   const policy = useStore((s) => notifyPolicyOf(s.prefs))
   const setPolicy = useStore((s) => s.setNotifyPolicy)
   const platform = usePlatform()
   const [category, setCategory] = useState<Category>('notifications')
-  // Another screen asked for a category (a machine's badge in the sidebar opens Machines, #82, #734)
   const request = useStore((s) => s.settingsRequest)
   useEffect(() => {
     const asked = categoryOf(request?.category)
     if (asked) setCategory(asked)
   }, [request])
 
-  // Read each time settings open. A failed read says so, rather than reading as "No saved rules" (#850 item 8)
   const rules = useLoad(() => (open ? platform.rules.list() : null), [open, platform])
 
   useEffect(() => {
     if (!open) return
-    // Not the Esc that cancels a composition in one of its fields (a font name, a machine) (#181)
     const onKey = (e: KeyboardEvent) => isPlainEscape(e) && toggle(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, toggle])
 
-  // A dialog to the keyboard and to a screen reader: focus starts inside and Tab stays there (#842 item 7)
   const panelRef = useRef<HTMLDivElement>(null)
-  // Leaves with its exit (usePresence below), so focus inside it is given back as it closes (#115)
   useFocusReturn(open, panelRef)
   const dialog = useDialogFocus(panelRef, open)
 
-  // Comes down and fades in, and goes the same way (usePresence keeps it for its exit)
   const { shown, leaving } = usePresence(open)
   if (!shown) return null
 
@@ -157,14 +129,11 @@ export function Settings() {
       }`}
       onClick={() => toggle(false)}
       data-testid="settings"
-      // Leaving, it takes no keys and no focus (focusReturn.ts)
       inert={leaving}
     >
       <div
         ref={panelRef}
         {...dialog}
-        /* One size for every category: a window sized to its page jumps as the rail is walked,
-           so the frame stays and the page scrolls inside it */
         className={`flex h-[min(680px,calc(82vh/var(--text-zoom)))] w-[800px] max-w-[calc(92vw/var(--text-zoom))] flex-col overflow-hidden rounded-lg border border-line bg-surface-side shadow-(--shadow-modal) outline-none ${
           leaving ? 'cc-drop-out' : 'cc-drop'
         }`}
@@ -179,21 +148,14 @@ export function Settings() {
         </header>
 
         <div className="flex min-h-0 flex-1">
-          {/* The rail is the index: it says what the window holds
-              without opening anything */}
           <SettingsNav categories={CATEGORIES} current={category} onPick={setCategory} />
 
-          {/* Only the chosen category is built: a hidden control is one a test
-              can pass on and a screen reader can walk into */}
           <div className="min-h-0 flex-1 overflow-y-auto px-7 pb-8 pt-6" data-testid="settings-pane">
             {category === 'assistant' && <AssistantSettings />}
             {category === 'agents' && <AgentLimits />}
             {category === 'apps' && <AppsSettings />}
-            {/* E-5 notification policy */}
             {category === 'notifications' && (
               <SettingsPage title="Notifications" lead="Notifications are the only way to force attention, so use them sparingly.">
-                {/* No "Error", "Once when every session finishes" or "Reset to defaults": the window raises neither
-                    notice (store/events/notices.ts), and a few switches need no reset. Their saved values stay, unread */}
                 <SettingsGroup title="Notify me">
                   {(
                     [
@@ -216,7 +178,6 @@ export function Settings() {
               </SettingsPage>
             )}
 
-            {/* Background and Updates (#43), one page */}
             {category === 'background' && (
               <SettingsPage
                 title="Background & updates"
@@ -242,7 +203,6 @@ export function Settings() {
 
             {category === 'appearance' && <AppearanceSection />}
 
-            {/* E-4 approval rules */}
             {category === 'permissions' && (
               <SettingsPage title="Permissions" lead="Answers you gave once and can take back here.">
                 <SettingsGroup
@@ -284,10 +244,6 @@ export function Settings() {
   )
 }
 
-/**
- * The app list (M4 A-8): a row per external app with its status and reason, per scope. Untrusted and broken apps are
- * listed too, or nothing would say why they do not show up.
- */
 function AppsSettings() {
   const catalog = useAppCatalog()
   const projects = useStore((s) => s.projects)
@@ -306,7 +262,6 @@ function AppsSettings() {
       {catalog.external.length > 0 && (
         <div className="space-y-6" data-testid="settings-external-apps">
           {projectIds.map((pid) => (
-            // A deleted project's apps leave with the host's next list; a missing name lasts only that one tick
             <SettingsGroup key={pid} title={projectLabelOf(projects, pid)}>
               <ul className="divide-y divide-line">
                 {catalog.byProject[pid]!.map((a) => (
@@ -324,7 +279,6 @@ function AppsSettings() {
               </ul>
             </SettingsGroup>
           )}
-          {/* Each linked machine's own apps (#82), under its name: what is done to one here is done on that machine */}
           {Object.keys(catalog.byMachine).map((machine) => (
             <MachineAppsGroup key={machine} machine={machine} apps={catalog.byMachine[machine]!} />
           ))}
@@ -334,7 +288,6 @@ function AppsSettings() {
   )
 }
 
-/** A linked machine's user-folder apps (#82), named by the machine */
 function MachineAppsGroup({ machine, apps }: { machine: string; apps: ExternalCatalogApp[] }) {
   const name = useMachineName(machine)
   return (
@@ -348,22 +301,14 @@ function MachineAppsGroup({ machine, apps }: { machine: string; apps: ExternalCa
   )
 }
 
-/**
- * One external app's row: what it is, its state and why, with a trust button where the reason is untrust. A user-folder
- * app (an approved MCP server too, a viewless app) is removed here (M4 A-7), asking once and saying what stays. A
- * project app is a repository file: git removes it, and the host refuses.
- */
 function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
   const { status } = app
   const stopApp = useStore((s) => s.stopApp)
-  // Kept running for background work (#1236): what for, and Stop, as on its sidebar row
   const busy = app.info.status === 'running' ? (app.info.busy ?? null) : null
   const removeUserApp = useStore((s) => s.removeUserApp)
   const [confirming, setConfirming] = useState(false)
   const [removing, setRemoving] = useState(false)
-  // A linked machine's user-folder app (#82): removed there, so the question names the machine
   const machineName = useMachineName(app.projectId === null ? app.info.machine : null)
-  // The reason folds in and out (design-system.md §9): kept through the fold's exit, so the line does not blank first
   const [reason, setReason] = useState(status.reason)
   if (status.reason !== null && status.reason !== reason) setReason(status.reason)
   return (
@@ -399,11 +344,9 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
         </p>
       </Fold>
       {app.info.status === 'untrusted' && app.projectId && (
-        // The same card as the project's row, with its apps listed (#1141)
         <TrustProjectButton projectId={app.projectId} testId="external-app-trust" className="mt-1.5" />
       )}
       <SecretsLine app={app} />
-      {/* What can be set on the app, on one line under what it says about itself */}
       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 empty:hidden">
         <RunsHereLine app={app} />
         <GridSpanLine app={app} />
@@ -413,7 +356,6 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
           </Button>
         )}
       </div>
-      {/* Another machine's user-folder app (#82) is removed on that machine: `machine` names it, so this computer's app of the same id is never touched */}
       {app.projectId === null &&
         (confirming ? (
           <InlineConfirm
@@ -426,7 +368,6 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
             busy={removing}
             onYes={() => {
               setRemoving(true)
-              // Busy until the row is gone: it goes with the host's rebroadcast, so a success leaves the button off
               void removeUserApp(app.appId, app.info.machine).then((ok) => {
                 if (ok) return
                 setRemoving(false)
@@ -443,16 +384,6 @@ function ExternalAppRow({ app }: { app: ExternalCatalogApp }) {
   )
 }
 
-/**
- * Secrets in an app's row (M4 E), for an app that declares any; collapsed, it counts the unset ones, the likely reason
- * the app is not coming up. The same panel as the pinned view's (`AppSecrets`).
- */
-/**
- * The app's panel size on the grid, in cells (#306) — the person's default for every placement of this app that has
- * no size of its own from the panel's top bar. Without one, the app's recommendation (its manifest's `view.span`)
- * applies, else 1 × 1; the "default" line in the picker names which. Only an app with a view: nothing else has a panel
- * worth sizing.
- */
 function GridSpanLine({ app }: { app: ExternalCatalogApp }) {
   const setting = useStore((s) => s.appSpans[appKeyOf(app.projectId, app.appId, app.info.machine)])
   const setAppSpan = useStore((s) => s.setAppSpan)
@@ -499,10 +430,6 @@ function SecretsLine({ app }: { app: ExternalCatalogApp }) {
   )
 }
 
-/**
- * Approved assistant skills (#71): approved in the conversation's card, seen and deleted here, as a skill that can
- * only be added is worse than none. Deleting restarts the Assistant through the host, so it leaves the prompt at once.
- */
 export function AssistantSkills() {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
@@ -510,8 +437,6 @@ export function AssistantSkills() {
   const skills = loaded.data?.skills ?? []
   const load = () => void loaded.reload()
 
-  // A list that could not be read is said, not hidden (#841): hidden, it would read as "no skills approved", and an
-  // approved one could not be found to delete
   if (skills.length === 0 && loaded.error === null) return null
   return (
     <SettingsGroup testId="assistant-skills" title="Approved skills" hint="Deleting one takes it out of the Assistant's prompt at once.">
@@ -548,34 +473,19 @@ export function AssistantSkills() {
   )
 }
 
-/**
- * Which tool the Assistant runs on, the only agent switch in the app: elsewhere the conversation does not carry over,
- * so a new session is the honest way, but there is only one Assistant. Not started yet, the choice is recorded; alive,
- * it is swapped at once, after a confirmation, as the tool's context goes (the transcript stays, the new process gets
- * a summary).
- */
 function AssistantSettings() {
   const platform = usePlatform()
   const assistantId = useStore((s) => s.assistantId)
   const live = useStore((s) => (s.assistantId ? s.sessions[s.assistantId]?.tool : undefined))
   const chosen = useStore((s) => s.assistantTool)
   const chooseTool = useStore((s) => s.chooseAssistantTool)
-  /*
-   * The session itself, from the host: this run may not have opened it, and the tool it runs on is the truth once it
-   * exists. Read again when this run learns of it (`assistantId`) and after a switch, since a switch of a session
-   * this run has not opened changes nothing that `live` follows. A failed read says so beside the list rather than
-   * showing the first tool as the current one.
-   */
   const peek = useLoad(() => platform.agents.assistantPeek(), [platform], [assistantId])
-  // Holds onto the whole thing that was picked, not just its name — the confirmation dialog never has to hunt for the name again
   const [asking, setAsking] = useState<ToolStatus | null>(null)
   const tools = useTools()
 
-  // With a session, its tool; before one, the choice made this run (the host keeps what it was told, but does not say it)
   const current = live ?? peek.data?.tool ?? chosen ?? (tools[0]?.name ?? null)
 
   const apply = async (tool: ToolName) => {
-    // A refusal is toasted by the store and moves nothing here
     if (await chooseTool(tool)) await peek.reload()
   }
 
@@ -615,8 +525,6 @@ function AssistantSettings() {
             <h2 className="text-md font-medium text-ink">
               Run the Assistant on {asking.label}?
             </h2>
-            {/* Says plainly that a summary loses detail: only the trunk of
-                recent turns goes across, and that is what the person needs before confirming */}
             <p className="mt-2 text-sm leading-body text-ink-muted">
               The current agent process ends and a new one starts.{' '}
               <b className="text-ink">Details it remembers may be lost</b> — each tool keeps its
@@ -653,15 +561,7 @@ function AssistantSettings() {
   )
 }
 
-/**
- * Settings → Agents: how the agents a session starts behave, for every session (the Assistant's included): how deep they
- * may start agents of their own, and which model each difficulty runs (#867, #729). No count limits how many run (design §6).
- *
- * No switch for "Let sessions look at other sessions" (#320): it is always on and the host holds it so, and a switch
- * shown fixed would only be noise.
- */
 function AgentLimits() {
-  // How deep agents may start agents (#867): nothing saved is 1, and every preset keeps to it
   const depth = useStore((s) => agentDepthOf(s.prefs))
   const setPrefs = useStore((s) => s.setPrefs)
   return (
@@ -700,11 +600,6 @@ function AgentLimits() {
   )
 }
 
-/**
- * Whether a linked computer's `auto` session may start one here under `auto` too (#1273: start_agent with a machine,
- * from the computer this one is linked to). On by default; off, such a session runs under Ask here, and the other
- * computer asks the person each time. This computer's own say, for a computer the person shares.
- */
 function HubAutoSwitch() {
   const on = useStore((s) => hubAutoOf(s.prefs))
   const setPrefs = useStore((s) => s.setPrefs)
@@ -727,10 +622,6 @@ function HubAutoSwitch() {
   )
 }
 
-/**
- * When agents compact by themselves (#1376): a share of the model's window, set by Centralu for Claude and Codex alike. On
- * by default at 65%; off, nothing is passed and each agent's own settings decide.
- */
 function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch) => Promise<void> }) {
   const setting = useStore((s) => autoCompactOf(s.prefs))
   const { controlled, share, idleShare, nudge } = setting
@@ -832,7 +723,6 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
                 id="settings-auto-compact-nudge-first"
                 type="range"
                 min={Math.round(MIN_NUDGE_SHARE * 100)}
-                // Below the second share in force, chosen or following the share: a first one above it is held there
                 max={Math.max(Math.round(MIN_NUDGE_SHARE * 100), secondPercent - Math.round(NUDGE_MARGIN * 100))}
                 step={5}
                 className="w-32 accent-ink-muted"
@@ -856,7 +746,6 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
                 id="settings-auto-compact-nudge-second"
                 type="range"
                 min={Math.min(secondMax, Math.max(Math.round(MIN_NUDGE_SECOND * 100), firstPercent + Math.round(NUDGE_MARGIN * 100)))}
-                // Above the first share, and below the share agents compact at: a second reminder after the tool's own compaction would say nothing
                 max={secondMax}
                 step={5}
                 className="w-32 accent-ink-muted"
@@ -875,9 +764,6 @@ function AutoCompactSetting({ setPrefs }: { setPrefs: (patch: UiPreferencesPatch
   )
 }
 
-/**
- * Appearance: the theme, then text (size, fonts, line height), then how the message box sends.
- */
 function AppearanceSection() {
   const modEnter = useStore((s) => s.prefs.sendWithModifierEnter)
   const setPrefs = useStore((s) => s.setPrefs)
@@ -888,8 +774,6 @@ function AppearanceSection() {
       <TypographySection />
 
       <SettingsGroup title="Message box">
-        {/* For multi-line prompts, under the message box, where someone looking for it thinks. No fold switch: short
-            panels fold it (foldWhenShort). Why it is off by default: the protocol's type declaration */}
         <SettingToggle
           checked={modEnter}
           onChange={(on) => setPrefs({ sendWithModifierEnter: on })}
@@ -902,13 +786,8 @@ function AppearanceSection() {
   )
 }
 
-/**
- * Background mode (#280, decision 1: off by default). The text says what keeps running, how to stop it and when it
- * stops by itself: processes kept alive behind no window must not surprise anyone later.
- */
 function BackgroundSection({ port }: { port: BackgroundPort }) {
   const read = useLoad(() => port.get(), [port])
-  // What the keeper answered to the last change, over what it said when the section opened
   const [saved, setSaved] = useState<boolean | null>(null)
   const [error, setError] = useState<string | null>(null)
   const on = saved ?? read.data ?? null
@@ -920,7 +799,6 @@ function BackgroundSection({ port }: { port: BackgroundPort }) {
         disabled={on === null}
         onChange={(next) => {
           setError(null)
-          // Saving holds the switch (`SettingToggle`): a second click raced the keeper's answer to the first
           return port
             .set(next)
             .then(setSaved)

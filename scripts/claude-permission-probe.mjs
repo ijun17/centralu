@@ -1,8 +1,3 @@
-/**
- * Exercise query's argument builder, stopping at the spawn boundary. No CLI, model,
- * or tool runs. SDK 0.3.295 changed --flag value to --flag=value; either is valid.
- * This probes the explicit modes the adapter sends, rather than minifier spelling.
- */
 export function permissionModeFindings(query, cwd) {
   const findings = []
   for (const mode of ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto']) {

@@ -1,15 +1,3 @@
-/**
- * Measured: does switching tools (claude ↔ codex) actually work?
- *
- * This has been a feature in the UI for a long time, but a suspicion came up: "each tool has a
- * different session format — does it actually go in correctly?" By design the conversation does
- * not continue (the confirmation dialog says so). So there is exactly one thing to ask: **after
- * switching, does that session actually work?**
- *
- * The specific spot under suspicion: switchTool clears only externalId and importedFrom, and
- * leaves model, effort, verbosity, and serviceTier alone. What happens when claude's 'sonnet' is
- * carried over into the codex adapter?
- */
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,12 +10,11 @@ const cwd = mkdtempSync(join(tmpdir(), 'switch-probe-'))
 console.log('cwd:', cwd)
 
 const log = (tag: string) => (e: NormalizedEvent) => {
-  if (e.type === 'message_delta') return // the body content is noisy
+  if (e.type === 'message_delta') return
   console.log(`  [${tag}] ${e.type}${'reason' in e && e.reason ? ` (${e.reason})` : ''}`)
   if (e.type === 'error') console.log('      →', JSON.stringify(e).slice(0, 300))
 }
 
-/** Does an answer actually come back — this is the only thing that separates real work from merely appearing to run */
 async function answers(h: { send: (t: string) => void }, tag: string, sink: NormalizedEvent[]) {
   h.send('Reply with exactly: OK')
   const start = Date.now()
@@ -40,7 +27,6 @@ async function answers(h: { send: (t: string) => void }, tag: string, sink: Norm
   return false
 }
 
-// ── 1. Start with claude and pick a model (a common thing for a person to do)
 const claude = new ClaudeAdapter({ userSettings: false })
 const aEvents: NormalizedEvent[] = []
 const a = await claude.createSession(
@@ -52,8 +38,6 @@ const externalId = a.externalId
 console.log('claude externalId:', externalId)
 await a.dispose()
 
-// ── 2. Reproduces switchTool as it was before the fix: only the tool changes, and model is carried
-//    over. (This is the spot this probe originally caught. If it regresses, a 400 shows up here again.)
 console.log('\n── [reproducing pre-fix] switching to codex while carrying model="sonnet" ──')
 const codex = new CodexAdapter({ git: runGit })
 const bEvents: NormalizedEvent[] = []
@@ -69,7 +53,6 @@ try {
   console.log('codex session created: failed —', (e as Error).message)
 }
 
-// ── 3. What the current code does: drops the model when it switches (manager.switchTool)
 console.log('\n── [after the fix] to codex, dropping the model ──')
 const cEvents: NormalizedEvent[] = []
 try {

@@ -8,8 +8,6 @@ import { ENTRIES } from './entries.js'
 import { section, useOf } from './entry.js'
 import { EntryView } from './EntryView.js'
 
-/** Each gallery entry drawn on the server, as the shared-looks test draws components (TokenPages.test.tsx says what that leaves out) */
-// The components read the platform (a key's name), as on the page
 const platform = createMockPlatform()
 const html = (node: ReactNode) => renderToStaticMarkup(<PlatformProvider platform={platform}>{node}</PlatformProvider>)
 

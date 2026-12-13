@@ -5,11 +5,6 @@ import { folderFingerprint, walkCode } from './fingerprint.js'
 import { AppVersions } from './versions.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * Every reader of an app folder walks it the same way (`folder-walk.ts`): what the fingerprint measures is what a
- * version keeps, as deep as an app may nest folders.
- */
-
 let root = ''
 let app = ''
 
@@ -26,9 +21,6 @@ const write = (rel: string, text: string) => {
   writeFileSync(join(app, rel), text)
 }
 
-/**
- * A file in the 12th nested folder: deeper than an older build's walk (8, `Snapshot.depth`), within the shared depth (16)
- */
 const DEEP = 'a/b/c/d/e/f/g/h/i/j/k/l/deep.mjs'
 
 const measured = (dir: string) => {
@@ -61,7 +53,6 @@ describe('one walk over an app folder', () => {
     write('server.mjs', '// v1')
     const versions = new AppVersions(join(root, 'versions'))
     const snap = versions.capture('app', app, 'started')!
-    // What an older build wrote: no depth recorded
     const meta = join(root, 'versions', 'app', snap.id, 'meta.json')
     const { depth: _depth, ...old } = JSON.parse(readFileSync(meta, 'utf8')) as Record<string, unknown>
     writeFileSync(meta, JSON.stringify(old))
@@ -72,7 +63,6 @@ describe('one walk over an app folder', () => {
     versions.restore('app', snap.id, app)
     expect(readFileSync(join(app, 'server.mjs'), 'utf8')).toBe('// v1')
     expect(readFileSync(join(app, DEEP), 'utf8')).toBe('export const v = 1')
-    // Within the depth the version looked at, a file it did not hold is still removed
     expect(existsSync(join(app, 'a/b/c/d/e/f/g/shallow-extra.mjs'))).toBe(false)
   })
 

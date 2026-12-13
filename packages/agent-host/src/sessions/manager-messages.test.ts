@@ -1,7 +1,3 @@
-/**
- * The host through RPC with an in-memory adapter: messages, approvals and what the store keeps of a turn.
- * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,49 +33,29 @@ describe('approvals, read state, and messages', () => {
     expect(adapter.last!.approvals).toEqual([{ requestId: 'r1', decision: 'allow' }])
   })
 
-  /*
-   * A session was completely stuck during dogfooding: the screen showed "Awaiting approval"
-   * with no reaction to clicking it, while the backend's session state was actually idle.
-   *
-   * The cause was process replacement. Changing a permission preset makes the sessions module swap the
-   * process (the drift path in updateSettings), and the new process's approval map starts empty.
-   * So the requestId of the card that was already up existed nowhere, and the adapter
-   * **silently returned** — the screen stayed waiting for an answer forever.
-   */
   it('answering a vanished approval reports it and clears the card from the screen', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
-    adapter.last!.dropApprovals() // simulates the process having been swapped out
+    adapter.last!.dropApprovals()
 
     await expect(
       rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r-stale', decision: 'allow' }),
     ).rejects.toMatchObject({ code: 'approval_gone' })
 
-    // The screen needs evidence to clear the card — otherwise a card that does not go away when clicked is
-    // left behind.
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'approval_resolved', sessionId: s.id, requestId: 'r-stale' }),
     )
   })
 
-  /*
-   * #158: if y is pressed twice on the card (or once each on the card and the rail), by the time
-   * the second response reaches the host the adapter no longer knows that request. Reading that
-   * as "the process was swapped" and broadcasting deny makes a command that just ran show up as
-   * denied on screen and in the transcript.
-   */
   it('a second response to an approval that already landed leaves it alone silently instead of broadcasting a denial', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r1', decision: 'allow' })
-    // The adapter removes an answered request from the pending map — a second response with the same id
-    // gets false back.
     adapter.last!.dropApprovals()
     await rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r1', decision: 'allow' })
 
     const resolved = events.filter((e) => e.type === 'approval_resolved' && e.requestId === 'r1')
     expect(resolved).toEqual([expect.objectContaining({ decision: 'allow' })])
-    // A request that never landed is still a vanished request.
     await expect(
       rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r2', decision: 'allow' }),
     ).rejects.toMatchObject({ code: 'approval_gone' })
@@ -94,18 +70,9 @@ describe('approvals, read state, and messages', () => {
       rpc('agents.respondApproval', { sessionId: s.id, requestId: 'r1', decision: 'always', matcher: 'git push' }),
     ).rejects.toMatchObject({ code: 'approval_gone' })
 
-    // Remembering a command that never even ran as always-allowed would let it slip through silently next
-    // time.
     expect(await rpc('approvals.rules', {})).toEqual([])
   })
 
-  /*
-   * #161: the host broadcasts a recorded event carrying a per-session seq. If that event's schema
-   * does not spell out `seq`, zod silently strips it, the screen's lastSeq falls behind, and a
-   * session that was already read shows an unread dot after a restart (`error` did exactly this).
-   * Send every kind that gets recorded, and check that every event carrying a seq still has it
-   * after parsing, with none skipped.
-   */
   it('events recorded with a seq attached do not lose it after passing through the schema, for every kind', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
@@ -126,7 +93,6 @@ describe('approvals, read state, and messages', () => {
 
     const stamped = events.filter((e) => typeof (e as { seq?: unknown }).seq === 'number')
     const kinds = new Set(stamped.map((e) => e.type))
-    // Not a vacuous test — the recorded kinds actually went out carrying a seq.
     for (const k of ['user_message', 'message_delta', 'reasoning_delta', 'tool_call', 'tool_result', 'approval_request', 'approval_resolved', 'compaction', 'conversation_reset', 'notice', 'app_view', 'error']) {
       expect(kinds, k).toContain(k)
     }
@@ -141,7 +107,6 @@ describe('approvals, read state, and messages', () => {
     const p = await addProject()
     const ended = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: ended.id, text: 'commit it' })
-    // A commit call interrupted before it answered: its result never comes
     adapter.last!.emitToolCall('Bash', 'git commit -m "wip"')
     expect([...internals.pendingCommits.values()]).toEqual([ended.id])
     adapter.last!.finishTurn()
@@ -150,7 +115,6 @@ describe('approvals, read state, and messages', () => {
     const gone = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: gone.id, text: 'commit it' })
     adapter.last!.emitToolCall('Bash', 'git commit -m "wip"')
-    // What its turn's end would have consumed: a restart for a settings change
     internals.restartPolicy.restartAfterTurn.add(gone.id)
     await rpc('agents.deleteSession', { sessionId: gone.id })
     expect(internals.pendingCommits.size).toBe(0)
@@ -162,7 +126,7 @@ describe('approvals, read state, and messages', () => {
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     await rpc('agents.send', { sessionId: s.id, text: 'First message' })
     const msgs = (await rpc('messages.load', { sessionId: s.id, limit: 100 })) as { role: string }[]
-    expect(msgs.length).toBeGreaterThanOrEqual(2) // user + adapter delta
+    expect(msgs.length).toBeGreaterThanOrEqual(2)
     expect(msgs[0]!.role).toBe('user')
   })
 
@@ -184,10 +148,6 @@ describe('approvals, read state, and messages', () => {
   })
 })
 
-/**
- * A session created with an initial prompt. If it is only sent to the adapter and not saved,
- * the record after restarting **starts with the reply** — with no record of what was asked.
- */
 describe('the initial prompt is recorded too', () => {
   it('is stored as a user row, and the user_message event carries a seq', async () => {
     const p = await addProject()
@@ -195,9 +155,7 @@ describe('the initial prompt is recorded too', () => {
       projectId: p.id, cwd: p.path, tool: 'claude', initialPrompt: 'do this from the start',
     })) as { id: string }
 
-    // it went to the adapter, and
     expect(adapter.last!.sent).toEqual(['do this from the start'])
-    // it was recorded too
     const msgs = (await rpc('messages.load', { sessionId: s.id, limit: 10 })) as {
       role: string
       seq: number
@@ -205,27 +163,14 @@ describe('the initial prompt is recorded too', () => {
     }[]
     const first = msgs.find((m) => m.role === 'user')!
     expect(first.payload.text).toBe('do this from the start')
-    // The seq is how the UI's optimistic rendering recognizes its own message — the same contract as send().
     expect(events).toContainEqual(
       expect.objectContaining({ type: 'user_message', sessionId: s.id, seq: first.seq, text: 'do this from the start' }),
     )
-    // What I sent counts as read — the initial prompt must not trigger an unread badge.
     const after = mgr.table.listSessions().find((x) => x.id === s.id)!
     expect(after.lastReadSeq).toBeGreaterThanOrEqual(first.seq)
   })
 })
 
-/**
- * Worktree sessions (a lower-priority option in FR-2).
- *
- * Tested with a real git repository and a temporary worktree root — a fake could not confirm
- * what this feature has to guarantee (**isolation does not quietly break**).
- */
-/**
- * Touched files go out as paths relative to the project (#185). The tool gives absolute paths
- * while the file tree uses relative ones, so the tree's "Edited by agent" marker never once
- * matched.
- */
 describe('the path of a touched file (#185)', () => {
   it('converts paths inside the project to relative, and drops the ones outside', async () => {
     const p = await addProject()
@@ -233,7 +178,7 @@ describe('the path of a touched file (#185)', () => {
     events.length = 0
     adapter.handleOf(s.id)!.emitTouched([
       join(p.path, 'src', 'a.ts'),
-      'src/b.ts', // A relative path is taken relative to the folder the session runs in.
+      'src/b.ts',
       join(p.path, '..', 'elsewhere.ts'),
       '/etc/hosts',
     ])
@@ -243,7 +188,6 @@ describe('the path of a touched file (#185)', () => {
   it('reads a path through a link to the project the same as the project (#428)', async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
-    // The other spelling of the project's folder: macOS's temp folder is a link (/var is /private/var)
     const real = realpathSync.native(p.path)
     const other = real === p.path ? tmpdir() : real
     events.length = 0
@@ -252,11 +196,6 @@ describe('the path of a touched file (#185)', () => {
   })
 })
 
-/*
- * The unit of storage is the **message** (#66), not the delta: a single sentence as nine rows would make 84% of the DB
- * fragments, pagination would lose meaning by counting rows, and the trigram index could not index 1-2 character bodies, which
- * would kill search.
- */
 describe('a streaming message is stored as a single row (#66)', () => {
   const openSession = async () => {
     const p = await addProject()
@@ -267,7 +206,7 @@ describe('a streaming message is stored as a single row (#66)', () => {
   it('multiple chunks become one row, and a trailing empty chunk creates no row', async () => {
     const { s, h } = await openSession()
     for (const part of ['한 ', '번에 ', '뽑게 ', '하면 ', '됩니다.']) h.emitDelta(part)
-    h.emitDelta('') // The empty delta codex sends at the end — the source of 1,853 empty rows.
+    h.emitDelta('')
     h.finishTurn()
     await new Promise((r) => setTimeout(r, 0))
 
@@ -278,7 +217,6 @@ describe('a streaming message is stored as a single row (#66)', () => {
 
   it('a phrase spanning a chunk boundary is searchable once the turn closes', async () => {
     const { h } = await openSession()
-    // "뽑게" straddles two chunks — the kind of thing that could never be found back when a row was a chunk.
     h.emitDelta('한 번에 뽑')
     h.emitDelta('게 하면 됩니다.')
     h.finishTurn()
@@ -297,8 +235,6 @@ describe('a streaming message is stored as a single row (#66)', () => {
 
     const rows = store.messages.loadMessages(s.id, 50)
     expect(rows.map((r) => r.kind)).toEqual(['text', 'tool_call', 'text'])
-    // A row closed at a boundary is indexed too — what was said before a tool call must not be missing from
-    // search.
     expect(store.messages.searchMessages('먼저 살펴보고').length).toBe(1)
   })
 
@@ -312,18 +248,9 @@ describe('a streaming message is stored as a single row (#66)', () => {
     await new Promise((r) => setTimeout(r, 0))
 
     const texts = store.messages.loadMessages(s.id, 50).map((r) => (r.payload as { text?: string }).text)
-    // The fake handle answers send with an echo delta — since there is no boundary between that echo and
-    // "new answer," they correctly form one row.
     expect(texts).toEqual(['what it was saying', 'stop, do this first', 'echo:stop, do this firstnew answer'])
   })
 
-  /*
-   * The frames codex-cli 0.153.4 sent while a command ran and the model polled it with `write_stdin`
-   * (scripts/probe-codex-message-boundary.mts), from the command's start to the end of the turn. The
-   * token-usage and status notifications between them are left out; nothing else is. Between the two
-   * commentary messages there is a terminal interaction (not an item) and a reasoning item with no summary
-   * text, so nothing the host records.
-   */
   const MSG_NOW = 'msg_0c76dd52d2509a27016abfe6b25b1887d0b926d25d4c05f25f'
   const MSG_AGAIN = 'msg_0c76dd52d2509a27016abfe6babe3487d0b8234e8e9d0b4d7b'
   const MSG_DONE = 'msg_0c76dd52d2509a27016abfe6bc240887d0bcd7538c709efc59'
@@ -364,7 +291,6 @@ describe('a streaming message is stored as a single row (#66)', () => {
       ['tool_result', undefined],
       ['text', 'done'],
     ])
-    // Live, the screen starts a new bubble when the stored number changes — so each message carries its own
     const liveSeqs = (id: string) =>
       new Set(events.filter((e) => e.type === 'message_delta' && e.messageId === id && e.text).map((e) => (e as { seq?: number }).seq))
     expect([...liveSeqs(MSG_NOW)]).toEqual([rows[1]!.seq])
@@ -381,10 +307,6 @@ describe('a streaming message is stored as a single row (#66)', () => {
     expect(store.messages.loadMessages(s.id, 50).map((r) => (r.payload as { text?: string }).text)).toEqual(['one row'])
   })
 
-  /*
-   * #1464: the Codex adapter puts a blank line before a second reasoning item's first chunk, to keep its heading off the one
-   * before. When an answer chunk closed the row in between, that chunk starts a new row, which must not start with the blank line.
-   */
   it('a reasoning row never starts with a blank line, and a heading stays apart from the one before it', async () => {
     const { s, h } = await openSession()
     h.emitEvent({ type: 'reasoning_delta', sessionId: s.id, text: '**One**' })
@@ -405,17 +327,13 @@ describe('a streaming message is stored as a single row (#66)', () => {
     writeFileSync(img, Buffer.from('PNG bytes'))
     await mgr.inputs.send(s.id, 'take a look at this screen', [
       { kind: 'image', path: img, name: 'shot.png', mime: 'image/png', bytes: 9 },
-      // A file removed by the 500MB cap cleanup — only the path remains, and the screen shows it as a name
-      // chip.
       { kind: 'image', path: join(dir, 'gone.png'), name: 'gone.png', mime: 'image/png', bytes: 9 },
     ])
 
-    // The DB has no bytes (D-1: path only).
     const raw = store.messages.loadMessages(s.id, 50).find((r) => r.role === 'user')!
     const rawAtts = (raw.payload as { attachments: { data?: string }[] }).attachments
     expect(rawAtts.map((a) => a.data)).toEqual([undefined, undefined])
 
-    // Only a file that still exists gets its bytes attached when served to the screen.
     const served = (await mgr.record.loadMessages(s.id, 50)).find((r) => r.role === 'user')!
     const atts = (served.payload as { attachments: { name: string; data?: string }[] }).attachments
     expect(atts[0]?.data).toBe(Buffer.from('PNG bytes').toString('base64'))
@@ -423,10 +341,6 @@ describe('a streaming message is stored as a single row (#66)', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  /*
-   * #1464 asked whether an image the agent viewed (Codex `imageView`) is stored, or lost on a reload. It is: the row is taken
-   * at once, in order, holding the path of the host's own copy of the bytes, and a read that failed is a row with its reason.
-   */
   it('an image the agent viewed is a stored row with its own copy of the bytes, and one it could not read is a row with the reason (#1464)', async () => {
     const { s, h } = await openSession()
     const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8z8Dwn4EIwESMolGFtFEIAJ2yAhH+Iz4jAAAAAElFTkSuQmCC'
@@ -434,28 +348,17 @@ describe('a streaming message is stored as a single row (#66)', () => {
     h.emitEvent({ type: 'message_image', sessionId: s.id, mime: '', data: '', path: '/elsewhere/gone.png', note: 'the file is gone' })
     const stored = () => store.messages.loadMessages(s.id, 50).filter((r) => r.kind === 'image').map((r) => r.payload as { data?: string; path?: string; name?: string; note?: string })
 
-    // Both rows are taken at once, in order; the first has no bytes in the store, and (once its copy is written) a path of its own
     await vi.waitFor(() => expect(stored()[0]?.path).not.toBe('/elsewhere/shot.png'))
     const [viewed, unread] = stored()
-    // The row's path is the host's own copy; what was viewed stays named, for the line a reload may have to draw instead (#1464)
     expect(viewed).toMatchObject({ data: '', name: '/elsewhere/shot.png', path: expect.stringMatching(/attachments.*\.png$/) })
     expect(unread).toMatchObject({ data: '', path: '/elsewhere/gone.png', name: '/elsewhere/gone.png', note: 'the file is gone' })
 
-    // What a reload serves: the bytes read back from the copy, and the reason as it was
     const served = (await mgr.record.loadMessages(s.id, 50)).filter((r) => r.kind === 'image').map((r) => r.payload as { data?: string; note?: string })
     expect(served[0]?.data).toBe(PNG)
     expect(served[1]).toMatchObject({ data: '', note: 'the file is gone' })
   })
 })
 
-/**
- * A tool's whole record (#221) — a call's `input`, a result's `output` — is kept in the store and goes nowhere else.
- *
- * Not to the UI: one `cat` of a large file would ride the broadcast and every history page. And not to another session
- * (#73): `sessions read` and `find`, the handoff record and the Assistant's memory read the card at
- * most. The secrets below sit where the card does not reach — past the result's first 300 characters, and in an input
- * field the title does not show — so any of them turning up means the record leaked.
- */
 describe('a tool call is kept whole in the store and leaves it only as its card (#221, #73)', () => {
   const INPUT_SECRET = 'INPUT_SECRET_7f3a'
   const OUTPUT_SECRET = 'OUTPUT_SECRET_91c2'
@@ -492,13 +395,11 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
 
   it('another session never reads it: sessions read and find, search, the handoff record, the memory', async () => {
     const { a } = await setup()
-    // Every reader below reads the store; what the store hands out by default is the card
     expect(leaks(store.messages.loadMessages(a.id, 50))).toEqual([])
     expect(leaks(store.messages.loadMessagesFrom(a.id, 0, 50))).toEqual([])
 
     const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
-    // Read in process and through the bridge: the card's title is there, its input and output are not
     for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.isError).toBeFalsy()
       expect(read.text).toContain('npm run build')
@@ -514,11 +415,10 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
     expect(leaks(listed.text)).toEqual([])
 
     const record = await mgr.handoffs.handoffNotes.exportHandoffRecord(a.id, 'codex')
-    expect(record.text).toContain('npm run build') // the card is there…
-    expect(leaks(record.text)).toEqual([]) // …and the record is not
+    expect(record.text).toContain('npm run build')
+    expect(leaks(record.text)).toEqual([])
     expect(leaks(readFileSync(record.path, 'utf8'))).toEqual([])
 
-    // The Assistant's own tool calls are not carried into its next process's prompt either
     adapter.handleOf(orc.id)!.emitToolRecord('c-orc', 'npm run build', input, output)
     await mgr.processes.switchTool(orc.id, 'codex')
     await mgr.processes.resumeSession(orc.id)
@@ -526,15 +426,6 @@ describe('a tool call is kept whole in the store and leaves it only as its card 
   })
 })
 
-/**
- * What a native subagent did (#222) is kept under the card that launched it, and read by nothing but a request for that
- * card's steps.
- *
- * Every reader of a session reads its conversation: a history page, unread, the handoff record and note, `sessions read`,
- * `sessions find`, search, the Assistant's memory. None of them may see a subagent's steps — its tool
- * output reaching another session's prompt is the path #73 closed — and none may count them. The subagent's words may go
- * to the screen that opens its card (the broadcast, `messages.subagent`); its tool input and output go nowhere.
- */
 describe("a subagent's steps are kept under its launch card and read by nothing else (#222, #73)", () => {
   const AGENT = 'toolu_agent_launch'
   const INPUT_SECRET = 'SUB_INPUT_SECRET_5d1e'
@@ -552,7 +443,6 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     step(sessionId, { type: 'message_delta', role: 'assistant', text: `The boundaries test holds. ${WORDS}` }),
   ]
 
-  /** A parent mid-answer when its subagent's steps arrive, as a background agent's do (#98's measured ordering) */
   const setup = async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as SessionInfo
@@ -583,7 +473,6 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
       [4, 'assistant', 'text'],
     ])
     expect(full.map((r) => r.payload)).toMatchObject([{}, { input: { pattern: INPUT_SECRET } }, { output }, {}])
-    // Another card's steps are another card's
     expect(store.messages.loadSubagentMessages(a.id, 'toolu_other')).toEqual([])
   })
 
@@ -591,10 +480,8 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     const { a, before, lastSeq } = await setup()
     const rows = storedRows(store, a.id)
     expect(leaks(rows)).toEqual([])
-    // The person's message, the fake adapter's echo of it, the Agent card, and the parent's paragraph in one row
     expect(rows.map((r) => `${r.role}:${r.kind}`)).toEqual(['user:text', 'assistant:text', 'system:tool_call', 'assistant:text'])
     expect((rows[3]!.payload as { text: string }).text).toBe('While it works, here is what I know.')
-    // Unread counts the conversation: the steps moved no seq, so a session read up to its last message stays read
     expect(lastSeq()).toBe(before)
     expect(lastSeq()).toBe(rows.at(-1)!.seq)
   })
@@ -607,14 +494,11 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(leaks(sent, [INPUT_SECRET, OUTPUT_SECRET])).toEqual([])
     expect(sent.at(-1)).toMatchObject({ parentCallId: AGENT, step: { type: 'message_delta', text: `The boundaries test holds. ${WORDS}` } })
 
-    // Opening the card reads them, as cards
     const page = (await rpc('messages.subagent', { sessionId: a.id, parentCallId: AGENT })) as StoredMessage[]
     expect(page.map((r) => r.seq)).toEqual([1, 2, 3, 4])
     expect(leaks(page, [INPUT_SECRET, OUTPUT_SECRET])).toEqual([])
     expect(leaks(page, [WORDS, THOUGHT])).toEqual([WORDS, THOUGHT])
-    // Paging forward
     expect(((await rpc('messages.subagent', { sessionId: a.id, parentCallId: AGENT, afterSeq: 2, limit: 1 })) as StoredMessage[]).map((r) => r.seq)).toEqual([3])
-    // A history page never carries them
     expect(leaks(await rpc('messages.load', { sessionId: a.id, limit: 50 }))).toEqual([])
   })
 
@@ -622,7 +506,6 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     const { a } = await setup()
     const orc = await mgr.assistantSlot.assistant()
     const tools = adapter.lastCentraluTools!
-    // Read in process and through the bridge: the parent's words are there, its subagent's are not
     for (const read of [await tools.run('sessions', { action: 'read', args: { sessionId: a.id } }), await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'read', args: { sessionId: a.id } })]) {
       expect(read.text).toContain('here is what I know.')
       expect(leaks(read.text)).toEqual([])
@@ -640,7 +523,6 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
     expect(leaks(record.text)).toEqual([])
     expect(leaks(readFileSync(record.path, 'utf8'))).toEqual([])
 
-    // The Assistant's own subagent is not carried into its next process's prompt either
     for (const e of subagentWork(orc.id)) adapter.handleOf(orc.id)!.emitEvent(e)
     await mgr.processes.switchTool(orc.id, 'codex')
     await mgr.processes.resumeSession(orc.id)
@@ -657,11 +539,6 @@ describe("a subagent's steps are kept under its launch card and read by nothing 
   })
 })
 
-/**
- * A failed turn **is recorded** (#107). An error that only changed state and passed through would save no row: a turn that died
- * with a 400 would leave an empty reply in its place, and reopening it would give no way to know why it was empty (the shape of
- * a real incident: the rollout had the full text, and the app had not one character of it).
- */
 describe('a failed turn is recorded (#107)', () => {
   it('an error is stored as a marker row, and the session state becomes error', async () => {
     const p = await addProject()
@@ -678,11 +555,6 @@ describe('a failed turn is recorded (#107)', () => {
   })
 })
 
-/**
- * What the agent tools tell the person (#304): a fresh conversation, a notice, a model switch the tool made. The
- * shapes are what the adapters emit for the measured payloads (Claude's `/clear` and hook block, Codex's
- * configuration warning).
- */
 describe('resets, notices and switches the tool made (#304)', () => {
   const start = async (model?: string) => {
     const p = await addProject()
@@ -699,7 +571,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
     const text = 'Codex is ignoring 2 unrecognized configuration settings.'
     const create = adapter.createSession.bind(adapter)
     adapter.createSession = async (opts, emit) => {
-      // Measured: configWarning arrives while thread/start is answered, before the adapter hands its session back
       emit({ type: 'notice', sessionId: opts.sessionId, level: 'warning', text, oncePerSession: true })
       const h = await create(opts, emit)
       h.emitEvent({ type: 'notice', sessionId: opts.sessionId, level: 'warning', text, oncePerSession: true })
@@ -724,18 +595,12 @@ describe('resets, notices and switches the tool made (#304)', () => {
     expect(listed.context).toBeNull()
   })
 
-  /*
-   * A compaction that says its size moves the gauge there (#1282). Seen: the marker said "964k → 8.8k" and the gauge
-   * kept "Context 96%", for good once the next turn failed and no turn-end reading came.
-   */
   it('a compaction that reports its size moves the context gauge there, as an estimate in the known window (#1282)', async () => {
     const { s, h } = await start()
     const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).find((x) => x.id === s.id)!.context
-    // With no reading yet the window is unknown, so the gauge stays empty
     h.emitEvent({ type: 'compaction', sessionId: s.id, failed: false, before: 964_000, after: 8_800 })
     expect(await listed()).toBeNull()
 
-    // A failed one shrank nothing; one with no size (Codex's) waits for the tool's next reading
     h.emitContext(964_000, 1_000_000)
     h.emitEvent({ type: 'compaction', sessionId: s.id, failed: true, reason: 'Not enough messages to compact.' })
     h.emitEvent({ type: 'compaction', sessionId: s.id, failed: false })
@@ -744,7 +609,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
     h.emitEvent({ type: 'compaction', sessionId: s.id, failed: false, before: 964_000, after: 8_800 })
     const want = { used: 8_800, window: 1_000_000, exactness: 'estimate' }
     expect(await listed()).toEqual(want)
-    // Stored with the session, as a turn-end reading is: the next host reads it back
     expect(store.sessions.listSessions().find((x) => x.id === s.id)!.context).toEqual(want)
   })
 
@@ -755,7 +619,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
     h.emitEvent({ type: 'notice', sessionId: s.id, level: 'warning', text: warning, oncePerSession: true })
     await rpc('agents.restartSession', { sessionId: s.id })
     adapter.last!.emitEvent({ type: 'notice', sessionId: s.id, level: 'warning', text: warning, oncePerSession: true })
-    // A notice that is not marked is said every time: a hook blocking two prompts blocked two prompts
     adapter.last!.emitEvent({ type: 'notice', sessionId: s.id, level: 'warning', text: 'blocked by hook' })
     adapter.last!.emitEvent({ type: 'notice', sessionId: s.id, level: 'warning', text: 'blocked by hook' })
 
@@ -769,7 +632,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
       type: 'settings_changed', sessionId: s.id, model: 'claude-sonnet-4-6', effort: null, verbosity: null, serviceTier: null, by: 'tool',
     })
 
-    // The process already runs with it: not swapped
     expect(adapter.last).toBe(h)
     expect(h.disposed).toBe(false)
     const listed = ((await rpc('sessions.list', {})) as SessionInfo[]).find((x) => x.id === s.id)!
@@ -777,10 +639,8 @@ describe('resets, notices and switches the tool made (#304)', () => {
     expect(events.filter((e) => e.type === 'settings_changed')).toEqual([
       { type: 'settings_changed', sessionId: s.id, model: 'claude-sonnet-4-6', effort: null, verbosity: null, serviceTier: null, by: 'tool' },
     ])
-    // Not a choice the person made — the project's remembered default stays as it was
     const defaults = ((await rpc('projects.list', {})) as { id: string; defaultModels: Record<string, unknown> }[]).find((x) => x.id === p.id)
     expect(defaults?.defaultModels.claude).toBeUndefined()
-    // Saving the same model afterwards is not a change to the running process either
     await rpc('agents.updateSettings', { sessionId: s.id, model: 'claude-sonnet-4-6' })
     expect(adapter.last).toBe(h)
   })
@@ -789,7 +649,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
     const { s, h } = await start('opus')
     await rpc('agents.send', { sessionId: s.id, text: 'work' })
     await rpc('agents.updateSettings', { sessionId: s.id, model: 'haiku' })
-    // The person's own save was announced (#659); the tool's switch after it is not, since nothing was recorded
     expect(events.filter((e) => e.type === 'settings_changed')).toMatchObject([{ model: 'haiku', person: true }])
     events.length = 0
     h.emitEvent({
@@ -804,7 +663,6 @@ describe('resets, notices and switches the tool made (#304)', () => {
   })
 })
 
-/** Done on a session in error (#1549): the mark goes, the transcript keeps the error line */
 describe("clearing a session's error (#1549)", () => {
   const failed = async () => {
     const p = await addProject()

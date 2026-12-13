@@ -8,12 +8,6 @@ import { SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'
 import reportServerDeaths, { deathLines, readDeaths } from '../e2e/web-server-report.js'
 
-/*
- * The e2e dev servers' keeper (scripts/e2e-web-server.mjs, #651). Playwright starts a `webServer` once, so a vite
- * that died mid-run (a V8 abort under Node 26.9) failed every later test with ERR_CONNECTION_RESET. These run the
- * script against a stand-in server that dies when asked to.
- */
-
 const root = fileURLToPath(new URL('..', import.meta.url))
 const SCRIPT = join(root, 'scripts', 'e2e-web-server.mjs')
 
@@ -21,11 +15,9 @@ const running: ChildProcess[] = []
 const urls: string[] = []
 afterEach(async () => {
   for (const c of running.splice(0)) if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL')
-  // The stand-in outlives a killed keeper (a shell stands between them): asked to die, it ends with nobody to restart it
   for (const u of urls.splice(0)) await fetch(`${u}/die`).catch(() => {})
 })
 
-/** A server that answers with its life number, and exits with 134 (an abort's code) when asked for /die */
 function standIn(dir: string): string {
   const file = join(dir, 'server.mjs')
   writeFileSync(
@@ -55,7 +47,6 @@ function supervise(args: string[], env: NodeJS.ProcessEnv = {}): { child: ChildP
   return { child, stderr: () => err, exited }
 }
 
-/** The life number the server answers with, or 0 while nothing answers */
 const lifeAt = (url: string): Promise<number> =>
   fetch(url)
     .then((r) => r.text())
@@ -73,13 +64,11 @@ describe('the e2e dev server keeper (#651)', () => {
     const events = join(dir, 'events.jsonl')
     const s = supervise(['--url', url, '--', node, `"${standIn(dir)}"`, String(port), `"${join(dir, 'lives')}"`], { E2E_WEB_SERVER_EVENTS: events })
     await expect.poll(() => lifeAt(url), { timeout: 15_000 * SLOW }).toBe(1)
-    // The ready check has to have seen it before the death counts as mid-run
     await new Promise((r) => setTimeout(r, 600))
     await fetch(`${url}/die`).catch(() => {})
     await expect.poll(() => lifeAt(url), { timeout: 15_000 * SLOW }).toBe(2)
     expect(s.stderr()).toMatch(/died mid-run \(exit code 134\).*Starting it again \(1 of 3\)/)
     expect(readFileSync(join(dir, 'lives'), 'utf8')).toBe('2')
-    // Recorded for the report after the run
     expect(readDeaths(events)).toEqual([{ url, how: 'exit code 134', restarted: true }])
   }, 30_000 * SLOW)
 
@@ -109,7 +98,6 @@ describe('the e2e dev server keeper (#651)', () => {
     expect(servers.length).toBeGreaterThanOrEqual(4)
     for (const w of servers) {
       expect(w.command).toMatch(new RegExp(`^node \\.\\./scripts/e2e-web-server\\.mjs --url ${w.url} -- "pnpm --filter @cc/web exec vite build .* && pnpm --filter @cc/web exec vite preview .*--port ${new URL(w.url!).port} --strictPort"$`))
-      // A webServer command runs in the config's folder, e2e/, unless it says otherwise
       expect(w.cwd).toBeUndefined()
     }
   })

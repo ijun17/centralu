@@ -12,8 +12,6 @@ import type { ProjectPort } from './projects.js'
 import type { PlatformCapabilities, SystemPort } from './system.js'
 import type { CommandRunPort, TerminalPort } from './terminal.js'
 
-// The only outside world ui knows; the port signature rules are docs/platform-abstraction.md §2
-
 export * from './common.js'
 export * from './agents.js'
 export * from './projects.js'
@@ -50,9 +48,7 @@ export interface Platform {
   mail: MailPort
   requests: HostRequestsPort
   diagnostics: DiagnosticsPort
-  /** Only where the host outlives the window (desktop, through the keeper, #280) */
   background?: BackgroundPort
-  /** Only in the desktop app, with or without the keeper (#352) */
   relaunch?: RelaunchPort
   capabilities: PlatformCapabilities
   dispose(): Promise<void>

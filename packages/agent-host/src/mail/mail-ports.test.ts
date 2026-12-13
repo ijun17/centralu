@@ -6,23 +6,12 @@ import { A, B, addr, world } from './messages.test-helpers.js'
 import type { MailImpl } from './port.js'
 import { remoteMail } from './remote-mail.js'
 
-/**
- * One suite for the mailbox port's two implementations (design §10 "포트마다 시험 묶음 하나를 로컬·원격 구현에 두 번"): this computer's
- * mailbox, and a linked computer's over a fake link whose other side is a second mailbox. In each world `a` writes to `b`, which lives
- * on the side the implementation writes to; `b` archived there refuses new mail
- */
-
 type World = {
   impl: MailImpl
-  /** The bodies `b` was sent, where `b` lives */
   bInbox: () => string[]
-  /** Archives `b` where it lives */
   archiveB: () => void
-  /** A mail from `b` to `a`, as `a`'s side keeps it */
   fromB: (text: string) => string
-  /** A mail `a` sent `b`, as `a`'s side keeps it */
   toB: (text: string) => string
-  /** What became of `a`'s side's copy for `b` of mail `id` */
   settled: (id: string) => string | null | undefined
 }
 
@@ -41,12 +30,10 @@ function localWorld(): World {
 function remoteWorld(): World {
   const here = world()
   const there = world()
-  // The fake link: the host there writes the mail with its own checks, or refuses it and nothing is written
   const across = {
     send: async (caller: string, input: { to: string; text: string; needsReply: boolean; replyTo?: string; ends?: boolean }) => {
       try {
         const m = input.replyTo ? there.mail.send(addr(caller), { to: input.to, text: input.text, needsReply: false }) : there.mail.send(addr(caller), input)
-        // The copy on the caller's side, as the link writes it once the other side took it
         here.mail.sentAcross(addr(caller), { id: m.id, to: input.to, text: input.text, needsReply: input.needsReply, ...(input.replyTo ? { replyTo: input.replyTo } : {}) })
         const ended = input.replyTo && input.ends !== false ? here.mail.answeredAcross(addr(caller), m.id, input.replyTo) : { ended: null, withdrawn: [] }
         return { ok: true as const, messageId: m.id, to: 'beta', address: input.to, computer: 'Box', ...ended }
@@ -93,7 +80,6 @@ describe.each([
     expect(w.bInbox()).toEqual(['the first'])
   })
 
-  // docs/plans/mail-kinds.md §2.2 rule 2: a note ends nothing, on one's own mail too
   it("writes a note under one's own mail to its recipient, and leaves that mail's mark on", async () => {
     const w = make()
     const own = w.toB('the plan')
@@ -106,7 +92,6 @@ describe.each([
 
 describe('the one mailbox port', () => {
   const FAR = 'session:hub-bbbbbbbb/m1.w'
-  /** Which implementation wrote each mail, to which address */
   function ports(caller: { askedBy: string | null; fromHub: boolean } = { askedBy: null, fromHub: false }) {
     const w = world()
     const wrote: string[] = []
@@ -121,9 +106,7 @@ describe('the one mailbox port', () => {
       assistantAddress: () => null,
       signedOut: async () => null,
       address: (id) => (id === 'm1.w' ? FAR : addr(id)),
-      // Mail `b` sent reads as sent from the linked computer's session when `farB` is set
       records: { message: (id) => { const m = w.records.messages.message(id); return m && farB.on && m.sender === B ? { ...m, sender: FAR } : m }, recipient: (id, r) => w.records.messages.recipient(id, r), roleVia: w.records.messages.roleVia,
-        // Mail sent to `b` reads as sent to the linked computer's session when `farB` is set
         recipients: (id) => w.records.messages.recipients(id).map((r) => (farB.on && r.recipient === B ? { ...r, recipient: FAR } : r)) },
       across: { foreign: (a) => a === FAR, parentHost: () => 'hub-bbbbbbbb', personTarget: () => null, shownAddress: () => null },
       note: () => {},

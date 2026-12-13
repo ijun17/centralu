@@ -10,12 +10,6 @@ import { PROJECT_APPS, plantApp } from './test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * A root app (#1141): a registered project whose own folder has `centralu.app.json` is an app. Its key is the project's
- * id and the manifest's id; its trust is the project's; adding or removing the file is seen live, and what is kept
- * under its key outlives the file. The design: docs/plans/root-apps.md.
- */
-
 const APP = fileURLToPath(new URL('./test-fixtures/env-app.mjs', import.meta.url))
 
 let fixture = ''
@@ -26,7 +20,6 @@ let rt: ExternalApps
 
 const root = () => rt.list().find((a) => a.projectId === 'p1' && a.root === true)
 const ref: AppRef = { projectId: 'p1', appId: 'board' }
-/** The event the folder watcher delivers for the project root, injected as discovery.test.ts does */
 const deliverRoot = () => (rt as unknown as { watchers: { onChange: (key: string, dirs: string[]) => void } }).watchers.onChange('p1', [''])
 
 function writeManifest(over: Record<string, unknown> = {}, raw?: string): void {
@@ -46,7 +39,6 @@ function writeManifest(over: Record<string, unknown> = {}, raw?: string): void {
 beforeEach(() => {
   fixture = tempRoot('cc-apps-root-')
   dataRoot = join(fixture, 'data')
-  // The folder's name is the person's, not the app's id: no folder-name rule for a root app
   projRoot = join(fixture, 'My Board Project')
   mkdirSync(dataRoot)
   mkdirSync(projRoot)
@@ -70,7 +62,6 @@ describe('a manifest at a project root', () => {
     writeManifest()
     rt.refresh()
     expect(root()).toMatchObject({ appId: 'board', projectId: 'p1', root: true, dir: projRoot, status: 'stopped', trusted: true, error: null })
-    // A plain project has none, and an inner app is not marked root
     plantApp(join(projRoot, ...PROJECT_APPS), 'notes')
     rt.refresh()
     expect(rt.list().find((a) => a.appId === 'notes')).not.toHaveProperty('root')
@@ -108,7 +99,6 @@ describe('a manifest at a project root', () => {
     expect(scanProject(projRoot).watch).toContain('')
     writeManifest()
     mkdirSync(join(projRoot, 'ui'))
-    // And the root app's own subfolders, as an app folder's are
     expect(scanProject(projRoot).watch).toEqual(expect.arrayContaining(['', 'ui', '.centralu/apps/notes']))
   })
 
@@ -126,7 +116,6 @@ describe('a manifest at a project root', () => {
     rmSync(join(projRoot, MANIFEST_FILE))
     deliverRoot()
     expect(root()).toBeUndefined()
-    // The project and its inner app are untouched
     expect(rt.list().map((a) => a.appId)).toEqual(['notes'])
 
     writeManifest()
@@ -188,13 +177,11 @@ describe('versions of a root app', () => {
     rt.refresh()
     expect((await rt.call(ref, 'version', {}, { kind: 'view' })).status).toBe('ok')
     const [v1] = rt.snapshots(ref)
-    // The person's own work in the project since, not part of that version
     writeFileSync(join(projRoot, 'version.txt'), 'v2')
     writeFileSync(join(projRoot, 'notes-for-me.md'), 'mine')
     rt.restoreVersion(ref, v1!.id)
     expect(readFileSync(join(projRoot, 'version.txt'), 'utf8')).toBe('v1')
     expect(readFileSync(join(projRoot, 'notes-for-me.md'), 'utf8')).toBe('mine')
-    // And the state before the restore was kept first, so the restore can be undone
     expect(rt.snapshots(ref).map((s) => s.reason)).toContain('before restore')
   })
 
@@ -205,7 +192,6 @@ describe('versions of a root app', () => {
     expect((await rt.call(ref, 'version', {}, { kind: 'view' })).status).toBe('ok')
     const [v1] = rt.snapshots(ref)
     writeFileSync(join(projRoot, 'version.txt'), 'v2')
-    // Past what a version may hold (64 MiB), so the copy taken before a restore fails
     writeFileSync(join(projRoot, 'big.bin'), Buffer.alloc(65 * 1024 * 1024))
     expect(() => rt.restoreVersion(ref, v1!.id)).toThrow(/Could not keep a copy of the current files first \(the app folder is larger than .*so nothing was restored/)
     expect(readFileSync(join(projRoot, 'version.txt'), 'utf8')).toBe('v2')

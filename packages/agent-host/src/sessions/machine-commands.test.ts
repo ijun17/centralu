@@ -13,12 +13,6 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { addressOf, wireHostMail } from './host-mail.test-helpers.js'
 
-/**
- * The Assistant's commands for linked machines (#1219): each reaches the hub's links as the Machines screen does,
- * a change to a machine or to this computer's reach only after the person's card, reconnecting and Auto reconnect
- * without one, and every refusal that can be known first before any card. The links here record what they were asked;
- * links/links.test.ts runs the same commands against a real hub.
- */
 const COMMANDS = [
   'add_machine',
   'install_machine',
@@ -64,23 +58,17 @@ function machine(over: Partial<MachineInfo>): MachineInfo {
   } as MachineInfo
 }
 
-/** The hub's links as the commands reach them: what each call was, and the machines as they are after it */
 function fakeOps() {
   const calls: unknown[][] = []
   const machines: MachineInfo[] = [machine({})]
   const probes = new Map<string, MachineProbe>()
-  /** What `ssh -G` resolves a target to; a target not set here resolves to itself */
   const resolved = new Map<string, Awaited<ReturnType<MachineOps['resolve']>>>()
   let refusal: string | null = null
   let activity: HostActivity | null = null
   let sshHosts: SshHostList = { configFile: '~/.ssh/config', hosts: [], notes: [] }
-  /** Why the hub starts no host on the first machine just now (#1143), or null */
   let heldBack: string | null = null
-  /** How long an update takes, to be answered while it still runs (#1399) */
   let slowUpdateMs = 0
-  /** Why an update fails once it has run for `slowUpdateMs`, or null */
   let updateFails: string | null = null
-  /** Whether the machines follow this hub's version under its automatic updates (#1508, `Links.followsHub`) */
   let follows = false
   const find = (id: string) => machines.find((m) => m.id === id)!
   const o: MachineOps = {
@@ -169,7 +157,6 @@ function fakeOps() {
     setSshHosts: (list: SshHostList) => {
       sshHosts = list
     },
-    /** The first machine as the hub has it now */
     patch: (over: Partial<MachineInfo>) => void Object.assign(machines[0]!, over),
     holdBack: (why: string | null) => {
       heldBack = why
@@ -187,7 +174,6 @@ function fakeOps() {
     running: (a: Partial<HostActivity> | null) => {
       activity = a && { working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0, ...a }
     },
-    /** The calls that changed something, leaving out the reads and the pre-checks */
     changes: () => calls.filter((c) => !['resolve', 'probe', 'installRefusal', 'activity', 'sshHosts'].includes(c[0] as string)),
   }
 }
@@ -220,7 +206,6 @@ describe('add_machine', () => {
     ops.resolved.set('box', { hostName: 'box.lan', user: 'me', port: 2222, proxyCommand: 'ssh -W %h:%p jump', proxyJump: null, error: null })
     const orc = await mgr.assistantSlot.assistant()
     const { question, r } = await answered(orc.id, 'add_machine', { sshTarget: 'box' }, 'allow', async () => {
-      // Only ssh -G so far, which opens no connection: the person's keys have reached nothing
       expect(ops.calls).toEqual([['resolve', 'box']])
     })
     expect(question).toContain('Link box as the machine box? ssh resolves it to me@box.lan, port 2222, through ProxyCommand ssh -W %h:%p jump.')
@@ -281,7 +266,6 @@ describe('add_machine', () => {
     ops.probes.set('me@box', posix('me@box'))
     const orc = await mgr.assistantSlot.assistant()
     const { r } = await answered(orc.id, 'add_machine', { sshTarget: 'me@box' }, 'allow', async () => {
-      // Linked meanwhile, from the Machines screen
       ops.ops.add({ name: 'Box', sshTarget: 'me@box', shell: 'posix' })
     })
     expect(r.isError).toBe(true)
@@ -308,7 +292,6 @@ describe('add_machine', () => {
       expect(r.text, JSON.stringify(args)).toMatch(reason)
       expect(card(orc.id), JSON.stringify(args)).toBeUndefined()
     }
-    // Only ssh -G ran, and only for the one target that got that far
     expect(ops.calls).toEqual([['resolve', 'me@broken']])
   })
 })
@@ -324,14 +307,12 @@ describe('install_machine', () => {
     expect(update.question).toContain('stops the Centralu there')
     expect(update.question).toContain('no turn is running there now, and if one starts the update waits for it')
     expect(update.r.text).toContain('Updated to Centralu 9.9.9-test.1 on Laptop.')
-    // Always when idle: the Assistant never stops a turn (#1399)
     expect(ops.changes()).toEqual([
       ['install', 'laptop'],
       ['update', 'laptop', 'idle'],
     ])
   })
 
-  // #1399: an update of a machine with sessions in a turn never stops them on an Assistant's say
   it('names the turns running there on the update card, and what Allow means: update when idle, stopping nothing before', async () => {
     ops.running({ working: 3, approvals: 1, terminals: 2 })
     const orc = await mgr.assistantSlot.assistant()
@@ -344,7 +325,6 @@ describe('install_machine', () => {
     expect(ops.changes()).toEqual([['update', 'laptop', 'idle']])
   })
 
-  // #1508: the catch-up the hub's automatic updates cover needs no card, as machines.update does not; it still waits for the turns
   it('updates without a card when the machine follows this hub under its automatic updates, waiting for the turns there', async () => {
     ops.running({ working: 2 })
     ops.follow(true)
@@ -354,7 +334,6 @@ describe('install_machine', () => {
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('Updated to Centralu 9.9.9-test.1 on Laptop.')
     expect(ops.changes()).toEqual([['update', 'laptop', 'idle', 'unasked']])
-    // An install is never a catch-up: it still asks
     const install = await answered(orc.id, 'install_machine', { machine: 'laptop' }, 'deny')
     expect(install.question).toContain('Install')
   })
@@ -392,7 +371,6 @@ describe('install_machine', () => {
     expect(ops.changes()).toEqual([['update', 'laptop', 'idle']])
   })
 
-  // #2478: on a host with mail, Centralu's word is a notice in the caller's mail, not text put into its conversation (turn-owned-by-no-one.md P10)
   it('tells a caller that reads mail by a Centralu notice in its mail, once for each update, due to wake it as mail does', async () => {
     wireHostMail(mgr, store)
     ops.running({ working: 2 })
@@ -403,10 +381,8 @@ describe('install_machine', () => {
     expect((await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r.text).toContain('is still under way')
     await eventually(() => notices().length === 1)
     expect(notices()[0]!.body).toContain('did not finish: the update of Laptop was cancelled while it waited')
-    // The same words again are another update's end, told again
     expect((await answered(orc.id, 'install_machine', { machine: 'laptop', action: 'update' }, 'allow')).r.text).toContain('is still under way')
     await eventually(() => notices().length === 2)
-    // Due, not held and not quiet: delivery wakes the caller with it as with any mail (`MailDelivery`), and its conversation gets no relayed text
     const row = store.mailbox.messages.recipient(notices()[0]!.id, addressOf(orc.id))
     expect(row).toMatchObject({ held: null, deliveredAt: null, settled: null })
     expect(row!.dueAt).toBeLessThanOrEqual(Date.now() + 60_000)
@@ -451,7 +427,6 @@ describe('remove_machine', () => {
     const notices = () => store.mailbox.messages.feedOf(addressOf(orc.id), { limit: 50 }).filter((m) => m.sender === 'centralu' && m.kind === 'notice')
     const first = await run(orc.id, 'remove_machine', { machine: 'Laptop' })
     expect(first).toEqual({ text: 'Asked the person to unlink "Laptop" (a card in their window). You are told when they answer; end your turn.' })
-    // The card stands past the call, and nothing changed yet
     expect(card(orc.id)).toBeDefined()
     expect(ops.changes()).toEqual([])
     expect(notices()).toEqual([])
@@ -493,7 +468,6 @@ describe('reconnect_machine and set_machine_auto_reconnect', () => {
         'Now:\n- "Laptop" [laptop]: unreachable; Windows, PowerShell; auto reconnect off (only the person connects it again)',
     )
     expect(card(orc.id)).toBeUndefined()
-    // Without a card the link is only opened: the Assistant's reconnect is no Start (#1143)
     expect(ops.changes()).toEqual([
       ['reconnect', 'laptop', { start: false }],
       ['setAutoReconnect', 'laptop', false],
@@ -501,11 +475,6 @@ describe('reconnect_machine and set_machine_auto_reconnect', () => {
   })
 })
 
-/*
- * #1341: what the person chose is not undone by an agent on its own. A machine they disconnected or turned Auto reconnect
- * off for is reconnected, and the switch turned back on, only after their card; a machine away on its own with the switch
- * on, and turning the switch off, need none
- */
 describe('undoing what the person did', () => {
   it('asks before it reconnects a machine the person disconnected, and connects nothing on Deny', async () => {
     const orc = await mgr.assistantSlot.assistant()
@@ -516,7 +485,6 @@ describe('undoing what the person did', () => {
     expect(ops.changes()).toEqual([])
     const allowed = await answered(orc.id, 'reconnect_machine', { machine: 'Laptop' }, 'allow')
     expect(allowed.r.text).toContain('Reconnecting Laptop.')
-    // Opened without starting a host the link would not (#1143)
     expect(ops.changes()).toEqual([['reconnect', 'laptop', { start: false }]])
   })
 
@@ -531,7 +499,6 @@ describe('undoing what the person did', () => {
     expect(allowed.r.text).toContain('Laptop now reconnects by itself')
     expect(ops.changes()).toEqual([['setAutoReconnect', 'laptop', true]])
 
-    // On already: nothing to undo. Off: the person's own choice, as the row's switch does
     expect((await run(orc.id, 'set_machine_auto_reconnect', { machine: 'laptop', on: true })).isError).toBeFalsy()
     expect((await run(orc.id, 'set_machine_auto_reconnect', { machine: 'laptop', on: false })).isError).toBeFalsy()
     expect(card(orc.id)).toBeUndefined()
@@ -570,11 +537,6 @@ describe('undoing what the person did', () => {
   })
 })
 
-/*
- * #1143: a machine where Centralu is stopped is started only by the person; reconnecting it starts it, so it asks. Asked
- * on what the hub holds back, not on the row's status of the moment: the row reads `connecting` while the line is read
- * again, and `unreachable` while the machine sleeps (#1293 re-review)
- */
 describe('reconnect_machine where Centralu is stopped', () => {
   it('asks before it starts Centralu there, saying why it is stopped, and starts nothing on Deny', async () => {
     const orc = await mgr.assistantSlot.assistant()
@@ -608,10 +570,6 @@ describe('set_machine_autostart', () => {
   })
 })
 
-/*
- * #1219, the machine calls left: disconnect is the row's button and asks nothing; rolling back, uninstalling and accepting
- * differing versions each ask, naming the machine and what happens there, in every preset; two read
- */
 describe('disconnect_machine', () => {
   it('closes the link at once with no card, says what stays, and does nothing for a machine already disconnected', async () => {
     const orc = await mgr.assistantSlot.assistant()
@@ -624,7 +582,6 @@ describe('disconnect_machine', () => {
     const again = await run(orc.id, 'disconnect_machine', { machine: 'laptop' })
     expect(again.text).toContain('"Laptop" is already disconnected; nothing was done.')
     expect(ops.changes()).toEqual([['disconnect', 'laptop']])
-    // Undoing it asks (#1341): the Assistant does not reconnect what it disconnected without the person
     const back = await answered(orc.id, 'reconnect_machine', { machine: 'laptop' }, 'deny')
     expect(back.question).toContain('You disconnected it')
   })
@@ -671,13 +628,11 @@ describe('rollback_machine', () => {
     const orc = await mgr.assistantSlot.assistant()
     const { question } = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'deny')
     expect(question).toContain('"Laptop" is not connected and its Auto reconnect is off, so nothing here connects it by itself: this connects it for the change, and it stays connected afterwards.')
-    // On, and down: it reconnects by itself, so the card has nothing to add
     ops.patch({ autoReconnect: true })
     const plain = await answered(orc.id, 'rollback_machine', { machine: 'laptop' }, 'deny')
     expect(plain.question).not.toContain('connects it for the change')
   })
 
-  // Owner 12-05: a card approves; what runs is the state once it is allowed
   it('rolls back once allowed, from the versions the machine has then', async () => {
     ops.patch({ install: installed })
     const orc = await mgr.assistantSlot.assistant()

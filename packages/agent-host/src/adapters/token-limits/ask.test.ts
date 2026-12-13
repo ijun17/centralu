@@ -15,7 +15,6 @@ describe("one request with a person's token to a fixed address (#2459, #2462)", 
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe(URL_)
     expect(calls[0]?.init).toMatchObject({ method: 'GET', redirect: 'error' })
-    // The header is built here, from the token and its scheme (#2734)
     expect(calls[0]?.init.headers).toEqual({ Authorization: `Bearer ${TOKEN}`, Accept: 'application/json' })
     const over: { url: string; init: RequestInit }[] = []
     const request = { method: 'GET', token: { scheme: 'token', value: TOKEN }, headers: { authorization: 'Bearer other', ACCEPT: 'text/html', 'User-Agent': 'x' } } as const

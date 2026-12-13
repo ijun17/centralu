@@ -2,19 +2,13 @@ import { z } from 'zod'
 import { errorMessage } from './error-message.js'
 import { isRecord } from './tolerant.js'
 
-// Theme files (docs/themes.md "Theme files"), read the same way by the host that reads, watches and writes them and
-// the screen that applies them.
-
 export type ThemeTokenKind = 'color' | 'shadow' | 'length'
 export type ThemeTokenDef = {
-  /** The key in a theme file: `surface-floor` */
   key: string
-  /** The CSS variable it sets: `--color-surface-floor` */
   cssVar: string
   label: string
   group: string
   kind: ThemeTokenKind
-  /** Left out of a file, the token takes this one's value, not the preset's: a custom theme's borders are its own lines */
   follows?: string
 }
 
@@ -28,7 +22,6 @@ const defs = (group: string, kind: ThemeTokenKind, list: [string, string, string
     ...(follows ? { follows } : {}),
   }))
 
-/** In Settings' order. A unit test keeps it equal to the tokens of `packages/ui/src/styles/index.css` */
 export const THEME_TOKENS: readonly ThemeTokenDef[] = [
   ...defs('Surfaces', 'color', [
     ['surface-floor', 'Floor'],
@@ -125,10 +118,6 @@ export const THEME_TOKEN_BY_KEY: ReadonlyMap<string, ThemeTokenDef> = new Map(
   THEME_TOKENS.map((t) => [t.key, t]),
 )
 
-/**
- * Skipped without a problem line and still accepted by the schema, so an editor does not mark a valid file red. A token
- * is added here in the change that removes it (#844)
- */
 export const RETIRED_THEME_TOKENS: readonly string[] = [
   'activity-1',
   'activity-2',
@@ -139,16 +128,10 @@ export const RETIRED_THEME_TOKENS: readonly string[] = [
 ]
 const RETIRED_THEME_TOKEN_SET: ReadonlySet<string> = new Set(RETIRED_THEME_TOKENS)
 
-/** The file name without `.json` */
 export const ThemeId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/)
 
-/** Its stylesheet block is `[data-theme='<id>']` (Dark is the `@theme` values themselves) */
 export type ThemePreset = { id: string; name: string; base: 'dark' | 'light' }
 
-/**
- * The stylesheet's presets, here so the host can name them too (`set_preferences`, #1219). The first of each base is
- * that side's default, which a saved id that names nothing (`graphite`, #2335) resolves to.
- */
 export const THEME_PRESETS: readonly ThemePreset[] = [
   { id: 'dark', name: 'Dark', base: 'dark' },
   { id: 'light', name: 'Light', base: 'light' },
@@ -156,7 +139,6 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
   { id: 'hc-light', name: 'High contrast light', base: 'light' },
 ]
 
-/** `My theme` -> `my-theme`, before `freeThemeId` adds a number */
 export function themeSlug(name: string): string {
   return (
     name
@@ -172,15 +154,10 @@ export function isPresetThemeId(id: string): boolean {
   return THEME_PRESETS.some((p) => p.id === id)
 }
 
-/** For a new file only (#2214); one already stored under a preset's id is saved in place */
 export function presetIdRefusal(id: string): string {
   return `${id} is a preset's id, and a theme file under it would hide the preset. Leave the id out and the file is filed under another one.`
 }
 
-/**
- * The one rule for host, Assistant and mock. Never a preset's id (#2214): the window looks for a file first, so a theme
- * named "Dark" would hide the preset; it gets `dark-2` and keeps its name.
- */
 export function freeThemeId(name: string, isTaken: (id: string) => boolean): string {
   const base = themeSlug(name)
   for (let n = 1; ; n++) {
@@ -189,7 +166,6 @@ export function freeThemeId(name: string, isTaken: (id: string) => boolean): str
   }
 }
 
-/** The host adds `$schema` */
 export const ThemeFileContent = z.object({
   name: z.string().min(1).max(80),
   base: z.enum(['dark', 'light']),
@@ -202,19 +178,12 @@ export const ThemeFileEntry = z.object({
   path: z.string(),
   name: z.string(),
   base: z.enum(['dark', 'light']),
-  /** Only the usable ones */
   tokens: z.record(z.string(), z.string()),
-  /** One sentence each */
   problems: z.array(z.string()),
-  /** Not JSON, or not an object */
   broken: z.boolean(),
 })
 export type ThemeFileEntry = z.infer<typeof ThemeFileEntry>
 
-/**
- * For the picker and `set_preferences` alike. A broken file is never applied, so it is not offered and hides nothing; a
- * file stored under a preset's id shadows that preset, so the id is offered once, as the file.
- */
 export function pickableThemes(files: readonly Pick<ThemeFileEntry, 'id' | 'name' | 'base' | 'broken'>[]): { id: string; name: string; base: 'dark' | 'light'; file: boolean }[] {
   const usable = files.filter((f) => !f.broken)
   return [
@@ -226,7 +195,6 @@ export function pickableThemes(files: readonly Pick<ThemeFileEntry, 'id' | 'name
 export const THEME_SCHEMA_FILE = 'theme.schema.json'
 export const THEME_SCHEMA_REF = `./${THEME_SCHEMA_FILE}`
 
-/** Never throws: a file halfway through an edit is normal, and comes back `broken` with the reason */
 export function parseThemeFile(id: string, path: string, text: string): ThemeFileEntry {
   const problems: string[] = []
   let raw: unknown
@@ -281,12 +249,10 @@ export function parseThemeFile(id: string, path: string, text: string): ThemeFil
   return { id, path, name, base, tokens, problems, broken: false }
 }
 
-/** The text of a theme file the app writes: `$schema` first, so an editor offers completion */
 export function formatThemeFile(content: ThemeFileContent): string {
   return `${JSON.stringify({ $schema: THEME_SCHEMA_REF, name: content.name, base: content.base, tokens: content.tokens }, null, 2)}\n`
 }
 
-/** A test keeps `docs/theme.schema.json` equal to it */
 export function themeFileJsonSchema(): Record<string, unknown> {
   const kindText: Record<ThemeTokenKind, string> = {
     color: 'A CSS colour: #rrggbb, rgb(), oklch(), color-mix() …',

@@ -1,25 +1,11 @@
 import { MigrationRange, type MigrationStep } from './context.js'
 
-/** The migration steps v62 to v64. The rule it follows is written above `migrationSteps` in `index.ts` */
 export class StepsV62 extends MigrationRange {
   steps(): MigrationStep[] {
     return [
       {
         to: 62,
         breaksOlderReaders: false,
-        /**
-         * Usage over time (docs/agent-host/usage.md "Usage over time"): the limit windows' readings and the tokens per hour.
-         *
-         * `usage_readings`: one row per change of a window's percent or reset time, per tool, account and window
-         * (`window_id`, with a per-model window's `scope` and its `label` as the tool names them); `at` and `resets_at`
-         * in ms, `resets_at` null when unknown. `account` is the login's fingerprint (`agents.account`), '' when not said.
-         *
-         * `usage_buckets`: the cache ledger's requests summed per hour (`hour`, its start in ms) and per session, project,
-         * tool, model and machine, '' for none (the Assistant has no project; the host's own requests no machine).
-         * `cache_write_5m`/`_1h` are the part of `cache_write` whose lifetime the API stated; `causes` is the JSON of
-         * rebuilds by cause. A flush upserts, so a restart or swap mid-hour only adds. Expand only (#292): an older
-         * host's purge leaves a session's `usage_buckets` rows, which is harmless (counts, no content).
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS usage_readings (
@@ -59,17 +45,6 @@ export class StepsV62 extends MigrationRange {
       {
         to: 63,
         breaksOlderReaders: false,
-        /**
-         * What the rebuilds wrote to the cache, per hour bucket (#1492): `usage_buckets.rebuild_tokens`, the sum of the cache writes
-         * of the requests counted in `rebuilds` (for a tool that reports no writes, the input it did not read), so the usage panel can
-         * say "7 rebuilds · 1.0M written" after a restart too. Hours stored before it have 0 with rebuilds counted: they are read as
-         * "not known" rather than as nothing written.
-         *
-         * **Expand only (#292's rule).** A defaulted column. An older host names its columns in every read and insert: it neither
-         * reads this one nor fails on it, and the row it adds or adds to keeps its sum (the upsert never touches the column), which
-         * leaves that hour's rebuilds with fewer tokens than rebuilds, as an hour from before. `IF` because a store from a test's
-         * partial schema has no such table.
-         */
         run: () => {
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(usage_buckets)`).all()
           if (cols.length > 0 && !cols.some((c) => c.name === 'rebuild_tokens')) {
@@ -80,15 +55,6 @@ export class StepsV62 extends MigrationRange {
       {
         to: 64,
         breaksOlderReaders: false,
-        /**
-         * The last good totals of a tool that reports no limits (#1623), `usage_local_totals`: one row per tool with the JSON of
-         * its `UsageSnapshot.totals` and `at`, when they were read (ms). A tool whose command reads a large database takes a
-         * minute to count, so after a restart the usage panel shows these at once, with the time they were read, while a fresh
-         * read goes on. A row is replaced by each newer read. Counts only, no content; local to this computer.
-         *
-         * **Expand only (#292's rule).** A new table that an older host neither reads nor writes. It goes away when the totals
-         * are not needed any more, in a contract step one release after the code stops using it.
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS usage_local_totals (

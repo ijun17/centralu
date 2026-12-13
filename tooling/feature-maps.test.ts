@@ -1,4 +1,3 @@
-/** Every path a feature map names is there (tooling/feature-maps.ts, docs/feature-maps/README.md) */
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'

@@ -3,10 +3,6 @@ import { useStore } from '../store/store.js'
 import { WindowCloseIcon, WindowMaxIcon, WindowMinIcon } from '../components/icons.jsx'
 import type { WindowAction } from '@cc/platform/ports'
 
-/**
- * Where the OS draws no title bar (Windows, owner 2026-10-18), as the capability `windowControls` says. Shaped as the
- * OS draws them (46px, full bar height, flush right, close red on hover); outside the drag region, so a press is a press.
- */
 export function WindowControls() {
   const act = (action: WindowAction) => {
     const platform = useStore.getState().platform

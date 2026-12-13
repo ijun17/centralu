@@ -9,13 +9,8 @@ import { osOf } from '../machines/machines.test-helpers.js'
 import { TOOL_USAGE } from '../usage/usage.test-helpers.js'
 import type { SessionsPort } from '../sessions/port.js'
 
-/** A session as a test's table holds it */
 export type ToolSession = { id: string; name: string; projectId: string | null; askedBy?: string | null; assistant?: boolean }
 
-/**
- * The real `mail` tool (tools/mail-tool.ts) for a host a test wires without the sessions module: the host's mail port, and the
- * sessions a call names read from the test's table
- */
 export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailPort | null) {
   const rows = (): SessionRow[] => sessions().map((s) => ({ id: s.id, name: s.name, project: s.projectId, state: 'idle', isAssistant: s.assistant === true, startedBy: s.askedBy ?? null }))
   const dir: SessionDirectory = {
@@ -34,10 +29,6 @@ export function mailToolOver(sessions: () => readonly ToolSession[], mail: MailP
   }
 }
 
-/**
- * A call written in the mail tool's arguments before #2633 (`thread`, `kind: "note"`, `inbox`), as the tool takes it now: for the link tests
- * that step 8 of #2633 rewrites with the remote mailbox. A send is an ask unless it was a note; a reply an answer unless it names its kind
- */
 export function mailInput(args: Record<string, unknown>): { action: string; args: Record<string, unknown> } {
   const { action, thread, kind, urgent: _urgent, cite: _cite, subject: _subject, ...rest } = args
   const a = typeof action === 'string' ? action : ''

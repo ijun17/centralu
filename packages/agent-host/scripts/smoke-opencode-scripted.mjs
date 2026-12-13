@@ -1,14 +1,3 @@
-/**
- * What Centralu's presets make OpenCode do, on a real host and the installed `opencode acp`, with no account and no
- * quota: OpenCode's model is a local stand-in (an OpenAI-compatible server in this script) that answers each turn with
- * scripted tool calls, so the decisions are OpenCode's own permission evaluation on this platform, not a listing
- * (docs/plans/acp-adapter.md §0.8, "How a claim here is checked"). Each case starts its own host and OpenCode with their
- * own temporary folders (CC_DATA_DIR and --db, XDG folders, HOME), writes the case's settings, sends one message, denies
- * every card, and checks the cards it got, how the turn ended and which files were written.
- *
- * It stops only the hosts it started and their `opencode acp`. Run with:
- * node packages/agent-host/scripts/smoke-opencode-scripted.mjs [case names...]
- */
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,16 +6,10 @@ import { hostExit, openHost } from './host-client.mjs'
 import { ownAgents } from './smoke-processes.mjs'
 
 const TOOL = 'opencode'
-/** A turn that has not ended by then waits on something nobody answers (an ask inside a subagent, #1565 case E) */
 const BOUND = 90_000
 const log = (...a) => console.log('[opencode-scripted]', ...a)
 
 
-/**
- * Each case: the preset, the person's files (in the project, and in OpenCode's global folder), the calls the model
- * makes (`task:<agent>` starts that subagent, which makes `sub`), and what has to happen. `cards` are the tools carded;
- * `written` the files that exist after (`marker.txt` from the command, `w.txt` from the write tool)
- */
 const CASES = [
   { name: "ask keeps the person's asks", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'ask', edit: 'ask' } } }, calls: ['bash', 'write'], cards: ['bash', 'write'], written: [] },
   { name: "ask keeps the person's bash deny", preset: 'ask', project: { 'opencode.json': { permission: { bash: 'deny', edit: 'ask' } } }, calls: ['bash', 'write'], cards: ['write'], written: [] },
@@ -38,7 +21,6 @@ const CASES = [
 const only = process.argv.slice(2)
 const cases = CASES.filter((c) => !only.length || only.some((o) => c.name.startsWith(o)))
 
-/** The tool calls a scripted step makes, as OpenCode 1.19.4's tools take them */
 function callsOf(names, cwd) {
   return names.map((n, i) => {
     const id = `call_${Date.now()}_${i}`
@@ -50,10 +32,6 @@ function callsOf(names, cwd) {
   })
 }
 
-/**
- * The stand-in model: a request with tools and no tool result yet gets the case's calls (the subagent's, when its first
- * message is the task's prompt), every other request a line of text. Streams as OpenAI's chat completions do
- */
 function fakeModel(c, cwd) {
   const server = createServer((req, res) => {
     let body = ''
@@ -89,7 +67,6 @@ const put = (base, files = {}) => {
   }
 }
 
-/** The hosts this run started: a run that fails part way stops them, and their agents, as it exits */
 const hosts = []
 process.on('exit', () => {
   for (const host of hosts) {
@@ -103,16 +80,12 @@ const stop = (pids) => {
   for (const pid of pids) {
     try {
       process.kill(Number(pid))
-    } catch {
-      /* already gone */
-    }
+    } catch {}
   }
 }
 
-/** The `opencode acp` processes of this run still running (`ownAgents`) */
 const acpPidsOf = ownAgents((cmd) => /opencode/i.test(cmd) && /\bacp\b/.test(cmd))
 
-/** Which scripted tool a card is for, read from what it names */
 const toolOfCard = (card) => {
   const said = JSON.stringify(card.detail ?? card)
   if (/marker\.txt/.test(said)) return 'bash'
@@ -139,15 +112,12 @@ async function run(c) {
       provider: { scripted: { npm: '@ai-sdk/openai-compatible', name: 'scripted', options: { baseURL: `http://127.0.0.1:${model.port}/v1`, apiKey: 'none' }, models: { m: { name: 'm', tool_call: true } } } },
     },
   })
-  // Nothing of the person's: no settings of theirs (a temporary HOME and XDG folders, no managed folder, none of the
-  // settings OpenCode reads from the environment) and no data folder of Centralu's
   const env = { ...process.env, ...xdg, HOME: home, USERPROFILE: home, CC_DATA_DIR: join(root, 'data'), OPENCODE_TEST_MANAGED_CONFIG_DIR: join(root, 'managed') }
   for (const k of ['OPENCODE_CONFIG', 'OPENCODE_CONFIG_DIR', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_PERMISSION']) env[k] = undefined
   mkdirSync(env.CC_DATA_DIR, { recursive: true })
 
   let sessionId = null
   let seen = () => {}
-  // Events that come before createSession answers wait in `client.events` and are read once the session's id is known
   const client = await openHost({ db: join(env.CC_DATA_DIR, 'store.db'), env, onEvent: (e) => sessionId && seen(e) })
   const { host } = client
   hosts.push(host)

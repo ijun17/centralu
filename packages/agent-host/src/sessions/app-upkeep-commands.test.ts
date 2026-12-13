@@ -13,11 +13,6 @@ import { testHost, type TestHost } from '../test-host.js'
 import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
-/**
- * The Assistant's app upkeep commands (#1219, fourth slice). Each makes the window's own call through the real RPC
- * handler on a real store and a real app runtime, so the host checks it as it checks the window. Reading and what undoes
- * itself act at once; removing an app waits for the person's card.
- */
 const COMMANDS = ['list_app_versions', 'restore_app_version', 'restart_app', 'check_app', 'list_app_runs', 'list_app_errors', 'app_usage', 'remove_app'] as const
 
 const FIXTURE = fileURLToPath(new URL('../apps/external/test-fixtures/app.mjs', import.meta.url))
@@ -56,14 +51,12 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** An app in the user folder that starts the fixture, with `over` merged into its manifest */
 function userApp(id: string, over: Record<string, unknown> = {}): string {
   const dir = plantApp(join(data, 'apps'), id, { server: { command: process.execPath, args: [FIXTURE, '--log', join(root, `${id}.jsonl`), '--mode', 'normal'] }, ...over })
   rt.refresh()
   return dir
 }
 const ref = (appId: string) => ({ projectId: null, appId })
-/** The kept versions of a user-folder app, as the window reads them */
 const versions = async (appId: string) => ((await rpc('apps.versions', ref(appId))) as Extract<AppVersions, { kind: 'snapshots' }>).snapshots
 const listed = async () => ((await rpc('apps.list', {})) as { appId: string; projectId: string | null }[]).map((a) => `${a.projectId ?? 'user'}/${a.appId}`)
 
@@ -97,11 +90,9 @@ describe('list_app_versions and restore_app_version', () => {
     const dir = userApp('notes')
     await rt.tools(ref('notes'))
     const first = (await versions('notes'))[0]!
-    // New code: the app starts on it, and keeps it as a second version
     writeFileSync(join(dir, 'extra.txt'), 'changed code')
     await rpc('apps.restart', ref('notes'))
     await rt.tools(ref('notes'))
-    // The code about to run is kept as a version before the app starts on it
     expect(await versions('notes')).toHaveLength(2)
     const replaced = (await versions('notes')).find((s) => s.current)!.id
     const orc = await mgr.assistantSlot.assistant()
@@ -117,14 +108,12 @@ describe('list_app_versions and restore_app_version', () => {
     expect(r.text).toContain('The code it had before is kept as a version, so restoring can be undone')
     expect(card(orc.id)).toBeUndefined()
     expect(existsSync(join(dir, 'extra.txt'))).toBe(false)
-    // The code it replaced is still a kept version, so the restore can be undone
     const after = await versions('notes')
     expect(after.find((s) => s.id === replaced)?.current).toBe(false)
     expect(after.find((s) => s.id === first.id)?.current).toBe(true)
   })
 })
 
-/** The window's RPC with some answers replaced: what a linked machine's host, or a run in progress, would say */
 function answeringWith(over: (method: string, params: unknown) => unknown): { calls: string[] } {
   const calls: string[] = []
   mgr.late.window.set(async (method, params) => {
@@ -135,7 +124,6 @@ function answeringWith(over: (method: string, params: unknown) => unknown): { ca
   return { calls }
 }
 
-/** A run as the run history lists it */
 const runRow = (over: Record<string, unknown>) => ({
   id: 'r1', projectId: null, appId: 'notes', kind: 'tool', tool: 'echo', callerKind: 'session', callerSessionId: 's-other', parentRunId: null,
   status: 'running', durationMs: null, argsDigest: 'd', argsSummary: '{}', error: null, createdAt: 1, sessionId: null, tokens: null, failure: null, ...over,
@@ -223,7 +211,6 @@ describe('restart_app, check_app and the reads', () => {
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'check_app', { app: 'liar' })
     expect(r.isError).toBeFalsy()
-    // Every line after the first is the app's, quoted, on a line of its own that starts with two spaces and a quote
     const lines = r.text.split(String.fromCharCode(10))
     expect(lines[0]).toContain("The report, the app's own words quoted as data:")
     expect(lines.length).toBeGreaterThan(1)
@@ -257,7 +244,6 @@ describe('restart_app, check_app and the reads', () => {
     expect(twice.isError).toBe(true)
     expect(twice.text).toContain('2 apps are called "notes"')
     expect(twice.text).toContain('Give project too.')
-    // With the project named, it is the one
     expect((await run(orc.id, 'restart_app', { app: 'notes', project: p.id })).isError).toBeFalsy()
   })
 })
@@ -322,7 +308,6 @@ describe('who may run them', () => {
     const p = (await rpc('projects.add', { path: projectDir })) as ProjectInfo
     await rpc('projects.setTrusted', { projectId: p.id, trusted: true })
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: projectDir, tool: 'claude' })) as { id: string }
-    // The Assistant reaches the same command, so the refusal below is the seat's and not a missing command
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'list_app_errors', { app: 'notes' })).isError).toBeFalsy()
     for (const name of COMMANDS) {

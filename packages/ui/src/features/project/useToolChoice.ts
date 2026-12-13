@@ -6,25 +6,11 @@ import { useLoad } from '../../app/useLoad.js'
 import { toolMeta, useToolMeta } from '../../store/selectors.js'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 
-/**
- * Which agent tool a creation dialog (new session) starts, and whether it can. `tools` is asked
- * again on every open (an install or login may be new), on `machine` when there is one (#82: its CLIs are its own).
- *
- * The app must work with only one usable tool (a product rule): when detection first answers, an unusable default
- * switches silently to a usable tool, so a Codex-only person never meets a Claude login wall. Later picks are kept.
- *
- * A failed detection is not an answer (#850 item 8): `tools` stays null, so nothing is blocked (the host still refuses)
- * and `detectError` says why, with a retry. Read as empty, it would call every tool not installed. A tool that cannot
- * keep `demands` is not usable either (`useRefusals`).
- *
- * @param initial the tool shown before detection; the selected tool is what is sent, so a wrong guess starts nothing
- */
 export function useToolChoice(initial: ToolName, machine?: MachineRef, demands?: LaunchDemands) {
   const platform = usePlatform()
   const [tool, setTool] = useState<ToolName>(initial)
   const toolMeta = useToolMeta(tool)
   const detected = useLoad<ToolStatus[]>(() => platform.agents.detect(machine), [platform, machine])
-  // This computer's live setups over the list: a sign-in that just succeeded enables Start without asking again
   const tools = useLiveTools(detected.data ?? null, machine)
   useReloadOnReconnect(detected.reload)
   const refusal = useRefusals(tools, demands, machine)
@@ -52,10 +38,6 @@ export function useToolChoice(initial: ToolName, machine?: MachineRef, demands?:
 }
 
 
-/**
- * Why each of `tools` cannot run a start that asks `demands`, in the host's words (`launchRefusal`, the rule the host
- * refuses it with), or null. Each tool's capabilities are asked once per list; until they answer nothing is refused.
- */
 export function useRefusals(tools: readonly ToolStatus[] | null, demands: LaunchDemands | undefined, machine?: MachineRef): (t: ToolName) => string | null {
   const platform = usePlatform()
   const caps = useLoad<Map<ToolName, AdapterCapabilities>>(

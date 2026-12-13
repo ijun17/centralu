@@ -1,32 +1,3 @@
-/**
- * `pnpm dev:live`: the browser dev UI (`apps/web`, live reload) against the host of the Centralu
- * app already running on this machine (#739).
- *
- *   pnpm dev:live             # http://127.0.0.1:5173/
- *   PORT=5174 pnpm dev:live   # the other origin the host accepts
- *
- * It asks the keeper for the front door's port and a credential (`<data>/keeper.sock`, op `status`)
- * and starts Vite with them in the child's environment only: `VITE_HOST_URL` and `VITE_HOST_TOKEN`.
- * The credential is never printed. It is the limited one (#1405, owner decision 2026-10-21): this
- * script is not a Centralu window, so the keeper hands it the credential every other process gets.
- * The page reads everything and does the everyday things; what cannot be undone, and the answers
- * to the person's own cards, are the app's window's: such a click raises a card there, or is refused. It only reads from the data
- * folder (`CC_DATA_DIR`, or `~/.centralu`, or `~/.centralu-dev` with `CC_DEV=1`, as the keeper
- * chooses it, `keeper/mod.rs` `data_dir`) and never writes there.
- *
- * Vite listens on 127.0.0.1, not `localhost`, which may resolve to `::1` held by another server:
- * the host accepts browser connections from `http://127.0.0.1:5173` and `:5174` only
- * (`transport/server.ts`), so the port is strict. The credential comes from the front door's token: the keeper makes
- * it once per keeper lifetime (`front_door.rs`), so it survives host swaps and changes only when
- * the app is fully quit and opened again, and the script has to be run again then.
- *
- * The page carries that credential, and a loopback port is not per user, so this is still for
- * single-user machines: another user could read every conversation and act as an everyday client
- * (docs/security-boundaries/local-data-and-transport.md "Local transport").
- *
- * The keeper is built on unix sockets, so there is nothing to read on Windows (the app runs the
- * host directly there); the script says so instead of looking for a pipe that does not exist.
- */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createRequire } from 'node:module'
 import net from 'node:net'
@@ -40,14 +11,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const WEB = join(ROOT, 'apps/web')
 
 export const DEFAULT_PORT = 5173
-/** The keeper drops a connection that says nothing for 5 s; wait less than that. */
 const STATUS_TIMEOUT_MS = 2_000
 
 export class LiveError extends Error {}
 
 type Env = Record<string, string | undefined>
 
-/** The data folder the keeper and the host choose: `CC_DATA_DIR`, else `~/.centralu` (`~/.centralu-dev` with `CC_DEV=1`). */
 export function dataDir(env: Env = process.env, home: string = homedir()): string {
   const set = env.CC_DATA_DIR
   if (set && set.trim() !== '') return set
@@ -58,13 +27,8 @@ export function keeperSocketPath(env: Env = process.env, home: string = homedir(
   return join(dataDir(env, home), 'keeper.sock')
 }
 
-/**
- * The front door's port, the credential the keeper handed this script, and which one it is (`view.rights`, #1405):
- * `limited` from a keeper that judges windows, null from one from before it, which hands every process the token
- */
 export type HostDoor = { port: number; token: string; rights: 'full' | 'limited' | null }
 
-/** One request on the keeper's control socket: a JSON line out, a JSON line back. */
 function ask(sock: string, request: unknown, timeoutMs: number): Promise<unknown> {
   return new Promise((done, fail) => {
     const conn = net.connect(sock)
@@ -96,7 +60,6 @@ function ask(sock: string, request: unknown, timeoutMs: number): Promise<unknown
   })
 }
 
-/** The front door's port and token from the keeper's `status` (`{ok, view: {status: {state: 'ready', port, token}}}`). */
 export async function readHostDoor(env: Env = process.env, opts: { platform?: string; home?: string; timeoutMs?: number } = {}): Promise<HostDoor> {
   if ((opts.platform ?? process.platform) === 'win32') {
     throw new LiveError('Windows has no keeper (the app runs the host directly), so there is no running host to read here. Start one with `pnpm host` and see CONTRIBUTING.')
@@ -127,7 +90,6 @@ export async function readHostDoor(env: Env = process.env, opts: { platform?: st
   throw new LiveError('The keeper has no host yet, or answered in a shape this script does not know. Update the repository or restart the Centralu app.')
 }
 
-/** The port to serve on: `PORT`, else 5173. */
 export function servePort(env: Env = process.env): number {
   const raw = env.PORT
   if (raw === undefined || raw.trim() === '') return DEFAULT_PORT
@@ -136,7 +98,6 @@ export function servePort(env: Env = process.env): number {
   return n
 }
 
-/** Whether `127.0.0.1:port` can be bound right now. */
 export function portIsFree(port: number): Promise<boolean> {
   return new Promise((done) => {
     const probe = net.createServer()
@@ -145,7 +106,6 @@ export function portIsFree(port: number): Promise<boolean> {
   })
 }
 
-/** Vite's entry script, found from `apps/web` so that Windows needs no `.cmd` shim. */
 function viteEntry(): string {
   const require = createRequire(join(WEB, 'package.json'))
   const pkgPath = require.resolve('vite/package.json')
@@ -155,23 +115,17 @@ function viteEntry(): string {
 
 export type Launch = { args: string[]; cwd: string; env: Env }
 
-/** Starts Vite and resolves with its exit code. Replaceable in tests. */
 export type StartVite = (launch: Launch) => Promise<number>
 
-/** The exit code a shell reports for a process a signal ended: 128 plus the signal number. */
 function codeAfter(code: number | null, signal: NodeJS.Signals | null): number {
   if (code !== null) return code
   return 128 + (signal ? (osConstants.signals[signal] ?? 1) : 0)
 }
 
-/** Signals a person or a terminal sends to stop the command; Vite gets each one too. */
 const FORWARDED: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
 
-/** Runs Vite from `entry` with `launch`, passes the stop signals on to it, and resolves with its exit code. */
 export function launchVite({ args, cwd, env }: Launch, entry: string = viteEntry()): Promise<number> {
   return new Promise((done) => {
-    // The handlers come before Vite: a stop between the two would end this command by default and leave Vite running.
-    // A signal never runs a handler in the middle of this block, so `child` is set by the time one does (#2710)
     const handlers = FORWARDED.map((sig) => {
       const forward = () => child.kill(sig)
       process.on(sig, forward)
@@ -192,7 +146,6 @@ const startVite: StartVite = (launch) => launchVite(launch)
 
 export type Deps = { startVite?: StartVite; log?: (line: string) => void; err?: (line: string) => void; platform?: string; home?: string }
 
-/** The whole command. Returns the exit code; every failure is one line on stderr. */
 export async function run(env: Env = process.env, deps: Deps = {}): Promise<number> {
   const log = deps.log ?? ((line: string) => console.log(line))
   const err = deps.err ?? ((line: string) => console.error(line))
@@ -204,7 +157,6 @@ export async function run(env: Env = process.env, deps: Deps = {}): Promise<numb
     }
     log(`Open http://127.0.0.1:${port}/  (127.0.0.1, not localhost)`)
     log('Warning: the page carries a credential to this app\'s host (it reads every conversation), and any user of this machine can read it from there. Use this on a single-user machine only.')
-    // A keeper from before #1405 hands every process the full token: the page can then do anything the window can
     if (door.rights !== 'limited') log("This app's keeper predates the limited credential: the page carries the full host token, and can delete for good without asking. Update the app to close that.")
     log('The credential stays the same until the app is fully quit and opened again: run this again then.')
     return await (deps.startVite ?? startVite)({

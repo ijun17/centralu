@@ -16,41 +16,18 @@ import { VersionsPanel } from '../app-share/VersionsPanel.jsx'
 import { registerSlottedView } from './slots.js'
 import { registerShieldHost } from './dragShield.jsx'
 
-/**
- * Where a pinned view is drawn: `full` is the app view; `slot` lies over its panel on the project screen (#203) or the
- * grid (#288, slots.ts), without a header; `hidden` is alive and out of sight.
- */
 type Mode = 'full' | 'slot' | 'hidden'
 
-/**
- * A hidden view: moved past the window's left edge at the lane's size, and `inert`. Never `display: none` or
- * `visibility: hidden`, on it or around it (docs/apps/views.md "Pinned, in the main area", #309): in WKWebView either
- * one leaves empty scrollbar gutters once shown again, and scrolling from script does not restore them. Measured with
- * macOS 27's WebKit, legacy scrollbars, a nested frame; `opacity: 0` and moving out kept them. e2e cannot show it:
- * Playwright's WebKit forces overlay scrollbars, which take no gutter. `-200vw`: the lane is narrower than the window,
- * so the box lies wholly left of it, and a negative offset adds nothing to scroll to.
- */
 const OUT_OF_SIGHT = 'absolute inset-y-0 -left-[200vw] flex w-full min-h-0 min-w-0 flex-col'
 
-/**
- * The pinned view (M4 B-2): an app opened from the sidebar takes the main area. Every open view stays mounted, one
- * visible: the spec's "a view holds no state" means it reads fresh on return, but a remount loses typed fields, scroll
- * and expanded lists and resends `home`, and a detached or moved iframe loses its document. So this layer is always
- * App's center-lane child, never moving. Three ways down, each sending teardown first (AppFrame's contract): close (×),
- * the app is gone (folder or project deleted), or it can no longer run (its view's HTML is that project's code).
- */
 export function PinnedApps() {
   const pinned = useStore((s) => s.pinnedViews)
   const showing = useStore((s) => s.view === 'app')
   const focusedKey = useStore((s) => (s.focusedApp ? appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) : null))
-  // The views over panels, the project screen's or the grid's (#288; one screen shows at a time). Joined into a string:
-  // a selector returning a new array each call never settles
   const slotted = useStore((s) => [...projectScreenAppKeys(s), ...gridScreenAppKeys(s)].join('\n'))
   const slots = new Set(slotted ? slotted.split('\n') : [])
   const modeOf = (key: string): Mode => (showing ? (key === focusedKey ? 'full' : 'hidden') : slots.has(key) ? 'slot' : 'hidden')
   return (
-    // Outside the app view this layer takes no room (`contents`), never `hidden` (see OUT_OF_SIGHT). Only the class
-    // changes, never the parent, so no frame leaves the document.
     <div className={showing ? 'flex min-h-0 min-w-0 flex-1' : 'contents'} data-testid="pinned-apps">
       {pinned.map((pv) => (
         <PinnedAppView key={pv.key} pv={pv} mode={modeOf(pv.key)} />
@@ -60,7 +37,6 @@ export function PinnedApps() {
 }
 
 function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
-  // What only the app view has — the header and the side panels
   const visible = mode === 'full'
   const section = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -68,22 +44,18 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     if (mode !== 'slot' || !el) return
     return registerSlottedView(pv.key, el)
   }, [mode, pv.key])
-  // Where the panel lays its cover over this view while something is dragged (dragShield.tsx)
   const shieldHost = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = shieldHost.current
     if (mode !== 'slot' || !el) return
     return registerShieldHost(pv.key, el)
   }, [mode, pv.key])
-  // A hidden view lets go of the keyboard (#115): WebKit keeps focus in a frame that turns inert (measured, Playwright's
-  // WebKit), so when a notification, the global shortcut or the store hides it, keys would go into an unseen view.
   useLayoutEffect(() => {
     const el = section.current
     if (mode !== 'hidden' || !el) return
     const held = document.activeElement
     if (!(held instanceof HTMLElement) || !el.contains(held)) return
     held.blur()
-    // In WebKit the blur leaves focus in the view's nested frame; focusing this window takes it back
     window.focus()
   }, [mode])
   const app = useExternalApp(pv.projectId, pv.appId, pv.machine)
@@ -93,32 +65,24 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
   const close = useStore((s) => s.closeApp)
   const setToast = useStore((s) => s.setToast)
   const scope = useStore((s) => (pv.projectId ? projectLabelOf(s.projects, pv.projectId) : 'Other apps'))
-  // The Runs panel (B-7), open per view: another app shows its own state
   const [runsOpen, setRunsOpen] = useState(false)
-  // The Secrets panel (M4 E), for an app that declares secrets; the button counts unset ones
   const [secretsOpen, setSecretsOpen] = useState(false)
-  // The Versions panel (M4 E-1): snapshots and a way back for a user-folder app; git's commits (read-only) for a project app
   const [versionsOpen, setVersionsOpen] = useState(false)
   const missing = missingSecrets(app)
-  // The view's `ui/message` (B-4) waits while MessageAsk asks which session (useMessageAsk); nothing goes before the pick
   const sendViewMessage = useStore((s) => s.sendViewMessage)
   const { ask, onMessage, take, settle: settleAsk } = useMessageAsk()
   const answer = async (sessionId: string | null) => {
     if (!sessionId) return void settleAsk(false)
     const a = take()
     if (!a) return
-    // As an in-conversation view sends (`apps.viewMessage`): the host wraps it as the app's text. Sent as the person's
-    // (`send`), the app's text would pose as the person's instruction.
     const sent = pv.instanceId ? await sendViewMessage(sessionId, pv.instanceId, a.text) : false
     if (sent) setToast(`Sent to ${useStore.getState().sessions[sessionId]?.name ?? 'the session'}`)
     a.resolve(sent)
   }
-  // A view going down (closed, restarted, untrusted) declines a pending ask: nothing is left to answer it
   useEffect(() => {
     if (pv.phase !== 'open') settleAsk(false)
   }, [pv.phase, settleAsk])
 
-  // For the store (C-4): reopening on new code (reloadPinnedView) sends teardown through this handle first
   useEffect(() => {
     if (pv.phase !== 'open' || !pv.instanceId) return
     return registerPinnedFrame(pv.key, { teardown: () => frame.current?.teardown() ?? Promise.resolve('not-connected') })
@@ -130,8 +94,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     if (canOpen && pv.phase === 'idle') void start(pv.key)
   }, [canOpen, pv.phase, pv.key, start])
 
-  // The app can no longer run (`viewMustClose`), and its view is that project's code too, so it comes down. The slot
-  // stays, idle, and reopens once the app can run.
   const blocked = !!app && viewMustClose(app.info)
   useEffect(() => {
     if (!blocked || pv.phase !== 'open') return
@@ -145,7 +107,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     }
   }, [blocked, pv.phase, pv.key, release])
 
-  // Gone only once seen: the empty moment between list reads would otherwise close a fine view
   const seen = useRef(false)
   if (app) seen.current = true
   const gone = seen.current && !app
@@ -158,7 +119,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     })()
   }, [gone, pv.key, pv.appId, close, setToast])
 
-  // Back on its project's screen it is a panel and keeps this view (#203), so × only leaves; elsewhere it goes down
   const toPanel = useStore((s) => returnsToPanel(s, pv.key))
   const leave = useStore((s) => s.leavePinnedView)
   const onClose = async () => {
@@ -166,13 +126,11 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
     await frame.current?.teardown()
     close(pv.key)
   }
-  // Restarting is also a way the view goes down — teardown is sent first
   const restart = useStore((s) => s.restartApp)
   const onRestart = async () => {
     await frame.current?.teardown()
     await restart(pv.key)
   }
-  // Stops an app kept running for background work (#1236); its view goes too, or it would hold the app
   const stop = useStore((s) => s.stopApp)
   const onStop = async () => {
     await frame.current?.teardown()
@@ -187,7 +145,7 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
         mode === 'full'
           ? 'flex min-h-0 min-w-0 flex-1 flex-col'
           : mode === 'slot'
-            ? // The slot is the panel's body: the panel's ground under it, and its rounded bottom corners inside the 1px border
+            ?
               'absolute flex min-h-0 min-w-0 flex-col overflow-hidden rounded-b-[calc(var(--radius-lg)-1px)] bg-surface-floor'
             : OUT_OF_SIGHT
       }
@@ -197,7 +155,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
       data-mode={mode}
       aria-label={app?.title ?? pv.appId}
     >
-      {/* The panel on the project screen has its own header; this one's buttons open panels a slot has no room for */}
       {visible && (
         <header className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
           <span className="text-ink-muted">
@@ -228,7 +185,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
               </button>
             </>
           )}
-          {/* Reopened with new code (C-4): a brief note. Changed too often to reopen alone: the person reloads */}
           {pv.phase === 'open' && pv.updatedAt && <UpdatedCue key={pv.updatedAt} at={pv.updatedAt} testId="pinned-updated" />}
           {pv.phase === 'open' && pv.stale && (
             <button
@@ -292,8 +248,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
           </button>
         </header>
       )}
-      {/* The view's box is always this row's first child,
-          so a side panel never makes React recreate it (PinnedApps) */}
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col p-2">
           <Body app={app} pv={pv} held={mode === 'hidden'} frame={frame} onRestart={() => void onRestart()} onMessage={onMessage} />
@@ -303,8 +257,6 @@ function PinnedAppView({ pv, mode }: { pv: PinnedView; mode: Mode }) {
         {visible && secretsOpen && app && <SecretsPanel app={app} />}
         {visible && versionsOpen && app && <VersionsPanel app={app} />}
       </div>
-      {/* The panel's drag cover, through a portal (dragShield.tsx);
-          no box of its own, it lies against this section */}
       {mode === 'slot' && <div ref={shieldHost} className="contents" data-testid="app-drag-shield-host" />}
     </section>
   )
@@ -327,9 +279,6 @@ function Body({
 }) {
   const connection = useStore((s) => s.connection)
   const title = app?.title ?? pv.appId
-  // While open, the frame is always drawn: a notice swapped in first would detach it before the effects above send
-  // teardown (AppFrame's contract). A died app (B-6) gets its reason and Restart above the frame, which stays: a
-  // crashed app comes back on the next call, a failed one only through Restart.
   if (pv.phase === 'open' && pv.instanceId) {
     const down = app?.info.status === 'crashed' || app?.info.status === 'failed'
     return (
@@ -381,13 +330,11 @@ function Body({
       <Notice testId="pinned-untrusted" title={app.status.reason ?? ''}>
         Trusting lets this project&apos;s apps run and its settings apply.
         {app.projectId && (
-          // The same card as the project's row, with its apps listed (#1141): trusting is never one press away
           <TrustProjectButton projectId={app.projectId} testId="pinned-trust" className="mt-3 block" />
         )}
       </Notice>
     )
   }
-  // Failed to start repeatedly: it does not come back on its own, so the reason comes with Restart
   if (app.info.status === 'failed') {
     return (
       <Notice testId="pinned-failed" title="This app stopped after failing repeatedly.">
@@ -430,11 +377,6 @@ function RestartButton({ onClick, className = '' }: { onClick: () => void; class
   )
 }
 
-/**
- * The placeholder while an app starts (B-6), on first need (budget: the skeleton at once, the first screen within 2 s).
- * The view's shape and one line of what it waits for, as a bare "Loading" reads as stalled. Quiet colors: waiting
- * calls no one (the palette rule).
- */
 function Skeleton({ label }: { label: string }) {
   return (
     <div

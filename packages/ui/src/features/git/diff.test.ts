@@ -1,25 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { diffFileLabel, diffPlaceAt, renderableDiffRows, toDiffRow } from './diff.js'
 
-// A diff's row number is not a file's line number: "Open in IDE" must land where the person is looking (#122)
-
 const DIFF = [
-  'diff --git a/src/one.ts b/src/one.ts', // 0
-  'index 1111111..2222222 100644', //       1
-  '--- a/src/one.ts', //                    2
-  '+++ b/src/one.ts', //                    3
-  '@@ -1,3 +1,3 @@', //                     4
-  ' one', //                                5  → new file line 1
-  '-two', //                                6  (not in the new file)
-  '+TWO', //                                7  → 2
-  ' three', //                              8  → 3
-  '@@ -40,2 +60,3 @@', //                   9
-  ' forty', //                             10  → 60
-  '+added', //                             11  → 61
-  ' forty-two', //                         12  → 62
-  'diff --git a/old.md b/new.md', //       13
-  '@@ -1 +1 @@', //                        14
-  '+renamed', //                           15  → 1
+  'diff --git a/src/one.ts b/src/one.ts',
+  'index 1111111..2222222 100644',
+  '--- a/src/one.ts',
+  '+++ b/src/one.ts',
+  '@@ -1,3 +1,3 @@',
+  ' one',
+  '-two',
+  '+TWO',
+  ' three',
+  '@@ -40,2 +60,3 @@',
+  ' forty',
+  '+added',
+  ' forty-two',
+  'diff --git a/old.md b/new.md',
+  '@@ -1 +1 @@',
+  '+renamed',
 ].join('\n')
 
 const rows = renderableDiffRows(DIFF)
@@ -48,7 +46,7 @@ describe('diffPlaceAt', () => {
     expect(diffPlaceAt(rows, 10)).toEqual({ file: 'src/one.ts', label: 'src/one.ts', line: 60 })
   })
   it('a removed line is not counted — counting a line absent from the new file would shift everything after it', () => {
-    expect(diffPlaceAt(rows, 7).line).toBe(2) //  `+TWO`: counting the `-two` in between would make it 3
+    expect(diffPlaceAt(rows, 7).line).toBe(2)
     expect(diffPlaceAt(rows, 8).line).toBe(3)
     expect(diffPlaceAt(rows, 11).line).toBe(61)
     expect(diffPlaceAt(rows, 12).line).toBe(62)

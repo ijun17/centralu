@@ -1,12 +1,7 @@
 import { useEffect, useRef, type DependencyList } from 'react'
 
-/** When the window comes back in view: `late` asks only if a tick was skipped meanwhile, `always` asks every time */
 export type OnReturn = 'late' | 'always'
 
-/**
- * The rules of `useWhileVisible` without a window. A tick asks only while in view (asking can start a process for
- * nobody); coming back asks at once, under `late` only when a whole period passed since the last ask.
- */
 export function createVisibleTicker(env: { hidden: () => boolean; now: () => number }, everyMs: number, onReturn: OnReturn, run: () => void) {
   let last = env.now()
   const ask = () => {
@@ -25,11 +20,6 @@ export function createVisibleTicker(env: { hidden: () => boolean; now: () => num
   }
 }
 
-/**
- * Asks `fn` every `everyMs` while the window is in view, and at once when it comes back (#1143). `live` says whether
- * this run is still current (`restartOn` changed or the component left). `immediate` asks once at start, in view or
- * not; with `onFocus`, focus counts as coming back.
- */
 export function useWhileVisible(
   fn: (live: () => boolean) => void,
   everyMs: number,
@@ -52,7 +42,5 @@ export function useWhileVisible(
       document.removeEventListener('visibilitychange', ticker.back)
       window.removeEventListener('focus', ticker.back)
     }
-    // `restartOn` is the caller's list, as for an effect
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, everyMs, immediate, onReturn, onFocus, ...restartOn])
 }

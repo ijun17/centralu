@@ -22,19 +22,13 @@ import { SEARCH_ANCHOR } from './SearchField.jsx'
 type Item =
   | { kind: 'session'; id: string; label: string; sub: string }
   | { kind: 'project'; id: string; label: string; sub: string }
-  /** `keepOpen`: the action changes what the palette shows rather than leaving it (the shortcut table) */
   | { kind: 'action'; id: string; label: string; sub: string; run: () => void; keepOpen?: boolean }
   | { kind: 'message'; id: string; sessionId: string; seq: number; label: string; sub: string }
   | { kind: 'app'; id: string; label: string; sub: string; projectId: string | null; appId: string; machine: string | null }
 
-/** Where the palette hangs when no field is on screen to measure: the sidebar's first row under the top bar (8px in, 72px down) */
 const FALLBACK_ANCHOR = { left: 8, bottom: 72 }
 const NO_SESSIONS: AppState['sessions'] = {}
 
-/**
- * Where the search field is inside `within`, in its own pixels: the sum of the offsets up to it, which the window's zoom
- * does not skew as a client rect would. The shell's banner pushes the sidebar down, so the place is read, not assumed.
- */
 function anchorOf(within: HTMLElement | null): { left: number; bottom: number } {
   const field = document.querySelector<HTMLElement>(`[${SEARCH_ANCHOR}]`)
   if (!field || !within) return FALLBACK_ANCHOR
@@ -47,18 +41,10 @@ function anchorOf(within: HTMLElement | null): { left: number; bottom: number } 
   return { left, bottom: top + field.offsetHeight }
 }
 
-/**
- * Command palette (E-2): projects, sessions, apps, actions and conversation content in one list, as "where did we talk
- * about that" is the real question here. Opened by ⌘K / Ctrl+K or the sidebar's search field (#529, #727), which is how
- * a person never told the key finds it.
- */
 export function CommandPalette() {
   const open = useStore((s) => s.paletteOpen)
-  // Esc gives the keyboard back to where it was, the composer included (#115)
   const toggle = useStore((s) => s.togglePalette)
-  // Comes down from the field and fades in, and goes the same way (usePresence keeps it for its exit)
   const { shown, leaving } = usePresence(open)
-  // Read only while it is on screen: the map changes with every event of every session, and a closed palette has no list
   const sessions = useStore((s) => (shown ? s.sessions : NO_SESSIONS))
   const projects = useStore((s) => s.projects)
   const focusSession = useStore((s) => s.focusSession)
@@ -72,7 +58,6 @@ export function CommandPalette() {
   const openNewSession = useStore((s) => s.openNewSession)
   const openApp = useStore((s) => s.openApp)
   const machines = useStore((s) => s.machines)
-  // Where "New session" would start one: named in its row, so the person sees which project before choosing it
   const newSessionIn = useStore((s) => newSessionProjectOf(s))
   const catalog = useAppCatalog()
   const platform = usePlatform()
@@ -81,29 +66,20 @@ export function CommandPalette() {
 
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
-  // The shortcut table, in place of the list. Esc goes back to the list, as from any second level; Esc there closes
   const [keys, setKeys] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const asked = query.trim()
   const searching = open && asked.length >= 2
-  // Conversation content is searched on the host (SQLite FTS). A new query reads over the last rows; a failure says so
   const search = useLoad<FoundHits<{ sessionId: string; seq: number; snippet: string }>>(
     () => (searching ? platform.search.messages(asked, 20).then((list) => ({ query: asked, list })) : null),
     [searching, asked, platform],
     [],
     { delayMs: 150, keepLast: true },
   )
-  // Shortening the box clears the rows at once, not when the next read would have started; a failed search leaves none
   const found = searching && !search.error ? (search.data ?? NO_HITS) : NO_HITS
   const hits = found.list
-  // Until the answer to the latest keystroke comes, the rows are an earlier query's
   const hitsFresh = hitsAnswer(found, query)
 
-  /*
-   * Cleared on close, not on open: this effect runs after the render that shows the field, so clearing on open wipes
-   * what was typed in between, more often on a slower machine (in parallel e2e runs the palette stayed open with the
-   * filter cleared, all 5 items listed).
-   */
   useEffect(() => {
     if (open) {
       setTimeout(() => inputRef.current?.focus(), 0)
@@ -120,20 +96,14 @@ export function CommandPalette() {
 
     const newIn = newSessionIn ? projects[newSessionIn] : undefined
     const actions: Item[] = [
-      // Starting a session (#529), for the project the person is in
       ...(newIn
         ? [{ kind: 'action' as const, id: 'new-session', label: 'New session', sub: `in ${newIn.name}`, run: () => openNewSession(newIn.id) }]
         : []),
-      { kind: 'action', id: 'settings', label: 'Open settings', // The window's own categories, in its order: not a floor plan it lacks (issue #7)
+      { kind: 'action', id: 'settings', label: 'Open settings',
       sub: 'Notifications · appearance · permissions', run: () => toggleSettings(true) },
       { kind: 'action', id: 'shortcuts', label: 'Keyboard shortcuts', sub: 'The keys on this keyboard', run: () => setKeys(true), keepOpen: true },
       { kind: 'action', id: 'open-git', label: 'Open Git', sub: 'Changes · history · branches', run: () => openGit() },
       { kind: 'action', id: 'toggle-panel', label: 'Evidence panel', sub: `${sc('mod', 'B')} · changes · files`, run: () => togglePanel() },
-      /*
-        The waiting-list shortcuts are not printed beside the top bar's count (issue #33), where a learned hint costs
-        attention forever. They are named in the shortcut table and run from here.
-      */
-      // Back and forward (#374). The palette is not a screen, so back goes to the screen before the one under it
       { kind: 'action', id: 'nav-back', label: 'Go back', sub: `${nav(-1)} · the screen before`, run: () => useStore.getState().goBack() },
       { kind: 'action', id: 'nav-forward', label: 'Go forward', sub: `${nav(1)} · the screen after`, run: () => useStore.getState().goForward() },
       { kind: 'action', id: 'waiting', label: 'Waiting list', sub: `${sc('mod', 'I')} · everything waiting on you`, run: () => toggleInbox(true) },
@@ -160,10 +130,6 @@ export function CommandPalette() {
         .filter((p) => match(p.name))
         .slice(0, 5)
         .map<Item>((p) => ({ kind: 'project', id: p.id, label: p.name, sub: p.path })),
-      /*
-       * Apps by name (#529), the sidebar's rows, so one scrolled away or in a folded project is a few letters away. Only
-       * for a query: with nothing typed the list is sessions and projects.
-       */
       ...(q
         ? catalog.external
             .filter((a) => match(a.title))
@@ -207,11 +173,6 @@ export function CommandPalette() {
 
   const choose = useCallback(
     (item: Item) => {
-      /*
-       * A session picked here is one the person will type to (#528): its composer takes the keyboard once the palette is
-       * gone. The palette's field leaves with it and drops focus on the page, where no key reaches the composer (a Tab
-       * does, but only in WebKit on macOS).
-       */
       const go = (id: string) => {
         focusSession(id)
         askComposerFocus(id)
@@ -222,11 +183,9 @@ export function CommandPalette() {
         openSearchHit(item.sessionId, item.seq)
       } else if (item.kind === 'project') {
         const first = Object.values(sessions).find((s) => s.projectId === item.id)
-        // A project with no session still has to be selectable (#183): its project screen opens, so choosing it changes the screen
         if (first) go(first.id)
         else focusProject(item.id)
       } else if (item.kind === 'app') {
-        // As its sidebar row opens it: only a linked machine's user-folder app names its machine (AppRow)
         openApp(item.projectId, item.appId, { machine: item.machine })
       } else {
         item.run()
@@ -240,10 +199,6 @@ export function CommandPalette() {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      /*
-       * While a word is composed (Korean, Japanese, Chinese) these keys are the input method's (#181): taking its Enter
-       * would run the highlighted command as "설정" is finished, closing the palette under the input method.
-       */
       if (composingKey(e)) return
       if (keys) {
         if (e.key !== 'Escape') return
@@ -256,7 +211,6 @@ export function CommandPalette() {
       else if (e.key === 'ArrowUp') setCursor((c) => Math.max(c - 1, 0))
       else if (e.key === 'Enter') {
         const item = items[cursor]
-        // A hit from the query before this one is not opened: its answer is on its way and replaces the rows
         if (item && enterMayOpen(item, hitsFresh)) choose(item)
       } else if (e.key === 'Escape') toggle(false)
       else return
@@ -266,23 +220,16 @@ export function CommandPalette() {
     return () => window.removeEventListener('keydown', onKey)
   }, [open, keys, items, cursor, choose, toggle, hitsFresh])
 
-  /*
-   * A dialog with a combobox (#842 item 7): focus stays inside while it is up, the field says it drives the list, and the
-   * list says which option the cursor is on. The options are not Tab stops: the arrows walk them, as the footer says.
-   */
   const panelRef = useRef<HTMLDivElement>(null)
-  // Leaves with its exit (usePresence below), so focus inside it is given back as it closes (#115)
   useFocusReturn(open, panelRef)
   const dialog = useDialogFocus(panelRef, open)
   useKeepInView(panelRef, cursor)
-  // The table takes the field's place, and the field leaves with its focus: the panel keeps the keyboard (for Esc)
   useEffect(() => {
     if (keys) panelRef.current?.focus({ preventScroll: true })
   }, [keys])
   const listId = useId()
   const optionId = (i: number) => `${listId}-${i}`
 
-  // The field's place, read before the first paint of the open palette and again as the window resizes
   const catcher = useRef<HTMLDivElement>(null)
   const [anchor, setAnchor] = useState(FALLBACK_ANCHOR)
   useLayoutEffect(() => {
@@ -297,11 +244,6 @@ export function CommandPalette() {
   }, [shown])
   if (!shown) return null
 
-  /*
-   * A popover hanging from the sidebar's search field (#727), 4px under it at its left edge (anchorOf). The catcher
-   * covers the window, so a press anywhere but the panel closes it; the dimming starts below the field's row, so the
-   * field and the top bar stay in view. Outside the top bar's drag region, a press on it never moves the window.
-   */
   return (
     <div
       ref={catcher}
@@ -310,7 +252,6 @@ export function CommandPalette() {
       onClick={() => toggle(false)}
       data-testid="command-palette"
       data-leaving={leaving || undefined}
-      // Leaving, it takes no keys and no focus: a layer closing over it gives focus back past it (focusReturn.ts)
       inert={leaving}
     >
       <div style={{ top: anchor.bottom }} className={`absolute inset-x-0 bottom-0 bg-scrim backdrop-blur-[2px] ${leaving ? 'cc-fade-out' : 'cc-fade'}`} />
@@ -402,7 +343,6 @@ export function CommandPalette() {
   )
 }
 
-/** The shortcut table inside the palette, with the way back to the list (Esc, or the button) */
 function PaletteShortcuts({ onBack }: { onBack: () => void }) {
   return (
     <div data-testid="palette-shortcuts">

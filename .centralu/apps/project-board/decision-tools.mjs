@@ -1,5 +1,3 @@
-// Decisions, three tools (#1143, P17): save_answer (the screen saves or deletes the owner's answer),
-// list_owner_answers (the answers, the "Needs decision" items, what each asks) and mark_answer_recorded.
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { answerFor, commentIdOf, deleteAnswer, markRecorded, saveAnswer, unrecorded } from './answers.mjs'
 import { board, byPriority, detailInput, fieldsOf, itemInput, itemOf, itemsAnswer, matches, refOf, refreshInput } from './board.mjs'
@@ -13,10 +11,6 @@ import { renderOpts, summaryView, thread } from './threads.mjs'
 import { mapLimit, numberKey, plural } from './util.mjs'
 import { now as clock } from './clock.mjs'
 
-// --- The owner's answers: on this machine, never on GitHub as written --------------------------------
-// The screen saves the owner's answer to a "Needs decision" item in this app's data folder (outside
-// the repository, which is public); an agent lists the answers not recorded yet, records each decision
-// on its issue in English with `comment`, and marks the answer recorded with that comment's address.
 const ANSWERS_FILE = 'owner-answers.json'
 let answers = null
 export async function ownerAnswers() {
@@ -28,7 +22,6 @@ async function keepAnswers(list) {
   answers = list
 }
 
-/** What the screen and the decision lists show of an item's answer (null: none). */
 export const answerView = (a) => (a ? { text: a.text, savedAt: a.savedAt, updatedAt: a.updatedAt, recordedAt: a.recordedAt, recordedUrl: a.recordedUrl } : null)
 const NOT_RECORDED = 'answered, not recorded yet'
 
@@ -90,7 +83,6 @@ async function markOwnerAnswer({ item, url }) {
   if (id.problem) throw new GitHubError('input', `Not marked: ${id.problem}`)
   const list = await ownerAnswers()
   if (!unrecorded(list).some((a) => numberKey(a.repository, a.number) === numberKey(want.repo, want.number))) throw new GitHubError('input', `Not marked: ${ref} has no answer waiting to be recorded.`)
-  // The comment is read back: it exists, it is on this item, and it records the decision in English
   const c = await readComment(want.repo, id.id)
   const problems = []
   if (!c || c.number !== want.number) problems.push(`GitHub has no comment ${id.id} on ${ref}.`)
@@ -104,7 +96,6 @@ async function markOwnerAnswer({ item, url }) {
   return answer(`Marked the owner's answer on ${ref} recorded: ${url}`, { ok: true, ref, answer: answerView(r.answer) })
 }
 
-// The "Needs decision" items, one line each; an answer waiting shows on its line
 async function needsDecision({ area, detail }) {
   const b = await board()
   const decision = resolveOption(b.fields.status, config.decisionStatus).name
@@ -136,8 +127,6 @@ async function decisionSummaries({ refresh }) {
   return answer(summary, { ok: true, decisionStatus: decision, items: rows, fetchedAt: b.fetchedAt })
 }
 
-// Each option belongs to one view; one meant for another is refused, so an agent that moved from the old
-// list_needs_decision (area, detail) without view "items" is told so and not given the answers list.
 const VIEW_OF = { all: 'answers', area: 'items', detail: 'items', refresh: 'summaries' }
 const VIEWS = { answers: listOwnerAnswers, items: needsDecision, summaries: decisionSummaries }
 function listed(args) {
@@ -148,8 +137,6 @@ function listed(args) {
 }
 
 export const tools = {
-  // The owner's answer, saved or deleted on this machine only (never posted as written: the repository is
-  // public). Screen-only; agents read and close them with the two tools after this.
   save_answer: {
     config: {
       title: "Save or delete the owner's answer",
@@ -167,7 +154,6 @@ export const tools = {
     handler: serially(answering((args) => (args.remove ? deleteOwnerAnswer(args) : saveOwnerAnswer(args)))),
   },
 
-  // Read by agents (the answers waiting, the items) and by the screen (summaries)
   list_owner_answers: {
     config: {
       title: "The owner's decisions and answers",

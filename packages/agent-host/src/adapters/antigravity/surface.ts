@@ -6,13 +6,11 @@ import { AGY_RELEASE } from './release.js'
 import { agyStderrLine } from './shape.js'
 import { dataRoot } from '../../data-dir.js'
 
-/** What the installed agent offers (#270): the capabilities and sign-in methods its `initialize` answers, without a session */
 async function gather(): Promise<SurfaceInputs> {
   const key = agyPlatformKey()
   const archive = key ? AGY_RELEASE.archives[key] : null
   const home = agyHome(dataRoot(), AGY_RELEASE.version)
   if (!archive || !isInstalled(home, archive)) throw new Error('Antigravity is not installed by Centralu on this machine')
-  // A folder of its own as every process has (on Windows its TEMP, `agyEnv`); `initialize` alone starts no sign-in, so it is not watched
   const folder = await browserFolder(home)
   if (folder.browser === '') throw new Error(`Antigravity cannot start: ${folder.why}`)
   try {
@@ -33,7 +31,6 @@ function readAgySurface(inputs: SurfaceInputs): ToolSurface {
 
 const SPIKE = 'antigravity-acp 1.4.3 on macOS arm64, 2026-10-27 (the spike behind docs/plans/antigravity-adapter.md)'
 
-/** Recorded from the spike's `initialize` answer (frames s2), by the same reading as `readAgySurface` */
 const BASELINE: SurfaceBaseline = {
   recorded: '2026-10-27',
   version: 'antigravity-acp 1.4.3',

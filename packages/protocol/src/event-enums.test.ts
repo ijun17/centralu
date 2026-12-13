@@ -3,16 +3,10 @@ import { z } from 'zod'
 import { NormalizedEvent, eventEnum } from './events.js'
 import { nextStateFor } from './session-state.js'
 
-/** The enums on events dropped whole on a word they do not know, on purpose, by path */
 const DROPPED = [
-  // An unknown step of a view's life is safest dropped: every word closes, reopens or rewrites a view (ui/src/store/apps.ts)
   'app_view.phase',
 ]
 
-/**
- * The enums on events with no fallback yet, by path (#2734): a newer host's word in one drops the whole event in an older
- * window. This list may only shrink; a field leaves it by taking `eventEnum`.
- */
 const HELD = [
   'user_message.attachments[].kind',
   'approval_request.detail.change',
@@ -34,7 +28,6 @@ const HELD = [
   'error.error.code',
 ]
 
-/** Every enum under `schema` that no `.catch` wraps, by path; a kind of schema the walk does not know fails it */
 function enumsWithoutFallback(schema: z.core.$ZodType, path: string, found: Set<string>, caught = false): Set<string> {
   if (schema instanceof z.ZodEnum) {
     if (!caught) found.add(path)
@@ -44,14 +37,12 @@ function enumsWithoutFallback(schema: z.core.$ZodType, path: string, found: Set<
   } else if (schema instanceof z.ZodObject) {
     for (const [key, field] of Object.entries(schema.shape)) enumsWithoutFallback(field, `${path}.${key}`, found)
   } else if (schema instanceof z.ZodUnion) {
-    // Words written as literals are an enum by another name; one literal alone is a fixed value
     if (schema.options.length > 1 && schema.options.every((o) => o instanceof z.ZodLiteral)) {
       if (!caught) found.add(path)
       return found
     }
     for (const option of schema.options) {
       const type = option instanceof z.ZodObject ? option.shape.type : undefined
-      // An event's own branch is named by its type; a union inside one keeps the path it is at
       enumsWithoutFallback(option, path === '' && type instanceof z.ZodLiteral ? String(type.value) : path, found)
     }
   } else if (schema instanceof z.ZodArray) enumsWithoutFallback(schema.element, `${path}[]`, found)

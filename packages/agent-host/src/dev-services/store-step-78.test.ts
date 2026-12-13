@@ -1,7 +1,3 @@
-/**
- * Step 78 (#2481): `grid_panels` dropped, and the "always allow" rules ending in `*` (#838) deleted once, where every start deleted them
- * before. The build of v77 is this build's `Store` with step 78 left out.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
@@ -49,7 +45,6 @@ describe('store step 78', () => {
   it('drops grid_panels and the rules ending in *, and keeps every other rule', () => {
     const before = open(77)
     stores.push(before)
-    // The table a store of v47 and earlier carried, as step 47 left it
     before.raw.exec(`CREATE TABLE IF NOT EXISTS grid_panels (session_id TEXT PRIMARY KEY, position INTEGER NOT NULL)`)
     for (const matcher of ['cat logs/*', 'git status', 'npm run *'])
       before.permissions.addApprovalRule({ scope: 'global', matcher, decision: 'allow' })

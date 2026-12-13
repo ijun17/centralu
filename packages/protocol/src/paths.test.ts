@@ -81,14 +81,12 @@ describe('a remote address as one repository', () => {
     expect(gitRemoteKey('git@github.com:me/app.git')).not.toBe(gitRemoteKey('git@github.com:me/app-two.git'))
     expect(gitRemoteKey('git@github.com:me/app.git')).not.toBe(gitRemoteKey('git@gitlab.com:me/app.git'))
     expect(gitRemoteKey('https://github.com/me/app')).not.toBe(gitRemoteKey('https://github.com/you/app'))
-    // Only the host is lowercased: a host may tell these apart
     expect(gitRemoteKey('https://git.example/Team/App')).toBe('git.example/Team/App')
     expect(gitRemoteKey('https://git.example/Team/App')).not.toBe(
       gitRemoteKey('https://git.example/team/app'),
     )
   })
 
-  // A folder names a repository only on its own computer: two machines' local remotes are never one
   it('has no key for a local path, a file:// address, or nothing', () => {
     for (const url of [
       'C:\\repos\\app.git',
@@ -110,7 +108,17 @@ describe('a new folder name', () => {
       expect(folderNameError(bad, false), JSON.stringify(bad)).not.toBeNull()
     }
     expect(folderNameError('x'.repeat(256), false)).toMatch(/too long/)
-    // Counted in bytes: 128 two-byte letters are 256 bytes
+  })
+
+  it('has no control character, the C1 ones (U+0080 to U+009F) included, which no file list or terminal shows', () => {
+    for (const bad of ['x\u001fy', 'x\u007fy', 'x\u0085y', 'x\u009fy']) {
+      expect(folderNameError(bad, false), JSON.stringify(bad)).toMatch(/control character/)
+      expect(gitSourceError(`https://host/${bad}.git`), JSON.stringify(bad)).toMatch(/control character/)
+    }
+    expect(folderNameError('x y', false)).toBeNull()
+  })
+
+  it('is counted in bytes', () => {
     expect(folderNameError('é'.repeat(128), false)).toMatch(/too long/)
   })
 
@@ -152,12 +160,8 @@ describe('a new folder name', () => {
   })
 })
 
-// Wire paths (docs/protocol.md §3.1), pinned against node:path's `posix` and `win32` both: the host uses node:path
-// once a path is a place on a disk, and the machine running this is only one of them.
-
 describe('wire paths are POSIX', () => {
   it('the root is the empty part, and it contributes no separator', () => {
-    // `/a.ts` would be absolute, which every check downstream refuses
     expect(wireJoin('', 'a.ts')).toBe('a.ts')
     expect(wireJoin('sub', 'a.ts')).toBe('sub/a.ts')
     expect(wireJoin('sub', 'deep', 'a.ts')).toBe('sub/deep/a.ts')
@@ -168,7 +172,6 @@ describe('wire paths are POSIX', () => {
     expect(wireParent('src/a.ts')).toBe('src')
     expect(wireParent('a.ts')).toBe('')
     expect(wireParent('')).toBe('')
-    // A folder is told apart from a file by the entry, not by a trailing separator
     expect(wireParent('src/app')).toBe('src')
   })
 
@@ -186,8 +189,6 @@ describe('wire paths are POSIX', () => {
     }
   })
 
-  // `\` may be part of a POSIX file name, so a wire path keeps it; the host's `baseName` asks the platform
-  // whether the result is still a name
   it('a backslash is a character, not a separator', () => {
     expect(wireBaseName('sub/a\\b.txt')).toBe('a\\b.txt')
     expect(wireSegments('a\\b/c.ts')).toEqual(['a\\b', 'c.ts'])
@@ -205,7 +206,6 @@ describe('native paths are read under either separator', () => {
     const dir = 'C:\\Users\\me\\proj'
     expect(osPathBaseName(dir)).toBe(win32.basename(dir))
     expect(osPathBaseName(dir)).toBe('proj')
-    // Reading only `/` returns the whole string, and a project ends up named after its full path
     expect(posix.basename(dir)).toBe(dir)
   })
 

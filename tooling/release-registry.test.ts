@@ -1,9 +1,4 @@
-/**
- * What the release asks the registry before publishing (`scripts/release-registry.mts`): a job re-run
- * after it published part of a release must finish it, not fail on its first package forever; a
- * version already published from other code must still stop it; and the shim must tell "published a
- * moment ago, not visible yet" from "not published".
- */
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseView, publishStep, stillMissing, VISIBLE_DELAY_MS, VISIBLE_TRIES } from '../scripts/release-registry.mjs'
 
@@ -18,8 +13,6 @@ describe('reading npm view', () => {
 
   it('takes only npm’s E404 for "not published"', () => {
     expect(parseView(E404, false, 'x@9.9.9')).toEqual({ state: 'absent' })
-    // A registry that did not answer, or refused the token, is not "absent": publishing on that
-    // guess is what fails a re-run on EPUBLISHCONFLICT
     expect(() => parseView(JSON.stringify({ error: { code: 'ECONNRESET', summary: 'socket hang up' } }), false, 'x@9.9.9')).toThrow(/socket hang up/)
     expect(() => parseView('', false, 'x@9.9.9')).toThrow(/npm view x@9\.9\.9 failed/)
     expect(() => parseView('<html>', true, 'x@9.9.9')).toThrow(/not JSON/)
@@ -66,7 +59,6 @@ describe('waiting for packages published a moment ago', () => {
     }, { tries: 5, delayMs: 1, sleep: async () => {}, onWait: (m) => waits.push(m) })
     expect(missing).toEqual([])
     expect(waits).toEqual([['a', 'b'], ['b'], ['b']])
-    // Visible packages are not asked about again
     expect(seen.get('a')).toBe(2)
 
     const never = await stillMissing(['a'], () => false, { tries: 3, delayMs: 1, sleep: async () => {} })
@@ -78,5 +70,20 @@ describe('waiting for packages published a moment ago', () => {
     let slept = 0
     expect(await stillMissing(['a'], () => (asked++, false), { tries: 1, delayMs: 1, sleep: async () => void slept++ })).toEqual(['a'])
     expect([asked, slept]).toEqual([1, 0])
+  })
+})
+
+describe('the content signing key in the release script', () => {
+  it('leaves the environment before any program starts, so the verify run, tauri build and npm publish never inherit it', () => {
+    const source = readFileSync(new URL('../scripts/release-npm.mts', import.meta.url), 'utf8')
+    const firstStart = source.search(/\b(?:execFileSync|execSync|spawnSync|spawn|exec|fork)\(/)
+    expect(firstStart).toBeGreaterThan(0)
+    const read = source.indexOf('const contentSigningPem = process.env.CONTENT_SIGNING_KEY')
+    expect(read).toBeGreaterThan(0)
+    for (const name of ['CONTENT_SIGNING_KEY', 'CONTENT_SIGNING_KEY_NEXT']) {
+      const removed = source.search(new RegExp(String.raw`^delete process\.env\.${name}$`, 'm'))
+      expect(removed, name).toBeGreaterThan(read)
+      expect(removed, name).toBeLessThan(firstStart)
+    }
   })
 })

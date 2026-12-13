@@ -2,9 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script the workflow runs with the runner's own Node
 import { ARTIFACT, findMainArtifact } from '../.github/scripts/bundle-base.mjs'
-// @ts-expect-error — plain .mjs, shared with that script
 import { BUNDLE_ALLOWANCE, BUNDLE_CEILING, GROWTH_DIR, jsBytesOf, judgeBundle, readBundleBase, readDeclarations, writeBundleRecord } from './bundle-budget.mjs'
 
 type Declaration = { name: string; bytes: number; reason: string }
@@ -14,7 +12,6 @@ const decl = (name: string, bytes: number): Declaration => ({ name, bytes, reaso
 const judge = (bytes: number, base: unknown, declarations: Declaration[] = [], required = true) => judgeBundle({ bytes, base, declarations, required })
 
 describe('the app\'s JS is judged against main\'s plus an allowance, and under a ceiling', () => {
-  // Every step across the allowance's edge, and a shrink
   it.each([
     [-50_000, true],
     [0, true],
@@ -30,9 +27,7 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
     const v = judge(MAIN + BUNDLE_ALLOWANCE + 12_345, record())
     expect(v.problems).toHaveLength(1)
     expect(v.problems[0]).toContain(`+${BUNDLE_ALLOWANCE + 12_345} B against main's ${MAIN} B (c63b2867)`)
-    // Rounded up to whole kilobytes, so the number written passes
     expect(v.problems[0]).toContain(`add ${GROWTH_DIR}/<your-branch>.json in this pull request: { "bytes": 13000, "reason":`)
-    // What it says of the tier is what the rules do: a rule of that name gives a new declaration light
     expect(v.problems[0]).toContain(`does not raise the pull request's tier (.centralu/tiers.json "bundle-growth")`)
     const rules = JSON.parse(readFileSync(new URL('../.centralu/tiers.json', import.meta.url), 'utf8')) as { rules: { id: string; tier: string; paths: string[] }[] }
     expect(rules.rules.find((r) => r.id === 'bundle-growth')).toMatchObject({ tier: 'light', paths: expect.arrayContaining([`${GROWTH_DIR}/*.json`]) })
@@ -44,7 +39,6 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
     expect(judge(at + 1, record(), [decl('viewer.json', 13_000)]).ok).toBe(false)
   })
 
-  // A declaration raises the ceiling for good: one larger than the growth would bank room for every change after it
   it('refuses new declarations that add more than the change grew, rounded up to whole KB with 1 KB each', () => {
     expect(judge(MAIN + 1_192, record(), [decl('ui.json', 2_000)]).ok).toBe(true)
     expect(judge(MAIN + 1_192, record(), [decl('ui.json', 3_000)]).ok).toBe(true)
@@ -53,9 +47,7 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
     expect(over.problems[0]).toContain('{ "bytes": 2000 } at most here.')
     expect(judge(MAIN, record(), [decl('huge.json', 99_999_999)]).problems).toEqual([expect.stringContaining('did not grow it, so it needs none')])
     expect(judge(MAIN - 5_000, record(), [decl('ui.json', 1_001)]).ok).toBe(false)
-    // A batch: each rounded up on its own (1,001 and 1,001 B grew; 2,000 B each), measured together
     expect(judge(MAIN + 2_002, record(), [decl('a.json', 2_000), decl('b.json', 2_000)]).ok).toBe(true)
-    // Declarations main's record lists are in its bytes already, and only the new ones are held to the growth
     expect(judge(MAIN, record(['old.json']), [decl('old.json', 50_000)]).ok).toBe(true)
   })
 
@@ -65,7 +57,6 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
     expect(judge(MAIN + BUNDLE_ALLOWANCE, record(['viewer.json']), declared).ok).toBe(true)
   })
 
-  // A merge-queue batch is one change against main: two pull requests landing together
   it('passes a batch of two declaring pull requests on both declarations, each once', () => {
     const both = [decl('a.json', 40_000), decl('b.json', 50_000)]
     expect(judge(MAIN + BUNDLE_ALLOWANCE + 90_000, record(), both).ok).toBe(true)
@@ -73,23 +64,19 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
   })
 
   it('does not grant a landed declaration again to the next batch, before or after main\'s record catches up', () => {
-    // a.json landed in main's last push; main's record has it, so a batch carrying b.json gets b's bytes only
     const both = [decl('a.json', 40_000), decl('b.json', 50_000)]
     const after = MAIN + 40_000
     expect(judge(after + BUNDLE_ALLOWANCE + 50_000, record(['a.json'], after), both).ok).toBe(true)
     expect(judge(after + BUNDLE_ALLOWANCE + 50_001, record(['a.json'], after), both).ok).toBe(false)
-    // Main's record still from before a.json landed: a's growth is not in its bytes yet, so a's bytes count, once
     expect(judge(after + BUNDLE_ALLOWANCE + 50_000, record([], MAIN), both).ok).toBe(true)
     expect(judge(after + BUNDLE_ALLOWANCE + 50_001, record([], MAIN), both).ok).toBe(false)
   })
 
   it('holds the ceiling against many changes under the allowance, and lets only declarations raise it', () => {
-    // main crept up to the ceiling; one more ordinary change passes against main but not the ceiling
     const v = judge(BUNDLE_CEILING + 1, record([], BUNDLE_CEILING - 10_000))
     expect(v.ok).toBe(false)
     expect(v.problems[0]).toContain(`over the ceiling of ${BUNDLE_CEILING} B`)
     expect(judge(BUNDLE_CEILING + 1, record(['old.json'], BUNDLE_CEILING - 10_000), [decl('old.json', 1_000)]).ok).toBe(true)
-    // Without any record, the ceiling still holds (a local run)
     expect(judge(BUNDLE_CEILING + 1, null, [], false).ok).toBe(false)
   })
 
@@ -98,7 +85,6 @@ describe('the app\'s JS is judged against main\'s plus an allowance, and under a
     expect(v.ok).toBe(false)
     expect(v.problems[0]).toBe(`The app's JS (${MAIN} B) could not be compared with main's: GitHub did not answer. Run the job again once main's verify job has uploaded its bundle-size record.`)
     expect(judge(MAIN, null).problems[0]).toContain("no record of main's bundle was fetched")
-    // Outside CI it is a note, not a failure
     const local = judge(MAIN, null, [], false)
     expect(local.ok).toBe(true)
     expect(local.notes[0]).toContain('not compared with main')
@@ -159,7 +145,6 @@ describe('the record and the declarations on disk', () => {
 describe('CI finds main\'s record among main\'s own runs, page by page', () => {
   const run = (id: number, over: Record<string, unknown> = {}) => ({ id, head_branch: 'main', head_sha: `s${id}`, created_at: `2026-10-18T10:${String(id).padStart(2, '0')}:00Z`, repository: { id: 7 }, head_repository: { id: 7 }, ...over })
   const art = (over: Record<string, unknown> = {}) => ({ name: ARTIFACT, expired: false, ...over })
-  /** A fake GitHub: `pages` of runs, and each run's artifacts */
   function api(pages: unknown[][], artifacts: Record<number, unknown[]>) {
     const asked: string[] = []
     const answer = (path: string) => {
@@ -213,7 +198,6 @@ describe('CI finds main\'s record among main\'s own runs, page by page', () => {
     expect(verify).toContain('CC_BUNDLE_BASE: ${{ runner.temp }}/bundle-base\n')
     expect(verify).toContain('CC_BUNDLE_RECORD: ${{ runner.temp }}/bundle-size\n')
     expect(verify.slice(run, upload + 200)).toContain("if: ${{ !cancelled() }}")
-    // The other jobs running styles.test.ts in CI say which job compares, rather than skipping quietly (verify's test shards, #2153)
     expect(workflow.split(/^ {2}verify-tests:\n/m)[1]!.split(/^ {2}\S/m)[0]).toContain('CC_BUNDLE_COMPARED_BY: verify')
     expect(workflow.split(/^ {2}windows-tests-unit:\n/m)[1]!.split(/^ {2}\S/m)[0]).toContain('CC_BUNDLE_COMPARED_BY: verify')
   })
@@ -221,7 +205,6 @@ describe('CI finds main\'s record among main\'s own runs, page by page', () => {
   it('the release job that runs styles.test.ts says build.yml compares (on every runner and the shim\'s; beta.30 rehearsal)', () => {
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
     const body = (job: string) => release.split(new RegExp(`^ {2}${job}:\\n`, 'm'))[1]!.split(/^ {2}\S/m)[0]!
-    // `verify` runs pnpm verify's parts on each release runner (#2723); the jobs that run the release script skip it
     expect(body('verify')).toContain('run: pnpm exec vitest run tooling/styles.test.ts')
     expect(body('verify')).toContain('CC_BUNDLE_COMPARED_BY: build.yml verify')
     for (const job of ['platform', 'shim']) expect(body(job), job).toContain('args="$args --skip-verify"')

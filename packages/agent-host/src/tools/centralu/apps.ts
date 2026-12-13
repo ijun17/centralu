@@ -2,15 +2,8 @@ import { z } from 'zod'
 import { trimmed, trustedJsonText } from '../../kernel/json-value.js'
 import { flowAnswer, command, proposal } from './command.js'
 
-/*
- * Apps: their upkeep (versions, restarts, runs, errors, removal) and their grants. Reads and what undoes itself act at once;
- * removing an app waits for the person's card.
- */
-
 const APP = z.string().describe('Its id or name.')
 const PROJECT = z.string().optional().describe("The project whose app it is, by name or id; needed only when two projects' apps share a name.")
-
-/** The project field when given, for the flows that take it */
 
 export const APPS = [
   command('apps', {
@@ -82,7 +75,6 @@ export const APPS = [
       'It installs nothing itself. If the person approves, that server becomes a user-folder app and ' +
       'this session restarts; after the restart, the app tool reaches its tools.',
     args: z.object({
-      // The character rule is decided in one place, mcpServerNameError (#93): a regex here too would be a second copy
       name: z.string().describe('Server name (for example, playwright): lowercase letters, digits and hyphens, 32 characters or fewer. Becomes the tool prefix.'),
       command: z.string().describe('The command to run (for example, npx).'),
       args: z.array(z.string()).default([]).describe('Command arguments (for example, ["-y", "@playwright/mcp@latest"]).'),

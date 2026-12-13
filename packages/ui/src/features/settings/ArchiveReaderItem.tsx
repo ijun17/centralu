@@ -2,10 +2,6 @@ import type { ChatItem } from '../../store/store.js'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { Markdown } from '../session/Markdown.jsx'
 
-/**
- * One item of a conversation read in the session archive (#204), drawn plainly: the words, the tool calls by name, the
- * boundaries. A archived session's and a kept app-agent run's (#378) are read the same way.
- */
 export function ReaderItem({ item }: { item: ChatItem }) {
   switch (item.kind) {
     case 'user':
@@ -45,10 +41,6 @@ export function ReaderItem({ item }: { item: ChatItem }) {
 }
 
 
-/**
- * An archived conversation's messages, as both readers list them: the way to earlier ones while there are more, then the items,
- * or the line saying nothing was said
- */
 export function ReaderMessages({ items, older, nothing }: { items: ChatItem[] | null; older: (() => void) | null; nothing: string }) {
   return (
     <>

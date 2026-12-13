@@ -1,8 +1,3 @@
-/**
- * The host's start as data (docs/runtime-lessons/who-starts-what.md ST16,
- * docs/runtime-lessons/host-contract.md HO2, HO3, HO6, HO11): the order `main.ts` must keep, the guard that
- * holds it to it, the refusal, the gate for early frames and the launcher's variables.
- */
 import { describe, expect, it } from 'vitest'
 import { Gate } from './gate.js'
 import { LAUNCH_VARIABLES, takeLaunchEnv } from './launch-env.js'
@@ -95,7 +90,6 @@ describe('frames before the server exists (HO11)', () => {
   it('are dropped, not thrown, and the ones after it opens are sent', () => {
     const gate = new Gate<string>()
     const sent: string[] = []
-    // A pty adopted from the keeper replays its scrollback as soon as it is attached
     expect(() => gate.push('replayed before the server')).not.toThrow()
     gate.open((f) => void sent.push(f))
     gate.push('after')
@@ -112,10 +106,8 @@ describe("the launcher's variables (ST16)", () => {
       CC_SERVE: '1',
       CC_HOST_TOKEN: 'secret',
       CC_HOST_TOKEN_ON_STDIN: '1',
-      // What a host inside an agent inherits from that agent's host (#1405): its own agents get their own
       CC_HOST_URL: 'ws://127.0.0.1:4000',
       CC_HOST_CREDENTIAL: 'ccs1:parent:mac',
-      // And what a host inside a Claude session inherits of that session's inbox (#2735)
       CLAUDE_CODE_MESSAGING_SOCKET: '/tmp/parent-inbox.sock',
       CLAUDE_CODE_MESSAGING_TOKEN: 'parent-secret',
       CC_DATA_DIR: '/d',
@@ -137,7 +129,6 @@ describe("the launcher's variables (ST16)", () => {
     expect(env).toEqual({ CC_DATA_DIR: '/d', PATH: '/bin' })
   })
 
-  /** For host.lock, so a second host on the folder can say who holds it (#1223) */
   it('say who started the host and, for centralu serve, from where; nothing it cannot trust', () => {
     const take = (env: Record<string, string | undefined>) => {
       const l = takeLaunchEnv(env)
@@ -150,20 +141,16 @@ describe("the launcher's variables (ST16)", () => {
     })
     expect(take({ CC_STARTED_BY: 'app' })).toEqual({ startedBy: 'app', serveFrom: null, left: [] })
     expect(take({})).toEqual({ startedBy: null, serveFrom: null, left: [] })
-    // Where a serve host's full credentials are (#1405): read only for a host serve started, and taken out like the rest
     const serve = { CC_SERVE: '1', CC_SERVE_STATE: '/d/serve.json' }
     expect(takeLaunchEnv(serve).serveState).toBe('/d/serve.json')
     expect(serve).toEqual({})
     expect(takeLaunchEnv({ CC_SERVE_STATE: '/d/serve.json' }).serveState).toBeUndefined()
-    // A name that could break the sentence, a value of another shape, or text that is not JSON is left out
     expect(take({ CC_SERVE: '1', CC_SERVE_FROM: JSON.stringify({ hub: 'a b\nc', ssh: 7 }) }).serveFrom).toBeNull()
     expect(take({ CC_SERVE: '1', CC_SERVE_FROM: '{' }).serveFrom).toBeNull()
-    // The serve the window found too old (#2532): a version only, taken out like the rest
     const refused = { CC_STARTED_BY: 'app', CC_REFUSED_SERVE: '0.1.0-beta.56' }
     expect(takeLaunchEnv(refused).refusedServe).toBe('0.1.0-beta.56')
     expect(refused).toEqual({})
     expect(takeLaunchEnv({ CC_REFUSED_SERVE: '0.1.0 run `x`' }).refusedServe).toBeNull()
-    // Only serve says where it came from
     expect(take({ CC_SERVE_FROM: JSON.stringify({ hub: 'Mac' }) }).serveFrom).toBeNull()
   })
 })

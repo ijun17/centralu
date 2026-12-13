@@ -1,9 +1,3 @@
-/**
- * Pinned default release of Google's Antigravity ACP agent (docs/plans/antigravity-adapter.md §3) and verified registry
- * lookup for automatic background updates. Every archive installed—pinned or fetched from the official ACP registry—must
- * pass strict version/URL/command validation and match its declared SHA-256 digest before anything is unpacked.
- */
-
 import { z } from 'zod'
 
 export const AGY_PLATFORM_KEYS = ['darwin-aarch64', 'darwin-x86_64', 'linux-x86_64', 'linux-aarch64', 'windows-x86_64', 'windows-aarch64'] as const
@@ -12,26 +6,17 @@ export type AgyPlatformKey = (typeof AGY_PLATFORM_KEYS)[number]
 export type AgyArchive = {
   url: string
   sha256: string
-  /** The server's file name in the archive (the registry's `cmd` without `./`) */
   command: string
   args: readonly string[]
-  /** Every file the archive must hold, the server first; `localharness_external` runs its tools and must sit beside it. Any other file refuses the install */
   files: readonly string[]
 }
 
 export type AgyRelease = {
   version: string
-  /**
-   * The agent's own OAuth client, as it stands in the login address this version hands `BROWSER` (public; measured on
-   * each bump with a token the agent cannot use, plan §4.3). The only address taken for its sign-in, in a sign-in and in a
-   * session (`agentSignInUrl`): a stale one opens no browser for a sign-in and leaves a session start waiting on the
-   * agent's own login, so it moves with the version and the sha256s
-   */
   oauthClient: string
   archives: Readonly<Record<AgyPlatformKey, AgyArchive>>
 }
 
-/** A release read from the remote ACP registry, which may omit platforms not published in that build */
 export type AgyRegistryRelease = {
   version: string
   oauthClient: string
@@ -45,12 +30,10 @@ const STRICT_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
 const SHA256_HEX = /^[0-9a-f]{64}$/i
 const PLAIN_FILENAME = /^[\w.-]+$/
 
-/** Strict semver suitable for a single path segment under the Antigravity root (forbids `..`, slashes, etc.) */
 export function isValidAgyVersion(version: string): boolean {
   return STRICT_SEMVER.test(version) && !version.includes('..')
 }
 
-/** Whether `url` points to Google's Antigravity release CDN over HTTPS without path traversal */
 export function isAllowedAgyArchiveUrl(url: string): boolean {
   try {
     const parsed = new URL(url)
@@ -60,12 +43,10 @@ export function isAllowedAgyArchiveUrl(url: string): boolean {
   }
 }
 
-/** Validates a 64-character hex SHA-256 digest and normalizes it to lowercase, or returns null */
 export function normalizeSha256(sha256: string): string | null {
   return SHA256_HEX.test(sha256) ? sha256.toLowerCase() : null
 }
 
-/** Strips an optional leading `./` and validates that the executable name is a plain file name (not `.`, `..`, or a path) */
 export function sanitizeAgyCommand(cmd: string): string | null {
   const clean = cmd.replace(/^\.\//, '')
   if (clean === '.' || clean === '..' || !PLAIN_FILENAME.test(clean)) return null
@@ -101,10 +82,6 @@ export const AGY_1_4_3_RELEASE: AgyRelease = {
   },
 }
 
-/**
- * Registry entry `antigravity-acp` 1.5.2, read 2026-11-27 from ACP registry:
- * https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json
- */
 export const AGY_RELEASE: AgyRelease = {
   version: '1.5.2',
   oauthClient: '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com',
@@ -146,7 +123,6 @@ const acpRegistrySchema = z.object({
   ),
 })
 
-/** Parses and validates an Antigravity release from the ACP registry's registry.json */
 export function parseAgyReleaseFromRegistry(json: unknown): AgyRegistryRelease | null {
   const parsed = acpRegistrySchema.safeParse(json)
   if (!parsed.success) return null
@@ -183,7 +159,6 @@ export function parseAgyReleaseFromRegistry(json: unknown): AgyRegistryRelease |
   }
 }
 
-/** Fetches the latest published Antigravity ACP release definition from the official ACP registry */
 export async function fetchLatestAgyRelease(registryUrl = ACP_REGISTRY_URL, timeoutMs = 10_000): Promise<AgyRegistryRelease | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
@@ -199,8 +174,4 @@ export async function fetchLatestAgyRelease(registryUrl = ACP_REGISTRY_URL, time
   }
 }
 
-/**
- * Free space an install needs where it unpacks: the archive and what it unpacks to side by side until the archive is
- * removed (measured: 110 MB zipped and 405 MB unpacked on macOS arm64, 131 MB and 235 MB on Windows x64), with room to spare
- */
 export const AGY_INSTALL_SPACE_BYTES = 700 * 1024 * 1024

@@ -3,7 +3,6 @@ import { SESSION_MIME, projectItemMime } from '../reorder.js'
 import { INDENT, GUIDE } from '../layout.js'
 import { useDropLine, dropLine } from '../dragDrop.js'
 
-/** One draggable session row; each holds its own drop state so the line is drawn only on it */
 export function SessionRow({
   id,
   projectId,
@@ -14,17 +13,10 @@ export function SessionRow({
   children,
 }: {
   id: string
-  /** Carried in the drag, so the project screen can tell its own sessions from another project's (reorder.ts) */
   projectId: string
   onReorder: (draggedId: string, before: boolean) => void
-  /** Off while the name is edited: in a draggable ancestor, selecting the input's text drags the whole row */
   draggable: boolean
-  /** Drawn under the session that started it (#69, #561) */
   nested?: boolean | number
-  /**
-   * How far in the row stands (#666, #862), up to `MAX_LEVEL`: 1 for a project's session or an app row, one more per
-   * step in. Levels 2 and up carry the guide line; level 1 hangs under the project's tinted group.
-   */
   level: keyof typeof INDENT
   children: ReactNode
 }) {

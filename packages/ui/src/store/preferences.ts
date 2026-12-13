@@ -4,10 +4,6 @@ import { cachedThemeFiles } from '../app/theme.js'
 import { goodThemes } from './connection.js'
 import { shownFirst } from './shownFirst.js'
 
-/**
- * This window's preference saves in flight (#1306). Its own `prefs_changed` comes back too, and a read during a save
- * could put an older record over the change (#666), so the read waits for the saves.
- */
 let prefsSaves = 0
 let prefsRefreshWaiting = false
 
@@ -19,16 +15,13 @@ function prefsSaved(get: () => { refreshPrefs(): Promise<void> }): void {
   }
 }
 
-/** The person's preferences and themes as the window starts */
 export const preferenceState = (): Pick<AppState, 'prefs' | 'lastGoodThemes'> => ({
   prefs: DEFAULT_UI_PREFERENCES,
-  // What the last run showed stands in for a custom theme whose file is broken when the window starts (`cachedThemeFiles`)
   lastGoodThemes: cachedThemeFiles(),
 })
 
 type PreferenceActions = Pick<AppState, 'refreshThemes' | 'refreshPrefs' | 'setPrefs' | 'setNotifyPolicy'>
 
-/** The person's preferences, which the host keeps, and the theme files, read again when they change */
 export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActions => ({
   async refreshThemes() {
     const platform = get().platform
@@ -36,38 +29,29 @@ export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActio
     try {
       const themeFiles = await platform.themes.list()
       set((st) => ({ themeFiles, lastGoodThemes: goodThemes(st.lastGoodThemes, themeFiles) }))
-    } catch {
-      /* the folder could not be read this time — the screen keeps what it has */
-    }
+    } catch {}
   },
 
   async refreshPrefs() {
     const platform = get().platform
     if (!platform) return
-    // A save of this window's is on its way: the read waits for it
     if (prefsSaves > 0) {
       prefsRefreshWaiting = true
       return
     }
     try {
       const prefs = parseUiPreferences(await platform.prefs.load())
-      // A save started meanwhile: this read may be older, so it is read again after
       if (prefsSaves > 0) {
         prefsRefreshWaiting = true
         return
       }
-      // A host from before the switches answers without them: the window keeps the ones it has (the snapshot's, #2168)
       set((s) => ({ prefs: { ...prefs, notifyPolicy: prefs.notifyPolicy ?? s.prefs.notifyPolicy } }))
-    } catch {
-      /* the host did not answer this time — the screen keeps what it has */
-    }
+    } catch {}
   },
 
   async setPrefs(patch) {
     const platform = get().platform
     if (!platform) return
-    // Each key shown at once, put back if the write is refused (`shownFirst`). The notify switches and the compaction
-    // settings are sent as what changes, and merged here as the host merges them
     const now = get().prefs
     const merged = {
       ...patch,
@@ -87,8 +71,6 @@ export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActio
     try {
       if (refused) throw refused.reason
       const saved = parseUiPreferences(await save())
-      // Only what this patch wrote (#666), and only where the screen still shows it: a host from before a field answers
-      // without it, a fold saved meanwhile may be missing from its record, and a later change on its way is not undone
       const still = new Map(shown)
       set((s) => ({
         prefs: {
@@ -110,7 +92,6 @@ export const preferenceActions = (set: StoreSet, get: StoreGet): PreferenceActio
   setNotifyPolicy(notifyPolicy) {
     const before = notifyPolicyOf(get().prefs)
     set((s) => ({ prefs: { ...s.prefs, notifyPolicy } }))
-    // The host keeps them (#1306): only the switches that changed
     const changed = Object.fromEntries(Object.entries(notifyPolicy).filter(([k, v]) => Reflect.get(before, k) !== v))
     const platform = get().platform
     if (!platform || Object.keys(changed).length === 0) return

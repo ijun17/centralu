@@ -4,12 +4,6 @@ import { useLoad } from '../../app/useLoad.js'
 import { GrantList } from './GrantList.jsx'
 import { SettingsGroup } from './SettingsLayout.jsx'
 
-/**
- * The dev browser tabs the person let send as them on a card (docs/security-boundaries/dev-browser-tabs.md), each until
- * its tab is closed or a day passes, and taken back here; a closed tab's stays listed until its day is over. Under Permissions with the other answers given once. Only a
- * developer running a dev preview ever has one, so the group shows only while one is trusted, or when the read failed:
- * hidden then, it would read as none trusted (#841)
- */
 export function DevTabsSection() {
   const platform = usePlatform()
   const read = useLoad(() => platform.requests.devTabs(), [platform])

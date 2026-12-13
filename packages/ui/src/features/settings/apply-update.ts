@@ -4,30 +4,15 @@ import { useStore } from '../../store/store.js'
 import { useWhileVisible } from '../../app/useWhileVisible.js'
 import { trackTyping, typedWithin, TYPING_QUIET_MS } from './typing.js'
 
-// Applying an installed update (#352): when the automatic apply relaunches by itself, and how the update line words it. The
-// decisions are pure, tested without a window; the hooks only feed them. What the line offers is the protocol's (`applyOffer`).
-
 export type AutoApplyInput = {
   update: UpdateStatus | null
   windowVersion: string
   relaunch: RelaunchCheck | null | undefined
-  /** The keeper's activity report; null while unknown */
   busy: boolean | null
-  /** A keystroke in a text field within `TYPING_QUIET_MS` */
   typing: boolean
-  /** This window already tried once; a failure is shown, not retried in a loop */
   tried: boolean
 }
 
-/**
- * Whether "Apply updates automatically when idle" relaunches now, and if not, what it waits for. It relaunches only
- * with the setting on, an install finished, and a relaunch that starts another build. Never:
- * - from a window that already runs the installed version: it is the relaunched one, and relaunching would loop;
- * - while busy: a session working or waiting for an approval or question, a terminal or command running (the host's one
- *   idle rule, `hostBusy`, via the keeper); unknown counts as busy, as for the switch's question; or while typing;
- * - from a window without a keeper's busy report (`idleReported`) whose update stops the host (#1895): nothing reports
- *   whether the host is busy there, so the person presses the button.
- */
 export function autoApplyDecision(i: AutoApplyInput): { apply: boolean; waitingFor?: string } {
   const u = i.update
   if (!u?.autoApply || u.phase !== 'restart_required' || i.tried) return { apply: false }
@@ -38,15 +23,6 @@ export function autoApplyDecision(i: AutoApplyInput): { apply: boolean; waitingF
   return { apply: true }
 }
 
-/**
- * What Settings says applying an update does, from the relaunch check (#1895 step 3). Three cases:
- *
- * - the update stops the host and the next one continues (`restartsHost`), with a keeper that reports when nothing is
- *   busy (`idleReported`): automatic updates still wait for that and apply by themselves;
- * - the same without that report (no keeper): nothing applies by itself, the person presses Update;
- * - a window that cannot relaunch into the update, or cannot tell yet (Windows, Linux, a browser, before the first check):
- *   it says only what it knows, that a restart of Centralu applies it.
- */
 export function applyWords(relaunch: RelaunchCheck | null | undefined): { applying: string; hint: string; more: string } {
   const waits = 'applied once no session is working or waiting for you, no terminal or command is running, and you are not typing.'
   if (!relaunch?.restartsHost) {
@@ -71,10 +47,6 @@ export function applyWords(relaunch: RelaunchCheck | null | undefined): { applyi
   }
 }
 
-/**
- * Check on focus and periodically: external installs do not produce a host update event.
- * Undefined where the platform cannot relaunch at all.
- */
 export function useRelaunchCheck(): RelaunchCheck | null | undefined {
   const relaunch = useStore((s) => s.platform?.relaunch)
   const phase = useStore((s) => s.update?.phase)
@@ -82,7 +54,6 @@ export function useRelaunchCheck(): RelaunchCheck | null | undefined {
   useEffect(() => {
     if (!relaunch) setCheck(null)
   }, [relaunch])
-  // The check in flight, as the `live` of the run that started it: a check of an older run no longer holds a new one back
   const checking = useRef<(() => boolean) | null>(null)
   useWhileVisible(
     async (live) => {
@@ -104,11 +75,6 @@ export function useRelaunchCheck(): RelaunchCheck | null | undefined {
   return relaunch ? check : undefined
 }
 
-/**
- * The check Updates asks for as Settings opens (#43): **each time it opens, not each time it mounts** (#2155). Settings
- * reopened during its closing fade is still mounted, so a check tied to the mount would ask nothing and show what it
- * had as it closed. Only with automatic checking on, and not over a check or an install under way.
- */
 export function useUpdateCheckWhileOpen(): void {
   const open = useStore((s) => s.settingsOpen)
   useEffect(() => {
@@ -122,7 +88,6 @@ export function useUpdateCheckWhileOpen(): void {
   }, [open])
 }
 
-/** Focus checks respect automatic-check consent, and failed requests are throttled too. */
 function useUpdateCheckOnFocus(): void {
   const lastAttempt = useRef<number | null>(null)
   useEffect(() => {
@@ -144,14 +109,8 @@ function useUpdateCheckOnFocus(): void {
   }, [])
 }
 
-/** How often a pending automatic apply looks again, for the typing pause to run out */
 const RECHECK_MS = 5_000
 
-/**
- * "Apply updates automatically when idle" (#352), mounted once in the app. Watches the update,
- * the keeper's activity report and typing, and relaunches once `autoApplyDecision` says so.
- * Returns what it waits for, for the update line.
- */
 export function useAutoApplyUpdate(): string | null {
   useUpdateCheckOnFocus()
   const reportedUpdate = useStore((s) => s.update)
@@ -160,7 +119,6 @@ export function useAutoApplyUpdate(): string | null {
   const relaunch = useRelaunchCheck()
   const update = installedUpdate(reportedUpdate, APP_VERSION, relaunch)
   const [busy, setBusy] = useState<boolean | null>(null)
-  // Only re-renders, so the decision below is taken again when just the clock moved
   const [, setTick] = useState(0)
   const [tried, setTried] = useState(false)
   const pending = !!update?.autoApply && update.phase === 'restart_required'
@@ -192,10 +150,6 @@ export function useAutoApplyUpdate(): string | null {
   return pending ? (decision.waitingFor ?? null) : null
 }
 
-/**
- * Where things stand, in one line. The order is the judgment: in progress first, then the outcome, and `error` before
- * `latest`, or a brief network drop reads as "up to date" and the check erases its own finding (#42).
- */
 export function updateStateText(u: UpdateStatus | null, offer: ApplyOffer | null): string {
   if (!u) return 'Not checked yet'
   if (u.phase === 'checking') return 'Checking…'

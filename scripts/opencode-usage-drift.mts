@@ -1,7 +1,3 @@
-/**
- * `pnpm drift:opencode-usage`: red when the installed OpenCode binary no longer carries what reading its providers' limits
- * depends on (`adapters/opencode/usage-contract.ts`, #2462). No sign-in, no request. `--read` also reads each provider once.
- */
 import { readFileSync } from 'node:fs'
 import { readChatGptLimits, WHAM } from '../packages/agent-host/src/adapters/opencode/chatgpt-limits.js'
 import type { ProviderLimits } from '../packages/agent-host/src/adapters/opencode/provider.js'
@@ -18,7 +14,6 @@ if (!install) {
   console.error('OpenCode is not installed on this machine (npm i -g opencode-ai)')
   process.exit(1)
 }
-// The npm package's bin is the native binary itself (its postinstall puts it there), its bundled code stored as text in it
 const binary = install.args[0] ?? install.command
 const missing = missingFromBinary(readFileSync(binary).toString('latin1'))
 if (missing.length > 0) {
@@ -29,10 +24,6 @@ console.log(`${binary}: every pattern of the OpenCode usage contract is in it`)
 
 if (process.argv.includes('--read')) await readOnce()
 
-/**
- * Reads each provider once through the product's own path, the sign-ins reader and each provider's reader, and prints the
- * status and the answer redacted (`redactAnswer`), for a reviewer with a signed-in OpenCode to record the fixtures from
- */
 async function readOnce(): Promise<void> {
   const signIns = await readOpenCodeSignIns(xdgDataFile(OPENCODE_AUTH_FILE), (path) => realOs().files.promises.readFile(path, 'utf8'))
   const { openai, githubCopilot } = signIns
@@ -58,7 +49,6 @@ async function readOnce(): Promise<void> {
     try {
       read = await p.read(recording)
     } catch (e) {
-      // A failure's detail is fixed words and a status; anything else is named only, as its text could quote the answer
       read = e instanceof LimitsFailure ? `failed: ${e.kind} (${e.detail})` : `failed: ${e instanceof Error ? e.name : 'unknown'}`
     }
     console.log(`\n${p.name}: ${seen.status === undefined ? 'nothing asked' : `HTTP ${seen.status}`}`)

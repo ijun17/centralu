@@ -6,12 +6,6 @@ import { cardDenied, cardWithdrawn, plainQuoted } from '../kernel/tool-answers.j
 import { trustedJsonText } from '../kernel/json-value.js'
 import type { HandoffRefused } from '../sessions/handoff/port.js'
 
-/*
- * A handoff's words (#693, #2360): what moved to the new session and what it can do with each, what the original and the
- * heir are told, and the answer to an id a handoff or the archive replaced. Worded from the facts sessions/ passes.
- */
-
-/** What the new session can do with a piece the handoff moved, by what moved (#693) */
 function canText(c: MovedChild): string {
   switch (c.can) {
     case 'read':
@@ -46,7 +40,6 @@ function movedLabel(c: MovedChild): string {
   return `"${displayName(c.name, 120)}"${c.project ? ` (project ${c.project})` : ''}`
 }
 
-/** The section a handoff note opens with when children, mail or apps moved (#693, #1638): what they are, and what can be done with each */
 export function movedWork(moved: readonly MovedChild[]): string {
   const work = moved.some((c) => !c.app)
   const folded = moved.filter((c) => c.folded).length
@@ -88,7 +81,6 @@ export function movedWork(moved: readonly MovedChild[]): string {
 
 const item = (c: MovedChild) => `${movedLabel(c)} (${STATES[c.state]})`
 
-/** The original's one line (#2360): the Assistant's handoff when there was one, and where what moved went */
 export function originalTold({ handedOffBy, heir, moved }: { handedOffBy: HandedOffBy | null; heir: { name: string; id: string }; moved: readonly MovedChild[] }): string {
   const opens = handedOffBy
     ? `The Assistant “${handedOffBy.by}” handed this session off to a fresh ${handedOffBy.tool} session [${handedOffBy.successorId}], which starts from a note built from the record.`
@@ -96,11 +88,9 @@ export function originalTold({ handedOffBy, heir, moved }: { handedOffBy: Handed
   const closes = handedOffBy ? 'This session stays; remove it when you no longer need it.' : ''
   let moves = ''
   if (moved.length) {
-    // A finished child has no line of its own here: how many there are, and the new session lists them
     const items = moved.filter((c) => !c.folded).map(item)
     const folded = moved.filter((c) => c.folded).length
     const finished = `${folded} finished session${folded === 1 ? '' : 's'}`
-    // After the Assistant's words "it" is the successor they name, and stays the subject until "This session"
     const what = handedOffBy
       ? `It follows ${items.length ? `these from now on: ${[...items, ...(folded ? [finished] : [])].join('; ')}` : `${finished} from now on`}.`
       : items.length
@@ -112,7 +102,6 @@ export function originalTold({ handedOffBy, heir, moved }: { handedOffBy: Handed
   return [opens, moves, closes].filter(Boolean).join(' ')
 }
 
-/** Names are another session's text, so they are quoted as plain text */
 export function staleId({ doing, trashed, heir, named }: StaleId): string {
   const label = (s: { name: string; id: string }) => `${plainQuoted(s.name, 80)} (id ${s.id})`
   const parts: string[] = []
@@ -128,15 +117,9 @@ export function staleId({ doing, trashed, heir, named }: StaleId): string {
   return ' ' + parts.join(' ')
 }
 
-/** The heir's one line when the original it took over from is archived */
 export const heirTold: SessionTexts['heirTold'] = ({ original, moved }) =>
   `“${original.name}” [${original.id}], which handed over to this session, was archived. This session follows what it still had from now on: ${moved.map(item).join('; ')}.`
 
-/**
- * The Assistant's handoff card's one question: what is handed off, to what, from which note, and what stays. Every name in
- * it is someone else's text (the target's name, the tool the model asked for, its words), so each is JSON-quoted on one
- * line and cannot read as the card's own sentence; the words are cut at 400 characters and say so.
- */
 export const handoffCard: SessionTexts['handoffCard'] = ({ name: raw, tool, preset, instructions }) => {
   const name = trustedJsonText(raw)
   const words = instructions
@@ -151,12 +134,9 @@ export const handoffCard: SessionTexts['handoffCard'] = ({ name: raw, tool, pres
   )
 }
 
-/** The new Assistant's one line when the person reset the one before (#2784) and what it had moved */
 export const resetTold: SessionTexts['resetTold'] = ({ original }) =>
-  // The owner's sentence (#2784); it is said only when something moved
   `The person reset the Assistant. The sessions it started and the mail it had open are now yours; its conversation is archived and can be read with ${call('sessions', 'read', { sessionId: shortId(original.id) })}.`
 
-/** Why a handoff was refused, as the Assistant's handoff_session answers it and the window's handoff shows it */
 export function handoffRefused(r: HandoffRefused): string {
   switch (r.why) {
     case 'self':

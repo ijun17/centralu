@@ -1,9 +1,3 @@
-/**
- * The version of a build, since git holds none (#1501): `scripts/app-version.mjs` resolves it (`CENTRALU_VERSION`, else
- * the newest release tag reachable from HEAD, else a refusal or, for development only, the placeholder), and
- * `scripts/stamp-version.mjs` writes it into the carriers and puts the placeholder back. Run against temporary git
- * repositories and copies of this repository's carriers, so nothing here touches the checkout.
- */
 import { spawn } from 'node:child_process'
 import { gitAsT as git } from './git-fixture.test-helpers.js'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,13 +6,9 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — plain JavaScript, read by bundle.mjs and the signing workflow under plain node
 import { checkAppVersion, PLACEHOLDER, releaseTag, resolveAppVersion } from '../scripts/app-version.mjs'
-// @ts-expect-error — as above
 import { holdStamp, runSteps, stampedFiles, stampVersion, versionOnlyDirt } from '../scripts/stamp-version.mjs'
-// @ts-expect-error — as above
 import { verifyThenStamp, withoutVersion } from '../scripts/release-verify.mjs'
-// @ts-expect-error — as above
 import { buildId } from '../packages/agent-host/scripts/build-id.mjs'
 import { bundleInfoText } from '../packages/agent-host/scripts/bundle-host.mjs'
 import { MIN_SUPPORTED_VERSION } from '../packages/protocol/src/semver.js'
@@ -33,7 +23,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-/** A git repository holding a copy of this repository's carriers, committed as they are (the placeholder) */
 function carriers(): string {
   const root = temp()
   for (const path of stampedFiles() as string[]) {
@@ -51,13 +40,11 @@ const json = (root: string, path: string) => JSON.parse(read(root, path)) as { v
 describe('which version a build carries (app-version.mjs)', () => {
   it('takes CENTRALU_VERSION, else the newest release tag reachable from HEAD, else refuses or, asked, the placeholder', () => {
     const root = carriers()
-    // No tag: a packaging build refuses, a development entry point gets the placeholder
     expect(() => resolveAppVersion({ env: {}, cwd: root })).toThrow(/no version to build: CENTRALU_VERSION is not set and no release tag/)
     expect(resolveAppVersion({ env: {}, cwd: root, fallback: true })).toBe(PLACEHOLDER)
     git(root, 'tag', '-a', 'v0.2.0-beta.3', '-m', 'v0.2.0-beta.3')
     git(root, 'tag', 'nightly')
     expect(releaseTag(root)).toBe('0.2.0-beta.3')
-    // A later commit is still cut from the release before it; a tag on another branch is not reachable
     git(root, 'commit', '-q', '--allow-empty', '-m', 'after')
     git(root, 'checkout', '-q', '-b', 'side')
     git(root, 'commit', '-q', '--allow-empty', '-m', 'side')
@@ -86,11 +73,8 @@ describe('stamping the carriers (stamp-version.mjs)', () => {
     expect(changed.sort()).toEqual(Object.keys(before).sort())
     expect(read(root, 'packages/protocol/src/version.generated.ts')).toContain("export const APP_VERSION: string = '0.2.0-beta.4'")
     for (const path of Object.keys(before).filter((p) => p.endsWith('.json'))) expect(json(root, path).version, path).toBe('0.2.0-beta.4')
-    // The shim pins each platform package exactly: the shell and its contents must be the same version
     expect(Object.values(json(root, 'packaging/npm/centralu/package.json').optionalDependencies ?? {})).toEqual(['0.2.0-beta.4', '0.2.0-beta.4', '0.2.0-beta.4', '0.2.0-beta.4'])
-    // Only the version fields: everything else of each file is as committed
     for (const [path, text] of Object.entries(before)) expect(read(root, path).split('0.2.0-beta.4').join(PLACEHOLDER), path).toBe(text)
-    // Stamping again over a stamped tree, then putting the placeholder back
     stampVersion(root, '0.2.0-beta.5')
     expect(json(root, 'apps/desktop/src-tauri/tauri.conf.json').version).toBe('0.2.0-beta.5')
     stampVersion(root, PLACEHOLDER)
@@ -105,7 +89,6 @@ describe('stamping the carriers (stamp-version.mjs)', () => {
     writeFileSync(join(root, 'packages/protocol/src/version.generated.ts'), "export const APP_VERSION = '0.0.0-dev'\n")
     git(root, 'commit', '-q', '-am', 'a carrier the stamper cannot read')
     expect(() => stampVersion(root, '0.2.0-beta.4')).toThrow(/version\.generated\.ts: no `export const APP_VERSION: string = '…'` line to stamp/)
-    // Every file read and stamped before the first is written
     expect(git(root, 'status', '--porcelain')).toBe('')
   })
 
@@ -115,7 +98,6 @@ describe('stamping the carriers (stamp-version.mjs)', () => {
     const count = () => ['exit', 'SIGINT', 'SIGTERM', 'SIGHUP'].map((e) => process.listenerCount(e))
     const before = count()
     await runSteps(root, '0.2.0-beta.4', [seen('a'), seen('b')], { stamped: 1 })
-    // #1501 re-check: every listener a run adds goes again, also after a failed step (below)
     expect(count()).toEqual(before)
     expect(read(root, 'a')).toContain("'0.2.0-beta.4'")
     expect(read(root, 'b')).toContain(`'${PLACEHOLDER}'`)
@@ -125,7 +107,6 @@ describe('stamping the carriers (stamp-version.mjs)', () => {
     expect(git(root, 'status', '--porcelain').split('\n').sort()).toEqual(['?? a', '?? b'])
   })
 
-  // #1501 review: Node's exit event skips a signal, and a blocking child held it off. POSIX signals: CI's Linux and macOS
   it.skipIf(process.platform === 'win32').each(['SIGINT', 'SIGTERM', 'SIGHUP'])(
     'on %s to the runner alone, stops the running step, puts the placeholder back and runs nothing after',
     async (signal) => {
@@ -155,16 +136,13 @@ await runSteps(process.cwd(), '0.2.0-beta.4', [[process.execPath, ['-e', ${JSON.
     const release = readFileSync(resolve('scripts/release-npm.mts'), 'utf8')
     const at = (s: string) => release.indexOf(s)
     expect(at('(holdStamp as')).toBeGreaterThan(at("fail('the working tree is not clean"))
-    // Verify is inside verifyThenStamp, which stamps after it; nothing stamps before that call
     expect(at('verifyThenStamp({')).toBeGreaterThan(at("fail('the working tree is not clean"))
     expect(at('(holdStamp as')).toBeGreaterThan(at('verifyThenStamp({'))
     expect(release).not.toMatch(/sh\('pnpm', \[script\]\)/)
-    // No restore of its own on the exit event alone, which a signal skips (#1501 review)
     expect(release).not.toMatch(/process\.on\('exit'/)
     expect(release).not.toMatch(/\bstampVersion\b/)
   })
 
-  // beta.38 rehearsal: verify ran on a stamped tree and 17 guard tests failed on every Linux job
   it('verifies at the placeholder with no CENTRALU_VERSION, then stamps (release-verify.mjs)', () => {
     const root = carriers()
     const generated = 'packages/protocol/src/version.generated.ts'
@@ -179,10 +157,8 @@ await runSteps(process.cwd(), '0.2.0-beta.4', [[process.execPath, ['-e', ${JSON.
         exec: (cmd: string, args: string[], options: { env: NodeJS.ProcessEnv; cwd: string }) => {
           expect(cmd).toBe('pnpm')
           expect(options.cwd).toBe(root)
-          // Read at the moment verify runs: a stamp held before this call would show here
           seen.push({ what: args[0] ?? '', stamped: read(root, generated).includes('0.2.0-beta.4'), version: options.env.CENTRALU_VERSION, other: options.env.KEEP })
         },
-        // Held, not put back at once, so a stamp that comes first is still in the tree when verify runs
         stamp: () => {
           seen.push({ what: 'stamp' })
           restore = (holdStamp as (r: string, v: string) => () => void)(root, '0.2.0-beta.4')
@@ -201,7 +177,6 @@ await runSteps(process.cwd(), '0.2.0-beta.4', [[process.execPath, ['-e', ${JSON.
 
   it('leaves CENTRALU_VERSION out of the verify environment whatever its case on Windows, and only there', () => {
     expect(withoutVersion({ CENTRALU_VERSION: 'a', Centralu_Version: 'b', centralu_version: 'c', KEEP: '1' }, 'win32')).toEqual({ KEEP: '1' })
-    // POSIX names are case-sensitive: another case is another variable
     expect(withoutVersion({ CENTRALU_VERSION: 'a', Centralu_Version: 'b', KEEP: '1' }, 'linux')).toEqual({ Centralu_Version: 'b', KEEP: '1' })
     const seen: unknown[] = []
     verifyThenStamp({ scripts: ['verify'], skipVerify: false, platform: 'win32', env: { Centralu_Version: '1', Path: 'p' }, exec: (_c: string, _a: string[], o: { env: unknown }) => seen.push(o.env), stamp: () => {} })
@@ -253,18 +228,14 @@ await runSteps(process.cwd(), '0.2.0-beta.4', [[process.execPath, ['-e', ${JSON.
     expect(buildId(root)).toBe(sha)
     writeFileSync(join(root, 'notes.txt'), 'x\n')
     expect(buildId(root)).toBe(`${sha}-dirty`)
-    // The bundle record states the id it is given as its commit (called, not read: no esbuild)
     const info = JSON.parse(bundleInfoText({ root: resolve('.'), buildId: `${sha}-dirty` })) as { commit: string; minPeerVersion: string }
     expect(info.commit).toBe(`${sha}-dirty`)
-    // The oldest peer, which the Windows window holds a `centralu serve` to (keeper serve_window.rs, #2532)
     expect(info.minPeerVersion).toBe(MIN_SUPPORTED_VERSION)
-    // bundle.mjs works the id out from the repository root and hands that one id to both, host script and record
     const bundle = readFileSync(resolve('packages/agent-host/scripts/bundle.mjs'), 'utf8')
     expect(bundle).toContain("import { buildId } from './build-id.mjs'")
     expect(bundle).toContain('const BUILD_ID = buildId(ROOT)')
     expect(bundle).toContain('buildId: BUILD_ID })')
     expect(bundle.match(/buildId: BUILD_ID/g)).toHaveLength(2)
-    // The host script bakes the id it is given (bundling it needs esbuild, so this one is read)
     const host = readFileSync(resolve('packages/agent-host/scripts/bundle-host.mjs'), 'utf8')
     expect(host).toContain('__CC_BUILD__: JSON.stringify(buildId)')
   })

@@ -7,7 +7,6 @@ import type { RemoteDeps, SessionRemote } from './port.js'
 export type { AcrossHost, LinkedHostHost, LinkedSessions, RemoteAgentsHost, RemoteDeps, SessionRemote } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
-/** The linked machines' sessions, built once for the host (docs/architecture.md §2) */
 export function wire(deps: RemoteDeps): SessionRemote {
   const remoteAgents = new RemoteAgents(deps.host, deps.modules)
   return {

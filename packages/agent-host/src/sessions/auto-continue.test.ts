@@ -11,19 +11,12 @@ import { Adapter } from './turn-continue.test-helpers.js'
 import { MAX_FAILED_PROBES, MAX_TRIES, PROBE_STEPS_MS, RESET_MARGIN_MS, STAGGER_MS, TICK_MS } from './turn-continue.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
 
-/**
- * A turn the network or a usage limit stopped is continued by the host once the cause clears (#1415, #2238): the stop stays a stop
- * (its interruption says why), the wait is on it (`autoContinue`), and the continue goes in through Centralu's channel.
- */
-
-/** The sentence of #2238's case: the turn's first request found no DNS */
 const NO_DNS = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)"
 const API = 'https://api.example.test'
 
 const dir = tempRoot('auto-continue-')
 let store: Store
 let events: NormalizedEvent[]
-/** Whether the tool's API answers; every probe is counted */
 let online: boolean
 let probes: number
 
@@ -62,7 +55,6 @@ async function started(a: ReturnType<typeof host>) {
   return { id: s.id, handle }
 }
 
-/** A session whose turn the network ended */
 async function cutByNetwork(a = host()) {
   const { id, handle } = await started(a)
   handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
@@ -77,14 +69,12 @@ describe('a turn the network stopped (#2238)', () => {
     expect(a.session(id).state).toBe('error')
     expect(a.session(id).interruption).toMatchObject({ reason: 'network', autoContinue: { tries: 0 } })
     expect(a.session(id).interruption?.autoContinue?.at).toBeUndefined()
-    // Down: probed at the steps, nothing sent
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + PROBE_STEPS_MS[1] + TICK_MS)
     expect(probes).toBe(2)
     expect(handle.sent).toEqual([])
     online = true
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[2] + TICK_MS)
     expect(handle.sent).toEqual([NETWORK_NOTE])
-    // Not the person's message: the conversation says Centralu continued it, and the turn runs
     expect(lines(id, 'continue').at(-1)?.text).toBe('The network is back, so Centralu continued this turn.')
     expect(a.session(id).state).toBe('working')
     expect(a.session(id).interruption ?? null).toBeNull()
@@ -93,7 +83,6 @@ describe('a turn the network stopped (#2238)', () => {
   it('goes on at once after the computer slept: a tick that came late probes now', async () => {
     const { a, id, handle } = await cutByNetwork()
     online = true
-    // The clock jumps an hour between two ticks, as it does across a sleep, before the first probe step is due
     vi.setSystemTime(Date.now() + 60 * 60_000)
     await vi.advanceTimersByTimeAsync(TICK_MS)
     expect(handle.sent).toEqual([NETWORK_NOTE])
@@ -105,7 +94,6 @@ describe('a turn the network stopped (#2238)', () => {
     const { id, handle } = await cutByNetwork(a)
     const other = await started(a)
     other.handle.emit({ type: 'turn_complete', sessionId: other.id })
-    // The note goes in by the way every input goes in (`SessionEvents.awake`), a tick later, with no timer run
     await vi.advanceTimersByTimeAsync(0)
     expect(probes).toBe(0)
     expect(handle.sent).toEqual([NETWORK_NOTE])
@@ -114,8 +102,6 @@ describe('a turn the network stopped (#2238)', () => {
 
   it(`is left for the person after ${MAX_TRIES.network} continues that the network ended again, each try waiting longer than the one before`, async () => {
     const { a, id, handle } = await cutByNetwork()
-    // The probe answers, but the turn fails again (#1415: a gateway that answers HEAD and drops the API's requests;
-    // with waits that do not grow, it spends the tries in 75 s)
     online = true
     for (let i = 1; i <= MAX_TRIES.network; i++) {
       const step = PROBE_STEPS_MS[Math.min(i - 1, PROBE_STEPS_MS.length - 1)] ?? PROBE_STEPS_MS[0]
@@ -125,7 +111,6 @@ describe('a turn the network stopped (#2238)', () => {
       expect(handle.sent).toHaveLength(i)
       handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
     }
-    // The stop says Centralu gave up, for its note to say it; the conversation's last line is the last continue's (#2360)
     expect(a.session(id).interruption).toMatchObject({ reason: 'network', gaveUpAfter: MAX_TRIES.network })
     expect(a.session(id).interruption?.autoContinue).toBeUndefined()
     expect(events.filter((e) => e.type === 'interruption' && e.sessionId === id).at(-1)).toMatchObject({ interruption: { gaveUpAfter: MAX_TRIES.network } })
@@ -154,7 +139,6 @@ describe('a turn the network stopped (#2238)', () => {
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS)
     handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: NO_DNS, retryable: true } })
     expect(a.session(id).interruption?.autoContinue?.tries).toBe(1)
-    // The second try waits the next step
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[1] + TICK_MS)
     expect(handle.sent).toHaveLength(2)
     handle.emit({ type: 'turn_complete', sessionId: id })
@@ -196,14 +180,12 @@ describe('a turn the network stopped (#2238)', () => {
     expect(b.session(id).interruption?.autoContinue).toEqual({ tries: 0 })
     online = true
     await vi.advanceTimersByTimeAsync(PROBE_STEPS_MS[0] + TICK_MS + STAGGER_MS)
-    // The session had no process: the note woke it, as an update's continue does
     expect(b.adapter.created).toHaveLength(1)
     expect(b.adapter.last.sent).toEqual([NETWORK_NOTE])
   })
 })
 
 describe('a turn a usage limit stopped (#1415)', () => {
-  /** Claude's order: the rejected `rate_limit_event`, then the result's error at rest */
   async function limited(resetInMs: number | null, extra: Partial<Extract<NormalizedEvent, { type: 'limit_reached' }>> = {}) {
     const a = host()
     const { id, handle } = await started(a)
@@ -223,7 +205,6 @@ describe('a turn a usage limit stopped (#1415)', () => {
     await vi.advanceTimersByTimeAsync(TICK_MS)
     expect(handle.sent).toEqual([LIMIT_NOTE])
     expect(lines(id, 'continue').at(-1)?.text).toBe('The usage limit reset, so Centralu continued this turn.')
-    // A limit never touches the network: nothing was probed
     expect(probes).toBe(0)
   })
 
@@ -239,7 +220,6 @@ describe('a turn a usage limit stopped (#1415)', () => {
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit', resetAt: reset, gaveUpAfter: MAX_TRIES.limit })
     expect(a.session(id).interruption?.autoContinue).toBeUndefined()
     expect(lines(id, 'continue').at(-1)?.text).toBe('The usage limit reset, so Centralu continued this turn.')
-    // A later report at rest moves the reset; the stop still says it was given up
     handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: new Date(reset + HOUR_MS).toISOString(), windowMins: 300 })
     expect(a.session(id).interruption).toMatchObject({ resetAt: reset + HOUR_MS, gaveUpAfter: MAX_TRIES.limit })
     await vi.advanceTimersByTimeAsync(3 * HOUR_MS)
@@ -250,7 +230,6 @@ describe('a turn a usage limit stopped (#1415)', () => {
     vi.setSystemTime(new Date(2026, 10, 13, 17, 30))
     const a = host()
     const { id } = await started(a)
-    // Codex 0.160.0's words, with no `account/rateLimits/updated` before them (measured on a live run)
     a.adapter.last.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), or try again at 6:17 PM.", retryable: false } })
     expect(a.session(id).interruption?.autoContinue?.at).toBe(new Date(2026, 10, 13, 18, 17).getTime() + RESET_MARGIN_MS)
   })
@@ -262,11 +241,9 @@ describe('a turn a usage limit stopped (#1415)', () => {
     handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your usage limit. Upgrade to Pro or try again later.", retryable: false } })
     expect(a.session(id).interruption?.resetAt).toBeUndefined()
     const reset = new Date(2026, 10, 13, 19, 0)
-    // `account/rateLimits/updated` at rest: the session's limit and its stop now say one reset
     handle.emit({ type: 'limit_reached', sessionId: id, resumeAt: reset.toISOString(), usedPercent: 100 })
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit', resetAt: reset.getTime(), autoContinue: { at: reset.getTime() + RESET_MARGIN_MS, tries: 0 } })
     expect(a.session(id).limit?.resumeAt).toBe(reset.toISOString())
-    // Not at the 30-minute retry it was first timed for
     await vi.advanceTimersByTimeAsync(31 * 60_000)
     expect(handle.sent).toEqual([])
     await vi.advanceTimersByTimeAsync(reset.getTime() + RESET_MARGIN_MS - Date.now() + TICK_MS)
@@ -288,7 +265,6 @@ describe('a turn a usage limit stopped (#1415)', () => {
   it('a Codex credits limit does not reset with time and waits for the person', async () => {
     const { a, id, handle } = await limited(60_000, { credits: true })
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit' })
-    // The resumeAt beside it is the primary window's: the stop says no reset
     expect(a.session(id).interruption?.resetAt).toBeUndefined()
     expect(a.session(id).interruption?.autoContinue).toBeUndefined()
     await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
@@ -298,7 +274,6 @@ describe('a turn a usage limit stopped (#1415)', () => {
   it("a Codex credits limit said after the turn's error takes the wait away again", async () => {
     const a = host()
     const { id, handle } = await started(a)
-    // Codex's failed turn first, its rate-limit notice after, at rest
     handle.emit({ type: 'error', sessionId: id, error: { code: 'internal', message: "You've hit your usage limit. Upgrade to Pro or try again later.", retryable: false } })
     expect(a.session(id).interruption).toMatchObject({ reason: 'limit', autoContinue: { tries: 0 } })
     handle.emit({ type: 'limit_reached', sessionId: id, credits: true, resumeAt: new Date(Date.now() + 60 * 60_000).toISOString() })

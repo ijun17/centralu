@@ -23,7 +23,6 @@ describe('composerFocusAnswer (#528)', () => {
   it('waits while not asked, or while a layer or another panel covers the session', () => {
     expect(ask({ asked: false })).toBe('wait')
     expect(ask({ covered: true })).toBe('wait')
-    // Covered outranks the rest: the request is kept for when the layer closes
     expect(ask({ covered: true, approval: true })).toBe('wait')
   })
 

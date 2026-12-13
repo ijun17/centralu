@@ -3,7 +3,6 @@ import { appGridPanel, sessionGridPanel } from '@cc/core'
 import { APP_MIME, PANEL_MIME, SESSION_MIME, projectItemMime } from '../sidebar/reorder.js'
 import { droppedGridList, droppedGridPanel, gridTakes } from './drop.js'
 
-/** The data of a drop, as `DataTransfer.getData` hands it out — '' for a type the drag does not carry */
 const carrying = (data: Record<string, string>) => (type: string) => data[type] ?? ''
 
 const apps = new Map([
@@ -46,7 +45,6 @@ describe('droppedGridPanel', () => {
     ])
     expect(droppedGridPanel(carrying({ [APP_MIME]: 'm1:_user/notes' }), new Set(), both)).toEqual(appGridPanel(null, 'notes', 'm1'))
     expect(droppedGridPanel(carrying({ [APP_MIME]: '_user/notes' }), new Set(), both)).toEqual(appGridPanel(null, 'notes'))
-    // A project app's qualified id already names its machine
     expect(droppedGridPanel(carrying({ [APP_MIME]: 'm1.p1/board' }), new Set(), both)).toEqual({ kind: 'app', projectId: 'm1.p1', appId: 'board' })
   })
 

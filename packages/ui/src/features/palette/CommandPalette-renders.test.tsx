@@ -1,11 +1,6 @@
-/**
- * A closed palette, mounted for the window's life, is not drawn again for every session event (each streamed piece
- * included). Real React and store; it draws nothing, so the node run needs no DOM (as update-check-on-open.test.ts).
- */
 import { act, createElement, Profiler } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-// eslint-disable-next-line no-restricted-imports -- tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { sessionFromInfo } from '../../store/sessionList.js'

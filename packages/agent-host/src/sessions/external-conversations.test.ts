@@ -10,11 +10,6 @@ import { ExternalConversations, type ExternalConversationsHost } from './externa
 import { SessionTable } from './session-core.js'
 import { modulesOver, noModules } from './other-modules.test-helpers.js'
 
-/*
- * The tools' own conversations on their own (#428): which live session holds one, whether one is gone, and when the
- * catch-up marker is stamped. Import and catch-up run over a whole host (manager-resume.test.ts, history sync).
- */
-
 let store: Store
 let meta: Map<string, SessionInfo>
 let handles: Map<string, SessionHandle>
@@ -22,16 +17,13 @@ let listed: ExternalSession[] | Error
 let lists: number
 let reads: number
 let exclusive: boolean
-/** The projects the person trusts */
 let trusted: Set<string>
 
 const session = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo =>
   ({ id, name: id, tool: 'claude', projectId: 'p1', externalId: null, importedFrom: null, ...extra }) as SessionInfo
 
-/** The projects' trust gate, as the projects module answers it */
 const gate = modulesOver({ projects: { registry: { trustGate: (_: string | null, projectId: string | null) => (projectId !== null && trusted.has(projectId) ? null : 'not trusted') } } })
 
-/** Claude as the host sees it: it keeps a project's files out, and a list or a read starts no process */
 function host(): ExternalConversationsHost {
   const adapter = {
     descriptor: { label: 'Claude' },
@@ -50,7 +42,6 @@ function host(): ExternalConversationsHost {
   } as unknown as AgentAdapter
   const adapters = new Map([['claude', adapter]])
   const projectTrusted = (projectId: string | null) => projectId !== null && trusted.has(projectId)
-  // As `ToolRegistry.refusal` and `SessionProcesses.startRefusal` answer
   const refusal = (tool: string, demands: LaunchDemands) => {
     const a = adapters.get(tool)
     return a ? launchRefusal(a.capabilities, a.descriptor.label, demands) : null
@@ -83,7 +74,6 @@ afterEach(() => store.close())
 
 const row = (externalId: string) => ({ externalId, updatedAt: 1 }) as ExternalSession
 
-/** An OpenCode session imported from its conversation `x1`, in the store, as the host keeps one */
 function storedSession(extra: Partial<SessionInfo>): SessionInfo {
   const m: SessionInfo = {
     id: 'a', projectId: 'p1', kind: 'worker', tool: 'opencode', externalId: 'x1', name: 'Work', autoNamed: false, state: 'idle',
@@ -139,12 +129,9 @@ describe("an ACP tool's conversations, where each list or read is a process of t
   class Acp extends AcpAdapter {
     readonly tool = 'opencode'
   }
-  /** When Centralu wrote the imported rows (the session's creation) */
   const T0 = Date.parse('2026-11-01T00:00:00.000Z')
   const iso = (ms: number) => new Date(ms).toISOString()
-  /** What the agent keeps: the conversation's lines, and when it last changed */
   let conversation: { lines: [string, string][]; updatedAt: string }
-  /** What `session/list` answers, when not the conversation alone in its folder */
   let listing: ((params: Record<string, unknown>) => unknown) | null
   let processes: number
   let loads: number
@@ -156,7 +143,6 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     return { result: null }
   }
 
-  /** OpenCode as the host sees it (it runs in trusted projects only), on the fake agent; `p1` trusted, `p2` not */
   function world() {
     conversation = { lines: [['user_message_chunk', 'fix the test'], ['agent_message_chunk', 'Fixed it.']], updatedAt: iso(T0 - 60_000) }
     listing = null
@@ -206,7 +192,6 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     expect(await ext().externalGone(m, '/p')).toBe(true)
     listing = () => ({ sessions: [{ sessionId: 'x9', cwd: '/elsewhere', updatedAt: iso(T0) }] })
     expect(await ext().externalGone(m, '/p')).toBe(false)
-    // A tool that ignores the folder asked and pages without end: the cap is reached, and the list is not the whole
     listing = (params) => ({ sessions: [{ sessionId: `p${Number(params.cursor ?? 0)}`, cwd: '/p', updatedAt: iso(T0) }], nextCursor: `${Number(params.cursor ?? 0) + 1}` })
     expect(await ext().externalGone(m, '/p')).toBe(false)
   })
@@ -221,7 +206,6 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     const imported = stored({ id: 'b' })
     expect(await ext().syncImportedHistory(imported, acp)).toBe(2)
     expect(processes).toBe(2)
-    // Claude: a list or a read starts nothing, so its born session is read whatever the change's time against its own last turn
     const claude = stored({ id: 'c', tool: 'claude', importedFrom: null, createdAt: 1_000 })
     store.messages.appendMessages([{ sessionId: 'c', seq: 1, role: 'assistant', kind: 'text', payload: { text: 'ours' }, ts: 1_000 }])
     listed = [{ externalId: 'x1', updatedAt: 2_000 } as ExternalSession]
@@ -238,7 +222,6 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     expect(texts('a')).toEqual(['fix the test', 'Fixed it.'])
     expect(loads).toBe(1)
 
-    // Stamped by the tool a few seconds after Centralu's last row (the import's): its own turn, no load
     conversation.updatedAt = iso(T0 + 5_000)
     expect(await ext().syncImportedHistory(m, acp)).toBe(0)
     expect(loads).toBe(1)
@@ -248,7 +231,6 @@ describe("an ACP tool's conversations, where each list or read is a process of t
     expect(texts('a')).toEqual(['fix the test', 'Fixed it.', 'said in a terminal', 'A terminal answer.'])
     expect(loads).toBe(2)
 
-    // Nothing changed since that read: no load
     expect(await ext().syncImportedHistory(m, acp)).toBe(0)
     expect(loads).toBe(2)
   })

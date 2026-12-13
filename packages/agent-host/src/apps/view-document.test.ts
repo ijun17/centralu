@@ -1,4 +1,3 @@
-/** `ui://` read result → view document (M4 B-3). What counts as a view is decided by the spec's MIME profile. */
 import { describe, expect, it } from 'vitest'
 import { VIEW_MIME_TYPE, viewDocumentFromResource } from './view-document.js'
 
@@ -23,8 +22,6 @@ describe('viewDocumentFromResource', () => {
   })
 
   it('also reads a base64 blob body, and is lenient about whitespace and case in the MIME parameter', () => {
-    // '한글' (multi-byte UTF-8) is kept on purpose: it exercises the base64 round trip across a
-    // multi-byte character boundary, not just single-byte ASCII.
     const doc = viewDocumentFromResource(
       { contents: [{ uri: URI, mimeType: 'Text/HTML; profile=mcp-app', blob: Buffer.from('<b>한글</b>').toString('base64') }] },
       URI,

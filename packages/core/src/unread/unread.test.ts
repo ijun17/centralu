@@ -9,7 +9,7 @@ describe('deciding unread (FR-16)', () => {
 
   it('the unread count', () => {
     expect(unreadCount({ lastSeq: 10, lastReadSeq: 4 })).toBe(6)
-    expect(unreadCount({ lastSeq: 2, lastReadSeq: 9 })).toBe(0) // Never negative
+    expect(unreadCount({ lastSeq: 2, lastReadSeq: 9 })).toBe(0)
   })
 })
 

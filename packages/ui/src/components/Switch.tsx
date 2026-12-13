@@ -1,10 +1,5 @@
 import type { InputHTMLAttributes } from 'react'
 
-/**
- * An on/off switch (docs/design-system.md §11). A transparent `<input type="checkbox">` lies over the drawn track, so a
- * click, Space, a screen reader and a test all reach the checkbox; the look follows it through `peer-*`. On is the muted
- * ink, never the signal: a switch is not waiting on the person. Every prop goes to the input; `className` places it.
- */
 export function Switch({ className = '', ...input }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
   return (
     <span className={`cc-switch relative inline-flex h-4 w-7 shrink-0 ${className}`.trim()}>

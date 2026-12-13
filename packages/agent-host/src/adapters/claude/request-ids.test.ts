@@ -3,12 +3,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdk, type CanUseTool } from './claude-sdk-fake.test-helpers.js'
 import { settledNow } from '../approval-outcome.test-helpers.js'
 
-/**
- * Request ids are unique across processes (#683 review). The counter restarts in each process, so a window that
- * missed the events around a process swap could hold the old process's `req-1` while the new process raised its own
- * `req-1`: an Allow from a row drawn from the first landed on the second, a command nobody had read. Each handle now
- * tags its ids, so the old id is refused as gone. The SDK is a fake; `canUseTool` is called directly.
- */
 const sdk = vi.hoisted(() => ({ canUseTool: null as CanUseTool | null }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () =>
@@ -19,7 +13,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () =>
 
 const { ClaudeAdapter } = await import('./index.js')
 
-/** One process of the session: its handle, its `canUseTool`, and the approval cards it raised */
 async function processOf(sessionId: string) {
   const events: NormalizedEvent[] = []
   const handle = await new ClaudeAdapter().createSession({ sessionId, cwd: '/x', permissionPreset: 'ask' }, (e) => events.push(e))
@@ -34,13 +27,11 @@ describe('Claude request ids across a process swap (#683 review)', () => {
     const [oldId] = old.ids()
     await old.handle.dispose()
 
-    // The session's process is replaced; the new one raises its first request
     const next = await processOf('s1')
     const asked = next.canUseTool('Bash', { command: 'rm -rf build' })
     const [newId] = next.ids()
 
     expect(newId).not.toBe(oldId)
-    // An Allow from a row still drawn from the old request is refused as gone, and the new command stays unanswered
     expect(next.handle.respondApproval(oldId!, 'allow')).toBe(false)
     expect(await settledNow(asked)).toBe('still asking')
     await next.handle.dispose()

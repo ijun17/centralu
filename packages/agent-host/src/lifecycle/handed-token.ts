@@ -1,27 +1,14 @@
 import type { Readable } from 'node:stream'
 import { asObj, tryParseJson } from '../kernel/json-value.js'
 
-/**
- * The host token handed over on stdin: the first line a keeper or `centralu serve` writes, `{"token":"…"}`, when it set
- * `CC_HOST_TOKEN_ON_STDIN=1`. Why stdin: what a process is started with (environment, arguments) stays readable to every
- * process of its user while it runs (`ps eww`), and deleting a variable hides it only from the process's children; a pipe's
- * bytes are read once by the one process holding its end, and both launchers already hold the host's stdin as a pipe (the
- * keeper for control lines, `serve` for `--watch-parent`). Read before anything else uses stdin: what follows the line (the
- * keeper's control lines) is put back and the stream left paused, so nothing is lost before the next reader (the control
- * channel, the parent watch) resumes it.
- */
-
-/** How long the host waits for the line before it gives up: the launcher writes it right after the spawn */
 const HANDED_TOKEN_WAIT_MS = 10_000
 
-/** The longest line taken as the token line; a token is 32 hex characters */
 const MAX_TOKEN_LINE = 4096
 
 export async function readHandedToken(input: Readable, waitMs: number = HANDED_TOKEN_WAIT_MS): Promise<string> {
   const line = await firstLine(input, waitMs)
   const parsed = tryParseJson(line)
   if (parsed === undefined) throw new Error('the token line on stdin is not JSON')
-  // A `centralu serve` host that takes verifiers gets its key there instead (#1405, `serve-credentials.ts`)
   const o = asObj(parsed)
   const token = typeof o.token === 'string' ? o.token : o.key
   if (typeof token !== 'string' || token.trim() === '') throw new Error('the token line on stdin has no token')

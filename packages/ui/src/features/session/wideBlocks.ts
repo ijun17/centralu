@@ -1,14 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
-/*
- * A message's code blocks and tables scroll sideways only under the pointer (styles/index.css, `.cc-md pre`). At rest
- * one that is wider than its box is clipped and has no bar; under the pointer its bar comes back. Where a bar takes room
- * (Windows, a Mac with a mouse) that would move everything below it, so a block that overflows is marked `data-wide`
- * and keeps the bar's room at rest: `--scrollbar-taken`, measured once, is 0 where bars are drawn over the content.
- * A clipped box is no scroller, which Chromium would have let the keyboard reach, so a wide one takes focus itself and
- * scrolls while focused (`:focus-within`).
- */
-
 let shared: ResizeObserver | null = null
 let measured = false
 
@@ -19,7 +10,6 @@ function markWide(el: Element): void {
   else el.removeAttribute('tabindex')
 }
 
-/** How much height a horizontal bar takes in this engine, with this stylesheet's bars */
 function measureScrollbar(): void {
   if (measured) return
   measured = true
@@ -30,10 +20,6 @@ function measureScrollbar(): void {
   probe.remove()
 }
 
-/**
- * Marks the wide code blocks and tables under `root`: on each render, as a line still being written grows inside a box
- * that keeps its size, and when one changes size. Each block is observed once, until it leaves or `root` unmounts
- */
 export function useWideBlocks(root: RefObject<HTMLElement | null>): void {
   const observed = useRef(new Set<Element>())
   useLayoutEffect(() => {

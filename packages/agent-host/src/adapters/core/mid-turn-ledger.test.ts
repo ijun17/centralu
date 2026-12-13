@@ -4,12 +4,6 @@ import { INTERRUPTED_BY_TOOL } from '../contract.js'
 import { MidTurnLedger } from './mid-turn-ledger.js'
 import type { MidTurnInput, MidTurnWire } from './seam.js'
 
-/**
- * The ledger for a tool that takes input mid-turn, on a scripted wire in memory (docs/plans/session-core.md §4.2, §7.2 PR 6):
- * the tool names its turns and says which took an input; the test plays the tool. Codex's own tests drive the same rules
- * through its frames (`codex/*.test.ts`).
- */
-
 function deferred<T = void>() {
   let resolve!: (v: T) => void
   let reject!: (e: Error) => void
@@ -32,7 +26,6 @@ class Wire implements MidTurnWire {
   readonly interrupts: string[] = []
   readonly log: string[] = []
   refuseStop: string | null = null
-  /** The tool has named the conversation (`hasConversation`) */
   conversation = false
 
   constructor(private readonly said: string[]) {}
@@ -73,7 +66,6 @@ class Wire implements MidTurnWire {
     this.log.push('close')
   }
 
-  /** The tool answers write `n`, naming the turn that took it */
   answer(n: number, turnId: string | null): void {
     const w = this.writes[n]!
     this.ledger.taken(w.inputs, turnId)
@@ -175,11 +167,9 @@ describe('a tool that takes input mid-turn: the queue', () => {
     wire.writes[0]?.reply.resolve(null)
     await tick()
     expect(ledger.waiting).toBe(0)
-    // The person’s message waits behind the compact turn
     ledger.send('a')
     await tick()
     expect(ledger.waiting).toBe(1)
-    // At the end of the turn it is written, before the end is said: written and not answered still waits
     let seen = -1
     const sink = events.push.bind(events)
     events.push = (...e) => {
@@ -202,7 +192,6 @@ describe('a tool that takes input mid-turn: the queue', () => {
     ledger.send('from another session')
     await tick()
     ledger.stopByPerson()
-    // A warning that gives the person their own words back, not an error (#2696)
     expect(events.at(-1)).toEqual({ type: 'notice', sessionId: expect.any(String), level: 'warning', text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['a'] })
     ledger.turnEnded('compact-1', { how: 'interrupted' })
     await tick()
@@ -281,13 +270,11 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     expect(said.filter((s) => s.startsWith('waiting_input'))).toEqual(['waiting_input:interrupted', `waiting_input:${INTERRUPTED_BY_TOOL}`])
   })
 
-  // #1829: a turn whose end was lost, its card answered by the Stop, read as running for good
   it('a Stop with no turn running and nothing in flight says the stop itself, as no turn will', async () => {
     const { wire, ledger, said } = await ready()
     ledger.stopByPerson()
     expect(wire.interrupts).toEqual([])
     expect(said).toEqual(['waiting_input:interrupted'])
-    // A write still unanswered may yet start a turn, whose end says it
     ledger.send('a')
     await tick()
     ledger.stopByPerson()
@@ -309,7 +296,6 @@ describe('a tool that takes input mid-turn: turns and receipts', () => {
     const { wire, ledger, said, observe } = await ready()
     void ledger.sendTracked('a', observe('a'))
     await tick()
-    // The input's own item named its turn before the write was answered
     ledger.taken(wire.writes[0]!.inputs, 't1')
     ledger.turnEnded('t1', { how: 'complete' })
     void ledger.sendTracked('b', observe('b')).catch(() => {})
@@ -485,7 +471,6 @@ describe('a tool that takes input mid-turn: the exit and the close', () => {
   })
 })
 
-/** A wire that writes its own inputs (Claude: the SDK's input stream), with the policies Claude gives the ledger (§4.3) */
 function ownInputs(policy: { ms?: number; inFlight?: boolean } = {}) {
   const said: string[] = []
   const answers: ReturnType<typeof deferred<unknown>>[] = []
@@ -583,7 +568,6 @@ describe('a tool that writes its own inputs, on the ledger with its policies', (
       ledger.turnEnded('u', null)
       vi.advanceTimersByTime(20_000)
       expect(said.filter((x) => x.startsWith('notice'))).toHaveLength(1)
-      // A late end of an earlier turn does not let the running one's Stop go; an exit does
       ledger.turnStarted('v')
       ledger.stopByPerson()
       ledger.turnEnded('t', { how: 'complete' })

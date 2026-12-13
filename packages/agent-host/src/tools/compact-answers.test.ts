@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compactAnswer } from './compact-texts.js'
 
-/*
- * B20: a request to compact answers with a fact, and the sessions tool words it as the session worded it before the fact
- * existed (F8). The golden file was written from that code, one fact and its answer per pair of lines
- */
-// The floor the host compacts over (COMPACT_FLOOR_TOKENS, which sessions/context/self-compaction.test.ts holds to this one)
 const FLOOR = 100_000
 const REPLACED = [null, { focus: false, then: false }, { focus: true, then: false }, { focus: false, then: true }, { focus: true, then: true }]
 const OUTCOMES: Parameters<typeof compactAnswer>[0][] = [

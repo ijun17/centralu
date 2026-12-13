@@ -3,10 +3,6 @@ import { Store } from '../dev-services/store.js'
 import { copySwapMayPrompt } from '../os.js'
 import { AUTO_APPLY_UPDATES_KEY, AUTO_UPDATE_CHECK_KEY, copyFollowsHost, installsByDefault, updateSwitches, type InstallFacts } from './update-switches.js'
 
-/**
- * "Automatic updates" (owner decision 2026-10-20): checking and installing-and-applying-when-idle are one setting, on for
- * everyone who never chose. A person who turned either off before keeps it off.
- */
 const stores: Store[] = []
 afterEach(() => {
   for (const s of stores.splice(0)) s.close()
@@ -34,7 +30,6 @@ describe('the stored update switches', () => {
     expect(read({ [AUTO_APPLY_UPDATES_KEY]: 'true' }, false)).toEqual([true, true])
   })
 
-  // Their Check now would otherwise install by itself, where it only informed before (review of this change)
   it('keep installing off for a person who turned checking off and never chose installing', () => {
     expect(read({ [AUTO_UPDATE_CHECK_KEY]: 'false' })).toEqual([false, false])
   })
@@ -46,7 +41,6 @@ describe('the stored update switches', () => {
     expect(rows.appSetting(AUTO_APPLY_UPDATES_KEY)).toBe('false')
   })
 
-  // A checkout, a test or an e2e host on a temporary data folder must not install the published package globally by itself
   it('keep installing off where a host does not install by default, unless turned on; checking on as before', () => {
     expect(read({}, false)).toEqual([true, false])
   })
@@ -62,7 +56,6 @@ describe('which hosts install by default', () => {
     expect(installsByDefault(facts({ startedBy: 'keeper', bundlePath: `${app}/` }))).toBe(true)
   })
 
-  // RVRH review: a linked machine's host is the hub's to keep at a version (machines.update, the managed install)
   it('never a centralu serve host, whoever asked for it', () => {
     expect(installsByDefault(facts({ startedBy: 'serve' }))).toBe(false)
     expect(installsByDefault(facts({ startedBy: 'serve', bundlePath: '/home/me/.centralu/remote/host' }))).toBe(false)
@@ -79,7 +72,6 @@ describe('which hosts install by default', () => {
     expect(installsByDefault(facts({ startedBy: null }))).toBe(false)
     expect(installsByDefault(facts({ env: { CI: 'true' } }))).toBe(false)
     expect(installsByDefault(facts({ env: { CI: '1' } }))).toBe(false)
-    // CI unset, empty or false is no harness
     for (const CI of [undefined, '', '0', 'false']) expect(installsByDefault(facts({ env: { CI } })), String(CI)).toBe(true)
   })
 })
@@ -115,7 +107,6 @@ describe('which host brings the installed desktop copy to its own version (#1736
     expect(follow({ entry: '/Users/u/.centralu/remote/versions/0.1.0-beta.46/host/main.mjs', hubInstall: '/Users/u/.centralu/remote', swapMayPrompt: true, family: 'posix' })).toBe(false)
   })
 
-  // #2160: by the OS's rule (os/rules.ts), not a fold of its own: case counts on POSIX only, and the folder itself is not inside
   it('compares paths by the family’s rule', () => {
     expect(follow({ entry: 'c:\\USERS\\u\\.centralu\\Remote\\versions\\x\\main.mjs' })).toBe(true)
     expect(follow({ entry: '/home/u/.centralu/Remote/versions/x/main.mjs', hubInstall: '/home/u/.centralu/remote', family: 'posix' })).toBe(false)

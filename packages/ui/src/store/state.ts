@@ -15,8 +15,6 @@ import type { NavigationSlice } from './state/navigation.js'
 import type { AssistantSlice } from './state/assistant.js'
 import type { MailSlice } from './state/mail.js'
 
-// The store's types live here, not in store.ts, so the modules holding its parts never import the store (#428).
-
 export type StoreSet = StoreApi<AppState>['setState']
 export type StoreGet = StoreApi<AppState>['getState']
 

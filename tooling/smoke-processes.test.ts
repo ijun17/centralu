@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HOST_WATCH } from '../packages/agent-host/src/adapters/local-process.js'
-// @ts-expect-error — plain .mjs beside the smokes, which run under plain node
 import { agentProcesses, ownAgents, parseProcesses } from '../packages/agent-host/scripts/smoke-processes.mjs'
 
-/**
- * `ps -A -o pid=,ppid=,args=` on macOS with one agent running under a host (#1565 Mac re-check, smoke O3): the host
- * watch's subshell is the agent's child, and its script, `HOST_WATCH`, carries the agent's command line after it
- */
 const psOf = (agent: string) =>
   [
     '  100     1 node --import tsx packages/agent-host/src/main.ts --port 0',

@@ -1,18 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * A local image an agent writes into its reply (`![shot](/Users/me/…/shot.png)`) is drawn from the bytes the session's
- * host reads (`messages.image`), never from the file path: the desktop window cannot load one, and WKWebView drew its
- * broken-image mark for it. When the host refuses, the reason stands in the picture's place.
- *
- * The mock answers `messages.image` from `__mock.messageImages`; which paths a host reads is the host's own tests'
- * business (agent-host message-image tests). Here the subject is what the window draws for each answer.
- */
-
 const SHOT = '/Users/me/Desktop/game/.test/run-7/origin-character-quality-grid.png'
 
-/** A real PNG of the given size, drawn in the page, as base64 */
 const pngOf = (page: Page, w: number, h: number) =>
   page.evaluate(
     ([w, h]) => {
@@ -37,7 +27,6 @@ const agentSays = (page: Page, sessionId: string, text: string) =>
     [sessionId, text] as const,
   )
 
-/** The scenarios, as a function so they run in Chromium and in WebKit (the desktop app is WKWebView) */
 export function replyImageTests(): void {
   test.describe('a local image in an agent reply', () => {
     test('is drawn from the bytes the host sends, never from the path, and zooms on click', async ({ page }) => {
@@ -53,9 +42,7 @@ export function replyImageTests(): void {
       await expect(img).toBeVisible()
       await expect(img).toHaveAttribute('src', `data:image/png;base64,${b64}`)
       await expect(img).toHaveAttribute('alt', 'Origin comparison')
-      // It decoded: the engine drew it at its own size, which a broken image does not have
       expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(24)
-      // No element anywhere in the reply points the engine at the file
       await expect(page.getByTestId('msg-assistant').locator(`img[src="${SHOT}"]`)).toHaveCount(0)
       expect(await page.evaluate(() => (window as any).__mock.messageImageCalls)).toEqual([{ sessionId: sid, path: SHOT }])
 
@@ -107,7 +94,6 @@ export function replyImageTests(): void {
       const boxes = page.getByTestId('reply-image-refused')
       await expect(boxes).toHaveCount(2)
       await expect(boxes.nth(0)).toHaveAttribute('data-reason', 'not_mentioned')
-      // The mock's default, as for a file the host's disk does not have
       await expect(boxes.nth(1)).toHaveAttribute('data-reason', 'not_found')
       await expect(boxes.nth(1).getByTestId('reply-image-reason')).toHaveText('There is no file at /tmp/gone.png')
       await expect(page.getByTestId('reply-image-reveal')).toHaveCount(0)

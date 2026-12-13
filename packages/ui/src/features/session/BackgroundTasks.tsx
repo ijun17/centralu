@@ -10,11 +10,6 @@ import { Tooltip } from '../../components/primitives.jsx'
 import { useHeld, usePresence } from '../../components/presence.js'
 import { useStore } from '../../store/store.js'
 
-/*
- * A session's background work (#290), counted where the session is named, as an interrupt can stop it unsaid. The list
- * keeps ended tasks while one runs; the badge goes with the last (#2213). The count leaves out ended and ambient tasks.
- */
-
 const KIND: Record<BackgroundTask['kind'], string> = {
   agent: 'agent',
   shell: 'shell',
@@ -28,22 +23,10 @@ const STATUS: Record<BackgroundTask['status'], string> = {
   stopped: 'stopped',
 }
 
-/**
- * What the list's header counts: the tasks running, by the same rule as the capsule's number (ambient ones are left
- * out). The list is only open while work runs (#2213). Counting every running row would make a session with one real
- * and one ambient task say "1" on the capsule and "2 running" in the list (#1143 U25).
- */
 export function listCount(tasks: readonly BackgroundTask[]): string {
   return `${backgroundCount(tasks)} running`
 }
 
-/**
- * The header's count, and the list it opens. Drawn only while work runs behind the turn (owner, 2026-11-12, #2213): a running
- * task that is activity. When the last one ends it fades out, with the count it had, and the ended ones it listed go with it.
- *
- * `renderSteps` draws an agent's recorded steps (#222) under its row — the same record its launch card opens in the
- * conversation.
- */
 export function BackgroundTasksBadge({
   sessionId,
   tasks,
@@ -57,33 +40,20 @@ export function BackgroundTasksBadge({
   const buttonRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const running = backgroundCount(tasks) > 0
-  // What it showed while work ran, for its exit: once nothing runs there is nothing to say, so it goes as it was and does not turn into a record
   const shownTasks = useHeld(running ? tasks : null) ?? tasks
   const count = backgroundCount(shownTasks)
 
-  /*
-   * Closes on an outside click, Esc or the window losing focus (useDismiss), like the session settings menu — an open
-   * list must not wall off the header. "Outside" is outside both the button and the list: the list is not inside the
-   * button's box in the DOM.
-   */
   useDismiss({ open, onClose: () => setOpen(false), refs: [buttonRef, listRef], returnFocusTo: buttonRef })
-  // The last one ended: nothing left to hold open
   useEffect(() => {
     if (!running) setOpen(false)
   }, [running])
 
-  // The capsule fades in and out, and the list comes down from it and goes back up (usePresence keeps each for its exit)
   const capsule = usePresence(running)
   const { shown: listShown, leaving } = usePresence(open)
 
   if (!capsule.shown) return null
   return (
     <span className={`${capsule.leaving ? 'cc-fade-out pointer-events-none' : 'cc-fade'} flex shrink-0 items-center`}>
-      {/*
-        The top bar's capsule shape (owner, 2026-10-18): an icon and a number, the words in the tooltip. Running work
-        has the plain hairline (owner, twice: a brighter border stood out too much) and brighter ink with its count; no
-        dot (owner, 2026-10-18: it drew the eye to something that needs nothing). Nothing is drawn once no work runs.
-      */}
       <Tooltip
         align="right"
         content={
@@ -110,10 +80,6 @@ export function BackgroundTasksBadge({
           <span className="readout translate-y-px text-xs leading-none">{count}</span>
         </button>
       </Tooltip>
-      {/*
-        In body, not under the button: a grid panel is overflow-hidden, and a list hung off the header as an absolute
-        child lost its right side — Stop included — to the panel's edge (anchored.ts).
-      */}
       {listShown &&
         createPortal(
           <BackgroundTaskList
@@ -143,7 +109,6 @@ function BackgroundTaskList({
   renderSteps?: (callId: string) => ReactNode
   anchorRef: RefObject<HTMLElement | null>
   listRef: RefObject<HTMLDivElement | null>
-  /** Closing: the exit animation plays and presses pass through */
   leaving?: boolean
 }) {
   const clear = useStore((s) => s.clearBackgroundTasks)
@@ -155,10 +120,6 @@ function BackgroundTaskList({
       role="dialog"
       aria-label="Background tasks"
       data-testid="background-list"
-      /*
-        The width gives way to a window narrower than the list (vw divided by the zoom, as in Modal — vw does not know
-        about it), and the title in each row is what truncates, so the status and Stop always have their room.
-      */
       className={`fixed z-40 w-[420px] max-w-[calc(100vw/var(--text-zoom)_-_1rem)] overflow-y-auto rounded-lg border border-line bg-surface-side shadow-(--shadow-modal) ${leaving ? 'cc-drop-out pointer-events-none' : 'cc-drop'}`}
       style={{
         top: at?.top ?? 0,
@@ -167,7 +128,6 @@ function BackgroundTaskList({
         visibility: at ? 'visible' : 'hidden',
       }}
     >
-      {/* The inbox's and usage's dropdown shape (owner, 2026-10-18): a title, its count, one quiet action */}
       <header className="flex items-baseline gap-2 border-b border-line px-4 py-2.5">
         <h2 className="text-sm font-medium text-ink">Background</h2>
         <span className="readout text-xs text-ink-faint">
@@ -205,12 +165,7 @@ function BackgroundTaskRow({
   const stop = useStore((s) => s.stopBackgroundTask)
   const [stopping, setStopping] = useState(false)
   const running = task.status === 'running'
-  // The record an agent's launch card opens (#222). Only an agent has one; a shell's output is its own card's
   const record = task.kind === 'agent' && task.parentCallId && renderSteps ? task.parentCallId : null
-  /*
-   * What Stop on the turn would do to it, as measured for its tool — the same fact the Stop control sums up. Said per
-   * row too, because a list where some rows survive Stop and some do not reads the same at a glance otherwise.
-   */
   const withTurn = !running
     ? null
     : task.stopsWithTurn === true
@@ -225,10 +180,6 @@ function BackgroundTaskRow({
       data-status={task.status}
     >
       <div className="flex items-center gap-2.5">
-        {/*
-          The task's state as a mark, the capsule's grammar: a steady white dot while it runs, a hollow ring once done,
-          a dashed ring when it failed or was stopped.
-        */}
         <span className="flex size-3 shrink-0 items-center justify-center" aria-hidden>
           {running ? (
             <span className="size-1.5 rounded-full bg-ink-signal" />
@@ -286,15 +237,6 @@ function BackgroundTaskRow({
   )
 }
 
-/**
- * What the sidebar row's tool mark says of background work (#290): how many tasks run and what they are, or null when
- * nothing runs (an ended task is the session's own business, read in its conversation). The mark's dot shows that something
- * runs; this is its words.
- *
- * It names what runs, and that it keeps the session awake (#568): a session whose process holds work, a `/loop`
- * wake-up or a scheduled prompt among it, is not put to sleep, and a person who wonders why it still holds its
- * process finds the answer here.
- */
 export function backgroundNote(tasks: readonly BackgroundTask[]): { summary: string; running: string[] } | null {
   const n = backgroundCount(tasks)
   if (n === 0) return null

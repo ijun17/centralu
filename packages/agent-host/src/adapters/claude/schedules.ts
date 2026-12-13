@@ -3,12 +3,9 @@ import { isObj } from '../../kernel/json-value.js'
 import { contentBlocks, str, type Json } from './json.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
-/** Claude Code's scheduling tools (sdk-tools.d.ts, SDK 0.3.263): the timers they set live in the CLI's process */
 const SCHEDULE_TOOLS: ReadonlySet<string> = new Set(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'])
 
-/** A recurring CronCreate job auto-expires after seven days (sdk-tools.d.ts `CronCreateInput.recurring`) */
 const CRON_EXPIRY_MS = 7 * DAY_MS
-/** ScheduleWakeup's delay is clamped to [60, 3600] s by the runtime (sdk-tools.d.ts `ScheduleWakeupInput.delaySeconds`) */
 const WAKEUP_MAX_S = 3600
 
 type Timer = { id: string; due: number; description: string }
@@ -18,31 +15,15 @@ const clock = (t: number) => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-/**
- * The timers Claude Code holds for a session inside its process (#568): `/loop`'s dynamic wake-ups (`ScheduleWakeup`)
- * and scheduled prompts (`CronCreate`). The CLI reports none as background tasks, but a process that ends takes them
- * silently, so they are listed with the tasks and a session holding one is not idle (`sessionIdle`, idle.ts): not put to
- * sleep, not restarted on a new CLI. Read from the calls and results, conservatively where they say less than wanted:
- *   ScheduleWakeup   pending until its time (`scheduledFor` from the result, else the asked delay, else the runtime's
- *                    one-hour maximum); `stop: true` (or a result saying `stopped`) ends every pending wake-up
- *   CronCreate       pending until `CronDelete` names its id, or it auto-expires (seven days); a one-shot job deletes
- *                    itself after firing at a time not worked out here, so it is kept as long, unless `CronList` drops it
- *   CronList         its answer replaces the cron jobs known
- * A failed call sets nothing. A subagent's call counts too: the timer lives in the same process.
- */
 export class ClaudeSchedules {
-  /** Calls not answered yet, by tool_use id */
   private readonly calls = new Map<string, { name: string; input: Json }>()
   private readonly wakeups = new Map<string, Timer>()
   private readonly crons = new Map<string, Timer>()
-  /** Cron jobs known only by the call that made them: their id never came (no structured result) */
   private readonly unnamed = new Set<string>()
 
   constructor(private readonly now: () => number) {}
 
-  /** Reads one assistant or user message; true when the timers changed */
   push(m: Json): boolean {
-    // Words where the blocks should be (the summary after /compact) are no block: read as none, with the timers pruned
     const content = contentBlocks(m)
     if (content.length === 0) return this.prune()
     if (str(m.type) === 'assistant') {
@@ -59,7 +40,6 @@ export class ClaudeSchedules {
       if (!call) continue
       this.calls.delete(id)
       if (b.is_error === true) continue
-      // The structured output belongs to the message's one result; with several there is no telling whose it is
       const out = (results.length === 1 ? (m.tool_use_result ?? {}) : {}) as Json
       changed = this.apply(id, call, out) || changed
     }
@@ -89,14 +69,12 @@ export class ClaudeSchedules {
     }
     if (call.name === 'CronDelete') {
       if (this.crons.delete(str(call.input.id) || str(out.id))) return true
-      // A job whose id was never seen (its result shared a message with others, so it came without one): the oldest goes
       const guess = [...this.unnamed].find((k) => this.crons.has(k))
       if (!guess) return false
       this.unnamed.delete(guess)
       return this.crons.delete(guess)
     }
     if (call.name === 'CronList' && Array.isArray(out.jobs)) {
-      // A list item that is not an object reads as no job (#1339): a `null` here crashed the stream loop
       const jobs = out.jobs.filter(isObj)
       const listed = new Set(jobs.map((j) => str(j.id)))
       let changed = false
@@ -112,7 +90,6 @@ export class ClaudeSchedules {
     return false
   }
 
-  /** Drops what is past its time; true when anything went */
   prune(): boolean {
     const now = this.now()
     let changed = false
@@ -132,15 +109,12 @@ export class ClaudeSchedules {
       id: t.id,
       kind: 'other' as const,
       description: t.description,
-      // Not a task the CLI can stop by id (`stopTask`); the loop is ended by asking the agent
       stoppable: false,
-      // A timer, not work: a report is not held for it (#721)
       timer: true,
       status: 'running' as const,
     }))
   }
 
-  /** The process went away and its timers with it */
   release(): BackgroundTask[] {
     const gone = this.live()
     this.calls.clear()

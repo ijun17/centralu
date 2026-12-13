@@ -3,11 +3,6 @@ import { CENTRALU } from '../kernel/address.js'
 import { at, hostWorld } from './host-mail.test-helpers.js'
 import { REMINDER_MS } from './reminders.js'
 
-/**
- * Delivery, the unanswered reminder and the stop notice over the host's mail as main.ts wires it (#2633, docs/agent-host/tool-profiles.md
- * "Mail"): every mail wakes its reader, all that waits goes in one input, and a reader that rests on mail it must answer is reminded
- */
-
 const worlds: ReturnType<typeof hostWorld>[] = []
 afterEach(() => {
   for (const w of worlds.splice(0)) w.stop()
@@ -78,10 +73,6 @@ describe('delivery', () => {
   })
 })
 
-/*
- * A session the person or another session stopped, not run since (owner 12-06, `ReceiverState.stoppedAt`): what waited at the stop does not
- * wake it, new mail does and takes what waited with it, and no reminder fires until it runs again
- */
 describe('a stopped session', () => {
   const stopped = (w: ReturnType<typeof world>, at: number) => w.states.set('b', { kind: 'ready', live: true, quiet: false, stoppedAt: at })
 
@@ -125,7 +116,6 @@ describe('a stopped session', () => {
 })
 
 describe('the unanswered reminder', () => {
-  /** B took the mail and its turn ended: its rest starts */
   const rests = async (w: ReturnType<typeof world>) => {
     await w.advance(0)
     w.endTurn('b')
@@ -138,7 +128,6 @@ describe('the unanswered reminder', () => {
     await rests(w)
     await w.advance(REMINDER_MS.first - 60_000)
     expect(reminders(w)).toEqual([])
-    // The sweep that runs once a minute finds it due
     await w.advance(2 * 60_000)
     expect(reminders(w)).toHaveLength(1)
     expect(reminders(w)[0]!.input.text).toBe(`reminder ${m.id}`)
@@ -197,7 +186,6 @@ describe('the unanswered reminder', () => {
 })
 
 describe('a reader that stops owing replies (W19)', () => {
-  // Owner 12-06: a stop by the person or a session leaves the replies owed, delivered or not; each sender hears once
   it("tells each sender on the person's Stop, and leaves the mail owed, the one not delivered yet too", async () => {
     const w = world()
     const m = send(w, 'Which branch?', true)
@@ -210,7 +198,6 @@ describe('a reader that stops owing replies (W19)', () => {
     expect(notices(w, A).map((n) => n.body).sort()).toEqual([`stopped ${m.id} by b: person`, `stopped ${waiting.id} by b: person`].sort())
   })
 
-  // Owner 12-06 (review L1): only mail wakes a stopped session; a notice after the stop waits for the next message and goes with it
   it('a notice after a stop does not wake the stopped reader; a message after it does, and the notice goes with it', async () => {
     const w = world()
     w.hooks.stopped?.('b', 'stopped')
@@ -233,7 +220,6 @@ describe('a reader that stops owing replies (W19)', () => {
     w.hooks.runs?.('b')
     w.hooks.stopped?.('b', 'stopped')
     expect(notices(w, A).map((n) => n.body)).toEqual([`stopped ${m.id} by b: person`])
-    // Mail sent after both stops is told of at the next one
     const later = send(w, 'And the tests?', true)
     w.hooks.stopped?.('b', 'stopped')
     expect(notices(w, A).map((n) => n.body).sort()).toEqual([`stopped ${m.id} by b: person`, `stopped ${later.id} by b: person`].sort())

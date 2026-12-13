@@ -1,11 +1,5 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react'
 
-/**
- * A framed text input, one frame for every screen. `size`: `md` a dialog's, `sm` in a settings card or beside a button,
- * `xs` in a line of text. `text="sm"` for the name or command a dialog is for. `font`: `mono` for paths and ids,
- * `readout` among figures. `surface`: the floor, a step below its dialog; `raised` on a panel that is the floor already
- * (a run's log); `side` for the sidebar's ground. `className` is placement only, as with Button.
- */
 export const TEXT_INPUT_SIZES = ['xs', 'sm', 'md'] as const
 export const TEXT_INPUT_TEXTS = ['xs', 'sm'] as const
 export const TEXT_INPUT_FONTS = ['body', 'mono', 'readout'] as const
@@ -41,7 +35,6 @@ export function textInputClass({
     .join(' ')
 }
 
-/** The framed input alone, for a field whose label is laid out by its screen */
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function TextInput(
   { size, text, font, surface, invalid = false, className = '', type = 'text', 'aria-invalid': ariaInvalid, ...rest },
   ref,
@@ -57,13 +50,11 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(function T
   )
 })
 
-/** The input under its label, an optional hint after a dot, and the problem below, tied by `aria-describedby` */
 export const TextField = forwardRef<
   HTMLInputElement,
   TextInputProps & {
     label: ReactNode
     hint?: ReactNode
-    /** Sets `aria-invalid`; the frame turns red only with `invalid`: a problem while typing is a hint, not an alarm */
     error?: ReactNode
     errorTestId?: string
     fieldClassName?: string

@@ -1,5 +1,3 @@
-// Extension to vscode-icons (MIT) icon, so the kind registers before the name is read. A subset: anything missing falls
-// back to the default file icon, never a blank, so the table may lag safely. Whole names (`Dockerfile`) are checked first.
 import defaultFile from '../../assets/file-icons/default_file.svg'
 import ts from '../../assets/file-icons/file_type_typescript.svg'
 import tsx from '../../assets/file-icons/file_type_reactts.svg'
@@ -41,7 +39,6 @@ import wasm from '../../assets/file-icons/file_type_wasm.svg'
 
 export const DEFAULT_FILE_ICON = defaultFile
 
-/** Known by the whole name, not an extension */
 const BY_NAME: Record<string, string> = {
   dockerfile: docker,
   '.dockerignore': docker,
@@ -80,7 +77,6 @@ export function iconForFile(name: string): string {
   if (byName) return byName
 
   const dot = lower.lastIndexOf('.')
-  // A leading dot is part of the name, not an extension (.env)
   if (dot <= 0 || dot === lower.length - 1) return DEFAULT_FILE_ICON
   return BY_EXT[lower.slice(dot + 1)] ?? DEFAULT_FILE_ICON
 }

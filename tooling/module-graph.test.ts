@@ -1,8 +1,3 @@
-/**
- * docs/generated/module-graph.md is the imports and the module rules' findings as they are, and has no dependency between
- * modules, finding or cycle past main's (docs/architecture.md §2): the measure the plan's checkpoint reviews read for "the
- * coupling went down".
- */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'

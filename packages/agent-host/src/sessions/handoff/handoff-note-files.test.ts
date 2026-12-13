@@ -6,11 +6,6 @@ import { handoffNoteBytes, handoffNoteDir, handoffNotePath, sweepHandoffNotes, w
 import { noteSeat } from '../session-facts.js'
 import { itSymlink, linkDir } from '../../link.test-helpers.js'
 
-/**
- * Where a handoff note lives (#142) — under the data folder at
- * `handoff/<project id>/<session id>.md`. Both ids become a path segment, so anything that is not
- * exactly one segment is denied a spot.
- */
 let data: string
 beforeEach(() => {
   data = mkdtempSync(join(tmpdir(), 'cc-handoff-notes-'))
@@ -28,7 +23,6 @@ describe('where a note lives (#142)', () => {
     expect(readFileSync(path, 'utf8')).toBe('note')
   })
 
-  // #2783: the Assistant has no project; its notes have a folder of their own, which the sweep walks too
   it("the Assistant's in a folder of its own, which only the Assistant gets and the sweep keeps clean", async () => {
     const seat = noteSeat(null, true)!
     expect(noteSeat('p1', true)).toBe('p1')
@@ -53,14 +47,13 @@ describe('where a note lives (#142)', () => {
     try {
       writeFileSync(join(outside, 'NOTES.md'), 'outside text')
       await writeHandoffNote('p1', 'gone', 'orphaned text')
-      // Someone placed a link inside the data folder — one at the project folder's spot, one at the note's spot
       mkdirSync(join(data, 'handoff'), { recursive: true })
       linkDir(outside, join(data, 'handoff', 'p2'))
       symlinkSync(join(outside, 'NOTES.md'), join(data, 'handoff', 'p1', 'link.md'))
 
       await sweepHandoffNotes(() => false)
-      expect(existsSync(join(data, 'handoff', 'p1', 'gone.md'))).toBe(false) // the orphan was removed
-      expect(readdirSync(outside)).toEqual(['NOTES.md']) // what is past the link is untouched
+      expect(existsSync(join(data, 'handoff', 'p1', 'gone.md'))).toBe(false)
+      expect(readdirSync(outside)).toEqual(['NOTES.md'])
       expect(readFileSync(join(outside, 'NOTES.md'), 'utf8')).toBe('outside text')
     } finally {
       rmSync(outside, { recursive: true, force: true })
@@ -69,10 +62,6 @@ describe('where a note lives (#142)', () => {
 })
 
 describe('a note written over a link (#850)', () => {
-  /*
-   * The note's spot is cleared with the data folder's removal (recursive, so Node honours its Windows retries). A link
-   * sitting there must go as itself: what it points at is not the host's to delete.
-   */
   it.skipIf(process.platform === 'win32')('removes a link to a folder at the note spot, never the folder it points at', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'cc-handoff-outside-'))
     try {
@@ -100,7 +89,6 @@ describe('what a note takes, as the session archive adds it up (#204, #850 item 
     expect(await handoffNoteBytes('p1', 's1')).toBe(9)
   })
 
-  // Windows needs a privilege to create a symbolic link; the rule is the same there
   it.skipIf(process.platform === 'win32')('counts a link at the note spot for nothing, never what it points at', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'cc-handoff-outside-'))
     try {

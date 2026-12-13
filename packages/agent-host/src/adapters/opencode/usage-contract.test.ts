@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { OAUTH } from './sign-ins.js'
 import { AUTH_ENTRIES, missingFromBinary, OPENCODE_AUTH_FILE, OPENCODE_USAGE_CONTRACT } from './usage-contract.js'
 
-/** What opencode 1.19.4's binary carries, cut from its bundled code (minified names as found) */
 const BUNDLE_1_19_4 = [
   'var m=ee.homedir(),{env:d}=process,D=d.XDG_DATA_HOME||(m?I.join(m,".local","share"):void 0),O=d.XDG_CONFIG_HOME',
   'var M="opencode",j=f.join(D,M),L=f.join(F,M),me=f.join(O,M),J=f.join(A,M),fe=f.join(X.tmpdir(),M),le={get home(){return process.env.OPENCODE_TEST_HOME??X.homedir()},data:j,bin:f.join(L,"bin")',
@@ -19,7 +18,6 @@ describe("the drift contract of OpenCode's provider limits (#2462)", () => {
   it('names what the binary no longer carries', () => {
     expect(missingFromBinary(BUNDLE_1_19_4.replace('"auth.json"', '"auth.db"'))).toEqual([OPENCODE_USAGE_CONTRACT.file[2].source])
     expect(missingFromBinary(BUNDLE_1_19_4.replace('accountId', 'account'))).toEqual([OPENCODE_USAGE_CONTRACT.oauth[0].source])
-    // The data folder moved off xdg-basedir's
     expect(missingFromBinary(BUNDLE_1_19_4.replace('data:j,', 'data:L,'))).toEqual([OPENCODE_USAGE_CONTRACT.file[1].source])
     expect(missingFromBinary('')).toHaveLength(Object.values(OPENCODE_USAGE_CONTRACT).flat().length)
   })

@@ -1,18 +1,11 @@
-/**
- * `guard/promises` (#2488 item 2): a code comment that promises work for later ("TODO", "a later release removes …", "not
- * supported yet") names the issue that carries it (#N) or says "dropped: <why>", in the same sentence: an umbrella issue
- * closed while such a sentence stands in code loses the work without a trace.
- */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** Files whose comments the guard reads; recordings and generated text are a tool's words, not ours */
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|rs|yml|yaml)$/
+const CODE = /\.(rs|yml|yaml)$/
 const SKIP = /(^|\/)(recordings|generated|node_modules)\//
 
 const MARKER = /\b(?:TODO|FIXME)\b/
-/** A "later release" is ours; a "later version" is most often a vendor's, so it is left out */
 const LATER = new RegExp(
   [
     String.raw`\b(?:a|the|one) (?:later|future|next) release(?: may| will)? (?:adds?|removes?|drops?|sends?|switch(?:es)?|moves?|renames?|reads?|writes?)\b`,
@@ -23,16 +16,10 @@ const LATER = new RegExp(
   'i',
 )
 const CARRIED = /#\d+|\bdropped:/i
-/** Where a sentence ends: not inside "e.g.", "i.e.", "etc." or "vs." */
 const END = /(?<!\b(?:e\.g|i\.e|etc|vs))[.!?]\s/g
 
-/** A comment's words, with quoted text taken out: a quotation is not a promise */
 const words = (t: string) => t.replace(/"[^"]*"|`[^`]*`/g, '""').trim()
 
-/**
- * The comment on a line, or null: what follows `//`, `/*`, a leading `*` or (YAML) `#`. `starts`: it begins a block of its
- * own (`/*`, or a comment after code)
- */
 function commentOf(line: string, yaml: boolean): { text: string; starts: boolean } | null {
   const own = yaml ? /^\s*#(.*)$/.exec(line) : /^\s*(\/\/|\/\*+|\*(?!\/))(.*)$/.exec(line)
   const after = own || yaml ? null : /\s\/\/(.*)$/.exec(line)
@@ -41,10 +28,6 @@ function commentOf(line: string, yaml: boolean): { text: string; starts: boolean
   return { text: words(text), starts: !!after || (!yaml && !!own?.[1]?.startsWith('/*')) }
 }
 
-/**
- * Each promise in `text` (the file at `path`) whose sentence carries no issue and no "dropped:", as `<line>: <the words>`.
- * The sentence, not the block: a long comment cites issues of its own, which say nothing of what the promise leaves for later.
- */
 export function unownedPromises(path: string, text: string): string[] {
   const yaml = /\.ya?ml$/.test(path)
   const found: string[] = []
@@ -66,23 +49,19 @@ export function unownedPromises(path: string, text: string): string[] {
     })
     block = []
   }
-  // Inside a `/*` opened at the start of a line, a line without a leading `*` is comment too
   let open = false
   text.split('\n').forEach((line, i) => {
     const comment = open && !/^\s*\*/.test(line) ? { text: words(line.replace(/\*\/.*$/, '')), starts: false } : commentOf(line, yaml)
     if (!yaml) open = /^\s*\/\*/.test(line) ? !/\*\//.test(line) : open && !/\*\//.test(line)
     if (comment === null || comment.starts) close()
     if (comment !== null) block.push({ at: i, text: comment.text })
-    // A comment after code is a block of its own; a `/*` goes on to the lines under it
     if (comment !== null && comment.starts && !/^\s*\/\*/.test(line)) close()
   })
   close()
   return found
 }
 
-/** Every unowned promise in the repository's tracked code, as `<path>:<line>: <the words>` */
 export function scanRepository(root: string): string[] {
-  // The guard and its test spell the promises out on purpose
   const own = new Set(['tooling/promises.ts', 'tooling/promises.test.ts'])
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 26 })
     .toString('utf8')

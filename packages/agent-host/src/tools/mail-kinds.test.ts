@@ -4,11 +4,6 @@ import { PERSON } from '../kernel/address.js'
 import { at, hostWorld, MailPerson, REMINDER_MS } from '../mail/mail.test-helpers.js'
 import { MAIL_TEXTS } from './mail-texts.js'
 
-/**
- * Mail kinds (docs/plans/mail-kinds.md): which ask an answer ends and what ends with it (§2.2), the pause and the rest clock of the
- * reminder (§3), and the line a mail to the person leaves in its sender's conversation (§4), over the host's mail as main.ts wires it
- */
-
 const worlds: ReturnType<typeof hostWorld>[] = []
 afterEach(() => {
   for (const w of worlds.splice(0)) w.stop()
@@ -31,12 +26,10 @@ const reply = (w: World, from: string, mailId: string, kind: 'answer' | 'ask' | 
 }
 const sentId = (text: string) => / as (\S+?)[.:,](?: |$)/.exec(text)?.[1] ?? ''
 const reminders = (w: World, id: string) => w.to(id).filter((d) => d.input.line === 'A reminder from Centralu').map((d) => d.input.text)
-/** `id` took what was delivered and its turn ended: its rest starts */
 const rests = async (w: World, id: string) => {
   await w.advance(0)
   w.endTurn(id)
 }
-/** The person writes `text` in session `id`'s composer, as the window's path stores it (`byPerson`) */
 function personWrites(w: World, id: string, text: string): void {
   if (!w.store.sessions.listSessions().some((s) => s.id === id)) {
     w.store.sessions.upsertSession({
@@ -161,7 +154,6 @@ describe('the pause (§3.2)', () => {
     await rests(w, 'b')
     const question = reply(w, B, task.id, 'ask', 'Which branch?').message
     await rests(w, 'a')
-    // New tasks to other agents shield a task, never a question
     ask(w, A, C, 'Review the docs.')
     ask(w, A, at('w'), 'Update the changelog.')
     w.endTurn('a')
@@ -195,7 +187,6 @@ describe('the pause (§3.2)', () => {
     await rests(w, 'b')
     await w.advance(REMINDER_MS.first + 2 * 60_000)
     expect(reminders(w, 'b')).toEqual([])
-    // A slash command and a press of Continue are not the person writing
     personWrites(w, 'b', '  /compact')
     personWrites(w, 'b', CONTINUE_WORDS)
     await w.advance(REMINDER_MS.first + 2 * 60_000)
@@ -219,7 +210,6 @@ describe('the pause (§3.2)', () => {
 })
 
 describe('the rest clock (§3.1)', () => {
-  /** A turn of `id`'s that runs `ms` and ends: it is busy meanwhile, so its rest does not grow */
   const works = async (w: World, id: string, ms: number) => {
     w.states.set(id, { kind: 'busy', why: 'turn' })
     await w.advance(ms)
@@ -269,7 +259,6 @@ describe("a mail to the person, in its sender's conversation (§4)", () => {
     const p = sentId(sent.text)
     expect(sent.text).toMatch(/ The person reads it as Markdown\. If they answer in the conversation instead of on its card, close it: mail\(action="handled", args=\{mailId: "[^"]+"\}\)\.$/)
     expect(w.notes).toEqual([{ sessionId: 'a', line: { text: 'To the person: "Target main or dev?"', summary: 'Target main or dev?\n\nThe tests pass on both.', mail: [{ messageId: p }] } }])
-    // An answer by choice alone carries the choice's words, never the call's empty text
     const asked = w.mailbox.send(PERSON, { to: A, text: 'Merge now?', needsReply: true, choices: ['Yes', 'Later'] })
     const answered = await w.tool('a', 'reply', { mailId: asked.id, kind: 'answer', choice: 2 })
     expect(answered.text).toMatch(/ The person reads it as Markdown\.$/)

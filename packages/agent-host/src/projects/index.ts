@@ -17,7 +17,6 @@ export type {
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
-/** The projects, built once for the host (docs/architecture.md §2) */
 export function wire(deps: ProjectsDeps): SessionProjects {
   const registry = new ProjectRegistry(deps.host, deps.apps, () => workspace.files)
   const workspace = wireWorkspace({ host: { ...deps.files, rootOf: (projectId) => registry.cwdOf(projectId), trusted: (projectId) => registry.projectTrusted(projectId) } })

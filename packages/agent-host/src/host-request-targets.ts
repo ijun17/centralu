@@ -4,20 +4,6 @@ import type { WindowRpc } from './sessions/window-rpc.js'
 import { plainQuoted } from './kernel/tool-answers.js'
 import { asObj, str } from './kernel/json-value.js'
 
-/**
- * What a host request's generic card shows (#1405 slice 3, host-requests.ts): the call as it will run, and what it acts
- * on, by name.
- *
- * - **As it runs.** The parameters are parsed by the method's own schema first, and the parsed ones are what the card
- *   shows and what runs. A field the schema does not know is dropped before the card, so a caller cannot put text on it
- *   that has no effect ("the person asked for this"), and a call the method would refuse is refused before it asks.
- * - **By name.** A session, project, app or linked machine is named as the window's lists name it (`sessions.list`,
- *   `projects.list`, `apps.list`, `machines.list`, read through the router, so a linked machine's rows are there), with
- *   the machine it lives on, as the session archive's card names its rows. An id that names nothing is refused: the person would
- *   have nothing to judge. What a delete loses is said in a sentence of its own (`EFFECTS`).
- */
-
-/** A call parsed as its method will run it, or why it would not run */
 export function asItRuns(method: string, params: unknown): { ok: true; params: unknown } | { ok: false; why: string } {
   const schema = methodParams(method)
   if (!schema) return { ok: false, why: `${method} is not a method this host knows` }
@@ -35,7 +21,6 @@ function methodParams(method: string): z.ZodType | null {
   return Object.hasOwn(methods, method) ? (methods[method]?.params ?? null) : null
 }
 
-/** What a delete loses, said on its card; a method not named here gets only the card's general sentence */
 const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'agents.deleteSession': (p) =>
     'The session moves to the session archive' +
@@ -50,7 +35,6 @@ const EFFECTS: Record<string, (p: Record<string, unknown>) => string> = {
   'machines.uninstall': () => 'The host there stops, and what this computer installed there is removed.',
 }
 
-/** The sentence saying what the call loses, or '' */
 export function effectOf(method: string, params: unknown): string {
   const effect = Object.hasOwn(EFFECTS, method) ? EFFECTS[method] : undefined
   return effect ? `${effect(asObj(params))} ` : ''
@@ -60,10 +44,6 @@ const Named = z.object({ id: z.string(), name: z.string(), machine: z.string().n
 const ProjectRow = Named.extend({ path: z.string() })
 const AppRow = z.object({ appId: z.string(), projectId: z.string().nullable(), name: z.string().nullable(), machine: z.string().nullable().optional() })
 
-/**
- * What a call acts on, named: "the session "Fix the parser" on the linked machine "Laptop"", and so on, joined. '' when
- * it names nothing (`machines.add`, `updates.apply`). Not ok when an id it carries names nothing the lists have.
- */
 export async function namedTargets(rpc: WindowRpc, params: unknown): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
   const p = asObj(params)
   const parts: string[] = []

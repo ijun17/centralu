@@ -7,37 +7,15 @@ import { logToolStderr, startToolProcess, stopToolProcess } from '../core/tool-p
 import { PendingRequests } from '@cc/common'
 import { lineSplitter } from '../../transport/json-lines.js'
 
-/**
- * A JSON-RPC client for `codex app-server` (stdio, newline-delimited).
- *
- * Protocol detail ends here — the only thing that leaves is a NormalizedEvent that has gone
- * through normalize.ts (anti-corruption, docs/agent-host/adapters/contract.md).
- *
- * Note: this is a lightweight format with no `jsonrpc` field (confirmed in M0).
- *   request                        {id, method, params}
- *   response                       {id, result} | {id, error}
- *   notification                   {method, params}
- *   server-to-client request (approval)  {id, method, params} — the client must answer with {id, result}
- */
-
 export type ServerNotification = { method: string; params?: unknown }
 export type ServerRequest = { id: number | string; method: string; params?: unknown }
 
 export type CodexClientHandlers = {
   onNotification: (n: ServerNotification) => void
   onServerRequest: (r: ServerRequest) => void
-  /**
-   * The process has ended. `expected` says **whether we are the ones who closed it**, so a graceful dispose does not
-   * raise "codex app-server exited" as an error, a message that would bury a real cause (a lock conflict).
-   */
   onExit: (code: number | null, expected: boolean) => void
 }
 
-/**
- * A JSON-RPC message as the app-server writes it: a response (`id` with `result` or `error`), a request to us (`id`
- * and `method`), or a notification (`method`). What the params and results hold is read where they are used. An id
- * may be null in a JSON-RPC error answer to a request it could not read; such an answer belongs to no request here.
- */
 const RPC_FRAME = z.looseObject({
   id: z.union([z.string(), z.number(), z.null()]).optional(),
   method: z.string().optional(),
@@ -51,7 +29,6 @@ export class CodexClient {
   private nextId = 1
   private pending = new PendingRequests()
   private closed = false
-  /** A flag to call onExit only once (both 'error' and 'exit' can fire) */
   private finished = false
 
   constructor(
@@ -60,68 +37,34 @@ export class CodexClient {
       command?: string
       args?: string[]
       cwd?: string
-      /** The app-server's start in place of this host's own (`CreateSessionOpts.spawn`) */
       spawn?: (spec: AgentSpawnSpec) => AgentProcess
-      /** The session this app-server serves: its frames are recorded under it when `CC_RECORD_FRAMES` is set (`core/tool-process.ts`) */
       sessionId?: string
-      /** Variables added to the app-server's environment (#1405: the host's address and the session's credential) */
       env?: Record<string, string>
     } = {},
   ) {
-    /*
-     * The platform binary npm's package ships rather than its `node` wrapper (#568, native.ts); otherwise as found, a
-     * Windows `.cmd` shim read for what it starts (tool-launch.ts)
-     */
     const launch = codexLaunch(opts.command ?? toolCommand('codex'))
-    /*
-     * Started here: in a process group of its own (Windows: a tree), so stopping it also ends what it started and what
-     * it left running after it exited (`local-process.ts`), and behind the host watch, so it ends with this host even
-     * when the host is killed outright and stdin's end never reaches a wedged codex (#1654 Q3). Tapped (`sessionId`)
-     * before the reader below is attached
-     */
     this.proc = startToolProcess(
       { command: launch.command, args: [...launch.args, ...(opts.args ?? ['app-server'])], ...(opts.cwd === undefined ? {} : { cwd: opts.cwd }), env: { ...launch.env(process.env), ...opts.env } },
       { ...(opts.sessionId ? { sessionId: opts.sessionId } : {}), ...(opts.spawn ? { spawn: opts.spawn } : {}) },
     )
 
-    /**
-     * A spawn failure (ENOENT — when the path is off because of an nvm switch or codex being
-     * removed) arrives as 'error', not 'exit'. With no listener, it bubbles up as an
-     * uncaughtException, **killing the entire host and disconnecting every live Claude session
-     * too, just because one codex was missing.** This is caught here so only this session fails.
-     */
     this.proc.on('error', (err) => {
       if (this.finished) return
       this.finished = true
       this.closed = true
-      // ENOENT means no codex where the lookup looked: `toolCommand` starts `notOnPath` when it found none
       this.pending.rejectAll(new Error(`codex app-server failed to start: ${errnoCode(err) === 'ENOENT' ? 'codex CLI not found' : err.message}`))
       this.handlers.onExit(null, false)
     })
-    // A stdin write after a failed spawn also throws a stream 'error' — swallowed here since it is already handled above
     this.proc.stdin.on('error', () => {})
 
-    /*
-     * **Split by hand, not with readline.** `readline.createInterface` silently chops a very long line: measured, a
-     * 23,244,422-byte `thread/resume` response (a thread with a 164MB conversation) split at 22,049,101 bytes, neither
-     * piece valid JSON, and the request never resolved ("RPC timed out: agents.resumeSession"). The raw stream had the
-     * line whole. A line that huge comes once, at resume, so concatenating it costs little; no `maxLine`, for the same
-     * reason (`transport/json-lines.ts`).
-     */
     const lines = lineSplitter((line) => this.onLine(line))
     this.proc.stdout.on('data', (chunk: Buffer | string) => lines.push(chunk))
     logToolStderr(this.proc, 'codex')
     this.proc.on('exit', (code) => {
       if (this.finished) return
       this.finished = true
-      /*
-       * **A shutdown we caused is not the same as the other side dying.** dispose() sets closed before killing, so
-       * closed here is an ordinary shutdown. Pending requests fail either way, with a message that tells the two apart
-       * when tracking down a cause.
-       */
       const unexpected = !this.closed
       this.closed = true
-      // Letting it pass silently would leave whoever was waiting stuck forever — reject with a reason either way
       this.pending.rejectAll(new Error(unexpected ? 'codex app-server exited' : 'request cancelled while closing the codex connection'))
       this.handlers.onExit(code, !unexpected)
     })
@@ -133,25 +76,12 @@ export class CodexClient {
     try {
       raw = JSON.parse(line)
     } catch {
-      /*
-       * **A line that starts with `{` but is not JSON is a broken frame**, not stray text: a reply may be inside it, and
-       * a silent drop (a log nobody sees from an app launched from Finder, #56) leaves its request hanging to the timeout.
-       * So it wakes **every waiting request, on the spot, with a reason**: the id is somewhere in the fragment, and the
-       * manager follows a failure with a retry. The connection is not killed: the very next frame can arrive fine.
-       *
-       * A line that does not start with `{` is passed through: codex mixes banners and warnings into stdout.
-       */
       if (line.startsWith('{')) {
         this.pending.rejectAll(new Error(`codex sent a frame this client could not parse (${line.length.toLocaleString()} bytes) — a waiting reply may have been destroyed`))
       }
       console.error('[codex] non-JSON output:', line.slice(0, 200))
       return
     }
-    /*
-     * The app-server is another process, and another version than this build was written against (#1339): what it
-     * writes is checked as a JSON-RPC message before it is read. A JSON value that is not one (a line of `null`
-     * threw on reading its id, inside the stream loop) is passed by, and said once per line in host.log.
-     */
     const frame = RPC_FRAME.safeParse(raw)
     if (!frame.success) {
       console.error('[codex] a frame that is not a JSON-RPC message:', line.slice(0, 200))
@@ -177,15 +107,9 @@ export class CodexClient {
     if (this.closed) return Promise.reject(new Error('codex app-server has already exited'))
     const id = String(this.nextId++)
     this.write({ id, method, params })
-    /*
-     * The timer goes with the request however it settles (`PendingRequests`). Left running after an answer, every
-     * request kept a closure (and its answer's caller) alive for the full timeout: a session streaming `turn/start` and
-     * approval traffic held one per request for 120 s.
-     */
     return this.pending.wait(id, timeoutMs, `No response for ${method}`) as Promise<T>
   }
 
-  /** The end of what the app-server wrote to stderr, when its process keeps it (`AgentProcess.stderrTail`) */
   stderrTail(): string {
     return this.proc.stderrTail?.() ?? ''
   }
@@ -194,7 +118,6 @@ export class CodexClient {
     this.write({ method, params })
   }
 
-  /** Answers a server request (approval) */
   respond(id: number | string, result: unknown): void {
     this.write({ id, result })
   }
@@ -207,15 +130,6 @@ export class CodexClient {
   async dispose(): Promise<void> {
     if (this.closed) return
     this.closed = true
-    /*
-     * Closed with **stdin EOF**, not SIGTERM. Measured (#57, codex-cli 0.147.0):
-     *
-     *   stdin EOF → exits on its own within 18ms, removing thread-writer-locks/<id>.lock
-     *   SIGTERM   → dies instantly and leaves the lock file behind (same for both the wrapper and the vendor binary)
-     *
-     * A leftover file does not block a resume (the lock is a flock, which the kernel releases with a dead holder:
-     * measured), but one would pile up per closed session. If it has not exited within 2 seconds, it is killed then.
-     */
     await stopToolProcess(this.proc, { exited: this.finished })
   }
 

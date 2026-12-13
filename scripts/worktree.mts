@@ -1,15 +1,3 @@
-/**
- * A worktree to review or test in, and taking it away again (#2607):
- *
- *   pnpm worktree add <folder> [<commit-ish>] [--branch <new branch>]
- *   pnpm worktree remove <folder>
- *
- * add: `git worktree add`, then `pnpm install --frozen-lockfile` in it: its node_modules is its own, linked from pnpm's store,
- * and nothing in it leads into the checkout (#2610 says why not a copy of the checkout's).
- * remove: only a linked worktree git would remove as it is (not locked, nothing uncommitted), checked before anything changes;
- * then the links that lead out of it (`unlinkLinksOut`), then `git worktree remove` without force. Never a recursive delete of
- * our own: one that followed a junction into the checkout would empty its node_modules.
- */
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -17,7 +5,6 @@ import { canonical, git, pnpm, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 
 const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: { branch: { type: 'string' } } })
 const [verb, folder, from] = positionals
-// The shell's folder: pnpm runs a script in the package's own
 const here = process.env.INIT_CWD || process.cwd()
 
 function fail(text: string): never {
@@ -25,12 +12,10 @@ function fail(text: string): never {
   process.exit(1)
 }
 
-/** What git said when it refused */
 const gitSaid = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim()
 
 if (!folder || (verb !== 'add' && verb !== 'remove')) fail('usage: pnpm worktree add <folder> [<commit-ish>] [--branch <name>] | pnpm worktree remove <folder>')
 const wt = resolve(here, folder)
-// `git worktree list` names the main checkout first, then the linked ones, each with `locked` when it is
 const entries = git(here, ['worktree', 'list', '--porcelain'])
   .split(/\n\n/)
   .map((block) => block.split('\n'))
@@ -55,7 +40,6 @@ if (verb === 'add') {
   const entry = entries.slice(1).find((x) => x.path === canonical(wt))
   if (!entry) fail(`${wt} is not a linked worktree of ${main}`)
   if (entry.locked) fail(`${wt} is locked (\`git worktree unlock\` first); nothing was changed`)
-  // As git writes it: its first column says staged, its second not
   const changes = git(wt, ['status', '--porcelain']).replace(/\n+$/, '')
   if (changes) fail(`${wt} has changes git would lose; commit or drop them first, nothing was changed:\n${changes}`)
   unlinkLinksOut(wt)

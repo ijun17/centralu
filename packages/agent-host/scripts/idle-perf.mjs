@@ -1,7 +1,3 @@
-/**
- * T6-2: first idle-performance measurement (against the docs/product-spec.md §7.1 target).
- * Measures only the host process, without a host + browser (UI measurement happens for real in G5).
- */
 import { spawn } from 'node:child_process'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'

@@ -3,11 +3,6 @@ import { CENTRALU } from '../kernel/address.js'
 import { at, hostWorld, REMINDER_MS } from '../mail/mail.test-helpers.js'
 import { MAIL_TEXTS } from './mail-texts.js'
 
-/**
- * The words Centralu gives an agent about mail (`MAIL_TEXTS`, design §13 W7 to W19), each once, over the mailbox as main.ts
- * wires it; the mailbox's own tests read facts through fake texts (design §10)
- */
-
 const worlds: ReturnType<typeof hostWorld>[] = []
 afterEach(() => {
   for (const w of worlds.splice(0)) w.stop()
@@ -26,7 +21,6 @@ const send = (w: ReturnType<typeof world>, text: string, needsReply = false, fro
 const notices = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 20 }).filter((m) => m.sender === CENTRALU).map((m) => m.body)
 
 describe('MAIL_TEXTS', () => {
-  // docs/plans/mail-kinds.md §1.5: the Ask frame and the Note frame; a note prints no call under it
   it('W7: one mail whole, its kind in its head, its body quoted, and how an ask is answered', async () => {
     const w = world()
     const m = send(w, 'Fix the flaky inbox test.', true)
@@ -82,7 +76,6 @@ describe('MAIL_TEXTS', () => {
     ])
   })
 
-  // #2683: a needs-reply mail settled while it waited for its reader (withdrawn mail is still delivered, design §5.4) says why it needs nothing
   it('W9: an ask settled while it waited says why it needs no answer in the list of several', async () => {
     const w = world()
     send(w, 'Start.', false)
@@ -171,7 +164,6 @@ describe('MAIL_TEXTS', () => {
     expect(MAIL_TEXTS.unknownMessage('h.m_9')).toBe('there is no message h.m_9 you can read; check the id with mail(action="read").')
   })
 
-  // Owner 12-05 Q5: no count caps, so every lost task is named
   it('tasks that never reached a machine: a notice naming each by id and recipient', () => {
     expect(MAIL_TEXTS.notArrived([{ id: 'm_1', name: '"w1" on Box' }])).toBe(
       '[Centralu] Notice: Your ask m_1 to "w1" on Box did not arrive: the link failed while it was being sent, so nobody has it. Send it again if it is still needed.',

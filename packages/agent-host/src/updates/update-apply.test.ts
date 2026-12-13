@@ -2,19 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, RpcParams, UpdateStatus } from '@cc/protocol'
 import { NO_ANSWER, NO_WINDOW, UpdateApplyBroker, WINDOW_GONE } from './update-apply.js'
 
-/** The host's update: one installed and waiting for a relaunch */
 const installed: UpdateStatus = { current: '0.1.0', latest: '0.2.0', newer: true, auto: true, autoApply: false, phase: 'restart_required', error: null, checkedAt: 1 }
 
 type Verdict = { ready: true; version?: string } | { ready: false; reason: string } | 'silent'
 
-/**
- * Windows played by the test (#665). Each answers a request with its verdict, as the store does, and holds the ticket
- * it got. Told to go with its own ticket it relaunches (counted), the way `onGo` says:
- *   report        says "started", then done (or `reportError`), as the store does
- *   closeStarted  says "started", then its connection ends: the relaunch
- *   closeEarly    its connection ends before it said anything: a crash or a lost socket
- *   hold          says nothing yet; the test reports for it
- */
 type OnGo = 'report' | 'closeStarted' | 'closeEarly' | 'hold'
 function host(verdicts: Verdict[], opts: { onGo?: OnGo; reportError?: string; answerMs?: number; goneGraceMs?: number } = {}) {
   const events: NormalizedEvent[] = []
@@ -63,7 +54,6 @@ function host(verdicts: Verdict[], opts: { onGo?: OnGo; reportError?: string; an
       })
     },
   })
-  /** The go the host sent last, as the test needs its ids */
   const lastGo = () => events.filter((e) => e.type === 'update_apply_go').at(-1) as Extract<NormalizedEvent, { type: 'update_apply_go' }>
   return { broker, events, relaunched, tickets, close, lastGo }
 }
@@ -102,7 +92,6 @@ describe('UpdateApplyBroker (#665)', () => {
     const h = host([{ ready: false, reason: 'No update is installed to apply.' }, { ready: false, reason: 'No update is installed to apply.' }])
     let asked = false
     const out = await h.broker.apply(async () => ((asked = true), null))
-    // The same reason from two windows is said once
     expect(out).toEqual({ ok: false, error: 'Nothing was relaunched. No update is installed to apply.' })
     expect(asked).toBe(false)
   })
@@ -123,7 +112,6 @@ describe('UpdateApplyBroker (#665)', () => {
     const verdicts: Verdict[] = [{ ready: true }]
     const h = host(verdicts)
     const out = await h.broker.apply(async () => {
-      // The person pressed Apply now themselves while the card stood, so the window runs the new build now
       verdicts[0] = { ready: false, reason: 'The window already runs 9.9.9.' }
       return null
     })
@@ -136,7 +124,6 @@ describe('UpdateApplyBroker (#665)', () => {
     expect(await h.broker.apply(allow)).toEqual({ ok: true, version: '9.9.9' })
   })
 
-  // #665 review: any disconnect after the go read as "relaunching"
   it('the window going away before it said "started" is not a success: whether it relaunched is unknown', async () => {
     const h = host([{ ready: true, version: '9.9.9' }], { onGo: 'closeEarly' })
     expect(await h.broker.apply(allow)).toEqual({ ok: false, error: WINDOW_GONE })
@@ -147,15 +134,12 @@ describe('UpdateApplyBroker (#665)', () => {
     const out = h.broker.apply(allow)
     await vi.waitFor(() => expect(h.relaunched).toEqual([1]))
     const go = h.lastGo()
-    // Its socket drops, and it comes back as connection 7 within the grace
     h.close(1)
     h.broker.report(7, { requestId: go.requestId, ticket: go.ticket, started: true })
-    // From then on the new connection's end is the relaunch
     h.broker.clientGone(7)
     expect(await out).toEqual({ ok: true, version: '9.9.9' })
   })
 
-  // #665 review: a report from another connection must not settle the go
   it("another connection's report, with a ticket it was never given, is ignored while the go runs", async () => {
     const h = host([{ ready: true }, { ready: false, reason: 'A browser window.' }], { onGo: 'hold' })
     const out = h.broker.apply(allow)
@@ -163,14 +147,12 @@ describe('UpdateApplyBroker (#665)', () => {
     const go = h.lastGo()
     let settled = false
     void out.then(() => (settled = true))
-    // Window 2 claims the go succeeded: a guessed ticket, a ticket of another request, then the started-then-close pattern
     h.broker.report(2, { requestId: go.requestId, ticket: 'guessed' })
     h.broker.report(2, { requestId: 'another', ticket: go.ticket })
     h.broker.report(2, { requestId: go.requestId, ticket: 'guessed', started: true })
     h.close(2)
     await new Promise((r) => setTimeout(r, 20))
     expect(settled).toBe(false)
-    // The real window's refusal is what the agent hears
     h.broker.report(1, { requestId: go.requestId, ticket: go.ticket, error: 'Not relaunched.' })
     expect(await out).toEqual({ ok: false, error: 'Not relaunched.' })
   })
@@ -184,16 +166,13 @@ describe('UpdateApplyBroker (#665)', () => {
     const h = host([{ ready: true }])
     await h.broker.apply(allow)
     const request = h.events.find((e) => e.type === 'update_apply_request') as Extract<NormalizedEvent, { type: 'update_apply_request' }>
-    // A reconnecting window answers the replayed request: the host is no longer asking
     expect(h.broker.answer(1, { requestId: request.requestId, ready: true })).toEqual({ ticket: null })
-    // A report for a go that already settled, or from another connection, is dropped without throwing
     const go = h.events.find((e) => e.type === 'update_apply_go') as Extract<NormalizedEvent, { type: 'update_apply_go' }>
     h.broker.report(2, { requestId: go.requestId, ticket: go.ticket, error: 'late' })
     h.broker.report(1, { requestId: go.requestId, ticket: go.ticket, error: 'late' })
   })
 
   it('a host swap mid-apply: the next host knows no request, so a window answering it gets no ticket', () => {
-    // The next host is a new broker with nothing waiting; the window's answer to the old host's request lands there
     const next = new UpdateApplyBroker({ windows: () => 1, push: () => {}, status: () => installed })
     expect(next.answer(1, { requestId: 'from-the-old-host', ready: true })).toEqual({ ticket: null })
   })
@@ -231,7 +210,6 @@ describe('an apply with no card (#1509)', () => {
   })
 })
 
-/** The host judges what a window's shell said by the update line's own rules (`applyVerdict`), not the window's verdict */
 describe("a window's facts, judged by the button's rules (#665)", () => {
   async function judged(answer: Omit<RpcParams<'updates.answerApply'>, 'requestId'>) {
     const asked: string[] = []

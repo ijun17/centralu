@@ -9,11 +9,6 @@ import type { ToolContext } from './context.js'
 import { roleOf } from './roles.js'
 import type { SessionDirectory, SessionRow } from '../kernel/session-ref.js'
 
-/*
- * A small world for the tools' own tests: sessions as the directory holds them and operations that record what they were
- * asked. An operation the test did not give fails the test when called, so "nothing ran" is checked, not assumed.
- */
-
 export const ASSISTANT = 'a0000000-0000-4000-8000-000000000001'
 export const PARENT = 'b1000000-0000-4000-8000-000000000002'
 export const CHILD = 'c2000000-0000-4000-8000-000000000003'
@@ -24,7 +19,6 @@ export const HEIR = 'f6000000-0000-4000-8000-000000000007'
 
 const row = (id: string, name: string, o: Partial<SessionRow> = {}): SessionRow => ({ id, name, project: 'p1', state: 'idle', isAssistant: false, startedBy: null, ...o })
 
-/** The Assistant; a parent with two children; another session of the same name as a child; an archived one handed off to its heir; `gone`: more archived ones */
 export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; more?: readonly SessionRow[]; gone?: readonly SessionRow[] } = {}) {
   const here = [
     row(ASSISTANT, 'Assistant', { isAssistant: true, project: null }),
@@ -54,7 +48,6 @@ export function world(o: { remote?: SessionRow[]; starred?: readonly string[]; m
 
 export type Calls = { name: string; args: unknown[] }[]
 
-/** A port whose given calls record into `calls`; any other call throws */
 export function recorded<T extends object>(given: Partial<Record<keyof T, (...a: never[]) => unknown>>, calls: Calls): T {
   return new Proxy({} as T, {
     get(_t, key) {
@@ -72,7 +65,6 @@ export function recorded<T extends object>(given: Partial<Record<keyof T, (...a:
   })
 }
 
-/** The ports a call runs on: the world's directory, and what each test gives; anything else throws when called */
 export type GivenPorts = {
   sessions?: Partial<Record<Exclude<keyof SessionsPort, 'directory'>, (...a: never[]) => unknown>>
   mail?: MailPort | null
@@ -85,7 +77,6 @@ export type GivenPorts = {
   projects?: ToolContext['projects']
 }
 
-/** A call's context for `sessionId`, its role read from the world's row */
 export function contextFor(sessionId: string, w: ReturnType<typeof world>, given: GivenPorts, calls: Calls = [], projectId: string | null = 'p1'): ToolContext {
   const me = w.here.find((s) => s.id === sessionId)
   const sessions = recorded<SessionsPort>(given.sessions ?? {}, calls)
@@ -114,7 +105,6 @@ export function contextFor(sessionId: string, w: ReturnType<typeof world>, given
   }
 }
 
-/** A recorded sessions port as an object its directory can be set on */
 const sessionsOf = (p: SessionsPort): SessionsPort => ({
   directory: p.directory,
   recall: (...a) => p.recall(...a),

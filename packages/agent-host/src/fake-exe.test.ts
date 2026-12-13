@@ -8,13 +8,6 @@ import { alive } from './process.test-helpers.js'
 import { SLOW } from '../../../tooling/test-timing.js'
 import { removeTree } from './temp-dir.test-helpers.js'
 
-/**
- * A test's cleanup of its folder (#1346): on Windows a folder a process still holds cannot be removed, and the board
- * queue tests' cleanup failed with `EBUSY ... rmdir` while something worked in it. `removeFakeDir` retries briefly
- * without blocking the event loop, then leaves such a folder to the removal of the test file's temporary folder instead of failing
- * the test, only inside the temporary folder and only on Windows.
- */
-
 const started: { pid: number; exited: Promise<unknown> }[] = []
 const made: string[] = []
 afterEach(async () => {
@@ -25,11 +18,6 @@ afterEach(async () => {
   for (const dir of made.splice(0)) await removeTree(dir)
 })
 
-/**
- * A folder in the temporary folder, as its real path (as the board's queue tests make theirs), held by a child process
- * working inside it (on Windows that blocks its removal). Answers once the child has said it runs there (its `ready`
- * line), not after a guess at how long starting takes.
- */
 async function heldFolder(): Promise<{ dir: string; pid: number; exited: Promise<unknown> }> {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-fake-exe-cleanup-')))
   made.push(dir)
@@ -46,7 +34,6 @@ async function heldFolder(): Promise<{ dir: string; pid: number; exited: Promise
   return { dir, pid: child.pid!, exited }
 }
 
-/** The temporary folder through another name, as GitHub's runners give it (a short name; here a junction to it) */
 function aliasOfTmp(): string {
   const parent = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-fake-exe-alias-')))
   made.push(parent)
@@ -59,11 +46,9 @@ describe('removing a test folder (#1346)', () => {
   it.runIf(process.platform === 'win32')('leaves a temporary folder a process still holds on Windows, without failing and within seconds', async () => {
     const { dir, pid, exited } = await heldFolder()
     const t0 = Date.now()
-    // The temporary folder named otherwise than the folder's real path, as on GitHub's Windows runners
     await expect(removeFakeDir(dir, { platform: 'win32', tmp: aliasOfTmp() })).resolves.toBeUndefined()
     expect(Date.now() - t0).toBeLessThan(20_000 * SLOW)
     expect(existsSync(dir)).toBe(true)
-    // Once nothing holds it, it is removed
     process.kill(pid)
     await exited
     await removeFakeDir(dir)

@@ -29,30 +29,20 @@ import { SUBAGENT_STEPS_PAGE } from '@cc/protocol/client'
 import { isAppToolResult } from '../app-tool-result.js'
 import { RpcClient } from './rpc-client.js'
 
-/** The browser (dev) implementation, which the Tauri one reuses as is (docs/platform-abstraction.md §5) */
 export type WebPlatformOptions = {
-  /** A new port and token when the host restarts (from Tauri) */
   onEndpointChange?: (cb: (info: { port: number; token: string }) => void) => Unsubscribe
   hostUrl?: string
   token: string
   WebSocketImpl?: typeof WebSocket
-  /** A dev browser tab's key, sent in each hello (`RpcClientOptions.devTabKey`) */
   devTabKey?: () => string | null
-  /**
-   * The two things Node cannot do: a real trash is `NSFileManager trashItem` or the freedesktop spec, not an unlink
-   * into a temp folder. Absent in a browser, where the port answers `supported: false`.
-   */
   nativeFiles?: {
     trash(absPath: string): Promise<void>
     reveal(absPath: string): Promise<void>
   }
-  /** The desktop shell's answers, over the defaults a browser keeps */
   capabilities?: Partial<PlatformCapabilities>
-  /** Gives the browser dev shell access to the underlying RpcClient (used by `apps/web` for dev tab trust) */
   onRpcClient?: (rpc: RpcClient) => void
 }
 
-/** Absent for this computer, never null: the host's schema takes a machine id or nothing */
 const on = (machine?: MachineRef) => (machine ? { machine } : {})
 
 const done = (p: Promise<unknown>): Promise<void> => p.then(() => {})
@@ -99,7 +89,6 @@ class WebAgentPort implements AgentPort {
   switchTool(sessionId: string, tool: ToolName) {
     return this.rpc.call('agents.switchTool', { sessionId, tool })
   }
-  // `tagged` for a host up to 0.1.0-beta.45, which answers bare session ids without it
   grid() {
     return this.rpc.call('grid.get', { tagged: true })
   }
@@ -126,7 +115,6 @@ class WebAgentPort implements AgentPort {
       sessionId,
     })
   }
-  // The protocol's own type: a copy here can lack a field unseen, as TS skips the excess check on a variable
   updateSettings(sessionId: string, settings: Omit<UpdateSettingsParams, 'sessionId'>) {
     return this.rpc.call('agents.updateSettings', { sessionId, ...settings })
   }
@@ -304,11 +292,6 @@ class WebProjectPort implements ProjectPort {
 
 let askedNotifications = false
 
-/**
- * Why a notification cannot be shown, or null. Asked only while undecided and once a page: a notice comes from a
- * host event, not a click, and Safari and Firefox refuse a request outside a gesture; Chrome blocks a page that keeps
- * asking.
- */
 async function notificationRefusal(): Promise<string | null> {
   if (typeof Notification === 'undefined') return 'This browser has no notifications — use the desktop app'
   if (Notification.permission === 'default' && !askedNotifications) {
@@ -321,11 +304,9 @@ async function notificationRefusal(): Promise<string | null> {
     : "Notifications are not allowed for this page yet — allow them in the browser's site settings"
 }
 
-/** What a browser cannot do is refused with the reason and where to go instead, never resolved as if done */
 class WebSystemPort implements SystemPort {
   private warned = false
 
-  /** Says once, as the desktop's does, when it cannot notify */
   async notify(title: string, body: string) {
     const reason = await notificationRefusal()
     if (reason === null) {
@@ -336,33 +317,23 @@ class WebSystemPort implements SystemPort {
     this.warned = true
     throw new Error(reason)
   }
-  async alert(_kind: AlertKind, _sound: boolean) {
-    // No dock, and autoplay policy routinely blocks a sound, so the dev build passes this quietly
-  }
-  async setBadge(_count: number) {
-    /* A browser has no dock badge */
-  }
+  async alert(_kind: AlertKind, _sound: boolean) {}
+  async setBadge(_count: number) {}
   async windowAction(): Promise<void> {
     throw new Error('A browser tab has no app window to minimize, maximize or close')
   }
-  async startWindowDrag(): Promise<void> {
-    // A browser has no window to move
-  }
-  async setWindowAppearance(): Promise<void> {
-    // A browser follows the OS on its own, and the page paints its own floor
-  }
+  async startWindowDrag(): Promise<void> {}
+  async setWindowAppearance(): Promise<void> {}
 
   async pickDirectory(): Promise<string | null> {
     return window.prompt('Enter the full path of the project directory', '')
   }
   async pickFile(opts: { title: string; extensions: string[] }): Promise<string | null> {
-    // A browser's file selection gives no path the host can read
     return window.prompt(`${opts.title} — enter the full path (${opts.extensions.map((e) => `.${e}`).join(', ')})`, '')
   }
   async openInIde(_path: string, _line?: number) {
     throw new Error('A browser cannot open an IDE — use the desktop app')
   }
-  /** With `noopener`, `window.open` answers null even when the tab opened, hiding a blocked pop-up; cut off after */
   async openUrl(url: string) {
     const tab = window.open(url, '_blank')
     if (!tab) throw new Error('The browser blocked the new tab — allow pop-ups for this page')
@@ -373,11 +344,6 @@ class WebSystemPort implements SystemPort {
 const NO_DESKTOP_TRASH = 'A browser has no trash — use the desktop app to delete files'
 const NO_DESKTOP_REVEAL = 'A browser cannot open a file manager — use the desktop app'
 
-/**
- * The app's answer exactly as it is: a screen reads `structuredContent` and `_meta` too (the MCP Apps spec). A call
- * that never reached the app becomes a failed tool result with the host's reason, which the screen's SDK takes as a
- * result, not a throw.
- */
 function viewToolResult(r: { text: string; isError?: boolean; result?: unknown }): AppToolResult {
   const raw = r.result
   if (isAppToolResult(raw)) return raw
@@ -397,24 +363,18 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
   return {
     agents: new WebAgentPort(rpc),
     apps: {
-      // The host makes the address and the secret; this side only reports the calling screen's origin
       viewFrame: (appId, instanceId, { projectId = null, hostOrigin }) =>
         rpc.call('apps.viewFrame', { appId, projectId, instanceId, hostOrigin }),
-      // One call path (docs/apps/trust-lifecycle-calls.md). `projectId` is always sent, null for a user-folder app: a
-      // host before #372 reads a call without it as a person calling a built-in app, a door a screen's code must never
-      // use. Only `instanceId`'s screen skips the "changed" this call produces.
       callTool: async (appId, tool, args, from) =>
         viewToolResult(await rpc.call('apps.invoke', { appId, name: tool, args, projectId: from?.projectId ?? null, instanceId: from?.instanceId })),
       readResource: (appId, uri, from) =>
         rpc.call('apps.readResource', { appId, projectId: from?.projectId ?? null, uri, instanceId: from?.instanceId }),
       list: () => rpc.call('apps.list', {}),
       openView: async (appId, projectId, machine, openKey, recover = false) => {
-        // Leased to this window's connection (#392): a reload or a closed window lets the host close it
         const params = { appId, projectId, ...(machine ? { machine } : {}), lease: true }
         const v = recover && openKey
           ? await rpc.call('apps.recoverView', { ...params, openKey })
           : await rpc.call('apps.openView', { ...params, ...(openKey ? { openKey } : {}) })
-        // A result the screen cannot read is a failed one, not a crash there
         return isAppToolResult(v.toolResult) ? v : { ...v, toolResult: viewToolResult({ text: 'The app answered with a result this window cannot read' }) }
       },
       closeView: (instanceId) => done(rpc.call('apps.closeView', { instanceId })),
@@ -474,11 +434,8 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       move: (projectId, from, toDir) => rpc.call('fs.move', { projectId, from, toDir }),
       importFile: (projectId, toDir, name, dataBase64) =>
         rpc.call('fs.importFile', { projectId, toDir, name, dataBase64 }),
-      // Two steps: the host, which knows the root and is the one place that decides what is outside it, makes the
-      // absolute path; the shell hands it to the OS
       trash: async (projectId, path) => {
         if (!opts.nativeFiles) return { supported: false, reason: NO_DESKTOP_TRASH }
-        // The entry itself, a link included, never what it points at (#838)
         const { path: abs } = await rpc.call('fs.resolve', { projectId, path, purpose: 'trash' })
         await opts.nativeFiles.trash(abs)
         return { supported: true }
@@ -495,7 +452,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
         await opts.nativeFiles.reveal(abs)
         return { supported: true }
       },
-      // The host already resolved this one when it read the image; the shell still refuses a relative or linked path
       revealMessageImage: async (file) => {
         if (!opts.nativeFiles) return { supported: false, reason: NO_DESKTOP_REVEAL }
         await opts.nativeFiles.reveal(file)
@@ -533,7 +489,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       onOutput: (h) => rpc.onTerminalOutput(h),
       onExit: (h) => rpc.onTerminalExit(h),
     },
-    // Output rides on terminal.onOutput/onExit
     commands: {
       run: (projectId, command, cols, rows) => rpc.call('commands.run', { projectId, command, cols, rows }),
       stop: (projectId, command) => done(rpc.call('commands.stop', { projectId, command })),
@@ -541,7 +496,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       log: async (projectId, command) => (await rpc.call('commands.log', { projectId, command })).run,
       resize: (projectId, command, cols, rows) => done(rpc.call('commands.resize', { projectId, command, cols, rows })),
     },
-    // Leftover processes running from Centralu's folders, which the quit modal asks about
     processes: {
       strays: () => rpc.call('processes.strays', {}),
       stop: (pids) => rpc.call('processes.stop', { pids }),
@@ -572,13 +526,10 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
         return await rpc.call('workspace.load', {})
       },
     },
-    // Preferences live in the host's store, not browser storage: the dev server and the app would differ, and clearing
-    // the cache would clear them
     themes: {
       list: () => rpc.call('themes.list', {}),
       save: (id, content) => rpc.call('themes.save', { id, content }),
       importFile: (path) => rpc.call('themes.import', { path }),
-      // The same two steps as fs.trash
       remove: async (id) => {
         if (!opts.nativeFiles) return { supported: false, reason: NO_DESKTOP_TRASH }
         const { path } = await rpc.call('themes.resolve', { id })
@@ -596,7 +547,6 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
       load: () => rpc.call('prefs.get', {}),
       save: (patch) => rpc.call('prefs.set', { patch }),
     },
-    // The host's, in Tauri too: `npm i -g` is Node's job, and progress rides the event stream as `update_status`
     updates: {
       status: (force = false) => rpc.call('updates.status', { force }),
       setAuto: (enabled) => rpc.call('updates.setAuto', { enabled }),

@@ -6,10 +6,6 @@ import { Badge } from '../../../components/Badge.jsx'
 import { Button } from '../../../components/Button.jsx'
 import { Segmented } from '../../../components/Segmented.jsx'
 
-/**
- * The handoff dialog: one button for note → new session → archive, said in sentences. Archiving can be undone, so the
- * ordinary palette (#1477), and no typing of the name. The note is plain text, so any tool can receive it.
- */
 export function ConfirmHandoff({
   name,
   tool,
@@ -22,22 +18,13 @@ export function ConfirmHandoff({
 }: {
   name: string
   tool: ToolName
-  /** The Assistant (#2783): its successor takes the role, so the one before is always archived and there is no choice to keep it */
   assistant?: boolean
-  /** It cannot respond (an error or a rate limit, #78): the receiving tool defaults to the other one */
   dead: boolean
-  /** Background tasks running now (#290, ambient left out): each one's end wakes a kept original (#1477) */
   backgroundTasks: number
-  /** A turn runs: the note holds what is stored so far, and archiving ends the turn (#1477) */
   working: boolean
   onConfirm: (tool: ToolName, deleteOld: boolean) => void
   onCancel: () => void
 }) {
-  /*
-   * Defaults. Archive on (#1477): a kept original still runs, a background task's end wakes it for a turn that rewrites
-   * its expired cache, its apps stay attached (#1638), and two sessions claim one piece of work. A dead session, or one
-   * whose tool this build does not run, hands to another tool (#78). Only initial values: one choice never silently changes another.
-   */
   const tools = useTools()
   const otherTool = tools.find((t) => t.name !== tool)?.name ?? tool
   const runs = useRunsTool(tool)
@@ -52,7 +39,6 @@ export function ConfirmHandoff({
         <p className="text-md text-ink">{assistant ? 'Hand off the Assistant to a fresh one?' : 'Hand off to a fresh session?'}</p>
         <p className="mt-1.5 truncate text-sm text-ink-muted">{name}</p>
 
-        {/* Where the note comes from (#694) */}
         <Badge as="p" className="mt-3">
           Handoff note
         </Badge>
@@ -60,7 +46,6 @@ export function ConfirmHandoff({
           The app builds the note from its stored conversation — this session is not asked, so its drift cannot leak into the note.
         </p>
 
-        {/* Another tool does not inherit tool-specific settings (model, reasoning effort) */}
         <Badge as="p" className="mt-3">
           Hand off to
         </Badge>
@@ -102,7 +87,6 @@ export function ConfirmHandoff({
           <KeepNote backgroundTasks={backgroundTasks} />
         )}
         <label
-          // The Assistant's one before always goes: no choice to keep it (#2783)
           hidden={assistant}
           className={`mt-2 flex cursor-pointer items-start gap-2 text-xs ${
             'text-ink-muted hover:text-ink'
@@ -136,15 +120,10 @@ export function ConfirmHandoff({
   )
 }
 
-/**
- * The tool a handoff goes to: the pick while this build runs it (the list may change after the dialog opened), else another
- * listed tool, else the one listed; with none listed, none
- */
 export function heirOf(tools: readonly { name: ToolName }[], pick: ToolName, from: ToolName): ToolName | null {
   return tools.find((t) => t.name === pick)?.name ?? tools.find((t) => t.name !== from)?.name ?? tools[0]?.name ?? null
 }
 
-/** The note when the original is kept; its running background work is the cost named (#1477) */
 export function KeepNote({ backgroundTasks }: { backgroundTasks: number }) {
   return (
     <div className="mt-3 text-xs leading-body text-ink-muted" data-testid="handoff-keep-note">

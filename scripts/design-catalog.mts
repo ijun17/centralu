@@ -1,7 +1,3 @@
-/**
- * Writes docs/design-system/catalog.md from the design gallery's entries (apps/web/src/design/catalog.ts): run after
- * changing an entry, `pnpm docs:design`. tooling/design-gallery.test.ts fails while the committed file and the entries disagree.
- */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -1,17 +1,3 @@
-// release (#386 step 3): docs/releasing.md's procedure as code. rehearse → tag → approve, each a call that first
-// checks everything it depends on and refuses with every reason at once, and without `confirm` only says what it
-// would do. `status` reads where the release stands without changing anything, for an agent and for the screen.
-//
-// No file carries the release version (#1501): the build stamps it from the tag, and there is no bump. The next
-// release is the next prerelease after the newest tag (or `version`), cut from the newest commit of main since that
-// tag whose own push run of CI is fully green (or `commit`); `rehearse` dispatches the release workflow with that
-// version as an input, `tag` pushes an annotated tag whose message is the notes, and `approve` reads only the tagged
-// commit's own CI, which was green before it was tagged. `release_status` follows the newest tag until its release
-// run has succeeded, then the next release.
-//
-// Everything is read fresh at the call: main and the tags from the remote, CI from GitHub. The person's checkout
-// never moves: the tag is pushed by commit, never made locally. The checkout still has to be clean, for the reason
-// release-npm.mts refuses a dirty tree: what ships and what the person has in front of them must not differ.
 import { canMerge } from './ci.mjs'
 import {
   changes,
@@ -35,7 +21,6 @@ import { compareVersions, filesNamed, nextVersion, parseVersion, releaseNotes, s
 import { listSome, plural, short, sleep, span } from './util.mjs'
 import { now as clock } from './clock.mjs'
 
-/** A refusal: nothing was pushed, tagged, started or approved. */
 export class ReleaseRefusal extends Error {
   constructor(problems) {
     super(problems.join(' '))
@@ -43,16 +28,13 @@ export class ReleaseRefusal extends Error {
   }
 }
 
-// Releases are maintainer-only, like merging (#386, merge policy); checked before anything else
 const NOT_MAINTAINER =
   "The GitHub account gh is logged in as has no maintain or admin permission on this repository, and releasing is the maintainer's act (#386). Nothing was changed."
 
 const list = (xs) => listSome(xs, 6)
 
-/** project.json `release`, with this repository's layout as the fallback for each part. */
 export function releaseConfig(c = {}) {
   return {
-    // `marker` and `name`: how `sourceScheme` (versions.mjs) tells a commit of the tag scheme from one that still declares the version
     source: {
       path: c.source?.path ?? 'packages/protocol/src/brand.ts',
       pattern: c.source?.pattern ?? "APP_VERSION = '([^']+)'",
@@ -64,8 +46,6 @@ export function releaseConfig(c = {}) {
     workflow: c.workflow ?? '.github/workflows/release.yml',
     environment: c.environment ?? 'npm-publish',
     rehearsalInputs: c.rehearsalInputs ?? { dry_run: 'true' },
-    // The packages that must be on the registry before the shim's approval: every package.json these
-    // name at the tagged commit, but the shim's own
     registry: { packages: c.registry?.packages ?? ['packaging/npm/*/package.json'], shim: c.registry?.shim ?? 'packaging/npm/centralu/package.json' },
   }
 }
@@ -73,10 +53,6 @@ export function releaseConfig(c = {}) {
 const workflowFile = (cfg) => cfg.workflow.split('/').pop()
 let calls = 0
 
-/**
- * Where things stand, read fresh: main's commit on the remote, the version it declares, the release
- * tags, the last release and what merged since it. Needs no clean checkout; changes nothing.
- */
 async function readState({ repo, dir, cfg, gh }) {
   const root = await topLevel(dir).catch((e) => {
     throw new ReleaseRefusal([`${dir} is not a git checkout (${e.message}).`])
@@ -85,14 +61,12 @@ async function readState({ repo, dir, cfg, gh }) {
   if (!remote) throw new ReleaseRefusal([`The checkout at ${root} has no remote for github.com/${repo}. Give path: a checkout of it.`])
   const info = await gh.readRepo(repo)
   const main = info.defaultBranch
-  // Fetched under a name of this call's own, removed again: no ref of the person's moves
   const space = `refs/centralu-release/${process.pid}-${++calls}`
   const [tip] = await fetchRefs(root, remote, [`refs/heads/${main}`], space)
   const tags = (await remoteRefs(root, remote, 'refs/tags/'))
     .filter((t) => t.name.startsWith(cfg.tagPrefix) && parseVersion(t.name.slice(cfg.tagPrefix.length)))
     .map((t) => ({ ...t, version: t.name.slice(cfg.tagPrefix.length) }))
     .sort((a, b) => compareVersions(b.version, a.version))
-  // No file declares it (#1501): the release in view is the newest tag's until `nextRelease` picks the next one
   const version = tags[0]?.version ?? null
   const tag = version === null ? null : `${cfg.tagPrefix}${version}`
   const tagged = tags.find((t) => t.name === tag) ?? null
@@ -107,43 +81,23 @@ async function readState({ repo, dir, cfg, gh }) {
       notes = releaseNotes(await subjects(root, lastSha, tip))
     }
   }
-  // `at`: the commit a release is cut from (`nextRelease` sets it); main's head until then
   return { root, remote, main, permissions: info.permissions, tip, version, tag, tagged, tags, last, lastSha, notes, notesFrom, after: [], at: tip, behind: 0 }
 }
 
-/** How many first-parent commits of main since the newest tag are looked through */
 const WALK_LIMIT = 500
 
-/**
- * Why `sha` cannot be released under the tag scheme, or null when it can: its `release.source` must be in the tag scheme by
- * `sourceScheme`, the same reading the release workflow's guard makes of it (#1501 review item 1).
- */
 async function notTagScheme(s, cfg, sha) {
   const r = sourceScheme(await showFile(s.root, sha, cfg.source.path), cfg.source)
   if (r.scheme === 'tag') return null
   return r.scheme === 'brand' ? `still declares ${r.version} in ${cfg.source.path} (the brand scheme).` : `cannot be read for its scheme: ${cfg.source.path} ${r.problem}`
 }
 
-/** How many of main's newest commits since the last tag are asked for their CI, looking for a releasable one (#1501) */
 const CANDIDATE_LOOK = 20
 
-/**
- * A commit's own push run of CI says it may be released: every required check reported and passed, and the full tier ran.
- * Where the push run ran no job because a batch had passed the full tier on the same tree, that run (`via`, #2625).
- */
 const releasable = (r) => notReleasable(r) === null
-/** Why a commit's CI does not let it be released (see `releasable`), or null when it does */
 const notReleasable = (r) =>
   r.verdict !== 'green' ? r.summary : r.tier === undefined || r.tier === 'full' ? null : "its run did not run the full tier (the full tier's check did not pass), and no full run on the same tree stands for it"
 
-/**
- * The tag scheme's next release (#1501): the version, and the commit it is cut from. The version is `version`, or the
- * next prerelease after the newest tag; it must be after every tag and untagged. The commit is `commit`, or the newest
- * commit on main's first-parent history since the newest tag whose own push run of CI is fully green (its own
- * workflows' required checks, the full tier included); a batch's quick run on it does not count (`ciForRelease` reads
- * push runs only). Sets `s.version`, `s.tag`, `s.at`, `s.behind`, the notes (newest tag to the commit) and what landed
- * after it. Answers `{ problems, lines, nothing }`; `nothing`: no commit landed since the newest tag.
- */
 async function nextRelease(s, cfg, ci, { version, commit } = {}) {
   const problems = []
   let want = null
@@ -187,8 +141,6 @@ async function nextRelease(s, cfg, ci, { version, commit } = {}) {
     }
   } else {
     let first = null
-    // A commit that still declares the version (from before the switch, or in a form that cannot be read) is passed over: the
-    // guard refuses a tag on it, and its number would be spent on a tag that never publishes (#1501 review item 1)
     const looked = Math.min(log.length, CANDIDATE_LOOK)
     let passed = 0
     let reason = null
@@ -223,39 +175,27 @@ async function nextRelease(s, cfg, ci, { version, commit } = {}) {
   return { problems, lines, nothing: false }
 }
 
-/** What CI says for a commit: its own push run, or the full run on the same tree that stands for it (#2625) */
 const ciLine = (own, r) =>
   r.via ? `CI: ${own} ran no job, as run ${r.via.id} on ${r.via.branch} at ${short(r.via.sha)} passed the full tier on the same tree; that run is green.` : `CI: ${own} is green, the full tier included.`
 
-/** The annotated tag's message under the tag scheme: the release notes, its only record (#1501, owner default 2026-10-24) */
 function tagMessage(s) {
   const merged = s.notesFrom ? (s.notes.length ? [`Merged since ${s.notesFrom}:`, '', ...s.notes.map((n) => `- ${n}`)] : [`Nothing merged since ${s.notesFrom}.`]) : []
   return [`Centralu ${s.version}`, '', ...merged].join('\n')
 }
 
-/** Where the release commit stands against main, in words */
 const standing = (s) => (s.at === s.tip ? `${s.main}'s head` : `${plural(s.behind, 'commit')} behind ${s.main} at ${short(s.tip)}`)
 
-/** The checkout must be clean. Answers the problems. */
 async function checkoutProblems(s) {
   const dirty = await changes(s.root)
   return dirty.length ? [`The checkout at ${s.root} has ${plural(dirty.length, 'uncommitted change')} (${list(dirty)}); commit or put them away first, so what is released is what is committed.`] : []
 }
 
-/**
- * Every publication approval judges the bytes under the immutable tag, not a later merge: the tagged commit's own CI
- * must be green, and no pull request's run stands for it. `later` says the CI may still turn green by itself
- * (pending, or not reported yet), which a waiting approve waits out.
- */
 async function approvalCi(s, tagSha, ci) {
-  // The required set of the tagged commit's own workflows: main's may name jobs it never had (#1035)
   const r = await ci(tagSha, { own: true })
   const why = notReleasable(r)
   const lines = [r.via ? ciLine(`the tagged commit's push run at ${short(tagSha)}`, r) : `The tagged commit's own CI at ${short(tagSha)}: ${r.verdict}.`]
   const cancelled = (r.cancelledRuns ?? []).map((run) => `The build for ${tagSha} was cancelled${tagSha !== s.tip ? ' by a newer push' : ''}; re-run it: gh run rerun ${run.id} --repo ${s.repo}`)
-  // Every build run on the commit completed and a required check is still missing: it never will report
   const stuck = !cancelled.length && r.verdict === 'pending' && r.settled && !r.running && r.missing?.length > 0
-  // Green without the full tier is a push run that ran no job with no full run on the same tree for it (#2625): not enough either
   const problems = cancelled.length
     ? cancelled
     : why
@@ -267,20 +207,10 @@ async function approvalCi(s, tagSha, ci) {
   return { problems, later: !cancelled.length && !stuck && (r.verdict === 'pending' || r.verdict === 'none'), lines: [...lines, ...cancelled] }
 }
 
-/**
- * Before the shim's approval: every other job of the run succeeded, and every package
- * `release.registry.packages` names (but the shim) is on the registry at this version, published from
- * the tagged commit. The workflow's `needs` and release-npm.mts check the same; this says it before the
- * approval rather than after it. `later`: what may still come by itself (a package not visible yet,
- * a registry that did not answer).
- */
 async function shimGate(s, cfg, all, jobs, tagSha, version, registry) {
-  // `final`: what does not mend itself (a failed job, a package from other code), so nothing to wait for
   const final = []
   const pending = []
   const others = all.filter((j) => !jobs.includes(j.name))
-  // Skipped: the verify jobs of a tag push whose tree a rehearsal verified (release.yml `skip_verify`); a platform job
-  // skipped cannot be one, since the shim needs every platform to have succeeded
   const failed = others.filter((j) => j.status === 'completed' && j.conclusion !== 'success' && j.conclusion !== 'skipped')
   const unfinished = others.filter((j) => j.status !== 'completed')
   if (failed.length) final.push(`Not every platform job succeeded (${list(failed.map((j) => `${j.name}: ${j.conclusion}`))}); the shim may not go out before all of them have.`)
@@ -308,7 +238,6 @@ async function shimGate(s, cfg, all, jobs, tagSha, version, registry) {
   return { problems, later: !final.length, lines: problems.length ? [] : [`Before the shim: every other job of the run succeeded, and the ${plural(names.length, 'package')} it needs are on the registry at ${version} from ${short(tagSha)}.`] }
 }
 
-/** A commit's tree, fetched by its id; null when the remote does not give it. */
 async function remoteTree(s, sha) {
   if (!/^[0-9a-f]{40}$/.test(sha ?? '')) return null
   try {
@@ -319,12 +248,6 @@ async function remoteTree(s, sha) {
   }
 }
 
-/**
- * The rehearsals that count for the release commit, newest first: those on it, and those on its rehearsal branch
- * (`branchPrefix` + the version) at a commit with the same tree (#1035). A rehearsal on a later main commit does not count:
- * a different tree is not what will be tagged (#1350). Under the tag scheme the tree says nothing of the version (#1501):
- * a rehearsal counts for the version it was named after.
- */
 async function rehearsalsFor(s, cfg, gh) {
   const file = workflowFile(cfg)
   const branch = `${cfg.branchPrefix}${s.version}`
@@ -343,21 +266,15 @@ async function rehearsalsFor(s, cfg, gh) {
   return [...onTip, ...same].filter((r) => r.title === rehearsalTitle(s.version)).sort((a, b) => at(b) - at(a) || Number(b.id) - Number(a.id))
 }
 
-/** The name release.yml's `run-name` gives a rehearsal of `version` */
 const rehearsalTitle = (version) => `rehearse ${version}`
 
-/** Where a rehearsal ran, said against main's commit. */
 const rehearsedOn = (s, r) => (r.headSha === s.at ? short(s.at) : `${short(r.headSha)} on ${r.headBranch}, the same tree as ${s.main} at ${short(s.at)}`)
 
-/** What GitHub says about the release workflow's runs on main's commit (or its tree) and for the tag. */
 async function runsFor(s, cfg, gh) {
   const file = workflowFile(cfg)
-  // Only an untagged version is still rehearsed
   const rehearsals = s.tagged ? [] : await rehearsalsFor(s, cfg, gh)
   const candidates = s.tagged ? (await gh.workflowRuns(s.repo, file, { event: 'push', headSha: s.tagged.sha })).filter((r) => r.headBranch === s.tag) : []
   const active = candidates.filter((r) => r.status !== 'completed')
-  // A run GitHub says is waiting on the release environment is the one a maintainer can act on;
-  // duplicate pushes otherwise leave several active runs for one tag, newest first from the API.
   let release = active[0] ?? candidates[0] ?? null
   let waiting = null
   for (const r of active) {
@@ -388,9 +305,6 @@ function notesLines(s) {
   return [...(s.notes.length ? [`Merged since ${s.notesFrom} (${s.notes.length}):`, ...s.notes.map((n) => `- ${n}`)] : [`Nothing merged since ${s.notesFrom}.`]), ...after]
 }
 
-// --- status -------------------------------------------------------------------------------------------
-
-/** Whether the shim (`release.registry.shim` at `sha`) is on the registry at `version`; false when it cannot be told. */
 async function shimPublished(s, cfg, registry, sha, version) {
   try {
     const name = JSON.parse((await showFile(s.root, sha, cfg.registry.shim)) ?? '{}').name
@@ -400,33 +314,24 @@ async function shimPublished(s, cfg, registry, sha, version) {
   }
 }
 
-/**
- * Under the tag scheme, whether the newest tag (`s.tagged`, before `nextRelease` moves on) is released: its release run
- * succeeded, or its shim is on the registry (a run GitHub no longer lists, a release published by hand). Until then status
- * follows it, and rehearse and tag refuse the next version, which the guard would refuse while it publishes (#1501 review item 4).
- */
 async function newestTagDone(s, cfg, gh, registry) {
   const runs = await gh.workflowRuns(s.repo, workflowFile(cfg), { event: 'push', headSha: s.tagged.sha })
   return runs.some((r) => r.headBranch === s.tag && r.status === 'completed' && r.conclusion === 'success') || (await shimPublished(s, cfg, registry, s.tagged.sha, s.version))
 }
 
-/** The tag scheme's refusal while the newest tag is still being released; empty once it is done (or there is none). */
 async function stillPublishing(s, cfg, gh, registry) {
   if (!s.tagged || (await newestTagDone(s, cfg, gh, registry))) return []
   return [`${s.tag}, the newest release tag, is not released yet: its release run has not succeeded and its shim is not on the registry. Finish it (release step approve) or abandon it first; the release workflow's guard refuses a newer tag until the previous version is on the registry.`]
 }
 
-/** Where the release stands and the next step. Read-only. */
 export async function releaseStatus({ repo, dir, cfg, gh, ci, registry }) {
   const s = { repo, ...(await readState({ repo, dir, cfg, gh })) }
   const lines = []
-  // Status follows the newest tag until its release run has succeeded, then the next release (#1501)
   let next = null
   if (!s.tagged || (await newestTagDone(s, cfg, gh, registry))) {
     if (s.tagged) lines.push(`${s.tag} is released.`)
     next = await nextRelease(s, cfg, ci)
   } else {
-    // The release commit (#1350) is the tagged one once tagged
     s.at = s.tagged.sha
     s.behind = (await isAncestor(s.root, s.at, s.tip).catch(() => false)) ? await commitCount(s.root, `${s.at}..${s.tip}`).catch(() => 0) : 0
   }
@@ -490,8 +395,6 @@ export async function releaseStatus({ repo, dir, cfg, gh, ci, registry }) {
   return { summary, lines, phase, version: s.version, tag: s.tag, head: s.tip, releaseCommit: s.at, behind: s.behind, notes: s.notes, after: s.after, duplicates: duplicates.map((d) => ({ id: d.run.id, url: d.run.url, safeToCancel: d.safe })) }
 }
 
-// --- rehearse -----------------------------------------------------------------------------------------
-
 const RUN_LOOKS = 5
 const RUN_LOOK_MS = Number(process.env.PROJECT_BOARD_RUN_LOOK_MS) || 3_000
 
@@ -504,10 +407,6 @@ async function findRun(gh, repo, file, filter, match, after) {
   return null
 }
 
-/**
- * The rehearsal: the release workflow by hand, with its dry-run input and the version. Builds and packs, publishes
- * nothing. The next version on the newest fully green commit since the newest tag (#1501).
- */
 export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, registry }, { version, commit, confirm = false }) {
   if (!canMerge(permissions)) throw new ReleaseRefusal([NOT_MAINTAINER])
   const s = { repo, ...(await readState({ repo, dir, cfg, gh })) }
@@ -515,7 +414,6 @@ export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, reg
   const nr = await nextRelease(s, cfg, ci, { version, commit })
   const evidence = { problems: [...publishing, ...nr.problems], lines: nr.lines }
   const problems = [...evidence.problems]
-  // Off main's head the workflow cannot be dispatched by commit: it runs on a branch at that commit, which must not hold another tree
   const branch = `${cfg.branchPrefix}${s.version}`
   let onBranch = null
   if (s.at !== s.tip) {
@@ -528,7 +426,6 @@ export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, reg
   const { rehearsal } = await runsFor(s, cfg, gh)
   if (rehearsal && (rehearsal.status !== 'completed' || rehearsal.conclusion === 'success'))
     return { summary: `A rehearsal on ${rehearsedOn(s, rehearsal)} ${runState(rehearsal)}${rehearsal.url ? `: ${rehearsal.url}` : ''}; not starting another.`, lines: evidence.lines, started: false, run: rehearsal.url }
-  // The version is an input: nothing in the tree says it (#1501)
   const dispatched = { ...cfg.rehearsalInputs, version: s.version }
   const inputs = Object.entries(dispatched).map(([k, v]) => `${k}=${v}`).join(', ')
   if (!confirm)
@@ -554,7 +451,6 @@ export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, reg
     ref = branch
   }
   await gh.dispatchWorkflow(repo, file, ref, dispatched)
-  // On a leftover rehearsal branch the run's commit is the branch's, with the release commit's tree
   const run = await findRun(gh, repo, file, { event: 'workflow_dispatch', headSha: onBranch?.sha ?? s.at }, (r) => r.title === rehearsalTitle(s.version), at)
   return {
     summary: `Started the rehearsal of ${s.version} on ${short(s.at)}${s.at === s.tip ? '' : ` (${standing(s)}, on ${branch})`}${run?.url ? `: ${run.url}` : `; GitHub does not list the run yet, look at ${file}'s runs`}. Tag once it succeeds.`,
@@ -564,15 +460,10 @@ export async function rehearseRelease({ repo, dir, cfg, gh, ci, permissions, reg
   }
 }
 
-// --- tag ----------------------------------------------------------------------------------------------
-
-/** The tag is the release: pushed on main's commit once everything says that commit is the one. */
 export async function tagRelease({ repo, dir, cfg, gh, ci, permissions, registry }, { version, commit, skipRehearsal = false, confirm = false }) {
   if (!canMerge(permissions)) throw new ReleaseRefusal([NOT_MAINTAINER])
   const s = { repo, ...(await readState({ repo, dir, cfg, gh })) }
   const problems = await checkoutProblems(s)
-  // The version after the newest tag, on a commit of main since it whose own push run is fully green (#1501): the
-  // guard of the release run checks the same descent and the registry again, for a tag pushed by hand too
   const publishing = await stillPublishing(s, cfg, gh, registry)
   const nr = await nextRelease(s, cfg, ci, { version, commit })
   const evidence = { problems: [...publishing, ...nr.problems], lines: nr.lines }
@@ -599,13 +490,11 @@ export async function tagRelease({ repo, dir, cfg, gh, ci, permissions, registry
       tagged: false,
     }
   try {
-    // An annotated tag: its message is the release notes, their only record (#1501). Made in the object store only, and pushed by id
     await pushRef(s.root, s.remote, await tagObject(s.root, s.at, s.tag, tagMessage(s)), `refs/tags/${s.tag}`)
   } catch (e) {
     throw new ReleaseRefusal([`Pushing ${s.tag} failed, so nothing was released: ${e.message}`])
   }
   lines.push(`Pushed ${s.tag} on ${short(s.at)} to ${s.remote}.`)
-  // The branch `rehearse` made at the release commit has done its work; the tag keeps the commit
   const rehearsalBranch = `${cfg.branchPrefix}${s.version}`
   const made = (await remoteRefs(s.root, s.remote, 'refs/heads/').catch(() => [])).find((b) => b.name === rehearsalBranch)
   if (made?.sha === s.at) {
@@ -625,27 +514,16 @@ export async function tagRelease({ repo, dir, cfg, gh, ci, permissions, registry
   }
 }
 
-// --- approve ------------------------------------------------------------------------------------------
-
-// approve with wait (#1035): how long it may wait for the gate by default and at most, and how often it
-// reads it again. Centralu keeps the call alive while it reports progress (docs/apps/trust-lifecycle-calls.md "One call path").
 const APPROVE_WAIT_MINUTES = 45
 const APPROVE_WAIT_MAX_MINUTES = 60
-// PROJECT_BOARD_CI_POLL_MS: for the tests only
 const APPROVE_POLL_MS = Number(process.env.PROJECT_BOARD_CI_POLL_MS) || 30_000
 
-/**
- * The environment approval of the tag's release run (owner decision, 2026-10-06: the maintainer's
- * agent drives the release end to end, approvals included, every step shown). Only that run, only the
- * configured environment, only what GitHub says this login may approve.
- */
 export async function approveRelease(ctx, { version, comment, confirm = false, wait = false, waitMinutes }, { signal, progress = () => {} } = {}) {
   if (!canMerge(ctx.permissions)) throw new ReleaseRefusal([NOT_MAINTAINER])
   const waiting = wait && confirm
   const limitMs = Math.min(APPROVE_WAIT_MAX_MINUTES, Math.max(0, Number(waitMinutes ?? APPROVE_WAIT_MINUTES) || 0)) * 60_000
   const started = clock()
   const cancelled = { summary: 'Not approved: cancelled while waiting for the gate.', lines: [], approved: false, cancelled: true }
-  // What the first read found (version, tagged commit, run): a wait approves only that, never what replaced it
   let pin = null
   for (let beat = 1; ; beat++) {
     const g = await approvalGate(ctx, version, pin)
@@ -655,13 +533,11 @@ export async function approveRelease(ctx, { version, comment, confirm = false, w
     if (g.ready) {
       const { run, pending, tag, what, last, lines } = g.ready
       if (!confirm) return { summary: `${tag}'s release run waits for approval on ${ctx.cfg.environment} (${what}); nothing approved yet. Call again with confirm: true to approve, or approve on GitHub: ${run.url}`, lines, approved: false, run: run.url }
-      // A call cancelled while the gate was read last approves nothing
       if (signal?.aborted) return cancelled
       await ctx.gh.approveDeployments(ctx.repo, run.id, [...new Set(pending.map((p) => p.environmentId))], String(comment ?? '').trim() || `Approved through the project board's release tool for ${tag}.`)
       const after = waiting && beat > 1 ? ` after ${span(clock() - started)} of waiting for the gate` : ''
       return { summary: `Approved ${ctx.cfg.environment} for ${tag} (${what})${after}${run.url ? `: ${run.url}` : ''}.${last ? '' : ' The shim asks again once every platform job succeeds: approve with wait: true to approve it the moment it may go.'}`, lines, approved: true, run: run.url }
     }
-    // Not yet: without waiting, answered as the step always has; waiting, read everything again later
     const { problems, answer, why } = g.later
     if (!waiting) {
       if (problems) throw new ReleaseRefusal(problems)
@@ -674,15 +550,8 @@ export async function approveRelease(ctx, { version, comment, confirm = false, w
   }
 }
 
-/**
- * The approval's gate, read fresh: `answer` (nothing to approve, for good), `refuse` (problems that do
- * not mend themselves), `later` (not yet: what a plain call answers or refuses with, and what a
- * waiting one waits on) or `ready` (approve now). `pin`: the version, tagged commit and run an earlier
- * read of the same wait found; anything else now refuses. Each answer but `refuse` carries the pin.
- */
 async function approvalGate({ repo, dir, cfg, gh, ci, registry }, version, pin) {
   const s = { repo, ...(await readState({ repo, dir, cfg, gh })) }
-  // A tag pushed meanwhile changes the newest version, not the one this wait is for
   const want = pin ? pin.want : version !== undefined ? String(version).replace(/^v/, '') : s.version
   const tag = `${cfg.tagPrefix}${want}`
   const t = s.tags.find((x) => x.name === tag)
@@ -706,8 +575,6 @@ async function approvalGate({ repo, dir, cfg, gh, ci, registry }, version, pin) 
   }
   const cannot = pending.filter((p) => !p.canApprove)
   if (cannot.length) return { refuse: [`GitHub says this login may not approve ${cfg.environment} for this run${cannot[0].reviewers.length ? ` (reviewers: ${cannot[0].reviewers.join(', ')})` : ''}. Approve on GitHub: ${run.url}`] }
-  // One read of the jobs decides which approval this is; GitHub may show the environment waiting
-  // before it lists the job that waits on it
   const all = await gh.runJobs(repo, run.id)
   const jobs = all.filter((j) => j.status === 'waiting').map((j) => j.name)
   if (!jobs.length) {
@@ -724,7 +591,6 @@ async function approvalGate({ repo, dir, cfg, gh, ci, registry }, version, pin) 
   return { ready: { run, pending, tag, what, last, lines }, pin: pinned }
 }
 
-/** Cancel only an extra tag run whose publish job has not succeeded. */
 export async function cancelDuplicateRelease({ repo, dir, cfg, gh, permissions }, { version, run, confirm = false }) {
   if (!canMerge(permissions)) throw new ReleaseRefusal([NOT_MAINTAINER])
   const s = { repo, ...(await readState({ repo, dir, cfg, gh })) }
@@ -746,7 +612,6 @@ export async function cancelDuplicateRelease({ repo, dir, cfg, gh, permissions }
   return { summary: `Cancelled duplicate run ${target.id} for ${tag}${target.url ? `: ${target.url}` : ''}.`, lines: [], cancelled: true, run: target.url }
 }
 
-/** Git failures become refusals: nothing was released. */
 export async function guarded(fn) {
   try {
     return await fn()

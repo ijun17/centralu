@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { shownFirst } from './shownFirst.js'
 
-/** A field held in a variable, and a host whose answers the test hands out in any order */
 function setup(key: string, start: number) {
   let screen = start
   const answers: { ok: () => void; no: () => void }[] = []

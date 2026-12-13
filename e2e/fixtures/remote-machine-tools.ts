@@ -2,13 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { setup } from './control.js'
 import { openSessionDialog, trustProjects } from './new-session.js'
 
-/**
- * Phase 2 of linked machines on the mock platform (#82, docs/plans/remote-hub.md §6): usage gauges per machine, and
- * opening a linked machine's project in VS Code over Remote-SSH. The link itself is exercised against two real hosts in
- * `linked-hosts*.ts`; what is asked here is what the screen does with the machines it is told about. A function,
- * because it runs in Chromium and in WebKit: the desktop app is WKWebView.
- */
-
 type MockWindow = { __mock: any; __store: any }
 
 const WEEKLY = (percent: number) => ({
@@ -16,17 +9,14 @@ const WEEKLY = (percent: number) => ({
   usage: { plan: 'max', windows: [{ id: 'weekly_all', label: 'Weekly', percent, resetsAt: null, scope: null }], daily: [] },
 })
 
-/** Links a mock machine: it stands as connected at once and its `machine_status` reaches the store */
 async function link(page: Page, spec: { name: string; sshTarget: string; shell?: 'posix' | 'powershell' | 'wsl' }): Promise<void> {
   await page.evaluate((s) => (window as unknown as MockWindow).__mock.machines.add({ shell: 'posix', ...s }), spec)
 }
 
-/** Moves a mock machine's link to another state, as the hub's `machine_status` does */
 async function setMachine(page: Page, id: string, patch: Record<string, unknown>): Promise<void> {
   await page.evaluate(([i, p]) => (window as unknown as MockWindow).__mock.machineRow(i, p), [id, patch] as const)
 }
 
-/** The host connection dropping and coming back: the moment every machine is asked again */
 async function reconnectHost(page: Page): Promise<void> {
   await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
   await expect(page.getByTestId('connection')).toBeVisible()
@@ -52,7 +42,6 @@ export function remoteMachineToolsTests(): void {
         m.machineUsage = { box: w.box, laptop: w.laptop }
       }, { here: WEEKLY(12), box: WEEKLY(61), laptop: WEEKLY(88) })
       await reconnectHost(page)
-      // Before any machine: the bar is as it always was, with no machine group
       await expect(page.getByTestId('usage-donut-claude')).toBeVisible()
       await expect(page.locator('[data-testid^="usage-machine-"]')).toHaveCount(0)
 
@@ -72,10 +61,6 @@ export function remoteMachineToolsTests(): void {
         await expect(page.getByTestId('usage-donut-box.claude')).toHaveAttribute('aria-label', /on Box/)
       })
 
-      /*
-       * A machine that is not connected is left out, not drawn as "away" (owner, 2026-10-18); Settings → Machines still
-       * lists it with its state. A connected one stays even with no tool installed (owner, 2026-10-27, below)
-       */
       await test.step('a machine that is away is left out, and is never asked', async () => {
         await expect(page.getByTestId('usage-machine-box')).toBeVisible()
         await expect(page.getByTestId('usage-machine-laptop')).toHaveCount(0)
@@ -90,7 +75,6 @@ export function remoteMachineToolsTests(): void {
         await page.clock.fastForward('05:01')
         await expect.poll(() => usageCalls(page, null)).toBeGreaterThan(here)
         await expect.poll(() => usageCalls(page, 'box')).toBeGreaterThan(box)
-        // Laptop was connected for the moment between being linked and going away, so it may have been asked then; never since
         expect(await usageCalls(page, 'laptop')).toBe(laptopBefore)
       })
 
@@ -98,7 +82,6 @@ export function remoteMachineToolsTests(): void {
         const before = await usageCalls(page, 'laptop')
         await setMachine(page, 'laptop', { status: 'connected' })
         await expect.poll(() => usageCalls(page, 'laptop')).toBeGreaterThan(before)
-        // Connected again, it is back in the bar
         await expect(page.getByTestId('usage-machine-laptop')).toBeVisible()
         await expect(page.getByTestId('usage-donut-laptop.claude')).toHaveAttribute('data-percent', '88')
       })
@@ -109,7 +92,6 @@ export function remoteMachineToolsTests(): void {
         await expect(drop).toHaveAttribute('data-machine', 'box')
         await expect(page.getByTestId('usage-drop-machine')).toHaveText('on Box')
         await expect(page.getByTestId('usage-window-weekly_all')).toContainText('61%')
-        // Switching to this computer's donut is one click, and its detail is this computer's
         await page.getByTestId('usage-donut-claude').click()
         await expect(drop).not.toHaveAttribute('data-machine', /.+/)
         await expect(page.getByTestId('usage-drop-machine')).toHaveCount(0)
@@ -140,7 +122,6 @@ export function remoteMachineToolsTests(): void {
         await expect(page.getByTestId('usage-same-account')).toHaveText('Same account as this computer')
         await expect(page.getByTestId('usage-window-weekly_all')).toContainText('12%')
         await page.keyboard.press('Escape')
-        // This computer's own detail does not carry the label
         await page.getByTestId('usage-donut-claude').click()
         await expect(page.getByTestId('usage-window-weekly_all')).toBeVisible()
         await expect(page.getByTestId('usage-same-account')).toHaveCount(0)
@@ -161,9 +142,7 @@ export function remoteMachineToolsTests(): void {
       await setup(page, { projects: ['/tmp/alpha'] })
       await page.evaluate(() => {
         const m = (window as unknown as MockWindow).__mock
-        // Codex is installed but signed out here: it has no limits to read, and reading it could start a process
         m.detected = m.detected.map((t: any) => (t.name === 'codex' ? { ...t, installed: true, loggedIn: false } : t))
-        // Only what is asked from here on: the first load, before codex was signed out, asked it too
         m.usageCalls.length = 0
       })
       await reconnectHost(page)
@@ -191,7 +170,6 @@ export function remoteMachineToolsTests(): void {
       await page.evaluate(() => {
         const m = (window as unknown as MockWindow).__mock
         m.machineDetected = { box: [] }
-        // Which machines were asked, so the absence below is read after the answer, not before the question
         const real = m.agents.detect.bind(m.agents)
         m.asked = []
         m.agents.detect = async (machine?: string) => {
@@ -201,7 +179,6 @@ export function remoteMachineToolsTests(): void {
         }
       })
       await link(page, { name: 'Box', sshTarget: 'me@box' })
-      // Asked, and nothing is installed there: the machine stays as its name alone, no donut, no "No agent" words (owner, 2026-10-27)
       await expect.poll(() => page.evaluate(() => (window as unknown as MockWindow).__mock.asked.includes('box'))).toBe(true)
       await expect(page.getByTestId('usage-donut-claude')).toBeVisible()
       await expect(page.getByTestId('usage-machine-box')).toBeVisible()
@@ -213,11 +190,9 @@ export function remoteMachineToolsTests(): void {
         const m = (window as unknown as MockWindow).__mock
         const claude = m.detected.find((t: any) => t.name === 'claude')
         m.machineDetected = { box: [claude] }
-        // Not installed here: an installed tool that is signed out has an signed-out donut of its own now (tool-setup.ts)
         m.detected = [{ ...claude, installed: false, loggedIn: false }]
       })
       await reconnectHost(page)
-      // This computer with no tool keeps its local No agent mark, the machine its donuts
       await expect(page.getByTestId('usage-no-agent')).toBeVisible()
       await expect(page.getByTestId('usage-machine-box')).toBeVisible()
       await expect(page.getByTestId('usage-donut-box.claude')).toBeVisible()
@@ -237,7 +212,6 @@ export function remoteMachineToolsTests(): void {
     }
 
     async function openSession(page: Page, project: string) {
-      // A session starts only in a trusted project (#2643)
       await trustProjects(page, [project])
       await openSessionDialog(page, project)
       await page.getByTestId('tool-option-claude').click()
@@ -265,7 +239,6 @@ export function remoteMachineToolsTests(): void {
         await page.getByTestId('project-menu-proj').click()
         await page.getByTestId('open-vscode-proj').click()
         await expect.poll(() => opened(page)).toEqual(['vscode://vscode-remote/ssh-remote+me@box/home/me/proj'])
-        // This computer's projects keep their own actions and get no Remote-SSH entry
         await page.getByTestId('project-menu-alpha').click()
         await expect(page.getByTestId('new-session-alpha')).toBeVisible()
         await expect(page.getByTestId('open-vscode-alpha')).toHaveCount(0)
@@ -305,7 +278,6 @@ export function remoteMachineToolsTests(): void {
         expect((await opened(page)).at(-1)).toBe('vscode://vscode-remote/ssh-remote+me@box/home/me/proj/src/a%20b.ts:1')
       })
 
-      // This computer's IDE was never handed the other machine's path
       expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.opened)).toEqual([])
     })
 

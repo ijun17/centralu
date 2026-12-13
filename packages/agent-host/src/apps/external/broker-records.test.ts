@@ -7,15 +7,6 @@ import { memoryCapabilityBook } from './capabilities.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * The ledger record of a broker request (M4 D-6) — whatever an app requested over fd 3 is **one row,
- * however it ended.** As the requesting app's `broker` row, under the run that triggered the
- * request (its parent). This holds for a denial, a malformed request, a cancellation, and a request
- * the gatekeeper never accepted. When call_app reaches the called app, that app's own run row is
- * already the record — the same event is never written as two rows. Exercised with real app
- * processes (fixtures) and an in-memory ledger.
- */
-
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
@@ -42,7 +33,6 @@ const make = (host: Partial<BrokerHost> = {}, permissions = memoryCapabilityBook
   rt.attachBrokerHost(fakeBrokerHost(host))
 }
 
-/** Calls the broker from inside a call the app is handling — returns that call's run id (the parent) and the broker's answer */
 const ask = async (appId: string, tool: string, args: Record<string, unknown>, extra: Record<string, unknown> = {}, signal?: AbortSignal) => {
   const out = await rt.call(ref(appId), 'ask_broker', { mode: 'run', tool, args, ...extra }, SESSION, signal ? { signal } : {})
   return { parent: out.runId, outcome: out, said: (out.result?.structuredContent ?? null) as { isError: boolean; text: string } | null }
@@ -88,7 +78,6 @@ describe('one row per request — under the run that triggered it', () => {
 
   it('a denial is also a row — outside the declaration (host data), or not allowed by the person (agent)', async () => {
     plant('notes', { agent: true })
-    // The person denied it once, and the deny is remembered
     const book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent', decision: 'deny', decidedAt: 1 } }])
     make({}, book)
     const undeclared = await ask('notes', 'host_data', { name: 'sessions.list' })
@@ -99,7 +88,6 @@ describe('one row per request — under the run that triggered it', () => {
     ])
     expect(brokerRows()[0]!.error).toContain(`host_data refused: "sessions.list" is not in this app's "uses.host"`)
     expect(brokerRows()[1]!.error).toContain('run_agent refused: the person did not allow App notes to run an agent')
-    // A denial is being blocked, not being malformed — it does not keep the original text
     expect(ledger.failures).toEqual([])
   })
 
@@ -130,7 +118,6 @@ describe('one row per request — under the run that triggered it', () => {
     plant('notes', { agent: true })
     let started = false
     const ac = new AbortController()
-    // The agent's start has not answered when the request is cancelled
     make({
       startAgent: () =>
         new Promise((_resolve, reject) => {
@@ -153,7 +140,6 @@ describe('a request the gatekeeper never accepted is also a row — with no pare
     plant('other', { agent: true })
     make()
     await ask('notes', 'run_agent', { task: 'x' }, { mode: 'none' })
-    // Presents another app's open run id — the row cannot be nested under that id
     let otherRun = ''
     let release!: () => void
     await rt.dispose()
@@ -180,13 +166,6 @@ describe('a request the gatekeeper never accepted is also a row — with no pare
   })
 })
 
-/**
- * The signal behind the runs panel (D-6) — measured: an app-building agent had set
- * `readOnlyHint: true` on `summarize`, and the 25-second `run_agent` chain underneath it stayed
- * invisible in the runs panel until the person pressed Refresh. A read-only tool's call does not
- * emit "changed" (#190) — and the runs panel had been relying on that same signal. Each ledger row
- * now notifies separately, while the "changed" signal the screen listens for still never fires.
- */
 describe('the signal behind the runs panel — a chain started by a read-only tool still reaches the runs panel without waking the screen', () => {
   it('while the chain runs, every panel that can see those rows is notified (including the panel of the called app), and it notifies again when it ends — never a single "changed"', async () => {
     plant('notes', { apps: ['other'] })
@@ -212,7 +191,6 @@ describe('the signal behind the runs panel — a chain started by a read-only to
         },
       }),
     )
-    // notes' read-only tool → other's read-only tool → the agent
     const pending = rt.call(
       ref('notes'),
       'ask_broker_read',
@@ -220,22 +198,19 @@ describe('the signal behind the runs panel — a chain started by a read-only to
       SESSION,
     )
     await until(brokerRows, (l) => l.length === 1)
-    // While the agent's session starts: all three rows (notes, other, the agent) are visible on notes' panel — a notification already went there
     expect(ledger.rows.map((r) => [r.appId, r.kind, r.status])).toEqual([
       ['notes', 'tool', 'running'],
       ['other', 'tool', 'running'],
       ['other', 'broker', 'running'],
     ])
-    expect(runsChanged.filter((a) => a === 'notes').length).toBeGreaterThanOrEqual(3) // its own row, other's row, the agent's row appeared
+    expect(runsChanged.filter((a) => a === 'notes').length).toBeGreaterThanOrEqual(3)
     expect(runsChanged.filter((a) => a === 'other').length).toBeGreaterThanOrEqual(2)
     const whileRunning = runsChanged.length
 
     release()
     const out = await pending
     expect(out.status).toBe('ok')
-    // The session got linked, and the three rows that ended also notify — the agent's row twice on two panels, other's row on two panels, notes' row on its own panel
     expect(runsChanged.length - whileRunning).toBe(7)
-    // Only read-only tools were called — not a single signal that wakes a screen
     expect(changed).toEqual([])
   })
 })

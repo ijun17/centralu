@@ -318,8 +318,8 @@ new finding there, and a count freed in one file is not credit for another. `too
 compares the lists with main's at the merge base (a push to main with its parent) and refuses any line that
 is new or higher than main's but a renamed file's own (CI's `verify` fetches main's history for it and fails
 without it; elsewhere, without one, the test says it did not compare).
-The guard pass (below) runs the lint rule `guard/no-rule-switch-comments`, which refuses an `eslint-disable` of a type-aware rule, a
-disable naming no rule, and a comment that configures one off, wherever the rules run; the same pass counts the type assertions
+No comment configures a rule in either pass (`noInlineConfig`, #2866): an exception is a block of eslint.config.js whose `name`
+says why, or a line of `tooling/guard-exceptions.js`. The guard pass (below) counts the type assertions
 (`as T`, safe ones too) in each package's shipped code, and `pnpm lint` fails over `ASSERTIONS` in `tooling/lint-allowlist.ts`: what the package holds, with no room, so one
 more fails. A change that removes some runs `pnpm lint:tighten`, which lowers the numbers; one that needs another removes one
 or checks the value instead. `tooling/type-aware-lint.test.ts` refuses a number above main's. `eslint` run by itself, and an editor, do not read the lists and show the old findings too. The
@@ -334,7 +334,7 @@ rule (`tooling/eslint-guards.js`), which `pnpm lint` runs after the main pass in
 (`tooling/eslint-guard-pass.js`) that reads no comment as configuration: no `eslint-disable`, no
 `/* eslint rule: off */`, in any file, can turn one off, and a rule cannot switch itself off. `eslint` run by
 itself, and an editor, do not run it. What a rule lets through is a line of `tooling/guard-exceptions.js`
-(`tooling/comments-held.js` for `guard/comments`, or the rule's own `EXCEPTIONS`) with its reason and the count it may hold, per kind of finding; a count
+(or the rule's own `EXCEPTIONS`) with its reason and the count it may hold, per kind of finding; a count
 that is too high or too low fails, and `tooling/guards-checks.test.ts` caps the list. A word the archive wording lets through
 (`ARCHIVE_ALLOWED`) that no file of the whole run uses any more fails `pnpm lint`. A new guard is
 a rule there, tried on virtual files that fail without it, not a test that walks the tree.
@@ -514,8 +514,6 @@ often (#2373), and fix what it finds. A deep review reads the diff for the same 
   the host or a selector already answers ([What is expected of code](#what-is-expected-of-code)).
 - **The same shape declared twice.** A type, a schema or a list of names written out again where it
   could be imported or derived.
-- **History in comments.** "used to", "previously", "now", "no longer", the story of an issue: a
-  comment says why, now ([What is expected of code](#what-is-expected-of-code)).
 - **What the change left behind.** Dead code, an export or a parameter nothing uses, a flag or a
   fallback nothing sets any more.
 - **A file past about 800 lines, or a function past about 80**, because of this change.
@@ -546,7 +544,7 @@ change with no behaviour (documents, a pure refactor) writes n/a.
 Every change has a risk tier by the paths it touches (#1259): `pnpm tier [--base origin/main]`
 prints it and the files that put it there. The rules, one reason each, are in
 [`.centralu/tiers.json`](.centralu/tiers.json); a change takes the highest tier of its files, and
-a test (`x.test.ts`) takes the tier of the file it tests (`x.ts`). A symbolic link or a submodule is deep, and a file that is executable in the change at least light, whatever its name. A TypeScript or JavaScript file whose change is only in comments, spaces and blank lines is at most light (#2352), so a comment fix never makes a change deep; a line break added or removed between two tokens, and a comment a tool reads (`@ts-expect-error`, `eslint-disable`, `prettier-ignore`, a JSDoc type in JavaScript) with what follows it up to its line, count as code. A new test file (`x.test.ts`) that only adds plain tests is at most light too (#2563), judged by its syntax:
+a test (`x.test.ts`) takes the tier of the file it tests (`x.ts`). A symbolic link or a submodule is deep, and a file that is executable in the change at least light, whatever its name. A new test file (`x.test.ts`) that only adds plain tests is at most light too (#2563), judged by its syntax:
 - each top-level statement is either an import that binds names, or a call of the bare `it`, `test` or `describe`;
 - it imports only `vitest` (`it`, `test`, `describe`, `expect`) and the repository's own modules by a relative path, never a built-in or a package;
 - it has no `import.meta`, `vi`, hook, `process`, `globalThis` or `constructor`;
@@ -554,7 +552,7 @@ a test (`x.test.ts`) takes the tier of the file it tests (`x.ts`). A symbolic li
 
 That is a speed check, not a trust boundary. The light review still reads the new file for what it reaches (the disk, the network, other processes) and for checks that check nothing. A relative module it imports can do anything: an existing one was reviewed at its own tier.
 
-A change to `tooling/guard-exceptions.js` or `tooling/comments-held.js` that only tightens it is at most light too (#2618): within their ceilings, `EXCEPTIONS` and `COMMENT_SHARE_HELD`, each changed line lowers an entry's own number (`'key': N`, `count: N`), or whole entries go. Anything added, raised or reworded, a `count` taken out of its entry, and any change to its other lists stays deep (`COMMENTS_LEFT`'s lines and an inline `counts: { … }` included, though they tighten too).
+A change to `tooling/guard-exceptions.js` that only tightens it is at most light too (#2618): within its ceiling, `EXCEPTIONS`, each changed line lowers an entry's own number (`'key': N`, `count: N`), or whole entries go. Anything added, raised or reworded, a `count` taken out of its entry, and any change to its other lists stays deep (an inline `counts: { … }` included, though it tightens too).
 
 An edit to a test file that was there, and any helpers, setup, config or fixture file, keep their tier: a line slipped into a test, or a hook or mock added above it, weakens the test without removing a line. Any other file, Rust included, keeps the tier of its name. No rules, rules that cannot be
 read, or a skipped `pnpm pre-pr` make it deep.
@@ -658,27 +656,21 @@ running, possibly the very session doing the work.
   tool definition or server instructions rides in every request; a `*_BUDGET_CHARS` ceiling goes
   up only after the owner agrees on the issue, with the measured numbers
   ([docs/tool-cost.md](docs/tool-cost.md)).
-- **A comment says why, now, and only what the code cannot carry** (owner's decision on #2355,
-  2026-11-20). Code that needs a paragraph to excuse it is reshaped until it does not. No history
-  ("used to", "previously", "no longer", "since #N it …"): git and the issues hold it. A comment
-  that restates a document is a pointer (`docs/x.md §n`) plus what the document does not say. What
-  stays: legal headers, rules of an external platform or dependency, a lint or formatter
-  suppression with its reason, public API docs, issue or RFC links, and the non-obvious why; a
-  number learned by measuring stays beside it. A long justification without one of these means the
-  code should change instead. In the folders already swept (`COMMENTS_SWEPT`), `guard/comments`
-  (tooling/eslint-guards.js) reports "used to", a sentence opening with "Previously", a review
-  tag (`#N review`, `#N's review`, `review of #N`, `#N re-check`), a file header over 3 lines of text, a
-  comment block over 10, a source file over 35% comment lines, and a
-  paragraph that runs two list items into its text (`Holds: - a - b`, `1. x 2. y`: one item per line); a file
-  over that share when its folder was swept may not go above its line in `COMMENT_SHARE_HELD`
-  (tooling/comments-held.js, which `pnpm comments:tighten` lowers and the merge queue regenerates on a conflict).
-- **A comment that promises later work names the issue that carries it** (#2488): a `TODO`, "a later
-  release removes …" or "not supported yet" has `#N` or "dropped: <why>" in the same sentence, so
-  closing an issue cannot lose the work without a trace. `guard/promises` (tooling/promises.ts)
-  reads every tracked code file.
+- **Code carries no comments** (owner's decision on #2866, 2026-12-13). A reason the code cannot
+  show is a name, or a test that fails without the handling and whose title says why: an outside
+  fact (an OS, a vendor) is a test that replays what the platform does. `guard/no-comments`
+  (tooling/eslint-no-comments.js) refuses every comment in TypeScript and JavaScript but a shebang,
+  a triple-slash reference and `/* @vite-ignore */`, and its fix takes them out
+  (`pnpm exec eslint -c tooling/eslint-guard-pass.js --fix <files>`). The app template a new app
+  starts from (`packages/agent-host/app-template/`) keeps its comments: it is the person's file to
+  edit, and they teach whoever edits it. Rust, CSS, shell, workflow YAML and the scripts inside HTML
+  follow in #2866's second stage.
+- **A promise of later work is an issue, never a sentence in code** (#2488). Until the other kinds
+  of file carry no comments, `guard/promises` (tooling/promises.ts) reads theirs: a `TODO`, "a later
+  release removes …" or "not supported yet" names `#N` or says "dropped: <why>".
 - Tests are titled with the behaviour they describe. When one breaks, the title alone
   should tell you what fell over.
-- New comments and documents are written in English — see [Language](#language).
+- Documents are written in English — see [Language](#language).
 
 ### Language
 
@@ -689,8 +681,7 @@ running, possibly the very session doing the work.
 - issues, issue comments, pull requests and review comments
 
 The project is open source, and a decision recorded in a language most readers cannot read
-is a decision they cannot check. A few code comments still quote Korean design-document headings; translating one is welcome as long as it keeps the reasoning intact rather than reducing it
-to a restatement of the code. Quote non-English text verbatim when the exact words matter —
+is a decision they cannot check. Quote non-English text verbatim when the exact words matter —
 a user-facing string, an error message, a test title under discussion — and say what it
 means next to it.
 

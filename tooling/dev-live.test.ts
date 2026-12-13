@@ -9,13 +9,11 @@ import { DEFAULT_PORT, dataDir, keeperSocketPath, readHostDoor, run, servePort, 
 import { SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'
 
-// The keeper is a unix socket: there is none on Windows, and a fake one cannot be made there (listen EACCES).
 const unixIt = it.skipIf(process.platform === 'win32')
 const TOKEN = 'secret-token-0123456789abcdef'
 const cleanups: (() => void)[] = []
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c() })
 
-/** A temporary data folder holding a fake keeper socket that answers every request line with `reply(request)`. */
 async function fakeKeeper(reply: (request: any) => unknown | undefined) {
   const dir = mkdtempSync(join(tmpdir(), 'cc-live-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
@@ -41,7 +39,6 @@ async function fakeKeeper(reply: (request: any) => unknown | undefined) {
 const ready = (port = 41234, token = TOKEN, rights: string | null = 'limited') => ({ ok: true, view: { keeper: { pid: 1 }, status: { state: 'ready', port, token }, background: false, ...(rights ? { rights } : {}) } })
 const view = (status: unknown) => ({ ok: true, view: { status } })
 
-/** A port nobody listens on, and a held one. */
 async function heldPort() {
   const holder = net.createServer()
   await new Promise<void>((ok) => holder.listen(0, '127.0.0.1', ok))
@@ -91,13 +88,12 @@ describe('dev:live: reading the keeper', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-live-'))
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     await expect(readHostDoor({ CC_DATA_DIR: dir }, { platform: 'darwin' })).rejects.toThrow(/No Centralu app is running: no keeper socket/)
-    expect(readdirSync(dir)).toEqual([]) // read only: nothing was written to the data folder
+    expect(readdirSync(dir)).toEqual([])
   })
 
   unixIt('says no app is running for a leftover socket nobody listens on', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-live-'))
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-    // A keeper killed hard leaves its socket file behind: the connect is refused rather than missing.
     const bind = "require('node:net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))"
     spawnSync(process.execPath, ['-e', bind, join(dir, 'keeper.sock')])
     expect(readdirSync(dir)).toEqual(['keeper.sock'])
@@ -141,7 +137,6 @@ describe('dev:live: the command', () => {
     expect(r.out.join('\n')).toContain(`http://127.0.0.1:${port}/`)
     expect(r.out.join('\n')).toMatch(/single-user machine only/)
     expect(r.out.join('\n')).toMatch(/credential stays the same until the app is fully quit and opened again/)
-    // A keeper of #1405 handed it the limited credential: nothing more to warn of
     expect(r.out.join('\n')).not.toMatch(/full host token/)
     expect([...r.out, ...r.errs, ...launch.args].join('\n')).not.toContain(TOKEN)
     expect(process.env.VITE_HOST_TOKEN).toBeUndefined()
@@ -185,13 +180,6 @@ describe('dev:live: the command', () => {
   })
 })
 
-/**
- * The real launch path, in a child process that plays the command: a driver imports `launchVite` and
- * points it at a fake Vite entry, which records what it got and stops only when a signal reaches it.
- *
- * Not on Windows: `dev:live` stops there before it starts Vite (no keeper to ask), and the test is about
- * POSIX signals, which Windows does not have.
- */
 describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => {
   const ROOT = resolve(import.meta.dirname, '..')
 
@@ -200,8 +188,6 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     const record = join(dir, 'record.json')
     const fake = join(dir, 'fake-vite.mjs')
-    // Records the env and arguments it was started with, then waits. On a signal it records which one
-    // and dies of that same signal, so the exit code the command reports is the shell's 128 + signal.
     writeFileSync(fake, `
       import { renameSync, writeFileSync } from 'node:fs'
       const record = ${JSON.stringify(record)}
@@ -220,7 +206,6 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
       setInterval(() => {}, 1000)
     `)
     const driver = join(dir, 'driver.mts')
-    // The command stalls right after Vite starts, as a loaded machine can: a stop sent once Vite is up must still reach it (#2710)
     writeFileSync(driver, `
       import childProcess from 'node:child_process'
       import { syncBuiltinESMExports } from 'node:module'
@@ -237,12 +222,10 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
     child.stdout.on('data', (d) => { output += d })
     child.stderr.on('data', (d) => { output += d })
     const exited = new Promise<number | null>((ok) => child.on('exit', (code, signal) => ok(code ?? (signal ? -1 : null))))
-    // Wait for the fake Vite to be up (the file exists), not for a fixed time.
     for (let i = 0; i < 400 && !existsSync(record); i++) await new Promise((ok) => setTimeout(ok, 50))
     expect(existsSync(record)).toBe(true)
-    // If forwarding is broken the fake Vite outlives its parent: stop that one process (ours) afterwards.
     const fakePid = (JSON.parse(readFileSync(record, 'utf8')) as { pid: number }).pid
-    cleanups.push(() => { try { process.kill(fakePid, 'SIGKILL') } catch { /* already gone */ } })
+    cleanups.push(() => { try { process.kill(fakePid, 'SIGKILL') } catch { } })
     return { child, exited, output: () => output, read: () => JSON.parse(readFileSync(record, 'utf8')) as Record<string, unknown> }
   }
 
@@ -265,7 +248,6 @@ describe.skipIf(process.platform === 'win32')('dev:live: launching Vite', () => 
   ] as const)('passes %s on to Vite and exits with 128 + the signal when Vite dies of it', async (signal, code) => {
     const d = await drive()
     d.child.kill(signal)
-    // The forward is proven by the fake's record of the signal, written before it dies; the command exits after it
     for (let i = 0; i < 400 && d.read().signal === undefined; i++) await new Promise((ok) => setTimeout(ok, 50))
     expect(d.read().signal).toBe(signal)
     await d.exited

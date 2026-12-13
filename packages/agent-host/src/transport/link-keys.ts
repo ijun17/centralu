@@ -2,16 +2,6 @@ import { createHmac, createPrivateKey, createPublicKey, sign, verify, type KeyOb
 import { LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES } from '@cc/protocol'
 import { CREDENTIAL_ID_RE } from '../lifecycle/credential-id.js'
 
-/**
- * The keys and the signed transcript of a hub's key pairing with a linked machine (#1711, docs/plans/key-pairing.md §4.1,
- * §4.3); pure, called through `link-proof.ts`. Both sides sign one transcript `T` before hello under their own role label, so a
- * signature seen once opens nothing elsewhere: the host's nonce makes a hub signature good for one socket, the hub's nonce a
- * host signature good for one dial, the two public keys tie it to one machine and hub, and the loopback address rules out a
- * relay. Every value is decoded strictly (`decodeBase64url`) and every public key goes through `parseLinkPublicKey`, as
- * `node:crypto` verifies a forged signature under a small-order key
- */
-
-/** The `token` a key hello carries (§4.3 step 4): fixed and not secret; its spaces keep it apart from every drawn or derived credential */
 export const LINK_AUTH_MARKER = 'centralu link auth v1'
 
 const CONTEXT_LABEL = 'centralu link v1'
@@ -20,11 +10,6 @@ const HOST_KEY_LABEL = 'centralu host key v1'
 
 export type LinkRole = keyof typeof ROLE_LABEL
 
-/**
- * The bytes of `text` read as base64url without padding, when it is exactly the encoding of `bytes` bytes. The round trip
- * (encode again, same string) is the whole check: Node's decoding skips other characters and ignores the last character's spare
- * bits, and its encoding has exactly that length and alphabet, so a separate test refuses nothing more (measured)
- */
 export function decodeBase64url(text: unknown, bytes: number): Buffer | null {
   if (typeof text !== 'string') return null
   const raw = Buffer.from(text, 'base64url')
@@ -34,10 +19,6 @@ export function decodeBase64url(text: unknown, bytes: number): Buffer | null {
 
 const P = 2n ** 255n - 19n
 
-/**
- * The y-coordinates of the eight small-order points of Ed25519 (orders 1, 2, 4, 8), as libsodium's `ge25519_has_small_order`
- * lists their encodings: 0, 1, p − 1 and the two y of order 8, which the test derives from the curve equation
- */
 const SMALL_ORDER_Y: readonly bigint[] = [
   0n,
   1n,
@@ -60,11 +41,6 @@ const PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
 
 const PARSED = new WeakSet<object>()
 
-/**
- * A public key that passed `parseLinkPublicKey`: only such a key is verified against (`verifyLink` checks with
- * `LinkPublicKey.is` at run time too). The constructor is private to TypeScript only, so `is` asks a module-private set of the
- * keys `parse` returned; a cast, `Reflect.construct` or a subclass is not in it. Frozen
- */
 export class LinkPublicKey {
   private constructor(
     readonly text: string,
@@ -96,12 +72,6 @@ export class LinkPublicKey {
   }
 }
 
-/**
- * The public key `text` names, or null (§4.1): not exactly 43 canonical base64url characters for 32 bytes, a y not below p
- * (non-canonical, including p and p + 1), the y of a small-order point with either sign bit, or bytes `node:crypto` does not
- * take. A check of the decoded point, not a test signature: under a key of order 8 a forged signature verifies for only some
- * messages
- */
 export function parseLinkPublicKey(text: unknown): LinkPublicKey | null {
   return LinkPublicKey.parse(text)
 }
@@ -118,16 +88,10 @@ export function linkPrivateKeyOfSeed(seed: Uint8Array): KeyObject {
   return createPrivateKey({ key: Buffer.concat([PKCS8_PREFIX, seed]), format: 'der', type: 'pkcs8' })
 }
 
-/**
- * The machine's host key (§4.1), derived from the `key` the host was started with so it needs no new secret and survives host
- * swaps: `seed = HMAC-SHA256(key, "centralu host key v1")`, keyed by the key's string like `limitedToken` and `hostProof`
- */
 export function hostLinkKey(hostKey: string): { privateKey: KeyObject; publicKey: LinkPublicKey } {
-  // An empty key is no key: deriving from it would give a stable, guessable one. The caller passes a key it has already checked
   if (typeof hostKey !== 'string' || hostKey.length === 0) throw new Error('The host key is empty')
   const privateKey = linkPrivateKeyOfSeed(createHmac('sha256', hostKey).update(HOST_KEY_LABEL).digest())
   const publicKey = linkPublicKeyOf(privateKey)
-  // A seed whose public key is refused would need SHA-512 to land on one of five values: not met, but never signed with
   if (!publicKey) throw new Error('The derived host key was refused')
   return { privateKey, publicKey }
 }
@@ -141,37 +105,20 @@ export function linkAddress(port: unknown): string | null {
   return `${ADDRESS_PREFIX}${port}`
 }
 
-/**
- * `text` when it is exactly an address `linkAddress` makes, else null: the port is read and the address built again, so a
- * leading zero, a sign, a space, an exponent, an out-of-range port or a trailing character each fail
- */
 export function readLinkAddress(text: unknown): string | null {
   if (typeof text !== 'string' || !text.startsWith(ADDRESS_PREFIX)) return null
   return linkAddress(Number(text.slice(ADDRESS_PREFIX.length))) === text ? text : null
 }
 
-/**
- * The address a host without a keeper signs (§4.3): the accepted socket's local address and port; an IPv4-mapped
- * `::ffff:127.0.0.1` reads as `127.0.0.1`, any other gives none, so the socket cannot be full by key
- */
 export function linkAddressOfSocket(localAddress: string | undefined, localPort: number | undefined): string | null {
   if (localAddress !== '127.0.0.1' && localAddress !== '::ffff:127.0.0.1') return null
   return linkAddress(localPort)
 }
 
-/**
- * The address a host under a keeper signs (§4.3): the front door's, from `CC_FRONT_DOOR`, exactly `ws://127.0.0.1:<port>` (the
- * socket comes from the door's relay, its local port the inner one). Read as written, not through `URL`, which turns `08080`
- * into `8080`
- */
 export function linkAddressOfDoor(frontDoor: unknown): string | null {
   return typeof frontDoor === 'string' && frontDoor.startsWith(DOOR_PREFIX) ? readLinkAddress(frontDoor.slice(DOOR_PREFIX.length)) : null
 }
 
-/**
- * `field(b) = u32be(len(b)) ‖ b` for each part, concatenated, so no two lists of parts give the same bytes. A string is ASCII
- * and throws above 0x7f, which a one-byte encoding would fold onto another (U+0100 onto NUL)
- */
 export function encodeFields(parts: readonly (Uint8Array | string)[]): Buffer {
   const out: Buffer[] = []
   for (const part of parts) {
@@ -193,10 +140,6 @@ export type LinkTranscriptInput = {
   address: string
 }
 
-/**
- * The transcript `T` (§4.3): `field("centralu link v1") ‖ field(Nh) ‖ field(Ns) ‖ field(Pm) ‖ field(Ph) ‖ field(keyId) ‖
- * field(addr)`, nonces and keys as raw bytes; null when any value is refused
- */
 export function linkTranscript(input: LinkTranscriptInput): Buffer | null {
   const hubNonce = decodeBase64url(input.hubNonce, LINK_NONCE_BYTES)
   const hostNonce = decodeBase64url(input.hostNonce, LINK_NONCE_BYTES)
@@ -217,10 +160,6 @@ export function signLink(role: LinkRole, privateKey: KeyObject, transcript: Uint
   return sign(null, signedBytes(role, transcript), privateKey).toString('base64url')
 }
 
-/**
- * Whether `sig` is `role`'s signature over `transcript` under `publicKey`; a signature not decoded strictly, or a key that did
- * not come through `parseLinkPublicKey`, is refused
- */
 export function verifyLink(role: LinkRole, publicKey: LinkPublicKey, transcript: Uint8Array, sig: unknown): boolean {
   if (!LinkPublicKey.is(publicKey)) return false
   const raw = decodeBase64url(sig, LINK_SIGNATURE_BYTES)

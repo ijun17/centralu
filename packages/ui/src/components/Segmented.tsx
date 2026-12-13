@@ -1,13 +1,5 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 
-/**
- * Pick one of several, shown at once (docs/design-system.md §11): a `radiogroup` named by `label`, with a radio
- * group's keyboard (WAI-ARIA): Tab enters on the picked option and leaves, the arrows move and pick, Home and End go to
- * the ends, a disabled option is skipped. `dim` can still be picked; the screen says below why it will not work yet
- * (a tool that needs a login). `layout="column"` is for options with a second line; `"wrap"` for more options than a row
- * holds: an option keeps its words on one line and the row breaks between options. `optionClassName` is an option's
- * inside layout, never its colours.
- */
 export type SegmentedOption<T extends string> = {
   value: T
   label: ReactNode
@@ -21,7 +13,6 @@ const SIZE = { sm: 'px-2 py-0.5 text-xs', md: 'px-2.5 py-1 text-sm' } as const
 export const SEGMENTED_SIZES = ['sm', 'md'] as const satisfies readonly (keyof typeof SIZE)[]
 export const SEGMENTED_LAYOUTS = ['row', 'column', 'wrap'] as const
 
-/** Where an arrow key lands from `from`: the next enabled option, wrapping; null when nothing moves */
 export function segmentedTarget(disabled: readonly boolean[], from: number, key: string): number | null {
   const n = disabled.length
   const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 0
@@ -39,7 +30,6 @@ export function segmentedTarget(disabled: readonly boolean[], from: number, key:
   return null
 }
 
-/** Which option takes Tab: the picked one, or the first that can be picked when none is */
 export function segmentedTabStop(values: readonly string[], disabled: readonly boolean[], value: string | null | undefined): number {
   const picked = values.indexOf(value ?? '')
   if (picked >= 0) return picked
@@ -77,7 +67,6 @@ export function Segmented<T extends string>({
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, from: number) => {
     const to = segmentedTarget(disabled, from, e.key)
     if (to === null) return
-    // The page would scroll on an arrow, and a dialog's own arrow keys would move behind it
     e.preventDefault()
     e.stopPropagation()
     refs.current[to]?.focus()

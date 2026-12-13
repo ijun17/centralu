@@ -23,7 +23,6 @@ describe('recovery folders a crashed purge left aside (#647)', () => {
   it('repairs the other folders when one folder left by a purge cannot be repaired (#647)', async () => {
     const root = join(dir, 'data', 'worktree-recovery')
     const [blocked, other] = [randomUUID(), randomUUID()].sort() as [string, string]
-    // The blocked session's own name is taken by a file, so its snapshots cannot be moved back
     mkdirSync(join(root, `${blocked}.purging-1`, 'snap'), { recursive: true })
     writeFileSync(join(root, blocked), '')
     mkdirSync(join(root, `${other}.purging-2`, 'snap'), { recursive: true })
@@ -41,7 +40,6 @@ describe('recovery folders a crashed purge left aside (#647)', () => {
 })
 
 describe("a session's recovery snapshots are sized as its other data folders (#204, #850 item 19)", () => {
-  // Windows needs a privilege to create a symbolic link; the rule is the same there
   const links = process.platform === 'win32' ? it.skip : it
   let dir = ''
   let outside = ''

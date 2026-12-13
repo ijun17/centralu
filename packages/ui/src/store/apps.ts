@@ -11,12 +11,8 @@ import { reloadBudget } from './reloadBudget.js'
 import { viewReconnect } from './viewReconnect.js'
 import { coalescedRead } from './single-flight.js'
 
-// External apps in the store: the list, pinned and in-conversation views, following new code, capability questions.
-
-// The order views came alive, across all sessions
 let inlineLiveSeq = 0
 
-// Closing a live view is not done here: teardown goes first, through `closeInlineView`
 export function applyAppView(views: Record<string, InlineView> | undefined, e: Extract<NormalizedEvent, { type: 'app_view' }>): Record<string, InlineView> {
   const cur = views?.[e.callId]
   const base = { callId: e.callId, appId: e.appId, projectId: e.projectId, tool: e.tool }
@@ -37,15 +33,10 @@ export function applyAppView(views: Record<string, InlineView> | undefined, e: E
         kept: false,
       })
     case 'closed':
-      // Already closing or closed — just record the reason (the store closes it if it is still live)
       return cur && cur.state !== 'live' ? put({ ...cur, reason: cur.reason ?? e.reason }) : (views ?? {})
   }
 }
 
-/**
- * Drawn in-conversation view frames (M4 B-1), registered by `InlineView`: the store sends teardown through them, and the
- * list holds a row with one against the virtual scroll. DOM, so outside state; `inlineFramesVersion` counts changes.
- */
 export type InlineFrame = { teardown(): Promise<unknown> }
 export const inlineFrames = new Map<string, InlineFrame>()
 export const inlineFrameKey = (sessionId: string, callId: string) => `${sessionId}\n${callId}`
@@ -54,10 +45,8 @@ export function inlineFrameShown(sessionId: string, callId: string): boolean {
   return inlineFrames.has(inlineFrameKey(sessionId, callId))
 }
 
-// Drawn pinned view frames (M4 C-4), as above: teardown goes out before a view comes down (per spec)
 const pinnedFrames = new Map<string, InlineFrame>()
 
-/** How many view frames are drawn, for the memory probe (#2792) */
 export const viewFrameCounts = () => ({ inline: inlineFrames.size, pinned: pinnedFrames.size })
 
 export function registerPinnedFrame(key: string, frame: InlineFrame): () => void {
@@ -67,17 +56,14 @@ export function registerPinnedFrame(key: string, frame: InlineFrame): () => void
   }
 }
 
-// Automatic reopens of one view within the window below (M4 C-4); past it the view is only marked "changed"
 const AUTO_RELOADS = 3
 const AUTO_RELOAD_WINDOW_MS = 60_000
 const autoReloads = reloadBudget(AUTO_RELOADS, AUTO_RELOAD_WINDOW_MS)
 
-// null if unknown: never came up, or an old host
 export function codeStampOf(apps: readonly ExternalAppInfo[], projectId: string | null, appId: string, machine?: string | null): string | null {
   return apps.find((a) => isApp(a, projectId, appId, machine))?.codeStamp ?? null
 }
 
-// `liveOnly` skips a view no longer live (the close and reopen steps patch parked and closing views on purpose)
 export function patchInlineView(set: (fn: (s: AppState) => Partial<AppState>) => void, sessionId: string, callId: string, next: Partial<InlineView>, liveOnly = false): void {
   set((s) => {
     const cur = s.inlineViews[sessionId]?.[callId]
@@ -85,11 +71,6 @@ export function patchInlineView(set: (fn: (s: AppState) => Partial<AppState>) =>
   })
 }
 
-/**
- * Reopens views whose `codeStamp` differs from the list's (M4 C-4), on every list read; an unknown stamp only learns the
- * first value. `external_app_state_changed` never reopens: a reopened view's first call would fire it again. An app that
- * writes its own folder can restart on each `home`, hence the cap: past it a person breaks the loop.
- */
 function followAppCode(get: () => AppState, set: (fn: (s: AppState) => Partial<AppState>) => void): void {
   const { externalApps, pinnedViews, inlineViews } = get()
   for (const pv of pinnedViews) {
@@ -119,7 +100,6 @@ function followAppCode(get: () => AppState, set: (fn: (s: AppState) => Partial<A
   }
 }
 
-// The host keeps the same cap and closes the same view; only a live view closes, so never twice
 export function capInlineViews(get: () => AppState, sessionId: string, keep: string): void {
   const live = Object.values(get().inlineViews[sessionId] ?? {})
     .filter((v) => v.state === 'live')
@@ -131,10 +111,6 @@ export function capInlineViews(get: () => AppState, sessionId: string, keep: str
   }
 }
 
-/**
- * History holds no view's input or result, so a past card is a placeholder, `kept` unknown until the host is asked
- * (M4 B-1). A rejection after an open wins as the later row.
- */
 export function inlineViewsFromHistory(msgs: StoredMessage[]): Record<string, InlineView> {
   const out: Record<string, InlineView> = {}
   for (const m of msgs) {
@@ -157,7 +133,6 @@ export function inlineViewsFromHistory(msgs: StoredMessage[]): Record<string, In
   return out
 }
 
-// Never touches a card this UI already knows (a live one, or one it closed)
 export function mergeInlineHistory(
   all: Record<string, Record<string, InlineView>>,
   sessionId: string,
@@ -167,10 +142,6 @@ export function mergeInlineHistory(
   return { ...all, [sessionId]: { ...past, ...all[sessionId] } }
 }
 
-/**
- * Fixes the placeholders by what the host still holds (M4 B-1): a held card gains "Reopen". An instance left open that
- * this UI does not draw is closed, or it holds its app; an old host leaves only the path to open the app.
- */
 export async function syncInlineViews(get: () => AppState, set: (fn: (s: AppState) => Partial<AppState>) => void, sessionId: string): Promise<void> {
   const platform = get().platform
   if (!platform) return
@@ -198,7 +169,6 @@ export async function syncInlineViews(get: () => AppState, set: (fn: (s: AppStat
     const cur = get().inlineViews[sessionId]?.[k.callId]
     if (cur?.reopening) continue
     if (cur && cur.state !== 'parked' && cur.instanceId === k.instanceId) continue
-    // Not closed twice by two reads before the first close lands; instance ids are never reused
     const id = k.instanceId
     releasedOrphans.add(id)
     void platform.apps
@@ -208,10 +178,6 @@ export async function syncInlineViews(get: () => AppState, set: (fn: (s: AppStat
   }
 }
 
-/**
- * The host closes a pinned view a few minutes after its connection ends unless claimed (#392). A view it no longer has
- * goes back to idle, which opens it again; an older host has no such call and never closes one.
- */
 export async function holdPinnedViews(get: () => AppState, set: (fn: (s: AppState) => Partial<AppState>) => void): Promise<void> {
   const platform = get().platform
   const held = get().pinnedViews.flatMap((p) => (p.phase === 'open' && p.instanceId ? [p.instanceId] : []))
@@ -233,7 +199,6 @@ export async function holdPinnedViews(get: () => AppState, set: (fn: (s: AppStat
   }))
 }
 
-// Only while the close is on its way: kept for good it grows by one id per orphan (#392)
 const releasedOrphans = new Set<string>()
 
 type AppActions = Pick<
@@ -301,12 +266,9 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     const v = get().inlineViews[sessionId]?.[callId]
     if (!v || v.state !== 'live') return
     const patch = (next: Partial<InlineView>) => patchInlineView(set, sessionId, callId, next)
-    // The frame stands until teardown answers; a second close meanwhile returns at the guard above
     patch({ state: 'closing', reason })
     await inlineFrames.get(inlineFrameKey(sessionId, callId))?.teardown().catch(() => {})
-    // The session was deleted meanwhile, or another path closed it
     if (get().inlineViews[sessionId]?.[callId]?.state !== 'closing') return
-    // Reopening reads them from the host (#392); kept, a parked card holds input and outcome, up to 256 KB each
     patch({ state: 'parked', instanceId: null, toolInput: undefined, toolResult: undefined })
     if (v.instanceId) void get().platform?.apps.closeView(v.instanceId).catch(() => {})
   },
@@ -319,7 +281,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     patch({ reopening: true })
     try {
       const r = await viewReconnect(platform, () => platform.apps.reopenInlineView(sessionId, callId))
-      // An outcome that arrived during the reopen (a call still running) is the newer one
       const now = get().inlineViews[sessionId]?.[callId]
       patch({
         state: 'live',
@@ -329,7 +290,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
         cancelled: r.cancelled ?? now?.cancelled,
         reason: undefined,
         liveAt: ++inlineLiveSeq,
-        // `followAppCode` compares the list's stamp with this (C-4)
         codeStamp: codeStampOf(get().externalApps, v.projectId, v.appId, get().sessions[sessionId]?.machine),
       })
       capInlineViews(get, sessionId, callId)
@@ -353,13 +313,11 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   },
 
   openApp(projectId, appId, opts) {
-    // Only a user-folder app needs its machine named (#82); a project app's id already carries it
     const machine = projectId ? null : (opts?.machine ?? null)
     const key = appKeyOf(projectId, appId, machine)
     set((s) => ({
       view: 'app',
       focusedApp: machine ? { projectId, appId, machine } : { projectId, appId },
-      // What is picked is shown, as in `focusSession`, and passes the intro, as in `setView` (#63)
       overlay: null,
       introSeen: true,
       ...(projectId ? { focusedProjectId: projectId } : {}),
@@ -385,7 +343,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   },
 
   ensureGridAppView(projectId, appId, machine) {
-    // Only a user-folder app needs its machine named (#82)
     const own = projectId ? null : (machine ?? null)
     const key = gridAppViewKey(projectId, appId, own)
     if (get().pinnedViews.some((p) => p.key === key)) return
@@ -425,7 +382,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
         recover = true
         return platform.apps.openView(pv.appId, pv.projectId, pv.machine ?? undefined, openKey, reclaim)
       })
-      // Closed or blocked while opening: released, or an unseen view holds the app for good
       const now = get().pinnedViews.find((p) => p.key === key)
       if (!now || now.phase !== 'opening') {
         void platform.apps.closeView(v.instanceId).catch(() => {})
@@ -460,7 +416,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
       return {
         pinnedViews: s.pinnedViews.filter((p) => p.key !== key),
         ...(focused ? { focusedApp: null } : {}),
-        // Back to the session viewed before (`focusedSessionId` is untouched)
         ...(focused && s.view === 'app' ? { view: 'focus' as const } : {}),
       }
     })
@@ -474,10 +429,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     const patch = (fn: (p: PinnedView) => PinnedView) =>
       set((s) => ({ pinnedViews: s.pinnedViews.map((p) => (p.key === key ? fn(p) : p)) }))
     if (pv.instanceId) void platform.apps.closeView(pv.instanceId).catch(() => {})
-    /*
-     * `restarting`, not `idle`: an idle view reopens at once, and an open that reaches the host before `restart` would be
-     * torn down by it. No "Updated" mark either: that is for a view that followed new code.
-     */
     patch((p) => ({ ...p, phase: 'restarting', instanceId: null, toolInput: undefined, toolResult: undefined, error: null, codeStamp: null, stale: false, updatedAt: null }))
     try {
       await platform.apps.restart(pv.appId, pv.projectId, pv.machine ?? undefined)
@@ -490,7 +441,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   async stopApp({ key, appId, projectId, machine }) {
     const platform = get().platform
     if (!platform) return
-    // Its open view closes first: it holds the app, and reopening would start it again
     if (get().pinnedViews.some((p) => p.key === key)) {
       await pinnedFrames.get(key)?.teardown().catch(() => {})
       get().closeApp(key)
@@ -507,12 +457,9 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
     const pv = get().pinnedViews.find((p) => p.key === key)
     if (!platform || !pv || pv.phase !== 'open' || !pv.instanceId) return
     const instanceId = pv.instanceId
-    // Teardown before it comes down (per spec), so the view can save or clean up
     await pinnedFrames.get(key)?.teardown().catch(() => {})
-    // Another path (restart, lost trust) brought it down meanwhile
     if (get().pinnedViews.find((p) => p.key === key)?.instanceId !== instanceId) return
     void platform.apps.closeView(instanceId).catch(() => {})
-    // `idle` makes the view reopen it: the same slot, a fresh instance
     set((s) => ({
       pinnedViews: s.pinnedViews.map((p) =>
         p.key === key
@@ -525,7 +472,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
   async reloadInlineView(sessionId, callId) {
     const v = get().inlineViews[sessionId]?.[callId]
     if (!v || v.state !== 'live') return
-    // Not held by the host, it cannot reopen: closed rather than left as stale HTML
     if (!v.kept) return get().closeInlineView(sessionId, callId, 'Closed because the app now runs new code')
     await get().closeInlineView(sessionId, callId, "Reopening with the app's new code")
     await get().reopenInlineView(sessionId, callId)
@@ -540,7 +486,6 @@ export const appActions = (set: StoreSet, get: StoreGet): AppActions => ({
 
 })
 
-// The next read looks at the project afresh (#1141)
 export function forgetArrivalsOf(get: StoreGet, set: StoreSet, projectId: string): void {
   const s = get()
   if (!(projectId in s.appsSeen) && !s.appArrivals.some((a) => a.projectId === projectId)) return
@@ -549,7 +494,6 @@ export function forgetArrivalsOf(get: StoreGet, set: StoreSet, projectId: string
   get().saveWorkspace()
 }
 
-// Each app a trusted project gained is an inbox notice once (#1141), saved with the workspace so a reload is silent
 function noteArrivals(get: StoreGet, set: StoreSet): void {
   const s = get()
   const trusted = new Set(Object.values(s.projects).filter((p) => p.trusted).map((p) => p.id))

@@ -1,12 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { setup } from './project-screen.js'
 
-/**
- * Settings → Machines lists who else holds full access to a linked machine, and withdraws it (#1405): each full
- * credential the machine's `centralu serve` holds besides this computer's own. Against the mock, which plays the hub's
- * `machine_status` with what the machine's connection line named; the revoke over ssh is links/links.test.ts. A
- * function, because it runs in Chromium and in WebKit: the desktop app is WKWebView.
- */
 export function machineCredentialsTests(): void {
   test('a machine with other full credentials names each, and Revoke withdraws one', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
@@ -31,7 +25,6 @@ export function machineCredentialsTests(): void {
     })
     const list = page.getByTestId('machine-credentials-box')
     await expect(list).toContainText('2 others also have full access to this machine')
-    // The label is the asker's own word, never checked: shown quoted
     await expect(page.getByTestId('machine-credential-bbbb2222')).toContainText('"agent-script"')
     await page.getByTestId('machine-credential-revoke-bbbb2222').click()
     await expect(page.getByTestId('machine-credential-bbbb2222')).toHaveCount(0)
@@ -69,7 +62,6 @@ export function machineCredentialsTests(): void {
     await expect(page.getByTestId('machine-own-credential-gone-box')).toContainText("This computer's own access there was replaced or withdrawn")
   })
 
-  // #1405 review: the machine's serve.json made unreadable there. The row said nothing, then that this computer's access was taken
   test("a machine whose credential file cannot be read says so, and not that this computer's access was taken", async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     await page.getByTestId('open-settings').click()
@@ -91,7 +83,6 @@ export function machineCredentialsTests(): void {
     await expect(page.getByTestId('machine-own-credential-gone-box')).toHaveCount(0)
   })
 
-  // Owner's wording (#1405): used, then withdrawn before any read listed it; nothing left to revoke
   test('one used and then withdrawn is said so, and it is the only line when no other credential is left', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     await page.getByTestId('open-settings').click()

@@ -3,27 +3,10 @@ import { chmodSync, cpSync, mkdirSync, readdirSync, utimesSync, writeFileSync } 
 import { join } from 'node:path'
 import { fixtureGit, tempRoot } from '../temp-dir.test-helpers.js'
 
-/**
- * A repository that came from somewhere (#407): a folder copied the way a zip extract lands, with every program a git
- * read could be talked into running planted in its own `.git`. Each leaves a marker file named after itself.
- *
- * Planted: the `post-index-change`, `post-checkout` and `reference-transaction` hooks; a filter driver with clean and
- * smudge commands; a diff driver with textconv and an external command; `core.fsmonitor`; and `gpg.program` with
- * `log.showSignature`, against a commit that carries a signature header. With `processFilter`, also a long-running filter
- * process on `b.dat`: opt-in, as it does not speak git's protocol and fails the trusted read that reaches it. The copy has
- * a tracked file changed since the commit, tracked files whose stat data no longer matches the index (so status has to
- * hash them), an untracked file and an ignored one.
- *
- * The scripts are `sh`, which Git for Windows runs too, with forward slashes so its shell reads a path, not escapes.
- */
 export type PlantedRepo = {
-  /** The copied repository, the folder a person would add as a project */
   dir: string
-  /** Everything this made, to remove afterwards */
   root: string
-  /** The commit with the signature header, which changes a.txt */
   signed: string
-  /** Names of the planted programs that ran, sorted */
   ran: () => string[]
 }
 
@@ -51,7 +34,6 @@ export function plantedRepo(opts: { processFilter?: boolean } = {}): PlantedRepo
   git('add', '-A')
   git('commit', '-qm', 'init')
 
-  // A commit with a signature header: `log.showSignature` hands it to `gpg.program` to verify
   writeFileSync(join(src, 'a.txt'), 'hello\nsigned\n')
   git('add', 'a.txt')
   const tree = git('write-tree').trim()
@@ -73,17 +55,11 @@ export function plantedRepo(opts: { processFilter?: boolean } = {}): PlantedRepo
   git('update-ref', 'refs/heads/main', signed)
   git('reset', '-q', '--hard')
 
-  /*
-   * A long-running filter process is the one driver kind status prefers over clean and smudge, so
-   * it lives on a second driver that only `b.dat` uses — on the same driver it would hide whether
-   * clean and smudge are turned off.
-   */
   writeFileSync(join(src, '.gitattributes'), '*.txt filter=planted diff=planted\n*.dat filter=batch\n')
   writeFileSync(join(src, 'b.dat'), 'data\n')
   git('add', '.gitattributes', 'b.dat')
   git('commit', '-qm', 'batch')
 
-  // Planted only now, so nothing above ran them
   const script = (name: string, body: string) => {
     const path = join(tools, `${name}.sh`)
     writeFileSync(path, `#!/bin/sh\nprintf ran > "${posix(join(markers, name))}"\n${body}\n`)
@@ -104,11 +80,6 @@ export function plantedRepo(opts: { processFilter?: boolean } = {}): PlantedRepo
   }
   if (opts.processFilter) git('config', 'filter.batch.process', script('process', 'exit 1'))
 
-  /*
-   * The copy: new inodes and times, as a zip extract leaves them. `c.txt` and `b.dat` keep their
-   * content and size, so status cannot tell from the size alone and hashes them, through their
-   * filters. Then work on top.
-   */
   cpSync(src, dir, { recursive: true })
   const later = new Date(Date.now() + 60_000)
   for (const name of ['c.txt', 'b.dat']) utimesSync(join(dir, name), later, later)

@@ -1,7 +1,3 @@
-/**
- * The host through RPC with an in-memory adapter: past sessions, resuming and catching up on a conversation.
- * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,11 +25,6 @@ beforeEach(() => {
 
 const addProject = () => trustedProject(rpc, tmpdir()) as Promise<{ id: string; path: string }>
 
-/**
- * Loading past sessions (FR-10 extension).
- * The path for taking over a conversation the tool already has — the list and body come from the
- * adapter's official API.
- */
 describe('loading past sessions', () => {
   class ListingAdapter extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
@@ -81,7 +72,6 @@ describe('loading past sessions', () => {
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const res = await m.externals.listExternalSessions(p.id, 'claude', 30)
     expect(res).toMatchObject({ supported: false, reason: 'codex needs an update', sessions: [] })
-    // Even if the listing dies, the creation path is unaffected.
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     expect(s.id).toBeTruthy()
   })
@@ -107,11 +97,9 @@ describe('loading past sessions', () => {
       ['user', 'fix the test'],
       ['assistant', 'Fixed it.'],
     ])
-    // A loaded conversation does not summon the person — an unread badge must not appear.
     const after = m.table.listSessions().find((x) => x.id === s.id)!
     expect(after.lastReadSeq).toBe(after.lastSeq)
     expect(after.lastSeq).toBe(2)
-    // The session name comes from the resumed conversation.
     expect(after.name).toBe('fix the test')
   })
 
@@ -137,14 +125,6 @@ describe('loading past sessions', () => {
   })
 })
 
-/**
- * On the wake-up path there are times it does not have to pay **the cost of re-reading the external record**. This catch-up is
- * the correction that pulls in what was said outside the app (in the tool's terminal), and reading the whole transcript every
- * time, even when nothing was written outside, costs more the longer the conversation is — measured at 48.6MB / 8.9s on a
- * 775-turn codex thread, and that 8.9s is paid **before the first message goes out**. Three contracts hold here: do not read if
- * nothing changed, read if it changed, and **read if it is unknown.** The last one matters most — folding "unknown" into
- * "unchanged" means whatever was said outside never comes in, ever.
- */
 describe('a record unchanged outside is not read again', () => {
   class SyncAdapter extends FakeAdapter {
     updatedAt = 100
@@ -159,7 +139,6 @@ describe('a record unchanged outside is not read again', () => {
       return [{ role: 'user' as const, text: 'something said outside' }]
     }
   }
-  /** A tool that cannot give a list — there is no way to know the timestamp. */
   class BlindAdapter extends FakeAdapter {
     reads = 0
     async readExternalHistory() {
@@ -168,7 +147,6 @@ describe('a record unchanged outside is not read again', () => {
     }
   }
 
-  /** Standing a new host up on the same store = turning the app off and on (the cache is empty, but the marker remains). */
   const relaunch = (a: AgentAdapter) => {
     const adapters = new Map<ToolName, AgentAdapter>([['claude', a]])
     const m = testHost(store, adapters, (e) => events.push(e))
@@ -181,7 +159,7 @@ describe('a record unchanged outside is not read again', () => {
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
-    await m.tenure.disposeAll() // The state after a host restart: the record exists, only the process is missing.
+    await m.tenure.disposeAll()
     return s.id
   }
 
@@ -192,17 +170,12 @@ describe('a record unchanged outside is not read again', () => {
     const first = relaunch(a)
     await first.call('agents.send', { sessionId: id, text: 'continue' })
     expect(a.reads).toBe(1)
-    /*
-      Fetching the list is **a cost paid regardless** (externalGone already asks "does this
-      conversation still exist?"). This is evidence of nothing more than not throwing away the
-      updatedAt that rides along in that answer — no extra round trip was added.
-    */
     expect(a.lists).toBe(1)
 
     await first.m.tenure.disposeAll()
     const second = relaunch(a)
     await second.call('agents.send', { sessionId: id, text: 'once more' })
-    expect(a.reads).toBe(1) // Nothing changed outside, so the 48.6MB is not fetched again.
+    expect(a.reads).toBe(1)
   })
 
   it('reads when the conversation continued outside — saving effort must not mean missing it', async () => {
@@ -214,7 +187,7 @@ describe('a record unchanged outside is not read again', () => {
     expect(a.reads).toBe(1)
 
     await first.m.tenure.disposeAll()
-    a.updatedAt = 200 // The conversation continued in the terminal.
+    a.updatedAt = 200
     const second = relaunch(a)
     await second.call('agents.send', { sessionId: id, text: 'once more' })
     expect(a.reads).toBe(2)
@@ -233,12 +206,6 @@ describe('a record unchanged outside is not read again', () => {
     expect(a.reads).toBe(2)
   })
 
-  /*
-   * A tool with a writer lock (codex): nothing outside can write while we hold the handle. So a
-   * timestamp taken at the moment we let go can mean "every change older than this is ours."
-   * Without this, updatedAt climbs on every in-app turn, and a daily session's first wake-up of
-   * the morning always paid for a full read (measured at 48.6MB / 8.9s).
-   */
   class LockingAdapter extends SyncAdapter {
     override readonly capabilities: AdapterCapabilities = {
       approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: true, backgroundTasks: false,
@@ -252,14 +219,13 @@ describe('a record unchanged outside is not read again', () => {
     const s = (await first.call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
-    // Talked inside the app — the tool's updatedAt climbs (all of it is ours, since it is before release).
     await first.call('agents.send', { sessionId: s.id, text: 'do the work' })
     a.updatedAt = Date.now() - 1000
-    await first.m.tenure.disposeAll() // The marker gets stamped here.
+    await first.m.tenure.disposeAll()
 
     const second = relaunch(a)
     await second.call('agents.send', { sessionId: s.id, text: 'continue' })
-    expect(a.reads).toBe(0) // Everything that changed is something we said — the full transcript is not read.
+    expect(a.reads).toBe(0)
   })
 
   it('a locking tool still reads if something is written outside after release — the marker is laziness, not earmuffs', async () => {
@@ -271,34 +237,28 @@ describe('a record unchanged outside is not read again', () => {
     }
     await first.m.tenure.disposeAll()
 
-    a.updatedAt = Date.now() + 60_000 // Continued in the terminal after release.
+    a.updatedAt = Date.now() + 60_000
     const second = relaunch(a)
     await second.call('agents.send', { sessionId: s.id, text: 'continue' })
     expect(a.reads).toBe(1)
   })
 
   it('a tool without a lock gets no marker stamped — something written outside while it was alive must not disappear', async () => {
-    const a = new SyncAdapter() // exclusiveWriter: false (the shape of claude)
+    const a = new SyncAdapter()
     const first = relaunch(a)
     const p = (await trustedProject(first.call, tmpdir())) as { id: string }
     const s = (await first.call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as {
       id: string
     }
-    // Also written outside while alive (possible because claude has no lock).
     a.updatedAt = Date.now() - 1000
     await first.m.tenure.disposeAll()
 
     const second = relaunch(a)
     await second.call('agents.send', { sessionId: s.id, text: 'continue' })
-    expect(a.reads).toBe(1) // If the marker had covered that message, this would be 0.
+    expect(a.reads).toBe(1)
   })
 })
 
-/**
- * What hiding means: **it clears the conversation from Centralu's list only.**
- * The conversation still remains in the tool (claude/codex), so it must be recoverable through
- * "past conversations." If that path is blocked, hiding becomes deletion in all but name.
- */
 describe('a deleted session can be recovered from the past-conversations list', () => {
   class ListingAdapter2 extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
@@ -324,41 +284,21 @@ describe('a deleted session can be recovered from the past-conversations list', 
       resumeExternalId: 'ext-past', importHistory: true,
     })) as { id: string }
 
-    // While it is in the list, it is blocked from being opened again — and it also reports which session it
-    // is open as.
     const listed = (await m.externals.listExternalSessions(p.id, 'claude', 30)).sessions[0]!
     expect(listed.imported).toBe(true)
     expect(listed.importedAs).toBe(s.id)
 
     await m.archive.trash.trashSession(s.id)
 
-    /*
-      A deleted session **must be recoverable** from the past-conversations list. Blocking it here
-      makes deletion look like it burned down the tool's record too — the sentence the delete
-      dialog promises (the conversation stays in the tool, and can be pulled back out via
-      + → Past conversations) is exactly this assertion.
-    */
     expect((await m.externals.listExternalSessions(p.id, 'claude', 30)).sessions[0]!.imported).toBe(false)
   })
 })
 
-/**
- * When the tool has no record of the conversation we are trying to resume.
- *
- * Measured: resuming anyway starts the process and the first turn dies with
- * error_during_execution — not a silent success (that would be worst), but it tells the user
- * nothing about the cause.
- *
- * And the cause is not necessarily a deletion. The tool files conversations **by working
- * directory**, so "not found" also means "this folder moved" — which is what actually happened
- * in issue #28. These tests hold the message to the observation.
- */
 describe('when the tool cannot find the conversation', () => {
   class GoneAdapter extends FakeAdapter {
     override readonly capabilities: AdapterCapabilities = {
       approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
     }
-    /** The list of ids the tool will answer that it has. */
     present: string[] = ['ext-1']
     failList = false
     async listExternalSessions() {
@@ -374,11 +314,6 @@ describe('when the tool cannot find the conversation', () => {
     return { a, m, call: createRpcHandler(m, adapters) }
   }
 
-  /*
-   * The folder move of the Assistant's rename (#2532): Codex lists a thread under the folder it started in, even after a resume
-   * names the new one, so a moved session's conversation is listed under `<data>/orchestrator` only. Through the real start path:
-   * the check before the resume finds it there, and the resume goes to the new folder
-   */
   it('finds a conversation the tool files under the folder before the Assistant’s rename, and resumes it in the new one (#2532)', async () => {
     const data = mkdtempSync(join(tmpdir(), 'cc-moved-'))
     vi.stubEnv('CC_DATA_DIR', data)
@@ -406,35 +341,22 @@ describe('when the tool cannot find the conversation', () => {
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     const startedIn = a.lastCwd
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
 
-    a.present = [] // the tool no longer lists it — an absence is all we actually know
+    a.present = []
     const r = await m.processes.resumeSession(s.id)
 
     expect(r.resumed).toBe(false)
-    /*
-     * It must not assert `/was deleted in Claude Code/`, which would pin a lie in place. All the tool reported was an absence,
-     * and an absence has two causes we cannot tell apart from here: removed there, or the folder moved (issue #28). So: report
-     * the observation, name the directory we looked in, claim no deletion nobody witnessed.
-     */
     expect(r.reason).toMatch(/has no record of this conversation/)
     expect(r.reason).toContain(startedIn!)
     expect(r.reason).not.toMatch(/delete/i)
-    // The record must remain readable — this does not delete the session.
     expect(m.table.listSessions().find((x) => x.id === s.id)).toBeDefined()
   })
 
-  /*
-   * codex limits a conversation to one writer ("already has an active writer"). Papered over as "codex app-server exited" by
-   * the time it reached the screen, this failure would tell the person a process had died when it had not, with no way out. The
-   * reason has to arrive as a **signal**, not a sentence, for the UI to say the conversation is open elsewhere.
-   */
   it('gives a locked signal along with the failure when another side holds the conversation', async () => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
 
     a.failCreate = Object.assign(new Error('This conversation is already open elsewhere'), {
@@ -446,12 +368,10 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.lockedElsewhere).toBe(true)
   })
 
-  /** An ACP tool that cannot list outside a session says it in the failed open (#1676): the same words, with no list asked */
   it('answers a conversation the tool itself says is gone as it answers one missing from the list', async () => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    // The agent wrote into it: its conversation is something to lose (a session it never wrote into starts over, below)
     store.messages.appendMessages([{ sessionId: s.id, seq: 1, role: 'assistant', kind: 'text', payload: { text: 'Done.' }, ts: 1 }])
     await m.tenure.disposeAll()
 
@@ -464,12 +384,7 @@ describe('when the tool cannot find the conversation', () => {
     expect(r.lockedElsewhere).toBeUndefined()
   })
 
-  /*
-   * #2479, #1676: a tool that keeps a conversation only once a model turn has run refuses a session opened and never
-   * answered at every wake. Nothing of it exists to lose, and once idle sessions sleep each one would hit it.
-   */
   describe('a conversation the tool says is gone, in a session the agent never wrote into', () => {
-    /** The tool refuses to load a conversation once `refuse` is set, and opens a new one (the next id of `ids`) when given none */
     class ForgetsUnanswered extends FakeAdapter {
       opened: (string | undefined)[] = []
       ids = ['ext-old', 'ext-new']
@@ -497,13 +412,11 @@ describe('when the tool cannot find the conversation', () => {
 
     it('starts a new conversation instead of failing, and keeps it for the next wake', async () => {
       const { a, m, id } = await open()
-      // What the person typed is no conversation lost either: the agent never answered it
       store.messages.appendMessages([{ sessionId: id, seq: 1, role: 'user', kind: 'text', payload: { text: 'hello' }, ts: 1 }])
       const r = await m.processes.resumeSession(id)
       expect(r.resumed).toBe(true)
       expect(a.opened).toEqual(['ext-old', undefined])
       expect(m.table.listSessions().find((x) => x.id === id)?.externalId).toBe('ext-new')
-      // The next wake resumes the new one, with no second start-over
       await m.tenure.disposeAll()
       a.opened = []
       store.messages.appendMessages([{ sessionId: id, seq: 2, role: 'assistant', kind: 'text', payload: { text: 'hi' }, ts: 2 }])
@@ -542,7 +455,6 @@ describe('when the tool cannot find the conversation', () => {
     })
   })
 
-  // Sessions are no longer forked (owner 12-07, docs/protocol.md §3.2): an older window's "Continue in a fork" is refused as unknown
   it("answers an older window's agents.forkConversation as an unknown method, and the session stays as it was", async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
@@ -554,7 +466,6 @@ describe('when the tool cannot find the conversation', () => {
     expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBe(before)
   })
 
-  // Listing starts the tool, before any start, so the start's own gate would come too late (#2643)
   it("reads no tool's list of past conversations in a project no longer trusted (#2643)", async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
@@ -581,14 +492,11 @@ describe('when the tool cannot find the conversation', () => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
 
     a.failList = true
     const r = await m.processes.resumeSession(s.id)
 
-    // Blocking a perfectly fine session just because it could not be confirmed would cut off the conversation
-    // over nothing more than the tool being briefly slow.
     expect(r.resumed).toBe(true)
   })
 
@@ -598,20 +506,13 @@ describe('when the tool cannot find the conversation', () => {
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
 
-    // Resume issues a new id so external_id is not ext-1, but the original still exists.
     a.present = ['ext-1']
     expect((await m.processes.resumeSession(s.id)).resumed).toBe(true)
   })
 })
 
-/**
- * The tool refuses when there are two writers for one conversation
- * (codex: "thread … already has an active writer"). The raw message explains nothing to the
- * user, so we intercept it first and report **who is holding it**.
- */
 describe('the same conversation is not opened by two at once', () => {
   class ResumeAdapter extends FakeAdapter {
     async listExternalSessions() {
@@ -640,7 +541,6 @@ describe('the same conversation is not opened by two at once', () => {
         projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
       }),
     ).rejects.toThrow(/already open in the ".*" session/)
-    // No half-created session is left behind.
     expect(m.table.listSessions()).toHaveLength(1)
   })
 
@@ -651,7 +551,7 @@ describe('the same conversation is not opened by two at once', () => {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })
 
-    await m.tenure.disposeAll() // Once the process is cleaned up, nothing holds it.
+    await m.tenure.disposeAll()
 
     const second = await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
@@ -660,15 +560,8 @@ describe('the same conversation is not opened by two at once', () => {
   })
 })
 
-/**
- * A person can start in Centralu, move to working with the tool's terminal, and come back.
- * Whatever was said in between piles up only in the tool while our screen stays frozen — since
- * the model remembers everything, **only the screen falling out of sync** makes this more
- * confusing. Catch up on wake-up.
- */
 describe('catching up on a conversation continued outside', () => {
   class SyncAdapter extends FakeAdapter {
-    /** The conversation the tool holds (this grows when continued from the terminal). */
     toolHistory: HistoryMessage[] = []
     async listExternalSessions() {
       return [{ externalId: 'ext-1', title: 'Conversation', updatedAt: 1 }]
@@ -700,17 +593,14 @@ describe('catching up on a conversation continued outside', () => {
     })) as { id: string }
     expect(await texts(call, s.id)).toEqual(['First question', 'First answer'])
 
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
 
-    // Work continued in the terminal in the meantime.
     a.toolHistory.push({ role: 'user', text: 'something said in the terminal' }, { role: 'assistant', text: 'a terminal answer' })
 
     await m.processes.resumeSession(s.id)
 
     expect(await texts(call, s.id)).toEqual(['First question', 'First answer', 'something said in the terminal', 'a terminal answer'])
     expect(events.some((e) => e.type === 'history_synced')).toBe(true)
-    // #1639: words read from the tool's record carry no input id, and say so, so they never read as rows an older build wrote
     const rows = (await call('messages.load', { sessionId: s.id, limit: 200 })) as { role: string; payload: { text?: string; transcript?: boolean } }[]
     expect(rows.find((r) => r.payload.text === 'something said in the terminal')?.payload.transcript).toBe(true)
   })
@@ -723,17 +613,12 @@ describe('catching up on a conversation continued outside', () => {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
 
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
     await m.processes.resumeSession(s.id)
 
     expect(await texts(call, s.id)).toEqual(['First question'])
   })
 
-  /*
-   * #303: Codex's record names where it compacted (`contextCompaction` in thread/read), and a live compaction leaves
-   * a marker. The record's compaction point is stored as that same marker — once, whether it was seen live or not.
-   */
   const rows = async (call: ReturnType<typeof createRpcHandler>, id: string) =>
     ((await call('messages.load', { sessionId: id, limit: 200 })) as { kind: string; payload: { text?: string; type?: string } }[])
       .map((r) => (r.kind === 'marker' ? `[${r.payload.type}]` : r.payload.text))
@@ -758,10 +643,8 @@ describe('catching up on a conversation continued outside', () => {
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
-    // A /compact while the app watched: the adapter's marker is stored live
     a.last!.emitEvent({ type: 'compaction', sessionId: s.id, failed: false })
     await m.tenure.disposeAll()
-    // The tool's record has that compaction too, then work continued in the terminal, compacting once more there
     a.toolHistory.push(compaction, { role: 'user', text: 'said in the terminal' }, compaction, { role: 'assistant', text: 'a terminal answer' })
     await m.processes.resumeSession(s.id)
     expect(await rows(call, s.id)).toEqual([
@@ -769,10 +652,6 @@ describe('catching up on a conversation continued outside', () => {
     ])
   })
 
-  /*
-   * #843: the tool's record holds a turn's tool calls too, read by the adapter's live normalizer. They are stored as
-   * the rows the same events leave live, and once: a call that ran while the app watched is already ours.
-   */
   const toolCall = (callId: string, command: string): HistoryEvent => ({ type: 'tool_call', sessionId: '', callId, summary: { tool: 'Bash', title: command, paths: [] }, input: { command } })
   const toolResult = (callId: string, output: string): HistoryEvent => ({ type: 'tool_result', sessionId: '', callId, ok: true, summary: output, output })
   const recorded = (e: HistoryEvent) => ({ role: 'system', event: e }) as const
@@ -796,7 +675,6 @@ describe('catching up on a conversation continued outside', () => {
       expect.objectContaining({ type: 'tool_call', sessionId: imported.id, callId: 'tu1' }),
       expect.objectContaining({ type: 'tool_result', sessionId: imported.id, callId: 'tu1' }),
     ])
-    // The same call made while the app watched leaves the same rows
     const watched = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
     for (const e of [toolCall('tu1', 'ls'), toolResult('tu1', 'a.txt')]) a.last!.emitEvent({ ...e, sessionId: watched.id })
     const live = (await call('messages.load', { sessionId: watched.id, limit: 200 })) as StoredMessage[]
@@ -810,12 +688,10 @@ describe('catching up on a conversation continued outside', () => {
     const s = (await call('agents.createSession', {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
-    // While the app watched: the model said something and ran a command, then the process went away
     a.last!.emitEvent({ type: 'message_delta', sessionId: s.id, role: 'assistant', text: 'Let me look' })
     a.last!.emitEvent({ ...toolCall('tu1', 'ls'), sessionId: s.id })
     a.last!.emitEvent({ ...toolResult('tu1', 'a.txt'), sessionId: s.id })
     await m.tenure.disposeAll()
-    // The tool's record has that call too, then work went on in the terminal with a call of its own
     a.toolHistory.push(
       { role: 'assistant', text: 'Let me look' },
       recorded(toolCall('tu1', 'ls')),
@@ -833,10 +709,6 @@ describe('catching up on a conversation continued outside', () => {
     ])
   })
 
-  /*
-   * The stretch of events after our last message need not match the record's order, nor start with one we hold
-   * (#843): every event our record holds there is skipped, wherever it stands, and only the others are stored.
-   */
   const label = (r: StoredMessage) =>
     r.kind === 'text' ? (r.payload as { text: string }).text : r.kind === 'marker' ? `[${(r.payload as { type: string }).type}]` : `${r.kind}:${(r.payload as { callId: string }).callId}`
   const catchUp = async (live: NormalizedEvent[], outside: HistoryMessage[]) => {
@@ -855,7 +727,6 @@ describe('catching up on a conversation continued outside', () => {
   }
 
   it('parallel calls the host saw start, listed by the record each with its result, are stored once', async () => {
-    // Live, both calls started before the host went away; the thread lists each call with its result
     const rows = await catchUp(
       [toolCall('tc1', 'a'), toolCall('tc2', 'b')],
       [recorded(toolCall('tc1', 'a')), recorded(toolResult('tc1', 'A')), recorded(toolCall('tc2', 'b')), recorded(toolResult('tc2', 'B')), { role: 'assistant', text: 'done' }],
@@ -896,13 +767,6 @@ describe('catching up on a conversation continued outside', () => {
     expect(rows).toEqual(['List the files', 'Let me look', '[compaction]', 'tool_call:tc1', 'after'])
   })
 
-  /*
-   * #1618, seen with real Claude Code: an update cut a turn, Centralu continued it with its note through its own
-   * channel (`deliverMail`: a notice line, no row of the note's words), the continued turn made calls, and the host
-   * stopped. At the next wake the record has, after our last words, the CLI's "No response requested." where it resumed
-   * the cut turn, then the note, then the calls we hold. Anchored on the words, the note was stored as the person's
-   * message and every call after it a second time.
-   */
   const continuedTurn = async (note: HistoryMessage) => {
     const { a, m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
@@ -912,7 +776,6 @@ describe('catching up on a conversation continued outside', () => {
     })) as { id: string }
     const live: NormalizedEvent[] = [
       toolCall('tc1', 'sleep 6'), toolResult('tc1', ''),
-      // What `deliverMail` leaves where the note went in
       { type: 'notice', sessionId: '', level: 'info', from: 'Centralu', label: 'update', text: 'Centralu was updated during this turn' },
       toolCall('tc2', 'sleep 6'), toolResult('tc2', ''), toolCall('tc3', 'sleep 6'),
     ]
@@ -935,7 +798,6 @@ describe('catching up on a conversation continued outside', () => {
   })
 
   it("never stores Centralu's own Continue note as the person's message, also where the tool keeps no id of Centralu's, and no call twice (#1626 review)", async () => {
-    // Codex keeps no id of ours, and a reader that finds none gives the note unmarked: it is Centralu's own exact text
     expect(await continuedTurn({ role: 'user', text: UPDATE_CONTINUE_TEXT })).toEqual([...held, 'No response requested.'])
   })
 
@@ -964,9 +826,7 @@ describe('catching up on a conversation continued outside', () => {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
 
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
-    // The tool's whole history changed (e.g. the earlier part was lost to compaction).
     a.toolHistory = [{ role: 'user', text: 'a completely different conversation' }]
     await m.processes.resumeSession(s.id)
 
@@ -974,18 +834,6 @@ describe('catching up on a conversation continued outside', () => {
   })
 })
 
-/**
- * Catch-up for a session whose cwd differs from the project path (M4 P-6).
- *
- * The wake-up catch-up looked for history by **the project path**. The list lookup in the same
- * function was already asking by the session's actual cwd (`cwdFor`), but the line that reads
- * history alone used a different key. Measured against the installed SDK (0.3.263): asking by
- * the project path gets a worktree session 2 hits (found via the SDK extra described at
- * `CwdFiledAdapter` in manager.test-helpers.ts), and a session born in a folder that is not a
- * worktree of that repository gets **0 hits**. In M4, the cwd of a
- * session that creates a user-folder app is exactly that kind of folder — whatever was continued
- * in the terminal never reaches the screen.
- */
 describe('catches up a session even when its cwd differs from the project path (M4 P-6)', () => {
   it("a session born in a folder outside the project catches up from that folder's history", async () => {
     const a = new CwdFiledAdapter()
@@ -997,10 +845,8 @@ describe('catches up a session even when its cwd differs from the project path (
     try {
       const p = (await trustedProject(call, projectDir)) as { id: string }
       const s = (await call('agents.createSession', { projectId: p.id, cwd: appDir, tool: 'claude' })) as { id: string }
-      await m.tenure.disposeAll() // put to sleep (the same state as a host restart)
+      await m.tenure.disposeAll()
 
-      // The conversation continued in the terminal in the meantime — the record piled up under the folder the
-      // session was born in.
       a.toolHistory = [
         { role: 'user', text: 'something said in the terminal' },
         { role: 'assistant', text: 'a terminal answer' },
@@ -1012,7 +858,6 @@ describe('catches up a session even when its cwd differs from the project path (
         .filter(Boolean)
       expect(texts).toEqual(['something said in the terminal', 'a terminal answer'])
       expect(events.some((e) => e.type === 'history_synced' && e.sessionId === s.id)).toBe(true)
-      // Where it found it is exactly where it asked — it never once asked the project path.
       expect(a.readFrom).toEqual([appDir])
     } finally {
       rmSync(projectDir, { recursive: true, force: true })
@@ -1021,24 +866,9 @@ describe('catches up a session even when its cwd differs from the project path (
   })
 })
 
-/**
- * Claude gives the external id via system/init, **asynchronously**.
- * So refreshing right after creating a session and before saying anything finds it still absent
- * (dogfooding: "Could not load the session identifier").
- */
-/**
- * When the tool **hangs** while starting, that fact has to come back as the reason (the real
- * resume incident).
- *
- * Waiting with no cap means the outer RPC gives up at 30s with "RPC timed out," while the
- * sessions module's in-progress (resuming) promise stays unresolved, so Retry **rejoined that same stuck
- * promise** — the screen shows a Retry button, but nothing actually retries. Now it fails at 25s
- * with a named stage, and the instant it fails resuming resolves, so Retry becomes a real retry.
- */
 describe('when resuming hangs', () => {
   it('a hung spawn fails with a named stage, and Retry starts fresh', async () => {
     const s = await rpc('agents.createSession', { projectId: (await addProject()).id, cwd: tmpdir(), tool: 'claude' }) as { id: string }
-    // Bring down only the process (the same state as a host restart).
     await mgr.tenure.disposeAll()
 
     vi.useFakeTimers()
@@ -1050,13 +880,11 @@ describe('when resuming hangs', () => {
       expect(r.resumed).toBe(false)
       expect(r.reason).toMatch(/Starting claude did not finish within 150 seconds/)
 
-      // Retry does not join the stuck promise — it starts fresh, and this time the spawn succeeds normally.
       adapter.hangCreate = false
       const retry = mgr.processes.resumeSession(s.id)
       await vi.advanceTimersByTimeAsync(1)
       expect((await retry).resumed).toBe(true)
 
-      // If the hung spawn arrives late, the sessions module reaps it — otherwise a process holding a thread leaks.
       adapter.resolveLate!()
       await vi.advanceTimersByTimeAsync(1)
       await Promise.resolve()
@@ -1071,7 +899,7 @@ describe('when the resume identifier does not exist yet', () => {
   class LateIdAdapter extends FakeAdapter {
     override async createSession(opts: CreateSessionOpts, emit: EventSink) {
       const h = await super.createSession(opts, emit)
-      h.externalId = null // has not arrived yet
+      h.externalId = null
       return h
     }
   }
@@ -1107,7 +935,6 @@ describe('when the resume identifier does not exist yet', () => {
     expect(r.reason).toMatch(/Lost this session's resume id/)
   })
 
-  // A boundary is written when a session changes tool; one that does not read (docs/stored-shapes.md rule 3) excuses nothing
   it('a fresh-start boundary that is not a number excuses no history since', async () => {
     const { m, call } = setup()
     const p = (await trustedProject(call, tmpdir())) as { id: string }
@@ -1121,19 +948,13 @@ describe('when the resume identifier does not exist yet', () => {
   })
 })
 
-/**
- * A session that was only loaded and never given a message never gets its external_id filled in
- * (because Claude delivers that value via system/init, asynchronously). But by definition such a
- * session has **the original it was resumed from** — that is what it should continue from.
- * Measured: there were sessions with ext=null . from=c1a50932 . 95 messages.
- */
 describe('resumes from the original it was imported from when there is no identifier', () => {
   class NoIdAdapter extends FakeAdapter {
     resumedWith: string | undefined
     override async createSession(opts: CreateSessionOpts, emit: EventSink) {
       this.resumedWith = opts.resumeExternalId
       const h = await super.createSession(opts, emit)
-      h.externalId = null // has not arrived yet (arrives once a message is sent)
+      h.externalId = null
       return h
     }
     async listExternalSessions() {
@@ -1156,33 +977,24 @@ describe('resumes from the original it was imported from when there is no identi
       resumeExternalId: 'ext-origin', importHistory: true,
     })) as { id: string }
 
-    // The state where the loaded history exists but the identifier is empty (the state actually measured).
     expect(m.table.listSessions().find((x) => x.id === s.id)!.externalId).toBeNull()
     expect((await call('messages.load', { sessionId: s.id, limit: 10 })) as unknown[]).not.toHaveLength(0)
 
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
     a.resumedWith = undefined
 
     const r = await m.processes.resumeSession(s.id)
 
     expect(r.resumed).toBe(true)
-    expect(a.resumedWith).toBe('ext-origin') // Resumed from the original.
+    expect(a.resumedWith).toBe('ext-origin')
   })
 })
 
-/**
- * When a message arrives at a sleeping session **twice at once** (a common combination: the
- * person + the Assistant), both saw "no process" and each revived it separately — two
- * processes started, and the one that started first got pushed out of the handle map and
- * orphaned forever, with no dispose ever called (TOCTOU).
- */
 describe('resuming happens once even with simultaneous messages', () => {
   class SlowAdapter extends FakeAdapter {
     creations = 0
     override async createSession(opts: CreateSessionOpts, emit: EventSink) {
       this.creations++
-      // A real adapter takes time for the process to start — the race happens in that window.
       await new Promise((r) => setTimeout(r, 20))
       return super.createSession(opts, emit)
     }
@@ -1195,7 +1007,6 @@ describe('resuming happens once even with simultaneous messages', () => {
     const call = createRpcHandler(m, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
     a.creations = 0
 
@@ -1209,12 +1020,6 @@ describe('resuming happens once even with simultaneous messages', () => {
   })
 })
 
-/**
- * Catching up on a conversation continued outside (in the terminal) — from **history that
- * accumulated as streaming**. Because a stored row is a delta chunk, comparing the last row
- * against the complete message would never match, so catch-up always found 0 hits (a silent
- * failure).
- */
 describe('catches up even from history accumulated as deltas', () => {
   class SyncAdapter2 extends FakeAdapter {
     toolHistory: { role: 'user' | 'assistant'; text: string }[] = []
@@ -1237,16 +1042,12 @@ describe('catches up even from history accumulated as deltas', () => {
       projectId: p.id, cwd: tmpdir(), tool: 'claude', resumeExternalId: 'ext-1', importHistory: true,
     })) as { id: string }
 
-    // The response streams in as chunks — storage merges it into one row (#66).
     const h = a.handleOf(s.id)!
     h.emitDelta('the first half ')
     h.emitDelta('and second half of the answer')
-    // In the tool's history, the same response remains as **one complete message**.
     a.toolHistory.push({ role: 'assistant', text: 'the first half and second half of the answer' })
 
-    // Bring down only the process (the same state as a host restart)
     await m.tenure.disposeAll()
-    // Work continued in the terminal in the meantime.
     a.toolHistory.push({ role: 'user', text: 'something said in the terminal' }, { role: 'assistant', text: 'a terminal answer' })
 
     await m.processes.resumeSession(s.id)
@@ -1254,32 +1055,17 @@ describe('catches up even from history accumulated as deltas', () => {
     const texts = ((await call('messages.load', { sessionId: s.id, limit: 200 })) as { payload: { text?: string } }[])
       .map((r) => r.payload.text)
       .filter(Boolean)
-    // Only the tail is appended, without duplication — neither 0 hits (not found) nor a full duplicate.
-    // The two streaming chunks are already one row in storage (#66)
     expect(texts).toEqual(['Question', 'the first half and second half of the answer', 'something said in the terminal', 'a terminal answer'])
     expect(events.some((e) => e.type === 'history_synced' && e.added === 2)).toBe(true)
   })
 })
 
-/**
- * Remembers the directory a session was created in (issue #28).
- *
- * The tool files a conversation under the working directory it was started in, and looks for it
- * there and nowhere else. Deriving that directory again on every start is therefore a promise
- * we cannot keep: rename the data folder, move a project, and a live session is suddenly
- * pointed at a place its history was never written to. That happened — the Assistant's cwd
- * followed a data-directory rename, the tool answered "not found", and the app reported a
- * deletion while an 821KB transcript sat untouched under the old path.
- */
 describe('resuming returns to where it was created', () => {
   it('launches in the directory the session started in, even if the project path changed', async () => {
     const startedIn = mkdtempSync(join(tmpdir(), 'cc-cwd-'))
     const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
-    // The session starts somewhere other than the project's path — which is what a rename
-    // leaves behind: the derived answer and the real one stop agreeing.
     const s = (await rpc('agents.createSession', { projectId: p.id, cwd: startedIn, tool: 'claude' })) as SessionInfo
 
-    // Restart the host — checks whether it reads the stored fact, not something left in memory.
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
     const restarted = testHost(store, adapters, () => {})
     adapter.lastCwd = null
@@ -1287,21 +1073,12 @@ describe('resuming returns to where it was created', () => {
     await createRpcHandler(restarted, adapters)('agents.resumeSession', { sessionId: s.id })
 
     expect(adapter.lastCwd).toBe(startedIn)
-    // Falling back to the project path would have the tool search a place with no record, and the answer
-    // would be "not found."
     expect(adapter.lastCwd).not.toBe(p.path)
     rmSync(startedIn, { recursive: true, force: true })
   })
 
-  /*
-   * Rows created before v14 have no stored path — the migration deliberately leaves the
-   * assistant NULL rather than touching the user's home. The first time we need the path we
-   * derive it once and write it down, so the next rename cannot move it either.
-   */
   it('an old session is decided once the first time it is needed, and is a fact from then on', async () => {
     const p = (await trustedProject(rpc, tmpdir())) as { id: string; path: string }
-    // Exactly how every pre-v14 row was written: upsertSession does not carry a cwd, so the
-    // column is NULL — the same state the migration leaves the Assistant in.
     store.sessions.upsertSession({
       id: 'old', projectId: p.id, kind: 'worker', tool: 'claude', externalId: 'ext-1', name: 'Old session',
       autoNamed: false, state: 'idle', lastReadSeq: 0, lastSeq: 0,

@@ -1,11 +1,3 @@
-/**
- * generated/ is what `pnpm codex:bindings` wrote, unedited (#1339, #1383).
- *
- * The adapter is compiled against these types, and they are light tier, so a hand edit (a field renamed to make
- * the build pass, say) would otherwise land unseen until the weekly drift run. `codex:bindings` writes the hash of
- * every file beside them (protocol-types.sha256), and this holds generated/ to it: a file edited, added or removed by
- * hand fails here, in every pull request's CI, unless the manifest changes with it, in plain sight.
- */
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -15,7 +7,6 @@ import { describe, expect, it } from 'vitest'
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const GENERATED = join(HERE, 'generated')
 
-/** The manifest's lines: path → sha256, and the Codex that wrote them */
 function manifest(text: string): { version: string; files: Map<string, string> } {
   const files = new Map<string, string>()
   let version = ''
@@ -27,7 +18,6 @@ function manifest(text: string): { version: string; files: Map<string, string> }
   return { version, files }
 }
 
-/** generated/ as it is: path (as the manifest writes it) → sha256 of the text */
 function onDisk(): Map<string, string> {
   const out = new Map<string, string>()
   for (const entry of readdirSync(GENERATED, { recursive: true, encoding: 'utf8' })) {

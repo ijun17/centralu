@@ -5,7 +5,6 @@ import { memoryUpdateFolder } from './update-resume.test-helpers.js'
 import { recordUpdateCut, recordUpdateEnded, UpdateResumeLists } from './update-resume.js'
 import { ENDED_MAX_AGE_MS, readEnded, restartEnded, RUN_RESTARTED_LINE, type EndedRun, type EndedTerminal } from './update-ended.js'
 
-/** A pty that is only what the services read: it keeps what was written to it and lets a test say what the shell printed */
 function fakePty() {
   const ptys: { written: string[]; print: (d: string) => void; end: (code: number) => void }[] = []
   const mod = {
@@ -30,7 +29,6 @@ const runnerOn = (mod: unknown) => {
   return svc
 }
 
-/** An OS with some folders on its disk, as a project's are */
 const diskWith = (...folders: string[]) => {
   const os = memoryOs({ as: 'posix' })
   for (const f of folders) os.files.mkdirSync(f, { recursive: true })
@@ -68,7 +66,6 @@ describe('what an update ends in the terminals and Run commands (#1902)', () => 
     svc.run('/work/app', 'pnpm dev', 100, 30, 'AGAIN\r\n')
     fake.ptys[0]!.print('ready\r\n')
     expect(svc.log('/work/app', 'pnpm dev')?.history).toBe('AGAIN\r\nready\r\n')
-    // Without a line (every other run) the log is the process's output alone
     svc.run('/work/app', 'pnpm test')
     fake.ptys[1]!.print('ok\r\n')
     expect(svc.log('/work/app', 'pnpm test')?.history).toBe('ok\r\n')
@@ -103,7 +100,6 @@ describe('the list of what an update ended (#1902)', () => {
     expect(taken).toEqual({ terminals: [t], runs: [r] })
     expect(f.files.size).toBe(0)
     expect(lists.takeEnded(T0 + 1000)).toEqual({ terminals: [], runs: [] })
-    // Nothing to list: no file
     recordUpdateEnded(f, { terminals: [], runs: [] })
     expect(f.files.size).toBe(0)
   })
@@ -120,7 +116,6 @@ describe('the list of what an update ended (#1902)', () => {
     } finally {
       error.mockRestore()
     }
-    // Just inside the bound it is used
     recordUpdateEnded(f, { terminals: [t], runs: [r] }, T0)
     expect(new UpdateResumeLists(f).takeEnded(T0 + ENDED_MAX_AGE_MS).terminals).toEqual([t])
   })
@@ -135,7 +130,6 @@ describe('the list of what an update ended (#1902)', () => {
       expect(f.files.size).toBe(1)
       const said = error.mock.calls.map((c) => String(c[0]))
       expect(said.some((l) => l.includes('could not be removed') && l.includes('a later start tries again'))).toBe(true)
-      // The words that belong to a list of turns are not said about this one
       expect(said.some((l) => l.includes('the turns it names are over'))).toBe(false)
     } finally {
       error.mockRestore()
@@ -194,7 +188,6 @@ describe('bringing back what an update ended (#1902)', () => {
         ],
       },
       {
-        // Only `dir` and `gone` are projects; the second folder exists but no project has it
         projectFolders: new Set([dir, gone]),
         terminals: {
           create: (cwd, cols, rows) => {
@@ -205,7 +198,6 @@ describe('bringing back what an update ended (#1902)', () => {
         runs: { run: (cwd, command) => void started.push(`${cwd}|${command}`) },
         log,
       },
-      // `gone` is a project's folder that is no longer on the disk; `other` is on the disk and no project's
       diskWith(dir, other),
     )
     expect(opened).toEqual([`${dir}|100x30`, `${dir}|90x20`])

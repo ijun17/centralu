@@ -1,9 +1,3 @@
-/**
- * Keeper scenario (`keeper-integration.mjs`): step 3's front door, which outlived the blue-green swap (#1895 step 4,
- * PR 4). Clients and the host's Codex bridge are given the door's address and token, never the host's own, the token
- * reaches the host on its stdin and not in its environment, and when the host restarts (a crash) the same address and
- * token reach the next host run.
- */
 import { spawn, spawnSync } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -11,7 +5,6 @@ import { join } from 'node:path'
 import { hostClient, sleep, status, waitFor } from './keeper-test-processes.mjs'
 import { attachClient, bundleInfo, check, HOST_SRC, log, newData, ready, started, startKeeper } from './keeper-integration-harness.mjs'
 
-/** The ports a process listens on */
 function listening(pid) {
   const r = spawnSync('lsof', ['-nP', '-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-Fn'], { encoding: 'utf8' })
   return (r.stdout ?? '')
@@ -20,22 +13,15 @@ function listening(pid) {
     .map((l) => Number(l.split(':').pop()))
 }
 
-/** The environment a process was started with (`ps eww`). Never printed: it holds the token */
 function startEnv(pid) {
   return spawnSync('ps', ['eww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).stdout ?? ''
 }
 
-/**
- * A session's bridge credential, made the way the host makes it (packages/agent-host/src/transport/bridge-token.ts, #382).
- * Spelled out here rather than imported: this script drives built copies of the host and imports none of its source. If
- * the two drift apart, the bridge check fails, because the host refuses the credential.
- */
 function bridgeToken(hostToken, sessionId) {
   const mac = createHmac('sha256', hostToken).update(`centralu bridge token v1\0${sessionId}`).digest('base64url')
   return `ccb1:${sessionId}:${mac}`
 }
 
-/** The Codex bridge from a host copy, spoken to the way codex speaks to it */
 function startBridge(copyDir, url, hostToken) {
   const sessionId = 'integration-no-such-session'
   const child = spawn(process.execPath, [join(copyDir, 'codex-centralu-bridge.mjs')], {
@@ -64,7 +50,6 @@ function startBridge(copyDir, url, hostToken) {
   }
 }
 
-/** Reconnects to the front door until a host greets, the way the UI's rpc-client does */
 async function reconnect(port, token, limitMs = 40_000) {
   const end = Date.now() + limitMs
   for (;;) {
@@ -103,10 +88,8 @@ async function scenarioFrontDoor() {
   const c1 = await hostClient(port, token)
   const bridge = startBridge(view.source.copyDir, door, token)
   const before = await bridge.ask('tools/list')
-  // A result, not an error: a refused credential comes back as an error too (#382)
   check(before?.result, 'a Codex bridge with the front door and its session’s credential reaches the host', JSON.stringify(before))
 
-  // The host crashes: the keeper starts the next run behind the same door
   process.kill(view.hostPid, 'SIGKILL')
   const closed = await Promise.race([c1.closedAt, sleep(15_000).then(() => null)])
   check(closed, 'a client connected through the door sees its connection end with the host')

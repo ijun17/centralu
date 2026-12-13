@@ -31,50 +31,34 @@ export function ProjectHeader({
 }: {
   project: ProjectInfo
   projectId: string
-  /** Whether the project's session and app rows are folded */
   folded: boolean
-  /** Toggles the project's saved fold state */
   onToggleFold: () => void
   sessions: SessionSummary[]
-  /** The app this project is (#1141): its manifest stands at the project's root */
   rootApp?: ExternalCatalogApp
-  /** Its root app and those in `.centralu/apps`: with any, trusting opens the card that lists them */
   appCount: number
   setDeleting: (deleting: boolean) => void
 }) {
-  // A project on a linked machine opens in VS Code over Remote-SSH (#82); null for this computer's, and where that cannot work
   const remoteIde = useRemoteIde(projectId)
   const focusProject = useStore((s) => s.focusProject)
   const openNewSession = useStore((s) => s.openNewSession)
   const startSessionNow = useStore((s) => s.startSessionNow)
   const selected = useIsProjectSelected(projectId)
-  // A worktree proposal for this project (#69) lights the ⋯ button
   const proposalHere = useStore((s) => s.worktreeProposals.some((p) => p.projectId === projectId))
   const [menuOpen, setMenuOpen] = useState(false)
   const setProjectTrusted = useStore((s) => s.setProjectTrusted)
   const menuAnchor = useRef<HTMLSpanElement>(null)
   const openApp = useStore((s) => s.openApp)
   const askTrust = useStore((s) => s.askTrust)
-  // Lit while the app's screen shows, as an open app row's mark is
   const appShown = useStore(
     (s) =>
       !!rootApp && s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === rootApp.key,
   )
   const openRootApp = rootApp ? () => openApp(projectId, rootApp.appId) : undefined
-  // Shown folded and open, so the counts stay in place across toggles
   const summary = foldSummary(sessions)
-  // Mounted while its last chip fades out, so the line does not jump
   const foldShown = usePresence(summary.length > 0).shown
 
   return (
     <>
-      {/*
-        Dragged by its name line: a draggable section would fight session drags. Open, it is marked as an open session row
-        is (the /40 band, no bar: owner, 2026-12-13, #2838). The band's padding is cancelled by an equal negative margin and both are always on, so
-        selecting moves nothing. Items are centred, not on the baseline: icon buttons have none and would sit 2-3px off.
-        Pressing the row background toggles the fold; hovering any button other than the fold chevron suppresses the row
-        tint and chevron highlight so "toggle row" stays distinct from the project name, machine badge, app and menu.
-      */}
       <header
         className={`group -my-1.5 flex cursor-pointer items-center gap-2 py-1.5 pl-1 pr-3 transition-colors ${
           selected
@@ -89,7 +73,6 @@ export function ProjectHeader({
         }}
         onDragStart={(e) => {
           e.dataTransfer.setData(PROJECT_MIME, projectId)
-          // A project that is an app (#1141) also drags as its app row; the project list still reads a reorder
           if (rootApp) {
             e.dataTransfer.setData(APP_MIME, rootApp.key)
             e.dataTransfer.setData(projectItemMime(projectId), projectId)
@@ -97,10 +80,6 @@ export function ProjectHeader({
           e.dataTransfer.effectAllowed = 'move'
         }}
       >
-        {/*
-          The fold arrow (#205): always visible, as folded is a state. In the chevron gutter one level out (#685; the
-          box cancels the row's gap).
-        */}
         <span data-fold-trigger className={`-my-1 -mr-2 flex ${GUTTER_WIDTH} shrink-0 justify-center self-center`}>
           <IconButton
             label={folded ? `Expand ${project.name}` : `Collapse ${project.name}`}
@@ -111,10 +90,6 @@ export function ProjectHeader({
             <ChevronIcon open={!folded} size={DISCLOSURE_ICON} />
           </IconButton>
         </span>
-        {/*
-          The name opens git, files and the terminal (#206); branch and changes are in its tooltip, not rows that push
-          sessions out. Name and machine badge (#734) sit on one baseline, half the gap apart.
-        */}
         <span className="flex min-w-0 items-baseline gap-1">
           <Tooltip content={<ProjectDetail project={project} />} testId={`project-tip-${project.name}`}>
             <button
@@ -128,13 +103,9 @@ export function ProjectHeader({
             </button>
           </Tooltip>
           {project.machine && (
-            // A pixel up from the shared baseline: the room left for descenders sits the box low against the name
             <MachineBadge machine={project.machine} testId={`project-machine-${project.name}`} className="-translate-y-px" />
           )}
         </span>
-        {/*
-          The project is an app (#1141): its mark opens it, dimmed and lit as an app row's mark is
-        */}
         {rootApp && openRootApp && (
           <span
             className={`-my-1 flex shrink-0 items-center ${rootApp.status.runnable ? '' : 'opacity-50'}`}
@@ -152,15 +123,8 @@ export function ProjectHeader({
           </span>
         )}
 
-        {/*
-          Only marks that claim no new space
-        */}
         <ProjectMarks project={project} />
         {foldShown && <FoldSummary name={project.name} counts={summary} />}
-        {/*
-          Every action is behind the menu; no `+` (#529), which would take the line's width. Hidden by opacity only, so
-          nothing moves on hover; focus and a worktree proposal (#69) show it.
-        */}
         <span
           ref={menuAnchor}
           className={`-my-1 shrink-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${
@@ -171,9 +135,6 @@ export function ProjectHeader({
           data-testid={`project-actions-${project.name}`}
           data-worktree-proposal={proposalHere || undefined}
         >
-          {/*
-            Not an IconButton: a tooltip would overlap the named menu it opens
-          */}
           <button
             type="button"
             aria-label={`Actions for ${project.name}`}
@@ -185,17 +146,13 @@ export function ProjectHeader({
           </button>
         </span>
       </header>
-      {/* Rendered outside <header> so clicks in the portaled menu do not bubble through React's tree into the row toggle */}
       <ProjectMenu
         open={menuOpen}
         project={project}
         anchorEl={menuAnchor.current}
         onClose={() => setMenuOpen(false)}
-        // A worktree proposal (#69) waits in the new-session window with its branch filled in; otherwise start at once
         onNewSession={() => (proposalHere ? openNewSession(projectId) : void startSessionNow(projectId))}
         onOpenApp={openRootApp}
-        // Not offered on another machine yet (#82): its views open here (remote-hub.md §11), its making does not
-        // Trusting a project with apps opens the card listing them (#1141); stopping is safe and needs no list
         onToggleTrust={() => (!project.trusted && appCount > 0 ? askTrust(projectId) : void setProjectTrusted(projectId, !project.trusted))}
         trustListsApps={!project.trusted && appCount > 0}
         onOpenInVsCode={remoteIde ? () => void remoteIde.open('') : undefined}

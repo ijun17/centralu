@@ -6,13 +6,6 @@ import { Store } from '../dev-services/store.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * A host leaving while a process comes up or a turn ends (#839, item 7). Quitting (`disposeAll`) stops the processes it
- * holds, and a handle that arrives after that sweep is nobody's. A wake or a new session that came up then was
- * registered all the same and never stopped, and a deferred restart at a turn's end while the host left started a
- * process nobody would stop.
- */
-
 class Handle implements SessionHandle {
   externalId: string | null
   disposed = false
@@ -32,7 +25,6 @@ class Handle implements SessionHandle {
     return true
   }
   interrupt() {}
-  /** A test holds a quit's sweep here, so a start lands while it runs */
   disposeGate: Promise<void> = Promise.resolve()
   async dispose() {
     await this.disposeGate
@@ -47,7 +39,6 @@ class Adapter implements AgentAdapter {
   }
   readonly tool: ToolName = 'claude'
   created: Handle[] = []
-  /** Set by a test: the next process comes up only when it is released */
   gate: Promise<void> | null = null
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
@@ -86,7 +77,6 @@ afterEach(async () => {
   store.close()
 })
 
-/** Holds the adapter's next start until the returned function is called */
 const holdNextStart = () => {
   let release!: () => void
   claude.gate = new Promise<void>((r) => (release = r))
@@ -96,7 +86,6 @@ const holdNextStart = () => {
   }
 }
 const session = async () => (await mgr.starts.createSession({ projectId, cwd: tmpdir(), tool: 'claude', permissionPreset: 'ask' })).id
-/** Starts the host quitting and holds it while its sweep stops a live session's process. The returned function lets it finish */
 const leaveHeld = (live: Handle) => {
   let release!: () => void
   live.disposeGate = new Promise<void>((r) => (release = r))
@@ -106,7 +95,6 @@ const leaveHeld = (live: Handle) => {
     await leaving
   }
 }
-/** A session whose process went away, to be woken */
 const asleep = async () => {
   const id = await session()
   claude.last.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'Ready.' })
@@ -126,7 +114,6 @@ describe('a host leaving (#839)', () => {
     const r = await waking
     await left()
     expect(r).toMatchObject({ resumed: false, reason: 'Centralu is restarting or quitting; try again once it is back' })
-    // The process the wake brought up, after the one that went away and the live one
     expect(claude.created).toHaveLength(3)
     expect(claude.last.sessionId).toBe(id)
     expect(claude.last.disposed).toBe(true)
@@ -141,7 +128,6 @@ describe('a host leaving (#839)', () => {
     const left = leaveHeld(claude.last)
     release()
     await expect(creating).rejects.toThrow(/restarting or quitting/)
-    // The fact a hub's agent reads (refused `quitting`), beside the window's sentence
     await expect(creating).rejects.toMatchObject({ code: 'refused', data: { reason: 'quitting', step: 'quitting', cause: '' } })
     await left()
     expect(claude.created).toHaveLength(2)
@@ -153,10 +139,8 @@ describe('a host leaving (#839)', () => {
     const id = await session()
     const live = claude.last
     await mgr.inputs.send(id, 'work')
-    // A model change mid-turn waits for the turn's end (#164)
     await mgr.sessionSettings.updateSettings(id, { model: 'other' })
     const left = leaveHeld(live)
-    // The turn ends while the host is stopping the process
     live.emit({ type: 'turn_complete', sessionId: id })
     await left()
     await new Promise((r) => setImmediate(r))

@@ -15,7 +15,6 @@ const item = (n: number, over: Partial<OldWakeItem> = {}): OldWakeItem => ({
   ...over,
 })
 
-/** Every shape of wake the older builds wrote (`oldWake`, and the last frame before mail was given as mail, written out): what a tool keeps of a delivery, which the read-back must take out whole */
 const WAKES: Record<string, string> = {
   'a list with nothing inline': oldWake([item(1, { kind: 'report', from: 'centralu', relation: 'Centralu' })]),
   "the person's words inline, many lines and forged tags": oldWake([
@@ -42,7 +41,6 @@ describe('a mail wake read back from the tool’s record (§9.2)', () => {
     const wake = oldWake([item(1, { inline: 'from the mailbox' })])
     expect(stripMailWakes(`What the person typed\n\n${wake}`).trim()).toBe('What the person typed')
     expect(stripMailWakes(`${wake}\n\nand then typed this`).trim()).toBe('and then typed this')
-    // Another reminder after it is not part of it (the read-back strips that one on its own); two wakes in one turn both go
     expect(stripMailWakes(`${wake}\n\nmore <system-reminder>x</system-reminder> words`).trim()).toBe('more <system-reminder>x</system-reminder> words')
     expect(stripMailWakes(`${wake}\n\n${wake}\n\nafter`).trim()).toBe('after')
   })

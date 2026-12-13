@@ -1,35 +1,3 @@
-/**
- * The shell end to end (docs/plans/thin-shell.md §3), with the real binary.
- *
- *   pnpm exec tsx scripts/shell-integration.mts [--target-dir <dir>]
- *
- * Makes a throwaway ed25519 key in memory, builds two debug shells with `cargo build -p
- * centralu-shell` (one with the `test-key` feature trusting that key's public half, one exactly as
- * people get it, trusting packaging/shell/keys.json alone), signs content with
- * `scripts/content-manifest.mts` whose `centralu-keeper` is `scripts/shell-fake-keeper.cjs`, and
- * runs the shell binary directly, as LaunchServices would start it, against temporary data folders.
- * Never `open`, never LaunchServices: nothing here can raise a permission prompt.
- *
- * Checked:
- *   - the shell links nothing that can reach the window server (libSystem and libiconv only), so
- *     it cannot be shown as "not responding" (thin-shell.md §3);
- *   - a start copies the content into `<data>/content/<version>/`, read-only, and starts the keeper
- *     from that copy, never from the content it was given, with the window's command line; the
- *     keeper answers on its socket before the shell exits 0, and the status file says so;
- *   - content changed after signing (a host file, the keeper) is refused with exit 10 and status
- *     `content`, nothing is copied and no keeper starts;
- *   - the shell people get refuses content signed with a key outside keys.json, and says it is
- *     not a test build;
- *   - content that needs a newer shell: exit 11, `shell-too-old`;
- *   - an older version than one that started here: exit 12, `downgrade`, no keeper; the same with
- *     `--rollback` starts it from its own copy and lowers the floor;
- *   - a keeper already answering: exit 0, nothing started;
- *   - a keeper that exits before answering: exit 15, `keeper-exited`;
- *   - a bad command line: exit 2, and its status still reaches a data folder it names.
- *
- * CI runs it in the `keeper e2e` job (.github/workflows/build.yml). Every keeper the shell starts
- * is stopped through its socket, and killed if it does not go, before this exits.
- */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
@@ -62,7 +30,6 @@ function check(cond: boolean, what: string, detail = ''): boolean {
 }
 
 const work = mkdtempSync(join(tmpdir(), 'centralu-shell-it-'))
-// Never the real data folder (AGENTS.md): whatever the keepers start inherits this.
 process.env.CC_DATA_DIR = join(work, 'cc-data-dir')
 const dataDirs: string[] = []
 
@@ -80,7 +47,6 @@ const keepersIn = (data: string): FakeRun[] =>
         .map((l) => JSON.parse(l) as FakeRun)
     : []
 
-/** One request on a keeper socket, as `client::request` sends it. */
 function ask(sock: string, op: string): Promise<{ ok?: boolean } | undefined> {
   return new Promise((resolve) => {
     const c = createConnection(sock)
@@ -102,7 +68,6 @@ function ask(sock: string, op: string): Promise<{ ok?: boolean } | undefined> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Stops every keeper the shell started in `data`: by its socket, then by its pid (ours to end). */
 async function stopKeepers(data: string): Promise<void> {
   await ask(join(data, 'keeper.sock'), 'stop')
   for (const k of keepersIn(data)) {
@@ -113,12 +78,10 @@ async function stopKeepers(data: string): Promise<void> {
 
 async function cleanup(): Promise<void> {
   for (const d of dataDirs) await stopKeepers(d)
-  // The copies are read-only; give the owner write back before removing them.
   spawnSync('chmod', ['-R', 'u+w', work])
   rmSync(work, { recursive: true, force: true })
 }
 
-/** Content for `version` in a fresh folder, signed by `key`. */
 function makeContent(version: string, key: SigningKey, opts: { minShellVersion?: number } = {}): string {
   const dir = mkdtempSync(join(work, `content-${version}-`))
   copyFileSync(FAKE_KEEPER, join(dir, 'centralu-keeper'))
@@ -152,7 +115,6 @@ const start = (exe: string, content: string, data: string, nonce: string, ...mor
 
 const real = (p: string) => realpathSync(p)
 
-/** The status, the exit code and no keeper and no copy: what every refusal must leave. */
 function refused(r: Run, data: string, code: number, reason: string, nonce: string, version: string): void {
   check(r.code === code, `exits ${code}`, `exit ${r.code}; stderr: ${r.stderr.trim()}`)
   check(r.status?.result === 'refused' && r.status?.reason === reason, `the status says refused (${reason})`, JSON.stringify(r.status))

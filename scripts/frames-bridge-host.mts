@@ -1,13 +1,6 @@
 import { createRequire } from 'node:module'
 import type { SessionToolCalls } from '../packages/agent-host/src/adapters/contract.js'
 
-/**
- * The host end of Centralu's stdio bridge, for a recording run (#1498): an ACP agent starts the real bridge script
- * (`codex/centralu-bridge.mjs`) from the `mcpServers` of `session/new`, and the script asks the host for the tool list and
- * runs each call there. This answers both as the host does (`rpc.ts`: `assistant.tools`, `assistant.tool`) with the
- * tools the scenario gives (`adapters/frames/fakes.test-helpers.ts`), so the agent's list, its calls and what it reads back are
- * real and the data behind the tools is fixed. A script, not a test helper: `ws` is the OS layer's (tooling/os-layer.js).
- */
 export type BridgeHost = { url: string; token: string; close(): Promise<void> }
 
 type Socket = { send(text: string): void; close(code: number, reason: string): void; terminate(): void; on(event: 'message', listener: (raw: Buffer) => void): void }

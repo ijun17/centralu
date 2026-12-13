@@ -5,18 +5,8 @@ import { fitComposerHeight } from './composerFit.js'
 import { useSendKey } from './useSendKey.js'
 import { composerTakes, droppedText, isTextDrag } from './dragLink.js'
 
-/**
- * What a mail's reply box sends to: the mail, its draft the mail's (`replyDrafts`), the words as the mail's reply (on mail with
- * choices, picking none, `replyMode`); `send` says whether the host took it, and a refused reply stays in the box.
- */
 export type MailReply = { mailId: string; send: (text: string) => Promise<boolean> }
 
-/**
- * A mail's reply box, under the mail in the Inbox's pane (`MailView`). Words only, as the mail's reply: none of the session
- * composer's parts (attachments, completion, recall, GUI commands, waking the session, its footer, its focus request, the approval
- * card's keys), and a dropped text or link goes in at the caret, never a file. Its draft is the mail's and is read here, so typing
- * redraws this box alone (docs/state-management.md).
- */
 export const ReplyBox = memo(function ReplyBox({ mode }: { mode: MailReply }) {
   const { mailId, send } = mode
   const text = useStore((s) => (s.replyDrafts[mailId] ?? EMPTY_DRAFT).text)
@@ -31,7 +21,6 @@ export const ReplyBox = memo(function ReplyBox({ mode }: { mode: MailReply }) {
   const sendKey = useSendKey()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const { insertDropped } = useCaretInsert(inputRef, setText)
-  // Send waits for the host's answer, which decides whether the words leave the box
   const [replying, setReplying] = useState(false)
 
   useLayoutEffect(() => {
@@ -54,7 +43,6 @@ export const ReplyBox = memo(function ReplyBox({ mode }: { mode: MailReply }) {
         setReplying(true)
         void send(words).then((ok) => {
           setReplying(false)
-          // What was refused stays in the box, with the host's words in the toast
           if (ok) setText('')
         })
       }}

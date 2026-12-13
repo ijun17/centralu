@@ -57,13 +57,11 @@ test('the tool mark explains its state with a rendered tooltip, and leaves sleep
   await expect(tip).toBeVisible()
   await expect(tip).toHaveText('Codex · Working')
   await expect(mark).not.toHaveAttribute('title')
-  // Read the new state in place without moving the pointer away and back.
   await page.evaluate((sessionId) => {
     const mock = (window as any).__mock
     mock.emit({ type: 'state_change', sessionId, state: 'idle' })
     mock.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
   }, id)
-  // Sleep is not shown, not even here (owner, 2026-10-18)
   await expect(mark).toHaveAttribute('data-asleep', 'true')
   await expect(tip).toHaveText('Codex · Idle')
   await page.getByTestId('project-header-beta').hover()
@@ -82,7 +80,6 @@ test('a long session name leaves the tool mark and its hover area unobstructed',
     const markBox = (await mark.boundingBox())!
     const labelBox = (await label.boundingBox())!
     expect(labelBox.x, `name length ${length}`).toBeGreaterThanOrEqual(markBox.x + markBox.width)
-    // The right edge was covered by the name when the tooltip's flex item shrank.
     await page.mouse.move(markBox.x + markBox.width - 1, markBox.y + markBox.height / 2)
     await expect(page.getByTestId('tool-mark-tip-codex')).toBeVisible()
     await page.getByTestId('project-header-beta').hover()

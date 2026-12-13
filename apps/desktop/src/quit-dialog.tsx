@@ -1,38 +1,11 @@
 import type { Ref } from 'react'
 import { useOpenLayer } from '@cc/ui'
-// By path, like the switch plan below: @cc/ui exports neither, and this dialog keeps the app's shared parts (#1128)
 import { Button } from '../../../packages/ui/src/components/Button.jsx'
 import { Switch } from '../../../packages/ui/src/components/Switch.jsx'
-// By path, like build-bar.tsx: the browser harness that drives this dialog in e2e has no Tauri
 import { COMPLETELY_STOPS, SERVE_COMPLETELY_STOPS } from '../../../packages/platform/src/tauri/switch-plan.js'
 
 export type Stray = { pid: number; command: string; cwd: string }
 
-/**
- * The quit question (#280). Its buttons follow background mode ("Keep agents
- * running after Centralu quits"):
- *
- * - **Off** (or unknown, or no keeper): quitting already stops the keeper, the host and everything
- *   they hold, so there is one way out and it says so: **Quit completely** (Enter).
- * - **On**: **Quit** (Enter) closes the window and leaves everything running in the background;
- *   **Quit completely** stops it all anyway.
- *
- * - **On the computer's `centralu serve` host** (Windows, #1466; `serve`): the host outlives the window whatever the
- *   keeper would say, so it reads as **On**: **Quit** keeps everything running, and **Quit completely** stops that host
- *   (`serve --stop`), saying that it also ends the link a hub has to this computer.
- *
- * - **Off, with turns running**: **Quit and keep running** is offered beside it (#1512). It turns background mode on and
- *   then quits, so the turns go on; the dialog says it turns the setting on, since nothing else asks. Without a turn
- *   running there is nothing to keep, so it is not offered.
- *
- * "Quit completely" ends every agent, terminal, running command and app process. Off, both paths
- * are the plain quit, which the keeper turns into a full stop; on, "Quit completely" is the
- * keeper's `stop`.
- *
- * Presentational: the state, the focus trap and Enter/Esc live in main.tsx, so the browser
- * harness can draw exactly this (e2e/quit-dialog.spec.ts). It counts itself as an open layer, so
- * y/n/a and the app's other shortcuts do not act behind it (e2e/desktop-dialog-layers.spec.ts).
- */
 export function QuitDialog({
   background,
   serve = false,
@@ -48,37 +21,23 @@ export function QuitDialog({
   onKeepRunning,
   onQuit,
 }: {
-  /** Background mode: true on, false off, null unknown or not offered (no keeper) */
   background: boolean | null
-  /** The window runs on the computer's `centralu serve` host, which keeps running when the window closes (#1466) */
   serve?: boolean
   strays: Stray[]
-  /**
-   * Why the leftover processes could not be listed (#841 item 7, #990): the host refuses while the keeper cannot
-   * say which processes it holds. Said, so an empty list does not read as "nothing is left running"
-   */
   straysError?: string | null
   alsoStop: boolean
   error: string | null
-  /** How many sessions are in a turn now: with background mode off, quitting ends them */
   running?: number
-  /** "Quit and keep running" is waiting on the keeper: nothing else may be pressed meanwhile */
   busy?: boolean
   dialogRef?: Ref<HTMLDivElement>
   onAlsoStop: (on: boolean) => void
   onCancel: () => void
-  /** Turns background mode on, then quits plainly. Offered only with the mode off and a turn running */
   onKeepRunning?: () => void
-  /** `completely`: the keeper is told to stop everything, whatever background mode says */
   onQuit: (completely: boolean) => void
 }) {
   useOpenLayer()
   const keepsRunning = background === true || serve
   const offersKeep = background === false && running > 0 && onKeepRunning !== undefined
-  /*
-   * Drawn in the app's dialog style: a title and one muted line, what is left running as a card of rows with a switch,
-   * and the shared buttons with their keys as keycaps.
-   */
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim-thin" data-testid="confirm-quit" onClick={onCancel}>
       <div
@@ -150,7 +109,6 @@ export function QuitDialog({
           )}
           <Button
             variant={keepsRunning ? 'primary' : 'danger'}
-            // Off, the plain quit is the complete one: the keeper stops everything when the last window goes
             onClick={() => onQuit(false)}
             disabled={busy}
             title={keepsRunning ? 'Close the window; everything keeps running in the background' : COMPLETELY_STOPS}

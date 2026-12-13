@@ -2,17 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { openFolds } from './folds.js'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * A session reaching past itself (#371, #561), on screen, driven through the mock platform with the events the host
- * sends: the consent card for using another project's app (an older host's for a project of its own computer, and a
- * linked machine's); the card of a session
- * start, which opens the session it started, and that session's "asked by" link back; a start on a linked machine's
- * card, told in the inbox; and the Assistant's children under its row.
- *
- * A function because it runs in Chromium and in WebKit (reach-cards-webkit.spec.ts) — the desktop app is WKWebView,
- * and the card answers by keyboard.
- */
-
 async function emit(page: Page, sessionId: string, event: Record<string, unknown>) {
   await page.evaluate(([sid, e]) => (window as any).__mock.emit({ ...(e as object), sessionId: sid }), [sessionId, event] as const)
 }
@@ -23,7 +12,6 @@ const projectId = (page: Page, name: string) =>
 async function start(page: Page): Promise<{ caller: string; consumer: string; toolkit: string }> {
   await setup(page, ['/tmp/consumer', '/tmp/toolkit'])
   const caller = await newSession(page, 'consumer')
-  // A new session's composer has the keyboard (#528); the card's letter keys answer from outside a field
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   return { caller, consumer: await projectId(page, 'consumer'), toolkit: await projectId(page, 'toolkit') }
 }
@@ -59,7 +47,6 @@ export function reachCardsTests(): void {
       await expect(page.getByText('Always allowed: consumer → toolkit.')).toBeVisible()
     })
 
-    // #382: asking into a project the person has not trusted is allowed, and the card says so before they answer
     test('a card for an untrusted target says it is not trusted; a trusted one says nothing more', async ({ page }) => {
       const { caller, consumer, toolkit } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
@@ -87,7 +74,6 @@ export function reachCardsTests(): void {
       await expect(card.getByTestId('approval-untrusted')).toHaveCount(0)
     })
 
-    // #700: a project on a linked machine is named with its machine, and nothing is remembered for it
     test('a card for a project on a linked machine names the machine and has no "always"', async ({ page }) => {
       const { caller, consumer } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
@@ -106,7 +92,6 @@ export function reachCardsTests(): void {
       await expect(card.getByTestId('approval-detail')).toHaveText('Let "consumer" use the app "Board" from "cc" on "Windows PC"?')
       await expect(card.getByTestId('approve-always')).toHaveCount(0)
       await expect(card).toContainText('Nothing is remembered for a project on another machine')
-      // The letter that answers "always" does nothing on this card
       await page.keyboard.press('a')
       await expect(card).toBeVisible()
       await page.keyboard.press('y')
@@ -116,9 +101,6 @@ export function reachCardsTests(): void {
     })
   })
 
-  /*
-   * A session starting another agent (#561): with no card here (owner 12-06); on a linked machine, a card every time (#1038)
-   */
   test.describe('starting another agent (#561)', () => {
     const agentCard = (page: Page, caller: string, consumer: string, requestId: string) =>
       emit(page, caller, {
@@ -147,7 +129,6 @@ export function reachCardsTests(): void {
       )
       await emit(page, asked, { type: 'user_message', seq: 1, text: 'Export sprites', from: { sessionId: caller, name: 'consumer session' } })
 
-      // Running, the card says so and names no session yet
       await openFolds(page)
       const card = page.getByTestId('tool-card').first()
       await expect(card.getByTestId('centralu-call-label')).toHaveText('Started a session')
@@ -155,7 +136,6 @@ export function reachCardsTests(): void {
       await expect(card.getByTestId('centralu-call-running')).toBeVisible()
       await expect(card.getByTestId('centralu-call-open')).toHaveCount(0)
 
-      // The answer names the session by its short id: the card opens it, and its words are one click away
       await emit(page, caller, {
         type: 'tool_result',
         callId: 'ask-1',
@@ -173,10 +153,6 @@ export function reachCardsTests(): void {
       await expect(page.getByTestId('session-more')).toHaveCount(0)
     })
 
-    /*
-     * #853: the Assistant starts sessions outside any project, with no card (owner 12-06), and the session it started hangs
-     * under its row, the one place a session with no project and no app has.
-     */
     test("the Assistant's child hangs under its row", async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const orc = await page.evaluate(async () => (await (window as any).__mock.agents.assistant()) as Record<string, unknown>)
@@ -186,20 +162,17 @@ export function reachCardsTests(): void {
         const child = { ...o, id: 'orc-child-1', kind: 'worker', name: 'Look up the release notes', askedBy: o.id }
         ;(window as any).__mock.emit({ type: 'session_created', sessionId: child.id, session: child })
       }, orc)
-      // The Assistant page is already open, so its new child row is shown under the button
       const row = page.getByTestId('assistant-children').getByTestId('assistant-child-row-orc-child-1')
       await expect(row).toContainText('Look up the release notes')
       await row.click()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe('orc-child-1')
 
-      // Its ⋯ menu archives it through the same dialog as a project's session (#994 review)
       await row.hover()
       await page.getByTestId('session-menu-orc-child-1').click()
       await page.getByTestId('delete-session-orc-child-1').click()
       await expect(page.getByTestId('confirm-delete')).toBeVisible()
     })
 
-    // #994 review: a child whose assistant was replaced kept no row
     test('a child whose assistant is gone keeps a row, among the earlier ones', async ({ page }) => {
       await setup(page, ['/tmp/consumer'])
       const orc = await page.evaluate(async () => (await (window as any).__mock.agents.assistant()) as Record<string, unknown>)
@@ -212,11 +185,6 @@ export function reachCardsTests(): void {
       await expect(page.getByTestId('assistant-child-row-orc-child-2')).toContainText('An older lookup')
     })
 
-    /*
-     * #673: the person was looking at another session and never saw the card, so the session worked alone. The cards in
-     * the top right are gone (owner, 2026-10-18): the request is written out in the inbox's capsule and stands in the
-     * inbox, on screen or not, until it is answered.
-     */
     const agentNotice = (page: Page, id: string) =>
       page.evaluate(
         (sid) => ((window as any).__store.getState().notices as { sessionId: string; kind: string }[]).some((n) => n.sessionId === sid && n.kind === 'agent_start'),
@@ -227,7 +195,6 @@ export function reachCardsTests(): void {
     test('a card raised in a session off screen is told in the inbox capsule, and the inbox opens it', async ({ page }) => {
       const { caller, consumer } = await start(page)
       await emit(page, caller, { type: 'state_change', state: 'working' })
-      // The person moves on to another session
       const other = await newSession(page, 'consumer')
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(other)
       await agentCard(page, caller, consumer, 'ag-off')
@@ -239,7 +206,6 @@ export function reachCardsTests(): void {
       await expect(page.getByTestId('inbox')).toBeHidden()
       await expect.poll(() => page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(caller)
       await expect(page.locator('[data-testid="approval-card"][data-kind="agent_start"]')).toBeVisible()
-      // Opening it does not answer it: the notice stands until the card is answered
       expect(await agentNotice(page, caller)).toBe(true)
     })
 
@@ -249,7 +215,6 @@ export function reachCardsTests(): void {
       await newSession(page, 'consumer')
       await agentCard(page, caller, consumer, 'ag-else')
       await expect.poll(() => agentNotice(page, caller)).toBe(true)
-      // Another window answered it, or the session withdrew it
       await emit(page, caller, { type: 'approval_resolved', requestId: 'ag-else', decision: 'allow' })
       await expect.poll(() => agentNotice(page, caller)).toBe(false)
     })
@@ -275,7 +240,6 @@ export function reachCardsTests(): void {
         ['child-1', consumer, caller] as const,
       )
       await page.evaluate(() => (window as any).__store.getState().focusSession('child-1'))
-      // Named like every other ⋯: by the session it acts on
       await expect(page.getByTestId('session-more')).toHaveAttribute('aria-label', 'Actions for write the parser')
       await page.getByTestId('session-more').click()
       const back = page.getByTestId('asked-by-back')

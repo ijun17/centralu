@@ -1,17 +1,3 @@
-/**
- * Whether an ACP tool shows the model an MCP server's `initialize` `instructions` (#2479): the door Claude Code takes
- * for Centralu's tool instructions, which codex-cli does not (#525, probe-codex-mcp-instructions.mts). OpenCode takes
- * no system prompt, so this decides whether the stdio bridge should send its instructions to it.
- *
- * For each tool named (opencode, antigravity; default the first) this starts the tool's ACP server the
- * way Centralu does (its profile's `launch`), opens a session with one tiny stdio MCP server whose `initialize` carries a
- * marked phrase, and asks the model for it twice: once from what it was told, once after calling the server's tool (in
- * case a tool shows a server's instructions only once its tools are reached). The server writes down each method it is
- * asked, so "not shown" can be told from "server never started". Permission requests are allowed once.
- *
- * Run with: node --import tsx packages/agent-host/scripts/probe-acp-mcp-instructions.mts [tool…]
- * with CC_DATA_DIR pointing at a temporary folder. Two model turns per tool on its configured default model.
- */
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

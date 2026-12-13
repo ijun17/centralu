@@ -28,51 +28,33 @@ import { TrashRecords } from './store/trash.js'
 import { SubagentStepRecords } from './store/subagent-steps.js'
 import { OLD_MAIL_WORDS_STEP, rewriteOldMailWords } from './store/old-mail-words.js'
 
-// The shapes the store hands out are defined beside the code that reads them; they are named here as they always were
-
-// The migration runner and the reader gate `Store` stands on are named here as they always were
 export { StoreTooNewError, storeTooNewMessage }
 
-/** The schema, in the source tree or beside a bundle's build output (`shippedPath`, F-0) */
 const SCHEMA_PATH = shippedPath(
   [
-    new URL('./schema.sql', import.meta.url), // bundled output layout
-    new URL('../../../protocol/src/schema/schema.sql', import.meta.url), // source tree
+    new URL('./schema.sql', import.meta.url),
+    new URL('../../../protocol/src/schema/schema.sql', import.meta.url),
   ],
   'schema.sql not found',
 )
 
-/**
- * The dev-only store (docs/agent-host/store-migrations.md). Replaced by rusqlite once the app moves to
- * Tauri; the schema file (protocol/src/schema/schema.sql) is shared as-is.
- */
 export class Store extends MigrationRunner {
   protected db: Database.Database
-  /*
-   * The records, one module per concept in `store/`, each holding its queries and the comments that say what they do.
-   * Callers reach them through these fields (`store.projects.listProjects()`), so `Store` itself is only the
-   * connection, the migration runner and these fields.
-   */
   readonly projects: ProjectRecords
   readonly sessions: SessionRecords
   readonly grid: GridRecords
   readonly messages: MessageRecords
   readonly handoffs: HandoffMarkers
   readonly trash: TrashRecords
-  /** A session's subagent steps archived without it (#418) */
   readonly subagentSteps: SubagentStepRecords
   readonly settings: SettingsRecords
   readonly permissions: PermissionRecords
   readonly appRuns: AppRunRecords
-  /** The records of deleted app-agent sessions, kept in the session archive (#378) */
   readonly keptRuns: KeptRuns
   readonly children: ChildOwnershipRecords
-  /** Mail without threads: messages and each recipient's row (#1684, v65) */
   readonly mailbox: MailStore
   readonly machines: LinkedMachineRecords
-  /** Limit readings and tokens per hour, kept for the usage history (docs/agent-host/usage.md "Usage over time") */
   readonly usage: UsageRecords
-  /** User-folder apps registered as projects in place (#1141) */
   readonly adoption: UserAppAdoptionRecords
 
   constructor(
@@ -100,63 +82,22 @@ export class Store extends MigrationRunner {
     this.adoption = new UserAppAdoptionRecords(this.db, this.settings)
     this.usage = new UsageRecords(this.db)
     try {
-      /*
-       * Before anything writes: not the WAL switch, not schema.sql, not a migration. schema.sql alone would already
-       * recreate, empty, whatever a newer build dropped (v13's lesson), so a store this host cannot read is left exactly
-       * as the newer build wrote it.
-       */
       this.refuseIfTooNew()
       this.db.pragma('journal_mode = WAL')
-      /*
-       * Set here rather than left to how better-sqlite3 happens to be built (#396). CASCADE on project and session
-       * deletion depends on `foreign_keys`, which plain SQLite (and rusqlite, the planned replacement) leaves off.
-       * `synchronous = FULL` is what better-sqlite3's build already gave in WAL mode, kept on purpose: NORMAL can lose
-       * the last commits on power loss or an OS crash, and those are conversations, the data the store must not lose.
-       * `busy_timeout` is the library's default made visible.
-       */
       this.db.pragma('foreign_keys = ON')
       this.db.pragma('synchronous = FULL')
       this.db.pragma('busy_timeout = 5000')
-      /*
-       * A checkpoint that resets the WAL also cuts the file back to this. Without a limit the WAL keeps the size of the
-       * largest transaction it ever held until the next TRUNCATE, at open or close: after a step's VACUUM
-       * (146 MB measured) that was the rest of a host's life, and under the keeper a host lives for days.
-       */
       this.db.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT}`)
       this.db.exec(readFileSync(SCHEMA_PATH, 'utf8'))
       this.migrate()
-      // Mail a rolled-back build wrote in its words after store step 83 reads as that step mapped it (#2633); a newer build's store is its own
       if (this.schemaVersion >= OLD_MAIL_WORDS_STEP && this.schemaVersion <= this.latestKnownVersion) rewriteOldMailWords(this.db)
     } catch (e) {
-      /*
-       * A store that is refused or fails a step is closed before the error leaves: nobody holds this object to close it
-       * later. On Windows an open file cannot be deleted or renamed, so the handle would keep store.db (and its -wal)
-       * locked until the process ended (#14).
-       */
       this.db.close()
       throw e
     }
-    /*
-     * Fold any inherited WAL here. Measured (2026-08-26): a 91MB store.db sat next to a
-     * 97MB store.db-wal — bigger than the database itself. close() folds the WAL, but if the
-     * host is SIGKILLed before it reaches close() on the app's shutdown path (as with the old
-     * Tauri 300ms budget), the WAL survives untouched until the next run. Fold once on start
-     * and once on close — whichever side fails to run, the other side still folds it.
-     */
     this.checkpoint()
   }
 
-  /**
-   * Folds the WAL into the main database and truncates the file to zero. Returns whether it did: a failure is not
-   * fatal, and it is tried again at the next open or close.
-   *
-   * It never waits. With another connection reading, a TRUNCATE checkpoint waits out the whole busy timeout (5 s,
-   * measured) on the event loop and then reports busy rather than throwing, which is longer than the 3 s a host has to
-   * shut down (#396).
-   *
-   * On a closed store it does nothing and says so: a shutdown path that closes the store twice must not throw on the
-   * second close, where it would hide why the shutdown went wrong.
-   */
   checkpoint(): boolean {
     if (!this.db.open) return false
     const wait = pragmaNumber(this.db, 'busy_timeout')
@@ -172,7 +113,6 @@ export class Store extends MigrationRunner {
     }
   }
 
-  /** The migration list. `store/migrations/index.ts` holds it, and the rule a new step follows */
   protected migrationSteps(): MigrationStep[] {
     return migrationSteps({
       getDb: () => this.db,
@@ -190,5 +130,4 @@ export class Store extends MigrationRunner {
   }
 }
 
-/** What a reset WAL is cut back to (`journal_size_limit`) */
 const WAL_SIZE_LIMIT = 64 * 1024 * 1024

@@ -4,9 +4,7 @@ import type { MockClock } from './clock.js'
 import type { ProjectStore } from './project-store.js'
 import { mockError } from './mock-error.js'
 
-/** The mock terminal, behind the `terminal` port */
 export class TerminalsMock {
-  /** No shell: only the binding to a cwd, since the check is whether a terminal carries over between sessions */
   terminalState: {
     byCwd: Map<string, { id: string; title: string; history: string; alive: boolean }[]>
     input: { terminalId: string; data: string }[]
@@ -24,7 +22,6 @@ export class TerminalsMock {
     deliver(this.termHandlers, { terminalId, data })
   }
 
-  /** The shell died; a command run's exit (runId) rides the same lane */
   emitTerminalExit(terminalId: string, exitCode: number | null): void {
     for (const [, list] of this.terminalState.byCwd) {
       for (const t of list) if (t.id === terminalId) t.alive = false

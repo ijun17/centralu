@@ -15,10 +15,6 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true })
 }
 
-/*
- * #1007, through the doors the git panel uses: `git.cancel` ends the commit still running for that project, and the
- * commit answers that it was cancelled. The ending itself is covered in dev-services/git-write-cancel.test.ts.
- */
 describe('git.cancel (#1007)', () => {
   let root: string
   let store: Store

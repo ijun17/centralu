@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { session, store, host, useRestHosts } from './state-rests.test-helpers.js'
 
-/**
- * The host's copy of a session's state after a turn ended (#428): what arrives then must leave the session at rest, where
- * the keeper, an update and sleep read it as idle and the next start does not take it for a turn a quit stopped. The
- * rest around a card is sessions/cards/state-rests.test.ts's.
- */
 useRestHosts()
 
 describe('a session at rest stays at rest (#428)', () => {

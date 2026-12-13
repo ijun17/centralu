@@ -3,8 +3,6 @@ import { memoryOs } from './memory.js'
 import type { OsFiles } from './port.js'
 import { writeFileWhole, writeFileWholeAsync } from './write-file-whole.js'
 
-/** A data file written whole (os/write-file-whole.ts), over the in-memory OS, with one call made to fail as the real OS fails it */
-
 type Real = (...a: unknown[]) => unknown
 type Over = Record<string, (real: Real, ...a: unknown[]) => unknown>
 const refusal = (c: string) => Object.assign(new Error(`${c}: simulated`), { code: c })
@@ -14,7 +12,6 @@ function folder(family: 'posix' | 'windows') {
   const dir = os.paths.path.join(os.env.home, 'data')
   os.files.mkdirSync(dir, { recursive: true })
   const path = os.paths.path.join(dir, 'file.json')
-  /** The files with each call in `over` replaced */
   const wrap = (over: Over): OsFiles =>
     new Proxy(os.files, {
       get(target, key: string) {
@@ -28,7 +25,7 @@ function folder(family: 'posix' | 'windows') {
 }
 
 describe.each(['posix', 'windows'] as const)('writeFileWhole on %s', (family) => {
-  const mode = family === 'posix' ? 0o600 : 0o666 // Windows has no such mode
+  const mode = family === 'posix' ? 0o600 : 0o666
   it('replaces the file whole at the mode asked for, under a temp name of its own, and leaves no temp file', () => {
     const f = folder(family)
     f.os.files.writeFileSync(f.path, 'old')
@@ -71,7 +68,6 @@ describe.each(['posix', 'windows'] as const)('writeFileWhole on %s', (family) =>
 })
 
 describe.each(['posix', 'windows'] as const)('writeFileWholeAsync on %s', (family) => {
-  /** The files with `promises.rename` replaced */
   const renaming = (f: ReturnType<typeof folder>, rename: (from: string, to: string) => Promise<void>): OsFiles => ({ ...f.os.files, promises: { ...f.os.files.promises, rename } })
 
   it('replaces the file whole through an exclusive temp file of its own, and leaves no temp file', async () => {

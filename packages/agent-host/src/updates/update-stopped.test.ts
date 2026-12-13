@@ -51,12 +51,10 @@ describe("what an update's stop lists beside the turns (#1902)", () => {
     const entry = { id: 's1', seq: 3, tasks: [{ kind: 'shell', description: 'd', command: 'c' }, { kind: 'surprise', description: 'd' }, { description: 'no kind' }], approvals: true, questions: ['q', 4] }
     expect(readStopped(entry)).toEqual({ id: 's1', seq: 3, tasks: [{ kind: 'shell', description: 'd', command: 'c' }], approvals: true, questions: ['q'] })
     expect(readStopped({ id: 's1', seq: -1 })).toBeNull()
-    // Only a true is an approval that waited
     expect(readStopped({ id: 's1', seq: 3, approvals: 1 })).toMatchObject({ approvals: false })
     expect(readStopped('s1')).toBeNull()
     const text = JSON.stringify({ v: 1, turns: [{ id: 'a', seq: 1 }], stopped: [entry, { id: '../bad id', seq: 1 }] })
     expect(parseUpdateResume(text)).toMatchObject({ turns: [{ id: 'a', seq: 1 }], stopped: [{ id: 's1' }] })
-    // A list from before this (turns only) still reads
     expect(parseUpdateResume(JSON.stringify({ v: 1, turns: [{ id: 'a', seq: 1 }] }))).toEqual({ turns: [{ id: 'a', seq: 1 }], stopped: [], ended: { terminals: [], runs: [] }, at: 0 })
   })
 
@@ -88,7 +86,6 @@ describe("Centralu's note after an update (#1902)", () => {
     const rest = updateNote(false, stopped)
     expect(rest).toContain('Your turn had ended, but the update stopped the background work your session was running.')
     expect(rest).not.toContain('Continue where you stopped')
-    // A command with a newline stays on its line: it cannot pass itself off as the note's own text
     expect(rest).toContain('- shell command: "npm run dev\\nrm -rf x" (Dev server)')
     expect(rest).toContain('- background agent: Review')
   })

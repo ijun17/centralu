@@ -5,20 +5,8 @@ import { ViewHost, type AppRef, type OriginMode, type ViewSource } from '../../p
 import { OriginPorts } from '../../packages/agent-host/src/apps/origin-ports.js'
 import { VIEW_MIME_TYPE } from '../../packages/agent-host/src/apps/view-document.js'
 
-/**
- * The host side of the app-view e2e (M4 B-3).
- *
- * Only the document-reading side (`ViewSource`) is a stand-in, so as to avoid starting an app
- * process (the seam with the runtime is covered with a real app by agent-host's
- * app-views.test.ts); everything else is real host code. It uses the same secret-gated
- * HostServer, the same ViewHost (proxy page, CSP, per-app origin ports). The view HTML is a small
- * app that uses `App` from the official ext-apps 2.x, with the bundle inlined as-is. The spec's
- * default CSP blocks outside scripts, so real apps ship the same way, as a single file (S-6).
- */
-
 const uiRequire = createRequire(new URL('../../packages/ui/package.json', import.meta.url))
 
-/** Unpacks `app-with-deps.js`'s trailing `export{…}` to pull out `App` under its local name */
 function extAppsInline(): string {
   const src = readFileSync(uiRequire.resolve('@modelcontextprotocol/ext-apps/app-with-deps'), 'utf8')
   const m = /export\{([^}]*)\};?\s*$/.exec(src)
@@ -34,12 +22,6 @@ function extAppsInline(): string {
 
 let bundle: string | null = null
 
-/**
- * The test app view. Everything it receives is written to `#log` one line at a time (the test
- * reads inside the frame). Each button exercises one thing the view can ask the host to do.
- * `marker` writes which build of this HTML is loaded onto the screen — the test uses it to check
- * whether the view picked up the new HTML after the app restarted with new code (M4 C-4).
- */
 export function fixtureViewHtml(opts: { hangTeardown?: boolean; ignoreNotifications?: boolean; marker?: string } = {}): string {
   bundle ??= extAppsInline()
   return `<!doctype html><html><head><meta charset="utf-8"><title>fixture view</title></head>
@@ -105,11 +87,6 @@ log('connected', { origin: self.origin, href: location.href, referrer: document.
 
 const BRIDGE_TAG = '<script src="centralu:mcp-app.js"></script>'
 
-/**
- * A real app's screen as its server serves it: `ui/index.html` with the bridge inlined from the
- * app's own `runtime/mcp-app.js`, the way `centralu.uiResource` does (app-runtime centralu.mjs).
- * `fill` replaces the template's placeholders (`{{APP_ID}}` and the like).
- */
 export function appScreenHtml(appDir: URL, fill: Record<string, string> = {}): string {
   let html = readFileSync(new URL('ui/index.html', appDir), 'utf8')
   for (const [from, to] of Object.entries(fill)) html = html.replaceAll(from, to)
@@ -123,15 +100,10 @@ type Served = { html: string }
 export type FixtureHost = {
   views: ViewHost
   port: number
-  /** Opens a view instance — what the runtime does when a tool result carries `_meta.ui.resourceUri` */
   open(app: AppRef, uri: string): string
   close(): Promise<void>
 }
 
-/**
- * A real HostServer + ViewHost. The per-app origin mode is turned on only for apps whose appId
- * ends in `-port` (a rule of this stand-in).
- */
 export async function startFixtureHost(docs: Record<string, Served>): Promise<FixtureHost> {
   const secret = `e2e-${Math.random().toString(36).slice(2)}-${'x'.repeat(40)}`.replace(/[^A-Za-z0-9_-]/g, 'x')
   let port: number | null = null

@@ -3,18 +3,14 @@ import { describe, expect, it } from 'vitest'
 import * as client from './client.js'
 import * as whole from './index.js'
 
-// The UI bundles every schema in a module client.ts reaches, parsed or not, so modules only the host reads stay out of
-// client.ts's imports, direct or indirect. Imports are followed as a bundler does: a type-only one costs nothing.
 const SOURCES = import.meta.glob<string>('./**/*.ts', { query: '?raw', import: 'default', eager: true })
 const sources = new Map(Object.entries(SOURCES).map(([path, text]) => [path.replace(/^\.\//, ''), text]))
 
-/** Modules the host alone reads, or that join everything: the client entry reaches none of them at run time */
 const HOST_ONLY = ['index.ts', 'commands.ts', 'machines-hub.ts', 'client-frames.ts', 'commands/session-params.ts', 'commands/methods/methods-of.ts']
 
 const METHODS = 'commands/methods/'
 const methodFiles = (suffix: string): string[] => [...sources.keys()].filter((f) => f.startsWith(METHODS) && f.endsWith(suffix))
 
-/** `spec` as imported from the module `from`, as a path under src/ */
 function resolveImport(from: string, spec: string): string {
   const parts = from.split('/').slice(0, -1)
   for (const part of spec.replace(/\.js$/, '.ts').split('/')) {
@@ -24,7 +20,6 @@ function resolveImport(from: string, spec: string): string {
   return parts.join('/')
 }
 
-/** The modules `entry` reaches by imports and re-exports that exist at run time, as paths under src/ */
 function reachable(entry: string): Set<string> {
   const seen = new Set<string>()
   const visit = (file: string): void => {
@@ -37,7 +32,6 @@ function reachable(entry: string): Set<string> {
       if (!isImport && !ts.isExportDeclaration(st)) continue
       if (!st.moduleSpecifier || !ts.isStringLiteral(st.moduleSpecifier) || !st.moduleSpecifier.text.startsWith('.')) continue
       if (isImport ? st.importClause?.isTypeOnly : st.isTypeOnly) continue
-      // `import { type A, type B } from` and `export { type A } from` are gone from the output too
       const named = isImport ? st.importClause?.namedBindings : st.exportClause
       const onlyTypes =
         named !== undefined && (ts.isNamedImports(named) || ts.isNamedExports(named)) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly) && !(isImport && st.importClause?.name)

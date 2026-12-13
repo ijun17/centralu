@@ -3,27 +3,13 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { recordedNotifications } from './recorded.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * compact is a function, not a message (a dogfooding observation).
- *
- * The app-server path has no CLI slash-command handler, so sending "/compact" through
- * turn/start makes the model **read the literal characters** — no compaction happens, and the
- * screen looks like it was sent. This checks, through the request log, whether it is intercepted
- * by the dedicated RPC (thread/compact/start), and whether that check is not too broad (swallowing
- * a real message would be a new bug).
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
-  /** The notification callback the session registered — used by tests to simulate turn/completed */
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void },
-  /** A method listed here fails — for the compact-start-failure path */
   failMethods: new Set<string>(),
-  /** The status thread/goal/set returns (there are cases where codex leaves it as complete while only swapping the objective) */
   goalStatus: 'active' as string,
-  /** If true, that status stays even after clearing and setting again — the "still does not come back" case */
   goalSetSticky: false,
   turnStartReply: null as null | (() => Promise<unknown>),
-  /** The model the app-server says a thread it starts runs (a session on the tool's default is told one) */
   threadModel: null as string | null,
 }))
 
@@ -39,7 +25,6 @@ vi.mock('./client.js', () => ({
       if (method === 'turn/start' && state.turnStartReply) return state.turnStartReply()
       if (method === 'thread/goal/set') {
         const status = state.goalStatus
-        // The second set comes back active because it follows a clear — the mock follows the same flow as the real thing
         if (state.goalSetSticky !== true) state.goalStatus = 'active'
         return Promise.resolve({ goal: { status } })
       }
@@ -234,25 +219,20 @@ describe('codex /compact — runs as a function', () => {
     expect(state.requests.filter((r) => r.method === 'turn/steer')).toEqual([
       { method: 'turn/steer', params: { threadId: 't1', input: [{ type: 'text', text: 'context is 40% full' }], expectedTurnId: 'turn-1' } },
     ])
-    // The one turn/start is the person's message
     expect(state.requests.filter((r) => r.method === 'turn/start')).toHaveLength(1)
     await h.dispose()
   })
 
   it('a quiet note for a turn that has ended starts no turn: not sent between turns, and refused when the turn ends on the way (#1504 review)', async () => {
     const h = await session()
-    // No turn at all
     expect(h.nudge!('early')).toBe(false)
     h.send('job')
     await tick()
     state.handlers!.onNotification({ method: 'turn/started', params: { threadId: 't1', turn: { id: 'turn-1' } } })
-    // Codex sends the last request's token count just before the turn completes: the note goes out, the turn ends, and Codex
-    // refuses a steer for a turn that is not the one running
     state.failMethods.add('turn/steer')
     const late = h.nudge!('about 13% full')
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'turn-1' } } })
     await expect(late).resolves.toBe(false)
-    // After the turn: nothing is sent at all
     state.requests.length = 0
     expect(h.nudge!('after')).toBe(false)
     await tick()
@@ -299,19 +279,12 @@ describe('codex /compact — runs as a function', () => {
   it('compact appears in the autocomplete list — a command that exists but is invisible is a lie the list tells', async () => {
     const h = await session()
     const cmds = await h.listCommands!()
-    // Only one entry survives even if skills/list also carries the same name
     expect(cmds.filter((c) => c.name === 'compact')).toHaveLength(1)
     expect(cmds.some((c) => c.name === 'deploy')).toBe(true)
     expect(cmds.some((c) => c.name === 'review')).toBe(true)
   })
 })
 
-/**
- * /review is a function too (the review/start RPC — measured: the result streams as
- * agentMessage). One difference from compact: **the argument has meaning** — with one, it
- * follows that instruction (custom); without one, it is the same "what has changed right now"
- * (uncommittedChanges) as the codex CLI's default.
- */
 describe('codex /review — runs as a function', () => {
   it('with no argument, it is an uncommittedChanges review', async () => {
     const h = await session()
@@ -344,14 +317,6 @@ describe('codex /review — runs as a function', () => {
   })
 })
 
-/**
- * While compact is running, codex (0.147.0) **answers success while dropping** input that came
- * in through turn/start — measured in a dogfooding session (2026-09-02): the rollout kept
- * only the settings application, not a single line of the user message, and since no error came
- * back either, the screen was left showing it as sent. Upstream also classifies compact/review
- * turns as unsteerable ("cannot steer a compact turn"). So this checks whether the adapter queues
- * messages sent during that window and flushes them once the turn ends.
- */
 describe('codex compact/review — messages are not sent to the spot that drops them', () => {
   it('queues during compact, and sends them as one turn, in order, once it ends', async () => {
     const h = await session()
@@ -360,7 +325,6 @@ describe('codex compact/review — messages are not sent to the spot that drops 
     h.send('first message')
     h.send('second message')
     await tick()
-    // If turn/start had gone out here, codex would have dropped it
     expect(methods()).not.toContain('turn/start')
 
     state.handlers!.onNotification({ method: 'turn/completed', params: {} })
@@ -419,7 +383,6 @@ describe('codex compact/review — messages are not sent to the spot that drops 
     h.send('message sent alongside it')
     await tick()
     await tick()
-    // The failure is reported, and the queued message still goes out
     expect(events.some((e) => e.type === 'error')).toBe(true)
     expect(
       state.requests.some(
@@ -440,11 +403,6 @@ describe('codex compact/review — messages are not sent to the spot that drops 
   })
 })
 
-/**
- * The compaction marker reaches the conversation once per compaction (#303). The notifications are the ones
- * codex-cli 0.160.0 sent for a `/compact` (scripts/probe-codex-compaction.mts, 2026-10-04): the item started and
- * completed inside a turn of its own, and no `thread/compacted`.
- */
 describe('codex compaction — one marker per compaction', () => {
   const compactionTurn = (turnId: string, legacy: 'none' | 'after' | 'before') => {
     const item = { type: 'contextCompaction', id: `item-${turnId}` }
@@ -467,7 +425,6 @@ describe('codex compaction — one marker per compaction', () => {
   }
 
   it('codex-cli 0.160.0 (the item only) leaves one marker per compaction', async () => {
-    // Codex does not say why it compacted, and nothing here was asked for with `/compact`: the tool's own (#1500)
     expect(await markers('none')).toEqual([
       { type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto' },
       { type: 'compaction', sessionId: 's1', failed: false, trigger: 'auto' },
@@ -476,7 +433,6 @@ describe('codex compaction — one marker per compaction', () => {
 
   it('the compaction turn codex-cli 0.160.0 really sent (recorded) leaves one marker, and clears the activity it showed', async () => {
     const real = recordedNotifications('compact')
-    // The second turn of the recording is the compaction; the thread the recording ran is the one this session has
     const turns = real.flatMap((n, i) => (n.method === 'turn/started' ? [i] : []))
     const events: { type: string; activity?: unknown }[] = []
     await session((e) => events.push(e as { type: string; activity?: unknown }))
@@ -492,7 +448,6 @@ describe('codex compaction — one marker per compaction', () => {
     h.send('/compact')
     await tick()
     for (const n of compactionTurn('u1', 'none')) state.handlers!.onNotification(n)
-    // Codex's own compaction in the middle of a regular turn that ran after it
     for (const n of compactionTurn('u2', 'none')) state.handlers!.onNotification(n)
     await tick()
     expect(events.filter((e) => e.type === 'compaction').map((e) => e.trigger)).toEqual(['manual', 'auto'])
@@ -504,12 +459,6 @@ describe('codex compaction — one marker per compaction', () => {
   })
 })
 
-/**
- * /goal is the same kind of thing (2026-09-07 — #58: sending a function as a message makes the
- * model read the literal characters). This checks whether it is intercepted by the three RPCs
- * (set, get, clear), whether the check is not too broad, and whether a one-line confirmation is
- * left in the chat (if a local command's answer is invisible, there is no way to know it ran).
- */
 describe('codex /goal — runs as a function', () => {
   it('/goal <objective> → thread/goal/set + a one-line confirmation, no turn/start', async () => {
     const events: { type: string; text?: string }[] = []
@@ -522,10 +471,6 @@ describe('codex /goal — runs as a function', () => {
     expect(events.some((e) => e.type === 'message_delta' && /Goal set/.test(e.text ?? ''))).toBe(true)
   })
 
-  /*
-   * The confirmation is Centralu's line, not the model's: sent mid-turn, it names a message of its own, so the record
-   * starts a row for it instead of joining it onto the model's open reply (session-record.test.ts reads these chunks).
-   */
   it("the confirmation names a message of its own, never the model's open reply", async () => {
     const chunks: { messageId?: string; text?: string }[] = []
     const h = await session((e) => {
@@ -547,14 +492,9 @@ describe('codex /goal — runs as a function', () => {
       { messageId: 'msg-1', text: ' Still looking.' },
       { messageId: notice, text: 'No goal set.' },
     ])
-    // Each notice is a row of its own, as the record reads them (four rows, not three)
     expect(chunks[1]!.messageId).not.toBe(chunks[3]!.messageId)
   })
 
-  /*
-   * The notice counter is the host's, not the handle's: a handle started after a swap or a restart of the tool must not
-   * reuse the id of a notice row that is still open, or the record would join the new notice onto it.
-   */
   it('two handles never give their notices the same id', async () => {
     const ids: string[] = []
     const collect = (e: unknown) => {
@@ -571,12 +511,6 @@ describe('codex /goal — runs as a function', () => {
     expect(new Set(ids).size).toBe(2)
   })
 
-  /*
-   * Dogfooding 2026-09-08: "it looks registered but does not do anything". Measurement showed
-   * that thread already had a finished goal, and codex left status at complete while only
-   * swapping in the new objective. If we had just answered "Goal set" at that point, the screen
-   * would look like it worked while the goal loop never ran.
-   */
   it('setting a new goal on top of a finished one clears it and sets again — a new goal means starting over', async () => {
     state.goalStatus = 'complete'
     const events: { type: string; text?: string }[] = []

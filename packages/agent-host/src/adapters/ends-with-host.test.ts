@@ -10,13 +10,6 @@ import { FIND_CLI, HOST_WATCH, spawnLocalAgent } from './local-process.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { pidIn } from '../process.test-helpers.js'
 
-/**
- * A CLI this host starts must not outlive it (#1562, measured on macOS): a CLI with Centralu's bridge attached can
- * stay up 60 s and more after its host was SIGKILLed, and a shell it starts in a group of its own can outlive the CLI.
- * Real processes; macOS and Linux only (Windows ends a host's children with it: its kill-on-close job, and the sweep by
- * parent links after a CLI dies).
- */
-
 const unix = process.platform !== 'win32'
 vi.setConfig({ testTimeout: 30_000 * SLOW })
 const started: number[] = []
@@ -27,11 +20,8 @@ afterEach(() => {
   dir = null
 })
 
-/** A CLI that takes no notice of stdin's end, as an agent CLI with a session open may: it runs until something kills it */
 const deafCli = { command: process.execPath, args: ['-e', "process.stdout.write(process.pid + '\\n'); process.stdin.resume(); setInterval(() => {}, 1000)"] }
 
-/** A CLI that starts a helper leading a group of its own, as a CLI's shell may (the CLI's own group's sweep does not reach
- * it), and writes the helper's pid */
 const helperCli = [
   "const { spawn } = require('node:child_process')",
   "const helper = spawn(process.execPath, ['-e', \"console.log('up'); setInterval(() => {}, 1000)\"], { stdio: ['ignore', 'pipe', 'ignore'], detached: true })",
@@ -49,7 +39,6 @@ describe('a CLI that must end with its host', () => {
   it.skipIf(!unix)('ends when its host is SIGKILLed, though it ignores stdin’s end', async () => {
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
-    // A host of its own, which starts the CLI as an adapter does and is then killed outright
     writeFileSync(
       host,
       [
@@ -72,14 +61,12 @@ describe('a CLI that must end with its host', () => {
     started.push(helper, p.pid!)
     await p.noteTree()
     const exited = new Promise((r) => p.once('exit', r))
-    // Killed from outside, as a crash: not this host's stop, which ends the tree while it is still a tree
     process.kill(p.pid!, 'SIGKILL')
     await exited
     expect(await goneWithin(helper, KILL_GRACE_MS + 5000)).toBe(true)
   })
 
   it.skipIf(!unix)('ends, when its host is SIGKILLed, a helper it started in a group of its own, once its tree was noted', async () => {
-    // A CLI's `zsh -c …` and the command it runs, in a group of their own, would outlive a killed host (#1562)
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
     writeFileSync(
@@ -99,7 +86,6 @@ describe('a CLI that must end with its host', () => {
   })
 
   it.skipIf(!unix)('ends such a helper when its host is SIGKILLed the moment it starts, before any of its tree was noted', async () => {
-    // A host killed within 2 s of a command's start (before `noteTree`'s clock) would leave the shell alive (#1562)
     dir = mkdtempSync(join(tmpdir(), 'cc-ends-with-host-'))
     const host = join(dir, 'host.mts')
     writeFileSync(
@@ -118,11 +104,6 @@ describe('a CLI that must end with its host', () => {
     expect(await goneWithin(helper, 10_000)).toBe(true)
   })
 
-  /*
-   * Every tool started by this host, through the process seam (#1654 Q3): Codex's app-server and Claude Code end with a host
-   * killed outright, as ACP's tools already did, whatever they do with stdin's end. The CLI writes its pid to a file: the
-   * tool's own reader takes its stdout.
-   */
   const pidFileCli = (file: string) => ({
     command: process.execPath,
     args: ['-e', `require('node:fs').writeFileSync(${JSON.stringify(file)}, String(process.pid)); process.stdin.resume(); setInterval(() => {}, 1000)`],
@@ -157,12 +138,6 @@ describe('a CLI that must end with its host', () => {
     ])
   })
 
-  /*
-   * Behind the watch `sh` always starts, so a program that is not there or cannot be run would read as an exit code (127,
-   * 126; Codex: "exited (code 127)"). The shell that will `exec` looks it up itself and says so before it does, and the
-   * host raises what Node's spawn raises without the watch. The PATH is the test's own, never the runner's: npx and pnpm put
-   * a relative `./node_modules/.bin` on it, a login shell may leave `~/...` or an empty entry.
-   */
   const startError = (env: Record<string, string | undefined>, command: string, cwd?: string) => {
     const p = spawnLocalAgent({ command, args: [], env, cwd, endsWithHost: true })
     return new Promise<{ error: Error; exits: number[] }>((resolve) => {
@@ -218,15 +193,6 @@ describe('a CLI that must end with its host', () => {
     }
   })
 
-  /*
-   * The lookup is one script run by whatever `sh` the OS has, and shells differ on a file that cannot be run: dash's
-   * `command -v` prints its path, macOS's `sh` fails (#1668: an absolute path to a plain file reads
-   * ENOENT where Node says EACCES), and Ubuntu 22.04's dash 0.5.11 prints the first file of a name, runnable or not, and
-   * without its folder when an empty PATH entry found it (the 0.1.0-beta.43 rehearsal: no EACCES behind an empty entry, and
-   * EACCES for a file Node runs from a later entry). So the decision is run under the OS's sh, under a POSIX bash, under a
-   * bash whose `command -v` fails for every name with a slash, which is how macOS's answers, and under one whose
-   * `command -v` answers as dash 0.5.11's does.
-   */
   describe.skipIf(!unix)('the lookup before the watch, in each kind of sh', () => {
     const macLike = 'command() { case "$*" in */*) return 1;; esac; builtin command "$@"; }; '
     const dash011 =
@@ -239,7 +205,6 @@ describe('a CLI that must end with its host', () => {
       ['a sh whose command -v prints the first file, runnable or not (dash 0.5.11)', dash011, []],
     ]
     const available = (name: string) => spawnSync(name, ['-c', 'exit 0']).status === 0
-    // By its path: an empty PATH would not find the shell itself
     const where = (name: string) => spawnSync('sh', ['-c', `command -v ${name}`]).stdout.toString().trim()
     const say = (shell: string, flags: string[], prelude: string, command: string, cwd: string, PATH: string | undefined) => {
       const r = spawnSync(where(shell), [...flags, '-c', `${prelude}${FIND_CLI}exit 0`, 'x', command], { cwd, env: PATH === undefined ? {} : { PATH }, stdio: ['ignore', 'ignore', 'ignore', 'ignore', 'pipe'] })

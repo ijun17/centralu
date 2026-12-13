@@ -1,36 +1,20 @@
 import { runsOlderCli, type AgentVersions, type NormalizedEvent, type SessionInfo, type ToolName } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
 
-/**
- * Moving sessions to a newly installed agent CLI (#297). Every session runs its own agent process, started from the CLI
- * installed then, so an update reaches a session only when its process starts again, which under the keeper (#280) can be
- * never. This service reads the installed version (periodically and when a window gains focus) and the version each session
- * runs (`SessionInfo.agentVersion`) and restarts a session on the installed CLI: when the person asks, for every session idle
- * now (`applyNow`), or by itself with `autoApply` on (the default, owner 2026-10-05) once a session has been idle for
- * `quietMs`. The restart is the sessions' `restartSession`: the process is disposed and the session resumes in a new one, so
- * the conversation continues
- */
-
-/** What this needs from the sessions */
 export type VersionSessions = {
   listSessions(): SessionInfo[]
 }
 
-/** What this needs of a session's process (the sessions' `processes`) */
 type VersionProcesses = {
   sessionIdle(sessionId: string): SessionIdle
   restartSession(sessionId: string): Promise<{ resumed: boolean; reason?: string }>
 }
 
-/** The lines a move writes into the conversation (the sessions' `sessionSettings`) */
 type VersionNotes = {
-  /** Writes one line into the conversation saying the session moved, so a restart is never silent */
   noteAgentMoved(sessionId: string, from: string, to: string): void
-  /** Writes one line saying the move to `to` did not happen, and why (#841): logged only, it looked like nothing was tried */
   noteAgentMoveFailed(sessionId: string, to: string, why: string): void
 }
 
-/** A tool as this service reads it: its adapter's `installedVersion` */
 type VersionedTool = { tool: ToolName; installedVersion?: () => Promise<string | null> }
 
 export type AgentVersionDeps = {
@@ -39,7 +23,6 @@ export type AgentVersionDeps = {
   processes: VersionProcesses
   notes: VersionNotes
   publish: (status: AgentVersions) => void
-  /** A tool's installed version differs from the one read before (#2544): what was learned from the old CLI (its model list) is dropped */
   versionChanged?: (tool: ToolName) => void
   readAutoApply?: () => boolean
   writeAutoApply?: (enabled: boolean) => void
@@ -47,27 +30,12 @@ export type AgentVersionDeps = {
   quietMs?: number
 }
 
-/**
- * How often installed versions are read while the host runs: ten minutes, as reading is a file per tool (npm's `package.json`)
- * and an update made in a terminal should not take an hour to reach the header. The window gaining focus asks too
- */
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
 
-/** A focus inside this window answers with the last reading: switching windows back and forth is not a reason to read again */
 const FOCUS_FRESH_MS = 30 * 1000
 
-/**
- * How long a session must be quiet before it is moved by itself: a turn that just ended is when the person reads the answer and
- * starts typing, and a restart then would land in the middle. A minute with no event of any kind says the moment has passed.
- * `applyNow` does not wait
- */
 const QUIET_MS = 60 * 1000
 
-/**
- * The events after which a session may have become restartable or changed its version: the end of a turn or wait, background
- * work changing, a process coming or going. Only these schedule a look; others (a streaming chunk, a tool card) arrive many
- * times a second mid-turn and only move the quiet period along
- */
 const MAY_SETTLE: ReadonlySet<NormalizedEvent['type']> = new Set([
   'agent_version',
   'state_change',
@@ -80,16 +48,10 @@ const MAY_SETTLE: ReadonlySet<NormalizedEvent['type']> = new Set([
   'session_created',
 ])
 
-/** Why a session is or is not restarted now — a value, so the rule is tested as data */
 export type RestartDecision =
   | { restart: true }
   | { restart: false; why: 'not_live' | 'current' | 'recent' | 'restarting' | Extract<SessionIdle, { idle: false }>['reason'] }
 
-/**
- * Whether to restart one session on the installed CLI now: only a live session whose process runs an older version than the
- * installed one (unknown on either side is not older: nothing is restarted on a guess), fully idle by `sessionIdle` (idle.ts)
- * and quiet for `quietMs`
- */
 export function restartDecision(input: {
   session: Pick<SessionInfo, 'live' | 'agentVersion'>
   installed: string | null | undefined
@@ -109,18 +71,10 @@ export class AgentVersionService {
   private readonly deps: Required<AgentVersionDeps>
   private timer: ReturnType<typeof setInterval> | null = null
   private inFlight: Promise<AgentVersions> | null = null
-  /** When each session last said anything — the quiet period counts from here */
   private lastEvent = new Map<string, number>()
-  /** One pending look per session, so a burst of events schedules one */
   private looks = new Map<string, ReturnType<typeof setTimeout>>()
-  /** Sessions being restarted by this service right now */
   private restarting = new Set<string>()
-  /** `<session> <version>` of each failed move already said, so a session tried again on each quiet spell says it once */
   private failedSaid = new Set<string>()
-  /**
-   * When this host started hearing: a session not heard from since counts as quiet from here, as a host that just replaced
-   * another does not know what the person was doing a second ago
-   */
   private readonly since: number
 
   constructor(deps: AgentVersionDeps) {
@@ -140,7 +94,6 @@ export class AgentVersionService {
     return { ...this.status, installed: { ...this.status.installed } }
   }
 
-  /** The version installed of one tool as last read, or null — what a process started now runs, until it says */
   installedNow(tool: ToolName): string | null {
     return this.status.installed[tool] ?? null
   }
@@ -149,7 +102,6 @@ export class AgentVersionService {
     void this.check(true)
     this.stop()
     this.timer = setInterval(() => void this.check(true), CHECK_INTERVAL_MS)
-    // A version check is no reason to keep the host alive
     this.timer.unref?.()
   }
 
@@ -160,10 +112,6 @@ export class AgentVersionService {
     this.looks.clear()
   }
 
-  /**
-   * Reads the installed versions, or answers the last reading when `force` is off and it is fresh (a window gaining focus).
-   * Never throws: a tool that cannot be read reads as null
-   */
   async check(force: boolean): Promise<AgentVersions> {
     if (this.inFlight) return this.inFlight
     if (!force && this.status.checkedAt !== null && this.deps.now() - this.status.checkedAt < FOCUS_FRESH_MS) return this.current()
@@ -199,11 +147,6 @@ export class AgentVersionService {
     return this.current()
   }
 
-  /**
-   * Restarts every live session that runs an older CLI and is idle now, the quiet period not applying as the person asked; the
-   * rest are listed as busy. `keepQuiet` (an agent asked, not the person's button, #1219) also leaves a session that said
-   * something within the quiet period
-   */
   async applyNow(opts: { keepQuiet?: boolean } = {}): Promise<{ restarted: string[]; busy: string[] }> {
     const restarted: string[] = []
     const busy: string[] = []
@@ -217,11 +160,6 @@ export class AgentVersionService {
     return { restarted, busy }
   }
 
-  /**
-   * Hears every session event: a session that just said something is not quiet, and one that may have become idle is looked at
-   * again after the quiet period. A process reporting a newer version than the last reading means the CLI was updated since:
-   * read again
-   */
   observe(e: NormalizedEvent): void {
     if (!e.sessionId) return
     this.lastEvent.set(e.sessionId, this.deps.now())
@@ -256,7 +194,6 @@ export class AgentVersionService {
     })
   }
 
-  /** Looks at a session once it has been quiet long enough; a later event pushes the look back */
   private lookSoon(sessionId: string): void {
     const s = this.deps.sessions.listSessions().find((x) => x.id === sessionId)
     if (!s || !s.live || !runsOlderCli(s.agentVersion, this.status.installed[s.tool])) return
@@ -277,7 +214,6 @@ export class AgentVersionService {
     if (!s) return
     const d = this.decide(s, this.deps.quietMs)
     if (d.restart) await this.restart(s)
-    // Still quiet but not yet past the period (an event landed between scheduling and now): look again then
     else if (d.why === 'recent') this.lookSoon(sessionId)
   }
 

@@ -16,15 +16,7 @@ import { HOST_FAMILY, realOs } from './real.js'
 import { fileUrlToPath, pathRules, pathToFileUrl, type OsFamily } from './rules.js'
 import { useWarmProcessTable } from './process-table.test-helpers.js'
 
-// Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
-
-/**
- * The real OS against the in-memory one (#1599, docs/plans/os-layer.md §7.1), on whatever OS this runs (every OS the
- * tests run on: Linux in `verify`, Windows in its job): each contract case answers on the real OS what the in-memory OS
- * answers as this OS's family, and both answer what was measured for the family. A case the in-memory OS gets wrong
- * fails here on the OS it is wrong for.
- */
 
 const os = realOs()
 const roots: string[] = []
@@ -32,11 +24,6 @@ afterAll(async () => {
   for (const r of roots) await removeTree(r)
 })
 
-/**
- * A program at `path`: a hard link to this Node, which starts as fast as Node does. A fresh copy's first start waits for the scan
- * of a new executable: 1.6 to 5.7 s against 1.05 s for the link, on a Windows machine under load (#2236). A copy where the
- * file system makes no link to Node: another volume, or one without hard links
- */
 function nodeAt(path: string): void {
   try {
     linkSync(process.execPath, path)
@@ -75,7 +62,6 @@ describe('the real OS and the in-memory one answer the contract alike', () => {
         })
         const memoryRoot = memory.files.mkdtempSync(memory.paths.path.join(memory.env.temp, 'c-'))
         const fake = await outcome(() => c.run(memory, memoryRoot, memoryContext(memory)))
-        // macOS answers as Linux but where a case says otherwise (`darwin`); the in-memory OS models Linux
         const mac = process.platform === 'darwin' && c.darwin !== undefined
         expect(real, 'the real OS').toEqual(mac ? c.darwin : expectedFor(c, HOST_FAMILY))
         expect(fake, 'the in-memory OS').toEqual(mac ? expectedFor(c, HOST_FAMILY) : real)
@@ -89,8 +75,6 @@ describe("the rules are Node's own", () => {
     const names = Array.from({ length: r.int(0, 5) }, () => name(r) + r.pick(['', ' a', '#1', '%20', '?q']))
     return family === 'windows' ? win32.join(`${r.pick(['C', 'd'])}:\\`, ...names) : posix.join('/', ...names)
   }
-  // The host's own family: Node answers the other one oddly off its OS (pathToFileURL('/', { windows: false }) is
-  // file://// on Windows); rules.test.ts holds both families to the round trip
   for (const family of [HOST_FAMILY]) {
     it(`${family}: a path's file URL, and back, as Node's pathToFileURL and fileURLToPath give them`, () => {
       const windows = family === 'windows'
@@ -147,14 +131,12 @@ describe('the real OS is made of the layer modules', () => {
     await os.files.promises.cp(join(root, 't'), join(root, 'out'), { recursive: true })
     copying = false
     expect(os.files.readdirSync(join(root, 'out'))).toHaveLength(20)
-    // A copy done in one synchronous go lets no turn run before it ends
     expect(turns).toBeGreaterThan(1)
   })
 
   it(
     'ends a run past its time, its whole tree, and says so',
     async () => {
-      // A child that starts a grandchild, says its pid, and waits: the grandchild must end with it
       const grandchild = 'setInterval(() => {}, 1000)'
       const parent = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'ignore' }); process.stdout.write(String(c.pid)); setInterval(() => {}, 1000)`
       const r = await os.processes.run(process.execPath, ['-e', parent], { timeoutMs: 3000 })
@@ -194,7 +176,6 @@ describe('the real OS is made of the layer modules', () => {
   it.runIf(HOST_FAMILY === 'windows')(
     "windows: the shell is the child's own ComSpec, not the host's",
     async () => {
-      // A ComSpec that is not cmd: had the host's been used, `echo hi` would print hi
       const r = await os.processes.runShell('echo hi', { env: { ...process.env, ComSpec: process.execPath } })
       expect(r.stdout.toString().trim()).not.toBe('hi')
       expect(r.code).not.toBe(0)
@@ -204,7 +185,6 @@ describe('the real OS is made of the layer modules', () => {
   it(
     'stop ends what a child left running after it exited on its own',
     async () => {
-      // The grandchild outlives its parent: on Windows outside the parent's job (detached), on POSIX in its group
       const grandchild = 'setInterval(() => {}, 1000)'
       const parent = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'ignore', detached: process.platform === 'win32' }); c.unref(); process.stdout.write(String(c.pid))`
       const child = os.processes.start(process.execPath, ['-e', parent], {
@@ -218,7 +198,6 @@ describe('the real OS is made of the layer modules', () => {
       try {
         expect(os.processes.alive(pid)).toBe(true)
         await os.processes.stop(child, 1000)
-        // POSIX's TERM to the group arrives a moment later
         for (let i = 0; i < 50 && os.processes.alive(pid); i++) await new Promise((r) => setTimeout(r, 100))
         expect(os.processes.alive(pid)).toBe(false)
       } finally {
@@ -228,10 +207,6 @@ describe('the real OS is made of the layer modules', () => {
     30_000 * SLOW,
   )
 
-  /*
-   * #2161: a folder Windows holds for a moment (here the working folder of a process that is ending) is renamed once it is
-   * let go, by the policy in os/held.ts, where Node's own rename refuses it at once with EBUSY
-   */
   it.runIf(HOST_FAMILY === 'windows')(
     'windows: a rename of a folder held for a moment is tried again until it is let go',
     async () => {
@@ -253,10 +228,6 @@ describe('the real OS is made of the layer modules', () => {
     30_000 * SLOW,
   )
 
-  /*
-   * #2697: what a rename is refused for while it is held is waited out, though the target is there: the held folder itself
-   * under another case, and a file another process opened with no sharing (PowerShell's FileShare.None, as a scanner does)
-   */
   it.runIf(HOST_FAMILY === 'windows')(
     'windows: a rename to another case of a held folder, or onto a held file, is tried again until it is let go',
     async () => {
@@ -287,10 +258,6 @@ describe('the real OS is made of the layer modules', () => {
     30_000 * SLOW,
   )
 
-  /*
-   * #2697: Windows says EPERM for a rename onto a folder, onto a read-only file or into its own source, as for a held
-   * file; the files say no wait ends these, so each is thrown at once
-   */
   it.runIf(HOST_FAMILY === 'windows')('windows: a rename no wait ends is thrown at once, not after the held waits', async () => {
     const root = realpathSync.native(mkdtempSync(os.paths.path.join(tmpdir(), 'cc-os-final-')))
     roots.push(root)
@@ -318,15 +285,9 @@ describe('the real OS is made of the layer modules', () => {
     f.chmodSync(join(root, 'locked'), 0o644)
   })
 
-  /*
-   * #2142: on Windows the child is ended first, by itself (Node's kill: `SIGTERM` in its exit; `taskkill /F` gives code 1
-   * and no signal), so nothing it started can report back to it; what it started goes after it, from the process table
-   * read before, without a sweep.
-   */
   it.runIf(process.platform === 'win32')(
     'Windows: stop ends the child itself first, and then what it started, without a sweep asked for too',
     async () => {
-      // Outside the child's job (detached), so only the stop can end it
       const grandchild = 'setInterval(() => {}, 1000)'
       const parent = `const c = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'ignore', detached: true }); c.unref(); process.stdout.write(String(c.pid)); setInterval(() => {}, 1000)`
       const child = os.processes.start(process.execPath, ['-e', parent], { stdio: ['ignore', 'pipe', 'ignore'] })
@@ -345,10 +306,6 @@ describe('the real OS is made of the layer modules', () => {
     60_000 * SLOW,
   )
 
-  /*
-   * #2142 review: a Node child of the stopped one dies with it (it is in the stopped one's job), and a grandchild it
-   * started outside that job would be left with no parent to find it by in a table read after: the table is read before
-   */
   it.runIf(process.platform === 'win32')(
     "Windows: stop ends a grandchild whose parent died with the stopped one's job",
     async () => {
@@ -421,7 +378,6 @@ describe('the real OS is made of the layer modules', () => {
   it(
     'runSync: ENOBUFS past maxBuffer with the output kept, and bytes as written when asked',
     () => {
-      // The child stays alive after writing, so only the maxBuffer kill ends it: one that exits on its own can do so first
       const big = os.processes.runSync(process.execPath, ['-e', "process.stdout.write('x'.repeat(70000)); setInterval(() => {}, 1000)"], {
         maxBuffer: 65_536,
         timeoutMs: 20_000 * SLOW,
@@ -450,8 +406,6 @@ describe('the real OS is made of the layer modules', () => {
     30_000 * SLOW,
   )
 
-  // The share names the folder, and `realpath` does not lead back to the drive: before the parents were compared by
-  // their numbers (Node's `checkParentPaths`), both copies ran until the disk was full (#1650 review)
   it.skipIf(process.platform !== 'win32')(
     'refuses a copy into itself through a share to the same disk (\\\\localhost\\C$)',
     async (ctx) => {
@@ -461,7 +415,6 @@ describe('the real OS is made of the layer modules', () => {
       os.files.mkdirSync(s)
       os.files.writeFileSync(win32.join(s, 'f'), '')
       const share = `\\\\localhost\\${root[0]}$${root.slice(2)}`
-      // Administrative shares are off on some machines, and reach only for an administrator
       if (!os.files.existsSync(share)) return ctx.skip()
       expect({
         copy: await outcome(() => os.files.cpSync(s, win32.join(share, 's', 'sub'), { recursive: true })),

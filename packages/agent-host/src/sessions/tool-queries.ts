@@ -17,26 +17,18 @@ import type { SessionsModules } from './other-modules.js'
 import { sameByList, type SameModel } from './start-agent.js'
 import { START_AGENT_MODEL_CHECK_MS } from './start-agent-terms.js'
 
-/** How long one read of a tool's model list may run, whoever waits on it (#660) */
 const MODEL_LIST_READ_MS = 60_000
 
-/** After a failed read, how long a caller that cannot wait goes without a list before one is tried again (#660) */
 const MODEL_LIST_RETRY_MS = 60_000
 
-/** What a tool with no limits to read is told as: plain, since nothing is wrong and nothing is to be done (#1623) */
 function noLimitsReason(label: string): string {
   return `${label} does not report usage limits`
 }
 
-/** A tool's limits, once read, stand for a minute; a clock set back makes them stale */
 function withinAMinute(at: number): boolean {
   return !isFromTheFuture(at, Date.now()) && Date.now() - at < 60_000
 }
 
-/**
- * What the tool queries reach of the sessions (#428), typed as the sessions wire declares each member. The sessions module
- * builds it with getters for its fields, so each is read when used, never kept.
- */
 export type ToolQueriesHost = {
   readonly adapters: Map<string, AgentAdapter>
   cwdFor: (m: SessionInfo) => string
@@ -45,51 +37,27 @@ export type ToolQueriesHost = {
   readonly store: Store
 }
 
-/**
- * What the host asks an agent tool outside a turn, and keeps for a while (#428): a session's slash commands (also when
- * it has no process), the tool's usage and cache figures, and its models, with the bounds that keep a slow or failing
- * tool from holding a call. What it reaches is `ToolQueriesHost`.
- */
 export class ToolQueries {
   constructor(
     private readonly host: ToolQueriesHost,
     private readonly modules: () => Pick<SessionsModules, 'usage'>,
   ) {}
 
-  /**
-   * Slash-command cache per tool and directory (so a list can be returned even before a session is ready). Written
-   * only through `remember`, like `externalIndex`, so it keeps the most recently used keys (folder-cache.ts)
-   */
   private readonly commandCache = new Map<string, CommandInfo[]>()
 
-  /** Usage cache — do not spin up the tool every time the modal opens and closes */
   private readonly usageCache = new Map<ToolName, { answer: LimitsAnswer; at: number }>()
 
-  /**
-   * The list of slash commands.
-   *
-   * **Skills are a property of tool + directory, not of a session.** So this is cached by (tool, cwd)
-   * — right after a session is created, the CLI is still coming up and cannot be asked at all (a
-   * dogfooding finding), but if it has ever been fetched once in the same project, a brand-new session
-   * has the list immediately.
-   *
-   * If the tool is not ready yet, this reports ready=false — 'there is none' and 'not yet' are different
-   * things.
-   */
   async listCommands(sessionId: string): Promise<{ ready: boolean; commands: CommandInfo[] }> {
     const m = this.host.meta.get(sessionId)
     if (!m) return { ready: false, commands: [] }
     const cwd = this.host.cwdFor(m)
     const key = `${m.tool}:${cwd}`
-    // Looked up in memory first, then on disk. The list has to survive the host being turned off and
-    // back on, so slash commands still work for a sleeping session
     const cached = this.commandCache.get(key) ?? this.host.store.settings.loadCommands(m.tool, cwd) ?? undefined
     if (cached) remember(this.commandCache, key, cached)
 
     const handle = this.host.handles.get(sessionId)
     if (handle?.listCommands) {
       try {
-        // Before it is ready, a response may never come at all — do not hold the composer hostage
         const rows = await withTimeout(handle.listCommands(), 4000)
         const commands = rows
           .filter((c) => typeof c.name === 'string' && c.name.length > 0)
@@ -99,57 +67,30 @@ export class ToolQueries {
           this.host.store.settings.saveCommands(m.tool, cwd, commands)
         }
         return { ready: true, commands }
-      } catch {
-        // Falls back to the cache below
-      }
+      } catch {}
     }
     return cached ? { ready: true, commands: cached } : { ready: false, commands: [] }
   }
 
-  /**
-   * Account usage and limits (FR-9).
-   *
-   * Cached briefly — spinning up a codex app-server every time the modal opens and closes would be
-   * slow. Never throws on failure: failing to see usage is no reason to block the conversation.
-   */
   async usageFor(
     tool: ToolName,
     opts: { limits?: boolean; settle?: boolean } = {},
   ): Promise<{ supported: boolean; reason?: string; notReported?: boolean; provisional?: boolean; usage: UsageSnapshot | null; cache: CacheStats }> {
-    /*
-     * The cache figures are summed now, on the question, from what this host counted: a sum over a day's requests at
-     * most, cheap next to the tool call below, and nothing is kept up to date while nobody asks.
-     */
     const cache = this.modules().usage.ledger.stats(tool, (id) => this.host.meta.get(id)?.name)
     const adapter = this.host.adapters.get(tool)
     const label = adapter?.descriptor.label ?? tool
-    /*
-     * The one definition of "this tool reports no limits" (#1616, #1623): its adapter has no `listUsage`, or that answers
-     * `NO_LIMITS` (#2459), its providers' limits riding on it (#2462). `notReported` is derived here and nowhere
-     * else. What a tool says about its own usage (the totals it counted) is `localUsage`, read from the tool's own
-     * command by a reader that keeps its answer (`adapters/usage-read.ts`), so it is not cached here: all such a tool says,
-     * or what stands in when `listUsage` fails.
-     */
-    // No adapter at all is not "reports no limits": nothing is known about the tool, so it stays unknown (#1616 wording)
     if (!adapter) return { supported: false, reason: `${tool} does not support usage queries`, usage: null, cache }
     const none = { supported: false, reason: noLimitsReason(label), notReported: true, usage: null, cache }
-    /** An answer with no limits in it, given what the tool's own command says (its totals) when it has one */
     const withLocal = async <A extends object>(answer: A) => {
       const local = await this.localAnswer(tool, adapter, opts.settle)
       return local ? { ...answer, ...local } : answer
     }
     const reportsNone = () => withLocal(none)
     if (!adapter.listUsage) {
-      // The hub shows its own limits for this machine: only the figures counted here are wanted, so no command is run
       return opts.limits === false ? none : reportsNone()
     }
-    // The hub shows its own limits for this machine (same account, #726): only the figures counted here are wanted
     if (opts.limits === false) return { supported: true, usage: null, cache }
 
-    /*
-     * No limit of its own is said as one with none, whatever its providers have (#2462): their rows ride on that answer, which
-     * a window that does not know them reads as before
-     */
     const answered = async (answer: LimitsAnswer) => {
       const own = ownLimits(answer)
       if (own) return { supported: true, usage: own, cache }
@@ -166,15 +107,10 @@ export class ToolQueries {
     } catch (err) {
       const kept = hit ? ownLimits(hit.answer) : null
       const failed = { supported: false, reason: errorMessage(err), usage: kept, cache }
-      // A failed read keeps the plan on screen (#2459)
       return kept ? failed : withLocal(failed)
     }
   }
 
-  /**
-   * The limits read in flight per tool, shared by whoever asks meanwhile. A failure is not kept: the next ask reads again,
-   * unless the tool's `listUsage` keeps it (OpenCode's, `adapters/token-limits/failure.ts`)
-   */
   private readonly limitReads = new Map<ToolName, Promise<LimitsAnswer>>()
 
   private readLimits(tool: ToolName, listUsage: () => Promise<LimitsAnswer>): Promise<LimitsAnswer> {
@@ -183,7 +119,6 @@ export class ToolQueries {
     const read = withTimeout(listUsage(), 15_000)
       .then((answer) => {
         this.usageCache.set(tool, { answer, at: Date.now() })
-        // A fresh reading is kept for the history (§6.2), whoever asked: the gauge, a turn end or the ten-minute sample
         const own = ownLimits(answer)
         if (own) void this.modules().usage.recorder.snapshot(tool, own)
         return answer
@@ -193,10 +128,6 @@ export class ToolQueries {
     return read
   }
 
-  /**
-   * What the tool's own command says of its usage (`localUsage`), as the answer's `usage`: its totals, under no plan; null
-   * when it has no such command or the command failed
-   */
   private async localAnswer(
     tool: ToolName,
     adapter: AgentAdapter,
@@ -214,16 +145,10 @@ export class ToolQueries {
     }
   }
 
-  /** Per tool: the read time of the totals last kept, so a stale answer returned again is not written again */
   private readonly keptTotalsAt = new Map<ToolName, number>()
 
-  /** Tools whose kept totals were already offered to their reader: it keeps its own answer after that */
   private readonly seededTotals = new Set<ToolName>()
 
-  /**
-   * The totals the last process kept for a tool (v64), offered once to its reader, which stands on them as on a stale answer
-   * until its own read ends. After a restart a panel then shows the totals at once, with the time they were read.
-   */
   private localTotalsSeed(tool: ToolName): LocalUsage | undefined {
     if (this.seededTotals.has(tool)) return undefined
     this.seededTotals.add(tool)
@@ -238,7 +163,6 @@ export class ToolQueries {
     }
   }
 
-  /** Keeps totals a read produced (not a stale answer returned again, nor a provisional one), for the next process */
   private keepLocalTotals(tool: ToolName, local: LocalUsage): void {
     const totals = local.totals
     if (!totals || totals.asOf === undefined || local.provisional || this.keptTotalsAt.get(tool) === totals.asOf) return
@@ -250,30 +174,14 @@ export class ToolQueries {
     }
   }
 
-  /**
-   * The models that can be picked, and each model's reasoning effort levels.
-   *
-   * The only argument is tool because this sits on the same account axis as usage. The list rarely
-   * changes, so it is cached for 5 minutes — spinning up the tool process every time the selector
-   * opens would make that click feel slow.
-   */
   private readonly modelCache = new Map<ToolName, { models: ModelOption[]; at: number }>()
 
-  /** Counts the times a tool's CLI changed (`forgetModels`): a read that began under an older count is of the old CLI and is not kept */
   private readonly modelEpoch = new Map<ToolName, number>()
 
-  /** One read of a tool's list at a time: a second asker waits on it instead of starting another tool process */
   private readonly modelFetches = new Map<ToolName, Promise<ModelOption[]>>()
 
-  /** When a read last failed, so a caller that cannot wait does not start another one at once (#660) */
   private readonly modelFailures = new Map<ToolName, number>()
 
-  /**
-   * Reads the list once at a time and **keeps the result whenever it arrives**, also after the caller that asked has
-   * stopped waiting: a Codex list that takes 20 seconds is cached for the next call instead of being thrown away at
-   * the caller's bound and read again from scratch (#660). The read has its own ceiling, so it cannot stay pending
-   * and block every later asker.
-   */
   private fetchModels(tool: ToolName, adapter: AgentAdapter): Promise<ModelOption[]> {
     const running = this.modelFetches.get(tool)
     if (running) return running
@@ -300,10 +208,6 @@ export class ToolQueries {
     return p
   }
 
-  /**
-   * The tool's CLI changed (`AgentVersionService`, #2544): the list it gave, and the failure that held the next read off, were the old
-   * CLI's. The next ask reads the new one, and a read still running for the old one is not kept.
-   */
   forgetModels(tool: ToolName): void {
     this.modelCache.delete(tool)
     this.modelFailures.delete(tool)
@@ -324,21 +228,10 @@ export class ToolQueries {
       const models = await withTimeout(this.fetchModels(tool, adapter), 15_000)
       return { supported: true, models }
     } catch (err) {
-      // Leaving the list empty just because it failed to read would erase even the model already chosen — the
-      // last known list is kept instead
       return { supported: false, reason: errorMessage(err), models: hit?.models ?? [] }
     }
   }
 
-  /**
-   * The list for checking a choice, **never waiting longer than `ms`** (#660). A list we already have, however old,
-   * answers at once (and an old one is refreshed in the background); otherwise one read is started or joined and
-   * waited on for `ms`. Null when there is no list in time: the caller goes on without checking. A read that fails
-   * is not started again for a minute, so a hung Codex does not get a new tool process on every call.
-   *
-   * `fresh` skips the cached list and reads again: the CLI may have been updated since, so a name the cached list
-   * lacks is not refused on its word alone. `cached` says which kind of list came back.
-   */
   async modelsWithin(tool: ToolName, ms: number, fresh = false): Promise<{ models: ModelOption[]; cached: boolean } | null> {
     const adapter = this.host.adapters.get(tool)
     if (!adapter?.listModels) return null
@@ -349,7 +242,6 @@ export class ToolQueries {
     const failedRecently = failedAt !== undefined && !isFromTheFuture(failedAt, Date.now()) && Date.now() - failedAt < MODEL_LIST_RETRY_MS && !this.modelFetches.has(tool)
     if (failedRecently) return hit && !fresh ? { models: hit.models, cached: true } : null
     const read = this.fetchModels(tool, adapter)
-    // Nobody may be left waiting on this when it fails after the bound
     read.catch(() => {})
     if (hit && !fresh) return { models: hit.models, cached: true }
     try {
@@ -359,10 +251,6 @@ export class ToolQueries {
     }
   }
 
-  /**
-   * The comparison `agentChoice` needs for a start (#2265): by `tool`'s list, read within the check's bound (#660), only for a
-   * model named without an effort, the one case that compares names; otherwise none is read and nothing waits
-   */
   async sameModelFor(asked: { model?: string; effort?: string }, tool: ToolName): Promise<SameModel | undefined> {
     return asked.model && !asked.effort ? sameByList((await this.modelsWithin(tool, START_AGENT_MODEL_CHECK_MS))?.models) : undefined
   }

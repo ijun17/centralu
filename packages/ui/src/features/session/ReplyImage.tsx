@@ -7,18 +7,6 @@ import { Surface } from '../../components/Surface.jsx'
 
 type Shown = { kind: 'waiting' } | { kind: 'answer'; answer: MessageImage } | { kind: 'failed'; message: string }
 
-/**
- * A local image an agent wrote into its reply, read by the session's host (`messages.image`).
- *
- * Asked only once the row is near the screen: the conversation is a virtual list, so a row far away is not even
- * mounted, but one long reply can name a dozen screenshots, and the bytes of the ones below the fold need not cross
- * the socket until someone scrolls to them.
- *
- * When the host does not send a picture, the reason stands where the picture would have been, with the path the reply
- * wrote and the alt text, rather than the browser's broken-image mark: the person can tell a picture the agent never
- * saved from one that is too large or not a picture at all, and reveal the file in the file manager when it is on
- * this computer.
- */
 export function ReplyImage({ path, alt, sessionId }: { path: string; alt: string; sessionId: string }) {
   const platform = useStore((s) => s.platform)
   const [shown, setShown] = useState<Shown>({ kind: 'waiting' })
@@ -91,7 +79,6 @@ export function ReplyImage({ path, alt, sessionId }: { path: string; alt: string
   )
 }
 
-/** In place of a picture: what it was meant to be, where it was, why it is not here, and a way to go and look */
 function ImageNotShown({
   alt,
   path,
@@ -109,8 +96,6 @@ function ImageNotShown({
 }) {
   const platform = useStore((s) => s.platform)
   const setToast = useStore((s) => s.setToast)
-  // The file manager is this computer's; a session on a linked machine has its file there (#82). The hub drops the
-  // path from such an answer already, so this is the second of two locks, and the one that says why
   const remote = useStore((s) => !!s.sessions[sessionId]?.machine)
   const reveal = file && !remote && platform ? file : null
   return (

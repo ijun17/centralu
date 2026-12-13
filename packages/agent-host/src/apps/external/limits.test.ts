@@ -6,15 +6,6 @@ import { ExternalApps, type AppCaller, type AppRef, type BrokerHost } from './ru
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * The app call chain limit (M4 D-5, design §7) — the broker counts calls so a cycle of apps cannot spend the
- * person's machine and usage without limit. Exercised with real app processes (fixtures). Sessions an app starts
- * are not counted (design §7).
- *
- *   chain depth  an app call chain goes at most 3 hops deep
- *   repetition   the same (app, tool) cannot be called again within one chain — both are refused
- */
-
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
@@ -38,14 +29,12 @@ const make = (host: Partial<BrokerHost> = {}) => {
   rt.attachBrokerHost(fakeBrokerHost(host))
 }
 
-/** Nests ask_broker calls inside ask_broker — given [a, b, c] and a last request, a calls b, b calls c, and c makes the last request */
 const nest = (apps: string[], last: { tool: string; args: Record<string, unknown> }): Record<string, unknown> =>
   apps.slice(1).reduceRight<Record<string, unknown>>(
     (inner, app) => ({ mode: 'run', tool: 'call_app', args: { app, tool: 'ask_broker', args: inner } }),
     { mode: 'run', ...last },
   )
 
-/** The innermost request's answer out of the nested answers — each layer carries the answer it received straight through in structured */
 const innermost = (structured: unknown): { isError: boolean; text: string } => {
   let at = structured as { isError: boolean; text: string; structured?: unknown }
   while (at.structured && typeof at.structured === 'object' && 'text' in at.structured) at = at.structured as typeof at
@@ -76,12 +65,10 @@ describe('chains', () => {
     plant('c', { apps: ['d'] })
     plant('d', {})
     make()
-    // 3 hops: a → b → c.echo
     expect(await call('a', nest(['a', 'b'], { tool: 'call_app', args: { app: 'c', tool: 'echo', args: { text: 'third' } } }))).toMatchObject({
       isError: false,
       text: 'echo: third',
     })
-    // 4 hops: a → b → c → d.echo
     const deep = await call('a', nest(['a', 'b', 'c'], { tool: 'call_app', args: { app: 'd', tool: 'echo', args: { text: 'fourth' } } }))
     expect(deep).toMatchObject({
       isError: true,
@@ -90,7 +77,6 @@ describe('chains', () => {
         'Centralu stops a chain at 3 so apps cannot call each other without end',
     })
     expect(ledger.rows.filter((r) => r.appId === 'd')).toEqual([])
-    // The refusal itself is also a row — c's request, under c's run (D-6)
     const refused = ledger.rows.find((r) => r.kind === 'broker' && r.status === 'rejected')!
     expect(refused).toMatchObject({ appId: 'c', tool: 'call_app' })
     expect(ledger.rows.find((r) => r.id === refused.parentRunId)).toMatchObject({ appId: 'c', tool: 'ask_broker' })

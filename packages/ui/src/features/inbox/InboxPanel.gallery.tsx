@@ -3,7 +3,6 @@ import { useStore } from '../../store/store.js'
 import { INBOX_LAYOUTS, InboxHeader, InboxPane, InboxPanel } from './InboxPanel.js'
 import { WaitingMailRow } from './MailRows.js'
 
-/** The seeded session's mail (apps/web/src/design/conversation.ts) as the Inbox lists it, and the session's pane beside or over the list */
 function SeededInbox({ layout }: { layout: (typeof INBOX_LAYOUTS)[number] }) {
   const sessionId = useStore((s) => Object.keys(s.sessions)[0])
   const mail = useStore((s) => s.mail?.feed.find((m) => m.sender.sessionId === sessionId))
@@ -19,7 +18,6 @@ function SeededInbox({ layout }: { layout: (typeof INBOX_LAYOUTS)[number] }) {
           <WaitingMailRow mail={mail} active leaving={false} onClick={() => {}} />
         </ul>
       }
-      // The gallery has no screen to open, and its covered pane no list to go back to
       pane={<InboxPane shows={{ kind: 'mail', mail, thread: [mail] }} onOpenSession={() => {}} onBack={layout === 'covered' ? () => {} : undefined} />}
     />
   )

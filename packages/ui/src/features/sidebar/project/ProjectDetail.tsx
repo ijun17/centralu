@@ -6,10 +6,8 @@ import { formatChangedCount } from '../../../app/format.js'
 import { BranchIcon, ChangesIcon } from '../../../components/icons.jsx'
 import { UNTRUSTED_OFF } from '../../project/TrustCard.jsx'
 
-/** A project's tooltip, where its changes count lives (the name line has none): branch and changes, each with its icon */
 export function ProjectDetail({ project }: { project: ProjectInfo }) {
   const changed = project.git?.changedFiles ?? 0
-  // An away machine: what follows is what the hub last heard, so it is said first and the state lines are dimmed
   const away = useStore((s) => isAway(project, s.machines))
   const machineName = useMachineName(project.machine)
   return (
@@ -21,7 +19,6 @@ export function ProjectDetail({ project }: { project: ProjectInfo }) {
       )}
       <span className="readout block truncate text-ink-faint">{project.path}</span>
       {project.git?.denied ? (
-        // Not "not a repo": what is needed is granting permission
         <span className="text-ink" data-testid="git-denied">
           Folder access permission required — System Settings → Privacy & Security → Files and Folders
         </span>

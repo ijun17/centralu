@@ -1,15 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, StoredMessage } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { messagesToChat, useStore, type ChatItem } from './store.js'
 import { stampSaid } from './transcript.js'
-
-/*
- * When a row was said (`ChatItem.at`, owner 2026-10-18): the stored row's `ts` for history, the moment the window
- * received it for a live row. The conversation writes it under a bubble and divides the days by it.
- */
 
 function sessionInfo(id: string): SessionInfo {
   return {
@@ -84,7 +78,6 @@ describe('a live row says when the window received it', () => {
     await vi.waitFor(() => expect(chatOf('said1')).toHaveLength(2))
     expect(atOf('said1')).toEqual([['tool', 10_000], ['assistant', 20_000]])
 
-    // A later chunk of the same answer: the answer reads as when it was finished, the card before it keeps its time
     vi.setSystemTime(30_000)
     mock.emit({ sessionId: 'said1', type: 'message_delta', role: 'assistant', text: ', all of it.' } as NormalizedEvent)
     await vi.waitFor(() => expect(chatOf('said1')[1]).toMatchObject({ text: 'Read it, all of it.' }))
@@ -96,7 +89,6 @@ describe('a live row says when the window received it', () => {
     mock.sessions.set('said2', sessionInfo('said2'))
     await useStore.getState().attach(mock)
 
-    // The bubble as first drawn, before the host confirms it (the mock confirms within the same call)
     let drawn: ChatItem | undefined
     const stop = useStore.subscribe((s) => {
       drawn ??= s.chat.said2?.find((i) => i.kind === 'user' && i.pending)

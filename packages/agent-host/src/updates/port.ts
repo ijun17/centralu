@@ -13,17 +13,11 @@ export type { UpdatesAsked, UpdatesAskedHost, UpdatesAskedTexts } from './update
 
 export type UpdatesDeps = { readonly host: UpdatesAskedHost }
 
-/**
- * The updates, built once for the host: an agent's update_centralu (`asked`), what an update's stop leaves for the next host as
- * the sessions read it, and the host's updates the assembly makes (`host`)
- */
 export type HostUpdates = {
   readonly asked: UpdatesAsked
   readonly UpdateResumeLists: typeof UpdateResumeLists
   readonly recordUpdateCut: typeof recordUpdateCut
   readonly stoppedAtUpdate: typeof stoppedAtUpdate
   readonly updateNote: typeof updateNote
-  /** The host's updates, made once by the assembly: its own, the agent CLIs', an agent's "Apply now" */
-  /** The host's updates, made over this module's `asked` */
   host(deps: Omit<Parameters<typeof updatesHost>[0], 'asked'>): ReturnType<typeof updatesHost>
 }

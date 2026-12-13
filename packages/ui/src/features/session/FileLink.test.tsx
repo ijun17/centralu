@@ -26,7 +26,6 @@ const renderMd = (text: string, opts: { projectRoot?: string | null; sessionId?:
     </PlatformProvider>,
   )
 
-// #1143 U23: the tooltip hard-coded "Finder", which is wrong on Windows and Linux
 describe("a file link's tooltip names the platform's file manager", () => {
   it('on Windows', () => {
     const html = render('Explorer')

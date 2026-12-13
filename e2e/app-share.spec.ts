@@ -1,17 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * Sharing (M4 E) — real UI on a mock platform. Secret fields, an older host's imported app not turned on,
- * reverting to a previous version.
- *
- * Discovery on the mock is `__mock.setExternalApps` (it changes the list and broadcasts
- * `external_apps_changed` the way the host would). Anything that reaches the host (a secret that
- * was entered, reverting) is checked against what the mock recorded. The core of the verdict
- * (whether the value leaks, the snapshot logic) is covered with a real app by agent-host's tests.
- * Here what is checked is what a person sees and clicks.
- */
-
 type AppInfo = {
   appId: string
   projectId: string | null
@@ -53,7 +42,6 @@ async function setApps(page: Page, list: AppInfo[]) {
 const secretWrites = (page: Page) =>
   page.evaluate(() => (window as any).__mock.secretWrites as { appId: string; projectId: string | null; name: string; value: string | null }[])
 
-/** Every character left on screen — the DOM plus the value of input fields, which attributes alone would not show */
 const everythingOnScreen = (page: Page) =>
   page.evaluate(() => document.documentElement.outerHTML + [...document.querySelectorAll('input, textarea')].map((i) => (i as HTMLInputElement).value).join('\n'))
 
@@ -66,7 +54,6 @@ test.describe('secret fields (E)', () => {
       app('keys', null, { name: 'Keys', secrets: [{ name: 'API_KEY', set: false }, { name: 'OTHER_TOKEN', set: true }] }),
       app('plain', null, { name: 'Plain' }),
     ])
-    // An app that declares no secrets gets no button
     await page.getByTestId('app-row-_user/plain').click()
     await expect(page.getByTestId('pinned-app-_user/plain').getByTestId('pinned-title')).toHaveText('Plain')
     await expect(page.getByTestId('pinned-app-_user/plain').getByTestId('pinned-secrets-toggle')).toHaveCount(0)
@@ -80,10 +67,8 @@ test.describe('secret fields (E)', () => {
     const apiKey = panel.getByTestId('secret-API_KEY')
     await expect(apiKey.getByTestId('secret-state')).toHaveText('Missing')
     await expect(panel.getByTestId('secret-OTHER_TOKEN').getByTestId('secret-state')).toHaveText('Set')
-    // A secret that is already set does not permanently show a field masking its value — Replace has to be clicked to open an empty field
     await expect(panel.getByTestId('secret-OTHER_TOKEN').getByTestId('secret-input')).toHaveCount(0)
 
-    // The field is a password field — the characters stay hidden while being entered too
     await expect(apiKey.getByTestId('secret-input')).toHaveAttribute('type', 'password')
     await expect(apiKey.getByTestId('secret-save')).toBeDisabled()
     await apiKey.getByTestId('secret-input').fill(VALUE)
@@ -92,16 +77,13 @@ test.describe('secret fields (E)', () => {
     await expect(apiKey.getByTestId('secret-state')).toHaveText('Set')
     await expect(toggle).toHaveText('Secrets')
     expect(await secretWrites(page)).toEqual([{ appId: 'keys', projectId: null, name: 'API_KEY', value: VALUE }])
-    // The sent value is forgotten — it stays neither in the DOM nor in the input field
     expect(await everythingOnScreen(page)).not.toContain(VALUE)
 
-    // Replace is an empty field waiting for a new value (it never shows the old one)
     await apiKey.getByTestId('secret-replace').click()
     await expect(apiKey.getByTestId('secret-input')).toHaveValue('')
     await apiKey.getByTestId('secret-input').fill('sk-live-e2e-replaced')
     await apiKey.getByTestId('secret-save').click()
     await expect(apiKey.getByTestId('secret-input')).toHaveCount(0)
-    // Clear
     await apiKey.getByTestId('secret-clear').click()
     await expect(apiKey.getByTestId('secret-state')).toHaveText('Missing')
     await expect(toggle).toHaveText('Secrets · 1 missing')
@@ -119,7 +101,6 @@ test.describe('secret fields (E)', () => {
     await expect(toggle).toHaveText('Secrets · 1 of 1 missing')
     await toggle.click()
     const slot = row.getByTestId('secret-API_KEY')
-    // The mock refuses a name whose declaration is gone, the way the host would — as when the name is dropped from the manifest in the meantime
     await page.evaluate(() => {
       const m = (window as any).__mock
       m.externalAppList[0].secrets = []
@@ -128,7 +109,6 @@ test.describe('secret fields (E)', () => {
     await slot.getByTestId('secret-save').click()
     await expect(slot.getByTestId('secret-error')).toHaveText('This app does not declare a secret named API_KEY')
     expect(await secretWrites(page)).toEqual([])
-    // Restoring the name lets it be entered
     await page.evaluate(() => {
       const m = (window as any).__mock
       m.externalAppList[0].secrets = [{ name: 'API_KEY', set: false }]
@@ -138,7 +118,6 @@ test.describe('secret fields (E)', () => {
     expect(await everythingOnScreen(page)).not.toContain(VALUE)
   })
 
-  // #944: the saved secrets file cannot be read, and the panel says which file and why, with Save held and saying why
   test('a saved secrets file that cannot be read is named in the panel with the reason, and Save stays off saying why', async ({ page }) => {
     await openMock(page)
     const reason = 'Centralu may not read it (EACCES)'
@@ -197,11 +176,9 @@ test.describe('versions (E-1)', () => {
     await expect(panel.getByTestId('version-row').nth(2)).toContainText('As imported')
 
     const restored = () => page.evaluate(() => (window as any).__mock.restoredVersions as { appId: string; id: string }[])
-    // No question first (#1512): the host keeps the current files as a version, and the toast's Undo restores the one that was current
     await panel.getByTestId('versions-restore-previous').click()
     await expect(panel.getByTestId('versions-confirm')).toHaveCount(0)
     await expect.poll(restored).toEqual([{ appId: 'notes', id: 's2' }])
-    // The restored version becomes the current one
     await expect(panel.getByTestId('version-row').nth(1).getByTestId('version-current')).toHaveText('current')
     await expect(page.getByTestId('toast')).toContainText('Restored Notes')
     await page.getByTestId('toast-action').click()
@@ -210,7 +187,6 @@ test.describe('versions (E-1)', () => {
       { appId: 'notes', id: 's3' },
     ])
     await expect(panel.getByTestId('version-row').first().getByTestId('version-current')).toHaveText('current')
-    // An older version can also be restored, row by row
     await panel.getByTestId('version-row').nth(2).getByTestId('version-restore').click()
     await expect.poll(restored).toEqual([
       { appId: 'notes', id: 's2' },
@@ -248,7 +224,6 @@ test.describe('versions (E-1)', () => {
     await expect(pinned.getByTestId('version-restore')).toHaveCount(0)
   })
 
-  // Pressing Undo or Dismiss removes the element under the pointer or the focus, which never says it left: the toast after it must still go by itself
   test.describe('a toast goes by itself after Undo or Dismiss took the previous one away', () => {
     async function restoredPrevious(page: Page) {
       await openMock(page)
@@ -268,7 +243,6 @@ test.describe('versions (E-1)', () => {
       await restoredPrevious(page)
       await page.getByTestId('toast-action').click()
       await page.mouse.move(5, 5)
-      // The undo's own toast offers nothing, so a toast with no action is the next one
       await expect(page.getByTestId('toast')).toContainText('Restored Notes')
       await expect(page.getByTestId('toast-action')).toHaveCount(0)
       await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 6000 })
@@ -295,7 +269,6 @@ test.describe('versions (E-1)', () => {
     })
 
     test('while the pointer rests on a toast with an Undo, it stays past its time', async ({ page }) => {
-      // The 8 s are the page's clock, run forward here: waiting them out took 20 s on a CI runner, which is the test's own limit
       await page.clock.install()
       await restoredPrevious(page)
       await page.getByTestId('toast').hover()

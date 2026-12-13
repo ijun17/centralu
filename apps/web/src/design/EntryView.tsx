@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import designSystem from '../../../../docs/design-system.md?raw'
 import { section, useOf, type Entry, type Example } from './entry.js'
 
-/** An entry's anchor on the page */
 export const entryId = (entry: Entry) => `entry-${entry.name.toLowerCase()}`
 
 const th = 'px-3 py-1 text-left text-xs font-medium text-ink-faint'
@@ -53,10 +52,6 @@ function Examples({ title, examples }: { title: string; examples: readonly Examp
 
 const label = (h: string) => <span className="readout text-ink-muted">{h}</span>
 
-/**
- * One entry: what it is for (design-system.md §11's own words), the matrix of its two axes, its states down the first
- * axis, its props, examples to follow and to avoid, and the sections it is drawn by, read whole from the document
- */
 export function EntryView({ entry }: { entry: Entry }) {
   const use = useOf(designSystem, entry.name)
   const { rows, columns, states } = entry

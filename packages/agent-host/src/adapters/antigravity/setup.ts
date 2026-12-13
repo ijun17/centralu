@@ -6,43 +6,20 @@ import { InstallFailure } from './failure.js'
 import { AGY_RELEASE, fetchLatestAgyRelease, type AgyArchive, type AgyPlatformKey, type AgyRegistryRelease } from './release.js'
 import { runSignIn, type SignInDeps, type SignInResult } from './sign-in.js'
 
-/**
- * Antigravity's setup on this host, as one state (docs/plans/antigravity-adapter.md §3–§4): installed or not, an install
- * running, signed in or not, a sign-in running. The two actions run one at a time each (a second start joins the first),
- * and only when asked: nothing here starts on its own. What a screen reads is `current()`; every change is told to the
- * listeners (the host's `tool_setup` event).
- *
- * The states, and what moves between them:
- *
- *     not_installed --install--> installing --done--> signed_out | ready
- *                                           --fail/cancel--> not_installed (failure said)
- *     signed_out --signIn--> signing_in --done--> ready (plan said)
- *                                        --fail/cancel/timeout--> signed_out (failure said)
- *     ready --a session's -32000--> signed_out
- */
-
 type Running<T> = { abort: AbortController; done: Promise<T> }
 
 export type AgySetupDeps = {
   home: AgyHome
-  /** This machine's archive, or null where Google ships no build */
   archive: AgyArchive | null
   version: string
-  /** Platform key for resolving platform archive on updates */
   platformKey?: AgyPlatformKey | null
-  /** Whether auto-update is enabled (default: true) */
   autoUpdate?: boolean
-  /** Custom fetcher for release updates (defaults to fetchLatestAgyRelease) */
   fetchRelease?: () => Promise<AgyRegistryRelease | null>
-  /** Called when version/archive/home updates after auto-update */
   onVersionUpdated?: (v: { version: string; archive: AgyArchive; home: AgyHome }) => void
-  /** Whether the person's own Antigravity (app or `agy`) is on this machine (`ToolSetup.appFound`; `agyAppFinder`) */
   appFound?: () => boolean
   installIo?: InstallIo
   signIn?: SignInDeps
-  /** Replaced by a test that models the agent's sign-in */
   runSignIn?: (signal: AbortSignal) => Promise<SignInResult>
-  /** Replaced by a test that models the install */
   runInstall?: (signal: AbortSignal, progress: (p: { received: number; total: number | null }) => void) => Promise<void>
 }
 
@@ -56,11 +33,9 @@ export class AgySetup implements ToolSetupControl {
   private progress: { received: number; total: number | null } | null = null
   private failure: ToolSetup['failure'] = undefined
   private plan: ToolSetup['plan'] = undefined
-  /** A session found the tool signed out (`-32000`) since the last sign-in: what is on disk no longer works */
   private signedOutSeen = false
   private readonly listeners = createListeners<ToolSetup>((e) => console.error(`[Antigravity] a setup listener failed: ${errorMessage(e)}`))
 
-  /** What an earlier host left of an install or a sign-in, removed as this host starts; every install and sign-in waits for it */
   private readonly tidied: Promise<void>
 
   constructor(private readonly deps: AgySetupDeps) {
@@ -82,10 +57,6 @@ export class AgySetup implements ToolSetupControl {
     return this.currentHome
   }
 
-  /**
-   * Checks for a newer Antigravity ACP version in the registry. Runs only when Antigravity is already installed
-   * and no manual install or sign-in is in flight. Concurrent calls share the same in-flight check.
-   */
   checkUpdate(): Promise<boolean> {
     if (this.deps.autoUpdate === false || !this.deps.platformKey) return Promise.resolve(false)
     if (!this.installed() || this.installing || this.signingIn) return Promise.resolve(false)
@@ -138,7 +109,6 @@ export class AgySetup implements ToolSetupControl {
     return false
   }
 
-  /** Resolves once the leftovers of an earlier host are gone (for tests and the host's start) */
   whenTidy(): Promise<void> {
     return this.tidied
   }
@@ -232,7 +202,6 @@ export class AgySetup implements ToolSetupControl {
       (result) => {
         this.signedOutSeen = false
         this.plan = result.plan ?? undefined
-        // The agent answered, yet wrote no sign-in it will use: said, not taken for ready
         if (!hasSignIn(home)) this.failure = { reason: 'failed', message: 'Antigravity answered the sign-in but kept no account' }
       },
       (err: unknown) => {
@@ -258,7 +227,6 @@ export class AgySetup implements ToolSetupControl {
     return this.current()
   }
 
-  /** A session's open was refused as not signed in (`-32000`): the line offers the sign-in again */
   noteSignedOut(): void {
     if (this.signedOutSeen) return
     this.signedOutSeen = true

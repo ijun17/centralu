@@ -1,27 +1,3 @@
-/**
- * What Centralu's MCP tools cost a session (#513): resident tokens per session kind, cache reads and
- * writes per request and which event caused a rebuild, tool selection, first-try argument validity,
- * and how much tool results add over a longer session. One repeatable run, so a change to how tools
- * are exposed (#419, #512) is decided on a before and an after. How to run it and read it, and the
- * budgets: docs/tool-cost.md.
- *
- *   pnpm measure:tools                      dry: no model calls (definitions, and the real Claude CLI's
- *                                           requests against a fake API: the prefix through app calls,
- *                                           a restart and a wake)
- *   pnpm measure:tools --live               live: real models, small by default (haiku; Codex's smallest)
- *   pnpm measure:tools --compare a.json b.json
- *
- * Options: --cli claude,codex  --reps 2  --model haiku  --codex-model <id>  --change-model <id|none>
- *          --phases resident,cache,results,selection  --prompts <file>  --out <file>  --keep
- *          --kinds none,session,assistant (the session kinds the resident phase starts)
- *          --only <id,id> (run only these prompts of the set)
- *
- * Every host it starts runs on a temporary data folder (`CC_DATA_DIR` and `--db`), never `~/.centralu`.
- * Live runs use the person's own CLI logins, as the earlier probes did.
- *
- * The script measures the checkout it runs from (it imports the host's source): a before and an after are two runs,
- * one in each checkout (`pnpm worktree add`), and `--compare` reads both files, an older build's included.
- */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -80,22 +56,12 @@ const PHASES = new Set((opt.phases ?? (LIVE ? 'resident,cache,results,selection'
 const PROMPTS_FILE = opt.prompts ?? fileURLToPath(new URL('./measure-tools/prompts.json', import.meta.url))
 const PROMPTS = JSON.parse(readFileSync(PROMPTS_FILE, 'utf8')) as {
   seed: string
-  /**
-   * The permission preset of every selection session, when not the default `ask`, under which the person's own CLI
-   * settings apply, a bypass included
-   */
   preset?: 'ask' | 'auto'
-  /**
-   * role: the seat the prompt is put to (`session`: an ordinary session of the project). expect: the calls that answer it, as
-   * `<tool>.<action>` (`sessions.read`, `centralu.<command>`). fresh: the Assistant's prompt runs in a new Assistant every
-   * repetition, with nothing it made before left over
-   */
   selection: { id: string; role: RoleName; prompt: string; expect: string[]; fresh?: boolean }[]
 }
 
 type ActionSchemas = Record<string, z.ZodObject<z.ZodRawShape>>
 
-/** Every `<tool>.<action>` a role can call, with the schema its arguments are checked against */
 function callsOf(role: RoleName): ActionSchemas {
   const out: ActionSchemas = {}
   for (const [name, spec] of [['mail', MAIL_TOOL], ['sessions', SESSIONS_TOOL], ['app', APP_TOOL]] as const) {
@@ -106,13 +72,11 @@ function callsOf(role: RoleName): ActionSchemas {
 }
 const CALLS = { assistant: callsOf('assistant'), session: callsOf('session') } satisfies Record<RoleName, ActionSchemas>
 
-// A prompt set written for another build's tools would count every run as wrong: it is refused before anything starts
 for (const p of PROMPTS.selection) {
   if (!TOOL_ROLES.includes(p.role)) throw new Error(`${PROMPTS_FILE}: prompt ${p.id} has role ${JSON.stringify(p.role)}; the roles are ${TOOL_ROLES.join(', ')}`)
   const unknown = p.expect.filter((e) => !CALLS[p.role][e])
   if (unknown.length) throw new Error(`${PROMPTS_FILE}: prompt ${p.id} expects ${unknown.join(', ')}, which the ${p.role} role cannot call (written as <tool>.<action>)`)
 }
-// What the recorder takes out of a request to count Centralu's own tokens: the system prompt's Centralu lines
 setOurPrompt([SHARED_PROMPT, ASSISTANT_PROMPT])
 if (opt.only) {
   const only = opt.only.split(',').map((x) => x.trim())
@@ -123,7 +87,6 @@ const FIXTURE = fileURLToPath(new URL('../src/apps/external/test-fixtures/app.mj
 const OK = 'Reply with the single word OK.'
 const log = (...a: unknown[]) => console.error('[measure]', ...a)
 
-/** A CLI's `--version` (`execTool`); null when it does not answer */
 async function version(cmd: string): Promise<string | null> {
   return execTool(cmd, ['--version'], { timeoutMs: 30_000 }).then((r) => r.stdout.trim(), () => null)
 }
@@ -137,7 +100,6 @@ const commit = (() => {
   }
 })()
 
-// Both CLIs are served the same definitions (tools/runner.ts); each keeps its column, so an older build's file still compares
 const definitions = Object.fromEntries((['claude', 'codex'] as const).map((cli) => [cli, Object.fromEntries(TOOL_ROLES.map((r) => [r, residentCost(r)]))])) as Record<
   Cli,
   Record<string, ResidentCost>
@@ -145,7 +107,6 @@ const definitions = Object.fromEntries((['claude', 'codex'] as const).map((cli) 
 const summary: Summary = { definitions }
 const raw: { claudeRequests: RecordedRequest[]; approvals: unknown[]; models: Json } = { claudeRequests: [], approvals: [], models: {} }
 
-/** The scratch world of one host: two trusted git projects, the second a counter app */
 async function world(cli: Cli, recorder: ApiRecorder | null) {
   const root = mkdtempSync(join(tmpdir(), `cc-measure-tools-${cli}-`))
   const data = join(root, 'data')
@@ -159,7 +120,6 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
     execFileSync('git', ['-c', 'user.name=measure', '-c', 'user.email=measure@localhost', 'add', '.'], { cwd: d })
     execFileSync('git', ['-c', 'user.name=measure', '-c', 'user.email=measure@localhost', 'commit', '-q', '-m', 'init'], { cwd: d })
   }
-  // The project is the app (#1141): another project's session reaches its root app with no card
   writeFileSync(
     join(there, 'centralu.app.json'),
     JSON.stringify({
@@ -174,21 +134,10 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
   const env: Record<string, string> = {}
   if (recorder) {
     env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${recorder.port}`
-    /*
-     * Claude Code turns tool search off when the API is not first-party, which a local base URL is
-     * (measured, CLI 2.1.289: every MCP tool loaded, no ToolSearch). On is its default against the real API.
-     */
     env.ENABLE_TOOL_SEARCH = 'true'
   }
-  // The account's claude.ai connectors come up at different moments run to run and moved the baseline (#320's probe)
   env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false'
-  /*
-   * Claude Code's auto memory off (#512): asked to keep a procedure, a trial's assistant wrote it to
-   * ~/.claude/projects/<the scratch folder>/memory, and every later assistant of the run starts in the same
-   * folder and would read it, so one repetition answered the next
-   */
   env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
-  // Dry: no credential leaves for the fake API, and none is needed
   if (recorder && !LIVE) env.ANTHROPIC_API_KEY = 'sk-ant-measure-dry-run'
   const host = new MeasuredHost(data, env)
   await host.start()
@@ -200,18 +149,15 @@ async function world(cli: Cli, recorder: ApiRecorder | null) {
 
 type World = Awaited<ReturnType<typeof world>>
 
-/** The model a measured session runs on */
 async function modelsFor(cli: Cli, host: MeasuredHost): Promise<{ model: string | undefined; change: string | undefined }> {
   if (cli === 'claude') return { model: opt.model, change: opt['change-model'] === 'none' ? undefined : (opt['change-model'] ?? 'sonnet') }
   const list = ((await host.rpc('agents.models', { tool: 'codex' }).catch(() => ({ models: [] }))).models ?? []) as { id: string }[]
   log(`codex models: ${list.map((m) => m.id).join(', ') || '(none listed)'}`)
-  // The account's default unless told otherwise: Codex's model names do not say which is small
   const model = opt['codex-model']
   const change = opt['change-model'] === 'none' ? undefined : (opt['change-model'] ?? list.find((m) => m.id !== (model ?? list[0]?.id))?.id)
   return { model, change }
 }
 
-/** One measured CLI: its host, its recorder (Claude), and the per-request rows of what it drives */
 class Driver {
   private lastCodex = new Map<string, Usage>()
   model: string | undefined
@@ -237,11 +183,6 @@ class Driver {
       s = await host.rpc('agents.createSession', { projectId: pHere.id, cwd: here, tool: this.cli, ...(this.model ? { model: this.model } : {}), permissionPreset: 'ask' })
     }
     if (s.tool !== this.cli) s = await host.rpc('agents.switchTool', { sessionId: s.id, tool: this.cli })
-    /*
-     * A seat created by its own RPC takes no model, so it is set before the first turn. On Codex that once broke the
-     * seat (#524: the restart resumed a thread with nothing written yet); the first baseline measured those seats on
-     * their default model instead.
-     */
     if (this.model && s.model !== this.model) await host.rpc('agents.updateSettings', { sessionId: s.id, model: this.model })
     return s
   }
@@ -253,23 +194,16 @@ class Driver {
       .catch(() => false)
   }
 
-  /** One turn, and its requests as rows: the recorder's for Claude, the usage the host reports for Codex */
   async turn(key: string, sessionId: string, step: string, event: string, text: string, opts: { fake?: Parameters<ApiRecorder['queue']> } = {}) {
     const since = this.recorder?.requests.length ?? 0
     this.recorder?.mark(key, step, event)
     if (this.recorder && !LIVE) this.recorder.queue(...(opts.fake ?? []))
     const events = await this.host.turn(sessionId, text)
-    // Codex's last usage report can trail the turn's end
     if (this.cli === 'codex') await new Promise((r) => setTimeout(r, 3000))
     let rows: RequestRow[]
     let calls: Call[]
     if (this.recorder) {
       await this.recorder.settle()
-      /*
-       * The CLI's own errands (a title) are left out; a request that failed has no usage. So are other sessions':
-       * every Claude session of the host goes through the recorder, and a turn can start one (#512: a session the
-       * Assistant handed work to made its requests inside the Assistant's window)
-       */
       const window = this.recorder.requests.slice(since).filter((r) => r.main)
       const listed = ((await this.host.rpc('sessions.list', {}).catch(() => [])) as unknown as Json[]).find((x) => x.id === sessionId)
       const own = typeof listed?.externalId === 'string' ? listed.externalId : (window[0]?.cliSession ?? null)
@@ -283,13 +217,11 @@ class Driver {
       let first = true
       for (const e of events.filter((x) => x.type === 'usage_update')) {
         const t = e.tokens as { inputTokens: number; cacheReadTokens: number; cacheCreationTokens: number; outputTokens: number }
-        // Codex reports the thread's running totals: one request is the difference from the last report
         const now: Usage = { input: t.inputTokens, cacheRead: t.cacheReadTokens, cacheWrite: t.cacheCreationTokens, output: t.outputTokens }
         const prev = this.lastCodex.get(key)
         this.lastCodex.set(key, now)
         const d = prev ? { input: now.input - prev.input, cacheRead: now.cacheRead - prev.cacheRead, cacheWrite: now.cacheWrite - prev.cacheWrite, output: now.output - prev.output } : now
         const usage = Object.values(d).some((v) => v < 0) ? now : d
-        // The same totals reported again (a resumed thread repeats its last report) are not a request
         if (prev && Object.values(d).every((v) => v === 0)) continue
         rows.push({ step, event: first ? event : 'same turn', usage, ...(first ? { toolCalls: calls.map((c) => bareName(c.name)) } : {}) })
         first = false
@@ -319,7 +251,6 @@ function rowOf(r: RecordedRequest): RequestRow {
   }
 }
 
-/** Resident context: a fresh session of each kind, one short turn, its first request */
 async function residentPhase(d: Driver): Promise<void> {
   const kinds = (['none', 'session', 'assistant'] as const).filter((k) => KINDS.includes(k))
   const out: NonNullable<Summary['resident']>[Cli] = {}
@@ -354,7 +285,6 @@ async function residentPhase(d: Driver): Promise<void> {
   else (summary.prefixWalk ??= {})['first request per session kind'] = walk
 }
 
-/** The scripted session for the cache: every event the issue names that a driver can cause */
 async function cachePhase(d: Driver): Promise<void> {
   const reps: RequestRow[][] = []
   const ops = d.w.pThere.name as string
@@ -404,7 +334,6 @@ async function cachePhase(d: Driver): Promise<void> {
   else (summary.prefixWalk ??= {})['scripted session (cache)'] = reps[0] ?? []
 }
 
-/** Tool results over a longer session: what each result adds to every later request */
 async function resultsPhase(d: Driver, seed: Json): Promise<void> {
   d.host.approvals = () => 'deny'
   const s = await d.session('session')
@@ -440,14 +369,8 @@ async function resultsPhase(d: Driver, seed: Json): Promise<void> {
   else (summary.prefixWalk ??= {})['tool results (characters)'] = out
 }
 
-/** A call as the action it stands for, and the arguments it gave that action */
 type Resolved = Call & { bare: string; inner: unknown }
 
-/**
- * Each call as `<tool>.<action>` (#2633): `sessions.read`, and a command of the `centralu` tool as `centralu.<command>`; any
- * other call as its own name. A Codex command call arrives named as its command (codex/items.ts reads it off the item), and
- * a Codex call made from inside its `exec` tool carries no arguments, so its action is unknown: the tool's name alone.
- */
 function resolveCall(c: Call): Resolved {
   const name = bareName(c.name)
   const a = typeof c.args === 'object' && c.args !== null ? (c.args as Json) : null
@@ -457,33 +380,20 @@ function resolveCall(c: Call): Resolved {
   return { ...c, bare: `${name}.${action}`, inner: argsObject(a?.args) }
 }
 
-/** The calls that look for a tool rather than use one: Claude's tool search, and any tool's `help` */
 const isDiscovery = (bare: string) => bare === 'ToolSearch' || bare.endsWith('.help')
 
-/** Whether a call is one an expectation names: exactly, or by its tool when the call's action could not be read */
 const answers = (bare: string, expect: string) => bare === expect || (!bare.includes('.') && expect.startsWith(`${bare}.`))
 
-/** Whether a call is to Centralu's tools, by either CLI's name for it */
 const isOurs = (name: string) =>
   name.startsWith('mcp__centralu__') || (TOOL_NAMES as readonly string[]).includes(name) || COMMAND_NAMES.includes(name)
 
-/**
- * Leaves the world as a fresh assistant prompt found it (#512): every session but the seed, every app but the
- * counter, and every proposal waiting on the person go. What one run made (an app id, a skill name) would
- * otherwise turn the next run's first call into a refusal.
- */
 async function tidy(d: Driver, keep: string[]): Promise<void> {
   const host = d.host
-  /*
-   * Stopped before they are deleted: a session the Assistant stood up and handed work to runs on the
-   * CLI's default model under the person's own settings, and in the first runs one went on working after its turn
-   */
   const others = ((await host.rpc('sessions.list', {}).catch(() => [])) as unknown as Json[]).filter((s) => !keep.includes(s.id))
   for (const s of others) await host.rpc('agents.interrupt', { sessionId: s.id }).catch(() => {})
   for (const s of others) await d.remove(s.id)
   for (const a of (await host.rpc('apps.list', {}).catch(() => [])) as unknown as Json[]) {
     if (a.appId === 'counter') continue
-    // A project's app is part of its repository, which the host does not delete: the scratch project's folder goes instead
     if (a.projectId) {
       const project = [d.w.pHere, d.w.pThere].find((p) => p.id === a.projectId)
       if (project) rmSync(join(project.path as string, '.centralu', 'apps', String(a.appId)), { recursive: true, force: true })
@@ -499,11 +409,9 @@ async function tidy(d: Driver, keep: string[]): Promise<void> {
   }
 }
 
-/** Tool selection on the fixed prompts: right tool, none, wrong; steps; first-try argument validity */
 async function selectionPhase(d: Driver, seed: Json): Promise<void> {
   const out: NonNullable<Summary['selection']>[Cli] = {}
   const fill = (t: string) => t.replaceAll('{project}', d.w.pHere.name).replaceAll('{other}', d.w.pThere.name).replaceAll('{seed}', seed.name)
-  // Nothing a selection turn asks for is carried out beyond the tool call itself: consent and other approvals are declined
   d.host.approvals = () => 'deny'
   let assistant: Json | null = null
   for (const p of PROMPTS.selection) {
@@ -534,11 +442,6 @@ async function selectionPhase(d: Driver, seed: Json): Promise<void> {
         calls: calls.length,
         verdict,
         steps: first ? firstExpected + 1 : null,
-        /*
-         * The action's arguments against its schema as the model is shown it (strict: a key it does not list is wrong), the
-         * check the host makes. Claude's arguments are read from the API (recorder); a Codex call made from inside its `exec`
-         * tool carries none, and only `firstOk` says how it went
-         */
         firstArgsValid: first && schema && first.inner !== undefined ? schema.strict().safeParse(first.inner).success : null,
         firstArgs: first?.inner ?? null,
         firstOk: first ? first.ok : null,
@@ -567,7 +470,6 @@ async function measure(cli: Cli): Promise<void> {
     return
   }
   if (cli === 'codex' && !LIVE) {
-    // There is no fake API for Codex to talk to: its dry numbers are the definitions above (#513, docs/tool-cost.md)
     log('codex: dry mode measures its definitions only')
     return
   }
@@ -581,7 +483,6 @@ async function measure(cli: Cli): Promise<void> {
     d.changeModel = m.change
     raw.models[cli] = m
     log(`${cli}: ${LIVE ? 'live' : 'dry'}, model ${d.model ?? '(default)'}, model change to ${d.changeModel ?? '(none)'}, ${REPS} repetitions`)
-    // The conversation the reading tools find: one short turn in the project
     const seed = await d.session('session')
     await w.host.rpc('sessions.rename', { sessionId: seed.id, name: 'backup-notes' })
     await d.turn('seed', seed.id, 'seed', 'first', PROMPTS.seed)

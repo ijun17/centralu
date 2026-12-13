@@ -14,11 +14,6 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
-/**
- * Making a new project (#515): `projects.create` from a dialog, and the Assistant's create_project (a clone behind an
- * approval card). Every folder here is under a temp root; the "home" is a folder in it handed to the host, so nothing is
- * ever made in the home of whoever runs the tests.
- */
 let root: string
 let home: string
 let centralu: string
@@ -30,7 +25,6 @@ let rpc: (method: string, params: unknown) => Promise<unknown>
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-newproj-')))
-  // A home with nothing in it yet: `~/Centralu` is made on first use
   home = join(root, 'home')
   mkdirSync(home)
   centralu = join(home, 'Centralu')
@@ -50,14 +44,12 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** The card raised in a session, when it is a new-project card */
 function card(sessionId: string) {
   const pending = mgr.table.listSessions().find((s) => s.id === sessionId)?.pendingApproval
   return pending?.detail.kind === 'project_create' ? { requestId: pending.requestId, detail: pending.detail } : undefined
 }
 
 
-/** The Assistant under `ask`, as the person sets it in its settings: the slot makes it under `auto` (#2813), where these cards do not stand */
 async function askAssistant() {
   const made = await mgr.assistantSlot.assistant()
   await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
@@ -70,7 +62,6 @@ describe('projects.create', () => {
     expect(info.path).toBe(join(centralu, 'game'))
     expect(info.name).toBe('game')
     expect(readdirSync(info.path)).toEqual([])
-    // No git init: the folder is not a repository
     expect(existsSync(join(info.path, '.git'))).toBe(false)
     expect(((await rpc('projects.list', {})) as { id: string }[]).map((p) => p.id)).toEqual([info.id])
     expect(events.some((e) => e.type === 'projects_changed')).toBe(true)
@@ -81,7 +72,6 @@ describe('projects.create', () => {
     expect(info.trusted).toBe(true)
     expect(store.projects.projectRoots().find((p) => p.id === info.id)?.trusted).toBe(true)
     const s = (await rpc('agents.createSession', { projectId: info.id, cwd: info.path, tool: 'claude' })) as { id: string }
-    // `projectTrusted: true` is what makes the Claude adapter leave `settingSources` unset (project and local files read)
     expect(claude.handles.get(s.id)?.opts.projectTrusted).toBe(true)
   })
 
@@ -144,10 +134,8 @@ describe('projects.create', () => {
 })
 
 describe('create_project (the Assistant)', () => {
-  // Never served: a clone here stops at the card, or fails at once when it runs
   const away = 'https://127.0.0.1:1/shop.git'
 
-  // A parent the model names may sit inside an untrusted project or repository, whose files a trusted session there would read
   it('an empty folder in a parent given asks first, under every preset: one inside an untrusted project is not trusted unasked (#2643)', async () => {
     const outer = join(root, 'cloned')
     mkdirSync(outer)
@@ -178,7 +166,6 @@ describe('create_project (the Assistant)', () => {
     expect((await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'inner' } })).isError).toBeFalsy()
   })
 
-  // The project kept under a link names the same folder: compared as the OS layer compares paths (`isInside`, `canonicalPath`)
   itSymlink('the default location inside an untrusted project kept through a link to it asks first too (#2643)', async () => {
     const link = join(root, 'home-link')
     symlinkSync(home, link, 'junction')
@@ -195,7 +182,6 @@ describe('create_project (the Assistant)', () => {
     const orc = await askAssistant()
     for (const preset of ['auto', 'ask'] as const) {
       await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
-      // A blank parent is the default location
       const r = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: preset, ...(preset === 'ask' ? { parent: '  ' } : {}) } })
       expect(r.isError, preset).toBeFalsy()
       expect(r.text).toContain(JSON.stringify(join(centralu, preset)))
@@ -212,7 +198,6 @@ describe('create_project (the Assistant)', () => {
     const orc = await askAssistant()
     await mgr.sessionSettings.updateSettings(orc.id, { permissionPreset: preset })
     for (const name of ['first', 'second']) {
-      // A clone in a parent given is asked as any clone: it is registered untrusted, wherever it is
       const call = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name, git: away, ...(name === 'second' ? { parent: root } : {}) } })
       if (preset !== 'auto') {
         await eventually(() => !!card(orc.id))
@@ -220,7 +205,6 @@ describe('create_project (the Assistant)', () => {
         mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
       }
       const result = await call
-      // Under auto the clone runs with no card, and fails: nothing answers at that address
       expect(result.text).toMatch(preset === 'auto' ? /^Nothing was made: / : /did not approve/)
       expect(existsSync(join(centralu, name))).toBe(false)
       expect(card(orc.id)).toBeUndefined()
@@ -233,11 +217,9 @@ describe('create_project (the Assistant)', () => {
     await eventually(() => !!card(orc.id))
     expect(card(orc.id)!.detail).toEqual({ kind: 'project_create', name: 'shop', path: join(centralu, 'shop'), source: { git: away } })
     expect(mgr.table.listSessions().find((s) => s.id === orc.id)?.state).toBe('waiting_approval')
-    // Nothing exists while the card stands
     expect(existsSync(join(centralu, 'shop'))).toBe(false)
     expect((await rpc('projects.list', {})) as unknown[]).toEqual([])
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
-    // Allowed, the clone ran and failed here; that it clones and registers is clone-project.test.ts's
     expect((await call).text).toMatch(/^Nothing was made: /)
     expect(events.some((e) => e.type === 'notice' && e.sessionId === orc.id && /Cloning/.test(e.text))).toBe(true)
   })
@@ -258,7 +240,6 @@ describe('create_project (the Assistant)', () => {
     mkdirSync(join(centralu, 'old'), { recursive: true })
     const orc = await askAssistant()
     const early = await centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'old' } })
-    // The window's own sentence under one head (owner 12-05: a rare admin error is not a fact)
     expect(early).toEqual({ text: `Nothing was made: Something named "old" is already in ${centralu} — choose another name.`, isError: true })
     expect(card(orc.id)).toBeUndefined()
 
@@ -300,7 +281,6 @@ describe('create_project (the Assistant)', () => {
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'always')
     await call
     const second = centraluOutcome(mgr, orc.id, { action: 'create_project', args: { name: 'two', git: away } })
-    // Asked again: nothing was remembered
     await eventually(() => !!card(orc.id))
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'deny')
     expect((await second).isError).toBe(true)
@@ -308,15 +288,8 @@ describe('create_project (the Assistant)', () => {
   })
 })
 
-/**
- * A place (#2677): a project a linked hub has this machine make of one of its own, as `places.make` makes it: a new clone on a new branch
- * in the machine's worktrees folder, named as the hub's project, trusted, with its record of the hub and project it was made from. The
- * clone itself is of a local fixture here (`ProjectCreation.clonePlace`), an address the real clone refuses. Its own host, whose
- * worktrees folder is under the temp root
- */
 describe('places.make', () => {
   const HUB = { id: 'hub-1', name: 'Mac' }
-  /** The connection the hub offered itself on */
   const LINK = 7
   const spec = { project: { id: 'p-hub', name: 'shop' }, git: 'https://github.com/me/shop.git', branch: 'centralu/fix-login-1a2b' }
   let worktrees: string
@@ -355,7 +328,6 @@ describe('places.make', () => {
     expect(info.base).toMatch(/^main at [0-9a-f]{7,}$/)
     expect(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: info.path, encoding: 'utf8' }).trim()).toBe(spec.branch)
     expect(readdirSync(info.path)).toContain('README.md')
-    // As every project is listed, the record with it
     expect(await call('projects.list', {})).toEqual([expect.objectContaining({ id: info.id, placeOf: { hubId: 'hub-1', projectId: 'p-hub' } })])
   })
 
@@ -385,16 +357,13 @@ describe('places.make', () => {
 
   it('is removed as the next host starts when a host stopped while making it; a place whose project was deleted keeps its folder', async () => {
     const kept = (await call('places.make', spec, { client: LINK })) as Made
-    // Work in it, so the next start keeps it as this machine's project rather than removing it (#2677 D2)
     writeFileSync(join(kept.path, 'notes.md'), 'not committed\n')
     const deleted = (await call('places.make', spec, { client: LINK })) as Made
     await call('projects.delete', { projectId: deleted.id })
-    // A host stopped mid-clone: the place's record and part of its clone, and no project
     const stopped = randomUUID()
     placeStore.projects.beginPlace(stopped, { hub: HUB, project: spec.project })
     mkdirSync(join(worktrees, 'places', stopped, 'shop'), { recursive: true })
     writeFileSync(join(worktrees, 'places', stopped, 'shop', 'README.md'), '')
-    // A place a build from before places deleted: its row gone, its record left as made, its folder the person's
     const older = randomUUID()
     placeStore.settings.setAppSetting(`place_of:${older}`, JSON.stringify({ hub: HUB, project: spec.project }))
     mkdirSync(join(worktrees, 'places', older, 'shop'), { recursive: true })
@@ -427,10 +396,8 @@ describe('places.make', () => {
     expect(placeStore.settings.appSetting(`place_of:${info.id}`)).toBeNull()
   })
 
-  /** A session there, as a hub's start makes one in a place, and its archive as the hub asks for it */
   const sessionIn = async (place: Made) => ((await call('agents.createSession', { projectId: place.id, cwd: place.path, tool: 'claude' })) as { id: string }).id
   const archive = (sessionId: string) => call('agents.deleteSession', { sessionId })
-  /** Waits on the settling an archive began after it answered (one per place, so this shares it) */
   const settled = (place: Made) => host.projects.deletion.settlePlace(place.id)
 
   it('goes, folder, project and record, when its last session is archived and nothing in it is unsaved (#2677 D2)', async () => {
@@ -438,9 +405,7 @@ describe('places.make', () => {
     const [one, two] = [await sessionIn(place), await sessionIn(place)]
     await archive(one)
     await settled(place)
-    // Another session is still in it
     expect(existsSync(place.path)).toBe(true)
-    // The archive alone settles it, after it has answered
     await archive(two)
     await eventually(() => !existsSync(join(worktrees, 'places', place.id)) && placeStore.projects.listProjects().length === 0)
     expect(readdirSync(join(worktrees, 'places'))).toEqual([])
@@ -449,7 +414,6 @@ describe('places.make', () => {
 
   it('stays whole when it cannot be moved aside, as with a process still running in it, for the next start to try again', async () => {
     const place = (await call('places.make', spec, { client: LINK })) as Made
-    // Where it would be moved is taken and not empty, so the move fails on every system, as a busy folder's does on Windows
     mkdirSync(join(worktrees, 'places', `.gone-${place.id}`, 'left'), { recursive: true })
     await archive(await sessionIn(place))
     await settled(place)
@@ -460,15 +424,12 @@ describe('places.make', () => {
   it("is kept as this machine's project, trusted as it was, when its clone holds uncommitted files, commits on any branch no remote has, or a stash", async () => {
     const made = async () => (await call('places.make', spec, { client: LINK })) as Made
     const [dirty, committed, stashed, detached, worktreed] = [await made(), await made(), await made(), await made(), await made()]
-    // A commit on no branch, as one made on a detached HEAD
     git(detached.path, ['switch', '-q', '--detach'])
     writeFileSync(join(detached.path, 'fix.md'), 'committed, on no branch\n')
     git(detached.path, ['add', 'fix.md'])
     git(detached.path, ['commit', '-q', '-m', 'fix'])
-    // A worktree of the clone, whose git is inside the clone
     git(worktreed.path, ['worktree', 'add', '-q', '-b', 'wt', join(root, 'wt')])
     writeFileSync(join(dirty.path, 'notes.md'), 'not committed\n')
-    // On another branch than the one checked out: the clone goes whole, so every branch counts
     git(committed.path, ['switch', '-q', '-c', 'other'])
     writeFileSync(join(committed.path, 'fix.md'), 'committed, not pushed\n')
     git(committed.path, ['add', 'fix.md'])
@@ -487,7 +448,6 @@ describe('places.make', () => {
 
   it('settles at the next start a place no session is in, and leaves alone a project that is not a place or whose folder is not its own', async () => {
     const place = (await call('places.make', spec, { client: LINK })) as Made
-    // Clean clones, so only their not being a place, or their folder being elsewhere, keeps them
     const own = join(root, 'own')
     git(root, ['clone', '-q', '--', place.path, own])
     placeStore.projects.addProject({ id: 'own', path: own, name: 'own', trusted: true })
@@ -497,13 +457,10 @@ describe('places.make', () => {
     const moved = { id: randomUUID(), path: join(root, 'moved') }
     git(root, ['clone', '-q', '--', place.path, moved.path])
     placeStore.projects.addPlace({ ...moved, name: 'shop' }, { hub: HUB, project: spec.project })
-    // A removal a stopped host left part way: moved aside, not yet removed
     const aside = join(worktrees, 'places', `.gone-${randomUUID()}`)
     mkdirSync(join(aside, 'shop'), { recursive: true })
-    // No session is in the place, as when its sessions were archived on a build before this rule: the next start settles it
     const next = testHost(placeStore, new Map(), () => {}, undefined, { worktreeRoot: worktrees })
     try {
-      // By the start's own settling, not one asked for here
       await eventually(() => !existsSync(place.path) && !placeStore.projects.listProjects().some((p) => p.id === place.id))
       expect(existsSync(aside)).toBe(false)
       expect(placeStore.projects.listProjects().map((p) => p.id).sort()).toEqual(['own', moved.id].sort())

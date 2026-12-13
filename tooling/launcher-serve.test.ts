@@ -1,11 +1,3 @@
-/**
- * `centralu serve` (#82): the host without the app, on a machine the app reaches over SSH. The
- * client runs `centralu serve --connection` there and builds its tunnel and its hello from the
- * answer, so the shape of that line and the token's handling are an interface, tested here.
- *
- * The arguments, files and refusals of serve, and how it starts a host on each system. A host run end to end is in
- * launcher-serve-run.test.ts and launcher-serve-detach.test.ts (the harness: launcher-serve.test-helpers.ts).
- */
 import { describe, expect, it, vi } from 'vitest'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, statSync, symlinkSync, copyFileSync, utimesSync, writeFileSync } from 'node:fs'
@@ -70,14 +62,10 @@ import {
   rotateServeLog,
   PAIR_LABEL_RE,
   CREDENTIAL_ID_RE,
-  // @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 } from '../packaging/npm/centralu/bin/serve.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { hostDirIn } from '../packaging/npm/centralu/bin/platform.mjs'
 import { bundleInfoText, HOST_NODE_FLAGS } from '../packages/agent-host/scripts/bundle-host.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { renameRetrying, replaceFile } from '../packaging/npm/centralu/bin/serve-util.mjs'
-// @ts-expect-error — plain .mjs shipped inside the npm shim, no types on purpose
 import { changeServeState, noState, STATE_LOCK_MARGIN_MS, STATE_LOCK_STALE_MS } from '../packaging/npm/centralu/bin/serve-files.mjs'
 import { eventually, SLOW } from './test-timing.js'
 import { freePort } from './free-port.js'
@@ -124,7 +112,6 @@ describe('serve arguments', () => {
     expect(parseServeArgs(['--help']).mode).toBe('help')
   })
 
-  /** The hub's name, for the host.lock a second Centralu on the folder reads (#1223) */
   it('takes --from <hub> with serve and --detach only, and only a name that cannot break a sentence or a command line', () => {
     expect(parseServeArgs(['--detach', '--from', 'Mac-mini.local'])).toEqual({ mode: 'detach', port: null, from: 'Mac-mini.local' })
     expect(parseServeArgs(['--from=Mac'])).toEqual({ mode: 'serve', port: null, from: 'Mac' })
@@ -137,7 +124,6 @@ describe('serve arguments', () => {
 
 describe('the data folder and the state file', () => {
   it('lists exactly the full credentials the host takes: an entry nothing would list opens nothing (#1405)', () => {
-    // The two rules are one: what --pair and --revoke take is what the host's reader takes
     expect(HOST_ID_RE.source).toBe(CREDENTIAL_ID_RE.source)
     expect(HOST_LABEL_RE.source).toBe(PAIR_LABEL_RE.source)
     const d = tempDir()
@@ -153,7 +139,6 @@ describe('the data folder and the state file', () => {
     const listed = (readServeState(d).full as { id: string }[]).map((e) => e.id)
     expect(listed).toEqual(['cccccccc'])
     expect(readCredentialFile(join(d, SERVE_STATE_FILE), (f) => readFileSync(f, 'utf8')).full.map((e) => e.id)).toEqual(listed)
-    // And the next write leaves the others out of the file
     pairServe(d, 'hub:laptop')
     const kept = (JSON.parse(readFileSync(join(d, SERVE_STATE_FILE), 'utf8')) as { full: { id: string }[] }).full.map((e) => e.id)
     expect(kept).not.toContain('aaaaaaaa')
@@ -165,8 +150,6 @@ describe('the data folder and the state file', () => {
     expect(serveDataDir({ CC_DATA_DIR: '/srv/cc' }, '/home/me')).toBe('/srv/cc')
   })
 
-  // Permission bits are POSIX's. On Windows serve sets none and the file sits under the profile folder, whose ACL
-  // already limits it to the person, SYSTEM and administrators.
   it.skipIf(!POSIX)('creates the token file readable by its owner only (0600)', () => {
     const d = tempDir()
     ensureServeState(d)
@@ -187,7 +170,6 @@ describe('the data folder and the state file', () => {
     expect(first.key.length).toBeGreaterThanOrEqual(32)
     expect(first.port).toBeNull()
     expect(first.full).toEqual([])
-    // What the launcher's own probes say hello with: the limited credential, derived from the key as the host derives it
     expect(first.token).toBe(limitedOf(first.key))
     recordServePort(d, 9100)
     expect(ensureServeState(d)).toEqual({ ...first, port: 9100 })
@@ -201,12 +183,10 @@ describe('the data folder and the state file', () => {
     const file = readFileSync(join(d, SERVE_STATE_FILE), 'utf8')
     for (const t of [hub.token, again.token, win.token]) expect(file).not.toContain(t)
     const state = readServeState(d)!
-    // Pairing again replaces the label's earlier credential
     expect(state.full.map((e: { label: string; id: string; verifier: string }) => [e.label, e.id, e.verifier])).toEqual([
       ['hub:mac', again.id, verifierOf(again.token)],
       ['window', win.id, verifierOf(win.token)],
     ])
-    // The same pairer pairing again (a hub at each link) is not marked: it is routine (#1405 review)
     expect(state.full.map((e: { label: string; replaced?: boolean }) => [e.label, e.replaced === true])).toEqual([
       ['hub:mac', false],
       ['window', false],
@@ -219,18 +199,15 @@ describe('the data folder and the state file', () => {
   it('marks a pairing replaced only when the one it took the place of was asked for another way (#1405 review)', () => {
     const d = tempDir()
     const marked = () => readServeState(d).full.map((e: { label: string; replaced?: boolean }) => [e.label, e.replaced === true])
-    // The window at each start: the same pairer, never marked
     pairServe(d, 'window', process.platform, 1, 'window')
     pairServe(d, 'window', process.platform, 2, 'window')
     expect(marked()).toEqual([['window', false]])
-    // Something else pairing under the window's label is marked, and so is the window's next start after it
     pairServe(d, 'window', process.platform, 3, 'pair')
     expect(marked()).toEqual([['window', true]])
     pairServe(d, 'window', process.platform, 4, 'window')
     expect(marked()).toEqual([['window', true]])
     pairServe(d, 'window', process.platform, 5, 'window')
     expect(marked()).toEqual([['window', false]])
-    // An entry that does not say how it was asked for counts as another way
     const file = join(d, SERVE_STATE_FILE)
     const raw = JSON.parse(readFileSync(file, 'utf8')) as { full: { via?: string }[] }
     delete raw.full[0]!.via
@@ -249,7 +226,6 @@ describe('the data folder and the state file', () => {
     let waits = 0
     const paired = changeServeState(d, (s: { full: unknown[] }) => ({ ...s, port: 9400 }), process.platform, { sleep: () => waits++ })
     expect(paired.port).toBe(9400)
-    // Taken over at the first look, not after the five minutes (nor the 12 s the waiter gives up after)
     expect(waits).toBeLessThanOrEqual(1)
     expect(existsSync(lock)).toBe(false)
   })
@@ -258,7 +234,6 @@ describe('the data folder and the state file', () => {
     const d = tempDir()
     const hub = pairServe(d, 'hub:mac')
     const lock = join(d, `${SERVE_STATE_FILE}.lock`)
-    // Stalled past the 10 s: another writer took the lock over and revoked meanwhile
     expect(() =>
       changeServeState(d, (s: { full: unknown[] }) => {
         writeFileSync(lock, 'another writer')
@@ -269,16 +244,11 @@ describe('the data folder and the state file', () => {
     expect(readFileSync(lock, 'utf8')).toBe('another writer')
   })
 
-  /*
-   * #1405 review: the writer read its lock back, then removed it by name. A writer that took the lock over in between
-   * lost it, and a third could then write beside it
-   */
   it('does not remove a lock another writer took over between its look and its removal', () => {
     const d = tempDir()
     pairServe(d, 'hub:mac')
     const lock = join(d, `${SERVE_STATE_FILE}.lock`)
     let looked = false
-    // The moment this writer looks at its lock, another takes it over
     const read = (p: string, enc: BufferEncoding) => {
       const text = readFileSync(p, enc)
       if (!looked) {
@@ -291,11 +261,6 @@ describe('the data folder and the state file', () => {
     expect(readFileSync(lock, 'utf8')).toBe('successor')
   })
 
-  /*
-   * #1405 review: on Windows the rename after the read-back is tried again for up to 5 s while a reader holds the
-   * file, long enough for the lock to go stale, be taken over and written under. A writer past its time writes nothing
-   */
-  // Self-check: a lock that could not be read after it was moved aside may be another writer's, and is put back
   it('puts back a lock it could not read once moved aside, rather than removing what may be another writer', () => {
     const d = tempDir()
     pairServe(d, 'hub:mac')
@@ -326,7 +291,6 @@ describe('the data folder and the state file', () => {
     const d = tempDir()
     ensureServeState(d)
     const lock = join(d, `${SERVE_STATE_FILE}.lock`)
-    // Another waiter's fresh lock, which this one's first look took for the stale one before it
     writeFileSync(lock, 'fresh, another waiter')
     let looks = 0
     const nowMs = () => (++looks === 1 ? Date.now() + 60_000 : Date.now())
@@ -335,7 +299,6 @@ describe('the data folder and the state file', () => {
     expect(readServeState(d).port).toBeNull()
   })
 
-  // #1405 review: chmod 000 on serve.json was answered "Move it aside", which would lock out every holder of a credential
   it('says a serve.json this user cannot read is a permission problem, not a file to move aside', () => {
     const denied = (code: string) => () => {
       throw Object.assign(new Error(`${code}: permission denied`), { code })
@@ -349,7 +312,6 @@ describe('the data folder and the state file', () => {
     expect(noState('/d/serve.json', () => 'not json').message).toMatch(/not a serve state file\. Move it aside/)
   })
 
-  // As it reads for real, where mode bits can refuse this user (not as root, who reads anything)
   it.skipIf(!POSIX || process.getuid?.() === 0)('refuses to pair over a serve.json chmod 000, saying how to give it back', () => {
     const d = tempDir()
     ensureServeState(d)
@@ -362,18 +324,12 @@ describe('the data folder and the state file', () => {
     }
   })
 
-  /*
-   * What the launchers of 0.1.0-beta.45 left on a machine: a version 1 file's token as a full credential labelled
-   * `legacy`, and while a host from before verifiers ran, `legacyHostToken`, which is not made any more
-   */
   it('removes the legacy credential a version 1 file left at a hub’s or the window’s pairing, not a program’s (#1405)', () => {
     const d = tempDir()
     const legacy = { id: 'aaaaaaaa', label: 'legacy', verifier: verifierOf('x'.repeat(43)), created: 1 }
     writeFileSync(join(d, SERVE_STATE_FILE), JSON.stringify({ v: 2, key: 'k'.repeat(43), port: 9300, full: [legacy], legacyHostToken: 'y'.repeat(43) }))
-    // A program's own pairing leaves it: a hub that held it and has not paired yet keeps its link
     pairServe(d, 'script')
     expect(readServeState(d).full.map((e: { label: string }) => e.label)).toEqual(['legacy', 'script'])
-    // The token kept for a host from before verifiers goes at the first write: no host reads it
     expect(readFileSync(join(d, SERVE_STATE_FILE), 'utf8')).not.toContain('legacyHostToken')
     pairServe(d, 'hub:mac')
     expect(readServeState(d).full.map((e: { label: string }) => e.label)).toEqual(['script', 'hub:mac'])
@@ -382,7 +338,6 @@ describe('the data folder and the state file', () => {
     expect(readServeState(d).full.map((e: { label: string }) => e.label)).toEqual(['window'])
   })
 
-  // A machine below the minimum (#1143) wrote version 1: its update runs the new launcher on that file, so the move stays
   it('moves a version 1 file on: its token becomes a full credential no longer written down, removed by the next pairing (#1405)', () => {
     const d = tempDir()
     const legacy = 'x'.repeat(43)
@@ -391,7 +346,6 @@ describe('the data folder and the state file', () => {
     expect(moved).toMatchObject({ v: 2, port: 9300 })
     expect(moved.full).toEqual([expect.objectContaining({ label: 'legacy', verifier: verifierOf(legacy) })])
     expect(readFileSync(join(d, SERVE_STATE_FILE), 'utf8')).not.toContain(legacy)
-    // The key is new: a hello with the old token is not what derives the limited credential
     expect(moved.key).not.toBe(legacy)
     pairServe(d, 'hub:mac')
     expect(readServeState(d).full.map((e: { label: string }) => e.label)).toEqual(['hub:mac'])
@@ -424,11 +378,7 @@ describe('the data folder and the state file', () => {
     expect(readFileSync(join(d, SERVE_STATE_FILE), 'utf8')).toBe('not json')
   })
 
-  // #1041: on Windows a rename over a file fails with EPERM while another handle has it open without sharing deletes
-  // (a `--detach` reading serve.json, a virus scanner), which left the port unrecorded. Node's own handles share
-  // deletes, so a second process holds it, the way a reader that does not.
   it.skipIf(POSIX)('records the port even while another program holds serve.json open (Windows)', async () => {
-    /** A PowerShell line that prints `word` and the time in ms since 1970, as Node's `Date.now()` counts it */
     const saysWhen = (word: string) => `[Console]::Out.WriteLine('${word} ' + [DateTimeOffset]::Now.ToUnixTimeMilliseconds()); [Console]::Out.Flush()`
     const d = tempDir()
     ensureServeState(d)
@@ -440,7 +390,6 @@ describe('the data folder and the state file', () => {
     )
     started.push(holder)
     let said = ''
-    // 'close', not 'exit': the holder's last line may still be in the pipe at its exit
     const ended = new Promise((resolve) => holder.once('close', resolve))
     await new Promise<void>((resolve, reject) => {
       holder.stdout.on('data', (b) => {
@@ -450,7 +399,6 @@ describe('the data folder and the state file', () => {
       holder.once('error', reject)
       holder.once('exit', () => reject(new Error('the holder ended before it held the file')))
     })
-    // A refusal says whether the holder had let go by then (#2255: a holder held up past the rename's budget, or another program)
     try {
       recordServePort(d, 9300)
     } catch (e) {
@@ -491,23 +439,19 @@ describe('replacing a file that a reader holds open (#1041)', () => {
     expect(waits.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(500)
   })
 
-  // The CI job that failed (windows tests 1/2, 2026-11-05) stalled for 36 s at a time; a clock ran on while the reader waited too
   it('does not count a pause of the whole process as time it waited', () => {
     let clock = 0
     let calls = 0
     const rename = () => {
-      // The reader lets go on the third try, which it can only do once the machine runs it again
       if (++calls < 3) throw busy('EPERM')
     }
     const sleep = (ms: number) => {
       clock += calls === 1 ? 60_000 : ms
     }
-    // `now` is the clock the budget used to read (it is no longer an option): given, it makes the old code give up after two tries
     renameRetrying('a', 'b', { retry: true, rename, sleep, now: () => clock })
     expect(calls).toBe(3)
   })
 
-  // A scanner or filter driver that makes every rename itself slow: the sleeps alone would let all ~29 tries run, each that slow
   it('stops once the renames themselves have blocked twice its budget, when each try takes long', () => {
     let clock = 0
     let calls = 0
@@ -552,7 +496,6 @@ describe('replacing a file that a reader holds open (#1041)', () => {
     expect(calls).toBe(1)
   })
 
-  // #1405 review: a writer under serve.json.lock asks before every try whether the lock is still its own
   it('asks before every try whether it may still try, and stops with that answer', () => {
     let calls = 0
     let may = true
@@ -610,7 +553,6 @@ describe('the person’s stop and the earlier logs (#1143)', () => {
     rotateServeLog(log)
     expect(readFileSync(`${log}.3`, 'utf8')).toBe('start 3')
     expect(existsSync(`${log}.4`)).toBe(false)
-    // A second call for the same start, with no serve.log to move (the task's line removed before a WMI start): nothing moves
     rotateServeLog(log)
     expect([1, 2, 3].map((k) => readFileSync(`${log}.${k}`, 'utf8'))).toEqual(['start 5', 'start 4', 'start 3'])
   })
@@ -632,8 +574,6 @@ describe('the person’s stop and the earlier logs (#1143)', () => {
 describe('the connection line', () => {
   it('has exactly the fields the client reads, in one JSON object', () => {
     const line = connectionLine({ port: 17175, token: 't', version: '1.2.3', protocolVersion: 1, dataDir: '/d', hostRunning: false })
-    // `takes`: the options an older serve refuses, so a hub (`from`) or the window (`window`) uses them only on one that says so (#1223)
-    // `pair` (#1405): `--connection --pair` hands out a full credential of its own
     expect(JSON.parse(line)).toEqual({ v: 1, port: 17175, token: 't', version: '1.2.3', protocolVersion: 1, dataDir: '/d', hostRunning: false, proof: true, takes: ['from', 'window', 'pair'] })
     expect(line).not.toContain('\n')
   })
@@ -648,14 +588,6 @@ describe('the connection line', () => {
 describe('how the host is started', () => {
   const env = { PATH: '/usr/bin', DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0', CC_KEEPER: '1', CC_DEV: '1', CC_HOST_TOKEN: 'old' }
 
-  /*
-   * #538: a process's start environment stays readable to every process of its user while it runs (#502), and its
-   * arguments to every user. The key goes as the first line on the host's stdin, a pipe to this launcher.
-   */
-  /*
-   * #1223: the host writes who asked for it to its host.lock (`CC_SERVE_FROM`, which it takes out of its environment
-   * before it starts anything). A `--detach` runs in the ssh session and its launcher does not, so it carries what it found
-   */
   it('tells the host who asked for it: the hub --from named and the ssh client, carried past --detach', () => {
     const ssh = { SSH_CLIENT: '192.168.0.5 52344 22' }
     expect(serveFrom(ssh, 'Mac-mini')).toEqual({ hub: 'Mac-mini', ssh: '192.168.0.5' })
@@ -706,10 +638,8 @@ describe('how the host is started', () => {
       writeFileSync(join(dir, 'bundle-info.json'), JSON.stringify({ protocolVersion: 2, nodeFlags }))
       return hostCommand('node', entry, { port: 1, dataDir: '/d', platform: 'linux' }).args.slice(0, -6)
     }
-    // The keeper's test reads the same cases (host_proc::node_flags, keeper/src/host_proc/tests.rs)
     const { cases } = JSON.parse(readFileSync(new URL('./fixtures/node-flags.json', import.meta.url), 'utf8')) as { cases: { nodeFlags: unknown; kept: string[] }[] }
     for (const c of cases) expect(flags(c.nodeFlags), JSON.stringify(c)).toEqual(c.kept)
-    // What a release ships passes whole: a flag the launchers drop would leave perf:memory measuring a host nobody starts
     writeFileSync(join(dir, 'bundle-info.json'), bundleInfoText({ root: ROOT, buildId: 'x' }))
     expect(HOST_NODE_FLAGS.length).toBeGreaterThan(0)
     expect(hostCommand('node', entry, { port: 1, dataDir: '/d', platform: 'linux' }).args.slice(0, -6)).toEqual(HOST_NODE_FLAGS)
@@ -755,15 +685,11 @@ describe('the launcher for non-interactive SSH shells', () => {
     const file = ensureLauncher(d, { cliPath: cli })
     expect(file).toBe(join(d, 'bin', 'centralu'))
     expect(statSync(file).mode & 0o777).toBe(0o755)
-    // An empty PATH stands in for the SSH shell that has neither npm's folder nor node
     const r = spawnSync('/bin/sh', [file, 'serve', '--connection'], { encoding: 'utf8', env: { PATH: '' } })
     expect(r.status).toBe(0)
     expect(JSON.parse(r.stdout)).toEqual(['serve', '--connection'])
   })
 
-  // The same launcher on Windows is a .cmd, run by cmd.exe as ssh's default shell runs it, with a PATH that has
-  // nothing on it: node and the CLI are named by absolute path. A quote cannot be in a Windows file name; an
-  // apostrophe, spaces and a percent sign can, and are what cmd.exe is most likely to mangle.
   it.skipIf(POSIX)('runs the CLI from a .cmd by absolute paths, even with an apostrophe, spaces and a percent sign in them', () => {
     const d = tempDir()
     const cli = join(d, "it's a 100% cli.mjs")
@@ -853,7 +779,6 @@ describe('--detach and --stop arguments', () => {
     expect(spec).toMatch(/^[A-Za-z0-9_-]+$/)
     expect(Buffer.from(spec, 'base64url').toString('utf8')).not.toContain('secret')
     expect(decodeChildSpec(spec)).toEqual({ log: '/d/serve.log', env: { CC_DATA_DIR: '/d', CENTRALU_MANAGED: '1', CC_UPDATES_OFFLINE: '1' } })
-    // The launcher spells the host's variable itself: the two are one name
     expect(CARRIED_ENV).toContain(OFFLINE_UPDATES_ENV)
     expect(parseServeArgs([`--detached-child=${spec}`])).toEqual({ mode: 'serve', port: null, child: spec })
     expect(decodeChildSpec('not base64 json')).toBeNull()
@@ -864,11 +789,9 @@ describe('--detach and --stop arguments', () => {
     expect(detachHow('darwin', {}, () => true)).toBe('setsid')
     expect(detachHow('win32', {}, () => false)).toBe('wmi')
     expect(detachHow('linux', { WSL_DISTRO_NAME: 'Ubuntu' }, () => true)).toBe('wsl')
-    // A distro whose Windows interop is off cannot reach WMI; setsid is all there is
     expect(detachHow('linux', { WSL_DISTRO_NAME: 'Ubuntu' }, () => false)).toBe('setsid')
   })
 
-  // wsl.exe reads its options from the line and takes a quote round the distro or the user as part of the name (#1716)
   it('writes the wsl.exe line with its options, the distro and the user bare, and what it runs quoted', () => {
     const line = wslCommandLine({ distro: 'Ubuntu-24.04', user: 'me', cwd: '/home/me/a b', execPath: '/usr/bin/node', args: ['/x/centralu.mjs', 'serve', '--port', '1'] })
     expect(line).toBe('wsl.exe -d Ubuntu-24.04 -u me --cd "/home/me/a b" --exec "/usr/bin/node" "/x/centralu.mjs" "serve" "--port" "1"')
@@ -881,7 +804,6 @@ describe('--detach and --stop arguments', () => {
 describe('starting through WMI', () => {
   it('quotes every argument for a Windows command line, and refuses what cannot be quoted', () => {
     expect(windowsArg('C:\\Program Files\\nodejs\\node.exe')).toBe('"C:\\Program Files\\nodejs\\node.exe"')
-    // A trailing backslash would escape the closing quote
     expect(windowsArg('C:\\')).toBe('"C:\\\\"')
     expect(() => windowsArg('a"b')).toThrow(/cannot pass/)
   })
@@ -892,7 +814,6 @@ describe('starting through WMI', () => {
     expect(script).not.toContain("it's here")
     expect(script).toContain(Buffer.from(commandLine, 'utf8').toString('base64'))
     expect(script).toContain('Invoke-CimMethod -ClassName Win32_Process -MethodName Create')
-    // Started from PowerShell 7, 5.1 inherits a module path with 7.x modules it cannot load (links/install-windows.test.ts); the reset is the same defensive line the hub sends
     expect(script).toContain('$env:PSModulePath = ')
   })
 
@@ -903,7 +824,6 @@ describe('starting through WMI', () => {
     expect(parseWmiAnswer('').ok).toBe(false)
   })
 
-  /** runDetach with WMI stood in for, on a port nobody serves; the sign-in task (#1224) stood in for too, nobody signed in */
   async function detachWith(start: (...a: unknown[]) => Promise<unknown>, signIn: (...a: unknown[]) => Promise<unknown> = async () => ({ started: false, reason: 'nosession' })) {
     const d = tempDir()
     ensureServeState(d)
@@ -927,10 +847,6 @@ describe('starting through WMI', () => {
     return { code, line: JSON.parse(lines.join('')) as { v: number; hostRunning?: boolean; detach: { ok: boolean; how: string; reason: string; message: string } }, dataDir: d }
   }
 
-  /*
-   * #1224: a host WMI creates keeps the ssh session's network logon, where Git cannot use the credentials saved in
-   * Windows. With someone signed in, --detach starts it through the sign-in task instead, and WMI is not asked
-   */
   it('starts the host in the Windows sign-in through the task when someone is signed in, and asks WMI nothing', async () => {
     const servers: HostServer[] = []
     let wmi = 0
@@ -941,7 +857,6 @@ describe('starting through WMI', () => {
           return { ok: false, blocked: true, message: 'not asked' }
         },
         async (...a: unknown[]) => {
-          // What the task's serve does: a host on this folder's port, with its token
           const { dataDir } = a[0] as { dataDir: string }
           const state = readServeState(dataDir)!
           const server = new HostServer({ rights: METHOD_RIGHTS, port: state.port!, ...serveHostCredentials(dataDir), onRpc: async () => ({}), build: { commit: 'c', protocolVersion: PROTOCOL_VERSION, version: '1.0.0' } })
@@ -952,7 +867,6 @@ describe('starting through WMI', () => {
       )
       expect(r.code).toBe(0)
       expect(r.line).toMatchObject({ hostRunning: true, detach: { ok: true, how: 'task', already: false } })
-      // The task's serve writes no serve.log: --detach leaves the line that says how this host started (#1223)
       expect(readFileSync(join(r.dataDir, 'serve.log'), 'utf8')).toBe(
         '[centralu serve] started centralu serve in the Windows sign-in (the scheduled task "Centralu host 1a2b3c4d"); waiting for its host\n',
       )
@@ -976,13 +890,7 @@ describe('starting through WMI', () => {
     expect(Date.now() - t0).toBeGreaterThanOrEqual(500)
   })
 
-  /*
-   * #1223: a host that started through WMI on a laptop where someone was signed in left no trace of why. serve.log says
-   * which way the host was started and why: the task's line is written by --detach (the task's serve writes no
-   * serve.log), a WMI launcher's by the launcher, from what --detach passed it
-   */
   describe('the serve.log line that says how the host was started and why (#1223)', () => {
-    /** The `start` a stand-in WMI was handed for its launcher's serve.log line, refused so nothing runs */
     async function wmiStart(signIn: (...a: unknown[]) => Promise<unknown>) {
       let start: string | undefined
       const r = await detachWith(async (...a: unknown[]) => {
@@ -1008,7 +916,6 @@ describe('starting through WMI', () => {
     it('says the task failed and why, or that it is turned off', async () => {
       expect((await wmiStart(async () => ({ started: false, reason: 'error', message: 'Access is denied.' }))).start).toBe('through WMI: the sign-in task failed: Access is denied.')
       expect((await wmiStart(async () => ({ started: false, reason: 'off' }))).start).toBe('through WMI: the sign-in task is turned off (CENTRALU_SIGNIN_TASK=off)')
-      // It travels on the launcher's command line, so a long refusal is cut
       expect((await wmiStart(async () => ({ started: false, reason: 'error', message: 'x'.repeat(5000) }))).start).toBe(`through WMI: the sign-in task failed: ${'x'.repeat(300)}`)
     })
 
@@ -1019,7 +926,6 @@ describe('starting through WMI', () => {
       })
       expect(r.start).toBe('through WMI: the host the sign-in task "Centralu host (me)" started did not answer within 1 s')
       expect(readFileSync(join(r.dataDir, 'serve.log.1'), 'utf8')).toBe('the previous launcher\n')
-      // The task's line went with its host, so a WMI start that never ran still shows as no serve.log (wmi_blocked)
       expect(existsSync(join(r.dataDir, 'serve.log'))).toBe(false)
     })
 
@@ -1027,7 +933,6 @@ describe('starting through WMI', () => {
       const r = await detachWith(
         async () => ({ ok: true, pid: 4242, alive: () => true, stop: async () => {} }),
         async (...a: unknown[]) => {
-          // What a rename cannot replace: serve.log.1 is a folder
           const { dataDir } = a[0] as { dataDir: string }
           writeFileSync(join(dataDir, 'serve.log'), 'an earlier start\n')
           mkdirSync(join(dataDir, 'serve.log.1', 'x'), { recursive: true })
@@ -1052,29 +957,18 @@ describe('starting through WMI', () => {
   it('reports a process WMI created that never ran as wmi_blocked too, naming the rule, instead of waiting out the timeout', async () => {
     const t0 = Date.now()
     let ended = 0
-    // Measured on a Windows laptop: a WMI-created wsl.exe can hang without running anything
     const r = await detachWith(async () => ({ ok: true, pid: 4242, alive: () => true, stop: async () => void ended++ }))
     expect(r.line.detach).toMatchObject({ ok: false, reason: 'wmi_blocked' })
     expect(r.line.detach.message).toMatch(/nothing started within 0 s.*attack surface reduction/s)
     expect(Date.now() - t0).toBeLessThan(4_000)
-    // What it created is ended, not left waiting
     expect(ended).toBe(1)
   })
 })
 
 
-/*
- * #1224: a host the hub's ssh started before anyone signed in runs in a network logon, where Git cannot use the
- * credentials saved in Windows. The serve the sign-in task starts takes the folder over, but only once that host has
- * nothing running a person would lose: Windows has no keeper, so stopping it ends what runs in it
- */
 describe('moving a host that runs in a network logon into the Windows sign-in', () => {
   const idle = { working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0 }
 
-  /**
-   * A host on a data folder's recorded port, with its token: it says `logon`, answers `host.stop {ifIdle}` busy while
-   * `counts` (taken one per stop) says something runs and goes when it does not, and keeps what `host.handover` told it
-   */
   async function heldFolder(logon: 'network' | 'interactive' | null, counts: Record<string, number>[]) {
     const d = tempDir()
     ensureServeState(d)
@@ -1104,7 +998,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     return { d, server, calls, told, existing }
   }
 
-  // #1618: a hub's update stops the host with `CENTRALU_STOP_FOR=update`, and the host lists the turns it ends for the next one
   it('passes an update’s stop on to the host as host.stop {forUpdate}, and only an update’s', async () => {
     for (const [env, call] of [
       [{ CENTRALU_STOP_BY: 'hub', CENTRALU_STOP_FOR: 'update' }, 'host.stop forUpdate'],
@@ -1122,10 +1015,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     }
   })
 
-  /*
-   * #2334: a host whose clear of its store work was refused (a reader held host.lock on Windows) keeps saying it until it
-   * exits. Before: a hub's stop waited on the record, and the next update hung with it
-   */
   it('a hub’s stop asks a host that answers to stop, whatever host.lock still says of its work on its store', async () => {
     const h = await heldFolder(null, [idle])
     const holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { stdio: 'ignore' })
@@ -1155,11 +1044,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     }
   })
 
-  /*
-   * #1224's review: the check and the stop are one call, `host.stop {ifIdle}`, which the host decides and acts on in one
-   * step (lifecycle/stop-gate.ts there); asked as two (the activity, then the stop), a turn the hub started in between
-   * was ended with the host
-   */
   it('stops only through host.stop {ifIdle}, asking again while it answers busy, and says it waits', async () => {
     const h = await heldFolder('network', [{ ...idle, working: 1 }, { ...idle, terminals: 1 }, idle])
     try {
@@ -1187,7 +1071,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
         logonOf: async () => 'interactive',
         pollMs: 10,
         maxWaitMs: 30 * 60_000,
-        // Ten minutes pass between two asks
         now: () => (clock += 10 * 60_000),
       })
       expect(moved).toBe(false)
@@ -1199,11 +1082,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     }
   })
 
-  /*
-   * #1711 §4.4 (H2 of the #1714 review): the hand-over note used to be said with a full credential made for the call,
-   * sent to whatever answered the proof under serve.json's key. A squatter with the file answers that proof now as then,
-   * and receives only the limited credential, which the file gives it anyway; serve.json's full credentials never change
-   */
   it('says the hand-over with the limited credential: a squatter on the port gets nothing the file does not hold', async () => {
     const d = tempDir()
     ensureServeState(d)
@@ -1218,7 +1096,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     const wss = new WebSocketServer({ port, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
     const tokens: string[] = []
-    // It holds the file: it answers the proof under the key, then takes whatever hello comes
     wss.on('connection', (ws: any) =>
       ws.on('message', (raw: unknown) => {
         const f = JSON.parse(String(raw)) as { kind: string; nonce?: string; token?: string; id?: string }
@@ -1226,7 +1103,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
         else if (f.kind === 'hello') {
           tokens.push(String(f.token))
           ws.send(JSON.stringify({ kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0 }))
-          // Answered at once, so each note does not wait out the launcher's 5 s for an answer
         } else if (f.kind === 'rpc') ws.send(JSON.stringify({ kind: 'res', id: f.id, ok: true, result: { ok: true } }))
       }),
     )
@@ -1247,7 +1123,6 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     } finally {
       await new Promise<void>((r) => wss.close(() => r()))
     }
-    // The waiting note and the gave-up one, each said with the limited credential and nothing else
     expect(tokens.filter((t) => t !== state.token)).toEqual([])
     expect(tokens.length).toBeGreaterThanOrEqual(2)
     expect([...files, readFileSync(join(d, SERVE_STATE_FILE), 'utf8')].every((f) => f === before)).toBe(true)
@@ -1271,14 +1146,11 @@ describe('moving a host that runs in a network logon into the Windows sign-in', 
     }
   })
 
-  /** What the sign-in task runs: `serve` in the foreground, which used to give up on a folder another host held */
   it('starts its own host once the hand-over freed the folder, where it used to refuse', async () => {
     const h = await heldFolder('network', [idle])
     const fake = join(tempDir(), 'host.mjs')
     const ran = `${fake}.ran`
-    // As a bundle says its protocol
     writeFileSync(join(fake, '..', 'bundle-info.json'), JSON.stringify({ protocolVersion: PROTOCOL_VERSION }))
-    // A stand-in host: reads its key line, says it is ready on the port it was given, then ends
     writeFileSync(
       fake,
       `import { writeFileSync } from 'node:fs'
@@ -1316,11 +1188,6 @@ process.stdin.once('data', () => {
 })
 
 
-/*
- * #1223: the desktop window on Windows found the folder held by the host a hub's link started there, and its own host
- * was refused by the lock: "Could not start the agent host". With serve installed in the folder, the window runs
- * `serve --window` instead, which hands it the folder's serve host (started in this sign-in when none runs)
- */
 describe('centralu serve --window: the desktop window uses the folder’s serve host', () => {
   async function folder() {
     const d = tempDir()
@@ -1367,7 +1234,6 @@ describe('centralu serve --window: the desktop window uses the folder’s serve 
     try {
       const w = window(d)
       await vi.waitFor(() => expect(w.lines).toHaveLength(1))
-      // A full credential made for the window at this start (#1405): serve.json keeps only its verifier
       const ready = JSON.parse(w.lines[0]!)
       expect(ready).toEqual({ ready: true, port: state.port, token: expect.any(String), db: join(d, 'store.db') })
       expect(readServeState(d).full).toEqual([expect.objectContaining({ label: 'window', verifier: verifierOf(ready.token) })])
@@ -1392,11 +1258,9 @@ describe('centralu serve --window: the desktop window uses the folder’s serve 
     try {
       const w = window(d)
       await vi.waitFor(() => expect(w.lines).toHaveLength(1))
-      // One line cut across two chunks, a line that is no notice, then the call-off
       w.stdin.write('{"op":"system-end')
       w.stdin.write('ing"}\nnot json\n{"op":"system-ending","cancelled":true}\n')
       await vi.waitFor(() => expect(calls).toEqual([
-        // With the window's full credential: a limited one is refused (method-rights.ts)
         { method: 'host.systemEnding', params: {}, rights: 'full' },
         { method: 'host.systemEnding', params: { cancelled: true }, rights: 'full' },
       ]))
@@ -1417,7 +1281,6 @@ describe('centralu serve --window: the desktop window uses the folder’s serve 
     try {
       const w = window(d)
       await vi.waitFor(() => expect(w.lines).toHaveLength(1))
-      // A sign-out probes the host's logon first; the call-off right behind it must not be sent before it
       w.stdin.write('{"op":"system-ending","logoff":true}\n{"op":"system-ending","cancelled":true}\n')
       await vi.waitFor(() => expect(calls).toEqual([{}, { cancelled: true }]))
       w.stdin.end()
@@ -1520,17 +1383,12 @@ describe('the install field and the managed launcher (remote-hub.md §10.1)', ()
       node: '24.21.0',
       lastSwitch: null,
     })
-    // #1907: the last switch, so a hub that missed it knows there is an outcome to say
     writeFileSync(join(l.root, 'switch.json'), JSON.stringify({ id: 'switch-test-0001', step: 'check' }))
     expect(installInfo(d, {}, '24.21.0').lastSwitch).toEqual({ id: 'switch-test-0001', ended: false, seen: false })
     writeFileSync(join(l.root, 'switch.json'), JSON.stringify({ id: 'switch-test-0001', step: 'prune', outcome: 'done', seen: true }))
     expect(installInfo(d, {}, '24.21.0').lastSwitch).toEqual({ id: 'switch-test-0001', ended: true, seen: true })
   })
 
-  /**
-   * A managed install with two versions in it, whose `centralu.mjs` prints which one ran, its
-   * arguments and the managed mark. The Node is this test's own, linked in at the pinned layout.
-   */
   function managedInstall(platform: NodeJS.Platform) {
     const d = tempDir()
     const l = remoteLayout(d)
@@ -1558,7 +1416,6 @@ describe('the install field and the managed launcher (remote-hub.md §10.1)', ()
     return { l, launcher }
   }
 
-  // The sh launcher; the Windows .cmd one is the test after it
   it.skipIf(!POSIX)('runs the version current names on its Node, marked managed, and follows current when it moves', () => {
     const { l, launcher } = managedInstall(process.platform)
     writeFileSync(l.current, '1.0.0 24.0.0\n')

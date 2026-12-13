@@ -4,11 +4,6 @@ import { PERSON, sessionAddress } from '../kernel/address.js'
 import { mailHost } from './host-runtime.js'
 import { FAKE_MAIL_TEXTS } from './mail-texts.test-helpers.js'
 
-/**
- * The host's mailbox as the assembly makes it (`mailHost`), not the tests' rig: every change of a row that crosses a link, the person's
- * own included, tells mail across to compare those rows again
- */
-
 const stores: Store[] = []
 afterEach(() => {
   for (const s of stores.splice(0)) s.close()

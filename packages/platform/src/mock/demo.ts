@@ -1,13 +1,6 @@
-/* eslint-disable agent/agent-adapter-checks -- The seeded demo depicts named CLIs, including their sessions and usage fixtures. */
 import type { CacheStats } from '@cc/protocol/client'
 import type { MockPlatform } from './index.js'
 
-/**
- * A seeded scene to look at by hand (`?demo`): projects, sessions, conversations, git and usage filled in, and an answer
- * when spoken to. Built only through the ports, conversation through `emit`, so it says what e2e and the host say.
- */
-
-/** `?demo=<name>` */
 const DEMO_SCENES = ['focus', 'grid'] as const
 export type DemoScene = (typeof DEMO_SCENES)[number]
 
@@ -15,7 +8,6 @@ export function isDemoScene(v: string): v is DemoScene {
   return (DEMO_SCENES as readonly string[]).includes(v)
 }
 
-/** Also writes the workspace snapshot (the grid's panels): it has to be in the mock before the app reads it */
 export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): Promise<void> {
   installResponder(mock)
 
@@ -23,11 +15,9 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
 
   const centralu = await mock.projects.add('/Users/you/code/centralu')
   const site = await mock.projects.add('/Users/you/code/landing-site')
-  // A session needs a trusted project, as on the host (#2643)
   await mock.projects.setTrusted(centralu.id, true)
   await mock.projects.setTrusted(site.id, true)
 
-  // The donut needs a weekly window, and shows only for tools `detected` as installed and logged in
   mock.usageState = {
     supported: true,
     usage: {
@@ -86,9 +76,7 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
     { command: 'pnpm exec vitest run', label: 'Unit' },
   ])
 
-  // States scattered on purpose: working, waiting for approval, for a question, and asleep, all on screen at once
   const working = await session(mock, centralu.id, 'claude', 'Finish the collapsed composer')
-  // A real transcript, long enough to show scroll restoration, virtualization, stacked cards and long markdown
   talk(mock, working.id, [
     ['user', "When the composer rises in the grid, don't let it cover the rainbow ring."],
     ['assistant', "The ring is the panel's border, so it has to sit above the card. Let me check the stacking order first."],
@@ -131,7 +119,6 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
     ['assistant', 'All three pass. I also confirmed the first one fails with the ring removed — so the test really is watching that line.'],
     ['user', 'Good. And can you fetch the resource list one more time?'],
   ])
-  // One chunk with no line breaks: checks the collapsed card's height cap by hand
   tool(
     mock,
     working.id,
@@ -168,7 +155,6 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
   })
   mock.emit({ type: 'context_update', sessionId: working.id, used: 74_000, window: 200_000, exactness: 'exact', compactAt: 120_000 })
   mock.emit({ type: 'state_change', sessionId: working.id, state: 'working' })
-  // After the screen attaches: a plan lives only in the reducer, from events, as the host keeps none in SessionInfo
   setTimeout(
     () =>
       mock.emit({
@@ -205,10 +191,6 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
     ],
   })
 
-  /*
-   * The approval after the question: "next waiting" takes the newest wait, and a same-millisecond tie sorts by session
-   * id, the approval's first; raised before, a tick between them put the question on top.
-   */
   mock.emit({
     type: 'approval_request',
     sessionId: approving.id,
@@ -236,11 +218,9 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
 
   if (scene === 'grid') {
     const extra = await session(mock, centralu.id, 'claude', 'Put together the release notes')
-    // At rest: the mock keeps the host's rules (#428), so "working" would put a second panel mid-response
     talk(mock, extra.id, [['user', "Write release notes from this week's commits."]])
     const panels = [working.id, approving.id, asking.id, extra.id]
     await mock.agents.setGridView(panels.map((sessionId) => ({ kind: 'session' as const, sessionId })))
-    // The mock's ids grow from the seed in the same order, so a layout changed by hand survives a reload
     const saved = (await mock.workspace.load()) ?? {}
     await mock.workspace.save({ ...saved, view: 'grid', focusedSessionId: working.id })
   } else {
@@ -249,7 +229,6 @@ export async function seedDemo(mock: MockPlatform, scene: DemoScene = 'focus'): 
   }
 }
 
-/** Codex reports reads only; counted since before both windows, so they show under their own names */
 function demoCache(
   claude: { sessionId: string; name: string; write: number; causes: Record<string, number> }[],
   codex: { sessionId: string; name: string; input: number }[],
@@ -271,11 +250,9 @@ function demoCache(
         inputTokens: n(18_400, scale),
         cacheReadTokens: n(31_200_000, scale),
         cacheCreationTokens: n(1_940_000, scale),
-        // Rounded per cause first, so the causes add up to the count however the window scales
         rebuilds: n(3, scale) + 3 * n(1, scale),
         rebuildCauses: { expired: n(3, scale), model_change: n(1, scale), compaction: n(1, scale), unknown: n(1, scale) },
         expiredIdleMs: { min: 64 * 60_000, max: 3 * 3600_000 },
-        // Price ratios: reads 0.1, writes 1.25 to 2; writes are ~43% of the cost
         rebuildTokens: n(1_020_000, scale),
         cacheReadCost: n(3_120_000, scale),
         cacheWriteCost: n(2_380_000, scale),
@@ -336,7 +313,6 @@ function tool(
   mock.emit({ type: 'tool_result', sessionId, callId, ok: true, summary: result })
 }
 
-/** As events: the path they take from the host */
 function talk(mock: MockPlatform, sessionId: string, lines: ['user' | 'assistant', string][]): void {
   for (const [role, text] of lines) {
     if (role === 'user') mock.emit({ type: 'user_message', sessionId, seq: 0, text })
@@ -344,10 +320,6 @@ function talk(mock: MockPlatform, sessionId: string, lines: ['user' | 'assistant
   }
 }
 
-/**
- * The mock's `send` only flips the state to working (e2e feeds the answer itself); here a short script answers: think,
- * one tool call, a few chunks, done.
- */
 function installResponder(mock: MockPlatform): void {
   const original = mock.agents.send.bind(mock.agents)
   mock.agents.send = async (sessionId, text, attachments) => {
@@ -388,7 +360,6 @@ function installResponder(mock: MockPlatform): void {
     ]
     for (const [at, run] of steps) setTimeout(run, at)
   }
-  // An answer does not end the turn, as on the host (#999): the demo's agent ends it after a line
   const answer = mock.agents.respondApproval.bind(mock.agents)
   mock.agents.respondApproval = async (sessionId, requestId, decision, scope, matcher) => {
     const asked = mock.sessions.get(sessionId)?.pendingApproval?.requestId === requestId

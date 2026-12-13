@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 
-/**
- * Input the CLI starts no turn for (#2377). The fake CLI does what CLI 2.1.296 was measured to do (SDK 0.3.263, 2026-11-21): it sends a
- * turn's `init` only when it reads an input, never at start, and an input whose id it has already read starts nothing and is never
- * answered. What it does with each new input is the test's (`cli.answer`): by default its receipt and a turn for it alone. A Stop
- * cancels what `cli.cancelled` names
- */
 type Input = { uuid: string; message: { content: { text: string }[] } }
 const cli = vi.hoisted(() => ({
   version: '2.1.296',
@@ -59,7 +53,6 @@ const { TURN_START_MS } = await import('./turn-start.js')
 
 const RACE = 'Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh.'
 
-/** `agentVersion`: the version the host knows the process runs before it says (`CreateSessionOpts.agentVersion`) */
 async function session(id: string, agentVersion?: string) {
   cli.read.length = 0
   const events: NormalizedEvent[] = []
@@ -68,7 +61,6 @@ async function session(id: string, agentVersion?: string) {
   return { handle, events }
 }
 
-/** A session whose CLI has run a turn to its end, so its init said what it sends */
 async function ran(id: string) {
   const s = await session(id)
   await s.handle.sendTracked!('hello')
@@ -85,7 +77,6 @@ afterEach(() => {
 describe('a turn that lost the sign-in refresh race goes again under an id the CLI has not read (#2377)', () => {
   it('runs, and its end answers the input by the input’s own id', async () => {
     const { handle, events } = await session('race')
-    // The first read loses the race, as the CLI writes it; whatever comes after runs
     cli.answer = (input, say) => {
       cli.answer = null
       say({ type: 'system', subtype: 'init', claude_code_version: cli.version, capabilities: ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'] })
@@ -104,7 +95,6 @@ describe('a turn that lost the sign-in refresh race goes again under an id the C
   it('a Stop while the resent message waits in the CLI says it was not delivered, and gives the person their words back', async () => {
     const { handle, events } = await ran('race-stop')
     cli.answer = (input, say) => {
-      // The resend: the CLI holds it, and the Stop cancels it by the id it was sent under
       cli.answer = (resent) => cli.cancelled.push(resent.uuid)
       say({ type: 'command_lifecycle', command_uuid: input.uuid, state: 'queued' })
       say({ type: 'system', subtype: 'init', claude_code_version: cli.version, capabilities: ['interrupt_receipt_v1', 'interrupt_cancel_queued_v1'] })
@@ -151,7 +141,6 @@ describe('input the CLI starts no turn for (#2377)', () => {
   it('a long turn is left alone once the CLI said it read the input, its init still to come (an MCP server connecting)', async () => {
     vi.useFakeTimers()
     const { handle, events } = await ran('in-time')
-    // The delivery receipt the CLI says before anything else, then nothing for longer than the wait
     cli.answer = (input, say) => say({ type: 'command_lifecycle', command_uuid: input.uuid, state: 'queued' })
     const sent = handle.sendTracked!('the task')
     await vi.advanceTimersByTimeAsync(TURN_START_MS * 2)
@@ -203,11 +192,9 @@ describe('the first input of a new process (#2377)', () => {
   it('one recorded at spawn as sending the receipt whose init says an older version is not waited for: a long turn is left alone', async () => {
     vi.useFakeTimers()
     const { handle, events } = await session('spawn-newer-init-older', cli.version)
-    // The binary is older than the version recorded: its init says so, it sends no receipt, and its turn runs past the wait
     cli.answer = (_input, say) => say({ type: 'system', subtype: 'init', claude_code_version: '2.1.280' })
     handle.send('hello', { origin: { kind: 'human' } })
     await vi.advanceTimersByTimeAsync(TURN_START_MS * 2)
-    // Not said undelivered: sent again, it would run twice
     expect(events.some((e) => e.type === 'error')).toBe(false)
     expect(handle.queuedInputs!()).toBe(1)
     await handle.dispose()
@@ -245,7 +232,6 @@ describe('the first input of a new process (#2377)', () => {
   it('a CLI whose init says it cannot track took it when written, and is sent untracked after', async () => {
     cli.version = '2.1.200'
     const { handle } = await session('old')
-    // An older CLI names no inputs in its result
     cli.answer = (_input, say) => {
       say({ type: 'system', subtype: 'init', claude_code_version: cli.version })
       say({ type: 'result', subtype: 'success', is_error: false, result: 'done', modelUsage: {} })

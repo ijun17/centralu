@@ -3,11 +3,6 @@ import { appKeyOf } from '@cc/core'
 import { gridAppViewKey } from '../../store/store.js'
 import { placeSlots, registerSlot, registerSlottedView } from './slots.js'
 
-/**
- * Where a view laid over a panel lands (#203, #288), and that a drag leaves it there, in sight (#296). A minimal fake
- * DOM: rects, a style, an idle ResizeObserver, the root's text zoom; a real page is e2e's (fixtures/project-screen.ts,
- * fixtures/grid-apps.ts).
- */
 beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
@@ -26,7 +21,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** One view laid over its panel's slot, under the key the screen uses for it */
 function slotted(key: string): CSSStyleDeclaration {
   const box = { left: 10, top: 20, width: 300, height: 200 }
   const slot = { isConnected: true, getBoundingClientRect: () => box } as unknown as HTMLElement

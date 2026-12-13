@@ -2,11 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppState } from '../../store/store.js'
 
-/*
- * The context gauge in the composer footer (#1572): an estimate is drawn like any reading, with no "≈", and the bar carries no
- * mark where the tool compacts. renderToStaticMarkup reads a zustand store's initial state, so `useStore` is replaced by one that
- * reads `state` (as in SessionListRow.test.tsx); the settings menu is not what is under test.
- */
 let state: Partial<AppState> = {}
 vi.mock('../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../store/store.js')>()

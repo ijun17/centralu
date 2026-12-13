@@ -1,15 +1,8 @@
 import { ShellBanner } from '@cc/ui'
 import { DesktopDialog } from './dialog-layer.js'
 import type { ShellHostBuild } from '@cc/platform/tauri'
-// The pure half, by path rather than through `@cc/platform/tauri`: the browser harness that drives
-// this bar in e2e (apps/web/src/harness/shell-banner.tsx) has no Tauri, and the index imports it
 import { olderBuildText, type BuildBar } from '../../../packages/platform/src/tauri/switch-plan.js'
 
-/**
- * The bar a window shows when the keeper or the host is of another build (#280), drawn from
- * `buildBar`'s decision. Presentational: the state and the actions live in main.tsx, so the browser
- * harness can draw exactly this with a made-up `ShellHostBuild` (e2e/fixtures/shell-banner.ts).
- */
 export function BuildBarView({
   build,
   bar,
@@ -20,9 +13,7 @@ export function BuildBarView({
 }: {
   build: ShellHostBuild
   bar: BuildBar
-  /** The restart into this build that failed, next to the bar's own line */
   error: string | null
-  /** The restart into this build is under way: the keeper is on its way down and this build's up */
   restarting: boolean
   onRestart: () => void
   onDismiss: () => void
@@ -32,7 +23,6 @@ export function BuildBarView({
   return (
     <ShellBanner testId="host-other-build" role="status">
       {bar.kind === 'shell' ? (
-        // Agents run either way; the reason in full is one hover away (thin-shell plan §6)
         <span className="min-w-0 flex-1 truncate" title={bar.detail} data-testid="host-shell-fallback">
           {bar.text}
         </span>
@@ -41,10 +31,6 @@ export function BuildBarView({
           Restarting Centralu on this build…
         </span>
       ) : bar.older ? (
-        /*
-         * A window of an older build than the one running (#352): it never restarts by itself, and
-         * the bar says which way a restart would go. The full builds, paths included, on hover.
-         */
         <span
           className="min-w-0 flex-1 truncate"
           title={`Running: ${describeBuild(running)}. This window: ${describeBuild(build.app)}.`}
@@ -60,7 +46,6 @@ export function BuildBarView({
           This window is {describeBuild(build.app)}.
         </span>
       )}
-      {/* Truncates too: a long error must not push the buttons out of the window */}
       {error && (
         <span className="min-w-0 max-w-[40%] truncate text-danger" title={error} data-testid="host-restart-error">
           {error}
@@ -84,10 +69,6 @@ export function BuildBarView({
   )
 }
 
-/**
- * The question before a restart into this build, asked only when something is running (`restartPlan`): the person reads
- * what stops before it does (#387).
- */
 export function RestartKeeperDialog({ loses, onCancel, onConfirm }: { loses: string; onCancel: () => void; onConfirm: () => void }) {
   return (
     <DesktopDialog onCancel={onCancel} testId="confirm-restart-keeper" label="Restart Centralu into this build?">
@@ -114,7 +95,6 @@ export function RestartKeeperDialog({ loses, onCancel, onConfirm }: { loses: str
   )
 }
 
-/** "build abc1234 (0.1.0-beta.6) from /Applications/Centralu.app" — what a person can check against what they installed */
 function describeBuild(b: ShellHostBuild['host']): string {
   if (!b) return 'an unknown build'
   const version = b.version ? ` (${b.version})` : ''

@@ -7,11 +7,6 @@ import { SURFACE_BASELINE } from './surface-baseline.js'
 import { execText } from '../../os/exec.js'
 
 
-/**
- * What the installed OpenCode offers (#270), read without a session and without a login: its `--help` commands, the
- * capabilities its ACP server answers `initialize` with, and the update kinds its binary writes (`sessionUpdate:"…"`,
- * read from 1.19.4's `opencode.exe`, which the npm package's install step puts at `bin/`).
- */
 async function gather(): Promise<SurfaceInputs> {
   const install = findOpenCode()
   if (!install) throw new Error('OpenCode is not installed on this machine (npm i -g opencode-ai)')
@@ -19,10 +14,8 @@ async function gather(): Promise<SurfaceInputs> {
     execText(install.command, [...install.args, '--version'], { timeoutMs: 30_000 }),
     execText(install.command, [...install.args, '--help'], { timeoutMs: 30_000 }),
   ])
-  // Measured: its help goes to stderr
   const help = shown.stdout + shown.stderr
   const initialize = await acpInitialize({ command: install.command, args: [...install.args, 'acp'], env: process.env }, 'opencode-surface')
-  // The binary itself (a JavaScript bundle compiled in): the update kinds are string literals in it
   const names = new Set([...readFileSync(install.command).toString('latin1').matchAll(/sessionUpdate:"([a-z_]+)"/g)].flatMap((m) => (m[1] ? [m[1]] : [])))
   return { version: version.trim(), help, initialize, bundle: JSON.stringify([...names].sort()) }
 }

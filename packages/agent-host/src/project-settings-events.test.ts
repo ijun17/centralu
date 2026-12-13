@@ -10,12 +10,6 @@ import { METHOD_RIGHTS, createRpcHandler } from './rpc.js'
 import { HostServer } from './transport/server.js'
 import { eventually } from '../../../tooling/test-timing.js'
 
-/**
- * A per-project setting written through RPC reaches every other client (#719): two real clients on one host, one
- * writes, the other hears `projects_changed` and reads the new value. Without the event the other window kept the old
- * value until it re-read the list by chance.
- */
-
 const TOKEN = 'tok'
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -50,7 +44,6 @@ async function client(port: number) {
   const pending = new Map<string, (f: any) => void>()
   let n = 0
   await new Promise<void>((resolve) => {
-    // Two of the person's windows: a session one of them starts is the person's pick, which moves the default tool (#2350)
     ws.onopen = () => ws.send(JSON.stringify({ kind: 'hello', token: TOKEN, protocolVersion: PROTOCOL_VERSION, shows: [SHOWS_HOST_REQUESTS] }))
     ws.onmessage = (m) => {
       const f = JSON.parse(String(m.data))
@@ -107,7 +100,6 @@ describe('a project setting another client wrote is announced (#719)', () => {
   it('the default tool and the model a session was last set to', async () => {
     const { port, project } = await host()
     const [a, b] = [await client(port), await client(port)]
-    // Sessions start only in a trusted project (#2643); that change is heard first, and is not what this case reads
     await a.call('projects.setTrusted', { projectId: project.id, trusted: true })
     await eventually(() => b.changes() >= 1)
     const trusted = b.changes()
@@ -118,7 +110,6 @@ describe('a project setting another client wrote is announced (#719)', () => {
     await a.call('agents.updateSettings', { sessionId: made.id, model: 'a-model', effort: 'high' })
     await eventually(() => b.changes() > heard)
     expect((await read(b, project.id)).defaultModels.codex).toEqual({ model: 'a-model', effort: 'high' })
-    // The same choice again changes nothing, so it says nothing
     const settled = b.changes()
     await a.call('agents.updateSettings', { sessionId: made.id, model: 'a-model', effort: 'high' })
     await new Promise((r) => setTimeout(r, 100))

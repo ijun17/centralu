@@ -4,28 +4,16 @@ import { sessionLabel, shortId } from '../kernel/session-ref.js'
 import type { Started, StartTexts } from '../sessions/port.js'
 import { withoutStop, quittingNow } from '../kernel/tool-answers.js'
 
-/**
- * Said to the calling model when a start is refused or cut short (#660). A model that reads only "could not" tends
- * to do the job with its own CLI's subagents, which the person does not see in the sidebar and did not agree to.
- */
 export const ASK_THE_PERSON = 'Do not do this with your own subagents instead: tell the person what stopped it and let them decide.'
 
-/*
- * What a start says once it has a session or has none (design §13 W20, and its notice for a start that waited, design §12): one text
- * for the call's result and for the notice, so the two never drift. The sessions module passes the facts (sessions/start-facts.ts).
- */
-
-/** W20: where the session went (create's at the top level of that project, #2677), and the task's mail, whose reply wakes the caller */
 export function startedText(r: Started): string {
   const where = `${r.project ? ` in ${r.project}` : ''}${r.machine ? ` on ${r.machine}` : ''}${r.worktree ? ', in a new worktree' : ''}`
   const task = `The task went to it as ${r.taskMail}, which needs its reply; you are woken when it answers, so meanwhile do other work or end your turn.`
-  // Whole, never cut (owner 12-05 Q5)
   const note = r.note ? `\nNote: ${oneLineText(r.note)}` : ''
   const id = shortId(r.session.id)
   return `Started ${sessionLabel(r.session)}${where}${r.top ? ', at the top level of that project.' : ', as your child.'} ${task} To see how it is going without interrupting it: ${call('sessions', 'read', { sessionId: id })}. For more work like this, mail it with kind: "ask" rather than starting another. Once you will give it no more work, archive it (it stays readable): ${call('sessions', 'archive', { sessionId: id })}.${note}`
 }
 
-/** A create from any session but the Assistant (owner 2026-12-13, #2829): what the caller reads, and the ask the Assistant gets for it */
 export const askedAssistantText = (mailId: string): string =>
   `Asked the Assistant to start it, as only the Assistant starts a session in another project: your request went to it as ${mailId}, an ask from you, so you are woken when it answers. Nothing is started until then.`
 export const createRequestText = (args: CallArgs): string =>
@@ -33,10 +21,6 @@ export const createRequestText = (args: CallArgs): string =>
 
 const setting = (difficulty: string) => `the person's choice for ${difficulty} work in Settings → Agents`
 
-/**
- * Centralu's own words in its bracket, and what failed as quoted data after them (#841 item 3): a problem line carries file
- * names from the project and the setup command's own output (#989), which could otherwise read as Centralu speaking
- */
 function worktreeSetup(problems: readonly string[]): string {
   const { shown, more } = setupProblemsShown(problems)
   const quoted = `[${shown.map((p) => JSON.stringify(p).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')).join(', ')}]`
@@ -78,13 +62,11 @@ export const START_TEXTS: StartTexts = {
   worktreeSetup,
 }
 
-/** The problems a partial setup names: the first 8, and how many more host.log holds (#841 item 3), for the person's line and the child's notice alike */
 export function setupProblemsShown(problems: readonly string[]): { shown: readonly string[]; more: number } {
   const shown = problems.slice(0, 8)
   return { shown, more: problems.length - shown.length }
 }
 
-/** The line a new session shows when its worktree was set up only in part (#841 item 3); `problems` from `createWorktree` */
 export function worktreeSetupNotice(problems: readonly string[]): string {
   const { shown, more } = setupProblemsShown(problems)
   return `This worktree was set up only in part (the setup is edited in the new-session window): ${shown.join('; ')}${more > 0 ? `; and ${more} more in host.log` : ''}. Files or dependencies the work needs may be missing.`

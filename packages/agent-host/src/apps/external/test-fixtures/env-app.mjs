@@ -1,26 +1,3 @@
-/**
- * The app used by the handover (M4 E) tests — a real MCP server started as a real child process
- * (same SDK, same shape as app.mjs). It is kept separate from app.mjs because that file is where
- * the broker (D) side is also edited, and if the secrets, imports and version tests leaned on it
- * too, two lines of change would collide in the same file.
- *
- *   node env-app.mjs [--env <name>] [--require-env] [--leak] [--leak-list]
- *
- * --env          the `env` tool returns the environment variable of this name — the test sees the
- *                value the app **actually received** (not what the host claims it sent)
- * --require-env  if that variable is missing, writes one line to stderr and exits as soon as it
- *                starts (an app that cannot start because a key is missing)
- * --leak         an app that leaks the value it received: writes it to stderr on startup, and
- *                `leak_fail` carries it in the failure message
- * --leak-straddle  writes a long line to stderr whose last characters are the first half of the value, and the other half in a later write (a secret across the cut of a long line)
- * --leak-list    an app whose tool list fails with the value it received in the error, so it never starts
- * --leak-list-later  an app whose tool list is fine the first time (it starts) and fails with the value in the error the next time (a check asks again)
- * --leak-read    an app with a screen whose `resources/read` fails with the value it received in the error
- *
- * The `version` tool returns the value it read from the app folder's (cwd) version.txt **once, at
- * startup** — a rollback test uses this to see "which code it started with" (the server code is
- * this one file, so what changes across a rollback is the folder's contents).
- */
 import { existsSync, readFileSync } from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'

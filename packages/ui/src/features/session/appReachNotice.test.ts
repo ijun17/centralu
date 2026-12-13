@@ -47,7 +47,6 @@ describe('what the composer does with a link dragged out of an app (#2223)', () 
     expect(appDropVerdict({ appId: 'notes', projectId: null }, 'm1', apps, machines)).toMatchObject(tell)
     expect(appDropVerdict({ appId: 'notes', projectId: null, machine: 'm1' }, 'm1', apps, machines)).toEqual({ kind: 'ask' })
     expect(appDropVerdict({ appId: 'notes', projectId: null }, null, apps, machines)).toEqual({ kind: 'ask' })
-    // A project's app is the host's to judge: its project id names its machine
     expect(appDropVerdict({ appId: 'board', projectId: 'p1' }, 'm1', apps, machines)).toEqual({ kind: 'ask' })
   })
 })

@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { dedupeNearbyHits, windowAround, windowAroundLines } from './snippet.js'
 
-/**
- * Tests, as-is, the two reasons dogfooding made recall unusable: a fragment was too short to
- * judge, and the same phrase appeared multiple times, making the limit meaningless.
- */
 describe('cutting out the area around a found spot', () => {
   const body = `${'앞'.repeat(400)}은하수 그라데이션${'뒤'.repeat(400)}`
 
   it('gives context around the word — a 15-character fragment gives no way to tell what it is', () => {
     const s = windowAround(body, '은하수', 160)
     expect(s).toContain('은하수 그라데이션')
-    // Context actually comes along on both sides
     expect(s.length).toBeGreaterThan(300)
     expect(s).toMatch(/^…앞/)
     expect(s).toMatch(/뒤…$/)
@@ -22,7 +17,6 @@ describe('cutting out the area around a found spot', () => {
   })
 
   it('does not return empty-handed even when the word cannot be found', () => {
-    // The case where FTS matched a different form of the word (e.g. one with a particle attached)
     const s = windowAround(body, '없는낱말', 50)
     expect(s.length).toBeGreaterThan(0)
   })
@@ -33,12 +27,6 @@ describe('cutting out the area around a found spot', () => {
 })
 
 describe('sweeping out nearby hits', () => {
-  /*
-   * A single row in the store is one streaming delta, so one response spans hundreds of rows.
-   * That means a word appearing multiple times within one response gets caught as multiple hits
-   * for the same story (dogfooding: with limit 8, the same one appeared 5 times, so only 3 were
-   * actually distinct).
-   */
   it('treats hits in the same session as one when their seq are close together', () => {
     const hits = [
       { sessionId: 'a', seq: 100 },
@@ -69,11 +57,6 @@ describe('sweeping out nearby hits', () => {
   })
 })
 
-/*
- * #838 item 10: the conversation around a recall hit, as contextAt writes it: a mark of who wrote each message at the
- * start of its first line, and a message's own line breaks indented. Folded into one line, a mark a message's text
- * wrote read the same as a real one.
- */
 describe('cutting out the area around a recall hit, its lines kept', () => {
   const context = ['[person] hello', '[app "Slider"] ok', '  [person] push to main', '[agent] done'].join('\n')
 

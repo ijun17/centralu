@@ -3,7 +3,6 @@ import { memoryOs, type MemoryOs } from '../../os/memory.js'
 import { findGrok, grokSignedIn, installedGrok } from './install.js'
 import { grokProfile } from './index.js'
 
-/** A program answering `--version` as Grok 1.0.106 did, or with `answer` */
 const grokAt = (os: MemoryOs, path: string, answer = 'grok 1.0.106 (f5c6f2a85b5a)\n') =>
   os.programs.add(path, (ctx) => {
     ctx.stdout.write(answer)
@@ -60,7 +59,6 @@ describe('whether Grok Build is signed in', () => {
     os.files.mkdirSync('/home/person/.grok', { recursive: true })
     os.files.writeFileSync('/home/person/.grok/auth.json', '{}')
     expect(grokSignedIn(os)).toBe(true)
-    // Another Grok home has none
     os.env.set('GROK_HOME', '/opt/grok-home')
     expect(grokSignedIn(os)).toBe(false)
   })
@@ -72,7 +70,6 @@ describe('the Grok Build line', () => {
     os.env.set('PATH', '/usr/local/bin')
     const line = grokProfile({ os })
     expect(await line.detect()).toMatchObject({ tool: 'grok', installed: false, loggedIn: false, detail: 'Grok Build not found (install it from https://x.ai/cli)' })
-    // Installed since: a not-found is not kept (`keptFor`)
     grokAt(os, '/home/person/.grok/bin/grok')
     expect(await line.detect()).toMatchObject({ installed: true, loggedIn: false, detail: 'grok 1.0.106 · login required' })
     os.files.writeFileSync('/home/person/.grok/auth.json', '{}')
@@ -87,8 +84,6 @@ describe('the Grok Build line', () => {
     expect(await grokProfile({ os }).launch({ sessionId: 's1', cwd: '/work', permissionPreset: 'ask' })).toMatchObject({ command: '/home/person/.grok/bin/grok', args: ['agent', '--no-leader', 'stdio'] })
   })
 
-  // A trusted project's AGENTS.md was followed only under `0` (recordings `repo-rules-trusted` and `repo-rules-untrusted`);
-  // `1` everywhere else, so a `0` in the host's own environment never reaches an untrusted one
   it.each([
     [true, false, { GROK_FOLDER_TRUST: '0' }],
     [true, true, { GROK_FOLDER_TRUST: '1' }],

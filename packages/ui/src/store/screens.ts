@@ -3,7 +3,6 @@ import type { AppState } from './state.js'
 import type { Screen } from './navHistory.js'
 import { gridAppViewKey, isApp } from './appKeys.js'
 
-/** The project screen (#203) is the focus lane with no session picked */
 export function projectScreenOf(
   s: Pick<AppState, 'view' | 'focusedSessionId' | 'focusedProjectId' | 'projects'>,
 ): string | null {
@@ -11,17 +10,12 @@ export function projectScreenOf(
   return pid && s.projects[pid] ? pid : null
 }
 
-/**
- * The project the sidebar tints. Only the focus lane counts: the grid and the Assistant are lit by their own buttons. A
- * session answers with its own project: one with none leaves `focusedProjectId` on the project looked at last.
- */
 export function openProjectOf(
   s: Pick<
     AppState,
     'view' | 'focusedSessionId' | 'focusedProjectId' | 'focusedApp' | 'projects' | 'sessions'
   >,
 ): string | null {
-  // An app belongs to its project as a session does; a user-folder app tints nothing
   if (s.view === 'app') {
     const pid = s.focusedApp?.projectId
     return pid && s.projects[pid] ? pid : null
@@ -32,16 +26,11 @@ export function openProjectOf(
   return pid && s.projects[pid] ? pid : null
 }
 
-/**
- * A session with no project does not fall back to the last project: its files beside the session would read as the
- * folder it runs in.
- */
 export function evidenceProjectOf(s: Pick<AppState, 'focusedSessionId' | 'focusedProjectId' | 'sessions'>): string | null {
   const sess = s.focusedSessionId ? s.sessions[s.focusedSessionId] : null
   return sess ? sess.projectId : s.focusedProjectId
 }
 
-/** Where the palette's "New session" starts one (#529); null only with no project, and then it is not offered */
 export function newSessionProjectOf(
   s: Pick<
     AppState,
@@ -76,7 +65,6 @@ export function projectScreenSessions(
   return sessions.filter((x) => shown.has(sessionPanelId(x.id))).map((x) => x.id)
 }
 
-/** PinnedApps and ProjectView both read this, so they never decide it separately (#203) */
 export function projectScreenAppKeys(
   s: Pick<
     AppState,
@@ -95,7 +83,6 @@ export function projectScreenAppKeys(
   return apps.filter((a) => shown.has(appPanelId(a.appId))).map((a) => appKeyOf(pid, a.appId))
 }
 
-/** PinnedApps and GridView both read this (#288); an app the list lacks is not a panel (`visibleGridPanels`) */
 export function gridScreenAppKeys(s: Pick<AppState, 'view' | 'gridPanels' | 'externalApps'>): string[] {
   if (s.view !== 'grid') return []
   const listed = new Set(s.externalApps.map((a) => appKeyOf(a.projectId, a.appId, a.machine)))
@@ -106,10 +93,6 @@ export function gridScreenAppKeys(s: Pick<AppState, 'view' | 'gridPanels' | 'ext
   )
 }
 
-/**
- * Whether leaving the app view for this pinned view lands on a screen that shows it in a panel (#203): the view is
- * the one on screen, and the focus lane it goes back to is its project's screen with the app not hidden there.
- */
 export function returnsToPanel(
   s: Pick<
     AppState,
@@ -132,12 +115,10 @@ export function returnsToPanel(
   return projectScreenAppKeys({ ...s, view: 'focus' }).includes(key)
 }
 
-/** Whether the intro stands in the middle: a window with no project and no session that has not passed it yet (#63) */
 export function showsIntro(s: Pick<AppState, 'projects' | 'sessions' | 'introSeen'>): boolean {
   return Object.keys(s.projects).length === 0 && Object.keys(s.sessions).length === 0 && !s.introSeen
 }
 
-/** The screen as history records it (docs/state-management.md §5a); null for nothing picked yet or the intro */
 export function screenOf(
   s: Pick<
     AppState,

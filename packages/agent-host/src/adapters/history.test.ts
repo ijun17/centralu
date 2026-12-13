@@ -22,17 +22,9 @@ import { HISTORY_OUTPUT_CHARS, HISTORY_TOOL_ROWS } from './history-events.js'
 import { cleanTitle, stripInjectedBlocks } from './history-text.js'
 import { sdk } from './claude/sdk-message.test-helpers.js'
 
-/**
- * Loading a previous session only ever reads through **each tool's official API** (parsing a
- * transcript file is forbidden). So there are two things to guard here:
- *   1. that the conversion from the response into a conversation is correct
- *   2. that facing an older tool version backs off **without crashing**, leaving a reason behind
- */
-
 afterEach(() => __setSessionApiForTest(undefined))
 
 describe('claude — SDK listSessions/getSessionMessages', () => {
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it('carries the list into summaries (title priority: user-set -> summary -> first prompt)', async () => {
     __setSessionApiForTest({
       listSessions: async () => [
@@ -54,12 +46,6 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     expect(out[2]!.createdAt).toBe(500)
   })
 
-  /*
-   * #843: an imported conversation shows each call and its output as a watched one does, not only a tool's name as a line
-   * of the model's words (`Bash`). The rows are read by the live normalizer, so each call and result is the event the same
-   * message gives live. Shapes as getSessionMessages gives them (SDK 0.3.263: `type`, `message`).
-   */
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it('reads tool calls and their results back as the live normalizer reads the same messages (#843)', async () => {
     const call = { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Building' }, { type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'pnpm build' } }] } }
     const result = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: 'exit 0' }], is_error: false }] } }
@@ -86,7 +72,6 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     expect(live[1]).toMatchObject({ callId: 'tu1', ok: true, summary: 'exit 0' })
   })
 
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it('strips blocks the tool injected and keeps only the person\'s own words', async () => {
     __setSessionApiForTest({
       listSessions: async () => [],
@@ -104,10 +89,8 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
   })
 
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it("marks the inputs Centralu wrote by the id it gave them, and drops the CLI's line where a turn was stopped (#1618 review)", async () => {
     const note = '[Centralu] Centralu on this machine was updated while your turn was running. Continue where you stopped.'
-    // The CLI keeps the id a stream-json input names as the line's uuid (measured, CLI 2.1.296); its own lines get random ones
     const ours = centraluInputId()
     __setSessionApiForTest({
       listSessions: async () => [],
@@ -129,9 +112,7 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     expect([isCentraluInputId(ours), isCentraluInputId(randomUUID()), isCentraluInputId(undefined)]).toEqual([true, false, false])
   })
 
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it("knows Centralu's Continue note by its text where the line lacks the id, and says why (#1626 review)", async () => {
-    // Another CLI version, or a transcript a crash left without the id: the row's uuid is a random one
     __setSessionApiForTest({
       listSessions: async () => [],
       getSessionMessages: async () => [
@@ -148,7 +129,6 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
         { role: 'user', text: 'typed in a terminal' },
       ])
       expect(log.mock.calls.flat().join(' ')).toContain('does not keep it')
-      // With the id there is nothing to say
       log.mockClear()
       __setSessionApiForTest({
         listSessions: async () => [],
@@ -161,19 +141,16 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     }
   })
 
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it("knows Centralu's Continue note in a Codex thread by its text, as that tool keeps no id of ours (#1626 review)", () => {
     const out = turnsToHistory([{ items: [{ type: 'userMessage', content: [{ type: 'input_text', text: 'Run the tests' }] }, { type: 'userMessage', content: [{ type: 'input_text', text: UPDATE_CONTINUE_TEXT }] }] }], 10)
     expect(out).toEqual([{ role: 'user', text: 'Run the tests' }, { role: 'user', text: UPDATE_CONTINUE_TEXT, sent: true }])
   })
 
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it("knows the host's retry note after a turn the provider ended for capacity by its text too, in a Codex thread (#1693)", () => {
     const out = turnsToHistory([{ items: [{ type: 'userMessage', content: [{ type: 'input_text', text: 'Run the tests' }] }, { type: 'userMessage', content: [{ type: 'input_text', text: RETRY_NOTE }] }] }], 10)
     expect(out).toEqual([{ role: 'user', text: 'Run the tests' }, { role: 'user', text: RETRY_NOTE, sent: true }])
   })
 
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it("keeps a compaction as a marker, where its summary was, rather than as the person's words (#843)", async () => {
     __setSessionApiForTest({
       listSessions: async () => [],
@@ -199,12 +176,6 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
   })
 
-  /*
-   * #843: getSessionMessages keeps no `tool_use_result`, so an agent's result read back is the text meant for
-   * the model (the launch notice of a background agent, the hand-back preamble of a foreground one; shapes from
-   * claude/subagent.test.ts). The card says the report is not in the record instead, keeping nothing as output.
-   */
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it("does not put the text meant for the model on an agent's card", async () => {
     const launch = 'Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a19ec1fdf94e35cfc'
     const handBack = "[Subagent hand-back] The text below is the final report of a subagent this session started.\n\nI'm done."
@@ -216,7 +187,6 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
         result('bg', launch),
         { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'fg', name: 'Task', input: { description: 'Fix' } }] } },
         result('fg', handBack),
-        // A call before the rows read: known by its text alone
         result('early', launch),
         { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'sh', name: 'Bash', input: { command: 'ls' } }] } },
         result('sh', 'a.txt'),
@@ -231,7 +201,6 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
   })
 
-  // Hand-written: a malformed row on purpose, which no run writes
   it('a row in a shape the reader does not expect costs that row, not the import (#843 review)', async () => {
     __setSessionApiForTest({
       listSessions: async () => [],
@@ -253,11 +222,6 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
   })
 
-  /*
-   * #1006: the SDK's `limit` slices from the start (SDK 0.3.263: the whole transcript read, then `offset..offset +
-   * limit`), which this fake does too. The reader gave the oldest rows, so a catch-up past 600 rows never matched.
-   */
-  // Hand-written: the SDK reads a conversation from its transcript on disk (listSessions, getSessionMessages), which no frame recording holds
   it('keeps the newest lines of a long conversation, counting words and compactions, not tool rows', async () => {
     const rows = Array.from({ length: 10 }, (_, i) => [
       { type: 'user', message: { content: [{ type: 'text', text: `q${i}` }] } },
@@ -278,14 +242,12 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
     ])
   })
 
-  // Hand-written: an older SDK on purpose, without the function
   it('an older SDK (missing the function) leaves a reason instead of throwing', async () => {
     __setSessionApiForTest(null)
     await expect(listClaudeSessions('/p', 10)).rejects.toThrow(CLAUDE_UNSUPPORTED)
     await expect(readClaudeHistory('s', '/p', 10)).rejects.toThrow(CLAUDE_UNSUPPORTED)
   })
 
-  // Hand-written: a broken answer on purpose
   it('does not break even when the response is not an array', async () => {
     __setSessionApiForTest({
       listSessions: async () => null as never,
@@ -297,13 +259,12 @@ describe('claude — SDK listSessions/getSessionMessages', () => {
 })
 
 describe('codex — thread/list · thread/read', () => {
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it('carries the thread list into summaries (converts a second-based timestamp to ms)', () => {
     const out = threadListToSummaries(
       [
         { id: 't1', preview: 'Fix the tests', updatedAt: 1_700_000_000, createdAt: 1_699_999_000, cwd: '/p' },
         { id: 't2', recencyAt: 1_700_000_500, cwd: '/p' },
-        { id: 't3', preview: 'A different folder', cwd: '/other' }, // Filtered on our side even if the server did not filter it
+        { id: 't3', preview: 'A different folder', cwd: '/other' },
         { preview: 'No id', cwd: '/p' },
       ],
       '/p',
@@ -314,12 +275,6 @@ describe('codex — thread/list · thread/read', () => {
     ])
   })
 
-  /*
-   * #843: every item but the words is read by the live normalizer, as if it had started and completed while the app
-   * watched, so a command leaves its card as it does live, and an item kind Codex adds later leaves the card it would
-   * leave live. Reasoning is not part of a conversation read back. Item shapes from generated/v2/ThreadItem.ts.
-   */
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it('reads the words, and every other item as the live normalizer reads it (#843)', () => {
     const command = { type: 'commandExecution', id: 'c1', command: 'pnpm test', cwd: '/p', status: 'completed', aggregatedOutput: 'ok', exitCode: 0 }
     const future = { type: 'future_item_type', id: 'f1', title: 'does not crash even though it is unknown' }
@@ -353,12 +308,6 @@ describe('codex — thread/list · thread/read', () => {
     expect(out[2]).toMatchObject({ event: { type: 'tool_result', callId: 'c1', ok: true, summary: 'ok' } })
   })
 
-  /*
-   * #303: the shape thread/read gave on codex-cli 0.160.0 (scripts/probe-codex-compaction.mts, 2026-10-04). A manual
-   * compaction is a turn of its own holding only the item; an automatic one opens the turn that triggered it, ahead
-   * of its userMessage. Without this the marker a live compaction leaves was missing from every imported conversation.
-   */
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it('keeps a compaction as a marker, where it ran (manual and automatic)', () => {
     const out = turnsToHistory(
       [
@@ -385,7 +334,6 @@ describe('codex — thread/list · thread/read', () => {
     ])
   })
 
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it('keeps the most recent conversation past the limit (trims the older side)', () => {
     const turns = [
       {
@@ -395,7 +343,6 @@ describe('codex — thread/list · thread/read', () => {
     expect(turnsToHistory(turns, 3).map((m) => (m.role === 'system' ? m.event.type : m.text))).toEqual(['m7', 'm8', 'm9'])
   })
 
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it("counts the words and compactions toward the limit; a turn's tool rows ride along, an older turn's are cut (#843)", () => {
     const turn = (i: number) => ({
       items: [
@@ -412,13 +359,11 @@ describe('codex — thread/list · thread/read', () => {
     expect(lines(100)).toHaveLength(12)
   })
 
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it('keeps the newest calls up to the row cap, and cuts a long output, in one import (#843 review)', () => {
     const calls = Array.from({ length: HISTORY_TOOL_ROWS }, (_, i) => ({ type: 'commandExecution', id: `c${i}`, command: 'ls', status: 'completed', aggregatedOutput: i === HISTORY_TOOL_ROWS - 1 ? 'x'.repeat(HISTORY_OUTPUT_CHARS * 3) : 'a' }))
     const out = turnsToHistory([{ items: [{ type: 'userMessage', content: [{ type: 'text', text: 'go' }] }, ...calls, { type: 'agentMessage', text: 'done' }] }], 100)
     const tools = out.flatMap((h) => (h.role === 'system' && h.event.type !== 'compaction' ? [h.event] : []))
     expect(tools).toHaveLength(HISTORY_TOOL_ROWS)
-    // The newest half of the calls, each with its result
     expect(tools[0]).toMatchObject({ type: 'tool_call', callId: `c${HISTORY_TOOL_ROWS / 2}` })
     expect(out[0]).toEqual({ role: 'user', text: 'go' })
     expect(out.at(-1)).toEqual({ role: 'assistant', text: 'done' })
@@ -428,19 +373,16 @@ describe('codex — thread/list · thread/read', () => {
     expect(long.summary).toHaveLength(2000)
   })
 
-  // Hand-written: a malformed answer on purpose
   it('gives an empty conversation when turns is missing or malformed', () => {
     expect(turnsToHistory(undefined, 10)).toEqual([])
     expect(turnsToHistory([null, { items: 'not an array' }], 10)).toEqual([])
     expect(threadListToSummaries(undefined, '/p')).toEqual([])
   })
 
-  // Hand-written: an older Codex on purpose, which answers "unknown method"
   it('recognizes an older codex\'s "unknown method" response', () => {
     expect(isUnknownMethod(new Error('Method not found'))).toBe(true)
     expect(isUnknownMethod(new Error('JSON-RPC error -32601'))).toBe(true)
     expect(isUnknownMethod(new Error('unknown method thread/list'))).toBe(true)
-    // A real failure must not be hidden as "unsupported" — the user needs to see the actual cause
     expect(isUnknownMethod(new Error('EACCES: permission denied'))).toBe(false)
     expect(CODEX_UNSUPPORTED).toMatch(/update/)
   })
@@ -476,14 +418,7 @@ describe('stripping injected blocks (measured: a title once came out as <system_
   })
 })
 
-/*
- * Codex history without full-history hydration (#342). Measured (codex-cli 0.160.0, gpt-5.6-luna, 2026-10-05): on a
- * paginated thread `thread/read` with turns answered 1,205 KB in one line and sent a deprecationNotice; `thread/turns/list`
- * pages newest first with `nextCursor`, and `itemsView: 'full'` carries the same items, `contextCompaction` included
- * (`summary` left it out). The fake below pages a thread the same way.
- */
 describe('codex history read in pages (#342)', () => {
-  /** A thread of `n` turns, oldest first: each a question and an answer, with a manual compaction as turn 5 */
   const thread = (n: number) =>
     Array.from({ length: n }, (_, i) =>
       i === 5
@@ -500,7 +435,6 @@ describe('codex history read in pages (#342)', () => {
           },
     )
 
-  /** An app-server that pages `turns` newest first, as 0.160.0 does; `calls` records what was asked */
   function pager(turns: unknown[], opts: { pages?: boolean; read?: boolean } = {}) {
     const calls: { method: string; params: Record<string, unknown> }[] = []
     const request = async (method: string, params: Record<string, unknown>) => {
@@ -519,11 +453,9 @@ describe('codex history read in pages (#342)', () => {
     return { request, calls }
   }
 
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it('reads the newest pages until it has the lines it needs, and gives what the whole read gave', async () => {
     const turns = thread(40)
     const { request, calls } = pager(turns)
-    // Two lines a turn: this many lines need a page and a half, so two pages, not all of them
     const limit = 3 * HISTORY_PAGE_TURNS
     const out = await readThreadHistory(request, 'x', limit)
     expect(out).toEqual(turnsToHistory(turns, limit))
@@ -533,7 +465,6 @@ describe('codex history read in pages (#342)', () => {
     expect(calls.some((c) => c.method === 'thread/read')).toBe(false)
   })
 
-  // Hand-written: thread/list and thread/read are asked only by an import, which no Codex scenario runs yet (recordable: a scenario that imports a thread)
   it('keeps the compaction marker where it ran, across pages, and reads to the first turn when asked for more', async () => {
     const turns = thread(23)
     const { request, calls } = pager(turns)
@@ -545,7 +476,6 @@ describe('codex history read in pages (#342)', () => {
     expect(calls).toHaveLength(Math.ceil(23 / HISTORY_PAGE_TURNS))
   })
 
-  // Hand-written: an older Codex on purpose, without thread/turns/list
   it('reads the whole thread the old way on a Codex without thread/turns/list', async () => {
     const turns = thread(12)
     const { request, calls } = pager(turns, { pages: false })
@@ -554,7 +484,6 @@ describe('codex history read in pages (#342)', () => {
     expect(calls[1]!.params).toEqual({ threadId: 'x', includeTurns: true })
   })
 
-  // Hand-written: an older Codex, and failures, on purpose
   it('a Codex with neither says why; a thread no message reached is empty; another failure is thrown', async () => {
     await expect(readThreadHistory(pager([], { pages: false, read: false }).request, 'x', 10)).rejects.toThrow(CODEX_UNSUPPORTED)
     const notYet = async () => {

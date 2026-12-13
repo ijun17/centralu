@@ -7,14 +7,8 @@ import { startingHub } from './starting-hub.js'
 import { peerAnswer, rpcError } from '../kernel/rpc-error.js'
 import { MailAcross, mailPeers } from '../mail/mail.test-helpers.js'
 
-/**
- * The machine's side of `hub.mail` (#2067 item 1, docs/plans/linked-mail.md §3): which hubs it keeps for mail, and what
- * a call to them comes to. The session's tool on top of it is linked-mail.test.ts.
- */
-
 afterEach(runCleanups)
 
-/** The hubs the machine has heard an offer from, whatever they offered */
 const known = (hubs: LinkedHubs) => (hubs as unknown as { hubs: Map<string, unknown> }).hubs.size
 
 describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => {
@@ -22,7 +16,6 @@ describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => 
     const machine = await machineHost()
     const hub = await hubHost(machine.port, { mail: true })
     await eventually(() => known(machine.hubs) === 1)
-    // Removed while connected, the hub withdraws its offer though its switch was never on
     await hub.router.handle('machines.remove', { machineId: 'm1' })
     await eventually(() => known(machine.hubs) === 0)
   })
@@ -50,7 +43,6 @@ describe('a linked machine keeps the hubs that take mail (#2067 item 1)', () => 
     hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, mail: true })
     hubs.offer(8, { hub: { id: 'hub-00000002', name: 'Laptop' }, mail: true })
     expect(recorded).toEqual([['c1', 'Hub mac']])
-    // Recorded once: the next offer on the connection records nothing again
     hubs.offer(7, { hub: { id: 'hub-00000001', name: 'Hub mac' }, mail: true })
     expect(recorded).toHaveLength(1)
   })
@@ -69,7 +61,6 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     hubs.offer(o.client ?? 7, { hub: { id: o.id ?? 'hub-00000001', name: o.name ?? 'Hub mac' }, ...(o.mail === false ? {} : { mail: true }) })
   const MAC = { id: 'hub-00000001', name: 'Hub mac' }
   const LAPTOP = { id: 'hub-00000002', name: 'Laptop' }
-  /** The machine's mail across, over `hubs`, for a session `started` by that hub (none: started before the record) */
   const across = (hubs: LinkedHubs, started: { id: string; name: string } | null) => {
     const a = new MailAcross({
       hostId: 'hub-0000000f',
@@ -89,12 +80,9 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     offer(hubs, { client: 7 })
     offer(hubs, { client: 8, ...LAPTOP })
     expect(await across(hubs, LAPTOP)('hello')).toEqual({ ok: true, messageId: 'msg-1', to: 'h1', address: '', computer: 'Laptop', ended: null, withdrawn: [] })
-    // The id is this computer's: a second send of the same words after a lost answer goes under it (#2067)
     expect(calls).toEqual([{ client: 8, params: { sessionId: 'c1', name: 'child', text: 'hello', needsReply: false, id: 'hub-0000000f.m_01JX0000000000000000000000' } }])
-    // Another hub being down does not stand in the way, nor is it named
     hubs.gone(7)
     expect(await across(hubs, LAPTOP)('again')).toMatchObject({ ok: true, computer: 'Laptop' })
-    // The connection a hub offered on names it, for the session it creates there
     expect([hubs.on(8), hubs.on(7), hubs.on(9)]).toEqual([{ ...LAPTOP, apps: false }, undefined, undefined])
   })
 
@@ -103,7 +91,6 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
     const calls: number[] = []
     const hubs = new LinkedHubs({ call: (client) => (calls.push(client), answer.fn()) })
     offer(hubs)
-    // A session started by a build from before the record: nothing says which computer, and nothing is sent anywhere
     expect(await across(hubs, null)('hello')).toEqual({
       ok: false,
       why: 'elsewhere',
@@ -121,27 +108,22 @@ describe('a message to a parent on a hub, as the machine sends it (#2067 item 1)
       why: 'link_down',
       said: { fact: 'unsure', computer: 'Hub mac', error: 'the connection closed' },
     })
-    // The error's own full stop (or several) is not part of the fact: the sentence that carries it ends its own
     answer.fn = () => Promise.reject(new Error('the connection closed...'))
     expect(await across(hubs, MAC)('hello')).toMatchObject({ said: { fact: 'unsure', error: 'the connection closed' } })
-    // An error the hub answered itself: it was there, and whether it wrote before the error cannot be told, so nothing is promised
     answer.fn = () => Promise.reject(peerAnswer(rpcError('Too many calls at once; try again shortly', 'internal', { retryable: true })))
     expect(await across(hubs, MAC)('hello')).toEqual({
       ok: false,
       why: 'refused',
       said: { fact: 'unsure', computer: 'Hub mac', error: 'Too many calls at once; try again shortly' },
     })
-    // The same error that no one answered (a timeout, a closed connection) stays a lost link
     answer.fn = () => Promise.reject(rpcError('The other side did not answer hub.mail in time', 'internal', { retryable: true }))
     expect(await across(hubs, MAC)('hello')).toMatchObject({ ok: false, why: 'link_down' })
-    // Its connection gone, the hub is not called at all
     calls.length = 0
     hubs.gone(7)
     expect(await across(hubs, MAC)('hello')).toEqual({ ok: false, why: 'link_down', said: { fact: 'away', computer: 'Hub mac' } })
     expect(calls).toEqual([])
   })
 
-  // #2703: a copy kept under the short id the sender used matched no reply or receipt from the hub, which names the session whole
   it("keeps its copy under the session the hub completed a short id to, and under the id it used when the hub names another", async () => {
     const FULL = (lead: string) => `session:${MAC.id}/${lead}-0000-4000-8000-000000000000`
     const answer = { address: '' }

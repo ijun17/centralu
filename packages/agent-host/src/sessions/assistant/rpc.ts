@@ -5,9 +5,6 @@ import { HUB, INTERNAL } from '../../links/routes.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import { servedTools } from '../../tools/runner.js'
 
-/** The RPC methods of sessions/assistant (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
-
-/** What the handlers reach: the Assistant, the bridge's tool calls, and a session's role and row for the tools it is offered */
 type AssistantContext = {
   readonly assistantSlot: Pick<
     SessionAssistant,
@@ -17,7 +14,6 @@ type AssistantContext = {
   readonly tools: Pick<SessionTools, 'rowOf' | 'roleOfRow' | 'standingOf'>
 }
 
-/** The Centralu tools the bridge offers a session (`assistant.tools`): its role's, nothing for a session that is not here */
 const sessionToolSchemas = ({ tools }: AssistantContext, sessionId: string | undefined) => {
   const m = sessionId ? tools.rowOf(sessionId) : null
   return m ? servedTools(tools.roleOfRow(m), tools.standingOf(m)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) : []

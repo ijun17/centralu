@@ -1,43 +1,24 @@
 import type { NormalizedEvent, SessionInfo, SleepPolicy, ToolName } from '@cc/protocol'
 import type { SessionIdle } from '../idle.js'
 
-/**
- * Putting idle sessions to sleep (#568; the rules, the measurements and what keeps a session awake:
- * docs/agent-host/lifecycle/agent-cli-updates.md "Putting idle sessions to sleep"). A host policy, not a tool's: the rule lives
- * here, and a tool says only whether it may sleep at all (`capabilities.sleep`, resume measured to keep the cache). A session
- * that has said nothing for `afterMinutes` and holds nothing a person would lose has its process ended; it stays in the list,
- * asleep, and the next message (or its composer taking focus) wakes it through `resumeSession`, the path a session takes after
- * a host restart. What keeps it awake: anything `sessionIdle` counts (idle.ts), work it waits on (`waitsOn`: waking it for the
- * answer would cost the resume it saved, moments later), and any event in the last `afterMinutes`. The clock starts at host
- * start for a session this host has not heard from, so a host that just replaced another (a restart, a swap) does not put to
- * sleep a session the person used a second ago.
- */
-
-/** The default, "Put idle sessions to sleep after 15 minutes" (the owner's decision, 2026-10-12) */
 export const DEFAULT_SLEEP_AFTER_MINUTES = 15
 
-/** What this needs from the sessions */
 export type SleepSessions = {
   listSessions(): SessionInfo[]
 }
 
-/** What this needs of a session's process (the sessions' `processes`) */
 export type SleepProcesses = {
   sessionIdle(sessionId: string): SessionIdle
-  /** Sessions whose running work this one waits on: its children still in the turn it gave them, reports it is owed */
   waitsOn(sessionId: string): string[]
-  /** Ends the session's process if it is still idle; false when it was not (busy again, already asleep, waking) */
   sleepSession(sessionId: string): Promise<boolean>
 }
 
 export type SleeperDeps = {
   sessions: SleepSessions
   processes: SleepProcesses
-  /** Whether a tool's sessions may sleep (`AdapterCapabilities.sleep`) */
   canSleep: (tool: ToolName) => boolean
   readAfterMinutes?: () => number | null
   writeAfterMinutes?: (minutes: number | null) => void
-  /** `CC_SLEEP_AFTER_MS`: a shorter quiet period for probes and tests, over the setting */
   overrideMs?: number | null
   now?: () => number
 }
@@ -46,7 +27,6 @@ export type SleepDecision =
   | { sleep: true }
   | { sleep: false; why: 'off' | 'not_live' | 'unsupported' | 'recent' | 'waits_on' | Extract<SessionIdle, { idle: false }>['reason'] }
 
-/** Whether to put one session to sleep now — a value, so the rule is tested as data */
 export function sleepDecision(input: {
   live: boolean
   supported: boolean
@@ -64,7 +44,6 @@ export function sleepDecision(input: {
   return { sleep: true }
 }
 
-/** The setting as stored (`agents.sleepAfterMinutes`): a positive number of minutes, `off`, or nothing (the default) */
 export function parseSleepSetting(raw: string | null | undefined): number | null {
   if (raw == null || raw === '') return DEFAULT_SLEEP_AFTER_MINUTES
   if (raw === 'off') return null
@@ -76,13 +55,11 @@ export function storedSleepSetting(minutes: number | null): string {
   return minutes === null ? 'off' : String(minutes)
 }
 
-/** `CC_SLEEP_AFTER_MS`, when it is a positive number */
 export function sleepOverrideFrom(raw: string | undefined): number | null {
   const n = Number(raw)
   return raw && Number.isFinite(n) && n > 0 ? n : null
 }
 
-/** The longest gap between two looks; a shorter quiet period is looked at four times within it */
 const SWEEP_MAX_MS = 60_000
 const SWEEP_MIN_MS = 250
 
@@ -119,13 +96,11 @@ export class SessionSleeper {
     return this.policy()
   }
 
-  /** The quiet period in force: the override, else the setting; null never */
   afterMs(): number | null {
     if (this.deps.overrideMs !== null) return this.deps.overrideMs
     return this.afterMinutes === null ? null : this.afterMinutes * 60_000
   }
 
-  /** Hears every session event: a session that just said anything is not quiet */
   observe(e: NormalizedEvent): void {
     if (e.sessionId) this.lastEvent.set(e.sessionId, this.deps.now())
     if (e.type === 'session_deleted' && e.sessionId) this.lastEvent.delete(e.sessionId)
@@ -145,7 +120,6 @@ export class SessionSleeper {
     const after = this.afterMs()
     if (after === null) return
     this.timer = setInterval(() => void this.sweep(), Math.max(SWEEP_MIN_MS, Math.min(SWEEP_MAX_MS, after / 4)))
-    // Sleeping sessions is no reason to keep the host alive
     this.timer.unref?.()
   }
 
@@ -157,7 +131,6 @@ export class SessionSleeper {
     try {
       idle = this.deps.processes.sessionIdle(s.id)
     } catch {
-      // Gone between the list and now
       return { sleep: false, why: 'not_live' }
     }
     return sleepDecision({
@@ -170,7 +143,6 @@ export class SessionSleeper {
     })
   }
 
-  /** Puts every session that should sleep now to sleep, one at a time. Returns the ones that went */
   async sweep(): Promise<string[]> {
     if (this.sweeping) return []
     this.sweeping = true

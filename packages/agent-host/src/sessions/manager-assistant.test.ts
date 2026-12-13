@@ -1,7 +1,3 @@
-/**
- * The host through RPC with an in-memory adapter: the Assistant, its tools and sight.
- * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,13 +29,11 @@ beforeEach(() => {
 
 const addProject = () => trustedProject(rpc, tmpdir())
 
-/** The mail deliveries a test started, stopped after it */
 const deliveries: { stop(): void }[] = []
 afterEach(() => {
   for (const d of deliveries.splice(0)) d.stop()
 })
 
-/** The host's mail, wired as main.ts wires it. `deliver`: what waits for a session is given it, once it is due */
 const mailOn = () => {
   const clock = { t: Date.now() }
   const m = wireHostMail(mgr, store, { now: () => clock.t })
@@ -53,28 +47,18 @@ const mailOn = () => {
   }
 }
 
-/** One action of a Centralu tool, as a session's adapter calls it */
 const act = (tools: SessionToolCalls, tool: string, action: string, args: Record<string, unknown> = {}) => tools.run(tool, { action, args })
 
-/** The lines of a `sessions read` (each a JSON object, its notes among them), without its head */
 const readLines = async (tools: SessionToolCalls, id: string, args: Record<string, unknown> = {}) =>
   (await act(tools, 'sessions', 'read', { sessionId: id, ...args })).text.split('\n').filter((l) => l.startsWith('{'))
 
-/** A new empty folder for a project of a test's own, removed after the test (#845) */
 const projectDir = projectDirs()
 
-/**
- * The Centralu tools (FR-11).
- *
- * **This is the boundary of access scope.** What these tools can see is the whole of what the
- * assistant can do — not blocked by a rule, but by there being nothing else visible to it.
- */
 describe("the Centralu tools see only this app's sessions", () => {
   const setup = async () => {
     const p = await addProject()
     const a = (await rpc('agents.createSession', { projectId: p.id, cwd: p.path, tool: 'claude' })) as { id: string }
     const orc = (await rpc('assistant.get', {})) as { id: string }
-    // The tools are passed to the adapter when the session is created — test that exact instance.
     const tools = adapter.lastCentraluTools!
     return { p, a, orc, tools }
   }
@@ -94,7 +78,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     const id = / as (\S+?)[.:,](?: |$)/.exec(r.text)![1]!
     expect(mailReader(store).message(id)?.body).toBe('fix the test')
     await deliver(a.id)
-    // The turn it wakes into names the message, which its mail read shows
     expect(adapter.handleOf(a.id)!.sent.some((t) => t.includes(id))).toBe(true)
   })
 
@@ -112,7 +95,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { p, a, tools } = await setup()
     await rpc('sessions.rename', { sessionId: a.id, name: 'x-worker' })
     const send = (to: string, text: string) => act(tools, 'mail', 'send', { to, text, kind: 'note' })
-    // What reached a session: the mail written to it, and the turn its delivery woke it into, which names each message
     const sentTo = (id: string, text: string) =>
       mailReader(store).to(addressOf(id)).some(({ message }) => message.body === text && (adapter.handleOf(id)?.sent ?? []).some((s) => s.includes(message.id)))
     const byName = await send('x-worker', 'by name')
@@ -163,7 +145,6 @@ describe("the Centralu tools see only this app's sessions", () => {
       const [a, b] = [await make('Step one'), await make('Step two')]
       store.messages.appendMessages([{ sessionId: b, seq: 101, role: 'system', kind: 'marker', payload: { type: 'handoff', sessionId: b, seq: 101, from: 'x', note: 'n', fromSessionId: a }, ts: 1 }])
       await rpc('agents.deleteSession', { sessionId: a })
-      // The mail goes to the session that took over, and the answer says so
       const sent = await act(tools, 'mail', 'send', { to: a, kind: 'note', text: 'hi' })
       expect(sent.isError).toBeFalsy()
       expect(sent.text).toMatch(new RegExp(`^Sent to "Step two" \\(${shortId(b)}\\) as \\S+: it took over from ${shortId(a)} by handoff, so use ${shortId(b)} from now on\\. It needs no answer\\.$`))
@@ -179,7 +160,6 @@ describe("the Centralu tools see only this app's sessions", () => {
       expect(r.text.split('\n')[0]).toBe(`"Fix login" (${shortId(old)}), archived:`)
     })
 
-    // #2594: a name runs nothing; it is answered with the live sessions of that name, never an archived one
     it("the Assistant's sessions read answers a name with the live sessions it may mean", async () => {
       const { old, now, tools } = await staleWorld()
       const r = await act(tools, 'sessions', 'read', { sessionId: 'Fix login' })
@@ -195,7 +175,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(await act(tools, 'mail', 'send', { to: orc.id, text: 'to me', kind: 'note' })).toEqual({ text: `Not sent: no session you can see has the id "${orc.id}".`, isError: true })
   })
 
-  // Streaming chunks are stored as one message (#66): sessions read reads the finished sentence, not chunks
   it('sessions read gathers chunks into one line and returns it', async () => {
     const { a, tools } = await setup()
     const h = adapter.handleOf(a.id)!
@@ -203,14 +182,9 @@ describe("the Centralu tools see only this app's sessions", () => {
     h.finishTurn()
     await new Promise((r) => setTimeout(r, 0))
 
-    // A timestamp is prefixed — what is being checked is whether the chunks were joined.
     expect((await readLines(tools, a.id)).some((l) => l.includes('"role":"assistant"') && l.includes('first half second half'))).toBe(true)
   })
 
-  /*
-   * The problem where a tool call's body buried the conversation (dogfooding: with a limit of 50,
-   * most of it was the full text of a python script and a commit message). Folded to one line.
-   */
   it('sessions read folds tool calls', async () => {
     const { a, tools } = await setup()
     const h = adapter.handleOf(a.id)!
@@ -222,10 +196,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(folded).toContain('python3')
   })
 
-  /*
-   * #1480: 40 lines of up to 2,000 characters came back as about 80,000 characters in one call. A call has a total, the
-   * newest lines that fit, and says how far it reached and the call that reads on
-   */
   describe('sessions read has a total budget', () => {
     const long = (i: number) => `message #${i} `.padEnd(1900, 'x')
     const total = (lines: string[]) => lines.join('\n').length
@@ -239,7 +209,6 @@ describe("the Centralu tools see only this app's sessions", () => {
       expect(total(lines)).toBeLessThanOrEqual(12_000)
       expect(lines.at(-1)).toContain('echo:message #30 ')
       expect(JSON.parse(lines[0]!).note).toMatch(/^Stopped at the 12000-character budget: \d+ older lines of this read are not shown\. sessions\(action="read", args=\{sessionId: "…", before: \d+\}\) reads on/)
-      // Each note names where the next read starts; the lines of all of them, put together, are the session once over
       const seen: string[] = []
       for (let reads = 0; reads < 20; reads++) {
         seen.unshift(...texts(lines))
@@ -256,7 +225,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     it('a read around a spot is followed back with before and forward with from, with nothing twice', async () => {
       const { a, tools } = await setup()
       for (let i = 1; i <= 30; i++) await rpc('agents.send', { sessionId: a.id, text: long(i) })
-      // The user row of the 15th send is seq 29
       const mid = await readLines(tools, a.id, { turns: 20, around: 29 })
       expect(total(mid)).toBeLessThanOrEqual(12_000)
       const shown = texts(mid)
@@ -267,7 +235,6 @@ describe("the Centralu tools see only this app's sessions", () => {
       const forward = texts(await readLines(tools, a.id, { turns: 20, from: Number(newer) }))
       expect(back.filter((t) => shown.includes(t))).toEqual([])
       expect(forward.filter((t) => shown.includes(t))).toEqual([])
-      // The line the forward read starts at is the one after the last shown, and the back read ends at the one before the first
       expect(forward[0]).not.toBe(shown.at(-1))
       expect(back.at(-1)).not.toBe(shown[0])
     })
@@ -276,7 +243,6 @@ describe("the Centralu tools see only this app's sessions", () => {
       const { a, tools } = await setup()
       for (let i = 1; i <= 30; i++) await rpc('agents.send', { sessionId: a.id, text: long(i) })
       expect((await readLines(tools, a.id, { turns: 2 })).some((l) => l.startsWith('{"note"'))).toBe(false)
-      // Around "message #15" (the user row of the 15th send is seq 29): the spot is there, with lines on both sides
       const mid = (await readLines(tools, a.id, { turns: 20, around: 29 })).join('\n')
       expect(mid).toContain('message #15 ')
       expect(mid).toContain('message #14 ')
@@ -286,37 +252,24 @@ describe("the Centralu tools see only this app's sessions", () => {
     })
   })
 
-  // A session reads itself: the Assistant is one of this app's sessions
   it("sessions read also only reads this app's sessions, itself included", async () => {
     const { orc, tools } = await setup()
     expect((await act(tools, 'sessions', 'read', { sessionId: 'someone-elses-session' })).text).toMatch(/^Not read: a session is named by its id, and no session you can see matches "someone-elses-session"\./)
     expect((await act(tools, 'sessions', 'read', { sessionId: orc.id })).text).toMatch(new RegExp(`^"Assistant" \\(${orc.id.slice(0, 8)}\\):`))
   })
 
-  /*
-   * The worst case is a session that looks like an Assistant on the outside but has neither
-   * the tools nor the role. The codex adapter does not yet consume centraluTools, so
-   * switching to it is blocked.
-   */
   it('the Assistant can also switch to codex (tools attach through the bridge)', async () => {
     const { orc } = await setup()
     const r = await mgr.processes.switchTool(orc.id, 'codex')
     expect(r.tool).toBe('codex')
   })
 
-  /*
-   * The bridge is a separate process, so anything with the token can call it. Letting that door
-   * give one session the Assistant's commands turns access scope into a promise instead of a
-   * structural guarantee.
-   */
   it("the tool-execution door runs a session's own role's tools: the Centralu commands are the Assistant's alone", async () => {
     const { a, orc } = await setup()
     const refused = { text: 'No tool "centralu" in Centralu. The tools you have: mail, sessions, app.', isError: true }
     expect(await mgr.assistantSlot.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
-    // An "off" an older window sends changes nothing (2026-10-20)
     await rpc('prefs.set', { patch: { sessionTools: false } })
     expect(await mgr.assistantSlot.runCentraluTool(a.id, 'centralu', { action: 'list_projects' })).toEqual(refused)
-    // It does not see the Assistant, so it cannot stop it
     expect((await mgr.assistantSlot.runCentraluTool(a.id, 'sessions', { action: 'stop', args: { sessionId: orc.id } })).isError).toBe(true)
     expect((await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'find' })).text).toContain(shortId(a.id))
     expect((await mgr.assistantSlot.runCentraluTool(orc.id, 'centralu', { action: 'list_projects' })).text).not.toMatch(/^No tool/)
@@ -326,16 +279,9 @@ describe("the Centralu tools see only this app's sessions", () => {
     const { a } = await setup()
     const r = await mgr.processes.switchTool(a.id, 'codex')
     expect(r.tool).toBe('codex')
-    // The new tool does not know the old conversation — it severs the thread to continue from.
     expect(r.externalId).toBeNull()
   })
 
-  /**
-   * The Assistant is the one resident counterpart the app has — switching tools must not make
-   * it a stranger meeting for the first time. The tool's own context cannot be brought back, but
-   * our record survives it, so a summary of the past conversation is handed to the new process
-   * (a handoff, not a resume).
-   */
   it('an Assistant that switched tools inherits the past conversation', async () => {
     const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'Look at the Alpha project status')
@@ -353,7 +299,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(handed).toContain('Past conversation')
     expect(handed).toContain('Alpha project status')
     expect(handed).toContain('two tests failing')
-    // The role travels with it too — memory alone, without knowing who it is, is only half of it.
     expect(handed).toContain('Assistant')
   })
 
@@ -378,15 +323,6 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(handed).toContain('HUMAN_MEMORY_CONTROL')
   })
 
-  /**
-   * A model id is the tool's own vocabulary.
-   *
-   * Measured (smoke-switch-tool): switching a session that had sonnet selected in claude over to
-   * codex launched the process fine, but the first turn died with a 400 —
-   * "The 'sonnet' model is not supported when using Codex with a ChatGPT account." Tool switching
-   * itself was not broken; it was carrying over a value that only means something to the
-   * original tool.
-   */
   it("switching tools drops model, effort, verbosity, and tier — words not in the other tool's dictionary", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
@@ -398,12 +334,9 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(r.effort).toBeNull()
     expect(r.verbosity).toBeNull()
     expect(r.serviceTier).toBeNull()
-    // What the adapter receives on the next wake-up must be empty too — clearing only the stored value would
-    // be half a fix.
     await mgr.processes.resumeSession(s.id)
     expect(codexAdapter.lastOpts?.model).toBeUndefined()
     expect(codexAdapter.lastOpts?.effort).toBeUndefined()
-    // Permission is a policy the person set, so it survives across tools.
     expect(codexAdapter.lastOpts?.permissionPreset).toBe('ask')
   })
 
@@ -415,31 +348,16 @@ describe("the Centralu tools see only this app's sessions", () => {
     expect(mgr.tools.roleOf(s.id)).toBe('session')
   })
 
-  /*
-   * The problem where reading at the seq a find pointed to showed only the tail end of the
-   * window. When around is given, that spot must land **in the middle of the window** —
-   * otherwise the "found it but cannot get there" state remains.
-   */
   it("sessions read's around centers that spot and cuts around it", async () => {
     const { a, tools } = await setup()
-    // 30 human turns + 30 replies = seq 1..60 (each send pairs a user row with an echo delta)
     for (let i = 1; i <= 30; i++) await rpc('agents.send', { sessionId: a.id, text: `message #${i}` })
 
-    // The seq of "message #15" is 29 (the i-th send's user row is 2i-1)
     const joined = (await readLines(tools, a.id, { turns: 5, around: 29 })).join('\n')
     expect(joined).toContain('message #15')
-    // Evidence it did not just cut the tail — the very end must not be in the window.
     expect(joined).not.toContain('message #30')
   })
 })
 
-/**
- * The tools every ordinary session gets (#320): the session role (tools/roles.ts).
- *
- * Owner decision 2026-10-05: on by default, no role-changing instructions. Since #984 (owner decision 2026-10-17) it reads
- * every project's sessions, on this computer and the linked machines, but never the Assistant's; it stops and archives only
- * the sessions it started, and the Centralu commands stay with the Assistant.
- */
 describe("an ordinary session's tools (#320)", () => {
   const dirs: string[] = []
   afterEach(() => {
@@ -470,7 +388,6 @@ describe("an ordinary session's tools (#320)", () => {
   it('attaches the session role at creation and wake, with no directing role', async () => {
     const { a1 } = await setup()
     expect(a1.tools.role).toBe('session')
-    // No role is handed over with it — an ordinary session stays an ordinary session
     expect(a1.opts.systemPromptAppend).toBeUndefined()
     expect(mgr.tools.roleOf(a1.id)).toBe('session')
 
@@ -479,7 +396,6 @@ describe("an ordinary session's tools (#320)", () => {
     expect(adapter.lastOpts?.sessionId).toBe(a1.id)
     expect(adapter.lastOpts?.centraluTools?.role).toBe('session')
 
-    // What the bridge (Codex) is offered: the session role's tools
     const offered = ((await rpc('assistant.tools', { sessionId: a1.id })) as { name: string }[]).map((t) => t.name)
     expect(offered).toEqual(['mail', 'sessions', 'app'])
   })
@@ -500,7 +416,6 @@ describe("an ordinary session's tools (#320)", () => {
     expect(pgdump).toContain('In past conversations, 1 matches in 1:')
     expect(pgdump).toContain(`"sibling" (${shortId(a2.id)})`)
 
-    // The same through the bridge's door — what a Codex session would call
     const viaBridge = await mgr.assistantSlot.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: shortId(b.id) } })
     expect(viaBridge.isError).toBeFalsy()
     expect(viaBridge.text).toContain('zanzibar')
@@ -510,7 +425,6 @@ describe("an ordinary session's tools (#320)", () => {
     expect(recalled.text).not.toContain(shortId(orc.id))
   })
 
-  // #2594: a name runs nothing; it is answered with the sessions it reads of that name, and the Assistant is none of them
   it('answers a name with the sessions it reads of that name, and reads an archived one by its id', async () => {
     const { shop, a1, a2, b, orc } = await setup()
     const read = async (id: string) => mgr.assistantSlot.runCentraluTool(a1.id, 'sessions', { action: 'read', args: { sessionId: id } })
@@ -542,11 +456,6 @@ describe("an ordinary session's tools (#320)", () => {
     expect((await act(a1.tools, 'centralu', 'list_projects')).text).toMatch(/^No tool "centralu" in Centralu/)
   })
 
-  /*
-   * Provenance (#90) asks "does the source direct sessions?", not "does it have any tools". An ordinary session
-   * holds tools but directs nothing, so words it is the source of still reach a directing session as
-   * a host-authored notice, exactly as they did when ordinary sessions had no tools at all.
-   */
   it("is still an ordinary worker to provenance: words it sources reach the Assistant as a notice, not as text", async () => {
     const { a1, orc } = await setup()
     await mgr.inputs.send(orc.id, 'READER_SOURCED_SENTINEL', undefined, { sessionId: a1.id, name: 'me' })
@@ -555,10 +464,6 @@ describe("an ordinary session's tools (#320)", () => {
     expect(sent.some((t) => t.startsWith('[Centralu] Notice: "me"') && t.includes(shortId(a1.id)))).toBe(true)
   })
 
-  /*
-   * Owner decision 2026-10-20: the tools are always on. An "off" stored by an earlier build, or sent by an older window, is
-   * not read: a live session keeps answering and a new one gets them
-   */
   it('cannot be turned off: an "off" stored before or sent by an older window changes nothing', async () => {
     store.settings.setAppSetting('ui_preferences', JSON.stringify({ sessionTools: false }))
     const { shop, a1, a2 } = await setup()
@@ -573,31 +478,15 @@ describe("an ordinary session's tools (#320)", () => {
   })
 })
 
-/**
- * The Assistant — the app's one and only seat.
- *
- * The stage that put one per project (#13) was dropped (2026-09-01): once the seat directing
- * sessions inside a project became two (with the worktree manager, #69), there was one concept
- * too many, and promotion was never once used. What remains is two promises — there is one seat
- * (lazy-spawned), and its sight has no boundary.
- */
 describe('the Assistant', () => {
-  /**
-   * #63 onboarding: opening the screen and creating the process are now separate. peek never
-   * creates anything, and the card choice on the intro screen (configure) is read by the first
-   * assistant() call.
-   */
   it('peek does not create — it is born on the first question, with the tool chosen on the intro screen (#63)', async () => {
-    // Just opening the screen creates nothing (lazy start).
     expect(mgr.assistantSlot.assistantPeek()).toBeNull()
 
     mgr.assistantSlot.configureAssistant('codex')
     const orc = await mgr.assistantSlot.assistant()
     expect(orc.tool).toBe('codex')
-    // A codex assistant gets its tool wiring too — the same stdio bridge path #13 laid down.
     expect(codexAdapter.lastOpts?.centraluTools).toBeDefined()
 
-    // Once born, peek gives back the same session — there is no second assistant.
     expect(mgr.assistantSlot.assistantPeek()?.id).toBe(orc.id)
   })
 
@@ -613,7 +502,6 @@ describe('the Assistant', () => {
 
     const made = await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'create', args: { task: 'do the work', project: projName } })
     expect(made.isError).toBeFalsy()
-    // W20 names the project as the person's sidebar does, not as the call wrote it
     expect(made.text).toContain(`) in ${projName}, at the top level of that project.`)
     const sessions = (await rpc('sessions.list', {})) as SessionInfo[]
     const worker = sessions.find((x) => x.projectId === p.id && x.askedBy === orc.id)
@@ -636,11 +524,6 @@ describe('the Assistant', () => {
     }
   })
 
-  /**
-   * There is no project boundary in its sight. This is a property that must remain after the
-   * project stage was removed, and reintroducing a boundary would get caught here — the sessions module's
-   * (#69) childrenOf is the only narrowing that exists.
-   */
   it('listing and directing cross project boundaries', async () => {
     mailOn()
     const p1 = await addProject()
@@ -663,14 +546,6 @@ describe('the Assistant', () => {
   })
 })
 
-/**
- * The Assistant's app knowledge and its reach into settings (#30).
- *
- * The guide is documentation baked into the build — reading docs/ at runtime would let any
- * session able to write to that folder alter the Assistant's knowledge (one step removed from
- * an AGENTS.md attack). Its reach into settings is limited to the performance set
- * (model and effort, through sessions model), and the permission preset is absent from its schema.
- */
 describe("the Assistant's app guide and settings (#30)", () => {
   it('app guide — takes no args and gives the whole guide; an argument is answered with its usage', async () => {
     const orc = await mgr.assistantSlot.assistant()
@@ -681,7 +556,6 @@ describe("the Assistant's app guide and settings (#30)", () => {
     expect(bad.isError).toBe(true)
   })
 
-  /** `sessions model` as a session's agent calls it (#2749) */
   const setModel = (caller: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'model', args })
   const changes = (id: string) => events.filter((e) => e.type === 'settings_changed' && e.sessionId === id) as Extract<NormalizedEvent, { type: 'settings_changed' }>[]
   const remembered = (projectId: string) => store.projects.projectToolDefaults(projectId).claude
@@ -716,7 +590,6 @@ describe("the Assistant's app guide and settings (#30)", () => {
       expect(changes(target)[0]!.by).toBeUndefined()
     }
     expect(remembered(p.id)?.effort ?? null).not.toBe('low')
-    // The child changes neither its parent nor itself
     expect(await setModel(child, { sessionId: parent, effort: 'high' })).toMatchObject({ isError: true })
     expect(await setModel(child, { sessionId: child, effort: 'high' })).toMatchObject({ isError: true })
     expect(changes(parent)).toEqual([])
@@ -738,10 +611,6 @@ describe("the Assistant's app guide and settings (#30)", () => {
     expect(changes(grandchild)).toEqual([expect.objectContaining({ effort: 'low', bySession: parent })])
   })
 
-  /*
-   * sessions model does not interrupt a working session's turn: like the person's own path, applying it is deferred
-   * until the turn ends (#164), as a restart would kill an in-progress turn (and miss waiting_approval).
-   */
   it("sessions model — does not interrupt a working session's turn, and applies once it ends (#164)", async () => {
     const p = await addProject()
     const s = (await rpc('agents.createSession', {
@@ -757,12 +626,6 @@ describe("the Assistant's app guide and settings (#30)", () => {
     expect(worker.disposed).toBe(false)
   })
 
-  /*
-   * The backdoor check for "cannot approve on someone's behalf": the permission preset is
-   * **absent from the schema entirely**. If this were instead code that inspected and blocked a
-   * field, this test would stay silent when that code was removed — pinning down that it cannot
-   * even be expressed is what makes this break the moment someone adds it back "for convenience."
-   */
   it('sessions model schema has no permission preset — blocking backdoor approval', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const help = (await mgr.assistantSlot.runCentraluTool(orc.id, 'sessions', { action: 'help', args: { action: 'model' } })).text
@@ -771,14 +634,7 @@ describe("the Assistant's app guide and settings (#30)", () => {
   })
 })
 
-/**
- * Assistant skills (#71): they live in the DB, not a file (a worker can write files but
- * cannot write to the DB), a proposal only saves, approval loads it into the role prompt, and
- * deletion removes it immediately — "a skill you can only add and never remove is worse than
- * having none."
- */
 describe('assistant skills — propose -> approve -> load into prompt (#71)', () => {
-  /** A Centralu command, run by the Assistant through the bridge's door */
   const command = async (orcId: string, name: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: name, args })
 
   it('only an approved skill is loaded into the role prompt, and deleting removes it immediately', async () => {
@@ -789,7 +645,6 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
       why: 'a repeated request',
     })
     expect(skill.text).toMatch(/An approval card appeared on screen/)
-    // Proposal stage — no effect yet.
     expect(mgr.assistantSlot.skillProposals().map((p) => p.name)).toEqual(['weekly-report'])
     expect(mgr.assistantSlot.assistantSkills()).toEqual([])
     expect(adapter.lastOpts?.systemPromptAppend ?? '').not.toContain('weekly-report')
@@ -798,7 +653,6 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
     expect(mgr.assistantSlot.assistantSkills()).toEqual([
       { name: 'weekly-report', content: 'Every Friday: go through the sessions and write a summary of the week.' },
     ])
-    // The restarted process's role prompt now carries the skill.
     expect(adapter.lastOpts?.systemPromptAppend).toContain('### weekly-report')
     expect(adapter.lastOpts?.systemPromptAppend).toContain('summary of the week')
 
@@ -826,10 +680,6 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
     expect(outside.text).toMatch(/^No command "project_trus"\. 1 command matches:\n- set_project_trust \{project, trusted\}: /)
   })
 
-  /*
-   * #703: a screen re-reads the proposal lists on this event, so it goes out when a list changes (and the unit test in
-   * assistant-proposals.test.ts holds that it goes out after the save), or a card stays invisible.
-   */
   it('broadcasts assistant_proposals_changed after each saved change to a proposal list', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const changed = () => events.filter((e) => e.type === 'assistant_proposals_changed').length
@@ -840,7 +690,6 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
 
     await mgr.assistantSlot.resolveSkillProposal('notify-skill', false)
     expect(changed()).toBe(before + 2)
-    // A refused proposal saved nothing, so it announces nothing
     await command(orc.id, 'propose_skill', { name: 'empty-skill', content: '   ' })
     expect(changed()).toBe(before + 2)
   })
@@ -861,13 +710,6 @@ describe('assistant skills — propose -> approve -> load into prompt (#71)', ()
   })
 })
 
-/**
- * The control app is gone (#372). What it left behind must stay harmless: a session that still
- * calls one of its tools is refused rather than crashing, nothing offers those tools any more, a
- * window of an older build that still calls its methods gets the host's unknown-method answer, and
- * its stored rows are neither read nor deleted (expand/contract — an older build may still open the
- * same store).
- */
 describe('after the control app was removed (#372)', () => {
   const RETIRED = ['control_notify', 'control_create_task', 'board_read', 'board_update', 'control_task_done']
 
@@ -880,11 +722,6 @@ describe('after the control app was removed (#372)', () => {
     expect(r).toEqual({ text: 'No tool "control_notify" in Centralu. The tools you have: mail, sessions, app, centralu.', isError: true })
   })
 
-  /*
-   * A window from v0.1.0-beta.10 or before reads and writes the rail's document and flag through these. Every such
-   * caller catches a failed call (the rail's read is silent, a toggle shows the message), so the answer is the host's
-   * unknown-method error, not a reply shaped like the old one (docs/protocol.md §3.2).
-   */
   it.each([
     ['apps.state', { appId: 'control' }],
     ['apps.setState', { appId: 'control', doc: { notifies: [] } }],
@@ -916,16 +753,8 @@ describe('after the control app was removed (#372)', () => {
   })
 })
 
-/**
- * A coordinator session (#80/#81): nothing creates one since the control app went (#372); the ones older builds made
- * (a task's foreman) are still in people's stores and must keep working when opened. Its clipped sight went with the
- * tool profiles: it is an ordinary session to the role table. Each case
- * plants one the way an older build left it, opens the store with a fresh host, and wakes it.
- */
 describe('coordinator sessions an older build left — an ordinary session now (#80/#81, #372)', () => {
   async function oldCoordinator(o: { name: string; memberSessionIds: string[]; roleAppend: string; appId?: string }): Promise<SessionInfo> {
-    // With the conversation id it had: the fake tool hands every new conversation the same one, so a coordinator
-    // woken without one would take its members' and they could not be woken beside it
     const id = plantOldCoordinator(store, { ...o, tool: 'claude', externalId: 'ext-old-coordinator' })
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter], ['codex', codexAdapter]])
     mgr = testHost(store, adapters, (e) => events.push(e))
@@ -965,7 +794,6 @@ describe('coordinator sessions an older build left — an ordinary session now (
     expect(handle.sent.at(-1)).toBe(`${directive}\n\n@docs/coordinator.md\n@docs/member notes.md`)
   })
 
-  /** A second host over the same store, as the worktree tests start one */
   const boot = () =>
     testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), (e) => events.push(e))
 
@@ -1008,12 +836,10 @@ describe('coordinator sessions an older build left — an ordinary session now (
     const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])
     const restarted = testHost(store, adapters, () => {})
     const row = restarted.table.listSessions().find((x) => x.id === c.id)!
-    expect(row.kind).toBe('coordinator') // Derived from sight relationships, not a marker column (a lesson from #13).
+    expect(row.kind).toBe('coordinator')
     expect(row.scopeSessionIds).toEqual([a.id])
     expect(row.name).toBe('Surviving coordinator')
 
-    // Assigned via a union cast — a bare null assignment would have TS narrow later reads to null (it does
-    // not know resume fills it back in).
     adapter.lastOpts = null as CreateSessionOpts | null
     await createRpcHandler(restarted, adapters)('agents.resumeSession', { sessionId: c.id })
     expect(adapter.lastOpts?.centraluTools?.role).toBe('session')

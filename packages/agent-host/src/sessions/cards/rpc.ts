@@ -3,11 +3,7 @@ import type { ApprovalDecision, ApprovalScope, QuestionAnswer } from '@cc/protoc
 import type { SessionCards } from './port.js'
 import { session, MERGE } from '../../links/routes.js'
 
-/** The RPC methods of sessions/cards (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
-
-/** What the handlers reach: the answers to the adapter's cards, and the remembered approvals */
 type CardsContext = {
-  /** `TurnInputs.respondApproval` and `.answerQuestion`, typed here: turn-inputs.ts imports back into this module */
   readonly inputs: {
     respondApproval(sessionId: string, requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): void
     answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void

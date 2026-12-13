@@ -15,11 +15,6 @@ import { grokProfile } from '../grok/index.js'
 import { openCodeProfile } from '../opencode/index.js'
 import { antigravityProfile } from '../antigravity/index.js'
 
-/**
- * What the adapter does with frames a real tool cannot be made to send on cue (docs/plans/acp-adapter.md §10.3). Every
- * wait here is for an event or a frame, never for time.
- */
-
 class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
 }
@@ -71,7 +66,6 @@ const isPrompt = (m: Record<string, unknown>) => m.method === 'session/prompt'
 
 const near = (n: number) => expect.closeTo(n, 6)
 
-/** The cost each turn reports, one turn per running total the agent sends at its end */
 async function turnCosts(w: ReturnType<typeof world>, s: Awaited<ReturnType<ReturnType<typeof world>['start']>>, totals: number[]) {
   const peer = w.peers.at(-1)!
   const usage = { inputTokens: 10, outputTokens: 2, totalTokens: 12 }
@@ -88,12 +82,10 @@ async function turnCosts(w: ReturnType<typeof world>, s: Awaited<ReturnType<Retu
 describe('the ACP session against a scripted agent', () => {
   it('never calls authenticate, and says the tool is not logged in', async () => {
     const w = world((method) => (method === 'session/new' ? { error: { code: -32000, message: 'Authentication required' } } : base(method, {}, null as never)))
-    // In the tool line's words, as every tool says it
     await expect(w.start()).rejects.toMatchObject({ code: 'not_logged_in', message: 'Fake is not signed in. Run log in in a terminal.' })
     expect(w.peers[0]!.methods()).toEqual(['initialize', 'session/new'])
   })
 
-  // An ACP tool takes no system prompt: Centralu's text leads the conversation's first prompt instead (#2633)
   it("leads a new conversation's first prompt with Centralu's text, and neither a later prompt nor a reopened conversation's; the bridge carries no instructions", async () => {
     const bridge = { centraluTools: { role: 'session' as const, served: () => servedTools('session'), run: async () => ({ text: '' }) }, centraluBridge: { url: 'ws://127.0.0.1:0', token: 'tok' } }
     const prompts = async (resumeExternalId: string | undefined, texts: string[]) => {
@@ -119,7 +111,6 @@ describe('the ACP session against a scripted agent', () => {
     expect(await prompts(SID, ['again'])).toEqual([[{ type: 'text', text: 'again' }]])
   })
 
-  // The shared text tells how to use Centralu's tools: with no bridge they never reach the tool, as on Grok and Antigravity
   it('leads with no shared text when the session has Centralu tools but no bridge to serve them', async () => {
     const w = world(base, { centraluTools: { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) } })
     const s = await w.start()
@@ -129,10 +120,6 @@ describe('the ACP session against a scripted agent', () => {
     await s.dispose()
   })
 
-  // The Assistant on any tool (#2712): its role text is told once, by the tool's own channel. A tool with a system-prompt
-  // channel (`developer`: Grok's `_meta.rules`, Antigravity's `_meta.antigravity.systemPrompt.append`; Claude and Codex in
-  // contract/agent-text.test.ts) takes it in `session/new`, never again in the first prompt; one without (OpenCode) reads
-  // it ahead of the first prompt
   it.each([
     ['opencode', openCodeProfile(), true],
     ['grok', grokProfile(), false],
@@ -156,10 +143,6 @@ describe('the ACP session against a scripted agent', () => {
     expect(w.peers[0]!.methods()).not.toContain('session/new')
   })
 
-  /**
-   * #1676: an id the agent does not have is refused by `session/load` under any code, measured: `-32602 Invalid params` (a
-   * conversation an ACP agent never answered), Grok 1.0.106 `-32603 Path not found.` (a probe of an id it never made), ACP's `-32002`
-   */
   describe('a load the agent refuses for a conversation it does not list', () => {
     const refusing = (error: { code: number; message: string }, listed: string[], nextCursor?: string): PeerScript => (method, params) => {
       if (method === 'initialize') return { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, sessionCapabilities: { list: {} } } } }
@@ -212,7 +195,6 @@ describe('the ACP session against a scripted agent', () => {
       expect(lists(w)).toBe(20)
     })
 
-    // The tool's own words for a list it did not give whole (Grok's `_meta["x.ai/partial"]`), and for sending too often (its -32003)
     const shaped: AcpProfile = { ...profile, shape: { listPartial: (page) => JSON.stringify(page).includes('"partial":true'), rateLimitCode: -32003 } }
 
     it('stays the agent’s own error when a page says the list left conversations out', async () => {
@@ -221,7 +203,6 @@ describe('the ACP session against a scripted agent', () => {
       const w = world(partial, { resumeExternalId: SID }, shaped)
       await expect(w.start()).rejects.toThrow(/Path not found/)
       expect(lists(w)).toBe(1)
-      // The same list, whole, says it is gone
       const whole = world(refusing(pathNotFound, []), { resumeExternalId: SID }, shaped)
       await expect(whole.start()).rejects.toMatchObject({ code: 'conversation_gone' })
     })
@@ -238,7 +219,6 @@ describe('the ACP session against a scripted agent', () => {
     const w = world((method) => {
       if (method === 'session/cancel') {
         cancels++
-        // The first cancel came before the agent's turn had begun, and it was lost; the second one stops it
         if (cancels === 2) w.peers[0]!.release('session/prompt', { result: { stopReason: 'cancelled' } })
         return { result: null }
       }
@@ -317,7 +297,6 @@ describe('the ACP session against a scripted agent', () => {
     expect(error.message).toBe('Fake exited (code 1). stderr: connection reset: fetch failed')
   })
 
-  // #2479 (session-core §2.11, Q7): a limit and a refusal end the turn as one retryable error, the same for every tool
   it.each([
     ['max_tokens', 'Fake stopped: the reply reached its length limit.'],
     ['max_turn_requests', 'Fake stopped: the turn reached its limit of steps.'],
@@ -365,12 +344,10 @@ describe('the ACP session against a scripted agent', () => {
       return outcome
     }
     expect(await asked(bridge)).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } })
-    // A server the person's own configuration names `centralu`, with Centralu's tools off or no bridge to them
     expect(await asked({})).toBe('card')
     expect(await asked({ centraluBridge: bridge.centraluBridge })).toBe('card')
   })
 
-  // A tool that ends the turn whose card the person denied (Grok 1.0.106, recording `approval`): that is the turn's answer
   describe("a turn the tool ends 'cancelled' with no Stop of ours", () => {
     const options = [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }]
     const ended = async (deny: boolean, stop = false) => {
@@ -401,15 +378,9 @@ describe('the ACP session against a scripted agent', () => {
     })
   })
 
-  // Grok's -32003 after its own retries: the per-minute limit is held and retried by the host, as Codex's 429 is; its free
-  // plan's spent quota, the same code, is not
   describe('a turn the tool refuses for being sent too often', () => {
     const grok: AcpProfile = { ...profile, shape: grokProfile().shape! }
-    // As Grok 1.0.106 answered a prompt past 21 requests a minute, copied from a recording run that ran into the limit and was
-    // not kept (the team id taken out)
     const perMinute = { code: -32003, message: 'Rate limited', data: "API error (status 429 Too Many Requests): resource-exhausted: Too many requests for team <team> and model grok-4.7. Your team's rate limit is \u2014 Requests per Minute (actual/limit): 22/21. Your rate limit tier is determined based on your historical API spend. To learn how to increase your rate\u2026" }
-    // None recorded: the code Grok's source matches in the text (FREE_USAGE_EXHAUSTED_ERROR_CODE, xai-grok-shell sampling/error.rs:29),
-    // prepended to the server's message as its `parse_error_bytes` does
     const quota = { ...perMinute, data: 'API error (status 429 Too Many Requests): subscription:free-usage-exhausted: 601362/600000' }
     const ended = async (error: { code: number; message: string; data?: unknown }, withProfile: AcpProfile = grok, stopped = false) => {
       const w = world(base, {}, withProfile)
@@ -503,10 +474,6 @@ describe('the ACP session against a scripted agent', () => {
     expect(w.events.filter((e) => e.type === 'tool_result')).toMatchObject([{ callId: 'call-1', ok: false }])
   })
 
-  /*
-   * An ACP agent reaches apps through the bridge's `app` tool since #2231, and it sends no cancellation for one: the Stop and the
-   * close stop the session's app calls at the host, a standing card included, as on Claude and Codex
-   */
   it("the Stop cancels the session's app calls even with no turn running, and the close closes its apps", async () => {
     const seen: string[] = []
     const apps: SessionApps = { current: () => [], noteCall: () => {}, callEnded: () => {}, cancelAll: () => seen.push('cancelAll'), close: () => seen.push('close') }
@@ -522,7 +489,6 @@ describe('the ACP session against a scripted agent', () => {
     const inferring: AcpProfile = { ...profile, infersCompaction: true }
     const end = { result: { stopReason: 'end_turn' } }
 
-    /** One ordinary turn read at `before`, then `text` sent as given, read at `after` */
     async function compactAfter(text: string, sendOpts: { compact?: boolean }, withProfile: AcpProfile, before = 9_889, after = 429) {
       const w = world(base, {}, withProfile)
       const s = await w.start()
@@ -543,7 +509,6 @@ describe('the ACP session against a scripted agent', () => {
     it('marks a compaction at the end of the compact turn Centralu started, when the reading went down', async () => {
       const events = await compactAfter('/compact', { compact: true }, inferring)
       expect(events.filter((e) => e.type === 'compaction')).toEqual([{ type: 'compaction', sessionId: 's1', failed: false, trigger: 'manual' }])
-      // Before the turn's end, so the ending event is the compact's
       expect(events.findIndex((e) => e.type === 'compaction')).toBeLessThan(events.findLastIndex((e) => e.type === 'turn_complete'))
     })
 
@@ -557,7 +522,6 @@ describe('the ACP session against a scripted agent', () => {
   describe('whether Centralu may compact the session (#1451, §5.6)', () => {
     const commands = (...names: string[]) => ({ sessionUpdate: 'available_commands_update', availableCommands: names.map((name) => ({ name, description: name })) })
 
-    /** A session whose agent advertised `names` during its first turn */
     async function advertising(names: string[], withProfile: AcpProfile = profile) {
       const w = world(base, {}, withProfile)
       const s = await w.start()
@@ -576,7 +540,6 @@ describe('the ACP session against a scripted agent', () => {
 
     it('sends /compact to an agent that advertises it, and to one measured to compact on it without saying so', async () => {
       expect((await advertising(['compact', 'usage'])).compactCommand?.('keep the PR')).toBe('/compact')
-      // OpenCode 1.19.4 compacts on `/compact` but does not list it
       expect((await advertising(['init', 'review'], { ...profile, infersCompaction: true })).compactCommand?.(null)).toBe('/compact')
     })
 
@@ -623,7 +586,6 @@ describe('the ACP session against a scripted agent', () => {
     }
     const costs = w.events.flatMap((e) => (e.type === 'usage_update' ? [e.tokens.costUsd] : []))
     expect(costs).toHaveLength(2)
-    // A running reading: the agent's total, which the carried spend completes
     expect(costs[1]).toBeCloseTo(0.3)
   })
 
@@ -670,11 +632,6 @@ describe('the ACP session against a scripted agent', () => {
   })
 })
 
-/**
- * Every turn ends (#1829): whatever is lost or cut on the way, a session the agent has no turn open for, or with no process,
- * does not read as in a turn. After each step (each waits for what it makes the adapter say) the session's state is read through
- * the shared state machine: in a turn exactly while the agent has one open.
- */
 describe('every turn ends (#1829)', () => {
   type World = ReturnType<typeof world>
   type Session = Awaited<ReturnType<World['start']>>
@@ -783,7 +740,6 @@ describe('model and effort selection in ACP session', () => {
     await s.dispose()
   })
 
-  // #2794: a test removed its data folder while the model list of a session it had just opened was still being written there
   it('ends a session only once what its shape keeps of the offered options is written', async () => {
     let written!: () => void
     const keeping = new Promise<void>((resolve) => (written = resolve))
@@ -793,7 +749,6 @@ describe('model and effort selection in ACP session', () => {
     let gone = false
     const exited = new Promise((r) => w.peers[0]!.once('exit', r))
     const disposed = s.dispose().then(() => (gone = true))
-    // The process has ended, and the rest of the end has had its turns: still not gone while the write goes on
     await exited
     for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r))
     expect(gone).toBe(false)
@@ -825,7 +780,6 @@ describe('model and effort selection in ACP session', () => {
     s.updateSettings?.({ model: 'claude-opus-5-5' })
     s.send('go')
     await peer.next((m) => m.method === 'session/set_config_option')
-    // Long enough for a prompt that does not wait to have been written
     await new Promise((r) => setImmediate(r))
     expect(peer.methods()).not.toContain('session/prompt')
     peer.release('session/set_config_option', { result: {} })
@@ -877,7 +831,6 @@ describe('model and effort selection in ACP session', () => {
     s.send('go')
     await peer.next((m) => m.method === 'session/set_config_option')
     s.updateSettings!({ model: 'gemini-3.8-flash' })
-    // The scripted agent holds the answer a tick after it reads the request
     await new Promise((r) => setImmediate(r))
     peer.release('session/set_config_option', { result: {} })
     await peer.next((m) => m.method === 'session/set_config_option' && JSON.stringify(m.params).includes('gemini-3.8-flash'))
@@ -939,14 +892,11 @@ describe('model and effort selection in ACP session', () => {
     const w = world(refuseSet, {}, modelProfile)
     const s = await w.start()
     const peer = w.peers[0]!
-    // A pick it takes says nothing of its own; the refused one after it names that pick, the model the session runs
     s.updateSettings!({ model: 'claude-opus-5-5' })
     s.updateSettings!({ model: 'not-offered' })
     expect(await w.event((e) => e.type === 'settings_changed')).toMatchObject({ model: 'claude-opus-5-5', effort: 'medium', by: 'tool' })
-    // The failed pick's place in the queue is given up right after it says so
     await new Promise((r) => setImmediate(r))
     expect(w.events.filter((e) => e.type === 'settings_changed')).toHaveLength(1)
-    // Written in the send's own tick, so the Stop right after it finds the prompt out and cancels it
     s.send('go')
     s.interrupt()
     await peer.next((m) => m.method === 'session/cancel')
@@ -986,7 +936,6 @@ describe('model and effort selection in ACP session', () => {
     }
     const w = world(failingScript, { model: 'gemini-3.8-flash' }, modelProfile)
     const s = await w.start()
-    // Does not adopt 'gemini-3.8-flash', remains the peer's initial model
     expect(s.takeOpenedSettings?.()).toEqual({ model: 'gemini-4-argon', effort: 'medium' })
     await s.dispose()
   })
@@ -1001,7 +950,6 @@ describe('interruptForInput in ACP session', () => {
   }
 
   it('cancels running prompt and cancels session apps when human input arrives', async () => {
-    // When disabled, human input does not cancel
     const cancelAllDisabled = vi.fn()
     const mockAppsDisabled: SessionApps = {
       cancelAll: cancelAllDisabled,
@@ -1034,25 +982,20 @@ describe('interruptForInput in ACP session', () => {
     s.send('first')
     await peer.next(isPrompt)
 
-    // Non-human input does not trigger cancel
     s.send('auto', { origin: { kind: 'channel', server: 'centralu' } })
     expect(peer.received.some((m) => m.method === 'session/cancel')).toBe(false)
     expect(cancelAll).not.toHaveBeenCalled()
 
-    // Human input triggers session/cancel and cancelAll()
     s.send('second', { origin: { kind: 'human' } })
     await peer.next((m) => m.method === 'session/cancel')
     expect(cancelAll).toHaveBeenCalledTimes(1)
 
-    // Release the cancelled prompt
     peer.release('session/prompt', { result: { stopReason: 'cancelled' } })
 
-    // Next queued prompt runs ('auto')
     await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes('auto'))
     await new Promise((r) => setImmediate(r))
     peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
 
-    // Then 'second' runs
     await peer.next((m) => isPrompt(m) && JSON.stringify(m).includes('second'))
     await new Promise((r) => setImmediate(r))
     peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
@@ -1061,16 +1004,10 @@ describe('interruptForInput in ACP session', () => {
   })
 })
 
-/**
- * A message's attachments in the prompt (docs/plans/acp-adapter.md §5.8): read from a real folder, one row per condition. An
- * image the agent cannot be handed is named by path, as every tool is told it, and the turn runs either way
- */
 describe('attachments in the ACP prompt', () => {
-  /** A 2x2 red PNG, the scenarios' picture */
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64')
   const imageBlock = { type: 'image', mimeType: 'image/png', data: PNG.toString('base64') }
   const picture = (path: string): Attachment => ({ kind: 'image', path, name: 'picture.png', mime: 'image/png' })
-  /** An agent that answers every prompt at once; `images`: what its `initialize` says of `promptCapabilities.image` */
   const agent = (images: boolean): PeerScript => (method, params, peer) =>
     method === 'initialize' ? { result: { ...INIT_RESULT, agentCapabilities: { ...INIT_RESULT.agentCapabilities, promptCapabilities: { image: images } } } }
     : method === 'session/prompt' ? { result: { stopReason: 'end_turn' } }
@@ -1088,7 +1025,6 @@ describe('attachments in the ACP prompt', () => {
     return dir
   }
 
-  /** The prompt the agent is sent for one message, and that the turn it starts ends */
   async function prompted(cwd: string, attachments: Attachment[] | undefined, script: PeerScript = withImages) {
     const w = world(script, { cwd })
     const s = await w.start()

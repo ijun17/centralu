@@ -4,11 +4,6 @@ import { servedTools } from '../../tools/runner.js'
 import type { SessionToolCalls } from '../contract.js'
 import { ClaudeServers } from './session-servers.js'
 
-/**
- * What the in-process server registers — read from the SDK's own server, the list `tools/list`
- * answers from. `_meta['anthropic/alwaysLoad']` is how the SDK marks a tool loaded rather than
- * deferred behind tool search (sdk.d.ts, `alwaysLoad`).
- */
 function registered(role: RoleName, run: SessionToolCalls['run'] = async () => ({ text: '' })) {
   const servers = new ClaudeServers({ sessionId: 'probe', opts: { sessionId: 'probe', cwd: '/tmp', permissionPreset: 'ask', centraluTools: { role, served: () => servedTools(role), run } } })
   servers.load()
@@ -25,12 +20,10 @@ function registered(role: RoleName, run: SessionToolCalls['run'] = async () => (
 }
 
 describe('the Claude in-process server', () => {
-  // Four tools at most, each of which a session reaches for unprompted: none waits behind tool search (#2633)
   it("serves each role's tools from the role table, every one loaded, with no instructions of its own", () => {
     for (const role of ['session', 'assistant'] as const) {
       const { tools, instructions } = registered(role)
       expect(tools, role).toEqual(Object.fromEntries(servedTools(role).map((t) => [t.name, 'loaded'])))
-      // How the tools are used is the session's system prompt and their descriptions (adapters/contract/system-prompt.ts)
       expect(instructions ?? '', role).toBe('')
     }
     expect(Object.keys(registered('session').tools)).toEqual(['mail', 'sessions', 'app'])

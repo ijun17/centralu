@@ -12,19 +12,12 @@ import { offers, SessionList } from './wire.js'
 import { realOs } from '../../os/real.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * The past conversations of an ACP tool (#2479), each asked of a process of its own: what is asked,
- * what is kept of the answer, and that the process ends however the lookup ends. The agent is the scriptable fake;
- * what each tool offers is its recorded `initialize` answer.
- */
-
 class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
 }
 
 const Init = z.looseObject({ agentCapabilities: z.looseObject({ sessionCapabilities: z.record(z.string(), z.unknown()) }) })
 
-/** The `initialize` answer a recording holds */
 function recordedInit(url: URL): z.infer<typeof Init> {
   const frames = recordingAt(url).frames
   const asked = frames.find((f) => f.dir === 'out' && f.msg?.method === 'initialize')?.msg?.id
@@ -32,7 +25,6 @@ function recordedInit(url: URL): z.infer<typeof Init> {
 }
 const AGY_INITS = ['1.4.3', '1.5.2'].map((v) => recordedInit(new URL(`../antigravity/recordings/antigravity-${v}/load.jsonl`, import.meta.url)))
 const AGY_INIT = AGY_INITS[1]!
-/** `init` with one session capability taken away */
 const without = (init: z.infer<typeof Init>, capability: string) => {
   const caps = init.agentCapabilities
   return { ...init, agentCapabilities: { ...caps, sessionCapabilities: Object.fromEntries(Object.entries(caps.sessionCapabilities).filter(([k]) => k !== capability)) } }
@@ -49,10 +41,6 @@ const profile = (over: Partial<AcpProfile> = {}): AcpProfile => ({
   ...over,
 })
 
-/**
- * An adapter whose every process is a fake answering `answer` after `initialize` with `init`. `first`: the first process, once
- * started; `started`: told of each process as it starts
- */
 function fake(
   answer: (method: string, params: Record<string, unknown>, peer: FakeAcpPeer) => Answer,
   init: unknown = LISTS,
@@ -120,7 +108,6 @@ describe('the past conversations of a folder', () => {
     expect(await complete(() => ({ sessions: [row('a')] }))).toBe(true)
     expect(await complete(() => ({ sessions: [row('a'), row('b', '/other')] }))).toBe(false)
     expect(await complete(() => ({ sessions: [row('a'), row('b')] }), 1)).toBe(false)
-    // A tool that pages without end: the cap is reached, with fewer rows than the limit
     expect(await complete((params) => ({ sessions: [row(`p${Number(params.cursor ?? 0)}`)], nextCursor: `${Number(params.cursor ?? 0) + 1}` }), 100)).toBe(false)
   })
 
@@ -250,7 +237,6 @@ describe('a session capability offered', () => {
 describe("a lookup's process", () => {
   const list = (over: Partial<AcpProfile> = {}, answer: (m: string) => Answer = () => ({ result: { sessions: [] } }), started?: (peer: FakeAcpPeer) => void) =>
     fake(answer, LISTS, over, started)
-  /** The first process, once the adapter has asked it for the list */
   const listing = async (first: Promise<FakeAcpPeer>) => {
     const peer = await first
     await peer.next((m) => m.method === 'session/list')
@@ -265,7 +251,6 @@ describe("a lookup's process", () => {
     expect(peers).toHaveLength(1)
     expect(ended(peers[0]!)).toBe(true)
     expect(removed).toEqual(['folder'])
-    // Started as a session's process is: in the project, named by PWD too, with the launch's environment, ending with this host
     expect(specs[0]).toMatchObject({ command: 'fake', args: ['acp'], cwd: '/work', endsWithHost: true, env: expect.objectContaining({ X: '1', PWD: '/work' }) })
   })
 
@@ -325,7 +310,6 @@ describe("a lookup's process", () => {
   })
 
   it('is killed when it does not leave at the end of its input', async () => {
-    // An agent that takes no notice of stdin's end: still running a second after it
     const { adapter, peers } = list({}, undefined, (peer) => peer.stdin.removeAllListeners('finish'))
     await adapter.listExternalSessions('/work', 5)
     expect(peers[0]!.killed).toBe(true)

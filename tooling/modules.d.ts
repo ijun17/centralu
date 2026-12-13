@@ -24,6 +24,5 @@ export function isHostCode(path: string): boolean
 export function isTest(path: string): boolean
 export function stemOf(path: string): string
 export function foldersOf(m: Module): string[]
-/** A base module whose reach up is an error: into every module, or only into those `to` names */
 export function moduleMap(list: { modules: readonly Module[]; strict?: readonly string[]; blind?: readonly string[] }): ModuleMap
 export const MAP: ModuleMap

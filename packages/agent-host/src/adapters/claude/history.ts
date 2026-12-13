@@ -8,19 +8,9 @@ import { assistantEvents, userEvents } from './model-messages.js'
 import { toolResultEvent } from '../tool-result.js'
 import { isCentraluInputId, isCentraluNote } from '../input-receipts.js'
 
-/**
- * Reads past sessions Claude Code has kept.
- *
- * **Only the official SDK API is used** (`listSessions` / `getSessionMessages` / `importSessionToStore`), never a parse
- * of `~/.claude/projects/**\/*.jsonl`: that format is no documented contract and could break silently, while the SDK
- * reads what its own version wrote. **The SDK itself can be old** (an old lockfile), so it is reached through a dynamic
- * import and a function-existence check: a missing function falls back to "not supported" instead of a failed load.
- */
-
 export const UNSUPPORTED =
   'The installed Claude Code SDK does not support listing past sessions (update the SDK)'
 
-/** Only the part of the SDK surface we use. A field not listed here is ignored even if present (safe as the SDK grows). */
 type SdkSessionInfo = {
   sessionId?: unknown
   summary?: unknown
@@ -31,7 +21,6 @@ type SdkSessionInfo = {
   gitBranch?: unknown
 }
 type SdkSessionMessage = { type?: unknown; uuid?: unknown; message?: unknown }
-/** A transcript line as the SDK hands it to a session store: the CLI's own record, every field it wrote */
 export type TranscriptEntry = Record<string, unknown>
 type TranscriptStore = { append: (key: unknown, entries: TranscriptEntry[]) => Promise<void>; load: (key: unknown) => Promise<TranscriptEntry[] | null> }
 type SessionApi = {
@@ -54,7 +43,6 @@ async function sessionApi(): Promise<SessionApi | null> {
   return cached
 }
 
-/** Swaps in the SDK surface from a test, to reproduce old-version or unsupported situations. */
 export function __setSessionApiForTest(api: SessionApi | null | undefined): void {
   cached = api
 }
@@ -63,11 +51,6 @@ export function __setSessionApiForTest(api: SessionApi | null | undefined): void
 export async function listClaudeSessions(cwd: string, limit: number): Promise<ExternalSessionSummary[]> {
   const sdk = await sessionApi()
   if (!sdk?.listSessions) throw new Error(UNSUPPORTED)
-  /*
-   * includeProgrammatic:true also lists the sessions Centralu created through the SDK (measured: 0 rows with false, 1
-   * with true). A hidden session is not in the sidebar, so this list is its way back; the duplicates of sessions that
-   * are in the sidebar are filtered by the list's `imported` flag.
-   */
   const rows = await sdk.listSessions({ dir: cwd, limit, includeProgrammatic: true })
   if (!Array.isArray(rows)) return []
   const out: ExternalSessionSummary[] = []
@@ -76,7 +59,6 @@ export async function listClaudeSessions(cwd: string, limit: number): Promise<Ex
     if (!id) continue
     out.push({
       externalId: id,
-      // Title candidates can also have harness-injected blocks mixed in (measured) — strip them before picking one.
       title:
         [r.customTitle, r.summary, r.firstPrompt]
           .map((c) => (typeof c === 'string' ? cleanTitle(c) : ''))
@@ -89,13 +71,6 @@ export async function listClaudeSessions(cwd: string, limit: number): Promise<Ex
   return out
 }
 
-/**
- * The opening of the summary a compaction leaves as a user turn (#843). The transcript marks that row
- * `isCompactSummary` and writes a `compact_boundary` system row before it, but the SDK's `getSessionMessages` keeps
- * neither (SDK 0.3.263: a row is cut to `type`, `uuid`, `message`; a system row has no `message`, so even
- * `includeSystemMessages` cannot tell a compaction from any other). The CLI's own words are the one sign left (measured
- * in transcripts of CLI 2.1.228 to 2.1.289); read by them, an import gets a marker as a Codex import does (#303).
- */
 const COMPACT_SUMMARY = /^This session is being continued from a previous conversation that ran out of context\./
 
 export async function readClaudeHistory(
@@ -105,29 +80,15 @@ export async function readClaudeHistory(
 ): Promise<HistoryMessage[]> {
   const sdk = await sessionApi()
   if (!sdk) throw new Error(UNSUPPORTED)
-  /*
-   * Read whole, and the newest lines kept as Codex keeps them (`lastLines`, #1006). The SDK's `limit` counts every row,
-   * a tool result's included, from the start (it slices `offset..offset + limit`): it would give the oldest rows, and a
-   * catch-up of a conversation over 600 rows would never find our last message.
-   */
   const { rows, byTheCli } = await readTranscript(sdk, externalId, cwd)
   if (!Array.isArray(rows)) return []
   const out: HistoryMessage[] = []
   const agents = new Set<string>()
   for (const r of rows) {
-    /*
-     * One row the reader cannot read costs that row, not the import: the live normalizer expects the
-     * SDK's shapes, and a transcript another build wrote may not have them. A failed import says "Could not load past
-     * conversation" and a failed catch-up retries, and fails, at every wake.
-     */
     try {
       const message = readableMessage(r?.message)
       if (r?.type === 'assistant') out.push(...assistantLines(message, agents))
       else if (r?.type === 'user') {
-        /*
-         * A line with the id Centralu gave its input is Centralu's whatever its entry says: a nudge is stamped
-         * `origin.kind: "channel"`, which `writtenByTheCli` reads as not the person, but the CLI did not write it either
-         */
         const sent = isCentraluInputId(r.uuid)
         out.push(...userLines(message, agents, sent, !sent && typeof r.uuid === 'string' && byTheCli.has(r.uuid)))
       }
@@ -138,14 +99,6 @@ export async function readClaudeHistory(
   return lastLines(out, limit)
 }
 
-/**
- * The conversation's rows as `getSessionMessages` gives them, and the uuids of the user entries the CLI wrote (#2323). The rows
- * keep only `type`, `uuid` and `message` (SDK 0.3.263 and 0.3.326, measured), so they cannot say who wrote a user turn: a
- * task notification the CLI injected read as the person's words. The entry the CLI wrote does say it, and the SDK's
- * `importSessionToStore` (@alpha) hands every entry to a store of ours, which `getSessionMessages` then reads its rows
- * from: one read of the file, the rows the same as a read from disk (measured, 801 rows, CLI 2.1.296). An SDK without
- * it, or an import that fails, leaves the rows read from disk and no uuids: the text rules alone then decide.
- */
 async function readTranscript(
   sdk: SessionApi,
   externalId: string,
@@ -154,7 +107,6 @@ async function readTranscript(
   if (!sdk.getSessionMessages) throw new Error(UNSUPPORTED)
   if (sdk.importSessionToStore) {
     const kept: TranscriptEntry[] = []
-    // Only the main transcript is imported (includeSubagents: false): a subagent's key (`subpath`) has nothing here
     const store: TranscriptStore = {
       append: async (_key, batch) => void kept.push(...batch),
       load: async (key) => (isObj(key) && key.subpath !== undefined ? null : kept),
@@ -172,43 +124,21 @@ async function readTranscript(
   return { rows: await sdk.getSessionMessages(externalId, { dir: cwd }), byTheCli: new Set() }
 }
 
-/**
- * Whether the CLI, not the person, wrote a user entry, by what the entry says of itself (#2323). Measured over the
- * transcripts of CLI 2.1.263 to 2.1.299: the person's words are `promptSource: "sdk"` with no `origin` or `origin.kind:
- * "human"`; a task notification is `origin.kind: "task-notification"` (with `promptSource: "system"` from 2.1.296, `"sdk"`
- * on 2.1.263), a cross-session message `"peer"`, a timer's prompt and a delivery notice `promptSource: "system"`, and a
- * skill's body or a command's caveat `isMeta`. The SDK documents the kinds (`SDKMessageOrigin`); any kind but `human` is
- * not the person, so a kind the CLI adds later is not either. An entry saying none of this (a slash command's lines, an
- * older CLI's) is left to the text rules (`stripInjectedBlocks`).
- */
 export function writtenByTheCli(entry: TranscriptEntry): boolean {
   if (entry.isMeta === true || entry.promptSource === 'system') return true
   return isObj(entry.origin) && entry.origin.kind !== 'human'
 }
 
-/**
- * A message as the live normalizer reads it: a text body becomes its one text block, and a content list keeps only
- * the blocks the readers act on (`blocksOf`), so a string, an object or a `null` where the SDK has a list reads as no
- * content. A row from a transcript file is not the SDK's type (#1339): another build may have written it, so this is
- * what checks it, and what the readers take is the shape they check field by field.
- */
 function readableMessage(message: unknown): AssistantBody {
   if (typeof message === 'string') return { content: [{ type: 'text', text: message }] }
   if (!isObj(message)) return { content: [] }
   return { content: blocksOf(message.content), id: message.id, usage: isObj(message.usage) ? message.usage : undefined }
 }
 
-/**
- * A model message read back: its words, then its tool calls, as the live normalizer reads the same message when it
- * arrives whole (#843), so an import shows a call's command and output as a watched one does. Its thinking, usage
- * and plan are not part of a conversation read back (`historyEvents`). A call that launches a subagent is noted in
- * `agents`, for its result (`userLines`).
- */
 function assistantLines(message: AssistantBody, agents: Set<string>): HistoryMessage[] {
   const out: HistoryMessage[] = []
   const events = assistantEvents({ message }, HISTORY_SESSION)
   for (const e of events) {
-    // A tag inside the model's own words is something the model actually wrote, so nothing is stripped here
     if (e.type === 'message_delta' && e.text.trim()) out.push({ role: 'assistant', text: e.text.trim() })
     else out.push(...historyEvents([e]))
     if (e.type === 'tool_call' && launchesSubagent(e.summary.tool)) agents.add(e.callId)
@@ -216,47 +146,21 @@ function assistantLines(message: AssistantBody, agents: Set<string>): HistoryMes
   return out
 }
 
-/** Text a subagent's result carries for the model, not for the person (claude/normalize.ts `backgroundLaunch`, `agentReport`) */
 const FOR_THE_MODEL = /^(Async agent launched successfully|\[Subagent hand-back\])/
 
-/** What an agent card read back says in place of its result (see `agentResult`) */
 export const AGENT_REPORT_NOT_RECORDED = "the agent's report is not in this record"
 
-/**
- * An agent call's result read back. Live, the card is closed from the SDK's `tool_use_result`: a
- * foreground agent's report without the model-directed hand-back, a background one by its `task_notification` while the
- * launch's own result only says it started. `getSessionMessages` keeps neither (SDK 0.3.263: `type`, `uuid`, `message`,
- * the parent ids), so the result is the text meant for the model: "Async agent launched successfully … never quote …"
- * or "[Subagent hand-back] The text below is …". That text is not put on the card: it says the report is not in the
- * record, as a note, and keeps nothing as output.
- */
 function agentResult(e: Extract<NormalizedEvent, { type: 'tool_result' }>, agents: ReadonlySet<string>): NormalizedEvent {
   if (!agents.has(e.callId) && !FOR_THE_MODEL.test(e.output ?? e.summary)) return e
   return toolResultEvent(HISTORY_SESSION, e.callId, e.ok, '', AGENT_REPORT_NOT_RECORDED)
 }
 
-/**
- * The line the CLI writes as a user turn where a turn was stopped (measured in transcripts of CLI 2.1.296, also "… for
- * tool use" when a tool call was cut). Live it is never shown, Centralu says the turn stopped; read back it is not a
- * message of the person's (#1618). The CLI's own words are the one sign: the row has no id of ours and the SDK keeps no other
- * field of it.
- */
 const INTERRUPT_LINE = /^\[Request interrupted by user( for tool use)?\]$/
 
-/**
- * A user message read back: the person's words with the blocks the harness injected stripped, or the compaction a
- * summary row marks, then the results of the tool calls it carries, as the live normalizer reads them (#843). `sent`:
- * the row's id is one Centralu gave an input it wrote (`centraluInputId`), so its words are marked as Centralu's. `cli`:
- * the transcript says the CLI wrote the row (`writtenByTheCli`), so none of its words are the person's.
- */
 function userLines(message: AssistantBody, agents: ReadonlySet<string>, sent: boolean, cli: boolean): HistoryMessage[] {
   const raw = userText(message)
   if (COMPACT_SUMMARY.test(raw)) return [{ role: 'system', event: { type: 'compaction', sessionId: HISTORY_SESSION, failed: false } }]
   const text = cli || INTERRUPT_LINE.test(raw) ? '' : stripInjectedBlocks(raw)
-  /*
-   * Centralu's own Continue note is known by its exact text too, where the line lacks the id (another CLI version, a
-   * transcript a crash left without it): never the person's message (#1626). The log says why it is known by its text
-   */
   const note = isCentraluNote(text)
   if (note && !sent) console.error("[claude] Centralu's Continue note is in the transcript without the input id Centralu gave it: this CLI does not keep it. The catch-up recognises the note by its text")
   const out: HistoryMessage[] = text ? [{ role: 'user', text, ...(sent || note ? { sent: true as const } : {}) }] : []
@@ -265,7 +169,6 @@ function userLines(message: AssistantBody, agents: ReadonlySet<string>, sent: bo
   return out
 }
 
-/** The text blocks of a user message: what the person typed, before injected blocks are stripped */
 function userText(message: unknown): string {
   if (typeof message === 'string') return message.trim()
   const content = asObj(message).content
@@ -279,10 +182,6 @@ function userText(message: unknown): string {
   return parts.join('\n\n').trim()
 }
 
-/**
- * Deletes the original conversation on the tool's side, through the SDK's `deleteSession`, never an `rm` of
- * `~/.claude/projects/**`: the layout (subagent folders and the like) is the SDK's. An old SDK without it throws UNSUPPORTED.
- */
 export async function deleteClaudeSession(externalId: string, cwd: string): Promise<void> {
   const sdk = await sessionApi()
   if (!sdk?.deleteSession) throw new Error(UNSUPPORTED)

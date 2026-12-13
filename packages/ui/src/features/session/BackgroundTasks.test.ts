@@ -11,7 +11,6 @@ const task = (id: string, over: Partial<BackgroundTask> = {}): BackgroundTask =>
   ...over,
 })
 
-// #1143 U25: the capsule and the list's header counted the same running tasks by two rules
 describe('the count in the background list matches the capsule', () => {
   it('leaves an ambient task out of "running", as the capsule does', () => {
     const tasks = [task('build'), task('housekeeping', { ambient: true })]

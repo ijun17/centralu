@@ -21,7 +21,6 @@ describe('isCovered (#850 item 11)', () => {
   it('does not count the layer that asks', () => {
     expect(isCovered({ ...none, inboxOpen: true }, 'inbox')).toBe(false)
     expect(isCovered({ ...none, overlay: { kind: 'viewer' } }, 'overlay')).toBe(false)
-    // Every other layer still covers it
     for (const layer of each.filter((l) => !('inboxOpen' in l))) expect(isCovered({ ...none, inboxOpen: true, ...layer }, 'inbox')).toBe(true)
     for (const layer of each.filter((l) => !('overlay' in l))) expect(isCovered({ ...none, overlay: {}, ...layer }, 'overlay')).toBe(true)
   })

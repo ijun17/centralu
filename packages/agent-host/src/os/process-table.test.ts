@@ -7,11 +7,6 @@ import { leftoverOs, parseWinProcs } from './kill-tree.js'
 import { tableReader, type ReaderProcess } from './process-table.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
-/**
- * The warm process-table reader (#2178): one PowerShell for the host's life, asked over stdin, in place of one per
- * read, which a busy machine took 9–12 s to start. What it is asked and answers is checked with a stand-in; the
- * reading itself on Windows.
- */
 class FakeReader extends EventEmitter implements ReaderProcess {
   readonly stdin = new PassThrough()
   readonly stdout = new PassThrough()
@@ -31,7 +26,6 @@ class FakeReader extends EventEmitter implements ReaderProcess {
   unref = () => {}
 }
 
-/** Readers that answer the nth read asked of any of them with what `answer` gives for n, or nothing for null; every start counted */
 function fake(answer: (n: number) => string | null = () => '200 100 1500\nEND\n') {
   const started: FakeReader[] = []
   let asked = 0
@@ -105,12 +99,10 @@ describe('the warm process-table reader', () => {
     const { reader, started } = fake(() => null)
     await expect(reader.read(20)).rejects.toMatchObject({ message: 'timed out', killed: true })
     expect(started[0]!.killed).toBe(true)
-    // Started before any read asks for it: the next read does not wait out its start
     expect(started).toHaveLength(2)
     expect(started[1]!.asked).toEqual([])
     const next = reader.read(1000)
     await vi.waitFor(() => expect(started[1]?.asked).toHaveLength(1))
-    // The first reader's answer comes while the next read waits for the second's
     started[0]!.stdout.write('999 1 1\nEND\n')
     started[1]!.stdout.write('300 100 1600\nEND\n')
     expect(await next).toBe('300 100 1600\n')
@@ -119,7 +111,6 @@ describe('the warm process-table reader', () => {
 })
 
 describe('leftoverOs reading the table', () => {
-  /** A PowerShell of its own that answers `stdout`, counting how often it was started */
   function readsOfItsOwn(stdout: string) {
     const counted = { n: 0 }
     const run = (async () => (counted.n++, { stdout })) as unknown as Parameters<typeof leftoverOs>[0]

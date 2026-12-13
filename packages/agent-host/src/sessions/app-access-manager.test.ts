@@ -11,14 +11,6 @@ import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
-/**
- * Another project's app tools through the sessions module (#371 part A, #1141) — the sharing RPC, and Centralu's `app` tool as a
- * session's agent calls it (`runCentraluTool`, the stdio bridge's door; Claude's in-process server runs the same
- * function): `find` reaches an app, `call` runs its tools, on every CLI at once with nothing restarted (#2231). Beta is a
- * project that is an app (its root app `board`) and holds an inner app `secret`. A real store, real trust and a real app;
- * only the adapter is fake.
- */
-
 class Handle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string) {}
@@ -32,9 +24,7 @@ class Handle implements SessionHandle {
 
 class CapturingAdapter extends BaseAdapter {
   override descriptor = { name: 'x', label: 'X', mark: 'X', install: 'x', login: 'x' }
-  /** The apps each session had when its tool started, read inside the start as a real adapter reads them (its instructions name an app's help, #957) */
   startServers = new Map<string, string[] | undefined>()
-  /** The next start throws, after the sessions module has built the session's apps */
   failNext = false
   failedId = ''
   protected override handle(opts: CreateSessionOpts) {
@@ -68,19 +58,13 @@ function repo(name: string): string {
 }
 
 const appServer = { server: { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] } }
-/** A project that is an app (#1141): its root app, of id `id` */
 const plantRoot = (project: string, id: string) => plantApp(root, project, { ...appServer, id, name: `App ${id}`, description: `test app ${id}` })
 
 const servers = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server)
 const tool = (sessionId: string, name: string, args: Record<string, unknown> = {}) => mgr.assistantSlot.runCentraluTool(sessionId, name, args)
-/** One app tool called the way the session's agent calls it: through Centralu's `app` tool (#2231) */
 const call = (sessionId: string, app: string, name: string, input: Record<string, unknown> = {}) => tool(sessionId, 'app', { action: 'call', args: { app, tool: name, input } })
-/** The apps a session can use, as `app find` lists them */
 const find = (sessionId: string) => tool(sessionId, 'app', { action: 'find' })
-/** An app reached by name, as `app find` with `app` reaches it: attached to the session */
 const attach = (sessionId: string, app: string) => tool(sessionId, 'app', { action: 'find', args: { app } })
-/** What `app find` or `app call` answers for an app the session cannot reach */
-/** The host's own reason, which says itself what may be done, so it stands alone */
 const refusedBy = (why: string, verb = 'found') => `Not ${verb}: ${why}`
 
 beforeEach(async () => {
@@ -111,7 +95,6 @@ beforeEach(async () => {
   await rpc('projects.setTrusted', { projectId: beta, trusted: true })
 })
 
-/** A card up in a session, if any */
 const card = (sessionId: string) => mgr.table.listSessions().find((x) => x.id === sessionId)?.pendingApproval ?? undefined
 
 afterEach(async () => {
@@ -124,10 +107,6 @@ const create = async (projectId: string, t: ToolName) =>
   (await rpc('agents.createSession', { projectId, cwd: join(root, projectId === alpha ? 'alpha' : 'beta'), tool: t })) as SessionInfo
 
 describe('trust', () => {
-  /*
-   * An untrusted project's apps attach nowhere, auto included (owner, #1141): #603 opened them to an auto session; it no
-   * longer does for apps. The caller under auto may still reach out from its untrusted project, to a trusted one's app
-   */
   it.each(['claude', 'codex'] as const)('%s: auto does not attach or call an untrusted project\'s app, from any caller', async (cli) => {
     const s = await mgr.starts.createSession({ projectId: alpha, cwd: join(root, 'alpha'), tool: cli, permissionPreset: 'auto' })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
@@ -137,7 +116,6 @@ describe('trust', () => {
     expect((await find(s.id)).text).not.toContain('beta/board')
     expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
     expect(card(s.id)).toBeUndefined()
-    // Nor is it run for that session, by any name
     expect((await rt.call({ projectId: beta, appId: 'board' }, 'peek', {}, { kind: 'session', sessionId: s.id })).status).toBe('rejected')
   })
 
@@ -147,7 +125,6 @@ describe('trust', () => {
     rt.refresh()
     expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: refusedBy('beta/board is in a project the person has not trusted, so it does not run.') })
     await rpc('projects.setTrusted', { projectId: alpha, trusted: false })
-    // The caller's own project untrusted: find lists nothing and says why
     const listed = (await find(s.id)).text
     expect(listed).toContain('No app matches.')
     expect(listed).toContain('not trusted')
@@ -171,11 +148,9 @@ describe('an app off on this computer (apps.setOff, #1938, docs/plans/remote-hub
     expect(rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     expect((await call(own.id, 'board', 'peek')).isError).toBe(true)
     expect(await rpc('apps.reach', { sessionId: own.id, appId: 'board', projectId: beta })).toEqual({ reachable: false, reason: 'app-unusable', status: 'off' })
-    // Not offered either, and asked for by name, it is refused, in its own project's session too
     expect((await find(other.id)).text).not.toContain('beta/board')
     expect(await attach(other.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
     expect(await attach(own.id, 'beta/board')).toEqual({ isError: true, text: refusedBy("beta/board is turned off on this computer, so nothing ran. Only the person can turn it on (its project's Settings → Apps).") })
-    // Nothing above started it again
     expect(rt.list().find((a) => a.appId === 'board')?.status).toBe('stopped')
 
     await rpc('apps.setOff', { appId: 'board', projectId: beta, off: false })
@@ -191,7 +166,6 @@ describe('reaching an app from a session (app find, app call)', () => {
     const adapter = cli === 'claude' ? claude : codex
     const s = await create(alpha, cli)
     const o = adapter.last()
-    // Named by its id alone while no other app it can use has that id (design §12)
     expect((await find(s.id)).text).toContain('- board (project beta): ')
 
     const attached = await attach(s.id, 'beta/board')
@@ -202,11 +176,9 @@ describe('reaching an app from a session (app find, app call)', () => {
     expect(servers(o)).toEqual(['app-board'])
     expect((await find(s.id)).text).toContain('- board (yours): ')
     expect((await call(s.id, 'board', 'peek')).isError).toBe(false)
-    // Nothing was restarted for it
     expect(adapter.seen).toHaveLength(1)
   })
 
-  // Another project's inner app is that project's alone: refused as an app only its own project's sessions use, with no card
   it("another project's inner app is refused with no card; the session's own project's apps are its own", async () => {
     const s = await create(alpha, 'claude')
     const inside = { isError: true, text: expect.stringContaining(refusedBy('beta/secret is an app inside its project, which only that project\'s sessions use', 'called')) }
@@ -214,7 +186,6 @@ describe('reaching an app from a session (app find, app call)', () => {
     expect(await call(s.id, 'beta/secret', 'peek')).toEqual(inside)
     expect(card(s.id)).toBeUndefined()
     expect(servers(claude.last())).toEqual([])
-    // A session of beta has its project's apps, the inner one with its root app
     const own = await create(beta, 'claude')
     expect(servers(claude.last())).toEqual(['app-board', 'app-secret'])
     expect((await call(own.id, 'secret', 'peek')).isError).toBe(false)
@@ -237,10 +208,6 @@ describe('reaching an app from a session (app find, app call)', () => {
     expect(await attach(s.id, 'beta/board')).toEqual({ isError: true, text: expect.stringMatching(/^Not found: Project "alpha" is not trusted, so attaching apps is refused/) })
   })
 
-  /*
-   * #382 took attached apps away when the switch "Let sessions look at other sessions" went off. The switch is gone (owner
-   * decision 2026-10-20, always on): an "off" an older window sends leaves what is attached
-   */
   it('an "off" an older window sends for the session tools leaves attached apps', async () => {
     const s = await create(alpha, 'claude')
     expect((await attach(s.id, 'beta/board')).text).toMatch(/^board, \d+ tools/)
@@ -262,7 +229,6 @@ describe('reaching an app from a session (app find, app call)', () => {
 })
 
 describe('a handoff carries the attached apps (#1638)', () => {
-  /** The handoff as the window does it: the note on disk, then the successor created from the original */
   async function handOff(from: SessionInfo, t: ToolName, removesOriginal = false) {
     mgr.handoffs.writeNote(alpha, from.id, 'NOTE BODY')
     return mgr.starts.createSession({
@@ -271,7 +237,6 @@ describe('a handoff carries the attached apps (#1638)', () => {
     })
   }
 
-  /** Two projects that are apps: beta's board and gamma's ledger, both attached */
   async function withTwoApps(t: ToolName) {
     const g = repo('gamma')
     plantRoot('gamma', 'ledger')
@@ -292,13 +257,10 @@ describe('a handoff carries the attached apps (#1638)', () => {
 
     const opened = adapter.last()
     expect(opened.sessionId).toBe(heir.id)
-    // What the tool read while it started, not what a count says afterwards: the session is not known to the host yet then
     expect(adapter.startServers.get(heir.id)).toEqual(['app-board', 'app-ledger'])
     expect(servers(opened)).toEqual(['app-board', 'app-ledger'])
     expect((await call(heir.id, 'ledger', 'peek')).isError).toBe(false)
-    // A copy: the original keeps its own
     expect(servers(original)).toEqual(['app-board', 'app-ledger'])
-    // The note as the successor keeps it (its handoff marker holds what the note file says)
     const note = store.messages.loadMessages(heir.id, 20).map((m) => m.payload as { type?: string; note?: string }).find((p) => p.type === 'handoff')?.note ?? ''
     expect(note).toContain('The previous session had these apps attached.')
     expect(note).toContain('- app "beta/board" — attached to you too — handle: app-board. Its tools are yours: app(action="find", args={app: "beta/board"}) lists them.')
@@ -319,10 +281,8 @@ describe('a handoff carries the attached apps (#1638)', () => {
     claude.failNext = true
     await expect(handOff(s, 'claude')).rejects.toThrow('the tool did not start')
     expect(claude.failedId).not.toBe('')
-    // The copy was made and counted when the tool started, then the start failed
     expect(claude.startServers.get(claude.failedId)).toEqual(['app-board', 'app-ledger'])
     expect(store.settings.appSetting(`session_apps:${claude.failedId}`)).toBeNull()
-    // The original's own are as they were
     expect(store.settings.appSetting(`session_apps:${s.id}`)).not.toBeNull()
   })
 })

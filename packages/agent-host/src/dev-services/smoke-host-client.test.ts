@@ -3,11 +3,6 @@ import { SLOW } from '../../../../tooling/test-timing.js'
 import { openHost, type HostClient, type Json } from '../../scripts/host-client.mjs'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
-/**
- * The client the smoke scripts share (scripts/host-client.mjs), against the real host on a temp data folder: it starts
- * the host, says hello, makes calls, keeps the events and waits for one.
- */
-
 let data = ''
 const dirs: string[] = []
 let client: (HostClient & { host: { kill: () => boolean } }) | null = null

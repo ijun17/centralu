@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 
-/**
- * The context reading a Claude session sends at a turn's end carries the point the CLI says it compacts at, for a process Centralu's
- * control started (#1553). Through the real session: the CLI is faked, its `getContextUsage()` answers, a `result` ends a turn.
- */
 const cli = vi.hoisted(() => ({ results: 0, release: null as null | (() => void) }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
@@ -15,7 +11,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
         next: () =>
           new Promise<IteratorResult<unknown>>((resolve) => {
             if (sent) return
-            // One turn's result, once the test lets it
             cli.release = () => {
               sent = true
               resolve({ done: false, value: { type: 'result', subtype: 'success', is_error: false, duration_ms: 1, num_turns: 1, result: '', session_id: 'x', total_cost_usd: 0, usage: {}, modelUsage: {} } })
@@ -49,7 +44,6 @@ async function reading(opts: Record<string, unknown>): Promise<Extract<Normalize
 describe('the context reading a Claude session sends', () => {
   it("carries the CLI's own threshold when Centralu's control started the process, and none for a process it did not start to compact", async () => {
     expect(await reading({ autoCompactTokens: 600_000 })).toMatchObject({ used: 100_000, window: 633_000, compactAt: 600_000 })
-    // The CLI reports a threshold whether or not anyone set it
     const plain = await reading({})
     expect(plain).toMatchObject({ used: 100_000, window: 633_000 })
     expect(plain).not.toHaveProperty('compactAt')

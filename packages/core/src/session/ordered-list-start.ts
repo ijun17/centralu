@@ -1,13 +1,3 @@
-/**
- * CommonMark lets only a list starting at 1 interrupt a paragraph, so a model's `2. …` under prose is read as words in it
- * (#2242). A blank line is put in before such a line when it is read; the stored text is left as it was.
- */
-/*
- * Matched: `N.` or `N)` (N not 1 as written, `01.` too; up to nine digits) with words after, indented at most three spaces,
- * under prose at the left edge (so `2024. was the year` too, as CommonMark reads it at a paragraph's start). Left alone:
- * a line under a blank line, a heading, rule, quote, table row, HTML, a list item or its lazy lines (`2.` after `1.`), an
- * indented line, and fenced blocks.
- */
 const LIST_START = /^ {0,3}(\d{1,9})[.)][ \t]+\S/
 const ANY_LIST_START = /^ {0,3}\d{1,9}[.)][ \t]+\S/m
 const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
@@ -24,7 +14,6 @@ export function startNumberedLists(text: string): string {
   const out: string[] = []
   for (const line of text.split('\n')) {
     const [, mark = '', info = ''] = FENCE.exec(line) ?? []
-    // A fence closes on its mark alone, at least as long; with an info string it is code
     const closes = fence !== '' && mark[0] === fence[0] && mark.length >= fence.length && info.trim() === ''
     const opens = mark !== '' && !(mark[0] === '`' && info.includes('`'))
     const isFence = fence !== '' || opens
@@ -43,7 +32,6 @@ export function startNumberedLists(text: string): string {
         changed = true
         blockStart = true
       }
-      // A block whose first line is a list item is a list: its following lines are its own
       if (blockStart) inList = LIST_ITEM.test(line)
     }
     out.push(line)

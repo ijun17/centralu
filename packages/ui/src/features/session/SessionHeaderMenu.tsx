@@ -7,14 +7,6 @@ import { RowMenu } from '../sidebar/menus/RowMenu.jsx'
 import { AssistantDialogs, type AssistantAsk } from '../assistant/AssistantDialogs.jsx'
 import { AskedByRow } from './chat-rows/delegation.jsx'
 
-/**
- * The header's ⋯ menu (owner, 2026-11-12, #2213): what a session's header has to offer that is not worth a badge on every
- * session. The way back to the session that asked for this one (#371), and the Assistant's handoff and reset (#2783,
- * #2784). Drawn only when it has a row, so a session nobody asked has no empty menu.
- *
- * A plain button, not an IconButton, as the project's own ⋯ is: pressing it opens a named menu right there, so a hover tooltip
- * would be noise left overlapping the open menu. The screen-reader name stays.
- */
 export function SessionHeaderMenu({ session }: { session: SessionSummary }) {
   const [open, setOpen] = useState(false)
   const [ask, setAsk] = useState<AssistantAsk | null>(null)

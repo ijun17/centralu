@@ -12,15 +12,6 @@ import {
   type RealHost,
 } from './fixtures/real-host.js'
 
-/**
- * The real UI against a real host, through a dropped socket and a host restart (#82).
- *
- * Every other spec runs the UI on the mock platform; this one runs the web platform's real
- * RpcClient against `main.ts`, because what is under test is the seam between them: the
- * handshake, the replay cursor and the host lifetime it belongs to. Its own vite server
- * (playwright.config.ts, project `recovery`) is built pointing at the relay on 5178.
- */
-
 const PROJECT = 'p-recovery'
 const SESSION = 's-recovery'
 
@@ -36,8 +27,6 @@ test('the UI recovers from a dropped socket and from a host restart, re-reading 
   })
   const port = await freePort()
   const relay = new Relay(() => port)
-  // Started inside the try: when the relay port was taken, a host started before it was left
-  // running under pid 1 after the test failed (four of them, 2026-10-03).
   let host!: RealHost
   try {
     host = await startHost(ws, port)
@@ -62,18 +51,13 @@ test('the UI recovers from a dropped socket and from a host restart, re-reading 
     await expect(page.getByTestId('session-view')).toBeVisible()
 
     await test.step('a host restart at the same address: a new lifetime, a resync, and the gap read from the store', async () => {
-      // How far the old lifetime numbered — the page's cursor is at most this
       const { currentSeq: oldWatermark } = await hostCall(port, 'sessions.list', {})
       relay.closed = true
-      // A crash, not a shutdown: the ownership lock must be released by the operating system
       await host.kill('SIGKILL')
       await expect(connectionBanner(page)).toBeVisible()
 
-      // While nothing runs, a line lands in the stored conversation — no event will ever announce it
       withStore(ws.db, (store) => storedUserLine(store, SESSION, 'written while the host was down'))
       host = await startHost(ws, port)
-      // The new lifetime numbers past the page's old cursor before the page is back: on main the
-      // page took these as "what it missed" and never re-read the conversation
       let newWatermark = 0
       for (let i = 0; newWatermark <= oldWatermark + 2; i++) {
         await hostCall(port, 'sessions.rename', { sessionId: SESSION, name: `omega-${i}` })

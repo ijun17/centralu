@@ -3,12 +3,6 @@ import type { FullConfig } from '@playwright/test'
 import config from '../e2e/playwright.config.js'
 import warmEngine from '../e2e/warm-engine.js'
 
-/**
- * The e2e run opens the app once in its engine before any test (e2e/warm-engine.ts): on a fresh runner WebKit's first
- * page builds its caches, which took the first test of each worker past its 20 s.
- */
-
-/** A browser type that records what was opened and closed */
 function fakeEngine(log: string[], name: string) {
   return {
     launch: async () => {

@@ -14,11 +14,6 @@ describe('a call’s result', () => {
   })
 })
 
-/**
- * The text OpenCode 1.19.4 stored and streamed for its free model `big-pickle` (read in its own store and in
- * Centralu's, `smoke:opencode`, 2026-10-25): the model put its reasoning in the reply and closed it with `</think>`,
- * with no `<think>`, in each step of the first turn of a new session. The chunk boundaries are this test's own.
- */
 const LEAKED: Array<[string, string]> = [
   ['msg-1', 'The user wants me to remember a code word, run a command, then say done. Simple.</th'],
   ['msg-1', 'ink>'],

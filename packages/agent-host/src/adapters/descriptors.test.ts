@@ -1,11 +1,3 @@
-/**
- * A descriptor is an object each adapter writes for itself, so no compiler guarantees one entry per tool: these rules
- * (one descriptor per tool, no two sharing a mark, real install and login commands) are asserted across the whole
- * registry, the only place that can see every tool at once.
- *
- * The mark rule is the one that matters in use. It is drawn in a 14px square chip with no
- * label beside it, so two tools sharing a glyph are two tools a person cannot tell apart.
- */
 import { describe, expect, it } from 'vitest'
 import { createAdapters } from './registry.js'
 import { NO_GIT } from './codex/no-git.test-helpers.js'
@@ -44,7 +36,6 @@ describe('tool descriptors', () => {
   })
 })
 
-// The drift run's second direction (#270) reads every registered adapter's surface (`ShippedAdapter` requires one)
 describe('tool surfaces', () => {
   it('every shipped adapter says what its tool offers and what it limits', () => {
     for (const [tool, adapter] of createAdapters({ git: NO_GIT })) {

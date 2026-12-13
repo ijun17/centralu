@@ -4,13 +4,6 @@ import { crossWorld, type CrossHandle, type CrossWorld } from './cross-project.t
 import { addressOf, mailReader, wireHostMail } from './host-mail.test-helpers.js'
 import { PERSON } from '../kernel/address.js'
 
-/**
- * Cards in work another session gave (#676, docs/plans/mailbox.md §10.6.4): when a session has work open from others (start_agent,
- * mail to a child, send_to_session with reportBack), every one of them hears of a card it raises, once, by a Centralu
- * notice that never carries the card's text, and reads that the session waits on the person. Only the person answers a card (#2633):
- * no giver's call or mail does.
- */
-
 const QUESTION: Question = {
   question: 'Which database should the schema target?',
   header: 'Database',
@@ -19,7 +12,6 @@ const QUESTION: Question = {
 }
 const COMMAND: ApprovalDetail = { kind: 'command', command: 'rm -rf build', cwd: '/tmp' }
 
-/** The fake handle answers cards as a CLI does: the first answer lands and closes the card, a later one does not */
 function answering(h: CrossHandle) {
   const answered: { requestId: string; answers?: QuestionAnswer[]; decision?: string }[] = []
   const open = new Set<string>()
@@ -52,10 +44,6 @@ function answering(h: CrossHandle) {
   }
 }
 
-/**
- * The host's mail on the world's host, its clock the test's: a card's notice is mail (docs/plans/mailbox.md §10.6.4), given when the test runs the
- * delivery for its receiver (`deliver`)
- */
 function mailOn(w: CrossWorld) {
   const clock = { t: Date.now() }
   const m = wireHostMail(w.mgr, w.store, { now: () => clock.t })
@@ -64,9 +52,7 @@ function mailOn(w: CrossWorld) {
   return {
     m,
     read,
-    /** Centralu's notices of the cards of `session` to `giver`, oldest first */
     told: (giver: string, session: string) => read.to(addressOf(giver)).filter((x) => x.message.facts.card?.session === addressOf(session)),
-    /** The mail due for `sessionId` now is given it (past the debounce), as the delivery would; its tool takes it at once, as Claude does */
     deliver: async (sessionId: string) => {
       w.adapters.get('claude')!.handles.get(sessionId)!.acceptsAtOnce = true
       clock.t += 3_000

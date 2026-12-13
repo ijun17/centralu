@@ -7,16 +7,8 @@ import { testHost } from '../test-host.js'
 import { FakeAdapter, projectDirs } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * What a tool's adapter keeps per session (`AgentAdapter.sweepSessionFiles`, Antigravity's TEMP on Windows) goes when the
- * session is deleted for good: after the purge, and at the next host's start for a purge it did not see. A live session,
- * one being started and an archived one keep theirs
- */
-
-/** An adapter that keeps a file per session it started, and lets go of those the sweep does not keep */
 class KeepingAdapter extends FakeAdapter {
   readonly files = new Set<string>()
-  /** Run while a session is being started, after its file is made and before its handle is back */
   duringStart: (() => Promise<void>) | null = null
   override async createSession(opts: CreateSessionOpts, emit: EventSink) {
     this.files.add(opts.sessionId)
@@ -51,7 +43,6 @@ describe("a session's tool files", () => {
     const purged = await start()
     await mgr.archive.trash.trashSession(archived.id)
     await mgr.archive.trash.trashSession(purged.id)
-    // A purge whose sweep the host did not live to run
     adapter.files.add('gone')
 
     testHost(store, adapters, () => {})

@@ -8,16 +8,10 @@ import { DAY_MS } from '../kernel/time-constants.js'
 import { ToolSignIns } from '../tool-sign-ins.js'
 import { setupOfDetection } from '@cc/protocol'
 
-/**
- * The mailbox through the real `mail` tool (#2633, docs/plans/mail-kinds.md): every mail is an ask, an answer or a note, only an answer ends
- * an ask, an answer picks a choice by number, and `handled` ends a mark from either side
- */
-
 const worlds: ReturnType<typeof hostWorld>[] = []
 afterEach(() => {
   for (const w of worlds.splice(0)) w.stop()
 })
-/** Sessions by ids the tool takes (8 characters and up), each shown by its first 8 */
 const A = 'a1111111-0000-4000-8000-000000000001'
 const B = 'b2222222-0000-4000-8000-000000000002'
 const C = 'c3333333-0000-4000-8000-000000000003'
@@ -37,7 +31,6 @@ const world = (signIns?: ToolSignIns) => {
   worlds.push(w)
   return w
 }
-/** The id a send's or reply's answer names */
 const sentId = (text: string) => / as (\S+?)[.:,](?: |$)/.exec(text)?.[1] ?? ''
 const newest = (w: ReturnType<typeof world>, to: string) => w.store.mailbox.messages.feedOf(to, { limit: 1 })[0]!
 
@@ -55,7 +48,6 @@ describe('an ask', () => {
     expect(answer).toMatchObject({ sender: at(B), replyTo: id, needsReply: false, body: 'main' })
   })
 
-  // docs/plans/mail-kinds.md §2.2 rule 2: an ask or a note ends nothing, on one's own mail too; the result names the other side
   it("a note or an answer said under the caller's own mail goes on to the one it was sent to and ends nothing", async () => {
     const w = world()
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', kind: 'ask' })).text)
@@ -86,11 +78,9 @@ describe('an ask', () => {
     expect(w.row(id, at(B))).toMatchObject({ settled: null })
   })
 
-  // Design §5.3: what the agent is given, Centralu's head, end line and all, fits one read: the longest fixed text + the body limit <= 20,000
   it('gives one mail of the longest body whole, with everything Centralu adds, within 20,000 characters', async () => {
     const w = world()
     const asked = sentId((await w.tool(A, 'send', { to: B, text: `${'q'.repeat(300)}\nmore`, kind: 'ask' })).text)
-    // The body at the limit, on one line: its delivered form fits. A body of many short lines, each quoted under "> ", does not (owner question, S5.3-9)
     expect((await w.tool(B, 'reply', { mailId: asked, kind: 'answer', text: 'r'.repeat(BODY_CHARS) })).isError).toBeFalsy()
     expect((await w.tool(B, 'send', { to: A, text: 's'.repeat(BODY_CHARS), kind: 'ask' })).isError).toBeFalsy()
     for (const item of w.mail.pending(at(A))) {
@@ -120,7 +110,6 @@ describe('choices', () => {
     expect(newest(w, at(A))).toMatchObject({ body: 'it is unused', facts: { choice: { n: 2, text: 'Remove it' } } })
   })
 
-  // §2.2 rule 1: with choice and no text, the text is the choice's words, set before anything is stored
   it("an answer by choice alone takes the choice's words as its text", async () => {
     const w = world()
     const id = await asked(w)
@@ -184,7 +173,6 @@ describe('the bounds of choices (owner, #2813)', () => {
 })
 
 describe('mail to a session whose tool is signed out here (owner, #2813)', () => {
-  /** Sessions all on Claude, whose detect a test sets (a fake adapter's: no tool is signed out for it) */
   const signedOutWorld = () => {
     const detects: boolean[] = []
     const found = { loggedIn: true }
@@ -212,7 +200,6 @@ describe('mail to a session whose tool is signed out here (owner, #2813)', () =>
     expect(detects).toEqual([])
     signIns.observe(outFor(B))
     expect((await w.tool(A, 'send', { to: B, text: 'Ready now?', kind: 'ask' })).isError).toBeFalsy()
-    // The detect cleared the fact: the next send asks none
     expect((await w.tool(A, 'send', { to: B, text: 'And now?', kind: 'ask' })).isError).toBeFalsy()
     expect(detects).toEqual([true])
   })
@@ -317,7 +304,6 @@ describe('find and read', () => {
     expect((await w.tool('orc', 'read', { mailId: q })).isError).toBeFalsy()
   })
 
-  // Design §3 read: no mailId reads the unread mail up to 20,000 characters, and counts what is left for the next read
   it('a read with no mailId stops at one read\'s worth, says how many are left, and the next read gives them', async () => {
     const w = world()
     const ids: string[] = []
@@ -332,7 +318,6 @@ describe('find and read', () => {
     expect(next).not.toContain('more: read again')
   })
 
-  // Design §5.3: the 20,000 counts the whole text delivered (heads, "> " lines, the W10 line), not the bodies alone
   it('counts what Centralu adds around each mail against one read', async () => {
     const w = world()
     const ids: string[] = []
@@ -358,7 +343,6 @@ describe('find and read', () => {
     expect(w.row(q, at(B))?.readAt).not.toBeNull()
   })
 
-  // #2683: an ask settled before its reader saw it says why it needs nothing now, not that it needs an answer
   it('an ask its sender withdrew, or one handled, says so in place of needing an answer, with no choices or answer line; an open one still needs it', async () => {
     const w = world()
     const whole = async (id: string) => (await w.tool(B, 'read', { mailId: id })).text
@@ -372,7 +356,6 @@ describe('find and read', () => {
     expect(await head(handled)).toBe(`[Centralu] Ask from agent "alpha" (a1111111). Handled; it needs no answer. Id: ${handled}`)
     const open = sentId((await w.tool(A, 'send', { to: B, text: 'Which one?', kind: 'ask' })).text)
     expect(await head(open)).toBe(`[Centralu] Ask from agent "alpha" (a1111111). Needs your answer. Id: ${open}`)
-    // Only the open one is told how to answer
     expect([await whole(withdrawn), await whole(handled), await whole(open)].map((t) => t.includes('Reply with kind "answer"'))).toEqual([false, false, true])
     expect(await whole(withdrawn)).not.toContain('Choices (answer with choice')
   })
@@ -385,13 +368,11 @@ describe('find and read', () => {
     const read = (await w.tool(A, 'read', { mailId: reply.id })).text
     expect(read).toContain(`[Centralu] Answer from agent "beta" (b2222222) to your ${q} "Which branch?". Needs no reply. Id: ${reply.id}\n> main`)
     expect(read).not.toContain('It ends your')
-    // The one mail it answers, not the chain above it (design §3 read)
     expect(read.match(/^It answers: /gm)).toHaveLength(1)
     expect(read).toContain(`It answers: ${q} to "beta" (b2222222),`)
   })
 })
 
-/** The store, its tables readable: a row the mailbox's reads never show (a recipient row without its mail) is counted here */
 class Readable extends Store {
   get raw(): Database.Database {
     return this.db
@@ -406,7 +387,6 @@ describe('the sweep', () => {
     const id = sentId((await w.tool(A, 'send', { to: B, text: 'Which branch?', kind: 'ask' })).text)
     const rows = () => store.raw.prepare<[string], { n: number }>(`SELECT COUNT(*) AS n FROM mail_recipients WHERE message_id = ?`).get(id)?.n
     expect(rows()).toBe(1)
-    // Past the longest any mail is kept, waiting or not
     w.clock.t += 181 * DAY_MS
     expect(w.mail.sweep()).toEqual({ messages: 1 })
     expect(rows()).toBe(0)

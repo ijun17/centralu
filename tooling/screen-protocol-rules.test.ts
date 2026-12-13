@@ -5,11 +5,6 @@ import { cruise } from 'dependency-cruiser'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import config from './dependency-cruiser.cjs'
 
-/*
- * dependency-cruiser's two rules for the screen's protocol entry (#1648). They resolve a specifier to a file, so a relative path
- * into the protocol package is caught, which the lint guard (it reads the specifier) cannot do; an alias is the file it names too
- * (probed on the repository's own tree, where tsconfig.json's paths resolve it). Run on a small tree of its own, laid out like the repository's.
- */
 const FILES: Record<string, string> = {
   'packages/protocol/src/client.ts': 'export const A = 1\n',
   'packages/protocol/src/index.ts': 'export const B = 2\n',
@@ -28,8 +23,6 @@ const FILES: Record<string, string> = {
 
 let root = ''
 beforeAll(() => {
-  // Its real path: macOS's tmpdir is under /var, a link to /private/var, and dependency-cruiser names a file it resolved by
-  // where the link leads, so a test-helper read from a linked root came out as a path out of the tree
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-screen-protocol-')))
   for (const [file, text] of Object.entries(FILES)) {
     mkdirSync(dirname(join(root, file)), { recursive: true })

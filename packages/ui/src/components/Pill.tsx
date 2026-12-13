@@ -1,14 +1,5 @@
 import type { HTMLAttributes, MouseEventHandler, ReactNode } from 'react'
 
-/**
- * The capsule (docs/design-system.md §11): a `<button>` with `onClick`, else a `<span>`. `line` is the one size whose
- * words wrap: a sentence in a pane that may be narrow would otherwise push the conversation wide.
- *
- * Edges by urgency (§1): `quiet` a hairline, nothing to do (Updating…); `live` pressable, nothing urgent (Update);
- * `solid` the signal ink, waiting on the person; `dashed` the signal ink, failed and waiting (Update failed). An edge
- * that waits is the signal at full strength, the brightest line on screen exactly then. `tone` overrides each edge's
- * ink when the content should speak louder (`signal` keeps a waiting count's glow, `bright` is the same white without).
- */
 export const PILL_EDGES = ['quiet', 'live', 'solid', 'dashed'] as const
 type PillEdge = (typeof PILL_EDGES)[number]
 export const PILL_TONES = ['signal', 'bright', 'ink', 'muted', 'faint'] as const
@@ -23,10 +14,8 @@ const EDGE: Record<PillEdge, string> = {
   dashed: 'border-dashed border-ink-signal',
 }
 
-/** Each edge's own ink. A failure is written in the brightest ink, without the glow of something waiting */
 const EDGE_TONE: Record<PillEdge, PillTone> = { quiet: 'muted', live: 'ink', solid: 'ink', dashed: 'bright' }
 
-/** `signal` is the class the brightest ink wears with its glow (styles/index.css), which a waiting count keeps */
 const TONE: Record<PillTone, string> = {
   signal: 'signal',
   bright: 'text-ink-signal [text-shadow:none]',
@@ -47,10 +36,8 @@ function pillClass({
   tone,
   pressable = false,
 }: { edge?: PillEdge; size?: PillSize; tone?: PillTone; pressable?: boolean } = {}): string {
-  // The bar's translucent fill, except on a failure, which stands on the bar's own ground (the update line's)
   const fill = size === 'bar' && edge !== 'dashed' ? 'bg-surface-hover/30' : ''
   return [
-    // A capsule never breaks its words: the text beside it wraps instead. A line is the text, so it wraps
     'items-center rounded-full border transition-colors',
     size === 'line' ? 'inline-flex min-w-0 break-words' : 'flex shrink-0 whitespace-nowrap',
     SIZE[size],
@@ -68,7 +55,6 @@ type Common = {
   size?: PillSize
   tone?: PillTone
   children: ReactNode
-  /** Placement only, as with Button */
   className?: string
 }
 

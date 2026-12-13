@@ -6,24 +6,15 @@ import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
 const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
-/** One page of the Inbox's "All mail", as the host's (`MailPerson`) */
 const FEED_PAGE = 50
 
-/** A mock session as a mailbox party: `session:mock/<id>`, named by what the test gives */
 export function mockSessionParty(sessionId: string, name: string, state = 'idle'): MailParty {
   return { address: `session:mock/${sessionId}`, kind: 'session', sessionId, name, state }
 }
 
-/** A mail as the mock keeps it: what the window reads, and whether its one recipient still owes a reply */
 type Kept = { item: MailItem; owed: boolean }
 
-/**
- * The person's mailbox (design §8), in memory: one mail at a time, with the host's rules a screen shows (the marks of a mail, what a reply
- * and Done take off, what a read reads) and none of the delivery. `tooling/mail-mock-parity.test.ts` plays one script on this and on the
- * host's `MailPerson` and compares what the window reads, so the two cannot drift
- */
 export class MailMock {
-  /** Oldest first */
   private readonly mails: Kept[] = []
 
   constructor(
@@ -31,7 +22,6 @@ export class MailMock {
     private readonly emit: Emit,
   ) {}
 
-  /** Puts a mail in the mailbox, to the person unless `to` says otherwise, needing a reply unless `needsReply` is false; its id */
   seed(spec: { from: MailParty; body: string; to?: MailParty; needsReply?: boolean; choices?: string[]; replyTo?: string }): string {
     const to = spec.to ?? PERSON
     const id = this.write({ sender: spec.from, to, body: spec.body, needsReply: spec.needsReply ?? true, ...(spec.choices ? { choices: spec.choices } : {}), ...(spec.replyTo ? { replyTo: spec.replyTo } : {}) })
@@ -41,7 +31,6 @@ export class MailMock {
 
   private write(m: { sender: MailParty; to: MailParty; body: string; needsReply: boolean; choices?: string[]; replyTo?: string; choice?: { n: number; text: string } }): string {
     const id = `mock.m_${this.clock.next()}`
-    // As the host's store: a reply is in its target's chain, anything else starts one
     const target = m.replyTo === undefined ? undefined : this.mails.find((k) => k.item.id === m.replyTo)
     const item: MailItem = {
       id,
@@ -68,17 +57,14 @@ export class MailMock {
     return k
   }
 
-  /** As `MailPerson`'s item: a copy, its mark up while its recipient owes a reply, with its chain's size */
   private shown(k: Kept): MailItem {
     return { ...k.item, needsReply: k.owed, chainSize: this.chainOf(k).length }
   }
 
-  /** Its reply chain, first to last */
   private chainOf(k: Kept): Kept[] {
     return this.mails.filter((m) => m.item.rootId === k.item.rootId)
   }
 
-  /** The person acted on a mail sent to them: read, as the host reads it (`MailPerson.answer`, `done`) */
   private readBy(k: Kept): void {
     if (k.item.to.kind === 'person') k.item.unread = false
   }
@@ -97,7 +83,6 @@ export class MailMock {
     },
     read: async (id) => {
       const k = this.must(id)
-      // Opening a mail reads its whole chain, as the host's `MailPerson.read`
       const chain = this.chainOf(k)
       const unread = chain.filter((c) => c.item.unread)
       for (const c of unread) c.item.unread = false
@@ -112,7 +97,6 @@ export class MailMock {
     },
     answer: async (id, text, choice) => {
       const k = this.must(id)
-      // As `MailPerson.answer`: a choice is one of the mail's by number; 0, which the window's reply mode sends with words of its own, is an answer in words
       const { choices } = k.item
       const n = choice ? choice : undefined
       if (!choices && n !== undefined) throw mockError(offersNoChoices(id), 'refused')
@@ -120,7 +104,6 @@ export class MailMock {
       const picked = choices && n !== undefined ? { n, text: choices[n - 1] ?? '' } : undefined
       const to = k.item.sender.kind === 'person' ? k.item.to : k.item.sender
       const sent = this.write({ sender: PERSON, to, body: text, needsReply: false, replyTo: id, ...(picked ? { choice: picked } : {}) })
-      // As `Mailbox.reply`: only a mark still up is taken off, as answered
       if (k.owed) k.item.answered = true
       k.owed = false
       this.readBy(k)

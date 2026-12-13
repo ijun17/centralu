@@ -1,12 +1,9 @@
 import type { AlertKind, SystemPort, WindowAction } from '../ports/index.js'
 import { badgeCount } from '../capabilities.js'
 
-/** The OS side the mock stands in for: notifications, the dock badge, pickers, the window and app links */
 export class SystemMock {
   nextPickedDirectory: string | null = '/tmp/picked'
-  /** Null: the person cancelled */
   nextPickedFile: string | null = '/tmp/picked.zip'
-  /** As a shell refusing the dialog (#972) */
   pickFails: string | null = null
   readonly pickedFileAsks: { title: string; extensions: string[] }[] = []
   readonly notifications: { title: string; body: string }[] = []
@@ -34,7 +31,6 @@ export class SystemMock {
       this.openedUrls.push(url)
     },
     startWindowDrag: async () => {
-      // So a test sees "tried to move a panel, but the window moved"
       this.windowDrags++
     },
     setWindowAppearance: async (scheme, background) => {
@@ -54,6 +50,5 @@ export class SystemMock {
   windowDrags = 0
   windowAppearance: { scheme: 'dark' | 'light' | null; background: string } | null = null
 
-  /** It has to ring even if the banner is dead */
   alerts: { kind: AlertKind; sound: boolean }[] = []
 }

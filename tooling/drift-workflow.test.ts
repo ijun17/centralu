@@ -1,28 +1,9 @@
-/**
- * The drift workflow fires four times a month with nobody watching it start, and its
- * whole value is red-when-the-vendor-moves. Nothing else checks the ways it can keep
- * running while meaning nothing — each test here pins one of them:
- *
- * - It runs pnpm scripts by name; a rename in package.json (or a deleted script file)
- *   turns the schedule into a weekly red run about our own typo, which trains everyone
- *   to ignore the only signal the job produces.
- * - It exists to check the LATEST published vendor surfaces (#46's decision) — the
- *   pinned versions are `pnpm verify`'s job. Someone "fixing" a red drift run by
- *   pinning a version would make every future run green and meaningless, silently.
- * - The Claude check is only about the package the adapter actually imports; if
- *   agent-host ever migrates SDK packages, the check must fail loudly instead of
- *   faithfully watching the abandoned one.
- * - It is detect-and-report only. A `push:` or `pull_request:` trigger would let a
- *   vendor's release day block unrelated PRs — drift is information, not a gate.
- */
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 
 const WORKFLOW = '.github/workflows/drift.yml'
 const at = (p: string) => new URL(`../${p}`, import.meta.url)
 const text = readFileSync(at(WORKFLOW), 'utf8')
-// Comments dropped — same honest line scan as release-workflow.test.ts, and for the
-// same reason: the repo has no YAML parser and three greps do not justify one.
 const live = text
   .split('\n')
   .filter((l) => !l.trim().startsWith('#'))
@@ -32,7 +13,6 @@ const scripts = (
   JSON.parse(readFileSync(at('package.json'), 'utf8')) as { scripts: Record<string, string> }
 ).scripts
 
-// `pnpm install` is pnpm's own command (the surface job needs the workspace), not a script
 const invoked = [...live.matchAll(/\bpnpm ([a-z][a-z0-9:._-]*)/g)]
   .map((m) => m[1])
   .filter((n): n is string => n !== undefined && n !== 'install')
@@ -73,7 +53,7 @@ describe('the checks target the latest published surfaces, not the pins', () => 
   })
 
   it('the claude check installs at @latest', () => {
-    expect(drift).toContain('@latest')
+    expect(drift).toContain("process.argv[2] ?? 'latest'")
   })
 
   it('the claude check watches the package agent-host actually depends on', () => {

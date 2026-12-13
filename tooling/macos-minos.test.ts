@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-// @ts-expect-error Plain JavaScript, run directly by node in build.yml.
 import { compareVersions, minosOf, minosProblems } from '../scripts/macos-minos.mjs'
 
 const build = (minos: string) => `Load command 8\n      cmd LC_UUID\n  cmdsize 24\nLoad command 9\n      cmd LC_BUILD_VERSION\n  cmdsize 32\n platform 1\n    minos ${minos}\n      sdk 15.5\n   ntools 1\n`
@@ -36,7 +35,6 @@ describe('the Mach-O files under a folder', () => {
     return dir
   }
   const macho = Buffer.from('cffaedfe00000000', 'hex')
-  // The fake `otool` answers by file name, so no macOS is needed
   const answers = (table: Record<string, string>) => (path: string) => table[basename(path)] ?? ''
 
   it('passes when every one asks for the supported macOS or less, add-ons and helpers included', () => {

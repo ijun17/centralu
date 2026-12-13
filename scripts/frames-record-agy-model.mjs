@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Runs `agy acp` for a recording with a model chosen (`scripts/frames-record-agy.mts`): the agent starts on its default, which is a
- * dearer model than a recording needs, and the ACP adapter sets none of its own. After the answer to `session/new` or `session/load`
- * this asks the agent for `session/set_model` and swallows the answer, so the adapter sees what it sees from a plain `agy acp` bar the
- * model the turns run on. Everything else goes through as it is, in both directions.
- *
- *   node frames-record-agy-model.mjs <model id> <command> [argument ...]
- */
 import { spawn } from 'node:child_process'
 
 const [model, command, ...args] = process.argv.slice(2)
@@ -26,9 +18,7 @@ child.stdout.on('data', (chunk) => {
     let frame = null
     try {
       frame = JSON.parse(line)
-    } catch {
-      // Not JSON: passed on as it is
-    }
+    } catch {}
     if (frame?.id === OWN_ID) continue
     process.stdout.write(line)
     const sessionId = frame?.result?.sessionId

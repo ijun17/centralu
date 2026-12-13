@@ -34,7 +34,6 @@ beforeEach(() => {
   state.requests.length = 0
   state.sandbox = undefined
   state.config = {}
-  // By its long path (tempRoot): on Windows git's own paths expand 8.3 short names (RUNNER~1)
   root = tempRoot('cc-codex-sandbox-')
   main = join(root, 'main')
   worktree = join(root, 'child')
@@ -71,7 +70,6 @@ describe('Codex worktree sandbox (#582)', () => {
         }, () => {})
         const params = state.requests.find((r) => r.method === (resume ? 'thread/resume' : 'thread/start'))!.params!
         expect(params.config).toMatchObject({ 'sandbox_workspace_write.writable_roots': [join(main, '.git')] })
-        // Whether the sandbox reaches the network is the person's own Codex setting: Centralu sets nothing there (owner 12-06)
         expect(params.config).not.toHaveProperty('sandbox_workspace_write.network_access')
         expect(params.approvalPolicy).toBe(preset === 'auto' ? 'never' : undefined)
         expect(params.sandbox).toBe(preset === 'auto' ? 'danger-full-access' : undefined)

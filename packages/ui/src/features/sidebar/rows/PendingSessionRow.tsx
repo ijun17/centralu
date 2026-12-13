@@ -5,16 +5,9 @@ import { Fold } from '../../../components/Fold.jsx'
 import { INDENT, rowButton } from '../layout.js'
 import { ToolMark } from '../marks/ToolMark.jsx'
 
-/**
- * The row a one-click start (`startSessionNow`) puts in the session's place until the session comes (#2786): the tool it
- * starts and the name the session will have, dimmed, taking no click. The session's own row replaces it at once, as the host
- * tells of it before it answers; a refusal folds it away beside the toast that says why
- */
 export function PendingSessionRow({ projectId, sessions }: { projectId: string; sessions: readonly SessionSummary[] }) {
   const starting = useStore((s) => s.startingSessions[projectId])
-  // The block lists its places' sessions too (#2677); the start is in the project itself, as `had` is
   const came = !!starting && sessions.some((s) => s.projectId === projectId && !starting.had.includes(s.id))
-  // The tool stays drawn while the row folds away
   const [tool, setTool] = useState('')
   if (starting?.tool && starting.tool !== tool) setTool(starting.tool)
   return (

@@ -1,27 +1,13 @@
 import { agentLook, atRest, isAssistantKind, type BackgroundTask, type DirectoryEntry, displayName } from '@cc/protocol'
 
-/**
- * Finding the recipient across machines (#2067 item 3, docs/plans/linked-mail.md §8): one directory of sessions, this
- * host's and those it reaches over its links, searched by words and answered in few lines a model reads cheaply.
- *
- * The directory is what the host already lists, never a second record: its own sessions (`listSessions`), on a hub each
- * linked machine's from the mirror it keeps (`LinkedMachine.lastKnown`). The ranking is one function, so every side ranks alike.
- */
-
-/** A directory entry with the machine it came from on a hub (its link's id), which a hub leaves out of that machine's own search */
 export type FoundEntry = DirectoryEntry & { machineId?: string }
 
-/** What a session of a host is to a sender, in one word a search can name */
 export function roleOf(s: { kind: string; askedBy?: string | null | undefined; startedFromHub?: boolean | undefined }): string {
   if (isAssistantKind(s.kind)) return 'assistant'
   if (s.kind === 'coordinator') return 'coordinator'
   return s.askedBy || s.startedFromHub ? 'child' : 'session'
 }
 
-/**
- * A session as the directory lists it: where it stands as agent_session says it (`agentLook`), and busy unless at rest
- * (`atRest`, #2158). One paused on its own background work (#2146) is busy, and says `paused`
- */
 export function entryOf(
   s: {
     id: string
@@ -54,10 +40,6 @@ export function entryOf(
 
 const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
 
-/**
- * How well an entry matches the words, or null when one word matches nothing: a word in the name counts most, then in the
- * project, the machine, and the role or state. The whole query as the exact name counts above all
- */
 export function scoreOf(e: DirectoryEntry, query: string): number | null {
   const words = wordsOf(query)
   const name = e.name.toLowerCase()
@@ -70,7 +52,6 @@ export function scoreOf(e: DirectoryEntry, query: string): number | null {
   return score
 }
 
-/** The entries that match, best first: by score, then at work now, then the most recently waiting or started */
 export function ranked(entries: readonly FoundEntry[], query: string): FoundEntry[] {
   return entries
     .flatMap((e) => {

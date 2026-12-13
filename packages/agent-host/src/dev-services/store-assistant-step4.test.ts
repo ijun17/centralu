@@ -1,10 +1,3 @@
-/**
- * The Assistant rename's step 4 in the store (#2133, docs/plans/assistant-rename.md §3.2): v69 copies the old forms into
- * the new ones once, deleting a new settings key whose old key is gone, and raises the store's floor to 68, not to its own
- * version: the build of v68 (beta.54 on), which writes both forms, still opens the store, and a build of v67 or before,
- * which writes only the old form, does not. Step 74 (#2258) raises the floor to 70, so the store this checks is the one the build of v73 leaves.
- * Read through the rows: since #2532 the live settings read only the new key, and step 79 deletes the old ones.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -12,12 +5,9 @@ import { Store, StoreTooNewError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
 const LATEST = new Store().latestKnownVersion
-/** The last build whose store's floor step 69 sets */
 const V73 = 73
-/** The newest step the next store knows */
 let newest = LATEST
 
-/** The store as the build of `newest` opens it */
 class Build extends Store {
   protected override migrationSteps(): MigrationStep[] {
     return super.migrationSteps().filter((s) => s.to <= newest)
@@ -47,10 +37,6 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) await removeTree(d)
 })
 
-/**
- * The file as the build of v68 serves it, the way another build writes it: v68 runs no step on a store of a later
- * version (the floor admits it), so this changes only what `f` does
- */
 function raw<T>(file: string, f: (db: Database.Database) => T): T {
   const s = open(68, file)
   try {
@@ -65,7 +51,6 @@ const put = (db: Database.Database, key: string, value: string) =>
   db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value)
 const del = (db: Database.Database, key: string) => db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(key)
 
-/** A store the build of v68 left: it writes every renamed setting under both keys */
 function v68Store(): string {
   const file = storeFile()
   const s = open(68, file)
@@ -81,7 +66,6 @@ function v68Store(): string {
 describe('#2133 step 4 in the store: v69', () => {
   it('keeps what the person removed: a key deleted under its old name only is deleted under its new name too', () => {
     const file = v68Store()
-    // The writes of a build that deletes the old key alone (the last skill removed, the Assistant's tool reset) and leaves the new one
     raw(file, (db) => {
       del(db, 'orchestrator_skills')
       del(db, 'orchestrator_tool')
@@ -89,7 +73,6 @@ describe('#2133 step 4 in the store: v69', () => {
     const s = open(V73, file)
     try {
       expect([row(s.raw, 'assistant_skills'), row(s.raw, 'assistant_tool')]).toEqual([null, null])
-      // What was not removed is kept under both keys
       expect(row(s.raw, 'assistant_skill_proposals')).toBe('[{"name":"p","content":"y"}]')
       expect(row(s.raw, 'orchestrator_skill_proposals')).toBe('[{"name":"p","content":"y"}]')
       expect(row(s.raw, 'assistant_mcp_proposals')).toBe('[{"name":"m"}]')
@@ -140,7 +123,6 @@ describe('#2133 step 4 in the store: v69', () => {
 
     expect(() => open(67, file)).toThrow(StoreTooNewError)
     expect(() => open(67, file)).toThrow(/can be read from store version 68 on; this Centralu knows store versions up to 67/)
-    // The refusal changed nothing
     raw(file, (db) => expect([db.pragma('user_version', { simple: true }), row(db, 'min_reader_version')]).toEqual([V73, '68']))
   })
 })

@@ -11,16 +11,8 @@ import { call, FILL } from '../../kernel/call-shape.js'
 import { projectLabel } from '../../kernel/session-ref.js'
 import { flowAnswer, command } from './command.js'
 
-/*
- * Projects: making and adding them, their trust, and reading one's files and git. The card is the permission for a new
- * project (#515, #1220): the sessions module makes or registers nothing until the person approves, so an instruction carried in
- * through a session read or search reaches, at most, a card with the full path on it.
- */
-
 const PROJECT = z.string().describe('Its name or id, from list_projects.')
 
-/** Where to start work in a project just made or added */
-/** `web-shop (p_3f2a91c0)`, and the machine it is on */
 const made = (r: { projectId: string; name: string; machine?: string }) => `${projectLabel({ id: r.projectId, name: r.name })}${r.machine ? ` on ${r.machine}` : ''}`
 
 const startIn = (projectId: string) => `Start work in it with ${call('sessions', 'create', { project: projectId, task: FILL })}.`
@@ -40,7 +32,6 @@ export const PROJECTS = [
       machine: z.string().optional().describe('A linked machine to make it on, by the name list_machines gives; this computer if omitted.'),
     }),
     run: async (args, ctx) => {
-      // An empty folder in the default location holds nothing to run and sits in no one's repository, so it is made at once (#2643)
       const folder = args.name ?? ''
       const git = trimmed(args.git)
       if (!folder.trim() && !git) return { text: 'Give a name: the new folder is named by it, and so is the project.', isError: true }
@@ -50,7 +41,6 @@ export const PROJECTS = [
       const machine = trimmed(args.machine)
       const r = await ctx.projects.createProjectWhere(ctx.sessionId, { name: folder, ...(parent ? { parent } : {}), ...(source ? { source } : {}), ...(machine ? { machine } : {}) }, ctx.signal)
       if (!r.ok) return { text: 'said' in r ? nothingWas('made', acrossRefused(r.said)) : r.error, isError: true }
-      // The names come back JSON-quoted: the folder's name is whatever the model was given
       return {
         text:
           `Made the project ${made(r)}, ${git ? `a clone of ${trustedJsonText(git)}` : 'an empty folder'} at ${trustedJsonText(r.path)}. ${startIn(r.projectId)}`,
@@ -104,14 +94,10 @@ export const PROJECTS = [
   }),
 ]
 
-/** A path the project holds, quoted and escaped but not cut: the end of a path is what tells two files apart */
-
-/** The housekeeping answers of the projects area: git state and file search */
 export const PROJECT_HOUSEKEEPING_TEXTS = {
   git: ({ label, path, status, origin }) => {
     const g = status.git
     if (status.unreachable) return `${label}: its machine cannot be reached just now, so its git state is not known.`
-    // The host says no git state for a folder that is no repository
     if (!g) return `${label}: ${shownPath(path)} is not a git repository.`
     if (g.denied) return `${label}: the folder cannot be read (access was refused).`
     const changed = g.unknown ? 'changes not counted' : `${counted(g.changedFiles, 'changed file')}${g.more ? ' or more' : ''}`
@@ -123,15 +109,12 @@ export const PROJECT_HOUSEKEEPING_TEXTS = {
     paths.length ? [`${counted(paths.length, 'file')} of ${label} match ${shown(query)}:`, ...paths.map((p) => `- ${shownPath(p)}`)].join('\n') : `No file of ${label} matches ${shown(query)}.`,
 } satisfies Partial<HousekeepingTexts>
 
-/** How many rows of a list name their items; the rest are counted */
 const ROWS = 50
 
-/** The first rows of a list (`max`, 50 unless a list says), then how many more */
 export function rows<T>(items: readonly T[], line: (t: T) => string, max = ROWS): string[] {
   return [...items.slice(0, max).map(line), ...(items.length > max ? [`- and ${items.length - max} more`] : [])]
 }
 
-/** The trust answers of the projects area: the projects and their trust */
 export const PROJECT_TRUST_TEXTS = {
   projects: (all) => {
     const away = awayLine(all, 'the projects')

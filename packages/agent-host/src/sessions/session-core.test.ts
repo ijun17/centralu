@@ -1,16 +1,16 @@
 import type { SessionInfo } from '@cc/protocol'
 import type { SessionHandle } from '../adapters/contract.js'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { SessionTable, type SessionCore } from './session-core.js'
 
-/** The most members the core gives the modules it wires: a new one is a change of what the core is (session-core.ts) */
+type Same<A, B> = (<V>() => V extends A ? 1 : 2) extends <V>() => V extends B ? 1 : 2 ? true : false
+type WritableKeys<T> = { [K in keyof T]-?: Same<Pick<T, K>, { -readonly [P in K]: T[P] }> extends true ? K : never }[keyof T]
+
 const MOST_MEMBERS = 15
 
-/** session-core.ts as written, read by the build that runs the test */
 const [SOURCE = ''] = Object.values(import.meta.glob<string>('./session-core.ts', { query: '?raw', import: 'default', eager: true }))
 
-/** The members `SessionCore` declares, read from its source */
 function coreMembers(source: string): string[] {
   const file = ts.createSourceFile('session-core.ts', source, ts.ScriptTarget.Latest, true)
   const core = file.statements.find((s): s is ts.TypeAliasDeclaration => ts.isTypeAliasDeclaration(s) && s.name.text === 'SessionCore')
@@ -32,14 +32,11 @@ describe('SessionCore', () => {
   })
 })
 
-/** A module's place: what it is given of the core's rows, which the build refuses to write any other way */
 function moduleWrites(core: Pick<SessionCore, 'meta' | 'writeSession'>, sessionId: string): void {
   const m = core.meta.get(sessionId)
   if (!m) return
-  // @ts-expect-error a module does not assign a row's field: SessionCore.writeSession does
-  m.name = 'renamed'
-  // @ts-expect-error nor puts a row in the core's map
-  core.meta.set(sessionId, m)
+  expectTypeOf<WritableKeys<typeof m>>().toEqualTypeOf<never>()
+  expectTypeOf(core.meta).not.toHaveProperty('set')
   core.writeSession(m, { name: 'renamed' })
 }
 
@@ -80,7 +77,6 @@ describe('the core\'s rows (SessionTable)', () => {
     expect(table.assistantId()).toBe('b')
   })
 
-  // A handoff or reset of the Assistant (#2783, #2784) makes its successor before it archives the one before
   it('names the newest Assistant while two stand, whichever came in first, and never a project assistant', () => {
     const table = new SessionTable()
     table.putSession(row('new', { kind: 'assistant', projectId: null, createdAt: 20 }))

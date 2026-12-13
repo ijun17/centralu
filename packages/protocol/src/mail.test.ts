@@ -8,7 +8,6 @@ describe("a hub's offer (#2268)", () => {
     const answer = RpcMethods['host.hubOffer'].result
     expect(answer.parse({ ok: true, mail: true, host: 'hub-bbbb2222' })).toMatchObject({ host: 'hub-bbbb2222' })
     expect(answer.safeParse({ ok: true, host: 'x'.repeat(201) }).success).toBe(false)
-    // An older machine says none
     expect(answer.parse({ ok: true, mail: true })).not.toHaveProperty('host')
   })
 })

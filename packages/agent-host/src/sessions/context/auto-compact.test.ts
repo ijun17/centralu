@@ -6,10 +6,6 @@ import { FakeHandle, managerWorld } from '../manager.test-helpers.js'
 import { trustedProject } from '../trusted-project.test-helpers.js'
 import { ModelWindows, autoCompactTokens } from './auto-compact.js'
 
-/**
- * Where agents compact by themselves is Centralu's setting (#1376): a share of the model's window, 65% unless changed, for
- * Claude and Codex alike, and nothing at all when the person turns Centralu's control off.
- */
 const on = DEFAULT_AUTO_COMPACT
 
 describe('autoCompactTokens', () => {
@@ -33,7 +29,6 @@ describe('the setting as stored', () => {
     expect(autoCompactOf({})).toEqual({ controlled: true, share: 0.65, idleShare: 0.4, nudge: true, nudgeFirst: 0.45, nudgeSecond: null })
     expect(readAutoCompact({ controlled: false })).toEqual({ controlled: false, share: 0.65, idleShare: 0.4, nudge: true, nudgeFirst: 0.45, nudgeSecond: null })
     expect(readAutoCompact({ share: 0.75 })).toEqual({ controlled: true, share: 0.75, idleShare: 0.4, nudge: true, nudgeFirst: 0.45, nudgeSecond: null })
-    // A value from another build or a hand edit lands inside the range, or is no choice at all
     expect(readAutoCompact({ share: 5 }).share).toBe(0.95)
     expect(readAutoCompact({ share: 0.01 }).share).toBe(0.2)
     expect(readAutoCompact({ controlled: 'no', share: 'half' })).toEqual({ controlled: true, share: 0.65, idleShare: 0.4, nudge: true, nudgeFirst: 0.45, nudgeSecond: null })
@@ -41,7 +36,6 @@ describe('the setting as stored', () => {
   })
 
   it('keeps the values a person chose, and the reminders default to 45% and 10 points under the share', () => {
-    // The defaults moved from 60%, 30% and 30%: someone who set those keeps them
     const chosen = { controlled: true, share: 0.6, idleShare: 0.3, nudge: true, nudgeFirst: 0.3, nudgeSecond: null }
     expect(readAutoCompact(chosen)).toEqual(chosen)
     expect(nudgeShares(DEFAULT_AUTO_COMPACT)).toEqual({ first: 0.45, second: 0.55 })
@@ -80,7 +74,6 @@ describe('ModelWindows', () => {
 
   it("a reading from a process started with the setting that is below its ceiling is the model's real window, even when a larger one was known", () => {
     const w = new ModelWindows(settings())
-    // 1M learnt under the alias, then the alias moved to a 200k model: the CLI reports 200,000 under a ceiling of 633,000
     w.note(m('a', 'haiku', 'claude'), 1_000_000, 'claude-haiku-5-5')
     w.started('a', 633_000)
     w.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
@@ -90,14 +83,11 @@ describe('ModelWindows', () => {
   it('a reading at the ceiling is only "at least": the record stands for the same model, and is dropped for another so it can rise', () => {
     const w = new ModelWindows(settings())
     w.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    // The same model reports the ceiling it was given: the record is not lowered
     w.started('a', 153_000)
     w.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-4-5')
     expect(w.of(m('a', 'haiku', 'claude'))).toBe(200_000)
-    // The alias now means a 1M model: a 200k record would make it compact at 10% for ever, so it goes and is learnt again
     w.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-5-5')
     expect(w.of(m('a', 'haiku', 'claude'))).toBeNull()
-    // The next start passes nothing; its reading is the real window
     w.started('a', null)
     w.note(m('a', 'haiku', 'claude'), 1_000_000, 'claude-haiku-5-5')
     expect(w.of(m('a', 'haiku', 'claude'))).toBe(1_000_000)
@@ -114,9 +104,7 @@ describe('ModelWindows', () => {
     const store = settings()
     const before = new ModelWindows(store)
     before.note(m('a', 'haiku', 'claude'), 200_000, 'claude-haiku-4-5')
-    // Started at 60%: it can report 153,000 at most
     before.started('a', 153_000)
-    // The share is raised to 80% and the host is swapped: the new host would compute 155,400, but the process still has 153,000
     const after = new ModelWindows(store)
     after.started('a', 155_400, true)
     after.note(m('a', 'haiku', 'claude'), 153_000, 'claude-haiku-4-5')
@@ -156,7 +144,6 @@ describe('ModelWindows', () => {
     w.forget('a')
     expect(w.ceilingOf('a')).toBeNull()
     expect(store.appSetting('auto_compact_ceiling:a')).toBeNull()
-    // A host that adopts it now finds no ceiling: it can only say "at least"
     const after = new ModelWindows(store)
     after.started('a', 155_400, true)
     expect(after.ceilingOf('a')).toBeNull()
@@ -195,11 +182,9 @@ describe('ModelWindows', () => {
 
     it("is only the tool's reading, said to be capped, when the reading is at the ceiling and the model's window is not known", () => {
       const w = new ModelWindows(settings())
-      // An adopted process without a kept ceiling can only say "at least"
       w.started('a', 155_400, true)
       w.note(claude('a'), 153_000, 'claude-haiku-5-5')
       expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 153_000, capped: true })
-      // The record was dropped because the alias moved to another model
       const b = new ModelWindows(settings())
       b.note(claude('b'), 200_000, 'claude-haiku-4-5')
       b.started('b', 153_000)
@@ -215,15 +200,12 @@ describe('ModelWindows', () => {
       w.note(claude('a'), 153_000, 'claude-haiku-4-5')
       expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 200_000, capped: false })
       expect(w.of(claude('a'))).toBe(200_000)
-      // The alias moved to another model: the record is dropped and the reading is a floor
       w.note(claude('a'), 153_000, 'claude-haiku-5-5')
       expect(w.shareWindow(claude('a'), 153_000)).toEqual({ window: 153_000, capped: true })
       expect(w.of(claude('a'))).toBeNull()
-      // A host that starts afterwards has read nothing for the session: the stored window may be that floor (capped is not stored)
       const after = new ModelWindows(store)
       after.started('a', 153_000, true)
       expect(after.of(claude('a'))).toBeNull()
-      // A reading of the whole window (the next start passes nothing) is one
       after.started('a', null)
       after.note(claude('a'), 1_000_000, 'claude-haiku-5-5')
       expect(after.shareWindow(claude('a'), 1_000_000)).toEqual({ window: 1_000_000, capped: false })
@@ -246,7 +228,6 @@ describe('what a session is launched with', () => {
   let world: ReturnType<typeof managerWorld>
   beforeEach(() => {
     world = managerWorld()
-    // The sizes below are worked out at 60%, 30% and 30%: fixed here, so they do not move with the default
     world.mgr.preferences.store.setUiPreferences({ autoCompact: { share: 0.6, idleShare: 0.3, nudgeFirst: 0.3 } })
     Object.assign(world.codexAdapter.capabilities, { backgroundTasks: true })
   })
@@ -273,7 +254,6 @@ describe('what a session is launched with', () => {
     await world.mgr.processes.resumeSession(s.id)
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(600_000)
 
-    // Started with the setting, the thread reports its real, smaller window (the default model changed, the provider shrank it)
     handle(s.id).emitContext(10_000, 272_000)
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     await world.mgr.processes.resumeSession(s.id)
@@ -287,7 +267,6 @@ describe('what a session is launched with', () => {
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     await world.mgr.processes.resumeSession(s.id)
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(600_000)
-    // The name now means a 200k model: under the ceiling of 633,000 it reports 200,000, which is real
     handle(s.id).emitContext(10_000, 200_000, 'small')
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     await world.mgr.processes.resumeSession(s.id)
@@ -296,7 +275,6 @@ describe('what a session is launched with', () => {
 
   it('what the session menu is told is what the next start passes (agents.autoCompact)', async () => {
     const s = await create()
-    // Nothing read yet: the menu says nothing is passed, as the start did
     expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: null })
     handle(s.id).emitContext(10_000, 200_000)
     expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: 120_000 })
@@ -304,11 +282,9 @@ describe('what a session is launched with', () => {
     await world.mgr.processes.resumeSession(s.id)
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(120_000)
 
-    // A model switch: the old model's window is not the new one's, and the menu says so before the start does
     await world.rpc('agents.updateSettings', { sessionId: s.id, model: 'gpt-5.7' })
     expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toEqual({ controlled: true, share: 0.6, tokens: null })
 
-    // Turned off: the menu says the control is off
     await world.rpc('prefs.set', { patch: { autoCompact: { controlled: false } } })
     expect(await world.rpc('agents.autoCompact', { sessionId: s.id })).toMatchObject({ controlled: false, tokens: null })
   })
@@ -322,17 +298,14 @@ describe('what a session is launched with', () => {
     await world.mgr.processes.resumeSession(s.id)
     expect(rowOf(s.id)).toBe('153000')
 
-    // A slept session has no process for a later host to adopt
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     expect(rowOf(s.id)).toBeNull()
 
-    // Deleted: the row goes at once, not only when the trash is purged
     await world.mgr.processes.resumeSession(s.id)
     expect(rowOf(s.id)).toBe('153000')
     await world.rpc('agents.deleteSession', { sessionId: s.id })
     expect(rowOf(s.id)).toBeNull()
 
-    // A start that failed leaves no row for a session that was never saved
     const sets: string[] = []
     const set = world.store.settings.setAppSetting.bind(world.store.settings)
     world.store.settings.setAppSetting = (k, v) => (k.startsWith('auto_compact_ceiling:') && sets.push(k), set(k, v))
@@ -345,7 +318,6 @@ describe('what a session is launched with', () => {
 
   describe('the context a session shows is against the full window of its model (#1553)', () => {
     const shown = (id: string) => world.mgr.table.listSessions().find((x) => x.id === id)!.context
-    /** Reads a window, then wakes the session on the point the setting gives */
     const restarted = async (id: string, used: number, window: number, model?: string) => {
       handle(id).emitContext(used, window, model)
       expect(await world.mgr.processes.sleepSession(id)).toBe(true)
@@ -358,13 +330,10 @@ describe('what a session is launched with', () => {
       const s = await create()
       await restarted(s.id, 10_000, 1_000_000, 'opus-1m')
       expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBe(600_000)
-      // The CLI under autoCompactWindow 633,000 reports min(1M, 633k), and its own threshold
       handle(s.id).emitContext(304_000, 633_000, 'opus-1m', 600_000)
       expect(shown(s.id)).toEqual({ used: 304_000, window: 1_000_000, exactness: 'exact', compactAt: 600_000 })
-      // The same on the event a window follows
       expect(lastUpdate()).toMatchObject({ used: 304_000, window: 1_000_000, compactAt: 600_000 })
       expect(lastUpdate()).not.toHaveProperty('capped')
-      // Nothing about the point is kept in the store: a build that writes none (a rollback) cannot leave a stale one for a later host to adopt
       expect(world.store.settings.appSetting(`auto_compact_at:${s.id}`)).toBeNull()
     })
 
@@ -386,7 +355,6 @@ describe('what a session is launched with', () => {
       expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
       await world.mgr.processes.resumeSession(s.id)
       expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBeUndefined()
-      // The new process was not started to compact anywhere: the old one's point is not carried into it (neither by the host's copy)
       expect(shown(s.id)).toEqual({ used: 304_000, window: 1_000_000, exactness: 'exact' })
       handle(s.id).emitContext(304_000, 1_000_000, 'opus-1m')
       expect(shown(s.id)).toEqual({ used: 304_000, window: 1_000_000, exactness: 'exact' })
@@ -403,10 +371,8 @@ describe('what a session is launched with', () => {
       Object.assign(world.codexAdapter, { windowCeilingFor: (tokens: number) => tokens + 33_000 })
       const s = await create()
       await restarted(s.id, 10_000, 200_000, 'haiku-4')
-      // The alias now means another model, and the CLI reports its ceiling (153,000): the 200k record is dropped, nothing replaces it
       handle(s.id).emitContext(100_000, 153_000, 'haiku-5', 120_000)
       expect(shown(s.id)).toEqual({ used: 100_000, window: 153_000, exactness: 'exact', capped: true, compactAt: 120_000 })
-      // The next start passes nothing, and the real window is learnt
       expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
       await world.mgr.processes.resumeSession(s.id)
       handle(s.id).emitContext(100_000, 1_000_000, 'haiku-5')
@@ -435,7 +401,6 @@ describe('what a session is launched with', () => {
     expect(await world.mgr.processes.sleepSession(s.id)).toBe(true)
     await world.mgr.processes.resumeSession(s.id)
     expect(world.codexAdapter.lastOpts?.autoCompactTokens).toBeUndefined()
-    // The share stays for when it is turned back on
     expect(((await world.rpc('prefs.get', {})) as { autoCompact: unknown }).autoCompact).toEqual({ controlled: false, share: 0.5, idleShare: 0.3, nudge: true, nudgeFirst: 0.3, nudgeSecond: null })
   })
 })

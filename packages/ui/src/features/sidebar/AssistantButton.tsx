@@ -12,17 +12,12 @@ import { SESSION_MIME } from './reorder.js'
 import { SessionChildRow } from './rows/SessionChildRow.jsx'
 import { Fold } from '../../components/Fold.jsx'
 
-/**
- * The door to the Assistant, directing by talking: beside the grid, the other way of looking at the sessions, and under
- * no project, as crossing projects is what it is for.
- */
 export function AssistantButton() {
   const view = useStore((s) => s.view)
   const open = useStore((s) => s.openAssistant)
   const id = useStore((s) => s.assistantId)
   const active = view === 'assistant'
 
-  // pt-1.5, the grid's own gap: the search field stands above it (#529) and takes the lane's top margin
   return (
     <div className="px-2 pt-1.5">
       <button
@@ -31,12 +26,7 @@ export function AssistantButton() {
             ? 'border-line-strong bg-surface-hover text-ink'
             : 'border-line bg-surface-raised text-ink-muted hover:border-line-strong hover:text-ink'
         }`}
-        // The same rule as the grid: a selection, not a toggle. To leave, choose something else
         onClick={() => void open()}
-        /*
-          Draggable once its session exists (opening a screen never creates a process, #63); the grid takes its id as
-          any session row's.
-        */
         draggable={!!id}
         onDragStart={(e) => {
           if (!id) return
@@ -59,15 +49,10 @@ export function AssistantButton() {
   )
 }
 
-/**
- * The sessions the Assistant started with start_agent (#853), on this machine, with no project to hang in. `earlier`:
- * those whose assistant is gone (#994); nothing else starts a session with no project and no app.
- */
 export function assistantChildren(
   sessions: Record<string, SessionSummary>,
   assistantId: string | null,
 ): { current: SessionSummary[]; earlier: SessionSummary[] } {
-  // The store learns `assistantId` when the screen opens; the listed row says it from the start
   const assistants = new Set(Object.values(sessions).filter((s) => isAssistantKind(s.kind) && !s.machine).map((s) => s.id))
   if (assistantId) assistants.add(assistantId)
   const started = Object.values(sessions).filter((s) => !s.projectId && !s.appId && !s.machine && !isAssistantKind(s.kind) && !!s.askedBy)
@@ -77,7 +62,6 @@ export function assistantChildren(
   }
 }
 
-/** The children's list is drawn while the Assistant page is open or while one of its children is the open session; no folded count */
 export function assistantListShown(
   view: AppState['view'],
   selectedId: string | null,
@@ -91,7 +75,6 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
   const selected = useSelectedSessionId()
   const { current, earlier } = useMemo(() => assistantChildren(all, assistantId), [all, assistantId])
   const shown = assistantListShown(view, selected, { current, earlier })
-  // The archive dialog lives here, not in a row: the host's answer (#1512) can arrive after switching views
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const deleteSession = useStore((st) => st.deleteSession)
   const confirming = confirmingId === null ? undefined : [...current, ...earlier].find((c) => c.id === confirmingId)
@@ -111,7 +94,6 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
   const row = (s: SessionSummary) => <AssistantChildRow key={s.id} s={s} setConfirming={(on) => setConfirmingId(on ? s.id : null)} />
   return (
     <>
-      {/* Slides like a project's rows (#1605) */}
       <Fold open={shown} className={current.length > 0 || earlier.length > 0 ? 'pt-0.5' : undefined} testId="assistant-fold">
         <ul data-testid="assistant-children">
           {current.map(row)}
@@ -130,10 +112,6 @@ function AssistantChildren({ assistantId, view }: { assistantId: string | null; 
   )
 }
 
-/**
- * One child's row, in the project session row's look (`SessionChildRow`), with a ⋯ menu to stop or archive it (#994): no
- * project list holds it
- */
 function AssistantChildRow({ s, setConfirming }: { s: SessionSummary; setConfirming: (on: boolean) => void }) {
   const interrupt = useStore((st) => st.interrupt)
   const [menu, setMenu] = useState<HTMLElement | null>(null)

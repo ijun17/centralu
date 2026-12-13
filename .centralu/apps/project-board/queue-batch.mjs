@@ -1,10 +1,3 @@
-// The merge queue's batches (#962), on GitHub: builds a batch branch, runs CI on it, and lands its
-// members in order. The rules are batch.mjs's; queue-driver.mjs's tick calls this before any item,
-// under the same lease, and one batch runs at a time.
-//
-// Every write goes after renew() (still the driver?), and what was done is written down at once: a
-// driver stopped in the middle leaves a batch the next one ends cleanly (a branch that exists
-// already ends it; a member found merged with the batch's tree after it counts as landed).
 import {
   activeBatch,
   batchCandidates,
@@ -54,24 +47,14 @@ import { short } from './util.mjs'
 import { ciSeen } from './stall.mjs'
 import { systemNow } from './clock.mjs'
 
-/** A dispatch GitHub refused (no workflow_dispatch trigger, a permission): no new batch for this long. */
 const BATCH_OFF_MS = 60 * 60_000
-/** A merge into the batch branch whose answer was lost and which the branch does not show: no new batch for this long, so a GitHub that keeps failing is not built against in a loop. */
 export const LOST_OFF_MS = 5 * 60_000
 const RED = new Set(['failed', 'failing'])
 const TIERS = CI.fullTier !== null
-/**
- * Fewer than this left after a split, a conflict or a change, and there is no batch (QUEUE.batch.min
- * is for starting one). With two tiers a batch of one is a batch, whatever `min`: every pull request
- * lands through one, and a red batch is split down to single pull requests (bisect), each half that
- * passes landing.
- */
 const KEEP_MIN = TIERS ? 1 : 2
 const list = (b, prs, ref) => prs.map((p) => ref(b.repo, p)).join(', ')
-/** Starts CI on a batch's branch, once it shows `sha` (#2201), with the inputs the batch's tier needs */
 const startCi = (repo, branch, sha) => dispatchOn(repo, CI.workflows, branch, sha, dispatchInputs({ tiers: TIERS, landTier: CI.landTier }))
 
-/** What a tick does for batches: `{ batch }` (the running one is due), `{ form }` (a new one), or null. */
 export function batchWork(q, now) {
   if (!QUEUE.batch) return null
   const b = activeBatch(q)
@@ -79,26 +62,19 @@ export function batchWork(q, now) {
   if (q.batchOff && Date.parse(q.batchOff.until) > now) return null
   const items = batchCandidates(q, { max: QUEUE.batch.max, tiers: TIERS })
   if (items.length < QUEUE.batch.min) return null
-  // One queued a moment ago and not read yet joins this batch rather than wait for the next
   if (gathering(q, { repo: items[0].repo, now, size: items.length, max: QUEUE.batch.max })) return null
   return { form: true }
 }
 
-/** Forms the batch batchWork saw, on the queue as it is now (inside updateQueue). */
 export function formDue(q, now, ref) {
   if (activeBatch(q)) return
   const items = batchCandidates(q, { max: QUEUE.batch.max, tiers: TIERS })
   if (items.length >= QUEUE.batch.min) formBatch(q, items, { at: new Date(now).toISOString(), ref })
 }
 
-/**
- * One tick for the running batch `b` (read from `q`). Answers what it did, as tick does: `batch`,
- * `busy` (another driver took the lease) or `error`.
- */
 export async function batchTick(dir, b, { q, holder, now, ref }) {
   const at = new Date(now).toISOString()
   const renew = () => takeLease(dir, holder, systemNow())
-  // Changes this batch in the queue as it is now, unless it ended meanwhile
   const save = (fn) =>
     updateQueue(dir, (fresh) => {
       const fb = fresh.batches.find((x) => x.id === b.id)
@@ -123,7 +99,6 @@ export async function batchTick(dir, b, { q, holder, now, ref }) {
       if (!fb || !BATCH_ACTIVE.has(fb.state)) return
       Object.assign(fb, { lastError: message, nextAt: new Date(now + pollMs('error')).toISOString() })
       if (fatal) {
-        // As an item's: an outage is no strike, unless it is a 5xx or a dropped answer that this batch meets every time
         if (!countsTowardLimit(e)) return
         fb.outages = (fb.outages ?? 0) + 1
         if (fb.outages < OUTAGE_LIMIT) return
@@ -133,13 +108,10 @@ export async function batchTick(dir, b, { q, holder, now, ref }) {
         if (fb.errors < ERROR_LIMIT) return
       }
       batchEvent(fresh, fb, `Batch ${fb.branch} could not be read or acted on ${fb.errors} times in a row (${message}); its pull requests go back to their own CI.`, at)
-      // Not batched again on this head: their own runs may be cancelled (rerun on their own), and a
-      // batch that failed three times would most likely fail again, batch after batch
       made = fb.branchMade === true
       endBatch(fresh, fb, 'error', { at, why: `batch ${fb.branch} could not be read or acted on ${fb.errors} times in a row (${message}).` })
       ended = true
     })
-    // Only a branch the queue made (written down when it was), and only while still the driver
     if (ended && made && renew()) await deleteBranch(b.repo, b.branch).catch(() => null)
     return { did: 'error', batch: b.id, error: message, fatal }
   }
@@ -147,9 +119,7 @@ export async function batchTick(dir, b, { q, holder, now, ref }) {
   return { did: 'batch', batch: b.id, state: r?.state ?? b.state }
 }
 
-/** Ends the batch on GitHub's side (its branch, once made) and in the queue, with an event. */
 async function drop(b, { save, at, renew }, text, { batchless = true, state = 'dropped', then, made = true, why = null } = {}) {
-  // Not the driver any more: the one that is ends it
   if (!renew()) return { yielded: true }
   if (made) await deleteBranch(b.repo, b.branch)
   save((q, fb) => {
@@ -160,11 +130,6 @@ async function drop(b, { save, at, renew }, text, { batchless = true, state = 'd
   return { state }
 }
 
-/**
- * Building: reads its members, makes `queue/batch-<n>` at the default branch and merges each head
- * into it in order (a conflicting one goes back to its own CI), starts the CI workflows on it, then
- * cancels the members' own runs that have not started.
- */
 async function build(b, ctx) {
   const { q, now, at, ref, renew, save } = ctx
   const repo = b.repo
@@ -194,13 +159,11 @@ async function build(b, ctx) {
   }
   if (!renew()) return { yielded: true }
   const main = await readCommit(repo, defaultBranch)
-  // Made by a driver that stopped while building it: ours (written down), so it goes and is made again
   if (b.branchMade) await deleteBranch(repo, b.branch)
   try {
     await createBranch(repo, b.branch, main.sha)
   } catch (e) {
     if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-    // A branch of that name the queue did not make: never ours to move or delete
     return drop(b, ctx, `${b.branch} could not be made (${e.message}); its pull requests go on with their own CI.`, { batchless: false, made: false })
   }
   save((fq, fb) => (fb.branchMade = true))
@@ -208,16 +171,12 @@ async function build(b, ctx) {
   const conflicts = []
   const refused = []
   for (const m of kept) {
-    if (!renew()) return { yielded: true } // the next driver finds the branch made by the queue, and makes it again
+    if (!renew()) return { yielded: true }
     let r
     try {
       r = await mergeInto(repo, b.branch, m.head, `Merge queue batch ${b.id}: #${m.pr} ${m.title}`)
     } catch (e) {
       if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-      // The answer was lost (gh's "EOF", a 5xx): GitHub may have merged it. If the branch moved it did, and the member is a
-      // step (the branch has one writer). Unmoved, or unreadable, says nothing safe: GitHub may still be doing it, and a
-      // member left in the branch unseen has the later ones tested with it and landed from a tree no run saw (#1961). So no
-      // batch goes on with this branch, and nobody is blamed for a dropped connection
       if (e.lost) {
         const seen = await readBack(() => readCommit(repo, b.branch))
         if (seen && seen.sha !== (steps.at(-1)?.sha ?? main.sha)) {
@@ -229,20 +188,16 @@ async function build(b, ctx) {
           then: (fq) => (fq.batchOff = { until: new Date(now + LOST_OFF_MS).toISOString(), reason: e.message }),
         })
       }
-      // Not a conflict, but GitHub would not merge it (a head gone, a 404 or 422): as a conflict, it is left out
       refused.push(m.pr)
       continue
     }
     if (r.conflict) conflicts.push(m.pr)
-    else if (r.nothing) refused.push(m.pr) // in main already: no batch of its own to give
+    else if (r.nothing) refused.push(m.pr)
     else steps.push({ pr: m.pr, head: m.head, sha: r.sha, tree: r.tree })
   }
-  // Out of the batch: one that conflicts or that GitHub would not merge is not batched again on its
-  // head (or it would fail the same way, batch after batch)
   const left = [...conflicts, ...refused]
   const back = (fq, fb) => {
     releaseMembers(fq, fb, [...left, ...gone], { at, batchless: false })
-    // Alone in it, it would conflict again in a batch of its own
     markBatchless(fq, fb.repo, left, fb.members.length === 1 ? `${conflicts.length ? 'it conflicts with' : 'GitHub would not merge it into a batch on'} ${defaultBranch}.` : null)
   }
   if (steps.length < KEEP_MIN)
@@ -250,37 +205,27 @@ async function build(b, ctx) {
       batchless: false,
       then: back,
     })
-  // The tier it must run before it lands: the fast tier, which a batch runs as the checks its files can affect (#2729); with
-  // `landTier` full, the full tier
   const tier = tierToRun({ tiers: TIERS, landTier: CI.landTier })
   if (!renew()) return { yielded: true }
   try {
     await startCi(repo, b.branch, steps.at(-1).sha)
   } catch (e) {
     if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-    // No workflow_dispatch trigger, or not allowed: no batches for a while, and say why
     return drop(b, ctx, `CI could not be started on it (${e.message}); no batches for ${Math.round(BATCH_OFF_MS / 60_000)} minutes.`, {
       batchless: false,
       then: (fq) => (fq.batchOff = { until: new Date(now + BATCH_OFF_MS).toISOString(), reason: e.message }),
     })
   }
-  // Their own runs that have not started are not needed now: the batch's run tests them; with two
-  // tiers, their quick runs still going are not either (the full run tests what they test, and their
-  // runners are the batch's). Each is written down before it is cancelled, so a driver stopped in
-  // between leaves no cancelled run the batch does not know (landing accepts UNSTABLE only from runs
-  // on that list). A batch made from another (split, tested again) starts with that one's list.
   const cancelled = [...(b.cancelled ?? [])]
   const needless = (x) => (TIERS ? x.status !== 'completed' : NOT_STARTED.has(x.status))
   for (const s of steps) {
     const own = await readWorkflowChecks(repo, s.head, { workflows: CI.workflows })
     for (const run of own.runs.filter(needless)) {
-      // Not the driver any more: the next one builds this batch again from the start
       if (!renew()) return { yielded: true }
       const entry = { pr: s.pr, run: run.id, attempt: run.run_attempt ?? 1, suite: run.check_suite_id ?? null }
       cancelled.push(entry)
       save((fq, fb) => {
         fb.cancelled = [...(fb.cancelled ?? []), entry]
-        // On the item too: back on its own CI, this cancelled run is the queue's doing, not its failure (#1527)
         const it = findItem(fq, repo, s.pr)
         if (it?.head === s.head) it.queueCancelled = [...(it.queueCancelled ?? []), { run: run.id, attempt: entry.attempt }]
       })
@@ -288,8 +233,6 @@ async function build(b, ctx) {
         await cancelWorkflowRun(repo, run.id)
       } catch (e) {
         if (!(e instanceof GitHubError) || FATAL.has(e.kind)) throw e
-        // Started or finished meanwhile: it runs on. Its checks are not cancelled ones, so the
-        // entry lets nothing through (onlyCancelledByBatch wants conclusion cancelled)
       }
     }
   }
@@ -319,15 +262,11 @@ async function build(b, ctx) {
   return { state: 'ci' }
 }
 
-/** CI on the batch: the same rules as an item's head (rerun once), then green → landing, red → split. */
 async function runCi(b, ctx) {
   const { q, now, at, ref, renew, save } = ctx
   const repo = b.repo
   const { defaultBranch } = await permissionsOf(repo, now)
-  // A member that moved on (pushed, closed, a draft, taken out, queued again): what the batch tests is not what would land
   const left = []
-  // Left only by being a draft for a while, on the head the batch tested (open_pr turns the lower of a new stack into a draft, #2098): it
-  // is not a change to what would land, so it is batched again once it is ready, rather than sent to its session
   const drafted = []
   for (const s of b.steps) {
     const it = findItem(q, repo, s.pr)
@@ -346,7 +285,6 @@ async function runCi(b, ctx) {
     const rest = b.steps.map((s) => s.pr).filter((p) => !left.includes(p))
     return drop(b, ctx, `${list(b, left, ref)} changed while it ran; ${rest.length >= KEEP_MIN ? `${list(b, rest, ref)} are tested again without ${left.length === 1 ? 'it' : 'them'}` : 'the rest go back to their own CI'}.`, {
       then: (fq, fb) => {
-        // endBatch sent them all back as batchless; the rest, tested again together, are not
         for (const p of drafted) {
           const i = findItem(fq, fb.repo, p)
           if (i && !i.batch) (delete i.batchless, delete i.alone)
@@ -368,18 +306,7 @@ async function runCi(b, ctx) {
   const checks = evaluateChecks({ required: required.names, reported: scoped.reported, alsoReported: required.unresolved.length > 0 })
   const runs = latestRuns(scoped.runs, { headRefName: b.branch })
   const n = `Batch ${b.branch}`
-  // Why a finished run failed: a real failure is split at once, only an infrastructure one rerun
   const failures = endedUnpassed(checks.verdict) ? await runFailures(repo, runs, b.failures) : {}
-  /*
-   * Landing after the fast tier (`ci.landTier: quick`, #1259): the batch's run is the quick tier, judged as a pull
-   * request's own quick run is (`quickGreen`): every run finished, nothing it reported failed or is pending, the full
-   * tier's check skipped. The required set is read from the whole workflow, whose full-tier jobs a quick run never
-   * reports (a matrix job left out reports no check of its name at all): without this, those counted as missing and
-   * the green batch stopped with "never reported" (queue/batch-98, 2026-10-19). A quick-tier failure still fails;
-   * a run with no full tier check at all, one that concluded badly, or one where a check named in ci.quickChecks
-   * was not reported or did not succeed, is left to decideRun (`quickLanded`).
-   */
-  // The tier this batch must run: a batch from before this field has none, and lands only from a full run
   const needFull = needsFull({ tiers: TIERS, landTier: CI.landTier, b })
   const quickLanding = TIERS && !needFull && quickLanded(checks, runs, CI.fullTier, CI.quickChecks)
   const d = quickLanding ? { state: 'green' } : decideRun({ subject: b, head: b.head, checks, runs, failures, now, n })
@@ -396,7 +323,6 @@ async function runCi(b, ctx) {
     return { state: 'ci' }
   }
   if (d.state === 'ci') {
-    // The dispatch may have run on the branch as GitHub still had it (#2201): started once more on the batch's commit, not waited for 15 minutes
     const strays = !runs.length && !b.redispatched ? await strayRuns(repo, CI.workflows, b.branch, b.head, b.startedAt) : []
     if (strays.length) {
       if (!renew()) return { yielded: true }
@@ -412,10 +338,8 @@ async function runCi(b, ctx) {
     save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), ...(d.patch ?? {}), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
-  // The full tier where nothing lands from less (`ci.landTier: full`)
   const gate = d.state === 'green' ? gateGreen({ full: needFull, checks, runs, fullTier: CI.fullTier }) : { lands: true }
   if (gate.wait) {
-    // A check still to come waits
     save((fq, fb) => Object.assign(fb, { required, ci: ciSeen(checks, runs), lastError: null, errors: 0, outages: 0, updatedAt: at, nextAt: new Date(now + pollMs('ci')).toISOString() }))
     return { state: 'ci' }
   }
@@ -429,9 +353,6 @@ async function runCi(b, ctx) {
     })
     return { state: 'landing' }
   }
-  // Red alone (the end of a bisect, or a batch of one): its session hears at once, with the job and
-  // its first failure line. Back on its own CI, its run (cancelled for the batch) would be rerun first
-  // and say only "quick tier passed" (2026-10-19)
   if (RED.has(d.reason.kind) && b.steps.length === 1 && TIERS) {
     const s = b.steps[0]
     const line = await failingLine(repo, d.reason.job)
@@ -446,14 +367,12 @@ async function runCi(b, ctx) {
       then: (fq) => {
         const it = findItem(fq, repo, s.pr)
         if (!it) return
-        // Not batched again on this head, and its poll answers this same reason (queue.mjs decideCi)
         it.alone = { head: s.head, text: reason.text, reason }
         Object.assign(it, { state: 'attention', reason, noticeKey: noticeKey(reason, s.head), updatedAt: at, nextAt: new Date(now + pollMs('attention')).toISOString() })
         pushEvent(fq, it, { kind: 'attention', text: attentionText(it, reason, ref), notify: true, at })
       },
     })
   }
-  // Attention for a batch is not a session's: red is split and tried again, anything else goes back
   if (RED.has(d.reason.kind) && b.steps.length >= 2) {
     if (!renew()) return { yielded: true }
     await deleteBranch(repo, b.branch)
@@ -468,7 +387,6 @@ async function runCi(b, ctx) {
   return drop(b, ctx, `${d.reason.text} Its pull requests go back to their own CI.`, { why: d.reason.text })
 }
 
-/** Cancels the batch's own runs still going (it changed, or ended). Best effort. */
 async function cancelBatchRuns(b, renew) {
   if (!b.head) return
   try {
@@ -479,10 +397,6 @@ async function cancelBatchRuns(b, renew) {
   }
 }
 
-/**
- * Landing: one member per tick, in order. Each only while the default branch has the tree the batch
- * had before it, and so leaves the tree the batch had after it; the last one leaves the tested tree.
- */
 async function landNext(b, ctx) {
   const { q, now, at, ref, renew, save } = ctx
   const repo = b.repo
@@ -496,7 +410,6 @@ async function landNext(b, ctx) {
     save((fq, fb) => {
       batchEvent(fq, fb, `Batch ${fb.branch}: landed ${list(fb, prs, ref)}; ${defaultBranch} at ${short(main.sha)} ${same ? 'is the tree CI tested' : 'is not the tree CI tested'}.`, at)
       if (!same) {
-        // Something landed between two of them: worth the last one's session knowing
         const it = fq.items.find((i) => i.repo === fb.repo && i.pr === prs.at(-1)) ?? { repo: fb.repo, pr: prs.at(-1), owner: null }
         pushEvent(fq, it, { kind: 'batch', notify: true, at, text: `Merge queue: batch ${fb.branch} landed ${list(fb, prs, ref)}, but ${defaultBranch} at ${short(main.sha)} is not the tree its CI tested (something else merged in between). Look at CI on ${defaultBranch}.` })
       }
@@ -516,8 +429,6 @@ async function landNext(b, ctx) {
     lowerBranches = (await Promise.all(mine.lowers.map((l) => readPr(repo, l).catch(() => null)))).filter(Boolean).map((l) => l.headRefName)
   const subject = squashSubject(pr)
   const checks = pr.state === 'OPEN' && pr.mergeStateStatus === 'UNSTABLE' ? await readChecks(repo, pr.headRefOid) : null
-  // UNSTABLE may also come from a run its own successful run made moot (a duplicate started in the same second, #1015),
-  // as on the single path: without this, a green batch waited 30 minutes, went back and was batched again, for ever
   const superseded = checks ? [...supersededSuites((await readWorkflowChecks(repo, pr.headRefOid, { workflows: CI.workflows })).runs, checks)] : []
   const d = decideLanding({ b, step, pr, item: mine, mainTree: main.tree, prevTree, defaultBranch, lowerBranches, checks, superseded, subject, subjectMax: SUBJECT_MAX, now, ref })
   const n = ref(repo, step.pr)
@@ -525,8 +436,6 @@ async function landNext(b, ctx) {
   const tested = ` Tested in batch ${b.branch} with ${list(b, prs.filter((p) => p !== step.pr), ref) || 'nothing else'}${tierPhrase(b) ? `, in ${tierPhrase(b)}` : ''}.`
 
   if (d.do === 'stop' && d.moved) {
-    // The default branch moved under the batch (something landed outside the queue): not these members' fault, so they are
-    // batched again on the new one, with no message to a session, at most MOVED_CAP times per head (#1548)
     const rest = prs.slice(k)
     const why = `batch ${b.branch} stopped before ${n}: ${d.text}.`
     return drop(
@@ -538,10 +447,6 @@ async function landNext(b, ctx) {
   }
   if (d.do === 'stop') {
     const rest = prs.slice(k)
-    // A draft for a while is the same (#2098): its head is the one tested, and marked ready again it is batched again.
-    // A title lengthened during the batch is the one stop that is nothing wrong with the head: the member is not `alone` or
-    // `batchless`, so its poll says `subject` (it needs no push) and, once the title fits, a batch takes it again (#1593).
-    // The members after it go back as for any stop
     const fixable = (fq) => {
       const it = findItem(fq, repo, step.pr)
       if (it) {
@@ -565,8 +470,6 @@ async function landNext(b, ctx) {
   let squash = null
   if (d.do === 'merge') {
     if (!renew()) return { yielded: true }
-    // On the pull request, why it merged with its own run cancelled: once land's own checks passed (an integrated
-    // change judged not auto there gets no green status for a head that does not land, #1259 step 3)
     const status = () =>
       postStatus(repo, step.head, {
         state: 'success',
@@ -576,7 +479,6 @@ async function landNext(b, ctx) {
       }).catch((e) => {
         if (e instanceof GitHubError && FATAL.has(e.kind)) throw e
       })
-    // The batch's run proved it (an older batch file has no time: a lower's failure then counts)
     const r = await land(view, pr, ref, renew, defaultBranch, { provedAt: b.run?.createdAt ?? null, beforeMerge: status })
     if (r.yielded) return { yielded: true }
     if (r.state !== 'merged') {
@@ -586,7 +488,6 @@ async function landNext(b, ctx) {
         then: (fq) => {
           const it = findItem(fq, repo, step.pr)
           if (!it) return
-          // An integrated one judged not auto at landing keeps that judgment for its head (#1259 step 3)
           if (r.tierAt) it.tierAt = r.tierAt
           Object.assign(it, { state: 'attention', reason: r.reason, noticeKey: `${r.reason.kind}:${step.head}:`, updatedAt: at, nextAt: new Date(now + pollMs('attention')).toISOString() })
           pushEvent(fq, it, { kind: 'attention', text: attentionText(it, r.reason, ref), notify: true, at })
@@ -596,7 +497,6 @@ async function landNext(b, ctx) {
     merged = r.merged
     squash = r.subject
   }
-  // Landed: here, or found merged with the batch's tree after it (a driver stopped before writing it down)
   const text = `${await afterMerge(view, merged, ref, squash, { landed: true, defaultBranch })}${tested}`
   save((fq, fb) => {
     const it = findItem(fq, repo, step.pr) ?? { ...view }

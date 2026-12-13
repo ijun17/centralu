@@ -13,15 +13,6 @@ import { testHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 import { DAY_MS } from './kernel/time-constants.js'
 
-/**
- * The run record (M4 A-6) — a real app process, a real store, the same seam host's main uses
- * (storeRunLedger).
- *
- * The record's contract: one entry per call (rejections too), only a summary and a hash for
- * arguments, no secret value anywhere, only the most recent 20 failed calls keep their original
- * text, and everything is swept after 30 days.
- */
-
 const FIXTURE = fileURLToPath(new URL('./apps/external/test-fixtures/app.mjs', import.meta.url))
 const SECRET = 'tok-9f8e7d6c5b4a'
 
@@ -32,7 +23,6 @@ let store: Store
 let rt: ExternalApps
 
 const ref: AppRef = { projectId: 'p1', appId: 'notes' }
-/** Waits until a run that was actually sent to (opened on) the app exists — the record's running entry appears before the app finishes starting */
 const sentRun = () =>
   until(() => [...(rt as unknown as { calls: { openRuns: Map<string, unknown> } }).calls.openRuns.keys()][0], (id) => id !== undefined) as Promise<string>
 const runs = () => rt.runs(ref, 500) as AppRun[]
@@ -113,11 +103,10 @@ describe('one entry per call', () => {
     const ac = new AbortController()
     const t0 = Date.now()
     const p = rt.call(ref, 'slow', {}, { kind: 'session', sessionId: 's1' }, { signal: ac.signal })
-    ac.abort() // The app is still starting (the first call)
+    ac.abort()
     const out = await p
     expect(out.status).toBe('cancelled')
     expect(byId(out.runId).status).toBe('cancelled')
-    // The 5-second-long tool was never run — only the startup time was spent
     expect(Date.now() - t0).toBeLessThan(2_000)
   })
 
@@ -141,8 +130,6 @@ describe('a secret value is nowhere in the record', () => {
   it('the summary, hash, failure text, and reason are all left only after redaction', async () => {
     make()
     rt.setSecret(ref, 'FIXTURE_SECRET', SECRET)
-    // Even covers the case where the secret gets mixed into text the app returns — echo returns
-    // exactly what it was given
     const ok = await rt.call(ref, 'echo', { text: `token ${SECRET}` }, { kind: 'view' })
     const failed = await rt.call(ref, 'fail', { note: `with ${SECRET}` }, { kind: 'view' })
 
@@ -150,8 +137,6 @@ describe('a secret value is nowhere in the record', () => {
     expect(all).not.toContain(SECRET)
     expect(byId(ok.runId).argsSummary).toBe('{"text":"token [redacted:FIXTURE_SECRET]"}')
     expect(byId(failed.runId).failure?.args).toBe('{"note":"with [redacted:FIXTURE_SECRET]"}')
-    // The hash is also a hash of the redacted input — the hash of an argument with a short secret
-    // could otherwise be reversed with a dictionary
     const again = await rt.call(ref, 'echo', { text: 'token [redacted:FIXTURE_SECRET]' }, { kind: 'view' })
     expect(byId(again.runId).argsDigest).toBe(byId(ok.runId).argsDigest)
   })
@@ -170,7 +155,6 @@ describe('only the most recent 20 failed inputs keep their original text', () =>
     expect(first.failure?.args).toBe('{"attempt":21}')
     expect(JSON.parse(first.failure!.result!)).toMatchObject({ isError: true, content: [{ type: 'text', text: 'the thing failed' }] })
     expect(failedIds.filter((id) => byId(id).failure !== null)).toHaveLength(20)
-    // The oldest two were pushed out — the entries themselves still remain
     expect(byId(failedIds[0]!).failure).toBeNull()
     expect(byId(failedIds[1]!).failure).toBeNull()
     expect(byId(failedIds[0]!).status).toBe('error')

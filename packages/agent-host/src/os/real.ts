@@ -56,34 +56,15 @@ import { copyTreeAsync, copyTreeSync } from './copy.js'
 import { retryHeld, retryHeldSync, type CannotClear, type HeldRetry } from './held.js'
 import { runChild } from './run.js'
 
-/**
- * The `Os` of the machine the host runs on (#1599, docs/plans/os-layer.md §7.1): Node's own calls, and for what
- * differs between OSes the layer modules that already own it (`env-path.ts` and `tool-launch.ts` for finding and
- * starting programs, `kill-tree.ts` and `grouped-child.ts` for containing and ending trees, `os.ts` for the
- * questions). Nothing here decides anything those modules decide.
- */
-
-/** The family of the OS the host runs on, for a test that holds the in-memory OS to this one (`memoryOs({ as: HOST_FAMILY })`) */
 export const HOST_FAMILY: OsFamily = familyOf(HOST_PLATFORM)
 
 const traits = traitsFor()
 
-/** A `rename` or `rm` Windows refuses while another process holds the file for a moment is tried again (os/held.ts, #2161) */
 const HOLDS = HOST_FAMILY === 'windows'
-/**
- * `op`, tried again while Windows refuses it as held, and once elsewhere: the one place that says on which OS a hold is
- * waited out, for the layer's own calls and for a caller's read of a file a scanner may hold (update-resume.ts).
- * `wait`, `retried` and `cannotClear` as `retryHeldSync`'s
- */
 export const held = <T>(op: () => T, wait?: (ms: number) => void, retried?: HeldRetry, cannotClear?: CannotClear): T =>
   HOLDS ? retryHeldSync(op, wait, retried, cannotClear) : op()
 const heldAsync = <T>(op: () => Promise<T>, cannotClear?: CannotClear): Promise<T> => (HOLDS ? retryHeld(op, undefined, cannotClear) : op())
 
-/**
- * Whether a rename Windows refused is one no wait ends: into its own source, onto a folder or onto a read-only file. A
- * folder onto a file is not one (Windows replaces the file), nor a target that is the source by another name (a change
- * of case), nor a link moved below itself (the path below it is its target's), and a file it cannot read is taken as held
- */
 function renameCannotClear(from: string, to: string): boolean {
   try {
     const source = fs.lstatSync(from, { bigint: true, throwIfNoEntry: false })
@@ -126,7 +107,6 @@ const constants = {
   O_EXCL: fs.constants.O_EXCL,
   O_TRUNC: fs.constants.O_TRUNC,
   O_APPEND: fs.constants.O_APPEND,
-  // Windows has neither: Node leaves them undefined there
   O_NOFOLLOW: fs.constants.O_NOFOLLOW ?? 0,
   O_NONBLOCK: fs.constants.O_NONBLOCK ?? 0,
   COPYFILE_EXCL: fs.constants.COPYFILE_EXCL,
@@ -143,10 +123,6 @@ const handle = (h: fsp.FileHandle): OsFileHandle => ({
   close: () => h.close(),
 })
 
-/**
- * A recursive listing by the layer's rule (`listRecursive`): breadth first as Node's, never into a link. Node's own
- * enters a junction on Windows, and one leading to a folder above it cut the listing off without a word.
- */
 async function readdirRecursiveAsync(p: string, withFileTypes: boolean): Promise<string[] | OsDirent[]> {
   const walk = recursiveListing<fs.Dirent>(p, join)
   let step = walk.next()
@@ -267,7 +243,6 @@ const files: OsFiles = {
   closeSync: (fd) => fs.closeSync(fd),
   freeBytesSync: (p) => {
     try {
-      // What an account without special rights may write (`bavail`), not everything free (`bfree`)
       const s = fs.statfsSync(p)
       return s.bavail * s.bsize
     } catch {
@@ -282,16 +257,11 @@ const files: OsFiles = {
   promises,
 }
 
-/**
- * A Node child as an `OsChild`: its events and fields passed on. A start Node refuses at once (`EINVAL` for a Windows
- * batch file) becomes a child that never started and says so with `'error'`, as one that is not found does.
- */
 class RealChild extends EventEmitter implements OsChild {
   readonly exited: Promise<OsExit & { error?: OsError }>
   readonly node: ChildProcess | null
   readonly spawnedAt: number
   constructor(
-    /** Its start and exit times, for the sweep after it (`sweepLeftovers`); null when it never started */
     readonly started: GroupedChild | null,
     spawnedAt: number,
     failed?: OsError,
@@ -300,7 +270,6 @@ class RealChild extends EventEmitter implements OsChild {
     this.node = started?.child ?? null
     this.spawnedAt = spawnedAt
     const node = this.node
-    // `exited` carries a start that failed: an `'error'` nobody else listens to is no crash
     this.on('error', () => {})
     this.exited = new Promise((resolve) => {
       if (!node) {
@@ -350,7 +319,6 @@ class RealChild extends EventEmitter implements OsChild {
   get killed() {
     return this.node?.killed ?? false
   }
-  /** Node's `kill`, after the layer's rule for the signal (`signalRefusal`): on Windows only TERM, KILL, INT and QUIT are sent */
   kill(signal: NodeJS.Signals = 'SIGTERM'): boolean {
     const refused = signalRefusal(signal, HOST_FAMILY)
     if (refused === 'ERR_UNKNOWN_SIGNAL') throw signalError(signal, refused)
@@ -377,10 +345,6 @@ function asChild(start: () => GroupedChild): RealChild {
 const stdioFor = (stdio: readonly OsStdio[] | undefined): StdioOptions =>
   stdio ? [...stdio] : ['pipe', 'pipe', 'pipe']
 
-/**
- * The shell a command line goes through, as the in-memory OS names it: on Windows ComSpec when it is a full path, else
- * System32's cmd.exe (`commandInterpreter`), read from the child's environment (Node's `shell: true` reads the host's)
- */
 const shellFor = (env: Env): string => (HOST_FAMILY === 'windows' ? commandInterpreter(env) : '/bin/sh')
 
 function start(command: string, args: readonly string[], o: StartOptions = {}, shell = false): RealChild {
@@ -401,18 +365,6 @@ function start(command: string, args: readonly string[], o: StartOptions = {}, s
   return asChild(() => spawnGrouped(command, args, options))
 }
 
-/**
- * Windows (#2142): the child itself is ended first, alone (`kill`, which terminates it there), and then what it started,
- * parents before children (`stopTreeWindows`), from the process table read before the child was ended. `taskkill /T /F`
- * on the child ends the tree in no order: a program ended by taskkill reports success to an MSYS shell (Git for Windows'
- * `sh` sees status 0 from a `sleep` ended so), so a parent still running could take a stopped script's success and go
- * on, as git made the commit a stop was meant to prevent (#2141). With the child gone first, nothing above a process
- * outlives it. Read after, the table would miss a grandchild whose parent Node ended with the child (#2142).
- *
- * The price: a stop waits for the table (0.3–0.75 s), where `taskkill /T` took about 60 ms. A table that cannot be read,
- * or not within `STOP_LIST_MS` (a machine starved of CPU took over 10 s, #1773), leaves `taskkill /T`. `sweep` then finds
- * what the child started after the table was read, as everywhere.
- */
 async function stop(child: OsChild, graceMs: number, o: { sweep?: boolean } = {}): Promise<OsExit> {
   if (!(child instanceof RealChild))
     throw new TypeError('realOs().processes.stop: a child the real OS started')
@@ -424,15 +376,10 @@ async function stop(child: OsChild, graceMs: number, o: { sweep?: boolean } = {}
     else await stopTreeWindows({ pid: node.pid, spawnedAt: child.started?.spawnedAt ?? child.spawnedAt }, () => void (running() && node.kill()))
   }
   const exit = await child.exited
-  // What it left, created between its spawn and its exit as seen then: never up to now, when its pid may be another's
   if (child.started && o.sweep !== false) await sweepLeftovers(child.started)
   return { code: exit.code, signal: exit.signal }
 }
 
-/**
- * `stop` for several children at once, each swept after. On Windows one reading of the table before and one sweep after
- * serve them all (#2142): a PowerShell per child, twice, made a shutdown with many git calls slow
- */
 async function stopAll(children: readonly OsChild[], graceMs: number): Promise<void> {
   if (traits.hasProcessGroups) {
     await Promise.all(children.map((c) => stop(c, graceMs).catch(() => {})))
@@ -544,7 +491,6 @@ const realOsValue: Os = {
       const refused = signalRefusal(signal, HOST_FAMILY)
       if (refused === 'ERR_UNKNOWN_SIGNAL') throw signalError(signal, refused)
       try {
-        // A signal Windows cannot send is refused only to a process that is there (Node's order: ESRCH first)
         process.kill(pid, refused ? 0 : signal)
         if (refused) throw signalError(signal, refused)
         return true
@@ -588,7 +534,6 @@ const realOsValue: Os = {
   },
   clock,
   sqlite: {
-    // The port's three and only those that are set: better-sqlite3 refuses one that is named and undefined
     open: (path, { readonly, fileMustExist, timeout } = {}) =>
       new Database(path, {
         ...(readonly !== undefined && { readonly }),
@@ -599,7 +544,6 @@ const realOsValue: Os = {
   traits,
 }
 
-/** The machine's own OS. One for the process: it holds no state of its own. */
 export function realOs(): Os {
   return realOsValue
 }

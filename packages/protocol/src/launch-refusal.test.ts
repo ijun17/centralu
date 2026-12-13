@@ -38,7 +38,6 @@ describe('launchRefusal', () => {
 
   it('lets any tool run the Assistant, which reads no setting files, even one that cannot keep a folder\'s files out (#2712)', () => {
     expect(launchRefusal(limited, 'OpenCode', ASSISTANT_DEMANDS)).toBeNull()
-    // A role text needs nothing of the tool: one that declares none (an older host's) is not refused for it
     expect(launchRefusal({ ...limited, roleText: false }, 'OpenCode', ASSISTANT_DEMANDS)).toBeNull()
   })
 })

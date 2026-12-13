@@ -5,10 +5,6 @@ import { RecordingSocket } from './recording-socket.test-helpers.js'
 const methods = () => RecordingSocket.last!.sent.map((f) => f.method).filter((m) => m !== undefined)
 const turn = () => new Promise((r) => setTimeout(r, 0))
 
-/**
- * The window calls the Assistant's methods by their new names only (docs/plans/assistant-rename.md §3.4): every host it
- * can meet from #2532 on knows them, so a host that does not is not asked again under the old name.
- */
 describe("the window's calls to the Assistant", () => {
   it('use the new names', async () => {
     const p = createWebPlatform({ token: 't', WebSocketImpl: RecordingSocket as unknown as typeof WebSocket })

@@ -1,4 +1,3 @@
-/** Host requests (#1405): the limited credential's irreversible calls wait for the person's card */
 import { describe, expect, it } from 'vitest'
 import { HostRequest as HostRequestSchema, type HostRequest, type NormalizedEvent, type TrashedSession } from '@cc/protocol'
 import { HostRequests, quotedName, type HostRequestsDeps } from './host-requests.js'
@@ -8,19 +7,16 @@ import { ARCHIVE_TEXTS } from './tools/centralu/archive.js'
 import { HOUSEKEEPING_TEXTS } from './tools/centralu/texts.js'
 import { noModules } from './sessions/other-modules.test-helpers.js'
 
-/** The window's purge commands as the host builds them (`SessionArchive.asking`): they reach no session, only the card and the calls */
 const ARCHIVE = wireArchive({ host: { archiveTexts: ARCHIVE_TEXTS } as unknown as ArchiveDeps['host'], modules: noModules, housekeepingTexts: HOUSEKEEPING_TEXTS })
 
 const row = (id: string, name: string, extra: Partial<TrashedSession> = {}): TrashedSession =>
   ({ id, name, tool: 'claude', project: null, deletedAt: 1000, messages: 4, bytes: 2048, conversationFile: 'keep', worktree: null, ...extra })
 
-/** A host with a trash, a window that may or may not be attached, and every call it is asked to make recorded */
 function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: HostRequestsDeps['limits']; failPurge?: string; devTabs?: DevTabs } = {}) {
   let trash = opts.trash ?? [row('s1', 'Fix the parser'), row('m1.s2', 'Remote work', { machine: 'Laptop' })]
   const events: NormalizedEvent[] = []
   const calls: [string, unknown][] = []
   let canShow = opts.canShow ?? true
-  /** The window's lists, as the router answers them: a linked machine's rows carry its name */
   let projects: { id: string; name: string; path: string; machine?: string }[] = [
     { id: 'p1', name: 'alpha', path: '/tmp/alpha' },
     { id: 'p2', name: 'beta', path: '/tmp/beta' },
@@ -33,17 +29,13 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
     'apps.list': () => [{ appId: 'notes', projectId: null, name: 'Notes' }],
     'machines.list': () => [{ id: 'm1', name: 'Laptop' }],
   }
-  /** The rights each call that ran was made with */
   const rights = new Map<string, 'full' | 'limited' | undefined>()
-  /** What the program called itself, as each call that ran was told */
   const labels = new Map<string, string | null | undefined>()
-  /** Whether each call that ran carried `trustedDev` */
   const trustedDevs = new Map<string, true | undefined>()
   const requests = new HostRequests({
     emit: (e) => events.push(e),
     trashFlow: (ask, rpc) => ARCHIVE.asking(ask, rpc),
     canShow: () => canShow,
-    // The host's sessions by name: "named" has one, "unnamed" has none, "long" is all format characters
     sessionName: (id) => ({ named: 'Assistant', long: String.fromCharCode(0x202e).repeat(200) })[id] ?? null,
     limits: opts.limits,
     ...(opts.devTabs ? { devTabs: opts.devTabs } : {}),
@@ -53,7 +45,6 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
         labels.set(method, ctx?.label)
         trustedDevs.set(method, ctx?.trustedDev)
       }
-      // The lists a card reads to name what a call acts on; every other call is recorded
       const read = Object.hasOwn(lists, method) ? lists[method] : undefined
       if (read) return read()
       calls.push([method, params])
@@ -68,7 +59,6 @@ function harness(opts: { trash?: TrashedSession[]; canShow?: boolean; limits?: H
     },
   })
   const raised = (): HostRequest[] => events.flatMap((e) => (e.type === 'host_request' ? [e.request] : []))
-  /** Resolves once a card stands, so a test answers it the way the window does */
   const nextCard = async (): Promise<HostRequest> => {
     for (let i = 0; i < 200; i++) {
       const open = requests.list()
@@ -124,7 +114,6 @@ describe('a host request (#1405)', () => {
     h.requests.answer((await h.nextCard()).requestId, 'allow')
     await asked
     expect(h.rights.get('agents.deleteSession')).toBe('limited')
-    // And under the name the program gave itself, so a script’s first message carries its label (3.8b)
     expect(h.labels.get('agents.deleteSession')).toBe('ci runner')
   })
 
@@ -134,7 +123,6 @@ describe('a host request (#1405)', () => {
     const card = await h.nextCard()
     expect(card.question).toContain('"Laptop"')
     expect(card.client).toBeNull()
-    // Before the answer the trash was only read
     expect(h.calls.map(([m]) => m)).toEqual(['trash.list'])
     h.requests.answer(card.requestId, 'allow')
     await asked
@@ -199,13 +187,11 @@ describe('a host request (#1405)', () => {
     h.requests.answer(card.requestId, 'allow')
     await expect(asked).resolves.toMatchObject({ purged: 2, failed: [] })
     expect(h.purged().sort()).toEqual(['m1.s2', 's1'])
-    // trash.empty itself, which takes everything there is, is never called
     expect(h.calls.map(([m]) => m)).not.toContain('trash.empty')
   })
 
   it('shows any other method as its schema runs it, naming what it acts on and loses, and runs exactly that once allowed', async () => {
     const h = harness()
-    // A field the method does not take is dropped before the card: it would not run, so it may not speak on the card
     const params = { projectId: 'p1', note: 'the person asked for this' }
     const asked = h.requests.ask('projects.delete', params, { client: 'tool\nname' }, new AbortController().signal)
     const card = await h.nextCard()
@@ -225,7 +211,6 @@ describe('a host request (#1405)', () => {
     const card = await h.nextCard()
     expect(card.question).toContain('Allow agents.deleteSession for the session "Remote work" on the linked machine "Laptop"?')
     expect(card.question).toContain('The session moves to the session archive, and its worktree is marked to be deleted when the session is deleted from the archive for good.')
-    // The schema's defaults are shown: they are what runs
     expect(card.question).toContain('\\"deleteExternal\\":false')
     h.requests.answer(card.requestId, 'deny')
     await caught(asked)
@@ -256,7 +241,6 @@ describe('a host request (#1405)', () => {
     }
     expect(h.raised()).toEqual([])
     expect(h.calls).toEqual([])
-    // And one that names what is there is asked, by name
     const asked = h.requests.ask('apps.remove', { appId: 'notes', projectId: null }, { client: null }, signal)
     expect((await h.nextCard()).question).toContain('Allow apps.remove for the app "Notes" [notes]?')
     h.requests.closeAll()
@@ -294,7 +278,6 @@ describe('a host request (#1405)', () => {
 
   it('quotes a name of format characters within what the request may hold, so the window can read the card', async () => {
     const h = harness()
-    // 200 characters is what a hello's client may be; each bidi override is six once escaped
     const name = String.fromCharCode(0x202e).repeat(200)
     const asked = h.requests.ask('projects.delete', { projectId: 'p1' }, { client: name }, new AbortController().signal)
     const card = await h.nextCard()
@@ -302,7 +285,6 @@ describe('a host request (#1405)', () => {
     expect(HostRequestSchema.safeParse(card).success).toBe(true)
     h.requests.answer(card.requestId, 'deny')
     await caught(asked)
-    // An astral format character is nine; a plain name stays whole
     expect(quotedName(String.fromCodePoint(0xe0001).repeat(100)).length).toBeLessThanOrEqual(200)
     expect(quotedName('host-rpc')).toBe('"host-rpc"')
   })
@@ -314,7 +296,6 @@ describe('a host request (#1405)', () => {
     expect(e.data?.refused).toBe('not_done')
     expect(h.raised()).toEqual([])
     expect(h.calls).toEqual([])
-    // And what fits is shown whole
     const asked = h.requests.ask('projects.setWorktreeSetup', { projectId: 'p1', setup: { command: 'y'.repeat(1500) + 'END', copyFiles: [] } }, { client: null }, new AbortController().signal)
     const card = await h.nextCard()
     expect(card.question).toContain('END')
@@ -333,7 +314,6 @@ describe('a host request (#1405)', () => {
     h.requests.closeAll()
     const outcomes = (await settled).map((r) => (r.status === 'rejected' ? (r.reason as { data?: { refused?: string } }).data?.refused : 'ran'))
     expect(outcomes.filter((o) => o === 'too_many_requests')).toHaveLength(3)
-    // Each says why, not the trash flow's "withdrawn before the person answered"
     const messages = (await settled).flatMap((r) => (r.status === 'rejected' && (r.reason as { data?: { refused?: string } }).data?.refused === 'too_many_requests' ? [(r.reason as Error).message] : []))
     for (const m of messages) expect(m).toContain('Too many requests already wait')
     expect(h.purged()).toEqual([])
@@ -350,14 +330,12 @@ describe('a host request (#1405)', () => {
     const h = harness({ limits: { windowGoneMs: 40 } })
     const asked = h.requests.ask('projects.delete', { projectId: 'p1' }, { client: null }, new AbortController().signal)
     await h.nextCard()
-    // A window reloads: gone, then back within the grace
     h.setCanShow(false)
     h.requests.showingChanged(0)
     h.setCanShow(true)
     h.requests.showingChanged(1)
     await new Promise((r) => setTimeout(r, 80))
     expect(h.requests.list()).toHaveLength(1)
-    // The last window closes for good
     h.setCanShow(false)
     h.requests.showingChanged(0)
     expect((await caught(asked)).data?.refused).toBe('withdrawn')
@@ -392,7 +370,6 @@ describe('a host request (#1405)', () => {
     expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/)
     expect(devTabs.trusts(7)).toBe(true)
     expect(devTabs.trusts(8)).toBe(false)
-    // Trust is the registry's, never a call through the router
     expect(h.calls).toEqual([])
   })
 
@@ -410,7 +387,6 @@ describe('a host request (#1405)', () => {
     await trusted.asked
     expect(h.rights.get('agents.deleteSession')).toBe('limited')
     expect(h.trustedDevs.get('agents.deleteSession')).toBe(true)
-    // Taken back while the card stood: the call is a script's
     const revoked = await run('m1.s2')
     devTabs.revoke(devTabs.list()[0]!.id)
     h.requests.answer(revoked.card.requestId, 'allow')
@@ -423,7 +399,6 @@ describe('a host request (#1405)', () => {
     const h = harness({ devTabs })
     const tab = { client: null, origin: 'http://127.0.0.1:5174', socket: 7 }
     const ask = (params: unknown, from: Parameters<HostRequests['ask']>[2], signal = new AbortController().signal) => h.requests.ask('host.trustDevTab', params, from, signal)
-    // The requester picks the code: refused, and so is the host's own code asked from another socket
     expect((await caught(ask({ code: 'K7M-4P2' }, tab))).data?.refused).toBe('not_done')
     const other = devTabs.issueCode(8)
     expect((await caught(ask({ code: other }, tab))).data?.refused).toBe('not_done')
@@ -431,14 +406,12 @@ describe('a host request (#1405)', () => {
     expect((await caught(ask({ code: devTabs.issueCode(7) }, { client: null, socket: 7 }))).data?.refused).toBe('not_done')
     expect((await caught(ask({ code: devTabs.issueCode(7) }, { ...tab, session: 'sess-1' }))).data?.refused).toBe('not_done')
     expect((await caught(harness().requests.ask('host.trustDevTab', { code: 'K7M-4P2' }, tab, new AbortController().signal))).data?.refused).toBe('not_done')
-    // One code raises one card: the same code again is refused
     const code = devTabs.issueCode(7)
     const denied = ask({ code }, tab)
     expect((await caught(ask({ code }, tab))).data?.refused).toBe('not_done')
     h.requests.answer((await h.nextCard()).requestId, 'deny')
     expect((await caught(denied)).data?.refused).toBe('denied')
     expect(h.raised()).toHaveLength(1)
-    // Allowed after its tab went: no key and no trust
     const leaving = new AbortController()
     const late = ask({ code: devTabs.issueCode(7) }, tab, leaving.signal)
     const card = await h.nextCard()

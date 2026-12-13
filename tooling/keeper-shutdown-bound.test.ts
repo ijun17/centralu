@@ -1,8 +1,3 @@
-/**
- * The keeper (Rust) and the host (TypeScript) name one number: how long a host's shutdown may take (#2141, #2142). A Windows host is
- * given that and a margin after the polite request, so it is not ended while it waits for the stops of its terminals' trees. It is two
- * languages, so this fails when they differ.
- */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'

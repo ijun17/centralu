@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-/*
- * Every reader of the shell's `host-status` and `host-build` subscribes first, then asks (`waitForHost`): Tauri
- * registers a listener asynchronously.
- */
 const order: string[] = []
 const handlers = new Map<string, (e: { payload: unknown }) => void>()
 let answerBuild: (b: unknown) => void = () => {}
@@ -66,7 +62,6 @@ describe('following the build report', () => {
       registered()
       await flush()
       handlers.get('host-build')!({ payload: { mode: 'keeper', busy: true } })
-      // The answer was read before that report was sent: it is the older state
       answerBuild({ mode: 'keeper', busy: false })
       await flush()
       expect(seen).toEqual([true])

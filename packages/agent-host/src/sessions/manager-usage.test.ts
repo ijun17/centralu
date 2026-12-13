@@ -1,7 +1,3 @@
-/**
- * The host's `agents.usage` through RPC with an in-memory adapter: the limits, the cache figures and their history.
- * Shared fakes and the world each test starts from are in manager.test-helpers.ts.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent, SessionInfo, ToolName, UsageHistory } from '@cc/protocol'
 import { NO_LIMITS, type AgentAdapter } from '../adapters/contract.js'
@@ -23,7 +19,6 @@ beforeEach(() => {
 const dir = projectDirs()
 const addProject = () => trustedProject(rpc, dir('cc-usage-'))
 
-/** The reason a limits read that failed gives */
 const UNSHARED = 'the tool did not share its usage'
 
 describe('agents.usage: limits and prompt cache figures', () => {
@@ -41,7 +36,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: true, usage: { plan: 'max' } })
     expect(reads).toBe(1)
     expect(await rpc('agents.account', { tool: 'claude' })).toEqual({ loggedIn: true, fingerprint: 'abc' })
-    // A tool whose adapter does not say answers unknown, not an error
     expect(await rpc('agents.account', { tool: 'codex' })).toEqual({ loggedIn: null, fingerprint: null })
   })
 
@@ -90,11 +84,9 @@ describe('agents.usage: limits and prompt cache figures', () => {
 
       now += 61_000
       Object.assign(adapter, { listUsage: async () => (reads++, Promise.reject(new Error(UNSHARED))) })
-      // The last good numbers, not the totals the tool's own command says
       const failed = await rpc('agents.usage', { tool: 'claude' })
       expect(failed).toMatchObject({ supported: false, reason: UNSHARED, usage: good })
       expect(failed).not.toHaveProperty('usage.totals')
-      // A failure is not kept here: a tool that wants it kept keeps it in its listUsage (OpenCode's)
       now += 1_000
       expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false, reason: UNSHARED, usage: good })
       expect(reads).toBe(3)
@@ -123,11 +115,9 @@ describe('agents.usage: limits and prompt cache figures', () => {
       expect(r).toMatchObject({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], totals } })
       expect(r).toHaveProperty('reason', 'Claude Code does not report usage limits')
       expect(r).not.toHaveProperty('provisional')
-      // The adapter's reader keeps what it read; the host keeps nothing of its own, so each ask goes to it
       await rpc('agents.usage', { tool: 'claude' })
       expect(asks).toHaveLength(2)
 
-      // A tool that has listUsage reports limits, whatever its snapshot says
       let reads = 0
       let answer: () => Promise<unknown> = async () => ({ plan: 'max', windows: [], daily: [] })
       Object.assign(adapter, { listUsage: () => (reads++, answer()) })
@@ -135,7 +125,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
       expect(limited).toMatchObject({ supported: true, usage: { plan: 'max' } })
       expect(limited).not.toHaveProperty('notReported')
 
-      // Unless it answers that it has none of its own: said as above, with what the tool says itself
       now += 61_000
       answer = async () => NO_LIMITS
       for (let i = 0; i < 2; i++) {
@@ -148,7 +137,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
       }
       expect(reads).toBe(2)
 
-      // A read that fails after it is a failure, not "no limits"
       now += 61_000
       answer = async () => Promise.reject(new Error(UNSHARED))
       const failed = await rpc('agents.usage', { tool: 'claude' })
@@ -172,12 +160,10 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const r = await rpc('agents.usage', { tool: 'claude' })
     expect(r).toMatchObject({ supported: false, notReported: true, reason: 'Claude Code does not report usage limits', usage: { plan: null, providers, totals } })
     expect(r).not.toHaveProperty('provisional')
-    // The kept answer goes with what the reader says now
     local = { totals: { ...totals, asOf: 7 }, provisional: true }
     expect(await rpc('agents.usage', { tool: 'claude', settle: true })).toMatchObject({ notReported: true, provisional: true, usage: { providers, totals: { asOf: 7 } } })
     expect(reads).toBe(1)
     expect(asks[1]).toMatchObject({ settle: true })
-    // A command with nothing to say still carries the providers
     local = {}
     expect(await rpc('agents.usage', { tool: 'claude' })).toMatchObject({ notReported: true, usage: { plan: null, windows: [], providers } })
   })
@@ -192,7 +178,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     Object.assign(adapter, { listUsage: async () => ({ ...NO_LIMITS, providers }), localUsage: undefined })
     const r = await rpc('agents.usage', { tool: 'claude' })
     expect(r).toEqual(expect.objectContaining({ supported: false, notReported: true, usage: { plan: null, windows: [], daily: [], providers } }))
-    // The host-only `noLimitsOfItsOwn` is off the answer itself, whatever a schema on the way drops
     expect((await mgr.toolQueries.usageFor('claude')).usage).toEqual({ plan: null, windows: [], daily: [], providers })
   })
 
@@ -216,13 +201,11 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const read = { scope: 'all time', asOf: 1_700_000_000_000, rows: [{ id: 'sessions', label: 'Sessions', value: 1204, unit: 'count' }] }
     Object.assign(adapter, { listUsage: undefined, localUsage: async () => ({ totals: read }) })
     await rpc('agents.usage', { tool: 'claude' })
-    // Asked again with the same read (a stale answer returned): nothing is written again
     const saved = vi.spyOn(store.usage, 'saveLocalTotals')
     await rpc('agents.usage', { tool: 'claude' })
     expect(saved).not.toHaveBeenCalled()
     expect(store.usage.localTotals('claude')).toEqual(read)
 
-    // A new process on the same store, whose command is still reading: the reader is offered the kept totals as its seed
     const seeds: unknown[] = []
     const slow = new FakeAdapter()
     Object.assign(slow, {
@@ -236,7 +219,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(restored.usage.totals).toEqual(read)
     expect(restored).not.toHaveProperty('provisional')
     await handler('agents.usage', { tool: 'claude' })
-    // Offered once: the reader keeps its own answer after that
     expect(seeds).toEqual([read, undefined])
     await next.tenure.disposeAll()
   })
@@ -246,7 +228,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     let clock = 1_000_000
     let release: (out: string) => void = () => {}
     const runs: string[] = []
-    // The command ends when the test says, as a slow `opencode stats` does
     const run = (): Promise<string> => new Promise((resolve) => ((release = resolve), runs.push('run')))
     const world = (reader: ReturnType<typeof openCodeUsageReader>) => {
       const a = new FakeAdapter()
@@ -262,13 +243,11 @@ describe('agents.usage: limits and prompt cache figures', () => {
     release(table(28))
     expect(sessionsOf(await firstRead)).toMatchObject({ asOf: clock, rows: [{ id: 'sessions', value: 28 }, { id: 'messages' }] })
 
-    // Ten minutes on, with no restart: the old totals come back at once, marked provisional, while the command runs
     clock += 10 * 60_000
     const oldAt = sessionsOf(await first.ask('agents.usage', { tool: 'claude' })).asOf
     const stale = (await first.ask('agents.usage', { tool: 'claude' })) as { provisional?: boolean }
     expect(stale.provisional).toBe(true)
     await vi.waitFor(() => expect(runs).toHaveLength(2))
-    // The screen's one more ask, with settle, ends when the command does, and carries the new totals and their time
     const settled = first.ask('agents.usage', { tool: 'claude', settle: true })
     clock += 12_000
     release(table(30))
@@ -279,7 +258,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     expect(store.usage.localTotals('claude')?.asOf).toBe(clock)
     await first.m.tenure.disposeAll()
 
-    // A restart a day later: the kept totals come back at once, provisional, and a settle brings the new read
     clock += 86_400_000
     const second = world(openCodeUsageReader(run, () => clock))
     const kept = (await second.ask('agents.usage', { tool: 'claude' })) as { provisional?: boolean }
@@ -337,7 +315,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
 
     emit({ type: 'usage_update', sessionId: s.id, tokens, request: { inputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 30_000 } })
     emit({ type: 'usage_update', sessionId: s.id, tokens, request: { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 500 } })
-    // A running reading without a request is not a request
     emit({ type: 'usage_update', sessionId: s.id, tokens })
     await listed(s.id)
 
@@ -358,23 +335,19 @@ describe('agents.usage: limits and prompt cache figures', () => {
     const history = async (by: 'session' | 'project') =>
       (await rpc('usage.history', { from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date(Date.now() + 3_600_000).toISOString(), groupBy: 'day', by })) as UsageHistory
 
-    // Asking flushes what is still in memory, so the answer already has both requests
     const bySession = await history('session')
     expect(bySession.rows).toMatchObject([
       { key: s.id, name: 'New session', requests: 2, inputTokens: 10, cacheReadTokens: 30_000, cacheCreationTokens: 30_500, cacheCreation1hTokens: 30_000, outputTokens: 100, rebuilds: 1, rebuildCauses: { cold_start: 1 } },
     ])
     expect((await history('project')).rows).toMatchObject([{ key: p.id }])
 
-    // A new host on the same store gets the cache figures back (the restart keeps them)
     const next = testHost(store, new Map<ToolName, AgentAdapter>([['claude', adapter]]), () => {})
     const restored = (await createRpcHandler(next, new Map<ToolName, AgentAdapter>([['claude', adapter]]))('agents.usage', { tool: 'claude' })) as { cache: { windows: { id: string; requests: number }[] } }
     expect(restored.cache.windows.find((w) => w.id === 'today')!.requests).toBe(2)
     await next.tenure.disposeAll()
 
-    // In the trash the session can come back, and so do its rows; only the purge takes them
     await rpc('agents.deleteSession', { sessionId: s.id })
     expect((await history('session')).rows).toHaveLength(1)
-    // Requests counted but not yet written must not bring the rows back after the purge
     emit({ type: 'usage_update', sessionId: s.id, tokens, request: { inputTokens: 7, cacheReadTokens: 0 } })
     await rpc('trash.purge', { sessionId: s.id })
     expect((await history('session')).rows).toEqual([])
@@ -427,7 +400,6 @@ describe('agents.usage: limits and prompt cache figures', () => {
     await rebuild()
     expect(await causes()).toEqual({ cold_start: 1, model_change: 1, compaction: 1, new_process: 1 })
 
-    // A restart that says why (a Codex thread restarted for its apps) is named by that reason, not as a new process
     await mgr.processes.restartSession(s.id, 'thread_restart')
     await rebuild()
     expect(await causes()).toEqual({ cold_start: 1, model_change: 1, compaction: 1, new_process: 1, thread_restart: 1 })

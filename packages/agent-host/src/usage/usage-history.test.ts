@@ -5,7 +5,6 @@ import { addRow, historyRows, MAX_KEYS, NO_PROJECT_KEY, OTHERS_KEY, tokensOf, us
 import { usageHistoryText } from '../tools/centralu/limits.js'
 import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
 
-// 09:00 local on a day, so the hours below stay inside one local day
 const DAY = new Date(2026, 9, 12, 0, 0).getTime()
 const names = { session: (id: string) => ({ a: 'Session A', b: 'Session B' })[id], project: (id: string) => ({ p1: 'Project One' })[id] }
 
@@ -46,7 +45,6 @@ describe('historyRows (docs/agent-host/usage.md "Usage over time")', () => {
     expect(rows).toHaveLength(MAX_KEYS + 1)
     const others = rows.find((r) => r.key === OTHERS_KEY)!
     expect(others).toMatchObject({ name: 'Others', requests: 5, inputTokens: 5 * 1000 - (50 + 51 + 52 + 53 + 54) })
-    // The biggest stay named
     expect(rows.some((r) => r.key === 's0')).toBe(true)
     expect(rows.some((r) => r.key === `s${MAX_KEYS + 4}`)).toBe(false)
   })
@@ -59,12 +57,10 @@ describe('usageHistory', () => {
     store.usage.addReadings(DAY + 10 * HOUR_MS, 'claude', 'x', [{ id: 'weekly_all', scope: null, label: 'Weekly', percent: 30, resetsAt: null }])
     store.usage.addReadings(DAY - 3 * HOUR_MS, 'claude', 'x', [{ id: 'weekly_all', scope: null, label: 'Weekly', percent: 10, resetsAt: null }])
     store.usage.addReadings(DAY - HOUR_MS, 'claude', 'x', [{ id: 'weekly_all', scope: null, label: 'Weekly', percent: 20, resetsAt: null }])
-    // A range that begins in the middle of an hour takes that hour whole
     const h = usageHistory(store.usage, { from: DAY + 9 * HOUR_MS + 600_000, to: DAY + 12 * HOUR_MS, groupBy: 'hour', by: 'session' }, names)
     expect(h.by).toBe('session')
     expect(h.rows.map((r) => r.inputTokens)).toEqual([4])
     expect(h.readings).toMatchObject([{ tool: 'claude', account: 'x', window: 'weekly_all', points: [{ percent: 20 }, { percent: 30, resetsAt: null }] }])
-    // The 20% was in force when the range began, though stored before it; the 10% before that is not
     expect(h.readings[0]!.points).toHaveLength(2)
     expect(h.recordedSince).toBe(new Date(DAY - 5 * HOUR_MS).toISOString())
   })
@@ -82,7 +78,6 @@ describe('usageHistory for one tool', () => {
     expect(codex.rows.map((r) => r.key)).toEqual(['b'])
     expect(codex.readings.map((r) => r.tool)).toEqual(['codex'])
     expect(usageHistory(store.usage, range, names).rows).toHaveLength(2)
-    // Since when it is recorded is said per tool: codex was recorded earlier than claude here
     store.usage.addBuckets([bucket({ tool: 'codex', hour: DAY - 48 * HOUR_MS })])
     expect(usageHistory(store.usage, { ...range, tool: 'claude' }, names).recordedSince).toBe(new Date(DAY + 9 * HOUR_MS).toISOString())
     expect(usageHistory(store.usage, { ...range, tool: 'codex' }, names).recordedSince).toBe(new Date(DAY - 48 * HOUR_MS).toISOString())

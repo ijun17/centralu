@@ -1,18 +1,4 @@
 #!/usr/bin/env -S npx tsx
-/**
- * Records what Codex or Claude Code really sends and receives for Centralu's own tools (`mail`, `start_agent`, `agent_session`,
- * `sessions`, `read_session`, `compact_self`), which only a real host can serve (#1498):
- *
- *   pnpm exec tsx scripts/frames-record-host.mts [codex | claude] [scenario ...] [--raw <folder>]
- *
- * It starts the agent host from source (`packages/agent-host/src/main.ts`) in a temporary data folder, with the frame recorder
- * on (`CC_RECORD_FRAMES`) and a settings folder of the tool's own (`frames-record-kit.mts`), and drives it over its WebSocket as a
- * window does: adds a project, creates sessions, sends the scenario's prompts. The session's process is started by the
- * host with Centralu's real tools (Codex: the bridge; Claude Code: served in the host's own process), so the tool calls go the whole
- * way, host included; the recording holds the lines between the host and that process, scrubbed into
- * `adapters/<codex | claude>/recordings/<tool>-<version>/<scenario>.jsonl`, which `<tool>/centralu.test.ts` replays through the
- * adapter. It spends model calls (the tool's smallest model; the sessions the scenario starts use it too) and never touches the person's data folder: `CC_DATA_DIR` and `--db` are temporary.
- */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,7 +16,6 @@ import { SCRIPT_HOST_ENV } from '../packages/agent-host/scripts/host-client.mjs'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const ADAPTERS = join(ROOT, 'packages/agent-host/src/adapters')
 
-/** What a recording differs in by tool: the cheapest model, the effort, the scenarios, and the recordings' folder prefix */
 const TOOLS = {
   codex: { prefix: 'codex', model: 'gpt-5.6-luna', effort: 'low' as string | undefined, scenarios: CENTRALU_SCENARIOS as readonly HostScenario[] },
   claude: { prefix: 'claude-code', model: 'haiku', effort: undefined as string | undefined, scenarios: CLAUDE_CENTRALU_SCENARIOS },
@@ -38,7 +23,6 @@ const TOOLS = {
 
 type Event = { type: string; sessionId?: string; [k: string]: unknown }
 
-/** A window's connection to the host: hello, calls, and the events it pushes */
 class Window {
   readonly events: Event[] = []
   private socket!: WebSocket
@@ -46,9 +30,7 @@ class Window {
   private readonly pending = new Map<string, { resolve(v: unknown): void; reject(e: Error): void }>()
   private readonly listeners = new Set<(e: Event) => void>()
 
-  /** The cards a scenario expects (by kind); any other is refused and fails the run */
   expected: readonly string[] = []
-  /** Cards the scenario did not expect, for the run to fail with */
   readonly unexpected: string[] = []
 
   private card(e: Event): void {
@@ -74,7 +56,6 @@ class Window {
           else p?.reject(new Error(f.error?.message ?? 'host error'))
         } else if (f.kind === 'event' && f.event) {
           this.events.push(f.event)
-          // A card a session raises (a tool that reaches another project asks the person first) is allowed: a recording needs the call to go through
           if (f.event.type === 'approval_request') this.card(f.event)
           for (const l of this.listeners) l(f.event)
         }
@@ -88,7 +69,6 @@ class Window {
     return new Promise<T>((resolve, reject) => this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject }))
   }
 
-  /** The next event, from now on, that `pick` accepts; rejects after `ms` */
   waitFor(label: string, pick: (e: Event) => boolean, ms = 300_000): Promise<Event> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -110,12 +90,9 @@ class Window {
   }
 }
 
-/** The host from source, in a data folder of its own; resolves with its port and token once it says it is ready */
 function startHost(data: string, home: string, raw: string, token: string, started: (child: ChildProcess) => void): Promise<{ child: ChildProcess; port: number }> {
-  // The token goes on stdin, not on the command line (every process of this user reads that); the host ends when the pipe does (`--watch-parent`)
   const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'packages/agent-host/src/main.ts'), '--port', '0', '--db', join(data, 'store.db'), '--watch-parent'], {
     cwd: ROOT,
-    // A home folder of its own too: Codex reads the person's skills from `~/.agents`, and a model that is offered them may open them
     env: { ...process.env, ...SCRIPT_HOST_ENV, CC_DATA_DIR: data, CC_RECORD_FRAMES: raw, HOME: home, USERPROFILE: home, CC_HOST_TOKEN_ON_STDIN: '1' },
     stdio: ['pipe', 'pipe', 'inherit'],
   })
@@ -134,9 +111,7 @@ function startHost(data: string, home: string, raw: string, token: string, start
             clearTimeout(timer)
             return resolve({ child, port: ready.port })
           }
-        } catch {
-          // Not the ready line
-        }
+        } catch {}
       }
     })
   })
@@ -153,7 +128,6 @@ async function main(): Promise<number> {
   const data = mkdtempSync(join(tmpdir(), 'frames-data-'))
   let config: { finish(): void } = { finish() {} }
   let host: ChildProcess | null = null
-  // What the run in progress has made, for an interrupted run to take away (the copy of the sign-in is in `data`)
   const open_: string[] = []
   const stop = () => {
     host?.kill('SIGKILL')
@@ -180,8 +154,6 @@ async function main(): Promise<number> {
         const project = await window.rpc<{ id: string }>('projects.add', { path: folder })
         window.expected = scenario.cards ?? []
         if (scenario.trusted) await window.rpc('projects.setTrusted', { projectId: project.id, trusted: true })
-        // A second project when the scenario reaches one: its folder's name is the project's. Its random suffix is dropped by name
-        // (`RECORDER_FOLDER` in frames-scrub.mts), also where an answer streams it in pieces, so the prefix stays `frames-record-`
         let otherProject: { id: string } | null = null
         const other = scenario.otherProject ? realpathSync(mkdtempSync(join(tmpdir(), 'frames-record-other-'))) : null
         if (other) {
@@ -205,10 +177,8 @@ async function main(): Promise<number> {
         if (scenario.otherSession && other && otherProject) await open(scenario.otherSession, { projectId: otherProject.id, cwd: other })
         const main = await open(said(scenario.turns[0]!))
         for (const text of scenario.turns.slice(1)) await turn(main, said(text))
-        // All armed together: the events come close behind each other (a compaction, then the end of its turn), and a wait only sees what comes after it starts
         await Promise.all((scenario.then ?? []).map((next) => window.waitFor(next.label, (e) => e.sessionId === main && e.type === next.type, 240_000)))
         if (scenario.after) await turn(main, scenario.after)
-        // The recording of the session the scenario keeps: the one whose process made the tool calls
         if (window.unexpected.length) throw new Error(`the host raised cards the scenario does not expect (refused): ${window.unexpected.join(', ')}`)
         const files = readdirSync(raw).filter((n) => n.startsWith(`${main}.`)).sort((a, b) => Number(a.split('.').at(-2)) - Number(b.split('.').at(-2)))
         const frames = files.flatMap((f) => readFileSync(join(raw, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))

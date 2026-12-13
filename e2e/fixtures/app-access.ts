@@ -2,13 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { startSession } from './new-session.js'
 import { openMock } from './mock-page.js'
 
-/**
- * Another project's app tools (#371 part A) — what a person sees and clicks: a project app's "Runs on this computer"
- * switch, and the card an earlier build's host raises for another project's app. Real UI on the mock platform; what a
- * session can find and attach is pinned by agent-host's tests against a real runtime. A function, run in Chromium
- * (app-access.spec.ts) and WebKit (app-access-webkit.spec.ts).
- */
-
 type AppInfo = {
   appId: string
   projectId: string | null
@@ -68,10 +61,8 @@ export function appAccessTests(): void {
     const line = row.getByTestId('external-app-runs-here')
     const box = line.getByRole('checkbox')
     await expect(line).toHaveText('Runs on this computer')
-    // On while it runs here: the switch never reads on for an app that is off
     await expect(box).toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Running')
-    // A user-folder app is a copy of nothing, so it has no switch
     await expect(page.getByTestId('external-app-_user/helper').getByTestId('external-app-runs-here')).toHaveCount(0)
 
     await box.uncheck()
@@ -81,20 +72,14 @@ export function appAccessTests(): void {
     await box.check()
     await expect(box).toBeChecked()
     await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
-    // The reason folds away (design-system.md §9) rather than staying
     await expect(row.getByTestId('external-app-reason')).toBeHidden()
   })
 
-  /*
-   * The card an earlier build's host raises the first time a project uses another project's app (`project_access`, naming
-   * the app): a newer host raises none, and the window still answers this one.
-   */
   test("attaching another project's app asks once for the pair, naming the app, and 'a' answers always", async ({ page }) => {
     await openMock(page)
     const pid = await addProject(page, '/tmp/website')
     await page.getByTestId('trust-ask-yes-website').click()
     const sessionId = await newSession(page, 'website')
-    // A new session's composer has the keyboard (#528); the card's letter keys answer from outside a field
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.evaluate(
       ([sid, from]) =>

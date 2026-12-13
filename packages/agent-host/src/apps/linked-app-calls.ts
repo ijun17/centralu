@@ -5,51 +5,27 @@ import { isObj } from '../kernel/json-value.js'
 import { raceTimeout } from '../timing.js'
 import { qualify } from '../links/machine-ids.js'
 
-/**
- * The app's host answering a session of a linked host (#1938, docs/plans/remote-hub.md §13.3, §13.4): `host.apps` / `host.appCall` /
- * `host.appCancel` on a machine and `hub.*` on a hub. What differs per direction is who may reach what (`reach`), which each side decides.
- *   - **The other side is the link's.** `from` is the host at the other end of the connection the call came on, never a field of
- *     the call; the session is qualified by it (`<from>.<session>`), so a host names only its own sessions.
- *   - **Every call goes through `ExternalApps.call`**: visibility, run id, run row, cancellation and the app's gates happen once,
- *     there. The calling session's approval was its own host's (§13.4); this side decides only whether it may reach this app, read again at every list and call.
- *   - **A call outlives its wait** (`waitMs`): past it the answer is `running` with the run id. The same call id asked again waits
- *     on the same run, so a resend after a dropped link never runs it twice.
- *   - A call from elsewhere is its own host's to decide: `SessionAppsHub.approveCall` raises no card here for a linked session
- *     (`<machine>.<id>`) or a chain it started. An app's agent such a call starts runs `ask` (`appAgentPreset`: no session here names its preset).
- */
-
-/** The host at the other end of the link a call came on */
 export type LinkedCaller = { id: string; name: string }
 
 export type LinkedAppCallsDeps = {
   rt: Pick<ExternalApps, 'list' | 'knownTools' | 'tools' | 'call' | 'runs'>
-  /** Whether this session of the other side may reach this app now; the app is usable and in a trusted project already */
   reach(from: LinkedCaller, session: string, app: ExternalAppInfo): boolean
-  /** Why nothing here is offered to this session, said to its agent; null when it may reach some apps */
   refusal(from: LinkedCaller, session: string): string | null
-  /** Why a call to this app, listed here but not reachable, is refused, said to its agent; null: the general refusal */
   appRefusal(app: ExternalAppInfo): string | null
   projectName(projectId: string): string
 }
 
 const RUN_STATUSES = ['ok', 'error', 'cancelled', 'rejected', 'running'] as const
-/** The calls kept after they ended, per link, for `run_status` (answered from these outcomes, then from the app's run rows) and a resend */
 const KEPT_PER_LINK = 200
 
 type Open = { from: string; session: string; runId: string; started: number; outcome: Promise<AppCallOutcome>; done: AppCallOutcome | null; abort: AbortController }
 
 export class LinkedAppCalls {
-  /** `<from>\0<call id>` → the call */
   private calls = new Map<string, Open>()
-  /** `<from>\0<call id>` → when a cancel came for a call not here (yet) */
   private withdrawn = new Map<string, number>()
 
   constructor(private readonly deps: LinkedAppCallsDeps) {}
 
-  /**
-   * The apps this session of the other side may reach here, each with the tools its agent would get. `start`: that one is
-   * started first, within the bound a session here waits for a list, if it has not listed its tools since this host started
-   */
   async list(from: LinkedCaller, session: string, start?: AppRef): Promise<LinkedApp[]> {
     if (this.deps.refusal(from, session)) return []
     const first = start ? this.reachable(from, session).find((a) => sameApp(a, start)) : undefined
@@ -58,7 +34,6 @@ export class LinkedAppCalls {
       if (a.projectId === null) return []
       const ref = { projectId: a.projectId, appId: a.appId }
       const known = this.deps.rt.knownTools(ref, 'model')
-      // Cut to what the caller's schema takes (protocol/src/linked-apps.ts), so one long word never makes the whole list unreadable
       return {
         projectId: ref.projectId,
         project: this.deps.projectName(ref.projectId).slice(0, 500),
@@ -82,10 +57,8 @@ export class LinkedAppCalls {
     })
   }
 
-  /** One call: started, or the one under this id joined, and answered by the caller's wait */
   async call(from: LinkedCaller, p: LinkedAppCallParams): Promise<LinkedAppCallResult> {
     const key = `${from.id}\0${p.call}`
-    // Withdrawn before it arrived (the cancel overtook the call): it never starts
     if (this.withdrawn.has(key)) return { status: 'cancelled', runId: '', result: null, error: 'The call was cancelled', durationMs: 0 }
     let open = this.calls.get(key)
     if (open && open.session !== p.session) return rejected('That call id is another session\'s. Nothing ran.')
@@ -102,17 +75,14 @@ export class LinkedAppCalls {
     return { status: 'running', runId: open.runId, result: null, error: null, durationMs: Date.now() - open.started }
   }
 
-  /** The caller withdrew the call: its run here is cancelled. One that ended stays recorded */
   cancel(from: LinkedCaller, call: string): void {
     const key = `${from.id}\0${call}`
     const open = this.calls.get(key)
     if (open) return open.abort.abort()
-    // Not here yet: kept, so the call that is still on its way never starts
     this.withdrawn.set(key, Date.now())
     for (const [k, at] of this.withdrawn) if (Date.now() - at > DETACHED_KEEP_MS || this.withdrawn.size > KEPT_PER_LINK) this.withdrawn.delete(k)
   }
 
-  /** Why an app listed here is not reachable, when its side says (`appRefusal`) */
   private whyNot(ref: AppRef): string | null {
     const here = this.deps.rt.list().find((a) => sameApp(a, ref))
     return here ? this.deps.appRefusal(here) : null
@@ -133,14 +103,12 @@ export class LinkedAppCalls {
       .call(ref, p.tool, p.args, { kind: 'session', sessionId: qualify(from.id, p.session) }, { signal: abort.signal, onRun: (id) => (runId = id), ...(p.notListed ? { notListed: true as const } : {}) })
       .catch((err: Error): AppCallOutcome => ({ runId, status: 'error', result: null, error: err.message, durationMs: 0 }))
     const open: Open = { from: from.id, session: p.session, runId, started: Date.now(), outcome, done: null, abort }
-    // The run id is decided synchronously as the call starts (`AppCalls.call`)
     open.runId = runId
     void outcome.then((o) => (open.done = o))
     this.calls.set(key, open)
     return open
   }
 
-  /** A run of this session on this app: its outcome while it is kept here, else what its row says */
   private runStatus(from: LinkedCaller, session: string, ref: AppRef, args: Record<string, unknown>): LinkedAppCallResult {
     const runId = typeof args.run_id === 'string' ? args.run_id.trim() : ''
     if (!runId) return rejected(RUN_NEEDS_ID)
@@ -154,7 +122,6 @@ export class LinkedAppCalls {
     return { status, runId, result: null, error: row.error ?? (status === 'running' ? null : 'its result is no longer kept'), durationMs: 0 }
   }
 
-  /** Ended calls past their keeping, and the oldest past the cap, go; a call still running stays */
   private prune(from: string): void {
     const now = Date.now()
     const ended = [...this.calls].filter(([, c]) => c.from === from && c.done)
@@ -164,7 +131,6 @@ export class LinkedAppCalls {
   }
 }
 
-/** An outcome as it crosses the link */
 function asCallResult(o: AppCallOutcome): LinkedAppCallResult {
   const r = o.result
   return {

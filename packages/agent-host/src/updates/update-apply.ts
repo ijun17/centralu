@@ -1,29 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { applyVerdict, type NormalizedEvent, type RpcParams, type UpdateStatus } from '@cc/protocol'
 
-/**
- * An agent's "Apply now" (#665): `update_centralu` action "apply" asks the windows to relaunch into the installed build as the
- * window's own button does (#352), answering once a relaunch started or saying why not. Only a window can relaunch (its checks:
- * installed build newer, bundle verified, a relaunch port the keeper holds the host for), so the host asks in two steps over
- * the event stream. `update_apply_request`: every window answers with its shell's facts, judged by the button's rules; the
- * first ready gets a ticket and nothing relaunches yet; with none ready the call ends with their reasons before the person is
- * asked. After the caller's consent the windows are asked again (a minute on a card can change what is installed) and
- * `update_apply_go` names the first ready window's ticket; that window alone runs "Apply now" and reports
- * (`updates.reportApply`): "started" right before it relaunches. Its connection ending counts as the relaunch only after
- * "started". A replayed request or go finds no request waiting or holds no ticket and starts nothing; the keeper's relaunch
- * owns the swap
- */
 export type ApplyProbe =
   | { ready: true; requestId: string; ticket: string; client: number; version?: string }
   | { ready: false; error: string }
 
 export type ApplyOutcome = { ok: true; version?: string } | { ok: false; error: string }
 
-/** How long the windows get to answer. Their checks are one call to the shell; a bridge or a hub never answers */
 const ANSWER_MS = 5_000
-/** How long the picked window gets to report. Its relaunch is one call to the shell, which answers before it exits */
 const OUTCOME_MS = 20_000
-/** How long a window whose connection ended before it said "started" gets to reconnect and report */
 const GONE_GRACE_MS = 5_000
 
 export const NO_WINDOW =
@@ -43,12 +28,9 @@ type Probe = {
 type Go = {
   requestId: string
   ticket: string
-  /** The connection the window last spoke on: the go's answer, then its latest report */
   client: number
-  /** The window said it is relaunching now (`reportApply` with `started`) */
   started: boolean
   version?: string
-  /** Running while the window's connection is gone before "started", for it to come back */
   grace?: ReturnType<typeof setTimeout>
   finish: (o: ApplyOutcome) => void
 }
@@ -60,9 +42,7 @@ export class UpdateApplyBroker {
   constructor(
     private readonly opts: {
       push: (e: NormalizedEvent) => void
-      /** The windows connected now (bridges are not counted); a hub linked to this host is counted and never answers */
       windows: () => number
-      /** The host's update, which a window's facts are judged against; an older window's own verdict is taken as it is */
       status: () => UpdateStatus
       answerMs?: number
       outcomeMs?: number
@@ -70,12 +50,6 @@ export class UpdateApplyBroker {
     },
   ) {}
 
-  /**
-   * The whole call: ask, then the caller's consent (null to go on, or why not), then ask again and relaunch one window. `consent`
-   * runs only when a window was ready, so "nothing installed" raises no card. `unasked` is for a consent that went without a card
-   * (#1509): read after the second probe, null to go on (the window then also waits out typing), a reason to stop, or undefined
-   * when a person's card stood for it
-   */
   async apply(consent: () => Promise<string | null>, unasked?: () => string | null | undefined): Promise<ApplyOutcome> {
     const first = await this.probe()
     if (!first.ready) return { ok: false, error: first.error }
@@ -83,13 +57,11 @@ export class UpdateApplyBroker {
     if (refused) return { ok: false, error: refused }
     const ready = await this.probe()
     if (!ready.ready) return { ok: false, error: ready.error }
-    // Read once more right before the relaunch: the second probe takes up to `answerMs`, and a turn may have started meanwhile
     const late = unasked?.()
     if (typeof late === 'string') return { ok: false, error: late }
     return this.go(ready, late === null)
   }
 
-  /** Asks every window whether its "Apply now" could relaunch now; resolves with the first ready one */
   probe(): Promise<ApplyProbe> {
     if (this.opts.windows() === 0) return Promise.resolve({ ready: false, error: NO_WINDOW })
     const requestId = randomUUID()
@@ -110,7 +82,6 @@ export class UpdateApplyBroker {
     })
   }
 
-  /** `updates.answerApply`: a ticket for the first ready window of a request still waiting, null for every other */
   answer(client: number, answered: RpcParams<'updates.answerApply'>): { ticket: string | null } {
     const p = this.probes.get(answered.requestId)
     if (!p || p.answered.has(client)) return { ticket: null }
@@ -124,17 +95,10 @@ export class UpdateApplyBroker {
     }
     const reason = a.reason?.trim() || 'That window cannot relaunch into the installed build.'
     if (!p.reasons.includes(reason)) p.reasons.push(reason)
-    // Every window said no: no reason to wait out the bound
     if (p.answered.size >= this.opts.windows()) p.finish(this.notReady(p))
     return { ticket: null }
   }
 
-  /**
-   * Tells the picked window to relaunch and waits for its outcome. The window says "started" right before relaunching; only then
-   * does its connection ending count as the relaunch. Ending before (a crash, a reload, a lost socket) is not a success: the
-   * window gets `goneGraceMs` to come back and report under the same ticket, then the answer says whether it relaunched is not
-   * known
-   */
   go(ready: Extract<ApplyProbe, { ready: true }>, unasked = false): Promise<ApplyOutcome> {
     return new Promise<ApplyOutcome>((resolve) => {
       const g: Go = {
@@ -165,11 +129,6 @@ export class UpdateApplyBroker {
     })
   }
 
-  /**
-   * `updates.reportApply`: the picked window's outcome, matched by ticket, not connection (only that window was given it, and a
-   * reconnected window has a new connection number); a report naming another or a settled ticket is dropped. The connection it
-   * came on is the one whose end is watched from then on
-   */
   report(client: number, r: { requestId: string; ticket: string; started?: boolean; error?: string }): void {
     const g = this.goes.get(r.ticket)
     if (!g || g.requestId !== r.requestId) return
@@ -184,7 +143,6 @@ export class UpdateApplyBroker {
     g.finish(this.relaunched(g))
   }
 
-  /** A window's connection ended: after "started" that is the relaunch; before it, unknown; and one less to wait for */
   clientGone(client: number): void {
     for (const g of [...this.goes.values()]) {
       if (g.client !== client) continue

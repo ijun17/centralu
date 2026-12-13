@@ -9,46 +9,28 @@ import type { SessionCards } from './cards/index.js'
 import type { MailSessionsHost } from '../mail/port.js'
 import type { SessionEventsHost } from './session-events.js'
 
-/**
- * What a session's turn inputs reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it with
- * getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
- */
 export type TurnInputsHost = Pick<SessionCore, 'emit' | 'handles' | 'meta'> &
   Pick<SessionEventsHost, 'turnContinue' | 'requireHandle'> &
   Pick<MailSessionsHost, 'events'> & {
-    /** The cards the host raises in a session's approval slot, and the approvals already answered */
     readonly hostCards: Pick<SessionCards['hostCards'], 'answerHostAsk' | 'answeredApprovals'>
-    /** The remembered "always allow" answers */
     readonly approvalRules: Pick<SessionCards['approvalRules'], 'rememberAlways'>
   }
 
-/** What goes into a session's turn from outside its tool, and the waits that read a turn as it runs (#1143) */
 export class TurnInputs {
   constructor(private readonly host: TurnInputsHost) {}
 
-  /** Temporary readers of a person's turn; they never own work or pin the calling session awake. */
   readonly turnObservers = new Map<string, Set<TurnWait>>()
-  /** Sends a message. With no process it is resumed first and then sent, not refused as "not running": that would push a machine-side problem onto the person */
   async send(
     sessionId: string,
     text: string,
     attachments?: Attachment[],
-    /* Who sent this (FR-11): empty when the person did; the screen draws what the person said and what another session instructed differently */
     from?: { sessionId: string; name: string },
-    /** The person's own typing, as the screen's composer sends it: the tool is told it is the person's (`InputOrigin`) */
     fromPerson = false,
-    /** A script wrote it (the limited credential, §8.1): its words are not the person's — no `origin: human` */
     fromScript?: { credential: string },
   ): Promise<void> {
-    // A person's message never closes a delegation report (#1377, #1948): its turn is theirs, and not reported
     await this.host.events.deliver(sessionId, text, attachments, from, false, undefined, 'inline', undefined, undefined, undefined, from || fromScript ? false : fromPerson, fromScript)
   }
 
-  /**
-   * An inline app view's `ui/message` (M4 B-1, B-4) — this is only reached after the person has
-   * confirmed it (once RPC `apps.viewMessage` narrows the app and session down to an instance). It is
-   * recorded in the conversation as a message the app sent, and reaches the agent wrapped as the app's text.
-   */
   async sendFromApp(sessionId: string, text: string, app: AppMessageSource, place: AppViewPlace = 'inline'): Promise<void> {
     return this.host.events.deliver(sessionId, text, undefined, undefined, false, app, place)
   }
@@ -62,42 +44,29 @@ export class TurnInputs {
   ): void {
     const m = this.host.meta.get(sessionId)
 
-    // A card the host raised (#371) — the adapter has never heard of this card, so it is resolved right here
-    // Its `approval_resolved` moves the session on (`stepSessionState`): back to work, or to the other card still open
     if (this.host.hostCards.answerHostAsk(sessionId, requestId, decision)) return
 
-    /*
-     * No rule is recorded unless the answer landed: a command that never ran must not pass silently next time as 'always allow'.
-     * What "always" remembers is the host's own key for the card it answers (#838), not what the window sent: a matcher that is
-     * not the card's key remembers nothing, and the call is allowed once.
-     */
     const pending = m?.pendingApproval
     const key = pending?.requestId === requestId ? alwaysAllowKey(pending.detail) : ''
     const remembered = decision === 'always' && matcher !== undefined && key !== '' && matcher === key ? matcher : undefined
     const landed = this.host.requireHandle(sessionId).respondApproval(requestId, decision, scope, remembered)
 
-    // This is a second response to a request that has already been answered — since the first response
-    // already landed, this never broadcasts a denial or reports a failure (#158)
     if (!landed && this.host.hostCards.answeredApprovals.get(requestId) === sessionId) return
     if (landed) {
       const answered = this.host.hostCards.answeredApprovals
       answered.set(requestId, sessionId)
-      // The oldest goes once more than 256 are kept
       const oldest = answered.keys().next()
       if (answered.size > 256 && !oldest.done) answered.delete(oldest.value)
     }
 
     if (!landed) {
-      // No such request exists, usually as the process was swapped (a preset change does that): the card is unanswerable, so remove it before reporting, or it stays and does nothing when clicked
       this.host.emit({ type: 'approval_resolved', sessionId, requestId, decision: 'deny' })
       throw rpcError('That approval request is already gone (the agent restarted). The command was not run.', 'approval_gone')
     }
 
-    // Only the card's own key (`remembered` above): an edit with no path has none (#428), so "(no path)" is never a rule
     if (decision === 'always' && m && remembered) this.host.approvalRules.rememberAlways(sessionId, m.projectId, scope, remembered)
   }
 
-  /** Answers a set of choices (AskUserQuestion): one that did not land is never treated as a success, and its unanswerable card does not stay on screen */
   answerQuestion(sessionId: string, requestId: string, answers: QuestionAnswer[]): void {
     const handle = this.host.requireHandle(sessionId)
     const landed = handle.answerQuestion?.(requestId, answers) ?? false
@@ -109,21 +78,16 @@ export class TurnInputs {
 
   interrupt(sessionId: string): void {
     const hadWait = this.host.turnContinue.stopContinue(sessionId)
-    // A turn waiting for the provider's capacity (#1693) has nothing running: the Stop is the end of the wait, and of the turn, even where no process is left to stop.
-    // Once the retry's note is with the tool it runs a turn, which the Stop stops like any
     const took = this.host.turnContinue.cancel(sessionId)
     const waiting = took === 'waiting' || took === 'sending'
-    // At rest there is no turn to stop: a stop waiting to be continued (#1415), whose wait the Stop ended, or no process at all (an update's note still queued for it)
     const m = this.host.meta.get(sessionId)
     if (!waiting && !inTurn(m?.state ?? 'idle') && (hadWait || (m && !this.host.handles.has(sessionId)))) return
     const handle = waiting ? this.host.handles.get(sessionId) : this.host.requireHandle(sessionId)
-    // Receipt failures and ending events may be emitted synchronously by interrupt.
     for (const observer of this.turnObservers.get(sessionId) ?? []) observer.stoppedByPerson = true
     if (waiting) this.host.events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })
     else handle?.interrupt()
   }
 
-  /** Whether a turn runs in the session for anyone (#677): its state says so */
   turnRunning(m: SessionInfo): boolean {
     return inTurn(m.state)
   }

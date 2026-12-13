@@ -2,13 +2,6 @@ import { test, expect, type Page } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 import { startSession, trustProjects } from './fixtures/new-session.js'
 
-/**
- * A new session's empty screen (SessionStart): the project menu's New session starts a session at once, and before its first message
- * the screen offers the other tool and the project's past conversations of this tool. Picking a past conversation
- * resumes it as a new session and removes the empty one; one already open is a jump to it; picking the other tool
- * switches this same session.
- */
-
 const PAST = (tool: string, externalId: string, title: string) => ({
   externalId,
   tool,
@@ -31,7 +24,6 @@ async function seed(page: Page, sessions: Record<string, unknown>[], history: Re
   )
 }
 
-/** Every toast the screen raised from here on */
 async function recordToasts(page: Page) {
   await page.evaluate(() => {
     const w = window as any
@@ -48,7 +40,6 @@ const focused = (page: Page) => page.evaluate(() => (window as any).__store.getS
 const stored = (page: Page, id: string) => page.evaluate((s) => (window as any).__store.getState().sessions[s] ?? null, id)
 const inMock = (page: Page, id: string) => page.evaluate((s) => (window as any).__mock.sessions.has(s) as boolean, id)
 
-/** The project menu's New session, then the empty session it made */
 async function plus(page: Page): Promise<string> {
   const id = await startSession(page, 'alpha')
   await expect(page.getByTestId('session-start')).toBeVisible()
@@ -69,7 +60,6 @@ test("the empty screen lists the project's past conversations, and picking one r
   const empty = await plus(page)
   const list = page.getByTestId('past-conversations')
   await expect(list.getByTestId('past-conversation-ext-1')).toContainText("yesterday's refactor")
-  // Only this tool's conversations
   await expect(list.getByTestId('past-conversation-ext-x')).toHaveCount(0)
 
   await list.getByTestId('past-conversation-ext-1').click()
@@ -81,12 +71,10 @@ test("the empty screen lists the project's past conversations, and picking one r
     importHistory: true,
   })
   await expect(page.getByTestId('msg-user')).toContainText('split this module up')
-  // The empty one held nothing: it is gone from the host and the screen, without a word about the session archive
   await expect.poll(() => inMock(page, empty)).toBe(false)
   await expect.poll(() => stored(page, empty)).toBeNull()
   expect(await stored(page, resumed)).not.toBeNull()
   expect(await toasts(page)).toEqual([])
-  // A session with history offers nothing to start from
   await expect(page.getByTestId('session-start')).toHaveCount(0)
 })
 
@@ -106,7 +94,6 @@ test('a past conversation already open is a jump to its session, and the empty o
   await row.click()
   await expect.poll(() => focused(page)).toBe(open)
   await expect.poll(() => inMock(page, empty)).toBe(false)
-  // No second copy was made: the only change is the empty session gone
   expect(await page.evaluate(() => (window as any).__mock.sessions.size as number)).toBe(count)
   expect(await toasts(page)).toEqual([])
 })
@@ -130,11 +117,6 @@ test('the tool buttons switch the same session, keep a typed draft, and read tha
   await expect(page.getByTestId('past-conversation-ext-1')).toHaveCount(0)
 })
 
-/*
- * Only the tools that can run on the project's machine are offered (owner, 2026-10-18): one not installed or not logged
- * in there is left out rather than shown greyed, since the list of tools will grow. The session's own tool always
- * stands, alone in the capsule when it is the only one (the switch keeps its place so the screen does not move).
- */
 const codexAs = (page: Page, st: { installed: boolean; loggedIn: boolean }) =>
   page.evaluate((s) => {
     const m = (window as any).__mock
@@ -162,7 +144,6 @@ test("the session's own tool stands even when it cannot run, beside the one that
   const id = await plus(page)
   await page.getByTestId('session-start-tool-codex').click()
   await expect.poll(async () => (await stored(page, id))?.tool).toBe('codex')
-  // Codex goes away on this machine; the empty screen asks again when the person comes back to it
   await codexAs(page, { installed: false, loggedIn: false })
   await plus(page)
   await page.getByTestId(`session-row-${id}`).click()
@@ -196,16 +177,11 @@ test('the past conversations show their shape while they are read', async ({ pag
   await expect(page.getByTestId('past-conversations-loading')).toHaveCount(0)
 })
 
-/*
- * #2786: the pick answers at once. Each tool's list is read as the screen opens and kept, so a pick shows its list with
- * no read of its own; the tool is shown switched before the host answers, and put back with a toast if it refuses.
- */
 test("a pick shows the other tool's list read as the screen opened, and back again, with no wait", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await seed(page, [PAST('claude', 'ext-1', 'a claude thread'), PAST('codex', 'ext-x', 'a codex thread')])
   await plus(page)
   await expect(page.getByTestId('past-conversation-ext-1')).toBeVisible()
-  // Every read from here on would hang: what shows was read before
   await page.evaluate(() => ((window as any).__mock.holdExternalSessions = true))
   await page.getByTestId('session-start-tool-codex').click()
   await expect(page.getByTestId('past-conversation-ext-x')).toBeVisible()
@@ -257,7 +233,6 @@ test('an earlier pick answered after a later one does not flip the screen back',
   await page.getByTestId('session-start-tool-codex').click()
   await page.getByTestId('session-start-tool-claude').click()
   await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
-  // The codex answer lands after the claude pick: the screen stays on claude
   await page.evaluate(() => (window as any).__answers[0]())
   await page.evaluate(() => new Promise((r) => setTimeout(r, 50)))
   await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
@@ -266,10 +241,6 @@ test('an earlier pick answered after a later one does not flip the screen back',
   await expect.poll(async () => (await stored(page, id))?.tool).toBe('claude')
 })
 
-/*
- * #2786: the project menu's New session puts a pending row in the sidebar at once, with the tool the project remembers,
- * while the host makes the session; the session's own row takes its place, or a refusal takes it away with a toast.
- */
 test("New session stands a pending row until the session's own row takes its place", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await trustProjects(page, ['alpha'])

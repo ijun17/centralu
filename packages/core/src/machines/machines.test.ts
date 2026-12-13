@@ -176,7 +176,6 @@ describe('the version prompt (#82, plan §4)', () => {
     expect(p.text).toBe(
       `Box runs Centralu 0.1.0-beta.44, older than ${MIN_SUPPORTED_VERSION}, the oldest this computer works with. They cannot connect until Box is updated.`,
     )
-    // Another protocol keeps its own sentence
     const other = versionPrompt(
       machine({
         status: 'versions_differ',
@@ -223,7 +222,6 @@ describe('a remote host this computer started (remote-hub.md §10.9, decision 7)
   it('says whether it outlives the link, and why not when it does not', () => {
     expect(hostStartNote(machine())).toBeNull()
     expect(hostStartNote(machine({ hostStarted: { how: 'detached', at: 1, note: null } }))).toMatch(/keeps running when this computer disconnects/)
-    // What the hub did on the way (its own Node, #699) follows
     expect(hostStartNote(machine({ hostStarted: { how: 'detached', at: 1, note: 'Centralu installed its own Node 24.21.0 on Box, because the Node there is old.' } }))).toBe(
       'This computer started Centralu there. It keeps running when this computer disconnects. Centralu installed its own Node 24.21.0 on Box, because the Node there is old.',
     )
@@ -248,7 +246,6 @@ describe('the update prompt and the install rows (plan §10.5)', () => {
     expect(operationNote(machine({ operation: { kind: 'update', step: 'stop', target: '0.1.0-beta.14', at: 1 } }))).toBe('Updating to 0.1.0-beta.14: stopping Centralu there…')
     expect(operationNote(machine({ operation: { kind: 'update', step: 'roll_back', target: '0.1.0-beta.14', at: 1 } }))).toMatch(/putting the old version back/)
     expect(operationNote(machine({}))).toBeNull()
-    // A start-at-boot change holds the machine too (#850), and says which way it goes
     expect(operationNote(machine({ operation: { kind: 'autostart', step: 'on', target: null, at: 1 } }))).toBe('Turning on its start at boot…')
     expect(operationNote(machine({ operation: { kind: 'autostart', step: 'off', target: null, at: 1 } }))).toBe('Turning off its start at boot…')
     expect(installNote(machine({ install: { managed: true, current: { version: '2', node: '24' }, previous: { version: '1', node: '24' } } }))).toBe(
@@ -338,7 +335,6 @@ describe('a machine that is away, stopped or disconnected (#1143, #1341)', () =>
     expect(machineProblem(older)?.fix).toBe('Centralu keeps trying')
   })
 
-  // #1143: stopped there, by the person or after its hosts kept stopping; the host's sentence says which, and Start fixes it
   it('says stopped, in the host’s words, with Start as the fix', () => {
     expect(MACHINE_STATUS_LABEL.stopped).toBe('stopped')
     expect(machineProblem(machine({ status: 'stopped', error: 'Centralu was stopped on Box by quitting Centralu there' }))).toEqual({
@@ -354,7 +350,6 @@ describe('a machine that is away, stopped or disconnected (#1143, #1341)', () =>
   })
 })
 
-// #1399: an update waits for the sessions that are in a turn there instead of stopping them
 describe('the update prompt when sessions are in a turn', () => {
   const act = (o: Partial<HostActivity>): HostActivity => ({ working: 0, approvals: 0, questions: 0, background: 0, terminals: 0, commandRuns: 0, ...o })
 
@@ -378,7 +373,6 @@ describe('the update prompt when sessions are in a turn', () => {
 
   it('names the step of the wait on the row', () => {
     expect(operationNote({ operation: { kind: 'update', step: 'wait_idle', target: '0.2.0', at: 1 } })).toBe('Updating to 0.2.0: waiting for its sessions to finish…')
-    // #1579: which one holds the update, and how many
     expect(operationNote({ operation: { kind: 'update', step: 'wait_idle', target: '0.2.0', at: 1, count: 2 } })).toBe('Updating to 0.2.0: waiting for 2 sessions in a turn…')
     expect(operationNote({ operation: { kind: 'update', step: 'wait_idle', target: '0.2.0', at: 1, count: 1 } })).toBe('Updating to 0.2.0: waiting for 1 session in a turn…')
     expect(operationNote({ operation: { kind: 'update', step: 'wait_open', target: '0.2.0', at: 1, count: 1 } })).toBe('Updating to 0.2.0: waiting for 1 open terminal or command there (Cancel, then Update, closes it)…')
@@ -387,10 +381,8 @@ describe('the update prompt when sessions are in a turn', () => {
   })
 })
 
-// #1398: a machine that does not answer at all is a state, not an error
 describe('a machine that is away', () => {
   it('has a label of its own, apart from a link that failed', () => {
-    // The sidebar's menu says "away" for a link that is down
     expect(MACHINE_STATUS_LABEL.away).toBe('away')
     expect(MACHINE_STATUS_LABEL.unreachable).toBe('away')
   })
@@ -419,11 +411,6 @@ describe('a machine that is away', () => {
   })
 })
 
-/*
- * R5: one fact for the screen and the agents, `MachineInfo.reach`, which the hub fills from the getters an agent's answer reads
- * (links/machine-reach.ts). The screen keeps its own sentences and chooses between them by the fact; an older hub sends none,
- * and the status decides as before
- */
 describe("a machine's reach (R5)", () => {
   const now = 10_000_000
   const away = (reach?: MachineInfo['reach'], autoReconnect = true) => machine({ status: 'away', error: 'x', autoReconnect, lastConnectedAt: now - 60_000, nextAttemptAt: now + 60_000, ...(reach ? { reach } : {}) })
@@ -437,7 +424,6 @@ describe("a machine's reach (R5)", () => {
   it('offers Connect and says no next attempt only where nothing here connects it', () => {
     expect(machineProblem(away({ reachable: false, waitsForPerson: true }, false))?.fix).toBe('Auto reconnect is off: press Connect to try again')
     expect(awayNote(away({ reachable: false, waitsForPerson: true }, false), now).next).toBeNull()
-    // Auto reconnect is off, but the attempt it makes is still under way: nothing to press yet, and the attempt is due
     expect(machineProblem(away({ reachable: false, attempt: 'an attempt to connect it is still under way' }, false))?.fix).toBeNull()
     expect(awayNote(away({ reachable: false }), now).next).toBe('in under a minute')
   })
@@ -450,7 +436,6 @@ describe("a machine's reach (R5)", () => {
   })
 })
 
-// #1508: the hub's automatic updates cover the linked machines; Settings says so, and a row says when its catch-up did not go through
 describe("linked machines following this computer's version (#1508)", () => {
   it('says so in Settings only while automatic updates are on', () => {
     expect(followHubLead(true)).toBe(

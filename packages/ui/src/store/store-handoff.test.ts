@@ -1,29 +1,21 @@
-/**
- * Store tests: handing off and starting fresh. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { sessionGridPanel } from '@cc/core'
-// eslint-disable-next-line no-restricted-imports -- the runtime ui knows only ports, but tests are contractually required to use MockPlatform instead of ad-hoc mocking (see the header of platform/src/mock/index.ts)
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
 import { line, readAll, resetStore, sessionInfo, trustedProject } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-/** Where the mocked host places a session's handoff record: the data folder, keyed to that session's id (#104, #142) */
 const notePathOf = (mock: MockPlatform, sessionId: string) =>
   `/mock-data/handoff/${mock.sessions.get(sessionId)!.projectId}/${sessionId}.md`
 
-/** A note an older build's handoff left in the user's repository, a path an older successor still holds. The app never reads, overwrites or clears it. */
 function oldRepoNote(mock: MockPlatform, sessionId: string): string {
   const path = `.centralu/handoff/${sessionId}.md`
   mock.placeFile(path, 'note from the old spot')
   return path
 }
 
-/** Traces of a handoff file being newly placed or cleared from the user's repository (#142) — there must be nothing but the old note */
 const repoHandoffTraces = (mock: MockPlatform, old: string) => [
   ...Object.keys(mock.fsState.files).filter((p) => p.includes('handoff') && p !== old),
   ...(mock.fsState.files[old] === 'note from the old spot' ? [] : [`${old} changed`]),
@@ -41,27 +33,19 @@ describe('handing off and starting fresh', () => {
 
     await useStore.getState().handoffSession('ho-s1', { tool: 'codex', deleteOld: true })
 
-    // The record asks the session nothing (#78): no request enters its conversation
     expect((useStore.getState().chat['ho-s1'] ?? []).some((i) => i.kind === 'user')).toBe(false)
     const record = mock.handoffNotes.get(notePath)!
     expect(record).toContain('Handoff Record')
-    // The first message carries the note's location and a preview, not the note (#102)
     expect(mock.lastCreateParams?.initialPrompt).toContain(notePath)
-    expect(mock.lastCreateParams?.initialPrompt).toContain('Handoff Record') // Preview
-    // Nothing was written to or cleared from the user's repository — even the old note's location is untouched (#142)
+    expect(mock.lastCreateParams?.initialPrompt).toContain('Handoff Record')
     expect(repoHandoffTraces(mock, old)).toEqual([])
-    // The full text goes into the record: once the predecessor is gone, nothing can recreate it. Its id (#106) tells the
-    // host's cleanup the note still has an owner; `removesOriginal` (#738) has the host give the new session every child.
     expect(mock.lastCreateParams?.handoff).toEqual({ from: 'Mea', note: record, fromSessionId: 'ho-s1', removesOriginal: true })
     expect(mock.lastCreateParams?.tool).toBe('codex')
     expect(mock.lastCreateParams?.model).toBe('gpt-5.6')
     const heir = [...mock.sessions.values()].find((r) => r.name === 'Mea')
     expect(heir).toBeDefined()
     expect(heir!.id).not.toBe('ho-s1')
-    // The screen's summary also shows the inherited settings immediately — if it is only in the database while the
-    // menu says Default, it reads as "never carried over"
     expect(useStore.getState().sessions[heir!.id]).toMatchObject({ model: 'gpt-5.6', effort: null })
-    // The old session is in the session archive (#204), its tool file marked to go when it is deleted for good
     expect(mock.sessions.has('ho-s1')).toBe(false)
     expect(mock.externallyDeleted).not.toContain('ho-s1')
     expect((await mock.trash.list()).sessions.find((x) => x.id === 'ho-s1')?.conversationFile).toBe('remove')
@@ -98,12 +82,10 @@ describe('handing off and starting fresh', () => {
     await useStore.getState().handoffSession('ho-g2', { tool: 'claude', deleteOld: true })
 
     const heir = [...mock.sessions.values()].find((r) => r.name === 'Middle' && r.id !== 'ho-g2')!
-    // The middle panel keeps its successor in place — a panel disappearing and reappearing would scramble the arrangement
     expect(useStore.getState().gridPanels).toEqual(['ho-g1', heir.id, 'ho-g3'].map(sessionGridPanel))
     expect(useStore.getState().focusedSessionId).toBe(heir.id)
   })
 
-  // R4: the host says `session_handed_off` before the original goes, so the panel never shows a session that is gone
   it('moves the panel on the event, before the original leaves the list, and the window makes the one call', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock, '/tmp/ho-ev')
@@ -126,10 +108,6 @@ describe('handing off and starting fresh', () => {
     expect(useStore.getState().toast).toBe('Handed off: Watched')
   })
 
-  /*
-   * An older host, or a hub's linked machine of an older build (the hub routes the call there, and that machine answers it
-   * as unknown), has no `agents.handoff`: the window takes the steps one by one, as before
-   */
   it.each([
     ['an older host', 'Unknown method: agents.handoff. This Centralu host does not have it; the window may be from another build.'],
     ['a linked machine of an older build, through the hub', 'Unknown method: agents.handoff'],
@@ -170,7 +148,6 @@ describe('handing off and starting fresh', () => {
     expect(mock.sessions.has('ho-n1')).toBe(true)
   })
 
-  // The record (#78) is built from the store's own transcript; a cut-off agent cannot answer, and a live one is not asked (#694)
   it.each([
     ['a dead session', 'ho-r1', 'error'],
     ['a live session', 'ho-d1', 'idle'],
@@ -185,7 +162,6 @@ describe('handing off and starting fresh', () => {
     expect((useStore.getState().chat[id] ?? []).some((i) => i.kind === 'user')).toBe(false)
     expect(mock.lastCreateParams?.handoff?.note).toContain('Handoff Record')
     expect(mock.lastCreateParams?.tool).toBe('claude')
-    // Kept: the host is not told the original goes, so it keeps its settled children (#738)
     expect(mock.lastCreateParams?.handoff).not.toHaveProperty('removesOriginal')
     expect(mock.sessions.has(id)).toBe(true)
     expect(mock.externallyDeleted).not.toContain(id)
@@ -201,14 +177,11 @@ describe('handing off and starting fresh', () => {
     await useStore.getState().handoffSession('ho-s5', { tool: 'claude', deleteOld: true })
 
     expect(mock.lastCreateParams?.tool).toBe('claude')
-    // Passing codex's model and effort to claude kills session creation outright — never carried over
     expect(mock.lastCreateParams?.model).toBeUndefined()
     expect(mock.lastCreateParams?.effort).toBeUndefined()
-    expect(mock.sessions.has('ho-s5')).toBe(false) // The delete default is still on
+    expect(mock.sessions.has('ho-s5')).toBe(false)
   })
 
-  // #102: a long note sent as one chat message kills the successor (measured: a long handoff to codex failed), so the
-  // first message points at the note's location.
   it('even a long note never becomes a huge first message — what is handed over is a path, not the content (#102)', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-big')
@@ -221,17 +194,13 @@ describe('handing off and starting fresh', () => {
     await useStore.getState().handoffSession('ho-big', { tool: 'claude', deleteOld: true })
 
     const prompt = mock.lastCreateParams!.initialPrompt!
-    // The note is over 500,000 characters, but the first message fits on one screen — that gap is the point
     expect(huge.length).toBeGreaterThan(500_000)
     expect(prompt.length).toBeLessThan(2_000)
     expect(prompt).toContain(bigPath)
-    expect(prompt).toContain('# 1. Project and objective') // A preview is there
-    // And the note is never lost — its full text lives somewhere that outlives the file (the record)
+    expect(prompt).toContain('# 1. Project and objective')
     expect(mock.lastCreateParams?.handoff?.note).toBe(huge)
   })
 
-  // #106: the end of the successor's first turn does not say the note was read. A first turn that dies with a 400 would
-  // leave a path to a cleared file, and the session that wrote the text has been replaced.
   it('the note survives even if the first turn fails — nothing is ever cleared at a turn boundary (#106)', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-sweep')
@@ -243,12 +212,10 @@ describe('handing off and starting fresh', () => {
     const written = mock.handoffNotes.get(notePath)
 
     const heir = [...mock.sessions.values()].find((r) => r.name === 'Cleanup' && r.id !== 'ho-sw')!
-    // The first turn dies with a 400 — a cleanup tied to the turn's end would delete the note here
     mock.emit({
       type: 'error', sessionId: heir.id,
       error: { code: 'internal', message: "The 'opus[1m]' model is not supported", retryable: true },
     } as NormalizedEvent)
-    // Same result even with a successful turn — what matters is "was it read," which cannot be observed
     mock.emit({ type: 'turn_complete', sessionId: heir.id } as NormalizedEvent)
     await new Promise((r) => setTimeout(r, 50))
 
@@ -256,8 +223,6 @@ describe('handing off and starting fresh', () => {
     expect(mock.handoffNotes.get(notePath)).toBe(written)
   })
 
-  // #104: with one file per project, two handoffs at once would write one location (the later wins, the other gets the
-  // wrong note) and the first successor's cleanup would clear the other's text.
   it('two handoffs in the same project never overwrite or clear each other\'s text (#104)', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho-pair')
@@ -267,20 +232,17 @@ describe('handing off and starting fresh', () => {
     const pathA = notePathOf(mock, 'ho-a')
     const pathB = notePathOf(mock, 'ho-b')
 
-    // Both are started side by side — doing them one after the other would never surface this bug at all
     await Promise.all([
       useStore.getState().handoffSession('ho-a', { tool: 'claude', deleteOld: false }),
       useStore.getState().handoffSession('ho-b', { tool: 'claude', deleteOld: false }),
     ])
 
-    // Each received its own predecessor's text — with one filename, both would receive whichever one was written last
     const paramsOf = (from: string) => mock.createParamsLog.find((x) => x.handoff?.from === from)
     expect(paramsOf('Left')?.handoff?.note).toContain('mock record for ho-a')
     expect(paramsOf('Right')?.handoff?.note).toContain('mock record for ho-b')
     expect(paramsOf('Left')?.initialPrompt).toContain(pathA)
     expect(paramsOf('Right')?.initialPrompt).toContain(pathB)
 
-    // After a first turn ends, neither the other's text (#104) nor its own is cleared: whether it was read is unknown (#106)
     const heirA = [...mock.sessions.values()].find((r) => r.name === 'Left' && r.id !== 'ho-a')!
     mock.emit({ type: 'turn_complete', sessionId: heirA.id } as NormalizedEvent)
     await new Promise((r) => setTimeout(r, 50))
@@ -308,7 +270,6 @@ describe('handing off and starting fresh', () => {
   })
 })
 
-// #2783, #2784: the person hands off or resets the Assistant; its screen follows the new one
 describe("the Assistant's handoff and reset", () => {
   async function withAssistant(id: string) {
     const mock = new MockPlatform()
@@ -347,7 +308,6 @@ describe("the Assistant's handoff and reset", () => {
     expect(useStore.getState().toast).toBe('The Assistant was reset')
   })
 
-  // #2786: the host answers after the archive, which may take seconds; the row says so from the confirm
   it('marks the session from the confirm until the call ends, refused or not, and takes no second call meanwhile', async () => {
     const mock = await withAssistant('as-m1')
     const proj = await trustedProject(mock, '/tmp/ho-mark')
@@ -384,17 +344,11 @@ describe("the Assistant's handoff and reset", () => {
   })
 })
 
-/*
- * #172: creating a session, the host (and the mock) broadcasts `session_created`, `handoff` and `user_message`, in that
- * order, before the response. Adding a pending opening prompt on the response would show the prompt twice once
- * history is read.
- */
 describe('the first screen of a session born from a handoff (#172)', () => {
   it('one opening prompt and no handoff line stand, and reading back through history leaves them as is', async () => {
     const mock = new MockPlatform()
     const proj = await trustedProject(mock,'/tmp/ho172')
     await useStore.getState().attach(mock)
-    // The history page arrives one round trip late — the merge with history (#197) sees the screen as the response left it
     const load = mock.agents.loadMessages.bind(mock.agents)
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
@@ -408,9 +362,7 @@ describe('the first screen of a session born from a handoff (#172)', () => {
       handoff: { from: 'Old', note: 'note', fromSessionId: 'old-172' },
     })
     const now = () => useStore.getState().chat[info.id] ?? []
-    // The opening prompt is the handoff's record: no line of its own says it again (#2360)
     expect(now().map(line)).toEqual(['OPENING'])
-    // The opening prompt is a confirmed row — leaving it pending would let it absorb a later message with the same text
     expect(now().find((i) => i.kind === 'user' && i.pending)).toBeUndefined()
 
     release()

@@ -28,7 +28,6 @@ describe('foldGroupsHiding (#666)', () => {
     const parent = s('parent', { appId: 'slider' })
     const kid = s('kid', { appId: 'slider', askedBy: 'parent' })
     expect(foldGroupsHiding(kid, all(parent, kid), keyOf, listed)).toEqual([appGroupKey('p/slider'), childrenGroupKey('parent')])
-    // The parent stands in the project's own list, so the child is not nested under it
     const loose = s('loose')
     const strayKid = s('stray', { appId: 'slider', askedBy: 'loose' })
     expect(foldGroupsHiding(strayKid, all(loose, strayKid), keyOf, listed)).toEqual([appGroupKey('p/slider')])

@@ -17,7 +17,6 @@ import {
 } from './message-image.js'
 import { itSymlink } from '../link.test-helpers.js'
 
-/** The smallest bytes each format's signature accepts, padded so the file is not empty past the signature */
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16])
 const GIF = Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1')
@@ -25,7 +24,6 @@ const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([4, 0, 0, 0]), Buff
 
 let dir = ''
 beforeEach(() => {
-  // native: the host answers with the expanded path, and Windows' temp folder can be an 8.3 short name (RUNNER~1)
   dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-msg-image-')))
 })
 afterEach(() => {
@@ -59,7 +57,6 @@ describe('mentions', () => {
   })
 
   it('does not take a path that is only part of a longer one the reply wrote', () => {
-    // `shot.png` would resolve against the session's folder, a different file from the one the reply named
     expect(mentions('![shot](/tmp/a/shot.png)', 'shot.png')).toBe(false)
     expect(mentions('![shot](/tmp/a/shot.png)', 'a/shot.png')).toBe(false)
     expect(mentions('![shot](/tmp/a/shot.png.bak)', '/tmp/a/shot.png')).toBe(false)
@@ -72,12 +69,6 @@ describe('mentions', () => {
   })
 })
 
-/*
- * Which link targets the Windows walk follows by hand (#849). Only a target on a drive letter, or one relative to
- * the link's folder, says where it leads in a way the walk can check; anything else may be a path into the NT
- * namespace (a share through `\Device\Mup`, a device), which `win32.resolve` reads as a harmless folder on C:.
- * A symlink with such a target needs a privilege Developer Mode does not give, so this is checked on the strings.
- */
 describe('localLinkTarget', () => {
   it('takes a drive path and a path relative to the link, and nothing else', () => {
     for (const ok of ['C:\\shots\\a.png', 'd:/shots/a.png', 'a.png', '..\\shots\\a.png', 'sub/a.png', '.\\a.png']) {
@@ -110,7 +101,6 @@ describe('resolveWrittenPath', () => {
     expect(resolveWrittenPath('~/Desktop/a.png', '/work/p', '/home/me', posix)).toBe('/home/me/Desktop/a.png')
     expect(resolveWrittenPath('~', '/work/p', '/home/me', posix)).toBe('/home/me')
     expect(resolveWrittenPath('file:///tmp/a%20b.png', '/work/p', '/home/me', posix)).toBe('/tmp/a b.png')
-    // On the host's own system, with its own home
     expect(resolveWrittenPath('~/x.png', tmpdir())).toBe(join(homedir(), 'x.png'))
     expect(resolveWrittenPath(pathToFileURL(join(tmpdir(), 'a b.png')).href, homedir())).toBe(join(tmpdir(), 'a b.png'))
   })
@@ -135,7 +125,6 @@ describe('resolveWrittenPath', () => {
   it('refuses on Windows every path that reaches another machine or a device: UNC, in any spelling', () => {
     const at = (written: string) => resolveWrittenPath(written, 'C:\\work\\p', 'C:\\Users\\me', win32)
     for (const written of [
-      // Node turns this into \\server\share\a.png on Windows instead of refusing it as it does elsewhere
       'file://server/share/a.png',
       'file:////server/share/a.png',
       '\\\\server\\share\\a.png',
@@ -145,7 +134,6 @@ describe('resolveWrittenPath', () => {
     ]) {
       expect(at(written), written).toBeNull()
     }
-    // And so does a session whose folder is a share: the relative path lands on it
     expect(resolveWrittenPath('a.png', '\\\\server\\share\\p', 'C:\\Users\\me', win32)).toBeNull()
   })
 })
@@ -200,7 +188,6 @@ describe('readMessageImage', () => {
     expect(await readMessageImage(join(dir, 'shots.png'))).toMatchObject({ ok: false, reason: 'not_an_image' })
     if (process.platform !== 'win32') {
       expect(await readMessageImage('/dev/zero')).toMatchObject({ ok: false, reason: 'not_an_image' })
-      // A read from a pipe with no writer would fail (or, without O_NONBLOCK, wait for one) instead of answering
       execFileSync('mkfifo', [join(dir, 'pipe.png')])
       expect(await readMessageImage(join(dir, 'pipe.png'))).toMatchObject({ ok: false, reason: 'not_an_image' })
     }
@@ -214,18 +201,11 @@ describe('readMessageImage', () => {
       writeFileSync(join(dir, 'sized.png'), bytes)
       const got = await readMessageImage(join(dir, 'sized.png'), max)
       if (size > max) expect(got, `size ${size}`).toMatchObject({ ok: false, reason: 'too_large' })
-      // The PNG signature is its first 8 bytes
       else if (size < 8) expect(got, `size ${size}`).toMatchObject({ ok: false, reason: 'not_an_image' })
       else expect(got, `size ${size}`).toMatchObject({ ok: true, data: bytes.toString('base64') })
     }
   })
 
-  /*
-   * #849: a path written as `\\…` is refused before anything is touched, but a local link can lead there too, and
-   * realpath following it is already the connection (SMB, with the person's sign-in offered). The links here name this
-   * machine's own administrative share, so the old code reached only localhost; the image behind them is real, so
-   * following them would have shown it.
-   */
   itSymlink.skipIf(process.platform !== 'win32')('refuses a link, or a folder link along the path, that leads to a share, without following it', async () => {
     writeFileSync(join(dir, 'real.png'), PNG)
     const share = `\\\\localhost\\${dir[0]}$${dir.slice(2)}`
@@ -239,17 +219,10 @@ describe('readMessageImage', () => {
       expect(got, path).toMatchObject({ ok: false, reason: 'not_found', message: expect.stringContaining('not on this machine') })
       expect(got, path).not.toHaveProperty('file')
     }
-    // A local link is still followed
     symlinkSync(join(dir, 'real.png'), join(dir, 'local', 'near.png'), 'file')
     expect(await readMessageImage(join(dir, 'local', 'near.png'))).toMatchObject({ ok: true, file: join(dir, 'real.png') })
   })
 
-  /*
-   * Fail closed (#849): a link the walk cannot read, and a chain too long to finish, are refused, not "nothing found",
-   * or realpath would follow what the walk had not judged. A junction to a volume path is a link
-   * readlink cannot read (lstat follows it and calls it a folder); the image behind it is real and local, which is
-   * why only the refusal shows that it was not followed unjudged.
-   */
   it.skipIf(process.platform !== 'win32')('refuses a path through a link it cannot read', async () => {
     mkdirSync(join(dir, 'kept'))
     writeFileSync(join(dir, 'kept', 'real.png'), PNG)
@@ -262,7 +235,7 @@ describe('readMessageImage', () => {
       expect(got).toMatchObject({ ok: false, reason: 'unreadable' })
       expect(got).not.toHaveProperty('file')
     } finally {
-      rmdirSync(shots) // as a link: a recursive rm would go through it
+      rmdirSync(shots)
     }
   })
 

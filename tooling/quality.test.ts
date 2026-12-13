@@ -1,17 +1,10 @@
-/**
- * The code-quality ratchet (scripts/quality.mjs, #2626) on files written here: the TypeScript reading is real, fta and jscpd are
- * faked (their real runs are in the pull request's Verified). An fta score is the file's `// fta: N` line.
- */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { addedLines, baselineFindings, check, compareBaseline, isQualitySource, likenessCounts, sealedFrontDoors, tightenBaseline } from '../scripts/quality.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { codeUnits, isClassList } from '../scripts/quality-code.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { CANARY_DIR, jscpdArgs, jscpdReport, jscpdResult, stageCanary } from '../scripts/quality-tools.mjs'
 import { SLOW } from './test-timing.js'
 
@@ -19,21 +12,17 @@ type Clone = { a: { file: string; start: number; end: number }; b: { file: strin
 type Changed = { status: string; path: string }
 
 const score = (text: string) => Number(/\/\/ fta: (\d+)/.exec(text)?.[1] ?? 10)
-/** fta faked by the `// fta: N` line (`// fta: none`: no score, as for a folder fta leaves out); jscpd by the clones given, among the files it is asked about */
 const fakeTools = (clones: { head?: Clone[]; base?: Clone[] } = {}) => {
   let call = 0
   return {
     fta: (files: Record<string, string>) => Object.fromEntries(Object.entries(files).filter(([, t]) => !t.includes('// fta: none')).map(([p, t]) => [p, score(t)])),
-    // The check asks about the head's files first, then the base's
     jscpd: () => ({ clones: (call++ === 0 ? clones.head : clones.base) ?? [], sources: {} }),
   }
 }
 
-/** A diff that adds every line of each file in `added` (path to its line count) */
 const diffAdding = (added: Record<string, [number, number]>) =>
   Object.entries(added).map(([path, [start, count]]) => `--- a/${path}\n+++ b/${path}\n@@ -0,0 +${start},${count} @@\n`).join('')
 
-/** Runs the check on a head and a base given as { path: text } */
 function run({ head, base = {}, changed, diff, clones, cruise = { modules: [] }, doors }: { head: Record<string, string>; base?: Record<string, string>; changed: Changed[]; diff: string; clones?: { head?: Clone[]; base?: Clone[] }; cruise?: unknown; doors?: Set<string> }) {
   return check({
     ts,
@@ -48,7 +37,6 @@ function run({ head, base = {}, changed, diff, clones, cruise = { modules: [] },
   }) as { findings: string[]; notes: string[]; ftaDelta: Record<string, number>; likeness: Record<string, Record<string, number>>; reached: string[] }
 }
 
-// A function of some size; `extra` lines make another less alike: the two of NEAR_EXTRA leave it about 65% alike
 const body = (name: string, extra = '') => `export function ${name}(items: string[], limit: number): string[] {
   const out: string[] = []
   for (const item of items) {
@@ -104,11 +92,9 @@ describe('the quality check of a change', () => {
       'packages/a/src/new.ts: fta 61.0, over 60. Split it, or simplify what this change added.',
       'packages/a/src/up.ts: fta 65.0 → 70.0, a rise of more than 2 in a file already over 60. Leave it no worse than it was.',
     ])
-    // new +1, down -1, gone -1
     expect(r.ftaDelta).toEqual({ 'packages/a': -1 })
   })
 
-  // fta leaves `bin/`, `build/` and `dist/` out, and a file its parser refuses, without a word
   it('notes a touched file fta gives no score, rather than taking it as under 60', () => {
     const r = run({ head: { 'packages/a/src/build/x.ts': '// fta: none\n' }, changed: [{ status: 'A', path: 'packages/a/src/build/x.ts' }], diff: '' })
     expect(r.findings).toEqual([])
@@ -122,7 +108,6 @@ describe('the quality check of a change', () => {
     const diff = diffAdding({ 'packages/a/src/x.ts': [20, 5] })
     const fresh = run({ head, base: head, changed, diff, clones: { head: [clone('new  block', 18), clone('old block', 50)], base: [clone('old\nblock', 1)] } })
     expect(fresh.findings).toEqual(['packages/a/src/x.ts:18-27 copies packages/a/src/y.ts:1-10 (jscpd). Keep one and call it from the other.'])
-    // One the change wrote, that the base had as a clone too (moved, not copied)
     expect(run({ head, base: head, changed, diff, clones: { head: [clone('old block', 18)], base: [clone('old  block', 1)] } }).findings).toEqual([])
   })
 
@@ -134,7 +119,6 @@ describe('the quality check of a change', () => {
     const near = run({ head: { 'packages/a/src/old.ts': other, 'packages/b/src/new.ts': body('clipAll', NEAR_EXTRA) }, changed: [{ status: 'A', path: 'packages/b/src/new.ts' }], diff: diffAdding(added) })
     expect(near.findings).toEqual([])
     expect(near.notes).toEqual([expect.stringMatching(/^packages\/b\/src\/new\.ts:1 clipAll is \d\d% like packages\/a\/src\/old\.ts:1 keepShort \(under 75%, not a finding\)\.$/)])
-    // A function the change did not write (one line of it changed) is not judged
     const touched = run({ head: { 'packages/a/src/old.ts': other, 'packages/b/src/new.ts': body('clipAll') }, base: { 'packages/b/src/new.ts': body('clipAll') }, changed: [{ status: 'M', path: 'packages/b/src/new.ts' }], diff: diffAdding({ 'packages/b/src/new.ts': [3, 1] }) })
     expect(touched.findings).toEqual([])
   })
@@ -144,12 +128,10 @@ describe('the quality check of a change', () => {
     const head = { 'packages/core/src/text.ts': helper('foldText'), 'packages/ui/src/view.ts': `${helper('foldText').replace('toLowerCase', 'toUpperCase')}` }
     const r = run({ head, changed: [{ status: 'A', path: 'packages/ui/src/view.ts' }], diff: diffAdding({ 'packages/ui/src/view.ts': [1, 3] }) })
     expect(r.findings).toEqual(['packages/ui/src/view.ts:1 defines foldText, which packages/core/src/text.ts:1 already defines. Import that one (docs/reuse-index.md lists the shared helpers), or name this one for what it does differently.'])
-    // One the file had at the base already is not new
     expect(run({ head, base: { 'packages/ui/src/view.ts': head['packages/ui/src/view.ts'] }, changed: [{ status: 'M', path: 'packages/ui/src/view.ts' }], diff: diffAdding({ 'packages/ui/src/view.ts': [2, 1] }) }).findings).toEqual([])
   })
 
   it("leaves a sealed front door's wire alone, and still fails one in a door not sealed or anywhere else", () => {
-    // This repository's tooling/modules.js: its STRICT modules' index.ts, never an open module's or one not sealed yet
     const doors = sealedFrontDoors(process.cwd())
     const door = (m: string) => `packages/agent-host/src/${m}/index.ts`
     const [archive, cards, tools, kernel] = [door('sessions/archive'), door('sessions/cards'), door('tools'), door('kernel')] as const
@@ -174,9 +156,7 @@ describe('the quality check of a change', () => {
     const r = run({ head, changed: [{ status: 'A', path: 'packages/b/src/two.ts' }, { status: 'A', path: 'packages/b/src/look.ts' }], diff: diffAdding({ 'packages/b/src/two.ts': [1, 1], 'packages/b/src/look.ts': [1, 1] }) })
     expect(r.findings).toEqual([expect.stringMatching(/^packages\/b\/src\/two\.ts:1 "the session is waiting.*" says what packages\/a\/src\/one\.ts:1 says/)])
     expect(r.likeness.classListPairs).toEqual({ 'packages/a': 1, 'packages/b': 1 })
-    // Its pairs reach packages/a from the touched packages/b: the baseline's counts there move with it
     expect(r.reached.sort()).toEqual(['packages/a', 'packages/b'])
-    // A deleted file takes its pairs with it: the packages they reached at the base move too
     const one = 'packages/a/src/one.ts'
     const two = 'packages/b/src/two.ts'
     const gone = run({ head: { [one]: head[one] }, base: { [one]: head[one], [two]: head[two] }, changed: [{ status: 'D', path: two }], diff: '' })
@@ -191,11 +171,9 @@ describe('the quality check of a change', () => {
   })
 })
 
-/** A baseline of one package and one hub, with the numbers given over */
 const pkg = (over: Record<string, number> = {}) => ({ files: 9, ftaOver60: 3, clones: 2, duplicatedPercent: 0.5, similarFunctions: 1, sameNameHelpers: 4, prosePairs: 2, classListPairs: 7, ...over })
 const baseline = (over: Record<string, number> = {}, fanOut: Record<string, number> = { 'packages/a/src/hub.ts': 20 }) => ({ tools: {}, packages: { 'packages/a': pkg(over) }, hubs: { fanOut, fanIn: {} } })
 
-/** Every module's fan-out as the cruise reads it, here the hubs `b` keeps and any `more` */
 const rowsOf = (b: { hubs: { fanOut: Record<string, number> } }, more: Record<string, number> = {}) =>
   Object.entries({ ...b.hubs.fanOut, ...more }).map(([source, fanOut]) => ({ source, fanOut, fanIn: 0 }))
 
@@ -210,7 +188,6 @@ describe('the baseline\'s rules', () => {
 
   it('holds nothing against a change that keeps every number', () => {
     expect(baselineFindings({ before: baseline(), after: baseline(), result: result(), touchedPackages: ['packages/a'] })).toEqual({ findings: [], notes: [] })
-    // Before the baseline is there, there is nothing to hold
     expect(baselineFindings({ before: null, after: null, result: result({ fanOut: 30 }), touchedPackages: ['packages/a'] })).toEqual({ findings: [], notes: [] })
   })
 
@@ -226,9 +203,7 @@ describe('the baseline\'s rules', () => {
       'Change quality-baseline.json in this pull request: packages/a\'s sameNameHelpers is down to 3.',
       'Change quality-baseline.json in this pull request: packages/a/src/hub.ts\'s fan-out is down to 18.',
     ])
-    // Written down: nothing more to ask
     expect(findings({ before: baseline(), after: baseline({ ftaOver60: 2, sameNameHelpers: 3 }, { 'packages/a/src/hub.ts': 18 }), result: result({ ftaDelta: { 'packages/a': -1 }, likeness: { sameNameHelpers: 3 }, fanOut: 18 }), touchedPackages: ['packages/a'] })).toEqual([])
-    // In a package the change neither touches nor reaches, a lower count is main's file behind (two lowerings merged into one number)
     expect(baselineFindings({ before: baseline(), after: baseline(), result: result({ likeness: { prosePairs: 1 } }), touchedPackages: [] })).toEqual({
       findings: [],
       notes: ['packages/a has 1 prosePairs, not the baseline\'s 2, and this change neither touches nor reaches it: quality-baseline.json is behind main (pnpm quality --baseline on main writes it).'],
@@ -240,14 +215,12 @@ describe('the baseline\'s rules', () => {
       'packages/a has 3 prosePairs, over the baseline\'s 2: the finding above that this change adds, or quality-baseline.json is behind main (pnpm quality says).',
       'packages/a/src/hub.ts imports 21 of the repository\'s modules, over the baseline\'s 20: a hub may only shed imports. Move what it gained into a module of its own.',
     ])
-    // A baseline missing a number it compares exactly (one an older version wrote) is not taken as passing
     const { prosePairs: _, ...older } = pkg()
     expect(findings({ before: null, after: { packages: { 'packages/a': older }, hubs: { fanOut: {} } }, result: result(), touchedPackages: ['packages/a'] })).toEqual([
       'quality-baseline.json has no prosePairs for packages/a: pnpm quality --baseline writes the file whole.',
     ])
   })
 
-  // A pair across two packages counts in each, so a change in one moves the other's count too
   it('holds a count over the baseline in a package the change reaches without touching it, and only notes one it neither touches nor reaches', () => {
     const over = { before: baseline(), after: baseline(), touchedPackages: ['packages/b'] }
     expect(findings({ ...over, result: result({ likeness: { prosePairs: 3 }, reached: ['packages/b', 'packages/a'] }) })).toEqual([
@@ -260,7 +233,6 @@ describe('the baseline\'s rules', () => {
   })
 })
 
-/** A folder holding `kept` as its quality-baseline.json, and a reader of the file */
 const inDir = (kept: object, body: (dir: string, read: () => unknown) => void) => {
   const dir = mkdtempSync(join(tmpdir(), 'cc-quality-tighten-'))
   try {
@@ -303,7 +275,6 @@ describe('pnpm quality, which CI runs over the whole tree (#2747)', () => {
     expect(compareBaseline(baseline(), lower, rowsOf(lower))).toBe(0)
   })
 
-  // #2752: the measured top lists only `HUBS` modules; a kept hub that gained imports while others pushed it out is read from every module
   it('fails a kept hub that rose and left the measured top, and so does --tighten', () => {
     const pushedOut = baseline({}, { 'packages/a/src/other.ts': 30 })
     const rows = rowsOf(pushedOut, { 'packages/a/src/hub.ts': 21 })
@@ -317,7 +288,6 @@ describe("jscpd's report", () => {
   const canary = { firstFile: side(`${CANARY_DIR}/a.ts`), secondFile: side(`${CANARY_DIR}/b.ts`), fragment: 'c' }
   const real = { firstFile: side('packages/a/src/x.ts'), secondFile: side('packages/a/src/y.ts'), fragment: 'r' }
   const sources = (...names: string[]) => Object.fromEntries(names.map((n) => [n, { lines: 9, duplicatedLines: 6 }]))
-  /** A folder with jscpd's report as `report`, or none */
   const out = (report?: object) => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-jscpd-report-'))
     if (report) writeFileSync(join(dir, 'jscpd-report.json'), JSON.stringify(report))
@@ -342,8 +312,6 @@ describe("jscpd's report", () => {
     }
   })
 
-  // Cut from a real approval card (#2767): two cards of one shape, their labels, keys and text different, which jscpd's
-  // JavaScript reading of .tsx takes for a 110-token copy
   it('reads a .tsx file as TypeScript, so two different cards of the same shape are no copy', () => {
     const cards = [
     '    <WaitingCard',
@@ -365,7 +333,6 @@ describe("jscpd's report", () => {
     try {
       writeFileSync(join(dir, 'cards.tsx'), cards)
       const report = jscpdReport(dir)
-      // Read, all of it: a jscpd that skipped the file would find no clone either
       expect(report.sources['cards.tsx']?.lines).toBe(14)
       expect(report.clones).toEqual([])
     } finally {
@@ -385,7 +352,6 @@ describe("jscpd's report", () => {
       stageCanary(dir)
       const [a = '', b] = ['a.ts', 'b.ts'].map((n) => readFileSync(join(dir, CANARY_DIR, n), 'utf8'))
       expect(a).toBe(b)
-      // jscpd's least clone is 5 lines (its default) and 50 tokens: a word, number or mark is one
       expect(a.trim().split('\n').length).toBeGreaterThanOrEqual(5)
       expect(a.match(/\w+|[^\s\w]/g)?.length ?? 0).toBeGreaterThanOrEqual(50)
     } finally {

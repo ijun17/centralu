@@ -5,13 +5,6 @@ import { isObj, type Obj } from '../../kernel/json-value.js'
 import { systemSettingsFolder } from '../../os.js'
 import type { OpenCodeConfigs } from './config.js'
 
-/**
- * The person's OpenCode configuration a session in `cwd` would read (1.19.4, `Config.loadInstanceState` and
- * `ConfigPaths`, read in its binary): the global files, `OPENCODE_CONFIG`, the project's `opencode.json(c)` from the
- * folder up to its repository's root, the `.opencode` folders there and in the home folder, `OPENCODE_CONFIG_DIR`,
- * and the managed folder. A file that is not there or
- * does not parse adds nothing. Not read: an OpenCode account's organisation config, which comes from its server.
- */
 export function readOpenCodeConfigs(cwd: string, env: Readonly<Record<string, string | undefined>>, home = homedir()): OpenCodeConfigs {
   const global = join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode')
   const project = !env.OPENCODE_DISABLE_PROJECT_CONFIG
@@ -31,7 +24,6 @@ export function readOpenCodeConfigs(cwd: string, env: Readonly<Record<string, st
 
 const CONFIG_NAMES = ['opencode.json', 'opencode.jsonc']
 
-/** The folder and each above it, up to the repository's root (the folder holding `.git`), else to the top */
 function foldersUp(cwd: string): string[] {
   const out: string[] = []
   for (let d = cwd; ; d = dirname(d)) {
@@ -54,7 +46,6 @@ function readConfig(path: string): Obj | null {
   }
 }
 
-/** JSON with comments and trailing commas, as OpenCode reads its config, made plain JSON */
 function withoutComments(text: string): string {
   let out = ''
   for (let i = 0; i < text.length; i++) {

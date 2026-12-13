@@ -15,7 +15,6 @@ describe("Grok's calls to Centralu's own tools", () => {
 
   it('leave every other request to a card: a file write, another server, one whose name only starts with ours, no tool', () => {
     expect(asked('basic').map(grokCentraluTool)).toEqual([null])
-    // No recording calls another MCP server: the sides of the server check, on the recorded request with another name
     const [recorded] = asked('centralu-mail')
     const use = (tool_name: string) => ToolCallFields.parse({ ...recorded, rawInput: { variant: 'UseTool', tool_name } })
     expect(grokCentraluTool(use('centralu__mail'))).toBe('mail')
@@ -31,7 +30,6 @@ describe("Grok's calls to Centralu's own tools", () => {
     expect(grokCentraluTool(ToolCallFields.parse({ ...recorded, kind: 'execute' }))).toBeNull()
     expect(grokCentraluTool(ToolCallFields.parse({ ...recorded, _meta: meta('run_terminal_command') }))).toBeNull()
     expect(grokCentraluTool(ToolCallFields.parse({ ...recorded, _meta: meta('use_tool', 'other') }))).toBeNull()
-    // The recorded meta, as the control: only the namespace differed above
     expect(grokCentraluTool(ToolCallFields.parse({ ...recorded, _meta: meta('use_tool') }))).toBe('mail')
     expect(grokCentraluTool(ToolCallFields.parse({ ...recorded, _meta: undefined }))).toBeNull()
   })

@@ -1,24 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * The inbox lists a finished turn (`waiting_input`) only while it is unread, and Done marks one read without
- * opening it (#669). Approvals and errors stay listed whatever the read mark says; Done on an error clears its mark (#1549).
- *
- * A function, like the other fixtures, because it runs in Chromium (inbox-done.spec.ts) and in WebKit
- * (inbox-done-webkit.spec.ts): the keys and the row's two buttons are what the desktop app's WKWebView has to get right.
- *
- * Every session here but the last one made is **not** the one on screen: a session in front of the person is
- * marked read by itself after a moment, which would hide the unread state these tests set up.
- */
-
 type Mock = {
   emit(e: Record<string, unknown>): void
   requestApproval(id: string, d: Record<string, unknown>): Promise<unknown>
   sessions: Map<string, { lastSeq: number; lastReadSeq: number }>
 }
 
-/** Two sessions in alpha; the second is on screen. Returns the first (the one the tests are about) and the second. */
 async function twoSessions(page: Page): Promise<{ target: string; shown: string }> {
   await setup(page, ['/tmp/alpha'])
   const target = await newSession(page, 'alpha')
@@ -26,7 +14,6 @@ async function twoSessions(page: Page): Promise<{ target: string; shown: string 
   return { target, shown }
 }
 
-/** The session answers: some text, then the end of the turn → `waiting_input` with something new to read */
 async function answer(page: Page, id: string, text: string) {
   await page.evaluate(
     ({ sid, t }) => {
@@ -39,7 +26,6 @@ async function answer(page: Page, id: string, text: string) {
   )
 }
 
-/** What the host holds for the session — the record a reload or a restart reads back */
 const hostRead = (page: Page, id: string) =>
   page.evaluate((sid) => {
     const s = ((window as any).__mock as Mock).sessions.get(sid)!
@@ -63,14 +49,12 @@ export function inboxDoneTests() {
     await openInbox(page)
     await expect(item(page, target)).toBeVisible()
     await item(page, target).click()
-    // Beside the list it reads nothing (B17): the row stays until Done or the session is opened
     await expect(page.getByTestId('inbox-right')).toContainText('finished while you were elsewhere')
     await expect(item(page, target)).toBeVisible()
     await page.getByTestId('pane-open-session').click()
     await expect(page.getByTestId('inbox')).toBeHidden()
     await expect(page.getByTestId('session-view')).toContainText('finished while you were elsewhere')
 
-    // Reading marks it read on the host; the row and the count follow
     await expect.poll(async () => (await hostRead(page, target)).lastReadSeq).toBe((await hostRead(page, target)).lastSeq)
     await expect(waitingCount(page)).toContainText('0')
     await openInbox(page)
@@ -88,13 +72,10 @@ export function inboxDoneTests() {
 
     await expect(item(page, target)).toHaveCount(0)
     await expect(waitingCount(page)).toContainText('0')
-    // Not opened: the session on screen is still the other one, and the list is still open
     expect(await page.evaluate(() => (window as any).__store.getState().focusedSessionId)).toBe(shown)
     await expect(page.getByTestId('inbox')).toBeVisible()
-    // The same record a reload reads back: Done is the existing read mark, not state kept in the screen
     const after = await hostRead(page, target)
     expect(after.lastReadSeq).toBe(after.lastSeq)
-    // A fresh snapshot of the host's sessions agrees, so the row does not come back on a reconnect
     await page.evaluate(async () => {
       const st = (window as any).__store.getState()
       const list = await st.platform.agents.listSessions()
@@ -118,11 +99,6 @@ export function inboxDoneTests() {
     await expect(page.getByTestId('inbox-empty')).toBeVisible()
   })
 
-  /*
-   * Enter on a focused button presses that button (#842 item 2). The list heard Enter on the window and opened the row
-   * under its cursor instead, and its preventDefault kept the button from pressing at all: a keyboard user could not
-   * press Done, Continue, Allow or Deny with Enter.
-   */
   test('Enter on a focused Done presses Done, and does not open the row', async ({ page }) => {
     const { target, shown } = await twoSessions(page)
     await answer(page, target, 'a finished answer')
@@ -148,10 +124,10 @@ export function inboxDoneTests() {
     await page.keyboard.press('Meta+i')
     await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(2)
 
-    await page.keyboard.press('j') // to the last row
+    await page.keyboard.press('j')
     await page.keyboard.press('d')
     await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(1)
-    await page.keyboard.press('d') // the cursor stayed on the one row left
+    await page.keyboard.press('d')
     await expect(page.locator('[data-testid^="inbox-item-"]')).toHaveCount(0)
   })
 
@@ -163,7 +139,6 @@ export function inboxDoneTests() {
     await expect(item(page, target)).toHaveCount(0)
     await expect(waitingCount(page)).toContainText('0')
 
-    // The person sends nothing; the agent comes back with something new (a new lastSeq)
     await answer(page, target, 'second answer')
 
     await expect(item(page, target)).toBeVisible()
@@ -174,19 +149,17 @@ export function inboxDoneTests() {
     await setup(page, ['/tmp/alpha'])
     const approval = await newSession(page, 'alpha')
     const error = await newSession(page, 'alpha')
-    await newSession(page, 'alpha') // on screen
+    await newSession(page, 'alpha')
     await page.evaluate(
       ({ a, e }) => {
         const m = (window as any).__mock as Mock
         m.emit({ type: 'state_change', sessionId: e, state: 'working' })
         m.emit({ type: 'message_delta', sessionId: e, role: 'assistant', text: 'about to fail' })
         m.emit({ type: 'error', sessionId: e, error: { code: 'internal', message: 'boom', retryable: false } })
-        // The approval comes last, so it is the newest row and the one under the cursor (newest first, #2213)
         void m.requestApproval(a, { kind: 'command', command: 'ls', cwd: '/tmp/alpha' })
       },
       { a: approval, e: error },
     )
-    // Read both, as opening them would
     await page.evaluate(async ({ a, e }) => {
       const st = (window as any).__store.getState()
       await st.markRead(a)
@@ -200,7 +173,6 @@ export function inboxDoneTests() {
     await expect(item(page, error)).toBeVisible()
     await expect(page.getByTestId(`inbox-done-${approval}`)).toHaveCount(0)
     await expect(page.getByTestId(`inbox-done-${error}`)).toBeVisible()
-    // d on the approval under the cursor does nothing
     await page.keyboard.press('d')
     await expect(item(page, approval)).toBeVisible()
     await expect(item(page, error)).toBeVisible()
@@ -232,7 +204,6 @@ export function inboxDoneTests() {
     await expect(waitingCount(page)).toContainText('0')
     expect(await stateOf(page, target)).toBe('idle')
     expect(await hostStateOf(page, target)).toBe('idle')
-    // The transcript keeps the error line and its reason
     await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
     await expect(page.getByTestId('session-view').locator('[data-testid="msg-mark"][data-mark="failed"]')).toHaveText(['app-server exited (code 0)'])
 
@@ -263,15 +234,12 @@ export function inboxDoneTests() {
 
     await page.getByTestId('stop-note-done').click()
 
-    // The note stays for the stop, without its Done
     await expect(page.getByTestId('stop-note-done')).toHaveCount(0)
     expect(await stateOf(page, target)).toBe('idle')
     expect(await hostStateOf(page, target)).toBe('idle')
     await expect(waitingCount(page)).toContainText('0')
     await expect(page.getByTestId('session-view')).toContainText('app-server exited (code 0)')
-    // The sidebar's mark goes with it, the stopped turn's interruption notwithstanding
     await expect(mark).toHaveAttribute('data-look', 'idle')
-    // Done stops and continues nothing: a stopped turn the person may go on with still offers Continue
     await expect(page.getByTestId('stop-note-continue')).toBeVisible()
   })
 
@@ -280,7 +248,6 @@ export function inboxDoneTests() {
     await fail(page, target, 'app-server exited (code 0)')
     await expect.poll(() => stateOf(page, target)).toBe('error')
     await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), target)
-    // Another window pressed Continue: before this window's Done returns, the turn ran and now waits on an approval
     await page.evaluate((sid) => {
       const mock = (window as any).__mock as Mock
       const agents = (window as any).__store.getState().platform.agents

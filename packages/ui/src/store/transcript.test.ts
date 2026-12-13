@@ -3,11 +3,6 @@ import type { NormalizedEvent, StoredMessage } from '@cc/protocol'
 import { appendChat, bumpChatKeysAbove, messagesToChat, nextChatKey, type ChatItem } from './transcript.js'
 import { mergePage } from './historyPages.js'
 
-/**
- * The transcript rules on their own — the same assertions the store-*.test.ts files make through the store,
- * here without a platform or a session.
- */
-
 const feed = (events: object[], start: ChatItem[] = []): ChatItem[] =>
   events.reduce<ChatItem[]>((items, e) => appendChat(items, { sessionId: 's', ...e } as NormalizedEvent), start)
 
@@ -134,17 +129,12 @@ describe('appendChat — live events', () => {
 })
 
 describe('appendChat — one copy per streamed delta (#364)', () => {
-  /** A long conversation, as the focused one is after reading back through history, ending in an open reply or call */
   const history = (last: object): ChatItem[] =>
     feed([
       ...Array.from({ length: 1000 }, (_, i) => ({ type: 'message_delta', role: 'assistant', text: `row ${i}`, seq: i + 1 })),
       last,
     ])
 
-  /**
-   * The rows a step copies out of a conversation this long: what `slice` and `map` return, and what a spread walks.
-   * Counted on the array methods themselves, since a second copy is made from the first one, not from the list given.
-   */
   const step = (items: ChatItem[], e: object): { next: ChatItem[]; copied: number } => {
     const proto = Array.prototype as unknown as Record<string | symbol, (...args: unknown[]) => unknown>
     const originals = { slice: proto.slice!, map: proto.map!, iterator: proto[Symbol.iterator]! }
@@ -237,7 +227,6 @@ describe("a Centralu call's mark (#730)", () => {
     const summary = { tool: 'start_agent', title: 'write the parser', paths: [], centralu: mark }
     expect(feed([{ type: 'tool_call', callId: 'c1', summary }])[0]).toMatchObject({ kind: 'tool', centralu: mark })
     expect(messagesToChat([row(3, 'tool_call', { callId: 'c1', summary })])[0]).toMatchObject({ kind: 'tool', centralu: mark })
-    // An ordinary call carries none
     expect(feed([{ type: 'tool_call', callId: 'c2', summary: { tool: 'Bash', title: 'ls', paths: [] } }])[0]).not.toHaveProperty('centralu')
   })
 })

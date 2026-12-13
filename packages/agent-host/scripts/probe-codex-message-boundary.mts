@@ -1,19 +1,3 @@
-/**
- * Two Codex agent messages with nothing recorded between them (#212).
- *
- * The store kept "…I'll keep checking.Still running." as one row: the host closes an open text row only at a
- * recorded event, and Codex's polling of a running command (`write_stdin`) is not one — app-server reports it as
- * `item/commandExecution/terminalInteraction`, which is not an item. Found in a real rollout (2026-09-01): five
- * commentary messages, each followed by a `write_stdin` poll, stored as one row.
- *
- * This drives `codex app-server` directly in a throwaway folder and asks for exactly that shape: a command that
- * outlives its first yield, polled while a sentence is said before each poll. It prints the item timeline and
- * every run of agent messages with no recorded item between them, and writes every frame to a file.
- *
- * Run with: node --import tsx packages/agent-host/scripts/probe-codex-message-boundary.mts
- * (one model turn. PROBE_MODEL=<id from model/list> picks a small model; without it Codex's configured
- * default is used.)
- */
 import { readFileSync } from 'node:fs'
 import { openProbe } from './codex-probe-kit.mjs'
 
@@ -29,7 +13,6 @@ const { client, cwd, log } = await openProbe('cc-codex-boundary-', {
 
 const started = await client.request<{ thread?: { id?: string } }>('thread/start', {
   cwd,
-  // The app's auto preset: nothing is asked, so no approval lands between the messages
   approvalPolicy: 'never',
   sandbox: 'workspace-write',
   ...(process.env.PROBE_MODEL ? { model: process.env.PROBE_MODEL } : {}),
@@ -52,18 +35,12 @@ await finished
 clearTimeout(timer)
 await client.dispose()
 
-/** Items the host records (normalize.ts): everything but these is a tool card or a marker */
 const UNRECORDED = new Set(['userMessage', 'reasoning', 'agentMessage', 'imageView'])
 const runs: string[][] = []
 let run: string[] = []
 for (const line of readFileSync(log, 'utf8').trim().split('\n')) {
   const { ms, dir, frame } = JSON.parse(line) as { ms: number; dir: string; frame: { method: string; params?: Record<string, unknown> } }
   const item = frame.params?.item as { type?: string; id?: string } | undefined
-  /*
-   * What closes the host's open row: a tool card or its result (a recorded item starting or completing), an
-   * approval, and reasoning text (a switch of kind). A poll, a reasoning item with no summary text and the
-   * usage notifications do not.
-   */
   const closes =
     dir === 'request' ||
     (frame.method === 'item/reasoning/summaryTextDelta' && !!frame.params?.delta) ||

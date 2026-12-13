@@ -1,18 +1,3 @@
-/**
- * L3 smoke test: does Stop actually stop? (dogfooding, 2026-09-07 — "only the tool stops, then it
- * starts back up a few seconds later").
- *
- * The cause was a single argument: `turn/interrupt` was sent with only threadId, and the server
- * rejected it with `missing field turnId` (-32600). The rejection only flowed out as an error
- * event, and the turn ran to completion anyway — the screen looked stopped while the model kept
- * working for another 20 seconds.
- *
- * A unit test checks "what does it send." Here, what is checked is **whether sending it to a real
- * codex actually goes quiet**. Those are different questions, and this bug showed up only in the
- * latter.
- *
- * Run with: pnpm smoke:interrupt   (requires being logged into codex)
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,15 +18,12 @@ const h = await adapter.createSession({ sessionId: 'int-x', cwd, permissionPrese
 })
 
 h.send('Run bash `sleep 5` three separate times, and say one line each time one finishes.')
-// Wait until the tool actually starts running (stopping only makes sense once it has started)
 for (let i = 0; i < 40 && !events.some((e) => e.type === 'tool_call'); i++) await wait(500)
 const started = events.some((e) => e.type === 'tool_call')
 console.log('[codex] tool execution started:', started ? 'O' : 'X (the model did not move — try running it again)')
 
 h.interrupt()
 const mark = events.length
-// A stray tool_result or usage event from the interrupted turn is expected to trail in. The
-// question is **whether the model keeps talking**
 await wait(20_000)
 const after = events.slice(mark)
 const kept = after.filter((e) => e.type === 'message_delta' || e.type === 'tool_call')

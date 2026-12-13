@@ -20,4 +20,10 @@ describe('plainQuoted', () => {
     expect(plainQuoted(long)).toBe(JSON.stringify(long))
     expect(plainQuoted(long, 10)).toBe(JSON.stringify(`${long.slice(0, 10)}…`))
   })
+
+  it('writes bidi overrides, zero-width and C1 control characters as escapes, so a name cannot disguise itself on a card the person reads before deleting', () => {
+    const quoted = plainQuoted('safe\u202Egnp.exe\u200B\u0085')
+    expect(quoted).toBe(String.raw`"safe\u202egnp.exe\u200b\u0085"`)
+    expect(quoted).not.toMatch(/[\p{Cc}\p{Cf}]/u)
+  })
 })

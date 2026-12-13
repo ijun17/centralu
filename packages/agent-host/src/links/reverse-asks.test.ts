@@ -4,11 +4,6 @@ import { reverseTable } from './reverse-link.test-helpers.js'
 import { ReverseCallTable } from './reverse-calls.js'
 import { runCleanups } from './links-world.test-helpers.js'
 
-/**
- * The reverse direction (#550, docs/plans/remote-hub.md §12.7): a hub offers itself to a linked machine. Real hosts in one process, each with its own store, sessions module, RPC handler
- * and server, wired as main.ts wires them; only the transport is loopback instead of ssh.
- */
-
 afterEach(runCleanups)
 
 describe('several hubs, and builds from before the reverse direction (#550)', () => {
@@ -42,7 +37,6 @@ describe('several hubs, and builds from before the reverse direction (#550)', ()
     await expect(table.answer({ id: 'm1', name: 'Box' }, 'hub.apps', {}, new AbortController().signal)).rejects.toThrow('A linked machine may ask this computer mail with hub.mail.')
   })
 
-  // ask_project went (design §9): an older machine that still asks gets the unknown-method error (docs/protocol.md §3.2)
   it('answers hub.projects and hub.askProject as methods it does not have', async () => {
     const answer = reverseTable({})
     for (const method of ['hub.projects', 'hub.askProject']) {

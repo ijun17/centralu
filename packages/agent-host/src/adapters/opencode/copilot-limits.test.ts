@@ -5,7 +5,6 @@ import { COPILOT_URL, copilotLimits, readCopilotLimits } from './copilot-limits.
 import { COPILOT_USER_DRIFT_PRINTED, COPILOT_USER_RECORDED } from './recordings/provider-limits.test-helpers.js'
 
 const RESET = '2026-12-01T00:00:00.000Z'
-/** As measured: a long-lived token, `expires` 0 */
 const SIGN_IN = { access: 'gho_secret', expires: 0 }
 
 

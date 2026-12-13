@@ -1,22 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- the recorder reads the API's raw JSON */
-/**
- * The Messages API as Claude Code sees it, recorded (#513).
- *
- * The host's Claude sessions are started with `ANTHROPIC_BASE_URL` pointing here, so every request the
- * CLI makes passes through one local server. Two modes:
- *
- *   forward  passes each request on to api.anthropic.com unchanged and streams the answer back,
- *            reading the usage the API itself reports (input, cache read, cache write, output)
- *   fake     answers without any model: a scripted reply (text, or a tool call the driver queued),
- *            so the real CLI builds its real requests and nothing is spent
- *
- * In both, each request's tool list, system prompt and messages are fingerprinted, and compared with
- * the session's previous request: what the prompt cache can reuse is the part of a request that is
- * byte-identical to the one before, and the tool list comes first.
- *
- * Nothing about the request's credentials is kept: headers are passed through (forward) or dropped
- * (fake), never written down.
- */
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { createHash } from 'node:crypto'
@@ -25,58 +6,34 @@ export type Usage = { input: number; cacheRead: number; cacheWrite: number; outp
 
 type ToolUse = { id: string; name: string; input: unknown }
 
-/** One part of a request against the same session's previous request */
 export type PartChange = 'first' | 'same' | 'changed'
 
 export type RecordedRequest = {
   seq: number
-  /** The CLI's own conversation id (`metadata.user_id.session_id`) */
   cliSession: string | null
-  /** The driver's name for the session it was driving: requests are compared within one, across restarts */
   session: string
-  /** What the driver had just done when this request went out (`event`), or what this request follows within a turn */
   event: string
   step: string
   model: string
-  /** A request with a tool list: the conversation itself. A request with none is the CLI's own errand (a title) */
   main: boolean
   toolsHash: string
   systemHash: string
   toolsChars: number
   systemChars: number
-  /** Tools in the request's tool list, loaded (not `defer_loading`) */
   loadedTools: string[]
-  /** Centralu's and attached apps' tools among them, and their characters */
   centraluLoaded: string[]
   centraluChars: number
   appLoaded: string[]
-  /** Names Claude Code announced as deferred in this request's messages, every announcement so far */
   deferredNames: string[]
   messages: number
-  /**
-   * Against the previous main request of the same session. `tools` is the loaded tool list; a tool
-   * the model loaded through tool search joins the list as a `defer_loading` entry, counted apart
-   * (`deferredEntries`), since the API keeps those out of the cached prefix and a live run is what
-   * says whether that holds.
-   */
   tools: PartChange
   deferredEntries: PartChange
   deferredEntryNames: string[]
   system: PartChange
-  /** `extends` when the previous request's messages are all still there unchanged; otherwise the first index that differs */
   history: 'first' | 'extends' | { rewrittenAt: number }
-  /** Characters of tool results in this request's messages, per tool (Centralu's and apps' only) */
   resultChars: Record<string, number>
   usage: Usage | null
-  /**
-   * Forward mode, a session's first request: what Centralu adds to it, from the API's own token
-   * counter. The same request is counted twice (`count_tokens`, which costs nothing): as sent, and
-   * with every trace of Centralu's and apps' tools taken out (their definitions, their names in the
-   * deferred list, the system prompt's Centralu lines). The difference is theirs alone, which a comparison of
-   * two sessions cannot give: a directing seat also runs on another system prompt.
-   */
   counted: { sent: number; withoutOurs: number } | null
-  /** The model's tool calls in this request's answer */
   toolUses: ToolUse[]
   status: number
 }
@@ -85,12 +42,10 @@ type Scripted = { kind: 'text'; text: string } | { kind: 'tool'; name: string; i
 
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v ?? null)).digest('hex').slice(0, 12)
 
-/** Messages without cache markers: Claude Code moves `cache_control` to the newest message each request */
 function plainMessages(messages: unknown[]): string[] {
   return messages.map((m) => JSON.stringify(m, (k, v) => (k === 'cache_control' ? undefined : v)))
 }
 
-/** The billing line Claude Code puts first in the system prompt changes per request and is not part of the cached prompt */
 function cachedSystem(system: unknown): unknown {
   if (!Array.isArray(system)) return system
   return system.filter((b) => !(typeof b?.text === 'string' && b.text.startsWith('x-anthropic-billing-header')))
@@ -116,16 +71,11 @@ const ours = (name: string) => name.startsWith('mcp__centralu__') || name.starts
 const INSTRUCTIONS_HEAD = '# MCP Server Instructions'
 const INSTRUCTIONS_FRAME_RE = /\s*# MCP Server Instructions\n\nThe following MCP servers have provided instructions for how to use their tools and resources:\n(?!\n## )/
 
-/**
- * The Centralu lines a session's system prompt can carry, set by the driver (adapters/contract/system-prompt.ts): taken out of the
- * system prompt by their exact text, since the session's own text sits in the same block.
- */
 let ourPrompt: string[] = []
 export function setOurPrompt(texts: string[]): void {
   ourPrompt = [...texts].sort((a, b) => b.length - a.length)
 }
 
-/** A system prompt's text with Centralu's lines taken out */
 function stripSystem(text: string): string {
   let t = text
   for (const x of ourPrompt) t = t.replace(`\n\n${x}`, '').replace(`${x}\n\n`, '').replace(x, '')
@@ -134,21 +84,17 @@ function stripSystem(text: string): string {
 
 const isTextBlock = (b: unknown): b is { type: 'text'; text: string } => typeof b === 'object' && b !== null && 'type' in b && b.type === 'text' && 'text' in b && typeof b.text === 'string'
 
-/** A text block with Centralu's traces taken out, or null when nothing of it is left but its frame */
 function stripText(text: string): string | null {
   let t = text
   if (t.includes(DEFERRED_HEAD)) t = t.split('\n').filter((l) => !ours(l.trim())).join('\n')
-  // Centralu's server sends no instructions (its tools' descriptions say it all); a section of them is taken out whole
   if (t.includes(INSTRUCTIONS_HEAD)) {
     t = t.replace(/\n## centralu\n[\s\S]*?(?=\n## |\n<\/system-reminder>|$)/, '')
-    // The frame goes when no other server's section is left under it, and so does a block left with nothing in it
     t = t.replace(INSTRUCTIONS_FRAME_RE, '')
     if (!t.replace(/<\/?system-reminder>/g, '').trim()) return null
   }
   return t
 }
 
-/** The request as it would be without Centralu's tools, for counting */
 function withoutOurs(j: Record<string, any>): Record<string, any> {
   const messages = (j.messages as Record<string, any>[]).map((m) =>
     Array.isArray(m.content)
@@ -184,7 +130,6 @@ function resultChars(messages: unknown[]): Record<string, number> {
   return out
 }
 
-/** Reads a streamed answer: its usage, and the tool calls in it */
 function readStream(text: string): { usage: Usage | null; toolUses: ToolUse[] } {
   let usage: Usage | null = null
   const toolUses: ToolUse[] = []
@@ -249,7 +194,6 @@ export class ApiRecorder {
   private event = 'first'
   private step = ''
   private key = ''
-  /** Whether the driver's event was already given to a request: the ones after it in the same turn follow a tool */
   private eventTaken = false
   private last = new Map<string, { tools: string; deferred: string; system: string; messages: string[] }>()
   private lastTool = new Map<string, string>()
@@ -270,7 +214,6 @@ export class ApiRecorder {
     return this.port
   }
 
-  /** Waits for the token counts still out */
   async settle(): Promise<void> {
     await Promise.allSettled(this.counting)
   }
@@ -279,7 +222,6 @@ export class ApiRecorder {
     await new Promise<void>((r) => (this.server ? this.server.close(() => r()) : r()))
   }
 
-  /** What the next requests follow, until the driver says otherwise */
   mark(session: string, step: string, event: string): void {
     this.key = session
     this.step = step
@@ -287,7 +229,6 @@ export class ApiRecorder {
     this.eventTaken = false
   }
 
-  /** The fake model's next answers, in order, replacing any left over (fake mode). With none queued it answers "OK." */
   queue(...replies: Scripted[]): void {
     this.script = [...replies]
   }
@@ -322,7 +263,6 @@ export class ApiRecorder {
 
   private forward(req: IncomingMessage, body: Buffer, res: import('node:http').ServerResponse, rec: RecordedRequest | null): void {
     const headers = { ...req.headers, host: 'api.anthropic.com' }
-    // Plain text back, so the stream can be read on its way through
     delete headers['accept-encoding']
     const up = httpsRequest({ host: 'api.anthropic.com', path: req.url, method: req.method, headers }, (u) => {
       res.writeHead(u.statusCode ?? 502, u.headers)

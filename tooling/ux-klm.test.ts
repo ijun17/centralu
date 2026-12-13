@@ -20,8 +20,6 @@ import {
   type TaskResult,
 } from '../e2e/ux/klm.js'
 
-/** The task-cost model (#518, e2e/ux/klm.ts, docs/ux-metrics.md) */
-
 const ops = (steps: Step[], hand: 'keyboard' | 'mouse' = 'keyboard') => operatorString(encode(steps, hand))
 const press = (chord: string, extra: Partial<Extract<Step, { kind: 'press' }>> = {}): Step => ({ kind: 'press', label: chord, keys: chordKeys(chord), ...extra })
 const type = (text: string, string: 'constant' | 'variable' = 'variable'): Step => ({ kind: 'type', label: text, text, strokes: strokesOf(text), string })
@@ -37,7 +35,6 @@ const click = (role: 'command' | 'argument' = 'command', extra: Partial<Extract<
 
 describe("Fitts's law", () => {
   it('is a + b·log2(D/W + 1) with a = 0.8 s and b = 0.1 s/bit', () => {
-    // D/W = 7 is 3 bits: the KLM's average P of 1.1 s, which is what a was chosen for
     expect(fittsSeconds(7, 1)).toBeCloseTo(1.1, 10)
     expect(fittsSeconds(0, 10)).toBeCloseTo(0.8, 10)
     expect(fittsSeconds(15, 1)).toBeCloseTo(1.2, 10)
@@ -45,12 +42,10 @@ describe("Fitts's law", () => {
 
   it('reads the width along the line of approach', () => {
     const b = { x: 0, y: 0, width: 80, height: 20 }
-    expect(widthAlong(b, 1, 0)).toBe(80) // level: the button's width
-    expect(widthAlong(b, 0, 1)).toBe(20) // from above: its height
-    expect(widthAlong(b, -1, 0)).toBe(80) // from the right, the same
-    // At 45°, the chord leaves through the top and bottom edges: 20 / sin 45°
+    expect(widthAlong(b, 1, 0)).toBe(80)
+    expect(widthAlong(b, 0, 1)).toBe(20)
+    expect(widthAlong(b, -1, 0)).toBe(80)
     expect(widthAlong(b, 1, 1)).toBeCloseTo(20 * Math.SQRT2, 10)
-    // Shallow enough and it leaves through the sides: 80 / cos θ
     expect(widthAlong(b, 10, 1)).toBeCloseTo(80 / (10 / Math.hypot(10, 1)), 10)
   })
 
@@ -125,7 +120,6 @@ describe("placing M (Card, Moran & Newell's rules)", () => {
   it('Rule 1: an M after a pointing that anticipates the next key is deleted (P M K → P K)', () => {
     const point: Step = { kind: 'point', label: 'hover', pointing: pointing(at(0, 0), box) }
     expect(ops([point, press('Delete')], 'mouse')).toBe('P H K')
-    // A key after a finished click is a new decision: the click ends in B, not P
     expect(ops([click('argument'), press('Delete')], 'mouse')).toBe('P B B H M K')
   })
 
@@ -146,7 +140,6 @@ describe("placing M (Card, Moran & Newell's rules)", () => {
   it('Rule 4: the key ending a variable string keeps its M, the one ending a constant string loses it', () => {
     expect(ops([type('abc', 'variable'), press('Enter')])).toBe('3K M K')
     expect(ops([type('abc', 'constant'), press('Enter')])).toBe('4K')
-    // A wait between the string and its terminator does not change what the key terminates
     expect(ops([type('abc', 'constant'), { kind: 'wait', label: 'hits', ms: 5 }, press('Enter')])).toBe('3K R K')
   })
 
@@ -162,7 +155,6 @@ describe("placing M (Card, Moran & Newell's rules)", () => {
       drop: pointing(at(120, 110), { x: 400, y: 300, width: 600, height: 400 }),
     }
     expect(ops([drag])).toBe('H M P B P B')
-    // Already on the thing: no first pointing, and the M stays because nothing before anticipates it
     expect(ops([{ ...drag, grab: null }], 'mouse')).toBe('M B P B')
     const r = analyse({ id: 'd', task: 'd', path: 'mouse', access: 'discoverable' }, [drag], 'mouse')
     expect(r.travelPx).toBe(Math.round(drag.grab!.D + drag.drop!.D))
@@ -259,10 +251,6 @@ describe('the report', () => {
     expect(text).toContain('| c.keyboard | added → 2 | — → 1.63 |')
   })
 
-  /*
-   * Owner, 2026-10-12: a shortcut is known only to people who already know it, so the numbers that
-   * stand for a task are its discoverable path's, and an expert path never sits among them.
-   */
   const mixed = makeReport('webkit', [task('z.mouse', 'H M P B B', 2.9, 0, 'discoverable'), task('a.keyboard', 'M K K', 1.91, 2)], [])
 
   it('puts the discoverable paths first and the shortcut paths in a section of their own', () => {

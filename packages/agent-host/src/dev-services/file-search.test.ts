@@ -6,10 +6,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { heldFileIndexes, invalidateFileIndex, score, searchFiles } from './file-search.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 
-/**
- * When someone types `@ses`, what they are usually looking for is `SessionView.tsx`.
- * **A match in the file name** has to rank above letters scattered across the path.
- */
 describe('file fuzzy score', () => {
   const rank = (paths: string[], q: string) =>
     paths
@@ -46,11 +42,6 @@ describe('file fuzzy score', () => {
   })
 })
 
-/**
- * A Korean name (#176). git's line-based output wrapped a Korean path as `"\355\225\234…"`, so
- * `@한글` found nothing, and in a folder that was not a repository, a name macOS returned as NFD
- * did not match an NFC query.
- */
 describe('searchFiles — Korean file names', () => {
   const dirs: string[] = []
   const tmp = () => {
@@ -79,8 +70,6 @@ describe('searchFiles — Korean file names', () => {
     expect((await searchFiles(d, '회의록'.normalize('NFC'))).map((h) => h.path)).toEqual(['회의록.md'.normalize('NFC')])
   })
 
-  // Relative paths on the wire are POSIX on every OS (docs/protocol.md); `relative()` answers `src\deep\Widget.tsx`
-  // on Windows (#14). Only the Windows test job can see that difference; on macOS and Linux both spellings are the same.
   it('a nested file in a folder that is not a repository comes back with / and its own name', async () => {
     const d = tmp()
     mkdirSync(join(d, 'src', 'deep'), { recursive: true })

@@ -1,22 +1,10 @@
 import { autostartCommand, lastLine, NOT_FOUND, parseAutostart, type RemoteAutostart, type RemoteRun, type RemoteSpec } from '../links/tunnel.js'
 import { tryParseJson } from '../kernel/json-value.js'
 
-/**
- * Starting a linked machine's host at boot (docs/plans/remote-hub.md §10.4, owner decision 4: offered
- * per machine, off by default), over the same ssh as the link.
- *
- * The hub writes nothing itself: it runs `centralu serve --autostart on|off|status` through the lookup
- * (tunnel.ts), and the Centralu found there writes, removes or reads its own entry (a systemd user
- * unit with lingering on Linux, a scheduled task at sign-in on Windows and for WSL; `serve.mjs`). The
- * machine is the one writer of its own state (plan S12), so the toggle reads what it answered.
- */
-
 export type AutostartAction = 'on' | 'off' | 'remove' | 'status'
 
-/** Why a machine could not be asked at all, as opposed to a refusal: uninstall goes on past these */
 type AutostartUnasked = 'not_found' | 'too_old'
 
-/** `{ v: 1, autostart: { ok, on, how, linger, message? } }`, the line `serve --autostart` prints; null when there is none */
 export function parseAutostartLine(stdout: string): { ok: boolean; state: RemoteAutostart; message: string | null } | null {
   for (const line of stdout.split(/\r?\n/).reverse()) {
     const t = line.trim()
@@ -37,11 +25,6 @@ const FAILED: Record<AutostartAction, string> = {
   status: 'could not say whether it starts at boot',
 }
 
-/**
- * Runs `serve --autostart <action>` there and answers the machine's state after it. Rejects with a
- * sentence for the person; `reason` on the error says the machine could not be asked at all (no
- * Centralu there, or one that predates `--autostart`)
- */
 export async function autostartRemote(
   c: { exec: (command: string) => Promise<RemoteRun>; spec: RemoteSpec; target: string },
   action: AutostartAction,
@@ -61,11 +44,6 @@ export async function autostartRemote(
   return answer.state
 }
 
-/**
- * Uninstall's step (plan §10.5): the entry removed by the Centralu it starts, before that Centralu is
- * removed. A machine with no Centralu to ask, or one older than `--autostart`, cannot have written one
- * from here, so it is passed by; any other failure stops the uninstall before anything is removed
- */
 export async function removeAutostart(c: Parameters<typeof autostartRemote>[0]): Promise<boolean> {
   try {
     await autostartRemote(c, 'remove')

@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react'
 
-/** A page of the gallery: its anchor, its name in the contents, and what it draws */
 export type GalleryPage<P> = { id: string; title: string; Page: (props: P) => ReactNode }
 
 export type NavGroup = { title: string; pages: readonly { id: string; title: string }[] }
 
-/** The contents down the left: every page by group, each a link to its anchor */
 export function Nav({ groups }: { groups: readonly NavGroup[] }) {
   return (
     <nav aria-label="Contents" className="w-52 shrink-0 overflow-y-auto border-r border-line-chrome bg-surface-side px-3 py-4">
