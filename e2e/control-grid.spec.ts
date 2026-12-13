@@ -652,13 +652,6 @@ test('stuck to the bottom of a grid panel, still there after looking away (#31)'
   await expect.poll(() => distanceFromBottom(stream)).toBeLessThanOrEqual(80)
 })
 
-/**
- * The other half: reading something further up is also a position worth keeping.
- *
- * We cannot promise the exact spot back — that is the offset problem above — but being
- * yanked to the newest message is a decision the app makes *against* you, and it used to
- * make it every single time, because the flag was born `true` with the component.
- */
 // WebKit drops a wheel that comes within a few frames after the conversation became a scroller (#2792, droppedWheel.ts)
 test('a wheel just after the pointer reaches a grid panel scrolls it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -677,6 +670,13 @@ test('a wheel just after the pointer reaches a grid panel scrolls it', async ({ 
   await expect.poll(() => distanceFromBottom(stream)).toBeGreaterThan(80)
 })
 
+/**
+ * The other half: reading something further up is also a position worth keeping.
+ *
+ * We cannot promise the exact spot back — that is the offset problem above — but being
+ * yanked to the newest message is a decision the app makes *against* you, and it used to
+ * make it every single time, because the flag was born `true` with the component.
+ */
 test('scrolled up to read, a grid panel does not yank you back down (#31)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')

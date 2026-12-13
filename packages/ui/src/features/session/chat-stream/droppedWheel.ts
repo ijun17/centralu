@@ -1,9 +1,4 @@
-/**
- * A wheel WebKit dropped (#2792). In the grid a conversation becomes a scroller only once the pointer is over its panel
- * (docs/design-system.md §7), and for a few frames after that WebKit sends a wheel to no scroller. When the view has not
- * moved four frames later, the wheel's own distance is applied here. A wheel the browser applied (any scroll event in
- * between), one a box inside could take, and one pointing past the edge are left alone, so nothing scrolls twice.
- */
+/** A wheel WebKit scrolls nothing for: a grid conversation just turned scroller by the pointer (#2792, design-system.md §7) */
 
 /** Longer than the window measured (dropped after a 2-frame rest, applied after 60 frames) */
 const ARRIVAL_WINDOW_MS = 1000
@@ -21,6 +16,10 @@ function innerTakes(from: EventTarget | null, el: HTMLElement, dy: number): bool
   return false
 }
 
+/**
+ * When the view has not moved four frames after the wheel, applies its distance. A wheel the browser scrolled for (any
+ * scroll event in between), one a box inside could take, and one pointing past the edge are left alone: nothing scrolls twice
+ */
 export function catchDroppedWheel(el: HTMLElement, e: WheelEvent, arrivedAt: number): void {
   if (e.defaultPrevented || e.ctrlKey || performance.now() - arrivedAt > ARRIVAL_WINDOW_MS) return
   const dy = e.deltaMode === 1 ? e.deltaY * LINE_PX : e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY
