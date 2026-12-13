@@ -171,8 +171,11 @@ growth, and a restart gives it back, so it has to be watched in the person's own
 the lines needs no access to the person's store (owner, 2026-12-13). One file per host start, `<pid>.jsonl`, mode 0600, at
 most 2 MB and one rolled `.1` (about 60 hours).
 
-**The switch.** Off unless a file named `on` is in that folder. The host reads the switch every 60 s (one check; its timer
-never keeps the host running). While on it writes its own line each minute and answers a window's `ui.reportMemory` with
+**The switch.** Off unless a file named `on` is in that folder, which whoever switches it on makes (`mkdir`, then
+`touch on`). The host reads the switch every 60 s (one check; its timer never keeps the host running). On Linux the
+temporary folder is often the shared `/tmp`: a folder another account made, or a link, leaves the probe off, as it could
+otherwise switch the probe on, ask for snapshots or have the lines written where it chose; this account's own folder is
+narrowed to 0700. While on it writes its own line each minute and answers a window's `ui.reportMemory` with
 `on: true`; removing `on` stops both within a minute. While off the window asks every fifth minute and counts nothing;
 a host of an earlier build has no such method, and the window takes that as off.
 
@@ -185,12 +188,12 @@ a host of an earlier build has no such method, and the window takes that as off.
   the handlers listening on the connection.
 - `snapshot`: how long a heap snapshot took and its size, or the error's code.
 
-Named whole numbers only: the protocol refuses a `ui.reportMemory` with any other key or value, so no line can carry text,
-an id or a path. WebKit gives a page no heap size; the window's counts are what a jump in its memory is lined up against.
+Named whole numbers only: the protocol refuses a count under any other key or of any other value, so no line can carry
+text, an id or a path. For the same reason two windows on one host write lines that cannot be told apart. WebKit gives a page no heap size; the window's counts are what a jump in its memory is lined up against.
 
-**A heap snapshot.** A file named `snapshot` in the folder asks for one V8 heap snapshot of the host at the next minute. The
+**A heap snapshot.** While the probe is on, a file named `snapshot` in the folder asks for one V8 heap snapshot of the host at the next minute. The
 ask is removed first (one ask, one snapshot; none if it cannot be removed), and the snapshot is written beside the lines as
-`<pid>-<time>.heapsnapshot`, created 0600. It holds whatever the host holds, the person's text among it: each one needs the
+`<pid>-<time>.heapsnapshot`, created 0600; one that fails part way is removed. It holds whatever the host holds, the person's text among it: each one needs the
 owner's yes, only a table of constructors, counts and retained sizes leaves the machine, and the file is deleted right
 after (owner, 2026-12-13). It is not cheap: the host stops while V8 builds it, and its memory rises far past the heap's
 size meanwhile. Measured on Windows (Node 22) with heaps of small objects: 60 MB of heap took 2 s, peaking at 680 MB;

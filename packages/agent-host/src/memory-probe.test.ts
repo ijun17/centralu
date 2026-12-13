@@ -5,6 +5,7 @@ import { Store } from './dev-services/store.js'
 import { testHost } from './test-host.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
 import { realOs } from './os/real.js'
+import type { Os } from './os/port.js'
 import type { AgentAdapter } from './adapters/contract.js'
 import type { ToolName } from '@cc/protocol'
 import { SLOW } from '../../../tooling/test-timing.js'
@@ -19,12 +20,13 @@ afterEach(async () => {
 })
 
 /** A probe over a folder of the test's own, with a fixed host sample and a snapshot that writes a small file */
-function probe(o: { snapshot?: (path: string) => Promise<number> } = {}) {
+function probe(o: { snapshot?: (path: string) => Promise<number>; os?: Os } = {}) {
   const root = tempRoot('cc-memory-probe-')
   roots.push(root)
   const dir = join(root, 'centralu-memory')
   const snapshots: string[] = []
   const p = createMemoryProbe({
+    ...(o.os ? { os: o.os } : {}),
     dir,
     pid: 4242,
     now: () => Date.UTC(2026, 11, 13, 12, 0),
@@ -46,9 +48,10 @@ function probe(o: { snapshot?: (path: string) => Promise<number> } = {}) {
 }
 
 describe('the memory probe', () => {
-  it('while off writes nothing, makes no folder, and answers a window off', async () => {
-    const { p, root, dir } = probe()
+  it('while off writes nothing, makes no folder, takes no snapshot, and answers a window off', async () => {
+    const { p, root, dir, snapshots } = probe()
     await p.tick()
+    expect(snapshots).toEqual([])
     expect(p.report({ counts: { domElements: 900 } })).toEqual({ on: false })
     expect(existsSync(dir)).toBe(false)
     expect(readdirSync(root)).toEqual([])
@@ -114,6 +117,43 @@ describe('the memory probe', () => {
     expect(readFileSync(join(dir, '7.jsonl'), 'utf8')).toContain('"failed":"EEXIST"')
   }, 60_000 * SLOW)
 
+  it('takes no snapshot while switched off, even when asked', async () => {
+    const { p, dir, snapshots } = probe()
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'snapshot'), '')
+    await p.tick()
+    expect(snapshots).toEqual([])
+    expect(existsSync(join(dir, 'snapshot'))).toBe(true)
+  })
+
+  it('takes no snapshot when the ask cannot be removed: one ask is one snapshot at most', async () => {
+    const real = realOs()
+    const os: Os = { ...real, files: { ...real.files, unlinkSync: () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }) } } }
+    const { p, dir, switchOn, snapshots } = probe({ os })
+    switchOn()
+    writeFileSync(join(dir, 'snapshot'), '')
+    await p.tick()
+    await p.tick()
+    expect(snapshots).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')('stays off in a folder that is a link, and narrows its own folder to its owner', async () => {
+    const { p, root, dir, lines, switchOn } = probe()
+    const elsewhere = join(root, 'elsewhere')
+    mkdirSync(elsewhere)
+    writeFileSync(join(elsewhere, 'on'), '')
+    realOs().files.symlinkSync(elsewhere, dir, 'dir')
+    await p.tick()
+    expect(p.report({ counts: { domElements: 1 } })).toEqual({ on: false })
+    expect(readdirSync(elsewhere)).toEqual(['on'])
+    unlinkSync(dir)
+    switchOn()
+    realOs().files.chmodSync(dir, 0o755)
+    await p.tick()
+    expect(statSync(dir).mode & 0o777).toBe(0o700)
+    expect(lines()).toHaveLength(1)
+  })
+
   it('says only the code of a snapshot that failed, never its message, which names the path', async () => {
     const { p, dir, lines, switchOn } = probe({ snapshot: async (path) => Promise.reject(Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: 'EACCES' })) })
     switchOn()
@@ -145,6 +185,13 @@ describe('the memory probe', () => {
   })
 
   it('reads the switch on a timer that does not keep the process alive', async () => {
+    const intervals = vi.spyOn(globalThis, 'setInterval')
+    const { p: real } = probe()
+    real.start()
+    const made = intervals.mock.results[0]!.value as NodeJS.Timeout
+    expect(made.hasRef()).toBe(false)
+    real.stop()
+    intervals.mockRestore()
     vi.useFakeTimers()
     const { p, lines, switchOn } = probe()
     switchOn()

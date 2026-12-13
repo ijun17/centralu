@@ -27,6 +27,7 @@ export interface DiagnosticsPort {
   reportCrash(r: { message: string; stack: string; componentStack: string; version?: string }): Promise<void>
   /** The memory probe's counts (#2792), or none to ask; whether it is on, off for a host without it. Never rejects */
   reportMemory(counts?: Record<string, number>): Promise<{ on: boolean }>
+  /** The connection's handlers by kind, for those counts */
   listeners(): Record<string, number>
 }
 

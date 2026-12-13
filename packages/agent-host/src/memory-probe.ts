@@ -48,9 +48,13 @@ async function writeHeapSnapshot(os: Os, path: string): Promise<number> {
       bytes += data.byteLength
       await file.write(data)
     }
-  } finally {
+  } catch (e) {
+    // A part of a snapshot is of no use to anyone, and holds the person's text all the same
     await file.close()
+    await os.files.promises.unlink(path).catch(() => {})
+    throw e
   }
+  await file.close()
   return bytes
 }
 
@@ -67,8 +71,8 @@ export type MemoryProbeOptions = {
 export type MemoryProbe = ReturnType<typeof createMemoryProbe>
 
 /**
- * The switch is read on each tick: `on` there opens this host's file and writes its sample, gone closes the file. A file
- * named `snapshot` asks for one heap snapshot; it is removed before the snapshot is taken, so a snapshot is never taken
+ * The switch is read on each tick: `on` there opens this host's file and writes its sample, gone closes the file. While on,
+ * a file named `snapshot` asks for one heap snapshot; it is removed before the snapshot is taken, so a snapshot is never taken
  * twice for one ask, nor at all when the ask cannot be removed. A snapshot holds whatever the host holds, the person's
  * text among it, so it is written only when asked for and only its owner may read it.
  */
@@ -94,13 +98,26 @@ export function createMemoryProbe(opts: MemoryProbeOptions = {}) {
     }
   }
 
+  /**
+   * Linux's temporary folder is every account's: a folder another account made, or a link, could switch the probe on,
+   * ask for snapshots, or have the lines appended where it chose. Only this account's own folder, not a link, is used,
+   * and it is narrowed to its owner. macOS and Windows give each account a temporary folder of its own
+   */
+  function folderIsOurs(): boolean {
+    if (!os.traits.modesGuardFiles) return true
+    try {
+      const st = os.files.lstatSync(dir)
+      const uid = process.getuid?.()
+      if (!st.isDirectory() || (uid !== undefined && st.uid !== uid)) return false
+      if ((st.mode & 0o077) !== 0) os.files.chmodSync(dir, 0o700)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   function open(): void {
     if (file) return
-    try {
-      os.files.mkdirSync(dir, { recursive: true, mode: 0o700 })
-    } catch {
-      /* the file below says whether there is a folder to write in */
-    }
     const f = new RollingFile(join(dir, `${pid}.jsonl`), PROBE_LOG_BYTES)
     file = f.isOpen ? f : null
   }
@@ -133,11 +150,11 @@ export function createMemoryProbe(opts: MemoryProbeOptions = {}) {
     if (ticking) return
     ticking = true
     try {
-      if (switchedOn()) {
+      if (switchedOn() && folderIsOurs()) {
         open()
         line({ host: sample() })
+        await takeSnapshot()
       } else close()
-      await takeSnapshot()
     } finally {
       ticking = false
     }
