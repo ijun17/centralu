@@ -154,6 +154,16 @@ describe('the memory probe', () => {
     expect(lines()).toHaveLength(1)
   })
 
+  it.skipIf(process.platform === 'win32')("stays off in another account's folder", async () => {
+    const real = realOs()
+    const lstatSync = ((path: string) => Object.assign(Object.create(real.files.lstatSync(path)) as object, { uid: (process.getuid?.() ?? 0) + 1 })) as Os['files']['lstatSync']
+    const { p, switchOn, lines } = probe({ os: { ...real, files: { ...real.files, lstatSync } } })
+    switchOn()
+    await p.tick()
+    expect(p.report({ counts: { domElements: 1 } })).toEqual({ on: false })
+    expect(lines()).toEqual([])
+  })
+
   it('says only the code of a snapshot that failed, never its message, which names the path', async () => {
     const { p, dir, lines, switchOn } = probe({ snapshot: async (path) => Promise.reject(Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: 'EACCES' })) })
     switchOn()

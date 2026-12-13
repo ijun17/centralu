@@ -50,7 +50,7 @@ async function writeHeapSnapshot(os: Os, path: string): Promise<number> {
     }
   } catch (e) {
     // A part of a snapshot is of no use to anyone, and holds the person's text all the same
-    await file.close()
+    await file.close().catch(() => {})
     await os.files.promises.unlink(path).catch(() => {})
     throw e
   }
