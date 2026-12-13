@@ -1224,7 +1224,18 @@ async function measureEngine(
         await sleep(150)
       }
     }
-    if (values.store) await churn('before the sidebar is read')
+    if (values.store && 'counts' in seed) {
+      await churn('before the sidebar is read')
+      // The sidebar as the person left it: a session in a project they folded has no row to open, so the steps take the
+      // longest of the rows it shows, and only those
+      const shown = new Set(
+        await page.$$eval('[data-testid^="session-row-"]', (els) => els.map((e) => (e.getAttribute('data-testid') ?? '').slice('session-row-'.length))),
+      )
+      seed.sessions = seed.sessions.filter((s) => shown.has(s.id))
+      if (seed.sessions.length === 0) throw new Error('the sidebar shows no session of the copy: nothing to open')
+      seed.longSessionId = seed.sessions[0]!.id
+      seed.counts.shownSessions = seed.sessions.length
+    }
     await row(seed.longSessionId)
       .waitFor({ timeout: 60_000 })
       .catch(async (e: unknown) => {

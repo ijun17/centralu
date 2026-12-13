@@ -72,7 +72,7 @@ export function copyStore(from: string, dataDir: string): string {
 export type Scrubbed = Record<string, number>
 
 /** What a run on a copy reports of it: counts only, nothing of what the store says */
-export type StoreCounts = { store: 'copy'; dbBytes: number; sessions: number; projects: number; gridPanels: number; mailChains: number; scrubbed: Scrubbed }
+export type StoreCounts = { store: 'copy'; dbBytes: number; sessions: number; shownSessions?: number; projects: number; gridPanels: number; mailChains: number; scrubbed: Scrubbed }
 
 /** App settings a host acts on by itself: a kept compaction step resumes its session, a hub's replay goes to a linked machine */
 const ACTING_SETTINGS = `key LIKE 'compact\\_then:%' ESCAPE '\\' OR key LIKE 'compact\\_notes:%' ESCAPE '\\' OR key LIKE 'links.%'
