@@ -1,14 +1,13 @@
 /**
  * What the window costs in memory against a heavy store (#364 "Performance").
  *
- *   pnpm perf:memory [--profile small|owner|stress | --store <folder>] [--engines webkit,chromium] [--stream-minutes 5]
+ *   pnpm perf:memory [--profile small|owner|stress] [--engines webkit,chromium] [--stream-minutes 5]
  *                    [--ui-root <checkout>] [--label <name>] [--out <file.json>] [--quick]
  *                    [--steps blank,shell,long,scrolled,grid,switched,stream,background,revisit,appview,mail]
  *                    [--background-minutes 30] [--background-sessions 8] [--heap-snapshots <dir>]
  *                    [--revisit-rounds 5] [--revisit-streaming 4] [--appview-idle] [--dpr 2]
  *                    [--stream-parts working,text,reasoning,tools,subagent,images,background] [--turn-steps 12]
  *                    [--reduced-motion] [--freeze-animations] [--css <file>] [--layers] [--blur] [--host bundle|source]
- *                    [--viewport 1440x900]
  *
  * `--ui-root` builds the UI of another checkout (one with its own node_modules, or links to these) against the same
  * host: how a build before a change is measured. `--stream-parts` leaves parts of the stream out, `--dpr` changes
@@ -24,19 +23,6 @@
  * host, and drives it in Playwright's headless browser through the steps below. The host is this checkout's bundle,
  * built first and started with the V8 flags its `bundle-info.json` names, as the app starts it; `--host source` runs
  * `main.ts` through tsx instead, which costs about 100 MB more and so is no measure of what ships.
- *
- * `--store <folder>` measures a copy of a real store instead of a seeded one: the folder's store.db (with its WAL) is
- * copied into the run's data folder, once per engine, and scrubbed before the host starts of everything that would make
- * it act outward (e2e/fixtures/store-copy.ts, `scrubStore`). The folder is only read, and one inside the real data
- * folder is refused, as is `--profile` with it. The steps open the copy's longest session, its saved grid, its other
- * sessions and the person's mail chains; the app view's board goes into a project of the run's own, never one of the
- * copy's folders. Images are files beside store.db (`attachments/`) and are not copied: they are not drawn and not
- * counted. A copy of a few GB takes as much free space in the temporary folder per engine, and some seconds to make.
- *
- * `--heap-snapshots` writes what the window holds, the store's text included: with `--store`, they are the person's.
- *
- * Whichever store, the host can start no real program: each agent CLI, git, gh and ssh is a stub first on its PATH
- * (e2e/fixtures/agent-fence.ts), and it starts with `--without-user-settings`.
  *
  * At the end the counted memory of each step (the browser's processes and the host) is held against the budgets in
  * docs/ux-metrics.md "Memory budget", and a step over its budget fails the run (#2792).
@@ -130,12 +116,10 @@ import {
   type WebSocketRoute,
 } from '@playwright/test'
 import { errorMessage } from '@cc/protocol'
-import { agentFence, fencedEnv, stubStarts, type AgentFence } from './fixtures/agent-fence.js'
 import { seedBoardApp } from './fixtures/board-app.js'
 import { budgetOf, memoryBudgets } from './memory-budget.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
-import { copyStore, ownProject, scrubStore, storeRun, type StoreCounts, type StoreRun } from './fixtures/store-copy.js'
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -150,9 +134,7 @@ type Step = (typeof STEPS)[number]
 
 const { values } = parseArgs({
   options: {
-    profile: { type: 'string' },
-    store: { type: 'string' },
-    viewport: { type: 'string', default: '1440x900' },
+    profile: { type: 'string', default: 'owner' },
     engines: { type: 'string' },
     'stream-minutes': { type: 'string', default: '5' },
     'ui-root': { type: 'string', default: root },
@@ -189,8 +171,7 @@ function bundledNodeFlags(): string[] {
   const flags: unknown = JSON.parse(readFileSync(join(root, 'apps/desktop/src-tauri/resources/host/bundle-info.json'), 'utf8')).nodeFlags
   return Array.isArray(flags) ? flags.filter((f): f is string => typeof f === 'string') : []
 }
-if (values.store && values.profile) throw new Error('--store measures a copy of a real store, --profile a seeded one: give one of them')
-const profile = (values.profile ?? 'owner') as StoreProfile
+const profile = values.profile as StoreProfile
 // WebKit's processes are told apart by their macOS names (roleOf); anywhere else every footprint would read 0
 const engines = (values.engines ?? (process.platform === 'darwin' ? 'webkit,chromium' : 'chromium')).split(',').map((name) => {
   const engine = ENGINES.find((e) => e === name)
@@ -216,9 +197,7 @@ const DPR = Number(values.dpr)
 const TURN_STEPS = Number(values['turn-steps'])
 /** How long a step is left alone before it is sampled */
 const SETTLE_MS = quick ? 2_000 : 10_000
-const [viewportWidth, viewportHeight] = values.viewport.split('x').map(Number)
-if (!viewportWidth || !viewportHeight) throw new Error(`--viewport ${values.viewport}: use <width>x<height>`)
-const VIEWPORT = { width: viewportWidth, height: viewportHeight }
+const VIEWPORT = { width: 1440, height: 900 }
 
 type Proc = { pid: number; role: string; footprintMB: number; rssMB: number }
 type Sample = {
@@ -615,8 +594,6 @@ class Wire {
   /** The last assistant text injected, to check the page drew it */
   lastText = ''
   rowsReceived = 0
-  /** Host events by their type, as the page received them */
-  eventsByType = new Map<string, number>()
   historyPages = 0
 
   async attach(context: BrowserContext, hostPort: number): Promise<void> {
@@ -648,9 +625,6 @@ class Wire {
             ok?: boolean
           }
           if (f.kind === 'event' && typeof f.seq === 'number') {
-            const type = (f as { event?: { type?: unknown } }).event?.type
-            const key = typeof type === 'string' ? type : '?'
-            this.eventsByType.set(key, (this.eventsByType.get(key) ?? 0) + 1)
             f.seq += this.offset
             this.lastSeq = Math.max(this.lastSeq, f.seq)
             return ws.send(JSON.stringify(f))
@@ -836,7 +810,6 @@ async function startHost(
   port: number,
   token: string,
   origin: string,
-  fence: AgentFence,
 ): Promise<ChildProcess> {
   const child = spawn(
     process.execPath,
@@ -848,17 +821,15 @@ async function startHost(
       join(dataDir, 'store.db'),
       '--token',
       token,
-      '--without-user-settings',
     ],
     {
       cwd: root,
-      env: { ...fencedEnv(process.env, fence), CC_DATA_DIR: dataDir, HOME: home, CC_HOST_ALLOWED_ORIGINS: origin, ...TEST_HOST_ENV },
+      env: { ...process.env, CC_DATA_DIR: dataDir, HOME: home, CC_HOST_ALLOWED_ORIGINS: origin, ...TEST_HOST_ENV },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   )
   let stderr = ''
-  // On a copied store its lines name the person's projects and sessions: kept out of what the run prints
-  if (!values.store) child.stderr.on('data', (d: Buffer) => (stderr = (stderr + String(d)).slice(-20_000)))
+  child.stderr.on('data', (d: Buffer) => (stderr = (stderr + String(d)).slice(-20_000)))
   await new Promise<void>((ok, fail) => {
     const timer = setTimeout(() => fail(new Error(`host did not become ready\n${stderr}`)), 120_000)
     child.once('exit', (code) => fail(new Error(`host exited (${code})\n${stderr}`)))
@@ -926,31 +897,13 @@ function serve(dir: string, port: number): Promise<Server> {
   return new Promise((ok) => server.listen(port, '127.0.0.1', () => ok(server)))
 }
 
-// ── The store each engine runs on ──
-
-function seededStore(dataDir: string, engine: Engine): SeedSummary {
-  console.error(`[${engine}] seeding ${profile}`)
-  return seedHeavyStore(dataDir, profile, 1, steps.has('mail') ? { mailAt: Date.now() } : {})
-}
-
-function copiedStore(from: string, dataDir: string, engine: Engine): StoreRun & { counts: StoreCounts } {
-  const started = Date.now()
-  console.error(`[${engine}] copying the store in ${from}`)
-  const db = copyStore(from, dataDir)
-  const scrubbed = scrubStore(db)
-  const run = storeRun(db)
-  const counts: StoreCounts = { store: 'copy', dbBytes: statSync(db).size, sessions: run.sessions.length, projects: run.projects.length, gridPanels: run.gridSessionIds.length, mailChains: run.mailRoots.length, scrubbed }
-  console.error(`[${engine}] copied and scrubbed in ${round((Date.now() - started) / 1000)} s: ${JSON.stringify(counts)}`)
-  return { ...run, counts }
-}
-
 // ── One engine, start to end ───────────────────────────────────────────────────────────────
 
 async function measureEngine(
   engine: Engine,
 ): Promise<{
   engine: Engine
-  seed: Omit<SeedSummary, 'sessions' | 'projects'> | StoreCounts
+  seed: Omit<SeedSummary, 'sessions' | 'projects'>
   samples: Sample[]
   layers: Layer[] | null
   heapGrowth: { span: string; rows: ReturnType<typeof heapGrowth> }[]
@@ -965,16 +918,16 @@ async function measureEngine(
   let server: Server | null = null
   let browser: Browser | null = null
   try {
-    const seed = values.store ? copiedStore(values.store, dataDir, engine) : seededStore(dataDir, engine)
-    const boardApp = steps.has('appview') ? seedBoardApp(dataDir, values.store ? ownProject(join(dataDir, 'store.db'), join(work, 'board')) : seed.projects[0]!) : null
+    console.error(`[${engine}] seeding ${profile}`)
+    const seed = seedHeavyStore(dataDir, profile, 1, steps.has('mail') ? { mailAt: Date.now() } : {})
+    const boardApp = steps.has('appview') ? seedBoardApp(dataDir, seed.projects[0]!) : null
     const token = randomBytes(16).toString('hex')
     const [hostPort, uiPort] = [await freePort(), await freePort()]
     const origin = `http://127.0.0.1:${uiPort}`
     console.error(`[${engine}] building the UI from ${values['ui-root']}`)
     buildUi(resolve(values['ui-root']), join(work, 'ui'), token, hostPort)
     server = await serve(join(work, 'ui'), uiPort)
-    const fence = agentFence(join(work, 'fence'), home)
-    host = await startHost(dataDir, home, hostPort, token, origin, fence)
+    host = await startHost(dataDir, home, hostPort, token, origin)
 
     const before = new Set(psTable().map((p) => p.pid))
     browser = await (engine === 'webkit' ? webkit.launch() : chromium.launch({ channel: 'chromium' }))
@@ -1138,72 +1091,9 @@ async function measureEngine(
     // Any other CSS, to tell what one property costs by taking it away (how the grid's layers were attributed)
     if (values.css) await page.addStyleTag({ path: resolve(values.css) })
     const row = (id: string) => page.getByTestId(`session-row-${id}`)
-    /**
-     * Clicks a session's row. A row that never holds still (a copied store's sidebar re-mounted its rows for 30 s on
-     * end, #2792) is clicked by its event instead, as the page is measured as it is, churn included
-     */
-    const clickRow = async (id: string) => {
-      await row(id)
-        .click({ timeout: 5_000 })
-        .catch(async () => {
-          console.error(`[${engine}] the row did not hold still for a click; clicked by its event`)
-          await row(id).dispatchEvent('click')
-        })
-    }
-    /**
-     * What the sidebar and the host do over `ms` with no input (`--store`): rows mounted and unmounted, and the host's
-     * events by type. Counts only
-     */
-    const churn = async (when: string, ms = 10_000) => {
-      const before = new Map(wire.eventsByType)
-      const rows = await page.evaluate(async (wait) => {
-        const counts = { mounted: 0, unmounted: 0, records: 0 }
-        // No named helper in here: the script's transform would wrap it in a function the page does not have
-        const ROW = '[data-testid^="session-row-"]'
-        const observer = new MutationObserver((records) => {
-          for (const r of records) {
-            counts.records++
-            for (const n of r.addedNodes) if (n instanceof Element && (n.matches(ROW) || n.querySelector(ROW))) counts.mounted++
-            for (const n of r.removedNodes) if (n instanceof Element && (n.matches(ROW) || n.querySelector(ROW))) counts.unmounted++
-          }
-        })
-        observer.observe(document.querySelector('[data-testid="sidebar"]') ?? document.body, { childList: true, subtree: true, attributes: true, characterData: true })
-        await new Promise((r) => setTimeout(r, wait))
-        observer.disconnect()
-        return counts
-      }, ms)
-      const events = [...wire.eventsByType].map(([type, n]) => [type, n - (before.get(type) ?? 0)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
-      console.error(`[${engine}] ${when}, ${ms / 1000} s untouched: sidebar ${rows.records} changes, ${rows.mounted} row subtrees mounted, ${rows.unmounted} unmounted; host events ${events.map(([t, n]) => `${t} ${n}`).join(', ') || 'none'}`)
-    }
-    /** Why a session's row is not on screen (`--store`), in counts and yes or no: nothing of the store's text */
-    const whyNoRow = async (id: string) => {
-      const why = await page.evaluate((testId) => {
-        const sidebar = document.querySelector('[data-testid="sidebar"]')
-        const el = document.querySelector(`[data-testid="${testId}"]`)
-        const rect = el?.getBoundingClientRect()
-        let folded = 0
-        let hidden = 0
-        for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
-          if (p.getAttribute('aria-expanded') === 'false' || p.hasAttribute('hidden') || p.getAttribute('aria-hidden') === 'true') folded++
-          const cs = getComputedStyle(p)
-          if (cs.display === 'none' || cs.visibility === 'hidden' || p.clientHeight === 0) hidden++
-        }
-        return {
-          sidebar: !!sidebar,
-          rowsInSidebar: sidebar?.querySelectorAll('[data-testid^="session-row-"]').length ?? 0,
-          foldedSections: sidebar?.querySelectorAll('[aria-expanded="false"]').length ?? 0,
-          rowInDom: !!el,
-          rowSize: rect ? `${Math.round(rect.width)}x${Math.round(rect.height)}` : null,
-          foldedAncestors: folded,
-          hiddenAncestors: hidden,
-        }
-      }, `session-row-${id}`)
-      console.error(`[${engine}] the long session's row is not visible: ${JSON.stringify(why)}`)
-      await churn('while it is not')
-    }
     /** Opens a session from its sidebar row and waits for its conversation */
     const open = async (id: string) => {
-      await clickRow(id)
+      await row(id).click()
       await page
         .locator('[data-testid="chat-stream"] [data-index]')
         .first()
@@ -1224,31 +1114,14 @@ async function measureEngine(
         await sleep(150)
       }
     }
-    if (values.store && 'counts' in seed) {
-      await churn('before the sidebar is read')
-      // The sidebar as the person left it: a session in a project they folded has no row to open, so the steps take the
-      // longest of the rows it shows, and only those
-      const shown = new Set(
-        await page.$$eval('[data-testid^="session-row-"]', (els) => els.map((e) => (e.getAttribute('data-testid') ?? '').slice('session-row-'.length))),
-      )
-      seed.sessions = seed.sessions.filter((s) => shown.has(s.id))
-      if (seed.sessions.length === 0) throw new Error('the sidebar shows no session of the copy: nothing to open')
-      seed.longSessionId = seed.sessions[0]!.id
-      seed.counts.shownSessions = seed.sessions.length
-    }
-    await row(seed.longSessionId)
-      .waitFor({ timeout: 60_000 })
-      .catch(async (e: unknown) => {
-        if (values.store) await whyNoRow(seed.longSessionId)
-        throw e
-      })
+    await row(seed.longSessionId).waitFor({ timeout: 60_000 })
     if (steps.has('shell')) {
       await sleep(SETTLE_MS)
       await sample('shell')
     }
 
     // long: the longest session open
-    await clickRow(seed.longSessionId)
+    await row(seed.longSessionId).click()
     await page.locator('[data-testid="chat-stream"] [data-index]').first().waitFor({ timeout: 60_000 })
     if (steps.has('long')) {
       await sleep(SETTLE_MS)
@@ -1283,7 +1156,7 @@ async function measureEngine(
         await open(s.id)
         await sleep(quick ? 300 : 1_500)
       }
-      await clickRow(seed.longSessionId)
+      await row(seed.longSessionId).click()
       await sleep(SETTLE_MS)
       await sample('switched')
     }
@@ -1314,7 +1187,7 @@ async function measureEngine(
      */
     if (steps.has('background')) {
       const streamers = seed.sessions.filter((s) => s.id !== seed.longSessionId).slice(0, BACKGROUND_SESSIONS)
-      await clickRow(seed.longSessionId)
+      await row(seed.longSessionId).click()
       await sleep(SETTLE_MS)
       await sample('background-0s')
       const first = await snapshot('background-0s')
@@ -1324,9 +1197,9 @@ async function measureEngine(
         for (let i = 0; !over(); i++) {
           await sleep(quick ? 20_000 : 180_000)
           if (over()) break
-          await clickRow(streamers[i % Math.min(3, streamers.length)]!.id)
+          await row(streamers[i % Math.min(3, streamers.length)]!.id).click()
           await sleep(quick ? 3_000 : 15_000)
-          await clickRow(seed.longSessionId)
+          await row(seed.longSessionId).click()
         }
       }
       const mail = async () => {
@@ -1481,9 +1354,8 @@ async function measureEngine(
       console.error(`[${engine}] appview: ${await card.textContent({ timeout: 10_000 }).catch(() => 'the view is gone')}`)
     }
 
-    if (values.store) await churn('at the end')
-    if (stubStarts(fence).length) console.error(`[${engine}] started a stub instead of: ${[...new Set(stubStarts(fence).map((s) => s.name))].join(', ')}`)
-    return { engine, seed: 'counts' in seed ? seed.counts : (({ sessions: _s, projects: _p, ...rest }) => rest)(seed), samples, layers, heapGrowth: grown }
+    const { sessions: _s, projects: _p, ...rest } = seed
+    return { engine, seed: rest, samples, layers, heapGrowth: grown }
   } finally {
     await browser?.close().catch(() => {})
     if (host && host.exitCode === null) {
@@ -1505,7 +1377,7 @@ const results = []
 for (const engine of engines) results.push(await measureEngine(engine))
 const report = {
   label: values.label,
-  profile: values.store ? null : profile,
+  profile,
   streamMinutes: streamMs / 60_000,
   streamParts: [...parts],
   turnSteps: TURN_STEPS,
@@ -1519,7 +1391,7 @@ const report = {
 if (values.out) writeFileSync(values.out, JSON.stringify(report, null, 2))
 
 for (const r of results) {
-  console.log(`\n## ${values.label} · ${r.engine} · ${values.store ? 'a copied store' : profile}\n`)
+  console.log(`\n## ${values.label} · ${r.engine} · ${profile}\n`)
   console.log(
     '| step | content MB | content after GC | all content MB | all content after GC | total MB | gpu MB | ui MB | ' +
       'JS heap MB | heap after GC | view heap MB | view heap after GC | DOM nodes | rows drawn | rows received | host MB |',
