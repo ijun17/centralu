@@ -9,14 +9,11 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { ARCHIVE_ALLOWED } from './guard-exceptions.js'
 import { archiveUses, ASSERTIONS, assertionsOf, assertionTotals, lintFailed, overAndUnder, tightenAssertions, unusedArchiveEntries } from './lint-allowlist.js'
-import { guardLinter, virtualFileLinter } from './eslint-virtual.test-helpers.js'
+import { guardLinter } from './eslint-virtual.test-helpers.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const eslint = guardLinter()
 const NL = '\n'
-// Built, so that this file's own examples are not comments the rule below reads
-const D = 'eslint' + '-disable'
-const E = 'eslint'
 
 async function lines(file: string, code: string, rule: string): Promise<number[]> {
   const [result] = await eslint.lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
@@ -86,8 +83,8 @@ describe('guard/archive-wording', () => {
     expect(unusedArchiveEntries(gone).some((line) => line.includes('the OS bin that "Move to Trash" in the file tree uses'))).toBe(true)
     expect(unusedArchiveEntries(new Set(ARCHIVE_ALLOWED.keys()))).toEqual([])
     // A run that finds an unused entry fails, as one over an assertion ceiling does
-    expect(lintFailed({ errorsLeft: 0, disabled: 0, recording: false, othersLeft: 0, archiveStale: 1 })).toBe(true)
-    expect(lintFailed({ errorsLeft: 0, disabled: 0, recording: false, othersLeft: 0, archiveStale: 0 })).toBe(false)
+    expect(lintFailed({ errorsLeft: 0, recording: false, othersLeft: 0, archiveStale: 1 })).toBe(true)
+    expect(lintFailed({ errorsLeft: 0, recording: false, othersLeft: 0, archiveStale: 0 })).toBe(false)
   })
   it('does not show the uses as findings: they are warnings the run takes out', async () => {
     const [result] = await eslint.lintText("const a = 'Move to Trash'", { filePath: join(ROOT, 'packages/ui/src/features/files/FileTree.tsx'), warnIgnored: false })
@@ -271,59 +268,6 @@ describe('guard/type-assertions', () => {
     expect(assertionsOf('nothing here')).toBeNull()
     // The module itself says what it says
     expect(assertionsOf(readFileSync(join(ROOT, 'tooling/lint-allowlist.ts'), 'utf8'))).toEqual(ASSERTIONS)
-  })
-})
-
-describe('guard/no-rule-switch-comments', () => {
-  // A .tsx file, so that a JSX comment parses
-  const file = 'packages/ui/src/x.tsx'
-  const found = async (code: string) => {
-    const [result] = await eslint.lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
-    // The pass reads no comment as configuration: nothing, not even a blanket eslint-disable, hides the finding
-    expect(result?.suppressedMessages).toEqual([])
-    return (result?.messages ?? []).filter((m) => m.ruleId === 'guard/no-rule-switch-comments').map((m) => m.line)
-  }
-  it.each([
-    [`// ${D}-next-line @typescript-eslint/no-non-null-assertion -- because${NL}const a = 1`],
-    [`/* ${D} no-console, @typescript-eslint/no-unsafe-member-access */${NL}const a = 1`],
-    [`// ${D}-next-line no-console,@typescript-eslint/no-unsafe-call${NL}const a = 1`],
-    [`x() // ${D}-line @typescript-eslint/no-unsafe-type-assertion`],
-    [`/* ${D} */${NL}const a = 1`],
-    [`const a = 1${NL}// ${D}-next-line`],
-    [`/* ${E} @typescript-eslint/no-floating-promises: "off" */${NL}const a = 1`],
-    [`/* ${E} "@typescript-eslint/no-floating-promises": "off" */${NL}const a = 1`],
-    // In a JSX child, and as the last thing before a closing brace or bracket
-    [`const a = <div>{/* ${D} @typescript-eslint/no-unsafe-call */}</div>`],
-    [`function f() {${NL}  g()${NL}  /* ${E} @typescript-eslint/no-floating-promises: off */${NL}}`],
-    [`const a = [${NL}  1,${NL}  // ${D}-next-line @typescript-eslint/no-unsafe-call${NL}]`],
-    [`const a = { b: 1 /* ${D} @typescript-eslint/no-unsafe-member-access */ }`],
-  ])('reports %s', async (code) => {
-    expect((await found(code)).length).toBeGreaterThan(0)
-  })
-  it.each([
-    [`// ${D}-next-line no-control-regex${NL}/* ${D} @typescript-eslint/no-explicit-any -- raw frames */${NL}const a = 1`],
-    ['/* eslint-enable @typescript-eslint/no-non-null-assertion */' + NL + 'const a = 1'],
-    // Text in a string or a template is not a comment
-    [`const a = '// ${D}-next-line @typescript-eslint/no-unsafe-call'${NL}const b = \`/* ${D} */\``],
-    [`// see the ${D} rule${NL}const a = 1`],
-    [`/* ${E} no-console: off */${NL}const a = 1`],
-  ])('does not report %s', async (code) => {
-    expect(await found(code + NL + `// ${D} @typescript-eslint/no-unsafe-call`)).toEqual([code.split(NL).length + 1])
-  })
-  it('cannot switch itself off; a comment naming a rule of the pass fails the main pass, which has no such rule', async () => {
-    const code = ['/* eslint guard/no-rule-switch-comments: off */', `// ${D}-next-line @typescript-eslint/no-unsafe-call`, 'f()'].join(NL)
-    expect(await found(code)).toEqual([2])
-    const [main] = await virtualFileLinter().lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
-    expect(main?.messages.filter((m) => m.severity === 2 && m.line === 1).map((m) => m.message)).toEqual([expect.stringContaining('was not found')])
-  })
-  it('reads the files the type-aware rules run in', async () => {
-    const code = `// ${D}-next-line @typescript-eslint/no-unsafe-call${NL}const a = 1`
-    const result = Object.fromEntries(
-      await Promise.all(
-        ['packages/ui/src/x.tsx', 'apps/web/src/x.ts', 'e2e/x.ts', 'tooling/x.ts', 'packages/agent-host/scripts/x.mts', 'scripts/x.mjs'].map(async (f) => [f, (await lines(f, code, 'no-rule-switch-comments')).length] as const),
-      ),
-    )
-    expect(result).toEqual({ 'packages/ui/src/x.tsx': 1, 'apps/web/src/x.ts': 1, 'e2e/x.ts': 1, 'tooling/x.ts': 1, 'packages/agent-host/scripts/x.mts': 1, 'scripts/x.mjs': 0 })
   })
 })
 

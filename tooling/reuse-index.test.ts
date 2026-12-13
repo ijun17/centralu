@@ -6,9 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script, so the board app can start it with Node alone
 import { reuseIndex } from '../scripts/quality-reuse.mjs'
-// @ts-expect-error — a plain .mjs script, as above
 import { readText } from '../scripts/quality.mjs'
 
 const root = join(import.meta.dirname, '..')
@@ -30,9 +28,9 @@ describe('the reuse index', () => {
     const text: string = reuseIndex(ts, Object.keys(files), (p: string) => files[p] ?? null)
     const core = text.slice(text.indexOf('## @cc/core'))
     expect(core.split('\n').filter((l) => l.startsWith('| `'))).toEqual([
-      '| `fold` | `(text: string): string` | Folds a text. | a.ts |',
-      '| `outer` | `<T>(x: T \\| null): T[]` |  | b.ts |',
-      '| `twice` | `(n: number)` |  | a.ts |',
+      '| `fold` | `(text: string): string` | a.ts |',
+      '| `outer` | `<T>(x: T \\| null): T[]` | b.ts |',
+      '| `twice` | `(n: number)` | a.ts |',
     ])
   })
 })

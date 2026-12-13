@@ -17,8 +17,3 @@ export const LISTABLE_RULES = new Set([
   '@typescript-eslint/no-unsafe-type-assertion',
 ])
 
-/** The rules no comment may switch off */
-export const NO_DISABLE_RULES = LISTABLE_RULES
-
-/** May no comment switch this rule off? */
-export const noDisable = (rule) => NO_DISABLE_RULES.has(rule)

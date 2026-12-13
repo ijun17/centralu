@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-// @ts-expect-error — a plain .mjs script, so pre-pr and the board can run it with Node alone
 import { NEW_TEST_TIER, plainNewTest, RULES_FILE, tierOfChange } from '../scripts/tier.mjs'
 
 /**

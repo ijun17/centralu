@@ -20,14 +20,6 @@ function resolveImport(from, spec, paths) {
 /** One line of a declaration's text: its whitespace folded */
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim()
 
-/** The first sentence of a node's doc comment, or an empty string */
-function docOf(ts, node) {
-  const doc = ts.getJSDocCommentsAndTags(node).find((d) => ts.isJSDoc(d))
-  const text = typeof doc?.comment === 'string' ? doc.comment : (doc?.comment ?? []).map((c) => c.text ?? '').join('')
-  const first = oneLine(text).split(/(?<=\.)\s/)[0] ?? ''
-  return first.length > 160 ? `${first.slice(0, 157)}…` : first
-}
-
 /** A function's signature as written: its type parameters, parameters and return type */
 function signatureOf(fn, sf) {
   const types = fn.typeParameters ? `<${fn.typeParameters.map((t) => t.getText(sf)).join(', ')}>` : ''
@@ -37,7 +29,7 @@ function signatureOf(fn, sf) {
 
 /**
  * The functions one module exports, by the name it exports them under, following `export *` and `export { … } from`: each
- * { name, module, signature, doc }. `seen` keeps a module re-exported twice from being read twice.
+ * { name, module, signature }. `seen` keeps a module re-exported twice from being read twice.
  */
 function exportsOf(ts, module, paths, read, seen = new Set()) {
   if (seen.has(module)) return []
@@ -60,12 +52,12 @@ function exportsOf(ts, module, paths, read, seen = new Set()) {
         }
       }
     } else if (ts.isFunctionDeclaration(st) && st.name && exported(st) && st.body) {
-      out.push({ name: st.name.text, module, signature: signatureOf(st, sf), doc: docOf(ts, st) })
+      out.push({ name: st.name.text, module, signature: signatureOf(st, sf) })
     } else if (ts.isVariableStatement(st) && exported(st)) {
       for (const d of st.declarationList.declarations) {
         const fn = d.initializer
         if (!ts.isIdentifier(d.name) || !fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) continue
-        out.push({ name: d.name.text, module, signature: signatureOf(fn, sf), doc: docOf(ts, st) })
+        out.push({ name: d.name.text, module, signature: signatureOf(fn, sf) })
       }
     }
   }
@@ -85,10 +77,10 @@ export function reuseIndex(ts, files, read) {
   ]
   for (const pkg of SHARED) {
     const helpers = exportsOf(ts, pkg.entry, paths, read).sort((a, b) => a.name.localeCompare(b.name))
-    lines.push(`## ${pkg.name}`, '', '| Helper | Signature | What it does | Module |', '|---|---|---|---|')
+    lines.push(`## ${pkg.name}`, '', '| Helper | Signature | Module |', '|---|---|---|')
     for (const h of helpers) {
       const cell = (s) => s.replaceAll('|', '\\|')
-      lines.push(`| \`${h.name}\` | \`${cell(h.signature)}\` | ${cell(h.doc)} | ${h.module.replace(/^packages\/[^/]+\/src\//, '')} |`)
+      lines.push(`| \`${h.name}\` | \`${cell(h.signature)}\` | ${h.module.replace(/^packages\/[^/]+\/src\//, '')} |`)
     }
     lines.push('')
   }

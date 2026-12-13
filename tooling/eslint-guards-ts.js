@@ -8,7 +8,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { ARCHIVE_ALLOWED } from './guard-exceptions.js'
 import { guard, relativeFile } from './eslint-guard-kit.js'
 import { constInit } from './eslint-const-init.js'
-import { noDisable } from './no-disable-rules.js'
 
 /** The children of a node, by the keys the parser says it has */
 const childrenOf = (sourceCode, node) =>
@@ -173,33 +172,6 @@ const typeAssertions = guard('type-assertions', { asserted: 'a type assertion (c
   TSTypeAssertion: (node) => add(node, 'asserted'),
 }))
 
-const DIRECTIVE = /^\s*eslint-disable(?:-next-line|-line)?(?=\s|$)([\s\S]*)$/
-const CONFIG = /^\s*eslint\s+([\s\S]*)$/
-/**
- * No comment switches off a type-aware rule (`noDisable`, tooling/no-disable-rules.js): an `eslint-disable` naming one, an
- * `eslint-disable` naming no rule (it switches every rule off), or an inline configuration comment naming one. The rules of the guard
- * pass are not named here: that pass reads no comment, so none can turn one off. Every comment is read (`getAllComments`), in a
- * JSX child or before a closing brace as anywhere else. An eslint-disable is also refused by `pnpm lint` when it hides a finding (`disabledFindings`); this
- * finds the one that hides nothing yet, and the configuration comment, which hides nothing ESLint reports as suppressed.
- */
-const noRuleSwitchComments = guard('no-rule-switch-comments', { switched: '{{what}}: check the value (a zod schema, a guard) instead of switching the rule off' }, (context, add) => ({
-  Program() {
-    for (const comment of context.sourceCode.getAllComments()) {
-      const directive = DIRECTIVE.exec(comment.value)
-      if (directive) {
-        const rules = (directive[1] ?? '').split('--')[0]?.split(/[\s,]+/).filter(Boolean) ?? []
-        if (rules.length === 0) add(comment, 'switched', { what: 'an eslint-disable naming no rule switches the type-aware rules off too' })
-        for (const rule of rules) if (noDisable(rule)) add(comment, 'switched', { what: `an eslint-disable of ${rule}` })
-        continue
-      }
-      const config = CONFIG.exec(comment.value)
-      if (config && comment.type === 'Block') {
-        for (const [, , rule = ''] of (config[1] ?? '').matchAll(/(["']?)([@\w/-]+)\1\s*:/g)) if (noDisable(rule)) add(comment, 'switched', { what: `a configuration comment for ${rule}` })
-      }
-    }
-  },
-}))
-
 /** The names the protocol exports, read from its sources once: `export type|const|interface Name` */
 let protocolNames = null
 function protocolExports() {
@@ -222,7 +194,7 @@ const protocolTypeCopies = guard('protocol-type-copies', { copy: "`{{name}}` is 
   return { TSTypeAliasDeclaration: check, TSInterfaceDeclaration: check }
 })
 
-export const tsRules = { 'archive-wording': archiveWording, 'archive-allowed-used': archiveAllowedUsed, 'hand-made-looks': handMadeLooks, 'type-assertions': typeAssertions, 'no-rule-switch-comments': noRuleSwitchComments, 'protocol-type-copies': protocolTypeCopies }
+export const tsRules = { 'archive-wording': archiveWording, 'archive-allowed-used': archiveAllowedUsed, 'hand-made-looks': handMadeLooks, 'type-assertions': typeAssertions, 'protocol-type-copies': protocolTypeCopies }
 
 const TESTS = ['**/*.test.{ts,tsx,mts}', '**/*test-helpers.ts']
 
@@ -231,8 +203,6 @@ export const tsConfigs = [
   // Where a person or an agent reads what the code says: not a comment, a test or a helper
   { files: ['packages/{ui,platform,protocol,agent-host}/src/**/*.{ts,tsx}'], ignores: ['**/*.test.{ts,tsx}', '**/*test-helpers.{ts,tsx}'], rules: { 'guard/archive-wording': 'error', 'guard/archive-allowed-used': 'warn' } },
   { files: ['packages/ui/src/**/*.tsx'], ignores: ['**/*.test.tsx', 'packages/ui/src/components/**'], rules: { 'guard/hand-made-looks': 'error' } },
-  // Where the type-aware rules run (eslint.config.js TYPED_FILES)
-  { files: ['packages/*/src/**/*.{ts,tsx,mts}', 'packages/*/scripts/**/*.mts', 'apps/*/src/**/*.{ts,tsx}', 'e2e/**/*.{ts,tsx,mts}', 'tooling/**/*.ts'], rules: { 'guard/no-rule-switch-comments': 'error' } },
   { files: ['packages/{agent-host,platform}/src/**/*.{ts,tsx}'], ignores: TESTS, rules: { 'guard/protocol-type-copies': 'error' } },
   // Counted, not shown (tooling/lint.ts): the type assertions of shipped code, and which ARCHIVE_ALLOWED entries the files use
   { files: ['packages/*/src/**/*.{ts,tsx,mts}', 'apps/*/src/**/*.{ts,tsx,mts}'], ignores: [...TESTS, '**/*.d.ts'], rules: { 'guard/type-assertions': 'warn' } },

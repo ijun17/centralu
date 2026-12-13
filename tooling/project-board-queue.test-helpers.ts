@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- the fake gh's state and the queue file are free-form JSON, as in the test files that use this harness */
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,7 +42,6 @@ export const MECHANICAL_FILES = [
   'docs/design-system/catalog.md',
   'docs/reuse-index.md',
   'quality-baseline.json',
-  'tooling/comments-held.js',
 ]
 
 /** The pid of a process that has ended. */

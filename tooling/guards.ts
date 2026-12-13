@@ -4,9 +4,7 @@
  */
 import { losesTargets } from './doc-refs.js'
 import { OS_ALLOWLIST } from './os-layer.js'
-// @ts-expect-error — plain .mjs, shared with the workflow's script (.github/scripts/bundle-base.mjs)
 import { GROWTH_DIR } from './bundle-budget.mjs'
-// @ts-expect-error — a plain .mjs script, so pre-pr and the board can run it with Node alone
 import { RULES_FILE as TIER_RULES } from '../scripts/tier.mjs'
 
 export interface Guard {
@@ -80,7 +78,7 @@ export const GUARDS: readonly Guard[] = [
   // The platforms the folder's host-only packages are held to
   { test: 'tooling/host-package.test.ts', tests: 'is exactly the platforms', reads: ['packaging/remote-runtime.json'] },
   // Each exception names a tracked file: another pull request that deletes or renames one fails it
-  { test: 'tooling/guards-checks.test.ts', tests: 'has exceptions that only shrink|guard/comments', reads: ['tooling/guard-exceptions.js', 'tooling/comments-held.js'] },
+  { test: 'tooling/guards-checks.test.ts', tests: 'has exceptions that only shrink', reads: ['tooling/guard-exceptions.js'] },
   // The modules the app's build reaches from its entries, held to what may load first and to the calls left out of what ships
   { test: 'tooling/startup-bundle.test.ts', tests: 'startup bundle', reads: ['tooling/window-build.test-helpers.ts'] },
   { test: 'tooling/pure-calls.test.ts', tests: 'the window bundle', reads: ['tooling/pure-calls.mjs', 'tooling/window-build.test-helpers.ts'] },
@@ -125,7 +123,6 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/ci-same-tree.test.ts',
     'tooling/claude-permission-probe.test.ts',
     'tooling/codex-agent-card.test.ts',
-    'tooling/comments-tighten.test.ts',
     'tooling/conpty-files.test.ts',
     'tooling/content-manifest.test.ts',
     'tooling/dependency-cruiser.test.ts',
@@ -142,6 +139,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/engines.test.ts',
     'tooling/fake-gh.test.ts',
     'tooling/first-paint.test.ts',
+    'tooling/frames-record-kit.test.ts',
     'tooling/free-port.test.ts',
     'tooling/guards-ts-checks.test.ts',
     'tooling/heavy-store.test.ts',
@@ -159,9 +157,9 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/launcher-node-floor.test.ts',
     'tooling/launcher-platform.test.ts',
     'tooling/launcher-semver.test.ts',
-    'tooling/launcher-serve.test.ts',
     'tooling/launcher-serve-detach.test.ts',
     'tooling/launcher-serve-run.test.ts',
+    'tooling/launcher-serve.test.ts',
     'tooling/launcher-swap.test.ts',
     'tooling/launcher-switch.test.ts',
     'tooling/lint-allowlist.test.ts',
@@ -170,18 +168,18 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/mail-mock-parity.test.ts',
     'tooling/memory-budget.test.ts',
     'tooling/module-move.test.ts',
+    'tooling/no-comments.test.ts',
     'tooling/node-pin.test.ts',
     'tooling/npm-protocol-version.test.ts',
     'tooling/platform-checks.test.ts',
     'tooling/pre-pr-reports.test.ts',
     'tooling/pre-pr-store-steps.test.ts',
     'tooling/pre-pr-worktrees.test.ts',
-    'tooling/worktree-script.test.ts',
     'tooling/pre-pr.test.ts',
-    'tooling/quality.test.ts',
     'tooling/project-board-app.test.ts',
     'tooling/project-board-ci.test.ts',
     'tooling/project-board-code-age.test.ts',
+    'tooling/project-board-job-log.test.ts',
     'tooling/project-board-pre-pr.test.ts',
     'tooling/project-board-queue-batches.test.ts',
     'tooling/project-board-queue-conflicts.test.ts',
@@ -193,6 +191,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/project-board-system.test.ts',
     'tooling/project-board-wait-checks.test.ts',
     'tooling/project-board-wait-policy.test.ts',
+    'tooling/quality.test.ts',
     'tooling/release-guard.test.ts',
     'tooling/release-registry.test.ts',
     'tooling/release-workflow.test.ts',
@@ -207,7 +206,6 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/store-copy.test.ts',
     'tooling/surface-drift.test.ts',
     'tooling/test-timing.test.ts',
-    'tooling/tier-comment-only.test.ts',
     'tooling/tier-new-test.test.ts',
     'tooling/tier-tightened.test.ts',
     'tooling/ux-engine.test.ts',
@@ -215,6 +213,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/vitest-data-dir.test.ts',
     'tooling/vitest-stall-watch.test.ts',
     'tooling/vitest-tmp-root.test.ts',
+    'tooling/worktree-script.test.ts',
   ],
   "lists the tracked files only to check that each exception of its lint rule names one, and the rule's ceiling is no exception": [
     'tooling/test-data-dir-checks.test.ts',

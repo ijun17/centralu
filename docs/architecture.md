@@ -110,7 +110,7 @@ exact-name regexp is a lint error outside
 `packages/agent-host/src/adapters/` (including its registry) and tests. The host instead asks adapter capabilities
 named for the differing behaviour — tool deferral, instruction channel, sleep, process model, built-in subagents and
 peer messaging. The lint rule reads the CLI names from the registry's adapter declarations. Fixtures that
-must depict a named CLI use an explained `eslint-disable` comment. A live process's launch settings are likewise an adapter fingerprint, not a host branch. This makes a
+must depict a named CLI are left out of the rule by a named block of eslint.config.js. A live process's launch settings are likewise an adapter fingerprint, not a host branch. This makes a
 third adapter an enrollment in the registry and an implementation under `adapters/`, rather than an edit across
 session policy, links, costs and UI mocks.
 

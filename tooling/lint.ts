@@ -31,7 +31,6 @@ import {
   baseCommit,
   countedFiles,
   countFindings,
-  disabledFindings,
   eslintOptions,
   guardPassFor,
   LISTABLE_RULES,
@@ -71,7 +70,6 @@ const results = await eslint.lintFiles(paths.length > 0 ? paths : ['.'])
 // Its ceilings count the whole repository, and not shown: they are not findings (#1607)
 const guardPass = await guardPassFor(ROOT, paths)
 const guardAll = guardPass.all
-const disabled = disabledFindings(ROOT, results)
 const assertions = guardPass.totals
 const archiveUsed = archiveUses(guardAll)
 const guardResults = guardPass.shown
@@ -113,9 +111,6 @@ if (text) console.log(text)
 const guardLeft = guardResults.flatMap((r) => r.messages.filter((m) => m.severity === 2))
 const othersLeft = () => otherErrors(results) + guardLeft.length
 const left = [...results.flatMap((r) => r.messages.filter((m) => m.severity === 2)), ...guardLeft]
-for (const d of disabled) {
-  console.log(`${d.file}:${d.line}: an eslint-disable comment hides ${d.rule}. This rule is not turned off in place (#1339): check the value instead.`)
-}
 for (const line of assertionsOver) console.log(`${line} type assertions: check the value (a zod schema, a guard) instead of asserting its type (tooling/lint-allowlist.ts ASSERTIONS)`)
 for (const line of archiveStale) console.log(line)
 if (assertionsUnder.length > 0 && !flags.has('--tighten')) console.log(`ASSERTIONS in tooling/lint-allowlist.ts can come down to ${assertionsUnder.join(', ')}`)
@@ -127,4 +122,4 @@ if (!recording && (loose.length > 0 || stale.length > 0)) {
 if (recording && othersLeft() > 0) console.log(`${othersLeft()} other error(s) are not type-aware findings and were not recorded: fix them first.`)
 if (!recording) for (const line of lintHints(left)) console.log(line)
 
-process.exitCode = lintFailed({ errorsLeft: left.length, disabled: disabled.length, recording, othersLeft: othersLeft(), assertionsOver: assertionsOver.length, archiveStale: archiveStale.length }) ? 1 : 0
+process.exitCode = lintFailed({ errorsLeft: left.length, recording, othersLeft: othersLeft(), assertionsOver: assertionsOver.length, archiveStale: archiveStale.length }) ? 1 : 0

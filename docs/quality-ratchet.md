@@ -88,6 +88,6 @@ with its pull request's review.
 ## The reuse index
 
 [reuse-index.md](reuse-index.md) lists the functions `@cc/protocol`, `@cc/common` and `@cc/core` export from their entry. Each
-row has the name, the signature as written, and the first sentence of its doc. Search it before writing a helper.
+row has the name, the signature as written and the module. Search it before writing a helper.
 
 `pnpm quality --reuse-index` writes it, and `tooling/reuse-index.test.ts` fails while it is behind the code.

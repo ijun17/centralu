@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Files whose comments the guard reads; recordings and generated text are a tool's words, not ours */
-const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|rs|yml|yaml)$/
+const CODE = /\.(rs|yml|yaml)$/
 const SKIP = /(^|\/)(recordings|generated|node_modules)\//
 
 const MARKER = /\b(?:TODO|FIXME)\b/

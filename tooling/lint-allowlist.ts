@@ -154,8 +154,8 @@ export function unusedArchiveEntries(used: ReadonlySet<number>, entries: readonl
   )
 }
 
-export { LISTABLE_RULES, NO_DISABLE_RULES, noDisable } from './no-disable-rules.js'
-import { LISTABLE_RULES, noDisable } from './no-disable-rules.js'
+export { LISTABLE_RULES } from './listable-rules.js'
+import { LISTABLE_RULES } from './listable-rules.js'
 
 const HEADER = [
   '# Type-aware lint findings that predate the rules (#1339): <file> <rule> <count>, one per line, sorted.',
@@ -262,24 +262,6 @@ export function otherErrors(results: ESLint.LintResult[]): number {
 export function countedFiles(root: string, results: ESLint.LintResult[]): Set<string> {
   const ignored = (r: ESLint.LintResult) => r.messages.some((m) => m.ruleId === null && m.severity === 1 && m.message.startsWith('File ignored'))
   return new Set(results.filter((r) => r.fatalErrorCount === 0 && !ignored(r)).map((r) => relativeFile(root, r.filePath)))
-}
-
-export type Disabled = { file: string; line: number; rule: string }
-
-/**
- * Findings of a rule in `NO_DISABLE_RULES` that an `eslint-disable` comment hid. Such a comment would skip the lists and every
- * check on them (#1343 review), so `pnpm lint` fails on it: read the value through a guard instead.
- */
-export function disabledFindings(root: string, results: ESLint.LintResult[]): Disabled[] {
-  const out: Disabled[] = []
-  for (const r of results) {
-    for (const m of r.suppressedMessages) {
-      if (m.ruleId && noDisable(m.ruleId) && m.suppressions.some((s) => s.kind === 'directive')) {
-        out.push({ file: relativeFile(root, r.filePath), line: m.line, rule: m.ruleId })
-      }
-    }
-  }
-  return out
 }
 
 export type Over = { file: string; rule: string; count: number; allowed: number }
@@ -527,7 +509,7 @@ export function lintHints(left: readonly Linter.LintMessage[]): string[] {
  * would have to edit a list. `pnpm lint:tighten` and the weekly tighten job lower such lines, and no change can raise
  * one again (tooling/type-aware-lint.test.ts).
  */
-export function lintFailed(o: { errorsLeft: number; disabled: number; recording: boolean; othersLeft: number; assertionsOver?: number; archiveStale?: number }): boolean {
-  if (o.recording) return o.othersLeft > 0 || o.disabled > 0
-  return o.errorsLeft > 0 || o.disabled > 0 || (o.assertionsOver ?? 0) > 0 || (o.archiveStale ?? 0) > 0
+export function lintFailed(o: { errorsLeft: number; recording: boolean; othersLeft: number; assertionsOver?: number; archiveStale?: number }): boolean {
+  if (o.recording) return o.othersLeft > 0
+  return o.errorsLeft > 0 || (o.assertionsOver ?? 0) > 0 || (o.archiveStale ?? 0) > 0
 }

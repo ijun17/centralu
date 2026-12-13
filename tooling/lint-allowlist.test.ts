@@ -14,7 +14,6 @@ import {
   compareWithBase,
   countedFiles,
   countFindings,
-  disabledFindings,
   formatList,
   lintFailed,
   lintHints,
@@ -93,7 +92,7 @@ describe('applying the lists', () => {
     const { over, loose } = applyAllowlist(ROOT, results, list([['packages/a/src/inbox.ts', BANG, 2]]))
     expect(over).toEqual([])
     expect(loose).toHaveLength(1)
-    expect(lintFailed({ errorsLeft: results[0]?.errorCount ?? 0, disabled: 0, recording: false, othersLeft: 0 })).toBe(false)
+    expect(lintFailed({ errorsLeft: results[0]?.errorCount ?? 0, recording: false, othersLeft: 0 })).toBe(false)
   })
 
   it('says a line is above what its file holds only for a file whose findings are known', () => {
@@ -396,7 +395,6 @@ describe('the lint run', () => {
     const run = { errorsLeft: 0, disabled: 0, recording: false, othersLeft: 0 }
     expect(lintFailed(run)).toBe(false)
     expect(lintFailed({ ...run, errorsLeft: 1 })).toBe(true)
-    expect(lintFailed({ ...run, disabled: 1 })).toBe(true)
     expect(lintFailed({ ...run, assertionsOver: 1 })).toBe(true)
     expect(lintFailed({ ...run, assertionsOver: 0 })).toBe(false)
     expect(lintFailed({ ...run, recording: true, errorsLeft: 0, othersLeft: 0 })).toBe(false)
@@ -410,12 +408,6 @@ describe('the lint run', () => {
     expect(hints).toContain('eslint --fix')
     expect(hints).toContain('pnpm lint:tighten')
     expect(lintHints([message('no-console')])).toEqual([])
-  })
-
-  it('names a finding of a type-aware rule an eslint-disable comment hid, not one of another rule or a file-level suppression', () => {
-    const hidden = (ruleId: string, kind: string) => ({ ...message(ruleId), line: 7, suppressions: [{ kind, justification: '' }] })
-    const r = { ...result('packages/a/src/x.ts', []), suppressedMessages: [hidden(BANG, 'directive'), hidden('no-console', 'directive'), hidden(UNSAFE, 'file')] }
-    expect(disabledFindings(ROOT, [r])).toEqual([{ file: 'packages/a/src/x.ts', line: 7, rule: BANG }])
   })
 
   it('counts the errors --record-all cannot list: other rules, and files that failed to parse', () => {

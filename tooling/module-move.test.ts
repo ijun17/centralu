@@ -37,7 +37,6 @@ function plant(over: Record<string, string> = {}): void {
     '.centralu/tiers.json': tiers([`${H}/{a,c}.ts`]),
     '.github/workflows/build.yml': `jobs:\n  os:\n    steps:\n      - run: >-\n          pnpm exec vitest run --shard=1/2\n          ${H}/old/\n          tooling/x\n`,
     'docs/x.md': `The rule lives in \`${H}/a.ts\` and \`${H}/old/b.test.ts\`.\n`,
-    'tooling/eslint-guards.js': "export const COMMENTS_SWEPT_HOST_FOLDERS = ['old']\nexport const COMMENTS_UNSWEPT_HOST_FOLDERS = []\n",
     'tooling/test-durations.json': formatDurations(everyOs({ [`${H}/c.test.ts`]: 1, [`${H}/m.test.ts`]: 2, [`${H}/old/b.test.ts`]: 3 }), 'a run'),
     [`${H}/a.ts`]: "import { b } from './old/b.js'\nexport const data = new URL('./data.json', import.meta.url)\nexport const a = b\n",
     [`${H}/old/b.ts`]: 'export const b = 1\n',
@@ -79,19 +78,8 @@ describe('module-move', () => {
     // The test times kept sorted as their writer leaves them; the folder the move made is read by guard/comments as its source
     // was, and the folder it emptied leaves the list
     expect(read('tooling/test-durations.json')).toBe(formatDurations(everyOs({ [`${H}/c.test.ts`]: 1, [`${H}/k/b.test.ts`]: 3, [`${H}/m.test.ts`]: 2 }), 'a run'))
-    expect(read('tooling/eslint-guards.js')).toContain("COMMENTS_SWEPT_HOST_FOLDERS = ['k']")
     // All of it staged, nothing left in the working tree
     expect(git('status', '--porcelain').split('\n').filter((l) => l !== '' && l[1] !== ' ')).toEqual([])
-  })
-
-  it('leaves the folders guard/comments reads as they are when the move makes and empties none, swept or not', async () => {
-    for (const lists of ["['k', 'old']\nexport const COMMENTS_UNSWEPT_HOST_FOLDERS = []", "['old']\nexport const COMMENTS_UNSWEPT_HOST_FOLDERS = ['k']"]) {
-      const text = `export const COMMENTS_SWEPT_HOST_FOLDERS = ${lists}\n`
-      // old/ keeps a file, so the move empties no folder
-      plant({ 'tooling/eslint-guards.js': text, [`${H}/old/stays.ts`]: 'export const s = 1\n' })
-      expect((await planMove(repo, ['k'])).writes.get('tooling/eslint-guards.js')).toBeUndefined()
-      rmSync(repo, { recursive: true, force: true })
-    }
   })
 
   it('leaves a rule the module map makes, whose paths the cruise makes again after the move', async () => {

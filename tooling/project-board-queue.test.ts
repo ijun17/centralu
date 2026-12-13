@@ -6,27 +6,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { removeFakeDir } from '../packages/agent-host/src/fake-exe.test-helpers.js'
 import { fakeBrokerHost } from '../packages/agent-host/src/apps/external/test-helpers.js'
 import { SLOW } from './test-timing.js'
-// @ts-expect-error — plain .mjs of a Centralu app (no installs, no types, by the app rules)
 import { decideBefore, decideCi, emptyQueue, enqueue, supersededSuites, twinPassedSuites, handoffReason, authorRoute, resetFor, lowerFailureCounts, noticeKey, dequeue, normalize, onlySupersededFailures, queueOrder, watchState, longSubject, findItem } from '../.centralu/apps/project-board/queue.mjs'
-// @ts-expect-error -- a plain .mjs module of the board app, without types
 import { commandEnv, conflictPlan, sweep } from '../.centralu/apps/project-board/queue-conflict.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { evaluateChecks, failureText } from '../.centralu/apps/project-board/ci.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { numberKey, writeJsonAtomic } from '../.centralu/apps/project-board/util.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { answerFor, saveAnswer } from '../.centralu/apps/project-board/answers.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { latestRuns, LEASE_MS, queueBusy, takeLease, releaseLease } from '../.centralu/apps/project-board/queue-driver.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { classifyRun, jobFailure, looksLikeNetworkError, onFlakyList, REPORT_STEP } from '../.centralu/apps/project-board/run-failure.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { GitError, isNetworkFailure } from '../.centralu/apps/project-board/git.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { GitHubError, countsTowardLimit, isOutage } from '../.centralu/apps/project-board/github.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { batchCandidates, batchLine, decideLanding, dispatchInputs, endBatch, formBatch, gateGreen, gathering, markBatchless, MOVED_CAP, needsFull, onlyCancelledByBatch, rebatchAfterMove, splitBatch, tierToRun } from '../.centralu/apps/project-board/batch.mjs'
-// @ts-expect-error — plain .mjs of a Centralu app
 import { STALL_MS, watchStalls } from '../.centralu/apps/project-board/stall.mjs'
 import { removeTree } from '../packages/agent-host/src/temp-dir.test-helpers.js'
 import { REPO_ROOT, R, SHA, SHA2, A, B, C, type Row, check, NOW, PROJECT, LISTS, MECHANICAL_FILES, deadPid, ghCheck, green, ghRun, ghPr, type Gh, ghState, appRef, root, rt, IDLE_SERVER, runtime, call, patchGh, writes, ghCalls, filesNamed, queueOnDisk, notices, pollUntil, until, polls, stateOf, morePolls, itemsOnDisk, forgetApp, seedQueue } from './project-board-queue.test-helpers.js'
@@ -159,7 +148,6 @@ describe('what the merge queue decides for one poll', () => {
     vi.stubEnv('PROJECT_BOARD_QUEUE_RERUN_STUCK_MS', '1000')
     vi.resetModules()
     try {
-      // @ts-expect-error — plain .mjs of a Centralu app
       const { decideCi: decideWith } = await import('../.centralu/apps/project-board/queue.mjs')
       const failing = checksOf([check('verify', 'success'), check('windows tests', 'failure', { jobId: '12' })])
       const failures = { 900: { real: false, cause: 'timeout', job: { name: 'windows tests', id: '12' }, attempt: 1 } }
@@ -1267,8 +1255,6 @@ describe('which conflicts the merge queue regenerates itself (#1182)', () => {
       'pnpm docs:design',
       'pnpm quality --reuse-index',
       'pnpm quality --tighten',
-      'pnpm comments:tighten',
-      'pnpm exec eslint -c tooling/eslint-guard-pass.js --quiet .',
     ])
     // Timing data has no command to regenerate it: a conflict goes to the author, never main's copy in silence
     expect(conflictPlan(['tooling/test-durations.json'], LISTS)).toMatchObject({ handoff: true, other: ['tooling/test-durations.json'] })
