@@ -5,7 +5,7 @@ conversation, waiting cards, motion, states and the shared components. Each rule
 where it lives in code. The values themselves are tokens in `packages/ui/src/styles/index.css`; how a
 theme sets them is [themes.md](themes.md), how a screen is judged is [usability.md](usability.md), and
 the words on screen are [ux-writing.md](ux-writing.md) (a draft). Decisions marked *owner, 2026-10-18*
-were made on the screen and are recorded in the code comments at the place named. The design gallery,
+were made on the screen and are recorded in this document, in the row they settle. The design gallery,
 `pnpm dev` then `/design.html` (`apps/web/src/design/`, dev only and never in a build), draws the tokens
 under any preset or custom theme: colours, the ink order's contrast on each surface, type, corners,
 shadows and the motion classes. It also draws an entry for each shared component (`<Name>.gallery.tsx`
