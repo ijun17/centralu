@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { setup as controlSetup } from './fixtures/control.js'
+import { startSession } from './fixtures/new-session.js'
 import { setup } from './fixtures/project-screen.js'
 
 /*
@@ -108,4 +110,49 @@ test('a native bar: no thumb at rest, one over its scroller, and the scroller ke
   await page.mouse.move(b.x + b.width / 2, b.y + 100)
   await expect.poll(async () => (await track()).equals(rest)).toBe(false)
   expect(await gutter()).toBe(width)
+})
+
+/*
+ * Wide code and tables in a message scroll sideways only under the pointer or with focus inside (owner, 2026-12-13): a
+ * box that can scroll is a composited layer in WebKit, with every row drawn over it (#2792). Clipped at rest, it keeps
+ * where it was scrolled to when the pointer leaves.
+ */
+test('a wide code block and table scroll sideways only under the pointer, and keep where they were scrolled to', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await controlSetup(page, { projects: ['/tmp/alpha'] })
+  const id = await startSession(page, 'alpha')
+  const wide = 'x'.repeat(400)
+  await page.evaluate(
+    ({ sid, text }) => {
+      const store = (window as any).__store
+      store.setState((s: any) => ({ chat: { ...s.chat, [sid]: [{ kind: 'assistant', seq: 1, text }] } }))
+    },
+    { sid: id, text: `\`\`\`\n${wide}\n\`\`\`\n\n| a | b |\n|---|---|\n| one | two |` },
+  )
+  const overflow = (box: Locator) => box.evaluate((el) => getComputedStyle(el).overflowX)
+  const code = page.locator('.cc-md pre').first()
+  const read = () => code.evaluate((el) => ({ overflow: getComputedStyle(el).overflowX, left: el.scrollLeft, wider: el.scrollWidth > el.clientWidth }))
+  await expect(code).toBeVisible()
+  const table = page.locator('.cc-md table').first()
+  const below = async () => (await table.boundingBox())!.y
+  await away(page)
+  expect(await read()).toMatchObject({ overflow: 'hidden', wider: true })
+  const rest = await below()
+  await code.hover()
+  await expect.poll(async () => (await read()).overflow).toBe('auto')
+  // Its bar shows in room the block kept at rest: nothing under it moves (here, with bars that take room)
+  expect(await below()).toBe(rest)
+  await page.mouse.wheel(300, 0)
+  await expect.poll(async () => (await read()).left).toBeGreaterThan(0)
+  const left = (await read()).left
+  await away(page)
+  expect(await read()).toEqual({ overflow: 'hidden', left, wider: true })
+  // The keyboard reaches it too: a wide block takes focus and scrolls while focused
+  await code.focus()
+  await expect.poll(async () => (await read()).overflow).toBe('auto')
+  await code.blur()
+  // A table wraps its words (`.cc-md`'s overflow-wrap), so it scrolls only past that; the same rule holds it
+  expect(await overflow(table)).toBe('hidden')
+  await table.hover()
+  await expect.poll(() => overflow(table)).toBe('auto')
 })
