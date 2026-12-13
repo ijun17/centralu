@@ -204,7 +204,6 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/shell-release-workflow.test.ts',
     'tooling/smoke-processes.test.ts',
     'tooling/stop-leftover-apt.test.ts',
-    'tooling/store-copy.test.ts',
     'tooling/surface-drift.test.ts',
     'tooling/test-timing.test.ts',
     'tooling/tier-comment-only.test.ts',

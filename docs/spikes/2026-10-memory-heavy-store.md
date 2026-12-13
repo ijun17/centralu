@@ -263,15 +263,7 @@ pnpm perf:memory --engines webkit --steps shell,long,stream --stream-minutes 2 -
 pnpm perf:memory --engines webkit --steps blank,shell,long,grid --dpr 1
 pnpm perf:memory --ui-root <checkout of another commit> --label other               # the UI of another build
 pnpm perf:memory --engines webkit --steps shell,long,stream --stream-parts working --turn-steps 70   # one long turn
-pnpm perf:memory --store <a folder with a copy of store.db> --steps long,grid,revisit,mail,appview --viewport 1280x840   # a real store
 ```
-
-`--store` runs on a copy of a real store instead of a seeded one (#2792): the copy is scrubbed of what would make the
-host act outward (linked machines, waiting mail, a turn that continues by itself, merge checks, trusted projects, app
-grants, kept compaction steps; `scrubStore` in e2e/fixtures/store-copy.ts names each table), and every host the run
-starts has stubs for the agent CLIs, git, gh and ssh first on its PATH (e2e/fixtures/agent-fence.ts). Only store.db is
-copied: images are files beside it (`attachments/`), so they are not drawn and not counted. The copy takes as much free
-space as the store, per engine. `--heap-snapshots` with it writes the person's text to disk.
 
 `--reduced-motion` and `--freeze-animations` run the same with the app's motion reduced or every animation off.
 `--css <file>` adds a stylesheet once the app is up (what a property costs, by taking it away), `--layers` lists the
