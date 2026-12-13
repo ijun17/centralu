@@ -76,6 +76,8 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
       const folded = get().prefs.foldedGroups
       if (hiding.some((k) => folded.includes(k))) get().setGroupsFolded(hiding, false)
     }
+    const asked = get().composerFocusFor
+    const replyAsk = onGrid && opts?.toReply ? { composerFocusFor: id } : asked !== null && asked !== id ? { composerFocusFor: null } : {}
     // Any overlay goes: the new session's conversation must be visible
     set({
       focusedSessionId: id,
@@ -83,7 +85,7 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
       // A composer asked to take the keyboard belongs to the session asked for, not the one shown now (#528). The grid
       // gives one only to a person who came to answer: opening or restoring it gives none, as a blinking caret keeps
       // every panel's layers in GPU memory (#2792, docs/spikes/2026-10-memory-heavy-store.md §10.2)
-      ...(onGrid && opts?.toReply ? { composerFocusFor: id } : get().composerFocusFor !== null && get().composerFocusFor !== id ? { composerFocusFor: null } : {}),
+      ...replyAsk,
       ...(reveal ? { foldedProjects: get().foldedProjects.filter((p) => p !== rowProject) } : {}),
       // A pick from elsewhere (a mail, a notice, the waiting list) names the Assistant's session here (#1647), or its
       // screen would show the empty start over a conversation that exists

@@ -49,7 +49,7 @@ export function GridView() {
   const appsByKey = useMemo(() => catalogByKey(externalApps), [externalApps])
   const ensureGridAppView = useStore((s) => s.ensureGridAppView)
   const openApp = useStore((s) => s.openApp)
-  // The selected panel: one arriving from notices (store's preferGrid) sees which panel brought them, its composer focused
+  // The selected panel: one arriving from the Inbox (store's preferGrid) sees which panel brought them; a reply's composer takes the keyboard through `composerFocusFor`
   const focusedSessionId = useStore((s) => s.focusedSessionId)
   const focusSession = useStore((s) => s.focusSession)
   const setGridPanels = useStore((s) => s.setGridPanels)

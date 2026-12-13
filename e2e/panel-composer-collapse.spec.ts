@@ -369,9 +369,9 @@ test('a panel tall enough keeps the composer open, and the focus view never fold
     const s = (await shell.boundingBox())!
     return s.y + s.height > p.y + p.height + 1
   }
-  // The short window folds it: the card hangs wholly below the panel's bottom edge
+  // The short window folds it: the card hangs wholly below the panel's bottom edge, once the pane has measured itself
   expect((await panel.boundingBox())!.height).toBeLessThan(570)
-  expect(await hangsBelow()).toBe(true)
+  await expect.poll(hangsBelow).toBe(true)
 
   // A taller window gives the panel enough height: the composer opens and sits wholly inside it
   await page.setViewportSize({ width: SHORT_WINDOW.width, height: 800 })
