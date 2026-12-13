@@ -9,9 +9,8 @@ const probe = process.env.CC_STALL_PROBE === '1'
 const clock = process.hrtime.bigint.bind(process.hrtime)
 const hold = (ms: number) => {
   const end = clock() + BigInt(ms) * 1_000_000n
-  while (clock() < end) {
-    // held
-  }
+  let now = clock()
+  while (now < end) now = clock()
 }
 
 it.runIf(probe)('holds the loop', () => hold(3_000))

@@ -38,6 +38,7 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
     },
   },
+  { name: 'an empty catch ignores on purpose, and with no comments it is the whole of what it says', rules: { 'no-empty': ['error', { allowEmptyCatch: true }] } },
   /*
    * Type-aware rules (#1339).
    *
