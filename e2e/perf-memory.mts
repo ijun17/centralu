@@ -1175,6 +1175,32 @@ async function measureEngine(
       const events = [...wire.eventsByType].map(([type, n]) => [type, n - (before.get(type) ?? 0)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
       console.error(`[${engine}] ${when}, ${ms / 1000} s untouched: sidebar ${rows.records} changes, ${rows.mounted} row subtrees mounted, ${rows.unmounted} unmounted; host events ${events.map(([t, n]) => `${t} ${n}`).join(', ') || 'none'}`)
     }
+    /** Why a session's row is not on screen (`--store`), in counts and yes or no: nothing of the store's text */
+    const whyNoRow = async (id: string) => {
+      const why = await page.evaluate((testId) => {
+        const sidebar = document.querySelector('[data-testid="sidebar"]')
+        const el = document.querySelector(`[data-testid="${testId}"]`)
+        const rect = el?.getBoundingClientRect()
+        let folded = 0
+        let hidden = 0
+        for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
+          if (p.getAttribute('aria-expanded') === 'false' || p.hasAttribute('hidden') || p.getAttribute('aria-hidden') === 'true') folded++
+          const cs = getComputedStyle(p)
+          if (cs.display === 'none' || cs.visibility === 'hidden' || p.clientHeight === 0) hidden++
+        }
+        return {
+          sidebar: !!sidebar,
+          rowsInSidebar: sidebar?.querySelectorAll('[data-testid^="session-row-"]').length ?? 0,
+          foldedSections: sidebar?.querySelectorAll('[aria-expanded="false"]').length ?? 0,
+          rowInDom: !!el,
+          rowSize: rect ? `${Math.round(rect.width)}x${Math.round(rect.height)}` : null,
+          foldedAncestors: folded,
+          hiddenAncestors: hidden,
+        }
+      }, `session-row-${id}`)
+      console.error(`[${engine}] the long session's row is not visible: ${JSON.stringify(why)}`)
+      await churn('while it is not')
+    }
     /** Opens a session from its sidebar row and waits for its conversation */
     const open = async (id: string) => {
       await clickRow(id)
@@ -1198,13 +1224,18 @@ async function measureEngine(
         await sleep(150)
       }
     }
-    await row(seed.longSessionId).waitFor({ timeout: 60_000 })
+    if (values.store) await churn('before the sidebar is read')
+    await row(seed.longSessionId)
+      .waitFor({ timeout: 60_000 })
+      .catch(async (e: unknown) => {
+        if (values.store) await whyNoRow(seed.longSessionId)
+        throw e
+      })
     if (steps.has('shell')) {
       await sleep(SETTLE_MS)
       await sample('shell')
     }
 
-    if (values.store) await churn('before the first click')
     // long: the longest session open
     await clickRow(seed.longSessionId)
     await page.locator('[data-testid="chat-stream"] [data-index]').first().waitFor({ timeout: 60_000 })
