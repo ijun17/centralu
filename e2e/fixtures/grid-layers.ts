@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { hoverToScroll } from './control.js'
+import { hoverToScroll, nextFrames } from './control.js'
 
 /**
  * What a grid panel asks the compositor for (#364, docs/spikes/2026-10-memory-heavy-store.md §10).
@@ -54,8 +54,16 @@ export function gridLayerTests() {
     await expect.poll(overflows).toEqual(['auto', 'hidden', 'hidden', 'hidden'])
     const top = await first.evaluate((el) => el.scrollTop)
     await page.mouse.wheel(0, -200)
-    await expect.poll(() => first.evaluate((el) => el.scrollTop)).toBeLessThan(top)
-    const scrolled = await first.evaluate((el) => el.scrollTop)
+    // Linux WebKit animates a wheel's scroll for about 370 ms (1377, 1370, 1262, 1183, 1177): it ends where it stops moving
+    const at = () => first.evaluate((el) => el.scrollTop)
+    await expect
+      .poll(async () => {
+        const before = await at()
+        await nextFrames(page, 5)
+        return before < top && before === (await at())
+      })
+      .toBe(true)
+    const scrolled = await at()
     // Leaving keeps where it was scrolled to
     await page.mouse.move(0, 0)
     await expect.poll(overflows).toEqual(['hidden', 'hidden', 'hidden', 'hidden'])
