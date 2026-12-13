@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RpcMethods } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
 import { MEMORY_ASK_EVERY, MEMORY_REPORT_MS, memoryCounts, startMemoryProbe } from './memoryProbe.js'
+import { messagesToChat, useStore } from '../store/store.js'
+import { resetStore } from '../store/store.test-helpers.js'
 
-function stubPage() {
+function stubPage(active: string | null = null) {
   vi.stubGlobal('document', {
+    activeElement: active === null ? null : { getAttribute: (name: string) => (name === 'data-testid' ? active : null) },
     getElementsByTagName: () => ({ length: 900 }),
     querySelectorAll: (q: string) => ({ length: q.includes('[data-index]') ? 30 : 2 }),
     images: { length: 4 },
@@ -37,6 +40,33 @@ describe("the window's memory counts", () => {
     const counts = memoryCounts(() => ({ events: 3 }))
     expect(RpcMethods['ui.reportMemory'].params.safeParse({ counts }).success).toBe(true)
     expect(counts).toMatchObject({ domElements: 900, rowsMounted: 30, chatStreams: 2, images: 4, animations: 2, 'window.scale100': 200, 'window.visible': 1, 'listeners.events': 3 })
+  })
+})
+
+describe("the probe's split of what the window holds (#2792)", () => {
+  const rows = (id: string, n: number) =>
+    messagesToChat(Array.from({ length: n }, (_, i) => ({ sessionId: id, seq: i + 1, role: 'user' as const, kind: 'text' as const, payload: { text: 'x' }, ts: i })))
+
+  it('counts conversation rows by whether their session is focused, on screen or off it', () => {
+    resetStore()
+    useStore.setState({
+      view: 'grid',
+      focusedSessionId: 'a',
+      gridPanels: [
+        { kind: 'session', sessionId: 'a' },
+        { kind: 'session', sessionId: 'b' },
+      ],
+      chat: { a: rows('a', 3), b: rows('b', 5), c: rows('c', 7) },
+    })
+    expect(memoryCounts(() => ({}))).toMatchObject({ 'store.chatItems': 15, 'store.chatItems.focused': 3, 'store.chatItems.onScreen': 5, 'store.chatItems.offScreen': 7 })
+  })
+
+  it('says whether a composer holds the keyboard, whose caret keeps the page repainting', () => {
+    expect(memoryCounts(() => ({})).composerFocused).toBe(0)
+    stubPage('prompt-input')
+    expect(memoryCounts(() => ({})).composerFocused).toBe(1)
+    stubPage('chat-stream')
+    expect(memoryCounts(() => ({})).composerFocused).toBe(0)
   })
 })
 

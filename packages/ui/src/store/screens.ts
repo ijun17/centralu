@@ -1,4 +1,5 @@
-import { appKeyOf, appPanelId, arrangePanels, sessionPanelId } from '@cc/core'
+import { appKeyOf, appPanelId, arrangePanels, gridSessionIds, sessionPanelId } from '@cc/core'
+import { isOnScreen } from '../app/onscreen.js'
 import type { AppState } from './state.js'
 import type { Screen } from './navHistory.js'
 import { gridAppViewKey, isApp } from './appKeys.js'
@@ -63,6 +64,15 @@ export function projectScreenSessions(
     ),
   )
   return sessions.filter((x) => shown.has(sessionPanelId(x.id))).map((x) => x.id)
+}
+
+export function sessionOnScreen(s: AppState, sessionId: string): boolean {
+  return isOnScreen(s.view, sessionId, {
+    focusedSessionId: s.focusedSessionId,
+    assistantId: s.assistantId,
+    gridSessions: gridSessionIds(s.gridPanels),
+    projectScreen: projectScreenSessions(s),
+  })
 }
 
 export function projectScreenAppKeys(
