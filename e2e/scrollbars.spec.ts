@@ -41,10 +41,11 @@ test('the drawn bar: hidden at rest and over its list, shown on its lane, for a 
   await expect(thumb).not.toHaveAttribute('data-shown')
   await expect.poll(() => opacity(thumb)).toBe('0')
 
-  // Over the content: still hidden
+  // Over the content: still hidden, after the frame the pointer is looked at in
   const box = (await list.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await expect.poll(() => list.evaluate((el) => el.hasAttribute('data-bar-over'))).toBe(false)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  expect(await list.evaluate((el) => el.hasAttribute('data-bar-over'))).toBe(false)
   await expect(thumb).not.toHaveAttribute('data-shown')
 
   // On its lane, below the thumb where the content is under the pointer: shown
@@ -120,9 +121,10 @@ test('a native bar: no thumb at rest nor over its content, one on its track, and
   const width = await gutter()
   expect(width).toBeGreaterThan(0)
   const rest = await track()
-  // Over the rows: no thumb
+  // Over the rows: no thumb, after the frame the pointer is looked at in
   await page.mouse.move(b.x + b.width / 2, b.y + 100)
-  await expect.poll(() => list.evaluate((el) => el.hasAttribute('data-bar-over'))).toBe(false)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  expect(await list.evaluate((el) => el.hasAttribute('data-bar-over'))).toBe(false)
   expect((await track()).equals(rest)).toBe(true)
   // On the track: the thumb
   await page.mouse.move(b.x + b.width - width / 2, b.y + 100)

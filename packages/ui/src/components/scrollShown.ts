@@ -13,7 +13,7 @@ const INPUT_MS = 500
 export const SCROLLING_ATTR = 'data-scrolling'
 export const BAR_OVER_ATTR = 'data-bar-over'
 
-export type Box = { left: number; top: number; right: number; bottom: number }
+type Box = { left: number; top: number; right: number; bottom: number }
 
 /**
  * Whether a point is on a scroller's bar: `inner` is the box inside its borders, `barX` the width its vertical bar takes
@@ -39,18 +39,26 @@ export function registerBarLane(scroller: Element, lane: Element): () => void {
   }
 }
 
-/** Whether the point is on `el`'s bar: a drawn bar's lane over the scroller's height, or the room a native bar takes */
+/**
+ * Whether the point is on `el`'s bar: a drawn bar's lane over the scroller's height, or the room a native bar takes. Sizes
+ * are layout pixels against drawn rects, so a scaled box's strip is off by its scale; nothing scaled scrolls here
+ */
 function onBarOf(win: Window, el: Element, x: number, y: number): boolean {
-  const r = el.getBoundingClientRect()
   const lane = lanes.get(el)
   if (lane) {
+    const r = el.getBoundingClientRect()
     const l = lane.getBoundingClientRect()
     return onBar(x, y, { left: l.left, right: l.right, top: r.top, bottom: r.bottom }, l.width, 0)
   }
-  // Most of the ancestors take no room beyond their client box: no style to read for them
-  if (!(el instanceof HTMLElement) || (el.offsetWidth === el.clientWidth && el.offsetHeight === el.clientHeight)) return false
+  // The page's own bar is the window's, beside the root's client box
+  if (el === win.document.scrollingElement) {
+    return onBar(x, y, { left: 0, top: 0, right: win.innerWidth, bottom: win.innerHeight }, win.innerWidth - el.clientWidth, win.innerHeight - el.clientHeight)
+  }
+  // Most of the ancestors take no room beyond their client box, and an inline one has no client box: no style to read for them
+  if (!(el instanceof HTMLElement) || (el.offsetWidth === el.clientWidth && el.offsetHeight === el.clientHeight) || (el.clientWidth === 0 && el.clientHeight === 0)) return false
+  const r = el.getBoundingClientRect()
   const s = win.getComputedStyle(el)
-  // Only a box that scrolls on that axis has a bar there; an inline one's client box is empty, not a bar
+  // Only a box that scrolls on that axis has a bar there
   const scrolling = (v: string) => v === 'auto' || v === 'scroll'
   const px = (v: string) => parseFloat(v) || 0
   const [bl, br, bt, bb] = [px(s.borderLeftWidth), px(s.borderRightWidth), px(s.borderTopWidth), px(s.borderBottomWidth)]
@@ -124,15 +132,23 @@ export function markScrolling(win: Window): () => void {
   }
   const moved = (e: Event) => {
     if (!(e instanceof MouseEvent)) return
+    // A release the window never heard (let go outside it, or after it lost focus) ends the hold at the next move
+    if (e.type === 'pointermove' && e.buttons === 0) held = false
     pending = { target: e.target, x: e.clientX, y: e.clientY }
     if (!frame) frame = win.requestAnimationFrame(look)
   }
+  // Looked at now, not a frame later: a touch or pen press comes with no move before it
   const pressed = (e: Event) => {
-    if (over && e instanceof MouseEvent && e.button === 0) held = true
+    if (!(e instanceof MouseEvent) || e.button !== 0) return
+    setOver(barAt(e.target, e.clientX, e.clientY))
+    if (over) held = true
   }
   const released = (e: Event) => {
     held = false
     moved(e)
+  }
+  const blurred = () => {
+    held = false
   }
   // Out of the window: relatedTarget is null
   const out = (e: Event) => {
@@ -146,6 +162,7 @@ export function markScrolling(win: Window): () => void {
   doc.addEventListener('pointerdown', pressed, opts)
   for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, released, opts)
   doc.addEventListener('pointerout', out, opts)
+  win.addEventListener('blur', blurred)
   // Scroll does not bubble: caught on the way down, from every scroller
   doc.addEventListener('scroll', scrolled, opts)
   return () => {
@@ -154,6 +171,7 @@ export function markScrolling(win: Window): () => void {
     doc.removeEventListener('pointerdown', pressed, opts)
     for (const type of ['pointerup', 'pointercancel']) doc.removeEventListener(type, released, opts)
     doc.removeEventListener('pointerout', out, opts)
+    win.removeEventListener('blur', blurred)
     doc.removeEventListener('scroll', scrolled, opts)
     if (frame) win.cancelAnimationFrame(frame)
     held = false
