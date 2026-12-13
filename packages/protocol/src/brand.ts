@@ -33,4 +33,5 @@ export const DATA_DIR_DEV = '.centralu-dev'
  * Cannot be deleted: the host migrates it once before opening the database (`agent-host/src/main.ts`), and until then
  * it is the only copy of the person's history
  */
-export const DATA_DIR_LEGACY = { prod: '.control-center', dev: '.control-center-dev' } as const // legacy-name
+export const DATA_DIR_LEGACY = { prod: '.control-center', dev: '.control-center-dev' } as const
+export const LEGACY_GRID_TABLE = 'control_center'

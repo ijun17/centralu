@@ -138,10 +138,6 @@ export function baselineSource(surface: ToolSurface, recorded: string): string {
   })
   return (
     "import type { SurfaceBaseline } from '../contract.js'\n\n" +
-    '/**\n' +
-    ' * What the tool offered when its surface was last reviewed (#270, `contract/surface.ts`). Written by\n' +
-    " * `pnpm drift:surface --record`, not by hand: what the adapter limits goes in `surface.ts`'s limitations.\n" +
-    ' */\n' +
     'export const SURFACE_BASELINE: SurfaceBaseline = {\n' +
     `  recorded: '${recorded}',\n` +
     `  version: ${quoted(surface.version)},\n` +

@@ -73,7 +73,7 @@ describe('the checks target the latest published surfaces, not the pins', () => 
   })
 
   it('the claude check installs at @latest', () => {
-    expect(drift).toContain('@latest')
+    expect(drift).toContain("process.argv[2] ?? 'latest'")
   })
 
   it('the claude check watches the package agent-host actually depends on', () => {

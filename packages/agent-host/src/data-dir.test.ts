@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
+import { DATA_DIR_LEGACY } from '@cc/protocol'
 import { chmodSync, existsSync, readdirSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -22,7 +23,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 describe('data folder move', () => {
   it('moves everything whole (content unchanged) when only the old folder exists', () => {
-    const from = join(root, '.control-center') // legacy-name
+    const from = join(root, DATA_DIR_LEGACY.prod)
     const to = join(root, '.centralu')
     seed(from, 'real conversation history')
     writeFileSync(join(from, 'store.db-wal'), 'the WAL too')
@@ -37,7 +38,7 @@ describe('data folder move', () => {
   })
 
   it('does **nothing** when the new folder already exists', () => {
-    const from = join(root, '.control-center') // legacy-name
+    const from = join(root, DATA_DIR_LEGACY.prod)
     const to = join(root, '.centralu')
     seed(from, 'old record')
     seed(to, 'new record')
@@ -50,12 +51,12 @@ describe('data folder move', () => {
   })
 
   it('silently does nothing when the old folder does not exist (a fresh install)', () => {
-    expect(migrateLegacyDataDir(join(root, '.control-center'), join(root, '.centralu'))).toBe(false) // legacy-name
+    expect(migrateLegacyDataDir(join(root, DATA_DIR_LEGACY.prod), join(root, '.centralu'))).toBe(false)
     expect(existsSync(join(root, '.centralu'))).toBe(false)
   })
 
   it('does not damage the old folder when the move fails', () => {
-    const from = join(root, '.control-center') // legacy-name
+    const from = join(root, DATA_DIR_LEGACY.prod)
     seed(from, 'record that must survive')
     // A destination that cannot be moved to (the parent is a file, so the directory cannot be created)
     const blocker = join(root, 'blocker')
@@ -153,10 +154,10 @@ describe('which data folder the host uses (#973)', () => {
   })
 
   it('falls back to the home folder, dev apart from the packaged app, with the legacy folder to move', () => {
-    expect(chooseDataDir({}, '/home/me')).toEqual({ dir: join('/home/me', '.centralu'), legacy: join('/home/me', '.control-center') }) // legacy-name
+    expect(chooseDataDir({}, '/home/me')).toEqual({ dir: join('/home/me', '.centralu'), legacy: join('/home/me', DATA_DIR_LEGACY.prod) })
     expect(chooseDataDir({ CC_DEV: '1', CC_DATA_DIR: '' }, '/home/me')).toEqual({
       dir: join('/home/me', '.centralu-dev'),
-      legacy: join('/home/me', '.control-center-dev'), // legacy-name
+      legacy: join('/home/me', DATA_DIR_LEGACY.dev),
     })
   })
 })

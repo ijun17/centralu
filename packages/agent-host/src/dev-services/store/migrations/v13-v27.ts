@@ -1,3 +1,4 @@
+import { LEGACY_GRID_TABLE } from '@cc/protocol'
 import { isObj } from '../../../kernel/json-value.js'
 import { oneRow } from '../rows.js'
 import { indexedText } from '../search-index.js'
@@ -27,12 +28,12 @@ export class StepsV13ToV27 extends MigrationRange {
            */
           // The marker has to sit **on the line where the old name is written** for the check to
           // see it — putting it on the next line means the check misses it
-          if (this.hasTable('control_center')) { // legacy-name
+          if (this.hasTable(LEGACY_GRID_TABLE)) {
             this.db.exec(
               `INSERT OR IGNORE INTO grid_panels (session_id, position)
-               SELECT session_id, position FROM control_center`, // legacy-name
+               SELECT session_id, position FROM ${LEGACY_GRID_TABLE}`,
             )
-            this.db.exec(`DROP TABLE control_center`) // legacy-name
+            this.db.exec(`DROP TABLE ${LEGACY_GRID_TABLE}`)
           }
         },
       },

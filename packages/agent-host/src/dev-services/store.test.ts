@@ -4,7 +4,7 @@ import Database from 'better-sqlite3'
 import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { GridPanel, SessionInfo, StoredMessage } from '@cc/protocol'
+import { LEGACY_GRID_TABLE, type GridPanel, type SessionInfo, type StoredMessage } from '@cc/protocol'
 import { sessionLiveDefaults } from '@cc/protocol'
 import { Store } from './store.js'
 
@@ -860,7 +860,7 @@ describe('v13 migration — the old-named table becomes grid_panels', () => { //
     `)
     old.prepare(`INSERT INTO projects VALUES ('p1','/tmp/p1','p1','claude',NULL,0,1)`).run()
     old.prepare(`INSERT INTO sessions (id, project_id, tool, name, created_at) VALUES ('s1','p1','claude','Pinned session',1)`).run()
-    old.prepare(`INSERT INTO control_center (session_id, position) VALUES ('s1', 0)`).run() // legacy-name
+    old.prepare(`INSERT INTO ${LEGACY_GRID_TABLE} (session_id, position) VALUES ('s1', 0)`).run()
     old.pragma('user_version = 8')
     old.close()
 
