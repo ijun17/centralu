@@ -12,6 +12,7 @@ import { advanceSplit, piecesOf, type MarkdownSplit } from './markdownBlocks.js'
 import { useKnownFile } from './knownFiles.js'
 import { loadReplyImage, localImagePath } from './localImages.js'
 import { ReplyImage } from './ReplyImage.jsx'
+import { useWideBlocks } from './wideBlocks.js'
 
 /**
  * Rendering the agent's response. While streaming, the markdown arrives incomplete (an open code fence, a truncated
@@ -55,8 +56,10 @@ export const Markdown = memo(function Markdown({
   // A numbered list that starts at 2 or more right under a line of prose is a list here as it is to the writer (#2242)
   const text = startNumberedLists(written)
   if (split.current?.text !== text) split.current = advanceSplit(split.current, text)
+  const root = useRef<HTMLDivElement>(null)
+  useWideBlocks(root)
   return (
-    <div className={`cc-md max-w-[80ch] ${TONE_CLASS[tone]}`} data-testid="markdown">
+    <div ref={root} className={`cc-md max-w-[80ch] ${TONE_CLASS[tone]}`} data-testid="markdown">
       {piecesOf(split.current).map((piece, i) => (
         <Fragment key={i}>
           {i > 0 && '\n'}
