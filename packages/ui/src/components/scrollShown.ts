@@ -52,7 +52,8 @@ function onBarOf(win: Window, el: Element, x: number, y: number): boolean {
   const s = win.getComputedStyle(el)
   // Only a box that scrolls on that axis has a bar there; an inline one's client box is empty, not a bar
   const scrolling = (v: string) => v === 'auto' || v === 'scroll'
-  const [bl, br, bt, bb] = [s.borderLeftWidth, s.borderRightWidth, s.borderTopWidth, s.borderBottomWidth].map((v) => parseFloat(v) || 0) as [number, number, number, number]
+  const px = (v: string) => parseFloat(v) || 0
+  const [bl, br, bt, bb] = [px(s.borderLeftWidth), px(s.borderRightWidth), px(s.borderTopWidth), px(s.borderBottomWidth)]
   const barX = scrolling(s.overflowY) ? el.offsetWidth - el.clientWidth - bl - br : 0
   const barY = scrolling(s.overflowX) ? el.offsetHeight - el.clientHeight - bt - bb : 0
   if (barX <= 0 && barY <= 0) return false
