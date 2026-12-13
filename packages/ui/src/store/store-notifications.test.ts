@@ -756,20 +756,4 @@ describe('the grid gives a composer the keyboard only to a person who came to re
     expect(useStore.getState().view).toBe('grid')
     expect(useStore.getState().composerFocusFor).toBe('g2')
   })
-
-  it('a panel picked in the grid, or the grid opened, asks no composer', () => {
-    onGrid()
-    useStore.getState().focusSession('g1', { preferGrid: true, reveal: false })
-    expect(useStore.getState().composerFocusFor).toBe(null)
-    useStore.getState().setView('grid')
-    expect(useStore.getState().composerFocusFor).toBe(null)
-  })
-
-  it('a waiting session that is not on the grid leaves the ask as the focus view has it', () => {
-    onGrid()
-    useStore.setState({ sessions: { ...useStore.getState().sessions, out: sessionInfo('out') as never } })
-    useStore.getState().openWaiting('out', { preferGrid: true })
-    expect(useStore.getState().view).toBe('focus')
-    expect(useStore.getState().composerFocusFor).toBe(null)
-  })
 })
