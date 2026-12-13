@@ -19,7 +19,6 @@ import { ensureToolPath } from './env-path.js'
 import { copySwapMayPrompt } from './os.js'
 import { acquireInstanceLock, lockConflictMessage } from './dev-services/instance-lock.js'
 import { hostLogPath, startupBanner, teeStderrToFile } from './log-file.js'
-import { createMemoryProbe } from './memory-probe.js'
 import { hostDrain } from './drain.js'
 import { realOs } from './os/real.js'
 import { assistantFolderMove, moveAssistantFolders, stoppedNotice, withdrawFolderMoveNotices, type MoveOutcome } from './lifecycle/folder-move.js'
@@ -431,14 +430,11 @@ control?.on('system-ending', (m) => systemEndingTold(m.cancelled === true))
  * slow ssh never holds up the window
  */
 start.at('links')
-/** What this host and its windows hold, a line a minute while switched on (#2792, memory-probe.ts); started once ready */
-const memoryProbe = createMemoryProbe()
 const { links, server, elevation } = link(host, assembleDeps, {
   // `MacBook-Pro`, not `.local`
   selfName: () => hostname().replace(/\.local$/i, '') || 'a linked computer',
   stopHost: launch.startedByServe && !launch.underKeeper ? (o) => stopFromRequest(o) : undefined,
   systemEnding: systemEndingTold,
-  memoryProbe,
 })
 // From here on what services send reaches the server: its replay buffer, then whoever connects
 screens.open((f) => server.pushTerminal(f))
@@ -554,8 +550,6 @@ agentVersions.start()
 sleeper.start()
 // A session at rest over the lower share is compacted before its next turn (#1451)
 mgr.context.start()
-// Off until its switch file appears; reading the switch is one check a minute
-memoryProbe.start()
 
 void mgr.launches.refreshToolDefinitions()
 

@@ -19,19 +19,19 @@ export const PROBE_TICK_MS = 60_000
 export const PROBE_LOG_BYTES = 2 * 1024 * 1024
 
 const MB = 1024 * 1024
-const mb = (bytes: number) => Math.round((bytes / MB) * 10) / 10
+const tenthsOfMb = (bytes: number) => Math.round((bytes / MB) * 10) / 10
 
 /** The host's own memory, in MB to a tenth: the process's totals, V8's heap by space, and the live handles by kind */
 export function hostMemorySample(): Record<string, number> {
   const m = process.memoryUsage()
   const out: Record<string, number> = {
-    rss: mb(m.rss),
-    heapTotal: mb(m.heapTotal),
-    heapUsed: mb(m.heapUsed),
-    external: mb(m.external),
-    arrayBuffers: mb(m.arrayBuffers),
+    rss: tenthsOfMb(m.rss),
+    heapTotal: tenthsOfMb(m.heapTotal),
+    heapUsed: tenthsOfMb(m.heapUsed),
+    external: tenthsOfMb(m.external),
+    arrayBuffers: tenthsOfMb(m.arrayBuffers),
   }
-  for (const s of getHeapSpaceStatistics()) out[`space.${s.space_name}`] = mb(s.space_used_size)
+  for (const s of getHeapSpaceStatistics()) out[`space.${s.space_name}`] = tenthsOfMb(s.space_used_size)
   for (const kind of process.getActiveResourcesInfo()) out[`handles.${kind}`] = (out[`handles.${kind}`] ?? 0) + 1
   out.uptimeS = Math.round(process.uptime())
   return out
@@ -138,7 +138,7 @@ export function createMemoryProbe(opts: MemoryProbeOptions = {}) {
     const started = now()
     try {
       const bytes = await snapshot(join(dir, `${pid}-${started}.heapsnapshot`))
-      line({ snapshot: { ms: now() - started, mb: mb(bytes) } })
+      line({ snapshot: { ms: now() - started, mb: tenthsOfMb(bytes) } })
     } catch (e) {
       // The code only: an error's message names the path, and with it the person's account name
       line({ snapshot: { failed: errnoCode(e) ?? 'unknown' } })

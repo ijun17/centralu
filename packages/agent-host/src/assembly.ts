@@ -25,7 +25,6 @@ import { DEFAULT_ALLOWED_ORIGINS, parseAllowedOrigins } from './transport/server
 import { familyOf, installedCopyPath } from './os.js'
 import { wire as wireUpdates, type HostUpdates } from './updates/index.js'
 import { wire as wireUsage, type HostUsage } from './usage/index.js'
-import type { MemoryProbe } from './memory-probe.js'
 
 /** What the host is built with: the sessions module's own, as the MCP module (its words and tools) is plugged in here */
 export type HostDeps = Omit<SessionsDeps<SessionTools>, 'texts' | 'tools' | 'modules'>
@@ -184,8 +183,6 @@ export type LinkDeps = {
   stopHost: ((o: { forUpdate: boolean }) => void) | undefined
   /** What `host.systemEnding` tells (#1970) */
   systemEnding: (cancelled: boolean) => void
-  /** The memory probe a window reports to (#2792, memory-probe.ts) */
-  memoryProbe: MemoryProbe
 }
 
 /** The links and the window's door (`links`, lifecycle/start.ts): the machines this host links, the hubs that link it, and the server */
@@ -250,7 +247,6 @@ export function link(host: Assembled, deps: AssembleDeps, o: LinkDeps) {
       // This machine's project apps used by its hub's sessions (#1938)
       appsAcross: apps.machineCalls,
       mailPerson: hostMailbox.person,
-      memoryProbe: o.memoryProbe,
     },
     store,
     emit: deps.events,

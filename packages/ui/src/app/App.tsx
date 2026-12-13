@@ -6,7 +6,6 @@ import { letterOf, navButtonOf, navKeyOf } from './keys.js'
 import { isForeground } from './foreground.js'
 import { Gust } from './Gust.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
-import { startMemoryProbe } from './memoryProbe.js'
 import { applyTheme, cacheChoice, pickTheme, resolveChoice } from './theme.js'
 import { applyTypography, cacheTypography, typographyOf } from './typography.js'
 import { centerFloor, projectScreenOf, screenExists, usableThemeFiles, useStore, useTextZoom } from '../store/store.js'
@@ -106,10 +105,7 @@ export function App({
     cacheTypography(typography)
   }, [prefsArrived, bodyFont, codeFont, lineHeight, textSize])
 
-  useWindowListeners()
-
-  // Asks the host now and then whether its memory probe is on; counts only while it is (#2792)
-  useEffect(() => startMemoryProbe(platform.diagnostics), [platform])
+  useWindowListeners(platform)
 
   useEffect(() => {
     // document.hasFocus() can still be stale at the moment of blur, so focus and blur pass the value already known
