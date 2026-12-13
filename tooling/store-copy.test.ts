@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { agentFence, fencedEnv, stubStarts, STUBBED } from '../e2e/fixtures/agent-fence.js'
 import { seedHeavyStore } from '../e2e/fixtures/heavy-store.js'
 import { copyStore, scrubStore, storeRun, withCopy } from '../e2e/fixtures/store-copy.js'
@@ -37,12 +37,20 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/** A store as a person's could be: sessions, mail, a grid, and the rows a host acts on (`armed`) */
-function personStore(): { from: string; sessionId: string } {
-  const from = join(fresh(), 'store')
-  const seed = seedHeavyStore(from, 'small', 1, { mailAt: Date.now() })
-  return { from, sessionId: seed.longSessionId }
-}
+/**
+ * A store as a person's could be: sessions, mail, a grid, and the rows a host acts on (`armed`). Seeded once for the
+ * file: it is most of each test's time (0.7 s on a desktop, past vitest's limit on a loaded Windows runner, #2858), and
+ * every test only reads it, through a copy of its own
+ */
+let person: { from: string; sessionId: string }
+let personRoot: string
+beforeAll(() => {
+  personRoot = mkdtempSync(join(tmpdir(), 'centralu-store-copy-person-'))
+  const from = join(personRoot, 'store')
+  person = { from, sessionId: seedHeavyStore(from, 'small', 1, { mailAt: Date.now() }).longSessionId }
+}, 60_000 * SLOW)
+afterAll(() => rmSync(personRoot, { recursive: true, force: true }))
+const personStore = () => person
 
 describe('a copied store', () => {
   it('copies the folder given and refuses one without a store', () => {
