@@ -460,6 +460,19 @@ describe('the tests that run on every OS', () => {
     expect(dropped([], at({ [whole]: text(10) }, { [reports]: text(30), [prs]: text(30) }))).toEqual(new Map([[whole, [reports, prs]]]))
   })
 
+  it('asks the base only whether a namesake test was there, not for its text, so a partial clone fetches nothing per changed test', () => {
+    const whole = 'tooling/store.test.ts'
+    const namesakes = ['tooling/store-mail.test.ts', 'tooling/store-apps.test.ts']
+    const files: SplitFiles = {
+      base: (f) => {
+        throw new Error(`read ${f} at the base`)
+      },
+      now: () => 'x\n',
+      atBase: () => true,
+    }
+    expect(droppedPieces([whole, ...namesakes], new Set([whole]), [whole], files, () => true)).toEqual(new Map())
+  })
+
   it("reads the base from git: a test picked there, by its own text or by the base's list alone, cut into tests not picked now", () => {
     const root = mkdtempSync(join(tmpdir(), 'os-pieces-'))
     onTestFinished(() => rmSync(root, { recursive: true, force: true }))

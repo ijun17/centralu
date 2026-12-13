@@ -278,7 +278,9 @@ export function formatDurations(durations: DurationsByOs, source: string): strin
   return `{\n  "source": ${JSON.stringify(source)},\n${TIMED_OS.map(section).join(',\n')}\n}\n`
 }
 
-export type SplitFiles = { base: (file: string) => string | null; now: (file: string) => string | null }
+export type SplitFiles = { base: (file: string) => string | null; now: (file: string) => string | null; atBase?: (file: string) => boolean }
+
+const atBase = (files: SplitFiles, file: string) => (files.atBase ? files.atBase(file) : files.base(file) !== null)
 
 export const SPLIT_MAX_PIECES = 5
 export const SPLIT_LINES = 50
@@ -292,7 +294,7 @@ function mayBePieceOf(whole: string, piece: string, files: SplitFiles): boolean 
   const dir = whole.slice(0, whole.lastIndexOf('/') + 1)
   const stem = whole.slice(dir.length).split('.')[0] ?? ''
   const name = piece.slice(dir.length)
-  return piece.startsWith(dir) && !name.includes('/') && (name.startsWith(`${stem}-`) || name.startsWith(`${stem}.`)) && files.base(piece) === null && isTestFile(piece) === isTestFile(whole)
+  return piece.startsWith(dir) && !name.includes('/') && (name.startsWith(`${stem}-`) || name.startsWith(`${stem}.`)) && isTestFile(piece) === isTestFile(whole) && !atBase(files, piece)
 }
 
 export function piecesOf(wholes: readonly string[], candidates: readonly string[], files: SplitFiles): Map<string, string[]> {
@@ -341,7 +343,7 @@ export function everyOsTestsIn(tree: Tree = WORKING_TREE, root = ROOT): EveryOsT
 
 function splitFiles(before: Tree | null, now: Tree): SplitFiles {
   const text = (tree: Tree | null, file: string) => (tree?.isFile(file) ? tree.read(file) : null)
-  return { base: (f) => text(before, f), now: (f) => text(now, f) }
+  return { base: (f) => text(before, f), now: (f) => text(now, f), atBase: (f) => before?.isFile(f) ?? false }
 }
 
 export const splitFilesAt = (base: string | null): SplitFiles => splitFiles(base === null ? null : treeAt(base), WORKING_TREE)
