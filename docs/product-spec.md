@@ -692,6 +692,13 @@ same DOM node (conversation scroll survives), a rotating working-border (§7.1's
 and real-pixel column math that holds under the text scale. **Experimental describes the two open objections
 above, not the build quality.** To be revisited in v2 as an option for large-monitor users.
 
+**The keyboard on the grid (owner, 2026-12-13, #2792).** Opening the grid, from its button or restored at start, puts
+the keyboard in no composer: right after, typing goes nowhere until a composer is clicked. A pick that comes to reply
+gives the panel's composer the keyboard: a waiting session opened from the Inbox or a mail onto its panel, and a
+hand-off's new session. The reason is memory: a blinking caret repaints twice a second, and while anything repaints
+WebKit keeps every panel's layers in GPU memory, about 100 MB at the grid
+([spike §10.2](spikes/2026-10-memory-heavy-store.md)).
+
 **Apps on the grid (2026-10-04, [#288](https://github.com/ijun17/centralu/issues/288)).** An app's sidebar row
 can be dropped on the grid the way a session's is, and its panel is moved and removed the same way.
 

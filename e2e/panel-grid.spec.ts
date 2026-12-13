@@ -406,6 +406,24 @@ test('a finished session opened from the inbox that is in the grid goes to that 
   expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('grid')
   await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('data-focused', 'true')
   await expect(page.getByTestId(`grid-panel-${a}`)).not.toHaveAttribute('data-focused', 'true')
+  // Came to reply: its composer takes the keyboard
+  await expect(page.getByTestId(`grid-panel-${b}`).getByTestId('prompt-input')).toBeFocused()
+})
+
+/*
+ * Opening the grid, from its button or restored at start, puts the keyboard in no composer (owner, 2026-12-13): a
+ * blinking caret keeps every panel's layers in GPU memory, about 100 MB in WebKit (#2792). Typing goes nowhere until
+ * a composer is clicked; a pick that comes to reply still focuses (the test above).
+ */
+test('opening the grid from its button focuses no composer', async ({ page }) => {
+  await setup(page)
+  const a = await newSession(page, 'alpha', 'claude', 'first')
+  const b = await newSession(page, 'alpha', 'claude', 'second')
+  await openGrid(page, [a, b])
+  await expect(page.getByTestId(`grid-panel-${b}`)).toHaveAttribute('data-focused', 'true')
+  // After the frame a focus effect would run in
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null)).not.toBe('prompt-input')
 })
 
 /** A session not in the grid behaves as before — it goes to the big screen */

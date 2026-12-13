@@ -49,7 +49,7 @@ export function GridView() {
   const appsByKey = useMemo(() => catalogByKey(externalApps), [externalApps])
   const ensureGridAppView = useStore((s) => s.ensureGridAppView)
   const openApp = useStore((s) => s.openApp)
-  // The selected panel: one arriving from notices (store's preferGrid) sees which panel brought them, its composer focused
+  // The selected panel: one arriving from the Inbox (store's preferGrid) sees which panel brought them; a reply's composer takes the keyboard through `composerFocusFor`
   const focusedSessionId = useStore((s) => s.focusedSessionId)
   const focusSession = useStore((s) => s.focusSession)
   const setGridPanels = useStore((s) => s.setGridPanels)
@@ -58,18 +58,8 @@ export function GridView() {
   const ref = useRef<HTMLDivElement>(null)
   // In real pixels (real-size.ts)
   const { width, height } = useRealSize(ref)
-  const { cardOf, place, snapshotScroll, liftPanel, dragging, setDragging, previewOf, dropMark, aim, clearDrag, endDrag } =
+  const { place, snapshotScroll, liftPanel, dragging, setDragging, previewOf, dropMark, aim, clearDrag, endDrag } =
     usePanelDrag()
-
-  /*
-   * Focus the selected panel's composer: one arriving from notices came to reply. A hand on the panel (onFocusCapture)
-   * already put focus there, so then this does nothing.
-   */
-  useEffect(() => {
-    if (!focusedSessionId) return
-    const input = cardOf(focusedSessionId)?.querySelector<HTMLTextAreaElement>('[data-testid="prompt-input"]')
-    input?.focus()
-  }, [focusedSessionId, cardOf])
 
   // A deleted session or an app the list lacks is not drawn but stays stored. The screen works in core's `gridPanelKey`.
   const known = new Set(Object.keys(sessions))
