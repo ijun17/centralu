@@ -42,23 +42,12 @@ describe('whether to follow', () => {
     expect(decideFollow({ sticking: false, scrollTop: 0, lastTop: 900, touched: true })).toBe('ignore')
   })
 
-  /*
-   * A real race: the person scrolls up, but before the scroll event is processed and while the
-   * flag is still true, the virtual scroller re-measures a row and changes the total height, so
-   * "follow" runs first. Looking at the flag alone would drag the person back down to the
-   * bottom right here.
-   *
-   * e2e cannot catch this moment — a wait makes it break with the fix as well as without. As a
-   * judgment on its own it is a few plain values.
-   */
   it('releases when the flag is still true but the person has already moved the view up', () => {
     expect(decideFollow({ sticking: true, scrollTop: 0, lastTop: 12084, touched: true })).toBe('release')
   })
 
   it('tells apart content growing and the person scrolling up', () => {
-    // scrollTop stays put even as content grows → follow
     expect(decideFollow({ sticking: true, scrollTop: 900, lastTop: 900, touched: true })).toBe('follow')
-    // scrollTop drops when the person scrolls up → release
     expect(decideFollow({ sticking: true, scrollTop: 700, lastTop: 900, touched: true })).toBe('release')
   })
 
@@ -66,13 +55,6 @@ describe('whether to follow', () => {
     expect(decideFollow({ sticking: true, scrollTop: 898, lastTop: 900, touched: true })).toBe('follow')
   })
 
-  /*
-   * The WebKit burst: a large answer landed in one go, scrollTop dropped 54px on that frame with
-   * no wheel, pointer, touch or key on the list, and reading that as the person let go of the
-   * bottom — the list stopped 914px short of the answer's end. Layout moves scrollTop too (a
-   * clamp when content shrinks, the virtual scroller compensating a row), and none of it is the
-   * person.
-   */
   it('a drop nobody made does not let go — without the person’s input it is layout', () => {
     expect(decideFollow({ sticking: true, scrollTop: 2296, lastTop: 2350, touched: false })).toBe('follow')
   })
@@ -103,11 +85,6 @@ describe('whether the person is moving the list', () => {
 describe('what a scroll event says', () => {
   const pos = (scrollTop: number, scrollHeight: number) => ({ scrollTop, scrollHeight, clientHeight: 550 })
 
-  /*
-   * Seen in WebKit, the same burst: following put the view at the end of a 1986px list (1436),
-   * the answer grew it to 2900px, and only then did the scroll event for that write arrive. The
-   * view never moved, but it read 914px from the bottom.
-   */
   it('content that landed before the event does not let go of a view that never moved', () => {
     expect(stickAfterScroll({ sticking: true, lastTop: 1436, pos: pos(1436, 2900) })).toEqual({
       sticking: true,
@@ -146,11 +123,6 @@ describe('the virtual scroller’s compensation write', () => {
     return { el: { scrollTop, scrollTo: (o: ScrollToOptions) => void writes.push(o.top!) }, writes }
   }
 
-  /*
-   * The numbers from the WebKit trace: the view was at the end (2350), the scroller's cached
-   * offset was a frame stale (1436), and the answer row measured 860px taller. Writing
-   * 1436 + 860 = 2296 put the view 54px up from where it was — a scroll nobody made.
-   */
   it('shifts the view from where it is, not from the offset the scroller last saw', () => {
     const { el, writes } = writer(2350)
     writeScroll(el, 1436, { adjustments: 860 })
@@ -161,7 +133,6 @@ describe('the virtual scroller’s compensation write', () => {
     const { el, writes } = writer(4596)
     writeScroll(el, 4596, { adjustments: -304 }, true)
     expect(writes).toEqual([])
-    // An absolute target still goes through
     writeScroll(el, 400, {}, true)
     expect(writes).toEqual([400])
   })
@@ -197,7 +168,6 @@ describe('rowKeys (#64)', () => {
 })
 
 describe('forgetUnlistedSizes (#392)', () => {
-  /** A virtual list as ChatStream builds one, outside React: the cache under test is the library's own */
   const list = (keys: readonly (number | string)[]) =>
     new Virtualizer<HTMLDivElement, HTMLDivElement>({
       count: keys.length,
@@ -226,11 +196,9 @@ describe('forgetUnlistedSizes (#392)', () => {
     for (let shown = 0; shown <= 120; shown++) {
       for (const next of new Set([0, 1, Math.max(shown - 1, 0), shown, shown + 1, 2 * shown])) {
         const sizes = new Map<number | string, number>(Array.from({ length: shown }, (_, i) => [i, 10 + i]))
-        // The next list keeps the first half of the old rows and adds rows of its own
         const keys = Array.from({ length: next }, (_, i) => (i < shown / 2 ? i : `new@${i}`))
         forgetUnlistedSizes(sizes, keys)
         expect(sizes.size).toBeLessThanOrEqual(next)
-        // Once it has pruned, what is left is only the list's own rows
         if (shown > next) expect([...sizes.keys()].filter((k) => !keys.includes(k))).toEqual([])
       }
     }
@@ -252,7 +220,6 @@ describe('forgetUnlistedSizes (#392)', () => {
 })
 
 describe('laidOutAsMeasured (#61)', () => {
-  // Rows 10 to 13 mounted, 100px each, row 12 aimed at
   const rows = [
     { index: 10, top: 1000, height: 100 },
     { index: 11, top: 1100, height: 100 },
@@ -265,7 +232,6 @@ describe('laidOutAsMeasured (#61)', () => {
   })
 
   it('does not hold while a row above has grown and its new height has not reached the scroller', () => {
-    // Row 11 laid out at 172px, the rows below it still placed for 100: the aim moves once it is measured
     const grown = rows.map((r) => (r.index === 11 ? { ...r, height: 172 } : r))
     expect(laidOutAsMeasured(grown, 12, 1200)).toBe(false)
   })

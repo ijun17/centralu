@@ -3,22 +3,12 @@ import { openGrid, setApps, slider } from './grid-apps.js'
 import { unstar } from './control.js'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * Back and forward between screens, like a web browser (#374).
- *
- * Each scenario jumps through the screen's own doors (the sidebar, the grid button, an app's row, Settings) and goes
- * back with what a person presses: the top bar's buttons, ⌘[ / ⌘] and Alt+← / Alt+→, and the mouse's side buttons.
- * A function, like `composerFocusTests`, because it runs in Chromium (back-forward.spec.ts) and in WebKit
- * (back-forward-webkit.spec.ts): the desktop app is WKWebView.
- */
-
 const st = (page: Page) =>
   page.evaluate(() => {
     const s = (window as any).__store.getState()
     return { view: s.view as string, session: s.focusedSessionId as string | null, settings: s.settingsOpen as boolean }
   })
 
-/** Project `alpha` with two sessions, A then B, B on screen */
 async function twoSessions(page: Page): Promise<{ a: string; b: string }> {
   await setup(page, ['/tmp/alpha'])
   const a = await newSession(page, 'alpha')
@@ -29,11 +19,6 @@ async function twoSessions(page: Page): Promise<{ a: string; b: string }> {
   return { a, b }
 }
 
-/**
- * A side-button release on the page, as the browser would send it. Playwright's mouse has only left, right and
- * middle, so the native button cannot be pressed here in WebKit; in Chromium, `pressSideButton` below presses it
- * through the browser's own input path instead.
- */
 const sideButton = (page: Page, button: 3 | 4) =>
   page.evaluate((b) => {
     const target = document.querySelector('[data-testid="app-header"]')!
@@ -55,7 +40,6 @@ export function backForwardTests(): void {
 
     test('with the keys: ⌘[ / ⌘] and Alt+← / Alt+→', async ({ page }) => {
       const { a, b } = await twoSessions(page)
-      // Off the composer, which a new session's screen focuses
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
       await page.keyboard.press('Meta+BracketLeft')
       await expect.poll(() => st(page)).toMatchObject({ session: a })
@@ -76,7 +60,6 @@ export function backForwardTests(): void {
     })
 
     test('a real side button press reaches the page and does not leave it (Chromium)', async ({ page, browserName }) => {
-      // Playwright's mouse has no side buttons; Chromium's own input path does (WebKit has none to reach, see sideButton)
       test.skip(browserName !== 'chromium', 'only Chromium takes a side button press through its input path')
       const { a, b } = await twoSessions(page)
       const cdp = await page.context().newCDPSession(page)
@@ -127,7 +110,6 @@ export function backForwardTests(): void {
       const c = await newSession(page, 'alpha')
       await page.getByTestId(`session-row-${b}`).click()
       await page.getByTestId(`session-row-${c}`).click()
-      // History: … A, B, C, B, C. B goes, its star taken off first as Archive waits for that (#2633)
       await unstar(page, b)
       await page.evaluate((id) => (window as any).__store.getState().deleteSession(id), b)
       await expect(page.getByTestId(`session-row-${b}`)).toHaveCount(0)

@@ -1,4 +1,3 @@
-/** rebase_stack and topLevel on real repositories made here, a bare one standing for GitHub's (the harness: project-board-contribute.test-helpers.ts) */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -21,7 +20,6 @@ describe('topLevel on a real repository', { timeout: 60_000 * SLOW }, () => {
     expect(await topLevel(work)).toBe(work)
   })
 
-  // #2283: Node answers ENOENT for a missing cwd too, and a session on another computer gave its own checkout's path
   it('says a folder is missing, not git, when it runs in a folder that is not on this computer', async () => {
     const elsewhere = join(root, 'on-another-computer')
     await expect(git(elsewhere, ['--version'])).rejects.toThrow(
@@ -65,7 +63,6 @@ describe('rebase_stack', { timeout: 60_000 * SLOW }, () => {
   it('pushes the restacked branch with a lease, onto the merge commit, carries its pre-pr status over, and moves the base', async () => {
     const s = stack()
     const before = checkout(s.work)
-    // open_pr's status on the head it replaces (#1886): the same change, so it holds for the new head
     patchState((st) => (st.statuses = { [s.u2]: [{ state: 'success', context: 'pre-pr', description: 'tier:light; passed' }] }))
     runtime()
     const r = await call('rebase_stack', { pr: '#2', path: s.work, push: true })
@@ -103,14 +100,12 @@ describe('rebase_stack', { timeout: 60_000 * SLOW }, () => {
     expect(r.data.steps.at(-1)).toBe("Moved #2's base from low to main.")
   })
 
-  // #1066: a stack's lowers are drafts; restacked onto main with nothing based on it, a draft is its stack's top now
   it('says when the pull request it restacked is a draft nothing is based on any more, so CI runs once it is marked ready', async () => {
     const s = stack()
     patchState((st) => (st.prs['2']!.isDraft = true))
     runtime()
     const r = await call('rebase_stack', { pr: 2, path: s.work, push: true })
     expect(r.isError, r.text).toBe(false)
-    // A head without the status has nothing to carry: the answer says what to run instead (#1886)
     expect(r.data.steps).toContain(`${s.u2.slice(0, 7)} had no pre-pr status to carry over to ${r.data.head.slice(0, 7)}: run pre_pr on it before queue_merge.`)
     expect(r.data.steps.at(-1)).toBe("#2 is a draft, and no open pull request is based on up: if it is its stack's top now, mark it ready for review (mark_ready, or gh pr ready 2) so CI runs on it.")
   })
@@ -146,11 +141,6 @@ describe('rebase_stack', { timeout: 60_000 * SLOW }, () => {
     expect(r.data.steps[1]).toMatch(/^The tree is not the tested tree: it differs in 1 file \(e\.txt\), exactly what main had at the merge that #1's last head did not\./)
   })
 
-  /*
-   * The 2026-10-05 mistake: the lower pull request changed after the upper one was cut from it, so
-   * the commit to replay from was not in the upper branch any more. Replaying anyway would carry the
-   * lower one's old commits along.
-   */
   it('refuses a pull request built on an older version of the one under it, and pushes nothing', async () => {
     const s = stack({ stale: true })
     runtime()
@@ -190,7 +180,6 @@ describe('rebase_stack', { timeout: 60_000 * SLOW }, () => {
   it("says a refused push moved on the remote even when git's error is not the first line it printed", async () => {
     const s = stack()
     runtime()
-    // The remote prints a line of its own before git's "rejected" line (a hook's note, as a warning or a trace would be)
     const hook = join(s.origin, 'hooks', 'pre-receive')
     writeFileSync(hook, '#!/bin/sh\necho "a note from the remote before the refusal" >&2\nexit 1\n', { mode: 0o755 })
     const r = await call('rebase_stack', { pr: 2, path: s.work, push: true })
@@ -212,7 +201,6 @@ describe('rebase_stack', { timeout: 60_000 * SLOW }, () => {
     expect(writes()).toEqual([])
   })
 
-  // #2283: the app runs on the hub, and a session a hub started on another computer gave its own checkout
   it('refuses a path that is not on the computer the app runs on, saying so, with nothing run', async () => {
     stack()
     const elsewhere = join(root, 'on-another-computer')

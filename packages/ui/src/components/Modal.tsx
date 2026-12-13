@@ -5,11 +5,6 @@ import { useStore } from '../store/store.js'
 import { useFocusReturn } from './focusReturn.js'
 import { useDialogFocus } from './dialogFocus.js'
 
-/**
- * Counts a screen-covering layer in the store's `openLayers` (#158), so global keys (y/n/a on an approval card) know a
- * dialog floats; a layer that is not a `Modal` (the run-command window) calls this directly. Also gives focus back
- * once the layer is gone (#115, focusReturn.ts).
- */
 export function useOpenLayer(): void {
   useFocusReturn(true)
   useEffect(() => {
@@ -18,10 +13,6 @@ export function useOpenLayer(): void {
   }, [])
 }
 
-/**
- * The modal's shell, in a portal to body: `absolute inset-0` would sit in the nearest positioned ancestor (the sidebar
- * is `relative` for its resize handle). Esc and the outside click are handled here once, so every modal has both.
- */
 export function Modal({
   onClose,
   children,
@@ -31,11 +22,9 @@ export function Modal({
   onClose: () => void
   children: ReactNode
   testId?: string
-  /** `top` suits a list-shaped modal */
   align?: 'center' | 'top'
 }) {
   useOpenLayer()
-  // Escape only: the scrim below takes the outside press, and a modal stays up when the window loses focus
   useDismiss({ onClose, closeOverWindow: false })
   const panelRef = useRef<HTMLDivElement>(null)
   const dialog = useDialogFocus(panelRef)

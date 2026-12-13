@@ -7,23 +7,11 @@ import type { ProposalAnswer } from '../../sessions/assistant/port.js'
 import { proposalAnswer } from './words.js'
 import type { FlowAnswer } from '../../kernel/tool-answers.js'
 
-/*
- * One command of the Assistant's `centralu` tool (docs/agent-host/tool-profiles.md "The centralu tool"): an action like
- * any tool's, filed under the area of Centralu it manages. Each area is its own module, so an area that grows can become a
- * tool of its own by moving its module, with nothing else to change.
- */
-
-/** The areas, in the order the description and help name them */
 export const AREAS = ['updates', 'projects', 'sessions', 'archive', 'machines', 'apps', 'preferences', 'limits'] as const
 export type Area = (typeof AREAS)[number]
 
-/** `asks`: what the person's card asks, for the answer given while it stands (design §13 W24: `to unlink "lab"`), or null for arguments it cannot read */
 export type CommandSpec = ActionSpec<ToolContext> & { area: Area; asks?: (args: unknown) => string | null }
 
-/**
- * A command: its `about` text's first sentence is its summary (the line find and help list), the rest its detail (what
- * help adds). `tags` are words a search should find it by that its text lacks, added where a search missed it
- */
 export function command<S extends z.ZodRawShape>(
   area: Area,
   spec: {
@@ -32,7 +20,6 @@ export function command<S extends z.ZodRawShape>(
     args: z.ZodObject<S>
     example?: CallArgs
     tags?: readonly string[]
-    /** What the person's card asks, as "to …", for a command that can raise one */
     asks?: (args: z.output<z.ZodObject<S>>) => string
     run: (args: z.output<z.ZodObject<S>>, ctx: ToolContext) => Promise<ToolOutput> | ToolOutput
   },
@@ -47,10 +34,6 @@ export function command<S extends z.ZodRawShape>(
   }
 }
 
-/**
- * A command that proposes what the person approves on a card (a skill, an MCP server): `lacking` names what the proposal
- * misses, which refuses it before it is sent; `words` say what it is and what approval does (`proposalAnswer`)
- */
 export function proposal<S extends z.ZodRawShape, P>(
   area: Area,
   spec: {
@@ -82,7 +65,6 @@ function asksOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>, asks: (args: z.
   }
 }
 
-/** A command answered by a flow that writes its own text (machines, trust, the archive…) */
 export async function flowAnswer(pending: Promise<FlowAnswer>): Promise<ToolOutput> {
   const r = await pending
   return r.ok ? { text: r.text } : { text: `Nothing changed: ${r.error}`, isError: true }

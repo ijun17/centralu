@@ -1,8 +1,3 @@
-/**
- * Writes docs/generated/method-rights.md: what the limited credential may call, read off `METHOD_RIGHTS`
- * (src/rpc/method-rights-doc.ts, #1405). Run after changing a method's class: `pnpm docs:rights`.
- * A unit test fails while the committed file and the table disagree.
- */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'

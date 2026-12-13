@@ -16,7 +16,6 @@ describe('the inbox list (design §8, #2213)', () => {
     expect(rows.map(rowKeyOf)).toEqual(['mail:m-new', 'mail:m-old', 's-new', 's-old'])
   })
 
-  // The cursor walks the one list: a mail is a stop of its own
   it('the cursor opens on the top row, steps over mail rows, and a closed list resets it', () => {
     const rows = arrangeInbox([session('a', 900), session('b', 100)], { waiting: [mail('m')] })
     expect(rows.map(rowKeyOf)).toEqual(['mail:m', 'a', 'b'])
@@ -27,21 +26,16 @@ describe('the inbox list (design §8, #2213)', () => {
     expect(settleCursor([], onMail, true)).toBe(CURSOR_START)
   })
 
-  // A stale row number: a row arrives above the cursor, then the cursor's own row is done
   it('the cursor follows its row as rows arrive above it, and a row that is done hands it to the row now at its place', () => {
     const at = (rows: ReturnType<typeof arrangeInbox>, cursor: { key: string | null; row: number }) => settleCursor(rows.map(rowKeyOf), cursor, true)
     const list = (...ids: [string, number][]) => arrangeInbox(ids.map(([id, t]) => session(id, t)), null)
     let cursor = at(list(['k', 500], ['y', 100]), CURSOR_START)
     expect(cursor).toEqual({ key: 'k', row: 0 })
-    // A wait arrived on top: K is row 1 now, and the cursor's place is kept up to date, not left at 0
     cursor = at(list(['x', 900], ['k', 500], ['y', 100]), cursor)
     expect(cursor).toEqual({ key: 'k', row: 1 })
-    // K is done: the row at K's place (Y), not the new top row
     cursor = at(list(['x', 900], ['y', 100]), cursor)
     expect(cursor).toEqual({ key: 'y', row: 1 })
-    // K came back: the cursor does not jump to it
     expect(at(list(['x', 900], ['k', 500], ['y', 100]), cursor)).toEqual({ key: 'y', row: 2 })
-    // The last row done: the cursor is kept on the last row
     expect(at(list(['x', 900]), { key: 'y', row: 1 })).toEqual({ key: 'x', row: 0 })
   })
 
@@ -63,7 +57,6 @@ describe('the pane after the mail opened from its row has gone (B17)', () => {
   it('a mail opened from its row that is no longer listed has left; one still listed, or opened elsewhere, has not', () => {
     expect(openedLeft('m-done', 'm-done', rows)).toBe(true)
     expect(openedLeft('m-next', 'm-next', rows)).toBe(false)
-    // Opened from All mail or a conversation's mail line: never a row, so it stays open
     expect(openedLeft('m-old', 'm-done', rows)).toBe(false)
     expect(openedLeft(undefined, 'm-done', rows)).toBe(false)
   })
@@ -82,7 +75,6 @@ describe('All mail by reply chain (#2817)', () => {
   const m = (id: string, rootId: string, more: Partial<MailItem> = {}): MailItem => ({ ...mail(id), rootId, needsReply: false, unread: false, ...more })
 
   it('lists one row per chain at its latest mail, ordered by it, with its size, unread while any mail of it is, and the mail of it waiting on the person', () => {
-    // The feed, newest first: two chains interleaved, and an older host's mail that names no root
     const feed = [m('a3', 'a1', { chainSize: 4 }), m('b2', 'b1', { chainSize: 2 }), m('a2', 'a1', { chainSize: 4, unread: true, needsReply: true }), m('b1', 'b1', { chainSize: 2 }), { ...mail('old'), rootId: undefined, unread: false, needsReply: false }]
     const rows = mailChains(feed)
     expect(rows.map((r) => [r.latest.id, r.size, r.unread, r.waits?.id ?? null])).toEqual([

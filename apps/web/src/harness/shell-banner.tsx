@@ -9,12 +9,6 @@ import { BuildBarView, RestartKeeperDialog } from '../../../desktop/src/build-ba
 import { QuitDialog } from '../../../desktop/src/quit-dialog.js'
 import '../../../../packages/ui/src/styles/index.css'
 
-/**
- * The desktop's own build bar and quit question (they exist only inside Tauri) on the full App over the mock, for
- * e2e/shell-banner*, quit-dialog and desktop-dialog-layers specs; button presses land in `window.__shellCalls`. Dev only.
- */
-
-// macOS's `window_controls_inset`; the dots sit where trafficLightPosition puts the lights, inert, for screenshots
 const MACOS_CONTROLS_INSET = 86
 const LIGHTS = { x: 19, y: 12, size: 12, gap: 8 }
 
@@ -37,12 +31,6 @@ const newer = {
 }
 const older = { commit: '2ffcaec5', version: '0.1.0-beta.6', bundlePath: '/Applications/Centralu.app' }
 
-/**
- * `?state=`: `other` a keeper of another build that stops for an update, something running (restart asks first);
- * `earlier` its keeper is of an earlier build (a plain stop); `idle` nothing running; `older` this window is older than
- * host and keeper (#352, restart back by hand); `shell` the permission shell refused the content (thin-shell plan §6).
- * `?dialog=quit&background=on|off|serve[&running=n]` (`serve`: a `centralu serve` host, #1466) or `?dialog=restart`.
- */
 function reported(): ShellHostBuild {
   const base = { mode: 'keeper' as const, app: newer, host: older, keeper: older, sameBuild: false, keeperSameBuild: false, stopsForUpdate: true, busy: true }
   switch (state) {
@@ -73,7 +61,6 @@ function reported(): ShellHostBuild {
   }
 }
 
-/** As main.tsx, with the keeper's request recorded instead of sent */
 function Banner() {
   const [build] = useState(reported)
   const [dismissed, setDismissed] = useState(false)
@@ -125,12 +112,10 @@ function Quit() {
       onAlsoStop={() => {}}
       onCancel={() => setOpen(false)}
       onKeepRunning={() => {
-        // What main.tsx's keepRunning() runs: background mode on, then the plain quit
         calls.push('set_background_mode', 'quit_app')
         setOpen(false)
       }}
       onQuit={(completely) => {
-        // What main.tsx's quit() runs: the keeper's stop, or the plain quit
         calls.push(completely ? 'quit_and_stop_agents' : 'quit_app')
         setOpen(false)
       }}
@@ -138,7 +123,6 @@ function Quit() {
   )
 }
 
-/** The desktop's restart question, drawn alone; a press outside or a button closes it, as in the app */
 function AskRestart() {
   const [open, setOpen] = useState(true)
   if (!open) return null

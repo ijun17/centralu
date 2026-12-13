@@ -3,12 +3,6 @@ import { inTurn } from '../idle.js'
 import type { PermissionPreset } from '@cc/protocol'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 
-/**
- * What a child session costs the machine (#686): a child starts without code intelligence (its CLI's language servers) unless its
- * caller asks for it, and keeps that through every wake; sessions the person starts keep the person's own setting. A start goes at
- * once, with no memory gate (owner 12-05 Q4).
- */
-
 describe('child sessions and the machine (#686)', () => {
   let w: CrossWorld
   beforeEach(async () => {
@@ -34,7 +28,6 @@ describe('child sessions and the machine (#686)', () => {
     })
 
     it('an agent an app asked for starts without it', async () => {
-      // Its task goes as mail, which this world does not carry
       vi.spyOn(w.mgr.mail.view, 'appMail').mockReturnValue('m_task')
       const { sessionId } = await w.mgr.appsModule.sessions.startAppAgent({ app: { projectId: w.caller.id, appId: 'app-notes' }, appName: 'Notes', tool: 'claude', task: 'look around', callers: [] })
       expect(handleOf(sessionId).opts.noCodeIntelligence).toBe(true)
@@ -47,7 +40,6 @@ describe('child sessions and the machine (#686)', () => {
       if (!r.ok) throw new Error(r.error)
       expect(handleOf(r.sessionId).opts.noCodeIntelligence).toBe(true)
 
-      // A new process (a restart, a wake, a host's resume) starts as the first one did
       handleOf(r.sessionId).externalId = 'ext-child'
       handleOf(r.sessionId).answer('done')
       await w.until(() => !inTurn(w.mgr.table.listSessions().find((x) => x.id === r.sessionId)!.state))
@@ -58,7 +50,6 @@ describe('child sessions and the machine (#686)', () => {
     })
   })
 
-  // No memory gate (owner 12-05 Q4): a start goes at once
   it('starts a child at once', async () => {
     const s = await session()
     expect(await w.mgr.children.start(s, { task: 'quick fix' })).toMatchObject({ ok: true, state: 'working' })

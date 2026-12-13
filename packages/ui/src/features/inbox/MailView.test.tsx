@@ -6,8 +6,6 @@ import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 import { MailView } from './MailView.js'
 import { mailPane } from './inboxList.js'
 
-// The person's mail as the Inbox's pane draws it (design §8, #2728): the mail and its replies, a reply and Done on one mail
-
 const PERSON: MailParty = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const CENTRALU: MailParty = { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }
 const PARSER: MailParty = { address: 'session:h/s1', kind: 'session', sessionId: 's1', name: 'Parser', state: 'idle' }
@@ -15,7 +13,6 @@ const mail = (id: string, more: Partial<MailItem> = {}): MailItem => ({
   id, sender: PARSER, to: PERSON, body: `Body ${id}`, replyTo: null, choice: null, createdAt: 0, unread: false, needsReply: true, answered: false, chainSize: 1, ...more,
 })
 
-// The reply box's Send names its key from the platform
 const platform = { capabilities: { shortcutKeys: { mod: '⌘', alt: '⌥', join: '' } } } as unknown as Platform
 
 function view(m: MailItem): string {
@@ -77,7 +74,6 @@ describe('a mail and its replies (#2728)', () => {
     const at = (id: string) => html.indexOf(`data-testid="mail-bubble-${id}"`)
     expect(at('m1')).toBeGreaterThanOrEqual(0)
     expect([at('m1') < at('r1'), at('r1') < at('r2')]).toEqual([true, true])
-    // The choices belong to the mail: drawn before the first reply
     expect(html.indexOf('data-testid="mail-ask-choices-m1"')).toBeLessThan(at('r1'))
     expect(html).toContain('Did WebKit pass?')
     expect(html).toContain('Yes, 212 passed.')
@@ -96,7 +92,6 @@ describe('a mail and its replies (#2728)', () => {
     expect([at('c1') >= 0, at('c1') < at('c2'), at('c2') < at('c3')]).toEqual([true, true, true])
     expect(html.match(/data-opened="true"/g)).toHaveLength(1)
     expect(html).toMatch(/data-testid="mail-bubble-c2" data-opened="true"/)
-    // No box: its header line in ink, the others' faint (owner, 2026-12-12)
     expect(html).toMatch(/class="text-2xs text-ink" data-testid="mail-head-c2"/)
     for (const id of ['c1', 'c3']) expect(html).toMatch(new RegExp(`class="text-2xs text-ink-faint" data-testid="mail-head-${id}"`))
     const wrapper = /<div class="([^"]*)" data-testid="mail-bubble-c2" data-opened="true">/.exec(html)?.[1]

@@ -1,38 +1,3 @@
-/**
- * A probe measuring **how AskUserQuestion is actually received, and how an answer can reach the model**.
- *
- * In the Assistant window, this tool leaked through as raw JSON with no choice UI, and the
- * tool came back as "the user did not answer." Before fixing it, the first question was how many
- * paths there are (2026-08-18):
- *
- *   (a) does it come through canUseTool           → yes: the arguments (question, choices) arrive whole
- *   (b) does it come through onUserDialog          → no: never called, whatever dialog kind is declared
- *   (c) does it just run to completion             → with the input unchanged, as "the user did not answer"
- *
- * The second question is what canUseTool can answer with. Each `--mode` is one answer, for the
- * question "Pick a color" answered "Blue":
- *
- *   A  allow, input unchanged
- *   B  allow, input unchanged, with `onUserDialog` and `supportedDialogKinds` declared
- *   C  deny, the answers as its message (`{"answers":[{"question":…,"answers":["Blue"]}]}`, what the
- *      adapter sent before #241)
- *   D  allow, `updatedInput.answers = { [question]: "Blue" }` (the SDK's own field, "User answers
- *      collected by the permission component" in sdk-tools.d.ts)
- *
- * Measured 2026-09-30 with SDK 0.3.263 and 0.3.285, model haiku; both versions gave the same results:
- *
- *   A  canUseTool saw it; is_error=false, "The user did not answer the questions."; the model said NONE
- *   B  onUserDialog called 0 times; otherwise the same as A
- *   C  is_error=true, the content is the answers JSON; the model answered Blue
- *   D  is_error=false, `Your questions have been answered: "Pick a color"="Blue". …`; the model answered Blue
- *
- * C reaches the model, but the CLI marks a denied tool's result as an error, so every answered card
- * read "Failed". D reaches the model as a success, and is what #241 adopted (`answerQuestion` in
- * adapters/claude/index.ts).
- *
- * Run with: node --import tsx packages/agent-host/scripts/probe-askuserquestion.mts [--mode A|B|C|D|all] [--model haiku]
- * It calls a live model once per mode. It works in a fresh temporary folder and writes nothing else.
- */
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -54,7 +19,6 @@ const PROMPT =
   `Use the AskUserQuestion tool right now to ask me one question: "${QUESTION}", with two options, "Red" and "${ANSWER}". ` +
   'After the tool returns, reply with only the color I picked, or with NONE if the tool did not tell you my answer.'
 
-/** The value after `--name`, or `--name=value` */
 function flag(name: string): string | undefined {
   const args = process.argv.slice(2)
   const eq = args.find((a) => a.startsWith(`--${name}=`))
@@ -76,7 +40,6 @@ const MODEL = flag('model') ?? 'haiku'
 type Outcome = {
   mode: Mode
   toolsSeen: string[]
-  /** What AskUserQuestion was called with, as canUseTool saw it */
   input: unknown
   dialogs: string[]
   isError: boolean | null
@@ -84,7 +47,6 @@ type Outcome = {
   reply: string
 }
 
-/** A tool result's content as text: a string as is, text blocks joined, anything else as JSON */
 function contentText(content: unknown): string {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
@@ -98,7 +60,6 @@ function contentText(content: unknown): string {
   return JSON.stringify(content)
 }
 
-/** The question texts in AskUserQuestion's input, each answered ANSWER */
 function questionsIn(input: Record<string, unknown>): string[] {
   const qs = Array.isArray(input.questions) ? input.questions : []
   const texts = qs.map((q) => (q as { question?: unknown }).question).filter((t): t is string => typeof t === 'string')
@@ -133,7 +94,6 @@ async function run(mode: Mode): Promise<Outcome> {
   }
 
   if (mode === 'B') {
-    // The CLI only emits the kinds that are declared here (without any, it degrades to behavior with no dialog)
     opts.supportedDialogKinds = [
       'ask_user_question',
       'askUserQuestion',

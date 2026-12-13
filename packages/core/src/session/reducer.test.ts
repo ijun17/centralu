@@ -6,7 +6,6 @@ const NOW = 1_000_000
 const s0 = () => initialSession({ tool: 'claude', id: 's1', projectId: 'p1', name: 'new session' })
 const ev = (e: Record<string, unknown>) => ({ sessionId: 's1', ...e }) as NormalizedEvent
 
-/** The event sequence of one real turn (in the order observed in the spike) */
 const TURN: NormalizedEvent[] = [
   ev({ type: 'message_delta', role: 'assistant', text: 'the task ' }),
   ev({ type: 'tool_call', callId: 'c1', summary: { tool: 'Bash', title: 'npm run build', paths: [] } }),
@@ -18,7 +17,6 @@ const TURN: NormalizedEvent[] = [
 ]
 
 const WORKING = ev({ type: 'state_change', state: 'working' })
-/** A turn the tool announced, as every adapter does, then these events (#1830: output alone starts nothing) */
 const replay = (events: NormalizedEvent[], now = NOW) => [WORKING, ...events].reduce((s, e) => applyEvent(s, e, now), s0())
 
 describe('replaying an event sequence', () => {
@@ -159,10 +157,6 @@ describe('answering one card while another is still open (the agent is still blo
   })
 })
 
-/*
- * The host releases requests late: disposing a handle (a swap, a crash) resolves every request still in its map, and
- * the manager lets those through even from a set-aside handle. After the turn has ended such a resolve is not news.
- */
 describe('a resolve arriving after the turn ended does not restart the session', () => {
   it('in waiting_input it stays waiting_input', () => {
     const s = applyEvent(replay(TURN), ev({ type: 'approval_resolved', requestId: 'r1', decision: 'deny' }), NOW + 1)
@@ -188,7 +182,6 @@ describe('a resolve arriving after the turn ended does not restart the session',
   })
 })
 
-// A card lives only while it can be answered: a resume and working resuming end its request too, not only an error
 describe('cards are cleared on recovery (back to idle or working)', () => {
   it('waiting_approval → idle (resume) clears the approval card', () => {
     const s = applyEvent(replay(TURN.slice(0, 3)), ev({ type: 'state_change', state: 'idle', reason: 'resumed' }), NOW)
@@ -221,7 +214,6 @@ describe('session name (FR-18)', () => {
     expect(s.name).toBe('the name I chose')
   })
 
-  // A given name reaches the other screens however many times it changes (#5)
   it('a name the person chose (auto:false) updates a session that is already manual too', () => {
     const once = applyEvent(s0(), ev({ type: 'session_title', title: 'Guard MCP', auto: false }), NOW)
     expect(once).toMatchObject({ name: 'Guard MCP', autoNamed: false })
@@ -242,7 +234,6 @@ describe('what it is busy with (activity)', () => {
   it('records that it is compacting, but the state is still working', () => {
     const s = applyEvent(working(), ev({ type: 'activity', activity: 'compacting' }), NOW)
     expect(s.activity).toBe('compacting')
-    // Not adding a state is the point — code that checks state === 'working' has to stay correct as it is
     expect(s.state).toBe('working')
   })
 
@@ -296,10 +287,8 @@ describe('limits, context and errors', () => {
     const read = applyEvent(s0(), ev({ type: 'context_update', used: 964000, window: 1000000, exactness: 'exact' }), NOW)
     const compacted = applyEvent(read, ev({ type: 'compaction', failed: false, before: 964000, after: 8800 }), NOW)
     expect(compacted.context).toEqual({ used: 8800, window: 1000000, exactness: 'estimate' })
-    // A failed one shrank nothing; one with no size (Codex's) waits for the tool's next reading
     expect(applyEvent(read, ev({ type: 'compaction', failed: true, reason: 'Not enough messages to compact.' }), NOW).context).toEqual(read.context)
     expect(applyEvent(read, ev({ type: 'compaction', failed: false }), NOW).context).toEqual(read.context)
-    // With no reading yet the window is unknown
     expect(applyEvent(s0(), ev({ type: 'compaction', failed: false, before: 964000, after: 8800 }), NOW).context).toBeNull()
   })
 
@@ -348,7 +337,6 @@ describe('read position', () => {
 
 })
 
-/** The amount of thinking (#58) — the same lifetime as activity: it dies when the session leaves working */
 describe('thinkingTokens', () => {
   it('the estimates add up and disappear when the turn ends', () => {
     const working = replay([ev({ type: 'state_change', state: 'working' })])
@@ -366,7 +354,6 @@ describe('thinkingTokens', () => {
   })
 })
 
-/** The plan snapshot (#58, codex turn/plan/updated) — the same lifetime as activity */
 describe('plan', () => {
   const steps = [
     { text: 'Set up', status: 'completed' as const },
@@ -378,7 +365,7 @@ describe('plan', () => {
     const p1 = applyEvent(working, ev({ type: 'plan_update', steps: [steps[0]!] }), NOW)
     expect(p1.plan).toEqual([steps[0]])
     const p2 = applyEvent(p1, ev({ type: 'plan_update', steps }), NOW)
-    expect(p2.plan).toEqual(steps) // A replacement, not deltas merged together
+    expect(p2.plan).toEqual(steps)
     const done = applyEvent(p2, ev({ type: 'turn_complete' }), NOW)
     expect(done.plan).toBeNull()
   })

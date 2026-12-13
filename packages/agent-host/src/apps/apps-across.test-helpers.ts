@@ -8,11 +8,6 @@ import { plantAttachApp, type PlantKit } from './session-apps.test-helpers.js'
 import { LinkedApps } from './linked-apps.js'
 import { cleanups, folder } from '../links/links-world.test-helpers.js'
 
-/**
- * A host's app runtime for the tests of a project's app used from another machine (#1938), wired into its session
- * sessions module as the assembly wires it: the runtime over the store's projects, and the linked apps a session reaches beside them.
- * Its hosts (`appsPeers`) and the answers to the other side are wired by `machineHost` / `hubHost`.
- */
 export function hostApps(store: Store, mgr: Host) {
   const dataRoot = folder()
   const logs = folder()
@@ -35,16 +30,11 @@ export function hostApps(store: Store, mgr: Host) {
     rt,
     linked,
     projectName,
-    /**
-     * The fixture app (`--mode attach`: peek, poke, hold) in a project here, an inner app; `root`: the project's root app.
-     * `kit` comes from the test file, as for `attachWorld`: the host core takes nothing from the app runtime but its door
-     */
     plant(kit: PlantKit, projectId: string, id: string, o: { root?: boolean } = {}) {
       const path = store.projects.listProjects().find((p) => p.id === projectId)!.path
       gates.set(id, plantAttachApp(kit, path, id, logs, o))
       rt.refresh()
     },
-    /** Lets the app's `hold` calls end */
     open: (id: string) => gates.get(id)?.open(),
   }
 }

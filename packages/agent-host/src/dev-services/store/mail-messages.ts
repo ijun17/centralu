@@ -3,24 +3,15 @@ import { MAILBOX_RETENTION, MailConflict, MailTargetMissing, type MailRow, type 
 import type { HandledWhy, MailFacts } from './mail-facts.js'
 import { oneRow } from './rows.js'
 
-/** The messages and their rows as stored: writing, reading, and their retention (§6.4) */
 export class MailMessages {
   constructor(private readonly t: MailTable) {}
 
-  /** `ROLE_VIA`, for the mail that writes it: the mail takes the store's interface, not its code */
   readonly roleVia = ROLE_VIA
 
-  /** Whether `e` is this store's `MailTargetMissing`, which a write throws for a reply whose target is not stored */
   isTargetMissing(e: unknown): e is MailTargetMissing {
     return e instanceof MailTargetMissing
   }
 
-  /**
-   * Stores a message and a row for each recipient. The root is `rootId` when given, else the reply target's stored root,
-   * else the message's own id. A duplicate `(sender, dedupeKey)` returns the stored message with `duplicate: true` and
-   * writes nothing. A taken id, a recipient listed twice, or a reply that its own chain answers throws `MailConflict`.
-   * Returns the message as stored and read back (its `facts` as `factsFrom` reads them)
-   */
   insert(mail: NewMail, recipients: readonly NewRecipient[]): StoredMail {
     return this.t.transaction(() => {
       if (mail.dedupeKey !== null) {
@@ -74,16 +65,10 @@ export class MailMessages {
     })
   }
 
-  /** A message's sender changed, its rows left as they are: a task across a link handed over on the hub, under its one id on both sides (#1948 step 6) */
   repoint(id: string, sender: string, senderProject: string | null, facts: MailFacts): void {
     this.t.db.prepare(`UPDATE mail SET sender = ?, sender_project = ?, facts = ? WHERE id = ?`).run(sender, senderProject, JSON.stringify(facts), id)
   }
 
-  /**
-   * Whether a new message `id` answering `replyTo` would close a loop: `replyTo` is `id` itself, or its chain reaches
-   * `id` (a message from another machine stored before the one it answers, §14). Walks only when something stored
-   * answers `id`; `UNION` ends the walk on a loop already stored
-   */
   private answersItself(id: string, replyTo: string): boolean {
     if (replyTo === id) return true
     if (!this.t.db.prepare(`SELECT 1 FROM mail WHERE reply_to = ?`).get(id)) return false
@@ -107,33 +92,20 @@ export class MailMessages {
     return this.t.rows(`r.message_id = ? AND r.recipient = ?`, messageId, address)[0]
   }
 
-  /**
-   * Messages to or from `address`, newest first, `limit` of them, before the message `before` when given (none when it
-   * is not stored). The two sides are a `UNION` of two index reads (`mail_sender`, `mail_recipients_by`), not a scan
-   */
   feedOf(address: string, opts: { before?: string; limit: number }): MailRow[] {
     return this.t.page(`m.id IN (SELECT id FROM mail WHERE sender = @key UNION SELECT message_id FROM mail_recipients WHERE recipient = @key)`, address, opts)
   }
 
-  /** A reply chain whole, first to last: every message under root `rootId` (`mail_root`) */
   chainOf(rootId: string): MailRow[] {
     return this.t.messages(`m.root_id = @rootId ORDER BY m.created_at, m.id`, { rootId })
   }
 
-  /** The replies to message `id`, oldest first */
   repliesTo(id: string): MailRow[] {
     return this.t.messages(`m.reply_to = @id ORDER BY m.created_at, m.id`, { id })
   }
 
-  /**
-   * Mail `mail find` lists, newest first, at most `limit` when given: of `party` (sent or received) when given, else of anyone; never mail
-   * `hidden` sent or received (the Assistant's, to a session that may not read it).
-   * `since`: sent then or later. `unansweredBy`: a reply it needs from that party, not given and not handled. `unansweredFrom`:
-   * sent by that party and still waiting for a reply
-   */
   search(q: { party?: string; hidden?: string; since?: number; unansweredBy?: string; unansweredFrom?: string; limit?: number }): MailRow[] {
     const where = ['1 = 1']
-    // SQLite reads a negative limit as none
     const args: Record<string, unknown> = { limit: q.limit ?? -1 }
     if (q.party !== undefined) {
       where.push(`(m.sender = @party OR EXISTS (SELECT 1 FROM mail_recipients p WHERE p.message_id = m.id AND p.recipient = @party))`)
@@ -159,7 +131,6 @@ export class MailMessages {
     return this.t.messages(`${where.join(' AND ')} ORDER BY m.created_at DESC, m.id DESC LIMIT @limit`, args)
   }
 
-  /** The oldest message of `origin` to `recipient`, settled or not: the start_agent task a hub's session started a session here with names that session */
   firstOf(recipient: string, origin: string): MailRow | undefined {
     return this.t.messages(
       `m.id IN (SELECT message_id FROM mail_recipients WHERE recipient = ?) AND m.origin = ? ORDER BY m.created_at, m.id LIMIT 1`,
@@ -168,12 +139,10 @@ export class MailMessages {
     )[0]
   }
 
-  /** Why mail an app sent was handled without a reply (design §7, §12): the app reads it as the mail's state, as it takes no notice */
   handledWhy(messageId: string, why: HandledWhy): void {
     this.t.db.prepare(`UPDATE mail SET facts = json_set(CASE WHEN json_valid(facts) THEN facts ELSE '{}' END, '$.handled', json(?)) WHERE id = ?`).run(JSON.stringify(why), messageId)
   }
 
-  /** Rows that have served (the refused records of a project that was trusted or dismissed, §7.4): deleted, and each message left with no row */
   deleteRows(rows: readonly RowKey[]): number {
     return this.t.transaction(() => {
       let n = 0
@@ -183,21 +152,15 @@ export class MailMessages {
     })
   }
 
-  /** The trash was emptied of `address`: its rows go, and each message left with no row but the person's own. Returns the rows deleted */
   purgeParty(address: string): number {
     return this.t.transaction(() => {
       const ids = this.t.db.prepare<[string], { id: string }>(`SELECT message_id AS id FROM mail_recipients WHERE recipient = ?`).all(address).map((r) => r.id)
       const n = this.t.db.prepare(`DELETE FROM mail_recipients WHERE recipient = ?`).run(address).changes
-      // The person's own words stay in their window, sent to nobody kept (§12)
       this.t.dropOrphans(ids, { keepPerson: true })
       return n
     })
   }
 
-  /**
-   * Plain batched deletes, one transaction each. A message something waits on (a watched row open, a row undelivered, a
-   * row held) is kept up to `waitingMs`; any other goes after `settledMs`, and a notice every recipient read after `readNoticeMs`
-   */
   sweep(now: number, limits: Partial<MailboxSweepLimits> = {}): { messages: number } {
     const l = { ...MAILBOX_RETENTION, ...limits }
     const waits = `EXISTS (SELECT 1 FROM mail_recipients r WHERE r.message_id = m.id AND (

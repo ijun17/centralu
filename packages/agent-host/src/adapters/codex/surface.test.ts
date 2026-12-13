@@ -7,7 +7,6 @@ import { SURFACE_BASELINE } from './surface-baseline.js'
 
 const fixture = (name: string) => readFileSync(new URL(`../surface-fixtures/codex-0.163.0-${name}`, import.meta.url), 'utf8')
 
-// Recorded 2026-10-18 from codex-cli 0.163.0: three files of `codex app-server generate-ts`, --version and --help
 const recorded = {
   'codex --version': 'codex-cli 0.163.0\n',
   'codex --help': fixture('help.txt'),
@@ -55,10 +54,6 @@ describe('the Codex surface', () => {
 describe('what the Codex adapter writes down', () => {
   const notifications = new Set([...fixture('ServerNotification.ts.txt').matchAll(/"method": "([^"]+)"/g)].map((m) => m[1]!))
 
-  /*
-   * What was reviewed is accounted for. A notification Codex adds is not in the baseline until someone reviews it, so
-   * it is the drift run's to report, not this test's; re-recording the baseline without sorting it fails here.
-   */
   it('every notification in the reviewed baseline is mapped, ignored on purpose, or a limitation', () => {
     const limited = new Set(CODEX_LIMITATIONS.map((l) => l.name))
     const reviewed = (SURFACE_BASELINE.offered.message ?? []).filter((m) => notifications.has(m))

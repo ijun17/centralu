@@ -2,21 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { parseProcRows } from '../keeper/children-client.js'
 import { endHeld, type HeldIo, type ProcRow, runningHeld, sessionGroups } from './keeper-held.js'
 
-/**
- * An update from a keeper of beta.48 or older (#1895 step 4, PR 1 review): such a keeper may still hold children an
- * earlier host gave it when it starts this build's host plainly (after a crash or a stop). That start ends what the
- * keeper holds before it restores its sessions. (Its swap to this build fails: no host of this build stands by.)
- */
-
 type Row = { id: string; pid: number; kind?: string; exit: unknown }
 const child = (id: string, pid: number, exit: unknown = null, kind = 'pipes'): Row => ({ id, pid, kind, exit })
 
 const HOST = 900
 
-/**
- * A keeper of beta.48 or older holding `table`, which records every line sent to its children service, over a process
- * table `procs` where a signal to a group ends its members (`survives` names the pids that ignore TERM)
- */
 function holdingKeeper(table: Row[], opts: { onSignal?: (c: Row, sig: string) => void; procs?: ProcRow[]; survives?: number[] } = {}) {
   const sent: Record<string, unknown>[] = []
   const groups: [number, string][] = []
@@ -104,7 +94,6 @@ describe('a keeper that still holds children (beta.48 or older)', () => {
 
   it('a plain start ends each running child by its process group: TERM, then KILL to what is left after the grace', async () => {
     const table = [child('c1', 101), child('c2', 102), child('c3', 103, { code: 0, signal: null })]
-    // c1 ends on TERM; c2 only on KILL
     const k = holdingKeeper(table, {
       onSignal: (c, sig) => {
         if (c.id === 'c1' || sig === 'SIGKILL') c.exit = { code: null, signal: sig === 'SIGKILL' ? 9 : 15 }
@@ -131,8 +120,6 @@ describe('a keeper that still holds children (beta.48 or older)', () => {
 })
 
 describe("a held terminal's session", () => {
-  // The shell 201 leads its session on pts/4; `sleep &` (205) and a dev server (207, with a child 208) are jobs in
-  // groups of their own. Another terminal's shell (301) and a process with no terminal (401) are not the terminal's.
   const procs: ProcRow[] = [
     { pid: 201, pgid: 201, tty: 'pts/4' },
     { pid: 205, pgid: 205, tty: 'pts/4' },
@@ -167,7 +154,6 @@ describe("a held terminal's session", () => {
 
   it('a job that ignores TERM gets KILL after the grace, even once its shell is gone and it keeps no terminal', async () => {
     const k = holdingKeeper([child('c1', 201, null, 'pty')], { procs, survives: [205] })
-    // once the shell has gone, the kernel takes the terminal from what is left of its session
     const io: HeldIo = {
       ...k.io,
       processes: () => {
@@ -184,7 +170,6 @@ describe("a held terminal's session", () => {
   it('a pid that has gone and come back in another group is not shot again', async () => {
     const k = holdingKeeper([child('c1', 201, null, 'pty')], { procs, survives: [205] })
     let calls = 0
-    // after the first shot, 205 is a process of someone else's, in a group of its own
     const io: HeldIo = {
       ...k.io,
       processes: () => (calls++ === 0 ? k.io.processes() : k.io.processes().map((p) => (p.pid === 205 ? { pid: 205, pgid: 600, tty: null } : p))),

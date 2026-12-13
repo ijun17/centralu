@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { asksAbout, lowestPreset, PermissionPreset, PRESET_ASKS, presetFromHub, presetWithin, readPreset, type PresetAction } from './entities/presets.js'
 
-/**
- * The two presets and the one table of which of Centralu's own actions raise a card under each (entities/presets.ts,
- * owner 12-06). The table is read whole here, so a changed row fails this test until it is said again
- */
-
 describe('the preset table (PRESET_ASKS)', () => {
   it('cards under ask what it always did, and under auto nothing (a start on a linked machine raises none under either, #2813)', () => {
     const cards = (preset: PermissionPreset, risky: boolean) =>
@@ -44,10 +39,6 @@ describe('the preset order', () => {
   })
 })
 
-/*
- * An `auto` caller's preset carried from a hub (#1273) runs `auto` here only while this computer's switch is on. No
- * session starts in an untrusted project (#2643), so trust is not read here.
- */
 describe('a start carried from a hub', () => {
   const carried = { permissionPreset: 'ask' as const, fromHub: { callerPreset: 'auto' as const } }
 

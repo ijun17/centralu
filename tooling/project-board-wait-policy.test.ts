@@ -15,7 +15,6 @@ async function run(reply: Reply = () => undefined, options: Record<string, unkno
     now: () => elapsed,
     sleep: async (ms: number) => {
       elapsed += ms
-      // Makes a missing deadline fail a test instead of spinning forever on a fake clock.
       if (elapsed > 100 * 60_000) throw new Error('test clock exceeded its guard')
     },
     gh: async (args: string[], { timeoutMs }: { timeoutMs: number }) => {

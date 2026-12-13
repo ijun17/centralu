@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { onBar } from './scrollShown.js'
 
-/** A scroller's box inside its borders: 100 wide, 50 tall, at (10, 20) */
 const inner = { left: 10, top: 20, right: 110, bottom: 70 }
 
 describe("whether the pointer is on a scroller's own bar, not its content", () => {

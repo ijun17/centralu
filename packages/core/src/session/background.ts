@@ -2,16 +2,6 @@ import { liveBackgroundTasks, sentenceStart, type BackgroundTask } from '@cc/pro
 
 const tasks = (n: number) => `${n} background task${n === 1 ? '' : 's'}`
 
-/**
- * What pressing Stop on the turn does to the session's background work (#290), as one line for the Stop control —
- * null when nothing is running in the background.
- *
- * An interrupt can stop a background subagent silently, even one that has finished its work and is about to commit.
- * Each task carries what an interrupt does to it as measured for its tool
- * (`stopsWithTurn`): Claude stops a subagent and leaves a shell running, Codex leaves a child agent running. A task
- * whose tool was not measured is not promised either way — "may keep running" is the honest middle, and it leans
- * towards the person checking rather than assuming the work is safe or gone.
- */
 export function interruptNotice(all: readonly BackgroundTask[]): string | null {
   const live = liveBackgroundTasks(all)
   if (live.length === 0) return null
@@ -25,7 +15,6 @@ export function interruptNotice(all: readonly BackgroundTask[]): string | null {
   return sentenceStart(parts.join(' · '))
 }
 
-/** The number the header and the sidebar show — running tasks that are activity (ambient excluded). */
 export function backgroundCount(all: readonly BackgroundTask[]): number {
   return liveBackgroundTasks(all).length
 }

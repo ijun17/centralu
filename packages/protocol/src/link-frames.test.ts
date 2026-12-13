@@ -1,4 +1,3 @@
-/** The key-pairing fields of `prove`, `proof` and `hello` (docs/plans/key-pairing.md §4.3): additive */
 import { describe, expect, it } from 'vitest'
 import { LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES, PROTOCOL_VERSION, base64urlLength, base64urlShape, parseClientFrame, parseServerFrame } from './index.js'
 
@@ -55,7 +54,6 @@ describe('the wire lengths, defined once (link-wire.ts)', () => {
     expect(base64urlShape(LINK_PUBLIC_KEY_BYTES).test(KEY.slice(1))).toBe(false)
     expect(base64urlShape(LINK_SIGNATURE_BYTES).test(SIG)).toBe(true)
     expect(base64urlShape(LINK_SIGNATURE_BYTES).test(`${SIG}=`)).toBe(false)
-    // Each encodes as many characters as the length says, for any bytes
     for (const n of [LINK_NONCE_BYTES, LINK_PUBLIC_KEY_BYTES, LINK_SIGNATURE_BYTES]) expect(Buffer.alloc(n, 255).toString('base64url')).toMatch(base64urlShape(n))
   })
 })

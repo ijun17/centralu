@@ -9,12 +9,6 @@ import { WIN_NODE_FILE, WIN_NODE_V, windowsPackages, windowsRemoteEnv, pwsh7Modu
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { windowsRemote, SERVE_SHIM } from './install-windows.test-helpers.js'
 
-/**
- * Installing on a Windows machine: Node, the packages, the launcher and what it refuses.
- * (the setup is install-windows.test-helpers.ts; the suite was one file, install-windows.test.ts)
- */
-
-// The install scripts ask the machine for its architecture, and only x64 Windows has a build
 describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installing on and updating a Windows machine over a fake ssh into a real PowerShell', () => {
   const w = windowsRemote()
   const { remote, install } = w
@@ -23,26 +17,19 @@ describe.runIf(process.platform === 'win32' && process.arch === 'x64')('installi
     it('installs Node pruned and the packages beside it, writes the .cmd launcher and current, and the lookup runs it', async () => {
       const r = await install('9.8.0')
       expect(r).toEqual({ current: { version: '9.8.0', node: WIN_NODE_V }, previous: null, removed: [], left: [] })
-      // Node: the binary and its licence, nothing of npm (plan S6)
       expect(readdirSync(remote('node', `v${WIN_NODE_V}`)).sort()).toEqual(['LICENSE', 'node.exe'])
-      // A version published before the host-only packages: the platform package, its window thrown away
       const pkg = remote('versions', '9.8.0', 'node_modules', '@centralu', 'win32-x64', 'Centralu')
       expect(existsSync(join(pkg, 'resources', 'host', 'main.mjs'))).toBe(true)
       expect(existsSync(join(pkg, 'centralu.exe'))).toBe(false)
       expect(JSON.parse(readFileSync(remote('versions', '9.8.0', 'install.json'), 'utf8'))).toMatchObject({ version: '9.8.0', node: WIN_NODE_V, platform: 'win32-x64' })
       expect(readFileSync(remote('current'), 'utf8')).toBe(`9.8.0 ${WIN_NODE_V}\n`)
       expect(existsSync(remote('bin', 'centralu.cmd'))).toBe(true)
-      // Nothing half-done is left behind
       expect(readdirSync(remote()).filter((n) => n.startsWith('.'))).toEqual([])
-      // The hub's lookup, in PowerShell as ssh would start it, now finds the managed launcher, which
-      // runs current's centralu.mjs on the Node current names
-      // Without holding the event loop while PowerShell starts (#2148: 17 s under load)
       const { stdout: out } = await promisify(execFile)(connectionCommand({ shell: 'powershell' }), { shell: true, env: windowsRemoteEnv(w.home), encoding: 'utf8' })
       expect(JSON.parse(out.trim().split(/\r?\n/).at(-1)!)).toEqual({ ran: '9.8.0', argv: ['serve', '--connection'], managed: '1' })
     }, 120_000 * SLOW)
 
     it('installs when Windows PowerShell was started from PowerShell 7 and inherited its module path (GitHub runners, an OpenSSH DefaultShell of pwsh)', async () => {
-      // Without the reset the install script's Get-FileHash was "found in the module … but the module could not be loaded"
       const r = await install('9.9.4', { env: { PSModulePath: pwsh7ModulePath(w.root) } })
       expect(r.current).toEqual({ version: '9.9.4', node: WIN_NODE_V })
       expect(existsSync(remote('node', `v${WIN_NODE_V}`, 'node.exe'))).toBe(true)

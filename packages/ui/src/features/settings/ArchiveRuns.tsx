@@ -8,16 +8,12 @@ import { Markdown } from '../session/Markdown.jsx'
 import { ReaderMessages } from './ArchiveReaderItem.jsx'
 import { SettingsCard } from './SettingsLayout.jsx'
 
-/** One app's records, in the order the session archive lists them (most recently kept first) */
 type RunGroup = { key: string; name: string; projectName: string | null; runs: TrashedRun[] }
 
-/** The key of a run's app: a linked machine's project ids name it already; its user-folder apps are told from the hub's by the machine (#378) */
 const runGroupKey = (r: TrashedRun): string => appKeyOf(r.app.projectId, r.app.id, r.machine)
 
-/** Whether a row error's id names one of these runs: the run, or the app whose runs were all being deleted */
 export const runsHaveRow = (runs: readonly TrashedRun[], id: string): boolean => runs.some((r) => r.runId === id || runGroupKey(r) === id)
 
-/** The records grouped by app (#378): an app that called run_agent a few dozen times reads as one heading, not a wall */
 export function groupRuns(runs: readonly TrashedRun[]): RunGroup[] {
   const groups = new Map<string, RunGroup>()
   for (const r of runs) {
@@ -29,12 +25,6 @@ export function groupRuns(runs: readonly TrashedRun[]): RunGroup[] {
   return [...groups.values()]
 }
 
-/**
- * The records of deleted app-agent sessions in Settings → Archive (#378). A session an app stood up with run_agent goes
- * once its run ends cleanly; what it did waits here: the app's request, the answer, the whole conversation. Each can
- * be read and deleted for good, one at a time or an app's all at once. There is no restore: the record is the run,
- * not a session to talk to again.
- */
 export function ArchiveRuns({
   runs,
   busy,
@@ -45,11 +35,9 @@ export function ArchiveRuns({
 }: {
   runs: readonly TrashedRun[]
   busy: boolean
-  /** The confirmation open on this list: a record by its id, or a whole app's by its group key. The screen holds it, so only one confirmation is open across all of its lists */
   confirming: string | null
   onConfirming: (key: string | null) => void
   onRead: (run: TrashedRun) => void
-  /** Deletes these for good; `at` is the row or app a refusal is shown next to */
   onPurge: (runs: readonly TrashedRun[], at: string) => Promise<void>
 }) {
   if (runs.length === 0) return null
@@ -144,7 +132,6 @@ export function ArchiveRuns({
 
 const PAGE = 200
 
-/** A kept run, read-only (#378): what the app asked, what the agent answered, and the conversation in between */
 export function ArchiveRunReader({ run, onBack }: { run: TrashedRun; onBack: () => void }) {
   const platform = usePlatform()
   const [head, setHead] = useState<{ request: string; answer: string; output?: unknown } | null>(null)

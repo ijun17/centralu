@@ -5,9 +5,7 @@ import { OFFLINE_UPDATES_ENV } from './updates/updates.test-helpers.js'
 import { TEST_HOST_ENV } from './updates/updates.test-helpers.js'
 import { SCRIPT_HOST_ENV } from '../scripts/host-client.mjs'
 
-/** What reached the machine through the process runner (a process the service started), the folder the installed copy is taken to be in, and the version a program that reads it prints */
 const reached = vi.hoisted(() => ({ calls: [] as string[], copy: '', version: '' }))
-// The installed copy is a folder of the test's, whose version a program prints (a platform's own way of reading one is not what is tested)
 vi.mock('./os.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./os.js')>()),
   installedCopyPath: () => reached.copy,
@@ -16,12 +14,10 @@ vi.mock('./os.js', async (importOriginal) => ({
 vi.mock('./os/exec.js', () => ({
   execText: async (file: string, args: string[]) => {
     reached.calls.push(`${file} ${args.join(' ')}`)
-    // An install that worked, whose global package then cannot be read: what is asked is what the test is about
     if (args.includes('root')) throw new Error('this test reads no global package')
     return { stdout: '', stderr: '' }
   },
   execTextSync: (file: string, args: string[]) => {
-    // The one program of this test that answers: the installed copy's version
     if (args[0] === 'copy-version') return { stdout: reached.version, stderr: '' }
     reached.calls.push(`${file} ${args.join(' ')}`)
     throw new Error('this test reaches no process')
@@ -54,7 +50,6 @@ describe('the machine of the update service (#2299)', () => {
     expect(fetched).toHaveBeenCalledTimes(1)
     expect(String(fetched.mock.calls[0]?.[0])).toMatch(/registry\.npmjs\.org\/centralu\/latest/)
     await updates.apply()
-    // `installGlobal` asks for the global package right after the install: npm root -g
     await vi.waitFor(() => expect(reached.calls.some((c) => /\broot -g\b/.test(c))).toBe(true))
     const install = reached.calls.findIndex((c) => /\bi -g\b.*centralu@9999\.0\.0/.test(c))
     expect(install).toBeGreaterThanOrEqual(0)
@@ -74,11 +69,8 @@ describe('the machine of the update service (#2299)', () => {
       return reached.calls.filter((c) => /\bi -g\b/.test(c))
     }
     try {
-      // The copy is found (installedCopy) and its version is older than this host's (installedCopyVersion): npm installs this host's version
       expect(await run(copy, '0.0.1')).toEqual([expect.stringMatching(/centralu@0\.1\.0/)])
-      // Its version is newer: nothing to do, which a version read as unknown would not give
       expect(await run(copy, '9999.0.0')).toEqual([])
-      // No copy at that place
       expect(await run(`${copy}-gone`, '0.0.1')).toEqual([])
     } finally {
       await removeTree(copy)

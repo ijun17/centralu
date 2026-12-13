@@ -7,11 +7,6 @@ import { Button } from '../../components/Button.js'
 import { Kbd, Tooltip } from '../../components/primitives.jsx'
 import { detailText } from './ApprovalCard.jsx'
 
-/**
- * An approval answered from the waiting list's row (docs/product-spec.md "Answering from a row", #543, #683). The row
- * keeps the card's promises: a cut command could hide its dangerous end (`cd ~/x && …`), so it must fit whole
- * (`useFitsWhole`); the answer carries this row's request id; rows answer only once settled (`useRowsSettled`).
- */
 export function RowApproval({
   sessionId,
   keys = false,
@@ -19,16 +14,13 @@ export function RowApproval({
   onOpen,
 }: {
   sessionId: string
-  /** The waiting list's cursor is on this row: its buttons print y and n, the keys that answer it */
   keys?: boolean
-  /** From the list's own `useRowsSettled`, when its keys answer too (the waiting list); otherwise the row asks itself */
   settled?: boolean
   onOpen: () => void
 }) {
   const pending = useStore((s) => s.sessions[sessionId]?.pendingApproval ?? null)
   const others = useStore((s) => s.sessions[sessionId]?.pendingQuestions.length ?? 0)
   const name = useStore((s) => s.sessions[sessionId]?.name ?? '')
-  // The folder the session works in: its worktree, or its project's
   const root = useSessionFolder(sessionId)
   const busy = useStore((s) =>
     pending ? !!s.approvalsInFlight[inFlightKey(sessionId, pending.requestId)] : false,
@@ -40,7 +32,6 @@ export function RowApproval({
     view ? `${pending!.requestId}|${view.verb}|${view.line}|${view.dir ?? ''}` : '',
   )
   if (!pending || !view) return null
-  // Allow and Deny while the line is not yet measured stay disabled, as before the rows settle
   const answerable = view.inPlace && fits !== false
   const ready = (settled ?? settledHere) && !busy && fits === true
   const answer = (decision: 'allow' | 'deny') => void respond(sessionId, pending.requestId, decision)
@@ -49,7 +40,6 @@ export function RowApproval({
     ? view.openWhy
     : 'The line is longer than the row: open the session to read it whole on its card'
 
-  // The buttons' slot has one width for Allow and Deny or Open, so whether the line fits does not depend on the answer
   return (
     <div
       className="flex min-w-0 items-center gap-x-1.5 pb-2 pl-[30px] pr-3"
@@ -74,7 +64,6 @@ export function RowApproval({
             </span>
           </span>
         ) : (
-          // An edit: the file's name never shrinks, its folder gives way first; the whole must show the name
           <span
             ref={view.inPlace ? fitRef : undefined}
             className="flex min-w-0 items-baseline gap-1.5 overflow-hidden text-xs"
@@ -135,10 +124,6 @@ export function RowApproval({
   )
 }
 
-/**
- * Whether an element shows its whole content, measured after layout and again when it is resized (the list's width
- * changes): null until measured, and when there is nothing to measure. `key` names what it shows.
- */
 function useFitsWhole(key: string): [(el: HTMLElement | null) => void, boolean | null] {
   const [el, setEl] = useState<HTMLElement | null>(null)
   const [fits, setFits] = useState<boolean | null>(null)
@@ -159,20 +144,12 @@ function useFitsWhole(key: string): [(el: HTMLElement | null) => void, boolean |
 
 export type RowView = {
   verb: string
-  /** The command or the question; for an edit, the file's name */
   line: string
-  /** For an edit, the folder the file is in (inside the session's folder, or the whole folder outside it); '' at its root */
   dir?: string
-  /** Allow and Deny may stand on the row, if the line fits */
   inPlace: boolean
-  /** Why the row shows Open instead */
   openWhy: string
 }
 
-/**
- * What a row says about an approval: a verb, and one line of what it acts on, and whether it may be answered there.
- * The line is the card's text (the command, the question), up to its first line break; the tooltip carries the rest.
- */
 export function rowView(d: ApprovalDetail, root: string | null, otherPending = 0): RowView {
   const first = (t: string) => {
     const lines = t.split('\n')
@@ -196,7 +173,6 @@ export function rowView(d: ApprovalDetail, root: string | null, otherPending = 0
     const p = pathParts(d.path, root)
     const inside = p.inside
     return {
-      // The same words name a Codex file change's card (the host's `fileChangeTool`): change both together
       verb:
         d.change === 'add'
           ? 'Create'
@@ -231,23 +207,14 @@ export function rowView(d: ApprovalDetail, root: string | null, otherPending = 0
   return { verb, line: first(d.kind === 'file_edit' ? d.path : detailText(d)), inPlace: false, openWhy: more }
 }
 
-/**
- * A path as a row shows it: the file's name first, then its folder relative to the session's folder.
- * Both are normalized first, segment by segment (`.`, `..`, repeated separators, either slash, a Windows drive), and
- * compared whole segments at a time: `/proj/src/../../../../etc/zshrc` is `/etc/zshrc`, outside `/proj`, and a
- * prefix of the text alone (`/proj-2` against `/proj`) is not inside. A path outside that folder, one that climbs out
- * of it, or one with no folder to compare against keeps its whole (normalized) folder, and is not `inside`.
- */
 export function pathParts(path: string, root: string | null): { name: string; dir: string; inside: boolean } {
   const p = normalizePath(path)
   let rel: string[] = p.segs
   let inside = false
   if (p.prefix === '') {
-    // Relative: inside unless it climbs above where it starts
     inside = !p.escapes
   } else {
     const r = root === null ? null : normalizePath(root)
-    // Drive letters and Windows paths compare without case
     const fold = (x: string) => (/^[a-z]:\/$/i.test(p.prefix) ? x.toLowerCase() : x)
     if (
       r &&
@@ -262,16 +229,10 @@ export function pathParts(path: string, root: string | null): { name: string; di
   }
   const name = rel[rel.length - 1] ?? ''
   const folder = wireJoin(...rel.slice(0, -1))
-  // Inside: relative to the session's folder. Otherwise the whole normalized folder, so the real target shows
   const lead = inside ? '' : p.prefix
   return { name, dir: folder ? `${lead}${folder}/` : lead, inside }
 }
 
-/**
- * A path as a prefix (`/`, `C:/`, or `''` for a relative one) and its segments, with `.` and empty segments dropped
- * and each `..` taking the segment before it. A `..` with nothing before it stays in a relative path (`escapes`); at
- * an absolute root it goes nowhere, as the OS reads it.
- */
 function normalizePath(path: string): { prefix: string; segs: string[]; escapes: boolean } {
   const p = path.replace(/\\/g, '/')
   const drive = /^([a-z]:)(\/|$)/i.exec(p)
@@ -293,7 +254,6 @@ function normalizePath(path: string): { prefix: string; segs: string[]; escapes:
   return { prefix, segs, escapes }
 }
 
-/** The card's text, cut after this many lines: an edit's diff can be thousands, and its card is one click away */
 const TOOLTIP_LINES = 24
 
 export function tooltipText(d: ApprovalDetail): string {
@@ -302,27 +262,14 @@ export function tooltipText(d: ApprovalDetail): string {
   return `${lines.slice(0, TOOLTIP_LINES).join('\n')}\n… ${lines.length - TOOLTIP_LINES} more lines on the card`
 }
 
-/**
- * How long the rows stay unanswerable after they change. Long enough for a hand already moving to land on the row that
- * slid in and stop; short against the mental step (about 1.35 s) a person takes before an answer they mean.
- */
 export const ROW_SETTLE_MS = 500
 
-/**
- * The rows as they stand, for `useRowsSettled`: every session in order, and the approval each one waits on. An
- * approval that comes or goes adds or removes a row's line in the sidebar and a row in the waiting list; a session
- * added or removed moves the rows below it. A state change that moves nothing (working, idle) is not in it.
- */
 export function rowsKey(sessions: Record<string, Pick<SessionSummary, 'id' | 'pendingApproval'>>): string {
   return Object.values(sessions)
     .map((s) => `${s.id}:${s.pendingApproval?.requestId ?? ''}`)
     .join('|')
 }
 
-/**
- * False until the rows have stood still for `ROW_SETTLE_MS`, including right after the list appears. `extra` is
- * whatever else moves the list's rows (the waiting list's order).
- */
 export function useRowsSettled(extra = ''): boolean {
   const key = useStore((s) => rowsKey(s.sessions)) + '#' + extra
   const [settledFor, setSettledFor] = useState<string | null>(null)

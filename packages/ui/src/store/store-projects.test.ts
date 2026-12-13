@@ -1,7 +1,3 @@
-/**
- * Store tests: projects, their trust, defaults and saves. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
@@ -37,7 +33,6 @@ describe('picking a project', () => {
   })
 })
 
-// M4 decision 3: asked once, at registration; answering nothing sends nothing.
 describe('project trust (M4)', () => {
   it('a newly registered project is asked once — "later" sends nothing, "trust" sends it and records it on screen', async () => {
     const mock = new MockPlatform()
@@ -56,7 +51,6 @@ describe('project trust (M4)', () => {
     expect(useStore.getState().projects[q.id]?.trusted).toBe(true)
     expect(useStore.getState().trustAsk).toBeNull()
 
-    // The same folder was picked again — already trusted, so it is never asked about again
     await useStore.getState().addProject('/tmp/trust-b')
     expect(useStore.getState().trustAsk).toBeNull()
   })
@@ -102,7 +96,6 @@ describe('project trust (M4)', () => {
   it('a folder the person let the Assistant add is asked about once, as one added from the sidebar (#1220)', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    // A project the host only changed, or one already trusted, is not asked about
     const other = await mock.projects.add('/tmp/trust-other')
     useStore.getState().dispatchEvent({ type: 'projects_changed' } as NormalizedEvent)
     const trusted = await mock.projects.add('/tmp/trust-known')
@@ -113,7 +106,6 @@ describe('project trust (M4)', () => {
     expect(useStore.getState().projects[trusted.id]).toBeDefined()
     expect(useStore.getState().trustAsk).toBeNull()
 
-    // Registered by the host after the person's Allow on the Assistant's card, not by this window
     const added = await mock.projects.add('/tmp/trust-assistant')
     useStore.getState().dispatchEvent({ type: 'projects_changed', added: added.id } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().trustAsk).toBe(added.id))
@@ -126,13 +118,8 @@ describe('project trust (M4)', () => {
   })
 })
 
-/*
- * A codex session started with a project's `default_model=opus[1m]` dies every turn with a `400 invalid_request_error`.
- * A handoff clears the model when the tool changes (`sameTool ? … : undefined`); a per-project default would refill it.
- */
 describe('a project\'s default model follows the tool (#107)', () => {
   const withDefaults = async (mock: MockPlatform, path: string, defaults: Record<string, { model: string | null; effort: string | null }>) => {
-    // The mock's own record is changed in place, before trust replaces it with a copy that keeps the change
     const proj = await mock.projects.add(path)
     proj.defaultModels = defaults
     proj.defaultTool = 'claude'
@@ -150,13 +137,11 @@ describe('a project\'s default model follows the tool (#107)', () => {
     expect(mock.lastCreateParams?.model).toBeUndefined()
     expect(mock.lastCreateParams?.effort).toBeUndefined()
 
-    // The same tool still gets it as is — the remembering feature itself must keep working
     await useStore.getState().createSession(proj.id, { tool: 'claude' })
     expect(mock.lastCreateParams?.model).toBe('opus')
     expect(mock.lastCreateParams?.effort).toBe('high')
   })
 
-  // Models retire, and a name not on today's list kills the session: `agents.models` is the source of truth.
   it('drops a model that tool no longer accepts', async () => {
     const mock = new MockPlatform()
     const proj = await withDefaults(mock, '/tmp/def-2', { codex: { model: 'gpt-5-retired', effort: 'high' } })
@@ -164,7 +149,6 @@ describe('a project\'s default model follows the tool (#107)', () => {
 
     await useStore.getState().createSession(proj.id, { tool: 'codex' })
     expect(mock.lastCreateParams?.model).toBeUndefined()
-    // Effort is a handle on the model, so it is dropped together — a `high` of unknown origin must never remain
     expect(mock.lastCreateParams?.effort).toBeUndefined()
   })
 
@@ -194,21 +178,18 @@ describe('a project\'s default model follows the tool (#107)', () => {
   })
 })
 
-/** A new project (#515): made from this window it joins at once; made by the host on its own, the event brings it */
 describe('new projects', () => {
   it('a project the host made (the Assistant, once approved) joins the list on projects_changed, after the ones there', async () => {
     const mock = new MockPlatform()
     await mock.projects.add('/tmp/old')
     await useStore.getState().attach(mock)
     const before = useStore.getState().projects
-    // Made behind the window's back, as the Assistant's card does
     const made = await mock.projects.create('shop')
     expect(Object.keys(useStore.getState().projects)).not.toContain(made.id)
 
     mock.emit({ type: 'projects_changed' } as NormalizedEvent)
 
     await vi.waitFor(() => expect(Object.keys(useStore.getState().projects)).toEqual([...Object.keys(before), made.id]))
-    // The rows already listed keep their objects
     for (const id of Object.keys(before)) expect(useStore.getState().projects[id]).toBe(before[id])
   })
 
@@ -216,7 +197,6 @@ describe('new projects', () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
     mock.setConnectionState('disconnected')
-    // Made in the gap: its broadcast reaches no window
     const unheard = vi.spyOn(mock, 'emit').mockImplementation(() => {})
     const made = await mock.projects.create('shop')
     unheard.mockRestore()
@@ -238,23 +218,19 @@ describe('new projects', () => {
     useStore.setState((s) => ({ projects: { ...s.projects, [p.id]: { ...s.projects[p.id]!, git } } }))
     expect(useStore.getState().projects[p.id]?.trusted).toBe(false)
 
-    // Written behind the window's back, as another window or an agent over RPC does
     await mock.projects.setTrusted(p.id, true)
     await mock.projects.setCommands(p.id, [{ command: 'pnpm dev' }])
     mock.emit({ type: 'projects_changed' } as NormalizedEvent)
 
-    // Each write tells the windows itself too, as the host's do: the reads may land one at a time
     await vi.waitFor(() => {
       expect(useStore.getState().projects[p.id]?.trusted).toBe(true)
       expect(useStore.getState().projects[p.id]?.commands).toEqual([{ command: 'pnpm dev' }])
     })
     expect(useStore.getState().projects[p.id]?.git).toEqual(git)
-    // A row nothing changed for keeps its object
     expect(useStore.getState().projects[other.id]).toBe(untouched)
     expect(Object.keys(useStore.getState().projects)).toEqual([p.id, other.id])
   })
 
-  /** A list read that answers late: it is taken when called (the host's value then) and handed back when the gate opens */
   function gatedList(mock: MockPlatform) {
     const real = mock.projects.list.bind(mock.projects)
     const gates: (() => void)[] = []
@@ -275,12 +251,10 @@ describe('new projects', () => {
     const list = gatedList(mock)
     const reading = useStore.getState().refreshProjects()
     await vi.waitFor(() => expect(list.waiting()).toBe(1))
-    // The person's edit lands while that read is out, and the read comes back with the list from before it
     await useStore.getState().setProjectCommands(p.id, [{ command: 'pnpm dev' }])
     list.open()
     await vi.waitFor(() => expect(list.waiting()).toBe(1))
     expect(useStore.getState().projects[p.id]?.commands).toEqual([{ command: 'pnpm dev' }])
-    // The withheld project is read again, and the host's value then is the one kept
     list.open()
     await reading
     expect(list.calls()).toBe(2)
@@ -300,7 +274,6 @@ describe('new projects', () => {
     }
     const saving = useStore.getState().setProjectCommands(p.id, [{ command: 'pnpm dev' }])
     await vi.waitFor(() => expect(finishSave).toBeTypeOf('function'))
-    // A read that starts and ends inside the save, from a host that has not answered the save yet
     const list = gatedList(mock)
     const reading = useStore.getState().refreshProjects()
     await vi.waitFor(() => expect(list.waiting()).toBe(1))
@@ -323,7 +296,6 @@ describe('new projects', () => {
     const list = gatedList(mock)
     const first = useStore.getState().refreshProjects()
     await vi.waitFor(() => expect(list.waiting()).toBe(1))
-    // Another client trusts the project, then a second read is asked for while the first is out
     await mock.projects.setTrusted(p.id, true)
     const second = useStore.getState().refreshProjects()
     await new Promise((r) => setTimeout(r, 30))
@@ -339,13 +311,11 @@ describe('new projects', () => {
   it('createProject registers what the host made, and asks about trust only for a clone (#655, #999)', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    // An empty folder the host made itself starts trusted: nothing to ask
     const p = await useStore.getState().createProject('site')
     expect(p.path).toBe('/Users/you/Centralu/site')
     expect(useStore.getState().projects[p.id]).toEqual(p)
     expect(useStore.getState().trustAsk).toBeNull()
     await expect(useStore.getState().createProject('site')).rejects.toThrow(/already in/)
-    // A clone holds a stranger's code: the person decides, once
     const clone = await useStore.getState().createProject('', undefined, null, { git: 'https://github.com/me/app.git' })
     expect(useStore.getState().trustAsk).toBe(clone.id)
   })
@@ -375,9 +345,7 @@ describe('a project git count the host could not read (#850 review of item 10)',
   })
 })
 
-// Putting back the whole map from before the save would lose whatever happened while the save was out.
 describe('a failed reorder or command save puts back only what it changed (#842 item 3)', () => {
-  /** A promise this test settles by hand */
   function held() {
     let fail!: (e: Error) => void
     const p = new Promise<never>((_, reject) => (fail = reject))
@@ -395,7 +363,6 @@ describe('a failed reorder or command save puts back only what it changed (#842 
 
     const reordering = useStore.getState().reorderSessions('p1', ['b', 'a'])
     expect(Object.keys(useStore.getState().sessions)).toEqual(['b', 'a'])
-    // While the save is out: a new session arrives, and one already listed starts working
     useStore.setState((st) => ({
       sessions: { ...st.sessions, a: { ...st.sessions.a!, state: 'working' }, c: sessionInfo('c') as never },
     }))
@@ -482,7 +449,6 @@ describe('a failed reorder or command save puts back only what it changed (#842 
     await platform.commands.run(p.id, 'pnpm dev', 100, 30)
     platform.stopDoesNotEnd = true
     await useStore.getState().attach(platform)
-    // The later edit answers last, as an add made during a removal's wait does
     const real = platform.projects.setCommands
     let answer = () => {}
     vi.spyOn(platform.projects, 'setCommands')

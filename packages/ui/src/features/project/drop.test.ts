@@ -8,7 +8,6 @@ const [a, b, c] = ['session:a', 'session:b', 'session:c']
 const app = 'app:slider'
 const present = [a, b, c, app]
 
-/** A drop's data, the way `DataTransfer.getData` answers: an empty string for a type it does not carry */
 const data =
   (entries: Record<string, string>) =>
   (type: string): string =>

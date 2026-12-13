@@ -12,34 +12,19 @@ import { asObj } from '../../kernel/json-value.js'
 
 type PendingApproval = { resolve: (r: { behavior: 'allow'; updatedInput: unknown } | { behavior: 'deny'; message: string }) => void; input: unknown }
 
-/** What the cards read of the session they belong to */
 export type CardsHost = {
   readonly sessionId: string
   readonly opts: CreateSessionOpts
   emit: EventSink
-  /** This session was given Centralu's own server (#382) */
   ownServer(): boolean
 }
 
-/** What the CLI says about why it asks (the SDK's `canUseTool` options) */
-/**
- * The reasons the CLI gives for an ask that say nothing beyond the mode asking (`decisionReason` is free text in the SDK, so
- * only these are known): none at all, or the permission mode itself asking
- */
 const BENIGN_ASK_REASONS: readonly RegExp[] = [/^(the )?(current )?permission mode[^.]*(requires|needs)[^.]*(approval|permission)/i]
 
-/** Whether the `decisionReason` of an ask is empty or one of the known benign ones (`BENIGN_ASK_REASONS`) */
 export const benignAskReason = (reason: string | undefined): boolean => reason === undefined || reason.trim() === '' || BENIGN_ASK_REASONS.some((re) => re.test(reason.trim()))
 
 type AskCause = { matchedAskRule?: unknown; decisionReason?: string }
 
-/**
- * The model's text when `auto` refuses an ask (#2134). Under `bypassPermissions` the CLI asks for an `ask` rule, a hook
- * whose answer is `ask`, or a check of its own, and says which: the rule in `matchedAskRule`, the reason in
- * `decisionReason` (measured with CLI 2.1.316: a PreToolUse hook's `permissionDecisionReason` arrives there as it was
- * written). So the text names the rule only when one matched, and otherwise passes the hook's reason, which says what tripped it.
- */
-/** How much of an ask's reason goes to the model: a hook may echo a whole command or file */
 const REASON_CHARS = 400
 
 export function autoRefusal(toolName: string, cause: AskCause | undefined): string {
@@ -50,53 +35,22 @@ export function autoRefusal(toolName: string, cause: AskCause | undefined): stri
     const text = typeof rule.ruleContent === 'string' && rule.ruleContent ? `${name}(${rule.ruleContent})` : name
     return `${head}, and a settings "ask" rule matched (${text}${typeof rule.source === 'string' && rule.source ? ` in ${rule.source}` : ''})`
   }
-  // Read with care: the SDK passes the CLI's field unchecked. A reason that is only the mode asking says nothing new
   const said = typeof cause?.decisionReason === 'string' ? cause.decisionReason.replace(/\s+/g, ' ').trim() : ''
   const reason = said.length > REASON_CHARS ? `${said.slice(0, REASON_CHARS)}…` : said
   if (reason && !benignAskReason(reason)) return `${head}, and approval was asked for: ${reason}`
   return `${head}, and approval was asked for (a settings rule, a hook or a check of Claude Code's own)`
 }
 
-/**
- * A Claude session's approval and question cards: the permission callback the SDK calls (`canUseTool`), the cards it
- * raises, their answers, and their release when the CLI withdraws them or the session stops.
- */
 export class ClaudeCards {
-  /** Choices waiting on an answer. Unlike approvals, **more than one can be open at once**. */
   readonly questions = new PendingCards<{ resolve: (r: unknown) => void; input: Record<string, unknown> }>()
   readonly pending = new PendingCards<PendingApproval>()
-  /**
-   * The decision order (`core/grants.ts`) with the auto-approval matchers, seeded with the saved rules at session start and
-   * grown with each 'always' response. Claude's `auto` denies: in `bypassPermissions` a call reaches `canUseTool` only when
-   * an `ask` rule matched, a hook answered `ask` or the CLI's own check asked (see the query options in
-   * `ClaudeSession.start`, and `autoRefusal` for the text).
-   */
   private readonly grants = new Grants('deny')
-  /** The ids of the cards this handle raises (see `CardIds`) */
   private readonly ids = new CardIds()
   constructor(private readonly host: CardsHost) {}
 
-  /**
-   * The permission callback (`canUseTool`, see the query options in `ClaudeSession.start` for why auto still reaches
-   * it).
-   */
   async canUseTool(preset: PermissionPreset, toolName: string, toolInput: Record<string, unknown>, options?: { signal?: AbortSignal; matchedAskRule?: unknown; decisionReason?: string }): Promise<PermissionResult> {
-    /*
-     * **A choice is a question, not an approval** (FR: AskUserQuestion), under every preset: no step of the decision order
-     * below answers it (it is not Centralu's tool, a read, an app tool or an edit, and `auto` lets it through).
-     *
-     * Measured (probe-askuserquestion.mts, 2026-08-18):
-     *   arrives via canUseTool    yes — the arguments (question, choices) arrive whole
-     *   arrives via onUserDialog  no — never called even once, no matter what kind was declared
-     *   allow with the input unchanged → the CLI tries its own dialog, and the tool ends with
-     *                                    "The user did not answer the questions."
-     * The answer goes back as an **allow whose `updatedInput.answers` carries it** (`answerQuestion`; the SDK's field,
-     * sdk-tools.d.ts): measured 2026-09-30, `is_error: false`, `Your questions have been answered: "Pick a color"="Blue"…`.
-     * Not a deny's message: the model reads it, but the CLI marks a denied result as an error, so the card reads "Failed".
-     */
     if (toolName === 'AskUserQuestion') {
       const questions = parseQuestions(toolInput)
-      // If the shape is not a question, we cannot render it — never swallow it, let it flow through as usual.
       if (questions.length === 0) return { behavior: 'allow' as const, updatedInput: toolInput }
       const requestId = this.ids.next('q')
       this.host.emit({ type: 'question_request', sessionId: this.host.sessionId, requestId, questions })
@@ -106,36 +60,17 @@ export class ClaudeCards {
       })
     }
     const answer = this.grants.decide({
-      /*
-       * **We vouch for our own tools ourselves**: they reach only the sessions this app manages, and what a target session
-       * runs is gated by its own permission settings; asking again would stall the Assistant (measured: a list read
-       * popped a card on its first call). Checked before auto's refusal, so it holds under every preset (#382): in auto
-       * a call reaches here only when an `ask` rule matched, and a rule naming `mcp__centralu` must not refuse them there
-       * while safe and normal allow them. Codex's bridge is `approve` for the same reason (#363).
-       * Only when this session was given our server (#382): otherwise (an app's agent, the set off in Settings) a
-       * `centralu` server can come from the person's own `~/.claude`, and its tools are not ours to vouch for.
-       */
       ownTool: isCentraluToolName(toolName) && this.host.ownServer(),
       auto: preset === 'auto',
-      /*
-       * The rule's key: a command's full text, a file edit's **path** (#170), as the UI's "always allow" and the Codex
-       * adapter key it (protocol's `alwaysAllowKey`, #428). Other kinds (`other`) have no key: what "always" means for them
-       * is not decided. The key is the card's path whether or not the file is new (`newFile` changes only what the card
-       * says), so it is read without the disk, and only when the step is reached.
-       */
       alwaysAllowKey: () => alwaysAllowKey(approvalDetail(toolName, toolInput, this.host.opts.cwd)),
     })
-    // The card is raised at once, before this callback yields (the SDK's next call may come meanwhile)
     return this.answered(answer, toolName, toolInput, options)
   }
 
-  /** The order's answer as the SDK takes it; `ask` raises the approval card */
   private async answered(answer: GrantAnswer, toolName: string, toolInput: Record<string, unknown>, options: (AskCause & { signal?: AbortSignal }) | undefined): Promise<PermissionResult> {
     const signal = options?.signal
     if (answer.grant === 'allow') return { behavior: 'allow' as const, updatedInput: toolInput }
-    // Only `auto` denies
     if (answer.grant === 'deny') return { behavior: 'deny' as const, message: autoRefusal(toolName, options) }
-    // Whether a Write makes a new file is said on its card (#843), read without holding the host up (`newFile`)
     const target = toolName === 'Write' && typeof toolInput.file_path === 'string' ? toolInput.file_path : ''
     const detail = approvalDetail(toolName, toolInput, this.host.opts.cwd, target ? await newFile(resolve(this.host.opts.cwd, target)) : undefined)
     const requestId = this.ids.next('req')
@@ -148,28 +83,18 @@ export class ClaudeCards {
 
   respondApproval(requestId: string, decision: ApprovalDecision, scope?: ApprovalScope, matcher?: string): boolean {
     const p = this.pending.take(requestId)
-    // Swapping the process empties this map and it starts fresh — the id of a card that came up before then is no longer here.
     if (!p) return false
     if (decision === 'deny') {
       p.resolve({ behavior: 'deny', message: 'Denied by user' })
     } else {
-      // The matcher is computed by core and sent by the UI (agent-host never imports core — a boundary rule).
-      // None given remembers nothing (always-allow.ts)
       this.grants.answered(decision, matcher)
       p.resolve({ behavior: 'allow', updatedInput: p.input })
     }
     this.host.emit({ type: 'approval_resolved', sessionId: this.host.sessionId, requestId, decision })
-    void scope // Per-scope persistence is recorded to the store by the sessions module.
+    void scope
     return true
   }
 
-  /**
-   * Answers a choice. The same rule as approval — **returns whether it was reached.**
-   *
-   * The answer goes back as an allow with `updatedInput.answers`: the question's text mapped to the chosen labels,
-   * several of them joined with ", " as the SDK describes for multi-select. The tool then finishes as a success and
-   * the model receives the answers in the CLI's own words (see the AskUserQuestion branch of `canUseTool`).
-   */
   answerQuestion(requestId: string, answers: QuestionAnswer[]): boolean {
     const open = this.questions.take(requestId)
     if (!open) return false
@@ -179,17 +104,10 @@ export class ClaudeCards {
     return true
   }
 
-  /** Injects saved rules (so "always allow" survives a restart). */
   applyRules(matchers: readonly string[]): void {
     this.grants.applyRules(matchers)
   }
 
-  /**
-   * Closes a card when the CLI withdraws its question. The SDK aborts the callback's `signal` when the CLI sends
-   * `control_cancel_request` for that permission request (the tool was aborted, or the turn ended without our Stop)
-   * and when the query closes; nothing else tells us, and an open card would answer a promise nobody waits on. A card
-   * already answered or released is no longer in its map, so this closes nothing twice.
-   */
   private releaseOnCancel(requestId: string, signal: AbortSignal | undefined): void {
     if (!signal) return
     const release = () => {
@@ -201,7 +119,6 @@ export class ClaudeCards {
     else signal.addEventListener('abort', release, { once: true })
   }
 
-  /** Releases approvals still waiting on an answer (all, or the ones `match` picks) as denied — **never silently** */
   releaseApprovals(why: string, match?: (card: PendingApproval, requestId: string) => boolean): void {
     this.pending.release((requestId, p) => {
       p.resolve({ behavior: 'deny', message: why })
@@ -209,9 +126,7 @@ export class ClaudeCards {
     }, match)
   }
 
-  /** Releases a choice that was still waiting on an answer — **never released silently**, for the same reason as approval. */
   releaseQuestions(why: string, match?: (card: unknown, requestId: string) => boolean): void {
-    // Closed without an answer: a deny, so the tool's result reads as the failure it is
     this.questions.release((requestId, open) => {
       open.resolve({ behavior: 'deny', message: why })
       this.host.emit({ type: 'question_resolved', sessionId: this.host.sessionId, requestId })

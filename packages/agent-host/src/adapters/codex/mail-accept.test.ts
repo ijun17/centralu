@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * A wake the mailbox hands Codex is taken when `turn/start` answers (docs/agent-host/lifecycle/turn-endings-and-mail.md "The mailbox's delivery in the host"), not when the write returns:
- * a rejected `turn/start`, or a thread that never comes up, is a failure the mailbox tries again, not a delivery.
- */
 const state = vi.hoisted(() => ({
   holdStart: null as null | ((release: () => void) => void),
   startRefused: null as string | null,
@@ -46,13 +42,11 @@ describe('a wake handed to Codex', () => {
     const seen: string[] = []
     void h.sendTracked!('wake', { accepted: () => seen.push('accepted'), complete: () => seen.push('complete'), fail: (e) => seen.push(`fail:${e.message}`) })
     await tick()
-    // Written, and not yet taken
     expect(seen).toEqual([])
     release()
     await tick()
     expect(seen).toEqual(['accepted'])
 
-    // And a rejected turn/start is a failure, never an acceptance
     state.holdStart = null
     state.startRefused = 'Invalid request'
     const refused: string[] = []

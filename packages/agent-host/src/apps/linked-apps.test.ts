@@ -9,17 +9,10 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, world as toolsWorld } from '../tools/tools.test-helpers.js'
 
-/**
- * A project's app used from another machine (#1938, docs/plans/remote-hub.md §13): a hub's session finds, attaches and
- * calls a machine's project's root app, which runs and is recorded on the machine. Real hosts in one process, each with its own
- * store, sessions module, app runtime, RPC handler and server, wired as the assembly wires them; only the transport is loopback.
- */
-
 afterEach(runCleanups)
 
 const text = (r: { content: unknown[] }) => r.content.map((c) => (c as { text?: string }).text ?? '').join('\n')
 
-/** A machine with the fixture app `board` as its project's root app, and a hub linked to it */
 async function world(o: { machineApps?: true | 'before'; mail?: true } = {}) {
   const machine = await machineHost({ apps: o.machineApps ?? true })
   machine.apps!.plant(kit, 'p-remote', 'board', { root: true })
@@ -37,21 +30,17 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const { machine, hub, access, live } = await world()
     expect(await access.refreshLinked(H1)).toEqual([])
     const found = access.find(H1)
-    // Named by its id alone while no other app it can use has that id (design §12); the machine and project are its fields
     expect(found).toMatchObject({ ok: true, apps: [{ ref: 'board', project: 'remote-project', machine: 'Remote box' }] })
 
     expect(await access.attach(H1, 'Remote box/remote-project/board')).toMatchObject({ ok: true, server: 'app-board', tools: ['echo', 'peek', 'poke', 'hold'] })
     expect(hub.mgr.table.listSessions().find((s) => s.id === H1)?.pendingApproval ?? null).toBeNull()
 
-    // Read-only: no card. It ran on the machine, recorded there under the hub's session, qualified by the hub's link
     const r = await live.call('app-board', 'peek', {})
     expect(text(r)).toBe('peeked')
     const rows = machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })
     expect(rows).toMatchObject([{ tool: 'peek', status: 'ok', callerKind: 'session', callerSessionId: `${hub.id}.${H1}` }])
-    // Nothing ran on the hub: it has no such app
     expect(hub.apps!.rt.list()).toEqual([])
 
-    // A write asks in the hub session's own card, as for an app here
     const poking = live.call('app-board', 'poke', { to: 3 })
     await hub.answer('allow')
     expect(text(await poking)).toBe('poked 3')
@@ -63,8 +52,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     expect(access.find(H1)).toMatchObject({ ok: true, apps: [{ ref: 'board' }] })
     expect(await access.attach(H1, 'Remote box/remote-project/secret')).toEqual({ ok: false, unknown: true })
-    // Asked by name over the link, as a hub of an earlier build that listed it would: the machine refuses as a local session
-    // is refused (the same sentence, naming the app as `<project>/<app>`), and nothing ran
     const asked = await hub.links.get('m1')!.call('host.appCall', { session: H1, call: 'c1', projectId: 'p-remote', appId: 'secret', tool: 'peek', args: {}, waitMs: 5_000 })
     expect(asked).toMatchObject({ status: 'rejected', error: insideProjectRefusal('remote-project/secret') })
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'secret' })).toEqual([])
@@ -85,7 +72,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(linked.infos(H1).map((a) => [a.projectId, a.appId, a.root])).toEqual([['m1.p', 'board', true]])
   })
 
-  // #2755: a machine's app manifest names it; a joiner between two letters would make it pass for another app
   it("names a machine's app with no joiner in its name", async () => {
     const answer = { apps: [{ projectId: 'p', project: 'remote-project', appId: 'board', name: 'Bo\u00adard', description: '', root: true, tools: null }] }
     const linked = new LinkedApps()
@@ -102,7 +88,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     expect(await access.attach(H1, 'Remote box/remote-project/board')).toMatchObject({ ok: true })
 
-    // "Runs on Remote box" turned off in the hub's Settings → Apps: the hub routes it to the machine, which stores it
     await hub.router.handle('apps.setOff', { projectId: 'm1.p-remote', appId: 'board', off: true })
     expect(machine.apps!.rt.list().find((a) => a.appId === 'board')).toMatchObject({ status: 'stopped', off: true })
     const r = await live.call('app-board', 'peek', {})
@@ -117,7 +102,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
 
-    // Held on the machine past the first wait, then the link goes
     const holding = live.call('app-board', 'hold', {})
     await hub.answer('allow')
     await eventually(() => machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' }).some((r) => r.status === 'running'))
@@ -126,9 +110,7 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     await machine.close()
     const lost = await holding
     expect(lost.isError).toBe(true)
-    // Said once, with the whole call that asks about it, under the name the agent calls the app by
     expect(text(lost).match(/may or may not/g)).toHaveLength(1)
-    // The app tool's own shape (`call`, kernel/call-shape.ts): its arguments under `args`, the tool's under `input`
     expect(text(lost)).toContain(`app(action="call", args={app: "board", tool: "run_status", input: {"run_id":"${runId}"}})`)
 
     await eventually(() => hub.machine().status !== 'connected')
@@ -145,7 +127,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
       await eventually(() => hub.machine().status !== 'connected')
       expect(text(await live.call('app-board', 'peek', {}))).toMatch(/Remote box is not reachable.*nothing ran/)
     })
-    // Centralu's notice in its mail, which the delivery gives it at once (design §0A)
     const mail = () => hub.store.mailbox.messages.feedOf(sessionAddress(hub.id, H1), { limit: 5 }).map((m) => m.body)
     await eventually(() => mail().length > 0)
     expect(mail()).toEqual(['Remote box is reachable again; board was not called while it was away. Call it again if it is still needed.'])
@@ -169,7 +150,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     const { machine, hub, access, live } = await world()
     await access.refreshLinked(H1)
     await access.attach(H1, 'Remote box/remote-project/board')
-    // Through the app tool, which words the run id the link handed back (tools/app-tool.ts)
     const app = live.current().find((a) => a.server === 'app-board')!.name
     const holding = runTool({ ...contextFor(PARENT, toolsWorld(), { apps: { live: () => live } }), waitMs: 3_000 }, 'app', { action: 'call', args: { app, tool: 'hold' } })
     await hub.answer('allow')
@@ -195,7 +175,6 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
 
 describe('a session whose app call was refused while its host was away hears once that the host is back', () => {
   const app = (appId: string) => ({ projectId: 'p', project: 'proj', appId, name: appId, description: '', tools: [], root: true })
-  /** A machine `m1` ("Box") that lists two root apps, and a second one; `away` takes them down */
   function rig() {
     const told: [string, string][] = []
     let up = true
@@ -229,7 +208,6 @@ describe('a session whose app call was refused while its host was away hears onc
     now.mockReturnValue(1_000_001 + LINK_HOLD_MS)
     away(false)
     linked.back('m1')
-    // s3's call is one past the window, s4's exactly at it; s2's was on the other host
     expect(told).toEqual([
       ['s4', 'Box is reachable again; notes was not called while it was away. Call it again if it is still needed.'],
       ['s1', 'Box is reachable again; board and notes were not called while it was away. Call them again if they are still needed.'],

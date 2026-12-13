@@ -16,25 +16,16 @@ import { SessionMenu } from '../menus/SessionMenu.jsx'
 import { SessionMarkName } from './SessionChildRow.jsx'
 import { treeRows, type TreeRow } from '../tree.js'
 
-/**
- * One session's row in a project's list or under one of its apps (`inApp`). Redrawn only when its session, children or
- * a prop changed (`sameRow`): the list is rebuilt on every streamed piece of any session, and redrawing every row was
- * most of what the window allocated while sessions worked out of view. So callers pass stable functions.
- */
 export const SessionListRow = memo(SessionListRowView, sameRow)
 
 type Props = Parameters<typeof SessionListRowView>[0]
 
-/** `sessions` as rows of their tree, a session's children hidden while their group is folded (#666) */
 export function SessionListRows({ sessions, ...rowProps }: Omit<Props, 'row'> & { sessions: SessionSummary[] }) {
-  // `foldedGroups` is one array, so this re-renders only when it changes
   const foldedGroups = useStore((s) => s.prefs.foldedGroups)
   return treeRows(sessions, (id) => foldedGroups.includes(childrenGroupKey(id))).map((row) => <SessionListRow key={row.s.id} row={row} {...rowProps} />)
 }
 
-/** The tree is built anew each time; a row is the same when what it holds is the same objects */
 function sameRow(a: Props, b: Props): boolean {
-  // Every other prop the same value, in any order, without building anything: this runs for every row on every list draw
   for (const k in a) if (k !== 'row' && !Object.is(Reflect.get(a, k), Reflect.get(b, k))) return false
   for (const k in b) if (!(k in a)) return false
   const x = a.row
@@ -60,9 +51,7 @@ function SessionListRowView({
 }: {
   row: TreeRow
   projectId: string
-  /** The row hangs under a listed app of the project, not directly under the project */
   inApp?: boolean
-  /** Another session row was dropped on the row `rowId`: `before` says which edge */
   onReorder: (rowId: string, draggedId: string, before: boolean) => void
   focusedSessionId: string | null
   renaming: string | null
@@ -78,7 +67,6 @@ function SessionListRowView({
   const unread = isUnread(s)
   const focused = focusedSessionId === s.id
   const groupKey = childrenGroupKey(s.id)
-  // A session on another machine than its block's, a place's (#2677), names its machine on its row (owner 12-07, B12)
   const blockMachine = useProjectMachine(projectId)
   const elsewhere = s.machine && s.machine !== blockMachine ? s.machine : null
   const badge = useBadgePlace()
@@ -88,7 +76,6 @@ function SessionListRowView({
       projectId={s.projectId ?? projectId}
       nested={inApp ? depth + 1 : nested}
       level={Math.min((inApp ? 2 : 1) + depth, MAX_LEVEL) as keyof typeof INDENT}
-      // A child row is not draggable: its position states membership (#69), which a drag would not change
       draggable={renaming !== s.id && !nested}
       onReorder={(draggedId, before) => onReorder(s.id, draggedId, before)}
     >
@@ -98,7 +85,6 @@ function SessionListRowView({
           initial={s.name}
           onDone={(name) => {
             setRenaming(null)
-            // An unchanged name makes no round trip (nor a failure toast)
             if (name && name !== s.name) void renameSession(s.id, name)
           }}
         />
@@ -115,23 +101,16 @@ function SessionListRowView({
           <button
             onClick={() => focusSession(s.id)}
             onKeyDown={foldKeys(children.length > 0, childrenFolded, (next) => setGroupsFolded([groupKey], next))}
-            // Double-click renames, as in file explorers; the menu's Rename is the way for whoever does not know that
             onDoubleClick={() => setRenaming(s.id)}
             data-testid={`${inApp ? 'app-session-row' : 'session-row'}-${s.id}`}
-            // The same word an app row and the project's name row use
             aria-current={focused ? 'page' : undefined}
-            // Unread (FR-16) is the name's brightness; the attribute lets tests see it without asserting a class
             data-unread={(unread && !focused) || undefined}
-            // ROW_MENU_PAD clears the hover menu button: a name hidden under it is worse than truncated
             className={rowButton(focused, ROW_MENU_PAD)}
           >
             <SessionMarkName s={s} focused={focused} background={{ tasks: s.backgroundTasks, testId: `background-mark-${s.id}` }} />
             {elsewhere && <MachineBadgePlaceholder ref={badge.ref} machine={elsewhere} />}
             {s.starred && <StarMark testId={`star-mark-${s.id}`} />}
             <ReplacingMark sessionId={s.id} />
-            {/*
-              Merged (#69): cleaned up by the person or its starter (agent_session delete, #561)
-            */}
             {s.merged && (
               <span
                 className="shrink-0 rounded-md border border-line px-1 text-2xs leading-body text-ink-faint"
@@ -141,9 +120,6 @@ function SessionListRowView({
                 merged
               </span>
             )}
-            {/*
-              The branch's PR, read through gh (#76 stage 3); not beside merged, which says the same
-            */}
             {s.pr && !s.merged && (
               <span
                 className="shrink-0 rounded-md border border-line px-1 text-2xs leading-body text-ink-faint"
@@ -154,12 +130,6 @@ function SessionListRowView({
                 {s.pr.state === 'closed' ? ' ✕' : ''}
               </span>
             )}
-            {/*
-              Background work (#290) is the mark's dot
-            */}
-            {/*
-              No unread dot: the mark and the name's brightness already say it
-            */}
           </button>
           {elsewhere && (
             <MachineBadge
@@ -169,19 +139,14 @@ function SessionListRowView({
               style={badge.at ? { left: badge.at.left, top: badge.at.top } : undefined}
             />
           )}
-          {/*
-            One labeled menu, not icons (SessionMenu)
-          */}
           <span
             className={rowMenuSpot(sessionMenu?.id === s.id)}
             data-testid={`session-actions-${s.id}`}
           >
-            {/* No tooltip, as the project's ⋯ */}
             <button
               type="button"
               aria-label={`Actions for ${s.name}`}
               onClick={(e) => {
-                // Read now: React clears currentTarget once the handler returns
                 const el = e.currentTarget
                 setSessionMenu((cur) => (cur?.id === s.id ? null : { id: s.id, el }))
               }}

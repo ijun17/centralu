@@ -3,26 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
-/**
- * Usage with no session running (#726). The SDK puts the usage call only on a Query, so a host nobody had a session on
- * (a linked machine, mostly) answered "A running session is required to read usage". The adapter now starts a probe
- * session for the read and stops it right after. The SDK and the CLI's `auth status` are fakes here, so what is checked
- * is only what the adapter does around them.
- */
 const fake = vi.hoisted(() => ({
-  /** `claude auth status --json` output */
   status: '{}',
-  /** The queries the SDK was asked to start, with whether each was closed */
   queries: [] as { closed: boolean }[],
-  /** How many asks of usage fail before one answers (the CLI is still starting) */
   failFirst: 0,
-  /** What the SDK was started with, per query */
   options: [] as Record<string, unknown>[],
-  /** Replaces the usage call: an SDK without it (`null`) */
   noUsageCall: false,
-  /** The CLI leaves this long after it is closed, as on Windows where it keeps its folder until then */
   exitDelayMs: 0,
-  /** Whether the probe's folder was still there when the process left */
   folderAtExit: null as boolean | null,
 }))
 
@@ -36,7 +23,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     let endStream = () => {}
     const q = {
       closed: false,
-      // Quiet until closed, then ended, as the CLI's stream is once its process has left
       [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<unknown>>((r) => (endStream = () => r({ value: undefined, done: true }))) }),
       interrupt: async () => {},
       close: () => {
@@ -64,7 +50,6 @@ vi.mock('../../env-path.js', () => ({ whichTool: () => '/usr/local/bin/claude' }
 
 const { ClaudeAdapter } = await import('./index.js')
 
-/** An adapter whose probe gives up fast, so a failure does not take the 12 s it is allowed in the app */
 const quick = () => new ClaudeAdapter({ probeAskMs: 60, probeRetryMs: 10 })
 
 const LOGGED_IN = JSON.stringify({ loggedIn: true, orgId: 'org-1', email: 'person@example.com', subscriptionType: 'max' })
@@ -119,7 +104,6 @@ describe('claude usage with no session running (#726)', () => {
     expect(o.permissionMode).toBe('default')
     expect(o.mcpServers).toBeUndefined()
     expect(JSON.stringify(o.settings)).toContain('typescript-lsp')
-    // The folder is a temporary one of its own
     expect(String(o.cwd)).toContain('centralu-usage-probe-')
   })
 
@@ -130,7 +114,6 @@ describe('claude usage with no session running (#726)', () => {
     const adapter = new ClaudeAdapter()
     const seen: unknown[] = []
     const reading = adapter.listUsage()
-    // The probe's query is up as soon as it is created, and nobody else may borrow it
     await vi.waitFor(() => expect(fake.options.length).toBe(1))
     seen.push(ClaudeAdapter.lastQuery)
     await reading
@@ -170,7 +153,6 @@ describe('claude usage with no session running (#726)', () => {
       expect(fake.queries[0]!.closed).toBe(true)
       expect(existsSync(String(fake.options[0]!.cwd))).toBe(false)
       expect(log.mock.calls.flat().join('\n')).toContain('a probe session could not read usage: still starting')
-      // The failure stands: a meter that asks again does not start another process
       await expect(adapter.listUsage()).rejects.toThrow('still starting')
       expect(fake.queries).toHaveLength(1)
     } finally {
@@ -254,7 +236,6 @@ describe('the account claude reports (#726)', () => {
     expect(a.fingerprint).toMatch(/^[0-9a-f]{32}$/)
     expect(JSON.stringify(a)).not.toContain('example.com')
     expect(JSON.stringify(a)).not.toContain('org-1')
-    // The same account on another machine, however the email is cased, is the same
     fake.status = JSON.stringify({ loggedIn: true, orgId: 'org-1', email: 'Person@Example.com' })
     expect((await new ClaudeAdapter().account()).fingerprint).toBe(a.fingerprint)
   })

@@ -3,11 +3,6 @@ import { MachineStatusMark } from '../../machines/MachineStatusMark.jsx'
 import { RowMenu } from './RowMenu.jsx'
 import { MenuItem } from '../../../components/Menu.jsx'
 
-/**
- * Where Add project adds the folder, once a machine is linked (#734): this computer (the folder picker), or a linked
- * machine (its path typed in AddRemoteProjectDialog). A machine not connected is listed but cannot be picked, since
- * its host checks the path; its state mark says why.
- */
 export function AddProjectMachines({
   open,
   machines,
@@ -19,7 +14,6 @@ export function AddProjectMachines({
   machines: string[]
   anchorEl: HTMLElement | null
   onClose: () => void
-  /** null: this computer */
   onPick: (machine: string | null) => void
 }) {
   const info = useStore((s) => s.machines)

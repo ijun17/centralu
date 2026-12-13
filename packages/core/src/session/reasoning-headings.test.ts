@@ -29,7 +29,6 @@ describe('splitRunTogetherHeadings (#1464)', () => {
     for (const text of ['`**x****y**`', 'run `**A****B**` now', '``**x****y**``', '```\n**A****B**\n```', '~~~sh\n**A****B**\n~~~\n']) {
       expect(splitRunTogetherHeadings(text)).toBe(text)
     }
-    // Prose around the code is still mended, and the block ends where its fence does
     expect(splitRunTogetherHeadings('**A****B** and `**x****y**`\n```\n**C****D**\n```\n**E****F**')).toBe(
       '**A**\n\n**B** and `**x****y**`\n```\n**C****D**\n```\n**E**\n\n**F**',
     )

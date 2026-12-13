@@ -4,11 +4,9 @@ import { useCopied } from './useCopied.js'
 import { APP_VERSION } from '@cc/protocol/client'
 import type { Platform } from '@cc/platform/ports'
 
-/** The host cuts each field too; this keeps a long stack from making it refuse the whole report */
 const REPORT_FIELD_MAX = 20_000
 const cut = (s: string) => s.slice(0, REPORT_FIELD_MAX)
 
-/** To the host's log, which outlives a reload. Never throws: that would be a second crash on the crashed screen */
 export function reportCrash(platform: Platform | null | undefined, thrown: unknown, componentStack: string | null | undefined): void {
   try {
     const error = thrown instanceof Error ? thrown : null
@@ -20,15 +18,9 @@ export function reportCrash(platform: Platform | null | undefined, thrown: unkno
         version: APP_VERSION,
       })
       .catch(() => {})
-  } catch {
-    // A platform without the call, or a port that throws at once: the console line is all there is
-  }
+  } catch {}
 }
 
-/**
- * Shows what crashed, where, and Reload instead of the blank page React leaves. No automatic recovery: a render that
- * crashes again would only flicker. A class because hooks have no componentDidCatch.
- */
 export class ErrorBoundary extends Component<{ children: ReactNode; platform: Platform }, { error: Error | null }> {
   override state: { error: Error | null } = { error: null }
 

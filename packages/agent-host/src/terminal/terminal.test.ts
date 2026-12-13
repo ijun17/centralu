@@ -11,20 +11,10 @@ import { releaseEnded, spawnPty } from './pty-slot.js'
 import { ownProcesses, pidIn } from '../process.test-helpers.js'
 import { useWarmProcessTable } from '../os/process-table.test-helpers.js'
 
-// Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
-
-/**
- * The terminal has one core rule: **its identity is its cwd.**
- *
- * So switching sessions within the same project keeps the same terminal going, and a git
- * worktree session (a different cwd) automatically gets its own terminal. This checks that rule,
- * plus how it behaves when a shell dies or fails to launch.
- */
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'cc-term-'))
 
-/** Checks only the rules, without launching a real shell — what is under test is the grouping logic, not the shell */
 function fakePty() {
   const spawned: { cwd: string; cols: number; rows: number }[] = []
   const instances: {
@@ -63,7 +53,6 @@ describe('a terminal is grouped by cwd', () => {
 
     const cwd = tmp()
     const a = svc.create(cwd, 80, 24)
-    // Querying again after switching sessions still returns the same terminal (nothing new is launched)
     expect(svc.list(cwd).map((t) => t.id)).toEqual([a.id])
     expect(fake.spawned).toHaveLength(1)
   })
@@ -134,18 +123,10 @@ describe('multiple terminals', () => {
     svc.close(second.id)
 
     expect(fake.instances[1]!.kill).toHaveBeenCalled()
-    // Deleting number 2 and leaving 1 and 3 would confuse anyone counting
     expect(svc.list(cwd).map((t) => t.title)).toEqual(['Terminal 1', 'Terminal 2'])
     expect(svc.list(cwd).map((t) => t.id)).not.toContain(second.id)
   })
 
-  /*
-   * A dev server started from an interactive shell is in a process group of its own (job control),
-   * and one that ignores the hang-up a closing terminal sends used to be left running with its port.
-   * The "shell" here is a real process standing in for a pty's shell: it leads its own session as
-   * node-pty's does, ignores TERM as an interactive shell does, and ends on HUP. Signals and sessions are not Windows':
-   * its counterpart is the next test, with a real pty.
-   */
   it.skipIf(process.platform === 'win32')('closing one also ends a server started from its shell that ignores the hang-up', async () => {
     const dir = tmp()
     const pidFile = join(dir, 'server.pid')
@@ -167,7 +148,6 @@ describe('multiple terminals', () => {
           onExit: (cb: (e: { exitCode: number }) => void) => void shell.once('exit', (code) => cb({ exitCode: code ?? 0 })),
           write: () => {},
           resize: () => {},
-          // By the handle: Node sends nothing to a shell that has already exited
           kill: (signal = 'SIGHUP') => void shell.kill(signal as NodeJS.Signals),
         }
       },
@@ -176,7 +156,6 @@ describe('multiple terminals', () => {
     stubPty(svc, mod)
     const t = svc.create(dir, 80, 24)
     const server = await pidIn(pidFile, 5_000)
-    // The server is known by its number only; once this test has seen it end, the number is not ours to signal (#1308)
     const own = ownProcesses()
     try {
       svc.close(t.id)
@@ -184,17 +163,11 @@ describe('multiple terminals', () => {
       expect(own.alive(shells[0]!.pid!)).toBe(false)
       expect(own.alive(server)).toBe(false)
     } finally {
-      shells[0]!.kill('SIGKILL') // its handle: nothing is sent once the shell has exited
+      shells[0]!.kill('SIGKILL')
       own.end([server])
     }
   }, 30_000 * SLOW)
 
-  /*
-   * The same on Windows (#849), with the real pty (ConPTY) and the real shell a tab runs (PowerShell). The server is
-   * typed at the prompt and ignores the hang-up its closing console sends; the two processes under it were started
-   * outside every job and have no console (`plantTreeScript`), so closing the pty never reaches them and only the tree
-   * kill does.
-   */
   it.runIf(process.platform === 'win32')('on Windows, closing one ends its shell, a server started from it and what that server started', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-term-tree-'))
     const pidFile = join(dir, 'pids')
@@ -209,17 +182,13 @@ describe('multiple terminals', () => {
     }
     const svc = new TerminalService(() => {}, recording)
     let pids: number[] = []
-    // Not in a `finally`: an error there would replace the assertion that failed
     onTestFinished(async (test) => {
-      // A test that gave up waiting for the tree (a loaded machine) leaves the typed command to run later: the tab's own tree
-      // kill ends it with the shell, and the pid file names what it planted since, which `pids` does not hold (#1644)
       svc.disposeAll()
       await cleanUp([...new Set([...pids, ...treePids(pidFile)])], test)
     })
     const t = svc.create(dir, 120, 30)
     expect(shells).toHaveLength(1)
     pids = [...shells]
-    // Typed once the prompt is up; PowerShell with a profile takes seconds on a loaded runner
     await settle(() => t.history(), (h) => /PS .*>/.test(h), 60_000)
     svc.input(t.id, `& '${process.execPath}' '${plantTreeScript(dir)}' '${pidFile}' 2\r`)
     const tree = await settle(() => treePids(pidFile), (p) => p.length === 3, 30_000)
@@ -231,10 +200,6 @@ describe('multiple terminals', () => {
     expect(await settle(() => pids.filter(isAlive), (left) => left.length === 0, 15_000)).toEqual([])
   }, 120_000 * SLOW)
 
-  /*
-   * #849: with the ConPTY of Windows, every tab left its console host (`conhost.exe`, ~7 MB) running until the host
-   * exited, since node-pty never closes a pseudoconsole whose shell has ended.
-   */
   it.runIf(process.platform === 'win32')('on Windows, closing one ends the console host it started', async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-term-conhost-')))
     const ptyModule = createRequire(import.meta.url)('node-pty') as PtyModule
@@ -278,17 +243,10 @@ describe('when a shell ends or fails to launch', () => {
 
     const again = svc.restart(h.id, 80, 24)!
     expect(again.alive).toBe(true)
-    // The history is the clue to what led to this — it is never erased
     expect(again.history()).toContain('traces of earlier work')
     expect(fake.spawned).toHaveLength(2)
   })
 
-  /*
-   * The bug where restart was effectively a button that killed the terminal forever.
-   * The killed old shell's onExit arrives late, **after** the new shell has already taken the
-   * slot, and that callback unconditionally cleared the pty, marking the just-launched new shell
-   * as dead.
-   */
   it('a late exit from the old shell does not overwrite the new shell', () => {
     const fake = fakePty()
     const seen: { terminalId: string; data?: string; exitCode?: number | null }[] = []
@@ -300,18 +258,14 @@ describe('when a shell ends or fails to launch', () => {
     svc.restart(h.id, 80, 24)
     expect(fake.instances[0]!.kill).toHaveBeenCalled()
 
-    // The onExit resulting from the kill only arrives now
     fake.instances[0]!.emitExit(0)
 
-    // The new shell has to stay alive, and no broadcast claiming it died is allowed either
     expect(svc.list(cwd)[0]!.alive).toBe(true)
     expect(seen.some((e) => e.exitCode !== undefined)).toBe(false)
 
-    // The old shell's last-gasp output does not mix into the new screen either
     fake.instances[0]!.emitData('dying words')
     expect(svc.list(cwd)[0]!.history()).not.toContain('dying words')
 
-    // The genuine new shell's exit is still delivered as-is
     fake.instances[1]!.emitExit(1)
     expect(svc.list(cwd)[0]!.alive).toBe(false)
     expect(seen.some((e) => e.exitCode === 1)).toBe(true)
@@ -332,7 +286,6 @@ describe('when a shell ends or fails to launch', () => {
     expect(seen.some((e) => e.data?.includes('posix_spawnp failed'))).toBe(true)
   })
 
-  /** It was only written to the history: the screen, already attached, waited for a shell that never came (#428) */
   it('says so on screen and ends the stream when node-pty itself does not load', () => {
     const seen: { terminalId: string; data?: string; exitCode?: number | null }[] = []
     const svc = new TerminalService((e) => seen.push(e))
@@ -350,7 +303,6 @@ describe('when a shell ends or fails to launch', () => {
 })
 
 describe('shell selection', () => {
-  // shellPath is the macOS and Linux login shell; a Windows tab never asks for it (interactiveShell, next test)
   it.skipIf(process.platform === 'win32')('picks the shell the user actually uses (so their aliases and prompt show up as-is)', () => {
     expect(shellPath()).toMatch(/\/(zsh|bash|sh|fish)$/)
   })
@@ -365,10 +317,6 @@ describe('shell selection', () => {
     expect(interactiveShell('darwin')).toEqual({ file: shellPath(), args: ['-l'] })
   })
 
-  /*
-   * Windows (#14), simulated. Windows PowerShell 5.1 has no `-l`: it read it as the start of
-   * `-Command`, failed and exited, so the tab died and the Run button never ran anything.
-   */
   it('on Windows a tab runs PowerShell 7 when it is installed, with no -l', () => {
     const shell = interactiveShell('win32', {}, (name) => (name === 'pwsh' ? 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' : null))
     expect(shell).toEqual({ file: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', args: ['-NoLogo'] })
@@ -380,7 +328,6 @@ describe('shell selection', () => {
     expect(shell.args).not.toContain('-l')
   })
 
-  /** A relative SystemRoot or ComSpec was used as it was: Windows looks such a path up in the project folder first (#428) */
   it('on Windows never starts a shell from a relative SystemRoot or ComSpec', () => {
     expect(interactiveShell('win32', { SystemRoot: 'Windows' }, () => null).file).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
     expect(commandShell('npm test', 'win32', { ComSpec: 'cmd.exe', SystemRoot: '' }).file).toBe('C:\\Windows\\System32\\cmd.exe')
@@ -390,15 +337,10 @@ describe('shell selection', () => {
     expect(commandShell('npm run dev', 'linux')).toEqual({ file: shellPath(), args: ['-lc', 'npm run dev'] })
     expect(commandShell('npm run dev -- --port 3000', 'win32', { ComSpec: 'C:\\Windows\\system32\\cmd.exe' })).toEqual({
       file: 'C:\\Windows\\system32\\cmd.exe',
-      // One string: node-pty passes it verbatim, so the command is not re-quoted on its way to cmd
       args: '/d /s /c "npm run dev -- --port 3000"',
     })
   })
 
-  /*
-   * #849, simulated: Windows' own ConPTY left a conhost.exe per tab and per command, so a pty on Windows asks for the one
-   * node-pty ships. A bundle without its DLL still starts a shell, on Windows' own.
-   */
   it("on Windows a pty runs on the ConPTY node-pty ships, and on Windows' own when that one cannot load", () => {
     const asked: Record<string, unknown>[] = []
     const mod = (fail: string | null): PtyModule => ({
@@ -420,15 +362,9 @@ describe('shell selection', () => {
       error.mockRestore()
     }
     expect(asked).toEqual([opts, { ...opts, useConptyDll: true }, { ...opts, useConptyDll: true }, opts])
-    // Any other failure is the shell's own and would fail the same way again
     expect(() => spawnPty(mod('File not found: '), launch, {}, true)).toThrow('File not found')
   })
 
-  /*
-   * #849, simulated: node-pty frees nothing of a Windows pty that ended (its pipes and its output thread), so the slot
-   * does. Those are node-pty's private fields: a pty without them is left alone, and a missing one is said once, never
-   * thrown. The real thing is measured in commands.test.ts.
-   */
   it("lets go of an ended Windows pty's pipes and output thread, and never throws over node-pty's internals", () => {
     const freed: string[] = []
     const internals = {
@@ -442,10 +378,8 @@ describe('shell selection', () => {
 
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      // A Unix pty, the keeper's or a test's: nothing to free, nothing said
       releaseEnded(pty)
       expect(error).not.toHaveBeenCalled()
-      // node-pty's Windows pty without what it is expected to have: said once, never thrown
       class WindowsTerminal {}
       expect(() => releaseEnded(Object.assign(new WindowsTerminal(), pty))).not.toThrow()
       expect(() => releaseEnded({ ...pty, _agent: { _inSocket: { destroy: () => { throw new Error('gone') } } } } as never)).not.toThrow()
@@ -456,25 +390,10 @@ describe('shell selection', () => {
   })
 })
 
-/**
- * Substitutes a fake node-pty.
- * Launching a real shell would leave a test at the mercy of the environment (shell
- * configuration, login scripts) — real PTY behavior is checked separately in an L3 smoke test.
- */
 function stubPty(svc: TerminalService, mod: unknown): void {
   ;(svc as unknown as { loadPty: () => unknown }).loadPty = () => mod
 }
 
-/**
- * Opening a terminal has to be noticeably fast.
- *
- * This used to call ensureToolPath() on every create(), launching a whole login shell, which cost
- * 1 to 4 seconds to open a single terminal (measured on the test runner). To the user, clicking
- * "+ add" would look like nothing happened for a long while.
- * A test that measures time is fragile, so the budget here is set generously, catching only a
- * regression on the scale of "relaunching a shell" (one shell probe takes about 1 second; the
- * budget here is 1.5 seconds for three).
- */
 describe('open speed', () => {
   it('opening several in a row does not repeat the shell probe', () => {
     const fake = fakePty()

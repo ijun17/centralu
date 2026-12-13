@@ -3,12 +3,6 @@ import { call, FILL } from '../kernel/call-shape.js'
 import type { MailView, Owing, Replied, ReplyKind } from '../mail/port.js'
 import { partyText, quotedFirstLine } from './mail-reading.js'
 
-/* What the mail tool's send and reply say they did (docs/plans/mail-kinds.md §1.3) */
-
-/**
- * What a send did (W12; W24 with `note` for a session that was handed off), and the answer the caller still owes its reader.
- * `readable`: the recipient's id as the caller reads it, when the caller may read that session (#2749 item 5), else null
- */
 export function sentText(sent: { id: string; to: string } & Owing, kind: 'ask' | 'note', note: string | undefined, ops: MailView, readable: string | null): string {
   const asks = kind === 'ask'
   const to = partyText(sent.to, ops)
@@ -23,7 +17,6 @@ export function sentText(sent: { id: string; to: string } & Owing, kind: 'ask' |
   return head + owes + toPerson(sent, asks)
 }
 
-/** What a reply did, in the result's words (§1.3) */
 export function replied(r: Replied & Owing, kind: ReplyKind, ops: MailView): string {
   const to = partyText(r.to, ops)
   const owes = r.owed ? ` ${r.owed.id} ${quotedFirstLine(r.owed)} still waits for your answer.` : ''
@@ -37,7 +30,6 @@ export function replied(r: Replied & Owing, kind: ReplyKind, ops: MailView): str
   return `Answered ${r.ended.id} ${quotedFirstLine(r.ended)} from ${partyText(r.ended.sender, ops)} as ${r.id}: it no longer waits on you.${withdrawn}${owes}`
 }
 
-/** After a mail to the person (§1.3): it reads Markdown, and an ask's card is closed by its sender when they answer in the conversation */
 export function toPerson(sent: { id: string; to: string }, asks: boolean): string {
   if (!isPerson(sent.to)) return ''
   return ` The person reads it as Markdown.${asks ? ` If they answer in the conversation instead of on its card, close it: ${call('mail', 'handled', { mailId: sent.id })}.` : ''}`

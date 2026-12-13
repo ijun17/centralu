@@ -3,11 +3,6 @@ import { trimmed } from '../../kernel/json-value.js'
 import { call, FILL } from '../../kernel/call-shape.js'
 import { flowAnswer, command, proposal } from './command.js'
 
-/*
- * The person's preferences, through the window's own calls (#1219): only the reversible settings the window offers have a
- * field; trust, approval rules and what widens agents' reach have none. And proposing a skill, which the person approves.
- */
-
 const CHANGES = z
     .object({
       theme: z.string().optional().describe('A theme by id or name. It sets the dark or light side by its base and shows that side.'),

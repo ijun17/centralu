@@ -13,7 +13,6 @@ import {
 import { APP_MIME, PANEL_MIME, PROJECT_MIME, SESSION_MIME } from '../sidebar/reorder.js'
 import { PANEL_TAB_MIME } from '../../store/panelLayout.js'
 
-// A drop and `@` autocomplete must give the tool the same sentence
 describe('appendPath', () => {
   it('attaches directly to an empty composer', () => {
     expect(appendPath('', 'src/a.ts')).toBe('@src/a.ts ')
@@ -38,7 +37,6 @@ describe('appendPath', () => {
   })
 })
 
-// By `types` alone (#19): `getData()` is empty during `dragover`, so a check through it would refuse every drop silently
 describe('what is being dragged', () => {
   const dt = (types: string[]) => ({ types }) as unknown as DataTransfer
 
@@ -58,7 +56,6 @@ describe('what is being dragged', () => {
   })
 })
 
-// The session panel (#116) shares its surface with reordering drags; a types array settles which it takes, no browser needed
 describe('is this a drag the panel should accept', () => {
   it('accepts a file dragged from the OS', () => {
     expect(isFileDrag(['Files'])).toBe(true)
@@ -83,7 +80,6 @@ describe('is this a drag the panel should accept', () => {
   })
 })
 
-// #286: WebKit adds a dragged grid panel's screenshots as `Files`, which must not attach to the panel it lands on
 describe('a drag that started inside the app is never a file from the OS', () => {
   const dt = (types: string[]) => ({ types }) as unknown as DataTransfer
 

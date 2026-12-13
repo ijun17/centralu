@@ -13,18 +13,6 @@ import { resolveCommand, type ToolLaunch } from '../../tool-launch.js'
 import type { Redact } from './secrets.js'
 import { StreamTransport } from './stream-transport.js'
 
-/**
- * One app process (M4 A-3) — starts it, connects over MCP, records what it says, and ends it.
- *
- *   fd 0/1  host = MCP client, app = server (our StreamTransport, generation probing in place)
- *   fd 2    the app's stderr → the app's own log file (secret values masked)
- *   fd 3    the broker pipe — the host is the server, the app is the client (A-4 opens the broker
- *           server on top of it)
- *
- * Lifecycle rules (when to start, when to stop, how many times to revive it) do not live here — the
- * runtime decides that. This file knows only the physics of "a process, started once".
- */
-
 export type SpawnSpec = {
   command: string
   args: readonly string[]
@@ -32,50 +20,21 @@ export type SpawnSpec = {
   env: NodeJS.ProcessEnv
   logPath: string
   logMaxBytes: number
-  /** Masks secret values: in the log, and in the text of a failed start (`AppStartError`) */
   redact: Redact
-  /** The spec generation discovered last time for this app — skips the probe if present */
   prior?: PriorDiscovery
   probeTimeoutMs: number
   connectTimeoutMs: number
-  /** After a failed start, how long to wait for the process to exit before writing the reason (`RuntimeTiming.startExitWaitMs`) */
   exitWaitMs: number
-  /**
-   * Opens the broker server on fd 3 — right after starting, before the connection. The app has to be
-   * able to call the broker from within its very first tool call. Closed with the function this
-   * returns (together with the shutdown rule).
-   */
   serveFd3?: (fd3: Socket, note: (line: string) => void) => () => void
-  /**
-   * The process is spawned, before it is ready (#839): whoever must be able to stop it while it starts (the host
-   * quitting) learns of it here, not only once it answers
-   */
   onSpawn?: (proc: AppProcess) => void
 }
 
-/**
- * How long an app's exit waits for `close` (every pipe closed) before it is reported anyway. Shorter than an agent's
- * `EXIT_AFTER_OUTPUT_MS`: a failed start waits only `RuntimeTiming.startExitWaitMs` (250 ms) for the exit, and the
- * reason it reports needs the stderr flushed by then.
- */
 const EXIT_AFTER_CLOSE_MS = 150
 
-/**
- * How long a stop waits for the app's exit, past its kill, before it gives up on it (#1818): what it left running is
- * swept, and an `awaitTree` caller goes on, only once it has exited. Generous, since a loaded machine reports an exit
- * seconds late; bounded, since an app the kill cannot end would otherwise hold an app's or a project's removal forever
- * with nothing on screen saying why. That caller's folder step then fails with its own error.
- */
 export const EXIT_WAIT_MS = 30_000
 
 export type ExitInfo = { code: number | null; signal: string | null; error: string | null }
 
-/**
- * The app failed to start — carries a reason a person can read (`message`: the headline plus the
- * tail of stderr), and **also** keeps the two parts separately (C-6). An error bundle needs to show
- * "what happened" and "what the app printed" separately without having to split the text apart
- * again.
- */
 export class AppStartError extends Error {
   constructor(
     message: string,
@@ -89,16 +48,12 @@ export class AppStartError extends Error {
 export class AppProcess {
   readonly startedAt = Date.now()
   readonly client: Client
-  /** The tool list received on connection (the raw text, before filtering) — asked once per process */
   tools: Tool[] = []
   exit: ExitInfo | null = null
-  /** Fires when the process ends while we are not the ones stopping it — the runtime counts this as a crash */
   onUnexpectedExit?: (reason: string) => void
-  /** Why this host stopped it (`AppLifecycle.halt`), once it did: what a call it cut off is told, rather than the pipe's end */
   stoppedFor: string | null = null
 
   private stopping: Promise<void> | null = null
-  /** Settles once it has exited (or `EXIT_WAIT_MS` has passed) and, on Windows, what it left running is collected (`stop`) */
   private leftovers: Promise<void> | null = null
   private exitWaiters: (() => void)[] = []
   private closeFd3Server: (() => void) | null = null
@@ -108,28 +63,15 @@ export class AppProcess {
     readonly fd3: Socket | null,
     readonly log: AppLog,
     probeTimeoutMs: number,
-    /** Its start and exit times (`spawnGrouped`): how Windows tells what it left behind (`collectLeftovers`) */
     private readonly started: GroupedChild,
   ) {
     this.client = new Client(
       { name: CLIENT_INFO.name, version: CLIENT_INFO.version },
-      /*
-       * **The generation is stated explicitly.** The v2 client's default is the 2025 spec (S-4:
-       * connecting with the default even spoke legacy to a 2026-07-28 server). `auto` asks with
-       * `server/discover`, and if there is no answer or the method is unrecognized, it falls back to
-       * the old `initialize` — this connects to servers of either generation.
-       */
       { versionNegotiation: { mode: 'auto', probe: { timeoutMs: probeTimeoutMs } }, capabilities: {} },
     )
     const settle = (info: ExitInfo) => {
       if (this.exit) return
       this.exit = info
-      /*
-       * 'exit' can arrive before stderr has finished flowing out — and it is exactly the last line
-       * that carries the crash reason. This waits briefly for 'close' (every pipe closed), but if a
-       * grandchild the app spawned inherited the pipe and is holding it open, 'close' never comes. So
-       * a short cap is used instead.
-       */
       const finish = () => {
         this.log.flush()
         this.log.note(`exited (${describeExit(info)})`)
@@ -143,55 +85,23 @@ export class AppProcess {
     child.once('exit', (code, signal) => settle({ code, signal, error: null }))
     child.once('error', (e) => settle({ code: null, signal: null, error: e.message }))
     child.stderr?.on('data', (chunk: Buffer) => this.log.stderr(chunk))
-    // So a pipe error (EPIPE and similar) never becomes an unhandled exception in the host — 'exit' is what reports the ending
     child.stdin?.on('error', () => {})
     fd3?.on('error', () => {})
   }
 
-  /**
-   * "Started" means starting the process, connecting, and reading the tool list — all three.
-   *
-   * Why the tool list is read here (S-6): a server that had failed to start still had **a live
-   * process**, and returned nothing but `-32603` for every request. If success were judged by the
-   * connection alone, that app would look started while every call fails for no visible reason. It
-   * only counts as started once the tool list comes back — if it does not, that failure itself
-   * becomes the reason shown to a person and the building agent.
-   */
   static async start(spec: SpawnSpec): Promise<AppProcess> {
     const log = new AppLog(spec.logPath, spec.logMaxBytes, spec.redact)
     log.note(`starting: ${spec.command} ${spec.args.join(' ')}`)
     let launch: ToolLaunch = { command: spec.command, args: [] }
     let started: ReturnType<typeof spawnGrouped>
     try {
-      // Windows: `npx` is `npx.cmd`, which cannot be spawned without a shell (tool-launch.ts); a path is the app folder's
       launch = resolveCommand(spec.command, spec.env, undefined, spec.cwd)
       started = spawnGrouped(launch.command, [...launch.args, ...spec.args], {
         cwd: spec.cwd,
         env: withUtf8Python(spec.env),
-        /*
-         * fd 3 is the broker pipe, and the one stdio pipe used in both directions. On Windows a plain
-         * 'pipe' reaches the child as a synchronous handle, and Windows serialises I/O on a
-         * synchronous handle: the app's read waiting on fd 3 holds back its own write of the request,
-         * so the host never sees it and every broker call timed out (the first Windows test run,
-         * #14). 'overlapped' hands the child an overlapped handle, which Node's net.Socket reads and
-         * writes at once; off Windows it is the same as 'pipe'. stdin and stdout each go one way.
-         */
         stdio: ['pipe', 'pipe', 'pipe', 'overlapped'],
-        /*
-         * Gives it its own process group. kill-tree never signals the host's own group, so without a
-         * separate group there would be no way to end the app and its descendants group-wide.
-         *
-         * Not on Windows (#14): there `detached` means DETACHED_PROCESS, which leaves the app with no
-         * console at all, so every console program it starts opens a visible window of its own. Windows
-         * has no groups to gain, and its tree is ended with `taskkill /T` (kill-tree.ts). Attached and
-         * hidden, the app shares the host's windowless console (`spawnGrouped`).
-         */
       })
     } catch (e) {
-      /*
-       * A spawn that fails before there is a process (EINVAL for a `.cmd` on Windows, #849) throws instead of reporting
-       * an 'error': it is a failed start like any other, with the log closed rather than held open for good.
-       */
       const shim = /\.(cmd|bat)$/i.test(launch.command) ? ' (a .cmd or .bat that is not a package manager shim needs a shell: name the program it starts)' : ''
       const head = spec.redact(`could not run ${launch.command}: ${(e as Error).message}${shim}`)
       log.note(head)
@@ -207,17 +117,7 @@ export class AppProcess {
       log.note(`ready: pid ${child.pid} era ${proc.client.getProtocolEra()} (${proc.client.getNegotiatedProtocolVersion()})${spec.prior ? ' via cached verdict' : ''}`)
       return proc
     } catch (e) {
-      /*
-       * The reason the connection broke is usually the process dying, and that fact needs to be
-       * stated first. Measured: for an app that immediately does `exit(3)`, the SDK's "connection
-       * closed during the server/discover probe" arrived before news of the exit — reading that
-       * message alone makes it look like the generation probe itself is the problem.
-       */
       await proc.waitExit(spec.exitWaitMs)
-      /*
-       * Masked like the stderr lines in the log (`AppLog`): the text is the app's own (an error its tool list threw), and
-       * it goes on to the list, the error bundle, a check report and a caller's refusal.
-       */
       const head = proc.exit ? `exited before it was ready (${describeExit(proc.exit)})` : spec.redact((e as Error).message)
       const reason = proc.reason(head)
       const stderr = proc.log.tailLines()
@@ -226,7 +126,6 @@ export class AppProcess {
     }
   }
 
-  /** So the next startup can connect without probing — the generation discovered (S-4's `connect({ prior })`) */
   verdict(): PriorDiscovery | undefined {
     const era = this.client.getProtocolEra()
     if (era === 'modern') {
@@ -240,20 +139,7 @@ export class AppProcess {
     return this.exit === null
   }
 
-  /**
-   * The shutdown rule (S-5, docs/apps/trust-lifecycle-calls.md Stop row; KL10: docs/runtime-lessons/stopping-process-trees.md).
-   * **Stdin and fd 3 are closed together:** stdin alone did not end the app (a Node app's fd 3 socket and the Python SDK's read
-   * thread held it open, measured); with both closed a well-built app ends on its own (Node 11 ms, Python 2-7 ms). If it does not
-   * within the grace period, **its descendants** are ended too. A group we created (detached) is collected group-wide even after
-   * a clean exit: SIGTERM, then SIGKILL (`stopGroup`; a helper that ignores SIGTERM is otherwise orphaned under launchd); a live
-   * group's pgid is not reused, so this never reaches another's group. Windows has no groups: what the app left is found by
-   * parent links and ended (`collectLeftovers`, a process listing of ~0.5 s, so by default it runs after this returns) once the app has exited, as only
-   * then is the window of its leftovers known. `awaitTree` waits for that, for a caller about to move or delete the app's folder (Windows refuses
-   * while a process has it as its working directory), and for the app's own exit up to `EXIT_WAIT_MS` (#1818): on a loaded
-   * machine the exit can land after both waits.
-   */
   stop(graceMs: number, opts: { awaitKill?: boolean; awaitTree?: boolean } = {}): Promise<void> {
-    // A stop already under way, started by someone who did not wait for the tree: this caller still does
     if (this.stopping) return opts.awaitTree ? this.stopping.then(() => this.leftovers ?? undefined) : this.stopping
     this.stopping = (async () => {
       void this.client.close().catch(() => {})
@@ -274,13 +160,11 @@ export class AppProcess {
       })
       this.leftovers = leftovers
       if (opts.awaitTree) await leftovers
-      // The log stays open for the notes above, if they come after this returns
       void leftovers.finally(() => this.log.close())
     })()
     return this.stopping
   }
 
-  /** The failure text plus the last lines the app left on stderr — read by a person and the building agent */
   reason(head: string): string {
     const tail = this.log.tail()
     return tail ? `${head}\n--- stderr (last lines) ---\n${tail}` : head
@@ -293,10 +177,6 @@ export class AppProcess {
       this.exitWaiters.push(() => reject(new Error(`exited before it was ready (${describeExit(this.exit!)})`)))
     })
     died.catch(() => {})
-    /*
-     * An app that broke its connection (#2680) is a dead app, whether or not its process ends: reported as an exit is (`onUnexpectedExit`), so the
-     * lifecycle counts the failure and stops the process (`crashed`); while it starts, the connect that fails stops it. Its log names what it wrote
-     */
     const onBroken = (why: string) => {
       this.log.note(why)
       if (!this.stopping) this.onUnexpectedExit?.(this.reason(why))
@@ -320,28 +200,13 @@ export class AppProcess {
     })
   }
 
-  /**
-   * Ends what the app left running once it has ended (`sweepLeftovers`): its group on macOS and Linux, at once; on
-   * Windows what descends from it by parent links (kill-tree's `collectOrphansWindows`). Never rejects
-   */
   private async collectLeftovers(): Promise<void> {
     const ended = await sweepLeftovers(this.started)
     if (ended.length > 0) this.log.note(`ended ${ended.length} process(es) it left running: ${ended.join(', ')}`)
   }
 }
 
-/**
- * An app's environment with Python's standard streams in UTF-8, unless the app's environment already chooses (#849).
- *
- * The host reads an app's stderr as UTF-8 (`AppLog`). Python writes a pipe in the locale's code page instead, which on
- * Windows is the ANSI one: on a Korean machine every Korean line of a Python app's stderr (its crash reason) reached the
- * log and the person as U+FFFD. `PYTHONIOENCODING=utf-8` changes the standard streams and nothing else. Not
- * `PYTHONUTF8=1`: that also makes UTF-8 what `open()` and the locale default to, so an app, or a Python program a Node
- * app starts, reading its own code page's files without naming an encoding would fail. An app that sets either itself
- * keeps its choice. Other programs ignore both.
- */
 function withUtf8Python(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  // Windows spells names in any case, and a copy of its environment is a plain object
   const chosen = Object.entries(env).some(([k, v]) => v !== undefined && (k.toUpperCase() === 'PYTHONIOENCODING' || k.toUpperCase() === 'PYTHONUTF8'))
   return chosen ? env : { ...env, PYTHONIOENCODING: 'utf-8' }
 }
@@ -352,21 +217,10 @@ function describeExit(e: ExitInfo): string {
   return `code ${e.code}`
 }
 
-/** The tail of stderr to attach to a crash reason — both the number of lines and each line's length are capped */
 const TAIL_LINES = 20
 const TAIL_LINE_CHARS = 500
-/** A stderr line longer than this is written in pieces */
 const MAX_LINE_CHARS = 8192
 
-/**
- * An app's own log file. The same rules as host.log (`log-file.ts`): overflow rolls it to `.1`,
- * writes are synchronous, and failures are swallowed — failing to write a log is never a reason to
- * stop the app.
- *
- * An app's stderr is written **only after masking it line by line.** Even if an app prints its own
- * secret, only the name survives in the file (a secret is never written anywhere in a log — from the
- * plan "data and secrets").
- */
 class AppLog {
   private readonly file: RollingFile
   private readonly lines: LineSplitter
@@ -377,12 +231,6 @@ class AppLog {
     maxBytes: number,
     private redact: Redact,
   ) {
-    /*
-     * So a line that never ends does not consume memory — if it gets long, it is written even if that means cutting it off.
-     * The cut is made on the masked text, and the end of it stays for the next chunk: that end may be the start of a value
-     * the next chunk finishes, and a value cut in two is masked in neither piece (#1142). The longest value fits in what is
-     * kept back, so a line with secrets is cut only after MAX_LINE_CHARS and that much more.
-     */
     const hold = Math.max(0, (redact.reach ?? 0) - 1)
     this.lines = lineSplitter((line) => this.appLine(line), {
       maxLine: MAX_LINE_CHARS + hold,
@@ -393,9 +241,7 @@ class AppLog {
     })
     try {
       mkdirSync(dirname(path), { recursive: true })
-    } catch {
-      /* the file below goes quiet if its folder is not there */
-    }
+    } catch {}
     this.file = new RollingFile(path, maxBytes)
   }
 
@@ -415,12 +261,10 @@ class AppLog {
     return this.recent.text
   }
 
-  /** Masks the app's secret values in a text that is about to leave: the same rule as the lines above (a check report quotes the app's own errors) */
   mask(text: string): string {
     return this.redact(text)
   }
 
-  /** The last lines of stderr (after masking) — a copy. An error bundle (C-6) carries away the ones from that moment */
   tailLines(): string[] {
     return this.recent.snapshot()
   }

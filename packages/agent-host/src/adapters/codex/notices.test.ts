@@ -5,12 +5,6 @@ import { normalizeNotification } from './normalize.js'
 import { threadSettingsChanged, threadSettingsOf } from './thread-settings.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * What Codex tells the person (#304): warnings, a model it answered with instead, an MCP server that did not start, a
- * thread whose settings changed under it. The payloads marked "measured" are copied from `codex app-server` 0.160.0
- * (gpt-5.6-luna, low effort, a temp folder, 2026-10-04); the rest use the generated bindings of the same version.
- */
-
 const state = vi.hoisted(() => ({
   handlers: [] as { onNotification: (n: { method: string; params?: unknown }) => void }[],
 }))
@@ -21,7 +15,6 @@ vi.mock('./client.js', () => ({
       state.handlers.push(handlers)
     }
     request(method: string): Promise<unknown> {
-      // The thread/start answer carries the settings the thread runs with (measured: model, reasoningEffort, serviceTier)
       if (method === 'thread/start') {
         return Promise.resolve({ thread: { id: 't1' }, model: 'gpt-5.6-luna', reasoningEffort: 'low', serviceTier: 'priority' })
       }
@@ -38,13 +31,11 @@ const { CodexAdapter } = await import('./index.js')
 const S = 'sess-1'
 const n = (method: string, params?: unknown) => normalizeNotification(S, { method, params })
 
-/** The measured text of an unknown `config.toml` key (the person's paths shortened) */
 const CONFIG_TEXT =
   'Codex is ignoring 2 unrecognized configuration settings. Check for typos or deprecated settings.\n' +
   '  user (~/.codex/config.toml): `mcp_servers.plane.type` is ignored.\n' +
   '  user (~/.codex/config.toml): `mcp_servers.playwright.type` is ignored.'
 
-/** The readable parts of CONFIG_TEXT (#342) */
 const CONFIG_WORDS = {
   from: 'Codex',
   label: 'config warning',
@@ -64,7 +55,6 @@ describe('codex notices (#304)', () => {
   it('a configuration warning and its per-thread twin become notices kept once per session (measured)', () => {
     const notice = { type: 'notice', sessionId: S, level: 'warning', text: CONFIG_TEXT, oncePerSession: true, ...CONFIG_WORDS }
     expect(n('configWarning', { summary: CONFIG_TEXT, details: null })).toEqual([notice])
-    // The thread's twin reads the same, so whichever is stored first (configWarning) is the line (#342)
     expect(n('warning', { threadId: 't1', message: CONFIG_TEXT })).toEqual([{ ...notice, label: 'warning' }])
   })
 
@@ -112,7 +102,6 @@ describe('codex notices (#304)', () => {
     const launched = { model: null, effort: null, verbosity: 'low', serviceTier: null }
     const settings = (model: string, effort: string) => ({ threadId: 't1', threadSettings: { model, effort, serviceTier: 'priority', cwd: '/tmp' } })
 
-    // The same settings (Codex's concrete answer for a default) are no change
     expect(threadSettingsChanged(S, before, settings('gpt-5.6-luna', 'low'), launched).events).toEqual([])
     const { next, events } = threadSettingsChanged(S, before, settings('gpt-5.6', 'low'), launched)
     expect(next).toEqual({ model: 'gpt-5.6', effort: 'low', serviceTier: 'priority' })
@@ -161,11 +150,6 @@ describe('codex notices in a session (#304)', () => {
   })
 })
 
-/*
- * Readable notices (#342): who is speaking, what kind, who has to act, and a plain explanation first for the ones we
- * know. The hydration wordings are copied from the codex-cli 0.160.0 binary (resume and fork share the first, `thread/read`
- * has the second); the first is what the owner's screen showed (issue #342).
- */
 describe('readable codex notices (#342)', () => {
   const only = (method: string, params: unknown) => {
     const [e] = n(method, params)

@@ -15,13 +15,6 @@ import { eventually } from '../../../../../tooling/test-timing.js'
 import { shortId } from '../../kernel/session-ref.js'
 import { memoryUpdateFolder } from '../../updates/updates.test-helpers.js'
 
-/**
- * A handoff moves the original session's children to the session that took over (#693): the answers of the tasks the
- * original gave them (its open tasks become the successor's, docs/plans/mailbox.md §10.6.3), the agent_session handle,
- * their delegated turns and its start_agent cards still standing. A settled child moves too, whether the original stays or goes (#1475, #738). The move is one store transaction, so a crash leaves
- * every link with one owner, and the host that starts next reads that owner.
- */
-
 let store: Store
 let root: string
 let events: NormalizedEvent[]
@@ -39,19 +32,16 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** `updateResume`: the data folder's lists of the turns an update cut (#1618), for a turn that goes on across a restart */
 function host(updateResume?: UpdateResumeFolder) {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
   const mgr = testHost(store, adapters, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees'), ...(updateResume ? { updateResume } : {}) })
   mgr.merges.prLookup = async () => null
   hosts.push(mgr)
-  // The host's mail, as main.ts wires it: a child's task is mail
   wireHostMail(mgr, store)
   return { mgr, claude }
 }
 
-/** A parent in a trusted project that may start agents without a card */
 async function parentOf(h: ReturnType<typeof host>, preset: 'ask' | 'auto' = 'ask') {
   const project = await h.mgr.projects.creation.addProject(root)
   h.mgr.projects.registry.setProjectTrusted(project.id, true)
@@ -60,7 +50,6 @@ async function parentOf(h: ReturnType<typeof host>, preset: 'ask' | 'auto' = 'as
   return { project: project.id, parent }
 }
 
-/** A child started without waiting: working, and the parent is told when it ends */
 async function startChild(h: ReturnType<typeof host>, parent: string, task: string) {
   const started = await h.mgr.children.start(parent, { task })
   if (!started.ok) throw new Error(started.error)
@@ -69,19 +58,12 @@ async function startChild(h: ReturnType<typeof host>, parent: string, task: stri
   return started.sessionId
 }
 
-/** The child took its task, which the delivery gives it as mail */
 async function taken(h: ReturnType<typeof host>, child: string) {
   await eventually(() => (h.claude.handles.get(child)?.sent.length ?? 0) > 0)
 }
 
-/**
- * The handoff as the window does it (`store.handoff`): the original's note is on disk, the new session is created with
- * the note and the original's id, saying whether the original goes next (#738), and then the original is deleted (the
- * default). `says`: false is a frame that does not say so (an older window).
- */
 async function handOff(h: ReturnType<typeof host>, project: string, parent: string, deleteOld = true, says = deleteOld) {
   await writeHandoffNote(project, parent, 'NOTE BODY: where things stand')
-  // The new session inherits the original's settings, its permission preset among them
   const preset = h.mgr.table.listSessions().find((s) => s.id === parent)!.permissionPreset
   const heir = (await h.mgr.starts.createSession({
     projectId: project, cwd: root, tool: 'claude', permissionPreset: preset,
@@ -92,9 +74,7 @@ async function handOff(h: ReturnType<typeof host>, project: string, parent: stri
   return heir
 }
 
-/** The child's turn ended and it is at rest */
 const atRest = (child: string) => ['idle', 'waiting_input'].includes(hosts.at(-1)?.table.sessionInfo(child)?.state ?? '')
-/** Who `child` still owes a reply: the senders of the open mail to it that needs one. Its reply to that mail, its result, goes to them */
 const owedTo = (child: string) =>
   store.mailbox
     .messages.feedOf(addressOf(child), { limit: 500 })
@@ -112,7 +92,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const heir = await handOff(h, project, child, false)
     expect(row(child)).toMatchObject({ askedBy: parent, level: 2 })
     expect(row(heir)).toMatchObject({ askedBy: parent, level: 2 })
-    // A session at the top of its project hands off to one at the top
     const top = await handOff(h, project, parent, false)
     expect(row(top)).toMatchObject({ level: 1 })
     expect(row(top)?.askedBy ?? null).toBeNull()
@@ -229,10 +208,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const h = host()
     const project = await h.mgr.projects.creation.addProject(root)
     h.mgr.projects.registry.setProjectTrusted(project.id, true)
-    /*
-     * A session under it that it did not start: a row an older build's worktree manager left (#561 part 3). Before #1948 an auto session also
-     * reached one by agent_session send; mail to a session it did not start is mail now (docs/plans/mailbox.md §10.6.6)
-     */
     const parent = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'auto' })).id
     const other = (await h.mgr.starts.createSession({ projectId: project.id, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
     h.mgr.table.writeSession(h.mgr.table.sessionInfo(other)!, { parentSessionId: parent })
@@ -253,7 +228,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
 
     expect(await h.mgr.assistantSlot.runCentraluTool(parent, 'sessions', { action: 'archive', args: { sessionId: child } })).toMatchObject({ isError: true })
     expect(h.mgr.table.listSessions().some((s) => s.id === child)).toBe(true)
-    // The delegation moved with it: the new session may delete the child it now owns while it works
     expect(await h.mgr.assistantSlot.runCentraluTool(heir, 'sessions', { action: 'archive', args: { sessionId: child } })).not.toHaveProperty('isError')
     expect(h.mgr.table.listSessions().some((s) => s.id === child)).toBe(false)
   })
@@ -274,14 +248,11 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
     expect(note).toContain('Work handed over with this note')
     expect(note).toContain(`"Port the parser" — working — handle: ${live}. You can stop or archive it, as a session you started: sessions(action="stop", args={sessionId: "${shortId(live)}"}).`)
-    // A finished child has no line of its own: the count, and sessions find lists it with its id
     expect(note).not.toContain(settled)
     expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it with its names, ids and states. It answers to you as a session you started')
-    // The note the person wrote follows, whole; the marker keeps the same text
     expect(note.endsWith('NOTE BODY: where things stand')).toBe(true)
     expect(marker(heir)?.note).toBe(note)
     expect(owedTo(live)).toEqual([addressOf(heir)])
-    // The original is told, and asking about the child says where it went
     expect(events).toContainEqual(expect.objectContaining({ type: 'notice', sessionId: parent, text: expect.stringContaining('1 finished session also moved to') }))
     expect(events.find((e) => e.type === 'notice' && e.sessionId === parent)).toMatchObject({ text: expect.not.stringContaining('Quick check') })
   })
@@ -292,7 +263,6 @@ describe('a handoff moves the live children to the new session (#693)', () => {
     const { project, parent } = await parentOf(h)
     const child = await startChild(h, parent, 'long work')
     const heir = await handOff(h, project, parent)
-    // An update stops the host while the child works: the next host continues its turn
     h.mgr.tenure.stopForUpdate()
     await h.mgr.tenure.disposeAll()
 
@@ -304,12 +274,7 @@ describe('a handoff moves the live children to the new session (#693)', () => {
   })
 })
 
-/**
- * A settled child is often still in use: finished, reported, and waiting for its Assistant's next instruction. Left
- * with an original that goes, it belonged to nobody (#738), so when the original goes every child moves.
- */
 describe('a handoff whose original goes takes the settled children too (#738)', () => {
-  /** A child that finished its work and reported it: nothing is owed */
   async function settledChild(h: ReturnType<typeof host>, parent: string, name = 'Release notes') {
     const child = await startChild(h, parent, 'write the notes')
     h.mgr.sessionSettings.rename(child, name)
@@ -322,9 +287,7 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const h = host()
     const { project, parent } = await parentOf(h)
     const live = await startChild(h, parent, 'long work')
-    // Its task came as mail, which leaves no user row: the person's words to it are what a list names it by
     store.messages.appendMessages([{ sessionId: live, seq: store.messages.nextSeq(live), role: 'user', kind: 'text', payload: { text: 'long work' }, ts: Date.now() }])
-    // A resumed conversation's own name is its compaction summary's first line, which no list shows
     h.mgr.sessionSettings.rename(live, 'This session is being continued from a previous conversation that ran out of context.')
     await handOff(h, project, parent)
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
@@ -344,7 +307,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(note).not.toContain('"Release notes"')
     expect(note).toContain('- 1 finished session — finished. sessions(action="find") lists it')
     expect(note).toContain(`"Port the parser" — working — handle: ${live}. You can stop or archive it`)
-    // The list gives what the folded line does not: its name, its id and its state
     expect((await h.mgr.assistantSlot.runCentraluTool(heir, 'sessions', { action: 'find' })).text).toContain(`"Release notes" (${shortId(settled)}) · `)
     expect(note.endsWith('NOTE BODY: where things stand')).toBe(true)
     expect(marker(heir)?.note).toBe(note)
@@ -376,7 +338,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const child = await settledChild(h, parent)
     const db = (store as unknown as { db: { prepare(sql: string): unknown } }).db
     const prepare = db.prepare.bind(db)
-    // The owner row is written, then the move crashes before its transaction commits
     vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
       const stmt = prepare(sql) as { run(...a: unknown[]): unknown }
       if (!sql.includes('asked_by_session_id = CASE WHEN')) return stmt
@@ -401,7 +362,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const { project, parent } = await parentOf(h)
     const first = await handOff(h, project, parent, false)
     const child = await settledChild(h, parent)
-    // The first successor hands over in turn and goes; the original stayed all along
     await writeHandoffNote(project, first, 'SECOND NOTE')
     const second = (await h.mgr.starts.createSession({
       projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', initialPrompt: 'Take over.',
@@ -418,7 +378,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     const h = host()
     const { project, parent } = await parentOf(h)
     const heir = await handOff(h, project, parent, false)
-    // Started after a handoff that kept the original
     const child = await startChild(h, parent, 'long work')
     await h.mgr.archive.trash.trashSession(parent)
 
@@ -442,7 +401,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
   it('tries an older successor when the newest is gone with no successor of its own', async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
-    // Older: handed over in turn, then deleted; its successor is still here
     const older = await handOff(h, project, parent, false)
     await writeHandoffNote(project, older, 'SECOND NOTE')
     const olderHeir = (await h.mgr.starts.createSession({
@@ -450,7 +408,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
       handoff: { from: 'Planner', note: 'SECOND NOTE', fromSessionId: older },
     })).id
     await h.mgr.archive.trash.trashSession(older)
-    // Newer: deleted with no successor of its own
     await new Promise((r) => setTimeout(r, 5))
     const newer = await handOff(h, project, parent, false)
     await h.mgr.archive.trash.trashSession(newer)
@@ -460,7 +417,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
     expect(owner(child)).toBe(olderHeir)
   })
 
-  // #2778: the starter chain reads archived rows, so one left naming the original cut the heir off from what it started
   it("gives the heir the original's archived children too, and leaves another session's archived child", async () => {
     const h = host()
     const { project, parent } = await parentOf(h)
@@ -495,7 +451,6 @@ describe('a handoff whose original goes takes the settled children too (#738)', 
   })
 })
 
-// #2786: dropping a long session's search index takes seconds, and the window's row waited for it
 describe("a handoff's original leaves the windows before its index goes", () => {
   it('says the session is gone, then drops its index', async () => {
     const h = host()

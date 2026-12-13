@@ -1,6 +1,3 @@
-// help: which of this app's tools for which repository task (#957), read on demand. Not in the server's
-// instructions: those sit in every session's cached prompt, and an app added or changed would rebuild
-// it (#512). The text is fixed, the same for every call.
 import { z } from './runtime/centralu-app-runtime.mjs'
 import { answer } from './reply.mjs'
 

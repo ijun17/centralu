@@ -1,13 +1,3 @@
-/**
- * Stores written by older builds open in this one with everything in them (#845).
- *
- * `store-migrations.test.ts` runs the whole list from a v1 store, but a v1 store holds only what v1 had: every
- * column, table and kind of row added later reaches the later steps empty, so a step that rewrites one of them
- * (v40 takes tool calls out of the search index) never meets a row there. The stores here were written by the
- * builds that had v20, v39 and v47 as their newest step, through their own `Store` API, and kept as SQL in
- * `store-fixtures/` (`scripts/write-store-fixture.mts` says how; a fixture is never edited by hand). Each is opened with this
- * build and read back through today's API.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -22,7 +12,6 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/** A store file holding what the build at `version` wrote */
 function olderStore(version: number): string {
   const d = mkdtempSync(join(tmpdir(), 'cc-store-older-'))
   dirs.push(d)
@@ -66,7 +55,6 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
       ])
       expect(store.messages.loadMessages('s2').map((m) => m.payload)).toEqual([{ type: 'user_message', sessionId: 's2', text: 'hello second' }])
 
-      // The search index holds what was said, and since v40 no tool call, whichever build indexed the row
       expect(store.messages.searchMessages('galaxy colour').map((h) => [h.sessionId, h.seq])).toEqual(
         expect.arrayContaining([['s1', 1], ['s1', 2]]),
       )
@@ -78,7 +66,6 @@ describe.each([20, 39, 47])('a store the v%i build wrote', (version) => {
       store.close()
     }
 
-    // And it is done: the next open runs nothing
     const again = new Store(file)
     expect(again.migrationsRun).toBe(0)
     again.close()
@@ -117,10 +104,9 @@ describe('a store written before a question’s choices had a column (v69, #1630
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(15) // v70, then v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633), v84 (#2816)
+    expect(second.migrationsRun).toBe(15)
     expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Which?', choices: null })
     const db = (second as unknown as { db: Database.Database }).db
-    // What a build of v69 writes: its own column list, none of ours
     db.prepare(`INSERT INTO mail (id, sender, kind, needs_reply, root_id, body, facts, created_at) VALUES ('h1.m_2', 'session:h1/a', 'message', 1, 'h1.m_2', 'old', '{}', ?)`).run(at)
     expect(second.mailbox.messages.message('h1.m_2')).toMatchObject({ body: 'old', choices: null })
     db.close()
@@ -143,10 +129,9 @@ describe('a store written before a chain’s subject had a column (v70, #2229)',
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(14) // v71, then v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633), v84 (#2816)
+    expect(second.migrationsRun).toBe(14)
     expect(second.mailbox.messages.message('h1.m_1')).toMatchObject({ body: 'Ship it?', subject: null })
     const db = (second as unknown as { db: Database.Database }).db
-    // What a build of v70 writes: its own column list, none of ours
     db.prepare(`INSERT INTO mail (id, sender, kind, needs_reply, root_id, body, facts, choices, created_at) VALUES ('h1.m_2', 'session:h1/a', 'message', 1, 'h1.m_2', 'old', '{}', NULL, ?)`).run(at)
     expect(second.mailbox.messages.message('h1.m_2')).toMatchObject({ body: 'old', subject: null })
     db.close()
@@ -171,7 +156,6 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
     const recipient = written.prepare(
       `INSERT INTO mail_recipients (message_id, recipient, due_at, held, settled, attempts, last_error, attempt_at) VALUES (?, ?, ?, ?, ?, 2, 'x', ?)`,
     )
-    // [id, held, settled, the sender's project, kind]. `settled` legacy: moved by v65, and held by an earlier build or, for the `policy` ones the gate holds, by the delivery since
     const rows: [string, string, string | null, string | null, string][] = [
       ['m_budget', 'budget', 'legacy', 'px', 'message'],
       ['m_untrusted', 'policy', 'legacy', 'px', 'message'],
@@ -179,7 +163,6 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
       ['m_no_project', 'policy', 'legacy', null, 'message'],
       ['m_same_project', 'policy', 'legacy', 'pb', 'message'],
       ['m_task', 'policy', 'legacy', 'px', 'task'],
-      // To a session that was trashed: the live session lookup skips it, so the gate holds nothing for it
       ['m_trashed', 'policy', 'legacy', 'px', 'message'],
       ['m_new_policy', 'policy', null, 'pt', 'message'],
       ['m_loop', 'loop', 'legacy', 'pt', 'message'],
@@ -194,8 +177,7 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
     written.close()
 
     const second = new Store(file)
-    expect(second.migrationsRun).toBe(13) // v72, then v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80, v81, v82 and v83 (#2633), v84 (#2816)
-    // What stays held is what today's gate holds (an untrusted project's message to a session of another project), and the holds nothing here judged
+    expect(second.migrationsRun).toBe(13)
     const read = new Database(file, { readonly: true })
     const waiting = read
       .prepare<[], { id: string; held: string }>(`SELECT message_id AS id, held FROM mail_recipients WHERE held IS NOT NULL AND held NOT IN ('released', 'dismissed', 'link') AND read_at IS NULL AND COALESCE(settled, '') <> 'gone'`)
@@ -203,7 +185,6 @@ describe('a store holding mail an earlier build held (v71, #2243)', () => {
       .map((r) => `${r.id.slice(3)}:${r.held}`)
     read.close()
     expect(waiting.sort()).toEqual(['m_failed:failed', 'm_loop:loop', 'm_new_policy:policy', 'm_uncertain:uncertain', 'm_untrusted:policy'])
-    // The ended rows stay, dismissed and settled (`legacy` is `done` since step 83), with the delivery's attempt state cleared as the person's Dismiss clears it
     const db = (second as unknown as { db: Database.Database }).db
     const ended = db
       .prepare(`SELECT message_id AS id, held, settled, attempts, last_error AS err, attempt_at AS at FROM mail_recipients WHERE held = 'dismissed' ORDER BY message_id`)
@@ -227,14 +208,12 @@ describe('what started a turn, across a rollback (v84, #2816)', () => {
       ...sessionLiveDefaults(), turnBy: 'agentMail',
     }
     const said = (seq: number) => ({ sessionId: 's1', seq, role: 'assistant' as const, kind: 'text' as const, payload: { text: `answer ${seq}` }, ts: seq })
-    // As a turn's end is handled: its message, then the row with the mark
     store.sessions.upsertSession({ ...session, turnBy: null })
     store.messages.appendMessages([said(1)])
     store.sessions.upsertSession(session)
     const turnBy = () => store.sessions.listSessions().find((s) => s.id === 's1')?.turnBy
     expect(turnBy()).toBe('agentMail')
 
-    // The build before this one runs the person's turn: its own update leaves both columns, and its answer adds a message
     const db = (store as unknown as { db: Database.Database }).db
     db.prepare(`UPDATE sessions SET state = 'waiting_input' WHERE id = 's1'`).run()
     store.messages.appendMessages([said(2)])

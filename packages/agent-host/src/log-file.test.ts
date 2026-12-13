@@ -19,8 +19,6 @@ describe('the host log file', () => {
     const path = hostLogPath(tmp())
     const stop = teeStderrToFile(path)
     try {
-      // Writes directly to the spot console.error ultimately calls —
-      // vitest intercepts console, so console.error cannot exercise the real path
       process.stderr.write('[agent-host] hello\n')
     } finally {
       stop()
@@ -45,11 +43,6 @@ describe('the host log file', () => {
     expect([stamp('[a] st'), stamp('arts\n\n[b] '), stamp('ends\n'), stamp(''), stamp('[c]\n')].join('')).toBe(`${at} [a] starts\n\n${at} [b] ends\n${at} [c]\n`)
   })
 
-  /*
-   * If output is only siphoned off to a file, it disappears from view when launched from a
-   * terminal — which is more inconvenient during development. The file is "one more audience,"
-   * not a replacement.
-   */
   it('the original stderr still flows through as well (not intercepted)', () => {
     const path = hostLogPath(tmp())
     const seen: string[] = []
@@ -89,8 +82,6 @@ describe('the host log file', () => {
     const stop = teeStderrToFile(path, 64)
     try {
       for (let i = 0; i < 12; i++) process.stderr.write(`line ${i} ${'y'.repeat(20)}\n`)
-      // The key question is whether writing continues **even after** the rollover — stopping here
-      // means going silently blind
       process.stderr.write('after-roll\n')
     } finally {
       stop()
@@ -99,16 +90,9 @@ describe('the host log file', () => {
     expect(readFileSync(path, 'utf8')).toContain('after-roll')
   })
 
-  /*
-   * A rollover whose rename fails after close must not keep the closed fd number: the OS soon reissues it to another file
-   * (SQLite WAL, a pty), and the next writeSync would silently corrupt that file with log lines. The fd is cleared and
-   * reopened, and later lines still end up in this log file.
-   */
   it('does not hold onto a dead fd when the rollover fails, and keeps writing to the same file', () => {
     const dir = tmp()
     const path = hostLogPath(dir)
-    // Makes the rename fail on every OS: a folder (not empty) already sits where the rollover goes. A read-only directory
-    // (chmod 0555) did this on macOS and Linux only; Windows ignores those mode bits (#14)
     mkdirSync(`${path}.1`)
     writeFileSync(join(`${path}.1`, 'in-the-way'), '')
     const stop = teeStderrToFile(path, 64)
@@ -118,13 +102,11 @@ describe('the host log file', () => {
     } finally {
       stop()
     }
-    // The rollover failed (stayed in one file), but the log kept flowing into this file
     expect(statSync(`${path}.1`).isDirectory()).toBe(true)
     expect(readFileSync(path, 'utf8')).toContain('line 0')
     expect(readFileSync(path, 'utf8')).toContain('after-failed-roll')
   })
 
-  // The log states which commit the running app was built from, so no one matches the binary's mtime against commit times
   it('the startup banner states the build, DB, and pid on its own', () => {
     const b = startupBanner({ build: 'abc1234', db: '/x/store.db', pid: 42 })
     expect(b).toContain('abc1234')
@@ -133,18 +115,6 @@ describe('the host log file', () => {
   })
 })
 
-/*
- * stdout is deliberately not part of this. `main.ts` prints exactly one line there — the
- * handshake the Tauri supervisor parses for the port and the auth token — so teeing stdout
- * would copy that token into a plaintext file under the user's home directory.
- *
- * That makes "just log it" genuinely wrong in this package, and the trade has a cost: a
- * `console.log` anywhere in the host is invisible in a Finder-launched `.app`, where stdout
- * goes nowhere at all. It happened — the v21 migration announced itself on stdout and left
- * no trace of having run. The lint rule (`no-console` in eslint.config.js) is the guard on
- * the writing side; this is the guard on the plumbing side.
- */
-// A new log is its owner's only (#838): it was 0644, readable by every account on the machine
 describe.skipIf(process.platform === 'win32')('a new log file’s mode', () => {
   it('is 0600 for the host log, after a rollover too', () => {
     const path = hostLogPath(tmp())

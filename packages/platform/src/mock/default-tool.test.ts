@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { createMockPlatform } from './index.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-// Detection returns every registered adapter, even when its CLI is not installed.
 describe('mock registry defaults', () => {
   it('defaults projects and the Assistant to the first registered tool even when a later CLI is installed', async () => {
     const mock = createMockPlatform()
@@ -27,7 +26,6 @@ describe('mock registry defaults', () => {
       await start(other)
       expect((await mock.projects.list()).find((x) => x.id === p.id)!.defaultTool).toBe(other)
       expect(events.filter((t) => t === 'projects_changed')).toHaveLength(1)
-      // The same tool again changes nothing, and says nothing
       await start(other)
       expect(events.filter((t) => t === 'projects_changed')).toHaveLength(1)
     } finally {

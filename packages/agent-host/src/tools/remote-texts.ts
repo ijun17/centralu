@@ -8,7 +8,6 @@ import type { RemoteStartTexts } from '../sessions/port.js'
 import { ASK_THE_PERSON } from './start-texts.js'
 import { LINK_BACK, unreachableSentence } from '../links/machine-reach.js'
 
-/** What a start on a linked machine says (design §10: the MCP module words the sessions module's facts) */
 export const REMOTE_START_TEXTS: RemoteStartTexts = {
   legacy: (lost) =>
     lost
@@ -37,7 +36,6 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
       ? `it runs under auto on ${machine}, as this session does`
       : `it runs under Ask on ${machine}: that computer does not take auto from another computer (its "Allow auto from a linked computer" setting is off)`,
   machinePicks: (machine) => `the model ${machine} picks for it`,
-  // Approved word for word by the owner (#2677, 2026-12-12)
   cannotCopy: (machine, why) =>
     why === 'not_git'
       ? `This project is not a git repository, so ${machine} has nothing to clone it from and nothing was started there. Start the agent here, without machine.`
@@ -49,7 +47,6 @@ export const REMOTE_START_TEXTS: RemoteStartTexts = {
   taskRefused: (said) => `its task did not go: ${acrossRefused(said)}`,
 }
 
-/** Why the other side refused a call, by its word (`HubMailResult.why`, or its error's code); a word not listed is named as it is */
 const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   gone: (c, to) => `${to} is archived or deleted on ${c}.`,
   untrusted_project: (c, to) => `${to} is in a project the person does not trust on ${c}.`,
@@ -60,7 +57,6 @@ const REFUSED_WHY: Record<string, (computer: string, to: string) => string> = {
   not_on_remote: (c) => `that is not available for a project on ${c} yet: only for one on this computer.`,
 }
 
-/** Why a machine could not be asked just now (`AcrossFact`: away, or a failure), as a noun phrase: this computer's attempt to connect it, a failure's cause */
 export const notAskedWhy = (said: AcrossFact): string => {
   if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED : `${NOT_REACHABLE}${said.attempt ? `; ${withoutStop(said.attempt)}` : ''}`
   if (said.fact === 'no_answer') return `did not answer ${noAnswerWithin(said.within)}`
@@ -70,26 +66,17 @@ export const notAskedWhy = (said: AcrossFact): string => {
 
 const noAnswerWithin = (within: number | null) => (within === null ? 'in time' : `within ${durationText(within)}`)
 
-/** The same as the verb phrase after the machine's name: one not connected names the person, who is the one who can */
 export function awayPhrase(said: AcrossFact): string {
   if (said.fact === 'away') return said.waitsForPerson ? NOT_CONNECTED_PHRASE : `is ${notAskedWhy(said)}`
   return `could not be asked just now (${notAskedWhy(said)})`
 }
 
-/** How a refusal about a machine that could not be asked ends: one that waits for the person is not waited for */
 export const tryAgainAfter = (said: AcrossFact): string => (said.fact === 'away' && said.waitsForPerson ? 'Try again once the person has connected it.' : LINK_BACK)
 
-/** A call an agent made, refused because `machine` could not be asked: what did not happen (`so`), and when to try again (#1143) */
 export const machineAwayRefusal = (machine: string, said: AcrossFact, so: string): string => `${machine} ${awayPhrase(said)}, so ${so}. ${tryAgainAfter(said)}`
 
-/** Machines that could not be asked, each by name with why (a lookup's `away`, a search's `notSearched`) */
 export const notAsked = (all: readonly AcrossFact[]): string => all.map((said) => `${'computer' in said ? said.computer : 'a machine'} (${notAskedWhy(said)})`).join(', ')
 
-/**
- * A call to another computer that did not go (`AcrossFact`), as the reason in a refusal (§0B); the mail tool, the sessions and projects tools, the
- * person's window and a remote start.
- * `to`: the recipient's name, where the reason is about it
- */
 export function acrossRefused(said: AcrossFact, to = 'that session'): string {
   switch (said.fact) {
     case 'away':

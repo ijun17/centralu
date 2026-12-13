@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 
-/**
- * A Claude process that goes while nothing is in flight is asleep, not crashed (#1397, owner decision Q1 on #1654), as Codex and
- * ACP say it: a logout, a shutdown or a kill lands on idle sessions too, and the next message resumes the conversation. An exit
- * with a turn open, an input not yet answered, or before the CLI said anything is still a crash.
- */
 const wire = vi.hoisted(() => ({
   say: (_m: Record<string, unknown>) => {},
   end: () => {},
@@ -60,7 +55,6 @@ async function session(events: NormalizedEvent[]) {
   return new ClaudeAdapter().createSession({ sessionId: 'i1', cwd: '/tmp', permissionPreset: 'ask' }, (e) => events.push(e))
 }
 
-/** A session whose one turn ran and ended: the CLI is up and nothing is in flight */
 async function idleAfterTurn(events: NormalizedEvent[]) {
   const handle = await session(events)
   handle.send('hello')
@@ -73,7 +67,6 @@ async function idleAfterTurn(events: NormalizedEvent[]) {
 
 const asleep = (events: NormalizedEvent[]) => events.filter((e) => e.type === 'session_live' && !e.live && e.reason === 'asleep')
 const crashes = (events: NormalizedEvent[]) => events.filter((e) => e.type === 'error' && e.error.code === 'adapter_crashed')
-/** Waits for how the exit was said, either way, rather than for a fixed time */
 const exitSaid = (events: NormalizedEvent[]) => vi.waitFor(() => expect(asleep(events).length + crashes(events).length).toBeGreaterThan(0))
 
 describe('a Claude process that exits on its own', () => {

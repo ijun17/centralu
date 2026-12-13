@@ -9,11 +9,6 @@ import { bubbleOf, lastAnswer } from './chat-stream/answerBubble.js'
 import { EMPTY_CHAT } from './empty.js'
 import { useReadGiveUp } from './useReadGiveUp.js'
 
-/**
- * A session's last answer, drawn as its conversation draws it (`ChatRow` in the answer's bubble, the time under the last piece),
- * for a screen that shows what a finished turn said without the conversation around it (the Inbox's pane, #2728). Loads the
- * session's history when nothing has.
- */
 export function LastAnswer({ sessionId }: { sessionId: string }) {
   const chat = useStore((s) => s.chat[sessionId] ?? EMPTY_CHAT)
   const loaded = useStore((s) => !!s.history[sessionId])

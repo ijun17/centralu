@@ -1,27 +1,11 @@
 
-/**
- * The app guide given to the Assistant (#30). **It is code, not a file:** a guide read from docs/ at runtime could be edited by any
- * session with write access to that folder, one step from the attack that succeeded before by planting an AGENTS.md (confirmed
- * by measurement, which is why `assistantHome` (data-dir.ts) stopped reading folder documents). A change goes through a pull request here.
- */
-
-/**
- * Not extracted from docs/ either: the whole 44KB specification would bury the Assistant's context, and for "explain the app to
- * the person" a summary a person chose beats the raw source, so a person updates this file when the docs change. The tool list is
- * the exception (M4 P-4): written by hand it advertised a removed `archive_session` and knew nothing of the control-rail app's
- * tools, so it is rendered from the registry (`GuideSeats`; the role table in roles.ts decides which seat calls what, and is compiled code
- * too), and tool names left in the hand-written text are checked against it by app-guide.test.ts.
- */
-
 import type { AppPlaces } from '../apps/port.js'
 
 const APP_GUIDE_TOPICS =['overview', 'sessions', 'assistant', 'apps', 'approvals', 'settings', 'updates'] as const
 type AppGuideTopic = (typeof APP_GUIDE_TOPICS)[number]
 
-/** One tool entry from the registry — the name and description (the same description given to the model) */
 export type GuideTool = { name: string; description: string }
 
-/** The tools each role is served **right now** (tools/runner.ts `servedTools`), handed in by the caller, so the guide never lists them by hand */
 export type GuideSeats = { assistant: GuideTool[]; session: GuideTool[] }
 
 const STATIC: Record<Exclude<AppGuideTopic, 'assistant' | 'apps'>, string> = {
@@ -122,14 +106,6 @@ again after 10 minutes, then 1 hour, then every 6 hours; the error stays until t
 From the terminal: \`centralu update\`. \`centralu install --force\` replaces a kept local build.`,
 }
 
-/**
- * The first clause of a tool's description — that much is enough for one guide line.
- *
- * The full description is a usage note for the model, so it is long (when to use it, when not
- * to). Telling a person "what can this seat do" only needs the first sentence. Issue numbers and
- * emphasis markers (warnings meant for the model) carry no meaning in this one line, so they are
- * stripped.
- */
 function gist(description: string): string {
   const first = description.split(/ — |\. /)[0] ?? description
   return first
@@ -162,7 +138,6 @@ ${toolLines(seats.assistant)}
 ${toolLines(seats.session)}`
 }
 
-/** How every app is built: the top of `app guide`, for whoever is about to build or change one */
 export const BUILD_RULES = `# Building a Centralu app
 A Centralu app is not a mobile or web app: it is a program that runs inside Centralu, with tools agents call and a screen the person uses.
 Rules to follow (the app folder's AGENTS.md has the detailed rules — read it once, at the start):
@@ -207,10 +182,6 @@ MCP server. A person uses it through its screen, and agents call the same tools.
 - Settings → Apps lists every app with its status and, when something is wrong, why.`
 }
 
-/**
- * The whole guide (design §3 guide: what an app is, the check rules, the manifest, tools, screens and themes, and how an app gives
- * sessions work): how an app is built first (docs/agent-host/tool-profiles.md "One system prompt")
- */
 export function appGuide(seats: GuideSeats, places: AppPlaces): string {
   const topic = (k: AppGuideTopic) => (k === 'assistant' ? assistantTopic(seats) : k === 'apps' ? appsTopic(places) : STATIC[k])
   return [BUILD_RULES, ...APP_GUIDE_TOPICS.map(topic)].join('\n\n')

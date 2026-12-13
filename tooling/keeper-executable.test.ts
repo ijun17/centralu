@@ -1,35 +1,15 @@
-/**
- * The keeper ships as its own executable, `centralu-keeper`, next to the window's (#440).
- *
- * Nothing at run time notices when this falls apart: with no keeper beside it, the window's
- * executable runs the keeper itself (`keeper/src/keeper/exe.rs`), so the app keeps working and only
- * the separation is gone. The pieces that put it in the bundle are spread over three files, and
- * each can be undone by an edit that looks unrelated:
- *
- * - Tauri bundles every binary of the package whose required features are among the build's
- *   `build.features`; drop `keeper-exe` from tauri.conf.json and the bundle silently loses it.
- * - Windows and Linux have no keeper (Linux since #1895 step 4 PR 7); tauri.windows.conf.json and
- *   tauri.linux.conf.json clear the features so the installer and the AppImage do not ship one.
- * - The keeper links `centralu-keeper-core` and nothing of the window's. One `use centralu_lib` in
- *   the keeper's main, or a GUI crate added to the core crate, and it carries the webview again.
- *
- * `pnpm release:npm` checks the built bundle itself (`checkMacKeeperExe` in scripts/release-npm.mts);
- * this catches the same mistakes on every pull request, without a release build.
- */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const TAURI = 'apps/desktop/src-tauri'
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const json = (p: string) => JSON.parse(read(p)) as { build?: { features?: string[] } }
-/** TOML with the comments gone, so a commented-out line never counts */
 const toml = (p: string) =>
   read(p)
     .split('\n')
     .map((l) => l.replace(/#.*$/, ''))
     .join('\n')
 
-/** One `[[bin]]` table's lines, by name */
 function binTable(manifest: string, name: string): string {
   const tables = manifest.split(/^\[\[bin\]\]\s*$/m).slice(1)
   const table = tables.map((t) => t.split(/^\[/m)[0] ?? '').find((t) => t.includes(`name = "${name}"`))
@@ -74,11 +54,6 @@ describe('the keeper executable', () => {
     }
   })
 
-  /**
-   * The keeper verifies content with the built-in keys only (the window's account of why the shell refused its content),
-   * packaging/shell/keys.json and nothing else, as the shell does. Its test key went with the handoff to verified
-   * content (#1895 step 4, PR 4): no feature of the keeper crate may bring one back.
-   */
   it('trusts packaging/shell/keys.json and no test key', () => {
     const keys = read(`${TAURI}/keeper/src/keeper/keys.rs`)
       .split('\n')

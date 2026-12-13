@@ -19,12 +19,6 @@ import {
   taskScript,
 } from '../packaging/npm/centralu/bin/serve.mjs'
 
-/**
- * `centralu serve --autostart on|off|status` (docs/plans/remote-hub.md §10.4, owner decision 4): the boot entry a
- * linked machine's host can be given, per machine, off by default. The unit and task text and every command are
- * checked here; nothing reaches the real systemd or Task Scheduler: the runner is a fake that answers as they would.
- */
-
 type Run = { command: string; args: string[]; env: Record<string, string | undefined> }
 type Answer = { code: number | null; stdout: string; stderr: string }
 
@@ -39,7 +33,6 @@ function home(): string {
   return d
 }
 
-/** A command runner that records what it was asked and answers from `answer` */
 function runner(answer: (r: Run) => Partial<Answer> = () => ({})) {
   const runs: Run[] = []
   const run = async (command: string, args: string[], env: Record<string, string | undefined>): Promise<Answer> => {
@@ -50,13 +43,8 @@ function runner(answer: (r: Run) => Partial<Answer> = () => ({})) {
   return { run, runs }
 }
 
-/**
- * A path as a unit file carries it inside quotes: systemd reads `\\` as one backslash. The paths here
- * are this machine's temporary folders, which have backslashes when the tests run on Windows
- */
 const unitText = (p: string) => p.replaceAll('\\', '\\\\')
 
-/** The JSON line `--autostart` printed */
 async function autostart(opts: Record<string, unknown>): Promise<{ code: number; line: Record<string, unknown> }> {
   let out = ''
   const code = (await runAutostart({ write: (l: string) => (out += l), ...opts })) as number
@@ -65,7 +53,6 @@ async function autostart(opts: Record<string, unknown>): Promise<{ code: number;
 }
 
 const ps = (cmdArgs: string[]) => Buffer.from(cmdArgs[cmdArgs.indexOf('-EncodedCommand') + 1]!, 'base64').toString('utf16le')
-/** The strings a PowerShell script carries as base64 (`psText`), decoded */
 const texts = (script: string) => [...script.matchAll(/FromBase64String\('([A-Za-z0-9+/=]*)'\)/g)].map((m) => Buffer.from(m[1]!, 'base64').toString('utf8'))
 
 describe('--autostart arguments', () => {
@@ -91,7 +78,6 @@ describe('what a machine starts its host at boot with (plan §10.4)', () => {
     const no = () => false
     expect(autostartHow('linux', {}, { systemd: yes, interop: no })).toBe('systemd')
     expect(autostartHow('win32', {}, { systemd: no, interop: no })).toBe('task')
-    // WSL stops a distro with no Windows client, so its unit would never run; the Windows side starts it
     expect(autostartHow('linux', { WSL_DISTRO_NAME: 'Ubuntu' }, { systemd: yes, interop: yes })).toBe('task')
     expect(autostartHow('linux', { WSL_DISTRO_NAME: 'Ubuntu' }, { systemd: yes, interop: no })).toBeNull()
     expect(autostartHow('linux', {}, { systemd: no, interop: no })).toBeNull()
@@ -104,9 +90,7 @@ describe('what a machine starts its host at boot with (plan §10.4)', () => {
     expect(linux('/home/me/.centralu/')).toBe('centralu-serve.service')
     expect(linux('/tmp/x')).toMatch(/^centralu-serve-[0-9a-f]{8}\.service$/)
     expect(linux('/tmp/x')).not.toBe(linux('/tmp/y'))
-    // Linux paths differ by case: another folder
     expect(linux('/home/me/.Centralu')).not.toBe('centralu-serve.service')
-    // One laptop linked as Windows and as a WSL distro gets two tasks
     expect(autostartName('task', { dataDir: '/home/me/.centralu', home: '/home/me', env: { WSL_DISTRO_NAME: 'Ubuntu-24.04' }, platform: 'linux' })).toBe('Centralu host (WSL Ubuntu-24.04)')
     expect(() => autostartName('task', { dataDir: '/home/me/.centralu', home: '/home/me', env: { WSL_DISTRO_NAME: 'a"b' }, platform: 'linux' })).toThrow(/not a WSL distro name/)
   })
@@ -117,14 +101,9 @@ describe('what a machine starts its host at boot with (plan §10.4)', () => {
     expect(win('C:/Users/Me/.centralu')).toBe('Centralu host')
     expect(win('c:\\users\\me\\.centralu\\')).toBe('Centralu host')
     expect(win('D:\\centralu')).toMatch(/^Centralu host [0-9a-f]{8}$/)
-    // The same other folder in either spelling is one entry, not two
     expect(win('D:\\Centralu')).toBe(win('d:/centralu'))
   })
 
-  /*
-   * #1224's review: the root folder of Task Scheduler is one list for every account, and an administrator's ssh logon
-   * sees the others' tasks. The user is part of the name, so a second account's --detach never finds the first's
-   */
   it('names the Windows task for its user too, with what a task name cannot hold replaced', () => {
     const win = (user: string | null) => autostartName('task', { dataDir: 'C:\\Users\\Me\\.centralu', home: 'C:\\Users\\Me', env: {}, platform: 'win32', user })
     expect(win('me')).toBe('Centralu host (me)')
@@ -134,7 +113,6 @@ describe('what a machine starts its host at boot with (plan §10.4)', () => {
   })
 
   it('names the default folder plainly for the data folder serve itself resolves, on the OS running this test', () => {
-    // serveDataDir joins with this Node's separator; the name must still see it as the default
     const h = home()
     expect(autostartName('systemd', { dataDir: join(h, '.centralu'), home: h, env: {}, platform: process.platform })).toBe('centralu-serve.service')
   })
@@ -155,7 +133,6 @@ describe('what a machine starts its host at boot with (plan §10.4)', () => {
   it('on Windows the scheduled task runs a .cmd launcher, never the .ps1 shim a default execution policy blocks (#688)', () => {
     const d = home()
     mkdirSync(join(d, 'bin'))
-    // The extension-less `centralu` (a shell script on npm's side) and a stray .ps1 are not what a Windows task may run
     writeFileSync(join(d, 'bin', 'centralu'), '')
     writeFileSync(join(d, 'bin', 'centralu.ps1'), '')
     expect(autostartLauncher(d, 'win32')).toBeNull()
@@ -179,7 +156,6 @@ describe('the systemd user unit', () => {
     const unit = systemdUnit({ launcher: '/srv/a b/$x/100%/centralu', env: { CC_DATA_DIR: '/srv/a b/100%', HOME: '/home/me', PATH: '/bin' } })
     expect(unit).toContain('Environment="CC_DATA_DIR=/srv/a b/100%%"\n')
     expect(unit).toContain('ExecStart="/srv/a b/$$x/100%%/centralu" serve\n')
-    // Only what the entry needs: not the ssh session's PATH or HOME
     expect(unit).not.toMatch(/PATH|HOME/)
     expect(() => systemdUnit({ launcher: '/a\nExecStartPre=/bin/rm', env: {} })).toThrow(/cannot put/)
   })
@@ -209,20 +185,14 @@ describe('the Windows scheduled task (and WSL’s)', () => {
     expect(s).toContain('-LogonType Interactive -RunLevel Limited')
     expect(s).toContain('-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)')
     expect(s).toContain("Register-ScheduledTask -TaskName $name -TaskPath '\\'")
-    // What it runs is the action script itself, through PowerShell's own encoding
     const encoded = /-WindowStyle Hidden -EncodedCommand ([A-Za-z0-9+/=]+)'/.exec(s)?.[1]
     expect(Buffer.from(encoded!, 'base64').toString('utf16le')).toBe(run)
     expect(texts(s)[0]).toBe('Centralu host')
     expect(taskScript('remove', { name: 'Centralu host' })).toContain("Unregister-ScheduledTask -TaskName $name -TaskPath '\\' -Confirm:$false")
-    // off keeps the task, without its trigger (#1224's design): `--detach` starts the host in the sign-in through it
     expect(taskScript('off', { name: 'Centralu host' })).not.toContain('Unregister-ScheduledTask -TaskName $name')
     expect(taskScript('status', { name: 'Centralu host' })).toContain("'CENTRALU-AUTOSTART state none'")
   })
 
-  /*
-   * #1224: `serve --detach` starts the host in the person's sign-in through this task when someone is signed in. Only
-   * the trigger-less task is registered that way, and only after a desktop of this user's was found
-   */
   it('starts the task in the sign-in only when this user has a desktop, registering it without a trigger when missing', () => {
     const run = taskActionScript({ how: 'wmi', launcher: 'C:\\c.cmd', env: {} })
     const s = taskScript('signin', { name: 'Centralu host', run })
@@ -231,20 +201,16 @@ describe('the Windows scheduled task (and WSL’s)', () => {
     expect(s).toContain('$_.SessionId -gt 0')
     expect(s).toContain('Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid')
     expect(s.indexOf('"CENTRALU-AUTOSTART nosession desktops=$($all.Count) unreadable=$unread"')).toBeGreaterThan(desktop)
-    // Matched by SID, never by the names this logon reports (#1223: USERDOMAIN is `WORKGROUP` in a workgroup's ssh logon)
     expect(s).not.toContain('USERDOMAIN')
     expect(s.indexOf('Register-ScheduledTask')).toBeGreaterThan(s.indexOf('if (-not $same) {'))
     expect(s.indexOf('Start-ScheduledTask')).toBeGreaterThan(s.indexOf('Register-ScheduledTask'))
-    // A trigger only ever comes from the task that was there (`$keep`), never a new one
     expect(s).not.toContain('New-ScheduledTaskTrigger')
     expect(s).toContain('-LogonType Interactive -RunLevel Limited')
     const encoded = /-WindowStyle Hidden -EncodedCommand ([A-Za-z0-9+/=]+)'/.exec(s)?.[1]
     expect(Buffer.from(encoded!, 'base64').toString('utf16le')).toBe(run)
-    // A task with no trigger is read as autostart off
     expect(taskScript('status', { name: 'Centralu host' })).toContain("'CENTRALU-AUTOSTART state notrigger'")
   })
 
-  // Windows PowerShell's own parser reads every script these build (nothing runs)
   it.runIf(process.platform === 'win32')('builds scripts Windows PowerShell parses without an error', () => {
     const run = taskActionScript({ how: 'wmi', launcher: 'C:\\c.cmd', env: { CC_DATA_DIR: 'C:\\d' } })
     for (const action of ['on', 'off', 'remove', 'status', 'signin']) {
@@ -255,18 +221,8 @@ describe('the Windows scheduled task (and WSL’s)', () => {
     }
   })
 
-  /*
-   * #1224's review: what the scripts do, run in Windows PowerShell with Task Scheduler and WMI stood in for (functions
-   * of the same names, which PowerShell finds before its cmdlets). Nothing reaches the real Task Scheduler. `task` is
-   * the task Get-ScheduledTask answers with, built after the script has said what it would register
-   */
   describe.runIf(process.platform === 'win32')('the task scripts, run against a stand-in Task Scheduler', () => {
     const action = taskActionScript({ how: 'wmi', launcher: 'C:\\Users\\me\\.centralu\\remote\\bin\\centralu.cmd', env: { CC_DATA_DIR: 'C:\\Users\\me\\.centralu' } })
-    /*
-     * `explorers` are the Explorers WMI lists, each with what GetOwner (`User`, `Domain`) and GetOwnerSid (`Sid`) answer
-     * for it; `$self` is the SID of the account running the test. Task Scheduler refuses a principal whose account does
-     * not resolve, as the real one does
-     */
     const desktop = '@([pscustomobject]@{ SessionId = 1; User = $env:USERNAME; Domain = $env:USERDOMAIN; Sid = $self })'
     const stubs = (task: string, legacyTask = '$null', explorers = desktop) =>
       [
@@ -326,11 +282,6 @@ describe('the Windows scheduled task (and WSL’s)', () => {
       expect(run(signin, mine('$arg'), mine("'x'", '@()', "'OTHERPC\\someone'"))).toEqual(['Start Centralu host (me)', 'CENTRALU-AUTOSTART started'])
     })
 
-    /*
-     * Measured on a workgroup laptop over ssh (beta.30): the ssh logon's USERDOMAIN is `WORKGROUP`, while WMI's GetOwner
-     * answers the machine's name for the person's Explorer, so matching names found no sign-in and the host started
-     * through WMI in session 0. Accounts are matched by SID, and the task's principal is the account's resolvable name
-     */
     describe('on a PC in a workgroup, where the ssh logon’s USERDOMAIN is not the account’s domain', () => {
       const workgroup = { USERDOMAIN: 'WORKGROUP' }
       const theirs = "@([pscustomobject]@{ SessionId = 4; User = $env:USERNAME; Domain = 'WORKGROUP'; Sid = $self })"
@@ -392,7 +343,6 @@ describe('the Windows scheduled task (and WSL’s)', () => {
 describe('centralu serve --autostart, with a fake systemctl and loginctl', () => {
   const user = 'me'
 
-  /** systemd as a fake: `is-enabled` follows `enable` / `disable`, lingering as given */
   function systemd(o: { linger?: 'yes' | 'no'; lingerAllowed?: boolean; enableFails?: boolean } = {}) {
     let enabled = false
     let linger = o.linger ?? 'yes'
@@ -438,7 +388,6 @@ describe('centralu serve --autostart, with a fake systemctl and loginctl', () =>
       'loginctl --no-ask-password enable-linger me',
       'loginctl show-user me --property=Linger --value',
     ])
-    // Never --now: a host the link started runs already, and a second serve would only fail and be restarted
     expect(s.runs.some((x) => x.args.includes('--now') || x.args.includes('start'))).toBe(false)
     expect(autostartInfo(m.dataDir, 'linux', {}, 'systemd')).toEqual({ on: true, how: 'systemd', linger: true })
     expect(JSON.parse(connectionLine({ port: 1, token: 't', version: 'v', protocolVersion: 1, dataDir: m.dataDir, hostRunning: true, autostart: autostartInfo(m.dataDir, 'linux', {}, 'systemd') })).autostart).toEqual({ on: true, how: 'systemd', linger: true })
@@ -479,7 +428,6 @@ describe('centralu serve --autostart, with a fake systemctl and loginctl', () =>
     expect(existsSync(m.unit)).toBe(false)
     expect(existsSync(join(m.dataDir, AUTOSTART_FILE))).toBe(false)
     expect(s.runs.map((x) => [x.command, ...x.args].join(' '))).toEqual(['systemctl --user disable centralu-serve.service', 'systemctl --user daemon-reload'])
-    // Off again: nothing there, nothing asked
     s.runs.length = 0
     expect((await autostart({ ...m.base, action: 'off', run: s.run })).line).toMatchObject({ ok: true, on: false })
     expect(s.runs).toEqual([])
@@ -532,7 +480,6 @@ describe('centralu serve --autostart on Windows, with a fake PowerShell', () => 
     expect(await autostart({ ...w.base, action: 'on' })).toEqual({ code: 0, line: { ok: true, how: 'task', on: true, linger: null } })
     expect(w.r.runs[0]!.command).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
     expect(w.r.runs[0]!.args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-EncodedCommand'])
-    // The task runs this data folder's managed launcher
     const action = Buffer.from(/-EncodedCommand ([A-Za-z0-9+/=]+)'/.exec(ps(w.r.runs[0]!.args))![1]!, 'base64').toString('utf16le')
     expect(texts(action)).toEqual([join(w.dataDir, 'remote', 'bin', 'centralu.cmd')])
     expect(autostartInfo(w.dataDir, 'win32', {}, 'task')).toEqual({ on: true, how: 'task', linger: null })
@@ -563,7 +510,6 @@ describe('centralu serve --autostart on Windows, with a fake PowerShell', () => 
     const stderr = 'Get-ScheduledTask : The term is not recognized.\r\nAt line:1 char:1\r\n    + FullyQualifiedErrorId : CommandNotFoundException\r\n'
     const w = windows(() => ({ code: 1, stderr }))
     expect((await autostart({ ...w.base, action: 'status' })).line).toMatchObject({ ok: false, message: 'Task Scheduler did not answer:     + FullyQualifiedErrorId : CommandNotFoundException' })
-    // Something on stdout is read as the script's answer, whatever stderr says
     const v = windows(() => ({ stdout: 'not a task line\r\n', stderr }))
     expect((await autostart({ ...v.base, action: 'status' })).line).toMatchObject({ ok: false, message: 'Task Scheduler did not answer: PowerShell did not answer' })
     const silent = windows(() => ({ code: 1 }))
@@ -584,11 +530,9 @@ describe('centralu serve --autostart on Windows, with a fake PowerShell', () => 
     expect(await startInSignIn(ask)).toEqual({ started: true, name: 'Centralu host (me)' })
     const script = ps(w.r.runs[0]!.args)
     expect(script).toContain('Start-ScheduledTask')
-    // The task it registers runs this data folder's managed launcher, with the folder set
     const action = Buffer.from(/-EncodedCommand ([A-Za-z0-9+/=]+)'/.exec(script)![1]!, 'base64').toString('utf16le')
     expect(texts(action)).toEqual([w.dataDir, join(w.dataDir, 'remote', 'bin', 'centralu.cmd')])
     expect(await startInSignIn(ask)).toEqual({ started: false, reason: 'nosession' })
-    // How many desktop Explorers of other accounts there were, for serve.log (#1223)
     expect(await startInSignIn(ask)).toEqual({ started: false, reason: 'nosession', desktops: 2, unreadable: 1 })
     expect(await startInSignIn(ask)).toEqual({ started: false, reason: 'error', message: 'Access is denied.' })
     expect(w.r.runs).toHaveLength(4)
@@ -606,7 +550,6 @@ describe('centralu serve --autostart on Windows, with a fake PowerShell', () => 
 
   it('inside WSL with no way to Windows PowerShell, it says so instead of writing anything', async () => {
     const h = home()
-    // No Windows drive mounted, which is what the lookup reads: said here, as a WSL distro with C: mounted would find PowerShell (#1716)
     const r = await autostart({ env: { WSL_DISTRO_NAME: 'Ubuntu' }, home: h, platform: 'linux', how: 'task', interop: () => true, mounts: () => '', user: 'me', cliPath: null, action: 'on', run: runner().run })
     expect(r.line).toMatchObject({ ok: false, how: 'task', message: 'Windows PowerShell is not reachable from this WSL distro' })
   })

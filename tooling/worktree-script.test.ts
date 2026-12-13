@@ -6,10 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { removeTree, tempRoot } from '../packages/agent-host/src/temp-dir.test-helpers.js'
 import { SLOW } from './test-timing.js'
 
-/*
- * `pnpm worktree remove` (#2607): a review worktree whose node_modules is a junction into the checkout's own (the way one
- * emptied a checkout's node_modules for two minutes) goes away and leaves the checkout's dependencies as they were.
- */
 const SCRIPT = join(import.meta.dirname, '..', 'scripts', 'worktree.mts')
 const TSX = pathToFileURL(join(import.meta.dirname, '..', 'node_modules', 'tsx', 'dist', 'loader.mjs')).href
 const dirs: string[] = []
@@ -18,7 +14,6 @@ afterEach(async () => {
 })
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-// INIT_CWD is the folder the script works from: under `pnpm exec vitest` it names this repository, never to be touched here
 const run = (cwd: string, ...args: string[]) => spawnSync(process.execPath, ['--import', TSX, SCRIPT, ...args], { cwd, encoding: 'utf8', timeout: 60_000, env: { ...process.env, INIT_CWD: cwd } })
 
 function checkout() {
@@ -64,7 +59,6 @@ describe('pnpm worktree remove', () => {
     expect(existsSync(join(repo, 'node_modules', 'dep', 'index.js'))).toBe(true)
   }, 60_000 * SLOW)
 
-  // What git would refuse is refused before anything changes: the worktree stays usable, its links too
   it('refuses a locked worktree, and one with changes git would lose, changing nothing', () => {
     const { root, repo } = checkout()
     const locked = join(root, 'locked')
@@ -84,7 +78,6 @@ describe('pnpm worktree remove', () => {
       expect(existsSync(join(wt, 'node_modules', 'dep', 'index.js')), wt).toBe(true)
     }
     expect(readFileSync(join(edited, 'notes.txt'), 'utf8')).toBe('not committed')
-    // As git writes it: the first column is blank for a change not staged
     expect(run(repo, 'remove', edited).stderr).toContain('nothing was changed:\n M .gitignore\n?? notes.txt')
   }, 60_000 * SLOW)
 })

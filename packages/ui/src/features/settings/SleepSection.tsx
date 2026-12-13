@@ -3,15 +3,10 @@ import { useStore } from '../../store/store.js'
 import { SettingsSelect } from './OtherChoice.jsx'
 import { SettingsRow } from './SettingsLayout.jsx'
 
-/** The choices, in minutes; null never. 15 is the default (the owner's decision) */
 const CHOICES: readonly (number | null)[] = [5, 15, 30, 60, 240, null]
 
 const label = (m: number | null) => (m === null ? 'Never' : m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : `${m / 60} hours`)
 
-/**
- * "Put idle sessions to sleep after" (#568): each session's agent process takes a few hundred megabytes that grow while
- * idle; after this long it is ended, and the session wakes on use. In Background, beside the switch of the same errand.
- */
 export function SleepSection(_props: { first: boolean }) {
   const policy = useStore((s) => s.sleepPolicy)
   const load = useStore((s) => s.loadSleepPolicy)
@@ -19,12 +14,10 @@ export function SleepSection(_props: { first: boolean }) {
   useEffect(() => {
     void load()
   }, [load])
-  // Nothing to show until the host answers
   if (!policy) return null
   const value = policy.afterMinutes
   const choices = CHOICES.includes(value) ? CHOICES : [...CHOICES.slice(0, -1), value, null]
   return (
-    // A row of the Background card (Settings.tsx), under the switch when the platform has one
     <section data-testid="settings-sleep">
       <SettingsRow
         label={<label htmlFor="settings-sleep-after">Put idle sessions to sleep after</label>}

@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { ApprovalDetail, NO_PATH, MACHINE_CHANGE, ASSISTANT_CHANGE, UNKNOWN_CARD } from '@cc/protocol'
 import { approvalCardCovered, approvalKeyAction, offersAlways } from './ApprovalCard.jsx'
 
-/**
- * `code` has a default: `{ key: 'a', altKey: true }` is an event a Mac never sends (ABC sends ⌥A as `å`), so a helper of
- * `key` alone passes while the real shortcut is dead.
- */
 const key = (
   k: string,
   mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; code: string }> = {},
@@ -28,11 +24,10 @@ describe('approvalKeyAction — when the global y/n/a keys become an approval (U
     expect(approvalKeyAction(key('a'), FREE)).toEqual({ decision: 'always', scope: 'session' })
   })
 
-  /** What the keyboard reports (UCKeyTranslate): ⌥A is `å` on ABC/U.S., A is `ㅁ` on Korean 2-beolsik, Alt keeps `a` on Linux and Windows */
   it('⌥a is project scope — whatever character the keyboard layout sends', () => {
     const project = { decision: 'always', scope: 'project' }
-    expect(approvalKeyAction(key('å', { altKey: true, code: 'KeyA' }), FREE)).toEqual(project) // Mac ABC
-    expect(approvalKeyAction(key('a', { altKey: true }), FREE)).toEqual(project) // Linux and Windows
+    expect(approvalKeyAction(key('å', { altKey: true, code: 'KeyA' }), FREE)).toEqual(project)
+    expect(approvalKeyAction(key('a', { altKey: true }), FREE)).toEqual(project)
   })
 
   it('y/n/a work even while typing in Korean — this app was built by someone who writes in Korean', () => {
@@ -41,7 +36,6 @@ describe('approvalKeyAction — when the global y/n/a keys become an approval (U
     expect(approvalKeyAction(key('ㅁ', { code: 'KeyA' }), FREE)).toEqual({ decision: 'always', scope: 'session' })
   })
 
-  /** Pressing f on Dvorak must not trigger an approval — the reason a letter is trusted before a position */
   it('a Latin letter does not care about position (Dvorak-safe)', () => {
     expect(approvalKeyAction(key('f', { code: 'KeyY' }), FREE)).toBeNull()
   })
@@ -63,7 +57,6 @@ describe('approvalKeyAction — when the global y/n/a keys become an approval (U
     expect(approvalKeyAction(key('a', { altKey: true }), { typing: false, covered: true })).toBeNull()
   })
 
-  /** #158: holding y down must not approve the next card, which appears right after the first response, before anyone reads it */
   it('a key held down and repeating is not an approval', () => {
     expect(approvalKeyAction({ ...key('y'), repeat: true }, FREE)).toBeNull()
     expect(approvalKeyAction({ ...key('a', { altKey: true, code: 'KeyA' }), repeat: true }, FREE)).toBeNull()
@@ -76,10 +69,6 @@ describe('approvalKeyAction — when the global y/n/a keys become an approval (U
   })
 })
 
-/*
- * With the keyboard in the composer, y/n/a are letters of the message. The card is answered there with mod+⇧Y/D/L,
- * mod being ⌘ on a Mac and Ctrl elsewhere (the event carries one or the other; the check accepts both).
- */
 describe('approvalKeyAction — answering from the composer with mod+⇧Y / mod+⇧D / mod+⇧L', () => {
   const COMPOSER = { typing: true, covered: false, inComposer: true }
   const mac = { metaKey: true, shiftKey: true }
@@ -87,7 +76,6 @@ describe('approvalKeyAction — answering from the composer with mod+⇧Y / mod+
 
   it('allows, denies and always allows (session scope) from the composer, on either keyboard', () => {
     for (const mods of [mac, pc]) {
-      // With ⇧ held the key arrives upper-case
       expect(approvalKeyAction(key('Y', mods), COMPOSER)).toEqual({ decision: 'allow' })
       expect(approvalKeyAction(key('D', mods), COMPOSER)).toEqual({ decision: 'deny' })
       expect(approvalKeyAction(key('L', mods), COMPOSER)).toEqual({ decision: 'always', scope: 'session' })
@@ -107,24 +95,19 @@ describe('approvalKeyAction — answering from the composer with mod+⇧Y / mod+
 
   it('does nothing while an input method is composing, whatever modifiers the key carries', () => {
     expect(approvalKeyAction({ ...key('Y', mac), isComposing: true }, COMPOSER)).toBeNull()
-    // WebKit's key that ended a composition
     expect(approvalKeyAction({ ...key('Y', mac), keyCode: 229 }, COMPOSER)).toBeNull()
     expect(approvalKeyAction(key('Process', { ...pc, code: 'KeyY' }), COMPOSER)).toBeNull()
   })
 
   it('takes exactly mod+⇧: the composer send key, text editing, redo and the other app keys are left alone', () => {
-    // mod+Enter sends when "send with ⌘Enter" is on; mod+Backspace deletes a word or back to the line's start
     expect(approvalKeyAction(key('Enter', { metaKey: true, code: 'Enter' }), COMPOSER)).toBeNull()
     expect(approvalKeyAction(key('Backspace', { ctrlKey: true, code: 'Backspace' }), COMPOSER)).toBeNull()
-    // Ctrl+Y redo, mod+D, mod+L without ⇧
     expect(approvalKeyAction(key('y', { ctrlKey: true }), COMPOSER)).toBeNull()
     expect(approvalKeyAction(key('d', { metaKey: true }), COMPOSER)).toBeNull()
     expect(approvalKeyAction(key('l', { ctrlKey: true }), COMPOSER)).toBeNull()
-    // mod+⇧A is next waiting, mod+⇧Z redo, mod+⇧N new session
     expect(approvalKeyAction(key('A', mac), COMPOSER)).toBeNull()
     expect(approvalKeyAction(key('Z', pc), COMPOSER)).toBeNull()
     expect(approvalKeyAction(key('N', mac), COMPOSER)).toBeNull()
-    // With Alt too: Ctrl+Alt is AltGr on many Windows layouts, which types letters
     expect(approvalKeyAction(key('Y', { ...pc, altKey: true }), COMPOSER)).toBeNull()
   })
 
@@ -139,7 +122,6 @@ describe('approvalKeyAction — answering from the composer with mod+⇧Y / mod+
   })
 })
 
-// Each grid pane's card listens on the window: without a focus check one y approves every card up at once
 describe('approvalCardCovered — which card accepts a key press', () => {
   const open = {
     inboxOpen: false, usageOpen: false, settingsOpen: false, paletteOpen: false,
@@ -148,7 +130,7 @@ describe('approvalCardCovered — which card accepts a key press', () => {
 
   it('only the focused session\'s card accepts a key press', () => {
     expect(approvalCardCovered(open, 's1')).toBe(false)
-    expect(approvalCardCovered(open, 's2')).toBe(true) // another pane in the grid
+    expect(approvalCardCovered(open, 's2')).toBe(true)
   })
 
   it('with no focus (nothing selected in the grid), no card accepts one', () => {
@@ -163,15 +145,12 @@ describe('approvalCardCovered — which card accepts a key press', () => {
     expect(approvalCardCovered({ ...open, overlay: { kind: 'viewer' } }, 's1')).toBe(true)
   })
 
-  // #158: windows on local state (delete confirm, new session, image zoom, palette) count in `openLayers` (through
-  // `Modal`, or the palette itself), so a y meant for one never approves the command behind it
   it('even a single window opened via local state blocks the focused card', () => {
     expect(approvalCardCovered({ ...open, openLayers: 1 }, 's1')).toBe(true)
     expect(approvalCardCovered({ ...open, openLayers: 2 }, 's1')).toBe(true)
   })
 })
 
-// An edit whose file is unknown has nothing to remember (#428): no "always allow" button, and `a` does nothing
 describe('offersAlways', () => {
   it('is off for a file edit with no path', () => {
     expect(offersAlways({ kind: 'file_edit', path: NO_PATH, diffPreview: '', multi: false })).toBe(false)
@@ -180,7 +159,6 @@ describe('offersAlways', () => {
     expect(offersAlways({ kind: 'other', raw: '{}' })).toBe(true)
   })
 
-  // A rule of the command's text would also let the plain command through, so a flagged command offers none (#838)
   it('offers no "always" for a command outside the sandbox, a network request, terminal input, empty or ending in *', () => {
     const c = { kind: 'command' as const, command: 'npm test', cwd: '/x' }
     expect(offersAlways({ ...c, unsandboxed: true })).toBe(false)
@@ -190,19 +168,16 @@ describe('offersAlways', () => {
     expect(offersAlways({ ...c, command: 'cat logs/*' })).toBe(false)
   })
 
-  // A card this window could not read (#844): "always" would remember a question nobody saw in full
   it('is off for a card of a kind this window does not know', () => {
     const unread = ApprovalDetail.parse({ kind: 'machine_link', text: 'Link this computer?' })
     expect(offersAlways(unread)).toBe(false)
     expect(offersAlways({ kind: 'other', raw: 'Link this computer?', about: UNKNOWN_CARD })).toBe(false)
   })
 
-  // The Assistant's change to a linked machine (#1219): each is asked on its own, and the host remembers nothing
   it("is off for the Assistant's change to a linked machine", () => {
     expect(offersAlways({ kind: 'other', raw: 'Remove the linked machine Laptop (me@laptop)?', about: MACHINE_CHANGE })).toBe(false)
   })
 
-  // The Assistant's change to its settings or the session archive (#1219): asked every time, nothing remembered
   it("is off for the Assistant's change to its settings or the session archive", () => {
     expect(offersAlways({ kind: 'other', raw: 'Delete 2 sessions in the session archive for good?', about: ASSISTANT_CHANGE })).toBe(false)
   })

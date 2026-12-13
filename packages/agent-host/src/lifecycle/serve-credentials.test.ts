@@ -1,4 +1,3 @@
-/** A `centralu serve` host's full credentials, as serve.json's verifiers (#1405) */
 import { describe, expect, it } from 'vitest'
 import { credentialCheck, credentialsReport, isFullCredential, LAST_READ_KEPT_MS, readCredentialFile, UsedCredentials, verifierOf, type FullCredential } from './serve-credentials.js'
 
@@ -54,7 +53,6 @@ describe('reading the full credentials', () => {
     const flaky = () => (++reads < 3 ? '' : JSON.stringify({ v: 2, key: KEY, full: [entry('aaaaaaaa', HUB)] }))
     expect(readCredentialFile('flaky', flaky, () => {}).full).toHaveLength(1)
     expect(readCredentialFile('never-read', () => { throw new Error('EBUSY') }, () => {}).full).toEqual([])
-    // Held past the retries (a scanner on Windows): none for a new hello, what it said last for a socket already in
     const good = JSON.stringify({ v: 2, key: KEY, full: [entry('aaaaaaaa', HUB)] })
     expect(readCredentialFile('held', () => good, () => {}).full).toHaveLength(1)
     const held = readCredentialFile('held', () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }) }, () => {})
@@ -63,7 +61,6 @@ describe('reading the full credentials', () => {
     expect(held.unreadable?.code).toBe('EBUSY')
   })
 
-  // chmod 000 on serve.json must not keep a credential paired just before at full rights for 30 s, unlisted
   it('names no credential for a new hello while the file is refused, and says since when and why', () => {
     let t = 5_000
     const good = JSON.stringify({ v: 2, key: KEY, full: [entry('aaaaaaaa', HUB)] })
@@ -74,7 +71,6 @@ describe('reading the full credentials', () => {
     expect(readCredentialFile('denied', denied, () => {}, () => t)).toMatchObject({ full: [], unreadable: { code: 'EACCES', since: 5_000 } })
     t += 1_000
     expect(readCredentialFile('denied', denied, () => {}, () => t).unreadable).toEqual({ code: 'EACCES', since: 5_000 })
-    // Readable again: no longer said
     expect(readCredentialFile('denied', () => good, () => {}, () => t)).toMatchObject({ unreadable: null, full: [{ id: 'aaaaaaaa' }] })
   })
 
@@ -85,7 +81,6 @@ describe('reading the full credentials', () => {
       throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })
     }
     expect(readCredentialFile('moved', gone, () => {}).full).toEqual([])
-    // And a refused read after that does not bring the old list back
     expect(readCredentialFile('moved', () => { throw new Error('EBUSY') }, () => {}).full).toEqual([])
   })
 
@@ -132,11 +127,9 @@ describe('the full credentials used here (#1405 review)', () => {
   it('lists one whose successor was asked for another way, and the window credential that one took the place of', () => {
     const used = new UsedCredentials()
     used.saw(c('aaaaaaaa', 'window', { via: 'window' }))
-    // `--pair window` by something else, used, then the window's next start
     used.saw(c('bbbbbbbb', 'window', { via: 'pair', replaced: true }))
     used.saw(c('cccccccc', 'window', { via: 'window', replaced: true }))
     expect(used.gone([{ id: 'cccccccc' }]).map((g) => g.id)).toEqual(['aaaaaaaa', 'bbbbbbbb'])
-    // A later routine start does not hide what came before it
     used.saw(c('dddddddd', 'window', { via: 'window' }))
     expect(used.gone([{ id: 'dddddddd' }]).map((g) => g.id)).toEqual(['aaaaaaaa', 'bbbbbbbb'])
   })
@@ -149,16 +142,13 @@ describe('the full credentials used here (#1405 review)', () => {
     expect(used.gone([]).map((g) => g.id)).toEqual(['22222222', '33333333'])
   })
 
-  // Hub 1 paired again; hub 2's next read, before hub 1's new credential said hello, listed hub 1's last as gone
   it('leaves out one whose label the file names again, paired the same way, before that one said hello here', () => {
     const used = new UsedCredentials()
     used.saw(c('aaaaaaaa', 'hub:studio-0123abcd'))
     expect(used.gone([{ id: 'bbbbbbbb', label: 'hub:studio-0123abcd', replaced: false }])).toEqual([])
-    // Asked for another way, it is a change: listed
     expect(used.gone([{ id: 'bbbbbbbb', label: 'hub:studio-0123abcd', replaced: true }]).map((g) => g.id)).toEqual(['aaaaaaaa'])
   })
 
-  // A hub's label taken while its link was down, used, withdrawn; the hub's next link left no trace
   it('gives every credential used under a hub label, listed or gone, by first use, for that hub to check', () => {
     const used = new UsedCredentials()
     used.saw(c('aaaaaaaa', 'hub:mac-0123abcd'))
@@ -166,7 +156,6 @@ describe('the full credentials used here (#1405 review)', () => {
     used.saw(c('cccccccc', 'hub:mac-0123abcd'))
     used.saw(c('dddddddd', 'hub:mac-0123abcd'))
     used.saw(c('aaaaaaaa', 'hub:mac-0123abcd'))
-    // The host takes each hub-label one for its pairer again (the window's, with nothing after it, is listed)
     expect(used.gone([{ id: 'dddddddd', label: 'hub:mac-0123abcd', replaced: false }]).map((g) => g.id)).toEqual(['bbbbbbbb'])
     expect(used.underHubLabels().map((u) => u.id)).toEqual(['aaaaaaaa', 'cccccccc', 'dddddddd'])
   })
@@ -183,7 +172,6 @@ describe('the full credentials used here (#1405 review)', () => {
       ],
       unreadable: null,
       usedUnderHubLabels: [{ id: 'cccccccc', label: 'hub:mac-0123abcd', created: 1 }],
-      // Every id in the record, also one the list leaves out (#1712)
       usedIds: ['aaaaaaaa', 'cccccccc'],
     })
     const denied = () => {
@@ -192,7 +180,6 @@ describe('the full credentials used here (#1405 review)', () => {
     expect(credentialsReport('report-denied', denied, used)).toMatchObject({ credentials: null, unreadable: 'EACCES' })
   })
 
-  // A hub tells its own credential from one that only reuses its id by a check of its nonce, never by a verifier
   it('gives each entry a check of the hub’s nonce, keeps a reused id with another secret apart, and never gives a verifier', () => {
     const used = new UsedCredentials()
     used.saw({ ...c('cccccccc', 'hub:mac-0123abcd'), verifier: verifierOf(HUB) })
@@ -200,9 +187,7 @@ describe('the full credentials used here (#1405 review)', () => {
     const file = JSON.stringify({ v: 2, key: KEY, full: [{ ...entry('cccccccc', HUB), label: 'hub:mac-0123abcd' }] })
     const r = credentialsReport('report-check', () => file, used, 'nonce-nonce')
     expect(r.usedUnderHubLabels.map((u) => u.check)).toEqual([credentialCheck(verifierOf(HUB), 'nonce-nonce'), credentialCheck(verifierOf('another secret'), 'nonce-nonce')])
-    // Both used under one id, one listed: the host takes the other for the pairer again (same way, same label), the hub tells
     expect(r.credentials?.map((e) => [e.id, e.gone === true, e.check])).toEqual([['cccccccc', false, credentialCheck(verifierOf(HUB), 'nonce-nonce')]])
-    // Not listed (a different secret under the id), under another label: it is gone, by its own check
     const gone = new UsedCredentials()
     gone.saw({ ...c('cccccccc', 'x'), verifier: verifierOf('another secret') })
     expect(credentialsReport('report-check', () => file, gone, 'nonce-nonce').credentials?.map((e) => [e.id, e.gone === true, e.check])).toEqual([
@@ -210,9 +195,6 @@ describe('the full credentials used here (#1405 review)', () => {
       ['cccccccc', true, credentialCheck(verifierOf('another secret'), 'nonce-nonce')],
     ])
     expect(JSON.stringify(r)).not.toContain(verifierOf('another secret'))
-    // No nonce asked: no check at all
     expect(JSON.stringify(credentialsReport('report-check', () => file, used))).not.toContain('check')
   })
 })
-
-// What a host does with them at hello, over a real socket: transport/limited-token.test.ts

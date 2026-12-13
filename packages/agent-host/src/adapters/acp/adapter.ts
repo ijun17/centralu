@@ -21,10 +21,6 @@ import { toolNotInstalled } from '../core/tool-process.js'
 import { AcpSession } from './session.js'
 import type { ToolCallFields } from './wire.js'
 
-/**
- * The generic ACP client adapter (docs/plans/acp-adapter.md): one agent process per session, spawned as a child of
- * this host, and a short-lived one per lookup outside a session (`lookup.ts`). A tool's adapter is this class with its profile and its own `tool` name; nothing here names a tool.
- */
 export abstract class AcpAdapter implements AgentAdapter {
   abstract readonly tool: ToolName
 
@@ -33,30 +29,22 @@ export abstract class AcpAdapter implements AgentAdapter {
     private readonly spawn: (spec: AgentSpawnSpec) => AgentProcess = spawnLocalAgent,
     private readonly stopConfirmMs = STOP_CONFIRM_MS,
   ) {
-    // Only what the profile reads: `listUsage` absent is the one definition of a tool that reports no limits
     const listUsage = profile.listUsage?.bind(profile)
     if (listUsage) this.listUsage = listUsage
     const localUsage = profile.localUsage?.bind(profile)
     if (localUsage) this.localUsage = localUsage
     const sweep = profile.sweepSessionFiles?.bind(profile)
-    // A lookup's launch makes what a session's does: kept while the lookup runs
     if (sweep) this.sweepSessionFiles = (kept) => sweep((id) => this.lookupsRunning.has(id) || kept(id))
     const listModels = profile.listModels?.bind(profile)
     if (listModels) this.listModels = listModels
   }
 
-  /** Every list and read below is a lookup, a process of the tool's own */
   readonly readCostsAProcess = true
 
-  /** The tool's past conversations in `cwd` (`session/list`), for a tool that offers the list */
   listExternalSessions(cwd: string, limit: number): Promise<ExternalSessionList> {
     return once(this.listing, `${cwd}:${limit}`, () => this.lookup(cwd, (l) => listConversations(l, this.profile.descriptor.label, this.profile.shape, cwd, limit)))
   }
 
-  /**
-   * One past conversation read back from the replay of its `session/load`, for a tool that offers the load. The replay a live
-   * session's own load just sent is read first (`AcpSessionDeps.keepReplay`): no second process opens the conversation
-   */
   readExternalHistory(externalId: string, cwd: string, limit: number): Promise<HistoryMessage[]> {
     const kept = this.replays.get(externalId)
     if (kept) {
@@ -68,12 +56,9 @@ export abstract class AcpAdapter implements AgentAdapter {
     )
   }
 
-  /** The replay each live session's load sent, by conversation, until it is read or the session ends */
   private readonly replays = new Map<string, HistoryMessage[]>()
-  /** The lists and reads asked and not answered yet, by what they ask: one asked again meanwhile shares the process */
   private readonly listing = new Map<string, Promise<ExternalSessionList>>()
   private readonly reading = new Map<string, Promise<HistoryMessage[]>>()
-  /** The ids of the lookups whose process runs (`newLookupId`) */
   private readonly lookupsRunning = new Set<string>()
 
   private async lookup<T>(cwd: string, fn: (lookup: AcpLookup) => Promise<T>): Promise<T> {
@@ -86,16 +71,12 @@ export abstract class AcpAdapter implements AgentAdapter {
     }
   }
 
-  /** The tool's limits (the profile's `listUsage`), when it can read them */
   readonly listUsage?: () => Promise<LimitsAnswer>
 
-  /** What the tool's own command says about its usage (the profile's `localUsage`), when it has one */
   readonly localUsage?: (ask?: { settle?: boolean; seed?: LocalUsage }) => Promise<LocalUsage>
 
-  /** The models available to choose from (the profile's `listModels`), when it has them */
   readonly listModels?: () => Promise<ModelOption[]>
 
-  /** What the tool keeps per session, swept (the profile's `sweepSessionFiles`), when it keeps any */
   readonly sweepSessionFiles?: (kept: (sessionId: string) => boolean) => Promise<void>
 
   get descriptor() {
@@ -124,7 +105,6 @@ export abstract class AcpAdapter implements AgentAdapter {
     if (!launch) throw toolNotInstalled(label, this.profile.descriptor.install)
     const spec = launchedIn(launch, opts.cwd)
     const shape = this.profile.shape
-    // It ends with this host however the host ends (`startToolProcess`, #1562). The session core starts it
     const session = new AcpSession(opts, emit, {
       label,
       spec,
@@ -155,7 +135,6 @@ export abstract class AcpAdapter implements AgentAdapter {
   }
 }
 
-/** The answer asked under `key` and not yet given, or a new one, shared until it is given */
 function once<T>(asked: Map<string, Promise<T>>, key: string, run: () => Promise<T>): Promise<T> {
   const waiting = asked.get(key)
   if (waiting) return waiting

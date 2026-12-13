@@ -1,8 +1,3 @@
-/**
- * An app that is gone, or never reads, while the host writes to it (docs/runtime-lessons/host-contract.md HO14):
- * the write lands on a closed pipe, and a stream 'error' nobody listens to is an uncaught exception
- * that ends the host and every session. The start fails; nothing escapes.
- */
 import { spawnSync } from 'node:child_process'
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -15,10 +10,8 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { fakeTool } from '../../fake-exe.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
-// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
 useWarmProcessTable()
 
-/** Each test's own folders, removed after it whether it passed or not */
 const made: string[] = []
 const tempDir = (prefix: string): string => {
   const dir = tempRoot(prefix)
@@ -54,18 +47,10 @@ async function expectStartFailsQuietly(command: string, args: string[], timing: 
 }
 
 describe('writing to an app that closed its stdin', () => {
-  // `exec 0<&-` is a POSIX shell's; the Windows counterpart is the next test
   it.skipIf(process.platform === 'win32')('fails the start, and EPIPE never escapes as an uncaught exception', async () => {
-    // Closes stdin and fd 3 at once, then lives long enough for the host's probe to be written
     await expectStartFailsQuietly('/bin/sh', ['-c', 'exec 0<&- 3>&-; sleep 1'], { probeTimeoutMs: 500, connectTimeoutMs: 1500, exitWaitMs: 1500 })
   })
 
-  /*
-   * Windows (#849). A Node app cannot close its stdin there (libuv keeps descriptors 0-2 open), so the app is Windows
-   * PowerShell, which closes the handle itself through .NET. It reads the host's probe first, closes stdin, then answers
-   * the probe with "method not found": the host falls back to `initialize`, a write that lands on the closed pipe
-   * whenever PowerShell gets there, with no race against a timer.
-   */
   it.runIf(process.platform === 'win32')('on Windows, fails the start, and EPIPE never escapes as an uncaught exception', async () => {
     const script = [
       '$probe = [Console]::In.ReadLine() | ConvertFrom-Json',
@@ -78,7 +63,6 @@ describe('writing to an app that closed its stdin', () => {
   }, 90_000 * SLOW)
 })
 
-/** An app's crash reason (#428): its last stderr lines as it wrote them, whatever the pipe's chunks were */
 describe('the stderr lines a failed start carries', () => {
   it('keeps a character split between chunks whole, and drops the carriage return of a CRLF line', async () => {
     const dir = tempDir('cc-app-stderr-')
@@ -105,11 +89,6 @@ describe('the stderr lines a failed start carries', () => {
   })
 })
 
-/**
- * #849: a manifest's relative command was read from the host's own folder, and on Windows an extensionless one never had
- * its `.cmd` tried: the app started everywhere but there. A `.cmd` the spawn refused threw before there was a process,
- * outside the start's own failure handling, and left the app's log open for good.
- */
 describe("a manifest's command as a path in the app folder", () => {
   const appDir = () => {
     const dir = tempDir('cc-app-cmd-')
@@ -152,20 +131,13 @@ describe("a manifest's command as a path in the app folder", () => {
     expect(err).toBeInstanceOf(AppStartError)
     expect(err.message).toMatch(/EINVAL.*needs a shell/)
     expect(readFileSync(join(dir, 'logs', 'app.log'), 'utf8')).toMatch(/could not run .*run\.cmd/)
-    // Windows refuses to delete a file that is still open: the log is closed, with no retries to wait it out
     rmSync(join(dir, 'logs'), { recursive: true })
   }, 30_000 * SLOW)
 })
 
-/**
- * #849: a Python app writes its stderr in the locale's code page, the ANSI one on Windows, and the host reads it as UTF-8:
- * on a Korean machine every Korean line of its crash reason reached the person as U+FFFD.
- */
 describe("a Python app's stderr", () => {
   const found = whichTool(process.platform === 'win32' ? 'python' : 'python3')
-  // Not the Microsoft Store's stand-in, which offers to install Python instead of running anything
   const python = found && !/[\\/]WindowsApps[\\/]/i.test(found) ? found : null
-  // Each of these apps exits before it is ready: what is read is the failed start's stderr
   const start = async (command: string, args: string[], env: NodeJS.ProcessEnv): Promise<AppStartError> => {
     const dir = tempDir('cc-app-py-')
     return (await AppProcess.start({
@@ -190,11 +162,6 @@ describe("a Python app's stderr", () => {
     expect((await start(process.execPath, ['-e', printEnv], { ...clean, PYTHONUTF8: '0' })).stderr).toEqual([' 0'])
   }, 30_000 * SLOW)
 
-  /*
-   * Only the streams (#964): PYTHONUTF8=1 also made UTF-8 what open() and the locale default to, so an app
-   * reading its own code page's files (cp949 on a Korean Windows) without naming an encoding failed. Compared with the
-   * same Python started directly, so the answer is this machine's own.
-   */
   it.runIf(python !== null)("leaves Python's UTF-8 mode and open()'s default encoding as the machine has them", async () => {
     const script = "import locale, sys; print(sys.flags.utf8_mode, locale.getpreferredencoding(False), file=sys.stderr); sys.exit(3)"
     const direct = spawnSync(python!, ['-c', script], { env: clean, encoding: 'utf8', windowsHide: true }).stderr.trim()
@@ -209,7 +176,6 @@ describe("a Python app's stderr", () => {
   }, 30_000 * SLOW)
 })
 
-// An app's log is its owner's only, like the host's (#978): it was created 0644
 describe.skipIf(process.platform === 'win32')('an app’s log file', () => {
   it('is 0600 and holds what the app wrote to stderr', async () => {
     const dir = tempDir('cc-app-logmode-')

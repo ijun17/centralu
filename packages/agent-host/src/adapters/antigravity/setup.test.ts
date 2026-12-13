@@ -8,8 +8,6 @@ import { endHosts, exists, fakeInstall, fakeKeychainSignIn, fakeSignIn, folder, 
 import type { SignInResult } from './sign-in.js'
 import { antigravityProfile } from './index.js'
 
-// The start-up cleanup, as slow as a busy Windows disk makes it (CI on 08be80ba1): every install and sign-in waits for it,
-// so a test that steps the setup by counting ticks would act before the run it means to end had begun
 vi.mock('./agent-files.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./agent-files.js')>()
   return {
@@ -20,13 +18,6 @@ vi.mock('./agent-files.js', async (importOriginal) => {
     },
   }
 })
-
-/**
- * Antigravity's setup as a state machine (docs/plans/antigravity-adapter.md §3–§4), checked against a model of it: random
- * runs of what can happen (the person installs, cancels, signs in, a session finds the tool signed out; the install and
- * the sign-in end well or badly), each step compared with what the model says the line must show. Seeded, so a failing
- * run is the same run again (its seed is in the test's name).
- */
 
 const data: { done(): void }[] = []
 afterEach(() => {
@@ -41,11 +32,6 @@ const deferred = (): Deferred => {
   return { resolve, reject, promise }
 }
 
-/**
- * A stand-in for the install and the sign-in that end when the test says, and honour a cancel as the real ones do. Ready
- * once the host's start-up cleanup has ended (the event every install and sign-in waits on), so the steps below act on
- * runs that have begun
- */
 async function world() {
   const t = tempData()
   data.push(t)
@@ -80,7 +66,6 @@ async function world() {
   }
 }
 
-/** Lets every promise the step started settle (no clock, no disk: the stand-ins answer at once once told, and the cleanup has ended) */
 const settle = async () => {
   for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r))
 }
@@ -97,7 +82,6 @@ function expected(m: Model): ToolSetupState {
 const STEPS = ['install', 'cancelInstall', 'installOk', 'installFails', 'signIn', 'cancelSignIn', 'signInOk', 'signInTimesOut', 'ineligible', 'sessionSignedOut'] as const
 type Step = (typeof STEPS)[number]
 
-/** mulberry32: a small seeded generator, so a run can be repeated */
 function rng(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -168,9 +152,7 @@ describe('the setup line against its model', () => {
         await step(w, m, s)
         const now = w.setup.current()
         expect(now.state, trace.join(' → ')).toBe(expected(m))
-        // A failure is said where the line rests after one, and cleared by the next start
         if (now.state === 'not_installed' || now.state === 'signed_out') expect(now.failure?.reason ?? null, trace.join(' → ')).toBe(m.failure)
-        // Every change of state reached the listeners, and the last one they heard is what the line shows now
         if (w.seen.length > before) expect(w.seen.at(-1)!.state).toBe(now.state)
         expect(now.install).toBe('centralu')
         expect(now.signIn).toBe('centralu')
@@ -217,7 +199,6 @@ describe('the setup line against its model', () => {
     fakeKeychainSignIn(t.home)
     expect(exists(tokenPath(t.home))).toBe(false)
     expect(setup.current().state).toBe('ready')
-    // A stale sign-in: the session's process asked for the agent's own login (`SignInWanted`), and the line offers Sign in
     setup.noteSignedOut()
     expect(setup.current().state).toBe('signed_out')
   })
@@ -243,7 +224,6 @@ describe('the own Antigravity of the person (an app found, the connection not in
     expect((await detect(t, finder())).setup).not.toHaveProperty('appFound')
     const found = await detect(t, finder('/usr/share/antigravity'))
     expect(found).toMatchObject({ installed: false, loggedIn: false, setup: { state: 'not_installed', install: 'centralu', appFound: true } })
-    // Google's installers take a --dir: the command is found on the PATH, not at a known place
     expect((await detect(t, finder('/opt/bin/agy'))).setup).toMatchObject({ appFound: true })
     expect((await detect(t, finder('/usr/local/bin/antigravity'))).setup).toMatchObject({ appFound: true })
     fakeInstall(t.home)
@@ -278,7 +258,6 @@ describe('what an earlier host left', () => {
     const signIn = `.sign-in-${live.tag}-run002`
     folder(inRoot(t.home, install))
     folder(inRoot(t.home, signIn))
-    // This host's start, and a sign-in of its own, both sweep the folder
     const setup = new AgySetup({ home: t.home, archive: TEST_ARCHIVE, version: AGY_RELEASE.version })
     await setup.whenTidy()
     const own = await browserFolder(t.home)
@@ -288,7 +267,6 @@ describe('what an earlier host left', () => {
     expect(signIns).toContain(signIn)
     expect(signIns.find((n) => n !== signIn)).toMatch(new RegExp(`^\\.sign-in-${ownerTag()}-`))
     await own.remove()
-    // Once that host has ended, the next start takes its folders away
     await live.end()
     await new AgySetup({ home: t.home, archive: TEST_ARCHIVE, version: AGY_RELEASE.version }).whenTidy()
     expect(leftovers(t.home, '.install-')).toEqual([])
@@ -299,10 +277,8 @@ describe('what an earlier host left', () => {
     const alive = () => true
     expect(ownerGone('123-0a1b2c3d-xyz', { alive, startOf: () => 'Wed Oct 28 10:00:00 2026' })).toBe(true)
     expect(ownerGone(`123-${ownerTag(123, () => 'Wed Oct 28 10:00:00 2026').split('-')[1]}-xyz`, { alive, startOf: () => 'Wed Oct 28 10:00:00 2026' })).toBe(false)
-    // Its start unread (Windows has no ps), or not readable now: it may still be the owner
     expect(ownerGone('123-0-xyz', { alive, startOf: () => 'Wed Oct 28 10:00:00 2026' })).toBe(false)
     expect(ownerGone('123-0a1b2c3d-xyz', { alive, startOf: () => null })).toBe(false)
-    // A name that records no owner (not one this build makes) is never taken
     expect(ownerGone('abc123', { alive: () => false })).toBe(false)
     expect(ownerGone('123-0-xyz', { alive: () => false })).toBe(true)
   })

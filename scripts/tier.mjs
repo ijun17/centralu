@@ -1,34 +1,3 @@
-// A change's risk tier, by the paths it touches (#1259 step 2): `pnpm tier`.
-//
-// The rules are .centralu/tiers.json. Each file takes the highest tier of the rules that match it
-// (light when none does), a test also its subject's (x.test.ts: x.ts), and the change takes the
-// highest tier of its files. A rule's `exceptAdded` leaves a path out only when the change adds
-// it. No rules, rules that cannot be read, or any failure: deep.
-//
-//   auto    lands after the fast gate with no review (docs, fixture data, UI assets).
-//   light   one review by another model inside the author's session before it says done.
-//   deep    a separate review session that runs real-environment cases.
-//   person  the owner decides; never given by path, only by the label tier:person set by hand.
-//
-// What says why: the files at the change's tier, each with the rules that put it there.
-//
-//   node scripts/tier.mjs [--base <ref>] [--head <ref>] [--json]      the commits from base to head
-//   node scripts/tier.mjs [--json] -- <path>...                        the paths given
-//
-// A file's mode counts too (git diff --raw): a symbolic link or a submodule is deep, and a file executable in the
-// new commit at least light, whatever its name says. A TypeScript or JavaScript file whose change is only in comments,
-// spaces and blank lines is at most light (#2352, `commentsOnly`): a comment fix in a deep file does not make the change deep.
-// A new test file that holds only plain tests is at most light too (#2563, `plainNewTest`), judged by its syntax. An edit to
-// a test file there was, and any helpers file, keep their tier: a line slipped into a test weakens it without removing one.
-//
-// --base defaults to origin/main, --head to HEAD; the change is what head adds over where it left
-// base. The rules are read from base, so a change cannot loosen the rules that judge it; a base
-// without them (before they existed) leaves the head's. pre-pr.mjs puts the tier in its answer, and the
-// board's open_pr writes it into Verified and labels the pull request tier:<name>.
-//
-// The merge queue's hook: the tier of what it lands is the higher of `tierOfChange` at that head
-// and `tierOfLabels(labels)` (the highest tier:<name> label: open_pr's, from when it opened, or a
-// person's, raised by hand; none is deep). The label alone goes stale when commits are pushed after it.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -39,9 +8,6 @@ export const RULES_FILE = '.centralu/tiers.json'
 export const TIERS = ['auto', 'light', 'deep', 'person']
 export const LABEL_PREFIX = 'tier:'
 
-// --- Rules --------------------------------------------------------------------------------------
-
-/** A glob as a regular expression over a whole path: `**` any number of folders, `*` and `?` within one name, `{a,b}` either. */
 export function globToRegExp(glob, flags = '') {
   let re = ''
   for (let i = 0; i < glob.length; i++) {
@@ -69,10 +35,6 @@ export function globToRegExp(glob, flags = '') {
   return new RegExp(`^${re}$`, flags)
 }
 
-/**
- * A glob with each `{a,b}` list of names spelled out, one glob per name, so a test can find a name that no longer matches a
- * file. A list in a name with a wildcard (`*.{md,txt}`) is a set of kinds, not of files, and stays.
- */
 export function globNames(glob) {
   for (const m of glob.matchAll(/\{([^}]*)\}/g)) {
     const end = glob.indexOf('/', m.index)
@@ -84,7 +46,6 @@ export function globNames(glob) {
 
 const escape = (s) => s.replace(/[.+^$()|[\]\\}]/g, '\\$&')
 
-/** The rules file's contents, checked; throws with what is wrong. */
 export function parseRules(text, source = RULES_FILE) {
   let raw
   try {
@@ -108,7 +69,6 @@ export function parseRules(text, source = RULES_FILE) {
     if (r.tier === 'person') fail(`${at}: person is set by hand, never by path.`)
     if (typeof r.why !== 'string' || !r.why.trim()) fail(`${at} needs its why.`)
     if (r.ignoreCase !== undefined && typeof r.ignoreCase !== 'boolean') fail(`${at}: ignoreCase is true or false.`)
-    // ignoreCase: the globs match whatever the case (a script named x.BAT runs on Windows and macOS as x.bat does)
     const flags = r.ignoreCase ? 'i' : ''
     const globs = (list, key) => {
       if (list === undefined && key !== 'paths') return []
@@ -129,10 +89,6 @@ export function parseRules(text, source = RULES_FILE) {
 const rank = (tier) => TIERS.indexOf(tier)
 const higher = (a, b) => (rank(b) > rank(a) ? b : a)
 
-/**
- * A path's own tier by the rules: { tier, rules } with the ids of the rules that gave it (none: the fallback). `added`: the
- * change adds the path, known only from its modes, so a bare path is never taken out by `exceptAdded`.
- */
 function ownTier(p, rules, added = false) {
   const out = (r) => r.except.some((re) => re.test(p)) || (added && r.exceptAdded.some((re) => re.test(p)))
   const hits = rules.rules.filter((r) => r.paths.some((re) => re.test(p)) && !out(r))
@@ -143,11 +99,6 @@ function ownTier(p, rules, added = false) {
 
 const CODE_EXTENSIONS = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs']
 
-/**
- * The files a test file tests, by name: x.test.ts and x.test-helpers.ts test x.<any code extension>
- * (their own first); a folder's tests.rs tests its mod.rs and the folder's <name>.rs. Whether those
- * exist does not matter: the rules are paths. A Playwright x.spec.ts tests the UI, not a file beside it.
- */
 export function subjectsOf(path) {
   const m = /^(.+?)\.(?:test|test-helpers)\.([cm]?[jt]sx?)$/.exec(path)
   if (m) return [m[2], ...CODE_EXTENSIONS.filter((e) => e !== m[2])].map((e) => `${m[1]}.${e}`)
@@ -155,15 +106,8 @@ export function subjectsOf(path) {
   return rs ? [`${rs[1]}/mod.rs`, `${rs[1]}.rs`] : []
 }
 
-/** git's file modes that say what a path is, beside a plain file (100644); `absent` is the side where it is not there */
 export const MODES = { link: '120000', submodule: '160000', executable: '100755', absent: '000000' }
 
-/**
- * What a change to a path's mode makes it, whatever its name: { tier, mode } or null. A symbolic link or a
- * submodule (either side of the change) is deep: the name says nothing of what it points at, and a build reads
- * the target (an asset that links outside the repository is bundled from there). A file executable in the new
- * commit (new, the bit added, or edited while it has it) is at least light: something will run it.
- */
 export function modeTier(entry) {
   if (!entry) return null
   const sides = [entry.oldMode, entry.newMode]
@@ -173,14 +117,6 @@ export function modeTier(entry) {
   return null
 }
 
-/**
- * One file's tier: { path, tier, rules }, and `tests` when it took the tier of the file it tests (a test
- * of a deep file guards that boundary, so weakening it is deep too), `commentsOnly` (the tier its name
- * gives) when only its comments changed and that put it lower, `newTest` (likewise) when the change adds it as a new
- * test file that only adds plain tests (`plainNewTest`, #2563: a new check weakens no boundary; an edit to a test there
- * was stays at its subject's tier, since a line slipped into a test weakens it without removing one), or `mode` when its
- * mode put it higher (`entry`: its modes before and after, from `changedEntries`; none for a bare path).
- */
 export function tierOfFile(path, rules, entry = null, newTest = false, tightens = false) {
   const p = String(path).split('\\').join('/').replace(/^\.\//, '')
   let best = { path: p, ...ownTier(p, rules, entry?.oldMode === MODES.absent) }
@@ -195,14 +131,6 @@ export function tierOfFile(path, rules, entry = null, newTest = false, tightens 
   return best
 }
 
-/**
- * A change's tier: { tier, files, because, counts }. `because` is the files at that tier, the ones that
- * put it there; `counts` how many files fell in each tier. No files at all is auto: nothing to review.
- * `modes`: each path's modes (`changedEntries`), when they are known; `commentsOnly`: the paths whose change
- * is only in comments, spaces and blank lines (`commentsOnly`), and `newTests` the test files the change adds that hold
- * only plain tests (`plainNewTest`), and `tightened` the lists of exceptions the change only tightens (`onlyTightens`), when their
- * contents were read.
- */
 export function classify(paths, rules, modes = new Map(), newTests = new Set(), tightened = new Set()) {
   const files = [...new Set(paths)].map((p) => tierOfFile(p, rules, modes.get(p) ?? null, newTests.has(p), tightened.has(p)))
   const tier = files.map((f) => f.tier).reduce(higher, 'auto')
@@ -210,7 +138,6 @@ export function classify(paths, rules, modes = new Map(), newTests = new Set(), 
   return { tier, files, because: files.filter((f) => f.tier === tier), counts }
 }
 
-/** Why a file has its tier, in a few words: its rules, or that none matched. */
 export function reasonOf(file, rules) {
   if (file.mode) return file.mode
   if (file.newTest) return `a new file of plain tests, else ${file.newTest}`
@@ -219,15 +146,10 @@ export function reasonOf(file, rules) {
   return `${file.rules.join(', ')}${file.tests ? `, as the test of ${file.tests}` : ''}`
 }
 
-/**
- * The answer when there is nothing to judge by (no rules, rules that cannot be read, a failure): deep,
- * so a missing or broken rule never lets a change through unreviewed.
- */
 export function unjudged(why) {
   return { tier: 'deep', files: [], because: [], counts: {}, rulesFrom: null, unjudged: why, line: `Tier: deep (${why}).`, text: `tier: deep\n${why}, so it is deep.` }
 }
 
-/** The one line for a pull request's Verified: "Tier: deep (rules; path: rule, …)". At most `max` files are named. */
 export function tierLine(result, rules, max = 4) {
   if (!result.files.length) return 'Tier: auto (no files changed).'
   const named = result.because.slice(0, max).map((f) => `\`${f.path}\` (${reasonOf(f, rules)})`)
@@ -238,7 +160,6 @@ export function tierLine(result, rules, max = 4) {
   return `Tier: ${result.tier}, from ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}${others.length ? `; the other files: ${others.join(', ')}` : ''}.`
 }
 
-/** The text `pnpm tier` prints: the tier, then each file that put it there with its rules' why. */
 export function report(result, rules) {
   const byId = new Map(rules.rules.map((r) => [r.id, r]))
   const lines = [`tier: ${result.tier}`]
@@ -257,24 +178,14 @@ export function report(result, rules) {
   return lines.join('\n')
 }
 
-/**
- * A pull request's tier from its labels: the highest tier:<name>. None (opened without pre-pr, or the
- * label lost) is deep: an unknown tier is never taken as a lower one. The merge queue's hook.
- */
 export function tierOfLabels(labels) {
   const tiers = (labels ?? []).map((l) => (typeof l === 'string' ? l : l?.name)).filter((l) => typeof l === 'string' && l.startsWith(LABEL_PREFIX)).map((l) => l.slice(LABEL_PREFIX.length)).filter((t) => TIERS.includes(t))
   return tiers.length ? tiers.reduce(higher) : 'deep'
 }
 
-/** The files read as code, by extension, as TypeScript's ScriptKind names them */
 const SCRIPT_KINDS = { ts: 'TS', mts: 'TS', cts: 'TS', tsx: 'TSX', js: 'JS', mjs: 'JS', cjs: 'JS', jsx: 'JSX' }
 const scriptKindOf = (path) => SCRIPT_KINDS[/\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? '']
 
-/**
- * The typescript package as the checkout at `root` installs it, or null when it is not there or has no JavaScript API
- * (typescript 7): then nothing is judged comment-only. From the checkout only: the integrator runs a copy of this file
- * from a temporary folder, above which another typescript may sit.
- */
 function typescriptAt(root) {
   try {
     const ts = createRequire(join(root, 'package.json'))('typescript')
@@ -284,34 +195,14 @@ function typescriptAt(root) {
   }
 }
 
-// --- A new test file of plain tests (#2563) -----------------------------------------------------
-
-/** The most a new test file of plain tests takes: a new check weakens no boundary, and it is still reviewed */
 export const NEW_TEST_TIER = 'light'
 
-/** A test file by its name, x.test.<code extension>; its helpers (x.test-helpers.*) never count */
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/
-/** The calls that declare tests, called bare at the top level: there none is skipped, focused, failing, concurrent or a table */
 const TEST_CALLS = new Set(['it', 'test', 'describe'])
-/** What vitest gives a plain test: anything else it exports (vi, the hooks) changes how tests run */
 const PLAIN_VITEST = new Set(['it', 'test', 'describe', 'expect'])
-/** A module the new file may import besides vitest: one of the repository's own, by a relative path */
 const RELATIVE = /^\.\.?\//
-/** Names that reach past the test's own values: the process, the global object, mocks and hooks, code made at run time */
 const REACHING = new Set(['vi', 'vitest', 'process', 'globalThis', 'global', 'window', 'self', 'require', 'eval', 'Function', 'constructor', 'beforeEach', 'beforeAll', 'afterEach', 'afterAll', 'onTestFinished', 'onTestFailed'])
 
-/**
- * Whether `text`, a test file `path` the change adds, holds only plain tests (`ts`: the typescript package), read by its
- * syntax. A speed check, not a trust boundary: the light review still reads the new file for what it reaches (the disk, the
- * network, other processes) and for checks that check nothing, and a relative module it imports can do anything (reviewed
- * at its own tier). Each top-level statement is an import that binds names, from vitest (it, test, describe and expect only)
- * or by a relative path, never a built-in or a package, or a call of the bare name it, test or describe. Nowhere does the
- * file name what reaches past its own tests' values (`REACHING`), take a member of it, test or describe (`.skip`, `.only`,
- * `.fails`, `['skip']`), read `import.meta` or import a module at run time. A name bound to `it` and called with `.skip`
- * inside a suite still counts: it changes only the new file's own tests. An edit to a test file there was, and a helpers
- * file, never count: a line slipped into a test, or a hook or mock added above it, weakens it without removing a line.
- * Without `ts`, or a file that does not parse cleanly: false.
- */
 export function plainNewTest(path, text, ts) {
   if (!TEST_FILE.test(path) || !ts) return false
   const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind[scriptKindOf(path)])
@@ -338,39 +229,23 @@ export function plainNewTest(path, text, ts) {
   return plain
 }
 
-// --- A list of exceptions only tightened (#2618) ------------------------------------------------
-
-/** The most a change takes that only tightens a list of exceptions: it lets nothing new through, and it is still reviewed */
 export const TIGHTENED_TIER = 'light'
 
-/**
- * The lists of what a guard lets through, whose numbers and entries only ever go down. Lowering one comes with any change that
- * removes a site (tooling/guards-checks.test.ts fails until it is lowered), and would make a light change deep under guards.
- */
 const EXCEPTION_LISTS = new Set(['tooling/guard-exceptions.js'])
-/**
- * Its exports whose numbers are ceilings and whose entries are allowances: lowering one or taking one out lets less through.
- * Only a change inside these is judged; another export (its lists of lines, or a later one that holds a floor) stays deep.
- */
 const CEILINGS = new Set(['EXCEPTIONS'])
-/** The line an export starts on, `export const NAME` */
 const EXPORT_START = /^export const (\w+)/
 
-/** An entry that is one number for one quoted key (`'path': 38,`), and the first and last line of one that is a block */
 const NUMBER_ENTRY = /^\s*(['"])[^'"]+\1:\s*\d+,?\s*$/
 const BLOCK_START = /^\s*(['"])[^'"]+\1:\s*\{\s*$/
 const BLOCK_END = /^\s*\},?\s*$/
 
-/** A line that is one entry's number: a quoted key's (`'path': 38,`, a kind's in `counts`) or a file's `count` */
 const VALUE_LINE = /^(\s*(?:(['"])[^'"]+\2|count)\s*:\s*)(\d+)(,?\s*)$/
 
-/** Two lines of one entry's number, the same key, the number lower in `after`: a digit in a key, a reason or a comment is not one */
 function oneNumberLowered(before, after) {
   const [a, b] = [VALUE_LINE.exec(before), VALUE_LINE.exec(after)]
   return Boolean(a && b && a[1] === b[1] && a[4] === b[4] && Number(b[3]) < Number(a[3]))
 }
 
-/** Lines taken out whole: entries of one number each, or one keyed block, its braces balanced */
 function wholeEntriesRemoved(lines) {
   if (lines.every((l) => NUMBER_ENTRY.test(l))) return true
   if (!BLOCK_START.test(lines[0]) || !BLOCK_END.test(lines.at(-1))) return false
@@ -382,15 +257,9 @@ function wholeEntriesRemoved(lines) {
   return depth === 0
 }
 
-/**
- * Whether `after` only tightens the list `before` holds, read as text (not imported: the file is the change's own, unreviewed): every
- * changed line is an entry's number lowered (`VALUE_LINE`), or whole entries are taken out (a quoted key's number, or its block). Anything added,
- * raised or reworded is not, nor a line taken out of an entry (its `count` gone lets the whole file through).
- */
 export function onlyTightens(before, after) {
   const [a, b] = [before.split('\n'), after.split('\n')]
   if (before === after) return false
-  // The longest common lines, then each run of removed and added lines between them
   const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
   const exportAt = (line) => {
@@ -421,7 +290,6 @@ export function onlyTightens(before, after) {
   )
 }
 
-/** The lists of exceptions among `entries` (`changedEntries`) the change only tightens, read from git by their blobs */
 function tightenedPaths(root, entries) {
   return new Set(
     entries
@@ -434,16 +302,11 @@ function tightenedPaths(root, entries) {
   )
 }
 
-// --- Reading a checkout -------------------------------------------------------------------------
-
-// git started here, not through scripts/interrupts.mjs: the board runs main's copy of this file alone (queue-integrate.mjs)
 function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
 }
 
-/** The rules as `ref` has them, else as `fallbackRef` has them: { rules, from }, or null when neither has the file. */
 export function rulesAt(root, ref, fallbackRef) {
-  // A ref that is not there is an error, not "no rules": falling back to the head's rules would let a change judge itself
   for (const r of [ref, fallbackRef].filter(Boolean)) {
     try {
       git(root, ['rev-parse', '--verify', '--quiet', `${r}^{commit}`])
@@ -463,14 +326,8 @@ export function rulesAt(root, ref, fallbackRef) {
   return null
 }
 
-/**
- * What `head` changes over where it left `base`, with modes: { path, oldMode, newMode, oldSha, newSha } per file (added,
- * changed and deleted, renames as both names; 000000 is "not there"). From `git diff --raw -z`, whose
- * records are ":<old mode> <new mode> <old sha> <new sha> <status>" and then the path, each ended by a NUL.
- */
 export function changedEntries(root, base, head) {
   const fork = git(root, ['merge-base', base, head]).trim()
-  // --ignore-submodules=none: a .gitmodules "ignore = all" or a diff.ignoreSubmodules setting must not hide a submodule
   const parts = git(root, ['diff', '--raw', '--no-renames', '--no-abbrev', '--ignore-submodules=none', '-z', fork, head]).split('\0')
   const out = []
   for (let i = 0; i < parts.length; i++) {
@@ -482,17 +339,12 @@ export function changedEntries(root, base, head) {
   return out
 }
 
-/** The files `head` changes over where it left `base`: added, changed and deleted, renames as both names. */
 export function changedFiles(root, base, head) {
   return changedEntries(root, base, head).map((e) => e.path)
 }
 
 const PLAIN_FILES = [MODES.executable, '100644']
 
-/**
- * The test files among `entries` (`changedEntries`) the change adds as plain files of plain tests (`plainNewTest`), of
- * those named so that they take more than NEW_TEST_TIER, read from git by their blobs. No other is read.
- */
 function newTestPaths(root, entries, rules) {
   const judged = entries.filter((e) => e.oldMode === MODES.absent && PLAIN_FILES.includes(e.newMode) && TEST_FILE.test(e.path) && rank(tierOfFile(e.path, rules).tier) > rank(NEW_TEST_TIER))
   const ts = judged.length ? typescriptAt(root) : null
@@ -509,10 +361,6 @@ function newTestPaths(root, entries, rules) {
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 
-/**
- * A blob's text, or null when it is not UTF-8: two bytes that both decode to U+FFFD would look alike. A git that fails, an
- * interrupted one too, throws: tierOfChange's callers answer that as deep, or stop on the interrupt
- */
 function blobText(root, sha) {
   const bytes = execFileSync('git', ['cat-file', 'blob', sha], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })
   try {
@@ -522,11 +370,6 @@ function blobText(root, sha) {
   }
 }
 
-/**
- * The tier of what `head` adds over `base`, judged by the rules at `rulesRef` (base by default; the
- * head's when that has none). Deep (`unjudged`) when neither has a rules file; throws when a ref is
- * not there or the rules cannot be read, which callers answer as deep too.
- */
 export function tierOfChange({ root, base, head, rulesRef = base }) {
   const found = rulesAt(root, rulesRef, head)
   if (!found) return unjudged(`no ${RULES_FILE} at ${rulesRef} or ${head}`)
@@ -567,7 +410,6 @@ function main() {
     process.exitCode = 2
     return
   }
-  // Anything that keeps the change from being judged answers deep, with why (and exit 2)
   let r
   try {
     const root = resolve(git(process.cwd(), ['rev-parse', '--show-toplevel']).trim())

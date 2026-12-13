@@ -4,10 +4,6 @@ import type { Platform } from '@cc/platform/ports'
 import type { Load } from '../../app/useLoad.js'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 
-/*
- * The approved skills under Settings → Assistant (#71). A static render runs no effect, so the read's outcome is
- * given through `useLoad`.
- */
 let shown: Partial<Load<{ skills: { name: string; content: string }[] }>> = {}
 vi.mock('../../app/useLoad.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../app/useLoad.js')>()),
@@ -29,7 +25,6 @@ describe('the approved skills', () => {
     expect(render()).toBe('')
   })
 
-  // #841: a section hidden on a failed read would read as "no skills approved"
   it('says it could not read them instead of hiding the section', () => {
     shown = { error: 'RPC timed out' }
     const html = render()

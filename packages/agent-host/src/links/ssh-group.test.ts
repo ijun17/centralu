@@ -2,12 +2,6 @@ import { PassThrough } from 'node:stream'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StartOptions } from '../os/port.js'
 
-/**
- * Where a child stands in the process groups is decided by what it is (`StartOptions.contained`, os/port.ts): an ssh stays
- * in the host's group, so that whatever supervises the host ends it with the group (`host_proc.rs`'s `kill_group`), also when
- * the host crashed. The ssh of a tunnel and the one a command runs over ssh both started in a group of their own once they went
- * through the OS layer, and a forward outlived a host that was killed.
- */
 const started: { command: string; options: StartOptions }[] = []
 vi.mock('../os/real.js', () => ({
   realOs: () => ({

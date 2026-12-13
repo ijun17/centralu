@@ -1,8 +1,3 @@
-/**
- * The host's copy of a session's state around a card (#428): a card raised while no turn ran must leave the session at
- * rest, where the keeper, an update and sleep read it as idle and the next start does not take it for a turn a quit
- * stopped. What arrives after a turn ended is sessions/turn-end-rests.test.ts's.
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { Question } from '@cc/protocol'
 import { ASK_WINDOW_MS, CARD_RESTS_KEY } from './card-rest.js'
@@ -38,7 +33,6 @@ describe('a session at rest stays at rest (#428)', () => {
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
     mgr.inputs.answerQuestion(s.id, 'q1', [{ question: 'Which?', answers: ['A'] }])
     expect(info().state).toBe('working')
-    // A turn that started while the card was open owns the session too: no rest is restored under it
     h.turn()
     h.ev({ type: 'question_request', requestId: 'q2', questions: QUESTION })
     h.ev({ type: 'state_change', state: 'working' })
@@ -55,7 +49,6 @@ describe('a session at rest stays at rest (#428)', () => {
     await mgr.inputs.send(s.id, 'please approve')
     h.ev({ type: 'approval_request', requestId: 'r1', detail: { kind: 'command', command: 'ls', cwd: '/' } })
     mgr.inputs.respondApproval(s.id, 'r1', 'allow')
-    // Its answer comes next: the session is still in that turn, not back at rest
     expect(info().state).toBe('working')
   })
 
@@ -64,7 +57,6 @@ describe('a session at rest stays at rest (#428)', () => {
     h.turn()
     h.quiet = true
     await mgr.inputs.send(s.id, 'a message the tool never acts on')
-    // Long after, still no word from the tool: a card now is one between turns
     const later = Date.now() + ASK_WINDOW_MS + 1
     vi.spyOn(Date, 'now').mockReturnValue(later)
     h.ev({ type: 'question_request', requestId: 'q1', questions: QUESTION })
@@ -77,7 +69,6 @@ describe('a session at rest stays at rest (#428)', () => {
     h.turn()
     h.quiet = true
     await mgr.inputs.send(s.id, 'a message the tool never acts on')
-    // A restart resumes the session at rest (`settleState`): the input before it is not a turn any more
     await mgr.processes.restartSession(s.id)
     expect(info().state).toBe('idle')
     const fresh = claude.handles.get(s.id)!
@@ -99,7 +90,6 @@ describe('a session at rest stays at rest (#428)', () => {
     c.h.turn()
     c.h.ev({ type: 'approval_request', requestId: 'r2', detail: { kind: 'command', command: 'ls', cwd: '/' } })
     await c.mgr.tenure.disposeAll()
-    // The process is gone with its card, and the next start forgets the rest
     host()
     expect(store.settings.appSetting(CARD_RESTS_KEY)).toBeNull()
   })

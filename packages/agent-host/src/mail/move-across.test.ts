@@ -1,7 +1,3 @@
-/**
- * On a machine, a hub's handoff (`host.mailMove`, `Handoffs.moveAcross`) gives its heir the rows of mail this machine's sessions sent the original
- * that the hub moved (#2530): only those, so the heir's reply answers one it may read here. Over a real store.
- */
 import { describe, expect, it } from 'vitest'
 import { CENTRALU, sessionAddress } from '../kernel/address.js'
 import { HOST, at, hostWorld } from './host-mail.test-helpers.js'

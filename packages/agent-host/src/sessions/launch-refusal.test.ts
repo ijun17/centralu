@@ -6,11 +6,6 @@ import { ASSISTANT_KIND, type AdapterCapabilities, type SessionInfo } from '@cc/
 import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * A tool that declares what it cannot keep (`keepsRepoFilesOut`, docs/plans/acp-adapter.md §7)
- * is refused before its process starts, whichever path launches it: the host is the gate, the picker only shows it.
- */
-
 let dir: string
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'cc-refusal-')))
@@ -29,7 +24,6 @@ describe('launching a tool that declares limits', () => {
   it('refuses an untrusted project before any process starts', async () => {
     const world = limitedWorld()
     const p = (await world.rpc('projects.add', { path: dir })) as { id: string }
-    // The host's gate refuses every tool there (#2643), this one's limit included
     await expect(world.rpc('agents.createSession', { projectId: p.id, cwd: dir, tool: 'codex' })).rejects.toThrow('starting sessions is refused')
     expect(world.codexAdapter.lastOpts).toBeNull()
   })
@@ -54,7 +48,6 @@ describe('launching a tool that declares limits', () => {
     const s = world.mgr.table.listSessions().find((x) => x.id === created.id)!
     const refusal = (m: SessionInfo) => world.mgr.processes.toolRefusal(m, 'codex')
     expect(refusal(s)).toBeNull()
-    // With no project (an Assistant's child, an agent switched out of its project), only the Assistant's kind passes
     expect(refusal({ ...s, projectId: null })).toContain('Limited cannot be kept from reading')
     expect(refusal({ ...s, projectId: null, kind: ASSISTANT_KIND })).toBeNull()
   })
@@ -67,7 +60,6 @@ describe('launching a tool that declares limits', () => {
   })
 })
 
-/** An app's agent with no project runs on the Assistant's tool (#2532: read under the key's new name, which step 79 left alone) */
 describe("the default tool of an app's agent with no project", () => {
   it("follows the Assistant's tool", async () => {
     const world = managerWorld()

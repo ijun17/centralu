@@ -11,7 +11,6 @@ describe('a user line in a sessions read says who wrote it', () => {
     expect(lines[0]!.fields).toMatchObject({ role: 'user', fromScript: 'ci runner', text: 'Triage the build' })
     expect(lines[1]!.fields).not.toHaveProperty('fromScript')
     expect(lines[1]!.fields).not.toHaveProperty('from')
-    // The marks of an app's and a session's message are as they were
     const others = sessionLines([row(3, { text: 'a', fromApp: { appId: 'x', projectId: null, name: 'Slider' } }), row(4, { text: 'b', from: { sessionId: 'w', name: 'Worker' } })])
     expect(others[0]!.fields).toMatchObject({ fromApp: 'Slider' })
     expect(others[1]!.fields).toMatchObject({ from: 'Worker' })
@@ -34,7 +33,6 @@ describe('the budget of one read (#1480)', () => {
     expect(numbers(out)).toEqual([8, 9, 10])
     const note = parsed(out)[0]!.note!
     expect(note).toContain('7 older lines of this read are not shown')
-    // Not around: that centres on a line and shows half of what was shown. `before` reads only what is older
     expect(note).toContain('sessions(action="read", args={sessionId: "…", before: 8}) reads on, back from the oldest line shown')
     expect(fitLines(lines(3, 100), 'back', 3500, SESSION_TEXTS)).toHaveLength(3)
   })
@@ -111,7 +109,6 @@ describe('the budget of one read (#1480)', () => {
     const kept = out.filter((l) => !l.startsWith('{"note"')).map((l) => Number(l.split('x')[0]))
     expect(kept).toContain(15)
     expect(kept.every((n) => Math.abs(n - 15) <= 2)).toBe(true)
-    // A machine's own notes at the ends stay and are counted
     const own = ['{"note":"older"}', ...body, '{"note":"newer"}']
     const bounded = fitMachineLines(own, 4500, 15, SESSION_TEXTS)
     expect(bounded[0]).toBe('{"note":"older"}')
@@ -129,9 +126,7 @@ describe('tool calls left out of a read (#1480)', () => {
     const none = sessionLines(turn, { tools: 'none' })
     expect(none.map((l) => l.fields.text)).toEqual(['section one', 'section two', 'the end of the turn'])
     expect(none.map((l) => l.seq)).toEqual([1, 3, 5])
-    // The lines "titles" shows, less the tool lines
     expect(sessionLines(turn, { tools: 'titles' }).filter((l) => l.fields.role !== 'tool').map((l) => l.fields.text)).toEqual(none.map((l) => l.fields.text))
-    // Two texts with no call between them are still one line
     expect(sessionLines([said(1, 'a'), said(2, 'b')], { tools: 'none' })).toHaveLength(1)
   })
 })

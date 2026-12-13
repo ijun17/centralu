@@ -4,16 +4,9 @@ import { MarkdownBlock } from './Markdown.jsx'
 import { advanceSplit, piecesOf, wholeSplit, type MarkdownSplit } from './markdownBlocks.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
-/*
- * A streamed reply's pieces (#364) against one parse of the same text, at every point of a stream, over random cuts of
- * replies that put every block kind next to every other.
- */
-
 const render = (text: string) => renderToStaticMarkup(<MarkdownBlock text={text} projectRoot={null} projectId={null} />)
-/** What `Markdown` draws for a split: the pieces, each rendered alone, joined as the component joins them */
 const renderPieces = (split: MarkdownSplit) => piecesOf(split).map(render).join('\n')
 
-/** A small deterministic generator, so a failure names the seed that made it */
 function rng(seed: number) {
   let a = seed >>> 0 || 1
   return () => {
@@ -24,7 +17,6 @@ function rng(seed: number) {
   }
 }
 
-/** Cuts `text` into deltas of 1 to `max` characters, as a model's stream arrives */
 function cuts(text: string, random: () => number, max: number): string[] {
   const out: string[] = []
   for (let i = 0; i < text.length; ) {
@@ -35,7 +27,6 @@ function cuts(text: string, random: () => number, max: number): string[] {
   return out
 }
 
-/** Streams `text` through `advanceSplit` delta by delta, calling `each` with every split on the way */
 function stream(text: string, deltas: string[], each?: (split: MarkdownSplit, sofar: string) => void): MarkdownSplit {
   let split: MarkdownSplit | null = null
   let sofar = ''
@@ -48,7 +39,6 @@ function stream(text: string, deltas: string[], each?: (split: MarkdownSplit, so
   return split!
 }
 
-/** Blocks a model writes, including the ones whose end depends on what follows them */
 const BLOCKS = [
   'A plain paragraph with **bold**, _emphasis_, `code` and a [link](https://example.com).',
   'A paragraph\nthat runs over\ntwo line breaks.',
@@ -97,7 +87,6 @@ const BLOCKS = [
   '**strong that starts\n\nand never closes',
 ]
 
-/** Joins random blocks with random separators, so every kind lands directly after every other, blank line or not */
 function randomReply(random: () => number, count: number): string {
   const seps = ['\n\n', '\n\n', '\n', '\n\n\n']
   let out = ''
@@ -109,7 +98,6 @@ function randomReply(random: () => number, count: number): string {
 }
 
 describe('a streamed reply drawn in pieces', () => {
-  /** The random-cut runs render thousands of times: seconds alone, far more on a machine running other suites */
   const MANY_RENDERS = 60_000
 
   it('draws what one parse draws at every point of the stream, over random replies and random cuts', () => {
@@ -135,7 +123,6 @@ describe('a streamed reply drawn in pieces', () => {
     const text = 'Before.\n\n```ts\nconst a = 1\n\n\nconst b = 2\n```\n\nAfter.\n'
     const seen: string[][] = []
     const split = stream(text, cuts(text, rng(7), 3), (s) => seen.push(piecesOf(s)))
-    // No piece ever ends inside the fence
     for (const pieces of seen)
       for (const p of pieces.slice(0, -1)) expect((p.match(/```/g) ?? []).length % 2, JSON.stringify(pieces)).toBe(0)
     expect(piecesOf(split)).toEqual(['Before.\n\n', '```ts\nconst a = 1\n\n\nconst b = 2\n```\n\n', 'After.\n'])
@@ -150,9 +137,7 @@ describe('a streamed reply drawn in pieces', () => {
 
   it('draws what one parse draws where micromark carries state from one block into the next', () => {
     for (const text of [
-      // After indented code, `3.` is a paragraph in place and a list alone
       'Text.\n\n    indented code\n\n\n3. starts at three\n4. four\n\nEnd.\n',
-      // After a quote ending in a fence, indented code split by a blank line is two blocks in place and one alone
       'Text.\n\n> quoted code:\n> ```\n> a\n> ```\n    indented code\n\n    after a blank line\n\nEnd.\n',
     ]) {
       for (let seed = 1; seed <= 20; seed++)
@@ -180,7 +165,6 @@ describe('a streamed reply drawn in pieces', () => {
     const text = paragraphs.join('\n\n') + '\n'
     let last: MarkdownSplit | null = null
     const split = stream(text, cuts(text, rng(5), 12), (s) => {
-      // A finished block is never taken back or changed: every later split starts with the same blocks
       if (last) expect(s.blocks.slice(0, last.blocks.length)).toEqual(last.blocks)
       last = s
     })

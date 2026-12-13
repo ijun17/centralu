@@ -8,12 +8,6 @@ import { AcpAdapter } from './adapter.js'
 import { FakeAcpPeer, INIT_RESULT, type PeerScript } from './fake-peer.test-helpers.js'
 import { ACP_CAPABILITIES, type AcpProfile } from './profile.js'
 
-/**
- * What the ACP adapter starts a tool with, and what each profile lets it start under. The real-process side of each
- * is in `ends-with-host.test.ts` and `smoke:opencode`; these hold the declarations themselves: with either removed, every
- * other unit test still passes (#1562).
- */
-
 class FakeAdapter extends AcpAdapter {
   readonly tool = 'fake'
 }
@@ -33,7 +27,6 @@ const profile: AcpProfile = {
   installedVersion: async () => '0.0.1',
 }
 
-/** The specs the adapter's own start and the session's (`CreateSessionOpts.spawn`, a replay's) were each called with */
 async function started(sessionSpawn: boolean): Promise<{ own: AgentSpawnSpec[]; session: AgentSpawnSpec[] }> {
   const own: AgentSpawnSpec[] = []
   const session: AgentSpawnSpec[] = []

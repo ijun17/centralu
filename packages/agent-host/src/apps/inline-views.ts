@@ -5,63 +5,34 @@ import type { SessionAppCall, SessionAppsHub } from './session-apps.js'
 import type { ViewHost } from './view-host.js'
 import { rpcError } from '../kernel/rpc-error.js'
 
-/**
- * An app view inside a conversation: when a session's agent calls an app tool that has a view, the view attaches under that
- * call's card. It listens for a session's app calls (`SessionAppsHub.onCall`) and, if the tool declares `_meta.ui.resourceUri`,
- * opens a view instance (`ViewHost.open`, which holds the app open), emitting an `app_view` event with the input at the call's
- * start and the result at its end. It checks the view belongs to that app before opening it (the plan's "block impersonation"):
- * a `ui://` not in that app's `resources/list`, or a result pointing at another view, is not opened and a rejection is
- * recorded. It closes the instance when the UI says so, the session is deleted, or the app disappears or can no longer run. It
- * never changes the call: even when the view fails to open the call runs and the agent gets its result. The card is reported by
- * the adapter or matched by `callId` (Claude: the request's `_meta`; Codex: the call start the adapter observed); main.ts and
- * the tests wire it with `attachInlineViews`
- */
-
 type AppViewEvent = Extract<NormalizedEvent, { type: 'app_view' }>
 
-/**
- * The numbers for views inside a conversation; the defaults are the product's, tests use smaller ones. What reopening needs is
- * kept only in the host's memory: reopening without calling the tool again (which would change the app's state again) needs
- * that call's input and result, the result is the app's own and unexamined, and the run record keeps only a summary of the
- * arguments, so it is never written to disk and its size is capped; after a host restart the placeholder only offers "open app"
- */
 export type InlineLimits = {
-  /** The number of views kept open at once in one conversation — once exceeded, the oldest open one is closed first (the plan: only a handful of live views) */
   livePerSession: number
-  /** The number of calls kept so they can be reopened in one conversation — once exceeded, the oldest is dropped first */
   keptPerSession: number
-  /** The cap on one call's input plus result (in JSON character count) — once exceeded, it is not kept */
   keptCallMax: number
-  /** The cap across the entire host — once exceeded, the oldest anywhere is dropped first */
   keptTotalMax: number
 }
 
 const DEFAULT_INLINE_LIMITS: InlineLimits = {
-  // Matches the number of frames the UI renders — an instance beyond that count holds the app open but is never shown
   livePerSession: APP_VIEWS_LIVE_PER_SESSION,
   keptPerSession: 20,
   keptCallMax: 256 * 1024,
   keptTotalMax: 8 * 1024 * 1024,
 }
 
-/** One view inside a conversation — one call, one card. This slot lives on as long as it is kept, even as instances come and go */
 type InlineView = {
   sessionId: string
   callId: string
   ref: AppRef
   tool: string
   uri: string
-  /** The open instance. null once closed — the slot itself remains (for reopening) */
   instanceId: string | null
-  /** The order it was opened in — the cap closes the oldest **open** one first. Reopening gets a new number */
   openedAt: number
   toolInput: Record<string, unknown>
-  /** The call's outcome — neither exists while it is still running */
   toolResult: CallToolResult | null
   cancelled: string | null
-  /** Whether it can be reopened — false if the outcome was too large or the app impersonated another view */
   kept: boolean
-  /** The size being kept (counted against keptTotalMax) */
   bytes: number
 }
 
@@ -69,13 +40,11 @@ export type InlineViewsDeps = {
   rt: ExternalApps
   views: ViewHost
   hub: SessionAppsHub
-  /** The path an event is emitted through — on the host, the sessions module's record and broadcast (`SessionAppWiring.recordAppView`) */
   emit: (e: AppViewEvent) => void
   log?: (line: string) => void
   limits?: Partial<InlineLimits>
 }
 
-/** A reopened view — what AppFrame resends per the spec (the input, and either the result or a cancellation) */
 export type ReopenedView = {
   instanceId: string
   appId: string
@@ -86,13 +55,11 @@ export type ReopenedView = {
   cancelled?: string
 }
 
-/** Cannot be reopened — the reason is the message itself (it stands as is in the placeholder) */
 function refuse(message: string): never {
   throw rpcError(message)
 }
 
 export class InlineViews {
-  /** session → (card id → view) */
   private bySession = new Map<string, Map<string, InlineView>>()
   private byInstance = new Map<string, InlineView>()
   private stops: (() => void)[]
@@ -114,10 +81,6 @@ export class InlineViews {
     ]
   }
 
-  /**
-   * The UI took the view down (`apps.closeView`): true if it was a view inside a conversation, which closes the instance and
-   * releases the app; any other instance (a fixed view) is closed by the caller on ViewHost
-   */
   close(instanceId: string): boolean {
     const v = this.byInstance.get(instanceId)
     if (!v) return false
@@ -125,26 +88,17 @@ export class InlineViews {
     return true
   }
 
-  /**
-   * Reopens a collapsed view (`apps.inlineReopen`), never calling the tool again: opens a new instance and returns the kept
-   * input and outcome (AppFrame resends them per the spec); a running call is returned without an outcome and `result` or
-   * `cancelled` arrives once it finishes; an open one is that same instance. It checks again that the view belongs to the app
-   * (it may have changed while collapsed), applies the cap again (a different view may get closed) and fails with a reason if
-   * it cannot be reopened
-   */
   async reopen(sessionId: string, callId: string): Promise<ReopenedView> {
     const v = this.bySession.get(sessionId)?.get(callId)
     if (!v || !v.kept) refuse("This view's result is no longer kept. Open the app instead")
     if (!v.instanceId) {
       const gone = this.unavailable(v.ref)
       if (gone) refuse(gone)
-      // An app stopped after repeated failures does not start on its own — opening the view leaves nowhere to call it (Restart is on the fixed view)
       if (this.deps.rt.list().find((a) => sameApp(a, v.ref))?.status === 'failed') {
         refuse('This app stopped after failing repeatedly. Restart it, then reopen this view')
       }
       const refusal = await this.refusal(v.ref, v.uri)
       if (refusal) refuse(refusal)
-      // While waiting, another side may have already opened it first
       if (!v.instanceId) {
         let instanceId: string
         try {
@@ -169,31 +123,17 @@ export class InlineViews {
     }
   }
 
-  /**
-   * The views held for one conversation (`apps.inlineViews`): the basis (`kept`) a reopened UI uses to offer "Reopen" on a past
-   * card's placeholder. An open instance is reported too: a reopened UI does not know it (no frame to resend the input and
-   * result to), so it is closed and the app released, and reopened if the person wants. No body is carried; it arrives when
-   * reopened
-   */
   list(sessionId: string): { callId: string; appId: string; projectId: string | null; tool: string; kept: boolean; instanceId: string | null }[] {
     return [...(this.bySession.get(sessionId)?.values() ?? [])]
       .sort((a, b) => a.openedAt - b.openedAt)
       .map((v) => ({ callId: v.callId, appId: v.ref.appId, projectId: v.ref.projectId, tool: v.tool, kept: v.kept, instanceId: v.instanceId }))
   }
 
-  /** Which session and which card this instance's view belongs to — null if it is not a view inside a conversation */
   owner(instanceId: string): { sessionId: string; callId: string; ref: AppRef; tool: string } | null {
     const v = this.byInstance.get(instanceId)
     return v ? { sessionId: v.sessionId, callId: v.callId, ref: v.ref, tool: v.tool } : null
   }
 
-  /**
-   * Takes back a view the previous host had open in a conversation after a planned hand-over (view-handover.ts; ViewHost
-   * already opened the instance under its old id). Without it the instance would serve its view but belong to no conversation:
-   * its messages would go out as a fixed view's and deleting the session would not close it. The slot is not kept for reopening
-   * (its input and result were never written down, see `InlineLimits`) and the conversation's live cap is not applied again, as
-   * these were within it on the previous host
-   */
   adopt(v: { sessionId: string; callId: string; ref: AppRef; tool: string; uri: string; instanceId: string }): void {
     if (this.disposed || this.byInstance.has(v.instanceId)) return
     this.track({
@@ -220,10 +160,6 @@ export class InlineViews {
   }
 
   private async onCall(c: SessionAppCall): Promise<void> {
-    /*
-     * Does this tool have a view: checked against the list the agent receives (the model tools), exactly as the app declared
-     * it. Usually a list was already read; if not, the call is already starting the app, so that list is waited on
-     */
     const known = this.deps.rt.knownTools(c.ref, 'model') ?? (await this.deps.rt.tools(c.ref, 'model').catch(() => null))
     const def = known?.find((t) => t.name === c.tool)
     if (!def) return
@@ -248,7 +184,6 @@ export class InlineViews {
     try {
       instanceId = this.deps.views.open(c.ref, ui.uri).instanceId
     } catch (err) {
-      // The app disappeared in the meantime — nothing was opened, so there is no view to report. The agent still receives the call's outcome
       this.log(`[apps] ${where}: view not opened — ${(err as Error).message}`)
       return
     }
@@ -269,15 +204,9 @@ export class InlineViews {
     this.track(v)
     this.keep(v)
     this.deps.emit({ ...base, phase: 'open', instanceId, toolInput: c.args })
-    // Only a handful of live views stay open — counted after this one opens (the one closed is the oldest open one)
     this.capLive(c.sessionId, v)
 
     const o = await c.outcome
-    /*
-     * A result pointing at another view is impersonation: per the spec a view comes from the tool's declaration, not the
-     * result. That field is never read, and a result claiming another app's view is never passed through to the view as is
-     * either
-     */
     const claimed = o.result ? resultViewUri(o.result) : null
     if (claimed !== null && claimed !== ui.uri) {
       const reason = `This call's result points at ${claimed}, not at the screen its tool declares (${ui.uri})`
@@ -294,12 +223,6 @@ export class InlineViews {
     else this.deps.emit({ ...base, phase: 'cancelled', reason: v.cancelled!, kept })
   }
 
-  /**
-   * Recomputes the size kept and holds it within the cap; true if kept. A call over the cap loses its input and outcome and the
-   * slot cannot be reopened (an already-open view lives on: nothing given to a view is taken back). Over the per-conversation
-   * or total cap, the oldest slot without an open instance goes first, as dropping an open view's slot would leave its message
-   * (ui/message) with no owner
-   */
   private keep(v: InlineView): boolean {
     this.keptBytes -= v.bytes
     v.bytes = 0
@@ -310,7 +233,6 @@ export class InlineViews {
         this.log(`[apps] ${v.ref.appId} ${v.tool}: this call's view is too large to keep for reopening (${bytes} characters)`)
       } else v.bytes = bytes
     }
-    // A slot that is not kept discards its body — a slot that can never be reopened has no reason to hold onto memory
     if (!v.kept) {
       v.toolInput = {}
       v.toolResult = null
@@ -331,7 +253,6 @@ export class InlineViews {
     return v.kept && !!this.bySession.get(v.sessionId)?.has(v.callId)
   }
 
-  /** Drops the slot (the instance is closed by the caller first) */
   private forget(v: InlineView): void {
     const mine = this.bySession.get(v.sessionId)
     if (mine?.get(v.callId) !== v) return
@@ -341,10 +262,6 @@ export class InlineViews {
     v.bytes = 0
   }
 
-  /**
-   * Keeps one conversation's live views within the cap: closes and reports (`closed`) the oldest open one first, which the UI
-   * tears down and collapses to a placeholder; the view just opened is never the one closed
-   */
   private capLive(sessionId: string, keep: InlineView): void {
     const open = [...(this.bySession.get(sessionId)?.values() ?? [])].filter((x) => x.instanceId).sort((a, b) => a.openedAt - b.openedAt)
     const n = this.limits.livePerSession
@@ -364,11 +281,6 @@ export class InlineViews {
     }
   }
 
-  /**
-   * Whether this view belongs to this app: its `ui://` must be in the resource list the app serves. The document is only read
-   * from the instance's own app (ViewHost), but a declaration claiming someone else's name is cut off here with a recorded
-   * reason, as the person building the app needs to know why the view does not open. A resource template is not accepted (v1)
-   */
   private async refusal(ref: AppRef, uri: string): Promise<string | null> {
     let listed: { uri: string }[]
     try {
@@ -394,7 +306,6 @@ export class InlineViews {
     if (v.instanceId) this.byInstance.set(v.instanceId, v)
   }
 
-  /** Closes the instance (releases the app). The record remains. Calling this twice still closes it once */
   private shut(v: InlineView): void {
     if (!v.instanceId) return
     this.byInstance.delete(v.instanceId)
@@ -402,23 +313,15 @@ export class InlineViews {
     v.instanceId = null
   }
 
-  /**
-   * The reason this app's view cannot be rendered: the app disappeared, its project is no longer trusted, its manifest is
-   * broken, or it was turned off here. A view's HTML is that app's code, so all of these close the view and never reopen it
-   * (the rule of the fixed view); a crashed or stopped app is not one, as the view's next call restarts it. The reason is plain
-   * language, as it stands as is in the view
-   */
   private unavailable(ref: AppRef): string | null {
     const info = this.deps.rt.list().find((a) => sameApp(a, ref))
     if (!info) return 'This app was removed'
     if (info.status === 'untrusted') return "This app's project is no longer trusted"
     if (info.status === 'invalid') return `This app's manifest is invalid: ${info.error ?? 'unknown error'}`
-    // Turned off on this computer (#1938): it reads stopped, but no call restarts it, so its view has nothing to call
     if (info.off === true) return 'This app was turned off on this computer'
     return null
   }
 
-  /** A session was deleted — closes and forgets all of that session's views. There is no conversation left to notify */
   private dropSession(sessionId: string): void {
     const mine = this.bySession.get(sessionId)
     if (!mine) return
@@ -429,11 +332,6 @@ export class InlineViews {
     this.bySession.delete(sessionId)
   }
 
-  /**
-   * The app disappeared or can no longer run: closes any open view and reports the reason. A view's HTML is the app's code, so
-   * the view of a project that lost trust is never kept rendered (the fixed view's rule); a crashed or stopped app is not
-   * closed, as the next call restarts it
-   */
   private recheckApps(): void {
     if (this.byInstance.size === 0) return
     for (const v of [...this.byInstance.values()]) {
@@ -454,7 +352,6 @@ export class InlineViews {
   }
 }
 
-/** The length written as JSON — the ruler that measures the size being kept. An unwritable value counts as infinite (never kept) */
 function jsonLength(v: unknown): number {
   try {
     return JSON.stringify(v)?.length ?? 0
@@ -463,18 +360,12 @@ function jsonLength(v: unknown): number {
   }
 }
 
-/** The view the result points at (`_meta.ui.resourceUri`, or the old shape `_meta["ui/resourceUri"]`) — null if absent */
 function resultViewUri(result: CallToolResult): string | null {
   const meta = result._meta as { ui?: { resourceUri?: unknown }; 'ui/resourceUri'?: unknown } | undefined
   const raw = meta?.ui?.resourceUri ?? meta?.['ui/resourceUri']
   return raw === undefined || raw === null ? null : String(raw)
 }
 
-/**
- * The host's seam, wired by main.ts and the tests with the same function: listens for calls on the sessions module's own attachment
- * (hub) and emits events through the sessions module's record and broadcast path (`mgr.apps`, session-app-wiring.ts). Call it after the
- * runtime was attached (`attachRuntime`)
- */
 export function attachInlineViews(
   apps: { sessionAppsHub(): SessionAppsHub | null; recordAppView(e: AppViewEvent): void },
   rt: ExternalApps,

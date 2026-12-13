@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeClaudeSdkWire } from './claude-sdk-fake.test-helpers.js'
 
-/**
- * What the Claude adapter writes to the CLI's stdin for an input: the SDK says an absent `origin` is unattributed and
- * "fails closed at strict `isHuman()` trust gates", and a host wrapping keyboard input must stamp `{ kind: 'human' }`
- * itself. The adapter stamps what the host says is the person's (`send(text, { origin })`), and nothing else.
- */
 const wire = vi.hoisted(() => ({ messages: [] as Record<string, unknown>[] }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => fakeClaudeSdkWire(wire.messages))

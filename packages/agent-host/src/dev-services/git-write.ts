@@ -3,34 +3,12 @@ import { execFailure } from './exec-error.js'
 import { gitIn, isGitCancelled, runGit, type GitAt } from './git-exec.js'
 import { assertCanonicalGitPath, gitBranches, gitRevParse, gitStatusFiles, isRepo, literalPathspec } from './git.js'
 
-/** The git writes the person asks for from the git panel: switch, stage, commit, push. */
-
-/**
- * A write the person asked for (stage, commit, switch, push): it runs as plain git does, hooks and
- * filters included, trusted or not. Turning a clean filter off here would change what gets
- * committed (an LFS pointer, a git-crypt file), which is worse than not committing at all.
- * docs/security-boundaries/project-trust.md lists this as a limit.
- *
- * It gets a bound of its own (`GIT_WRITE_TIMEOUT_MS`), not a read's 10 s (#980): a write runs the repository's hooks (a
- * pre-commit type check, a pre-push test run) and the person's credential helper, which can wait on a sign-in.
- * Because that can be long, the person can end one sooner (`signal`, #1007): git is ended as a timeout ends it.
- */
 function gitWrite(cwd: string, args: string[], signal?: AbortSignal): Promise<string> {
   return runGit(cwd, args, { allowRepoPrograms: true, timeout: GIT_WRITE_TIMEOUT_MS, signal })
 }
 
-/** What a write answers when it did not go through: git's own words, or that the person cancelled it (#1007) */
 export type GitWriteResult = { ok: boolean; message?: string; cancelled?: true }
 
-/**
- * Checks out a branch. A dirty state does **not block** this — the result is shown first
- * (product philosophy: show, do not block). With dryRun, this only reports what would conflict.
- *
- * `switch`, not `checkout` (#175): `checkout origin/release` detaches HEAD with no error, and `checkout <name>`
- * discards a file's changes when a file, not a branch, has that name. A remote branch is switched to as a local
- * branch tracking it (`--track`); if a local branch of that name exists, git's refusal reaches the person as is.
- * `--end-of-options` keeps a name like `-f` from being read as an option.
- */
 export async function gitCheckout(
   at: GitAt,
   branch: string,
@@ -52,7 +30,6 @@ export async function gitCheckout(
   }
 }
 
-/** Rejects with `gitCancelled` (message "Cancelled") when `signal` ends it */
 export async function gitStage(cwd: string, paths: string[], unstage = false, signal?: AbortSignal): Promise<void> {
   if (paths.length === 0) return
   const safePaths = await Promise.all(paths.map((path) => assertCanonicalGitPath(cwd, path)))
@@ -69,7 +46,6 @@ export async function gitCommit(cwd: string, message: string, signal?: AbortSign
   }
 }
 
-/** Push (part of v1.5, finalized in product-spec §8 M2). Creates an upstream if there is none */
 export async function gitPush(cwd: string, signal?: AbortSignal): Promise<GitWriteResult> {
   try {
     const branches = await gitBranches(cwd)
@@ -83,27 +59,16 @@ export async function gitPush(cwd: string, signal?: AbortSignal): Promise<GitWri
   }
 }
 
-/** A cancelled write says so, not what git printed before it was ended (that reads as a failure) */
 function failed(e: unknown): GitWriteResult {
   return isGitCancelled(e) ? { ok: false, message: 'Cancelled', cancelled: true } : { ok: false, message: cleanGitError(e) }
 }
 
-/**
- * Shows git's raw error message as-is — summarizing it leaves the user unable to decide what to do next.
- *
- * Falls back to stdout when stderr is empty (#160): `git commit` writes "nothing to commit" to stdout, which is the
- * case when an agent has already committed with Bash and the person then clicks Commit in the panel.
- */
 function cleanGitError(e: unknown): string {
   const err = execFailure(e)
   const text = err.stderr?.trim() || err.stdout?.trim() || err.message || 'Unknown error'
   return text.trim().split('\n').slice(0, 6).join('\n')
 }
 
-/**
- * The writes still running, by project, so the person can end them (`git.cancel`, #1007). Each write gets its own
- * signal; cancelling a project ends every write running for it (two windows on one project each start their own).
- */
 export class GitWriteRuns {
   private readonly running = new Map<string, Set<AbortController>>()
 
@@ -120,7 +85,6 @@ export class GitWriteRuns {
     }
   }
 
-  /** Ends every write running for `key`; whether there was one */
   cancel(key: string): boolean {
     const set = this.running.get(key)
     if (!set || set.size === 0) return false

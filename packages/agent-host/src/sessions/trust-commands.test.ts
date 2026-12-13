@@ -13,11 +13,6 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 import type { WindowRpc } from './window-rpc.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
-/**
- * The Assistant's trust commands (#1219, third slice). Each makes the window's own call through the real RPC handler
- * on a real store, so the host checks it as it checks the window. Widening trust waits for the person's card, which
- * names exactly what changes; narrowing acts at once.
- */
 const COMMANDS = ['list_projects', 'set_project_trust', 'list_approval_rules', 'remove_approval_rule', 'list_app_grants', 'forget_app_answer', 'set_agent_limits'] as const
 
 let root: string
@@ -54,7 +49,6 @@ function manifest(dir: string, id: string, over: Record<string, unknown> = {}): 
   )
 }
 
-/** A project registered as the window registers one (untrusted), optionally an app itself */
 async function project(name: string, opts: { app?: Record<string, unknown> } = {}): Promise<ProjectInfo> {
   const dir = join(root, name)
   mkdirSync(dir, { recursive: true })
@@ -146,7 +140,6 @@ describe('set_project_trust', () => {
   })
 
   describe("a linked machine's project, through the window's answers as the hub merges them", () => {
-    /** The answers as a hub gives them for a project on the linked machine m1, changed by `tweak` (set while the card stands) */
     let tweak: { path?: string; unreachable?: boolean } = {}
     function onMachine(p: ProjectInfo, apps: (a: Record<string, unknown>) => Record<string, unknown> = (a) => a, status = 'connected'): WindowRpc {
       tweak = {}
@@ -171,7 +164,6 @@ describe('set_project_trust', () => {
       expect(question).toContain('on the linked machine "Laptop"')
       expect(question).toContain('Its 2 apps, as its machine listed them just now:')
       expect(question).toContain('What it can do is not known: its machine did not say (it runs an older Centralu).')
-      // One the machine said asks for nothing (an empty declaration) is said so
       expect(question).toContain('Uses nothing beyond its own tools')
     })
 
@@ -288,7 +280,6 @@ describe('set_project_trust', () => {
     expect(await trusted(one.id)).toBe(false)
   })
 
-  // Design §3 "틀린 인자": the refusal and the action's whole help, nothing else
   it('refuses arguments its schema would not take with the command\'s help', async () => {
     const orc = await mgr.assistantSlot.assistant()
     for (const args of [{ project: 'x', trusted: 'yes' }, { project: 'x', trusted: true, shared: true }]) {
@@ -299,7 +290,6 @@ describe('set_project_trust', () => {
   })
 })
 
-// Owner 12-05: a card approves; what runs is the state once it is allowed, nothing it showed is read again (design "checked once")
 describe('a card approves: what runs is the state once it is allowed', () => {
   it('trusts the project when it gained an app while the card stood', async () => {
     const p = await project('Grows')
@@ -325,7 +315,6 @@ describe('approval rules', () => {
     const b = await project('Beta')
     await rpc('projects.setTrusted', { projectId: a.id, trusted: true })
     const s = (await rpc('agents.createSession', { projectId: a.id, cwd: a.path, tool: 'claude' })) as { id: string; name: string }
-    // A second apart, so the list's newest-first order is one order on every machine (rules made within one millisecond tie)
     let at = Date.now()
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => (at += 1000))
     store.permissions.addApprovalRule({ scope: 'project', projectId: a.id, matcher: 'Bash:npm test', decision: 'allow' })
@@ -376,7 +365,6 @@ describe('approval rules', () => {
 
 describe('app grants', () => {
   const answer = (decision: 'allow' | 'deny', capability = 'agent:claude') => ({ capability, text: `may ${capability}`, decision, stamp: 's', decidedAt: Date.UTC(2026, 9, 1) })
-  /** A trusted project with an inner app (`.centralu/apps/<id>`) */
   async function inner(projectName: string, appId: string, over: Record<string, unknown> = {}): Promise<ProjectInfo> {
     const p = await project(projectName)
     manifest(join(p.path, '.centralu', 'apps', appId), appId, over)
@@ -394,7 +382,6 @@ describe('app grants', () => {
     const r = await run(orc.id, 'list_app_grants')
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain(`- "App helper" (id "helper") of the project "Alpha": trusted`)
-    // An allow decides nothing now (#2633 Q4), so only the deny is listed
     expect(r.text).not.toContain('Allowed')
     expect(r.text).toContain('  Denied: "app:other" ("may app:other"), since 2026-10-01')
     expect(r.text).toContain(`- "App beta" (id "beta") of the project "Beta": not trusted; reached through its project's trust`)
@@ -413,10 +400,6 @@ describe('app grants', () => {
     expect(none.text).toContain('has no remembered answer for "agent:claude"')
   })
 
-  /*
-   * #2237: forgetting a deny widens (the app's declared use then runs unasked), so it waits for the person
-   * on the Assistant-change card; denied, the deny stays. A deny that went while the card stood is not forgotten again.
-   */
   it('forgets a deny only after the person allows it on a card, which says the app can then do it without asking', async () => {
     const a = await inner('Alpha', 'helper')
     store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('deny'))
@@ -435,7 +418,6 @@ describe('app grants', () => {
     const raced = await answered(orc.id, 'forget_app_answer', { app: 'helper', capability: 'agent:claude' }, 'allow', async () => {
       store.permissions.putAppPermission(`${a.id}/helper`, a.id, answer('allow'))
     })
-    // Owner 12-05: what runs is the state once the card is allowed: the answer is forgotten, whatever it became
     expect(raced.r.isError, raced.r.text).toBeFalsy()
     expect(store.permissions.listAppPermissions(`${a.id}/helper`)).toEqual([])
   })
@@ -494,7 +476,6 @@ describe('set_agent_limits', () => {
     expect((await prefs()).agentDepth).toBe(2)
   })
 
-  // Design §6: no limit counts the sessions running at once, so there is none to set
   it.each([{ sessionTools: false }, { agentCeiling: 8, levels: 3 }])('has no field but levels: %j is refused with its help, before any card', async (args) => {
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'set_agent_limits', args)
@@ -523,7 +504,6 @@ describe('set_agent_limits', () => {
     expect((await prefs()).agentDepth ?? 1).toBe(1)
   })
 
-  // Owner 12-05: what runs is the state once the card is allowed
   it('sets the limit the card asked for when the person changed it in Settings while the card stood', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const { r } = await answered(orc.id, 'set_agent_limits', { levels: 4 }, 'allow', async () => {
@@ -576,7 +556,6 @@ describe('who may run them', () => {
     expect(await trusted(target.id)).toBe(false)
     expect((await rpc('approvals.rules', {})) as unknown[]).toHaveLength(1)
     expect(((await rpc('prefs.get', {})) as { agentDepth?: number }).agentDepth ?? 1).toBe(1)
-    // What the ordinary session was refused, the Assistant does (listing asks nothing)
     const orc = await mgr.assistantSlot.assistant()
     const listed = await run(orc.id, 'list_projects')
     expect(listed.isError).toBeFalsy()

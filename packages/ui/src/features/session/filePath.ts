@@ -1,25 +1,12 @@
-/**
- * Which backticked words of an agent are files the person can open (#39): only inline code, no whitespace (which
- * keeps fences out), an extension (the viewer opens no directory; `Makefile` loses), inside the project. No
- * existence check, an RPC per span per render: a wrong guess says so in the viewer (`viewer-error`).
- */
-
 import { wireSegments } from '@cc/protocol/client'
 
 export type FileRef = {
-  /** Project-relative, as `openFile` wants it */
   path: string
   line: number | null
 }
 
-/**
- * No `:` (rules out `https://…` and `node:fs/promises` once `:line` is off). No `\` (#47): `openFile`
- * takes POSIX wire paths, and a lone `\` is likelier prose (`\n`). Unicode letters/digits are allowed so
- * non-ASCII filenames inside the project link as cleanly as ASCII ones.
- */
 const PATH_CHARS = /^[\p{L}\p{M}\p{N}._@+/-]+$/u
 
-/** Starts with a letter, so `1.2.3` and `v0.1.0` are not files */
 const EXTENSION = /\.[A-Za-z][A-Za-z0-9]{0,9}$/
 
 const LOCATION = /^(.*?):(\d+)(?::\d+)?$/
@@ -45,10 +32,6 @@ function tryDecode(href: string): string {
   }
 }
 
-/**
- * Strips a local `file:` scheme (`file:///…` or `file://localhost/…`); returns null for off-machine hosts
- * (`file://server/share`) and UNC spellings (`file:////server/share`, `file:///%2Fserver/share`).
- */
 function stripLocalFileScheme(raw: string): string | null {
   if (!/^file:/i.test(raw)) return raw
   if (/^file:\/\/\/[A-Za-z]:(?:[\\/]|%5c)/i.test(raw)) return raw.slice('file:///'.length)
@@ -66,7 +49,6 @@ function stripLocalFileScheme(raw: string): string | null {
 }
 
 function relativeToRoot(body: string, projectRoot: string): string | null {
-  // Home paths, UNC/device paths, and drive-relative paths (`C:foo`) are never project-relative
   if (body === '~' || /^~[\\/]/.test(body)) return null
   if (body.startsWith('//') || body.startsWith('\\\\')) return null
   if (/^[A-Za-z]:(?![\\/])/.test(body)) return null
@@ -84,15 +66,10 @@ function relativeToRoot(body: string, projectRoot: string): string | null {
   }
   if (path.startsWith('./')) path = path.slice(2)
   if (!path) return null
-  // A bare `.ts` or `.env` is mostly a file type in prose; `src/.gitignore` links
   if (!path.includes('/') && path.startsWith('.')) return null
   return path
 }
 
-/**
- * A null `projectRoot` (the Assistant) links nothing: a root guessed from the selected project
- * would open another repository's file of the same name.
- */
 export function parseFileRef(raw: string, projectRoot: string | null): FileRef | null {
   if (!projectRoot) return null
 
@@ -106,18 +83,12 @@ export function parseFileRef(raw: string, projectRoot: string | null): FileRef |
 
   if (!PATH_CHARS.test(body)) return null
   if (!EXTENSION.test(body)) return null
-  // `..` is relative to the file being discussed, which is unknown
   if (wireSegments(body).includes('..')) return null
 
   const path = relativeToRoot(body, projectRoot)
   return path ? { path, line } : null
 }
 
-/**
- * Parses an explicit Markdown link destination (`[label](href)`) pointing to a file inside `projectRoot`.
- * Unlike bare backticks (`parseFileRef`), an explicit link may carry `file://`, `#L10-L20` anchors, spaces,
- * and non-ASCII characters without risking false matches on prose.
- */
 export function parseMarkdownFileRef(rawHref: string, projectRoot: string | null): FileRef | null {
   if (!projectRoot) return null
   const s = rawHref.trim()
@@ -157,11 +128,6 @@ export function parseMarkdownFileRef(rawHref: string, projectRoot: string | null
   return path ? { path, line } : null
 }
 
-/**
- * The local path a Markdown link `[label](href)` names, or null when it is a web/mail URL, an unsafe scheme
- * (`javascript:`, `data:`), an off-machine `file://host/…` or UNC path, a fragment `#anchor`, or a bare word.
- * `file:` URLs are returned raw so `%23`/`%3F`/`%25`/`%2F` are never corrupted or double-decoded before `fileURLToPath`.
- */
 export function localLinkPath(rawHref: string): string | null {
   const s = rawHref.trim()
   if (!s || s.startsWith('#') || s.startsWith('?') || s.startsWith('//') || s.startsWith('\\\\') || hasControlChar(s)) {
@@ -200,7 +166,6 @@ export function localLinkPath(rawHref: string): string | null {
   return looksLikePath ? decoded : null
 }
 
-/** Whether a local link path names a raster image format `messages.image` can preview in-app */
 export function isImageLinkPath(written: string): boolean {
   const bare = (/^file:/i.test(written) ? written.replace(/#.*$/, '') : written.replace(HASH_LINE_SUFFIX, '')).replace(
     COLON_LINE_SUFFIX,
@@ -211,16 +176,11 @@ export function isImageLinkPath(written: string): boolean {
 
 export type TitlePiece = { text: string; ref?: FileRef }
 
-/**
- * A tool card's title cut at the files the call named (`ToolSummary.paths`), linked by `parseFileRef`'s
- * rule as a reply's are; the pieces always join back to the title.
- */
 export function titlePieces(title: string, paths: readonly string[] | undefined, projectRoot: string | null): TitlePiece[] {
   const found: { at: number; end: number; ref: FileRef }[] = []
   for (const p of paths ?? []) {
     const ref = parseFileRef(p, projectRoot)
     if (!ref) continue
-    // After the previous one, so pieces never overlap
     const from = found.length > 0 ? found[found.length - 1]!.end : 0
     const at = title.indexOf(p, from)
     if (at < 0) continue

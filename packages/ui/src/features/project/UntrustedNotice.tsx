@@ -5,10 +5,6 @@ import { CloseIcon } from '../../components/icons.jsx'
 import { useStore } from '../../store/store.js'
 import { TrustCard, trustCardIds, UNTRUSTED_OFF } from './TrustCard.jsx'
 
-/**
- * Projects whose notice the person put away in this window, so a session switch does not bring it back. Read through
- * `useSyncExternalStore`: two panels of one project in a grid both let it go when either does.
- */
 const putAway = new Set<string>()
 const listeners = createListeners((e) => console.error('A notice listener threw', e))
 let putAwayCount = 0
@@ -20,15 +16,9 @@ function putAwayNow(id: string): void {
   listeners.emit()
 }
 
-/**
- * What is off in an untrusted project, said where the person works in it (#1512, #2643). One line at any panel width,
- * the rest in the hover text. The button opens the same card as every "Trust this project…": trusting runs the
- * repository's code, so the person decides, one press from the limit.
- */
 export function UntrustedNotice({ projectId, className = '' }: { projectId: string | null; className?: string }) {
   const project = useStore((s) => (projectId ? s.projects[projectId] : undefined))
   const [open, setOpen] = useState(false)
-  // The count is the snapshot: it changes exactly when a notice is put away, and every instance re-reads its own project
   useSyncExternalStore(subscribe, () => putAwayCount)
   if (!project || project.trusted || isPutAway(project.id)) return null
   return (

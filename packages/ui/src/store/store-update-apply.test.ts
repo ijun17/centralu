@@ -1,7 +1,3 @@
-/**
- * An agent's "Apply now" with no card (#1509): the window the host picks waits out someone typing, as its own automatic
- * apply does. Ports go through `MockPlatform`; shared fixtures are in store.test-helpers.ts.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform } from '@cc/platform/mock'
 import { APP_VERSION } from '@cc/protocol/client'
@@ -19,10 +15,8 @@ beforeEach(() => {
   typing.now = false
 })
 
-/** An update installed and waiting for a relaunch, as the host and the window both have it unless a test says otherwise */
 const INSTALLED = { current: '0.1.0', latest: '9999.0.0', newer: true, auto: true, autoApply: true, phase: 'restart_required', error: null, checkedAt: 1 } as const
 const IDLE = { ...INSTALLED, latest: null, newer: false, phase: 'idle' } as const
-/** The host still installing it */
 const INSTALLING = { ...INSTALLED, phase: 'updating' } as const
 
 async function goWith(requestId: string, unasked: boolean, o: { hosts?: typeof INSTALLED | typeof INSTALLING; windows?: typeof INSTALLED | typeof IDLE } = {}) {
@@ -35,7 +29,6 @@ async function goWith(requestId: string, unasked: boolean, o: { hosts?: typeof I
   useStore.getState().dispatchEvent({ type: 'update_apply_request', requestId })
   await vi.waitFor(() => expect(platform.updates.answerApply).toHaveBeenCalled())
   await vi.waitFor(async () => {
-    // The ticket is kept once the answer settled
     await Promise.resolve()
   })
   useStore.getState().dispatchEvent({ type: 'update_apply_go', requestId, ticket: `t-${requestId}`, ...(unasked ? { unasked } : {}) })

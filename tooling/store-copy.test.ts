@@ -14,11 +14,6 @@ import { rpc } from '../packages/agent-host/src/lifecycle/host-process.test-help
 import { TEST_HOST_ENV } from '../packages/agent-host/src/updates/updates.test-helpers.js'
 import { SLOW } from './test-timing.js'
 
-/*
- * perf-memory's `--store` (#2792 step C): a copy of a person's real store, scrubbed of what would make the host act
- * outward before a host starts on it, and a host that can start no real program whatever the copy says.
- */
-
 const ROOT = join(import.meta.dirname, '..')
 const dirs: string[] = []
 const hosts: ChildProcess[] = []
@@ -37,11 +32,6 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/**
- * A store as a person's could be: sessions, mail, a grid, and the rows a host acts on (`armed`). Seeded once for the
- * file: it is most of each test's time (0.7 s on a desktop, past vitest's limit on a loaded Windows runner, #2858), and
- * every test reads its store.db only through a copy of its own
- */
 let person: { from: string; sessionId: string }
 let personRoot: string
 beforeAll(() => {
@@ -56,7 +46,6 @@ describe('a copied store', () => {
     const { from } = person
     const db = copyStore(from, join(fresh(), 'data'))
     const longest = storeRun(db).longSessionId
-    // The steps open sessions by their sidebar rows: an archived one has none, however long
     withCopy(db, ({ sql }) => sql.prepare(`UPDATE sessions SET deleted_at = 1 WHERE id = ?`).run(longest))
     const run = storeRun(db)
     expect(run.longSessionId).not.toBe(longest)
@@ -65,14 +54,12 @@ describe('a copied store', () => {
   })
 
   it('refuses the real data folder however it is named: inside it, in other letters where case is ignored, or by a link to its store', () => {
-    // A stand-in for the real data folder, named the way this shell would name one (`CC_DATA_DIR`)
     const real = join(fresh(), 'real')
     const { from } = person
     copyStore(from, join(real, 'inside'))
     vi.stubEnv('CC_DATA_DIR', real)
     expect(() => copyStore(join(real, 'inside'), join(fresh(), 'data'))).toThrow(/real data folder/)
     if (process.platform !== 'linux') expect(() => copyStore(join(real, 'inside').toUpperCase(), join(fresh(), 'data'))).toThrow(/real data folder/)
-    // A link to a file needs no rights on POSIX only
     if (process.platform !== 'win32') {
       const linked = fresh()
       symlinkSync(join(real, 'inside', 'store.db'), join(linked, 'store.db'))
@@ -85,11 +72,9 @@ describe('a copied store', () => {
 describe('the fence', () => {
   it('stubs every program a shipped adapter starts', () => {
     const tools = [...createAdapters({ git: async () => '' }).keys()]
-    // Antigravity starts `agy` (or the `antigravity` launcher); every other adapter's CLI is named as its tool
     expect(STUBBED).toEqual(expect.arrayContaining(tools.map((t) => (t === 'antigravity' ? 'agy' : t))))
   })
 
-  // On every OS: the host's own lookup finds each stub, and Claude's path is the stub, so the SDK's bundled one is never started
   it('puts a stub where the host looks for each program', () => {
     const work = fresh()
     const fence = agentFence(join(work, 'fence'), join(work, 'home'))
@@ -100,11 +85,6 @@ describe('the fence', () => {
     expect(inBin(toolExecutable('claude', undefined, env)), String(toolExecutable('claude', undefined, env))).toBe(true)
   })
 
-  /*
-   * The second fence holds whatever the store says: a session start on the scrubbed copy reaches the stub, not the
-   * person's claude nor the SDK's bundled one. POSIX: Node starts no `.cmd`, so on Windows the stub is found (the test
-   * above) and its start fails before it runs, writing nothing down
-   */
   it.skipIf(process.platform === 'win32')('a session start on the scrubbed copy reaches the stub, not the person’s claude nor the SDK’s own', async () => {
     const { from } = person
     const work = fresh()
@@ -134,15 +114,12 @@ describe('the fence', () => {
       })
       host.once('exit', (code) => reject(new Error(`the host exited (${code}) before its ready line:\n${err}`)))
     })
-    // A start the person asks for, in a project of the copy trusted again: the strongest a missed row could ask
     await rpc(port, token, 'projects.setTrusted', { projectId: project.id, trusted: true })
     await rpc(port, token, 'agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude', permissionPreset: 'ask' }).catch(() => {})
-    // The session's launch through the SDK, not a `--version` the host's detection runs
     await expect.poll(() => stubStarts(fence).some((s) => s.name === 'claude' && s.argv.includes('--output-format')), { timeout: 30_000 * SLOW }).toBe(true)
   }, 90_000 * SLOW)
 })
 
-/** Arms the copy with one of each row a host acts on by itself, as a person's store may hold them */
 function arm(db: string, sessionId: string): void {
   withCopy(db, (copy) => {
     copy.machines.addLinkedMachine({ id: 'm1', name: 'laptop', sshTarget: 'me@laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
@@ -162,7 +139,6 @@ function arm(db: string, sessionId: string): void {
         ('hub.pendingProjectDeletes', '[]'), ('hub.pendingSessionMarks', '[]'), ('apps.adoptedUserApps', '[]'), ('updates.auto', 'true');
     `)
     sql.prepare(`UPDATE sessions SET interruption = ?, worktree_base = 'main' WHERE id = ?`).run(JSON.stringify({ reason: 'network', autoContinue: { at: now, tries: 0 } }), sessionId)
-    // One delivery waiting, and one delivered that owes an answer: the sweep and the reminder each wake its session
     sql.prepare(`UPDATE mail_recipients SET delivered_at = NULL, read_at = NULL WHERE message_id = ? AND recipient = ?`).run(due.message_id, due.recipient)
     sql.prepare(`UPDATE mail SET needs_reply = 1 WHERE id = ?`).run(owed.message_id)
     sql.prepare(`UPDATE mail_recipients SET delivered_at = ?, settled = NULL, answer_id = NULL WHERE message_id = ? AND recipient = ?`).run(now - 3_600_000, owed.message_id, owed.recipient)
@@ -177,7 +153,6 @@ describe('the scrub', () => {
     const unreadByPerson = () => withCopy(db, ({ sql }) => sql.prepare<[string], { n: number }>(`SELECT COUNT(*) AS n FROM mail_recipients WHERE recipient = ? AND read_at IS NULL`).get(PERSON)!.n)
     const unread = unreadByPerson()
     withCopy(db, (store) => {
-      // Armed: each of these is something the host would act on
       expect(store.machines.listLinkedMachines()).toHaveLength(1)
       expect(store.mailbox.delivery.dueRecipients().some((r) => r.startsWith('session:'))).toBe(true)
       expect(store.mailbox.replies.awaitingRecipients()).not.toHaveLength(0)
@@ -202,10 +177,8 @@ describe('the scrub', () => {
       expect(count('app_permissions') + count('approval_rules')).toBe(0)
       expect(count(`app_settings WHERE key LIKE 'compact_then:%' OR key LIKE 'links.%' OR key IN ('mail_hubs', 'remote_agents', 'hub.pendingProjectDeletes', 'hub.pendingSessionMarks', 'apps.adoptedUserApps')`)).toBe(0)
       for (const key of ['updates.auto', 'updates.autoApply', 'agents.autoApplyVersions']) expect(after.settings.appSetting(key), key).toBe('false')
-      // What the window reads stays: the person's unread mail, and the hub's own id that every mail id is made with
       expect(unreadByPerson()).toBe(unread)
       expect(after.settings.appSetting('hub.selfId')).not.toBeNull()
-      // Counts only, each statement's own
       expect(scrubbed).toMatchObject({ linked_machines: 1, grid_layout: 2, 'sessions.interruption': 1, 'sessions.worktree_base': 1, app_permissions: 1, approval_rules: 1 })
       expect(scrubbed.mail_recipients).toBeGreaterThanOrEqual(2)
     })

@@ -16,30 +16,19 @@ import type { ProjectRegistryHost } from '../../projects/port.js'
 import { registryOver } from '../../projects/projects.test-helpers.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
-/** The task mail's link dropped */
 const DROPPED: AcrossFact = { fact: 'away', computer: 'Box' }
-
-/**
- * A child on a linked machine as the hub keeps it (#1038), over stand-ins for the link and the mailbox: what a start and a send rest on in the
- * caller, what they give the machine, what a wait reads, the list's state words, and a record an older build kept. Its work goes as mail across
- * the link (#1948 step 6); the real link and the real mail on both hosts are in links/linked-children-mail.test.ts.
- */
 
 const CHILD = 'm1.c1'
 const caller = { id: 'h1', name: 'Parent', projectId: 'p1', kind: 'worker', tool: 'claude', permissionPreset: 'ask', level: 1, ...sessionLiveDefaults() } as unknown as SessionInfo
 
-/** The machine as the hub's reader sees it: one child, its state there and its background work as relayed */
 class Machine {
   state = 'idle'
-  /** What a start there made, and what was deleted */
   made = 0
   deleted: string[] = []
   interrupted = 0
   cut: OrchestratedSession['interruption']
-  /** Each place a start asked the machine for (#2677), and what the next one answers */
   places: { machineId: string; spec: { project: { id: string; name: string }; git: string; branch: string } }[] = []
   placeAnswer: Awaited<ReturnType<LinkedSessions['makePlace']>> | null = null
-  /** Typed by the members it fakes, so a change to one of them breaks the build here */
   reader(): Pick<LinkedSessions, 'read' | 'list' | 'machineLinked' | 'machineNamed' | 'createSession' | 'projects' | 'makePlace' | 'interrupt' | 'deleteSession'> {
     return {
       read: async () => ({ ok: true, state: this.state, lines: [] }),
@@ -66,11 +55,9 @@ class Machine {
       },
     }
   }
-  /** Listed though no start made it: a child the record names already */
   listed = false
 }
 
-/** The mailbox's mail to a child across the link, as `LinkedMail` gives it: each task mail sent */
 class Mail {
   readonly sent: { callerId: string; childId: string; text: string }[] = []
   readonly gone: string[] = []
@@ -93,11 +80,8 @@ let machine: Machine
 let mail: Mail
 let meta: Map<string, SessionInfo>
 let told: string[]
-/** What a test puts in place of the sessions' members (its reader, its events) */
 let more: Record<string, unknown>
-/** This computer's mail across the link: null when its mail is not running */
 let linkedMail: ReturnType<typeof mail.api> | null
-/** The caller's project's git, as a place's method reads it (`projectRemote`) */
 let remote: { isRepo: boolean; origin: string | null }
 
 function agents(): RemoteAgents {
@@ -113,7 +97,6 @@ function agents(): RemoteAgents {
     sameModelFor: async () => undefined,
     ...more,
   } as unknown as RemoteAgentsHost
-  // The projects' trust gate over this host's store and its `auto` (#2159)
   const registry = registryOver(host as unknown as ProjectRegistryHost, () => ({ atAdoptedFolder: () => false }))
   const ra = new RemoteAgents(
     host,
@@ -141,29 +124,19 @@ beforeEach(() => {
 })
 afterEach(() => store.close())
 
-/**
- * A start on a machine in a project here, which raises no card (owner 2026-12-12, #2813): read back as the caller's tool answers it, `text`
- * the started line. One in a linked project (`there`) is the result as it is
- */
 const start = async (ra: RemoteAgents, o: Record<string, unknown> = {}, place: StartPlace = ownPlace()): Promise<ChildRunResult | { ok: true; text: string }> => {
   const r = await ra.start('h1', { task: 'TASK-TEXT', machine: 'Box', ...o }, place)
   if (!r.ok || !place.here) return r
   const said = startOutcome(r, { project: place.here.name, machine: 'Box', worktree: true })
   return said.state === 'started' ? { ok: true, text: startedText(said) } : r
 }
-/** The place sessions-across.ts gives a start that names no project: the caller's own, if it is registered */
 const ownPlace = (): StartPlace => {
   const own = store.projects.listProjects().find((p) => p.id === meta.get('h1')?.projectId)
   return { here: own ? { id: own.id, name: own.name } : null }
 }
 
-/*
- * A start in a linked machine's project (design §6): a session there, never above the caller's preset and `normal` at most on the link, with the
- * task as mail across the link that needs its reply
- */
 describe("a start in a linked machine's project", () => {
   const far = { id: 'm1.p9', name: 'far', machine: 'Box', machineId: 'm1', path: '/x', defaultTool: null }
-  /** The Assistant's create there, which asks nothing (owner 12-05 B-21) */
   const made = (ra: RemoteAgents, o: Record<string, unknown> = {}) => ra.start('h1', { task: 'go', ...o }, { here: null, there: far })
 
   it("sends the task as mail that needs its reply, and names that mail; the caller's preset goes with the request", async () => {
@@ -173,7 +146,6 @@ describe("a start in a linked machine's project", () => {
     expect(mail.sent).toEqual([{ callerId: 'h1', childId: CHILD, text: 'go' }])
   })
 
-  // Owner 2026-12-12 (#2813): a linked machine is the person's own device, so a start there raises no card under either preset
   it.each([
     ['an ask caller', 'ask', 'ask', undefined],
     ['an auto caller on a machine that takes auto', 'auto', 'auto', REMOTE_START_TEXTS.autoNote('Box', { auto: true })],
@@ -189,7 +161,6 @@ describe("a start in a linked machine's project", () => {
     expect(mail.sent).toHaveLength(1)
   })
 
-  // Never above the caller: one that left auto while the machine made an auto child gives it no task, and it goes to that machine's archive
   it('archives unstarted a child above a caller whose preset fell meanwhile', async () => {
     const reader = machine.reader()
     more = { linkedReader: { ...reader, createSession: async () => (meta.set('h1', { ...caller, permissionPreset: 'ask' }), { ok: true, sessionId: CHILD, name: 'Child', preset: 'auto' }) } }
@@ -229,20 +200,14 @@ describe("a start in a linked machine's project", () => {
   })
 })
 
-/*
- * A start on a machine in a project of this computer (#2677): a new place there each time, a clone of the project's origin on a new branch,
- * registered there as made from it; the child is made in it and every name it shows is the project's
- */
 describe('a place a start makes on a machine', () => {
   it("asks the machine for a new place of the caller's project, then makes the child in it with no worktree of its own", async () => {
     const seen: unknown[] = []
     more = { linkedReader: { ...machine.reader(), createSession: async (p: unknown, o: unknown) => (seen.push([p, o]), { ok: true, sessionId: CHILD, name: 'Child' }) } }
     const ra = agents()
     const r = await start(ra)
-    // The origin's user and password stay here (owner 2026-12-12, Q-A): the machine clones with its own sign-in
     expect(machine.places).toEqual([{ machineId: 'm1', spec: { project: { id: 'p1', name: 'p' }, git: 'https://github.com/me/app.git', branch: expect.stringMatching(/^centralu\/task-text-/) } }])
     expect(seen).toEqual([[expect.objectContaining({ id: 'm1.place1', name: 'p' }), { tool: 'claude', name: 'TASK-TEXT', preset: 'ask', callerPreset: 'ask' }]])
-    // Named as the project here, in a new worktree; what it holds said by the repository's name, never its address
     const branch = machine.places[0]!.spec.branch
     expect(r).toEqual({ ok: true, text: expect.stringContaining(`in p on Box, in a new worktree, as your child.`) })
     expect(r).toEqual({ ok: true, text: expect.stringContaining(REMOTE_START_TEXTS.placeNote('github.com/me/app', branch, 'main at 1a2b3c4')) })
@@ -250,7 +215,6 @@ describe('a place a start makes on a machine', () => {
     expect(ra.of(CHILD)).toMatchObject({ callerId: 'h1', project: 'p', worktree: branch })
   })
 
-  // Owner 2026-12-12 (#2677 Q-A): a sign-in in an http(s) address is not sent; ssh's user is how ssh signs in, and goes as it is
   it.each([
     ['an https token as the user', 'https://ghp_TOKEN@github.com/me/app.git', 'https://github.com/me/app.git'],
     ['an http user and password with an @ in it', 'http://me:p@ss@git.example.com:8080/me/app.git', 'http://git.example.com:8080/me/app.git'],
@@ -320,10 +284,6 @@ describe('the work a start gives a child on a linked machine (#1948 step 6)', ()
   })
 })
 
-/*
- * The project a start on a machine makes its child in (S3-18, end-S1 pass §2 item 4): create_sub's is a new place of the caller's project
- * (#2677); with no project, refused. The Assistant's create in a linked project is the start in that project, on its machine
- */
 describe('the project a start on a machine goes to', () => {
   it('is a place of the project placed, gated by its trust; a caller whose project is gone is told so', async () => {
     store.projects.addProject({ id: 'p2', path: '/p2', name: 'other' })
@@ -356,10 +316,6 @@ describe('the project a start on a machine goes to', () => {
   })
 })
 
-/*
- * A build before #1948 step 6 kept what it owed the caller of the child's turn in the record (`owed`), with its own reading of whose each turn
- * there was. That report path is gone: the caller is told once where the child stands, and the old fields go
- */
 describe('a record an older build kept', () => {
   const legacy = { sessionId: CHILD, callerId: 'h1', machineId: 'm1', machine: 'Box', name: 'Child', tool: 'claude', project: 'app', startedAt: 1 }
 
@@ -399,9 +355,6 @@ describe('a record an older build kept', () => {
   })
 })
 
-/*
- * What a start and a send on a linked machine rest on in the caller (#1038, #2159): the checks of a local start, read before each send. An `auto` caller in an untrusted project is refused as any other (#2643)
- */
 describe('what a start on a linked machine rests on in the caller', () => {
   const asAuto = () => meta.set(caller.id, { ...caller, permissionPreset: 'auto' })
   let log: ReturnType<typeof vi.spyOn>
@@ -419,7 +372,6 @@ describe('what a start on a linked machine rests on in the caller', () => {
     expect(log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('starting agents'))).toEqual([])
   })
 
-  // Who may start in which project (RV13): each condition, on each path that reads it, refused or let through
   const CONDITIONS: Record<string, { set: () => void; refused: string | null }> = {
     'a trusted project, ask': { set: () => {}, refused: null },
     'an untrusted project, ask': { set: () => store.projects.setProjectTrusted('p1', false), refused: 'is not trusted, so starting agents is refused' },

@@ -71,7 +71,6 @@ describe('loadReplyImage', () => {
       return png
     }
     for (let i = 0; i < 64; i++) await loadReplyImage(ask, 's', `/${i}.png`)
-    // Touch the first, then push one more past 64: the second goes, the first stays
     await loadReplyImage(ask, 's', '/0.png')
     await loadReplyImage(ask, 's', '/64.png')
     asked.length = 0

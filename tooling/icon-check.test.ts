@@ -3,10 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { icoImages, missingIcoImages } from '../scripts/icon-check.mjs'
 
-/** The release check that a built exe carries the repository's icon (#1736, `release-npm.mts`) */
 const ROOT = join(import.meta.dirname, '..')
 
-/** An .ico of these images, laid out as a resource compiler reads one */
 function ico(images: Buffer[]): Buffer {
   const head = Buffer.alloc(6 + 16 * images.length)
   head.writeUInt16LE(1, 2)

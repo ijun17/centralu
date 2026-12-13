@@ -1,16 +1,3 @@
-/**
- * Every migration step, run from the oldest schema there was to the newest (#428).
- *
- * The step list is moved around as the store is split into modules, and a moved step that is dropped, doubled or put
- * out of order still compiles and still passes a test that looks at one column. So this one looks at all of it: it
- * builds the v1 schema by hand (the DDL the first commit of `schema.sql` had) with rows in it, opens it with the
- * current `Store`, and compares what comes out with a file written by the code before the split: the whole of
- * `sqlite_master` (the SQL text of every table, index and virtual table, whitespace included), the rows of every
- * table, `user_version`, the host's `app_settings`, and the list of steps with their flags.
- *
- * The file is `store-migrations.golden.json`. Changing it is not a cleanup: a new step adds its lines, and an
- * existing step's lines changing means a store somebody already has is migrated differently from now on.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -26,7 +13,6 @@ function dir(): string {
   return d
 }
 beforeEach(() => {
-  // Steps stamp rows with `Date.now()` (v21 used to, and others still can): the golden file must not depend on the day
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-01-02T03:04:05Z'))
 })
@@ -36,7 +22,6 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/** The v1 schema as `schema.sql` had it in its first commit, plus rows for the steps that rewrite data */
 function v1Store(): string {
   const file = join(dir(), 'store.db')
   const db = new Database(file)
@@ -129,7 +114,6 @@ function v1Store(): string {
 
 type Row = Record<string, unknown>
 
-/** Everything about the file that a step can change, in an order that does not depend on how it was reached */
 function dump(file: string): unknown {
   const db = new Database(file, { readonly: true })
   try {
@@ -182,21 +166,8 @@ describe('the whole migration list, from v1 to the newest', () => {
   })
 })
 
-/*
- * Steps a host swap of an earlier build left for later (#280 step 3; no host swaps since #1895).
- *
- * A host that took over in a swap ran only what the previous build could still read, and left heavy and breaking steps
- * for after the swap: `user_version` moved past them and `app_settings.deferred_migrations` listed them. A host of that
- * build that stopped before it ran them left the list behind, and this build no longer writes one. These tests write
- * that left-behind state by hand on a current store (v40 is heavy, fts rebuild + VACUUM; v56 breaks older readers,
- * #423) and open it as this build does.
- */
 const KNOWN = new Store().latestKnownVersion
 
-/**
- * A store this build made, with a project in it. The steps in `skipped` do nothing on that first open, as on a store an
- * earlier host's swap left: it moved `user_version` past them without running them.
- */
 function currentStore(skipped: number[] = []): string {
   const file = join(dir(), 'store.db')
   const proto = Store.prototype as unknown as { migrationSteps: () => MigrationStep[] }
@@ -227,7 +198,6 @@ function raw<T>(file: string, f: (db: Database.Database) => T): T {
 const setting = (file: string, key: string) =>
   raw(file, (db) => (db.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as { value: string } | undefined)?.value)
 
-/** What a swap of an earlier build left: `user_version` past the steps it listed, and the floor below its breaking one */
 function leftBySwap(file: string, list: string, minReader = 28): void {
   raw(file, (db) => {
     db.prepare(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('deferred_migrations', ?)`).run(list)
@@ -238,7 +208,6 @@ function leftBySwap(file: string, list: string, minReader = 28): void {
 describe('steps an earlier host swap left for later (#280 step 3, #1895)', () => {
   it('run at the next open, after the later steps, and the list goes', () => {
     const file = currentStore([40, 56])
-    // What v56 drops, still there because the swap skipped it (a store that old had the table)
     raw(file, (db) => db.exec(`CREATE TABLE usage_facts (id INTEGER PRIMARY KEY)`))
     leftBySwap(file, '[40,56]')
 
@@ -249,7 +218,6 @@ describe('steps an earlier host swap left for later (#280 step 3, #1895)', () =>
     expect(s.projects.listProjects().map((p) => p.id)).toEqual(['p1'])
     s.close()
     expect(setting(file, 'deferred_migrations')).toBeUndefined()
-    // Nothing left for the open after
     const next = new Store(file)
     expect(next.migrationsRun).toBe(0)
     next.close()
@@ -294,11 +262,6 @@ describe('steps an earlier host swap left for later (#280 step 3, #1895)', () =>
     next.close()
   })
 
-  /*
-   * A list of owed steps that does not read (#384): `user_version` is already past them, so they never run. Only a
-   * hand edit or a write cut short leaves one, and a step a swap left owes an index or a contraction, never data, so
-   * it is not guessed at: the open says which row it could not read and what it held.
-   */
   it('a list that does not read is said on stderr, naming the row', () => {
     const file = currentStore()
     leftBySwap(file, '[40,5')

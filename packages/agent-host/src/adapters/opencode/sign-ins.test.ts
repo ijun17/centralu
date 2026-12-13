@@ -7,7 +7,6 @@ import { readOpenCodeSignIns } from './sign-ins.js'
 const { files, paths } = realOs()
 const readText = (path: string) => files.promises.readFile(path, 'utf8')
 
-/** Made-up entries in the shape opencode 1.19.4 writes them; never a real sign-in */
 const OPENAI = { type: 'oauth', refresh: 'ref-secret', access: 'acc-openai', expires: 1_790_000_000_000, accountId: 'acct-1' }
 const COPILOT = { type: 'oauth', refresh: 'gho_same', access: 'gho_same', expires: 0 }
 

@@ -3,10 +3,6 @@ import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 import { addressOf as addr, wireHostMail } from './host-mail.test-helpers.js'
 
-/**
- * #2164: a child that calls sessions compact with a next step ends its turn, Centralu compacts the conversation, and the step goes in as a
- * turn of the child's own. That turn goes on with the work its caller gave: its last response answers the caller's task (docs/plans/mailbox.md §10.6.3)
- */
 describe("the turn a compaction's next step opens in a child (#2164)", () => {
   let w: CrossWorld
   let m: HostMail
@@ -23,7 +19,6 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
   })
 
 
-  /** A child of the caller's that asked to compact, with a next step, in the turn the caller gave it; that turn has ended */
   async function compacting() {
     const caller = await w.callerSession()
     const r = await w.mgr.children.start(caller, { task: 'fix it', tool: 'claude' })
@@ -39,7 +34,6 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
 
   it('takes no mail into the compact turn: the mail goes once that turn ends (docs/plans/mailbox.md §10.6.2)', async () => {
     const { caller, child, h } = await compacting()
-    // Mail from here on: the compact turn runs
     {
       h.acceptsAtOnce = true
       const sent = m.mailbox.send(addr(caller), { to: addr(child), text: 'also check the docs', needsReply: false })
@@ -49,7 +43,6 @@ describe("the turn a compaction's next step opens in a child (#2164)", () => {
       expect(w.store.mailbox.messages.recipient(sent.id, addr(child))?.deliveredAt).toBeNull()
       h.event({ type: 'compaction', sessionId: child, failed: false })
       h.event({ type: 'turn_complete', sessionId: child })
-      // Its end pokes the delivery: the mail goes now, as a turn of its own
       await w.until(() => h.sent.join(' ').includes(sent.id) && w.store.mailbox.messages.recipient(sent.id, addr(child))?.deliveredAt != null)
     }
   })

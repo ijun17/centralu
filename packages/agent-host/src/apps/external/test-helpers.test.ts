@@ -9,7 +9,6 @@ afterEach(() => {
 describe('until', () => {
   it('returns the value once the test holds, a falsy one too', async () => {
     let n = 0
-    // A process gone is `alive(pid) === false`
     expect(await until(() => ++n < 3, (stillThere) => stillThere === false)).toBe(false)
   })
 

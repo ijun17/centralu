@@ -1,9 +1,3 @@
-/**
- * A Codex thread follows the session's folder (#2532). Measured on codex-cli 0.172.0 (Windows signed out, macOS signed in):
- * a resume without `cwd` keeps the folder the thread was started in, and after that folder moved the turn's commands
- * failed; with `cwd` they ran in the new one. Codex stores the folder as `thread/start` was given it but as the canonical
- * path after a resume (macOS `/var/…` became `/private/var/…`), and `thread/list` filters by the stored string.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { realOs } from '../../os/real.js'
 
@@ -34,7 +28,6 @@ beforeEach(() => {
   real = join(root, 'real')
   os.files.mkdirSync(real)
   linked = join(root, 'linked')
-  // A junction needs no rights on Windows, and is what a link to a folder is there
   os.files.symlinkSync(real, linked, os.paths.path.sep === '\\' ? 'junction' : 'dir')
   real = os.files.realpathNativeSync(real)
   listed.asked.length = 0

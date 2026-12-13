@@ -4,10 +4,8 @@ import { Modal } from '../../components/Modal.jsx'
 import { Button } from '../../components/Button.jsx'
 import { ConfirmHandoff } from '../sidebar/dialogs/ConfirmHandoff.jsx'
 
-/** What the person asks of the Assistant from its header's menu (#2783, #2784) */
 export type AssistantAsk = 'handoff' | 'reset'
 
-/** The question before the Assistant's handoff or reset, and the store's action once the person agrees */
 export function AssistantDialogs({ session, ask, onDone }: { session: SessionSummary; ask: AssistantAsk; onDone: () => void }) {
   if (ask === 'reset') {
     return (
@@ -37,10 +35,6 @@ export function AssistantDialogs({ session, ask, onDone }: { session: SessionSum
   )
 }
 
-/**
- * The reset's question (#2784): a new, empty Assistant takes this one's place. Archiving can be undone from the archive,
- * so the ordinary palette, as the handoff's (#1477)
- */
 function ConfirmResetAssistant({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
   return (
     <Modal onClose={onCancel} testId="confirm-reset-assistant">

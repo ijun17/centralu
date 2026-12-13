@@ -1,15 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './control.js'
 
-/**
- * The usage panel of a tool that reports no limits (#1623, owner 2026-10-26): plain words instead of "Usage unavailable"
- * and a technical reason, the plan the tool says, and what it counted locally, labelled as totals and not a limit. A
- * function, because it runs in Chromium and in WebKit: the desktop app is WKWebView.
- *
- * Codex stands for the tool in the mock, on purpose: the screen reads the host's answer (`notReported`, the plan, the
- * totals) and the tool's label, never a tool's name.
- */
-
 type MockWindow = { __mock: any }
 
 const NONE = { plan: null, windows: [], daily: [] }
@@ -26,7 +17,6 @@ const TOTALS = {
     ],
   },
 }
-/** A count the tool printed in a form the host could not read is null: shown as a dash, never as a number */
 const UNREAD = { ...NONE, totals: { scope: 'all time', rows: [{ id: 'sessions', label: 'Sessions', value: null, unit: 'count' }, { id: 'messages', label: 'Messages', value: 126, unit: 'count' }] } }
 const TOTALS_PLAN = { ...TOTALS, plan: 'Free' }
 const answer = (usage: unknown) => ({ supported: false, reason: 'Codex does not report usage limits', notReported: true, usage })
@@ -65,7 +55,6 @@ export function usageNotReportedTests(): void {
       await expect(page.getByTestId('usage-total-cache-read')).toHaveText('Cache read463k')
       await expect(page.getByTestId('usage-total-cost')).toHaveText('Cost$0.00')
       await expect(totals).toContainText('Counted by Codex on this computer. These are totals, not a limit.')
-      // No plan line when the tool names none
       await expect(page.getByTestId('usage-plan')).toHaveCount(0)
     })
 
@@ -74,7 +63,6 @@ export function usageNotReportedTests(): void {
       await expect(page.getByTestId('usage-not-reported-text')).toContainText('Codex does not report usage limits.')
       await expect(page.getByTestId('usage-totals')).toHaveCount(0)
       await expect(page.getByTestId('usage-donut-codex')).toHaveAttribute('data-state', 'unsupported')
-      // The donut's own words (the accessible name and the tooltip) say the same, not "unknown" and not the technical reason
       await expect(page.getByTestId('usage-donut-codex')).toHaveAttribute('aria-label', 'Codex reports no usage limits')
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('usage-drop')).toHaveCount(0)
@@ -101,7 +89,6 @@ export function usageNotReportedTests(): void {
       await expect(page.getByTestId('usage-tip-secondary')).toContainText(/resets in (2|3)d/)
       await expect(page.getByTestId('usage-provider-reason-github-copilot')).toHaveText('GitHub Copilot did not share its usage')
       await expect(page.getByTestId('usage-provider-github-copilot').locator('[data-testid^="usage-window-"]')).toHaveCount(0)
-      // In the host's order, both above the totals; "no limits" would contradict ChatGPT's donuts
       const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y
       expect(await y('usage-provider-openai')).toBeLessThan(await y('usage-provider-github-copilot'))
       expect(await y('usage-provider-github-copilot')).toBeLessThan(await y('usage-totals'))
@@ -137,7 +124,6 @@ export function usageNotReportedTests(): void {
       const line = page.getByTestId('usage-totals-as-of')
       await open(page, answer(read(Date.now() - 60_000)))
       await expect(line).toHaveText(/^As of \d{1,2}:\d{2}\s(AM|PM)$/)
-      // It sits under the totals and their note, in the small muted text of the note
       const note = page.getByTestId('usage-totals').locator('p').first()
       const [noteBox, lineBox] = [await note.boundingBox(), await line.boundingBox()]
       expect(lineBox!.y).toBeGreaterThan(noteBox!.y)
@@ -181,10 +167,8 @@ export function usageNotReportedTests(): void {
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
       await expect(page.getByTestId('connection')).toHaveCount(0)
       await page.getByTestId('usage-donut-codex').click()
-      // The panel was never reopened: what it shows changed in place
       await expect(page.getByTestId('usage-plan')).toHaveText('Free plan')
       await expect(page.getByTestId('usage-totals')).toContainText('Local totals · all time')
-      // Each ask that was provisional is settled once (the donut's two asks and the panel's), and nothing asks again however long it stays open
       const settles = () => page.evaluate(() => ((window as unknown as MockWindow).__mock.usageCalls as { settle: boolean }[]).filter((c) => c.settle).length)
       const asked = await settles()
       expect(asked).toBeGreaterThanOrEqual(1)
@@ -193,21 +177,14 @@ export function usageNotReportedTests(): void {
       expect(await settles()).toBe(asked)
     })
 
-    /*
-     * What the open panel does with a settled answer is the UI's; that the host answers a stale read provisionally and a
-     * settle with the new one is the reader's and the manager's, proven by their unit tests (usage-read.test.ts, manager.test.ts):
-     * the mock stands in for the host here, so this scenario cannot fail for a host change. It fails without the fade.
-     */
     test('old totals shown while the host reads again: the open panel gets the new totals and their time when the read lands, without reopening, by a fade', async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'] })
       const read = (sessions: number, asOf: number) => ({ ...NONE, totals: { scope: 'all time', asOf, rows: [{ id: 'sessions', label: 'Sessions', value: sessions, unit: 'count' }] } })
       await page.evaluate(
         ([old, fresh]) => {
           const m = (window as unknown as MockWindow).__mock
-          // The host's first answer is the old totals, marked as standing in for the read behind them; a settle returns the new ones
           m.toolUsage = { codex: old }
           m.settledUsage = { codex: fresh }
-          // The read behind the old totals takes a while, as a large database does
           m.settleDelayMs = 1500
         },
         [{ ...answer(read(28, Date.now() - 3 * 86_400_000)), provisional: true }, answer(read(30, Date.now() - 1000))] as const,
@@ -217,7 +194,6 @@ export function usageNotReportedTests(): void {
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
       await expect(page.getByTestId('connection')).toHaveCount(0)
       await page.getByTestId('usage-donut-codex').click()
-      // The old totals first, with their date; then, never reopened, the new totals and today's time in place
       await expect(page.getByTestId('usage-total-sessions')).toHaveText('Sessions28')
       await page.evaluate(() => {
         const w = window as unknown as { __fades: { name: string; ms: number }[] }
@@ -225,7 +201,6 @@ export function usageNotReportedTests(): void {
         document.addEventListener('animationstart', (e) => {
           const el = e.target as Element
           if (el.getAttribute('data-testid') !== 'usage-totals') return
-          // Only a fade that starts once the new value is on screen: the old totals' own mount fade proves nothing
           if (!el.querySelector('[data-testid="usage-total-sessions"]')?.textContent?.endsWith('30')) return
           const a = el.getAnimations().find((x) => (x as CSSAnimation).animationName === e.animationName)
           w.__fades.push({ name: e.animationName, ms: Number(a?.effect?.getTiming().duration) })
@@ -233,13 +208,10 @@ export function usageNotReportedTests(): void {
       })
       await expect(page.getByTestId('usage-totals-as-of')).not.toHaveText(/^As of \d{1,2}:\d{2}\s(AM|PM)$/)
       await expect(page.getByTestId('usage-total-sessions')).toHaveText('Sessions30')
-      // The change is a fade (150-200 ms, opacity only) and not a jump. Read from the start event, not from the running animation, which may be over by the time this asks
       const fade = await page.evaluate(() => (window as unknown as { __fades: { name: string; ms: number }[] }).__fades)
-      // At least one start, and every one is the row fade (how many times the totals were drawn is the load's timing, not this test's subject)
       expect(fade.length).toBeGreaterThan(0)
       for (const f of fade) expect(f).toEqual({ name: 'cc-row-in', ms: 180 })
       await expect(page.getByTestId('usage-totals-as-of')).toHaveText(/^As of \d{1,2}:\d{2}\s(AM|PM)$/)
-      // The panel's own first ask was answered with the old totals, and one more ask, to settle, brought the new ones
       const calls = await page.evaluate(() => (window as unknown as MockWindow).__mock.usageCalls as { tool: string; settle: boolean }[])
       expect(calls.some((c) => c.tool === 'codex' && !c.settle)).toBe(true)
       expect(calls.some((c) => c.tool === 'codex' && c.settle)).toBe(true)
@@ -259,7 +231,6 @@ export function usageNotReportedTests(): void {
       await expect(page.getByTestId('connection')).toBeVisible()
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
       await expect(page.getByTestId('connection')).toHaveCount(0)
-      // The command ended with "not logged in": the donut is the unknown one with that reason, not the dimmed "no limits" one
       await expect(page.getByTestId('usage-donut-codex')).toHaveAttribute('data-state', 'unknown')
       await page.mouse.move(0, 300)
       await page.getByTestId('usage-donut-codex').hover()
@@ -305,7 +276,6 @@ export function usageNotReportedTests(): void {
           expect(anim.ms).toBeGreaterThanOrEqual(150)
           expect(anim.ms).toBeLessThanOrEqual(200)
         }
-        // Opacity and nothing else moves: read from the keyframes themselves, since the 180ms may be over by now
         const props = await page.evaluate(() => {
           const found = new Set<string>()
           for (const sheet of document.styleSheets) {
@@ -318,7 +288,6 @@ export function usageNotReportedTests(): void {
           return [...found]
         })
         expect(props).toEqual(['opacity'])
-        // The press is not held: the panel can be closed from the first frame
         await page.keyboard.press('Escape')
         await expect(page.getByTestId('usage-drop')).toHaveCount(0)
       })

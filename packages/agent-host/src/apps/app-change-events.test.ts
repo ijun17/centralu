@@ -3,16 +3,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { APP_CHANGE_WINDOW_MS, broadcastAppChanges } from './app-change-events.js'
 import type { AppCaller, AppRef } from './external/runtime.js'
 
-/**
- * The external app "changed" broadcast (M4 B-5) — the exact `broadcastAppChanges` that main.ts
- * uses.
- *
- * Because this is the last line of defense, it checks the ceiling by simulating a loop where both
- * of the earlier two layers (reads are not broadcast; a view does not hear its own change) have
- * been breached. Measured (65acb43): with nothing to stop it, a single template view called `show`
- * about 700 times per second.
- */
-
 type Sent = Extract<NormalizedEvent, { type: 'external_app_state_changed' }>
 const notes: AppRef = { projectId: 'p1', appId: 'notes' }
 const frameA: AppCaller = { kind: 'view', instanceId: 'frame-a' }
@@ -48,8 +38,6 @@ describe('the external app "changed" broadcast — collected per app', () => {
   })
 
   it('a loop that reads again the moment it receives, and notifies again, runs at 4 per second for one app', () => {
-    // The fastest shape of the loop: a view that received the broadcast reads again immediately,
-    // and that read produces another change
     const loop = make(() => loop.emit(notes, frameA))
     loop.emit(notes, frameA)
     vi.advanceTimersByTime(1000)
@@ -71,7 +59,6 @@ describe('the external app "changed" broadcast — collected per app', () => {
     b.emit(notes, { kind: 'session', sessionId: 's1' })
     b.emit(notes, frameA)
     vi.advanceTimersByTime(APP_CHANGE_WINDOW_MS)
-    // Same result even when it is another view's emission that got mixed in
     b.emit(notes, frameA)
     b.emit(notes, { kind: 'view', instanceId: 'frame-b' })
     vi.advanceTimersByTime(APP_CHANGE_WINDOW_MS)

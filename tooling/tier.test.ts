@@ -6,12 +6,6 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { classify, globNames, globToRegExp, parseArgs, parseRules, RULES_FILE, subjectsOf, tierLine, tierOfChange, tierOfLabels } from '../scripts/tier.mjs'
 
-/**
- * Risk tiers by path (#1259 step 2): the repository's own .centralu/tiers.json on representative
- * changes. Each case names the rule it stands on, and is checked to come out otherwise without that
- * rule, so no case passes by the fallback alone.
- */
-
 type Rule = { id: string; tier: string }
 type Rules = { fallback: string; rules: Rule[] }
 type Result = { tier: string; files: { path: string; tier: string; rules: string[] }[]; because: { path: string; rules: string[] }[]; counts: Record<string, number> }
@@ -21,7 +15,6 @@ const RULES: Rules = parseRules(readFileSync(join(ROOT, RULES_FILE), 'utf8'))
 const without = (id: string): Rules => ({ ...RULES, rules: RULES.rules.filter((r) => r.id !== id) })
 const tierOf = (paths: string[], rules = RULES): Result => classify(paths, rules)
 
-/** `rule`: the rule the case stands on; null when it is light because no rule matches */
 const CASES: { name: string; paths: string[]; tier: string; rule: string | null; because?: string[] }[] = [
   { name: 'documents only', paths: ['docs/apps/README.md', 'README.md', 'docs/generated/schema.md'], tier: 'auto', rule: 'docs' },
   { name: 'a document in a docs/security-boundaries/ folder', paths: ['docs/security-boundaries/keeper.md'], tier: 'deep', rule: 'security-doc' },
@@ -126,9 +119,7 @@ describe('the repository\'s tier rules', () => {
 
   it.each(CASES.filter((c) => c.rule))('$name stands on the $rule rule', ({ paths, tier, rule }) => {
     expect(RULES.rules.map((r) => r.id)).toContain(rule)
-    // A mixed light change stands on its auto rules too: without docs, docs/apps/README.md is light like the logic
     const r = tierOf(paths, without(rule!))
-    // The rule is among those the case's tier stands on with every rule there
     expect(tierOf(paths).files.flatMap((f) => f.rules)).toContain(rule)
     if (tier === 'light') expect(r.files.find((f) => f.path === paths[0])!.tier).not.toBe(tierOf(paths).files[0]!.tier)
     else expect(r.tier).not.toBe(tier)
@@ -143,7 +134,6 @@ describe('the repository\'s tier rules', () => {
   it('lets only the harmless kinds an auto rule lists be auto: code, scripts, binaries, build files and anything unknown are light', () => {
     const auto = RULES.rules.filter((r) => r.tier === 'auto').map((r) => r.id)
     const exts = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'sh', 'ps1', 'bat', 'cmd', 'vbs', 'py', 'rs', 'exe', 'dll', 'so', 'jar', 'css', 'scss', 'html', 'mdx', 'snap', 'BAT', 'Ps1', 'CSS', 'Exe']
-    // What a denylist kept missing (#1259 review): Windows and macOS executables, notebooks, compiled code, build files
     const missed = ['com', 'scr', 'cpl', 'vbe', 'jse', 'ws', 'psd1', 'ps1xml', 'reg', 'lnk', 'url', 'inf', 'msix', 'appx', 'command', 'applescript', 'scpt', 'desktop', 'class', 'pyc', 'ipynb', 'gradle', 'toml', 'swift.in', 'unknownkind']
     const places = ['docs/x', 'docs/spikes/x', 'README', 'packages/ui/src/assets/x', 'packages/ui/src/assets/fonts/x', 'packages/x/fixtures/x', 'packages/x/y-fixtures/x', 'packaging/npm/centralu/x']
     const files = [
@@ -151,7 +141,6 @@ describe('the repository\'s tier rules', () => {
       ...['docs', 'docs/spikes', 'packages/ui/src/assets', 'packages/x/fixtures'].flatMap((d) => ['Makefile', 'Dockerfile', 'run'].map((n) => `${d}/${n}`)),
     ]
     expect(tierOf(files).files.filter((f) => f.tier === 'auto').map((f) => f.path)).toEqual([])
-    // The kinds they list stay auto, whatever the case
     const harmless = ['docs/a.md', 'docs/A.MD', 'docs/img/x.png', 'docs/notes.txt', 'docs/d.svg', 'packages/ui/src/assets/x.svg', 'packages/ui/src/assets/fonts/x.woff2', 'packages/ui/src/assets/fonts/OFL.txt', 'packages/x/fixtures/a.json', 'packages/x/y-fixtures/b.sql', 'packages/x/fixtures/c.YAML']
     expect(tierOf(harmless).files.filter((f) => f.tier !== 'auto').map((f) => f.path)).toEqual([])
     expect(auto.length).toBeGreaterThan(0)
@@ -168,7 +157,6 @@ describe('the repository\'s tier rules', () => {
     expect(subjectsOf('a/b.ts')).toEqual([])
     const rules = parseRules(JSON.stringify({ tiers: ['auto', 'light', 'deep', 'person'], fallback: 'light', rules: [{ id: 'k', tier: 'deep', paths: ['k/server/mod.rs'], why: 'k' }, { id: 'a', tier: 'auto', paths: ['a/**'], why: 'a' }] }))
     expect(classify(['k/server/tests.rs'], rules).tier).toBe('deep')
-    // Never lower: a test of an auto file keeps its own tier
     expect(classify(['a/x.test.ts', 'b/x.test.ts'], rules).files.map((f: { tier: string }) => f.tier)).toEqual(['auto', 'light'])
   })
 
@@ -177,15 +165,12 @@ describe('the repository\'s tier rules', () => {
     const added = (path: string) => entry(path, '000000', '100644')
     const judge = (entries: (readonly [string, object])[], rules = RULES) => classify(entries.map(([p]) => p), rules, new Map(entries))
     const decl = 'tooling/bundle-growth/ui-fix.json'
-    // A UI change that declares its growth keeps the UI's tier
     expect(judge([added(decl), entry('packages/ui/src/a.tsx', '100644', '100644')]).tier).toBe('light')
     expect(judge([added(decl)]).files[0]).toEqual({ path: decl, tier: 'light', rules: ['bundle-growth'] })
     expect(judge([entry(decl, '100644', '100644')]).tier).toBe('deep')
     expect(judge([entry(decl, '100644', '000000')]).tier).toBe('deep')
     expect(judge([added('tooling/bundle-growth/x.mjs'), added('tooling/bundle-growth/a/x.json'), added('tooling/x.json')]).counts).toEqual({ deep: 3 })
-    // A bare path says nothing of being new
     expect(tierOf([decl]).tier).toBe('deep')
-    // Each part stands on its own: without the exception guards holds it, and without the rule only a light fallback would
     const noException = { ...RULES, rules: RULES.rules.map((r) => (r.id === 'guards' ? { ...r, exceptAdded: [] } : r)) }
     expect(judge([added(decl)], noException).tier).toBe('deep')
     expect(judge([added(decl)], { ...RULES, fallback: 'deep' }).tier).toBe('light')
@@ -193,12 +178,10 @@ describe('the repository\'s tier rules', () => {
   })
 
   it('takes the lint allowlists as light, and what keeps them shrinking as deep (#1339)', () => {
-    // Every conversion edits a list; the comparison with main's lists is what guards them
     expect(tierOf(['tooling/lint-allowlist/packages-core.txt']).tier).toBe('light')
     expect(tierOf(['tooling/lint-allowlist.ts']).tier).toBe('deep')
     expect(tierOf(['tooling/type-aware-lint.test.ts']).tier).toBe('deep')
     expect(tierOf(['tooling/lint.ts']).tier).toBe('deep')
-    // Only the lists: code put in that folder is a guard like any other
     expect(tierOf(['tooling/lint-allowlist/read.ts']).tier).toBe('deep')
   })
 
@@ -392,7 +375,6 @@ describe('pnpm tier reads a file\'s mode, not only its name (#1259 review)', () 
     mkdirSync(dirname(join(repo, path)), { recursive: true })
     writeFileSync(join(repo, path), text)
   }
-  /** Puts `path` in the index with `mode` and a blob of `text` (a link's target), as git stores a link on any system */
   const stage = (path: string, mode: string, text: string) => {
     const sha = mode === '160000' ? 'c0ffee0000000000000000000000000000000000' : gitIn(text, 'hash-object', '-w', '--stdin')
     git('update-index', '--add', '--cacheinfo', `${mode},${sha},${path}`)
@@ -444,9 +426,6 @@ describe('pnpm tier reads a file\'s mode, not only its name (#1259 review)', () 
       ['docs/a.md', 'an executable file'],
       ['docs/run.txt', 'an executable file'],
     ])
-    // Already executable on the base, and only its content edited: still something that runs. Staged through the index
-    // with its mode, not `git add`: where core.fileMode is true (Linux, macOS) `git add` takes the mode of the file on
-    // disk, 644 here, and would commit the bit taken away instead (which is rightly auto, below)
     stage('docs/a.md', '100755', 'edited\n')
     git('commit', '-q', '-m', 'edit an executable')
     const edited = tierOfChange({ root: repo, base: 'top~1', head: 'top' })

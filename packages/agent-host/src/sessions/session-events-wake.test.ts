@@ -1,7 +1,3 @@
-/**
- * A wake counts as delivered when the tool took it, not when the write returned (#1347, docs/agent-host/lifecycle/turn-endings-and-mail.md "The mailbox's delivery in the host"): the
- * delivery waits for the tool to say so, and a failure before that is a failure the mailbox tries again.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InputObserver, SessionHandle } from '../adapters/contract.js'
 import { DELIVERY_STEPS, MAIL_ACCEPT_MS } from '../mail/mail.test-helpers.js'
@@ -10,7 +6,6 @@ import { modulesOver } from './other-modules.test-helpers.js'
 
 function world(handle: Partial<SessionHandle>, state = 'idle') {
   const events: unknown[] = []
-  /** The stops told to the mailbox (`mailStopped`): a delivery, taken or not, stops nothing */
   const stops: [string, string][] = []
   const handles = new Map<string, SessionHandle>([['s1', { sessionId: 's1', ...handle } as SessionHandle]])
   const host = {
@@ -56,7 +51,6 @@ describe('handing a wake to a tool that tracks its inputs', () => {
     expect(settled).toBe(false)
     expect(w.events).toEqual([])
     observer.accepted?.()
-    // Told in the same step, before the tool's next event: a turn that ends in the same read finds the delivery recorded
     expect(taken).toHaveBeenCalledTimes(1)
     await delivery
     expect(origin).toEqual({ kind: 'channel', server: 'centralu' })
@@ -100,7 +94,6 @@ describe('handing a wake to a tool that tracks its inputs', () => {
 
   it('a tool that never says is taken as having taken it after a while, not sent again, and not stopped: a turn may still run it', async () => {
     vi.useFakeTimers()
-    // At rest: a Codex whose `turn/start` has not answered says `working` only once its turn started. In a turn: the wake waits behind it
     for (const state of ['idle', 'working']) {
       const w = world({ sendTracked: () => new Promise(() => {}) }, state)
       let settled = false
@@ -134,11 +127,9 @@ describe('handing a wake to a tool that tracks its inputs', () => {
     observer.fail(new Error('the session closed with it queued'))
     expect(late).toHaveBeenCalledTimes(1)
     expect(late).toHaveBeenCalledWith(expect.objectContaining({ message: 'the session closed with it queued' }))
-    // Said once
     observer.fail(new Error('again'))
     expect(late).toHaveBeenCalledTimes(1)
 
-    // The tool said it took it, though late: sending again could run the work twice
     const took = world({
       sendTracked: (_text, o) => {
         observer = o!

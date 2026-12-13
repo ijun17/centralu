@@ -11,46 +11,30 @@ import { callOrder, loadRecording, of, replaySpawner, temporaryFolder } from '..
 import { commandAsked, drive, scenariosFor } from '../frames/scenarios.test-helpers.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
 
-/**
- * The adapter against recordings of the real tools (docs/plans/acp-adapter.md §10, #1498). Each recording was made by
- * `scripts/frames-record.mts` driving this adapter through the same scenario, so the replay checks every frame the adapter
- * sends against what it sent to the real agent, and what it makes of what the agent answered.
- */
-
 const RECORDINGS = fileURLToPath(new URL('./recordings/', import.meta.url))
 
 class ReplayAdapter extends AcpAdapter {
   readonly tool = 'replay'
 }
 
-/** The tool's own profile, by the recording's folder (`<tool>-<version>`), started on the recording instead of its CLI */
 const PROFILES: Record<string, (version: () => Promise<string>) => AcpProfile> = { opencode: (version) => openCodeProfile({ version }), grok: (version) => grokProfile({ version }) }
 
-/** What a tool's recordings show apart from the other ACP tools', each as recorded */
 type Recorded = {
-  /** The lines of `long-output`'s 6000 it streamed while the command ran, first and last */
   streamedLines?: [number, number]
-  /** It ran `tool-error`'s one failing command only */
   oneFailingCommand?: true
-  /** Centralu's text rides in the session's system prompt (`_meta.rules`), not the first prompt */
   textInRules?: true
-  /** The cards of its `centralu-mail` run, which called the tools #2633 gave */
   centraluMailCalls?: string[]
 }
 const RECORDED: Record<string, Recorded> = {
-  // Its first 30 KB, then no more until the end
   opencode: { streamedLines: [1, 2977] },
   grok: {
-    // Its one update while the command ran carries the last 10,000 characters
     streamedLines: [5001, 6000],
     oneFailingCommand: true,
     textInRules: true,
-    // It looks the tools up first, then calls each through its own `use_tool` (mail, sessions, mail: grok/centralu-tool.test.ts)
     centraluMailCalls: ['search_tool', 'use_tool', 'use_tool', 'use_tool'],
   },
 }
 
-/** What a call streamed while it ran (`tool_output_delta`), joined */
 const streamedOf = (events: NormalizedEvent[], callId: string) =>
   of(events, 'tool_output_delta')
     .filter((d) => d.callId === callId)
@@ -64,19 +48,15 @@ const profile = (dir: string, version: string): AcpProfile => {
   return { ...PROFILES[tool]!(installedVersion), launch: async () => ({ command: 'agent', args: ['acp'] }), installedVersion }
 }
 
-/** The scenarios whose lookups name the folder back (`session/list`'s `cwd`) */
 const LISTS_FOLDERS = new Set(['history'])
 
-/** `cwd`: a real folder the scenario's files are written to, for a check of what the adapter read from them; `/work` (none) otherwise */
 async function replay(dir: string, name: string, cwd?: string): Promise<{ events: NormalizedEvent[]; problems: string[]; left: number; sent: Record<string, unknown>[]; adapter: AcpAdapter }> {
   const recording = loadRecording(join(RECORDINGS, dir, `${name}.jsonl`))
   const tool = dir.replace(/-[^-]*$/, '')
   const named = scenariosFor(tool).find((s) => s.name === name)!
-  // Driven under the preset it was recorded with (`frames-record.mts` writes it; older recordings ran under Normal)
   const preset = PermissionPreset.safeParse(recording.header.preset)
   const scenario = preset.success ? { ...named, preset: preset.data } : named
   const { spawn: replayed, state, peers } = replaySpawner(recording)
-  // What the adapter wrote to the agent, parsed (the replay matches a request by its method alone)
   const sent: Record<string, unknown>[] = []
   const spawn = (spec: Parameters<typeof replayed>[0]) => {
     const peer = replayed(spec)
@@ -94,7 +74,6 @@ async function replay(dir: string, name: string, cwd?: string): Promise<{ events
   const seed = (files: Record<string, string | Buffer>) => {
     for (const [file, content] of Object.entries(files)) if (cwd) writeFileSync(join(cwd, file), content)
   }
-  // A list's folders are compared with the session's (`conversations.ts`): a scenario that lists runs in the recording's own folder
   const folder = cwd ?? (LISTS_FOLDERS.has(name) ? '<cwd>' : '/work')
   const events = await drive(adapter, scenario, folder, `replay-${name}`, 0, () => peers.at(-1)?.kill('SIGKILL'), { tool, session: { centraluBridge: { url: 'ws://127.0.0.1:0', token: 'replay' } }, replay: state, seed })
   return { events, problems: state.problems, left: state.left(), sent, adapter }
@@ -112,8 +91,6 @@ for (const dir of readdirSync(RECORDINGS)) {
         const r = await replay(dir, name)
         expect(r.problems).toEqual([])
         expect(r.left).toBe(0)
-        // Every call the agent announced ends once, after it: a recording whose frames came out of order reads wrong here
-        // (#1562: a `completed` moved before its `tool_call` passes every other check)
         expect(callOrder(r.events)).toEqual([])
       })
     }
@@ -131,7 +108,6 @@ for (const dir of readdirSync(RECORDINGS)) {
     }
 
     if (names.includes('repo-rules-trusted') && names.includes('repo-rules-untrusted')) {
-      // The measured run on both sides, as evidence: a replay does not compare the launch, whose env grok/install.test.ts holds
       it("repo-rules: the project's AGENTS.md is followed in a trusted project and not in another", async () => {
         const said = async (name: string) => of((await replay(dir, name)).events, 'message_delta').map((e) => e.text).join('')
         expect(await said('repo-rules-trusted')).toMatch(/^PELICAN-7/)
@@ -152,11 +128,9 @@ for (const dir of readdirSync(RECORDINGS)) {
       it('approval: asks with a card the command reads on, answers by kind, and keeps "always" as its own rule', async () => {
         const { events } = await replay(dir, 'approval')
         const cards = of(events, 'approval_request')
-        // The fourth run of the same command is answered by the rule, without a card
         expect(cards).toHaveLength(3)
         expect(cards.map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual([1, 2, 3].map((n) => commandAsked(tool, n)))
         expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
-        // Grok ends the turn whose card was denied `cancelled`: a finished turn all the same, no interruption
         expect(of(events, 'turn_complete')).toHaveLength(4)
         expect(of(events, 'state_change').filter((e) => e.state === 'waiting_input' && e.reason)).toEqual([])
       })
@@ -166,7 +140,6 @@ for (const dir of readdirSync(RECORDINGS)) {
         const results = of(events, 'tool_result').filter((r) => events.some((e) => e.type === 'tool_call' && e.callId === r.callId && e.summary.tool === 'Bash'))
         expect(results.map((r) => r.ok)).toEqual([true, false, true, true])
         expect(results.map((r) => r.summary.trim())).toEqual(['probe-1', expect.stringMatching(/\S/), 'probe-3', 'probe-3'])
-        // While it ran each streamed its output, and the refused one nothing: not the tool's words about a command it did not run
         const streamed = results.map((r) => streamedOf(events, r.callId))
         expect(streamed).toEqual(['probe-1\n', '', 'probe-3\n', 'probe-3\n'])
       })
@@ -223,8 +196,6 @@ for (const dir of readdirSync(RECORDINGS)) {
 
     if (names.includes('resume') && dir.startsWith('opencode-')) {
       it('resume, priced: the turn after the restart reports what it added to the total kept beside the session', async () => {
-        // The recording as it is, but for its two running totals: OpenCode's free model costs 0 every turn, so the
-        // amounts are a paid model's (one turn before the restart, one after it)
         const recording = loadRecording(join(RECORDINGS, dir, 'resume.jsonl'))
         const totals = [0.0123, 0.0311]
         let priced = 0
@@ -233,7 +204,6 @@ for (const dir of readdirSync(RECORDINGS)) {
           if (update?.sessionUpdate === 'usage_update' && update.cost) update.cost.amount = totals[priced++]!
         }
         expect(priced).toBe(2)
-        // What `LaunchRecords.runningCostFor` keeps in the store, for the two processes of one session
         let kept: number | null = null
         class Kept extends ReplayAdapter {
           override createSession(opts: Parameters<AcpAdapter['createSession']>[0], emit: Parameters<AcpAdapter['createSession']>[1]) {
@@ -252,8 +222,6 @@ for (const dir of readdirSync(RECORDINGS)) {
     }
 
     if (names.includes('compact')) {
-      // A /compact answered with text only: a compaction is read from it only for a tool that says so (`infersCompaction`),
-      // and only where its context reading went down (OpenCode); Grok reads none
       const infers = !!profile(dir, '').infersCompaction
       it(`compact: Centralu's /compact answered with ordinary text leaves ${infers ? 'one manual compaction marker' : 'no compaction marker'}`, async () => {
         const { events } = await replay(dir, 'compact')
@@ -277,11 +245,9 @@ for (const dir of readdirSync(RECORDINGS)) {
         expect(reads).toHaveLength(1)
         expect(of(events, 'tool_result').find((r) => r.callId === reads[0]!.callId)).toMatchObject({ ok: false, summary: expect.stringContaining('missing-file.txt') })
         expect(streamedOf(events, reads[0]!.callId)).toBe('')
-        // OpenCode ends both commands `completed`; only `metadata.exit` tells them apart (3, then 0 for one that prints EXIT=3), #2045
         const commands = of(events, 'tool_call').filter((c) => c.summary.tool === 'Bash')
         const okOf = (i: number) => of(events, 'tool_result').find((r) => r.callId === commands[i]!.callId)?.ok
         expect(commands.map((_c, i) => okOf(i))).toEqual(recorded.oneFailingCommand ? [false] : [false, true])
-        // Each streamed its whole output as it ran, the failing one's stderr too
         expect(commands.map((c) => streamedOf(events, c.callId))).toEqual(recorded.oneFailingCommand ? ['boom\n'] : ['boom\n', 'boom\nEXIT=3\n'])
         expect(of(events, 'turn_complete')).toHaveLength(1)
         expect(of(events, 'error')).toEqual([])
@@ -320,7 +286,6 @@ for (const dir of readdirSync(RECORDINGS)) {
     if (names.includes('interrupt-tool')) {
       it('interrupt-tool: a Stop while a command runs ends the command’s card and the turn as stopped, and the next turn runs as a new one', async () => {
         const recording = loadRecording(join(RECORDINGS, dir, 'interrupt-tool.jsonl'))
-        // The agent updated the command after the first cancel, so the adapter sent the cancel once more (the replay uses every recorded frame)
         expect(recording.frames.filter((f) => f.dir === 'out' && f.msg?.method === 'session/cancel')).toHaveLength(2)
         const { events } = await replay(dir, 'interrupt-tool')
         const call = of(events, 'tool_call')[0]!
@@ -338,22 +303,17 @@ for (const dir of readdirSync(RECORDINGS)) {
         const created = sent.find((f) => f.method === 'session/new') as { params: { mcpServers: { name: string; env: { name: string; value: string }[] }[]; _meta?: { rules?: string } } }
         expect(created.params.mcpServers.map((m) => m.name)).toEqual(['centralu'])
         expect(created.params.mcpServers[0]!.env.map((e) => e.name).sort()).toEqual(['CC_BRIDGE_TOKEN', 'CC_HOST_URL', 'CC_SESSION_ID'])
-        // Without a system prompt, Centralu's text leads the first prompt (#2633), which a replay does not compare (it matches a request by its method)
         const [prompt] = sent.filter((f) => f.method === 'session/prompt') as { params: { prompt: { text?: string }[] } }[]
         const texts = prompt!.params.prompt.map((p) => p.text)
         if (recorded.textInRules) expect([created.params._meta?.rules, texts.includes(SHARED_PROMPT)]).toEqual([SHARED_PROMPT, false])
         else expect(texts[0]).toBe(SHARED_PROMPT)
-        // No card for them under Normal: the agent asked none, or asked and each was answered as Centralu's own
         expect(of(events, 'approval_request')).toEqual([])
         const calls = of(events, 'tool_call')
-        // The runs before #2633 called the tools of then by these names
         expect(calls.map((c) => c.summary.tool.replace(/^centralu[_-]/, ''))).toEqual(
           recorded.centraluMailCalls ?? (name === 'centralu-mail' ? ['mail', 'mail'] : ['recall', 'read_session', 'start_agent']),
         )
-        // The answers are the fixed ones `frames/fakes.test-helpers.ts` gave when it was recorded, as the real bridge relayed them
         const results = of(events, 'tool_result')
         expect(results.map((r) => r.ok)).toEqual(calls.map(() => true))
-        // The first call to one of them (Grok looks them up first, `search_tool`), its answer on its card and none streamed
         const firstOwn = recorded.centraluMailCalls?.indexOf('use_tool') ?? 0
         expect(results[firstOwn]!.output).toContain(name === 'centralu-mail' ? 'Docs worker' : 'naming question')
         expect(of(events, 'tool_output_delta')).toEqual([])

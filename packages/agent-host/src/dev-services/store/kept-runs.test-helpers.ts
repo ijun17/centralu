@@ -1,11 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { Store } from '../store.js'
 
-/**
- * The record an older build kept of a deleted app-agent session (#378): its run's row as it ended and a copy of its messages
- * and subagent steps. No build writes one now (design §7: an app's session is never deleted by Centralu), and the records
- * kept before are still listed, read and purged, which is what a test seeds this for.
- */
 export function keepOldRun(store: Store, r: { runId: string; sessionId: string; sessionName: string; appName: string; projectName: string | null; tool: string; keptAt: number }): void {
   const db = (store as unknown as { db: Database.Database }).db
   db.prepare(

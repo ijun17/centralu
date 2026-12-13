@@ -2,11 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryMessage } from '../adapters/contract.js'
 import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 
-/**
- * A send while the session wakes (#839, item 5). The new process is registered before the wake reads what the
- * conversation did outside (the catch-up, up to 10 s), and the message that woke the session goes in only after that.
- * A second send in that window found a process and went straight in: it overtook the message that woke the session.
- */
 describe('a send while the session wakes (#839)', () => {
   let w: CrossWorld
   beforeEach(async () => {
@@ -18,7 +13,6 @@ describe('a send while the session wakes (#839)', () => {
   })
 
   const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
-  /** A session whose process went away with a conversation to wake, and a catch-up the test lets go of */
   const asleep = async () => {
     const t = (await w.mgr.starts.createSession({ projectId: w.caller.id, cwd: w.caller.path, tool: 'claude', permissionPreset: 'ask' })).id
     handleOf(t).externalId = 'ext-t'
@@ -33,11 +27,9 @@ describe('a send while the session wakes (#839)', () => {
   it('a catch-up past its bound says what it added when it lands', async () => {
     const { t, held } = await asleep()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    // The screen wakes it with nothing to send
     const waking = w.mgr.processes.resumeSession(t)
     for (let i = 0; i < 50 && !held.reading; i++) await vi.advanceTimersByTimeAsync(0)
     expect(held.reading).toBe(true)
-    // The wake stops waiting for it
     await vi.advanceTimersByTimeAsync(10_000)
     expect(await waking).toMatchObject({ resumed: true })
     vi.useRealTimers()
@@ -56,7 +48,6 @@ describe('a send while the session wakes (#839)', () => {
     const first = w.mgr.inputs.send(t, 'first')
     await w.until(() => held.reading)
     const second = w.mgr.inputs.send(t, 'second')
-    // Everything the second send does before it waits runs within these turns of the loop
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
     held.release([])
     await Promise.all([first, second])

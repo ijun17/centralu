@@ -6,14 +6,11 @@ import { realOs } from '../../os/real.js'
 import { writeFileWholeAsync } from '../../os/write-file-whole.js'
 import type { ConfigOption } from './wire.js'
 
-/** The config option that picks a session's model (`session/set_config_option`), by its id or category */
 export const modelOptionOf = (options: readonly ConfigOption[]): ConfigOption | undefined => options.find((c) => c.id === 'model' || c.category === 'model')
 
-/** The one that picks its effort: Antigravity 1.4 named it `thinking_level`, 1.5 `thought_level` */
 export const effortOptionOf = (options: readonly ConfigOption[]): ConfigOption | undefined =>
   options.find((c) => c.category === 'thought_level' || c.id === 'thought_level' || c.id === 'thinking_level')
 
-/** A select's values, its groups flattened */
 function selectValues(options: ConfigOption['options']): { value: string; name?: string }[] {
   if (!Array.isArray(options)) return []
   const out: { value: string; name?: string }[] = []
@@ -29,7 +26,6 @@ function selectValues(options: ConfigOption['options']): { value: string; name?:
   return out
 }
 
-/** The models a session's config options offer, each with the session's efforts (ACP has no efforts per model) */
 export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOption[] {
   const modelOpt = modelOptionOf(configOptions)
   if (!modelOpt) return []
@@ -47,26 +43,15 @@ export function toModelOptions(configOptions: readonly ConfigOption[]): ModelOpt
   return result
 }
 
-/** The list as kept on disk, with the CLI version that offered it: an updated CLI's sessions may offer others */
 const SavedModels = z.object({ version: z.string(), models: z.array(ModelOption).min(1) })
 
-/**
- * The models a tool's sessions last offered, for a tool whose own model command lists models its sessions refuse
- * (OpenCode 1.19.4: `opencode models` named three that `set_config_option` answered "model not found"). Fed by
- * `AcpToolShape.onConfigOptions`, kept in `file` so the menu has it before a session opens after a restart, and only
- * for the CLI `version()` says is installed. One list for every project, though a project's own provider settings can
- * add models (a list per project would need the project in `agents.models`): a pick its session refuses is put back on
- * screen (`AcpWire.putBackSettings`)
- */
 export function offeredModels(
   file: string,
   version: () => Promise<string | null>,
 ): { onConfigOptions(options: readonly ConfigOption[]): Promise<void>; list(): Promise<ModelOption[]> } {
   let latest: { models: ModelOption[]; version: Promise<string | null> } | null = null
-  /** The file's text as last read or written: every session's open offers the list again, mostly unchanged */
   let onDisk: string | null | undefined
   return {
-    /** Resolves once the list is kept on disk (or could not be) */
     async onConfigOptions(options) {
       const models = toModelOptions(options)
       if (models.length === 0) return
@@ -80,7 +65,6 @@ export function offeredModels(
           onDisk ??= await files.promises.readFile(file, 'utf8').catch(() => null)
           if (text === onDisk) return
           await files.promises.mkdir(paths.path.dirname(file), { recursive: true })
-          // Whole, so a host reading it while another writes never sees half a list
           await writeFileWholeAsync(files, file, text)
           onDisk = text
         })

@@ -1,12 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { compareReports, formatReport, type Report } from './klm.js'
 
-/**
- * Reads task-cost reports (#518, docs/ux-metrics.md).
- *
- *   pnpm ux:report <report.json>                  the table
- *   pnpm ux:report --compare <a.json> <b.json>    a against b, task by task
- */
 const args = process.argv.slice(2)
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Report
 

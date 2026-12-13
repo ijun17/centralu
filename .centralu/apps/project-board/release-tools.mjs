@@ -1,4 +1,3 @@
-// The release: release_status and release.
 import { z } from './runtime/centralu-app-runtime.mjs'
 import { checkoutDir, pathInput } from './board.mjs'
 import { ciLines, progress } from './ci-tools.mjs'
@@ -9,25 +8,8 @@ import { answering, serially } from './handlers.mjs'
 import { approveRelease, cancelDuplicateRelease, guarded, rehearseRelease, releaseConfig, ReleaseRefusal, releaseStatus, tagRelease } from './release.mjs'
 import { asError, linesAnswer } from './reply.mjs'
 
-// --- The release (#386 step 3) ------------------------------------------------------------------------
-// docs/releasing.md as code: release.mjs holds the procedure, versions.mjs the version rules, and
-// project.json `release` the repository's own layout (the tag prefix, the workflow and its environment).
 const RELEASE = releaseConfig(config.release)
 
-/**
- * Release CI: only configured workflow suites, on the exact commit and source event. `own`: the
- * required set from that commit's own workflows rather than main's (an approval judges the tagged
- * commit, whose run reports the jobs its workflow had). `settled`: every build run on it completed,
- * so a check still missing will never report. `tier`: whether the full tier of CI ran, when the
- * required set names its check (a skipped job counts as passed, so a quick run is green on it).
- *
- * A push run that ran no job names, in a note on its `changes` check, the manual run that passed the full tier on the commit's
- * exact tree (#2625, .github/scripts/ci-changes.mjs). That run alone, read by the same rules, stands for it, and `via` names it.
- * The push run only has to have finished, with no check failed or still running, and to have skipped the full tier: green is
- * not asked for, since a job skipped at its `if:` reports under its workflow name with `${{ matrix.… }}` unfilled, and every
- * matrix check the required set names stays missing (run 46232436498, tooling/fixtures/skipped-push-run-checks.json). A red,
- * cancelled or unfinished push run is never replaced.
- */
 async function ciForRelease(repo, sha, { own = false } = {}) {
   const { defaultBranch } = await readRepo(repo)
   const req = await readRequired(repo, defaultBranch, CI.workflows, workflowCheckNames, undefined, own ? { at: sha } : {})
@@ -36,10 +18,8 @@ async function ciForRelease(repo, sha, { own = false } = {}) {
   return (await standIn({ repo, defaultBranch, req, push })) ?? push
 }
 
-/** A push run a stand-in may be read for: see ciForRelease */
 const ranNoFullTier = (push) => push.settled && !push.running && push.tier === 'quick' && ['green', 'pending'].includes(push.verdict)
 
-/** What the runs of the CI workflows on commit `at` (those `filter` picks) say, judged by the required set `req` */
 async function runEvidence({ repo, defaultBranch, req, at, filter }) {
   const { reported, runs } = await readWorkflowChecks(repo, at, { workflows: CI.workflows, ...filter })
   const checks = evaluateChecks({ required: req.names, reported, alsoReported: req.unresolved.length > 0 })
@@ -53,7 +33,6 @@ async function runEvidence({ repo, defaultBranch, req, at, filter }) {
   return { cancelledRuns, tier, verdict: cancelledRuns.length ? 'failing' : checks.verdict, settled, missing, running, summary, tree, reported }
 }
 
-/** The run a skipped push run's note names, when it stands for the commit's tree and passed the full tier; null otherwise */
 async function standIn({ repo, defaultBranch, req, push }) {
   if (!push.tree) return null
   for (const check of push.reported.filter((c) => c.name === 'changes')) {
@@ -66,10 +45,8 @@ async function standIn({ repo, defaultBranch, req, push }) {
   return null
 }
 
-// PROJECT_BOARD_NPM_REGISTRY: for the tests only, which answer from a local server
 const NPM_REGISTRY = String(process.env.PROJECT_BOARD_NPM_REGISTRY || 'https://registry.npmjs.org').replace(/\/+$/, '')
 
-/** `name@version` on the registry: absent (404), or present with the commit npm recorded. Throws when it did not answer. */
 async function npmVersion(name, version) {
   const r = await fetch(`${NPM_REGISTRY}/${String(name).replace('/', '%2f')}/${encodeURIComponent(version)}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
   if (r.status === 404) return { state: 'absent' }
@@ -89,7 +66,6 @@ async function release(args, step, call) {
       const r = await guarded(() => releaseStatus(ctx))
       return linesAnswer(r.summary, [['lines', '', r.lines]], { ok: true, phase: r.phase, version: r.version, tag: r.tag, head: r.head, releaseCommit: r.releaseCommit, behind: r.behind, notes: r.notes, after: r.after, duplicates: r.duplicates })
     }
-    // Who is asking comes first, as for merging: a contributor's agent gets no further
     ctx.permissions = (await readRepo(repo)).permissions
     const { summary, lines, ...rest } = await guarded(() => RELEASE_STEPS[step](ctx, args, { signal: call?.mcpReq?.signal, progress: (n, message) => progress(call, n, message) }))
     return linesAnswer(summary, [['lines', '', lines]], { ok: !rest.partial, step, ...rest })
@@ -104,8 +80,6 @@ const releaseStep = answering((args, call) => release(args, args.step, call), (a
 const releaseStepSerially = serially(releaseStep)
 
 export const tools = {
-  // The release. The status is for agents and the screen (the header's "Release" dialog); the steps
-  // are for agents, each refusing with every reason at once and doing nothing without confirm.
   release_status: {
     config: {
       title: 'Where the release stands',
@@ -137,7 +111,6 @@ export const tools = {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: { ui: { visibility: ['model'] } },
     },
-    // A waiting approve holds no other write of the board up; it reads everything again before it approves
     handler: (args, call) => (args.step === 'approve' && args.wait && args.confirm ? releaseStep(args, call) : releaseStepSerially(args, call)),
   },
 }

@@ -3,10 +3,6 @@ import { homedir } from 'node:os'
 import { centraluToolOfName, type Question } from '@cc/protocol'
 import type { CreateSessionOpts } from '../contract.js'
 
-/**
- * AskUserQuestion's arguments to our own `Question[]`, read from the raw shape (a boundary rule). A shape that is off
- * gives `[]` and **falls through the ordinary path** rather than a half-drawn set of choices.
- */
 export function parseQuestions(input: unknown): Question[] {
   const raw = (input as { questions?: unknown })?.questions
   if (!Array.isArray(raw)) return []
@@ -31,16 +27,10 @@ export function parseQuestions(input: unknown): Question[] {
   return out
 }
 
-/** Whether this tool is **our own in-process server's** (the approval exception) */
 export function isCentraluToolName(toolName: string): boolean {
   return centraluToolOfName(toolName) !== null
 }
 
-/**
- * Ask follows the person's selected settings, `default` when none is chosen: omitting the mode can select the CLI's
- * classifier (SDK 0.3.286), so it is resolved with the SDK's merge engine and trust filter and passed explicitly. A committed
- * project file cannot turn it into bypassPermissions; only a trusted settings choice can (#92, #578)
- */
 export async function permissionOptionsFor(opts: CreateSessionOpts, userSettings: boolean): Promise<{ permissionMode: PermissionMode }> {
   if (opts.permissionPreset === 'auto') return { permissionMode: 'bypassPermissions' }
   if (opts.noSettingFiles) return { permissionMode: (userSettings ? await personsDefaultMode() : null) ?? 'default' }
@@ -50,26 +40,12 @@ export async function permissionOptionsFor(opts: CreateSessionOpts, userSettings
     if (typeof mode === 'string' && (PERMISSION_MODES as readonly string[]).includes(mode)) {
       return { permissionMode: mode as PermissionMode }
     }
-  } catch {
-    // A settings read failure must not silently select the CLI's automatic mode.
-  }
+  } catch {}
   return { permissionMode: 'default' }
 }
 
 const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto']
 
-/**
- * The person's own default mode, for a session that reads no settings files (#382, owner decision 2026-10-11).
- *
- * The Assistant reads no files (`settingSourcesFor`: `[]`), so the CLI would find no `defaultMode` and
- * the person's global bypass would not reach them, while Codex's same sessions load `~/.codex`. The person's policy
- * applies (decision 1): their mode is carried and nothing else. Their `CLAUDE.md`, hooks and rules stay out: an
- * instruction arriving through a file is what `[]` keeps away from a session that directs others.
- *
- * Read with the SDK's own merge engine (`resolveSettings`, "the same engine as the CLI") from the user tier only,
- * which honours `CLAUDE_CONFIG_DIR` and the managed policy tier the way the CLI does. A mode the SDK does not know,
- * or a read that fails, falls back to explicit manual approvals.
- */
 export async function personsDefaultMode(): Promise<PermissionMode | null> {
   try {
     const resolved = await resolveSettings({ cwd: homedir(), settingSources: ['user'] })
@@ -80,21 +56,8 @@ export async function personsDefaultMode(): Promise<PermissionMode | null> {
   }
 }
 
-/**
- * Which settings files get read (M4 decision 3, #92, #152): **a file committed to the repo must not decide an approval**.
- * The rules and the measured holes: docs/security-boundaries/project-trust.md "Repository configuration and project trust".
- *   the Assistant (noSettingFiles)                     []        no files (only the person's mode: `personsDefaultMode`)
- *   trusted project / a user-folder app's session      omitted   user, project and local: the CLI's own default
- *   untrusted project                                   ['user'] only the user's own settings (~/.claude)
- * The row is the sessions module's (launch-inputs.ts `settingFilesFor`), never inferred from whether the session receives tools:
- * every ordinary session gets them too, and with `[]` in a trusted project it reads no CLAUDE.md or hooks
- * and popped a card the person's own bypass had turned off (measured, normal, CLI 2.1.282, haiku, 2026-09-25).
- * Normal still follows the person's own ~/.claude in an untrusted project (their bypass wins, measured): decision 3
- * disables the repo's files, not the person's choice, and safe is there for a card everywhere.
- */
 export function settingSourcesFor(opts: Pick<CreateSessionOpts, 'noSettingFiles' | 'projectTrusted'>, userSettings: boolean): Record<string, unknown> {
   if (opts.noSettingFiles) return { settingSources: [] }
-  // A script's host (`--without-user-settings`, #2583): the same rows without `user`, so the person's hooks, CLAUDE.md and plugins stay out
   if (!userSettings) return { settingSources: opts.projectTrusted === true ? ['project', 'local'] : [] }
   if (opts.projectTrusted === true) return {}
   return { settingSources: ['user'] }

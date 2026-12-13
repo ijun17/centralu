@@ -1,13 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './project-screen.js'
 
-/**
- * When this computer reconnects to a linked machine (#1341, owner decision 2026-10-20), against the mock: Settings →
- * Machines' "Auto reconnect" switch and its Connect and Disconnect. The host's side (one attempt at start, no retry
- * after a drop, agents answered at once) is links/auto-reconnect.test.ts. A function, because it runs in Chromium and in
- * WebKit: the desktop app is WKWebView.
- */
-
 type MockWindow = { __mock: any; __store: any }
 
 async function openMachines(page: Page): Promise<void> {
@@ -32,7 +25,6 @@ export function machineConnectTests(): void {
     await addMachine(page, 'Laptop')
     await page.getByTestId('machine-disconnect-laptop').click()
     await expect(page.getByTestId('machine-reconnect-laptop')).toHaveText('Connect')
-    // The attempt is held open, as a slow ssh would be
     await page.evaluate(() => ((window as unknown as MockWindow).__mock.reconnectPlan = { status: 'connected', error: null }))
     await page.getByTestId('machine-reconnect-laptop').click()
     await expect(page.getByTestId('machine-row-status-laptop')).toHaveAttribute('data-status', 'connecting')
@@ -60,7 +52,6 @@ export function machineConnectTests(): void {
       await page.getByTestId('machine-disconnect-laptop').click()
       await expect(page.getByTestId('machine-row-status-laptop')).toHaveAttribute('data-status', 'disconnected')
       await expect(page.getByTestId('machine-row-status-laptop')).toHaveText('disconnected')
-      // Nothing is wrong: the row says no problem, only the state
       await expect(page.getByTestId('machine-problem-laptop')).toHaveCount(0)
       await expect(page.getByTestId('machine-disconnect-laptop')).toHaveCount(0)
       await expect(page.getByTestId('machine-reconnect-laptop')).toHaveText('Connect')

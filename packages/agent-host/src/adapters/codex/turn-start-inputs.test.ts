@@ -2,12 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * What a turn Codex starts began from (#1604). Codex merges a message sent while a turn runs into it, yet starts a turn of its
- * own for one sent just after a turn ended, or queued behind a compact or review, and a hub needs to know whose message that
- * turn is for. The first item of such a turn is the message it began from, under the client id the adapter gave `turn/start`:
- * the adapter says it with a second `working` for the turn, which the host reads with `turnStartInputs`.
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void },
@@ -42,7 +36,6 @@ beforeEach(() => {
   state.turnStartReply = null
 })
 
-/** The inputs the host would read as each `working` event is handled, in order */
 async function session() {
   const startedFrom: (readonly string[] | null)[] = []
   const events: NormalizedEvent[] = []
@@ -59,7 +52,6 @@ const item = (turnId: string, type: string, clientId?: string) =>
   state.handlers!.onNotification({ method: 'item/started', params: { threadId: 't1', turnId, item: { type, id: `i-${type}`, ...(clientId ? { clientId } : {}) } } })
 const completed = (id: string) => state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id } } })
 
-/** A control the cases below mean something only after: a message the hub gave under an id that starts a turn is named */
 async function control(h: Awaited<ReturnType<typeof session>>['h'], startedFrom: (readonly string[] | null)[]) {
   state.turnStartReply = async () => ({ turn: { id: 'control-1' } })
   void h.sendTracked!('starts one', undefined, { id: OTHER }).catch(() => {})
@@ -76,17 +68,14 @@ describe('codex: the input a turn it started began from (#1604)', () => {
     state.turnStartReply = async () => ({ turn: { id: 'late-2' } })
     void h.sendTracked!('a note', undefined, { id: NOTE }).catch(() => {})
     await tick()
-    // Codex started a turn of its own for it: the app-server names it and its first item is the message, under the id given
     turnStarted('late-2')
     item('late-2', 'userMessage', NOTE)
-    // The opening `working` says nothing yet; the one that follows the message names it
     expect(startedFrom).toEqual([null, [NOTE]])
     expect(state.requests.find((r) => r.method === 'turn/start')?.params?.clientUserMessageId).toBe(NOTE)
     completed('late-2')
     await h.dispose()
   })
 
-  // #1639: a plain send goes in under the host's id too, so the turn it opens names it
   it('names a plain send’s id as its client id, and says it as the turn opens', async () => {
     const { h, startedFrom } = await session()
     state.turnStartReply = async () => ({ turn: { id: 'plain-1' } })

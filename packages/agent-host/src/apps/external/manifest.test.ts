@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MANIFEST_VERSION, appIdRefusal, parseManifest, toolNameError } from './manifest.js'
 
-/**
- * Manifest validation (M4 A-1). The rules are a single set of zod schemas, and these tests check
- * that the set rejects with a reason a person can read, and does not reject unknown fields.
- */
-
 const APP_ID_SHAPE = `an app id is lowercase letters, digits and hyphens (up to 32), starting with a letter or digit, with no underscores ("__" separates names in a session's tool names)`
 
 const base = {
@@ -89,19 +84,16 @@ describe('manifest', () => {
     expect(empty.ok && empty.manifest.view).toEqual({ origin: 'opaque' })
     const app = parse({ view: { origin: 'app' } })
     expect(app.ok && app.manifest.view).toEqual({ origin: 'app' })
-    // A typo is not silently read as the default — the app fails to start, and the reason comes with the field name
     for (const origin of ['per-app', 'App', true, null]) {
       const r = parse({ view: { origin } })
       expect(r.ok, String(origin)).toBe(false)
       if (!r.ok) expect(r.error).toMatch(/^view\.origin: /)
     }
-    // An unknown field, just like any other field, only warns
     const extra = parse({ view: { origin: 'app', pinned: true } })
     expect(extra.ok).toBe(true)
     expect(extra.warnings).toEqual(['unknown field, ignored: view.pinned'])
   })
 
-  // #306: a recommendation for the grid panel's size. Never an error — clamped or ignored, and said in a warning
   it('view.span is the panel span the app recommends: kept when whole and in bounds, clamped or ignored with a warning otherwise', () => {
     const ok = parse({ view: { span: { cols: 2, rows: 1 } } })
     expect(ok.ok && ok.manifest.view).toEqual({ origin: 'opaque', span: { cols: 2, rows: 1 } })
@@ -152,11 +144,6 @@ describe('manifest', () => {
     expect(b.ok).toBe(false)
   })
 
-  /*
-   * A manifest another Centralu wrote, older or newer (#384). Both directions of `manifestVersion` are refused with the
-   * versions named, so a field whose meaning moved is never run with the other meaning; JSON that is not an object
-   * names the file, as text that is not JSON does.
-   */
   it('names both versions for an older or newer manifestVersion, and the field for a missing or mistyped one', () => {
     for (const v of [0, MANIFEST_VERSION + 1]) {
       const r = parse({ manifestVersion: v })

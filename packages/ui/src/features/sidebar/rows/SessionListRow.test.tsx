@@ -5,10 +5,6 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../../store/store.js'
 import { PlatformProvider } from '../../../app/PlatformProvider.jsx'
 
-/*
- * The shared session row drawn from a seeded session. renderToStaticMarkup reads a zustand store's initial state, so
- * `useStore` is replaced by one that reads `state` (as in RowApproval.test.tsx).
- */
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()
@@ -70,12 +66,10 @@ describe('SessionListRow', () => {
     }
   })
 
-  // #1416: a child started on another machine stands in that machine's project; its row names no machine, the project does
   it('draws no machine tag on the row itself, and no pointer to what a session handed to another machine', () => {
     const child = session({ id: 'm1.c1', machine: 'm1', askedBy: 's1' })
     state = {
       machines: { m1: { id: 'm1', name: 'Windows PC' } },
-      // The block it is drawn in is that machine's project
       projects: { p1: { id: 'p1', machine: 'm1' } },
       sessions: { s1: session(), 'm1.c1': child },
     } as unknown as Partial<AppState>
@@ -83,7 +77,6 @@ describe('SessionListRow', () => {
     expect(render(session(), false)).not.toMatch(/handed-off-| on Windows PC/)
   })
 
-  // #2677: a place's session is drawn in the project here it was made of, so its row names its machine (owner 12-07, B12)
   it("names the machine of a session drawn in another machine's block, and none for a session of the block's own machine", () => {
     state = {
       machines: { m1: { id: 'm1', name: 'Windows PC' } },
@@ -95,7 +88,6 @@ describe('SessionListRow', () => {
     expect(render(session({ projectId: 'p1' }), false)).not.toContain('session-machine-')
   })
 
-  // auto is the default, so the preset of a session a linked computer started is noise on the row (the header still says it)
   it('shows no preset tag on the row, whichever preset a linked computer started it under', () => {
     for (const permissionPreset of ['auto', 'ask'] as const) {
       expect(render(session({ permissionPreset, startedFromHub: true }), false)).not.toContain('session-preset-')
@@ -128,7 +120,6 @@ describe('SessionListRow', () => {
     expect(render(session(), false)).toContain('data-level="1"')
     expect(render(session(), true)).toContain('data-level="2"')
     expect(render(session(), true, true)).toContain('data-level="3"')
-    // A child's own child stands one step further in (#862), and nothing goes past the deepest level drawn
     expect(render(session(), false, true, 2)).toContain('data-level="3"')
     expect(render(session(), true, true, 9)).toContain('data-level="5"')
   })

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Modal } from '../../components/Modal.jsx'
 
-/** A thumbnail-plus-zoom pair — an agent image (#40) and a user attachment use the same zoom */
 export function ZoomableImage({
   src,
   alt,
@@ -13,7 +12,6 @@ export function ZoomableImage({
   alt: string
   thumbClassName: string
   onError?: () => void
-  /** The loaded thumbnail, for the one that loads and has no size */
   onLoad?: (img: HTMLImageElement) => void
 }) {
   const [zoom, setZoom] = useState(false)
@@ -24,8 +22,6 @@ export function ZoomableImage({
       </button>
       {zoom && (
         <Modal onClose={() => setZoom(false)} testId="image-lightbox">
-          {/* vh/vw know nothing about zoom — the same correction as every other modal
-          (index.css --text-zoom) */}
           <img
             src={src}
             alt={alt}

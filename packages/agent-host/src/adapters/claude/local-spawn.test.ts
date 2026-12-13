@@ -4,13 +4,6 @@ import type { AgentProcess } from '../contract.js'
 import { fakeAgentCli, goneWithin, helperPid, killLeftovers } from '../fake-agent-cli.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 
-/**
- * Claude as this host starts it. The SDK's own spawn signals only the
- * CLI's pid, so a CLI that ended left its helpers (a language server and its `tsserver`, MCP
- * servers) running. The adapter spawns the CLI itself instead (`local-process.ts`). The SDK is
- * swapped for a fake that records its options and can fail the way the real one does when the CLI
- * exits with an error; the CLI is a real process.
- */
 const sdk = vi.hoisted(() => {
   const state = { options: null as null | Record<string, unknown>, fail: null as null | ((e: Error) => void) }
   return { state }
@@ -23,7 +16,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     const failed = new Promise<never>((_, reject) => (fail = reject))
     sdk.state.fail = fail
     return {
-      // A stream that ends the way the SDK's does when the CLI exits with an error: it throws
       [Symbol.asyncIterator]: () => ({ next: () => failed }),
       interrupt: async () => {},
       close: () => {},
@@ -35,7 +27,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 
 const { ClaudeAdapter } = await import('./index.js')
 
-// Real processes: a node start costs seconds on a loaded machine
 vi.setConfig({ testTimeout: 30_000 * SLOW })
 const started: number[] = []
 afterEach(() => killLeftovers(started))
@@ -59,7 +50,6 @@ describe('a Claude session without a keeper', () => {
     const helper = await helperPid(p.stdout)
     started.push(helper)
     const exited = new Promise((r) => p.once('exit', r))
-    // What the SDK's close does once its grace is over
     p.kill('SIGTERM')
     await exited
     expect(await goneWithin(helper, 5000)).toBe(true)

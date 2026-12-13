@@ -8,201 +8,111 @@ import { UPDATE_CONTINUE_LINE, UPDATE_TASKS_LINE } from './interruptions.js'
 import type { SessionTexts } from './session-texts.js'
 import type { SessionCore } from './session-core.js'
 
-/**
- * The one owner of "continue a stopped turn once its cause clears" (#1693, #1415, #2238, #1618; docs/agent-host/lifecycle/auto-continue.md holds
- * each cause, when it clears, its tries and what cancels a wait). Each cause is a row of `CAUSES`; only when it clears differs, never how the
- * turn goes on: through Centralu's own channel (a note, never a message of the person's). Overloaded (#1693, owner 2026-10-28: as built): Codex
- * ends the turn with `serverOverloaded`, or on 429 (#2543; `adapters/overloaded.ts`) after its own attempts; Claude Code retries those itself, so no retry
- * is stacked on its "API Error: 529" or 429. The error is held (`hold`): the session stays `working`, so nobody who gave it the turn is told it failed.
- * The delays grow since the turns that ended this way had run 14 to 44 minutes: a tight loop would only repeat the same refusal. The count starts
- * over once the work is done (it finishes, or the person takes over), not on output in between; spent tries end the turn with the error, saying
- * how often it was retried. A leaving host ends a held turn with its error (`stopAll`): no later host would hear it. Update (#1618, #1902, #1913):
- * a slot is held from the send until the woken session's first answer, since the burst is each session's first request re-reading its context.
- */
-
-/** The wait before each retry of an overloaded turn, in order: how many retries there are is how many entries there are */
 export const DELAYS_MS = [30_000, 120_000, 300_000, 600_000] as const
 
-/** What stopped the turn, and so what has to clear before it goes on */
 export type ContinueCause = 'overloaded' | 'network' | 'limit' | 'update'
 type StopCause = Exclude<ContinueCause, 'overloaded' | 'update'>
 
-/**
- * How many continues of one cause in a row before the stop is left for the person. Overloaded: the delays above. Network: five,
- * since an outage can flap, and each continue is made only once the API answered, so a sixth failure means the turn itself
- * fails there. Usage limit: three, as one reset can be followed by the weekly limit or a reset time that was not one (the
- * slow retry of a limit with no time), and a fourth stop on the limit says the account will not run it now.
- */
 export const MAX_TRIES: Record<Exclude<ContinueCause, 'update'>, number> = { overloaded: DELAYS_MS.length, network: 5, limit: 3 }
 
-/**
- * What each continue hands the agent through Centralu's channel (`text`, input-receipts.ts), and the line the conversation shows where it
- * went in. An overloaded turn's retry has its notice already, so no line
- */
 const CONTINUE_NOTES: Record<Exclude<ContinueCause, 'update'>, Omit<ContinueNote, 'cause'>> = {
   overloaded: { text: RETRY_NOTE, line: '', label: 'retry' },
   network: { text: NETWORK_NOTE, line: 'The network is back, so Centralu continued this turn.', label: 'continue' },
   limit: { text: LIMIT_NOTE, line: 'The usage limit reset, so Centralu continued this turn.', label: 'continue' },
 }
 
-/** What a continue hands the agent, and the line the conversation shows where it went in (empty: no line) */
 type ContinueNote = { cause: ContinueCause; text: string; line: string; label: string }
 
-/**
- * Sessions an update's stop left that wake at once (#1913): each wake's first request re-reads the whole conversation, uncached after the
- * restart, so forty at once were forty such requests in one burst. Three keeps a usual update (a few sessions) as quick as before
- */
 export const UPDATE_WAKES_AT_ONCE = 3
-/**
- * A woken session that has said nothing this long after its note went in gives its slot up, its wake going on: a request that hangs must not
- * keep the sessions after it from waking. Far past the first answers measured (2 to 4 s after the note, Claude Code 2.1.296 on haiku)
- */
 export const UPDATE_SLOT_MS = 120_000
 
-/** A session an update's stop left (#1618, #1902): a cut turn (`turn`), or one at rest whose background work it ended; `stopped`: what else it ended there */
 export type UpdateCut = { sessionId: string; turn: boolean; stopped: Stopped | null }
-/** Where an update's wake is: waiting for a slot, being sent, or handed and waiting for the session's first answer */
 type UpdateWait = UpdateCut & { phase: 'queued' | 'sending' | 'waking'; settled?: boolean; slot?: ReturnType<typeof setTimeout> }
-/**
- * How an update's wake went, for its owner (`HostTenure.updateStep`): `going` right before it is sent, `sent` once the tool took it, `dropped` when
- * it no longer stood (gone, stopped, its turn over), `failed` when it could not be sent, `left` when it failed as this host was leaving
- */
 export type UpdateStep = 'going' | 'sent' | 'dropped' | 'failed' | 'left'
 
-/**
- * The events that say a woken session's first request was answered, or that its wake ended some other way. Not `turn_complete`: measured with
- * Claude Code 2.1.296, a resumed process ends a turn of its own with no model request (about 2 s after the note went in), then runs the note's
- * turn; that end freed the slot before the burst it stands for. A process that goes away (`session_live` false) or a state other than working ends it
- */
 const ANSWERED = new Set<NormalizedEvent['type']>(['message_delta', 'reasoning_delta', 'tool_call', 'usage_update', 'approval_request', 'question_request', 'error', 'limit_reached', 'session_deleted'])
 const wakeEnded = (e: NormalizedEvent): boolean => ANSWERED.has(e.type) || (e.type === 'state_change' && e.state !== 'working') || (e.type === 'session_live' && !e.live)
 
-/** After a usage limit's reset, before the continue: the provider's clock and ours differ by seconds */
 export const RESET_MARGIN_MS = 60_000
-/** A usage limit whose tool said no reset time is tried again this long after it stopped */
 const NO_RESET_RETRY_MS = 30 * 60_000
-/** Between two probes of a tool's API while the network is down; the last repeats */
 export const PROBE_STEPS_MS = [15_000, 30_000, 60_000, 120_000, 300_000] as const
-/** Between two sessions of one tool continued at once, so they do not hit the provider in one burst (#1913) */
 export const STAGGER_MS = 5_000
-/** How often the waits are looked at while any stands; a tick much later than this means the computer slept */
 export const TICK_MS = 5_000
 const SLEPT_MS = 30_000
-/**
- * Failed probes of a tool's API in a row before its network waits are left for the person: about 6 hours of the computer awake at the
- * last step. An outage that long is not a drop, and an address the probe cannot see (a gateway set where it is not read) would wait for ever
- */
 export const MAX_FAILED_PROBES = 80
 const UNREACHABLE_WORDS = "Centralu could not reach this tool's API for hours, so it does not continue this turn by itself. Send a message to go on."
 
-/** A tool's probe while its network waits stand: which step it is on, when the next is, whether one is out, how many failed in a row */
 type Probe = { step: number; next: number; out: boolean; failed: number }
 
-/** What the engine reaches of the host */
 export type TurnContinueHost = {
-  /** The words of what an update's stop ended in a session (updates/) */
   readonly updates: Pick<HostUpdates, 'updateNote'>
-  /** The line a held retry's end adds to the turn's error (tools/session-texts.ts) */
   readonly texts: Pick<SessionTexts, 'retryEnded'>
   meta: SessionCore['meta']
   writeSession: SessionCore['writeSession']
-  /** The host is leaving (a quit or a swap) */
   leaving(): boolean
-  /** The running turn is one Centralu started to compact the conversation: that one is not continued */
   compactTurn(sessionId: string): boolean
-  /** Whether the session has a process to continue a held turn in */
   running(sessionId: string): boolean
-  /** Which stops this computer continues by itself (the person's settings) */
   settings(): Record<StopCause, boolean>
-  /** Whether the tool's API answers at all now: any response counts, no answer within a few seconds does not. Never throws */
   reachable(tool: ToolName): Promise<boolean>
-  /** Sends a turn through Centralu's channel (`SessionEvents.deliverMail`); throws when the tool does not take it */
   deliverMail(sessionId: string, input: { text: string; quiet: boolean; line: string; label: string; skipLine(): boolean }, gate: { leaving(): boolean; atRest(): boolean }): Promise<void>
-  /** The host is leaving for an update, which says an update's continued turn itself */
   leavingForUpdate(): boolean
-  /** The send found the session no longer at rest: stopped or taken over while it waited (`MailNotAtRest`) */
   notAtRest(err: unknown): boolean
-  /** An event of the session, as if its tool had said it */
   note(e: NormalizedEvent): void
-  /** The session's interruption changed outside an event of its: stored and said to the windows */
   changed(m: SessionInfo): void
-  /** An update's wake moved (`UpdateStep`): its owner keeps the list and tells whoever is owed */
   updateStep(cut: UpdateCut, step: UpdateStep, err?: unknown): void
 }
 
-/** What a send is given: whether the wait still stands, and the word that the tool is being handed the note (from then on the turn is the tool's) */
 type RetrySend = { live(): boolean; handed(): void }
 
-/** Where a held retry is: waiting for its time, being sent (a restart or a wake waited out first), or handed to the tool, which runs the turn */
 export type RetryPhase = 'waiting' | 'sending' | 'handed'
 
-/** A held retry and the error it stands in for, to say if the turn ends without it */
 type Held = { timer: ReturnType<typeof setTimeout> | null; message: string; phase: RetryPhase }
 
-/** The provider's refusals a held turn is retried for (`hold`), and the words of the person's notice of a retry */
 const RETRY_NOW: Record<RetryLaterReason, string> = {
   [SERVER_OVERLOADED]: "The model's servers are at capacity",
   [RATE_LIMITED]: 'The provider is limiting how often requests are sent',
 }
 const isRetryLater = (reason: unknown): reason is RetryLaterReason => RETRY_LATER_REASONS.some((r) => r === reason)
-/** Why the host holds and retries an error (its `data.reason`), or null for any other */
 const retryReason = (data: unknown): RetryLaterReason | null => {
   const reason = typeof data === 'object' && data !== null ? (data as { reason?: unknown }).reason : undefined
   return isRetryLater(reason) ? reason : null
 }
-/** A stop's wait: its cause, its tool (the account it waits with), and for a limit when */
-/** `reset`: the limit's reset the wait was timed from (`Interruption.resetAt`), so a later report of another reset retimes it */
 type StopWait = { cause: StopCause; tool: ToolName; at?: number; reset?: number; tries: number; phase: 'waiting' | 'due' | 'sending' }
 
 export class TurnContinue {
-  /** Retries an overloaded turn's work used since it was done */
   private readonly heldTries = new Map<string, number>()
   private readonly held = new Map<string, Held>()
-  /** Continues made for a run of stops of one cause, by session: back to none when a turn finishes or the person acts */
   private readonly stopTries = new Map<string, { cause: StopCause; n: number }>()
   private readonly stops = new Map<string, StopWait>()
-  /** Per tool while its network waits stand: which probe step it is on, when the next is, and whether one is out */
   private readonly probes = new Map<ToolName, Probe>()
-  /** Per tool: the earliest a next continue may go, so sessions that clear together go `STAGGER_MS` apart */
   private readonly slots = new Map<ToolName, number>()
-  /** The sessions an update's stop left, in the order they wake (cut turns first) */
   private readonly updates = new Map<string, UpdateWait>()
   private ticker: ReturnType<typeof setInterval> | null = null
   private lastTick = 0
 
   constructor(private readonly host: TurnContinueHost) {}
 
-  /** Continues the turn through Centralu's channel with the note: sent only while the wait still stands (a Stop or a message of the person's takes it away, even while a restart is waited out) */
   private send(id: string, note: ContinueNote, gate: RetrySend): Promise<void> {
     const skipLine = () => !note.line || (note.cause === 'update' && this.host.leavingForUpdate())
     return this.host
       .deliverMail(id, { text: note.text, quiet: false, line: note.line, label: note.label, skipLine }, {
         leaving: () => this.host.leaving(),
-        // The last check before the tool is given the note (deliverMail asks it once, right before): passed, the turn is the tool's
         atRest: () => {
-          // A held retry continues a turn that is still running; a stop's continue starts one at rest; an update's gate says both itself
           const stands = gate.live() && (note.cause === 'update' || inTurn(this.host.meta.get(id)?.state ?? 'idle') === (note.cause === 'overloaded'))
           if (stands) gate.handed()
           return stands
         },
       })
-      // Stopped or taken over while it waited: nothing was sent, and nothing failed
       .catch((err: unknown) => {
         if (!this.host.notAtRest(err)) throw err
       })
   }
 
-  /**
-   * An error the tool sent, and the event that goes through the host in its place. Not an overloaded one, or one that ends
-   * nothing it could continue (the session is not in a turn, the host is leaving, a compaction): as it is. Otherwise the
-   * notice of the retry, and the turn goes on waiting; once the tries are spent, the error, saying so.
-   */
   hold(e: Extract<NormalizedEvent, { type: 'error' }>): NormalizedEvent {
     const id = e.sessionId
     const reason = retryReason(e.error.data)
     if (!id || !reason) return e
     const m = this.host.meta.get(id)
-    // One still to be sent already stands for this turn's end. Once the note is sent, an error is the retried turn's own: retried in its turn, the count kept
     if (!m || !inTurn(m.state) || this.host.leaving() || this.host.compactTurn(id) || this.held.get(id)?.phase === 'waiting') return e
     const tries = this.heldTries.get(id) ?? 0
     if (tries >= DELAYS_MS.length) {
@@ -226,11 +136,6 @@ export class TurnContinue {
     }
   }
 
-  /**
-   * A turn's end set the session's interruption (`interruptionAfter`, before the session is stored): a network or usage-limit stop is
-   * given its wait, unless it may not continue by itself. `e` is the event that ended the turn: a limit's own event says its reset and
-   * whether it is a credits limit
-   */
   armAfter(e: NormalizedEvent, m: SessionInfo, endedTurn: boolean): void {
     const i = m.interruption
     if (!endedTurn && e.type === 'limit_reached') return this.retime(m)
@@ -241,7 +146,6 @@ export class TurnContinue {
     const tries = run?.cause === cause ? run.n : 0
     if (tries >= MAX_TRIES[cause]) {
       this.stopTries.delete(m.id)
-      // Said by the stop note, with the stop it belongs to; the conversation draws no line of it (#2360)
       i.gaveUpAfter = tries
       return
     }
@@ -251,7 +155,6 @@ export class TurnContinue {
     this.wait(m.id, { cause, tool: m.tool, at, ...(cause === 'limit' && i.resetAt !== undefined ? { reset: i.resetAt } : {}), tries, phase: 'waiting' })
   }
 
-  /** A limit report at rest gave the standing limit stop another reset (`interruptionAfter`): its wait goes by that one */
   private retime(m: SessionInfo): void {
     const i = m.interruption
     const w = this.stops.get(m.id)
@@ -261,7 +164,6 @@ export class TurnContinue {
     i.autoContinue = { ...i.autoContinue, at: w.at }
   }
 
-  /** The stops a host before this one left waiting (stored with each session): taken up again as they were */
   restore(sessions: Iterable<SessionInfo>): void {
     for (const m of sessions) {
       const i = m.interruption
@@ -272,23 +174,16 @@ export class TurnContinue {
     }
   }
 
-  /** Every event of a session: the ones that end a held turn take its wait away; a finished turn starts every count over and says its tool's API answers */
   observe(e: NormalizedEvent): void {
     const id = e.sessionId
     if (!id) return
     const u = this.updates.get(id)
-    // A woken session answered, or its wake ended: the next one wakes. One deleted before its wake goes with it
     if (u?.phase === 'waking' && wakeEnded(e)) this.endUpdate(id, u, null)
     else if (u && e.type === 'session_deleted') this.endUpdate(id, u, 'dropped')
     if (e.type === 'turn_complete' || e.type === 'error' || e.type === 'limit_reached' || e.type === 'session_deleted' || (e.type === 'state_change' && e.state !== 'working')) this.cancelHeld(id)
-    // A turn opens while the retry waits: a message the tool queued behind the held turn, which carries the work on as one sent during the wait does (`supersede`)
     if (e.type === 'state_change' && e.state === 'working' && this.held.get(id)?.phase === 'waiting') this.cancelHeld(id)
     if (e.type === 'session_deleted') this.dropStop(id)
-    // A turn starts that is not this engine's continue (that one's wait went when it was handed): mail the mailbox gave, a wake. It carries
-    // the work on, so the wait goes, and who the stop's notice was held from hears it now (#2239). Before the interruption is
-    // cleared (`trackInterruption` runs after this), so the stored wait is still there to say it
     if (e.type === 'state_change' && e.state === 'working' && this.stops.has(id)) this.dropStop(id)
-    // Codex says a credits limit when it likes, also after the turn it ended (#1415): a wait armed on the error's words goes
     if (e.type === 'limit_reached' && e.credits && this.stops.get(id)?.cause === 'limit') this.stopContinue(id)
     if (e.type !== 'turn_complete') return
     this.stopTries.delete(id)
@@ -296,48 +191,30 @@ export class TurnContinue {
     if (tool && this.probes.has(tool)) this.release(tool, 'network')
   }
 
-  /** Whether a held retry waits for its time: the turn the error stood in for goes on, so what hangs on that turn (a hub task's depth) is not over */
   stands(sessionId: string): boolean {
     return this.held.get(sessionId)?.phase === 'waiting'
   }
 
-  /**
-   * Whether the session's turn waits to be continued, with nothing running: a held retry, a network or limit stop's wait, or a turn an update cut. A
-   * Stop ends that wait and the turn (`TurnInputs.interrupt`, `cancel`)
-   */
   waitsToContinue(sessionId: string): boolean {
     const u = this.updates.get(sessionId)
     return this.stops.has(sessionId) || this.held.has(sessionId) || (!!u && u.phase !== 'waking' && !!u.turn)
   }
 
-  /**
-   * The person's Stop, or an end of the turn: takes the session's waits away. Returns where a held retry was, or null when none
-   * stood. Handed, the tool's turn is running and is the caller's to stop
-   */
   cancel(sessionId: string): RetryPhase | null {
     this.stopContinue(sessionId)
-    // A cut turn waiting for its update's wake has nothing running either: the Stop ends the wait, and the turn. Dropped now, its list entry with
-    // it: a stop before its slot came must not find it listed
     const u = this.updates.get(sessionId)
     const cut = !!u && u.phase !== 'waking' && u.turn
     if (cut) this.endUpdate(sessionId, u, 'dropped')
     return this.cancelHeld(sessionId) ?? (cut ? 'waiting' : null)
   }
 
-  /**
-   * A message into the session takes its waits away (`SessionEvents.deliver`): the error a held retry stood in for, or null when none
-   * stood. The error is handed back for the case that the message does not go in (`lost`). Not a retry handed to the tool: its turn is
-   * running and the message joins it like any message into a running turn, with nothing owed; only the record of the note goes
-   */
   supersede(sessionId: string): string | null {
-    // An update's note says what the stop ended, which the message does not: it goes now, beside the message, not after the queue
     const u = this.updates.get(sessionId)
     if (u?.phase === 'queued') void this.fireUpdate(sessionId, u)
     this.stopContinue(sessionId)
     const w = this.held.get(sessionId)
     if (w?.phase === 'handed') {
       this.heldTries.delete(sessionId)
-      // The person's turn now: a late refusal of the note is not a failure of theirs (`fireHeld` ignores it once the entry is gone)
       this.held.delete(sessionId)
       return null
     }
@@ -345,23 +222,16 @@ export class TurnContinue {
     return w?.message ?? null
   }
 
-  /** The message that took a held retry away was refused: the turn is over, ended by the error the retry stood in for */
   lost(sessionId: string, message: string): void {
     if (!inTurn(this.host.meta.get(sessionId)?.state ?? 'idle')) return
     this.host.note(failure(sessionId, `${message}\n${this.host.texts.retryEnded({ how: 'preempted' })}`))
   }
 
-  /** Don't continue (`sessions.stopContinue`), or the person acted on the session: its stop waits for the person. Whether a wait stood */
   stopContinue(sessionId: string): boolean {
     this.stopTries.delete(sessionId)
     return this.dropStop(sessionId)
   }
 
-  /**
-   * The person's Continue (Continue now, the inbox's Continue) while a wait stands: the wait goes now, and who the stop's notice was held from is told
-   * once the message went in (`ok`: the work went on) or did not (the stop). Null when no wait stood. Any other message of the person's is them
-   * taking the work over: told as the stop (`supersede`)
-   */
   personContinues(sessionId: string): void {
     const i = this.host.meta.get(sessionId)?.interruption
     if (!this.stops.has(sessionId) || !i?.autoContinue || (i.reason !== 'network' && i.reason !== 'limit')) return
@@ -369,24 +239,17 @@ export class TurnContinue {
     this.dropStop(sessionId)
   }
 
-  /** The work went on in a turn of its own: the run of continues ends; whether this engine had continued none of it (the starter hears of the first) */
   private endRun(sessionId: string): boolean {
     const first = (this.stopTries.get(sessionId)?.n ?? 0) === 0
     this.stopTries.delete(sessionId)
     return first
   }
 
-  /**
-   * The person's settings changed (`UiPreferenceStore.setUiPreferences`): a wait whose setting is off now ends at once, told once, rather than
-   * standing on screen until its time comes (#2239)
-   */
   settingsChanged(): void {
     const on = this.host.settings()
-    // One being sent is the send's gate's (`live` reads the setting right before the hand-off)
     for (const [id, w] of [...this.stops]) if (!on[w.cause] && w.phase !== 'sending') this.stopContinue(id)
   }
 
-  /** The session goes to the trash, and the stored wait goes with the row */
   forget(sessionId: string): void {
     this.stopContinue(sessionId)
     this.cancelHeld(sessionId)
@@ -394,10 +257,6 @@ export class TurnContinue {
     if (u && u.phase !== 'waking') this.endUpdate(sessionId, u, 'dropped')
   }
 
-  /**
-   * The host is leaving: a held turn ends with the error it stood in for, which no later host would hear again. A handed one is the
-   * tool's running turn: it leaves as any does. A stop's wait is stored with its session, so the host after this one takes it up
-   */
   stopAll(): void {
     for (const [id, w] of [...this.held]) {
       this.cancelHeld(id)
@@ -405,7 +264,6 @@ export class TurnContinue {
       this.host.note(failure(id, `${w.message}\n${this.host.texts.retryEnded({ how: 'restarted' })}`))
     }
     this.stops.clear()
-    // An update's wake not settled yet stays in its list, for the host after this one
     for (const w of this.updates.values()) if (w.slot) clearTimeout(w.slot)
     this.updates.clear()
     this.idle()
@@ -420,11 +278,6 @@ export class TurnContinue {
     return w.phase
   }
 
-  /**
-   * Takes a stop's wait away, stored too: whether one stood. `tell`: who its stop's notice was held from hears it now, that it ended without a
-   * continue (`stopped`) or that the work went on in a turn of its own (`went on`, with the starter on the first of a run); false: the caller tells,
-   * or nobody is owed
-   */
   private dropStop(sessionId: string): boolean {
     const had = this.stops.delete(sessionId)
     const m = this.host.meta.get(sessionId)
@@ -440,7 +293,6 @@ export class TurnContinue {
 
   private wait(sessionId: string, w: StopWait): void {
     this.stops.set(sessionId, w)
-    // Backs off by the session's own tries: a probe that answers while the turn still fails (a gateway that answers but drops the API's requests) does not spend the tries in a minute
     if (w.cause === 'network' && !this.probes.has(w.tool)) {
       const step = Math.min(w.tries, PROBE_STEPS_MS.length - 1)
       this.probes.set(w.tool, { step, next: Date.now() + (PROBE_STEPS_MS[step] ?? PROBE_STEPS_MS[0]), out: false, failed: 0 })
@@ -457,7 +309,6 @@ export class TurnContinue {
     this.probes.clear()
   }
 
-  /** Looks at every standing wait: a limit whose time came, a network probe that is due (at once after the computer slept) */
   private tick(): void {
     const now = Date.now()
     const slept = now - this.lastTick > TICK_MS + SLEPT_MS
@@ -483,7 +334,6 @@ export class TurnContinue {
     p.next = Date.now() + (PROBE_STEPS_MS[p.step] ?? PROBE_STEPS_MS[0])
   }
 
-  /** The tool's API has not answered for hours (or its address is one the probe cannot see): its network waits are left for the person */
   private unreachable(tool: ToolName): void {
     this.probes.delete(tool)
     for (const [id, w] of [...this.stops]) {
@@ -493,13 +343,11 @@ export class TurnContinue {
     }
   }
 
-  /** The cause cleared for every session of a tool waiting on it */
   private release(tool: ToolName, cause: StopCause): void {
     if (cause === 'network') this.probes.delete(tool)
     for (const [id, w] of this.stops) if (w.tool === tool && w.cause === cause && w.phase === 'waiting') this.due(id, w)
   }
 
-  /** Its cause cleared: it goes at the tool's next free slot */
   private due(id: string, w: StopWait): void {
     w.phase = 'due'
     const now = Date.now()
@@ -511,7 +359,6 @@ export class TurnContinue {
   }
 
   private async fireStop(id: string, w: StopWait): Promise<void> {
-    // Taken away meanwhile (every end of a wait drops it first: a turn that started, the person, the setting). Leaving: the stored wait is the next host's
     if (this.stops.get(id) !== w || this.host.leaving()) return
     w.phase = 'sending'
     const run = this.stopTries.get(id)
@@ -519,12 +366,10 @@ export class TurnContinue {
     this.stopTries.set(id, { cause: w.cause, n })
     let handed = false
     const standing = () => this.stops.get(id) === w
-    // The one gate, read right before the note is handed: the wait still stands and its setting is still on (it can go off while a dormant session wakes)
     const live = () => standing() && this.host.settings()[w.cause]
     try {
       await this.send(id, { cause: w.cause, ...CONTINUE_NOTES[w.cause] }, {
         live,
-        // Handed: the stored wait goes before the tool has it, so a host that starts after this one does not continue the turn again
         handed: () => {
           handed = true
           this.dropStop(id)
@@ -532,7 +377,6 @@ export class TurnContinue {
       })
     } catch (err) {
       const words = `Centralu could not continue this turn: ${errorMessage(err)}`
-      // Handed and then refused by the tool: the wait went at the hand-off, so who the stop's notice was held from is told here (#2239)
       if (handed) {
         this.stopTries.delete(id)
         this.host.note({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
@@ -543,37 +387,27 @@ export class TurnContinue {
       this.host.note({ type: 'notice', sessionId: id, level: 'warning', from: 'Centralu', label: 'continue', text: words })
       return
     }
-    // Not handed and still standing: the gate said no at the last check (the setting went off, the session was taken over), so the wait ends without a continue
     if (standing()) this.stopContinue(id)
   }
 
-  /** The sessions an update's stop left, once this host's start is done (`HostTenure.restoreAtStart`): cut turns first, then the ones at rest */
   wakeAfterUpdate(cuts: readonly UpdateCut[]): void {
     for (const c of [...cuts.filter((c) => c.turn), ...cuts.filter((c) => !c.turn)]) if (!this.updates.has(c.sessionId)) this.updates.set(c.sessionId, { ...c, phase: 'queued' })
     if (this.updates.size) setTimeout(() => this.pump(), 0)
   }
 
-  /**
-   * The wakes whose note went in and that have not answered yet (#2264): a stop for an update lists them again (`cutTurns`). Their entry
-   * left the list at the send, and the resumed process reads at rest until its request streams (its own turn end comes first). One silent for
-   * `UPDATE_SLOT_MS` gave its slot up and is not among them: a stop after that does not list it again (accepted, as a request that hangs that long)
-   */
   unanswered(): UpdateCut[] {
     return [...this.updates.values()].filter((w) => w.phase === 'waking').map(({ sessionId, turn, stopped }) => ({ sessionId, turn, stopped }))
   }
 
-  /** Wakes the next queued sessions while fewer than `UPDATE_WAKES_AT_ONCE` wait for their first answer */
   private pump(): void {
     if (this.host.leaving()) return
     for (const [id, w] of [...this.updates]) {
       if (w.phase !== 'queued' || this.updates.get(id) !== w) continue
-      // Counted each time: a wake that ends at once (a session gone) pumps from inside this loop
       if ([...this.updates.values()].filter((x) => x.phase !== 'queued').length >= UPDATE_WAKES_AT_ONCE) return
       void this.fireUpdate(id, w)
     }
   }
 
-  /** An update's wake is over (answered, or `step`): its slot goes to the next */
   private endUpdate(id: string, w: UpdateWait, step: UpdateStep | null, err?: unknown): void {
     if (this.updates.get(id) === w) this.updates.delete(id)
     if (w.slot) clearTimeout(w.slot)
@@ -584,10 +418,8 @@ export class TurnContinue {
   private async fireUpdate(id: string, w: UpdateWait): Promise<void> {
     if (this.host.leaving()) return
     const m = this.host.meta.get(id)
-    // Gone, or a cut turn stopped before its note went in: nothing to continue
     if (!m || (w.turn && !inTurn(m.state))) return this.endUpdate(id, w, 'dropped')
     w.phase = 'sending'
-    // Before it goes in: a turn that ends at once (a tool that refuses) is still the continued one's end
     this.host.updateStep(w, 'going')
     const live = () => this.updates.get(id) === w && (!w.turn || inTurn(this.host.meta.get(id)?.state ?? 'idle'))
     let handed = false
@@ -603,20 +435,15 @@ export class TurnContinue {
         },
       })
     } catch (err) {
-      // Leaving: its stop lists it again and the host after this one sends it
       if (this.host.leaving()) return this.host.updateStep(w, 'left')
-      // The session was replaced meanwhile (deleted and made again): this note was not its
       if (!w.settled) this.endUpdate(id, w, this.host.meta.get(id) === m ? 'failed' : 'dropped', err)
       return
     }
-    // In while this host is leaving (a second update's stop): that stop lists it again, and nothing is settled from here
     if (this.host.leaving()) return
     if (handed) this.settle(w, 'sent')
-    // Not handed: the gate said no at the last check (its turn was stopped, or it was taken away)
     else if (!w.settled) this.endUpdate(id, w, 'dropped')
   }
 
-  /** Its owner hears how it ended, once */
   private settle(w: UpdateWait, step: UpdateStep, err?: unknown): void {
     if (w.settled) return
     w.settled = true
@@ -631,7 +458,6 @@ export class TurnContinue {
       if (!this.host.running(id)) throw new Error('the session has no process left to continue it in')
       await this.send(id, { cause: 'overloaded', ...CONTINUE_NOTES.overloaded }, { live, handed: () => { w.phase = 'handed' } })
     } catch (err) {
-      // Cancelled meanwhile (a Stop, a message, another end): nothing is owed
       if (!live()) return
       this.cancelHeld(id)
       this.host.note(failure(id, `${w.message}\n${this.host.texts.retryEnded({ how: 'failed', error: errorMessage(err) })}`))
@@ -641,12 +467,10 @@ export class TurnContinue {
   }
 }
 
-/** When a usage limit's continue goes: its reset (`Interruption.resetAt`, `limitReset`) and a margin; with none known, a slow retry */
 function continueAt(reset: number | undefined, now: number): number {
   return reset !== undefined ? Math.max(reset, now) + RESET_MARGIN_MS : now + NO_RESET_RETRY_MS
 }
 
-/** The turn's end, as the provider's error said it (without the marker, which would hold it again) */
 function failure(sessionId: string, message: string): NormalizedEvent {
   return { type: 'error', sessionId, error: { code: 'internal', message, retryable: true } }
 }

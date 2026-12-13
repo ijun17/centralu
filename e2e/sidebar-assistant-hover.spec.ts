@@ -1,15 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { assistantWithChildren as withChildren } from './fixtures/sidebar-fold.js'
 
-/**
- * The Assistant's children fold under its button while elsewhere, expand when entering the Assistant page (and stay
- * expanded while one of its children is the open session), and fold again when leaving to another view. Never on hover.
- */
 const list = (page: Page) => page.getByTestId('assistant-children')
 const button = (page: Page) => page.getByTestId('assistant-button')
 const grid = (page: Page) => page.getByTestId('grid-button')
 
-/** A list that folds stays 150 ms (usePresence) on the fake clock: wait until it is leaving, then let the exit end */
 async function exitEnds(page: Page) {
   await expect(page.getByTestId('assistant-fold')).toHaveAttribute('data-fold', 'closing')
   await page.clock.runFor(151)
@@ -37,11 +32,9 @@ test('Assistant children: entering the Assistant page expands them, leaving fold
   await expect(list(page)).toBeVisible()
   await expect(row(page, 'alpha')).toBeVisible()
   await expect(row(page, 'beta')).toBeVisible()
-  // Moving the pointer away keeps them open while still on the Assistant page
   await page.mouse.move(900, 600)
   await page.clock.runFor(1000)
   await expect(list(page)).toBeVisible()
-  // Leaving to another view folds them
   await grid(page).click()
   await exitEnds(page)
   await expect(list(page)).toHaveCount(0)
@@ -65,7 +58,6 @@ test('Assistant children: opening a child keeps the list shown, and leaving to a
   await expect(list(page)).toBeVisible()
   await expect(row(page, 'alpha')).toHaveAttribute('aria-current', 'page')
   await expect(row(page, 'beta')).toBeVisible()
-  // Leaving to a project folds the Assistant children
   await page.getByTestId('project-header-consumer').click()
   await exitEnds(page)
   await expect(list(page)).toHaveCount(0)
@@ -99,7 +91,6 @@ test('Assistant children: a child that starts while on the Assistant page is sho
 
 test('Assistant children: archiving a child keeps its dialog through the losses step and removes the child', async ({ page }) => {
   await withChildren(page)
-  // The mock host holds no such child; say what a real host would list for one that owes its starter a report
   await page.evaluate(() => {
     ;(window as any).__mock.agents.archiveIfAtRest = async () => ({ archived: false, asks: ['It owes the Assistant a report; it will not be told, and the report is dropped.'] })
   })

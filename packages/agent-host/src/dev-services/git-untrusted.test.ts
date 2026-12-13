@@ -12,15 +12,6 @@ import { invalidateFileIndex, searchFiles } from './file-search.js'
 import { plantedRepo, type PlantedRepo } from './planted-repo.test-helpers.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 
-/**
- * Before a project is trusted, no git read runs a program the repository chose (#407).
- *
- * Every read the host makes on a project is run, as an untrusted project's workspace binds it (`boundGit`), against a copied
- * repository with hooks, filters, textconv, an external diff, fsmonitor and gpg planted in its `.git`, and must leave no marker.
- * The same read for a trusted project is the control: it shows the fixture really does reach those
- * programs through that read, so "nothing ran" is a finding and not a fixture that never fires.
- */
-
 const roots: string[] = []
 afterEach(async () => {
   for (const r of roots.splice(0)) await removeTree(r)
@@ -38,9 +29,7 @@ const at = (r: PlantedRepo, trusted: boolean): GitIn => boundGit(r.dir, trusted)
 type Read = {
   name: string
   read: (r: PlantedRepo, g: GitIn) => Promise<unknown>
-  /** What the read still has to answer before trust: the locks must not cost it its result */
   answers: (result: unknown) => void
-  /** Planted programs this read reaches for a trusted project */
   trustedRuns: string[]
 }
 
@@ -49,8 +38,6 @@ const READS: Read[] = [
     name: 'gitSummary (projects.list, projects.gitStatus)',
     read: (_r, g) => gitSummary(g),
     answers: (s) => expect(s).toMatchObject({ isRepo: true, branch: 'main', changedFiles: 2 }),
-    // Never takes the optional index lock, trusted or not (`streamGit`): the refreshed index is not
-    // written, so the hook that follows a write has nothing to follow
     trustedRuns: ['clean', 'fsmonitor'],
   },
   {
@@ -126,12 +113,6 @@ describe('git reads before trust run none of the repository’s programs (#407)'
     expect(r.ran()).toEqual([])
   })
 
-  /*
-   * The control. A trusted project keeps plain git's behaviour (fsmonitor stays on for the checkout
-   * dry run and the worktree dirty check, which can take long on a large repository without it).
-   * git.log is the exception: it runs locked for every project, and the signature check it skips
-   * would only have printed into output this parser does not read.
-   */
   it.each(READS.filter((r) => r.trustedRuns.length > 0))('$name, trusted, still runs them', async ({ read, trustedRuns }) => {
     const r = repo()
     await read(r, at(r, true))
@@ -179,11 +160,6 @@ describe('worktrees before trust (#407)', () => {
 })
 
 describe('the worktree dirty check before trust (#407)', () => {
-  /*
-   * Before trust, status does not descend into a submodule (its own config could name a filter
-   * that was not turned off), so the check that guards a forced removal cannot see work inside one.
-   * A submodule then counts as a change: removal asks first rather than guessing.
-   */
   it('counts a submodule as a change, since it cannot look inside', async () => {
     const d = mkdtempSync(join(tmpdir(), 'cc-gitlink-'))
     roots.push(d)
@@ -206,7 +182,6 @@ describe('filter drivers git cannot be told to turn off (#407)', () => {
     const d = mkdtempSync(join(tmpdir(), 'cc-filter-name-'))
     roots.push(d)
     execFileSync('git', ['init', '-q'], { cwd: d })
-    // `-c filter.a=b.clean=` would be split at the first `=`, so this driver cannot be named there
     execFileSync('git', ['config', 'filter.a=b.clean', 'cat'], { cwd: d })
     await expect(gitArgv(d, ['status'])).rejects.toThrow(/cannot be turned off/)
   })

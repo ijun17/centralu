@@ -4,20 +4,6 @@ import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './app-views
 import { expectCoveredInSight, expectFrameTakesPointer, expectOutOfSight, hiddenAround, dragRow, newSession } from './project-screen.js'
 import { openMock } from './mock-page.js'
 
-/**
- * Apps on the grid (#288): an app's sidebar row dropped on the grid stands there as a panel, moves and leaves like a
- * session's, and shows a view of its own — apart from the app's pinned view, which the app view and the project screen
- * share. The frames are real (the sandbox proxy from the fixture host), as in fixtures/project-screen.ts, so "the same
- * document" is something the view itself reports.
- *
- * A function rather than a describe in one file, because it runs twice: in Chromium (grid-apps.spec.ts) and in WebKit
- * (grid-apps-webkit.spec.ts). The view is laid over its panel by measuring the panel, and in WebKit a drag goes into a
- * frame whatever the frame's pointer-events say (the panel's cover over the view answers that, dragShield.tsx) — both
- * places where the desktop app (WKWebView) can differ.
- *
- * Grid panels are keyed by session id, or `app:<project | _user>/<appId>` for an app (core's `gridPanelKey`).
- */
-
 export const slider = (projectId: string | null, overrides: Record<string, unknown> = {}) => ({
   appId: 'slider',
   projectId,
@@ -36,7 +22,6 @@ export const slider = (projectId: string | null, overrides: Record<string, unkno
 export const setApps = (page: Page, apps: unknown[]) =>
   page.evaluate((list) => (window as any).__mock.setExternalApps(list), apps)
 
-/** The grid's panels, in the order they stand */
 export const gridOrder = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="grid"] [data-testid^="grid-panel-"]')].map((el) =>
@@ -44,7 +29,6 @@ export const gridOrder = (page: Page) =>
     ),
   )
 
-/** What the store holds for the grid — the references, as the host keeps them */
 export const stored = (page: Page) => page.evaluate(() => (window as any).__store.getState().gridPanels as unknown[])
 
 const opened = (page: Page) => page.evaluate(() => ((window as any).__mock.openedViews as unknown[]).length)
@@ -64,7 +48,6 @@ const instanceOf = (page: Page, key: string) =>
     key,
   )
 
-/** The app's document inside a view: the proxy frame, then the app's own frame inside it */
 const viewOf = (page: Page, key: string): FrameLocator =>
   page
     .getByTestId(`pinned-app-${key}`)
@@ -73,7 +56,6 @@ const viewOf = (page: Page, key: string): FrameLocator =>
     .locator('iframe')
     .contentFrame()
 
-/** The view stands inside its panel's slot, to within a pixel */
 export async function expectOverSlot(page: Page, viewKey: string, slot: Locator) {
   await expect
     .poll(async () => {
@@ -85,7 +67,6 @@ export async function expectOverSlot(page: Page, viewKey: string, slot: Locator)
     .toBe(true)
 }
 
-/** Opens the grid with these sessions on it */
 export async function openGrid(page: Page, sessionIds: string[]) {
   await page.evaluate(
     (l) =>
@@ -98,10 +79,6 @@ export async function openGrid(page: Page, sessionIds: string[]) {
   await expect(page.getByTestId('grid')).toBeVisible()
 }
 
-/**
- * Drags a sidebar row onto the grid with the mouse — before or after a panel, or onto the grid's padding (the empty
- * grid's middle). Only a drag the browser runs itself goes through a frame the way a hand does.
- */
 export async function dragRowToGrid(
   page: Page,
   row: Locator,
@@ -126,7 +103,6 @@ export async function dragRowToGrid(
   await page.mouse.up()
 }
 
-/** Drags grid panel `from` to one side of panel `to`, one dispatched step at a time (fixtures/project-screen.ts says why) */
 export async function dragGridPanel(page: Page, from: string, to: string, side: 'before' | 'after', view?: Locator) {
   await page.evaluate((id) => {
     const w = window as any
@@ -204,7 +180,6 @@ export function gridAppTests(): void {
       })
     })
 
-    /** Points the mock's views at the fixture host. Again after a reload: the mock is the page's */
     const useFixtureViews = (page: Page) =>
       page.evaluate(() => {
         const w = window as any
@@ -212,7 +187,6 @@ export function gridAppTests(): void {
         w.__mock.openViewProvider = (a: string, p: string | null) => w.__openView(a, p)
       })
 
-    /** A trusted project `alpha` with the slider app in it, and one session; returns the project and the session */
     async function alphaWithSlider(page: Page): Promise<{ pid: string; s: string }> {
       await openMock(page)
       await useFixtureViews(page)
@@ -253,7 +227,6 @@ export function gridAppTests(): void {
         'Drag sessions and apps here from the sidebar',
       )
 
-      // The app's row, dropped on the empty grid: its panel, with the app's name and status, and its view over it
       await dragRowToGrid(page, page.getByTestId(`app-row-${pid}/slider`), 'padding')
       await expect.poll(() => gridOrder(page)).toEqual([app])
       expect(await stored(page)).toEqual([{ kind: 'app', projectId: pid, appId: 'slider' }])
@@ -266,23 +239,19 @@ export function gridAppTests(): void {
       await expectOverSlot(page, viewKey, page.getByTestId(`grid-slot-${app}`))
       const v = viewOf(page, viewKey)
       await expect(v.locator('li[data-k="tool-result"]')).toHaveText('tool-result {"home":"slider"}')
-      // Something done in the view — a reloaded document would lose this line
       await v.locator('#call').click()
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      // A session row dropped on the app's panel lands beside it: the panel covers its view while the row is dragged
       await dragRowToGrid(page, page.getByTestId(`session-row-${s}`), { panel: app, side: 'before' })
       await expect.poll(() => gridOrder(page)).toEqual([s, app])
       await expectFrameTakesPointer(page, view)
       await expectOverSlot(page, viewKey, page.getByTestId(`grid-slot-${app}`))
 
-      // The app's panel moves before the session, its view dimmed in sight while dragged; the view follows it in the same document
       await dragGridPanel(page, app, s, 'before', view)
       expect(await gridOrder(page)).toEqual([app, s])
       await expectOverSlot(page, viewKey, page.getByTestId(`grid-slot-${app}`))
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      // And the session back before it, with the mouse — onto the app's panel, whose body is a frame not inside it
       const from = (await page.getByTestId(`grid-panel-${s}`).getByTestId('pane-header').boundingBox())!
       const to = (await page.getByTestId(`grid-slot-${app}`).boundingBox())!
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
@@ -290,7 +259,6 @@ export function gridAppTests(): void {
       await page.mouse.move(to.x + to.width * 0.25, to.y + to.height / 2, { steps: 8 })
       await page.mouse.move(to.x + to.width * 0.2, to.y + to.height / 2, { steps: 4 })
       await expect(panel).toHaveAttribute('data-drop', 'before')
-      // The view stays in sight under its panel's cover (#296)
       await expectCoveredInSight(view)
       await page.mouse.up()
       await expect.poll(() => gridOrder(page)).toEqual([s, app])
@@ -299,7 +267,6 @@ export function gridAppTests(): void {
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
       expect(await opened(page)).toBe(1)
 
-      // × takes it off the grid and closes its view, teardown first; the session stays
       const instanceId = await instanceOf(page, viewKey)
       await page.getByTestId(`grid-remove-${app}`).click()
       await expect(view).toHaveCount(0)
@@ -327,7 +294,6 @@ export function gridAppTests(): void {
       await viewOf(page, gridKey).locator('#call').click()
       await expect(viewOf(page, gridKey).locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      // The project screen shows the app in its own pinned view; the grid's is hidden, not unloaded
       await page.getByTestId('project-header-alpha').click()
       await dragRow(page, page.getByTestId(`app-row-${pinnedKey}`), 'padding')
       const onScreen = page.getByTestId(`pinned-app-${pinnedKey}`)
@@ -338,7 +304,6 @@ export function gridAppTests(): void {
       await expect(viewOf(page, pinnedKey).locator('li[data-k="call-result"]')).toHaveCount(0)
       expect(await opened(page)).toBe(2)
 
-      // Back on the grid: the same document as before, nothing opened again
       await page.getByTestId('grid-button').click()
       await expect(onGrid).toHaveAttribute('data-mode', 'slot')
       await expectOverSlot(page, gridKey, page.getByTestId(`grid-slot-${app}`))
@@ -346,7 +311,6 @@ export function gridAppTests(): void {
       await expect(viewOf(page, gridKey).locator('li[data-k="connected"]')).toHaveCount(1)
       expect(await opened(page)).toBe(2)
 
-      // Taking it off the grid closes the grid's view only; the project screen keeps its own
       const gridInstance = await instanceOf(page, gridKey)
       await page.getByTestId(`grid-remove-${app}`).click()
       await expect.poll(() => closed(page)).toEqual([gridInstance])
@@ -372,21 +336,18 @@ export function gridAppTests(): void {
       await viewOf(page, gridKey).locator('#call').click()
       await expect(viewOf(page, gridKey).locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      // The project screen: the grid's view waits out of sight, and the project's view stands in its panel
       await page.getByTestId('project-header-alpha').click()
       await dragRow(page, page.getByTestId(`app-row-${pinnedKey}`), 'padding')
       await expectOutOfSight(onGrid)
       const pinned = page.getByTestId(`pinned-app-${pinnedKey}`)
       await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
 
-      // The app view: the grid's view still out of sight; then the grid, where the app view's waits in turn
       await page.getByTestId('project-open-app-slider').click()
       await expect(pinned).toHaveAttribute('data-mode', 'full')
       await expectOutOfSight(onGrid)
       await page.getByTestId('grid-button').click()
       await expectOutOfSight(pinned)
 
-      // Back over its panel, nothing around its frame hidden, and the same document as before
       await expect(onGrid).toHaveAttribute('data-mode', 'slot')
       await expectOverSlot(page, gridKey, page.getByTestId(`grid-slot-${app}`))
       expect(await hiddenAround(onGrid)).toEqual([])
@@ -447,7 +408,6 @@ export function gridAppTests(): void {
     test('the grid’s apps and sessions come back after a reload, in the order they were left', async ({
       page,
     }) => {
-      // The demo scene grows the same ids on every load, so its sessions and projects are there again after a reload
       await page.goto('/?demo')
       await expect(page.getByTestId('session-view')).toBeVisible()
       await useFixtureViews(page)
@@ -464,7 +424,6 @@ export function gridAppTests(): void {
       const [a, b] = sessions as [string, string]
       await setApps(page, [slider(pid), slider(null, { appId: 'notes', name: 'Notes' })])
       await openGrid(page, [a, b])
-      // A user-folder app, from its row under "Other apps", and the project's app between the two sessions
       await dragRowToGrid(page, page.getByTestId('app-row-_user/notes'), { panel: a, side: 'before' })
       await expect.poll(() => gridOrder(page)).toEqual(['app:_user/notes', a, b])
       await dragRowToGrid(page, page.getByTestId(`app-row-${pid}/slider`), { panel: a, side: 'after' })
@@ -474,7 +433,6 @@ export function gridAppTests(): void {
       await page.reload()
       await expect(page.getByTestId('session-view')).toBeVisible()
       await useFixtureViews(page)
-      // The app list is the mock's and empty after a reload: until it is read, the apps' panels wait, unshown
       await page.getByTestId('grid-button').click()
       await expect.poll(() => gridOrder(page)).toEqual([a, b])
       await setApps(page, [slider(pid), slider(null, { appId: 'notes', name: 'Notes' })])
@@ -503,7 +461,6 @@ export function gridAppTests(): void {
       const conversation = page.getByTestId(`grid-panel-${s}`).getByTestId('session-view')
       const background = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
       const rgb = (c: string) => c.match(/\d+/g)!.slice(0, 3).map(Number)
-      /** The style variables the view was last told: the first context, then whatever each change carried */
       const told = async () => {
         const v = viewOf(page, viewKey)
         const read = (k: string) =>
@@ -513,7 +470,6 @@ export function gridAppTests(): void {
         return Object.assign({}, ...contexts.map((c) => c.styles?.variables ?? {})) as Record<string, string>
       }
 
-      // Every preset the app lists. Dark and Light are also checked by value; the others only have to agree with themselves
       const byValue: Record<string, { floor: string; raised: string }> = {
         dark: { floor: '#1d1d1d', raised: '#2c2c2e' },
         light: { floor: '#ffffff', raised: '#f7f7f8' },
@@ -528,7 +484,6 @@ export function gridAppTests(): void {
         )
         await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(preset.id)
 
-        // The conversation's steps are the floor's (#362)...
         const steps = await conversation.evaluate((el) => {
           const cs = getComputedStyle(el)
           const root = getComputedStyle(document.documentElement)
@@ -545,20 +500,11 @@ export function gridAppTests(): void {
         const exact = byValue[preset.id]
         if (exact) expect([steps.floor, steps.raised], preset.id).toEqual([exact.floor, exact.raised])
 
-        // ...so the two panels' grounds are one colour...
         expect(await background(view), preset.id).toBe(await background(conversation))
 
-        // ...and the view is told the conversation's steps: its ground, and the raised step its cards rest on
         await expect.poll(async () => (await told())['--color-background-primary'], preset.id).toBe(steps.floor)
         expect((await told())['--color-background-secondary'], preset.id).toBe(steps.raised)
 
-        /*
-         * With the conversation on the floor, the sidebar must not read as the same colour (the 2026-08 report: three
-         * steps apart, a hairline between them): Light and Dark keep at least six steps, with the hairline still drawn
-         * (Dark's sidebar is a step above its floor since it took Graphite's values, #2335; it stood on the floor from
-         * 2026-10-27). The high-contrast presets put the sidebar on the floor itself and leave the edge to a 3:1 hairline
-         * (fixtures/theme.ts).
-         */
         const sidebar = page.getByTestId('sidebar')
         expect(await sidebar.evaluate((el) => getComputedStyle(el).borderRightWidth)).toBe('1px')
         if (preset.id === 'dark' || preset.id === 'light') {
@@ -588,7 +534,6 @@ export function gridAppTests(): void {
       const remove = page.getByTestId(`grid-remove-${app}`)
       await remove.focus()
       await page.keyboard.press('Tab')
-      // The view is after every panel in the document; the slot hands focus on to its frame
       await expect
         .poll(() =>
           page.evaluate(
@@ -599,12 +544,6 @@ export function gridAppTests(): void {
           ),
         )
         .toBe(true)
-      /*
-       * Shift+Tab out of the view lands on the slot, the last thing before the view in the document. Where the engine
-       * puts focus inside two nested cross-origin frames first is its own business, so the step that is ours is
-       * played directly: focus reaching the slot from inside the view goes on to the header, not back into the view.
-       */
-      // In the page: Playwright's own focus() goes about it differently while focus is inside a frame
       const after = await page.evaluate((a) => {
         ;(document.querySelector(`[data-testid="grid-slot-${a}"]`) as HTMLElement).focus()
         return document.activeElement?.getAttribute('data-testid')

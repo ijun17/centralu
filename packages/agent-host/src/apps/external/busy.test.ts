@@ -12,13 +12,6 @@ import { until } from './test-helpers.js'
 import { alive } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * Background work keeps an app running (#1236): an app whose manifest declares `uses.background` says it is busy
- * (`centralu.busy`), and the idle rule leaves it running meanwhile, as it does an app with an open view. Exercised
- * with an app expanded from the template, so the helper, the broker and the lifecycle are the product's own, and judged
- * by the operating system's process table.
- */
-
 let root = ''
 let dataRoot = ''
 let projRoot = ''
@@ -44,11 +37,6 @@ const RESUME_MS = 50
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 const caller = { kind: 'session' as const, sessionId: 's1' }
 
-/**
- * A template app with `hold`, `release` and `pid` tools; with `background`, its manifest declares `uses.background`.
- * With `atStart`, it says it is busy as its module loads, before Centralu has connected: outside any call, as a timer
- * would.
- */
 function plant(id: string, { background = true, atStart = false } = {}): void {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
@@ -74,7 +62,6 @@ serveStdio(() => {
   )
 }
 
-/** The apps the person turned off on this computer (#1938), as the store's `app_off:` settings read */
 let off = new Set<string>()
 
 function runtime(): ExternalApps {
@@ -96,7 +83,6 @@ async function call(r: ExternalApps, appId: string, tool: string, args: Record<s
 }
 
 const info = (r: ExternalApps, appId: string) => r.list().find((a) => a.appId === appId)
-/** Several idle times: an app the idle rule would stop is gone well before this */
 const pastIdle = () => new Promise((resolve) => setTimeout(resolve, IDLE_MS * 4))
 
 describe('an app busy with background work is not stopped for being idle (#1236)', () => {
@@ -150,7 +136,6 @@ describe('an app busy with background work is not stopped for being idle (#1236)
 describe('a host that starts again resumes the apps that were busy (#1236)', () => {
   const busyFile = () => join(dataRoot, 'app-busy.json')
   const recorded = () => (existsSync(busyFile()) ? Object.values(JSON.parse(readFileSync(busyFile(), 'utf8')) as Record<string, { appId: string }>).map((r) => r.appId) : [])
-  /** Long enough for the resume (RESUME_MS) to have run and a start it began to show */
   const pastResume = () => new Promise((resolve) => setTimeout(resolve, RESUME_MS + 1_500))
 
   it('starts an app that held busy when the host stopped, with no call, and it holds again', async () => {
@@ -161,7 +146,6 @@ describe('a host that starts again resumes the apps that were busy (#1236)', () 
     await first.dispose()
     expect(recorded()).toEqual(['queue'])
 
-    // The next host (a restart or a swap): nothing calls the app, and it runs again
     const r = runtime()
     expect(info(r, 'queue')?.status).toBe('stopped')
     await until(() => info(r, 'queue'), (a) => a?.status === 'running' && a.busy === 'started busy')
@@ -190,7 +174,6 @@ describe('a host that starts again resumes the apps that were busy (#1236)', () 
     await call(first, 'queue', 'hold', { reason: 'work' })
     await first.dispose()
     expect(recorded()).toEqual(['queue'])
-    // Turned off while the host was down: the copy of an app another computer runs (docs/plans/remote-hub.md §13.7)
     off.add('queue')
 
     const r = runtime()
@@ -205,7 +188,6 @@ describe('a host that starts again resumes the apps that were busy (#1236)', () 
     await call(first, 'queue', 'hold', { reason: 'work' })
     await first.dispose()
     expect(recorded()).toEqual(['queue'])
-    // Its manifest no longer declares it
     const manifest = join(projRoot, '.centralu', 'apps', 'queue', 'centralu.app.json')
     writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), uses: {} }, null, 2))
 
@@ -227,7 +209,6 @@ describe('an app turned off on this computer (#1938, docs/plans/remote-hub.md §
 
     off.add('queue')
     r.appSettingsChanged(ref('queue'))
-    // As losing trust does: the process goes now, busy or not, and the list says why it is down
     await until(() => alive(pid), (a) => !a)
     expect(info(r, 'queue')).toMatchObject({ status: 'stopped', off: true })
     expect(info(r, 'queue')?.busy).toBeUndefined()
@@ -238,7 +219,6 @@ describe('an app turned off on this computer (#1938, docs/plans/remote-hub.md §
 
     off.delete('queue')
     r.appSettingsChanged(ref('queue'))
-    // Nothing starts it by itself: the next call does
     expect(info(r, 'queue')?.status).toBe('stopped')
     expect(info(r, 'queue')?.off).toBeUndefined()
     expect(Number(await call(r, 'queue', 'pid'))).not.toBe(pid)
@@ -259,7 +239,6 @@ describe('an app turned off on this computer (#1938, docs/plans/remote-hub.md §
 })
 
 describe('a hold belongs to the process that made it (#1236)', () => {
-  /** An entry whose current process is pipe 2 and alive, under a manifest that declares (or not) uses.background */
   function world(background = true) {
     const recordedHolds: (string | null)[] = []
     const host = {
@@ -284,12 +263,10 @@ describe('a hold belongs to the process that made it (#1236)', () => {
 
     expect(lifecycle.setBusy(e, 2, 'now')).toBe(null)
     expect(lifecycle.busyReason(e)).toBe('now')
-    // A newer process starting (pipe 3) holds only once it is the current one
     expect(lifecycle.setBusy(e, 3, 'starting')).toBe(null)
     expect(lifecycle.busyReason(e)).toBe(null)
     e.life.pipeId = 3
     expect(lifecycle.busyReason(e)).toBe('starting')
-    // Its process ended: the hold holds nothing
     ;(e.life as { proc: unknown }).proc = { alive: false }
     expect(lifecycle.busyReason(e)).toBe(null)
   })

@@ -3,22 +3,8 @@ import { qualify } from './machine-ids.js'
 import { isObj, type Obj } from '../kernel/json-value.js'
 import { PERSON, appAddress, inHubTerms, parseAddress } from '../kernel/address.js'
 
-/**
- * Rewrites what one linked machine says into the hub's terms, and back (docs/plans/remote-hub.md §3.3). Outbound (`out`): every
- * id the remote hands over gets the machine's prefix, so the UI holds ids that can only mean that machine. Inbound (`strip`): an id the UI sends must carry this machine's prefix
- * and loses it; an id of another machine or of the hub is refused, as a remote host has no use for a stranger's id and a call
- * that mixes two machines is not supported. Results are rewritten structurally from the shapes in `@cc/protocol`; what the
- * rewrite does not name passes as it is, so a newer remote's extra field reaches the UI, which reads it tolerantly (#339).
- * Values are `unknown` on purpose: the remote is another build, and the UI parses the result again through the method's schema.
- */
-
-/** A session of a linked machine as the hub's mail and Inbox name it (docs/plans/linked-mail.md §7a) */
 export const onMachine = (name: string, machine: string): string => `${name} on ${machine}`
 
-/**
- * How a machine's mail reads in the hub's terms (#2268): the hub's own id in mail addresses, the machine's (`own`, from its answer to the hub's offer;
- * null for a machine that takes no mail, whose own sessions then stay in its terms), and the machine's name as the person gave it
- */
 export type MailTerms = { hub: string; own: string | null; computer: () => string }
 
 class CrossMachineError extends Error {
@@ -31,30 +17,15 @@ class CrossMachineError extends Error {
 export class Qualifier {
   constructor(
     readonly machine: string,
-    /** The machine's number for folding numeric ids (`encodeNumber`), from the registry */
     readonly slot: number,
-    /**
-     * The hub's session a session of this machine is a child of (#1038), by the session's hub-side id: start_agent with
-     * a machine starts it there with no parent the machine knows, and the hub keeps who started it. Its rows and owner
-     * events then name that session as `askedBy`, so the sidebar hangs it under its parent as it does a local child.
-     */
     private readonly ownerOf?: (sessionId: string) => string | undefined,
-    /** This hub's own id (`LinkDeps.hubSelf`): a place the machine made of one of its projects keeps its `placeOf` (#2677) */
     private readonly hubId?: () => string | undefined,
   ) {}
 
   private readonly prefix = (): string => `${this.machine}.`
 
-  /** Set once the machine answered this connection's offer (`LinkedMachineConnection.mailTermsAnswered`); null until then, and for a hub with no mail */
   mail: MailTerms | null = null
 
-  /**
-   * This machine's approval cards the hub could not read (#844), by the machine's own session id and the request id.
-   * The hub's windows show such a card as a fallback with allow and deny only, but a window from before #844 still
-   * offers "always", and the machine would keep it for a kind it knows (a project consent, an agent start). So the hub
-   * refuses "always" for these (`LinkedMachine.call`): nobody can grant for good what was never shown in full here.
-   * Seen on the card's event and on a session row that carries it; an answered card leaves.
-   */
   private readonly unread = new Set<string>()
 
   private noteCard(sessionId: unknown, requestId: unknown, detail: unknown): void {
@@ -62,40 +33,31 @@ export class Qualifier {
     if (isUnknownCard(ApprovalDetail.parse(detail))) this.unread.add(`${sessionId}\u0000${requestId}`)
   }
 
-  /** Whether the hub read this card of the machine (in the machine's own ids) as a fallback */
   unreadCard(sessionId: unknown, requestId: unknown): boolean {
     return typeof sessionId === 'string' && typeof requestId === 'string' && this.unread.has(`${sessionId}\u0000${requestId}`)
   }
 
-  /** An id of this machine as the hub's UI sees it */
   id(value: string): string {
     return qualify(this.machine, value)
   }
 
-  /** The same for a value that may be absent or null, which stays so */
   maybeId<T>(value: T): T | string {
     return typeof value === 'string' ? this.id(value) : value
   }
 
-  /** Whether a hub-side id names this machine */
   owns(value: unknown): boolean {
     return typeof value === 'string' && value.startsWith(this.prefix())
   }
 
-  /** A hub-side id back to the remote's own. Refuses an id of another machine */
   strip(value: unknown, what: string): string {
     if (typeof value !== 'string' || !this.owns(value)) throw new CrossMachineError(what, this.machine)
     return value.slice(this.prefix().length)
   }
 
-  /** The same for a value that may be null or absent, which stays so */
   stripMaybe(value: unknown, what: string): unknown {
     return value === null || value === undefined ? value : this.strip(value, what)
   }
 
-  // ── Results ─────────────────────────────────────────────────────────────────────────────
-
-  /** `SessionInfo` (and `UpdateSettingsResult`, which extends it) */
   session(s: unknown): unknown {
     if (!isObj(s)) return s
     if (isObj(s.pendingApproval)) this.noteCard(s.id, s.pendingApproval.requestId, s.pendingApproval.detail)
@@ -116,17 +78,14 @@ export class Qualifier {
     return Array.isArray(list) ? list.map((s) => this.session(s)) : list
   }
 
-  /** `{ session, resumed, reason?, ... }` from restart and resume */
   sessionResult(r: unknown): unknown {
     return isObj(r) ? { ...r, session: this.session(r.session) } : r
   }
 
-  /** `ProjectInfo` */
   project(p: unknown): unknown {
     if (!isObj(p)) return p
     const { placeOf, ...rest } = p
     const manager = p.worktreeManager
-    // A place of another hub's project names a project this hub does not have: it is that machine's own project here
     const ours = isObj(placeOf) && typeof placeOf.hubId === 'string' && placeOf.hubId === this.hubId?.() ? { placeOf } : {}
     return {
       ...rest,
@@ -141,17 +100,14 @@ export class Qualifier {
     return Array.isArray(list) ? list.map((p) => this.project(p)) : list
   }
 
-  /** `TerminalInfo` */
   terminal(t: unknown): unknown {
     return isObj(t) ? { ...t, terminalId: this.maybeId(t.terminalId) } : t
   }
 
-  /** `CommandRunInfo` — its run id rides the terminal frame lane in place of a terminal id */
   run(r: unknown): unknown {
     return isObj(r) ? { ...r, runId: this.maybeId(r.runId) } : r
   }
 
-  /** `StoredMessage`: its session, and the ids its payload names (#371's asked-by line, a handoff, an app's text) */
   message(m: unknown): unknown {
     if (!isObj(m)) return m
     return { ...m, sessionId: this.maybeId(m.sessionId), payload: this.payload(m.payload) }
@@ -164,37 +120,31 @@ export class Qualifier {
   private payload(p: unknown): unknown {
     if (!isObj(p)) return p
     const out: Obj = { ...p }
-    // A stored event keeps the event's own fields, its session among them
     if (typeof p.sessionId === 'string') out.sessionId = this.id(p.sessionId)
     if (isObj(p.from) && typeof p.from.sessionId === 'string') out.from = { ...p.from, sessionId: this.id(p.from.sessionId) }
     if (typeof p.fromSessionId === 'string') out.fromSessionId = this.id(p.fromSessionId)
     if (isObj(p.fromApp)) out.fromApp = { ...p.fromApp, projectId: this.maybeId(p.fromApp.projectId) }
     if ('projectId' in p) out.projectId = this.maybeId(p.projectId)
-    // A stored `app_view` open: the window reads only that a view stood there, but the id stays in the hub's terms
     if (typeof p.instanceId === 'string') out.instanceId = this.id(p.instanceId)
     if (isObj(p.detail)) out.detail = this.approvalDetail(p.detail)
     if (p.type === 'notice' && 'mail' in p) out.mail = this.delivered(p.mail)
     return out
   }
 
-  /** A mail line's mails (#2333): each qualified, so the line opens it on the machine it is on (`mail.read`) */
   private delivered(mail: unknown): unknown {
     return Array.isArray(mail) ? mail.map((d: unknown) => (isObj(d) ? { ...d, messageId: this.maybeId(d.messageId) } : d)) : mail
   }
 
-  /** `ApprovalDetail`: the kinds that name a project */
   approvalDetail(d: unknown): unknown {
     if (!isObj(d)) return d
     if (d.kind === 'project_access') {
       const side = (x: unknown) => (isObj(x) ? { ...x, id: this.maybeId(x.id) } : x)
       return { ...d, from: side(d.from), to: side(d.to) }
     }
-    // Starting an agent (#561) names the caller's own project
     if (d.kind === 'agent_start' && isObj(d.project)) return { ...d, project: { ...d.project, id: this.maybeId(d.project.id) } }
     return d
   }
 
-  /** `TrashedSession` */
   trashed(t: unknown): unknown {
     if (!isObj(t)) return t
     return {
@@ -205,13 +155,11 @@ export class Qualifier {
     }
   }
 
-  /** `TrashedRun` (#378): its app's project is this machine's, and the record is read and deleted here */
   trashedRun(t: unknown): unknown {
     if (!isObj(t)) return t
     return { ...t, app: isObj(t.app) ? { ...t.app, projectId: this.maybeId(t.app.projectId) } : t.app, machine: this.machine }
   }
 
-  /** `SubagentStepsHeld` and `TrashedSubagentSteps` (#418) */
   subagentSteps(t: unknown): unknown {
     if (!isObj(t)) return t
     return {
@@ -222,12 +170,10 @@ export class Qualifier {
     }
   }
 
-  /** `ExternalAppInfo`: a project app is that project's; a user-folder app says which machine's folder */
   app(a: unknown): unknown {
     return isObj(a) ? { ...a, projectId: this.maybeId(a.projectId), machine: this.machine } : a
   }
 
-  /** One `approvals.rules` row: its numeric id folded (`encodeNumber`), its owner qualified */
   rule(r: unknown, encode: (n: number) => number): unknown {
     if (!isObj(r)) return r
     return {
@@ -239,39 +185,25 @@ export class Qualifier {
     }
   }
 
-  /** `messages.search` hits */
   hits(list: unknown): unknown {
     return Array.isArray(list) ? list.map((h) => (isObj(h) ? { ...h, sessionId: this.maybeId(h.sessionId) } : h)) : list
   }
 
-  /**
-   * `apps.inlineViews` rows and the `apps.inlineReopen` answer. The view instance is qualified like any id: the window
-   * hands it back to open, call and close the view, and the hub routes those by it (plan §11)
-   */
   inlineView(v: unknown): unknown {
     return isObj(v) ? { ...v, projectId: this.maybeId(v.projectId), instanceId: this.maybeId(v.instanceId) } : v
   }
 
-  /** An `apps.runs` row: its app's project, the session that called it, and the agent session it stood up (the panel links to it) */
   appRun(r: unknown): unknown {
     return isObj(r)
       ? { ...r, projectId: this.maybeId(r.projectId), callerSessionId: this.maybeId(r.callerSessionId), sessionId: this.maybeId(r.sessionId) }
       : r
   }
 
-  /**
-   * The `agents.listExternalSessions` answer. `externalId` is the tool's own id for the conversation, so it stays as it is;
-   * `importedAs` is the id of the Centralu session already open for it, which the window focuses (#701)
-   */
   externalSessions(r: unknown): unknown {
     if (!isObj(r) || !Array.isArray(r.sessions)) return r
     return { ...r, sessions: r.sessions.map((s) => (isObj(s) ? { ...s, importedAs: this.maybeId(s.importedAs) } : s)) }
   }
 
-  /**
-   * The `apps.errors` answer: the app a declined request named is compared with the app on screen, whose project is
-   * qualified, to decide which of the two wordings applies. `runId` is a run's own id and stays as `apps.runs` leaves it
-   */
   errorBundles(r: unknown): unknown {
     if (!isObj(r)) return r
     const bundle = (b: unknown): unknown =>
@@ -279,20 +211,14 @@ export class Qualifier {
     return { ...r, latest: bundle(r.latest), recent: Array.isArray(r.recent) ? r.recent.map(bundle) : r.recent }
   }
 
-  /** The `apps.openView` answer: the pinned view's instance */
   openedView(v: unknown): unknown {
     return isObj(v) ? { ...v, instanceId: this.maybeId(v.instanceId) } : v
   }
 
-  /** The `apps.viewDocument` answer: the app it names (a user-folder app's null project stays null) */
   viewDocument(d: unknown): unknown {
     return isObj(d) ? { ...d, projectId: this.maybeId(d.projectId) } : d
   }
 
-  /**
-   * A `MailTo` of this machine's mail in the hub's terms (#2268, `inHubTerms`): its own session is `session:<hub>/<machine>.<id>`, named
-   * `<name> on <machine>`; the hub's person is `person`; its own app's project is qualified. The hub's side, `person` and `centralu` stay
-   */
   mailParty(p: unknown): unknown {
     const t = this.mail
     if (!isObj(p) || typeof p.address !== 'string' || !t) return p
@@ -306,7 +232,6 @@ export class Qualifier {
     return app?.kind === 'app' && app.host === t.own ? { ...p, address: appAddress(t.hub, this.id(app.projectId), app.appId) } : p
   }
 
-  /** A mail of this machine as `mail.read` opens it: every party in the hub's terms. Mail ids are every host's */
   mailOpened(v: unknown): unknown {
     if (!isObj(v)) return v
     const item = (x: unknown) => (isObj(x) ? { ...x, sender: this.mailParty(x.sender), to: this.mailParty(x.to) } : x)
@@ -314,23 +239,11 @@ export class Qualifier {
     return { ...v, mail: item(v.mail), answers: item(v.answers), replies: list(v.replies), chain: list(v.chain) }
   }
 
-  // ── Events ──────────────────────────────────────────────────────────────────────────────
-
-  /**
-   * One event of this machine in the hub's terms, or null for one the hub does not pass on.
-   *
-   * Dropped: what is about the remote host itself rather than its sessions and projects. The hub
-   * has its own update, themes, preferences, agent CLIs and screen questions (and a host of v0.1.0-beta.10 or
-   * before still sends `app_state_changed` for its control app), and an app-wide
-   * error from another machine is not this UI's to show (§5). An event of a type this build does
-   * not know is passed when it names a session (qualified), dropped otherwise.
-   */
   event(e: unknown): Obj | null {
     if (!isObj(e) || typeof e.type !== 'string') return null
     const sid = typeof e.sessionId === 'string' ? this.id(e.sessionId) : undefined
     const base: Obj = { ...e, ...(sid !== undefined ? { sessionId: sid } : {}) }
     switch (e.type) {
-      // Another machine's agent asking its own windows to apply (#665) must never relaunch the hub's window
       case 'update_status':
       case 'update_apply_request':
       case 'update_apply_go':
@@ -342,10 +255,6 @@ export class Qualifier {
         return null
       case 'error':
         return sid === undefined ? null : base
-      /*
-       * Its mail moved (#2268): the hub's windows read Tasks again, and the mail open if there is one. Never as news for the person: what that
-       * machine's own Inbox holds is not the hub's person's to be told of, and a mail to them reaches the hub's mailbox, which tells them itself
-       */
       case 'mail_changed': {
         const { arrived: _arrived, ...rest } = base
         return { ...rest, toPerson: false }
@@ -358,7 +267,6 @@ export class Qualifier {
         if (isObj(e.fromApp)) out.fromApp = { ...e.fromApp, projectId: this.maybeId(e.fromApp.projectId) }
         return out
       }
-      // The sender of the message a turn ran for (#1604), named as a message's sender is
       case 'state_change': {
         const o = e.origin
         if (!isObj(o) || !isObj(o.from) || typeof o.from.sessionId !== 'string') return base
@@ -366,10 +274,8 @@ export class Qualifier {
       }
       case 'handoff':
         return { ...base, fromSessionId: this.maybeId(e.fromSessionId) }
-      // The successor too is that machine's session: a grid panel moves to it as the hub's windows know it
       case 'session_handed_off':
         return { ...base, to: this.maybeId(e.to) }
-      // A mail line live, as `payload` qualifies it stored
       case 'notice':
         return 'mail' in e ? { ...base, mail: this.delivered(e.mail) } : base
       case 'session_owner':
@@ -380,10 +286,8 @@ export class Qualifier {
       case 'approval_resolved':
         if (typeof e.sessionId === 'string' && typeof e.requestId === 'string') this.unread.delete(`${e.sessionId}\u0000${e.requestId}`)
         return base
-      // The view's instance, which the window opens, calls and closes it by (plan §11)
       case 'app_view':
         return { ...base, projectId: this.maybeId(e.projectId), instanceId: this.maybeId(e.instanceId) }
-      // The view whose own call caused it, so that view does not re-read what it already has (B-5)
       case 'external_app_state_changed':
         return {
           ...base,
@@ -393,10 +297,8 @@ export class Qualifier {
       case 'external_app_runs_changed':
       case 'fs_changed':
         return { ...base, projectId: this.maybeId(e.projectId) }
-      // `projects_changed`: a project another machine made (#515); the hub's windows re-read the merged list
       case 'external_apps_changed':
         return base
-      // `added` (#1220): a project that machine's assistant added, named as the hub's windows know it
       case 'projects_changed':
         return typeof e.added === 'string' ? { ...base, added: this.maybeId(e.added) } : base
       default:

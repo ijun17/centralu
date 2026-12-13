@@ -59,7 +59,6 @@ describe('turnStopLabel: one wording for the note, the inbox and the tooltip (#1
     const past = new Date(2026, 10, 20, 11, 59).getTime()
     expect(label({ state: 'error', interruption: { reason: 'limit', at: 1, resetAt: past } })).toBe('Stopped: usage limit · resets soon')
     expect(label({ state: 'idle', interruption: { reason: 'limit', at: 1, autoContinue: { at: past, tries: 0 } } })).toBe('Usage limit · continues soon')
-    // The moment itself has passed too
     expect(label({ state: 'error', interruption: { reason: 'limit', at: 1, resetAt: NOW } })).toBe('Stopped: usage limit · resets soon')
   })
 

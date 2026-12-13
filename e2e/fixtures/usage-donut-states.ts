@@ -2,16 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { THEME_PRESETS } from '../../packages/ui/src/app/theme.js'
 import { setup } from './control.js'
 
-/**
- * What a usage donut's ring says (#1616, owner 2026-10-26): a tool whose usage Centralu cannot read at all
- * (`agents.usage` answers `supported: false` with `notReported`) has a plain, dimmed, solid ring and its letter at full ink; a usage that is
- * unknown for now (`supported: true`, no window, a read that failed, or a host that predates the mark) keeps its dashed ring and faint
- * letter. A function, because it runs in Chromium and in WebKit: the desktop app is WKWebView.
- *
- * The mock answers per tool (`toolUsage`), so which donut is unsupported is the flag in the answer. Codex stands for
- * the tool that cannot report limits, on purpose: nothing on the screen may know a tool's name for this.
- */
-
 type MockWindow = { __mock: any; __store: any }
 
 const WEEKLY = (percent: number) => ({
@@ -21,7 +11,6 @@ const WEEKLY = (percent: number) => ({
 const UNKNOWN = { supported: true, usage: { plan: 'max', windows: [], daily: [] } }
 const UNSUPPORTED = { supported: false, reason: 'Codex does not report usage limits', notReported: true, usage: null }
 
-/** The host connection dropping and coming back: the moment every donut asks again */
 async function reconnect(page: Page): Promise<void> {
   await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
   await expect(page.getByTestId('connection')).toBeVisible()
@@ -29,7 +18,6 @@ async function reconnect(page: Page): Promise<void> {
   await expect(page.getByTestId('connection')).toHaveCount(0)
 }
 
-/** Sets what the mock answers for each tool, then makes the donuts ask again */
 async function answer(page: Page, tools: Record<string, unknown>): Promise<void> {
   await page.evaluate((t) => {
     ;(window as unknown as MockWindow).__mock.toolUsage = t
@@ -42,7 +30,6 @@ const ring = (d: Locator, which: 'dashed' | 'solid' | 'dim' | 'fill'): Locator =
 const opacity = (l: Locator): Promise<number> => l.evaluate((el) => Number(getComputedStyle(el).opacity))
 const letter = (d: Locator): Promise<string> => d.locator('text').evaluate((el) => getComputedStyle(el).fill)
 
-/** Waits for the fade (150ms) to settle rather than for the clock: the ring is there when its opacity stops moving */
 async function expectOpacity(l: Locator, want: number): Promise<void> {
   await expect.poll(() => opacity(l)).toBeCloseTo(want, 1)
 }
@@ -64,15 +51,12 @@ export function usageDonutStatesTests(): void {
 
       await expectState(page, 'claude', 'known')
       await expectState(page, 'codex', 'unsupported')
-      // The letter is the same ink as a donut whose usage is known, and not the faint one
       const known = await letter(donut(page, 'claude'))
       await expect.poll(() => letter(donut(page, 'codex'))).toBe(known)
 
-      // The tooltip keeps saying why (its wording is another matter)
       await donut(page, 'codex').hover()
       await expect(page.getByTestId('usage-donut-reason-codex')).toHaveText('Codex does not report usage limits.')
 
-      // A usage that is unknown for now (supported, no window) is the dashed, faint one still
       await answer(page, { claude: WEEKLY(40), codex: UNKNOWN })
       await expectState(page, 'codex', 'unknown')
       await expect.poll(() => letter(donut(page, 'codex'))).not.toBe(known)
@@ -80,12 +64,10 @@ export function usageDonutStatesTests(): void {
 
     test('a read that failed, or a host that predates the mark, is unknown for now, never unsupported', async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'] })
-      // An older host's answer: no `supported`, and a reason it may have given
       await answer(page, { claude: WEEKLY(40), codex: { reason: 'needs a live session', usage: null } })
       await expectState(page, 'codex', 'unknown')
       await expectState(page, 'claude', 'known')
 
-      // A read the host could not make (`supported: false` with no `notReported`: not logged in, a timeout; what an older host answers for both) is not "never"
       await answer(page, { claude: WEEKLY(40), codex: { supported: false, reason: 'not logged in', usage: null } })
       await expectState(page, 'codex', 'unknown')
       await donut(page, 'codex').hover()
@@ -124,7 +106,6 @@ export function usageDonutStatesTests(): void {
       await donut(page, 'codex').click()
       await expect(page.getByTestId('usage-panel')).toBeVisible()
       await expect(page.getByTestId('usage-reason')).toHaveText(reason)
-      // A read that worked has no reason to give
       await donut(page, 'claude').click()
       await expect(page.getByTestId('usage-drop-title')).toHaveText('Claude Code')
       await expect(page.getByTestId('usage-panel')).toBeVisible()
@@ -154,17 +135,14 @@ export function usageDonutStatesTests(): void {
       const provider = (id: string, label: string, windows: unknown[], reason?: string) => ({ id, label, plan: null, windows, ...(reason ? { reason } : {}) })
       const chatGpt = provider('openai', 'ChatGPT', [window('primary', '5h', 90), window('secondary', '1w', 20)])
       const totals = { scope: 'all time', rows: [{ id: 'sessions', label: 'Sessions', value: 3, unit: 'count' }] }
-      // No limits of its own, as the host says it, with its providers' on the answer
       const withProviders = (providers: unknown[]) => ({ ...UNSUPPORTED, usage: { plan: null, windows: [], daily: [], totals, providers } })
       await answer(page, { claude: WEEKLY(40), codex: withProviders([chatGpt, provider('github-copilot', 'GitHub Copilot', [window('premium', 'Premium requests', 73)])]) })
 
-      // ChatGPT's bar window is its weekly one (20%), so Copilot's 73% is the most constraining
       await expectState(page, 'codex', 'known')
       await expect(donut(page, 'codex')).toHaveAttribute('data-percent', '73')
       await expect(donut(page, 'codex')).toHaveAttribute('aria-label', 'Codex GitHub Copilot · Premium requests usage 73%')
       await donut(page, 'codex').hover()
       await expect(page.getByTestId('usage-donut-tip-codex')).toContainText(/GitHub Copilot · Premium requests — 73% used, resets in 8d \d+h/)
-      // "No limits of its own" would contradict the ring, in the tooltip and in the panel, which keeps the tool's totals
       await expect(page.getByTestId('usage-donut-reason-codex')).toHaveCount(0)
       await donut(page, 'codex').click()
       await expect(page.getByTestId('usage-totals')).toBeVisible()
@@ -179,7 +157,6 @@ export function usageDonutStatesTests(): void {
       await expect(page.getByTestId('usage-donut-tip-codex')).toContainText('ChatGPT · 1w — 20% used')
       await expect(page.getByTestId('usage-donut-provider-reason-codex-github-copilot')).toHaveText(reason)
 
-      // No provider window at all: the calm ring of a tool with no limits, the provider's reason under its words
       await answer(page, { claude: WEEKLY(40), codex: withProviders([provider('openai', 'ChatGPT', [], 'Sign in again')]) })
       await expectState(page, 'codex', 'unsupported')
       await donut(page, 'codex').hover()
@@ -192,7 +169,6 @@ export function usageDonutStatesTests(): void {
       await answer(page, { claude: WEEKLY(40), codex: UNSUPPORTED })
       await expectState(page, 'codex', 'unsupported')
       await expectState(page, 'claude', 'known')
-      // Every ask now fails, as one does when the connection drops mid-call (a host swap)
       await page.evaluate(() => {
         const w = window as unknown as MockWindow & { __failed: number }
         w.__failed = 0
@@ -201,7 +177,6 @@ export function usageDonutStatesTests(): void {
           return Promise.reject(new Error('the tool is busy'))
         }
       })
-      // Every state the donuts are ever drawn in from here on, so a flash to dashed and back cannot pass unseen
       await page.evaluate(() => {
         const w = window as unknown as { __seen: Set<string> }
         w.__seen = new Set()
@@ -211,7 +186,6 @@ export function usageDonutStatesTests(): void {
       })
       await reconnect(page)
       await expect.poll(() => page.evaluate(() => (window as unknown as { __failed: number }).__failed)).toBeGreaterThanOrEqual(2)
-      // Not a flash to dashed and back: neither state changes, and the percent stays
       expect(await page.evaluate(() => [...(window as unknown as { __seen: Set<string> }).__seen].sort())).toEqual([
         'usage-donut-claude:known',
         'usage-donut-codex:unsupported',
@@ -226,7 +200,6 @@ export function usageDonutStatesTests(): void {
       await setup(page, { projects: ['/tmp/alpha'] })
       await answer(page, { claude: WEEKLY(40), codex: UNSUPPORTED })
       await expectState(page, 'codex', 'unsupported')
-      // The next ask of codex fails, the retry (15 s later) is provisional, and its settle says nobody is logged in
       await page.evaluate(() => {
         const w = window as unknown as MockWindow & { __codex: { settle: boolean }[] }
         w.__codex = []
@@ -282,14 +255,12 @@ export function usageDonutStatesTests(): void {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       const still = await props(ring(donut(page, 'codex'), 'solid'))
       expect(still.property).toBe('opacity')
-      // The fade itself is kept: it is the information
       expect(parseFloat(still.duration)).toBeGreaterThan(0)
     })
 
     for (const { id: theme, base: side } of THEME_PRESETS) {
       test(`${theme} theme: the unsupported ring is drawn clear of the top bar, and its letter is the full ink`, async ({ page }) => {
         await setup(page, { projects: ['/tmp/alpha'] })
-        // The app does not follow the OS: the theme is the stored pick (docs/design-system.md, themes)
         await page.evaluate(
           ([sd, t]) => {
             ;(window as unknown as MockWindow).__store.getState().setPrefs(
@@ -301,7 +272,6 @@ export function usageDonutStatesTests(): void {
         await expect.poll(() => page.evaluate(() => document.documentElement.dataset.themeBase)).toBe(side)
         await answer(page, { claude: WEEKLY(0), codex: UNSUPPORTED })
         await expectState(page, 'codex', 'unsupported')
-        // The ring as the eye gets it: its ink at the ring's opacity over the top bar's ground, against that ground
         const contrast = await donut(page, 'codex').evaluate((el) => {
           const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
           const lum = ([r, g, b]: number[]) => {
@@ -320,7 +290,6 @@ export function usageDonutStatesTests(): void {
           return (hi! + 0.05) / (lo! + 0.05)
         })
         expect(contrast).toBeGreaterThan(1.5)
-        // Both read again until they agree: a letter read once can still be on its way from the theme before
         await expect.poll(async () => (await letter(donut(page, 'codex'))) === (await letter(donut(page, 'claude')))).toBe(true)
       })
     }
@@ -331,7 +300,6 @@ export function usageDonutStatesTests(): void {
       await answer(page, { claude: WEEKLY(40), codex: WEEKLY(40), 'box.claude': WEEKLY(61), 'box.codex': UNSUPPORTED })
       await expectState(page, 'box.claude', 'known')
       await expectState(page, 'box.codex', 'unsupported')
-      // This computer's own codex is not touched by the machine's answer
       await expectState(page, 'codex', 'known')
 
       const capsule = page.getByTestId('usage-machine-box')
@@ -339,7 +307,6 @@ export function usageDonutStatesTests(): void {
       await expect(capsule).toHaveCount(0)
       await page.evaluate(() => (window as unknown as MockWindow).__mock.machineRow('box', { status: 'connected' }))
       await expect(capsule).toBeVisible()
-      // It comes in by opacity and is pressable from the first frame
       await donut(page, 'box.claude').click({ trial: true })
       await expectState(page, 'box.codex', 'unsupported')
     })

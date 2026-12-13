@@ -24,7 +24,6 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** Resolves once `changes` has not moved for 300 ms (three settle windows) */
 const quiet = async () => {
   for (let seen = -1; seen !== changes; ) {
     seen = changes
@@ -32,13 +31,6 @@ const quiet = async () => {
   }
 }
 
-/*
- * **Writes until the watcher reports it** (#368). On macOS `fs.watch` runs its FSEvents stream
- * on another thread, and a write made before that stream is running is never reported, not
- * even late. On a loaded machine starting the stream takes long enough to swallow a write made
- * right after `start()`: the test then waited out its whole time limit for an event that was
- * never coming. Writing again until one is heard waits on the watcher itself.
- */
 const writeUntilHeard = async (file: string, text: string) => {
   const before = changes
   const until = Date.now() + 10_000 * SLOW
@@ -60,20 +52,16 @@ describe('the themes folder (#312)', () => {
     expect(saved).toMatchObject({ id: 'night-owl', name: 'Night Owl', base: 'dark', tokens: { 'surface-floor': '#000000' }, problems: [], broken: false })
     const text = readFileSync(join(dir, 'night-owl.json'), 'utf8')
     expect(Object.keys(JSON.parse(text))[0]).toBe('$schema')
-    // No temp file is left behind
     expect(readdirSync(dir).sort()).toEqual(['night-owl.json', THEME_SCHEMA_FILE])
-    // The same name again gets its own file rather than overwriting
     expect((await files.save(null, { name: 'Night Owl', base: 'light', tokens: {} })).id).toBe('night-owl-2')
   })
 
-  // #2214: a file under a preset's id shadows the preset in the window, so a new theme never takes one
   it('never files a new theme under a preset id: a theme named like a preset keeps its name and gets a number, and a file already under one still works', async () => {
     const dark = await files.save(null, { name: 'Dark', base: 'dark', tokens: {} })
     expect(dark).toMatchObject({ id: 'dark-2', name: 'Dark' })
     expect((await files.save(null, { name: 'High contrast light', base: 'light', tokens: {} })).id).toBe('high-contrast-light')
     expect((await files.save(null, { name: 'hc-dark', base: 'dark', tokens: {} })).id).toBe('hc-dark-2')
     expect(readdirSync(dir)).not.toContain('dark.json')
-    // A file stored under a preset id before this rule keeps working as the custom theme it is, and is saved in place
     writeFileSync(join(dir, 'light.json'), JSON.stringify({ name: 'My light', base: 'light', tokens: { 'surface-floor': '#101820' } }))
     expect(await files.list()).toContainEqual(expect.objectContaining({ id: 'light', name: 'My light', broken: false, tokens: { 'surface-floor': '#101820' } }))
     expect(await files.save('light', { name: 'My light', base: 'light', tokens: { 'surface-floor': '#112233' } })).toMatchObject({ id: 'light', tokens: { 'surface-floor': '#112233' } })
@@ -112,7 +100,6 @@ describe('the themes folder (#312)', () => {
     ])
   })
 
-  // The activity tokens left with the session orbit (#736): a file that still sets them did nothing wrong (#844), so they are skipped without a problem
   it('skips the retired activity tokens without a problem and keeps the rest', async () => {
     writeFileSync(
       join(dir, 'old.json'),
@@ -127,11 +114,8 @@ describe('the themes folder (#312)', () => {
     const file = join(dir, 'mine.json')
     await writeUntilHeard(file, JSON.stringify({ name: 'Mine', base: 'dark', tokens: {} }))
     await quiet()
-    // The watcher is live now: a burst of writes is announced once
     const before = changes
     for (const base of ['light', 'dark', 'light']) writeFileSync(file, JSON.stringify({ name: 'Mine', base, tokens: {} }))
-    // 10 s, not 3: a file-system event can arrive seconds late on a loaded machine. The full
-    // suite timed out at 3 s on 2026-10-05 while the same test passed alone every time.
     await eventually(() => changes > before, 10_000)
     await quiet()
     expect(changes).toBe(before + 1)

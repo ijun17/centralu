@@ -14,7 +14,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     for (const [method, route] of ROUTES) {
       const fix = 'result' in route ? route.result : undefined
       if (!fix) continue
-      // What another build may send: nothing, a scalar, a list where an object was meant, fields of the wrong kind
       for (const odd of [undefined, null, 1, 'x', [], {}, { cache: { windows: {} } }, Object.fromEntries(fields.map((f) => [f, {}])), Object.fromEntries(fields.map((f) => [f, 1]))]) {
         expect(() => fix(odd, q), `${method} on ${JSON.stringify(odd)}`).not.toThrow()
       }
@@ -23,12 +22,10 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       const r = ROUTES.get(m)
       return r && 'result' in r ? r.result : undefined
     }
-    // A list read as an object was spread into one (`{ 0: … }`); a missing list was invented as an empty one
     expect(answerFix('commands.state')?.([1], q)).toStrictEqual([1])
     expect(answerFix('trash.readRun')?.(['x'], q)).toStrictEqual(['x'])
     expect(answerFix('terminal.list')?.({}, q)).toStrictEqual({})
     expect(answerFix('agents.applyVersions')?.({ restarted: ['s1'] }, q)).toStrictEqual({ restarted: ['m1.s1'] })
-    // And what it can read is rewritten as before
     expect(answerFix('commands.state')?.({ runs: [{ runId: 'r1' }, 3] }, q)).toStrictEqual({ runs: [{ runId: 'm1.r1' }, 3] })
   })
 
@@ -59,7 +56,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
 
   it('leaves the link’s own 200 s to a call the hub made itself: no window waits on it, and a delete there can outlast a window’s 30 s (#2170)', async () => {
     const { router, m1 } = rig()
-    // No ctx: the Assistant's flows, an agent's call and the linked views go through the router this way
     await router.handle('agents.deleteSession', { sessionId: 'm1.s1' })
     await router.handle('git.status', { projectId: 'm1.p1' })
     expect(m1.timeouts).toEqual({ 'agents.deleteSession': undefined, 'git.status': undefined })
@@ -87,7 +83,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     m1.answers['messages.image'] = { ok: false, reason: 'too_large', message: 'big', file: '/remote/home/big.png' }
     const remote = await router.handle('messages.image', { sessionId: 'm1.s1', path: '~/big.png' })
     expect(m1.calls).toEqual([{ method: 'messages.image', params: { sessionId: 's1', path: '~/big.png' } }])
-    // Without a file there is nothing for "Show in Finder" to open on this computer
     expect(remote).toEqual({ ok: false, reason: 'too_large', message: 'big' })
 
     localAnswers['messages.image'] = { ok: false, reason: 'too_large', message: 'big', file: '/Users/me/big.png' }
@@ -145,7 +140,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     }
     const r = await router.handle('agents.listExternalSessions', { projectId: 'm1.p1', tool: 'claude' })
     expect(m1.calls).toEqual([{ method: 'agents.listExternalSessions', params: { projectId: 'p1', tool: 'claude' } }])
-    // The tool's own conversation id stays; only the Centralu session id is the hub's to jump to
     expect(r).toMatchObject({
       sessions: [
         { externalId: 'tool-1', importedAs: 'm1.abc' },
@@ -193,7 +187,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       { method: 'projects.createPreview', params: { name: 'game' } },
       { method: 'projects.create', params: { name: 'game' } },
     ])
-    // Without a machine it is this computer's
     await router.handle('projects.create', { name: 'here' })
     expect(local).toEqual([{ method: 'projects.create', params: { name: 'here' } }])
   })
@@ -230,15 +223,12 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       const { router, local, m1, m2 } = rig()
       m2.answers['apps.openView'] = { instanceId: 'inst-u', tool: 'show', resourceUri: 'ui://notes/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
       expect(await router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm2' })).toMatchObject({ instanceId: 'm2.inst-u' })
-      // The parameter does not travel: on that machine it is its own app
       expect(m2.calls).toEqual([{ method: 'apps.openView', params: { appId: 'notes', projectId: null } }])
-      // Without `machine`, the hub's own user-folder app; with a project, the project names the machine
       await router.handle('apps.openView', { appId: 'notes', projectId: null })
       await router.handle('apps.openView', { appId: 'board', projectId: 'm1.p1', machine: 'm2' })
       expect(local).toEqual([{ method: 'apps.openView', params: { appId: 'notes', projectId: null } }])
       expect(m1.calls).toEqual([{ method: 'apps.openView', params: { appId: 'board', projectId: 'p1' } }])
       await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
-      // The fact a tool words (design §10), beside the window's sentence
       await expect(router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow('No linked machine m9')
     })
 
@@ -260,7 +250,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       m1.answers['apps.openView'] = { instanceId: 'inst-aaaaaaaaaaaaaaaa', tool: 'show', resourceUri: 'ui://board/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
       m2.answers['apps.openView'] = { instanceId: 'inst-u', tool: 'show', resourceUri: 'ui://notes/main', toolInput: {}, toolResult: { content: [] }, runId: 'r1' }
       const openKey = 'aabbccdd-1234-4567-8123-aabbccddeeff'
-      // That machine sees the hub's link, not the window, so a lease there would be tied to the wrong connection
       await router.handle('apps.openView', { appId: 'board', projectId: 'm1.p1', lease: true, openKey })
       await router.handle('apps.openView', { appId: 'notes', projectId: null, machine: 'm2', lease: true, openKey })
       await router.handle('apps.openView', { appId: 'notes', projectId: null, lease: true, openKey })
@@ -305,10 +294,8 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
         ['apps.restoreVersion', { ...named, id: 'v1' }],
       ]
       for (const [method, params] of calls) await router.handle(method, params)
-      // On that machine it is its own user-folder app: the parameter does not travel
       expect(m2.calls).toEqual(calls.map(([method, params]) => ({ method, params: (({ machine: _m, ...rest }) => rest)(params) })))
       expect(local).toEqual([])
-      // Without `machine`, the hub's own app of that id, as before
       for (const [method, params] of calls) await router.handle(method, (({ machine: _m, ...rest }) => rest)(params))
       expect(local.map((c) => c.method)).toEqual(calls.map(([m]) => m))
       expect(m2.calls).toHaveLength(calls.length)
@@ -317,15 +304,12 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     it('removes a machine’s user-folder app on that machine only, never this computer’s app of the same id (plan §11.10)', async () => {
       const { router, local, m1, m2 } = rig()
       await router.handle('apps.remove', { appId: 'notes', projectId: null, machine: 'm2' })
-      // There it is its own app: the parameter does not travel, and neither the hub nor another machine hears of it
       expect(m2.calls).toEqual([{ method: 'apps.remove', params: { appId: 'notes', projectId: null } }])
       expect(local).toEqual([])
       expect(m1.calls).toEqual([])
-      // Without `machine`, this computer's own app, and only it
       await router.handle('apps.remove', { appId: 'notes', projectId: null })
       expect(local).toEqual([{ method: 'apps.remove', params: { appId: 'notes', projectId: null } }])
       expect(m2.calls).toHaveLength(1)
-      // A machine nobody linked removes nothing anywhere
       await expect(router.handle('apps.remove', { appId: 'notes', projectId: null, machine: 'm9' })).rejects.toThrow(/No linked machine m9/)
       expect(local).toHaveLength(1)
     })
@@ -365,7 +349,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
 
     it('a remote user-folder app’s view is named by its instance alone, and still reaches its own machine', async () => {
       const { router, local, m2 } = rig()
-      // In a conversation on m2: no project to say which machine, so the instance does
       await router.handle('apps.invoke', { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'm2.inst' })
       expect(m2.calls).toEqual([{ method: 'apps.invoke', params: { appId: 'notes', name: 'add', args: {}, projectId: null, instanceId: 'inst' } }])
       expect(local).toEqual([])
@@ -382,10 +365,8 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
 
     it('refuses a view call that names two machines, or a machine and the hub', async () => {
       const { router, local, m1, m2 } = rig()
-      // A view on m1 sending to a conversation on this computer, and the reverse
       await expect(router.handle('apps.viewMessage', { sessionId: 'h1', instanceId: 'm1.inst', text: 'hi' })).rejects.toThrow(/only the machine it is open on/)
       await expect(router.handle('apps.viewMessage', { sessionId: 'm1.s1', instanceId: 'inst', text: 'hi' })).rejects.toThrow(/only the machine it is open on/)
-      // An instance of m2 claiming an app of m1
       await expect(
         router.handle('apps.invoke', { appId: 'board', name: 'add', args: {}, projectId: 'm1.p1', instanceId: 'm2.inst' }),
       ).rejects.toThrow(/only the machine it is open on/)
@@ -431,7 +412,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
         projectId: 'm1.p1',
         instanceId: 'm1.inst',
       })
-      // The view that caused a change is told apart by its instance (B-5): the window holds it qualified
       expect(q.event({ type: 'external_app_state_changed', appId: 'board', projectId: 'p1', cause: { kind: 'view', instanceId: 'inst' } })).toMatchObject({
         projectId: 'm1.p1',
         cause: { kind: 'view', instanceId: 'm1.inst' },
@@ -457,7 +437,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     expect(await router.handle('usage.history', { ...params, by: 'session' })).toMatchObject({ rows: [{ key: 'm1.s1' }, { key: '*' }] })
     m1.answers['usage.history'] = { by: 'project', readings: [], rows: [row('p1'), row('none')] }
     expect(await router.handle('usage.history', { ...params, by: 'project' })).toMatchObject({ rows: [{ key: 'm1.p1' }, { key: 'none' }] })
-    // A model or a tool is a name, not an id
     m1.answers['usage.history'] = { by: 'model', readings: [], rows: [row('opus')] }
     expect(await router.handle('usage.history', { ...params, by: 'model' })).toMatchObject({ rows: [{ key: 'opus' }] })
   })
@@ -470,7 +449,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     expect(await router.handle('agents.usage', { tool: 'claude', machine: 'm1' })).toMatchObject({
       cache: { windows: [{ sessions: [{ sessionId: 'm1.s1', name: 'Work' }] }] },
     })
-    // A machine whose host predates the figures answers without them, and that passes as it is
     m1.answers['agents.usage'] = { supported: true, usage: null }
     expect(await router.handle('agents.usage', { tool: 'claude', machine: 'm1' })).toEqual({ supported: true, usage: null })
   })
@@ -573,13 +551,11 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     expect(await router.handle('sessions.clearError', { sessionId: 'm1.s2', seq: 6 }, window)).toEqual({ ok: true, cleared: true, newer: false })
     expect(kept).toEqual([{ sessionId: 's1', seq: 4, clear: false }, { sessionId: 's2', seq: 6, clear: true }])
     expect(m1.calls).toEqual([])
-    // Anything else still needs the machine
     await expect(router.handle('sessions.rename', { sessionId: 'm1.s1', name: 'x' }, window)).rejects.toMatchObject({ data: { reason: 'unreachable' } })
   })
 
   describe('the delete of a project on a machine that cannot be asked (#2330)', () => {
     const window = { client: 1, rights: 'full', window: true } as const
-    /** m1 is down, and keeps the deletes it is owed */
     const down = () => {
       const r = rig()
       const kept: string[] = []
@@ -594,7 +570,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(await router.handle('projects.delete', { projectId: 'm1.p1' }, window)).toEqual({ ok: true })
       expect(kept).toEqual(['p1'])
       expect(m1.calls).toEqual([])
-      // The window's own call is never an attempt to connect
       expect(tried()).toBe(0)
 
       m1.reachable = true
@@ -623,9 +598,7 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       for (const [method, params] of [
         ['projects.setTrusted', { projectId: 'm1.p1', trusted: true }],
         ['sessions.rename', { sessionId: 'm1.s1', name: 'x' }],
-        // What the dialog reads before it asks: of a machine that is away it is not known
         ['projects.deleteOutlook', { projectId: 'm1.p1' }],
-        // A machine with nothing to keep the delete in
         ['projects.delete', { projectId: 'm2.p1' }],
       ] as const) {
         await expect(router.handle(method, params, window), method).rejects.toMatchObject(refused)
@@ -641,15 +614,12 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       const { router, localAnswers, m1, m2 } = rig()
       localAnswers['sessions.list'] = [session('h1')]
       m1.answers['sessions.list'] = [session('a'), session('orch', { kind: 'orchestrator', projectId: null }), session('co', { kind: 'coordinator' })]
-      // m2 is of a later release, which sends its Assistant's kind under the role's new name (#2133)
       m2.answers['sessions.list'] = [session('b'), session('asst', { kind: 'assistant', projectId: null })]
       const list = (await router.handle('sessions.list', {})) as { id: string; machine?: string }[]
       expect(list.map((s) => s.id)).toEqual(['h1', 'm1.a', 'm2.b'])
-      // What was read becomes the mirror, the hidden ones included in what the machine itself said
       expect((m1.mirror.sessions as { id: string }[]).map((s) => s.id)).toEqual(['a', 'orch', 'co'])
     })
 
-    // #1219: a trust card names one machine's apps, and a machine that does not answer must not read as one with none
     it('lists one machine apps alone when apps.list names it, and its failure is an error, not an empty list', async () => {
       const { router, local, m1, m2 } = rig()
       m1.answers['apps.list'] = [{ appId: 'notes', projectId: 'p1' }]
@@ -660,7 +630,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(local).toEqual([])
       m1.answers['apps.list'] = new Error('dropped')
       await expect(router.handle('apps.list', { machine: 'm1' })).rejects.toThrow()
-      // Without a machine it is the merge it always was: a machine that fails is left out
       expect(await router.handle('apps.list', {})).toEqual(expect.arrayContaining([expect.objectContaining({ appId: 'other' })]))
     })
 
@@ -673,7 +642,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(list).toEqual([expect.objectContaining({ id: 'm1.a', live: true, unreachable: true, machine: 'm1' })])
     })
 
-    // #1822: the hub cannot know a turn it last heard of is still running there
     it('does not list a session of an unreachable machine as working, and lists its real state once it answers again', async () => {
       const { router, localAnswers, m1 } = rig()
       localAnswers['sessions.list'] = []
@@ -694,7 +662,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(await router.handle('projects.list', {})).toEqual([expect.objectContaining({ id: 'm1.p1', unreachable: true })])
     })
 
-    // #841 item 4: the trash read without a machine was shown as the whole trash
     it('names each machine whose trash it could not read, and only when one was missed', async () => {
       const { router, localAnswers, m1, m2 } = rig()
       localAnswers['trash.list'] = { sessions: [], bytes: 0 }
@@ -714,7 +681,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(await router.handle('trash.list', {})).toEqual({ sessions: [], bytes: 12 })
     })
 
-    // #841 item 4: a machine left out made "the trash is empty" true of the hub alone
     it('names each machine it could not empty the trash of among what failed', async () => {
       const { router, localAnswers, m1, m2 } = rig()
       localAnswers['trash.empty'] = { purged: 1, failed: [] }
@@ -770,18 +736,14 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
 
       const r = (await router.handle('projects.reorder', { orderedIds: ['m1.b', 'h2', 'm1.a', 'h1'] })) as { id: string }[]
       expect(saved).toEqual([['m1.b', 'h2', 'm1.a', 'h1']])
-      // Each machine still keeps its own order
       expect(local.at(-1)!.params).toEqual({ orderedIds: ['h2', 'h1'] })
       expect(m1.calls).toEqual([{ method: 'projects.reorder', params: { orderedIds: ['b', 'a'] } }])
-      // m2 was named in none of it, and its project is still in the answer (the window replaces its list with it)
       expect(r.map((p) => p.id)).toEqual(['m1.b', 'h2', 'm1.a', 'h1', 'm2.c'])
       expect(m2.calls.filter((c) => c.method === 'projects.reorder')).toEqual([])
-      // A project the order does not name yet (h3, added since; m2's, a machine linked since) goes at the end
       const listed = (await router.handle('projects.list', {})) as { id: string }[]
       expect(listed.map((p) => p.id)).toEqual(['m1.b', 'h2', 'm1.a', 'h1', 'h3', 'm2.c'])
     })
 
-    /** A hub with two machines and a kept order, for the cases below */
     function ordered(kept: string[]) {
       const saved: string[][] = [kept]
       const order = { read: () => saved.at(-1)!, write: (ids: readonly string[]) => void saved.push([...ids]) }
@@ -812,11 +774,9 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     }
 
     it('a stale window’s order keeps the projects it did not know in their kept place (#734)', async () => {
-      // The window never saw m2.c (its machine came back after it last read): it moves h1 to the top
       const { saved, m2, ids } = ordered(['m1.a', 'm2.c', 'h1', 'h2', 'm1.b'])
       expect(await ids('projects.reorder', { orderedIds: ['h1', 'm1.a', 'h2', 'm1.b'] })).toEqual(['h1', 'm1.a', 'm2.c', 'h2', 'm1.b'])
       expect(saved.at(-1)).toEqual(['h1', 'm1.a', 'm2.c', 'h2', 'm1.b'])
-      // m2 keeps its own order too, from the full list
       expect(m2.calls).toContainEqual({ method: 'projects.reorder', params: { orderedIds: ['c'] } })
       expect(keepUnseen(['b'], ['x', 'a', 'b', 'y'])).toEqual(['x', 'a', 'b', 'y'])
       expect(keepUnseen(['b', 'a'], ['a', 'x', 'b'])).toEqual(['b', 'a', 'x'])
@@ -834,7 +794,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
     it('forgets a project the hub no longer lists, but keeps a linked machine’s it cannot see (#734)', async () => {
       const { saved, ids } = ordered(['gone', 'm1.a', 'h1', 'h2', 'm1.b', 'm1.lost', 'zz.x'])
       await ids('projects.reorder', { orderedIds: ['h2', 'h1', 'm1.a', 'm1.b', 'm2.c'] })
-      // `gone` and `zz.x` (a machine no longer linked) are not listed; m1.lost may be out of reach on m1
       expect(saved.at(-1)).toEqual(['h2', 'h1', 'm1.a', 'm1.b', 'm1.lost', 'm2.c'])
     })
 
@@ -843,7 +802,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       m1.reachable = false
       m1.mirror.projects = [{ id: 'a' }, { id: 'b' }]
       expect(await ids('projects.list', {})).toEqual(['m1.a', 'h1', 'm1.b', 'h2', 'm2.c'])
-      // The window moves h2 to the top; m1 cannot take its part, and its projects stay where they were among the rest
       expect(await ids('projects.reorder', { orderedIds: ['h2', 'm1.a', 'h1', 'm1.b', 'm2.c'] })).toEqual(['h2', 'm1.a', 'h1', 'm1.b', 'm2.c'])
     })
 
@@ -873,7 +831,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       m1.reachable = false
       m1.mirror.projects = [{ id: 'a', path: '/srv/a', name: 'a' }, { id: 'b', path: '/srv/b', name: 'b' }]
       m2.answers['projects.reorder'] = [{ id: 'd' }, { id: 'c' }]
-      // One that drops mid-call counts as away too
       const m3 = new FakeMachine('m3', 3)
       m3.answers['projects.reorder'] = new Error('dropped')
       m3.mirror.projects = [{ id: 'e', path: '/srv/e', name: 'e' }]
@@ -912,11 +869,6 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       })
     })
 
-    /*
-     * #378: an app's run, and the delete of its session, happen on the machine its app runs on (`apps.runs` routes
-     * there). Its record is that machine's: listed with its name, and read and deleted there, so the Runs panel's
-     * "in Settings → Archive" is true for a linked machine's app too.
-     */
     it('lists a machine’s app-agent run records under its name, and reads and deletes them there', async () => {
       const { router, local, localAnswers, m1 } = rig()
       localAnswers['trash.list'] = { sessions: [], runs: [{ runId: 'run_h', app: { id: 'notes', projectId: 'p1' }, bytes: 7 }], bytes: 7 }
@@ -938,18 +890,15 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
         { method: 'trash.readRun', params: { runId: 'run_m', limit: 50 } },
         { method: 'trash.purgeRuns', params: { runIds: ['run_m'] } },
       ])
-      // The hub's own record, with no machine, stays on the hub
       await router.handle('trash.readRun', { runId: 'run_h' })
       expect(local.at(-1)).toEqual({ method: 'trash.readRun', params: { runId: 'run_h' } })
     })
 
-    // #418: a session's subagent steps, held and in the trash, name their machine's session and project
     it('adds up the subagent steps of every machine, in the trash and held, each naming its machine', async () => {
       const { router, localAnswers, m1, m2 } = rig()
       const held = (id: string, project: { id: string; name: string } | null) => ({ sessionId: id, name: 'work', tool: 'claude', project, runs: 1, steps: 3, bytes: 30 })
       localAnswers['trash.list'] = { sessions: [], bytes: 30, subagentSteps: [{ ...held('h1', null), deletedAt: 2 }] }
       m1.answers['trash.list'] = { sessions: [], bytes: 30, subagentSteps: [{ ...held('a', { id: 'p1', name: 'p' }), deletedAt: 1 }] }
-      // A machine on a build before #418 says nothing of them
       m2.answers['trash.list'] = { sessions: [], bytes: 0 }
       expect(await router.handle('trash.list', {})).toEqual({
         sessions: [],
@@ -992,17 +941,14 @@ describe('the hub router (docs/plans/remote-hub.md §5)', () => {
       expect(await refusal()).toBe(toAgent)
     })
 
-    // #1143: only the person's own window; a socket that is not it (a hub linked to this one, a script, an app) is told what an agent is
     it('tells the person’s window where to connect it, not that its link comes back, and any other socket what it tells an agent', async () => {
       expect(await refusal({ client: 1, rights: 'full', window: true })).toBe('Machine m1 is not connected. Connect it in Settings → Machines, then try again.')
       expect(await refusal({ client: 1, rights: 'full', label: 'hub:Desk' })).toBe(toAgent)
       expect(await refusal({ client: 2, rights: 'limited', label: 'ci runner', covered: true })).toBe(toAgent)
     })
 
-    // The two writes that go to every machine at once take the same rule as a call to one machine (`forward`): the window's own is never an attempt to connect
     describe('the writes the router splits across machines', () => {
       const window = { client: 1, rights: 'full', window: true } as const
-      /** m1 is down; `waits`: nothing will connect it (the person disconnected it), else the hub keeps trying and a call may start an attempt */
       const down = (waits: boolean) => {
         const r = rig()
         let tried = 0

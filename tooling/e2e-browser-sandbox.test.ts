@@ -78,7 +78,6 @@ describe('the Playwright configs of their own (#592)', () => {
     await expect(import('../e2e/security-diff.config.js')).resolves.toBeDefined()
   })
 
-  // A new config of its own (as style-snapshot and security-diff were) checks the sandbox too, at load or in its warm-up
   it('every Playwright config under e2e checks the sandbox before it starts anything', () => {
     const configs = execFileSync('git', ['ls-files', 'e2e/*.config.ts', 'e2e/**/*.config.ts'], { cwd: root, encoding: 'utf8' }).trim().split('\n')
     expect(configs).toEqual(expect.arrayContaining(['e2e/playwright.config.ts', 'e2e/security-diff.config.ts', 'e2e/style-snapshot.config.ts', 'e2e/ux/playwright.config.ts']))

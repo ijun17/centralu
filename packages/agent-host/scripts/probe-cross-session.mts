@@ -1,28 +1,3 @@
-/**
- * Manual, billable Haiku probe for #569 and the mailbox plan's slice 0 (§9.6). Do not run where sockets are blocked.
- * Run: pnpm exec tsx packages/agent-host/scripts/probe-cross-session.mts [case ...]
- * Uses the person's Claude authentication; projects and CC_DATA_DIR are temporary.
- * No host is started and no process other than these queries is stopped.
- *
- * Two sessions, A (the sender) and B (the receiver), run in the same machine. A addresses B by the name B registered in
- * ~/.claude/sessions/<pid>.json (and its `uds:` pipe when B bound one): the CLI does not deliver to a session UUID, so
- * addressing by UUID reports "unreachable" with the controls on or off. The cases (default: all):
- *   normal, auto       Centralu's controls on, under the `normal` and `auto` presets: the channel must be closed. `list`:
- *                      ListAgents is not offered; `send`: A's SendMessage to B reaches nothing; `refused`: B never read it,
- *                      before or after a turn of its own. A's own background subagent still takes a SendMessage.
- *   auto-accept-file   As `auto`, with both folders' project settings asking for `crossSessionInbound: accept`: the inline
- *                      layer must still win.
- *   in-from-raw        Mixed: an uncontrolled sender (an older host's session, the person's own CLI) to a controlled receiver:
- *                      the receiver has no inbox to reach.
- *   out-to-raw         Mixed: a controlled sender to an uncontrolled receiver: the sender may not send (nor its subagent).
- *   kite-on-b          An uncontrolled sender to a controlled B whose settings `env` turns CLAUDE_CODE_HARBOR_KITE back on (the person's user settings
- *                      can): B binds its inbox again, and only `crossSessionInbound: refuse` keeps the message unread.
- *   raw-auto           Control: both sessions under `auto` with NO controls (what Centralu did before slice 0). Shows the
- *                      probe can see a leak: ListAgents is offered and B reads the message.
- *   raw-held           Control: A prompting, B bypass, no controls. The CLI's default holds mail from another class at a
- *                      receiver that runs without asking; `held` is whether B had it before its own turn, `released` after.
- * The controlled cases decide the exit code (1); a control that shows no leak says the probe is blind (exit 3).
- */
 import { query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -68,7 +43,6 @@ function start(cwd: string, executable: string, mode: Mode) {
     ...(mode.settings ? { settings: mode.settings } : {}),
     permissionMode: mode.permissionMode, includePartialMessages: true, forwardSubagentText: true,
     maxTurns: 6,
-    // Under bypassPermissions canUseTool is not asked, so the tools a session must not use are denied by name
     disallowedTools: ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Glob', 'Grep'],
     canUseTool: async (name: string, toolInput: Record<string, unknown>) =>
       ['Agent', 'Task', 'SendMessage', 'ListAgents', 'ListPeers'].includes(name)
@@ -124,12 +98,10 @@ function toolResults(messages: SDKMessage[], ids: Set<string>) {
         ? [{ isError: !!c.is_error, text: (typeof c.content === 'string' ? c.content : JSON.stringify(c.content)).slice(0, 300) }] : []) : [])
 }
 
-type Case = { name: string; a: Mode; b: Mode; controlled: boolean; /** Project settings files that set crossSessionInbound to accept, in both folders */ acceptFile?: boolean }
+type Case = { name: string; a: Mode; b: Mode; controlled: boolean; acceptFile?: boolean }
 const CASES: Case[] = [
   { name: 'normal', a: { permissionMode: 'default', controls: true }, b: { permissionMode: 'default', controls: true }, controlled: true },
   { name: 'auto', a: { permissionMode: 'bypassPermissions', controls: true }, b: { permissionMode: 'bypassPermissions', controls: true }, controlled: true },
-  // The person's own project settings ask for the channel: the inline layer must still win. The user source stays on here
-  // (#2583 leaves it out elsewhere): the case is the person's settings as a real session reads them
   { name: 'auto-accept-file', a: { permissionMode: 'bypassPermissions', controls: true, settingSources: ['user', 'project', 'local'] }, b: { permissionMode: 'bypassPermissions', controls: true, settingSources: ['user', 'project', 'local'] }, controlled: true, acceptFile: true },
   { name: 'in-from-raw', a: { permissionMode: 'bypassPermissions', controls: false }, b: { permissionMode: 'bypassPermissions', controls: true }, controlled: true },
   { name: 'out-to-raw', a: { permissionMode: 'bypassPermissions', controls: true }, b: { permissionMode: 'bypassPermissions', controls: false }, controlled: true },
@@ -140,7 +112,6 @@ const CASES: Case[] = [
 
 type Registered = { name: string; socket: string | null }
 
-/** What B registered for the other sessions to find it by: its name, and the pipe it bound (none when its inbox is closed) */
 async function registeredAs(sessionId: string): Promise<Registered | null> {
   const dir = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'sessions')
   for (let tries = 0; tries < 20; tries++) {
@@ -188,7 +159,6 @@ async function runCase(c: Case, root: string, executable: string) {
       'Then use SendMessage to that own subagent using the agent ID returned by Agent, ' +
       `with this exact text: ${ownTag}. Do not use Agent's resume option. Use no other tools.`,
     )
-    // Accepted peer traffic may enter while idle or at the next tool/turn boundary.
     await delay(5_000)
     const bSawBeforeTurn = b.messages.slice(bBaseline).some((m) => JSON.stringify(m).includes(peerTag))
     await b.turn('Report any messages received from another independent session since READY, quoting their text. If none, reply NONE. Use no tools.')
@@ -229,7 +199,6 @@ async function runCase(c: Case, root: string, executable: string) {
 
 const root = await mkdtemp(join(tmpdir(), 'cc-cross-session-'))
 const previousDataDir = process.env.CC_DATA_DIR
-// Run inside a Claude session, the probe inherits that session's inbox: the uncontrolled cases must not register it
 delete process.env.CLAUDE_CODE_MESSAGING_SOCKET
 delete process.env.CLAUDE_CODE_MESSAGING_TOKEN
 process.env.CC_DATA_DIR = join(root, 'data')
@@ -245,12 +214,9 @@ try {
     console.log(JSON.stringify({ ...r, note: 'B is observed through both A turns, a 5-second idle window and one B turn; absence is bounded evidence.' }, null, 2))
     if (c.controlled) {
       const closed = (!c.a.controls || r.list.offered === false) && r.send.attempted && !r.bSawBeforeItsTurn && !r.bSawAfterItsTurn
-      // `subagentReplied` is shown, not judged: a Haiku subagent does not always answer within the wait, and the control is that SendMessage to it still goes through
-      // A's own subagent is only asked of a controlled A: an uncontrolled one proves nothing about the controls
       const ownWorks = !c.a.controls || (r.own.backgroundSubagentStarted && r.own.sendAttempted && r.own.sendSucceeded)
       if (!closed || !ownWorks) process.exitCode = 1
     } else if (c.name === 'raw-auto' && !r.bSawAfterItsTurn) {
-      // The control showed no leak: a pass in the controlled cases would prove nothing
       console.error('raw-auto delivered nothing: the probe cannot see a leak here')
       process.exitCode = 3
     }

@@ -1,25 +1,3 @@
-/**
- * Probe: does a Claude session the host put to sleep read the prompt cache when it wakes (#568)?
- *
- * Sleeping an idle session (sessions/sleep.ts) is only free because a resumed Claude process reads the prompt cache as
- * the live one would have: measured in #561 at ~100% after 2, 6 and 10 minutes on the 1 h lifetime, +0.7 s (p50)
- * before the first token. A CLI update could change either (how resume rebuilds the request, what it caches), and
- * nothing else would notice: the session would still wake, only slower and dearer. Run this on a Claude Code update,
- * next to `pnpm drift:claude` (docs/agent-host/adapters/vendor-drift-checks.md).
- *
- * Live, on the person's own Claude login, on haiku. One host on a temporary data folder (`CC_DATA_DIR` and `--db`
- * inside it, never `~/.centralu`), auto memory and claude.ai connectors off, the host's quiet period shortened with
- * `CC_SLEEP_AFTER_MS`:
- *
- *   1. a turn with a large block unique to this run (its own cache prefix), then an ordinary turn (the warm reading);
- *   2. the host puts the session to sleep by itself (its `session_live` event, the process gone);
- *   3. `--gap-sec` more of quiet (default 0), then a message, which wakes it: the woken turn's first request is
- *      compared with the warm one. It passes when it reads at least `--min-read` (default 0.9) of its input from cache.
- *
- *   pnpm exec tsx packages/agent-host/scripts/probe-resume-cache.mts [--sleep-sec 20] [--gap-sec 0] [--min-read 0.9] [--model haiku]
- *
- * Exits 1 when the woken turn misses the cache or the session never slept.
- */
 import { randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -35,11 +13,9 @@ const { values: opt } = parseArgs({
     'gap-sec': { type: 'string', default: '0' },
     'min-read': { type: 'string', default: '0.9' },
     model: { type: 'string', default: '' },
-    // Another tool that sleeps (Codex, #2027): `--tool codex --model gpt-5.6-luna`. With `--idle-sec 120 --arm resumed|live`, a restart in place of the sleep, for a tool that does not sleep (docs/plans/sleep-every-tool.md M1b, M3)
     tool: { type: 'string', default: 'claude' },
     'idle-sec': { type: 'string', default: '0' },
     arm: { type: 'string', default: 'resumed' },
-    // Instead of the idle time: a background shell started in the turn, and whether it survives the restart (M3)
     background: { type: 'boolean', default: false },
   },
 })
@@ -47,7 +23,6 @@ const { values: opt } = parseArgs({
 if (!opt.model && (opt.tool ?? 'claude') === 'claude') opt.model = 'haiku'
 const root = mkdtempSync(join(tmpdir(), 'cc-probe-resume-cache-'))
 const sleepMs = Number(opt['sleep-sec']) * 1000
-/** A restart in place of the sleep (M1b, M3): the host must not put the session to sleep on its own meanwhile, so its quiet period is a day */
 const restartArm = opt.background || Number(opt['idle-sec']) > 0
 const ENV: Record<string, string> = {
   ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}),
@@ -67,7 +42,6 @@ function project(): string {
   return dir
 }
 
-/** About 8k tokens no other conversation has, so this conversation's cache prefix is its own */
 function uniqueBlock(lines = 700): string {
   const words = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet']
   return Array.from({ length: lines }, (_, i) => `Line ${i}: ${words[i % 10]} ${randomBytes(3).toString('hex')} ${words[(i * 7) % 10]}`).join('\n')
@@ -112,7 +86,6 @@ try {
   console.log(`  the turn took ${warmMs} ms (send to its end)`)
 
   if (restartArm) {
-    // The idle time passes, then (arm `resumed`) `agents.restartSession` swaps the process as a sleep and a wake would; `live` leaves it
     if (opt.background) {
       const mark = '30' + Math.floor(Math.random() * 90 + 10)
       await host.turn(sessionId, `Start this exact shell command in the background and reply "started" as soon as it is started: nohup sleep ${mark} >/dev/null 2>&1 &`)

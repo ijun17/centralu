@@ -1,21 +1,3 @@
-// GitHub-flavoured Markdown to HTML for the board's reader (an issue's or pull request's body and
-// comments, read in the view instead of the browser). Pure functions: no IO, no imports, so the
-// app still starts with `node server.mjs` alone (AGENTS.md rule 1) and the tests call it directly.
-//
-// **Safe by construction, not by cleaning afterwards.** Every character of the input reaches the
-// output either escaped as text or inside a tag this file writes itself, from a short list, with
-// attributes it builds from checked values. Nothing from the input is ever passed through as
-// markup: raw HTML is shown as text, except a few harmless tags GitHub also allows (`<br>`, `<b>`,
-// `<details>`, `<img>` and the like), which are written anew from their parsed parts. The view sets
-// the result with innerHTML, and its CSP still allows inline script (docs/apps/views.md "How a view is hosted"), so this is
-// the line that keeps `<img onerror>` or a `javascript:` link from running.
-//
-// Not the whole of GFM: headings, paragraphs (a single newline is a line break, as in GitHub's
-// issues and comments), emphasis, strikethrough, code spans and fenced and indented code, links,
-// autolinks, images, block quotes, nested and task lists, tables, rules, `#123` and `@name`.
-// Reference-style links, footnotes and emoji shortcodes stay as written.
-
-/** Tags this renderer writes, and the attributes each may carry. The tests hold every output to it. */
 export const ALLOWED = {
   p: [],
   br: [],
@@ -59,20 +41,12 @@ export const ALLOWED = {
 }
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-/** Text as HTML text or a double-quoted attribute value. */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c])
 
-// Placeholders for finished HTML inside a line of text being worked on. Private-use characters the
-// input cannot contain (they are replaced first), so no input can forge one.
 const OPEN = ''
 const CLOSE = ''
 const SLOT = /(\d+)/g
 
-/**
- * A link's address, absolute, or null when it is not one a person should be sent to: only http,
- * https and mailto. Resolved against the item's own address the way GitHub resolves a relative link.
- * The URL parser drops tabs and newlines first, so `java\tscript:` is caught here too.
- */
 function safeHref(raw, base) {
   const s = String(raw ?? '').trim()
   if (!s) return null
@@ -84,11 +58,6 @@ function safeHref(raw, base) {
   }
 }
 
-/**
- * An image the view may load: https on GitHub's own image hosts only, the ones the view's CSP
- * declares (view-tools.mjs VIEW_CSP). Anything else becomes a link, so the view never asks another
- * server for anything.
- */
 function imageSrc(raw) {
   try {
     const u = new URL(String(raw ?? '').trim())
@@ -98,7 +67,6 @@ function imageSrc(raw) {
   return null
 }
 
-// Sticky (`y`): tried at one position of the text, see `at` in renderInline
 const HTML_ENTITY = /&(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,31});/iy
 const BACKTICKS = /`+/y
 const AUTOLINK = /<((?:https?|mailto):[^\s<>]*)>/iy
@@ -108,9 +76,7 @@ const CROSS_REF = /([A-Za-z0-9][\w.-]*\/[\w.-]+)#(\d+)(?![\p{L}\p{N}_])/uy
 const NUMBER_REF = /#(\d+)(?![\p{L}\p{N}_])/uy
 const MENTION = /@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![\w/-])/y
 const PUNCT = /[!-/:-@[-`{-~]/
-// Inline HTML GitHub allows that carries no attributes worth keeping: written back as a bare tag.
 const BARE_TAGS = new Set(['b', 'i', 'em', 'strong', 'sub', 'sup', 'kbd', 'code', 's', 'del', 'ins', 'mark', 'small', 'u'])
-// Containers that only shape a README: their content is kept, the tag itself dropped.
 const DROPPED_TAGS = new Set(['p', 'div', 'span', 'center', 'picture', 'source', 'font'])
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[a-zA-Z_:][-a-zA-Z0-9_:.]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/y
 const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
@@ -136,13 +102,8 @@ function imgTag(src, alt, title, extra = {}) {
   return `<img src="${esc(ok)}" alt="${esc(alt ?? '')}"${title ? ` title="${esc(title)}"` : ''}${size} loading="lazy" referrerpolicy="no-referrer">`
 }
 
-// How long a link's text may be. A longer one is read as text.
 const LINK_TEXT_MAX = 2000
 
-/**
- * Where each `[` closes: its `]`, minding nesting and backslashes, in one pass over the text (a
- * search per `[` made 50,000 of them take a quarter of a second). Code spans are not looked into.
- */
 function bracketPairs(text) {
   const pairs = new Map()
   const stack = []
@@ -155,7 +116,6 @@ function bracketPairs(text) {
   return pairs
 }
 
-/** `(dest "title")` right after a link's text, or null. Returns { dest, title, end }. */
 function linkTail(text, at) {
   if (text[at] !== '(') return null
   let i = at + 1
@@ -198,33 +158,22 @@ function linkTail(text, at) {
   return { dest, title, end: i + 1 }
 }
 
-/** Plain text of some inline Markdown, for an image's alt. */
 const plain = (s) => s.replace(/[*_~`]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
 
-/** GFM's extended autolink end: trailing punctuation and an unbalanced `)` are not part of it. */
 function trimUrl(url) {
   let u = url.replace(/[?!.,:*_~'"]+$/, '')
   while (u.endsWith(')') && (u.match(/\(/g) ?? []).length < (u.match(/\)/g) ?? []).length) u = u.slice(0, -1).replace(/[?!.,:*_~'"]+$/, '')
   return u
 }
 
-/**
- * One run of inline Markdown (a paragraph, a heading, a table cell) as HTML. `ctx`: `repo`
- * (owner/name, for `#123`), `base` (the item's address, for relative links), `breaks` (a newline is
- * a line break), `noLinks` (inside a link's text).
- */
 export function renderInline(text, ctx = {}) {
-  // Spaces before a line's end say nothing more than the newline does (a newline already breaks)
   const src = String(text ?? '').replace(/[ \t]+\n/g, '\n')
   const slots = []
   const keep = (html) => `${OPEN}${slots.push(html) - 1}${CLOSE}`
-  const open = [] // raw inline HTML tags opened and not yet closed, so each is closed in the end
-  // The point after which no backtick run of a length closes: never searched again, so a text full
-  // of unmatched backticks stays linear
+  const open = []
   const noClose = new Map()
   let out = ''
   let i = 0
-  /** A sticky expression tried at `i`, without copying the rest of the text (one copy per character was quadratic). */
   const at = (re) => ((re.lastIndex = i), re.exec(src))
   const wordBefore = () => i > 0 && /[\p{L}\p{N}_]/u.test(src[i - 1])
   let pairs = null
@@ -346,7 +295,6 @@ export function renderInline(text, ctx = {}) {
     }
     if (c === '&') {
       const ent = at(HTML_ENTITY)
-      // An entity stays one: the browser reads `&lt;` as a character, never as markup
       out += ent ? keep(ent[0]) : '&amp;'
       i += ent ? ent[0].length : 1
       continue
@@ -389,11 +337,6 @@ export function renderInline(text, ctx = {}) {
   return emphasis(out).replace(SLOT, (_, n) => slots[Number(n)])
 }
 
-/**
- * Strong, emphasis and strikethrough over text whose markup is already in placeholders. A span is
- * at most 2,000 characters, so an opener with no closer costs a bounded look ahead, not the rest of
- * a long comment each time.
- */
 function emphasis(s) {
   return s
     .replace(/~~(?=\S)([\s\S]{0,2000}?\S)~~/g, '<del>$1</del>')
@@ -402,8 +345,6 @@ function emphasis(s) {
     .replace(/\*(?=[^\s*])([^*]{0,2000}?[^\s*]|[^\s*])\*/g, '<em>$1</em>')
     .replace(/(^|[^\p{L}\p{N}_])_(?=[^\s_])([^_]{0,2000}?[^\s_]|[^\s_])_(?![\p{L}\p{N}_])/gu, '$1<em>$2</em>')
 }
-
-// --- Blocks ---------------------------------------------------------------------------------------
 
 const FENCE = /^( {0,3})(`{3,}|~{3,})[ \t]*([^`\s]*)[^`]*$/
 const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
@@ -418,7 +359,6 @@ const SUMMARY = /^ {0,3}<summary>(.*?)<\/summary>\s*$/i
 
 const blank = (l) => l === undefined || /^[ \t]*$/.test(l)
 
-/** Table cells of one row, split on pipes that are not escaped. */
 function cells(line) {
   let s = line.trim()
   if (s.startsWith('|')) s = s.slice(1)
@@ -438,17 +378,14 @@ function cells(line) {
   return out
 }
 
-/** Whether `lines[i]` starts a block that ends a paragraph. */
 function interrupts(lines, i) {
   const l = lines[i]
   if (FENCE.test(l) || ATX.test(l) || HR.test(l) || QUOTE.test(l) || DETAILS_OPEN.test(l) || DETAILS_CLOSE.test(l)) return true
   const item = ITEM.exec(l)
-  // An ordered list interrupts a paragraph only when it starts at 1, as in CommonMark
   if (item && !blank(l.slice(item[0].length)) && (!/\d/.test(item[2]) || /^1[.)]$/.test(item[2]))) return true
   return l.includes('|') && DELIMITER.test(lines[i + 1] ?? '') && lines[i + 1].includes('-') && cells(l).length === cells(lines[i + 1]).length
 }
 
-// Quotes and lists inside each other this deep are read as text: each level is a call deeper
 const MAX_DEPTH = 16
 
 function parseBlocks(lines, outer, tight = false) {
@@ -553,7 +490,6 @@ function parseBlocks(lines, outer, tight = false) {
       out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`)
       continue
     }
-    // A paragraph: lines up to a blank one or the start of another block
     const text = [line.trim()]
     i++
     let heading = 0
@@ -575,7 +511,6 @@ function parseBlocks(lines, outer, tight = false) {
   return out.join('\n')
 }
 
-/** A list from `lines[start]`: its items, each parsed as blocks of its own. Returns { html, end }. */
 function parseList(lines, start, ctx) {
   const first = ITEM.exec(lines[start])
   const ordered = /\d/.test(first[2])
@@ -606,13 +541,12 @@ function parseList(lines, start, ctx) {
         continue
       }
       if (!sawBlank && !ITEM.test(l) && !interrupts(lines, i)) {
-        body.push(l.trim()) // a lazy continuation of the item's paragraph
+        body.push(l.trim())
         i++
         continue
       }
       break
     }
-    // Blank lines at the item's end belong between items: they make the list loose only when another item follows
     let trailing = 0
     while (body.length && blank(body.at(-1))) (body.pop(), trailing++)
     if (body.slice(1).some(blank)) loose = true
@@ -635,10 +569,6 @@ function parseList(lines, start, ctx) {
   return { html: `${tag}${lis.join('')}</${ordered ? 'ol' : 'ul'}>`, end: i }
 }
 
-/**
- * HTML comments (`<!-- … -->`, the PR and issue templates are full of them) are removed outside
- * fenced code, as GitHub hides them.
- */
 function stripComments(lines) {
   const out = []
   let fence = null
@@ -681,38 +611,19 @@ function stripComments(lines) {
   return out
 }
 
-/**
- * Markdown to HTML. `opts.repo` ("owner/name") turns `#123` into a link that opens in the reader;
- * `opts.base` (the item's address) resolves relative links.
- */
 export function renderMarkdown(source, opts = {}) {
   const text = String(source ?? '')
     .replace(/\r\n?/g, '\n')
-    // NUL and the placeholders' own characters cannot come from the input
     .replace(/[\0]/g, '�')
     .replace(/^\t+/gm, (t) => '    '.repeat(t.length))
   const ctx = { repo: opts.repo && /^[\w.-]+\/[\w.-]+$/.test(opts.repo) ? opts.repo : null, base: opts.base ? safeHref(opts.base) : null }
   return parseBlocks(stripComments(text.split('\n')), ctx)
 }
 
-// --- Decision summaries ---------------------------------------------------------------------------
-// The coordinator agent leaves a comment on each item waiting on the owner:
-//
-//   ## Decision needed (summary, 2026-10-12)
-//   **Question:** keep this as a separate staged improvement, or fold it into the v3 redesign?
-//   **Options:** A. fold into #406/#403 · B. do the small parts now
-//   **Recommendation:** A — #403 already carries the concrete proposal.
-//
-// and the owner answers with a comment that starts "Decision (owner, YYYY-MM-DD)" (CONTRIBUTING.md).
-
 const SUMMARY_HEAD = /^\s*#{1,6}\s*Decision needed\s*\(summary(?:\s*,\s*([^)]*))?\)/i
 const OWNER_DECISION = /^\s*(?:\*\*|__)?\s*Decision\s*\(owner\b/i
 const FIELD = /^\s*(?:\*\*|__)\s*([A-Za-z][A-Za-z ]{0,30}?)\s*:\s*(?:\*\*|__)\s*(.*)$/
 
-/**
- * The newest "Decision needed (summary, …)" comment's fields, from comments oldest first, or null.
- * `answered` is the date of an owner's "Decision (owner, …)" comment after it, if there is one.
- */
 export function decisionSummary(comments) {
   const list = Array.isArray(comments) ? comments : []
   for (let n = list.length - 1; n >= 0; n--) {

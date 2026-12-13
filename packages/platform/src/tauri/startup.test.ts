@@ -4,7 +4,6 @@ import fixture from '../../../../tooling/fixtures/host-lock-store-work.json'
 const invoke = vi.fn()
 const handlers = new Map<string, (e: { payload: unknown }) => void>()
 const unlistened: string[] = []
-/** Every listener still registered, in order — `handlers` keeps only the last one per event */
 const listeners: { name: string; cb: (e: { payload: unknown }) => void }[] = []
 const fire = (name: string, payload: unknown) => {
   for (const l of listeners.filter((x) => x.name === name)) l.cb({ payload })
@@ -27,10 +26,6 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
 
 const { createTauriPlatform, listenForQuit, quitApp } = await import('./index.js')
 
-/**
- * The desktop when the host fails to come up: the seam with the shell only. That ⌘Q works and Retry brings the host
- * back is checked by hand in the packaged app.
- */
 beforeEach(() => {
   invoke.mockReset()
   handlers.clear()
@@ -77,7 +72,6 @@ describe('waiting for the host', () => {
       return null
     })
     await expect(createTauriPlatform()).rejects.toThrow('Could not find Node.js')
-    // Subscriptions do not pile up on every retry
     await vi.waitFor(() => expect(unlistened).toContain('host-status'))
   })
 })
@@ -86,7 +80,6 @@ describe('a host that works on its store before it answers (#2334)', () => {
   it('is waited for past the 30 seconds while the shell reports the work, which the screen is told, and then the wait is the usual one', async () => {
     vi.useFakeTimers()
     try {
-      // What the shell reads from host.lock, as the host writes it (tooling/fixtures/host-lock-store-work.json)
       const work = (JSON.parse(fixture.record) as { store: unknown }).store
       let working = true
       let ready = false
@@ -98,10 +91,8 @@ describe('a host that works on its store before it answers (#2334)', () => {
       const told: unknown[] = []
       let settled = false
       const platform = createTauriPlatform({ onStoreWork: (w) => void told.push(w) }).finally(() => (settled = true))
-      // Without the store-work wait: rejected at 30 s with "agent-host did not become ready in time", the copy still running
       await vi.advanceTimersByTimeAsync(90_000)
       expect(settled).toBe(false)
-      // Once for the work, not once per check (the screen's clock is reset by each)
       expect(told).toEqual([work])
 
       working = false
@@ -156,7 +147,6 @@ describe('background mode (#280)', () => {
     }
   })
 
-  /** A switch that cannot work must not be shown: with no keeper, nothing outlives the window */
   it('is not offered when the app runs the host itself', async () => {
     shell('direct')
     const p = await createTauriPlatform()
@@ -188,7 +178,6 @@ describe('a host restart during startup (#972 item 1)', () => {
       if (cmd === 'host_info') return { port: 1, token: 't' }
       if (cmd === 'host_error') return null
       if (cmd === 'host_build') return { mode: 'direct' }
-      // The supervisor restarts the host while startup is still asking the shell about the window
       if (cmd === 'window_controls_inset') fire('host-status', { state: 'ready', port: 2, token: 'u' })
       return null
     })
@@ -196,13 +185,11 @@ describe('a host restart during startup (#972 item 1)', () => {
       const p = await createTauriPlatform()
       try {
         expect(urls).toEqual(['ws://127.0.0.1:1/', 'ws://127.0.0.1:2/'])
-        // The shell repeats ready for the same host (keeper mode, on every change of its view): no new socket
         fire('host-status', { state: 'ready', port: 2, token: 'u' })
         expect(urls).toEqual(['ws://127.0.0.1:1/', 'ws://127.0.0.1:2/'])
       } finally {
         await p.dispose()
       }
-      // The startup subscription goes with the platform
       expect(listeners.filter((l) => l.name === 'host-status')).toEqual([])
     } finally {
       vi.unstubAllGlobals()

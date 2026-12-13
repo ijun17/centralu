@@ -5,14 +5,6 @@ import { join } from 'node:path'
 import { cloneEnv, runGit } from './git-exec.js'
 import { __forgetPrograms } from '../tool-launch.js'
 
-// That no other file starts git itself is the lint rule `guard/git-start` (tooling/eslint-guards.js, #1606)
-
-/**
- * A git that exits before reading what it was given (lessons HO14): the write lands on a closed
- * pipe, and a stream 'error' nobody listens to is an uncaught exception that ends the host and
- * every session. The input is several times a pipe's buffer, so the write is still going when git
- * has already said `fatal: not a git repository` and gone.
- */
 describe('input to a git that does not read it', () => {
   it.each([false, true])('fails only the call: EPIPE on its stdin never escapes (file output: %s)', async (fileOutput) => {
     const notARepo = mkdtempSync(join(tmpdir(), 'cc-git-epipe-'))
@@ -37,7 +29,6 @@ describe('git output written directly to a file', () => {
     try {
       await runGit(repo, ['init', '-q'])
       const outputFile = join(repo, 'output')
-      // rev-parse has deterministic output larger than this deliberately tiny buffer.
       await expect(runGit(repo, ['rev-parse', '--absolute-git-dir'], { maxBuffer: 1, outputFile })).resolves.toBe('')
       const actual = realpathSync.native(readFileSync(outputFile, 'utf8').trim()).replaceAll('\\', '/')
       const expected = realpathSync.native(join(repo, '.git')).replaceAll('\\', '/')
@@ -48,12 +39,6 @@ describe('git output written directly to a file', () => {
   })
 })
 
-/*
- * #838: with git not on PATH at all, the bare name was spawned, and Windows looks a bare name up in the child's working
- * folder first: every git call runs in the project, so a git.exe committed to it ran on the first status read, before
- * any trust. The planted one here is Node, which refuses git's arguments: had it run, the call would have failed with
- * Node's own complaint instead of git being missing.
- */
 describe.skipIf(process.platform !== 'win32')('git that is not installed', () => {
   let root = ''
   afterEach(async () => {
@@ -73,18 +58,12 @@ describe.skipIf(process.platform !== 'win32')('git that is not installed', () =>
       copyFileSync(process.execPath, join(project, 'git.exe'))
     }
     vi.stubEnv('PATH', bin)
-    // Windows' default, which some shells (agent CLIs among them) turn off: the working directory is looked in first
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
     __forgetPrograms()
     await expect(runGit(project, ['status'])).rejects.toMatchObject({ code: 'ENOENT' })
   })
 })
 
-/**
- * The parts of a clone (#515) that a local test server cannot show: a clone run with no terminal fails the same with or
- * without the prompt settings, so what keeps it from asking, on a machine where something could answer, is pinned
- * here. The end-to-end clone is `sessions/clone-project.test.ts`.
- */
 describe('a clone asks nobody', () => {
   it('turns off git\'s prompt, every askpass helper and Git Credential Manager\'s window, and ssh\'s questions', () => {
     expect(cloneEnv({})).toEqual({

@@ -1,4 +1,3 @@
-/** A socket that records what the window sends, and has answered the handshake */
 export class RecordingSocket {
   static last: RecordingSocket | null = null
   readyState = 0
@@ -24,7 +23,6 @@ export class RecordingSocket {
   receive(frame: unknown): void {
     this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent)
   }
-  /** Answers the last call as a host answers a method it does not have */
   unknown(): void {
     const call = this.sent.at(-1)!
     this.receive({ kind: 'res', id: call.id, ok: false, error: { code: 'internal', message: `Unknown method: ${call.method}. This Centralu host does not have it; the window may be from another build.`, retryable: false } })

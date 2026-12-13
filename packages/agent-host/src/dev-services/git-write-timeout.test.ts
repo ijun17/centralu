@@ -6,12 +6,9 @@ import { join } from 'node:path'
 import { GIT_WRITE_TIMEOUT_MS } from '@cc/protocol'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
-/** The bound a call gets when it names none: a read's. Shortened here so a hook can outlast it in seconds, not 10 s */
 const READ_BOUND_MS = 1000 * SLOW
-/** How long each hook below sleeps: past the read bound, by a margin a loaded machine still keeps */
 const HOOK_SECONDS = READ_BOUND_MS / 1000 + 1.5
 
-/** The bound each write asked for, by subcommand */
 const asked = vi.hoisted(() => new Map<string, number | undefined>())
 
 vi.mock('./git-exec.js', async (importOriginal) => {
@@ -38,10 +35,6 @@ function sleepingHook(repo: string, name: string): void {
   chmodSync(hook, 0o755)
 }
 
-/*
- * #980: a write the person asks for runs the repository's hooks (a pre-commit type check, a pre-push test run) and the
- * credential helper, which can wait on a sign-in. Under the read bound git was killed partway and Commit or Push failed.
- */
 describe('a write outlasts the bound of a read (#980)', () => {
   let root: string
 
@@ -77,7 +70,6 @@ describe('a write outlasts the bound of a read (#980)', () => {
     expect(git(remote, 'log', '--format=%s').trim()).toBe('first')
   })
 
-  // The tests above pass with any bound past the shortened read's; this one holds the value itself
   it('gives stage, commit and push ten minutes, as a clone gets', { timeout: 30_000 * SLOW }, async () => {
     root = mkdtempSync(join(tmpdir(), 'cc-git-write-'))
     const repo = join(root, 'repo')

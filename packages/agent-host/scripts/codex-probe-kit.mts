@@ -1,8 +1,3 @@
-/**
- * What the `probe-codex-*` scripts share: a throwaway folder with a `.frames.jsonl` beside it, and a `codex
- * app-server` client that is initialized, records every frame and accepts every approval. Each probe starts its own
- * thread and says what it needs to know about the frames.
- */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,10 +16,6 @@ export function probeDir(prefix: string, git = false) {
 
 type Dir = ReturnType<typeof probeDir>
 
-/**
- * `prefixOrDir` is a new folder's name prefix, or the `probeDir` of one that several clients share. `tag` prefixes the recorded direction ("A notification") when a probe runs two clients on one `dir`; `record: false`
- * leaves the frames to `onNotification`. `onRequest` runs before the approval is accepted.
- */
 export async function openProbe(
   prefixOrDir: string | Dir,
   opts: { tag?: string; record?: boolean; onNotification?: (n: ServerNotification, client: CodexClient) => void; onRequest?: (r: ServerRequest) => void; onExit?: () => void } = {},

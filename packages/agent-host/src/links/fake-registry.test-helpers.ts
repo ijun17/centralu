@@ -9,17 +9,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import type { RemoteRuntime } from '../machines/machines.test-helpers.js'
 
-/**
- * A local stand-in for registry.npmjs.org and nodejs.org/dist (links/install tests): signed version
- * metadata, the registry's keys, package tarballs, and Node archives, all built here with the
- * system's `tar`. What it serves can be tampered with per test.
- */
-
 export type FakeFile = string | { text: string; mode: number }
-/** `protocolVersion`: what its package.json says it speaks, as a release's does (registry.ts `installVersion`); none reads as protocol 1 */
 export type FakePackage = { name: string; version: string; files: Record<string, FakeFile>; protocolVersion?: number }
 
-/** Writes `files` under `dir/top/` for `tar` to pack */
 function tarFolder(top: string, files: Record<string, FakeFile>): string {
   const dir = mkdtempSync(join(tmpdir(), 'cc-fake-tar-'))
   for (const [path, f] of Object.entries(files)) {
@@ -31,13 +23,8 @@ function tarFolder(top: string, files: Record<string, FakeFile>): string {
   return dir
 }
 
-/*
- * Relative paths from the folder: the tar first on PATH may be GNU tar (the one Git for Windows brings, on a Windows
- * runner), which reads the `C:` of an absolute Windows path as a remote host
- */
 const TAR_ARGS = (top: string) => ['-czf', 'out.tgz', top]
 
-/** A `.tar.gz` of `files` under `top/`, as npm packs (`package/`) and Node ships (`node-v…/`) */
 export function tarGz(top: string, files: Record<string, FakeFile>): Buffer {
   const dir = tarFolder(top, files)
   try {
@@ -48,11 +35,6 @@ export function tarGz(top: string, files: Record<string, FakeFile>): Buffer {
   }
 }
 
-/**
- * `tarGz` without holding the event loop while `tar` runs (#2148): a suite's setup that packs many (`fakeRegistry`) held the
- * worker's loop for each, back to back, and on a loaded Windows machine that passed the 60 s vitest waits for a worker's
- * messages ("Timeout calling onTaskUpdate"), which failed the file with none of its tests run
- */
 async function tarGzAsync(top: string, files: Record<string, FakeFile>): Promise<Buffer> {
   const dir = tarFolder(top, files)
   try {
@@ -66,20 +48,12 @@ async function tarGzAsync(top: string, files: Record<string, FakeFile>): Promise
 export const sha512 = (b: Buffer) => `sha512-${createHash('sha512').update(b).digest('base64')}`
 export const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 
-/**
- * This POSIX machine playing a Linux x64 machine a hub links to, for the install, update and dev-build tests. In `root`:
- * `bin/uname` says Linux x86_64 and `bin/getconf` says glibc `$FAKE_GLIBC` (2.39 when unset), for `bin` to come first
- * on the remote's PATH; `ssh` hands its last argument to `/bin/sh` in `$HOME` (`<root>/home`), as sshd does, so the hub's real commands
- * run. `archive` is the pinned Node for `FakeRegistry.addNodeArchive`: its `bin/node` runs this Node, beside a licence
- * and `archiveFiles`; `runtime` pins it.
- */
 export function linuxRemote(
   root: string,
   nodeVersion: string,
   archiveFiles: Record<string, FakeFile> = {},
 ): {
   ssh: string
-  /** The remote's environment: `HOME`, and a PATH with the fake tools first, then `before`, then the system's folders */
   env: (over?: Record<string, string>, before?: string[]) => Record<string, string>
   archive: NodeArchive
   runtime: RemoteRuntime
@@ -104,23 +78,17 @@ export function linuxRemote(
   }
 }
 
-/** A Node release archive as nodejs.org/dist serves it (`FakeRegistry.addNodeArchive`) */
 export type NodeArchive = { version: string; file: string; bytes: Buffer }
 
-/** The Node a remote install is pinned to: one platform's archive, by its file name and its sha256 */
 export function pinnedRuntime(platform: string, version: string, file: string, sha: string): RemoteRuntime {
   return { node: { version, archives: { [platform]: { file, sha256: sha } } } }
 }
 
 export type FakeRegistry = {
   url: string
-  /** Requests served, by path */
   hits: string[]
-  /** Serves these bytes for `name@version`'s tarball in place of what its integrity names */
   swapTarball(id: string, bytes: Buffer): void
-  /** Signs `name@version`'s metadata with a key the registry does not publish */
   forgeSignature(id: string): void
-  /** Adds a Node archive at `/dist/v<version>/<file>` */
   addNodeArchive(archive: NodeArchive): void
   close(): Promise<void>
 }
@@ -176,18 +144,6 @@ export async function fakeRegistry(packages: FakePackage[]): Promise<FakeRegistr
   }
 }
 
-/**
- * A fake `centralu.mjs` for update tests: plays its version's `serve` (`fromPackage`: the version is the one in
- * `../package.json` beside it, as a dev build stamps it, #1036). Its `FAKE_*` knobs are read from `<data>/fake-env.json` too,
- * because a switcher started through WMI gets the account's environment, not the test's. `FAKE_STOP_FAILS=-` fails `--stop`
- * only when no version runs; `FAKE_MIGRATES=<v>` makes only that version read the store it wrote; `FAKE_HOLD=stop|stopped|start
- * <v>|connection <v>` holds that command once until `<data>/release` holds `go` or `quit` (which ends it as a killed switcher
- * leaves it). With `realServe` (the real `serve.mjs`) `--switch*` are the real launcher's and `--detach` asks its gate and
- * refuses while `<data>/host.lock` names a live process (#1903). `FAKE_HANGS=<v>` plays a host that holds the lock and never
- * answers: its port is in `<data>/hung.port`, which `hungListening` asks, as a freed pid goes to the next process (#2082);
- * `FAKE_COPIES=<v>` one copying its store first, its lock saying `store` for `FAKE_COPY_MS` while `--detach` answers `starting`
- * (#2334).
- */
 export const fakeServe = (version: string, o: { fromPackage?: boolean; installInfo?: string; realServe?: string } = {}) => `import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
@@ -314,11 +270,6 @@ if (real && a.startsWith('serve --switch')) {
 } else console.log('unexpected ' + a)
 `
 
-/**
- * Whether the process a `FAKE_HANGS` version left behind lives: whether anything accepts a connection on the port it wrote to
- * `<data>/hung.port`. Not by `process.kill(pid, 0)`: Windows hands a freed pid to a process that starts later, within seconds on a
- * busy runner, and that one answers the same (#2082: the check ran after the stop had seen the process gone, and found its pid alive).
- */
 export function hungListening(dataDir: string): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = connect({ port: Number(readFileSync(join(dataDir, 'hung.port'), 'utf8')), host: '127.0.0.1' })
@@ -329,12 +280,6 @@ export function hungListening(dataDir: string): Promise<boolean> {
 
 const SERVE_FILES = pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../packaging/npm/centralu/bin/serve-files.mjs')).href
 
-/**
- * Whether the process a `FAKE_HANGS` version left behind is still the one its lock names: the launcher's own reading of
- * `host.lock` (`lockHolderIsAlive`: the pid and the time it started, or created before the lock was written), so a freed pid
- * that another process took reads as gone. What a test's cleanup asks before it kills that pid, port or no port: a fake that
- * failed before it listened still leaves its process behind.
- */
 export async function hungHolderAlive(dataDir: string): Promise<boolean> {
   const { lockHolderIsAlive } = (await import(SERVE_FILES)) as { lockHolderIsAlive: (dir: string) => boolean }
   return lockHolderIsAlive(dataDir)

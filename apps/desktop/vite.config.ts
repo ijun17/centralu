@@ -7,7 +7,6 @@ import { PURE_CALLS } from '../../tooling/pure-calls.mjs'
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url))
 
-/** For the Tauri webview — the same aliases as apps/web, a different entry point. */
 export default defineConfig({
   root: r('.'),
   plugins: [react(), tailwind()],

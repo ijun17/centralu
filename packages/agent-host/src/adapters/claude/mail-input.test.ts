@@ -2,10 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { fakeClaudeSdkWire } from './claude-sdk-fake.test-helpers.js'
 
-/**
- * What the Claude adapter writes to the CLI for the mailbox's delivery (#1347, docs/plans/mailbox.md §7.1): the input is stamped
- * `channel` from `centralu`, and mail that must not wake is `shouldQuery: false` and starts no turn: the session stays at rest.
- */
 const wire = vi.hoisted(() => ({ messages: [] as Record<string, unknown>[] }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => fakeClaudeSdkWire(wire.messages))
@@ -26,7 +22,6 @@ describe('mail written to the CLI', () => {
     expect(wire.messages[0]).toMatchObject({ origin: { kind: 'channel', server: 'centralu' } })
     expect('shouldQuery' in wire.messages[0]!).toBe(false)
     expect(events.some((e) => e.type === 'state_change' && e.state === 'working')).toBe(true)
-    // And quiet mail behind it is told of without a turn of its own
     handle.send('<centralu-mail quiet/>', { origin: { kind: 'channel', server: 'centralu' }, quiet: true })
     await tick()
     expect(wire.messages[1]).toMatchObject({ origin: { kind: 'channel', server: 'centralu' }, shouldQuery: false })
@@ -69,7 +64,6 @@ describe('mail written to the CLI', () => {
     handle.send('hello', { origin: { kind: 'human' }, id: named })
     await tick()
     expect(wire.messages.map((m) => isCentraluInputId(m.uuid))).toEqual([true, true, true, true])
-    // An id the host named the input by is the one written: the turn's end is matched to it (#1377)
     expect(wire.messages[3]!.uuid).toBe(named)
     await handle.dispose()
   })

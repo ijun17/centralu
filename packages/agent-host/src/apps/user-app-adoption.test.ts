@@ -16,12 +16,6 @@ import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { ADOPTION_MARK, UserAppAdoption, adoptedProjectOf, adoptedUserApp } from './user-app-adoption.js'
 
-/**
- * Existing user-folder apps become projects in place (#1141, docs/plans/root-apps.md §4). Each item kept under the
- * old key `_user/notes` has a test of its own: after the move it is found under `<project id>/notes`, and what a
- * previous build reads by the old key is still there (a swap may hand back to it, docs/agent-host/store-migrations.md "Migration steps: expand, then contract").
- */
-
 let root = ''
 let dataRoot = ''
 let store: Store
@@ -55,9 +49,7 @@ function session(id: string, over: Record<string, unknown> = {}): void {
 const grant = (capability: string) => ({ capability, text: `may ${capability}`, decision: 'allow' as const, stamp: 'uses-1', decidedAt: 5 })
 
 let emitted: NormalizedEvent[] = []
-/** The builder's handle, live across the move (as one kept running across a host swap is): what its app attachment sees */
 let liveBuilder: { current(): { server: string }[] } | null = null
-/** The builder's loaded row as a turn would hold it, taken before the adoption moves it */
 let heldBuilder: Readonly<SessionInfo> | undefined
 
 function makeRuntime(): void {
@@ -71,10 +63,6 @@ function makeRuntime(): void {
   rt.refresh()
 }
 
-/**
- * As the assembly does it: the sessions module is made, and loads every session, before the adoption runs (once the host is ready).
- * So what the adoption moves in the store, the loaded sessions have to follow (`sessionsMovedToProject`)
- */
 function startHost(): void {
   emitted = []
   mgr = testHost(store, new Map<ToolName, AgentAdapter>(), (e) => emitted.push(e))
@@ -92,7 +80,6 @@ beforeEach(async () => {
   plantUserApp('helper')
   makeRuntime()
 
-  // What a user-folder app had kept, under its old key
   mkdirSync(join(dataRoot, 'app-data', '_user', 'notes'), { recursive: true })
   writeFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), '{"count":7}')
   mkdirSync(join(dataRoot, 'app-logs', '_user'), { recursive: true })
@@ -115,19 +102,15 @@ beforeEach(async () => {
   store.settings.setAppSetting('session_apps:worker-1', JSON.stringify([{ projectId: null, appId: 'notes', server: 'app-notes', consent: 'none', at: 1 }]))
   store.grid.setGridView([{ kind: 'app', projectId: null, appId: 'notes', span: { cols: 2, rows: 1 } }])
   store.settings.setAppSetting('apps.viewPorts', JSON.stringify({ assigned: { [OLD]: 21234 }, retired: [] }))
-  // The name the Assistant has called it by (#1141): the same app keeps it under its new key
   session('orch', { kind: 'orchestrator' })
   store.settings.setAppSetting('session_app_names:orch', JSON.stringify({ [OLD]: 'app-notes', '_user/gone': 'app-gone' }))
   store.settings.saveWorkspace({ appSpans: { [OLD]: { cols: 3, rows: 2 } }, focusedApp: { projectId: null, appId: 'notes' } })
-  // A half copy a host stopped mid-carry left beside its place
   mkdirSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'), { recursive: true })
 
   startHost()
   const hub = (mgr as unknown as { apps: { appsHub: { attach(k: AppSessionKey): { current(): { server: string }[] } } } }).apps.appsHub
   liveBuilder = hub.attach({ id: 'builder', kind: 'worker', projectId: null })
-  // A session with no project gets no user-folder app: that is the Assistant's (decision 4)
   expect(liveBuilder.current().map((x) => x.server)).toEqual([])
-  // A running host has read the sessions' attachments already: what the adoption carries must not be hidden behind that read
   const access = (mgr as unknown as { apps: { appAccess: { attached(id: string): unknown[] } } }).apps.appAccess
   expect(access.attached('orch')).toEqual([])
   heldBuilder = mgr.table.meta.get('builder')
@@ -149,7 +132,6 @@ describe('a user-folder app becomes a project in place', () => {
     expect(changed).toBe(1)
   })
 
-  // The Delete project dialog tells such a project from an ordinary one by this (#1301): its folder moves to app-trash/ once nothing can restore it
   it('marks the projects it registered as folders of the user folder, and no other project', async () => {
     const ordinary = join(root, 'ordinary')
     mkdirSync(ordinary, { recursive: true })
@@ -159,14 +141,12 @@ describe('a user-folder app becomes a project in place', () => {
     expect(listed.find((x) => x.path === appDir())).toMatchObject({ name: 'notes', fromUserFolder: true })
     expect(listed.find((x) => x.name === 'helper')).toMatchObject({ fromUserFolder: true })
     expect(listed.find((x) => x.path === ordinary)).not.toHaveProperty('fromUserFolder')
-    // A project added again at the folder, in another spelling, is marked too; one inside it is not (the dialog asks the host, below)
     const first = project()!.id
     await door('projects.delete', { projectId: first })
     store.projects.addProject({ id: 'again', path: join(dataRoot, 'apps', 'NOTES'), name: 'notes' })
     expect(((await door('projects.list', {})) as ProjectInfo[]).find((x) => x.id === 'again')).toMatchObject({ fromUserFolder: true })
     store.projects.addProject({ id: 'inside', path: join(appDir(), 'sub'), name: 'sub' })
     expect(((await door('projects.list', {})) as ProjectInfo[]).find((x) => x.id === 'inside')).not.toHaveProperty('fromUserFolder')
-    // Deleted and given back, nothing of it is left to mark
     await door('projects.delete', { projectId: 'again' })
     expect(((await door('projects.list', {})) as ProjectInfo[]).find((x) => x.id === 'again')).toBeUndefined()
   })
@@ -208,9 +188,7 @@ describe('a user-folder app becomes a project in place', () => {
     expect(store.sessions.listSessions().find((s) => s.id === 'builder')?.projectId).toBe(project()!.id)
     expect(store.trash.isTrashed('trashed')).toBe(true)
     expect(mgr.table.listSessions().find((s) => s.id === 'builder')?.projectId).toBe(project()!.id)
-    // And the windows hear of the move
     expect(emitted).toContainEqual(expect.objectContaining({ type: 'session_created', sessionId: 'builder', session: expect.objectContaining({ projectId: project()!.id }) }))
-    // Its handle, live across the move, is given the project's apps, the app among them as the project's root app
     expect(liveBuilder!.current().map((x) => x.server)).toEqual(['app-notes'])
     expect(JSON.parse(store.settings.appSetting('apps.builders')!)).toEqual({ [OLD]: 'builder', [newKey()]: 'builder' })
   })
@@ -234,13 +212,11 @@ describe('a user-folder app becomes a project in place', () => {
     expect(JSON.parse(store.settings.appSetting('session_app_names:orch')!)).toEqual({ [newKey()]: 'app-notes', '_user/gone': 'app-gone' })
   })
 
-  // #1205: the Assistant is given the user-folder apps, and attaches a root app when it needs one
   it('keeps it attached to the Assistant that had it, under the name it called it by, as an attachment of its own', () => {
     expect(JSON.parse(store.settings.appSetting('session_apps:orch')!)).toEqual([
       { projectId: project()!.id, appId: 'notes', server: 'app-notes', consent: 'none', at: expect.any(Number) },
     ])
     const hub = (mgr as unknown as { apps: { appsHub: { refsFor(k: AppSessionKey): { server: string; ref: { projectId: string | null } }[] } } }).apps.appsHub
-    // helper became a project too, and this Assistant had never seen it: it finds it when it needs it
     expect(hub.refsFor({ id: 'orch', kind: 'orchestrator', projectId: null }).map((h) => [h.server, h.ref.projectId])).toEqual([['app-notes', project()!.id]])
   })
 
@@ -276,14 +252,8 @@ describe('a user-folder app becomes a project in place', () => {
     expect(project()).toMatchObject({ trusted: true })
   })
 
-  /*
-   * #1152's full tier, on Linux: ext4 gives a folder made where one was just removed the same inode, and the same birth
-   * time (a coarse clock; both measured under WSL), so a record bound to the folder's file id took the new folder for the
-   * deleted project's and left it out. Windows and macOS do not hand the id out again at once, so the reuse is made here
-   */
   it("a folder made later under the same name is new even when it has the old folder's file id, as on ext4", async () => {
     await mgr.projects.deletion.deleteProject(project()!.id)
-    // The deleted project's folder stays out
     rt.refresh()
     expect(await adoption.run()).toBe(0)
     rmSync(appDir(), { recursive: true })
@@ -296,10 +266,6 @@ describe('a user-folder app becomes a project in place', () => {
     expect(project()).toMatchObject({ trusted: true })
   })
 
-  /*
-   * #1152's keeper e2e (macOS): a call by the old key `user/<id>` answered "There is no such app". Anything still holding
-   * the old key (an older window during a swap, a stored name, a script) reaches the project's app
-   */
   it('its old key user/<id> still reaches it, until its project is deleted', async () => {
     const old = { projectId: null, appId: 'notes' }
     const now = { projectId: project()!.id, appId: 'notes' }
@@ -309,7 +275,6 @@ describe('a user-folder app becomes a project in place', () => {
     expect(out.error ?? '').not.toContain('no such app')
     expect(rt.runs(old).map((r) => r.id)).toEqual(rt.runs(now).map((r) => r.id))
     expect(rt.resolve({ projectId: null, appId: 'helper' })).toEqual({ projectId: store.projects.listProjects().find((p) => p.name === 'helper')!.id, appId: 'helper' })
-    // Deleting the project ends it
     await mgr.projects.deletion.deleteProject(now.projectId)
     rt.refresh()
     expect(rt.exists(old)).toBe(false)
@@ -323,21 +288,11 @@ describe('a user-folder app becomes a project in place', () => {
   })
 })
 
-/*
- * #1204: a deleted project that a user-folder app had become left its folder in `<data>/apps/`, listed nowhere (the
- * user folder skips adopted folders, no project points at it) and removable by nothing, with what it kept beside it.
- * It is given back once nothing in the session archive can restore the project: to `app-trash/`, as a removed user-folder app.
- */
-/**
- * What deleting a project may do to its folder (#1301, `projects.deleteOutlook`): the Delete project dialog asks when it opens, with
- * the real-path matching the give-back uses, where the list's mark goes by spelling.
- */
 describe('what deleting a project may do to its folder', () => {
   const door = (name: string, params: unknown) =>
     createRpcHandler(mgr, new Map(), { externalApps: rt, deleteOutlook: (id) => adoption.outlook(id) })(name as never, params)
   const outlook = async (projectId: string) => ((await door('projects.deleteOutlook', { projectId })) as { folder: string }).folder
   const gone = async () => {
-    // The adopted project deleted: its builder is in the session archive, so the folder stays where it is
     await door('projects.delete', { projectId: project()!.id })
     expect(existsSync(appDir())).toBe(true)
   }
@@ -385,7 +340,6 @@ describe('what deleting a project may do to its folder', () => {
     expect(await outlook('inside')).toBe('around_may_move')
   })
 
-  // Not called an app folder: the give-back counts such a path as at the folder, but nothing says it is one
   it.runIf(process.platform === 'win32')('says it is not sure of a path it cannot resolve: a UNC path, a drive that is not there', async () => {
     await gone()
     store.projects.addProject({ id: 'share', path: '\\\\server\\share\\notes', name: 'notes' })
@@ -401,7 +355,6 @@ describe('what deleting a project may do to its folder', () => {
     store.projects.addProject({ id: 'elsewhere', path: elsewhere, name: 'elsewhere' })
     expect(await outlook('elsewhere')).toBe('stays')
     await gone()
-    // The adopted project is gone, its folder waits in the session archive's hold: a project elsewhere is still not one of it
     expect(await outlook('elsewhere')).toBe('stays')
   })
 
@@ -431,24 +384,20 @@ describe('a deleted project gives its folder back', () => {
   const trashed = () => (existsSync(join(dataRoot, 'app-trash')) ? readdirSync(join(dataRoot, 'app-trash')) : [])
   const helperDir = () => join(dataRoot, 'apps', 'helper')
   const helperProject = () => store.projects.listProjects().find((p) => p.path === helperDir())!.id
-  /** The doors that delete a project and delete all archived sessions, as main.ts wires them; `settling` is the give-back they started */
   let settling: Promise<void> = Promise.resolve()
   const door = (name: string, params: unknown) =>
     createRpcHandler(mgr, new Map(), { externalApps: rt, settleDeletedProjects: () => (settling = adoption.settle()) })(name as never, params)
 
   it('keeps it while a session of the project is in the session archive; gives it back, with its data, once none is', async () => {
     const pid = project()!.id
-    // What the app wrote as the project's app, after its state was carried from the old key
     writeFileSync(join(dataRoot, 'app-data', pid, 'notes', 'state.json'), '{"count":9}')
     writeFileSync(join(dataRoot, 'app-logs', pid, 'notes.log'), 'project log\n')
     await door('projects.delete', { projectId: pid })
     await settling
-    // The builder was archived with the project, which names the folder
     expect(existsSync(join(appDir(), MANIFEST_FILE))).toBe(true)
     expect(adopted().notes).toBeDefined()
     expect(trashed()).toEqual([])
 
-    // A previous build served after a rollback and wrote under the old key only: this exists nowhere else
     writeFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'rollback.json'), 'only here')
     await door('trash.purge', { sessionId: 'builder' })
     await settling
@@ -457,13 +406,11 @@ describe('a deleted project gives its folder back', () => {
     expect(trashed().sort()).toEqual([entry, `${entry}-user-data`])
     expect(existsSync(join(dataRoot, 'app-trash', entry, MANIFEST_FILE))).toBe(true)
     expect(adopted().notes).toBeUndefined()
-    // What it kept went back to the user-folder key, the project's copy in place of the one it was carried from
     expect(readFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), 'utf8')).toBe('{"count":9}')
     expect(readFileSync(join(dataRoot, 'app-logs', '_user', 'notes.log'), 'utf8')).toBe('project log\n')
     expect(existsSync(join(dataRoot, 'app-versions', '_user', 'notes', '100-abc', 'meta.json'))).toBe(true)
     expect(existsSync(join(dataRoot, 'app-data', pid))).toBe(false)
     expect(readdirSync(join(dataRoot, 'app-data', '_user')).filter((n) => n.includes('.carry-'))).toEqual([])
-    // And nothing the old key held is gone: it is beside the folder, the logs and versions too, where no sweep looks
     const kept = join(dataRoot, 'app-trash', `${entry}-user-data`)
     expect(readFileSync(join(kept, 'app-data', 'notes', 'rollback.json'), 'utf8')).toBe('only here')
     expect(readFileSync(join(kept, 'app-data', 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
@@ -473,7 +420,6 @@ describe('a deleted project gives its folder back', () => {
     rt.sweepCarryLeftovers()
     expect(readFileSync(join(kept, 'app-data', 'notes', 'rollback.json'), 'utf8')).toBe('only here')
 
-    // Put back into the user folder, it is a new project with its data
     renameSync(join(dataRoot, 'app-trash', entry), appDir())
     rt.refresh()
     expect(await adoption.run()).toBe(1)
@@ -496,7 +442,6 @@ describe('a deleted project gives its folder back', () => {
     const pid = project()!.id
     await door('projects.delete', { projectId: pid })
     await settling
-    // The person adds the folder again, spelled another way (Windows and macOS fold case): a new project there
     store.projects.addProject({ id: 'again', path: join(dataRoot, 'apps', 'NOTES'), name: 'notes' })
     await door('trash.empty', {})
     await settling
@@ -504,7 +449,6 @@ describe('a deleted project gives its folder back', () => {
     expect(adopted().notes).toBeDefined()
     expect(readFileSync(join(dataRoot, 'app-data', '_user', 'notes', 'state.json'), 'utf8')).toBe('{"count":7}')
     expect(trashed()).toEqual([])
-    // That project deleted too, with nothing of either in the session archive: the folder is given back
     rt.refresh()
     await door('projects.delete', { projectId: 'again' })
     await settling
@@ -515,11 +459,9 @@ describe('a deleted project gives its folder back', () => {
   it("a host stopped between setting the old copy aside and moving the project's in leaves both; the next return finishes", () => {
     const pid = project()!.id
     const keep = join(dataRoot, 'app-trash', 'notes-1-user-data')
-    // As the first rename leaves them: the old key's copy set aside, the project's not moved yet
     mkdirSync(join(keep, 'app-data'), { recursive: true })
     renameSync(join(dataRoot, 'app-data', '_user', 'notes'), join(keep, 'app-data', 'notes'))
     writeFileSync(join(keep, 'app-data', 'notes', 'rollback.json'), 'only here')
-    // The next start sweeps what interrupted carries left; the set-aside copy is not one of them
     rt.sweepCarryLeftovers()
     expect(readFileSync(join(keep, 'app-data', 'notes', 'rollback.json'), 'utf8')).toBe('only here')
     returnAppFiles(dataRoot, `${pid}/notes`, '_user/notes', join(dataRoot, 'app-trash', 'notes-2-user-data'))
@@ -548,7 +490,6 @@ describe('a deleted project gives its folder back', () => {
     await settling
     mkdirSync(join(appDir(), 'ui'))
     store.projects.addProject({ id: 'inside', path: join(appDir(), 'ui'), name: 'ui' })
-    // A sibling whose name only starts the same is not inside it
     store.projects.addProject({ id: 'sibling', path: join(dataRoot, 'apps', 'notes-site'), name: 'notes-site' })
     await door('trash.empty', {})
     await settling
@@ -602,7 +543,6 @@ describe('a deleted project gives its folder back', () => {
     writeFileSync(join(dataRoot, 'app-data', pid, 'helper', 'state.json'), 'project data')
     await mgr.projects.deletion.deleteProject(pid)
     rt.refresh()
-    // Another folder of the same name, made by hand meanwhile, with data of its own: it carries no mark of the adoption
     rmSync(helperDir(), { recursive: true })
     plantUserApp('helper')
     writeFileSync(join(helperDir(), 'mine.txt'), 'keep me')
@@ -614,14 +554,12 @@ describe('a deleted project gives its folder back', () => {
     expect(readFileSync(join(dataRoot, 'app-data', '_user', 'helper', 'state.json'), 'utf8')).toBe('hand-made data')
     expect(readFileSync(join(dataRoot, 'app-data', pid, 'helper', 'state.json'), 'utf8')).toBe('project data')
     expect(trashed()).toEqual([])
-    // It became a project of its own
     expect(adopted().helper).toMatchObject({ projectId: helperProject() })
     expect(helperProject()).not.toBe(pid)
   })
 
   it('a give-back that fails is tried again while the host runs', async () => {
     const retrying = new UserAppAdoption({ rt, store, sessionsMoved: () => {}, changed: () => {}, retryMs: 20 })
-    // The session archive folder cannot be made (a file holds its name): the folder cannot move, as one in use on Windows cannot
     writeFileSync(join(dataRoot, 'app-trash'), 'in the way')
     await mgr.projects.deletion.deleteProject(helperProject())
     rt.refresh()
@@ -634,14 +572,12 @@ describe('a deleted project gives its folder back', () => {
   })
 
   it('does nothing before the host is ready; its first run, once ready, gives back what is waiting', async () => {
-    // A new host on its way up: a swap may still hand back to the build serving now, so nothing moves yet
     const early = new UserAppAdoption({ rt, store, sessionsMoved: () => {}, changed: () => {} })
     await mgr.projects.deletion.deleteProject(helperProject())
     rt.refresh()
     await early.settle()
     expect(existsSync(join(helperDir(), MANIFEST_FILE))).toBe(true)
     expect(adopted().helper).toBeDefined()
-    // Ready: a project deleted before this build, or while the host was down, is given back by the first run
     expect(await early.run()).toBe(0)
     expect(existsSync(helperDir())).toBe(false)
     expect(adopted().helper).toBeUndefined()
@@ -657,11 +593,9 @@ describe('what is not moved, and when', () => {
     expect(store.projects.listProjects().map((p) => p.name).sort()).toEqual(['helper', 'notes'])
     const left = rt.list().filter((a) => a.projectId === null)
     expect(left.map((a) => [a.appId, a.status])).toEqual([['broken', 'invalid'], ['notes-copy', 'invalid']])
-    // One runnable app of the id, the one adopted
     expect(rt.list().filter((a) => a.appId === 'notes' && a.status !== 'invalid')).toHaveLength(1)
   })
 
-  // #1707: the files of an app that does not answer (a link into a share that is not there) fail the carry within a bound
   it('an app whose files cannot be carried stays in the user folder, with no project, no mark and nothing recorded, and is not tried again this run', async () => {
     plantUserApp('slow')
     rt.refresh()
@@ -677,7 +611,6 @@ describe('what is not moved, and when', () => {
     expect(carry).toHaveBeenCalledTimes(1)
   })
 
-  // The copy no longer holds the host, so the person can act while it runs
   it('carries the files again for a project added at the folder while they were carried, so they are the one the store moves them to', async () => {
     plantUserApp('busy')
     rt.refresh()
@@ -713,7 +646,6 @@ describe('what is not moved, and when', () => {
     expect(existsSync(join(dataRoot, 'app-data', '_user', 'helper.carry-0b7c2e4a-1f3d-4c5b-9a8e-123456789abc'))).toBe(false)
   })
 
-  // Read as text: the adoption awaits only file moves and the app runtime, which nothing outside the host can hold pending
   it('runs once the host is ready, where the steps a swap left for later run, not while it starts', () => {
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
     const ready = main.indexOf('hostStdout.line(JSON.stringify({ ready: true')
@@ -735,7 +667,6 @@ describe('an app an earlier build imported and the person never enabled', () => 
   })
 })
 
-/** The project a user-folder app became, by its app id */
 function project2(id: string): string | undefined {
   return store.projects.listProjects().find((p) => p.path === join(dataRoot, 'apps', id))?.id
 }

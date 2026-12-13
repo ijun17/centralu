@@ -3,7 +3,6 @@ import { localUsageReader, softRead } from './usage-read.js'
 import { DAY_MS } from '../kernel/time-constants.js'
 import type { LocalUsage } from './contract.js'
 
-/** A read whose end the test decides, so no wall-clock wait is needed */
 function gate<T>() {
   let resolve!: (v: T) => void
   let reject!: (e: Error) => void
@@ -35,7 +34,6 @@ describe('a usage read that is a command run (#1623)', () => {
     const ask = softRead({ read, fallback: () => 'none', freshMs: 1000, failMs: 1000, softMs: 50, now: () => clock })
     expect(await ask()).toEqual(answer('old'))
     clock = 2000
-    // Stale: returned at once, marked provisional (the read behind it is going on)
     expect(await ask()).toEqual(answer('old', true))
     expect(read).toHaveBeenCalledTimes(2)
     g.resolve('new')
@@ -47,7 +45,6 @@ describe('a usage read that is a command run (#1623)', () => {
     const ask = softRead({ read: () => g.promise, fallback: () => 'none', freshMs: 60_000, failMs: 1000, softMs: 10 })
     expect(await ask()).toEqual(answer('none', true))
     g.resolve('Free')
-    // What the command read is kept; the fallback never was
     await vi.waitFor(async () => expect(await ask()).toEqual(answer('Free')))
   })
 
@@ -59,7 +56,6 @@ describe('a usage read that is a command run (#1623)', () => {
     const settled = ask({ settle: true })
     g.resolve('Free')
     expect(await settled).toEqual(answer('Free'))
-    // One command run served the soft ask, the settle and the next ask
     expect(read).toHaveBeenCalledTimes(1)
   })
 
@@ -106,13 +102,11 @@ describe('a usage read that is a command run (#1623)', () => {
     let release: (v: string) => void = () => {}
     const read = vi.fn(() => new Promise<string>((resolve) => (release = resolve)))
     const ask = softRead({ read, fallback: () => 'none', freshMs: 60_000, failMs: 1000, softMs: 50, now: () => clock })
-    // Stamped an hour ahead of this clock: no seed, so not the answer that would carry that time (the fallback stands in)
     expect(await ask({ seed: { value: 'old', at: clock + 3_600_000 } })).toEqual(answer('none', true))
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
     const settled = ask({ settle: true })
     release('new')
     expect(await settled).toEqual(answer('new'))
-    // The read now dated at the clock's time stands as the kept answer
     expect(await ask()).toEqual(answer('new'))
   })
 
@@ -123,7 +117,6 @@ describe('a usage read that is a command run (#1623)', () => {
     const ask = softRead({ read, fallback: () => 'none', freshMs: 60_000, failMs: 1000, softMs: 50, now: () => clock })
     expect(await ask()).toEqual(answer('old'))
     clock = 100
-    // Read at 10 000, now 100: not the held answer while the new read goes on
     expect(await ask()).toEqual(answer('none', true))
     expect(read).toHaveBeenCalledTimes(2)
     g.resolve('new')
@@ -161,7 +154,6 @@ describe('a usage read that is a command run (#1623)', () => {
     const ask = softRead({ read, fallback: () => 'none', freshMs: 10, failMs: 1000, softMs: 5, now: () => clock })
     await ask()
     clock = 11
-    // A run that takes minutes: every ask in between is the last good answer, at once, and none starts a second run
     for (clock = 11; clock < 300_000; clock += 60_000) expect(await ask()).toEqual(answer('old', true))
     expect(read).toHaveBeenCalledTimes(2)
     g.resolve('new')
@@ -189,12 +181,10 @@ describe('a usage read that is a command run (#1623)', () => {
     const g = gate<string>()
     const read = vi.fn(() => g.promise)
     const ask = softRead({ read, fallback: () => 'none', freshMs: 60_000, failMs: 1000, softMs: 5, now: () => clock })
-    // A day old: not fresh, so it is read again, but the asker does not wait for that (nor get the empty fallback)
     expect(await ask({ seed: { value: 'kept', at: clock - DAY_MS } })).toEqual(answer('kept', true))
     expect(read).toHaveBeenCalledTimes(1)
     g.resolve('new')
     await vi.waitFor(async () => expect(await ask()).toEqual(answer('new')))
-    // The process's own answer wins over a seed offered later
     expect(await ask({ seed: { value: 'kept', at: clock - DAY_MS } })).toEqual(answer('new'))
   })
 
@@ -209,7 +199,6 @@ describe('a usage read that is a command run (#1623)', () => {
     const settled = ask({ settle: true })
     g.resolve('new')
     expect(await settled).toEqual(answer('new'))
-    // One run served both askers
     expect(read).toHaveBeenCalledTimes(2)
   })
 
@@ -254,7 +243,6 @@ describe('a usage read that is a command run (#1623)', () => {
     const seed = { totals: { scope: 'all time', asOf: 5, rows: [] } }
     const ask = localUsageReader({ read: () => g.promise, fallback: () => ({}), freshMs: 60_000, failMs: 1000, softMs: 10, now: () => 10_000_000 })
     expect(await ask({ seed })).toEqual({ ...seed, provisional: true })
-    // Without `asOf` nothing says how old it is, so it is not shown as an answer
     const other = localUsageReader({ read: () => g.promise, fallback: () => ({}), freshMs: 60_000, failMs: 1000, softMs: 10 })
     expect(await other({ seed: { totals: { scope: 'all time', rows: [] } } })).toEqual({ provisional: true })
   })

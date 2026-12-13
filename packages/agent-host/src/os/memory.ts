@@ -59,42 +59,19 @@ import { abortReason, asError, errnoCode, isMissing } from './errors.js'
 import { copyTreeAsync, copyTreeSync } from './copy.js'
 import { runChild } from './run.js'
 
-/**
- * The OS in memory (#1599, docs/plans/os-layer.md §7.1): a file tree, process table and clock following Windows' or POSIX
- * (Linux's) rules on any OS, so logic tests run on it and `real.test.ts` holds it to the real OS (measured on Windows 11, Node
- * 22). Windows: `\` or `/`, drives, case kept and ignored, paths normalized by name before reading (`a\link\..` is `a`); a
- * symlink needs a right (`symlinks: false` refuses with `EPERM`), a junction needs none and is always absolute. A running
- * process's working folder cannot be renamed or removed (`EBUSY`; `rmSync` says `EPERM` from Node 23), nor a folder with
- * something held open below it renamed; a file open in this process can be renamed and deleted but not replaced; a running
- * program's file can be renamed but not deleted or replaced. Only TERM, KILL, INT and QUIT end a Windows process
- * (`signalRefusal`) and `stop` ends the child then its tree, parents first (code 1, as `taskkill /F`). Time moves only by
- * `clock.advance(ms)`. Not modeled: 8.3 and reserved names, ADS, UNC shares, `\\?\` paths, permissions beyond the mode bits,
- * hard links to folders, file locking between processes, PTYs, an `'overlapped'` fd 3, SQLite (`ENOSYS`), a disk's size
- */
-
-/** The free space every disk in memory reports: 1 TiB, more than anything a test writes */
 const FREE_BYTES = 2 ** 40
 
 export type ProgramContext = {
   readonly args: readonly string[]
-  /** What the host writes; ended when the host ends its stdin */
   readonly stdin: Readable
   readonly stdout: Writable
   readonly stderr: Writable
-  /** Starts a child of this program (in its group unless `contained`) */
   start(command: string, args: readonly string[], options?: StartOptions): OsChild
-  /** Called for a signal before it ends the process; answer true to trap it (POSIX; never SIGKILL, never on Windows) */
   onSignal(listener: (signal: NodeJS.Signals) => boolean | void): void
-  /** Aborted when the process ends, however it ends */
   readonly ended: AbortSignal
 }
 
-/** A program: its exit code, or nothing for 0. Throwing writes the error to stderr and exits 1. */
 type Program = (ctx: ProgramContext) => number | void | Promise<number | void>
-/**
- * A program `runSync` can run: it answers at once, with its output as text (UTF-8) or bytes (a tool writing in a
- * console code page), and `ms`, how long it would take, for `timeoutMs`
- */
 type SyncProgram = (ctx: { args: readonly string[]; cwd: string; env: Env; input: string }) => {
   code?: number
   stdout?: string | Uint8Array
@@ -102,11 +79,9 @@ type SyncProgram = (ctx: { args: readonly string[]; cwd: string; env: Env; input
   ms?: number
 }
 
-/** spawnSync's `maxBuffer` when none is given */
 const SYNC_MAX_BUFFER = 1024 * 1024
 
 interface MemoryPrograms {
-  /** Puts a program's file at `path` (folders made as needed) and runs `program` when it is started */
   add(path: string, program: Program, options?: { sync?: SyncProgram }): void
 }
 
@@ -122,9 +97,7 @@ type ProcessRow = {
 }
 
 interface MemoryClock extends OsClock {
-  /** Moves time on by `ms`, firing each timer that comes due in order, and letting what it starts run */
   advance(ms: number): Promise<void>
-  /** Timers waiting */
   pending(): number
 }
 
@@ -132,15 +105,12 @@ export interface MemoryOs extends Os {
   readonly family: OsFamily
   readonly programs: MemoryPrograms
   readonly clock: MemoryClock
-  /** Every process started, in order */
   processTable(): readonly ProcessRow[]
 }
 
 export type MemoryOsOptions = {
   as: OsFamily
-  /** Windows: more drive letters than C; POSIX: folders that are volumes of their own (a rename across is `EXDEV`) */
   volumes?: readonly string[]
-  /** Windows: whether this account may make a symlink (an administrator, Developer Mode). Default true. */
   symlinks?: boolean
 }
 
@@ -162,7 +132,6 @@ type DirNode = Meta & {
 type LinkNode = Meta & { kind: 'link'; target: string; junction: boolean }
 type Node = FileNode | DirNode | LinkNode
 
-/** Where a path leads: the folder it is in, its name there, and the node when there is one; `dirOnly` for `name/` on POSIX */
 type Found = {
   parent: DirNode
   name: string
@@ -172,7 +141,6 @@ type Found = {
   dirOnly?: boolean
 }
 
-/** Characters Windows refuses in a name (measured: `a*b` is ENOENT to write or read, EINVAL to make a folder) */
 const refusedOnWindows = (name: string) =>
   /[<>"|?*]/.test(name) || [...name].some((c) => c.charCodeAt(0) < 0x20)
 
@@ -231,7 +199,6 @@ function fsError(code: string, syscall: string, path?: string, dest?: string): O
   })
 }
 
-/** One of Node's own errors (not an errno one) */
 function nodeError(code: string, message: string, syscall: string, path: string): OsError {
   return Object.assign(new Error(message), { code, syscall, path })
 }
@@ -241,19 +208,15 @@ const later = (fn: () => void) => void setImmediate(fn)
 export function memoryOs(options: MemoryOsOptions): MemoryOs {
   const family = options.as
   const windows = family === 'windows'
-  // How finely `utimes` keeps a time, and the code `rmSync` gives for a busy folder: as the running Node's
   const precision = timePrecision(family)
   const nativeRmSync = rmSyncImplementation() === 'native'
   const HOME = windows ? 'C:\\Users\\person' : '/home/person'
-  // The host's working folder
   const cwd = HOME
-  // Relative paths are read from this OS's working folder, never from the one of the process running the tests
   const P: PlatformPath = pathRulesFrom(family, () => cwd)
   const traits = traitsOf(family)
   const fold = (name: string) => foldCase(name, family)
   const canSymlink = options.symlinks ?? true
 
-  // ---- time ----
   let nowMs = Date.UTC(2026, 0, 1)
   let timerSeq = 0
   const timers: Array<{ at: number; seq: number; fn: () => void }> = []
@@ -293,7 +256,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     pending: () => timers.length,
   }
 
-  // ---- the tree ----
   let inoSeq = 1000n
   const meta = (dev: bigint, perm: number): Meta => {
     const t = nowNs()
@@ -326,7 +288,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     n.ctimeNs = n.mtimeNs
   }
 
-  /** A path as the OS reads it: the root it starts from and its names */
   function parse(p: string, syscall: string): { root: DirNode; rootPath: string; parts: string[] } {
     if (typeof p !== 'string' || p === '') throw fsError('ENOENT', syscall, String(p))
     if (windows) {
@@ -336,7 +297,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       const node = drive ? roots.get(drive.toLowerCase()) : undefined
       if (!drive || !node) throw fsError('ENOENT', syscall, p)
       const parts = full.slice(root.length).split('\\').filter(Boolean)
-      // A name Windows refuses (`a*b`): not there to read or write (ENOENT), invalid to make a folder of (EINVAL)
       if (parts.some(refusedOnWindows)) throw fsError(syscall === 'mkdir' ? 'EINVAL' : 'ENOENT', syscall, p)
       return { root: node, rootPath: `${drive.toUpperCase()}:\\`, parts }
     }
@@ -344,11 +304,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     return { root: posixRoot, rootPath: '/', parts: full.split(posix.sep).filter((s) => s !== '') }
   }
 
-  /**
-   * Where `p` leads; `follow` follows a link in the last name too. Throws for a missing folder on the way. On POSIX a
-   * trailing `/` names a folder: the last name is followed, and is `ENOTDIR` when it is not one (`file/`), as Linux
-   * answers; Windows reads `file\` as `file`.
-   */
   function lookup(p: string, follow: boolean, syscall: string, hops = 0): Found {
     const trailing = !windows && typeof p === 'string' && p.length > 1 && p.endsWith('/')
     const f = lookupName(p, follow || trailing, syscall, hops)
@@ -420,11 +375,9 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       if (node.kind !== 'dir') throw fsError(windows ? 'ENOENT' : 'ENOTDIR', syscall, p)
       dir = node
     }
-    // The root itself
     return at(root, '', root, [], [])
   }
 
-  /** `lookup`, or null when a folder on the way (or the link's target) is missing */
   const lookupOrNull = (p: string, syscall: string, follow = false): Found | null => {
     try {
       return lookup(p, follow, syscall)
@@ -440,7 +393,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     return f.node
   }
 
-  // ---- what Windows holds ----
   const openFiles = new Map<Node, number>()
   const heldDirs = new Map<Node, number>()
   const watchedDirs = new Map<Node, number>()
@@ -462,7 +414,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     below(dir, (n) => openFiles.has(n) || heldDirs.has(n) || watchedDirs.has(n) || runningFiles.has(n))
   const busyTree = (n: Node) => heldDirs.has(n) || (n.kind === 'dir' && below(n, (x) => heldDirs.has(x)))
 
-  // ---- watches ----
   type Watch = {
     dir: DirNode
     recursive: boolean
@@ -499,7 +450,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     if (e?.node.kind === 'file') e.node.nlink--
   }
 
-  // ---- files ----
   const statOf = (n: Node): OsStats => {
     const type = n.kind === 'dir' ? STAT_DIR : n.kind === 'file' ? STAT_FILE : STAT_LINK
     const perm = windows
@@ -568,7 +518,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       if (f.node.kind !== 'dir') throw fsError('ENOTDIR', 'scandir', dir)
       return sortedEntries(f.node).map((e) => dirent(e.name, e.node, dir))
     }
-    // Breadth first and never into a link, by the one rule the real OS follows too
     const listed = o?.recursive
       ? listRecursive(p, entriesOf, (...s) => P.join(...s))
       : entriesOf(p).map((entry) => ({ rel: entry.name, entry }))
@@ -586,17 +535,11 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
   const bytes = (data: string | Uint8Array) =>
     typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data)
 
-  /**
-   * A file without its owner's write bit cannot be written: on Windows that is the read-only attribute, `EPERM` (to
-   * write, append, open for writing, copy or rename onto it; it can still be renamed away and removed); on POSIX the
-   * mode, `EACCES` for the owner the host runs as (never root)
-   */
   const readOnly = (n: Node) => n.kind === 'file' && (n.perm & 0o200) === 0
   const refuseReadOnly = (n: Node, syscall: string, p: string) => {
     if (readOnly(n)) throw fsError(windows ? 'EPERM' : 'EACCES', syscall, p)
   }
 
-  /** The file at `p` for writing, made when missing; `exclusive` refuses one there */
   function fileForWrite(
     p: string,
     syscall: string,
@@ -611,7 +554,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       refuseReadOnly(f.node, syscall, p)
       return f.node
     }
-    // `name/` names a folder: a file is not made under it (Linux)
     if (f.dirOnly) throw fsError('EISDIR', syscall, p)
     if (f.parent.kind !== 'dir') throw fsError('ENOENT', syscall, p)
     const n = newFile(f.parent.dev, Buffer.alloc(0), (o.mode ?? 0o666) & ~0o022)
@@ -629,8 +571,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
   }
 
   function mkdir(p: string, o: MkdirOptions = {}, parentOf?: string) {
-    // A link in the name's place is taken (EEXIST), even one that leads nowhere; `mkdir -p` follows it, to a folder
-    // (done), to anything else (EEXIST) or nowhere (ENOENT), as Node does on Linux and Windows alike
     const named = lookupOrNull(p, 'mkdir')
     if (named?.node?.kind === 'link') {
       if (!o.recursive) throw fsError('EEXIST', 'mkdir', p)
@@ -645,13 +585,11 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     } catch (e) {
       const up = P.dirname(p)
       if (!o.recursive || errnoCode(e) !== 'ENOENT' || up === p) throw e
-      // A folder on the way is missing: made first, as `mkdir -p` does
       mkdir(up, o, parentOf ?? p)
       f = lookup(p, true, 'mkdir')
     }
     if (f.node) {
       if (o.recursive && f.node.kind === 'dir') return
-      // A file on the way of `mkdir -p` (Windows reads it as missing, then finds it there): ENOTDIR, as on Linux
       if (parentOf !== undefined) throw fsError('ENOTDIR', 'mkdir', parentOf)
       throw fsError('EEXIST', 'mkdir', p)
     }
@@ -689,7 +627,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     if (a.node === b.node) {
       const sameEntry = a.parent === b.parent && fold(a.name) === fold(b.name)
       if (sameEntry) {
-        // The same file under another case on Windows: its name is stored as now written
         const written = P.basename(to)
         if (windows && written !== a.name) {
           a.parent.entries.delete(fold(a.name))
@@ -698,12 +635,10 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
         }
         return
       }
-      // Two hard links to one file: Windows takes the name away (one link left), POSIX does nothing (rename(2))
       if (windows) unlinkEntry(a.parent, a.name)
       return
     }
     const src = a.node
-    // Into itself: Windows refuses with EPERM, Linux with EINVAL
     if (src.kind === 'dir' && inside(src, b.parent))
       throw fsError(windows ? 'EPERM' : 'EINVAL', 'rename', from, to)
     if (windows && src.kind === 'dir') {
@@ -811,7 +746,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     const n = fileForWrite(to, 'copyfile', { mode: src.perm })
     n.data = Buffer.from(src.data)
     touch(n)
-    // Windows' CopyFile keeps the source's change time
     if (windows) n.mtimeNs = src.mtimeNs
   }
 
@@ -828,7 +762,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     n.ctimeNs = nowNs()
   }
 
-  // ---- descriptors ----
   const constants = windows ? WINDOWS_CONSTANTS : POSIX_CONSTANTS
   type Fd = {
     node: FileNode | DirNode
@@ -860,7 +793,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       const found = lookup(p, !noFollow, 'open')
       if (!found.node) throw fsError('ENOENT', 'open', p)
       if (found.node.kind === 'link') throw fsError('ELOOP', 'open', p)
-      // A folder opens (to fsync it); for writing too on Windows, not on POSIX. It reads as EISDIR
       if (found.node.kind === 'dir' && !windows && access !== constants.O_RDONLY)
         throw fsError('EISDIR', 'open', p)
       if (access !== constants.O_RDONLY) refuseReadOnly(found.node, 'open', p)
@@ -874,7 +806,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       append: (f & constants.O_APPEND) !== 0,
       pos: 0,
     })
-    // An open folder holds nothing on Windows: it is opened to share its deletion too
     if (node.kind === 'file') hold(openFiles, node)
     return fd
   }
@@ -895,7 +826,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     if (d.node.kind !== 'file') throw fsError('EISDIR', 'read')
     const at = position ?? d.pos
     const n = Math.max(0, Math.min(length, d.node.data.length - at))
-    // At or past the end (a log truncated under a reader): 0 bytes, as the OS answers
     if (n === 0) return 0
     d.node.data.copy(buffer, offset, at, at + n)
     if (position === null) d.pos += n
@@ -921,7 +851,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     fds.delete(fd)
     if (d.node.kind === 'file') release(openFiles, d.node)
   }
-  /** Another descriptor on the same file (a child's copy of one it was given) */
   function dupFd(fd: number): number {
     const d = fdOf(fd, 'dup')
     const copy = fdSeq++
@@ -986,7 +915,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     try {
       return statOf(existing(p, follow, syscall))
     } catch (e) {
-      // Node's `throwIfNoEntry` hides ENOENT only: a path through a file still throws ENOTDIR (measured on Linux)
       if (o?.throwIfNoEntry === false && errnoCode(e) === 'ENOENT') return undefined
       throw e
     }
@@ -1023,7 +951,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
   const fchmod = (fd: number, mode: number) => {
     const n = fdOf(fd, 'fchmod').node
     n.perm = windows ? (mode & 0o200 ? 0o666 : 0o444) : mode & 0o7777
-    // Windows keeps the change time, as chmod does not (measured on Windows 11 with Node 22, the contract)
     if (!windows) n.ctimeNs = nowNs()
   }
   const handle = (fd: number): OsFileHandle => ({
@@ -1104,9 +1031,7 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     writeSync: writeFd,
     fstatSync: fstat,
     fchmodSync: fchmod,
-    // Nothing here is ever unwritten: only the descriptor is checked
     fsyncSync: (fd) => void fdOf(fd, 'fsync'),
-    // As above, so only what the real one opens is checked: nothing on Windows, which has no sync of a folder
     fsyncDirSync: (p) => {
       if (!windows) existing(p, true, 'open')
     },
@@ -1123,7 +1048,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     watch,
     promises,
   }
-  // ---- the environment ----
   const vars = new Map<string, string>()
   const defaults: Env = windows
     ? {
@@ -1160,7 +1084,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     username: 'person',
     cwd: () => cwd,
   }
-  // The folders every machine of the family has
   for (const dir of windows
     ? [HOME, env.temp, `${HOME}\\AppData\\Roaming`, 'C:\\Windows\\System32', 'C:\\Program Files\\nodejs']
     : [HOME, '/tmp', '/usr/bin', '/usr/local/bin', '/bin', '/dev']) {
@@ -1175,7 +1098,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     }
   const devNull = windows ? '\\\\.\\nul' : '/dev/null'
 
-  // ---- processes ----
   type Proc = {
     row: ProcessRow
     traps: Array<(signal: NodeJS.Signals) => boolean | void>
@@ -1196,7 +1118,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
 
   const programKey = (path: string) => pathKey(path, family, cwd)
 
-  /** The program file `command` names, as the OS would find it from `cwdPath` and `childEnv` */
   function findProgram(
     command: string,
     cwdPath: string,
@@ -1213,7 +1134,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     const withExts = (p: string) => programCandidates(p, family)
     if (/[\\/]/.test(command)) candidates.push(...withExts(P.resolve(cwdPath, command)))
     else if (windows) {
-      // Windows' process creation looks in the working folder first, then PATH (libuv's search_path)
       candidates.push(...withExts(win32.join(cwdPath, command)))
       for (const dir of (envValue(childEnv, 'PATH', family) ?? '').split(';').filter(Boolean))
         candidates.push(...withExts(win32.join(dir.replaceAll('"', ''), command)))
@@ -1246,10 +1166,8 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       super()
       this.spawnedAt = at
       this.exited = new Promise((resolve) => (this.settle = resolve))
-      // `exited` carries a start that failed, as the real child's does: an `'error'` nobody listens to is no crash
       this.on('error', () => {})
     }
-    /** The family's rule for which signals are sent (`signalRefusal`); a refused one throws and ends nothing */
     kill(signal: NodeJS.Signals = 'SIGTERM'): boolean {
       const refused = signalRefusal(signal, family)
       if (refused === 'ERR_UNKNOWN_SIGNAL') throw signalError(signal, refused)
@@ -1257,20 +1175,12 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       if (!p || !p.row.alive) return false
       if (refused) throw signalError(signal, refused)
       this.killed = true
-      // Node reports a Windows child it ended with the signal it was sent
       deliver(p, signal, { code: null, signal })
       return true
     }
-    unref(): void {
-      // Nothing keeps a test's process alive but the test
-    }
+    unref(): void {}
   }
 
-  /**
-   * A signal the family sends (`signalRefusal` has passed it) to a process. Windows ends it at once, as `exit` says
-   * (a child's own `kill`: no code and the signal; `process.kill` by pid: code 1, as Windows reports a process ended from
-   * outside). POSIX lets a program trap it (never KILL), does nothing for one ignored by default, else ends it.
-   */
   function deliver(p: Proc, signal: NodeJS.Signals, windowsExit: OsExit = { code: 1, signal: null }) {
     if (!p.row.alive) return
     if (windows) return p.terminate(windowsExit)
@@ -1279,10 +1189,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     p.terminate({ code: null, signal })
   }
 
-  /**
-   * An output pipe and the processes that hold its writing end: it ends only when the last one has, so a grandchild
-   * given its parent's stdout (`'inherit'`) holds the host's pipe open after the child has exited, as on a real OS
-   */
   type OutPipe = { stream: PassThrough; holders: number; onEnd: Array<() => void> }
   const holdPipe = (pipe: OutPipe) => (pipe.holders++, pipe)
   const releasePipe = (pipe: OutPipe) => {
@@ -1299,7 +1205,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     parentGroup: number,
     parentPipes?: { stdout: OutPipe; stderr: OutPipe },
   ): OsChild {
-    // No test asks for one: refused rather than started without it
     if (o.stdio?.[3] === 'overlapped') throw new Error("memoryOs: an 'overlapped' fd 3 is not modeled")
     const child = new MemoryChild(nowMs)
     const cwdPath = o.cwd ?? env.cwd()
@@ -1341,7 +1246,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     const stdio = o.stdio ?? ['pipe', 'pipe', 'pipe']
     const programStdin = new PassThrough()
     const hostSide: Array<Readable | Writable | Duplex | null> = []
-    // fd 0: a pipe from the host, a file the host opened (read from its position), or nothing
     if (stdio[0] === 'pipe') {
       child.stdin = programStdin
       hostSide.push(programStdin)
@@ -1353,7 +1257,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       programStdin.end()
       hostSide.push(null)
     }
-    // fd 1 and 2: a pipe to the host, a file, the parent program's own pipe (`'inherit'`), or nowhere
     const held: OutPipe[] = []
     const outFor = (
       spec: OsStdio | undefined,
@@ -1400,7 +1303,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
           release(heldDirs, cwdNode)
           release(runningFiles, programNode)
         }
-        // Input it never read: the host's write fails as a write to a closed pipe does (EPIPE)
         if (programStdin.writableLength > 0)
           programStdin.destroy(Object.assign(new Error('write EPIPE'), { code: 'EPIPE', syscall: 'write' }))
         for (const pipe of held) releasePipe(pipe)
@@ -1409,7 +1311,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
         later(() => {
           child.emit('exit', exit.code, exit.signal)
           child.settle(exit)
-          // 'close' once its output has ended: at once, unless something it started still holds its pipes
           const open = [...new Set([out.pipe, err.pipe])].filter((p) => p.holders > 0)
           let left = open.length
           const closed = () => later(() => child.emit('close', exit.code, exit.signal))
@@ -1426,7 +1327,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
       stdin: programStdin,
       stdout: out.pipe.stream,
       stderr: err.pipe.stream,
-      // A program's children stay in its group unless it contains them, as a plain spawn does; `'inherit'` hands them its pipes
       start: (c, a, so = {}) => startProcess(c, a, { contained: false, ...so }, pid, row.pgid, pipes),
       onSignal: (listener) => void proc.traps.push(listener),
       ended: ended.signal,
@@ -1470,14 +1370,10 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     }
     const tree = [root, ...descendants(root.row.pid)]
     if (windows) {
-      // The child alone first (Node's kill: exit null and SIGTERM), then what it started, parents first, as taskkill
-      // ends a process (code 1) (#2142)
       root.terminate({ code: null, signal: 'SIGTERM' })
       for (const p of tree.slice(1)) p.terminate({ code: 1, signal: null })
     } else {
-      // TERM to every group in the tree but the host's, then KILL to what is left of it after the grace
       const groups = new Set(tree.map((p) => p.row.pgid).filter((g) => g !== HOST_PID))
-      // The members of the tree that stand in the host's group are signalled one by one, the group is not
       const own = tree.filter((p) => p.row.alive && p.row.pgid === HOST_PID)
       const hit = [...new Set([...procs.values()].filter((p) => p.row.alive && groups.has(p.row.pgid)).concat(own))]
       for (const p of hit) deliver(p, 'SIGTERM')
@@ -1488,7 +1384,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     }
     const exit = await child.exited
     if (!windows && root.row.pgid === root.row.pid && o.sweep !== false) {
-      // Its group is swept once it has gone: TERM, then KILL after the grace
       const left = [...procs.values()].filter((p) => p.row.alive && p.row.pgid === root.row.pid)
       for (const p of left) deliver(p, 'SIGTERM')
       if (left.length)
@@ -1497,10 +1392,6 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     return { code: exit.code, signal: exit.signal }
   }
 
-  /**
-   * As Node's `spawnSync`: past `maxBuffer` on either stream (default 1 MiB) it answers `ENOBUFS` with what was
-   * written, and past `timeoutMs` (the program's `ms`) `ETIMEDOUT`; both as ended by SIGTERM
-   */
   function runSync(
     command: string,
     args: readonly string[],
@@ -1598,11 +1489,8 @@ export function memoryOs(options: MemoryOsOptions): MemoryOs {
     pid: HOST_PID,
   }
 
-  // A name on PATH, as the real OS's `tools.find` asks it: of the name itself on Windows (env-path.ts
-  // `presentOnWindows`), of where it leads elsewhere
   const onPath = (p: string) =>
     files.existsSync(p) || (windows && files.lstatSync(p, { throwIfNoEntry: false }) !== undefined)
-  // A start and a shim's target need what a link leads to, on every OS (tool-launch.ts)
   const launchDeps = () => ({
     family,
     read: (p: string) => readFile(p).toString('utf8'),

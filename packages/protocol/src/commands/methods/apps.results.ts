@@ -19,7 +19,6 @@ const AppHomeViewResult = z.object({
   runId: z.string(),
 })
 
-/** Results of the `apps` methods, read through `parseRpcResult`. Params and what each method does: ./apps.params.ts */
 export const appsResults = {
   'apps.viewFrame': z.object({
     url: z.string(),

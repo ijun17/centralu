@@ -1,11 +1,5 @@
-/**
- * Placeholders in the shape of what a screen is still reading: an empty area reads as stalled, and a "Loading…" line
- * jumps when the content replaces it. Quiet colours, since waiting does not call the person. It fades in after a delay
- * (`.cc-skeleton`), so a read that answers at once never flashes it.
- */
 const BAR = 'animate-pulse rounded-md bg-surface-hover/50'
 
-/** Lines of text still on their way; the widths step down so it reads as a paragraph, not a table */
 export function SkeletonLines({
   lines = 3,
   className = '',
@@ -14,7 +8,6 @@ export function SkeletonLines({
 }: {
   lines?: number
   className?: string
-  /** What a screen reader hears; nothing is shown */
   label?: string
   testId?: string
 }) {
@@ -34,7 +27,6 @@ export function SkeletonLines({
 
 const WIDTHS = [72, 88, 56, 80, 64]
 
-/** A conversation being read, in the chat's own column and spacing, so the first rows land where it stood */
 export function ChatSkeleton({
   testId = 'chat-skeleton',
   late = false,
@@ -51,7 +43,6 @@ export function ChatSkeleton({
     >
       {[0, 1].map((turn) => (
         <div key={turn} className="flex flex-col">
-          {/* The person's bubble, then the answer's */}
           <div className="flex justify-end pb-4 pt-6">
             <div
               className="h-10 animate-pulse rounded-bubble bg-surface-hover/50"

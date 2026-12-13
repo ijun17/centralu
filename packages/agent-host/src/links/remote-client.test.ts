@@ -7,8 +7,6 @@ import { verifierOf } from '../lifecycle/serve-credentials.js'
 import { MAX_INCOMING_CALLS, RemoteClient, type RemoteHello } from './remote-client.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-/** The hub's connection to a linked machine's host (#82), against the real server */
-
 const TOKEN = 'remote-token'
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -40,7 +38,6 @@ function client(port: number, extra: Partial<ConstructorParameters<typeof Remote
 
 const ev = (text: string) => ({ type: 'message_delta' as const, sessionId: 's1', role: 'assistant' as const, text })
 
-/** A socket class that counts the sockets a client opens: a retry is a new one, made the moment its delay runs out */
 function counted() {
   const opened = { n: 0 }
   class Counted extends WebSocket {
@@ -49,16 +46,9 @@ function counted() {
       opened.n++
     }
   }
-  // Its one constructor stands for ws's overloads, which TypeScript cannot match one by one
   return { opened, Counted: Counted as unknown as typeof WebSocket }
 }
 
-/**
- * Waits until a client has had its reconnect delay run out `n` times (#845), against a socket that closes at once:
- * what proves that a retry another client would have made in the meantime has been made, where a fixed sleep proved
- * nothing on a loaded machine. Every client here has the same delay (`maxBackoffMs`), and Node runs timers of one
- * delay in the order they were set, so a retry set before this one's is made first.
- */
 async function retriesPassed(n: number) {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
   await new Promise<void>((r) => wss.once('listening', () => r()))
@@ -91,7 +81,6 @@ describe('the link client (#82)', () => {
     await eventually(() => c.connected)
     server.broadcast(ev('a'))
     await eventually(() => seen.events.length === 1)
-    // Cut every socket the host holds; the host keeps running and keeps numbering
     for (const ws of (server as unknown as { clients: Set<{ terminate(): void }> }).clients) ws.terminate()
     await eventually(() => seen.downs.length === 1)
     server.broadcast(ev('b'))
@@ -105,13 +94,11 @@ describe('the link client (#82)', () => {
     const { c, seen } = client(port)
     c.connect()
     await eventually(() => c.connected)
-    // A socket cut under the hub: no close frame
     for (const ws of (server as unknown as { clients: Set<{ terminate(): void }> }).clients) ws.terminate()
     await eventually(() => seen.downs.length === 1)
     expect(seen.downs[0]).toBe('closed (1006)')
     expect(seen.downDetails[0]).toMatch(/this side noticed first/)
     await eventually(() => c.connected)
-    // The host closes it with a frame: it is the one that ended it
     for (const ws of (server as unknown as { clients: Set<{ close(code: number, reason: string): void }> }).clients) ws.close(1001, 'going away')
     await eventually(() => seen.downs.length === 2)
     expect(seen.downs[1]).toBe('closed (1001)')
@@ -142,7 +129,6 @@ describe('the link client (#82)', () => {
     await eventually(() => c.connected)
     await first.server.close()
     await eventually(() => gaveUp.length === 1)
-    // The first socket, then two redials, and no more
     expect(opened.n).toBe(3)
     await new Promise((r) => setTimeout(r, 200))
     expect(opened.n).toBe(3)
@@ -150,7 +136,6 @@ describe('the link client (#82)', () => {
   })
 
   it('redials a host swapped a few times in a minute, and stops at one that drops every hello at once (`stableMs`)', async () => {
-    // Swaps: each drops the connection soon after a hello, and the client is back from its first delay each time
     const first = await host()
     const hellos: number[] = []
     const swapGaveUp: string[] = []
@@ -167,10 +152,8 @@ describe('the link client (#82)', () => {
       running = (await host(first.port)).server
       await eventually(() => hellos.length === n)
     }
-    // Three swaps in a minute are three short-lived hellos, one fewer than `redials`
     expect(swapGaveUp).toEqual([])
 
-    // A host that answers every hello and drops the connection at once: a crash in a resume, a migration
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
@@ -189,7 +172,6 @@ describe('the link client (#82)', () => {
     cleanups.push(() => c.close())
     c.connect()
     await eventually(() => gaveUp.length === 1)
-    // Two hellos that came and went, and no more: they did not give back the redials
     expect(opened.n).toBe(2)
     await new Promise((r) => setTimeout(r, 200))
     expect(opened.n).toBe(2)
@@ -213,10 +195,6 @@ describe('the link client (#82)', () => {
   it('a call fails at once while the link is down, instead of waiting for it', async () => {
     const { port } = await host()
     const { c } = client(port, { callTimeoutMs: 60_000 })
-    /*
-     * "At once" is asserted as "before any timer could run", not as a wall-clock bound: 100 ms on a
-     * loaded machine fails for load, and a call that waited for a short timer would still pass it (#845).
-     */
     const outcome = await Promise.race([
       c.call('sessions.list', {}).then(() => 'answered', (e: unknown) => e),
       new Promise((r) => setImmediate(() => r('still waiting'))),
@@ -243,7 +221,6 @@ describe('the link client (#82)', () => {
       const flat = outcome(c.call('host.readSession', {}))
       await vi.advanceTimersByTimeAsync(30_001)
       expect([short.ended, flat.ended, own.ended]).toEqual([true, false, false])
-      // The fact links/linked-sessions failed() reads (design §10), with the bound it waited
       expect(short.error).toMatchObject({ retryable: true, message: expect.stringMatching(/did not answer sessions.list in time/), data: { reason: 'no_answer', within: 30_000 } })
       await vi.advanceTimersByTimeAsync(170_000)
       expect([flat.ended, own.ended]).toEqual([true, false])
@@ -289,7 +266,6 @@ describe('the link client (#82)', () => {
       error: { code: 'version_mismatch', data: { protocolVersion: PROTOCOL_VERSION, version: '0.1.0-beta.11' } },
     })
     await retriesPassed(2)
-    // One socket each: neither refusal was tried again
     expect(sockets.opened.n).toBe(2)
     expect(wrong.seen.refusals).toHaveLength(1)
     expect(other.seen.refusals).toHaveLength(1)
@@ -297,7 +273,6 @@ describe('the link client (#82)', () => {
   })
 
   it('without a handler, never answers a request from the remote: the reverse direction is off (plan §3.2)', async () => {
-    // A "remote host" that, once greeted, tries to call the hub
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
     const fromHub: unknown[] = []
@@ -309,7 +284,6 @@ describe('the link client (#82)', () => {
           ws.send(JSON.stringify({ kind: 'hello_ok', protocolVersion: PROTOCOL_VERSION, resyncRequired: false, currentSeq: 0, streamEpoch: 'e' }))
           ws.send(JSON.stringify({ kind: 'rpc', id: 'r1', method: 'fs.readFile', params: { projectId: 'p', path: '.ssh/id_ed25519' } }))
           ws.send(JSON.stringify({ kind: 'hello', token: 'x', protocolVersion: PROTOCOL_VERSION }))
-          // Read only after the two before it: once it arrives, the client has had its chance to act on them
           ws.send(JSON.stringify({ kind: 'event', seq: 1, event: ev('after') }))
         }
         if (f.kind === 'rpc') ws.send(JSON.stringify({ kind: 'res', id: (f as { id?: string }).id, ok: true, result: null }))
@@ -321,9 +295,7 @@ describe('the link client (#82)', () => {
     c.connect()
     await eventually(() => c.connected)
     await eventually(() => seen.events.length > 0)
-    // A call of the hub's own: what it sent before this reaches the remote before it does, on the same socket
     await c.call('sessions.list', {})
-    // Only the hub's own hello and call went out: nothing answered the request, nothing was dispatched
     expect(fromHub).toEqual([expect.objectContaining({ kind: 'hello' }), expect.objectContaining({ kind: 'rpc', method: 'sessions.list' })])
     expect(seen.events).toEqual([ev('after')])
   })
@@ -340,12 +312,7 @@ describe('the link client (#82)', () => {
   })
 })
 
-/*
- * The hub's ssh forward listens on a loopback port that another account on the hub can take first (#838). The hello
- * carries the remote's token, so a host that can prove it holds the token is asked to before the hello goes out.
- */
 describe('calls from the remote host: the reverse direction (#550)', () => {
-  /** A real host with the hub connected, and the client number the host knows the hub's socket by */
   async function linked(handler: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>) {
     let hubClient = 0
     const server = new HostServer({
@@ -417,12 +384,10 @@ describe('calls from the remote host: the reverse direction (#550)', () => {
 })
 
 describe('a host asked to prove it holds the token (#838)', () => {
-  /** What holds the forward's port instead of the host: it records what it is sent and answers as told */
   async function squatter(answer: (frame: Record<string, unknown>) => unknown) {
     const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
     await new Promise<void>((r) => wss.once('listening', () => r()))
     const got: string[] = []
-    /** Per connection, in order: whether the hub has closed it */
     const conns: { closed: boolean }[] = []
     wss.on('connection', (ws) => {
       const conn = { closed: false }
@@ -455,10 +420,6 @@ describe('a host asked to prove it holds the token (#838)', () => {
       const s = await squatter(answer)
       const { c } = client(s.port, { proveHost: true, handshakeTimeoutMs: 300 })
       c.connect()
-      /*
-       * The client gave up on the first socket (closed, and all it sent on it received) and came back with a new
-       * prove: it is done with that answer, where a fixed sleep could end first on a loaded machine (#845)
-       */
       await eventually(() => s.conns[0]?.closed && s.got.length >= 2)
       expect(c.connected).toBe(false)
       expect(s.got.join('\n')).not.toContain(TOKEN)
@@ -474,7 +435,6 @@ describe('a host the hub paired with proves under its credential (#1405)', () =>
     await new Promise<void>((r) => wss.once('listening', () => r()))
     cleanups.push(() => new Promise<void>((r) => wss.close(() => r())))
     const got: Record<string, unknown>[] = []
-    /** `right`: prove under the paired credential's verifier, as a serve host does; otherwise under the token itself */
     let right = true
     wss.on('connection', (ws) => {
       ws.on('message', (d) => {
@@ -494,7 +454,6 @@ describe('a host the hub paired with proves under its credential (#1405)', () =>
     expect(got[0]).toMatchObject({ kind: 'prove', credential: 'abcd1234' })
     expect(got[1]).toMatchObject({ kind: 'hello', token: TOKEN })
     c.close()
-    // A proof under anything but the credential's verifier is no proof: the token is not sent
     right = false
     got.length = 0
     const { c: d } = client(port, { proveHost: true, credential: 'abcd1234', handshakeTimeoutMs: 300 })

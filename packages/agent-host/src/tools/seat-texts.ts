@@ -5,8 +5,6 @@ import { questionWithdrawn } from '../kernel/tool-answers.js'
 import { CALLER_GONE } from './project-texts.js'
 import { call, FILL } from '../kernel/call-shape.js'
 
-/* What the update commands, a task's mail and the session ports tell an agent, worded from the facts they pass */
-
 export const UPDATES_ASKED_TEXTS: UpdatesAskedTexts = {
   updatesUnavailable: 'Update checks are unavailable',
   applyUnavailable: 'Applying updates is unavailable on this host',
@@ -22,13 +20,8 @@ export const MAIL_SESSION_TEXTS: MailSessionTexts = {
   mailNotSent: (session, error) => `Could not send it to "${session}": ${error}`,
 }
 
-/** Said to a session that names itself in `sessions model` (`ChangeRefusal` 'self', tools/roles.ts); its Instead names a live starter only */
 export const OWN_MODEL = 'a session does not change its own model or effort.'
 
-/**
- * A refused `sessions model` (`ChangeRefusal`, tools/roles.ts) as [why, Instead]: `target` is the session named, `starter` the live session
- * to mail (the caller's own starter for 'self', the target's otherwise), absent when it is archived or the person started it
- */
 export function modelRefusal(refused: 'self' | 'notBelow', target: { label: string; personStarted: boolean }, starter: string | null): [string, string] {
   const mailStarter = (whose: string) => (starter ? `mail ${whose}, ${call('mail', 'send', { to: starter, kind: 'ask', text: FILL })}, or ask the person.` : 'ask the person.')
   if (refused === 'self') return [OWN_MODEL, mailStarter('the session that started you')]

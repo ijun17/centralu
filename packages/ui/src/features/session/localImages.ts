@@ -1,21 +1,8 @@
 import type { MessageImage } from '@cc/protocol/client'
 
-/*
- * Local images in an agent's reply, asked of the session's host (`messages.image`): the window cannot load a file path
- * (the desktop CSP takes images from `data:` and `blob:` only). A web address stays an ordinary `<img>`.
- */
-
-/**
- * The path a Markdown image destination names, or null when it is not a file: a web address (`https:`, `//host`), or
- * any other scheme (`data:`, `javascript:`), which the renderer's own URL rule keeps out of the page as before.
- *
- * Markdown percent-encodes a destination (`한글.png` reaches here as `%ED%95%9C…`, `<a b.png>` as `a%20b.png`), so the
- * path is decoded back to what the reply wrote; the host matches either spelling against the reply.
- */
 export function localImagePath(src: string): string | null {
   const s = src.trim()
   if (!s || s.startsWith('//')) return null
-  // A scheme is two characters or more, so a Windows drive (`C:\shots\a.png`) stays a path
   if (/^[a-z][a-z0-9+.-]+:/i.test(s) && !/^file:/i.test(s)) return null
   try {
     return decodeURIComponent(s)
@@ -24,11 +11,6 @@ export function localImagePath(src: string): string | null {
   }
 }
 
-/**
- * The answers already given, per session and path, so a row the conversation's virtual list draws again (scrolled out
- * and back, a grid panel resized) does not ask the host again. Bounded by count and by bytes: an image can be up to
- * 10 MB, and a long session can name many.
- */
 const MAX_ENTRIES = 64
 const MAX_BYTES = 96_000_000
 
@@ -36,7 +18,6 @@ type Entry = { promise: Promise<MessageImage>; bytes: number }
 const cache = new Map<string, Entry>()
 let cachedBytes = 0
 
-/** What the cache holds, for the memory probe (#2792) */
 export const localImageCounts = () => ({ entries: cache.size, kb: Math.round(cachedBytes / 1024) })
 
 const keyOf = (sessionId: string, path: string) => `${sessionId}\u0000${path}`
@@ -49,12 +30,6 @@ function evict(): void {
   }
 }
 
-/**
- * The host's answer for one image, asked once.
- *
- * Not kept: a failed call (the host was away, or is a build without `messages.image`), and "not found", which an agent
- * that names a picture before it saves it turns into a picture a moment later. Everything else stands for the session.
- */
 export function loadReplyImage(
   ask: (sessionId: string, path: string) => Promise<MessageImage>,
   sessionId: string,
@@ -63,7 +38,6 @@ export function loadReplyImage(
   const key = keyOf(sessionId, path)
   const hit = cache.get(key)
   if (hit) {
-    // Most recently used goes last, so eviction takes the oldest
     cache.delete(key)
     cache.set(key, hit)
     return hit.promise
@@ -89,7 +63,6 @@ export function loadReplyImage(
   return entry.promise
 }
 
-/** For tests: forget every answer */
 export function clearReplyImages(): void {
   cache.clear()
   cachedBytes = 0

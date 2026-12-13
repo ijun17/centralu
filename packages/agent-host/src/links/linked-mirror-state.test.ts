@@ -5,19 +5,12 @@ import { sessionAddress } from '../kernel/address.js'
 import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-/**
- * The hub's copy of a linked machine's sessions (its headers mirror) follows every event that moves a session's state, by the
- * shared state rule (#2288): a turn's end, a card and its answer, not `state_change` alone. Its readers (the person's Inbox,
- * the mail directory, the agents' lists while the machine is away) read what the machine's own window shows.
- */
-
 afterEach(runCleanups)
 
 async function rig() {
   const machine = await machineHost()
   const hub = await hubHost(machine.port, { mail: true })
   await eventually(() => hub.machine().status === 'connected')
-  // The window's list fills the mirror, as the hub's window does when it opens
   await hub.router.handle('sessions.list', {})
   const row = () => {
     const s = (hub.links.get('m1')!.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === W1)
@@ -35,13 +28,11 @@ describe("the hub's copy of a linked machine's session state (#2288)", () => {
     await machine.mgr.inputs.send(W1, 'please approve my command')
     await eventually(() => there().state === 'waiting_approval')
     const card = there().pendingApproval!
-    // The card's request moves the state, with no state_change of its own
     await eventually(() => row()?.state === 'waiting_approval')
     expect(row()).toMatchObject({ pendingApproval: { requestId: card.requestId }, waitingSince: expect.any(Number) })
     expect(inbox()).toBe('waiting_approval')
     machine.mgr.inputs.respondApproval(W1, card.requestId, 'allow')
     await eventually(() => there().state === 'waiting_input')
-    // The turn's end (turn_complete), not a state_change: the copy is at rest as the machine is, the card gone with it
     await eventually(() => row()?.state === 'waiting_input')
     expect(row()).toMatchObject({ pendingApproval: null, pendingQuestions: [], activity: null })
     expect(inbox()).toBe('waiting_input')
@@ -64,7 +55,6 @@ describe("the hub's copy of a linked machine's session state (#2288)", () => {
       const s = (hub.links.get('m1')!.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === W1)
       return isObj(s) ? s : undefined
     }
-    // The sessions list is written on its own answer, while the projects list is still held
     await eventually(() => row()?.state === 'idle')
     await machine.mgr.inputs.send(W1, 'hello')
     await eventually(() => row()?.state === 'waiting_input')

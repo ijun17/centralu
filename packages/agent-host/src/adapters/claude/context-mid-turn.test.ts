@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 
-/**
- * A Claude session says its context while a turn runs (#1526). Through the real session: the CLI is faked, its `getContextUsage()`
- * answers with the size of the latest top-level request (as measured on CLI 2.1.296), and the test feeds the messages of a turn.
- */
 const cli = vi.hoisted(() => ({ feed: null as null | ((m: unknown) => void), size: 0, asked: 0 }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
@@ -78,7 +74,6 @@ describe('the context reading during a Claude turn', () => {
     const { handle, readings } = await start()
     cli.feed?.(assistant(50_000, null))
     await until(() => readings().length === 1)
-    // A subagent's prompt is its own: its request is not asked for, at once or when the gap has passed
     cli.size = 30_000
     cli.feed?.(assistant(30_000, 'toolu_sub'))
     await new Promise((r) => setTimeout(r, 2_300))
@@ -100,7 +95,6 @@ describe('the context reading during a Claude turn', () => {
     cli.feed?.(result)
     await until(() => readings().length === 2)
     expect(readings().map((r) => r.used)).toEqual([20_000, 24_000])
-    // The trailing read for the burst was dropped by the turn's end: nothing older comes after the end's reading
     await new Promise((r) => setTimeout(r, 2_300))
     expect(readings().map((r) => r.used)).toEqual([20_000, 24_000])
     await handle.dispose()

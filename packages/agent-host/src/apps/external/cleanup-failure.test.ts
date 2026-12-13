@@ -6,12 +6,6 @@ import { placeAppFolder } from './placement.js'
 import { AppVersions, VERSIONS_KEPT } from './versions.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * A cleanup that fails (a file still open on Windows: EBUSY, EPERM, ENOTEMPTY) must never take down what it runs
- * beside: not the host (a timer, the constructor), not a successful result, not the real reason for a refusal. Each
- * test injects a remover that throws.
- */
-
 const busy = (path: string): never => {
   throw Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${path}'`), { code: 'EBUSY' })
 }
@@ -81,10 +75,8 @@ describe('versions', () => {
     const app = appFolder()
     const first = versions.capture('app', app, 'first')
     const root = join(dir, 'versions', 'app')
-    // Half deleted: the folder is left, its meta.json is gone
     mkdirSync(join(root, 'half-deleted', 'files'), { recursive: true })
     writeFileSync(join(root, 'half-deleted', 'files', 'a.txt'), 'x')
-    // A capture that never finished, long ago; and one that may be under way
     mkdirSync(join(root, '.tmp-old', 'files'), { recursive: true })
     const long = new Date(Date.now() - 2 * 60 * 60_000)
     utimesSync(join(root, '.tmp-old'), long, long)
@@ -105,7 +97,6 @@ describe('versions', () => {
     expect(logged.join('\n')).toMatch(/EBUSY/)
   })
 
-  // A file the copy cannot read (a permission bit does not stop a Windows user or root)
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a failed capture reports its own error, not the cleanup error', () => {
     const versions = new AppVersions(join(dir, 'versions'), busy)
     const app = appFolder()

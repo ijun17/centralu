@@ -6,23 +6,14 @@ import { useProjectMachine } from '../../store/selectors.js'
 import { useStore } from '../../store/store.js'
 
 export type RemoteIde = {
-  /** What the button says: it is VS Code specifically, unlike this computer's "Open in IDE" */
   label: string
-  /** Its tooltip: where the file opens, and through what */
   title: string
-  /** `rel` is project-relative (`''` is the project itself); `file` is given for a file, with its line when known */
   open(rel: string, file?: { line?: number | null }): Promise<void>
 }
 
-/**
- * "Open in VS Code" for a project on a linked machine (#82, docs/plans/remote-hub.md §6): a Remote-SSH link to the
- * machine's own path (core's `remoteIdeUrl`). Null for this computer's projects and for a machine VS Code cannot reach
- * this way (a WSL distro behind Windows' ssh, a target a link cannot carry; `remoteIdeSupport`), so no dead button shows.
- */
 export function useRemoteIde(projectId: string | null | undefined): RemoteIde | null {
   const platform = usePlatform()
   const machineId = useProjectMachine(projectId)
-  // The project's root as its own machine spells it: the hub passes a remote project's path through untouched
   const root = useStore((s) => (projectId ? s.projects[projectId]?.path : undefined))
   const machine = useStore((s) => (machineId ? s.machines[machineId] : undefined))
   const setToast = useStore((s) => s.setToast)

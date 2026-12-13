@@ -7,7 +7,6 @@ async function setup(page: Page) {
   await page.goto('/?demo')
   await expect(page.getByTestId('chat-stream')).toBeVisible()
   await expect(page.getByTestId('usage-donut-claude')).toBeVisible()
-  // Wait for the initial conversation landing before hovering; the subsequent scrolling must come from the stream.
   await expect
     .poll(() =>
       page.getByTestId('chat-stream').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
@@ -26,7 +25,6 @@ async function staysOpen(page: Page, trigger: Locator, focus = false) {
     const { __mock: mock, __store: store } = window as unknown as MockWindow
     const sessionId = store.getState().focusedSessionId
     const anchor = el.parentElement!
-    // The tip is drawn into the body, not inside its anchor (so a dimmed row cannot make it see-through)
     const tip = document.body.querySelector(':scope > [role="tooltip"]')!
     const stream = document.querySelector('[data-testid="chat-stream"]')!
     let scrolls = 0
@@ -34,12 +32,10 @@ async function staysOpen(page: Page, trigger: Locator, focus = false) {
     let anchorReplacements = 0
     const onScroll = () => scrolls++
     stream.addEventListener('scroll', onScroll)
-    // A tooltip that closes and reopens between frames is still a regression.
     const observer = new MutationObserver(() => {
       if (!tip.isConnected || getComputedStyle(tip).visibility !== 'visible') interruptions++
     })
     observer.observe(tip, { childList: true, subtree: true, attributes: true })
-    // The body's own children: the tip being taken away and put back is a flicker too
     observer.observe(document.body, { childList: true })
     try {
       for (let i = 1; i <= 50; i++) {
@@ -61,7 +57,6 @@ async function staysOpen(page: Page, trigger: Locator, focus = false) {
           request: { inputTokens: 100, cacheReadTokens: 90, cacheCreationTokens: 10 },
         })
         mock.emit({ type: 'context_update', sessionId, used: i * 220, window: 200_000, exactness: 'exact' })
-        // Separate deliveries across paints so React and automatic follow scrolling actually run 50 times.
         for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame)
         if (!el.isConnected || el.parentElement !== anchor) anchorReplacements++
         if (!tip.isConnected) interruptions++
@@ -114,7 +109,6 @@ test('the gauge updates its usage and cache content in place while hovered and s
       })),
     }
   })
-  // The production gauge polls every five minutes; advance that timer without reconnecting or replacing its tree.
   await page.clock.fastForward(5 * 60_000)
   await expect(gauge).toHaveAttribute('data-percent', '73')
   await expect(tip).toContainText('73% used')
@@ -122,9 +116,6 @@ test('the gauge updates its usage and cache content in place while hovered and s
   await staysOpen(page, gauge)
 })
 
-// All custom hover explanations use Tooltip, either directly at these call sites or through IconButton.
-// The project's changed-file count is a row of project-header-centralu's tooltip now, not a mark of its own.
-// Goal/worktree/context/machine/background-task header badges use native title and are unaffected.
 const surfaces = [
   'usage-donut-claude',
   'usage-donut-codex',
@@ -209,7 +200,6 @@ test('scrolling the tooltip anchor ancestor still dismisses it', async ({ page }
   await setup(page)
   await page.getByTestId('project-header-centralu').hover()
   await expect(page.getByTestId('project-tip-centralu')).toBeVisible()
-  // Make the actual sidebar scrollable without moving the hovered row out from under the pointer.
   await page.getByTestId('project-header-centralu').evaluate((el) => {
     let scroller = el.parentElement!
     while (!['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))

@@ -3,20 +3,12 @@ import type { ProjectStore } from './project-store.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
-/** The linked machines (#82), behind the `machines` port */
 export class MachinesMock {
-  /** Connected at once; the real link's states come from two hosts in `e2e/fixtures/linked-hosts.ts` */
   machinesList: MachineInfo[] = []
-  /** The ssh config the mock "reads" (#514); a host absent from `probeAnswers` is unreachable */
   sshConfig: SshHostList = { configFile: '~/.ssh/config', hosts: [], notes: [] }
   probeAnswers: Record<string, Omit<MachineProbe, 'sshTarget'>> = {}
-  /** The reverse direction's pairs (#550): the mock raises no card for a machine's session */
   updates: { machineId: string; when: 'idle' | 'now' }[] = []
   hubAutoOff = new Set<string>()
-  /**
-   * A Connect stands as `connecting`, then moves to `status` after `afterMs`, or at `finishReconnect` (#1533). Unset: a
-   * disconnected machine connects at once and any other state stays.
-   */
   reconnectPlan: { afterMs?: number; status: MachineInfo['status']; error: string | null } | null = null
   private heldReconnects = new Map<string, () => void>()
   finishReconnect(machineId: string): void {
@@ -114,7 +106,6 @@ export class MachinesMock {
       return this.machineRow(machineId, was === 'disconnected' ? { status: 'connected', error: null } : {})
     },
     disconnect: async (machineId: string) => this.machineRow(machineId, { status: 'disconnected', error: null }),
-    /** As the hub once `serve --revoke` confirmed (#1405) */
     revokeCredential: async (machineId: string, credentialId: string) =>
       this.machineRow(machineId, { otherCredentials: (this.machinesList.find((m) => m.id === machineId)?.otherCredentials ?? []).filter((c) => c.id !== credentialId) }),
     setAutoReconnect: async (machineId: string, autoReconnect: boolean) =>
@@ -141,7 +132,6 @@ export class MachinesMock {
       const machine = this.machineRow(machineId, { status: 'not_running', install: { managed: false, current: null, previous: null }, autostart: was && { ...was, on: false, linger: null } })
       return { machine, stopped: true }
     },
-    /** A systemd one lingers, as most would after `loginctl enable-linger` */
     autostart: async (machineId: string, on?: boolean) => {
       const was = this.machinesList.find((m) => m.id === machineId)?.autostart
       if (!was?.how) throw mockError('Starting Centralu at boot is offered on Linux and Windows')

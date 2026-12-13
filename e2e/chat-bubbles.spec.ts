@@ -2,14 +2,6 @@ import { expect, test } from '@playwright/test'
 import { emitEvent, newSession, setup } from './fixtures/control.js'
 import { openFolds } from './fixtures/folds.js'
 
-/**
- * The conversation as a chat (owner, 2026-10-18): the agent's words stand in an answer bubble on the left, drawn in
- * pieces across the virtual list's rows; tool calls and reasoning stand outside it and split it; the time is written
- * under the person's bubble and under the answer's last bubble; a divider names the day; and the conversation's
- * scrollbar is drawn over its content, the native one taking no width. The rules behind the pieces are unit-tested in
- * answerBubble.test.ts; this is what the page draws from them.
- */
-
 const bubbles = (page: import('@playwright/test').Page) =>
   page.locator('[data-bubble]').evaluateAll((els) => els.map((el) => el.getAttribute('data-bubble')))
 
@@ -18,7 +10,6 @@ test("the agent's words share a bubble that a tool call or reasoning splits, and
   await newSession(page, 'alpha', 'look into it')
 
   await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'Reading the file first.' })
-  // A turn that ends and goes on with no message between: two replies, two rows, one bubble (#77)
   await emitEvent(page, 0, { type: 'turn_complete' })
   await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'Then the test.' })
   await emitEvent(page, 0, { type: 'tool_call', callId: 't1', summary: { tool: 'Read', title: 'Read: a.ts', paths: [] } })
@@ -26,16 +17,13 @@ test("the agent's words share a bubble that a tool call or reasoning splits, and
   await emitEvent(page, 0, { type: 'reasoning_delta', text: 'Checking the edge case' })
   await emitEvent(page, 0, { type: 'message_delta', role: 'assistant', text: 'All good.' })
 
-  // Two rows of words in one bubble, then the tool card and the reasoning outside it, then a bubble of its own
   await expect.poll(() => bubbles(page)).toEqual(['first', 'last', 'solo'])
   await expect(page.locator('[data-bubble]').getByTestId('tool-card')).toHaveCount(0)
   await expect(page.locator('[data-bubble]').getByTestId('msg-reasoning')).toHaveCount(0)
 
-  // The time: under the person's message, and once under the answer — not under each of its bubbles
   const times = page.getByTestId('said-at')
   await expect(times).toHaveCount(2)
   await expect(page.getByTestId('msg-user').getByTestId('said-at')).toHaveText(/^\d{1,2}:\d{2}\s[AP]M$/)
-  // Rows are measured by the virtual list while it settles: wait for it, then compare until the boxes agree
   await expect(page.getByTestId('chat-stream')).not.toHaveAttribute('data-settling', /.*/)
   const lastBubble = page.locator('[data-bubble="solo"]')
   await expect
@@ -46,7 +34,6 @@ test("the agent's words share a bubble that a tool call or reasoning splits, and
     })
     .toBeGreaterThanOrEqual(-1)
 
-  // One day so far: one divider naming it, in English
   await expect(page.getByTestId('day-divider')).toHaveCount(1)
   await expect(page.getByTestId('day-divider')).toHaveText(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \d{1,2}, \d{4}$/)
 })
@@ -77,12 +64,6 @@ test('a conversation read back over two days is divided by day, each message wit
   await expect(page.getByTestId('said-at')).toHaveText([/^9:05\sAM$/, /^9:06\sAM$/, /^3:42\sPM$/, /^3:43\sPM$/])
 })
 
-/**
- * The person's message stands 24px from what precedes it and from what follows it, and its time sits 4px under the
- * bubble, as the answer's does (owner, 2026-10-19). Measured on a conversation read back: the answer's time above, the
- * answer's bubble below. The time's own box starts at the bubble's bottom edge and carries the 4px as its top padding in
- * both places, so the two callers share one value rather than a margin and a gap that happen to add up.
- */
 test("the person's message stands 24px from its neighbours and its time 4px under the bubble, as the answer's does", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const at = new Date(2026, 9, 18, 15, 42).getTime()
@@ -126,7 +107,6 @@ test("the person's message stands 24px from its neighbours and its time 4px unde
     })
     .toEqual([24, 24, 0])
 
-  // The 4px is the time's own top padding, the same under the person's bubble and under the answer's last one
   const padTop = (locator: import('@playwright/test').Locator) =>
     locator.evaluate((el) => getComputedStyle(el).paddingTop)
   const times = page.getByTestId('said-at')
@@ -140,7 +120,6 @@ test("the person's message stands 24px from its neighbours and its time 4px unde
 test("the conversation's scrollbar is drawn over its content, and the native one takes no width", async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha', 'a long one')
-  // Long enough to scroll: answers, since the tool calls between them fold into a line (#2007)
   await page.evaluate((s) => {
     const store = (window as any).__store
     const rows = Array.from({ length: 40 }, (_, i) => ({ kind: 'assistant', seq: 100 + i, text: `step ${i} `.repeat(40) }))
@@ -151,18 +130,12 @@ test("the conversation's scrollbar is drawn over its content, and the native one
   const scroller = page.getByTestId('chat-stream')
   const native = await scroller.evaluate((el) => (el as HTMLElement).offsetWidth - (el as HTMLElement).clientWidth)
   expect(native).toBe(0)
-  // Over the content's right edge, inside the scroller's box
   const box = (await scroller.boundingBox())!
   const thumb = (await bar.boundingBox())!
   expect(thumb.x + thumb.width).toBeLessThanOrEqual(box.x + box.width + 1)
   expect(thumb.x).toBeGreaterThan(box.x + box.width - 20)
 })
 
-/**
- * The conversation column (design-system §7, #2408): past `--container-conversation` the rows and the composer stop at
- * that width, centred in the pane, while the scroller keeps the pane's width; a code block wider still scrolls inside
- * its bubble. A pane narrower than the column keeps 16px a side.
- */
 test('past its width the conversation column stops and is centred, the composer on it; narrower, 16px a side (#2408)', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 900 })
   await setup(page, { projects: ['/tmp/alpha'] })
@@ -198,7 +171,6 @@ test('past its width the conversation column stops and is centred, the composer 
   expect(wide.pre.right).toBeLessThanOrEqual(wide.bubble.right)
   expect(wide.pre.scrolls).toBe(true)
 
-  // A note under the rows (here why the turn stopped) keeps its words on the column, its line the pane's width
   await emitEvent(page, 0, { type: 'state_change', state: 'working' })
   await emitEvent(page, 0, { type: 'error', error: { code: 'internal', message: 'boom', retryable: true } })
   const note = page.getByTestId('stop-note')
@@ -224,12 +196,6 @@ test('past its width the conversation column stops and is centred, the composer 
   }
 })
 
-/**
- * A heading that opens a piece of the answer bubble keeps its top margin inside the bubble (#1706). The piece has no
- * top padding of its own once it runs on from the one above (`mid`, `last`), so the heading's margin used to collapse
- * through the piece and out of it: the bubble's fill started at the heading's top edge and a hole of the page's
- * colour stood between it and the piece above.
- */
 test('a heading that opens a bubble piece has its room inside the bubble and leaves no hole above it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
@@ -246,7 +212,6 @@ test('a heading that opens a bubble piece has its room inside the bubble and lea
   }, sid)
   await expect(page.locator('[data-bubble]')).toHaveCount(3)
   await expect(page.getByTestId('chat-stream')).not.toHaveAttribute('data-settling', /.*/)
-  // No hole between the pieces, and the heading stands a margin down from the bubble's top edge
   await expect
     .poll(() =>
       page.locator('[data-bubble]').evaluateAll((els) => {
@@ -258,11 +223,6 @@ test('a heading that opens a bubble piece has its room inside the bubble and lea
     .toEqual({ gap: 0, roomAtLeast12: true })
 })
 
-/**
- * A reasoning row is dimmed to ink-muted all the way down (#58). `Markdown`'s root sets its own ink, so a colour
- * put on the row around it never reached the words, and thinking read in the answer's ink. The ink of the body and of
- * what `.cc-md` colours by itself (bold, a link, a heading) is compared with the muted ink, and with the answer's.
- */
 test('a reasoning row is drawn in ink-muted, bold, links and headings included, and not in the answer ink', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')
@@ -284,7 +244,6 @@ test('a reasoning row is drawn in ink-muted, bold, links and headings included, 
   await openFolds(page)
   await expect(reasoning).toContainText('Plain words')
 
-  // The tokens' own value, as the browser resolves it, whatever the theme is
   const muted = await page.evaluate(() => {
     const probe = document.createElement('span')
     probe.style.color = 'var(--color-ink-muted)'
@@ -300,15 +259,9 @@ test('a reasoning row is drawn in ink-muted, bold, links and headings included, 
     })
   const dimmed = await colors(reasoning)
   expect(dimmed).toEqual({ body: muted, strong: muted, link: muted, heading: muted, code: muted })
-  // The answer is still its own, brighter ink
   expect((await colors(answer)).body).not.toBe(muted)
 })
 
-/**
- * Dimming the row moved its colour into `Markdown` and dropped the wrapper's `text-md` with it. The size is the body
- * size all the same, since `.cc-md` sets it on the root: a reasoning row's text is as large as `--text-md` and as the
- * answer's, as it was when the wrapper carried the class.
- */
 test('a reasoning row keeps the body size of text', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const sid = await newSession(page, 'alpha')

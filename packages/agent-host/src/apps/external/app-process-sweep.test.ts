@@ -5,11 +5,6 @@ import { ownProcesses } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { AppProcess, EXIT_WAIT_MS } from './app-process.js'
 
-/**
- * What an app left running is swept with the time of its exit as the host recorded it (#1650 review): the window of
- * `sweepLeftovers` ends there, never at the time of the sweep, by which Windows may have given the app's pid to another
- * program. `grouped-child.test.ts` holds the window; this holds that the caller hands the recorded exit over.
- */
 const swept: GroupedChild[] = []
 vi.mock('../../dev-services/grouped-child.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../dev-services/grouped-child.js')>()),
@@ -29,7 +24,6 @@ describe('an app that has ended', () => {
   it('has what it left swept with the time of its exit, not the time of the sweep', async () => {
     const dir = tempRoot('cc-app-sweep-')
     made.push(dir)
-    // Exits at once, so the start fails and ends the app (`stop`), which sweeps what it left
     const start = AppProcess.start({
       command: os.env.execPath,
       args: ['-e', 'process.exit(3)'],
@@ -47,17 +41,10 @@ describe('an app that has ended', () => {
     const exitedAt = swept[0]!.exitedAt()
     expect(exitedAt).toBeTypeOf('number')
     await new Promise((resolve) => setTimeout(resolve, 40))
-    // A recorded time does not move; "now" does
     expect(swept[0]!.exitedAt()).toBe(exitedAt)
   })
 })
 
-/*
- * Waiting for the tree waits for the app's own exit (#1818). The stop's waits are bounded, and on a loaded Windows
- * runner the app's exit landed after them: `dispose({ awaitTree })` resolved while the app still ran, and a caller then
- * moving or deleting its folder found it locked. Here the kill is held back (`stopTree` does nothing) and the bounded
- * wait for it runs out at once; the test ends the app itself, later.
- */
 const kills: number[] = []
 vi.mock('../../os/kill-tree.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../os/kill-tree.js')>()),
@@ -65,7 +52,6 @@ vi.mock('../../os/kill-tree.js', async (importOriginal) => ({
   stopTree: (handle: { pid?: number }) => void kills.push(handle.pid ?? 0),
 }))
 
-/** An app that keeps running once its input closes, so only the kill ends it, and what ends it and its grandchild */
 async function startStubborn() {
   const dir = tempRoot('cc-app-stop-')
   made.push(dir)
@@ -85,7 +71,6 @@ async function startStubborn() {
   })
   const grandchild = (JSON.parse(os.files.readFileSync(log, 'utf8').trim().split('\n').find((l) => l.includes('"grandchild"'))!) as { grandchild: number }).grandchild
   const end = () => {
-    // Node sends nothing to a child it has seen exit
     proc.child.kill('SIGKILL')
     ownProcesses().end([grandchild])
   }
@@ -99,7 +84,6 @@ describe('stopping an app and waiting for its tree', () => {
       let settled = false
       const stopped = proc.stop(0, { awaitTree: true }).then(() => (settled = true))
       await vi.waitFor(() => expect(kills).toContain(proc.child.pid))
-      // Scheduled after the stop's own wait for the kill, so that wait has run out by the time this fires
       await new Promise((r) => setTimeout(r, 10))
       expect(settled).toBe(false)
       proc.child.kill('SIGKILL')
@@ -115,7 +99,6 @@ describe('stopping an app and waiting for its tree', () => {
     try {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const stopped = proc.stop(0, { awaitTree: true })
-      // The grace and the kill's wait (0 ms each here) come first
       await vi.advanceTimersByTimeAsync(EXIT_WAIT_MS + 1_000)
       await stopped
       expect(proc.alive).toBe(true)

@@ -5,14 +5,9 @@ import { join } from 'node:path'
 import type { NormalizedEvent } from '@cc/protocol'
 import { eventually } from '../../../../../tooling/test-timing.js'
 
-/**
- * How the Claude adapter starts its processes on Windows (#353), with the platform passed in and the
- * SDK swapped for a fake that records each `query()` and lets the test play the CLI.
- */
 type Started = {
   at: number
   options: Record<string, unknown>
-  /** The messages the adapter feeds the CLI */
   input: AsyncIterator<{ uuid: string; message: { content: { text: string }[] } }>
   push(m: unknown): void
   end(): void
@@ -20,7 +15,6 @@ type Started = {
   interrupts: unknown[]
   cancelled: string[]
   noteCancellations: string[]
-  /** What close() does to the stream: by default nothing, as a process mid-turn */
   onClose: () => void
 }
 
@@ -175,10 +169,6 @@ describe('where a Windows Claude session starts from (#353)', () => {
     await handle.dispose()
   })
 
-  /*
-   * #1640, measured on CLI 2.1.296: a plain interrupt answers `still_queued` with a message sent while the turn wrote its answer, and the CLI
-   * runs it as a new turn right after the Stop; with `cancelQueued` it answers `cancelled` and runs nothing. A Stop is a stop
-   */
   it('stop empties what the CLI holds queued with no note waiting: the message is said not delivered, goes back to the person, and runs no turn after it', async () => {
     const { handle, cli, events } = await session(adapter())
     handle.send('write a long essay')
@@ -188,7 +178,6 @@ describe('where a Windows Claude session starts from (#353)', () => {
     handle.interrupt()
     await tick()
     expect(cli.interrupts).toEqual([{ cancelQueued: true }])
-    // A warning, not an error (#2696): the Stop was the person's, and an error would hold the session in `error` past the turn's end
     expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
       { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend', undelivered: ['then say PINEAPPLE'] },
     ])
@@ -302,7 +291,6 @@ describe('where a Windows Claude session starts from (#353)', () => {
     cli.push({ type: 'stream_event', user_message_uuid: original, event: { type: 'message_start', message: { id: 'old-reply' } } })
     handle.send('person follow-up')
     await cli.input.next()
-    // An old result only echoes the original input; it cannot confirm a folded parent note.
     cli.push({ type: 'result', subtype: 'success', user_message_uuid: original })
     cli.push({ type: 'system', subtype: 'init', claude_code_version: '2.1.289', canCancel: true, capabilities: sdk.capabilities })
     await tick()
@@ -312,10 +300,6 @@ describe('where a Windows Claude session starts from (#353)', () => {
     await handle.dispose()
   })
 
-  /*
-   * The gate is a version comparison, not a pattern (#428): a strict `^\d+\.\d+\.\d+$` turned tracked notes off
-   * without a word for any CLI reporting a suffixed version, newer or not.
-   */
   it.each(['2.1.290-beta.1', '2.2.0', '3.0.0+build.7'])('offers tracked notes on a newer CLI that reports %s', async (version) => {
     sdk.version = version
     const { handle, cli } = await session(adapter())
@@ -357,7 +341,6 @@ describe('where a Windows Claude session starts from (#353)', () => {
     await rejected
     await tick()
     expect(cli.interrupts).toEqual([{ cancelQueued: true }])
-    // Not typed by the person (no `origin`): said, and nothing goes back to the composer
     expect(events.filter((e) => e.type === 'error' || e.type === 'notice')).toEqual([
       { type: 'notice', sessionId: 's1', level: 'warning', text: '1 message(s) were still queued when the turn stopped and were not delivered — please resend' },
     ])
@@ -395,13 +378,12 @@ describe('where a Windows Claude session starts from (#353)', () => {
     let id: string | undefined
     if (queue === 'SDK') {
       id = (await cli.input.next()).value!.uuid
-      cli.cancelled = [person!, id!] // A broad cancel_queued interrupt would drop the person message too.
+      cli.cancelled = [person!, id!]
     }
     const rejected = expect(note).rejects.toThrow()
     cli.push({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['turn failed'], user_message_uuids: [original] })
     await rejected
     expect(cli.interrupts).toEqual([])
-    // Even a per-UUID API can cancel a coalesced representative's whole batch. Keep mixed SDK queues intact.
     expect(cli.noteCancellations).toEqual([])
     if (queue === 'local') expect(text(await cli.input.next())).toBe('person message')
     expect(events.filter((e) => e.type === 'error').some((e) => e.error.message.includes('not delivered'))).toBe(false)
@@ -445,7 +427,6 @@ describe('where a Windows Claude session starts from (#353)', () => {
     const { handle, cli } = await session(adapter())
     const path = cli.options.pathToClaudeCodeExecutable as string
     expect(path).toBe(join(dir, 'data', 'tools', 'claude', `2.1.289-${PROGRAM.length}`, 'claude.exe'))
-    // bigint ids: as Numbers, two NTFS file ids above 2^53 can come out equal (#368)
     expect(statSync(path, { bigint: true }).ino).toBe(statSync(exe, { bigint: true }).ino)
     await handle.dispose()
   })
@@ -477,34 +458,18 @@ describe('spacing Claude starts on Windows (#353)', () => {
     const t0 = Date.now()
     const all = await Promise.all([session(a, 'a'), session(a, 'b'), session(a, 'c')])
     const at = sdk.started.map((s) => s.at - t0)
-    /*
-     * Each start is held to its own slot, a gap after the one before. Measured from t0, not from the start before it:
-     * the CLI is reached after work the gate does not time (the first session also makes the program's link), so on
-     * Windows 11 the first start once landed 13 ms late and the next one only 47 ms after it, still in its slot (#14).
-     * 5 ms of slack for Windows timers, which can fire a little before Date.now() says they are due.
-     *
-     * Only lower bounds: how late a start may come is up to the machine. The test used to also require the first start
-     * within 40 ms, and a loaded windows-2022 runner took 42 (#368, job 113423297517). That the first start does not
-     * wait is the next test's, on a gap no machine could hide.
-     */
     expect(at[1]).toBeGreaterThanOrEqual(60 - 5)
     expect(at[2]).toBeGreaterThanOrEqual(120 - 5)
     await Promise.all(all.map((s) => s.handle.dispose()))
   })
 
   it('the first start does not wait for a gap', async () => {
-    // Held to a gap, this start would come an hour later and the test would time out
     const { handle, cli } = await session(adapter({ startGapMs: 3_600_000 }))
     expect(sdk.started).toEqual([cli])
     await handle.dispose()
   })
 
   it('by default only Windows waits', async () => {
-    /*
-     * On fake timers (#845): Windows' default gap is 1.5 s, and a second start held to it would wait on a timer this
-     * test never runs, so it would not reach the CLI and the test would time out. It used to measure the start against
-     * a bound of 1.5 s, which a loaded machine could cross with no gap at all.
-     */
     vi.useFakeTimers()
     const a = new ClaudeAdapter({ platform: 'darwin', executable: () => exe })
     const all = await Promise.all([session(a, 'a'), session(a, 'b')])
@@ -515,13 +480,11 @@ describe('spacing Claude starts on Windows (#353)', () => {
 
 const RACE =
   'Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh. This is usually transient; retry in a minute, and if it persists close other Claude Code processes or sign in again'
-// What the CLI (2.1.289) writes when the refresh race is lost: an API error message of its own, then an error result
 const raceTurn = (cli: Started) => {
   cli.push({ type: 'assistant', parent_tool_use_id: null, error: 'server_error', message: { id: 'm1', role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: RACE }] } })
   cli.push({ type: 'result', subtype: 'success', is_error: true, result: RACE, modelUsage: {} })
 }
 
-// What a signed-out CLI (2.1.296, an empty config folder) writes for a turn: not the race's words, and an error the SDK names
 const signedOutTurn = (cli: Started) => {
   cli.push({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', is_api_error_message: true, message: { id: 'm1', role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: 'Not logged in · Please run /login' }] } })
   cli.push({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login', terminal_reason: 'api_error', modelUsage: {} })
@@ -561,7 +524,6 @@ describe('a turn that lost the sign-in refresh race (#353)', () => {
     expect(events.find((e) => e.type === 'notice')).toMatchObject({ level: 'info', from: 'Claude Code', label: 'sign-in refresh', text: RACE, summary: expect.stringMatching(/^Nothing to do: /) })
     expect(events.find((e) => e.type === 'turn_complete')).toBeUndefined()
 
-    // The same message reaches the CLI again
     expect(text(await cli.input.next())).toBe('fix the build')
     cli.push({ type: 'result', subtype: 'success', is_error: false, result: 'done', modelUsage: {} })
     await tick()
@@ -583,7 +545,6 @@ describe('a turn that lost the sign-in refresh race (#353)', () => {
     await newer
     expect(olderDone).toBe(false)
     await vi.advanceTimersByTimeAsync(100)
-    // Resent under an id of its own (#2377); the result that names that id completes the older note
     const resent = (await cli.input.next()).value!.uuid
     expect(resent).not.toBe(n1)
     cli.push({ type: 'result', subtype: 'success', user_message_uuids: [resent] })
@@ -634,21 +595,12 @@ describe('a turn that lost the sign-in refresh race (#353)', () => {
     handle.send('fix the build')
     await cli.input.next()
     cli.push({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 500', modelUsage: {} })
-    /*
-     * Waits for the error itself (#845): a fixed 5 ms said nothing once the machine was slower than that. A retry's
-     * sign-in notice is emitted while the result is handled, before the result's own events, so none by then is none.
-     */
     await eventually(() => events.some((e) => e.type === 'error'), 2_000)
     expect(events.filter((e) => e.type === 'error')).toHaveLength(1)
     expect(events.find((e) => e.type === 'notice')).toBeUndefined()
     await handle.dispose()
   })
 
-  /*
-   * On fake timers (#845): with a real 30 ms delay, a loaded machine could let the delay run out before the Stop, and a
-   * 60 ms wait afterwards only said the resend had not come yet. Here the Stop lands inside the delay, and the clock
-   * then runs well past it.
-   */
   it('Stop during the delay calls the resend off', async () => {
     const { handle, events, cli } = await session(adapter({ retryDelay: () => 100 }))
     vi.useFakeTimers()
@@ -682,7 +634,6 @@ describe('the host on its way out, on Windows (#353)', () => {
   it('waits for the closed Claude processes to leave by themselves', async () => {
     const a = adapter()
     const { handle, cli } = await session(a)
-    // An idle CLI leaves a moment after its stdin closes
     cli.onClose = () => setTimeout(() => cli.end(), 40)
     await handle.dispose()
     let gone = false
@@ -691,14 +642,10 @@ describe('the host on its way out, on Windows (#353)', () => {
     expect(gone).toBe(true)
   })
 
-  /*
-   * The two below run on fake timers: a wall-clock bound on an instant path fails on a loaded machine
-   * for reasons that have nothing to do with the cap (#845), and fake timers say exactly how long it waited.
-   */
   it('never longer than its cap', async () => {
     const a = adapter({ exitGraceMs: 30 })
     const { handle } = await session(a)
-    await handle.dispose() // the stream never ends: a process mid-turn
+    await handle.dispose()
     vi.useFakeTimers()
     let settled = false
     void a.settle().then(() => (settled = true))
@@ -723,13 +670,12 @@ describe('the host on its way out, on Windows (#353)', () => {
     const a = adapter()
     const { handle, cli } = await session(a)
     const path = cli.options.pathToClaudeCodeExecutable as string
-    // A newer Claude Code is installed while the session runs
     rmSync(exe)
     writeFileSync(exe, Buffer.concat([PROGRAM, Buffer.from('new')]))
     writeFileSync(join(dir, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'package.json'), JSON.stringify({ name: '@anthropic-ai/claude-code', version: '2.1.290' }))
     const next = await session(a, 's2')
     expect(next.cli.options.pathToClaudeCodeExecutable).not.toBe(path)
-    expect(statSync(path).isFile()).toBe(true) // still in use
+    expect(statSync(path).isFile()).toBe(true)
 
     cli.onClose = () => cli.end()
     await handle.dispose()
@@ -739,7 +685,6 @@ describe('the host on its way out, on Windows (#353)', () => {
   })
 })
 
-// #1377: the host names a message it sends mid-turn, and the turn that ends says whether it took it in
 describe('what the turn that ends took in (#1377)', () => {
   const idA = '11111111-1111-4111-8111-111111111111'
   const idB = '22222222-2222-4222-8222-222222222222'
@@ -748,7 +693,6 @@ describe('what the turn that ends took in (#1377)', () => {
     const seen: (readonly string[] | null | undefined)[] = []
     const box: { handle?: Awaited<ReturnType<typeof a.createSession>> } = {}
     const handle = await a.createSession({ sessionId: 'sx', cwd: dir, permissionPreset: 'auto' }, (e) => {
-      // As the host does: while the event that ends the turn is handled
       if (e.type === 'turn_complete' || e.type === 'error') seen.push(box.handle?.turnInputs?.())
     })
     box.handle = handle
@@ -761,20 +705,17 @@ describe('what the turn that ends took in (#1377)', () => {
     handle.send('second', { id: idB })
     expect((await cli.input.next()).value?.uuid).toBe(idA)
     expect((await cli.input.next()).value?.uuid).toBe(idB)
-    // The turn took only the first in: the second runs as a turn of its own after it
     cli.push({ type: 'result', subtype: 'success', user_message_uuid: idA, user_message_uuids: [idA] })
     await eventually(() => seen.length === 1)
     expect(seen[0]).toEqual([idA])
     cli.push({ type: 'result', subtype: 'success', user_message_uuid: idB, user_message_uuids: [idB] })
     await eventually(() => seen.length === 2)
     expect(seen[1]).toEqual([idB])
-    // Outside the events of a result, it says nothing
     expect(handle.turnInputs?.()).toBeNull()
     cli.end()
     await handle.dispose()
   })
 
-  // #1604: the CLI names the input a turn runs for on its first message, which says which note became the next turn
   it('names the input a turn began from while the event that opens it is handled, and none outside it', async () => {
     const starts: (readonly string[] | null | undefined)[] = []
     const box: { handle?: Awaited<ReturnType<InstanceType<typeof ClaudeAdapter>['createSession']>> } = {}
@@ -787,10 +728,8 @@ describe('what the turn that ends took in (#1377)', () => {
     handle.send('second', { id: idB })
     await cli.input.next()
     await cli.input.next()
-    // The turn the send opened names no input yet; the first turn took only the first in
     expect(starts).toEqual([null])
     cli.push({ type: 'result', subtype: 'success', user_message_uuid: idA, user_message_uuids: [idA] })
-    // The second runs as a turn of its own: the CLI's first message for it names it
     cli.push({ type: 'assistant', user_message_uuid: idB, message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } })
     await eventually(() => starts.length === 2)
     expect(starts[1]).toEqual([idB])
@@ -799,7 +738,6 @@ describe('what the turn that ends took in (#1377)', () => {
     await handle.dispose()
   })
 
-  // #1639: a send at rest says working at once, before the CLI names its input: the CLI's first message for it says working again, naming it
   it('names the input of a turn a send at rest began, on its first message, once', async () => {
     const starts: (readonly string[] | null | undefined)[] = []
     const box: { handle?: Awaited<ReturnType<InstanceType<typeof ClaudeAdapter>['createSession']>> } = {}
@@ -814,7 +752,6 @@ describe('what the turn that ends took in (#1377)', () => {
     cli.push({ type: 'assistant', user_message_uuid: idA, message: { role: 'assistant', content: [{ type: 'text', text: 'on it' }] } })
     await eventually(() => starts.length === 2)
     expect(starts[1]).toEqual([idA])
-    // Later messages of the same turn say nothing more
     cli.push({ type: 'assistant', user_message_uuid: idA, message: { role: 'assistant', content: [{ type: 'text', text: 'done' }] } })
     cli.push({ type: 'result', subtype: 'success', user_message_uuid: idA, user_message_uuids: [idA] })
     await eventually(() => handle.turnInputs?.() === null)

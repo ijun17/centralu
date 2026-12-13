@@ -14,17 +14,6 @@ import { findGrok, GROK_ACP_ARGS, grokSignedIn, installedGrok } from './install.
 import { GROK_OWN_NOTIFICATIONS, GROK_RATE_LIMITED, grokCentraluTool, grokListPartial, grokQuotaSpent, readGrokCall } from './shape.js'
 import { GROK_SURFACE } from './surface.js'
 
-/**
- * What xAI's Grok Build through ACP can keep, measured on 1.0.106 (its docs ship in `~/.grok/docs/user-guide`):
- * - Presets: both. An ACP session starts in Grok's ask mode (22-permissions-and-safety.md), so Centralu's preset answers
- *   every request; Grok's own always-approve (`_meta.yoloMode`) would skip Centralu and is never set
- * - Its vendor defaults are its character and stay as shipped: it also reads the person's Claude Code and Cursor hooks,
- *   MCP servers, rules and skills from the home folder (`grok inspect`, "Harness Compatibility")
- * - Not counted as keeping out a project's files (the ACP default, so trusted projects only): a folder it was not told to
- *   trust kept its AGENTS.md and .mcp.json out (1.0.106), but its hooks there were not measured (project-trust.md)
- * - Centralu's text goes into its system prompt (`_meta.rules`, 15-agent-mode.md "Session `_meta` options")
- * - No `usage_update` in its recordings (its counts ride in the prompt answer's `_meta`, not read): no context share is shown
- */
 const CAPABILITIES: AdapterCapabilities = {
   ...ACP_CAPABILITIES,
   contextUsage: 'none',
@@ -39,14 +28,12 @@ const DESCRIPTOR: ToolDescriptor = {
   login: 'grok login',
 }
 
-/** `grok --version` starts a 190 MB program, and pickers ask on every open: one answer is reused this long */
 const INSTALL_FOR_MS = 60_000
 
 type GrokOs = Pick<Os, 'env' | 'paths' | 'files' | 'tools' | 'processes'>
 
 export type GrokProfileDeps = {
   os?: GrokOs
-  /** The installed CLI's version (`grok --version`) when not given */
   version?: () => Promise<string | null>
 }
 
@@ -62,10 +49,6 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
     async launch(opts) {
       const install = await installed()
       if (!install) return null
-      // Grok asks its TUI whether to trust a folder, which an ACP session cannot, so it reads none of the project's files
-      // (measured, 1.0.106: a planted AGENTS.md was followed only under `0`); a project trusted in Centralu has answered it.
-      // Set both ways: its environment outranks the person's `[folder_trust] enabled` (its `BoolFlag` order), so `1` keeps
-      // the gate on whatever the host's environment or config says
       return { command: install.launch.command, args: [...install.launch.args, ...GROK_ACP_ARGS], env: { GROK_FOLDER_TRUST: readsRepoFiles(opts) ? '0' : '1' } }
     },
     installedVersion: version,
@@ -93,7 +76,6 @@ export function grokProfile(deps: GrokProfileDeps = {}): AcpProfile {
   }
 }
 
-/** xAI's Grok Build through the generic ACP adapter (docs/plans/acp-adapter.md) */
 export class GrokAdapter extends AcpAdapter {
   readonly tool = 'grok'
 

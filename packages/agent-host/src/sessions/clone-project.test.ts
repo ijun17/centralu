@@ -14,12 +14,6 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 
-/**
- * Cloning a repository as a new project (#515), end to end with the machine's real git: a local bare repository is
- * served over https (git's "dumb" protocol, which a static file server is enough for), from a server whose
- * self-signed certificate git is told to trust. A path that asks for a password stands for a private repository this
- * machine has no sign-in for. Nothing outside a temp root is touched, and the person's git configuration is left out.
- */
 let root: string
 let served: string
 let server: Server
@@ -31,7 +25,6 @@ const git = (cwd: string, ...args: string[]) =>
 
 beforeAll(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-clone-')))
-  // The person's own git configuration stays out; the test's certificate is the only one trusted
   const gitconfig = join(root, 'gitconfig')
   writeFileSync(gitconfig, '')
   const ca = join(root, 'ca.pem')
@@ -40,10 +33,6 @@ beforeAll(async () => {
     GIT_CONFIG_GLOBAL: gitconfig,
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_SSL_CAINFO: ca,
-    /*
-     * Windows' git may check certificates with schannel, which reads no CA file; OpenSSL does. Windows only: a Linux git
-     * built on one TLS library dies on the setting ("remote helper 'https' aborted session", measured in CI)
-     */
     ...(process.platform === 'win32' ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.sslBackend', GIT_CONFIG_VALUE_0: 'openssl' } : {}),
   }
   for (const [k, v] of Object.entries(env)) {
@@ -51,7 +40,6 @@ beforeAll(async () => {
     process.env[k] = v
   }
 
-  // The source: a bare repository with main (a README) and a dev branch (one more file)
   served = join(root, 'served')
   mkdirSync(served)
   const work = join(root, 'work')
@@ -116,7 +104,6 @@ afterEach(async () => {
 })
 
 
-/** The Assistant under `ask`, as the person sets it in its settings: the slot makes it under `auto` (#2813), where these cards do not stand */
 async function askAssistant() {
   const made = await mgr.assistantSlot.assistant()
   await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
@@ -201,11 +188,6 @@ describe('create_project with git (the Assistant)', () => {
     expect(events.some((e) => e.type === 'notice' && e.sessionId === orc.id && /Cloning/.test(e.text))).toBe(true)
   }, 30_000 * SLOW)
 })
-/**
- * A TLS certificate and key for tests only (#515): a self-signed `localhost` / `127.0.0.1` certificate valid until
- * 2126, so a clone can be tested over real https against a local server without openssl on the test machine. It
- * protects nothing; the clone tests trust it through `GIT_SSL_CAINFO` and nothing else ever does.
- */
 const TEST_TLS_CERT = `-----BEGIN CERTIFICATE-----
 MIIDATCCAemgAwIBAgIJAOnd5rKxpKzBMA0GCSqGSIb3DQEBCwUAMBQxEjAQBgNV
 BAMMCWxvY2FsaG9zdDAgFw0yNjEwMTExNzAwMzdaGA8yMTI2MDkxNzE3MDAzN1ow

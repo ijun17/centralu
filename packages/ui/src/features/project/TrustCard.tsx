@@ -4,14 +4,6 @@ import { Button } from '../../components/Button.jsx'
 import { appCanLines, useProjectApps, usesLines } from '../../store/app-catalog.js'
 import { useStore } from '../../store/store.js'
 
-/**
- * "Trust this project?" with what trusting covers (#1141). Trust follows the project, no switch per app: its apps run,
- * reach the Assistant and other projects where an app may (its root app), and its settings apply. So the card lists
- * every app (root and `.centralu/apps`): name, whole description and what its manifest declares, which it can then do
- * without asking (#2237), in plain words (`appCanLines`); a long list scrolls. One card wherever it is asked: `TrustAsk`
- * under the project row, and every "Trust this project…" button (`TrustProjectButton`).
- */
-/** The test ids of one card's parts: the sidebar's follow their own scheme (`trust-ask-yes-<name>`) */
 export type TrustCardIds = { card: string; yes: string; no: string; title: string; apps: string; app: (key: string) => string }
 
 export const trustCardIds = (testId: string): TrustCardIds => ({
@@ -23,7 +15,6 @@ export const trustCardIds = (testId: string): TrustCardIds => ({
   app: (key) => `${testId}-app-${key}`,
 })
 
-/** What stays off in an untrusted project (#1512, #2643), said by the card, the project row and the session notice */
 export const UNTRUSTED_OFF = "its sessions can't start and its apps don't run"
 
 export function TrustCard({ project, onAnswer, ids }: { project: ProjectInfo; onAnswer: (trust: boolean) => void; ids: TrustCardIds }) {
@@ -76,10 +67,6 @@ export function TrustCard({ project, onAnswer, ids }: { project: ProjectInfo; on
   )
 }
 
-/**
- * "Trust this project…" where an untrusted project's app stands (its screen, its Settings row, the New app dialog): it
- * opens the same card in place, so trusting is decided with the project's apps in view (#1141), never in one press.
- */
 export function TrustProjectButton({ projectId, testId, className = '' }: { projectId: string; testId: string; className?: string }) {
   const project = useStore((s) => s.projects[projectId])
   const trust = useStore((s) => s.setProjectTrusted)

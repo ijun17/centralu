@@ -4,8 +4,6 @@ import { PARENT, contextFor, world } from './tools.test-helpers.js'
 import type { AppsPort } from '../sessions/port.js'
 import type { NotAttachable } from '../apps/port.js'
 
-/** app check's refusals (design §13 W24): only an app the caller cannot edit is pointed to a session of its project */
-
 const check = (answer: Awaited<ReturnType<AppsPort['check']>>) =>
   runTool(contextFor(PARENT, world(), { apps: { check: async () => answer } }), 'app', { action: 'check', args: { app: 'notes' } })
 
@@ -32,7 +30,6 @@ describe('app check', () => {
   })
 })
 
-/** An unknown name runs nothing and shows the apps named like it, as an unknown project or session does (design §3, W24) */
 describe('an app named by a name no app has', () => {
   it('runs nothing and lists the apps named like it', async () => {
     const apps = {
@@ -45,7 +42,6 @@ describe('an app named by a name no app has', () => {
   })
 })
 
-/** A call past its bound (sessions/long-calls.test.ts): the app tool words the run id the hub handed back */
 describe('a call still running past its bound', () => {
   it('gives the run id and the run_status call, in the one call shape', async () => {
     const apps = {
@@ -63,7 +59,6 @@ describe('a call still running past its bound', () => {
   })
 })
 
-/** Why an app cannot be attached, as the app tool words what the sessions module found */
 describe('an app the caller cannot attach', () => {
   const callWith = (notAttachable: NotAttachable) => {
     const apps = {

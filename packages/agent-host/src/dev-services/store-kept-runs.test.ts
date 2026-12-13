@@ -1,7 +1,3 @@
-/**
- * #378: the record an older build kept of a deleted app-agent session, with the conversation and its subagents' steps (#222),
- * is listed with what it holds and goes with its purge or the run log's retention. No build keeps one now (design §7).
- */
 import { describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { sessionLiveDefaults } from '@cc/protocol'
@@ -49,7 +45,6 @@ describe('the record of a deleted app-agent session (#378)', () => {
     await s.trash.purgeSession('s1')
     const steps = db(s).prepare(`SELECT payload FROM app_run_subagent_messages WHERE run_id = 'run1'`).all() as { payload: string }[]
     expect(steps).toHaveLength(2)
-    // The session archive counts what the steps take too
     const [listed] = s.keptRuns.listKeptRuns()
     expect(listed!.bytes).toBeGreaterThan(steps.reduce((n, r) => n + Buffer.byteLength(r.payload), 0))
 

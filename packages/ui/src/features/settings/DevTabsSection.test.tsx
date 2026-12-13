@@ -5,10 +5,6 @@ import type { Platform } from '@cc/platform/ports'
 import type { Load } from '../../app/useLoad.js'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 
-/*
- * The trusted dev browser tabs under Settings → Permissions (#2469). A static render runs no effect, so the read's
- * outcome is given through `useLoad`.
- */
 let shown: Partial<Load<DevTab[]>> = {}
 vi.mock('../../app/useLoad.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../app/useLoad.js')>()),

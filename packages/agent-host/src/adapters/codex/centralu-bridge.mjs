@@ -1,35 +1,12 @@
 #!/usr/bin/env node
-/**
- * The Codex <-> Centralu bridge (an stdio MCP server); Claude's tools are in-process. Codex attaches only an **stdio
- * server** through per-thread config: an HTTP (url) server never received a request (codex-cli 0.147.0).
- * **It makes no decisions**: it passes a tool name and arguments (an app's call too, #2231) to the host and relays the
- * answer, so the two adapters' tools cannot drift. codex runs it as `node <path>`, so it stays a plain .mjs file.
- *
- * Environment:
- *   CC_HOST_URL       the host's WS address (under the keeper, its front door: stable across host swaps)
- *   CC_BRIDGE_TOKEN   this session's bridge credential (transport/bridge-token.ts), not the host's token: any process
- *                     of the same user can read this environment (`ps eww`), so it opens only the calls below,
- *                     and only for CC_SESSION_ID (#382)
- *   CC_SESSION_ID     this session's id (the host judges permission by this)
- */
 import { WebSocket } from 'ws'
 
 const URL_ = process.env.CC_HOST_URL
 const TOKEN = process.env.CC_BRIDGE_TOKEN
 const SESSION_ID = process.env.CC_SESSION_ID
-/** The host's `PROTOCOL_VERSION`, written out: this file runs under bare node and imports nothing of the host's (tooling/hello-protocol.test.ts holds them equal) */
 const HOST_PROTOCOL = 2
-/**
- * The ceiling for waiting on a single tool call. It must be shorter than Codex's own ceiling
- * (`tool_timeout_sec`, 300 seconds — set explicitly by the adapter) so the bridge is the one that
- * states the reason first. If the bridge cuts it off first, the model reads "the bridge gave up
- * waiting"; if Codex cuts it off first, all that is left is a timeout with no reason. It must also
- * be longer than the point where the host answers a long call (`BRIDGE_ANSWER_MS`, 240 seconds) —
- * otherwise "still running" cannot make it past the bridge to the model.
- */
 const CALL_TIMEOUT_MS = 280_000
 
-/** stdout is reserved for MCP — every diagnostic goes to stderr instead (mixing them breaks the protocol) */
 const log = (...a) => process.stderr.write(`[cc-bridge] ${a.join(' ')}\n`)
 
 let ws = null
@@ -56,18 +33,8 @@ function connect() {
         else p.reject(new Error(f.error?.message ?? 'host error'))
       }
     })
-    /*
-     * A closed socket fails the calls still waiting on it at once, and the next call connects again
-     * (#280 step 3). The host behind CC_HOST_URL can change: under the keeper this address is the
-     * front door, and a host swap closes every connection through it. Waiting out the call's own
-     * timeout (60 s, 280 s for an app) would leave the model staring at a dead call for minutes.
-     */
     sock.on('close', (code) => {
       if (ws === sock) ws = null
-      /*
-       * 4001 is the host refusing the credential (transport/server.ts). Calling again cannot help
-       * then: a host that predates bridge credentials refuses it every time, so say what fixes it.
-       */
       const why =
         code === 4001
           ? 'Centralu refused this bridge\'s credential; restart the session to get a new one'
@@ -97,7 +64,6 @@ async function rpc(method, params, timeoutMs = 60000) {
   })
 }
 
-// ── MCP (stdio, JSON-RPC 2.0) ────────────────────────────────────────
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\n')
 const ok = (id, result) => send({ jsonrpc: '2.0', id, result })
 const err = (id, message) => send({ jsonrpc: '2.0', id, error: { code: -32000, message } })
@@ -106,7 +72,6 @@ async function handle(msg) {
   const { id, method, params } = msg
 
   if (method === 'initialize') {
-    // No instructions: how each tool is used is in its description, and the session's system prompt says the rest
     return ok(id, {
       protocolVersion: params?.protocolVersion ?? '2025-06-18',
       capabilities: { tools: {} },
@@ -118,7 +83,6 @@ async function handle(msg) {
 
   if (method === 'tools/list') {
     try {
-      // Sends its own session id along — a manager session (#69) must only receive the subset
       const tools = await rpc('assistant.tools', { sessionId: SESSION_ID })
       return ok(id, { tools })
     } catch (e) {
@@ -128,31 +92,17 @@ async function handle(msg) {
 
   if (method === 'tools/call') {
     try {
-      /*
-       * The long call's ceiling, not the 60-second default: an app's call (#2231) waits for its run or the person's card,
-       * and the host answers it at 240 seconds — the default would cut that call first and the model would read a timeout
-       * instead. Every other tool here answers in well under a
-       * second, so the longer bound costs them nothing.
-       */
       const r = await rpc(
         'assistant.tool',
         { sessionId: SESSION_ID, name: params?.name, args: params?.arguments ?? {} },
         CALL_TIMEOUT_MS,
       )
-      // An app's own result (#2231) goes on as the host gives it, its structured part included
       if (Array.isArray(r.content)) return ok(id, { content: r.content, isError: r.isError === true, ...(r.structuredContent ? { structuredContent: r.structuredContent } : {}) })
       return ok(id, { content: [{ type: 'text', text: r.text }], isError: r.isError === true })
     } catch (e) {
-      // Does not silently pretend it succeeded — pretending the model's request went through leaves only the person unaware
-      /*
-       * A call that timed out here may still have finished in the host (#660): the bridge cannot know. Say so, and
-       * say what to check and not to do, so the model neither starts the same work twice nor does it silently with
-       * its CLI's own subagents, which the person does not see.
-       */
       const timedOut = /timed out/.test(e.message)
       const after = timedOut
         ? ' The host may have finished it anyway, so whether anything was created is not known here.' +
-          // Written as the host's call form (tools/answer.ts), which this standalone script cannot import
           (params?.name === 'sessions' && ['create_sub', 'create'].includes(params?.arguments?.action) ?' Call sessions(action="find") to see whether a new session exists before starting another.' : '') +
           ' Do not do the work with your own subagents instead: tell the person and let them decide.'
         : ''
@@ -168,11 +118,6 @@ if (!URL_ || !TOKEN || !SESSION_ID) {
   process.exit(1)
 }
 
-/*
- * Decode stdin as one UTF-8 stream, not chunk by chunk: a pipe can split a multibyte character (Korean, an
- * emoji) between two chunks, and `buf += chunk` on raw Buffers would turn each half into U+FFFD: the tool's
- * arguments would reach the host with the person's text silently corrupted.
- */
 process.stdin.setEncoding('utf8')
 let buf = ''
 process.stdin.on('data', (chunk) => {

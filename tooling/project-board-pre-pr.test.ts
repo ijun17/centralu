@@ -1,4 +1,3 @@
-/** open_pr runs pnpm pre-pr first, and pre_pr runs it again on a pushed head (#1181, #1886; the harness: project-board-contribute.test-helpers.ts) */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,13 +11,6 @@ import { type State, agent, call, commit, gh, patchState, pr, ref, root, rt, run
 
 useBoardApp()
 
-// --- open_pr runs pnpm pre-pr first (#1181) --------------------------------------------------------
-
-/**
- * A checkout whose remote is GitHub's address, rewritten to a bare repository made here (as for
- * rebase_stack), with a scripts/pre-pr.mjs standing for the repository's: it records how it was
- * called and which of the board's refs it saw, and answers what the test put in pre-pr-answer.json.
- */
 function prePrCheckout() {
   const { work } = githubStandIn(root)
   commit(work, 'a.txt', 'a\n', 'base')
@@ -28,7 +20,6 @@ function prePrCheckout() {
   const tools = commit(work, 'c.txt', 'c\n', 'tools')
   g(work, 'push', '-q', 'origin', 'main', 'feat/low', 'feat/tools')
   g(work, 'checkout', '-q', 'main')
-  // The script is main's: committed and pushed, as the board fetches it (#1931)
   mkdirSync(join(work, 'scripts'))
   writeFileSync(
     join(work, 'scripts/pre-pr.mjs'),
@@ -52,17 +43,13 @@ function prePrCheckout() {
   g(work, 'add', 'scripts')
   g(work, 'commit', '-q', '-m', 'pre-pr')
   g(work, 'push', '-q', 'origin', 'main')
-  // What the checkout has out is an older one, which says nothing: the board must not run it
   writeFileSync(join(work, 'scripts/pre-pr.mjs'), "process.stdout.write(JSON.stringify({ error: 'the checkout copy of pre-pr ran' }) + '\\n')\n")
   return { work, low, tools }
 }
 const prePrCalls = () => (existsSync(join(root, 'pre-pr-calls.jsonl')) ? readFileSync(join(root, 'pre-pr-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { args: string[]; refs: string[]; script: string }) : [])
-/** The folder main's script was written to, from the address the script recorded for itself */
 const copyOf = (url: string) => /^(.*?cc-board-pre-pr-[^\\/]+)/.exec(fileURLToPath(url))![1]!
 const prePrAnswers = (a: unknown) => writeFileSync(join(root, 'pre-pr-answer.json'), JSON.stringify(a))
-/** The refs a call fetched under: refs/centralu-pre-pr/<one of its own>, read from its --head */
 const spaceOf = (args: string[]) => /^(refs\/centralu-pre-pr\/[^/]+)\/feat\/tools$/.exec(args[args.indexOf('--head') + 1]!)![1]!
-/** What pre-pr says held on a clean run of a stack with `heads` heads, every check run */
 const passedAll = (heads: number) => ['lint on the changed files', `tsc at ${heads} head(s)`, 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no new test passes without the change']
 
 const PR_PLAIN = {
@@ -95,19 +82,15 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     const ns = spaceOf(run!.args)
     expect(run!.args).toEqual(['--json', '--no-fetch', '--run-id', ns.split('/').pop(), '--remote', 'origin', '--limit', '1680', '--head', `${ns}/feat/tools`, '--base', `${ns}/main`, '--main', `${ns}/main`])
     expect(run!.refs).toContain(`${ns}/feat/tools ${c.tools}`)
-    // A second call fetches under another name: one call's clean-up never deletes what the other reads
     await call('open_pr', { ...PR_PLAIN, path: c.work })
     expect(spaceOf(prePrCalls()[1]!.args)).not.toBe(ns)
-    // Nothing of the person's moved: the board's refs are gone, and the remote-tracking refs are as they were
     expect(g(c.work, 'for-each-ref', 'refs/centralu-pre-pr')).toBe('')
     expect(g(c.work, 'for-each-ref', 'refs/remotes')).toBe(tracking)
   })
 
-  // #1931: a checkout out at an old commit ran its old script, and a check added since (lint) never ran, with nothing to say so
   it("runs main's pre-pr as just fetched, not the checkout's older copy, from a folder of its own that it removes", async () => {
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools })
-    // A newer main, which the checkout has not pulled: its script is the one that runs
     const newer = join(root, 'newer')
     g(root, 'clone', '-q', join(root, 'origin.git'), newer)
     g(newer, 'config', 'user.name', 'Tester')
@@ -125,7 +108,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     expect(ran).not.toContain(c.work)
     expect(existsSync(join(root, 'pre-pr-newer'))).toBe(true)
     expect(readFileSync(join(c.work, 'scripts/pre-pr.mjs'), 'utf8')).toContain('the checkout copy of pre-pr ran')
-    // Gone with the refs; the checkout's index and files are as they were
     expect(existsSync(copyOf(run!.script))).toBe(false)
     expect(g(c.work, 'status', '--porcelain')).toBe('M scripts/pre-pr.mjs')
     expect(g(c.work, 'for-each-ref', 'refs/centralu-pre-pr')).toBe('')
@@ -158,7 +140,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
   it('answers that the script could not be written out, with its refs removed, instead of throwing', async () => {
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
-    // Not a missing file: git is not asked at all, and says why it failed
     const r = await runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main', script: 'scripts/bad\0name.mjs' })
     expect(r.ran).toBe(false)
     expect(r.why).toMatch(/^scripts\/bad\0name\.mjs of main on origin could not be written out to run: /)
@@ -171,10 +152,8 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools })
-    // The pid of a process that has ended, and a folder named so as a call killed outright leaves it (its finally never ran)
     const ended = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }).stdout
     const left = join(tmpdir(), `cc-board-pre-pr-${ended}-left`)
-    // A call of this process that is still running, which runs side by side with the next one
     const running = join(tmpdir(), `cc-board-pre-pr-${process.pid}-running`)
     mkdirSync(join(left, 'files'), { recursive: true })
     mkdirSync(running)
@@ -213,7 +192,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     expect(JSON.parse(writes()[0]!.stdin!).body).toContain(`no new test passes without the change.\n${line}`)
     const label = writes().find((w) => w.args[3] === 'repos/ijun17/centralu/issues/900/labels')!
     expect(JSON.parse(label.stdin!)).toEqual({ labels: ['tier:deep'] })
-    // The pre-pr status on the head pre-pr passed on, which queue_merge asks for (#1886)
     expect(gh.state<State>().statuses).toEqual({ [c.tools]: [{ state: 'success', context: 'pre-pr', description: 'tier:deep; passed' }] })
   })
 
@@ -250,14 +228,11 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     expect(r.isError, r.text).toBe(false)
     expect(prePrCalls()).toEqual([])
     expect(JSON.parse(writes()[0]!.stdin!).body).toContain('Tests.\n\n`pnpm pre-pr` was not run: The new test guards a Windows path that this branch only documents.')
-    // Not judged, so deep: skipping pre-pr never lowers the review (#1259)
     expect(JSON.parse(writes()[0]!.stdin!).body).toContain('only documents.\nTier: deep (pnpm pre-pr was not run, so the paths were not judged).')
     expect(JSON.parse(writes().find((w) => w.args[3] === 'repos/ijun17/centralu/issues/900/labels')!.stdin!)).toEqual({ labels: ['tier:deep'] })
-    // Skipped, the status says so and why, on the head the pull request opened at (#1886)
     expect(gh.state<State>().statuses).toEqual({ ['e'.repeat(40)]: [{ state: 'success', context: 'pre-pr', description: 'tier:deep; skipped: The new test guards a Windows path that this branch only documents.' }] })
   })
 
-  // #2283: the app runs on the hub, and a session a hub started on another computer gave its own checkout as path
   it('refuses a path that is not on the computer the app runs on, before pre-pr runs and with nothing sent', async () => {
     prePrCheckout()
     const elsewhere = join(root, 'on-another-computer')
@@ -271,15 +246,12 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     expect(writes()).toEqual([])
   })
 
-  // What that refusal advises holds: the checkout the app uses is not the one the branch was pushed from, and has never
-  // seen the branch; pre-pr fetches it from the remote
   it('opens from a checkout that has never seen the branch, pushed from another one', async () => {
     const c = prePrCheckout()
     const own = join(root, 'the-apps-own')
     g(root, 'clone', '-q', join(root, 'origin.git'), own)
     g(own, 'remote', 'set-url', 'origin', 'https://github.com/ijun17/centralu.git')
     g(own, 'config', `url.${join(root, 'origin.git')}.insteadOf`, 'https://github.com/ijun17/centralu.git')
-    // Pushed after the clone, from the session's worktree on the other computer
     const session = join(root, 'the-sessions-worktree')
     g(c.work, 'worktree', 'add', '-q', session, 'feat/tools')
     const pushed = commit(session, 'd.txt', 'd\n', 'tools, later')
@@ -310,7 +282,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     const title = await call('open_pr', { ...PR_PLAIN, title: 'Add tools', path: c.work })
     expect(title.data.problems.join()).toMatch(/^Title: The subject "Add tools" is not <type>/)
     expect(prePrCalls()).toEqual([])
-    // No answer file: the script prints no JSON
     const broken = await call('open_pr', { ...PR_PLAIN, path: c.work })
     expect(broken.isError).toBe(true)
     expect(broken.text).toMatch(/^Not opened: pnpm pre-pr did not run: scripts\/pre-pr\.mjs could not check: .*Give path \(a checkout of ijun17\/centralu\), or skipPrePr with the reason it cannot run\.$/)
@@ -319,8 +290,6 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     expect(writes()).toEqual([])
   })
 })
-
-// --- pre_pr: pre-pr again on a head pushed after open_pr (#1886) -------------------------------------
 
 describe('pre_pr runs pnpm pre-pr on a pull request as it is now and posts the pre-pr status', { timeout: 60_000 * SLOW }, () => {
   const tier = (name: string) => ({ name, line: `Tier: ${name}.`, because: [] })
@@ -398,7 +367,6 @@ describe('pre_pr runs pnpm pre-pr on a pull request as it is now and posts the p
     runtime()
     const run = await call('pre_pr', { pr: 7 })
     expect(run.text).toBe("No pre-pr status: pnpm pre-pr cannot fetch a fork's branch (feat/tools) here. Run it in that checkout, and give skipPrePr with what it said.")
-    // The reason goes onto GitHub in the status, so it is held to the public text rules as the description is
     await call('edit_private_words', { add: ['Moonbase'] })
     const leak = await call('pre_pr', { pr: 7, skipPrePr: 'Run on the Moonbase build.' })
     expect(leak.isError).toBe(true)
@@ -412,7 +380,6 @@ describe('pre_pr runs pnpm pre-pr on a pull request as it is now and posts the p
 
 describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { timeout: 120_000 * SLOW }, () => {
   const grandchild = () => (existsSync(join(root, 'pre-pr-grandchild.pid')) ? Number(readFileSync(join(root, 'pre-pr-grandchild.pid'), 'utf8')) : 0)
-  // What the test has seen end is not signalled afterwards: its number may be someone else's by then (#1308)
   let own = ownProcesses()
   const isAlive = (pid: number) => own.alive(pid)
   const until = async (what: string, ok: () => boolean, ms = 30_000 * SLOW) => {
@@ -423,7 +390,6 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     }
   }
   afterEach(() => {
-    // A grandchild a failed test left running is the test's own process: stop it by its id, unless the test saw it end
     own.end([grandchild()], { signal: 'SIGTERM' })
     own = ownProcesses()
   })
@@ -474,11 +440,9 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     await until('the clean-up run', () => prePrCalls().some((x) => x.args[0] === '--cleanup'))
     const [run, cleanup] = prePrCalls()
     expect(cleanup!.args).toEqual(['--cleanup', run!.args[run!.args.indexOf('--run-id') + 1]])
-    // The clean-up ran from main's copy too, and the copy is removed once it has
     expect(cleanup!.script).toBe(run!.script)
     await until("the copy to go", () => !existsSync(copyOf(run!.script)))
     await until('the grandchild to be stopped', () => !isAlive(grandchild()))
-    // Long after pre-pr would have answered "passed", still nothing was opened
     await new Promise((r) => setTimeout(r, 1_500))
     expect(writes()).toEqual([])
     await until('the refs to go', () => g(c.work, 'for-each-ref', 'refs/centralu-pre-pr') === '')
@@ -496,7 +460,6 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     expect(prePrCalls().at(-1)!.script).toBe(prePrCalls().at(-2)!.script)
     expect(existsSync(copyOf(prePrCalls().at(-1)!.script))).toBe(false)
 
-    // A ref locked while pre-pr runs cannot be deleted after: the answer names it
     prePrAnswers({ ok: true, findings: [], notes: [], heads: [], head: c.tools, hangMs: 2_000 })
     const answered = runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main' })
     await until('pre-pr to start', () => prePrCalls().length === 3)

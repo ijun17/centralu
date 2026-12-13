@@ -1,13 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './project-screen.js'
 
-/**
- * Settings → Machines' start-at-boot switch (#82, docs/plans/remote-hub.md §10.4, owner decision 4: per machine, off
- * by default), against the mock: a machine added there answers at once, a Linux one through systemd and a Windows one
- * through a scheduled task. The real `serve --autostart` behind it is tooling/launcher-autostart.test.ts, the hub's
- * call links/links.test.ts. A function, because it runs in Chromium and in WebKit: the desktop app is WKWebView.
- */
-
 async function addMachine(page: Page, name: string, shell: 'posix' | 'powershell'): Promise<void> {
   const open = page.getByTestId('machines-add-open')
   if (await open.isVisible()) await open.click()

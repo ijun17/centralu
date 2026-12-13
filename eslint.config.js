@@ -9,10 +9,6 @@ import agentAdapterChecks from './tooling/eslint-agent-adapter-checks.js'
 import { PLATFORM_MODULES } from './tooling/os-layer.js'
 import { HOST, MODULES } from './tooling/modules.js'
 
-/**
- * The files the type-aware rules read: what the root tsconfig.json compiles. A file outside it has no
- * type information to give (the root scripts/*.mts, the Vite and Vitest configs, plain JavaScript).
- */
 export const TYPED_FILES = [
   'packages/*/src/**/*.{ts,tsx}',
   'packages/*/scripts/**/*.mts',
@@ -22,9 +18,7 @@ export const TYPED_FILES = [
 ]
 export const TEST_FILES = ['**/*.test.{ts,tsx}', '**/*test-helpers.ts', 'e2e/**/*']
 
-/** The layer rules originate in docs/architecture.md §2. This is the machine-enforced version. */
 export default tseslint.config(
-  // What no pass reads is tooling/eslint-ignores.js; the .cjs files only the guard pass does
   { ignores: [...IGNORES, '**/*.cjs'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -39,30 +33,12 @@ export default tseslint.config(
     },
   },
   { name: 'an empty catch ignores on purpose, and with no comments it is the whole of what it says', rules: { 'no-empty': ['error', { allowEmptyCatch: true }] } },
-  /*
-   * Type-aware rules (#1339).
-   *
-   * A Claude session crashed after `/compact` because the adapter read the SDK's messages as
-   * `Record<string, unknown>` and asserted `as Json[]` on a field the SDK types as
-   * `string | ContentBlockParam[]`. The compiler would have refused the `.filter` that crashed; the
-   * assertion switched it off. These rules see types: an `any` flowing out of `JSON.parse` or a
-   * catch, an assertion that narrows instead of checking, a promise nobody awaits.
-   *
-   * What predates them is listed per file and rule in tooling/lint-allowlist/, one list per
-   * package, and `pnpm lint` (tooling/lint.ts) lets a file hold up to its listed count. So `eslint`
-   * run by itself, or an editor, also shows those old findings. Adding lines is not the way past a
-   * finding: tooling/type-aware-lint.test.ts refuses any line new or higher than main's (a renamed
-   * file's own lines aside), and an eslint-disable of these rules.
-   */
   {
     name: 'type-aware rules (#1339): an any out of JSON.parse or a catch, an assertion that narrows, a promise nobody awaits; findings older than them are listed in tooling/lint-allowlist/; require-await is off, as a port with no await still rightly returns a promise',
     files: TYPED_FILES,
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: {
-      // Asks that an `async` function contain an `await`. A port implemented without one (the mock
-      // platform: 183 of them) is still right to return a promise, and dropping `async` turns a
-      // rejection into a synchronous throw: not a type question.
       '@typescript-eslint/require-await': 'off',
     },
   },
@@ -71,13 +47,8 @@ export default tseslint.config(
     files: TYPED_FILES,
     ignores: TEST_FILES,
     rules: {
-      // `{ ... } as T` skips the excess and missing property checks a `: T` annotation makes
       '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'as', objectLiteralTypeAssertions: 'never' }],
-      // An assertion that narrows (`unknown` or `any` to a type, a union to one member) is a claim
-      // nothing checks. Data from outside the process goes through a zod schema or a narrowing
-      // guard instead.
       '@typescript-eslint/no-unsafe-type-assertion': 'error',
-      // `x!` is the same claim about `undefined`
       '@typescript-eslint/no-non-null-assertion': 'error',
     },
   },
@@ -93,25 +64,12 @@ export default tseslint.config(
       '@typescript-eslint/unbound-method': 'off',
     },
   },
-  /*
-   * The hooks rule.
-   *
-   * "A hook after an early return" was committed **twice** (ProjectBlock, Body). Both were
-   * runtime crashes that only fired the moment the condition was met, so neither type checking
-   * nor tests caught them, and the second one turned the screen blank the instant the grid was
-   * opened.
-   *
-   * Writing "hooks go first" in a comment does not stop a third one.
-   */
   {
     name: 'a hook after an early return blanked the screen twice; a missing dependency is a warning, and useLoad is checked as an effect',
     files: ['packages/ui/**/*.tsx', 'packages/ui/**/*.ts', 'apps/**/*.tsx'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
-      // A missing dependency shows up as "occasionally does not update", which is hard to
-      // trace back to a cause — left as a warning. `useLoad` takes its dependencies the way an
-      // effect does (app/useLoad.ts), so they are checked the same way.
       'react-hooks/exhaustive-deps': ['warn', { additionalHooks: '^useLoad$' }],
     },
   },
@@ -129,31 +87,22 @@ export default tseslint.config(
     plugins: { boundaries },
     settings: {
       'boundaries/include': ['packages/**/*', 'apps/**/*'],
-      // The contract test runs the platform against a real host, so it imports both
       'boundaries/ignore': ['packages/platform/src/platform.contract.test.ts'],
-      // The plugin reads only `import` by default: `export * from` and `import()` cross a layer the same
       'boundaries/dependency-nodes': ['import', 'export', 'dynamic-import'],
-      // What an import resolves to is tooling/eslint-import-resolver-cc (#1847); a workspace package, so the plugin finds it by name
       'import/resolver': { cc: {} },
       'boundaries/elements': [
         { type: 'protocol', mode: 'full', pattern: 'packages/protocol/src/**/*' },
         { type: 'common', mode: 'full', pattern: 'packages/common/src/**/*' },
         { type: 'core', mode: 'full', pattern: 'packages/core/src/**/*' },
         { type: 'ports', mode: 'full', pattern: 'packages/platform/src/ports/**/*' },
-        // Listed before `platform-impl`: the first element a file matches is its type
         { type: 'platform-mock', mode: 'full', pattern: 'packages/platform/src/mock/**/*' },
-        // The platform's own helpers, beside its ports, web, mock and tauri folders 
-        // Listed before `platform-shared`. A test of the platform may run any of its implementations
         { type: 'platform-test', mode: 'full', pattern: 'packages/platform/src/*.test.ts' },
         { type: 'platform-shared', mode: 'full', pattern: 'packages/platform/src/*.ts' },
         { type: 'platform-impl', mode: 'full', pattern: 'packages/platform/src/(web|tauri)/**/*' },
-        // Listed before `ui`: the first element a file matches is its type. Tests take the mock platform (docs/platform-abstraction.md §6)
         { type: 'ui-test', mode: 'full', pattern: 'packages/ui/src/**/*.test.{ts,tsx}' },
-        // A component's entry in the design gallery: it takes the gallery's entry format, which the product never does
         { type: 'ui-gallery', mode: 'full', pattern: 'packages/ui/src/**/*.gallery.tsx' },
         { type: 'ui', mode: 'full', pattern: 'packages/ui/src/**/*' },
         { type: 'agent-host', mode: 'full', pattern: 'packages/agent-host/src/**/*' },
-        // The dev-only design gallery (/design.html), listed before `app`: it draws the components' entries
         { type: 'design-gallery', mode: 'full', pattern: 'apps/web/src/design/**/*' },
         { type: 'app', mode: 'full', pattern: 'apps/**/*' },
       ],
@@ -183,7 +132,6 @@ export default tseslint.config(
       ],
     },
   },
-  // core: a pure domain — no IO, no React. common is pure too: the helpers both sides of the process run.
   {
     files: ['packages/core/**/*.ts', 'packages/common/**/*.ts'],
     rules: {
@@ -205,7 +153,6 @@ export default tseslint.config(
       ],
     },
   },
-  // ui: knows only ports — no implementations, no direct IO (docs/platform-abstraction.md §6).
   {
     files: ['packages/ui/**/*.{ts,tsx}'],
     rules: {
@@ -248,11 +195,6 @@ export default tseslint.config(
       ],
     },
   },
-  /*
-   * A host module's index.ts is its front door (docs/architecture.md §2): it names its port's types, wire() and the RPC methods it
-   * declares (`DECLARATIONS`, which rpc.ts gathers), nothing else. `export *` would pass every inner file through the door, and
-   * the module rules with it.
-   */
   {
     files: MODULES.filter((m) => m.home && !m.open).map((m) => `${HOST}${m.home}index.ts`),
     rules: {
@@ -267,11 +209,6 @@ export default tseslint.config(
       ],
     },
   },
-  /*
-   * The assembly only calls wire (docs/architecture.md §2): each step of its functions is a const a call makes, a call, or the
-   * return, with no logic of its own; what a function handed to a module does is that module's. Its size is the old
-   * session-manager split's budget (§6.3): 300 lines
-   */
   {
     files: [`${HOST}src/assembly.ts`],
     rules: {
@@ -288,10 +225,6 @@ export default tseslint.config(
       ],
     },
   },
-  /*
-   * The board app reads the time only through its clock (.centralu/apps/project-board/clock.mjs, the review of #1627):
-   * a stepped test run moves that clock, and a time read anywhere else would be the system's.
-   */
   {
     files: ['.centralu/apps/project-board/**/*.mjs'],
     ignores: ['.centralu/apps/project-board/clock.mjs'],
@@ -301,26 +234,21 @@ export default tseslint.config(
         'error',
         { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: "Read the time through the app's clock: `new Date(now())` (clock.mjs)" },
         { selector: "CallExpression[callee.name='Date'][arguments.length=0]", message: "Read the time through the app's clock: `new Date(now()).toString()` (clock.mjs)" },
-        // The same clock under another name: `const D = Date; D.now()`, `const { now } = Date`, `globalThis.Date.now()`
         { selector: "VariableDeclarator[init.type='Identifier'][init.name='Date']", message: "Do not keep `Date` under another name: read the time through the app's clock (clock.mjs)" },
         { selector: "AssignmentExpression[right.type='Identifier'][right.name='Date']", message: "Do not keep `Date` under another name: read the time through the app's clock (clock.mjs)" },
         { selector: "MemberExpression[object.name='globalThis'][property.name='Date']", message: "Read the time through the app's clock (clock.mjs), not `globalThis.Date`" },
       ],
     },
   },
-  // Node process code: Node globals are allowed.
   {
     files: [
       'packages/agent-host/**/*.{ts,mts,mjs}',
       'tooling/**/*.{ts,js}',
       'e2e/**/*.ts',
       '*.config.{ts,js}',
-      // Packaging tools: the npm launcher and release scripts are Node processes too.
       'packaging/**/*.mjs',
       'scripts/**/*.{mts,mjs}',
-      // Scripts that GitHub Actions workflows run.
       '.github/scripts/**/*.mjs',
-      // Project apps' servers (docs/apps/README.md) and their Node CLI helpers.
       '.centralu/apps/*/*.mjs',
       '.centralu/apps/*/bin/*.mjs',
       'docs/spikes/**/*.mjs',
@@ -328,7 +256,6 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, WebSocket: 'readonly' } },
   },
   { files: ['**/*.mjs'], rules: { 'no-empty': 'off', '@typescript-eslint/no-unused-expressions': 'off' } },
-  // agent-host: shares only protocol and common (core/ui/platform live on the other side of the process).
   {
     name: 'the host shares only protocol and common, and logs to stderr: stdout carries only the start handshake (HO1), and an app started from Finder has no stdout at all',
     files: ['packages/agent-host/**/*.ts'],
@@ -342,21 +269,6 @@ export default tseslint.config(
           ],
         },
       ],
-      /*
-       * The host logs to stderr, never stdout.
-       *
-       * `teeStderrToFile` is what puts host output into `~/.centralu/host.log`, and it
-       * only intercepts stderr. A `.app` launched from Finder has no stdout destination
-       * at all, so `console.log` in this package is not a quieter log — it is a line that
-       * reaches nobody, in production only, while working perfectly in the terminal.
-       * That already happened once: the v21 migration announced itself with `console.log`
-       * and rewrote 349,825 rows into 57,709 leaving no trace it had run.
-       *
-       * stdout is not merely unused here — it is *reserved* for the handshake the supervisor parses
-       * for the port and auth token, written only through lifecycle/start.ts (HO1, guard/host-stdout), which is also
-       * why the tee must never be widened to include stdout: that would copy the token into a
-       * plaintext file.
-       */
       'no-console': ['error', { allow: ['error', 'warn'] }],
     },
   },
@@ -381,22 +293,12 @@ export default tseslint.config(
     rules: { 'require-yield': 'off' },
   },
   { name: 'Playwright reads which fixtures a function uses from its first parameter', files: ['e2e/**/*'], rules: { 'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }] } },
-  /*
-   * Which OS this is gets asked only in a platform module (tooling/eslint-platform-checks.js). The
-   * shipped code is checked: the packages, the apps and the npm launcher. Tests skip cases by OS,
-   * and build and release scripts are about one platform's artifacts, so neither is.
-   */
   {
     files: ['packages/*/src/**/*.{ts,tsx,mts,mjs}', 'apps/*/src/**/*.{ts,tsx}', 'packaging/**/*.mjs'],
     ignores: ['**/*.test.{ts,tsx}', '**/*test-helpers.ts', ...PLATFORM_MODULES],
     plugins: { local: platformChecks },
     rules: { 'local/platform-checks': 'error' },
   },
-  /*
-   * The OS is touched only in the OS layer (tooling/eslint-platform-checks.js `os-imports`, #1599). The rule itself
-   * knows which files it checks and which may touch the OS (tooling/os-layer.js), so that the Windows job's test
-   * selection (tooling/os-tests.ts) asks the same question; here it is only given every file.
-   */
   {
     files: ['**/*.{ts,tsx,mts,mjs,js}'],
     plugins: { local: platformChecks },
@@ -409,5 +311,4 @@ export default tseslint.config(
     plugins: { agent: agentAdapterChecks },
     rules: { 'agent/agent-adapter-checks': 'error' },
   },
-  // The guard/*, test-env/* and test-limits/* rules are not here: tooling/eslint-guard-pass.js is their own pass, which no comment can configure
 )

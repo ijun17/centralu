@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { SessionInfo } from '../sessions.js'
 
-/** A Centralu tool's answer to the bridge; for the `app` tool, also the app's own result, which the bridge relays instead of the text */
 const CentraluToolResult = z.object({
   text: z.string(),
   isError: z.boolean().optional(),
@@ -9,7 +8,6 @@ const CentraluToolResult = z.object({
   structuredContent: z.record(z.string(), z.unknown()).optional(),
 })
 
-/** Results of the `assistant` methods, read through `parseRpcResult`. Params and what each method does: ./assistant.params.ts */
 export const assistantResults = {
   'assistant.get': SessionInfo,
   'assistant.peek': SessionInfo.nullable(),

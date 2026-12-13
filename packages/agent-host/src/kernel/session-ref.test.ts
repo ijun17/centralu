@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { sessionLabel, resolve, shortId, unresolvedText, type SessionRow } from './session-ref.js'
 import { ARCHIVED, ASSISTANT, CHILD, HEIR, OTHER, world } from '../tools/tools.test-helpers.js'
 
-/** How a tool reads the session an argument names (docs/agent-host/tool-profiles.md "Naming a session") */
-
 const all = () => true
 const notAssistant = (s: SessionRow) => !s.isAssistant
 
@@ -11,7 +9,6 @@ describe('naming a session', () => {
   it('shows a session as its name and short id, and a short id reads back', () => {
     const w = world()
     expect(sessionLabel({ id: CHILD, name: 'fix tests' })).toBe('"fix tests" (c2000000)')
-    // #2755: a joiner between two letters would make it pass for another session's name
     expect(sessionLabel({ id: CHILD, name: 'fix te\u00adsts' })).toBe('"fix te sts" (c2000000)')
     const r = resolve(w.dir, shortId(CHILD), all)
     expect(r.ok && r.session.id).toBe(CHILD)
@@ -54,7 +51,6 @@ describe('naming a session', () => {
     const r = resolve(world().dir, shortId(ASSISTANT), notAssistant)
     expect(!r.ok && r.why).toBe('unknown')
     expect(!r.ok && unresolvedText(r)).not.toContain('Assistant')
-    // Nor is it offered by name
     const named = resolve(world().dir, 'Assistant', notAssistant)
     expect(!named.ok && named.candidates).toEqual([])
   })

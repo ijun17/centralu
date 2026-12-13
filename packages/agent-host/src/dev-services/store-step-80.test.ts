@@ -1,7 +1,3 @@
-/**
- * Step 80 (#2633): two roles, so the row facts the old tool profiles were read from go: `scope_session_ids` and `role_append` are set to
- * null, and nothing else of a row changes. The build of v79 is this build's `Store` with step 80 left out.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
@@ -42,7 +38,6 @@ afterEach(() => {
   for (const s of stores.splice(0)) s.close()
 })
 
-/** A session as the build of v79 writes it: only the columns it knows */
 function seed(store: Build, id: string, appId: string | null) {
   store.raw
     .prepare(`INSERT INTO sessions (id, project_id, tool, external_id, name, created_at, model, permission_preset, app_id) VALUES (?, 'p1', 'claude', ?, ?, 1, 'opus', 'normal', ?)`)
@@ -60,7 +55,6 @@ describe('store step 80', () => {
     seed(before, 'coord', null)
     seed(before, 'builder', 'notes')
     seed(before, 'plain', null)
-    // What a build of v79 wrote for them: the coordinator's members and the builder's role text
     before.raw.prepare(`UPDATE sessions SET scope_session_ids = ?, role_append = ? WHERE id = 'coord'`).run('["plain","builder"]', 'You lead the team.')
     before.raw.prepare(`UPDATE sessions SET role_append = ? WHERE id = 'builder'`).run('You build the notes app.')
     const was = rows(before.raw)

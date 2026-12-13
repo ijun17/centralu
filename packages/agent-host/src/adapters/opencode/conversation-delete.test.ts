@@ -3,7 +3,6 @@ import { deleteOpenCodeConversation } from './conversation-delete.js'
 import { OpenCodeAdapter } from './index.js'
 
 const ID = 'ses_da4b70112ffeBHbka5Judi8MU3'
-// What `opencode session delete` wrote, measured on 1.19.4 under a temporary home (its colours included)
 const failed = (code: number, stderr: string) => Object.assign(new Error(`opencode exited ${code}`), { stdout: '', stderr, code })
 
 describe("OpenCode's conversation delete", () => {
@@ -28,8 +27,6 @@ describe("OpenCode's conversation delete", () => {
     await expect(deleteOpenCodeConversation(ID, () => Promise.reject(error))).rejects.toBe(error)
   })
 
-  // An id OpenCode could read as an option (`--help`, `-v`) or as nothing exits 0 having deleted nothing (measured on
-  // 1.19.4), and its CLI refuses `--`: such an id is refused before anything runs
   it.each(['--help', '-v', '', ' ', 'ses_da4b70112ffeBHbka5Judi8MU3 --help', 'ses_da4b\n70112ffe'])('refuses the id %j without running its CLI', async (id) => {
     const asked: (readonly string[])[] = []
     await expect(
@@ -41,7 +38,6 @@ describe("OpenCode's conversation delete", () => {
     expect(asked).toEqual([])
   })
 
-  // Any other id is OpenCode's to judge, so an id of a shape a newer OpenCode makes still reaches it
   it.each(['ses_da4b70112ffeBHbka5Judi8MU3', 'ses_01JABCDEFGHJKMNPQRSTVWXYZ', 'msg_da4b70112ffeBHbka5Judi8MU3'])('runs its CLI for the id %j', async (id) => {
     const asked: (readonly string[])[] = []
     await deleteOpenCodeConversation(id, async (args) => {
@@ -51,7 +47,6 @@ describe("OpenCode's conversation delete", () => {
     expect(asked).toEqual([['session', 'delete', '--pure', id]])
   })
 
-  // Exit 0 is not enough: a bare `help` exits 0 with its usage on stdout (measured on 1.19.4)
   it.each([
     ['its usage', 'opencode session delete <sessionID>\n\ndelete a session\n', ''],
     ['nothing', '', ''],

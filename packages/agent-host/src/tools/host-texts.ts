@@ -9,7 +9,6 @@ import { LOCAL_PORTS_TEXTS, MAIL_SESSION_TEXTS, UPDATES_ASKED_TEXTS } from './se
 import { SESSION_TEXTS } from './session-texts.js'
 import { START_TEXTS } from './start-texts.js'
 
-/** The MCP module's words for each module below it (design §10: the lower modules get their texts from the host's wiring) */
 export const HOST_TEXTS = {
   parts: {
     startTexts: START_TEXTS,

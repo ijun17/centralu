@@ -2,15 +2,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { isInTurn, STOP_NOT_CONFIRMED_LABEL, transition, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * The bug where stop did not work (dogfooding 2026-09-07: "only the tool call stops, and a few
- * seconds later it starts again").
- *
- * The measured cause was one line — `turn/interrupt` was sent with only threadId, and the server
- * **rejected** it with `Invalid request: missing field \`turnId\`` (-32600). That rejection was
- * only piped into an error event, and the turn ran to completion. So there is exactly one thing
- * checked here: **which turn does the stop command point at.**
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
   handlers: null as null | {
@@ -18,13 +9,9 @@ const state = vi.hoisted(() => ({
     onServerRequest: (r: { id: number | string; method: string; params?: unknown }) => void
     onExit: (code: number | null, expected: boolean) => void
   },
-  /** The turn to load into the turn/start response (the test decides whether the notification or the response comes first) */
   startTurnId: null as string | null,
-  /** When set, the turn/start response waits until the test calls it */
   holdStart: null as null | ((release: () => void) => void),
-  /** What the adapter answered to the server's requests */
   responses: [] as { id: number | string; result: unknown }[],
-  /** When set, `turn/interrupt` is refused with this message */
   interruptRefused: null as string | null,
 }))
 
@@ -66,7 +53,6 @@ beforeEach(() => {
   state.interruptRefused = null
 })
 
-/** The session's state after these events, from idle, through the shared state machine; an illegal move is a failure */
 const stateOf = (events: NormalizedEvent[]): SessionState => {
   let s: SessionState = 'idle'
   for (const e of events) {
@@ -115,10 +101,6 @@ describe('codex stop — must point at the running turn to work', () => {
     expect(interrupts()).toHaveLength(0)
   })
 
-  /*
-   * A short turn can end before its own turn/start response arrives. Taking the id from that late response made the
-   * finished turn the target of the next Stop, which sent turn/interrupt for a dead turn and showed "Could not stop".
-   */
   it('a turn/start response that arrives after its turn ended does not bring the turn back as the target', async () => {
     state.startTurnId = 'turn-5'
     let release: () => void = () => {}
@@ -166,11 +148,6 @@ describe('codex stop — must point at the running turn to work', () => {
   })
 })
 
-/**
- * An approval card closes when Codex ends its request. Codex ends a request itself when its turn is interrupted or
- * ends, and says so with `serverRequest/resolved`; the card used to stay open with no `approval_resolved`, and an
- * answer went to a request id nobody was waiting on.
- */
 describe('codex approval cards close with their request', () => {
   const approval = (id: number, threadId = 't1', turnId = 'turn-7') => ({
     id,
@@ -253,11 +230,6 @@ describe('codex approval cards close with their request', () => {
   })
 })
 
-/**
- * An interrupted turn is not a finished one (#698). A turn Codex ended with `interrupted` went out as `turn_complete`,
- * and the Assistant that gave the work was told "The session ended its turn". Which interrupt it was is told apart
- * too: a Stop from Centralu, or one Codex sent by itself.
- */
 describe('codex: how an interrupted turn ends (#698)', () => {
   const ended = (turn: string) =>
     state.handlers!.onNotification({ method: 'turn/completed', params: { threadId: 't1', turn: { id: turn, status: 'interrupted', error: null } } })
@@ -318,11 +290,6 @@ describe('codex: how an interrupted turn ends (#698)', () => {
   })
 })
 
-/**
- * A refused `turn/interrupt` leaves the turn running, and says so as a notice, as Claude does (#1060). As an error it
- * moved the session to `error`, which ended the turn for the host while Codex kept working, and the turn's own
- * `turn/completed` was then an illegal move from `error`. The states are read through the shared state machine.
- */
 describe('codex stop that Codex refuses', () => {
   it('keeps the turn working with a notice, and the turn ends as it does', async () => {
     state.interruptRefused = 'turn not found'
@@ -346,11 +313,6 @@ describe('codex stop that Codex refuses', () => {
   })
 })
 
-/**
- * Every turn ends (#1829): whatever is lost or cut on the way, a session Codex has no turn open for, or with no process, does
- * not read as in a turn. After each step the session's state is read through the shared state machine: in a turn exactly while
- * Codex has one open (null: not checked, a known gap).
- */
 describe('every turn ends (#1829)', () => {
   type Handle = Awaited<ReturnType<typeof session>>
   const say = (method: string, params: Record<string, unknown>) => () => state.handlers!.onNotification({ method, params: { threadId: 't1', ...params } })

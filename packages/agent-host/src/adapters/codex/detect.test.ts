@@ -5,12 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * The codex CLI itself honors `CODEX_HOME`, but our own detect() was hard-coding the home path —
- * answering a person using `CODEX_HOME` about login status by looking at the wrong folder.
- *
- * The user's real `~/.codex` is never touched. This measures by pointing at a temporary directory instead.
- */
 vi.mock('../../os/exec.js', () => ({ execText: async () => ({ stdout: 'codex-cli 0.147.0\n', stderr: '' }) }))
 
 vi.mock('../../env-path.js', () => ({ whichTool: () => '/usr/local/bin/codex' }))
@@ -46,15 +40,10 @@ describe('the settings folder codex detect() looks at', () => {
     expect(d.detail).toContain('login required')
   })
 
-  /*
-   * The home folder is a temporary one here (#845): the person's real `~/.codex` would let it check only that detect()
-   * answered, whatever this machine's login state was.
-   */
   it('treats an empty string as unset — falls back to the home folder', async () => {
     const home = temp('codex-user-home-')
     mkdirSync(join(home, '.codex'))
     writeFileSync(join(home, '.codex', 'auth.json'), '{}')
-    // os.homedir() reads HOME on macOS and Linux, USERPROFILE on Windows
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
     expect(homedir()).toBe(home)

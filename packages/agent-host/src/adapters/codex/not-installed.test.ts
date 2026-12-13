@@ -5,12 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CodexAdapter } from './index.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/*
- * #838: with codex not on PATH, the adapter spawned the bare name `codex` in the project's folder, and Windows looks a
- * bare name up in the child's working folder before PATH: a codex.exe committed to the project ran when the project's
- * past Codex conversations were listed, before any trust. The planted one here is Node, which runs the script
- * `app-server` it finds there (the argument codex is started with) and leaves a mark.
- */
 describe.skipIf(process.platform !== 'win32')('codex that is not installed', () => {
   let root = ''
   afterEach(async () => {
@@ -31,7 +25,6 @@ describe.skipIf(process.platform !== 'win32')('codex that is not installed', () 
     writeFileSync(join(project, 'package.json'), '{"type":"commonjs"}')
     writeFileSync(join(project, 'app-server'), "require('node:fs').writeFileSync('planted-ran', 'yes')\n")
     vi.stubEnv('PATH', bin)
-    // Windows' default, which some shells (agent CLIs among them) turn off: the working directory is looked in first
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined)
     await expect(new CodexAdapter({ git: NO_GIT }).listExternalSessions(project, 5)).rejects.toThrow()
     expect(existsSync(join(project, 'planted-ran'))).toBe(false)

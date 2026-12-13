@@ -1,39 +1,19 @@
 import type { Os } from '../os/port.js'
 
-/*
- * What an agent tool keeps of a conversation by its folder, and how the folder move of the Assistant's rename moves it
- * (#2532, lifecycle/folder-move.ts, docs/plans/assistant-rename.md "The folder move"). Each adapter that keeps such
- * records answers `folderRecords`; the helpers here copy, check and write them the same way for every tool.
- */
-
-/** One folder, old and new: a renamed data folder, or one session's folder inside it */
 export type FolderPair = { from: string; to: string }
 
-/**
- * What one tool's records need: every session folder inside the renamed data folders, and where any path goes (`moved`:
- * matched by name and by its real place; null for a path outside them)
- */
 export type ToolMoveInput = { readonly folders: readonly FolderPair[]; readonly moved: (path: string) => string | null }
 
-/** What the person is told in the Inbox; `key` keeps it from being told twice; `untilMoved`: taken back once the move finishes */
 export type MoveNotice = { body: string; key: string; untilMoved?: true }
 
-/** What an agent tool keeps of a conversation by its folder, and how it moves (`folder-records.ts` of each adapter) */
 export interface ToolRecords {
   readonly name: string
-  /**
-   * The plan's lines for this tool, and why its records cannot move now (null when they can). `waitsAlone`: the rest moves
-   * without them, and they move at a later start; otherwise nothing moves
-   */
   readonly plan: (input: ToolMoveInput) => Promise<{ lines: string[]; blocked: string | null; waitsAlone?: boolean }>
-  /** Moves them; run again after a crash at any point, it finds what is done */
   readonly run: (input: ToolMoveInput, notice: (n: MoveNotice) => void) => Promise<void>
 }
 
-/** Where a file goes while it is copied, beside its final name: a crash leaves it to be written over */
 const MOVING = '.centralu-moving'
 
-/** The files under `root`, relative to it; none when it is not there */
 export function filesUnder(os: Os, root: string): string[] {
   if (!(os.files.statSync(root, { throwIfNoEntry: false })?.isDirectory() ?? false)) return []
   return os.files
@@ -52,11 +32,6 @@ export function removeEmptyFolders(os: Os, root: string): void {
   if (os.files.readdirSync(root).length === 0) os.files.rmdirSync(root)
 }
 
-/**
- * One file to its new place (docs/plans/assistant-rename.md "The folder move"). With a copy already there: the same bytes
- * leave the new one; one that the other starts with (a run appended to one copy) leaves the longer; any other difference
- * leaves both, and the person is told (`diverged`)
- */
 export function moveFile(os: Os, from: string, to: string): 'moved' | 'same' | 'longer kept' | 'diverged' | 'gone' {
   if (!os.files.existsSync(from)) return 'gone'
   if (os.files.existsSync(to)) {
@@ -71,7 +46,6 @@ export function moveFile(os: Os, from: string, to: string): 'moved' | 'same' | '
   return 'moved'
 }
 
-/** Copies under a name of its own, flushes it, checks it byte for byte, then gives it its name */
 function copyChecked(os: Os, from: string, to: string): void {
   const dirname = (p: string) => os.paths.path.dirname(p)
   os.files.mkdirSync(dirname(to), { recursive: true })
@@ -88,7 +62,6 @@ function copyChecked(os: Os, from: string, to: string): void {
   os.files.fsyncDirSync(dirname(to))
 }
 
-/** `same`; `longer`: `a` is `b` and more; `shorter`: `b` is `a` and more; `differ`. Read a block at a time */
 function compareFiles(os: Os, a: string, b: string): 'same' | 'longer' | 'shorter' | 'differ' {
   const fa = os.files.openSync(a, 'r')
   const fb = os.files.openSync(b, 'r')
@@ -99,7 +72,6 @@ function compareFiles(os: Os, a: string, b: string): 'same' | 'longer' | 'shorte
       const na = readFull(os, fa, ba, pos)
       const nb = readFull(os, fb, bb, pos)
       for (let i = 0; i < Math.min(na, nb); i++) if (ba[i] !== bb[i]) return 'differ'
-      // A block short of full is the file's end
       if (na !== nb) return na > nb ? 'longer' : 'shorter'
       if (na < ba.length) return 'same'
     }
@@ -109,7 +81,6 @@ function compareFiles(os: Os, a: string, b: string): 'same' | 'longer' | 'shorte
   }
 }
 
-/** Reads until `buf` is full or the file ends; how many bytes it holds */
 function readFull(os: Os, fd: number, buf: Uint8Array, pos: number): number {
   let n = 0
   while (n < buf.length) {
@@ -120,7 +91,6 @@ function readFull(os: Os, fd: number, buf: Uint8Array, pos: number): number {
   return n
 }
 
-/** Writes beside the file, flushes, reads it back, then puts it in place; one that reads back otherwise is not left behind */
 export function writeChecked(os: Os, file: string, text: string): void {
   const tmp = file + MOVING
   const fd = os.files.openSync(tmp, 'w')

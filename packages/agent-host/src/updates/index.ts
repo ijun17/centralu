@@ -10,7 +10,6 @@ export type {
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
-/** The updates, built once for the host (docs/architecture.md §2) */
 export function wire(deps: UpdatesDeps): HostUpdates {
   const asked = new UpdatesAsked(deps.host)
   return {

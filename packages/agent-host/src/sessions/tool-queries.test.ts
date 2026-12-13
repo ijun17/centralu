@@ -4,12 +4,6 @@ import type { AgentAdapter } from '../adapters/contract.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { noModules } from './other-modules.test-helpers.js'
 
-/*
- * A tool's model list as the host asks for it (#561, #660), on its own (#428): one read at a time, kept five minutes,
- * the last list kept when a read fails, and no new read for a minute after a failure. The sessions module's tests (models,
- * start_agent's model check, usage) run the same calls through the RPC.
- */
-
 let reads: number
 let answer: () => Promise<ModelOption[]>
 let queries: ToolQueries
@@ -43,7 +37,6 @@ describe("a tool's models", () => {
     expect(reads).toBe(2)
   })
 
-  // #2544: Codex 0.172 offered a model the five-minute list of 0.160 hid
   it('forgetting a tool reads its list again at once, and a read of the old CLI still running is not kept', async () => {
     await queries.listModels('claude')
     answer = async () => [m('b')]
@@ -73,7 +66,6 @@ describe("a tool's models", () => {
     expect(reads).toBe(2)
     readOld([m('old')])
     expect((await before).models).toEqual([m('old')])
-    // What the old read ended with is not kept: the next ask still has the new list
     expect((await queries.listModels('claude')).models).toEqual([m('new')])
     expect(reads).toBe(2)
   })
@@ -124,7 +116,6 @@ describe("a tool's models", () => {
     expect(reads).toBe(1)
     vi.setSystemTime(1_000_000)
     answer = async () => [m('b')]
-    // The kept list is stale, so it is read again (modelsWithin answers the old list meanwhile; listModels waits for the new)
     expect(await queries.listModels('claude')).toEqual({ supported: true, models: [m('b')] })
     expect(reads).toBe(2)
   })

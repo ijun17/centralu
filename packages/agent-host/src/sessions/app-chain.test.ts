@@ -3,13 +3,6 @@ import { RpcMethods, type SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp, until } from '../apps/external/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
-/**
- * A chain (M4 D-6) — a session's agent calls an app (notes), notes calls another app (helper), and helper starts a session
- * (design §7). Checked with a whole host, runtime, two app processes and a store (only the adapter is fake): every row of
- * the chain is linked to its parent, so reading one of notes' records brings back the entire chain, down to the session
- * helper started. The session is the app's: stopping the calling session does not stop it.
- */
-
 let w: BrokerWorld
 
 beforeEach(async () => {
@@ -25,9 +18,7 @@ describe('the record for a chain', () => {
     w.plant('project', 'notes', { apps: ['helper'] })
     w.plant('project', 'helper', { agent: true })
     w.rt.refresh()
-    // The session works on its task until stopped
     w.claude.onSend = () => {}
-    // Under auto: notes' call into helper is the caller's too, and under ask it would wait on the caller's card (session-apps.test.ts)
     const caller = (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', permissionPreset: 'auto' })) as SessionInfo
     const out = await w.callFromSession(caller, 'app-notes', {
       tool: 'call_app',
@@ -40,7 +31,6 @@ describe('the record for a chain', () => {
     w.mgr.inputs.interrupt(caller.id)
     expect(handle!.interrupted).toBe(false)
 
-    // The whole chain is present in a single record of notes — kept exactly the shape the RPC returns
     const runs = RpcMethods['apps.runs'].result.parse(await w.rpc('apps.runs', { appId: 'notes', projectId: w.projectId }))
     const notesRun = runs.find((r) => r.appId === 'notes')!
     const helperRun = runs.find((r) => r.appId === 'helper' && r.kind === 'tool')!

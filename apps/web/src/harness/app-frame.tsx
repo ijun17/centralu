@@ -5,11 +5,6 @@ import { createMockPlatform } from '@cc/platform/mock'
 import type { AppViewFrame } from '@cc/platform/ports'
 import '../../../../packages/ui/src/styles/index.css'
 
-/**
- * AppFrame alone on a mock platform, for e2e/app-frame.spec.ts. The test plugs a real HostServer's ViewHost `frame()`
- * in through `window.__viewFrame`, so the proxy, CSP, secret path and the store's wiring are real. Dev server only.
- */
-
 type Mounted = { key: string; props: AppFrameProps; ref: RefObject<AppFrameHandle | null> }
 
 declare global {
@@ -18,9 +13,7 @@ declare global {
     __appFrame?: {
       mount(key: string, props: AppFrameProps): void
       update(key: string, patch: Partial<AppFrameProps>): void
-      /** Teardown first, then taken down once it answers: the order the parent has to follow */
       close(key: string): Promise<string>
-      /** Without teardown */
       drop(key: string): void
       events: { kind: string; key: string; value: unknown }[]
     }
@@ -30,7 +23,6 @@ declare global {
 const mock = createMockPlatform()
 window.__mock = mock
 window.__store = useStore
-// As App.tsx puts them on the root (#312), for the app-theme e2e
 ;(window as never as { __typography: unknown }).__typography = (prefs: Parameters<typeof typographyOf>[0]) => applyTypography(typographyOf(prefs))
 mock.viewFrameProvider = (appId, instanceId, opts) => {
   if (!window.__viewFrame) throw new Error('No view host is attached to this harness')

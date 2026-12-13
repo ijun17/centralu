@@ -4,11 +4,6 @@ import { fakeClaudeSdkWire } from './claude/claude-sdk-fake.test-helpers.js'
 import { withAttachmentPaths } from './contract.js'
 import { NO_GIT } from './codex/no-git.test-helpers.js'
 
-/**
- * What Claude Code and Codex are given for a message with attachments: the text, a blank line, then one `@<path>` line per
- * file, which each CLI resolves itself. The host hands the files apart from the text (`SessionHandle.send`'s `attachments`),
- * and the words the CLIs read stay these.
- */
 const wire = vi.hoisted(() => ({ claude: [] as Record<string, unknown>[], codex: [] as { method: string; params: Record<string, unknown> | undefined }[] }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => fakeClaudeSdkWire(wire.claude))
@@ -34,7 +29,6 @@ const FILES: Attachment[] = [
 ]
 const SENT = 'Look at these\n\n@shots/one.png\n@/data/attachments/s1/notes v2.md'
 
-/** Resolves once `pick` holds of what was written: polled at the end of each task, as the CLI fakes say nothing back */
 async function until(pick: () => boolean): Promise<void> {
   while (!pick()) await new Promise((r) => setImmediate(r))
 }

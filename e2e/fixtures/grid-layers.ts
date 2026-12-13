@@ -1,17 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { hoverToScroll, nextFrames } from './control.js'
 
-/**
- * What a grid panel asks the compositor for (#364, docs/spikes/2026-10-memory-heavy-store.md §10).
- *
- * Six idle panels held ~145 MB more in WebKit's GPU process than the focus view. Listing the layers
- * showed most of the extra layers were conversation rows composited "for overlap": each row was
- * placed with a transform, which made it a stacking context, and once a code block in an earlier row
- * scrolled sideways (a composited scroller of its own), WebKit gave nearly every later row a layer
- * too (119 layers in six panels; 50 without). The rows are placed with `top` now. These check the
- * styles that decide it, since a test cannot read WebKit's layer tree: no row and no panel is a
- * stacking context by transform or will-change.
- */
 export function gridLayerTests() {
   test('no conversation row or grid panel is lifted onto a layer of its own', async ({ page }) => {
     await page.goto('/?demo=grid')
@@ -39,7 +28,6 @@ export function gridLayerTests() {
     ).toEqual([])
   })
 
-  // A box that can scroll is a layer of its own in WebKit: an idle panel's conversation is none (#2792)
   test('a grid conversation scrolls only while the pointer is over its panel or focus is inside it', async ({ page }) => {
     await page.goto('/?demo=grid')
     const streams = page.locator('[data-testid^="grid-panel-"] [data-testid="chat-stream"]')
@@ -54,7 +42,6 @@ export function gridLayerTests() {
     await expect.poll(overflows).toEqual(['auto', 'hidden', 'hidden', 'hidden'])
     const top = await first.evaluate((el) => el.scrollTop)
     await page.mouse.wheel(0, -200)
-    // Linux WebKit animates a wheel's scroll for about 370 ms (1377, 1370, 1262, 1183, 1177): it ends where it stops moving
     const at = () => first.evaluate((el) => el.scrollTop)
     await expect
       .poll(async () => {
@@ -64,7 +51,6 @@ export function gridLayerTests() {
       })
       .toBe(true)
     const scrolled = await at()
-    // Leaving keeps where it was scrolled to
     await page.mouse.move(0, 0)
     await expect.poll(overflows).toEqual(['hidden', 'hidden', 'hidden', 'hidden'])
     expect(await first.evaluate((el) => el.scrollTop)).toBe(scrolled)

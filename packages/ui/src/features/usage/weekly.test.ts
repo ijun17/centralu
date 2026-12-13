@@ -6,10 +6,6 @@ const w = (over: Partial<UsageWindow>): UsageWindow => ({
   id: 'x', label: 'x', percent: 0, resetsAt: null, scope: null, ...over,
 })
 
-/**
- * Picking the window the top-bar donut should draw. Names differ by tool (measured):
- * claude uses `weekly_all`, codex uses a name derived from the window length (`1w`).
- */
 describe('weeklyWindow', () => {
   it('claude: picks weekly_all (even if the 5-hour window comes first)', () => {
     const picked = weeklyWindow([w({ id: 'session', label: '5 hours' }), w({ id: 'weekly_all', label: 'Weekly' })])
@@ -135,7 +131,6 @@ describe('barWindow: the window the top-bar donut draws (#2459)', () => {
       },
     ]
     expect(barSeries(multiSeries, 'family-a:weekly')?.window).toBe('family-a:weekly')
-    // Without a preferred window, falls back to the fullest weekly series
     expect(barSeries(multiSeries)?.window).toBe('family-b:weekly')
   })
 
@@ -155,7 +150,6 @@ describe("snapshotBarWindow: the tool's own window, else its most constraining p
   it("is the highest percent among each provider's bar window, named with that provider", () => {
     const chatGpt = p('openai', [w({ id: 'primary', label: '5h', percent: 95 }), w({ id: 'secondary', label: '1w', percent: 20 })])
     const copilot = p('github-copilot', [w({ id: 'premium', label: 'Premium requests', percent: 73 })])
-    // ChatGPT's bar window is its weekly one, not its fuller five-hour one
     expect(snapshotBarWindow({ windows: [], providers: [chatGpt, copilot] })).toMatchObject({ window: { id: 'premium' }, provider: { id: 'github-copilot' } })
     expect(snapshotBarWindow({ windows: [], providers: [copilot, p('openai', [w({ id: 'secondary', label: '1w', percent: 80 })])] })?.provider?.id).toBe('openai')
   })

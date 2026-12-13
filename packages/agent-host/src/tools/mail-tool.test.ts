@@ -7,8 +7,6 @@ import type { MailRow } from '../dev-services/store/mailbox.js'
 import { shortId } from '../kernel/session-ref.js'
 import { ARCHIVED, ASSISTANT, CHILD, HEIR, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
 
-/** Who a mail goes to (docs/agent-host/tool-profiles.md "Naming a session"): read before the mailbox is asked */
-
 const addressOf = (id: string) => `session:h/${id}`
 
 const MAIL = { id: 'h.m_9', body: 'port the lexer' } as MailRow
@@ -49,7 +47,6 @@ describe('mail send', () => {
     expect((await send(PARENT, 'assistant')).text).toBe(`Sent to "worker" (${shortId(ASSISTANT)}) as h.m_1. You are woken when it answers; meanwhile do other work or end your turn.`)
   })
 
-  // Design §4 ③: one label for a session in every answer and notice
   it('names a session as every answer does, an unnamed one as "Untitled"', async () => {
     expect((await send(PARENT, shortId(CHILD), {}, '')).text).toMatch(/^Sent to "Untitled" \(c2000000\) as h\.m_1\./)
     const by = { name: '', id: 'c2000000' }
@@ -94,7 +91,6 @@ describe('mail send', () => {
   })
 })
 
-/** W24's one refusal for mail to an archived session, also when the mailbox finds it archived (a reply to its mail, `parent`) */
 describe('mail to an archived session', () => {
   it('is refused in W24\'s words, with how to read it, wherever the mailbox finds it archived', async () => {
     const box = mailbox([])

@@ -1,21 +1,12 @@
 import { MigrationRange, type MigrationStep } from './context.js'
 
-/** The migration steps v48 to v54, in order. The rule they follow is written above `migrationSteps` in `index.ts` */
 export class StepsV48ToV54 extends MigrationRange {
   steps(): MigrationStep[] {
     return [
       {
         to: 48,
         breaksOlderReaders: false,
-        /**
-         * The worktree manager folded into ordinary sessions (#561 part 3): a former manager owns the worktree sessions it
-         * held as the agents it started, so `agent_session` reaches them and they cannot start agents (depth one).
-         * `asked_by_session_id` is set to `parent_session_id` on each worktree session with a parent and no `askedBy`
-         * yet; `parent_session_id` stays, so the sidebar still hangs them under it. Expand only (#292): an older host
-         * shows the "asked by" mark, and `projects.worktree_manager` stays (the trunk; an older host finds its manager there).
-         */
         run: () => {
-          // A store an older step's test built by hand may lack a column: there is then nothing to rewrite
           const cols = new Set(this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name))
           if (!['asked_by_session_id', 'parent_session_id', 'worktree_path'].every((c) => cols.has(c))) return
           this.db.exec(`
@@ -27,18 +18,6 @@ export class StepsV48ToV54 extends MigrationRange {
       {
         to: 49,
         breaksOlderReaders: false,
-        /**
-         * "You will be told when it ends" (#646) — `report_marks`, one row per session that owes a report to the session
-         * that gave it work (`start_agent` with `wait: false` or past the bound, `send_to_session` with `reportBack`).
-         *
-         *   session_id         the session whose turn end is reported
-         *   caller_session_id  the session told about it
-         *
-         * Stored, not only in `ChildOwnership.awaitingReport`, so a host swap (#280) still wakes the parent when the kept
-         * child finishes: the new host keeps the marks of sessions the keeper kept and drops one whose session has no
-         * process (its turn died with the old host). Not foreign keys: a caller in the trash still has its mark cleared
-         * by the sessions module, and `purgeSession` deletes the row. Expand only (#292).
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS report_marks (
@@ -52,18 +31,6 @@ export class StepsV48ToV54 extends MigrationRange {
       {
         to: 50,
         breaksOlderReaders: false,
-        /**
-         * start_agent requests still waiting for the person (#673) — `agent_start_requests`, one row per consent card
-         * a session raised to start another agent, until the person answers it or it is withdrawn.
-         *
-         *   request_id         the card's request id, which is also the handle the caller follows with agent_session
-         *   request            what the start needs once allowed, as JSON (`AgentStartRequest` in the sessions module)
-         *
-         * The card has no time limit (one would withdraw it before an absent person saw it), so it can outlive the host:
-         * a host swap (#280) or a restart raises the cards again from these rows, and an approval starts the child then;
-         * a row whose caller is gone is dropped. Not foreign keys, as `report_marks`: trashing the caller withdraws its
-         * rows through the sessions module, and `purgeSession` deletes them. Expand only (#292).
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS agent_start_requests (
@@ -78,19 +45,6 @@ export class StepsV48ToV54 extends MigrationRange {
       {
         to: 51,
         breaksOlderReaders: false,
-        /**
-         * Delegated turns (#676) — `delegated_turns`, one row per session whose running turn another session gave it
-         * (`ask_project`, `start_agent`, `agent_session` send, `send_to_session` to a session at rest). The turn's
-         * question cards go to that session as well as to the person, for as long as the turn runs.
-         *
-         *   caller_session_id  the session that gave it (the turn's owner)
-         *   told_cards         the cards the caller was already told of, space-separated card handles: a kept CLI sends
-         *                      its standing card again to the next host, which then does not tell the caller twice
-         *   turn_id            the delegated turn, bound into each card's handle so an answer meets only the card read
-         *
-         * Kept beside `ChildOwnership.turnOwners` so a host swap (#280) keeps the link while a kept session waits on a
-         * question; the new host drops the rows of sessions not kept and running. No foreign keys, as `report_marks`. Expand only (#292).
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS delegated_turns (
@@ -106,18 +60,6 @@ export class StepsV48ToV54 extends MigrationRange {
       {
         to: 52,
         breaksOlderReaders: false,
-        /**
-         * Requests to a busy session (#677): work another session asked for with `ifBusy: "queue"`, delivered as a new
-         * turn when the running one ends. Stored so a host swap (#280) keeps it: the next host delivers it then, or at
-         * once for a session at rest. Not foreign keys; purging either session deletes the rows. Expand only (#292).
-         *
-         *   id                 the handle the requester was given
-         *   caller_session_id  the requester, told when the delivered turn ends
-         *   via                the tool it came through: `ask_project`, `agent_session` or `send_to_session`
-         *   text               the requester's words, framed as that tool frames them when delivered
-         *   delivering_at      set when delivery began; the row goes only once the session's turn has started, so a swap or
-         *                      crash while it wakes leaves it to the next host (at least once: an input taken silently may run twice)
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS queued_requests (
@@ -130,8 +72,6 @@ export class StepsV48ToV54 extends MigrationRange {
               delivering_at     INTEGER
             )
           `)
-          // The session a forked sub-session (`ifBusy: "fork"`) was copied from, which the sidebar hangs it under; the
-          // requester stays in `asked_by_session_id`. Nullable, so an older host never reads it
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name)
           if (!cols.includes('forked_from_session_id')) this.db.exec(`ALTER TABLE sessions ADD COLUMN forked_from_session_id TEXT`)
         },
@@ -139,12 +79,6 @@ export class StepsV48ToV54 extends MigrationRange {
       {
         to: 53,
         breaksOlderReaders: false,
-        /**
-         * Why a session's last turn did not run to its end (#698): `sessions.interruption`, the JSON of
-         * `SessionInfo.interruption`, null when nothing stopped it. Stored because a quit is exactly when it is written,
-         * and the inbox and the Assistant's list say it on the next start. Expand only (#292): an older host neither
-         * reads nor writes it, so a session it serves during a swap keeps the last value until this build writes the row.
-         */
         run: () => {
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name)
           if (!cols.includes('interruption')) this.db.exec(`ALTER TABLE sessions ADD COLUMN interruption TEXT`)
@@ -153,12 +87,6 @@ export class StepsV48ToV54 extends MigrationRange {
       {
         to: 54,
         breaksOlderReaders: false,
-        /**
-         * `queued_requests.opened_by_auto`: 1 for an ask_project request that passed only because its requester was
-         * `auto` (no remembered consent for the pair), 0 otherwise (`QueuedRequest.openedByAuto`). The delivery gate
-         * reads it when the requester is no longer `auto`, so a host swap carries it with the row. Expand only (#292):
-         * a row an older host queues is null, which this build treats as passed by `auto` when the pair has no consent.
-         */
         run: () => {
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(queued_requests)`).all().map((c) => c.name)
           if (!cols.includes('opened_by_auto')) this.db.exec(`ALTER TABLE queued_requests ADD COLUMN opened_by_auto INTEGER`)

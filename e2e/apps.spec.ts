@@ -4,14 +4,6 @@ import { expectOutOfSight } from './fixtures/project-screen.js'
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * Where external apps show up in the UI (M4 A-8, B-2, B-4, B-6, B-7) — real UI on a mock platform.
- *
- * Discovery on the mock is `__mock.setExternalApps`. It changes the list and broadcasts
- * `external_apps_changed` the way the host would. So "follows the broadcast" as checked here goes
- * through the real subscription path (the store's dispatchEvent → re-reading apps.list).
- */
-
 type AppInfo = {
   appId: string
   projectId: string | null
@@ -25,7 +17,6 @@ type AppInfo = {
   error: string | null
   warnings: string[]
   root?: boolean
-  /** A linked machine's user-folder app (#82) */
   machine?: string
   uses?: { agent?: boolean | string[]; apps?: string[]; host?: string[]; background?: string }
   shared?: boolean
@@ -53,7 +44,6 @@ async function setApps(page: Page, list: AppInfo[]) {
   await page.evaluate((l) => (window as any).__mock.setExternalApps(l), list)
 }
 
-/** Picks a folder and registers a project, returning the id the mock assigned */
 async function addProject(page: Page, path: string): Promise<string> {
   await page.evaluate((p) => ((window as any).__mock.nextPickedDirectory = p), path)
   await page.getByTestId('add-project').click()
@@ -73,7 +63,6 @@ async function openAppsSettings(page: Page) {
 test('the settings app list: every app shows in one list, and status and reason follow the broadcast', async ({ page }) => {
   await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
-  // With no apps yet, the list says so instead of standing empty
   await openAppsSettings(page)
   await expect(page.getByTestId('settings-apps-empty')).toBeVisible()
 
@@ -83,23 +72,19 @@ test('the settings app list: every app shows in one list, and status and reason 
     app('timer', null),
   ])
 
-  // No built-in toggle row is left (the control rail went in #97)
   await expect(page.locator('[data-testid^="app-toggle-"]')).toHaveCount(0)
   await expect(page.getByTestId('settings-apps-empty')).toHaveCount(0)
   const list = page.getByTestId('settings-external-apps')
-  // That project's apps under the project name, user-folder apps still listed in their own group
   await expect(list).toContainText('alpha')
   await expect(list).toContainText('Other apps')
   const notes = page.getByTestId(`external-app-${pid}/notes`)
   await expect(notes).toHaveAttribute('data-status', 'running')
   await expect(notes.getByTestId('external-app-status')).toHaveText('Running')
-  // A broken app is not hidden either — falls back to the folder name if it has none, with the reason
   const broken = page.getByTestId(`external-app-${pid}/broken`)
   await expect(broken.getByTestId('external-app-status')).toHaveText('Invalid')
   await expect(broken.getByTestId('external-app-reason')).toHaveText('centralu.app.json is not JSON')
   await expect(page.getByTestId('external-app-_user/timer')).toBeVisible()
 
-  // The host broadcasts "it changed" — the open list re-reads
   await setApps(page, [
     app('notes', pid, { status: 'failed', error: 'exited before it was ready (code 3)' }),
     app('timer', null),
@@ -122,7 +107,6 @@ test('registering a project asks to trust it once — "Later" sends nothing, and
   await expect(ask).toHaveCount(0)
   expect(await trustCalls(page)).toEqual([])
 
-  // Once asked, that is the end of it — from then on, it is in the menu
   await page.getByTestId('project-menu-alpha').click()
   await expect(page.getByTestId('toggle-trust-alpha')).toHaveText('Trust this project')
   await page.getByTestId('toggle-trust-alpha').click()
@@ -135,15 +119,12 @@ test('registering a project asks to trust it once — "Later" sends nothing, and
     { projectId: pid, trusted: false },
   ])
 
-  // No session is running, so there is nothing extra to say
   await expect(page.getByTestId('toast')).toHaveCount(0)
-  // With a session running: it states in one line that the changed trust applies once that session restarts or resumes
   await startSession(page, 'alpha')
   await page.getByTestId('project-menu-alpha').click()
   await page.getByTestId('toggle-trust-alpha').click()
   await expect(page.getByTestId('toast')).toHaveText('Running sessions here pick up the new trust when they restart or resume.')
 
-  // A different project: trusts it right from the ask
   const beta = await addProject(page, '/tmp/beta')
   await page.getByTestId('trust-ask-yes-beta').click()
   await expect(page.getByTestId('trust-ask-beta')).toHaveCount(0)
@@ -160,14 +141,12 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
   const row = page.getByTestId(`external-app-${pid}/notes`)
   await expect(row.getByTestId('external-app-status')).toHaveText('Not trusted')
   await expect(row.getByTestId('external-app-reason')).toHaveText("This project isn't trusted, so its apps don't run.")
-  // The same card as the project's row, with the project's apps listed (#1141): nothing is trusted on the first press
   await row.getByTestId('external-app-trust').click()
   const card = row.getByTestId('external-app-trust-card')
   await expect(card.getByTestId(`external-app-trust-card-app-${pid}/notes`)).toContainText('App notes')
   expect(await trustCalls(page)).toEqual([])
   await card.getByTestId('external-app-trust-card-yes').click()
   await expect.poll(() => trustCalls(page)).toEqual([{ projectId: pid, trusted: true }])
-  // The host rescans and broadcasts — the app becomes stopped, and the trust button disappears
   await expect(row.getByTestId('external-app-status')).toHaveText('Stopped')
   await expect(row.getByTestId('external-app-trust')).toHaveCount(0)
 })
@@ -175,7 +154,6 @@ test("an app from an untrusted project shows with a reason, and can be trusted r
 test('a user-folder app is removed from the list after asking once — cancelling sends nothing, and a project app has no remove option', async ({ page }) => {
   await openMock(page)
   const pid = await addProject(page, '/tmp/alpha')
-  // An approved MCP server becomes a screenless user-folder app (A-7)
   await setApps(page, [app('notes', pid), app('github-mcp', null, { name: 'github-mcp', home: null, description: 'Approved MCP server' })])
   await openAppsSettings(page)
   const removed = () => page.evaluate(() => (window as any).__mock.removedApps as string[])
@@ -191,17 +169,9 @@ test('a user-folder app is removed from the list after asking once — cancellin
   await row.getByTestId('external-app-remove').click()
   await row.getByTestId('external-app-remove-yes').click()
   await expect.poll(removed).toEqual(['github-mcp'])
-  // The host rebroadcasts the list — the row disappears
   await expect(row).toHaveCount(0)
 })
 
-/*
- * Pinned views (M4 B-2). A real ViewHost is plugged into the mock's `apps.openView` (the same
- * test bed as app-frame.spec.ts): what is opened is an instance of the HostServer/ViewHost this
- * worker started, and the view is a test app built with the official ext-apps `App`. The host
- * calling home is covered with a real app by agent-host's app-home-view.test.ts. Here what is
- * checked is what the UI does once it receives that answer.
- */
 test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
   let fx: FixtureHost
   test.beforeAll(async () => {
@@ -220,7 +190,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
       (appId: string, instanceId: string, opts: { projectId?: string | null; hostOrigin: string }) =>
         fx.views.frame({ app: { appId, projectId: opts.projectId ?? null }, instanceId, hostOrigin: opts.hostOrigin }),
     )
-    // As if the host called home and opened the instance — the result carries which app's home this is
     await page.exposeFunction('__openView', (appId: string, projectId: string | null) => {
       const instanceId = fx.open({ projectId, appId }, `ui://${appId}/main`)
       return {
@@ -240,16 +209,13 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     })
   })
 
-  /** The inner frame the app's HTML runs in (the outer one is the proxy) */
   const viewOf = (page: Page, key: string): FrameLocator =>
     page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
   const opened = (page: Page) => page.evaluate(() => (window as any).__mock.openedViews as { appId: string; projectId: string | null }[])
   const closed = (page: Page) => page.evaluate(() => (window as any).__mock.closedViews as string[])
-  /** How many times the view received teardown — the test app calls the save tool (`save-on-teardown`) and responds when it does */
   const teardowns = (page: Page) =>
     page.evaluate(() => ((window as any).__mock.appToolCalls as { tool: string }[]).filter((c) => c.tool === 'save-on-teardown').length)
 
-  /** One trusted project */
   async function trustedProject(page: Page, path: string): Promise<string> {
     const pid = await addProject(page, path)
     await page.getByTestId(`trust-ask-yes-${path.split('/').pop()}`).click()
@@ -261,7 +227,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid, { name: 'Slider' })])
 
-    // Inside the sidebar's project block, in the same list shape as the session rows
     const row = page.getByTestId(`project-alpha`).getByTestId(`app-row-${pid}/slider`)
     await expect(row).toHaveText('Slider')
     await row.click()
@@ -272,29 +237,22 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(pinned.getByTestId('pinned-title')).toHaveText('Slider')
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     const v = viewOf(page, `${pid}/slider`)
-    // The result of the home call the host made reaches the view as a spec-compliant tool-result
     await expect(v.locator('li[data-k="tool-result"]')).toHaveText('tool-result {"home":"slider"}')
-    // Fills the main area — not the inline view's initial height (160px)
     expect((await pinned.getByTestId('app-frame-iframe').boundingBox())!.height).toBeGreaterThan(400)
-    // The view is told the slot's size as a fixed size — the slot decides its own height, not the view
     const connected = JSON.parse(((await v.locator('li[data-k="connected"]').textContent()) ?? '').slice('connected '.length))
     expect(connected.hostContext.containerDimensions).toEqual({ height: expect.any(Number), width: expect.any(Number) })
     expect(connected.hostContext.containerDimensions.height).toBeGreaterThan(400)
-    // The evidence rail withdraws — the app takes up the whole slot
     await expect(page.getByTestId('evidence-panel')).toHaveCount(0)
     await expect(page.getByTestId('evidence-rail-shell')).toHaveCount(0)
 
-    // Do something inside the view — this row would disappear if the document were re-read
     await v.locator('#call').click()
     await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
 
-    // Go to the session — the pinned view only hides, it does not go down
     await startSession(page, 'alpha')
     await expect(page.getByTestId('session-view')).toBeVisible()
     await expectOutOfSight(pinned)
     await expect(row).not.toHaveAttribute('aria-current', 'page')
 
-    // Come back — the keyboard follows the same row
     await row.focus()
     await page.keyboard.press('Enter')
     await expect(pinned).toBeVisible()
@@ -307,10 +265,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
   test('closing it sends the spec-compliant teardown, releases the instance, and returns to the session slot that was showing before', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid)])
-    /*
-     * A session to go back to. Without one the focus lane is the project's screen (#203), where the app is a panel
-     * and × only leaves — project-screen.spec.ts covers that way back.
-     */
     await startSession(page, 'alpha')
     await expect(page.getByTestId('session-view')).toBeVisible()
     const sessionId = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
@@ -321,7 +275,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
 
     await pinned.getByTestId('pinned-close').click()
     await expect(pinned).toHaveCount(0)
-    // The test app calls the save tool and answers when it receives teardown — if that call arrived, the view received the request
     await expect.poll(() => teardowns(page)).toBe(1)
     await expect.poll(() => closed(page)).toEqual([instanceId])
     expect(await page.evaluate(() => (window as any).__store.getState().view)).toBe('focus')
@@ -336,7 +289,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
       if (path === 'relaunched window') {
         await page.getByTestId(`app-row-${pid}/slider`).click()
         await expect(page.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
-        // A new page has no instance; it restores the app selection before the keeper swaps hosts.
         await page.reload()
         await page.waitForFunction(() => (window as any).__mock && (window as any).__store)
         await trustedProject(page, '/tmp/alpha')
@@ -402,16 +354,13 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const busyApp = () => app('queue', pid, { home: null, status: 'running', busy: 'merge queue, 2 items', uses: { background: 'drives the merge queue' } })
     await setApps(page, [busyApp()])
     const row = page.getByTestId(`app-row-${pid}/queue`)
-    // No text on the row: the reason is the stop icon's name, and the title keeps the whole row (#1928)
     await expect(row.getByTestId('app-row-hint')).toHaveCount(0)
     await expect(page.getByTestId(`app-stop-${pid}/queue`)).toHaveAttribute('aria-label', /^Stop App queue: running merge queue, 2 items\. It starts again/)
-    // Stop is on the row itself, so an app with no view to open is stopped without one
     await page.getByTestId(`app-stop-${pid}/queue`).click()
     await expect.poll(() => restarts(page)).toEqual([{ appId: 'queue', projectId: pid }])
     await expect(page.getByTestId(`app-stop-${pid}/queue`)).toHaveCount(0)
     expect(await opened(page)).toEqual([])
 
-    // Running for its work again: Settings' app row says so, and stops it too
     await setApps(page, [busyApp()])
     await openAppsSettings(page)
     const settingsRow = page.getByTestId(`external-app-${pid}/queue`)
@@ -435,7 +384,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     expect(await opened(page)).toEqual([])
 
     await blocked.getByTestId('pinned-trust').click()
-    // The card lists the project's apps before anything is trusted (#1141)
     await expect(blocked.getByTestId(`pinned-trust-card-app-${pid}/slider`)).toBeVisible()
     expect(await trustCalls(page)).toEqual([])
     await blocked.getByTestId('pinned-trust-card-yes').click()
@@ -457,7 +405,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await page.getByTestId('toggle-trust-alpha').click()
     await expect(pinned.getByTestId('pinned-untrusted')).toBeVisible()
     await expect(pinned.getByTestId('app-frame')).toHaveCount(0)
-    // teardown reached the view before it was taken down (the test app calls the save tool when it receives it)
     await expect.poll(() => teardowns(page)).toBe(1)
     await expect.poll(() => closed(page)).toEqual([instanceId])
   })
@@ -470,7 +417,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     const instanceId = await page.evaluate(() => (window as any).__store.getState().pinnedViews[0].instanceId as string)
 
-    // As "Runs on this computer" turned off in Settings → Apps does
     await page.evaluate((p) => (window as any).__store.getState().setAppOff(p, 'slider', true), pid)
     await expect(pinned.getByTestId('pinned-status')).toHaveText('Off')
     await expect(pinned.getByTestId('app-frame')).toHaveCount(0)
@@ -499,7 +445,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
   test('B-6: a skeleton shows while an app is launching, keeps covering it while the view is loading, and clears once it initializes', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid, { name: 'Slider', status: 'stopped' })])
-    // Holds while the host calls home (the app process's launch time), and while the proxy loads the view
     await page.evaluate(() => {
       const w = window as any
       w.__openGate = new Promise((r) => (w.__openRelease = r))
@@ -512,13 +457,11 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await page.getByTestId(`app-row-${pid}/slider`).click()
     const pinned = page.getByTestId(`pinned-app-${pid}/slider`)
     await expect(pinned.getByTestId('pinned-skeleton-label')).toHaveText('Starting Slider…')
-    // The host broadcasts that it is launching — same skeleton, same message
     await setApps(page, [app('slider', pid, { name: 'Slider', status: 'starting' })])
     await expect(pinned.getByTestId('pinned-skeleton')).toBeVisible()
 
     await setApps(page, [app('slider', pid, { name: 'Slider', status: 'running' })])
     await page.evaluate(() => (window as any).__openRelease())
-    // The instance exists and the frame is loading — the skeleton covers the frame
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'loading')
     await expect(pinned.getByTestId('app-frame-loading').getByTestId('pinned-skeleton-label')).toHaveText('Opening Slider…')
 
@@ -535,7 +478,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const failed = pinned.getByTestId('pinned-failed')
     await expect(failed).toContainText('This app stopped after failing repeatedly.')
     await expect(failed.getByTestId('pinned-reason')).toContainText('fixture: cannot open the thing it needs')
-    // A stopped app does not relaunch on its own — nothing is called before it is clicked
     expect(await opened(page)).toEqual([])
 
     await failed.getByTestId('pinned-restart').click()
@@ -556,7 +498,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const banner = pinned.getByTestId('pinned-crashed')
     await expect(banner).toContainText('This app stopped.')
     await expect(banner.getByTestId('pinned-reason')).toHaveText('exited (code 7)')
-    // The view stays — the content the person was looking at is still right there
     await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
     await expect(page.getByTestId(`app-row-${pid}/slider`).getByTestId('app-row-hint')).toHaveText('crashed')
 
@@ -598,7 +539,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
   test('B-7: the run panel shows recent runs with time, tool, caller, outcome, and duration, marks failures, and re-reads when a call finishes', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid)])
-    // Create a session to check that the calling session's name shows in the row
     await startSession(page, 'alpha')
     const session = await page.evaluate(() => {
       const st = (window as any).__store.getState()
@@ -629,14 +569,12 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(rows.getByTestId('run-caller')).toHaveText(['View', `Session · ${session.name}`, 'App', 'View'])
     await expect(rows.getByTestId('run-duration')).toHaveText(['0ms', '5ms', '1.5s', '42ms'])
     await expect(rows.nth(0).getByTestId('run-time')).toHaveAttribute('datetime', new Date(t0).toISOString())
-    // Only failures are marked — with a one-line reason
     await expect(rows.nth(0)).toHaveAttribute('data-failed', 'true')
     await expect(rows.nth(1)).toHaveAttribute('data-failed', 'true')
     await expect(rows.nth(2)).not.toHaveAttribute('data-failed', 'true')
     await expect(rows.nth(1).getByTestId('run-error')).toHaveText('exited (code 7)')
     await expect(rows.nth(2).getByTestId('run-error')).toHaveCount(0)
 
-    // A new row landed in this app's log — the panel re-reads on the host's run-log signal
     await page.evaluate(
       ({ key, extra }) => {
         const m = (window as any).__mock
@@ -648,7 +586,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(rows).toHaveCount(5)
     await expect(rows.nth(0).getByTestId('run-tool')).toHaveText('get_interval')
 
-    // Closing the panel leaves the view untouched — the same document
     await pinned.getByTestId('pinned-runs-toggle').click()
     await expect(pinned.getByTestId('runs-panel')).toHaveCount(0)
     await expect(viewOf(page, `${pid}/slider`).locator('li[data-k="connected"]')).toHaveCount(1)
@@ -657,7 +594,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
   test('D-6: the run panel shows a chain — the row for a called app and the row for its request are indented, and clicking the agent request jumps to that session', async ({ page }) => {
     const pid = await trustedProject(page, '/tmp/alpha')
     await setApps(page, [app('slider', pid), app('helper', pid)])
-    // The agent session the app asked for — on the mock, this usually shows as a plain session
     await startSession(page, 'alpha')
     const agentSession = await page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
     const t0 = Date.UTC(2026, 8, 25, 3, 4, 5)
@@ -665,7 +601,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
       id, projectId: pid, appId, kind, tool, callerKind: kind === 'broker' || parentRunId ? 'app' : 'view', callerSessionId: null, parentRunId,
       status: 'ok', durationMs: 10, argsDigest: 'd', argsSummary: '{}', error: null, createdAt: at, sessionId: null, failure: null, ...over,
     })
-    // Exactly the shape the host gives — this app's row and the chain below it, most recent first. The agent is still running and the session has not landed yet
     const chain = (agent: Record<string, unknown>) => [
       mk('ask', 'slider', 'broker', 'run_agent', 'r1', t0 + 300, agent),
       mk('h-ask', 'helper', 'broker', 'host_data', 'h1', t0 + 250, { status: 'rejected', error: 'host_data refused: "git.status" is not in this app\'s "uses.host"' }),
@@ -678,7 +613,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const pinned = page.getByTestId(`pinned-app-${pid}/slider`)
     await pinned.getByTestId('pinned-runs-toggle').click()
     const rows = pinned.getByTestId('runs-panel').getByTestId('run-row')
-    // Below the top row, in the order they happened — the other app's call, that app's request, and this app's request
     await expect(rows.getByTestId('run-tool')).toHaveText(['summarize', 'App helper · lookup', 'host_data', 'run_agent'])
     await expect(rows.getByTestId('run-caller')).toHaveText(['View', 'App', 'Asked by App helper', 'Asked by App slider'])
     expect(await rows.evaluateAll((els) => els.map((e) => [e.getAttribute('data-depth'), e.getAttribute('data-kind')]))).toEqual([
@@ -692,7 +626,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(rows.nth(3).getByTestId('run-status')).toHaveText('running')
     await expect(pinned.getByTestId('run-open-session')).toHaveCount(0)
 
-    // The agent's session landed and the work finished — the host announces that row's completion via the run-log signal, and the panel re-reads
     await page.evaluate(
       ({ key, runs, pid }) => {
         const m = (window as any).__mock
@@ -730,10 +663,8 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const panel = pinned.getByTestId('runs-panel')
     await expect(panel.getByTestId('run-row')).toHaveCount(1)
     await expect(panel.getByTestId('run-tokens')).toHaveText('1.3k tokens')
-    // A clock reads 24-hour with seconds, whatever the browser's locale (before: "03:04:05 AM" in en-US)
     await expect(panel.getByTestId('run-time')).toHaveText(/^\d{2}:\d{2}:\d{2}$/)
     await expect(panel.getByTestId('run-tokens')).toHaveAttribute('title', 'in 1200 · out 80')
-    // If the host says the app never asked for an agent, the usage field does not appear
     await expect(panel.getByTestId('runs-agent-use')).toHaveCount(0)
 
     await page.evaluate(
@@ -750,7 +681,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(use.getByTestId('agent-use-month')).toHaveText('41 runs · 22m · 1.3M tokens')
   })
 
-  /** Messages the session received from the person — what the mock recorded, the way the host would */
   const sentTo = (page: Page, sid: string) =>
     page.evaluate(
       (id) =>
@@ -759,7 +689,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
           .map((m) => m.payload.text),
       sid,
     )
-  /** A line the view logged — the nth one */
   const logged = async (v: FrameLocator, k: string, nth = 0) => {
     const li = v.locator(`li[data-k="${k}"]`).nth(nth)
     await expect(li).toBeVisible()
@@ -783,7 +712,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(ask).toContainText('Slider wants to send this to a session:')
     await expect(ask.getByTestId('pinned-message-text')).toHaveText('hello from the view')
     await expect(ask.getByTestId(`pinned-message-to-${sid}`)).toContainText(name)
-    // It has only asked — the view's request is still waiting, and nothing has gone to the session
     await expect(v.locator('li[data-k="msg-result"]')).toHaveCount(0)
     expect(await sentTo(page, sid)).toEqual([])
 
@@ -792,13 +720,11 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     expect(await logged(v, 'msg-result')).toEqual({ isError: true })
     expect(await sentTo(page, sid)).toEqual([])
 
-    // Again — this time picking one
     await v.locator('#msg').click()
     await pinned.getByTestId(`pinned-message-to-${sid}`).click()
     await expect.poll(() => sentTo(page, sid)).toEqual(['hello from the view'])
     expect(await logged(v, 'msg-result', 1)).toEqual({})
     await expect(page.getByTestId('toast')).toContainText('Sent to')
-    // The person does not leave the app — sending it does not pull them into the session
     await expect(pinned).toBeVisible()
   })
 
@@ -808,7 +734,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await setApps(page, [app('timer', null, { name: 'Timer' })])
     const group = page.getByTestId('user-apps')
     await expect(group).toContainText('Other apps')
-    // No New app or Import button stands in it
     await expect(group.getByRole('button', { name: /New app|Import/ })).toHaveCount(0)
     await group.getByTestId('app-row-_user/timer').click()
     const pinned = page.getByTestId('pinned-app-_user/timer')
@@ -816,15 +741,9 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     expect(await opened(page)).toEqual([{ appId: 'timer', projectId: null }])
   })
 
-  /*
-   * A linked machine's user-folder app is keyed by its machine in the sidebar (`m1:_user/timer`), apart from this computer's app of
-   * the same id. The Grid button looked a dropped app up by the project and id alone, so it found nothing for it, while the grid
-   * itself (which keys by the catalog) took the same drop.
-   */
   test("a linked machine's user-folder app dropped on the Grid button stands on the grid with its machine (#1143 U5)", async ({ page }) => {
     await addProject(page, '/tmp/alpha')
     await setApps(page, [app('timer', null, { name: 'Timer', machine: 'm1' })])
-    // Taken by the row's left end: its machine's badge stands over the middle
     await page.dragAndDrop('[data-testid="app-row-m1:_user/timer"]', '[data-testid="grid-button"]', { sourcePosition: { x: 24, y: 10 } })
     await expect(page.getByTestId('grid')).toBeVisible()
     expect(await page.evaluate(() => (window as any).__store.getState().gridPanels)).toEqual([{ kind: 'app', projectId: null, appId: 'timer', machine: 'm1' }])
@@ -832,7 +751,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
 
   test('a project whose folder has the manifest at its root is an app (#1141): its line carries the app mark, the mark and the menu open it, and it is not a row under itself', async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
-    // The test view this harness serves is the timer's; the project's folder is named as the person likes
     await setApps(page, [
       app('timer', pid, { name: 'Board', dir: '/tmp/board', root: true }),
       app('notes', pid, { name: 'Notes' }),
@@ -840,7 +758,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const block = page.getByTestId('project-board')
     const mark = block.getByTestId('project-app-mark-board')
     await expect(mark).toHaveAttribute('data-status', 'stopped')
-    // The inner app keeps its row; the root app has none, the project is it
     await expect(block.getByTestId(`app-row-${pid}/notes`)).toBeVisible()
     await expect(block.getByTestId(`app-row-${pid}/timer`)).toHaveCount(0)
 
@@ -850,11 +767,9 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     expect(await opened(page)).toEqual([{ appId: 'timer', projectId: pid }])
     await expect(block.getByTestId('project-app-board')).toHaveAttribute('aria-label', 'Open the app Board')
 
-    // The same from the project's menu, by name
     await block.getByTestId('project-menu-board').click()
     await expect(page.getByTestId('open-app-board')).toHaveText('Open as app')
     await page.keyboard.press('Escape')
-    // A plain project has neither
     await addProject(page, '/tmp/plain')
     await expect(page.getByTestId('project-plain')).toBeVisible()
     await expect(page.getByTestId('project-app-mark-plain')).toHaveCount(0)
@@ -872,10 +787,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(page.getByTestId('project-board')).toBeVisible()
   })
 
-  /*
-   * Trust follows the project, with no switch per app (owner, 2026-10-18, #1141): the trust card lists what trusting
-   * covers, each app with its name, description and what its manifest says it may ask for.
-   */
   test("the trust card lists the project's apps, root and inner alike, with what each may ask for; the menu's trust row opens it again", async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [
@@ -886,7 +797,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(card.getByTestId('trust-ask-apps-title-board')).toHaveText('Its 2 apps:')
     const board = card.getByTestId(`trust-ask-app-${pid}/board`)
     await expect(board).toContainText('Board')
-    // The whole description, not its first line only
     await expect(board.getByTestId('trust-card-app-description')).toHaveText('The team board\nwith more lines')
     await expect(board.getByTestId('trust-ask-app-reach')).toHaveText('This project is this app: the Assistant and your other projects can use it.')
     await expect(board.getByTestId('trust-ask-app-uses')).toContainText('Can run your default agent in a new session')
@@ -896,7 +806,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(notes.getByTestId('trust-ask-app-uses')).toHaveText('Uses nothing beyond its own tools')
     await expect(notes.getByTestId('trust-ask-app-reach')).toHaveCount(0)
 
-    // Not now, then the menu's row says it lists them, and opens the card again instead of trusting at once
     await card.getByTestId('trust-ask-no-board').click()
     await expect(card).toHaveCount(0)
     await page.getByTestId('project-menu-board').click()
@@ -908,18 +817,12 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect.poll(() => page.evaluate(() => (window as any).__mock.trustCalls)).toEqual([{ projectId: pid, trusted: true }])
   })
 
-  /*
-   * An app a trusted project gains later (a manifest a git pull brought) is trusted with it (owner, #1141), and the inbox
-   * says so once, with what it may ask for
-   */
   test('an app a trusted project gains stands once in the inbox with what it may ask for; opening it opens the app, and it does not come back', async ({ page }) => {
     const pid = await addProject(page, '/tmp/board')
     await setApps(page, [app('notes', pid, { name: 'Notes', trusted: false, status: 'untrusted' })])
     await page.getByTestId('trust-ask-yes-board').click()
     await expect.poll(() => trustCalls(page)).toEqual([{ projectId: pid, trusted: true }])
-    // The host reads its apps again for the change of trust
     await setApps(page, [app('notes', pid, { name: 'Notes' })])
-    // The apps it was trusted with are no news
     await expect.poll(() => page.evaluate(() => (window as any).__store.getState().appsSeen)).toEqual({ [pid]: [`${pid}/notes`] })
     expect(await page.evaluate(() => (window as any).__store.getState().appArrivals)).toEqual([])
 
@@ -930,7 +833,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     await expect(page.getByTestId(`inbox-arrival-asks-app-arrival:${pid}/timer`)).toContainText('Can run your default agent in a new session')
     await item.click()
     await expect(page.getByTestId(`pinned-app-${pid}/timer`)).toBeVisible()
-    // Read once: the next list read does not bring it back
     await setApps(page, [app('notes', pid, { name: 'Notes' }), app('timer', pid, { name: 'Timer', uses: { agent: true } })])
     expect(await page.evaluate(() => (window as any).__store.getState().appArrivals)).toEqual([])
   })
@@ -941,7 +843,6 @@ test.describe('pinned views (B-2, B-4, B-6, B-7)', () => {
     const list = page.getByTestId('trust-ask-apps-many')
     await expect(list.locator(':scope > li')).toHaveCount(12)
     expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
-    // The card's buttons stay in reach under it
     await expect(page.getByTestId('trust-ask-yes-many')).toBeInViewport()
   })
 })

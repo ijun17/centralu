@@ -2,27 +2,19 @@ import { test, expect } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
-/**
- * The window's shortcuts and the layers over it (#842). A key is typed the way a person types it (`page.keyboard`), so
- * the test sees where the keyboard actually is.
- */
-
 test('global shortcuts do not reach the screen under settings or a modal (#842 item 1)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
 
   await page.getByTestId('open-settings').click()
   await expect(page.getByTestId('settings')).toBeVisible()
-  // ⌘K used to open the palette under settings and take the keyboard from it
   await page.keyboard.press('Meta+k')
   await page.keyboard.press('Meta+i')
   await expect(page.getByTestId('command-palette')).toHaveCount(0)
   await expect(page.getByTestId('inbox')).toHaveCount(0)
-  // Esc is the dialog's, and closes only it
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('settings')).toHaveCount(0)
 
-  // A modal (the new-session dialog) keeps the keyboard the same way
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('new-session-dialog')).toBeVisible()
   await page.keyboard.press('Meta+k')
@@ -30,7 +22,6 @@ test('global shortcuts do not reach the screen under settings or a modal (#842 i
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('new-session-dialog')).toHaveCount(0)
 
-  // With nothing over the screen the shortcuts still work, and ⌘K closes the palette it opened
   await page.keyboard.press('Meta+k')
   await expect(page.getByTestId('command-palette')).toBeVisible()
   await page.keyboard.press('Meta+i')
@@ -39,10 +30,6 @@ test('global shortcuts do not reach the screen under settings or a modal (#842 i
   await expect(page.getByTestId('command-palette')).toHaveCount(0)
 })
 
-/*
- * A popover left open under the palette or the inbox claimed Escape on the window before they heard it, so ⌘K and then
- * Esc closed the hidden popover and left the palette up. A window that opens over the screen now takes the popover with it.
- */
 test('Esc closes the palette or inbox opened over a popover, not the popover under it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
@@ -72,12 +59,10 @@ test('Esc closes Settings from a field of the add-machine form (#842 item 8)', a
   const name = page.getByTestId('machines-add-name')
   await expect(name).toBeFocused()
   await page.keyboard.type('Build box')
-  // The form keeps the app's shortcuts away from what is typed, and used to keep Esc away too
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('settings')).toHaveCount(0)
 })
 
-/** Whether focus is inside the element with this test id */
 const focusInside = (page: import('@playwright/test').Page, testId: string) =>
   page.evaluate((id) => !!document.querySelector(`[data-testid="${id}"]`)?.contains(document.activeElement), testId)
 
@@ -98,7 +83,6 @@ test('a modal and Settings are dialogs: focus starts inside and Tab stays there 
     await page.keyboard.press('Shift+Tab')
     expect(await focusInside(page, 'new-session-dialog'), `after ${i + 1} Shift+Tab`).toBe(true)
   }
-  // Focus that fell to the page (the focused control went away) comes back into the dialog on the next Tab
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
   await page.keyboard.press('Tab')
@@ -136,7 +120,6 @@ test('the palette field is a combobox that names the option under the cursor (#8
   expect(second).not.toBe(first)
   await expect(page.locator(`[id="${second}"]`)).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator(`[id="${first}"]`)).toHaveAttribute('aria-selected', 'false')
-  // Tab does not walk out of the palette into the screen under it
   await page.keyboard.press('Tab')
   expect(await focusInside(page, 'palette-panel')).toBe(true)
 })
@@ -145,7 +128,6 @@ test('the composer stays a text box, and names the suggestion list only while it
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'task')
   const input = page.getByTestId('prompt-input')
-  // A <textarea> may not be made a combobox: it keeps its multi-line text box role
   await expect(input).not.toHaveAttribute('role', /.+/)
   await expect(input).toHaveAttribute('aria-haspopup', 'listbox')
   await expect(input).toHaveAttribute('aria-expanded', 'false')

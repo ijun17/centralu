@@ -1,4 +1,3 @@
-// CI: ci_status, mark_ready and read_failed_job.
 import { z } from './runtime/centralu-app-runtime.mjs'
 import { detailInput, itemOf, itemRef, REF_HELP, refOf, repoInput, repoOf } from './board.mjs'
 import { cleanLog, clip, evaluateChecks, failureLineIndex, firstFailure, workflowCheckNames } from './ci.mjs'
@@ -13,15 +12,9 @@ import { privateWords } from './words-tools.mjs'
 import { sameRepo, short } from './util.mjs'
 import { freshCache } from './cache.mjs'
 
-// --- CI: ci_status -------------------------------------------------------------
-// The decisions are pure functions in ci.mjs; this part reads GitHub, asks them, and says the answer
-// in a few lines. The rule these tools keep (#386): green means every required check is reported and
-// passed. No checks reported, or any still running, is not green.
-
 const MAX_LOGS = 4
 const known = freshCache({ ttlMs: 5 * 60_000 })
 
-/** The issue listing known intermittent failures (project.json ci.knownFailuresIssue), kept 5 minutes. */
 const knownFailures = () => known.get('issue', readKnownFailures)
 
 function rowState(r) {
@@ -33,11 +26,6 @@ function rowState(r) {
   return c?.conclusion && c.conclusion !== 'success' ? `passed (${c.conclusion})` : 'passed'
 }
 
-/**
- * For each failed check (required first, at most MAX_LOGS logs read): the first failing test line
- * of its job log, the error after it, and whether the known-failures issue quotes it. Whether it is
- * that flake stays the reader's call; the line says what matched.
- */
 async function failureDetails(repo, checks) {
   const failed = [...checks.rows, ...checks.others].filter((r) => r.state === 'failed')
   const lines = []
@@ -80,7 +68,6 @@ async function failureDetails(repo, checks) {
   return lines
 }
 
-/** The CI part of an answer: a summary, then one line per check that is not passed, then failures. */
 export function ciLines(what, sha, req, checks, failures = [], detail = 'compact') {
   const c = checks.counts
   const parts = [`${c.passed}/${c.total} passed`, ...(c.failed ? [`${c.failed} failed`] : []), ...(c.cancelled ? [`${c.cancelled} cancelled`] : []), ...(c.pending ? [`${c.pending} pending`] : []), ...(c.missing ? [`${c.missing} not reported yet`] : [])]
@@ -94,7 +81,6 @@ export function ciLines(what, sha, req, checks, failures = [], detail = 'compact
   return { summary, checks: lines, failures }
 }
 
-/** An answer whose text is the summary, the check lines and the failures, as its structured part says. */
 function ciAnswer(summary, ci, extra = {}, { isError = false } = {}) {
   const text = [summary, ...ci.checks, ...(ci.failures.length ? ['Failures:', ...ci.failures] : [])]
   const a = answer(text.join('\n'), { ...extra, checks: ci.checks, ...(ci.failures.length ? { failures: ci.failures } : {}) }, summary)
@@ -132,10 +118,6 @@ async function ciStatus({ pr, ref, repo, detail = 'compact' }) {
   return ciAnswer(ci.summary, ci, { verdict: checks.verdict, head: sha })
 }
 
-/**
- * Tells the caller the call is alive. Centralu ends a call after 10 minutes without progress
- * (docs/apps/trust-lifecycle-calls.md "One call path"); the message shows under the session's tool card.
- */
 export function progress(ctx, n, message) {
   console.error(`[project-board] ${message}`)
   const token = ctx?.mcpReq?._meta?.progressToken
@@ -143,13 +125,6 @@ export function progress(ctx, n, message) {
   void ctx.mcpReq.notify({ method: 'notifications/progress', params: { progressToken: token, progress: n, message } }).catch(() => {})
 }
 
-/**
- * The end of a contributor's flow (#386, merge policy): merging is the maintainer's act, so a
- * contributor's agent marks the pull request ready for review instead, once nothing required has
- * failed, and the maintainer merges. With `note`, a comment for the maintainer (the public text
- * rules, checked before anything is written) ends with the CI line. Pending or cancelled checks do not stop it:
- * they run while it waits for review, and the answer says so.
- */
 async function markReadyForReview({ pr, note, detail = 'compact' }) {
   const want = itemOf(pr)
   const repo = want.repo
@@ -178,7 +153,6 @@ async function markReadyForReview({ pr, note, detail = 'compact' }) {
     }
   }
   const state = p.isDraft ? `Marked ${what} ready for review` : `${what} was ready for review already`
-  // build.yml runs on ready_for_review, so a draft's cancelled checks run again as it is marked
   const later =
     checks.verdict === 'green'
       ? ''
@@ -189,7 +163,6 @@ async function markReadyForReview({ pr, note, detail = 'compact' }) {
   return ciAnswer(summary, ci, { ready: true, marked: p.isDraft === true, verdict: checks.verdict, ...(comment ? { comment: comment.url } : {}) })
 }
 
-/** A failed Actions job's log around its first failure, so agents do not need to fetch a whole run. */
 async function readFailedJob({ job, repo }) {
   const r = repoOf(repo)
   const log = await readJobLog(r, job)

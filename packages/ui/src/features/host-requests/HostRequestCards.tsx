@@ -2,21 +2,12 @@ import { useEffect, useState } from 'react'
 import { useStore } from '../../store/store.js'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
-/** How long a card stands before its buttons take a click: the next card must not take a click meant for the last */
 const HOST_REQUEST_ARM_MS = 500
 
-/**
- * A program's call waiting for the person (#1405): something on this computer other than this window, with only the
- * limited credential, asked for what cannot be undone or widens what runs unasked; the host holds it, and this card is
- * the only way it runs. Over the lanes, not in their flow: taking room would move what the person reads (product-spec.md,
- * no global approval banner). No keys: a y meant for the composer must never delete something for good. One card at a
- * time, oldest first, with how many more; one click, and only after `HOST_REQUEST_ARM_MS`, as the next takes its place.
- */
 export function HostRequestCards() {
   const requests = useStore((s) => s.hostRequests)
   const first = requests[0]
   const id = first?.requestId ?? null
-  /** The card whose buttons take a click now: none until it has stood a moment, none again once answered */
   const [armed, setArmed] = useState<string | null>(null)
   useEffect(() => {
     setArmed(null)
@@ -50,7 +41,6 @@ export function HostRequestCards() {
           </>
         }
       >
-        {/* All of it shows, wrapped anywhere: what runs is what the card says, and a long line of JSON has no spaces */}
         <p
           className="mt-2 max-h-[50vh] overflow-y-auto whitespace-pre-wrap px-3 text-md leading-body text-ink [overflow-wrap:anywhere]"
           data-testid="host-request-detail"

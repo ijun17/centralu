@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { detectToken } from './elevation.js'
 import { elevatedFromGroups, elevationSource, logonFromGroups } from './os.js'
 
-/** Whether a host runs with administrator rights, said to a hub that links to it (#702) */
-
-// `whoami /groups /fo csv /nh` on Windows 11, trimmed; the group names are in the account's language, the SIDs are not
 const GROUPS = (level: string) =>
   [
     '"Everyone","Well-known group","S-1-1-0","Mandatory group, Enabled by default, Enabled group"',
@@ -42,11 +39,6 @@ describe('telling an elevated host (#702)', () => {
   })
 })
 
-/**
- * Which Windows logon a host runs in (#1224). The fixtures are the logon groups of `whoami /groups /fo csv /nh` as a
- * linked Windows 11 PC printed them (2026-10-19): the host the hub started over ssh carries NETWORK, the person's own
- * sign-in INTERACTIVE
- */
 const LOGON = (sid: string, name: string) =>
   [
     '"Everyone","Well-known group","S-1-1-0","Mandatory group, Enabled by default, Enabled group"',
@@ -62,7 +54,6 @@ describe('telling which Windows logon a host runs in (#1224)', () => {
     expect(logonFromGroups(LOGON('S-1-5-3', 'BATCH'))).toBe('batch')
     expect(logonFromGroups(LOGON('S-1-5-6', 'SERVICE'))).toBe('service')
     expect(logonFromGroups(LOGON('S-1-5-4', '대화형'))).toBe('interactive')
-    // Not a prefix match: S-1-5-21-… (an account) and S-1-5-32-544 (Administrators) are no logon
     expect(logonFromGroups('"BUILTIN\\Administrators","Alias","S-1-5-32-544",""\r\n"jun\\x","Alias","S-1-5-21-1-2-3-1002",""')).toBeNull()
     expect(logonFromGroups('')).toBeNull()
   })

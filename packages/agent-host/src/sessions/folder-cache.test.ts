@@ -29,12 +29,6 @@ describe('the per-folder caches keep the most recently used tool-and-folder keys
   })
 })
 
-/*
- * The wiring: every write to the sessions module's two per-folder caches goes through `remember`. Each test drives
- * one of the three call sites alone across more folders than the cap; a plain `.set` at that site lets its cache
- * grow by one key per folder.
- */
-
 class Handle implements SessionHandle {
   externalId: string | null = null
   listCommands?: () => Promise<{ name: string }[]>
@@ -58,7 +52,6 @@ class Adapter implements AgentAdapter {
   readonly capabilities: AdapterCapabilities = {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
-  /** Whether a session's process answers the slash-command list */
   answers = false
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
@@ -79,9 +72,7 @@ let adapter: Adapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
-/** What the sessions module holds in one of its caches — reached past its interface on purpose: the size is invisible through it */
 const held = (name: 'commandCache' | 'externalIndex') => {
-  // The index lives with the external conversations since #428, the commands with the tool queries
   const parts = mgr as unknown as { externals: object; toolQueries: object }
   const owner = name === 'externalIndex' ? parts.externals : parts.toolQueries
   return (owner as unknown as Record<typeof name, Map<string, unknown>>)[name].size
@@ -101,7 +92,6 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** A project of its own per folder, so each session has its own tool-and-folder key */
 async function sessionIn(i: number): Promise<{ dir: string; id: string }> {
   const dir = join(root, `f${i}`)
   mkdirSync(dir)
@@ -122,10 +112,6 @@ describe('the sessions module writes its per-folder caches through remember (#39
 
   it('slash commands the tool answered', async () => {
     adapter.answers = true
-    /*
-     * Waits on the save itself (#786). Polling for it with `vi.waitFor` cost one 50 ms interval per folder, about
-     * 2 of the test's 3 to 4 s, and a loaded full run then took it past its 5 s limit.
-     */
     const saved = new Set<string>()
     let onSave = () => {}
     const save = store.settings.saveCommands.bind(store.settings)
@@ -141,7 +127,6 @@ describe('the sessions module writes its per-folder caches through remember (#39
       })
     for (let i = 0; i < FOLDERS; i++) {
       const { dir } = await sessionIn(i)
-      // Creating a session fetches its commands ahead of time; the answer is saved right after it is cached
       await savedIn(dir)
       expect(store.settings.loadCommands('claude', dir)).not.toBeNull()
     }
@@ -149,8 +134,6 @@ describe('the sessions module writes its per-folder caches through remember (#39
   })
 
   it("the index of a tool's stored conversations", async () => {
-    // Private: it is reached only on the wake path, and the key it caches under is all this asks about
-    // In a trusted project: none other lists the tool's conversations (#2643)
     store.projects.addProject({ id: 'p', path: root, name: 'p', trusted: true })
     const session = { id: 's', tool: 'claude', kind: 'worker', projectId: 'p', appId: null, roleAppend: null, permissionPreset: 'ask' }
     const indexOf = (cwd: string) => (mgr as unknown as { externals: { externalIndexOf(m: typeof session, c: string): Promise<unknown> } }).externals.externalIndexOf(session, cwd)

@@ -6,16 +6,10 @@ import { appPlaceLabel, shown } from '../kernel/place-labels.js'
 import { type WindowCalls, type WindowPort, withWindow } from '../sessions/window-rpc.js'
 import type { FlowAnswer } from '../kernel/tool-answers.js'
 
-/** A kept version of a user-folder app, as `apps.versions` lists it */
 type Snapshot = Extract<RpcResult<'apps.versions'>, { kind: 'snapshots' }>['snapshots'][number]
 
-/**
- * The words of the app upkeep commands' answers, which the MCP module writes (design §10: the apps area of tools/centralu); the flow
- * passes the facts. The person's card is worded here
- */
 export type AppUpkeepTexts = LookupTexts & {
   noWindow: string
-  /** The calls that list the apps, for an app no name matches */
   findHint: string
   busy(label: string, calls: number, tools: readonly string[]): string
   restarted(label: string): string
@@ -36,7 +30,6 @@ export type AppUpkeepTexts = LookupTexts & {
   removed(label: string, machine: string | null): string
 }
 
-/** The window's calls the app upkeep commands make, and no others */
 export type AppUpkeepMethod =
   | 'projects.list'
   | 'machines.list'
@@ -51,36 +44,18 @@ export type AppUpkeepMethod =
   | 'apps.remove'
 type Calls = WindowCalls<AppUpkeepMethod>
 
-/** What the app upkeep commands reach of the sessions: the window, its cards, and the words of their answers */
-/** What the app upkeep reaches of the projects (the projects module's port): the window's lists, and a project by the model's words */
 export type AppsProjects = Pick<SessionProjects, 'readProjects' | 'findProject' | 'files'>
 
 export type AppUpkeepFlowHost = { readonly window: WindowPort<AppUpkeepMethod>; readonly askChange: AskChange; readonly appUpkeepTexts: AppUpkeepTexts }
 
-/** An app as the window's calls name it: its id, its project (null for a user-folder app), and its machine when it is a linked one's */
 type Ref = { appId: string; projectId: string | null; machine?: string }
 
-/** The app a command names, with the projects it was found among, its label and its reference */
 type Found = { app: ExternalAppInfo; all: Projects; label: string; ref: Ref }
 
-/**
- * The Assistant's app upkeep commands (#1219, fourth slice): the calls the window's app screens make to look after an
- * app, each through the router (`apps.versions`, `apps.runs`, `apps.check`, ...), so the host checks them as it checks the
- * window and a linked machine's app is reached the way the window reaches it.
- *
- * Reading (versions, runs, errors, usage) and what is undone by itself acts at once: `restart_app` takes an app down (a call in
- * progress ends with it, as the window's Restart does) and starts nothing (whatever calls it next starts it), `check_app` restarts it on its files as the building session's check
- * does, and `restore_app_version` keeps the code it replaces as a version (`before restore`), so it can be restored back.
- * **Removing an app waits for the person's card** (`remove_app`): its folder moves to `app-trash/` and it is detached from
- * every session, so its tools vanish from the sessions using it. Only a user-folder app can be removed, as the window's call
- * refuses a project app (git withdraws that one).
- */
 export class AppUpkeepFlow {
   constructor(
     private readonly host: AppUpkeepFlowHost,
-    /** The projects module's port: the window's lists of projects */
     private readonly projects: AppsProjects,
-    /** An app by the model's words, its project found through the projects module (`HostApps.findApp`) */
     private readonly findApp: FindApp,
   ) {}
 
@@ -88,7 +63,6 @@ export class AppUpkeepFlow {
     return this.host.appUpkeepTexts
   }
 
-  /** A command on the app `named` (in `project`) names: refused without the window, or when no app or several match */
   private onApp(named: string, project: string | undefined, run: (call: Calls, f: Found) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, async (call) => {
       const [apps, all] = await Promise.all([call('apps.list', {}), this.projects.readProjects(call)])
@@ -99,12 +73,6 @@ export class AppUpkeepFlow {
     })
   }
 
-  /**
-   * Why the app cannot be restarted now, or null: another session, screen or app has a call in progress in it, and a restart (a
-   * check restarts the app too) would end that call. The window's Restart does end it, but its person is looking at the
-   * app; an Assistant restarting the project board while it drives the merge queue is not that. Read from the run history
-   * (`apps.runs`), where a call in progress is a run that is still `running`
-   */
   private async callsInProgress(call: Calls, caller: string, label: string, ref: Ref): Promise<string | null> {
     const runs = await call('apps.runs', { ...ref, limit: 50 })
     const open = runs.filter((r) => r.status === 'running' && r.kind === 'tool' && r.callerSessionId !== caller)

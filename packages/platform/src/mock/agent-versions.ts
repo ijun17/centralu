@@ -8,9 +8,7 @@ import type { BackgroundTasksMock } from './background-tasks.js'
 import type { SessionsMock } from './sessions.js'
 import type { Emit } from './event-bus.js'
 
-/** The installed agent CLIs and the sleep policy (#297, #568) */
 export class AgentVersionsMock {
-  /** `autoApply` is the "move idle sessions" setting, on by default as on the host */
   agentVersions: AgentVersions = { installed: {}, autoApply: true, checkedAt: null }
   sleepPolicy: SleepPolicy = { afterMinutes: 15 }
   setInstalledVersions(installed: Record<string, string | null>): void {
@@ -19,7 +17,6 @@ export class AgentVersionsMock {
   }
   readonly agents: Pick<AgentPort, 'versions' | 'sleepPolicy' | 'setSleepPolicy' | 'setAutoApplyVersions' | 'applyVersions'> = {
     versions: async () => ({ ...this.agentVersions, installed: { ...this.agentVersions.installed } }),
-    // The mock puts nothing to sleep itself
     sleepPolicy: async () => ({ ...this.sleepPolicy }),
     setSleepPolicy: async (afterMinutes: number | null) => {
       this.sleepPolicy = { afterMinutes }
@@ -30,7 +27,6 @@ export class AgentVersionsMock {
       this.emit({ type: 'agent_versions', status: { ...this.agentVersions } })
       return { ...this.agentVersions }
     },
-    /** As the host (#297): restarted when `atRest` (no turn, card or background work), else listed as busy */
     applyVersions: async () => {
       const restarted: string[] = []
       const busy: string[] = []

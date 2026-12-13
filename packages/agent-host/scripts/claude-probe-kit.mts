@@ -1,8 +1,3 @@
-/**
- * What the Claude probes that drive one haiku turn share (`probe-background-tasks`, `probe-subagent-stream`): a
- * throwaway folder, the prompt as a streaming input that stays open until `end()`, and the `query` options. `allow`
- * says which Bash commands the probe lets through (the Agent tool is always allowed; everything else is denied).
- */
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
@@ -26,7 +21,6 @@ export function openClaudeProbe(opts: { prefix: string; prompt: string; allow: R
     prompt: input(),
     options: {
       cwd,
-      // Uses the same CLI as the app (the adapter points to the user's installed copy via whichTool('claude'))
       pathToClaudeCodeExecutable: execFileSync('which', ['claude']).toString().trim(),
       model: 'haiku',
       includePartialMessages: opts.partial,

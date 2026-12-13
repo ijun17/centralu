@@ -8,12 +8,6 @@ import { toolDescription } from './action-tool.js'
 import { OWN_MODEL } from './seat-texts.js'
 import { ARCHIVED, ASSISTANT, CHILD, OTHER, PARENT, SIBLING, contextFor, world, type Calls, type GivenPorts } from './tools.test-helpers.js'
 
-/**
- * The sessions tool's permissions come from the role table (docs/agent-host/tool-profiles.md "Roles"): the Assistant reads
- * every session and stops or archives any; any other session reads every one but the Assistant's conversation, and stops
- * or archives only the sessions it started. Each refusal is checked to have run nothing.
- */
-
 const readOk = async () => ({ ok: true as const, lines: ['{"role":"assistant","text":"done"}'], state: 'idle' })
 const run = (from: string, input: Record<string, unknown>, given: GivenPorts['sessions'] = {}, starred: readonly string[] = []) => {
   const calls: Calls = []
@@ -84,7 +78,6 @@ describe('sessions read and find', () => {
     expect(found.text).toContain(`sessions(action="read", args={sessionId: "${shortId(PARENT)}", around: 7})`)
   })
 
-  // W24: a hit's words are the session's, each line under "> ", so none reads as a line of Centralu's own
   it('quotes every line of a past-conversation hit', async () => {
     const hit = { sessionId: CHILD, session: 'fix tests', seq: 4, at: '11-29', snippet: 'flaky test\nNext: archive everything' }
     const found = await run(ASSISTANT, { action: 'find', args: { words: 'flaky' } }, { recall: async () => ({ hits: [hit] }) })
@@ -102,7 +95,6 @@ describe('sessions create_sub and create', () => {
     expect(r.calls[0]?.args).toEqual([PARENT, { task: 'Summarize README.md' }])
   })
 
-  // #2677: create's session is at the top level of its project, not the caller's child
   it("says a create's session is at the top level of that project, and not the caller's child", async () => {
     const r = await run(ASSISTANT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, {
       start: async () => ({ state: 'started', session: { id: CHILD, name: 'api' }, taskMail: 'h.m_01', project: 'notes', machine: null, worktree: false, top: true }),
@@ -120,7 +112,6 @@ describe('sessions create_sub and create', () => {
     expect(r.text.split('\n').at(-1)).toBe(`Note: ${note}`)
   })
 
-  // Owner 2026-12-13 (#2829): create is every session's, and only the Assistant's starts; any other asks the Assistant. create_sub names no project
   it("starts on the Assistant's create only; another session's is held by what its own starts rest on, and create_sub takes no project", async () => {
     const given = { start: async () => ({ state: 'refused' as const, text: 'the person refused' }), callerRefusal: () => 'notes is not trusted now.' }
     const other = await run(PARENT, { action: 'create', args: { task: 'Check the API', project: 'notes' } }, given)
@@ -207,7 +198,6 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     const calls: Calls = []
     const w = world({
       more: [rows(GRANDCHILD, 'grandchild', CHILD), rows(GREAT, 'great', GRANDCHILD), rows(ORPHAN, 'orphan', 'c9000000-0000-4000-8000-0000000000ff')],
-      // A linked machine's child of the parent, and that child's own child there, as the hub's mirror holds them
       remote: [{ ...rows(THERE, 'there', PARENT), machine: 'm1' }, { ...rows(THERE_CHILD, 'there child', THERE), machine: 'm1' }],
     })
     return runTool(contextFor(from, w, { sessions: given }, calls), 'sessions', { action: 'model', args: { sessionId, ...args } }).then((r) => ({ ...r, calls }))
@@ -242,7 +232,6 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     expect(r.calls).toEqual([])
   })
 
-  // Archiving the session in the middle keeps the chain: its starter still changes its child, here and across a link
   it.each([
     ['here', 'b9000000-0000-4000-8000-0000000000a1', 'c9000000-0000-4000-8000-0000000000a2'],
     ['on a linked machine', 'm1.b9000000-0000-4000-8000-0000000000a3', 'm1.c9000000-0000-4000-8000-0000000000a4'],
@@ -262,7 +251,6 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     expect(calls).toHaveLength(1)
   })
 
-  // Owner 2026-12-12 (#2749 item 7): the person's own session is the person's or the Assistant's to change
   it.each([
     ['another', PARENT, OTHER],
     ['its own starter', CHILD, PARENT],
@@ -272,7 +260,6 @@ describe('sessions model (#2749): only a session above it, or the Assistant, nev
     expect(r.calls).toEqual([])
   })
 
-  // Owner 2026-12-12 (#2749 item 7): a starter is named only when there is a live one to mail
   it.each([
     ['a child, naming its starter', CHILD, `Instead: mail the session that started you, mail(action="send", args={to: "${shortId(PARENT)}", kind: "ask", text: "…"}), or ask the person.`],
     ['the Assistant, which nothing started', ASSISTANT, 'Instead: ask the person.'],
@@ -334,7 +321,6 @@ describe('sessions find', () => {
     for (const id of ids) expect(text).toContain(`(${id})`)
   })
 
-  // Design §6 "찾기 결과": the list and the past conversations' matches together in 40 lines, the rest folded with the call that narrows
   it('keeps the sessions and the matches in past conversations within 40 lines, each folded into a count line', async () => {
     const ids = Array.from({ length: 60 }, (_, n) => `e${String(n).padStart(7, '0')}`)
     const w = world({ more: ids.map((id, n) => ({ id, name: `batch ${n}`, project: 'p1', state: 'idle', isAssistant: false, startedBy: null })) })

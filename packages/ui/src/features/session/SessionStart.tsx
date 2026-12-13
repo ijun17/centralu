@@ -8,14 +8,6 @@ import { ToolSetupLine } from '../tools/ToolSetupLine.jsx'
 import { useLiveTools, useReloadOnReconnect } from '../tools/useToolSetup.js'
 import { PastConversations } from './PastConversations.jsx'
 
-/**
- * What a new session's empty screen offers before its first message: which tool runs it, and the project's past
- * conversations of that tool to continue instead.
- *
- * The `+` starts a session at once with the tool the project remembers, so the choice of tool sits here, where the
- * person already is, not in a dialog before it. Picking the other tool switches this same session to it: no
- * second session is made and none is removed.
- */
 export function SessionStart({
   sessionId,
   projectId,
@@ -26,14 +18,8 @@ export function SessionStart({
   tool: string
 }) {
   const offer = useToolOffer(projectId, tool)
-  // Every tool a pick switches to at once has its list read as the screen opens, so the pick shows it with no wait (#2786)
   const listed = [tool, ...offer.shown.map((t) => t.name).filter((t) => t !== tool && offer.ready(t))]
   return (
-    /*
-     * Fills the space the empty conversation yields (ChatStream's yieldSpace) and stands near its middle (owner,
-     * 2026-10-18). The switch is pinned by fixed shares of the space above and below it, not centred with the list:
-     * centring the whole would move the switch each time the list's height settled (loading, then the rows, or none).
-     */
     <div className="flex min-h-0 flex-1 flex-col items-center px-4" data-testid="session-start">
       <div className="min-h-6 flex-[2]" aria-hidden />
       <ToolSwitch sessionId={sessionId} tool={tool} offer={offer} />
@@ -44,72 +30,45 @@ export function SessionStart({
   )
 }
 
-/** Which tools the start screen offers on the project's machine, and why one is held back */
 function useToolOffer(projectId: string, tool: string) {
   const tools = useTools()
   const platform = useStore((s) => s.platform)
   const machine = useProjectMachine(projectId)
-  // Asked on the project's machine (#82): a project on a linked machine runs that machine's CLIs
   const found = useLoad(
     () => (platform ? platform.agents.detect(machine ?? undefined) : Promise.resolve([])),
     [platform, machine],
   )
-  // This computer's live setups over the list, so a sign-in that just succeeded makes the tool pickable at once
   const list = useLiveTools(found.data ?? null, machine)
   useReloadOnReconnect(found.reload)
-  // A tool that cannot keep what this project asks (an untrusted project, `launchRefusal`) is left out like one not installed
   const trusted = useStore((s) => !!s.projects[projectId]?.trusted)
-  // Only a project's ordinary session with no app starts here (SessionView's `starting`): its project's trust is all it asks
   const demands = useMemo(() => ({ projectTrusted: trusted }), [trusted])
   const refusal = useRefusals(list, demands, machine ?? undefined)
 
-  /*
-   * Only the tools that can run on the project's machine are offered (owner, 2026-10-18): one not installed or not
-   * logged in there is left out, not shown greyed, since the list will grow (OpenCode and others) and a row of dead
-   * buttons says nothing useful. The session's own tool always stands, alone if it is the only one, so the screen's
-   * shape does not change when the answer comes; until then a placeholder stands for the others. If the question
-   * fails, every tool is offered and the switch itself says what went wrong.
-   */
   const ready = (t: ToolName) => {
     if (found.error) return true
     const d = list?.find((x) => x.name === t)
     return !!d && d.installed && d.loggedIn && refusal(t) === null
   }
-  /*
-   * The one exception (owner, 2026-10-28): a tool Centralu installs or signs in itself (Antigravity) is shown before it is
-   * ready, dimmed, since it is installed and signed in from here and nowhere else a person would think to look. Picking
-   * it shows its setup line; once it is ready it is picked like any other. A ready tool that is refused stays left out.
-   */
   const needsSetup = (t: ToolName) => {
     const d = list?.find((x) => x.name === t)
     return !!d && (d.setup?.install === 'centralu' || d.setup?.signIn === 'centralu') && !(d.installed && d.loggedIn)
   }
   const shown = tools.filter((t) => t.name === tool || ready(t.name) || needsSetup(t.name))
-  // Still asking the machine: the session's own tool, and a placeholder where the others will stand
   const asking = found.loading && !found.data && !found.error
   return { tools, machine, found, list, refusal, ready, needsSetup, shown, asking }
 }
 
 function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: string; offer: ReturnType<typeof useToolOffer> }) {
   const { tools, machine, found, list, refusal, needsSetup, shown, asking } = offer
-  // The tool whose setup line stands under the capsule: a tool Centralu installs or signs in itself, picked before it is ready
   const [setupFor, setSetupFor] = useState<ToolName | null>(null)
-  /*
-   * The tool being set up wears the capsule's selected look while its line stands under it (owner, 2026-10-28); the session's
-   * own tool is unchanged all along. Never switched on its own: when the setup finishes the look goes back to the session's
-   * tool and the picked one is an ordinary ready tool, one more click from switching.
-   */
   const stillNeeds = setupFor !== null && setupFor !== tool && needsSetup(setupFor)
   useEffect(() => {
     if (setupFor !== null && !stillNeeds) setSetupFor(null)
   }, [setupFor, stillNeeds])
   const lit = stillNeeds ? setupFor : tool
 
-  // The same session takes the other tool (`agents.switchTool`): nothing was said yet, so nothing is lost, and the slot,
-  // its place in the sidebar and a draft already typed all stay
   const pick = (t: ToolName) => {
     if (t === tool) {
-      // The session's own tool again: the look and the line go back to it; a setup already running keeps running
       setSetupFor(null)
       return
     }
@@ -118,16 +77,11 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
       return
     }
     setSetupFor(null)
-    // The store shows the tool at once and puts the last one back with a toast if the host refuses (#2786)
     void useStore.getState().switchTool(sessionId, t)
     useStore.getState().askComposerFocus(sessionId)
   }
 
   return (
-    /*
-      The tools as one segmented capsule (owner, 2026-10-18), the top bar's shape: the chosen one filled a full hover
-      step, the others quiet until hovered.
-    */
     <div className="flex flex-col items-center">
     <div
       className="inline-flex gap-0.5 rounded-full border border-line p-0.5"
@@ -161,7 +115,6 @@ function ToolSwitch({ sessionId, tool, offer }: { sessionId: string; tool: strin
         />
       )}
     </div>
-    {/* The reason it cannot be picked yet, and what to press: the dialog's own line */}
     <ToolSetupLine
       status={list?.find((x) => x.name === setupFor)}
       label={setupFor ? toolMeta(tools, setupFor).label : ''}

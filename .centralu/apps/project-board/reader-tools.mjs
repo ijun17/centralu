@@ -1,4 +1,3 @@
-// The reader: read_item for the view, read_discussion for agents.
 import { z } from './runtime/centralu-app-runtime.mjs'
 import { answerFor } from './answers.mjs'
 import { board, fieldsOf, itemInput, itemOf, matches, refreshInput, unseen } from './board.mjs'
@@ -50,12 +49,10 @@ async function readItem({ item, refresh, comments }) {
     needsDecision: decision,
     decisionStatus: config.decisionStatus,
     decision: summaryView(decisionSummary(t.comments), opts),
-    // The owner's answer saved on this machine: waiting to be recorded, or the latest recorded one
     ownerAnswer: answerView(answerFor(await ownerAnswers(), want.repo, want.number)),
   })
 }
 
-/** A compact thread for agents: raw body, then newest comments first, without view-only HTML. */
 async function readDiscussion({ item, comments }) {
   const want = itemOf(item)
   const t = await thread(want.repo, want.number)
@@ -71,8 +68,6 @@ async function readDiscussion({ item, comments }) {
 }
 
 export const tools = {
-  // The reader. Screen-only: an agent has `gh` and the board's own tools; these answer the view with
-  // rendered HTML. Failures come back as data (`ok: false`), so the view says why in place.
   read_item: {
     config: {
       title: 'Read an issue or pull request',

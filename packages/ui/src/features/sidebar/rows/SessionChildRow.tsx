@@ -6,11 +6,6 @@ import { SESSION_MIME } from '../reorder.js'
 import { INDENT, GUIDE, ROW_MENU_PAD, rowButton } from '../layout.js'
 import { ToolMark } from '../marks/ToolMark.jsx'
 
-/**
- * A session row under something that is not a project (the Assistant's children, a user-folder app's sessions), in a
- * project session row's look (`SessionListRow`): dragged onto the grid like any session, lit while it is the open one.
- * `actions` stand at its right end, shown on hover (the Assistant child's ⋯ menu).
- */
 export function SessionChildRow({
   s,
   testId,
@@ -48,7 +43,6 @@ export function SessionChildRow({
   )
 }
 
-/** A session row's mark (the letter is the tool, the border the state) and its name, bright while unread and not open */
 export function SessionMarkName({ s, focused, background }: { s: SessionSummary; focused: boolean; background?: { tasks: SessionSummary['backgroundTasks']; testId: string } }) {
   const machines = useStore((st) => st.machines)
   const unread = isUnread(s)

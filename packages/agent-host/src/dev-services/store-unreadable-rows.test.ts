@@ -1,8 +1,3 @@
-/**
- * One stored row whose JSON cannot be read (#850 item 5): a bad row fails only itself, never the list or page it is
- * read in. Before, `JSON.parse` ran unguarded over every row, so one row written by a crash mid-write (or a newer build
- * with a different shape) made a whole conversation page, the session list or a machine's mirrored list throw.
- */
 import { describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
@@ -36,10 +31,8 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
       { sessionId: 's1', seq: 4, role: 'assistant', kind: 'text', payload: { text: 'four' }, ts: 4 },
     ])
     dbOf(s).prepare(`UPDATE messages SET payload = '{"text": "tw' WHERE session_id = 's1' AND seq = 2`).run()
-    // A tool row goes through json_remove, which SQLite refuses on text that is not JSON
     dbOf(s).prepare(`UPDATE messages SET payload = 'not json' WHERE session_id = 's1' AND seq = 3`).run()
 
-    // The page keeps its length: the window reads a short page as the start of the conversation
     const page = s.messages.loadMessages('s1', 10)
     expect(page.map((m) => m.seq)).toEqual([1, 2, 3, 4])
     expect(page.map((m) => m.payload)).toEqual([{ text: 'one' }, {}, {}, { text: 'four' }])
@@ -60,7 +53,6 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     dbOf(s).prepare(`UPDATE sessions SET scope_session_ids = '["s1"' WHERE id = 'c1'`).run()
     const listed = s.sessions.listSessions()
     expect(listed.map((x) => x.id).sort()).toEqual(['c1', 's1'])
-    // Still a coordinator, now one that sees no session: an unreadable list grants nothing
     expect(listed.find((x) => x.id === 'c1')).toMatchObject({ kind: 'coordinator', scopeSessionIds: [] })
   })
 
@@ -70,7 +62,6 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     s.machines.replaceMachineHeaders('m1', 'session', [{ id: 'a' }, { id: 'b' }, { id: 'c' }])
     dbOf(s).prepare(`UPDATE machine_headers SET info = '{"id":' WHERE item_id = 'b'`).run()
     expect(s.machines.machineHeaders('m1', 'session')).toEqual([{ id: 'a' }, { id: 'c' }])
-    // Patching the unreadable one leaves it for the next full mirror rather than throwing
     expect(() => s.machines.patchMachineSession('m1', 'b', { state: 'idle' })).not.toThrow()
     s.machines.patchMachineSession('m1', 'a', { state: 'idle' })
     expect(s.machines.machineHeaders('m1', 'session')).toEqual([{ id: 'a', state: 'idle' }, { id: 'c' }])
@@ -85,18 +76,11 @@ describe('a stored row that is not JSON fails only itself (#850)', () => {
     dbOf(s).prepare(`UPDATE sessions SET trash = 'null' WHERE id = 's1'`).run()
     const listed = s.trash.listTrash()
     expect(listed.map((t) => t.id).sort()).toEqual(['s1', 's2'])
-    // Unreadable reads as "keep everything": deleting for good must be asked for
     expect(listed.find((t) => t.id === 's1')?.record).toMatchObject({ removeExternal: false, removeWorktree: false })
   })
 })
 
 describe('a value a newer build wrote that this build cannot read (#384)', () => {
-  /*
-   * A newer build may add a preset (another word in `sessions.permission_preset`). Read as it was, every adapter and
-   * gate here took the word it did not know for `normal`, the person's own settings, and `=== 'safe'` checks read it as
-   * a session that may be raised. A permission that cannot be read is a refusal: it reads as `safe`, which asks about
-   * everything, and the presets this build knows read as they are.
-   */
   it('a permission preset this build does not know reads as ask, and the known ones as they are', () => {
     const s = seeded()
     s.sessions.upsertSession(session('s2', { permissionPreset: 'auto' }))
@@ -106,12 +90,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     expect(presets).toEqual({ s1: 'ask', s2: 'auto', s3: 'ask' })
   })
 
-  /*
-   * The highest slot handed to a linked machine (#82) is a number in `app_settings`. One that is not a number made the
-   * next slot NaN, and every `machines.add` failed on the table's NOT NULL with a raw SQL error that named nothing. The
-   * mark keeps a removed machine's slot from coming back: once it cannot be read, the highest slot in use is all
-   * there is, so it is used and the row is named on stderr.
-   */
   it('a high-water mark for linked machines that is not a number still adds the machine, past every slot in use, and says so', () => {
     const s = seeded()
     s.machines.addLinkedMachine({ id: 'm1', name: 'm1', sshTarget: 'h1', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
@@ -126,12 +104,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     said.mockRestore()
   })
 
-  /*
-   * The workspace snapshot is the window's, written whole. A row that is not JSON read as none with no word, and one that
-   * is JSON but not an object went to the window as it was; either way the window came up as its defaults and saved
-   * them over the row with its next change. It reads as none in both cases, and the row is named on stderr, with
-   * what it held, so a person can find what was lost.
-   */
   it.each([
     ['not JSON', '{"view":"grid","foldedProjects":['],
     ['JSON but not an object', '["grid"]'],
@@ -145,7 +117,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     said.mockRestore()
   })
 
-  // The cache goes to the window as `agents.commands`: what does not read as a command is not passed on
   it.each([
     ['not a list', '{"name":"/x"}', null],
     ['no element a command', '["/x", 3]', null],
@@ -156,11 +127,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     expect(s.settings.loadCommands('claude', '/p')).toEqual(read)
   })
 
-  /*
-   * A project's remembered model and effort per tool (#107) is one JSON column, rewritten on every pick. It was rebuilt
-   * from this build's reading, so a pick dropped what a newer build kept next to a tool's model and effort, and a
-   * value that was not JSON was replaced with no word.
-   */
   it("a pick for one tool keeps what a newer build stored for it and for the other tools", () => {
     const s = seeded()
     const newer = { claude: { model: 'opus', effort: 'high', verbosity: 'low' }, codex: { model: 'gpt-5', tier: 'fast' }, laterTool: { model: 'm' } }
@@ -182,10 +148,6 @@ describe('a value a newer build wrote that this build cannot read (#384)', () =>
     said.mockRestore()
   })
 
-  /*
-   * Why a session's last turn did not finish (#698): a reason a newer build added reads as `interrupted`, alone, and a
-   * value that does not read at all is no interruption, never a lost session row.
-   */
   it('an interruption with a reason this build does not know reads as interrupted, and one that does not read as none', () => {
     const s = seeded()
     s.sessions.upsertSession(session('s2'))

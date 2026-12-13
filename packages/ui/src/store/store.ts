@@ -68,11 +68,8 @@ import { sendActions } from './sessions/send.js'
 export { composerTarget, droppedQuestionsText } from './sessions/send.js'
 import { focusActions } from './sessions/focus.js'
 
-// The store only wires; state changes come back as events through the core reducer (docs/state-management.md §1, §2).
-
 export type { PanelTab } from './panelLayout.js'
 
-/** Here because each change bumps the store's counter; why `inlineFrames` exists is in apps.ts */
 export function registerInlineFrame(sessionId: string, callId: string, frame: InlineFrame): () => void {
   const key = inlineFrameKey(sessionId, callId)
   inlineFrames.set(key, frame)
@@ -84,28 +81,18 @@ export function registerInlineFrame(sessionId: string, callId: string, frame: In
   }
 }
 
-/**
- * The root's CSS zoom (a protocol `TEXT_SIZES` value). A zoom, not a text-only scale: all text is fixed in px, and text
- * that grows alone breaks wrapping in a narrow grid panel first. It scales as the OS's display scaling does.
- */
 export function useTextZoom(): number {
   return useStore((s) => s.prefs.textSize)
 }
 
-/** No handoff or reset running (`AppState.replacing`) */
 const NOTHING_REPLACED: AppState['replacing'] = {}
 
-/**
- * The tools on screen, deduplicated (#26): usage belongs to the account, so two Claude panels share one budget. Empty is
- * a real answer: a fallback tool would be the wrong one, and the modal says it does not know.
- */
 export function usageTools(s: AppState): ToolName[] {
   const out: ToolName[] = []
   const add = (t: ToolName | undefined) => {
     if (t && !out.includes(t)) out.push(t)
   }
 
-  // The grid is the case where "the session you are looking at" is not singular
   if (s.view === 'grid') {
     for (const id of gridSessionIds(s.gridPanels)) add(s.sessions[id]?.tool)
     return out
@@ -117,13 +104,11 @@ export function usageTools(s: AppState): ToolName[] {
   return out
 }
 
-/** Raises `toastAt` with every write that says a toast (#842): over a hundred places write `toast` directly */
 function stampToasts(set: StoreSet): StoreSet {
   return ((partial: Parameters<StoreSet>[0], replace?: boolean) =>
     (set as (p: unknown, r?: boolean) => void)((st: AppState) => {
       const next = typeof partial === 'function' ? partial(st) : partial
       if (!next || typeof next.toast !== 'string') return next
-      // A toast says its own action or none: the previous one's Undo does not carry over to this one
       return { ...next, toastAt: st.toastAt + 1, ...('toastAction' in next ? {} : { toastAction: null }) }
     }, replace)) as StoreSet
 }
@@ -232,9 +217,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
       if (!platform) return
       try {
         set({ sleepPolicy: await platform.agents.sleepPolicy() })
-      } catch {
-        // The setting stays hidden until the host answers
-      }
+      } catch {}
     },
 
     async setSleepAfter(afterMinutes) {
@@ -268,7 +251,6 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
   }
 }))
 
-/** The theme files to apply: a broken one stands in as its last clean version, if it ever had one */
 export function usableThemeFiles(s: {
   themeFiles: ThemeFileEntry[]
   lastGoodThemes: Record<string, ThemeFileEntry>
@@ -276,12 +258,10 @@ export function usableThemeFiles(s: {
   return s.themeFiles.map((f) => (f.broken ? (s.lastGoodThemes[f.id] ?? f) : f))
 }
 
-/** The one place history is written (docs/state-management.md §5a) */
 function recordScreen(next: AppState, prev: AppState): void {
   if (navigating || restoringWorkspace) return
   const now = screenOf(next)
   if (!now || sameScreen(now, screenOf(prev) ?? undefined)) return
-  // Closing Settings, a file or the git screen (Esc, its close button) steps back over it, as back would
   const closed = (prev.settingsOpen && !next.settingsOpen) || (prev.overlay !== null && next.overlay === null)
   const nav = closed ? closeLayer(next.nav, now) : visit(next.nav, now)
   if (nav !== next.nav) useStore.setState({ nav })

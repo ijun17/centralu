@@ -55,10 +55,8 @@ describe('which line the caret is on', () => {
 
   it('the boundary right before and after a newline', () => {
     const text = 'a\nb'
-    // Before the newline = still the first line
     expect(onFirstLine(text, 1)).toBe(true)
     expect(onLastLine(text, 1)).toBe(false)
-    // After the newline = already the last line
     expect(onFirstLine(text, 2)).toBe(false)
     expect(onLastLine(text, 2)).toBe(true)
   })
@@ -80,7 +78,6 @@ describe('one arrow-key press', () => {
     expect(stepHistory({ history, at: 2, dir: -1 })).toEqual({ kind: 'recall', at: 1, text: 'middle' })
   })
 
-  /* Letting the caret move instead would make "history has ended" read as "the arrow key stopped working" */
   it('going further up than the oldest entry stays put', () => {
     expect(stepHistory({ history, at: 0, dir: -1 })).toEqual({ kind: 'recall', at: 0, text: 'oldest' })
   })
@@ -89,7 +86,6 @@ describe('one arrow-key press', () => {
     expect(stepHistory({ history, at: 0, dir: 1 })).toEqual({ kind: 'recall', at: 1, text: 'middle' })
   })
 
-  /* Losing an in-progress draft to one stray keypress is exactly the kind of loss this app has kept fixing */
   it('pressing down once more from the most recent entry returns to the unsent draft', () => {
     expect(stepHistory({ history, at: 2, dir: 1 })).toEqual({ kind: 'draft' })
   })

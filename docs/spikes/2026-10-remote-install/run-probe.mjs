@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Runs install-probe.ps1 or install-probe.sh on a remote over the person's own ssh, the way
- * links/tunnel.ts crosses each shell: PowerShell gets `-EncodedCommand` (UTF-16LE base64), WSL gets a
- * base64 script fed to bash inside the distro, a POSIX remote gets it on stdin. Throwaway, for
- * docs/plans/remote-hub.md §10.
- *
- *   node run-probe.mjs <ssh target> <powershell|wsl:<distro>|posix> <mode> [key=value ...]
- *
- * Keys: root (the probe folder on the remote; required), node (Node version), centralu (Centralu
- * version), launch (for `serve`), cmd (for `wmi`), ssh (extra ssh options, space separated).
- */
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -45,7 +34,6 @@ if (shell === 'powershell') {
   if (shell.startsWith('wsl:')) {
     const distro = shell.slice(4)
     if (!/^[A-Za-z0-9._-]+$/.test(distro)) throw new Error('bad distro')
-    // Through Windows' PowerShell, as tunnel.ts does: only base64 crosses the quoting layers
     const ps = `wsl.exe -d '${distro}' -- bash -c 'echo ${b64} | base64 -d | bash'`
     remoteCommand = `powershell -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(ps, 'utf16le').toString('base64')}`
   } else {

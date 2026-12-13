@@ -1,31 +1,3 @@
-/**
- * M4 C-1: builds the runtime the app template carries — the reason `node server.mjs` comes up with
- * no `npm install`.
- *
- *   pnpm build:app-runtime            rebuilds and writes to app-template/runtime/
- *   pnpm build:app-runtime --check    only checks that a fresh build matches the committed one byte
- *                                     for byte (called by the tests)
- *
- * Output (packages/agent-host/app-template/runtime/):
- *   centralu-app-runtime.mjs       server SDK v2 + zod + MCP Apps server helpers + `centralu` (ESM, minified)
- *   centralu-app-runtime.mjs.map   the source map for the above — so a stack inside the minified runtime is readable (S-6)
- *   mcp-app.js                     the view-side bridge (ext-apps `App`) — embedded into view HTML
- *   THIRD_PARTY_LICENSES.txt       the full license text for everything bundled in
- *
- * **The same input produces the same bytes.** These files are committed into every app (a project
- * app lives in the repository), so if a build produced different bytes each time, a Centralu
- * update that changed nothing would still touch every app. So no timestamp is embedded, source map
- * paths are rewritten to names independent of this machine's folder layout (the pnpm store hash),
- * and versions are pinned.
- *
- * **PINS decides the version.** If the installed version differs, this stops — a version silently
- * bumped by the lockfile must never change every app's runtime. Bumping it happens through a
- * commit that edits this table on purpose.
- *
- * **Only MIT is accepted.** An app folder is committed into the user's repository and shared with
- * their team — the terms of any third-party code inside it become the terms of the user's own
- * repository. If anything not MIT sneaks in, this stops and names it.
- */
 import { build, version as esbuildVersion } from 'esbuild'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -39,7 +11,6 @@ const ROOT = resolve(PKG, '../..')
 const SRC = join(PKG, 'app-runtime', 'src')
 const DEST = join(PKG, 'app-template', 'runtime')
 
-/** Versions of what gets bundled and of the bundler itself — change these here to bump */
 export const PINS = {
   esbuild: '0.28.2',
   '@modelcontextprotocol/server': '2.1.0',
@@ -66,18 +37,6 @@ function fail(msg) {
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
-/**
- * The folder of `name` as imported by the `from` package — checks **only the importer's own spot**:
- * the node_modules inside `from`, and the node_modules holding `from` itself (pnpm links a
- * dependency right next to its importer — `.pnpm/<package>@<version>/node_modules/`). For the
- * workspace package agent-host, that is only its own node_modules. This is also exactly where
- * esbuild resolves an import — walking up from the importing file to the first match.
- *
- * Nowhere else is checked: an ancestor folder's node_modules, NODE_PATH, a global folder. Anything
- * findable only there is either an accident of installation (pnpm's hidden hoisted
- * `node_modules/.pnpm/node_modules`) or specific to this machine. `require.resolve('<name>/package.json')`
- * is not used either — some packages (ext-apps) do not list package.json in their exports.
- */
 function dependencyOf(from, name) {
   const places = [join(from, 'node_modules')]
   const holder = from === PKG ? -1 : from.lastIndexOf(`${sep}node_modules${sep}`)
@@ -86,29 +45,6 @@ function dependencyOf(from, name) {
   return null
 }
 
-/**
- * Whether the installed version matches PINS — stops if it does not.
- *
- * **Checks the thing that actually gets bundled.** Starting from agent-host and following what it
- * imports (dependencies and peerDependencies; devDependencies too for agent-host), each PINS
- * package is looked up **at its importer's own spot** (dependencyOf). If there are several
- * importers, all of them are checked — core is imported by server, client, and ext-apps, and if
- * even one of them has a different version, that version is what gets bundled. If a package is
- * declared as a dependency but is not found beside its importer (and is not an optional peer), this
- * stops: esbuild would pick up whatever it finds at whatever spot it hoists to.
- *
- * This used to walk `createRequire(agent-host).resolve.paths()` in order and read the first match.
- * That list continues past ancestor folders into NODE_PATH and global folders. vitest launched by
- * pnpm puts a hoisted folder in NODE_PATH, and a child process of the test that calls this check
- * (app-template.test.ts) inherits it. Since agent-host does not import core directly, it landed on
- * that spot, and once a different workspace package imported core 2.0.0, the check read 2.0.0 and
- * stopped — while what actually gets bundled is the 2.1.0 sitting beside server (measured in
- * m4-docs, 2026-09-25). Hoisting is an accident of installation, so a judgment resting on it flips
- * every time something unrelated elsewhere in the workspace changes.
- *
- * esbuild is the bundler, not something that gets bundled — its version is asked directly from the
- * copy this script itself is calling right now.
- */
 function checkPins() {
   const wrong = []
   if (esbuildVersion !== PINS.esbuild) wrong.push(`esbuild: installed ${esbuildVersion}, pinned ${PINS.esbuild}`)
@@ -139,18 +75,11 @@ function checkPins() {
   if (wrong.length) fail(`installed versions differ from PINS — update PINS on purpose, not by accident:\n  ${wrong.join('\n  ')}`)
 }
 
-/**
- * Whether a file is our own helper's source. Asked through `relative()` rather than a string
- * prefix: on Windows paths ignore case, and esbuild and Node do not always spell the drive letter
- * the same way (`d:\` and `D:\`), so a prefix check could call our own file someone else's and
- * build a different source map there than here (#14).
- */
 function insideSrc(absPath) {
   const rel = relative(SRC, absPath)
   return rel !== '' && !rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel)
 }
 
-/** A file inside node_modules → that package's folder (pnpm's `.pnpm/<hash>/node_modules/<name>` follows the same rule) */
 function packageDirOf(absPath) {
   const i = absPath.lastIndexOf(`${sep}node_modules${sep}`)
   if (i < 0) return null
@@ -159,19 +88,8 @@ function packageDirOf(absPath) {
   return absPath.slice(0, i + `${sep}node_modules${sep}`.length) + name.split('/').join(sep)
 }
 
-/**
- * Rewrites a source map path to a name independent of this machine. `vendored/<package>@<version>/<file>`;
- * our own code is `vendored/centralu/<file>`. The original path is relative from the output folder
- * to the pnpm store, so a different folder layout would turn an identical build into different
- * bytes.
- */
 function canonicalSource(absPath) {
   const pkgDir = packageDirOf(absPath)
-  /*
-   * If a package's dist carries its own source map, esbuild traces back to the original (its TS
-   * source) — left as is, since the stack reads better that way. That original does not exist on
-   * disk (`core-internal/src/…`), so it is only named, with no version attached.
-   */
   if (pkgDir && !existsSync(join(pkgDir, 'package.json'))) {
     const i = absPath.lastIndexOf(`${sep}node_modules${sep}`)
     return `vendored/${absPath.slice(i + `${sep}node_modules${sep}`.length).split(sep).join('/')}`
@@ -196,7 +114,7 @@ async function buildInto(outDir) {
     minify: true,
     sourcemap: 'linked',
     sourcesContent: false,
-    legalComments: 'none', // The full license text is collected in THIRD_PARTY_LICENSES.txt instead
+    legalComments: 'none',
     banner: { js: HEADER },
     metafile: true,
     logLevel: 'warning',
@@ -210,43 +128,28 @@ async function buildInto(outDir) {
     format: 'iife',
     globalName: 'McpApp',
     minify: true,
-    // ext-apps' transport logs every app message with console.debug, which the console keeps
     pure: PURE_CALLS,
     legalComments: 'none',
     banner: { js: VIEW_HEADER },
     metafile: true,
     logLevel: 'warning',
   })
-  /*
-   * Licenses are counted only for packages whose files **actually made it into the output.**
-   * Counting a file esbuild merely read but embedded zero bytes of (an import from unused OAuth
-   * code, say) would list a license for code that is not even in the app folder.
-   */
   for (const m of [node.metafile, view.metafile]) {
     for (const out of Object.values(m.outputs)) {
       for (const [p, v] of Object.entries(out.inputs)) if (v.bytesInOutput > 0) inputs.add(resolve(ROOT, p))
     }
   }
 
-  // Rewrite the source map's paths (canonicalSource)
   const mapPath = join(outDir, `${RUNTIME}.map`)
   const map = JSON.parse(readFileSync(mapPath, 'utf8'))
   const abs = map.sources.map((s) => resolve(outDir, s))
   map.sources = abs.map(canonicalSource)
-  /*
-   * The original source text is embedded **only for our own helper** (a few KiB). When an
-   * uncaught error occurs, Node prints the throwing line on top of the stack — without the source,
-   * that prints one minified line (hundreds of characters), eating up a chunk of the end of
-   * stderr. An error from an app author's bad argument is usually thrown from inside the helper.
-   * Embedding third-party source text too would swell the map to several megabytes.
-   */
   map.sourcesContent = abs.map((p) => (insideSrc(p) ? readFileSync(p, 'utf8') : null))
   writeFileSync(mapPath, `${JSON.stringify(map)}\n`)
 
   writeFileSync(join(outDir, LICENSES), licenses(inputs))
 }
 
-/** Licenses of the bundled packages — stops if any is not MIT */
 function licenses(inputs) {
   const pkgs = new Map()
   for (const p of inputs) {
@@ -271,21 +174,12 @@ const kib = (n) => `${(n / 1024).toFixed(1)} KiB`
 
 checkPins()
 if (process.argv.includes('--check')) {
-  /*
-   * Built under the repository's own node_modules, not the system temp folder: the source map's
-   * paths are relative from the output folder, and on Windows the temp folder can be on another
-   * drive (CI: C:\…\Temp against a checkout on D:\). A relative path cannot cross drives, so the
-   * sources resolved to C:\a\centralu\…, which does not exist, and the map lost every package
-   * version and our own embedded source (seen in the Windows job's log, #14).
-   */
   const cache = join(ROOT, 'node_modules', '.cache')
   mkdirSync(cache, { recursive: true })
   const tmp = mkdtempSync(join(cache, 'cc-app-runtime-'))
   try {
     await buildInto(tmp)
     const stale = OUTPUTS.filter((f) => !existsSync(join(DEST, f)) || !readFileSync(join(tmp, f)).equals(readFileSync(join(DEST, f))))
-    // A source map that differs says where, so a difference on a machine nobody here has (the
-    // Windows CI job) can be read from its log.
     if (stale.includes(`${RUNTIME}.map`) && existsSync(join(DEST, `${RUNTIME}.map`))) {
       const built = readJson(join(tmp, `${RUNTIME}.map`))
       const kept = readJson(join(DEST, `${RUNTIME}.map`))

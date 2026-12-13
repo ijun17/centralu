@@ -5,41 +5,14 @@ import { expect, test, type Page } from '@playwright/test'
 import { openSessionDialog } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * A record of every colour and type metric the main screens paint, for changes that must not move
- * a pixel — or must move only the pixels they mean to (#312).
- *
- * Renaming the tokens, collapsing arbitrary values onto a scale, or building a theme engine on top
- * of them is only safe if the screen comes out the same, or differs exactly where intended. This
- * walks the demo scenes and records, for every element and its pseudo-elements, the computed value
- * of each colour-bearing property, the type metrics (size, line height, weight, tracking, family)
- * and the corner radii (including the scrollbar thumb and the selection highlight where the engine
- * reports them), plus one screenshot per scene to look at. Run it before and after a change and compare
- * the two folders:
- *
- *   STYLE_SNAPSHOT_OUT=/tmp/before pnpm exec playwright test --config e2e/style-snapshot.config.ts
- *   (make the change)
- *   STYLE_SNAPSHOT_OUT=/tmp/after pnpm exec playwright test --config e2e/style-snapshot.config.ts
- *   node scripts/style-snapshot-diff.mjs /tmp/before /tmp/after
- *
- * `STYLE_SNAPSHOT_BROWSER=webkit` records the same scenes in WebKit, the engine the desktop app
- * runs in. Without `STYLE_SNAPSHOT_OUT` every test here is skipped, so it costs `pnpm e2e` nothing.
- */
 const OUT = process.env.STYLE_SNAPSHOT_OUT
 const BROWSER = process.env.STYLE_SNAPSHOT_BROWSER === 'webkit' ? 'webkit' : 'chromium'
 
 test.skip(!OUT, 'records only when STYLE_SNAPSHOT_OUT names a folder')
 test.use({ browserName: BROWSER, viewport: { width: 1440, height: 900 } })
-// A scene opens several layers in a row; the default 20s is tight on a busy machine.
 test.setTimeout(60_000)
 
-/** Every scene runs on a page clock that starts here, see freeze() */
 const CLOCK_START = Date.parse('2026-10-01T09:00:00Z')
-/**
- * `STYLE_SNAPSHOT_THEME=<preset id>` records the scenes in that preset (light, hc-dark, …) instead
- * of Dark, through the mock's stored preferences — so a change to one preset can be checked the
- * same way. The folder gets the preset's name, so runs in different presets never mix.
- */
 const THEME = process.env.STYLE_SNAPSHOT_THEME ?? ''
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: CLOCK_START })
@@ -50,10 +23,6 @@ test.beforeEach(async ({ page }) => {
   }
 })
 
-/**
- * Everything that can carry a colour, plus the type metrics and radii the theme's scales set.
- * Layout and opacity are left out: a token change moves them only through these.
- */
 const PROPS = [
   'color',
   'background-color',
@@ -84,11 +53,6 @@ const PROPS = [
   'border-bottom-left-radius',
 ] as const
 
-/**
- * Collects the computed values of every element in the page. Values that are the property's
- * "nothing here" are dropped to keep the file small; a value that appears or disappears still
- * shows up as a difference, because the key is then missing on one side.
- */
 function collect(props: readonly string[]): Record<string, Record<string, string>> {
   const EMPTY = new Set(['none', 'rgba(0, 0, 0, 0)', 'transparent', 'auto', 'normal', '0px', ''])
   const out: Record<string, Record<string, string>> = {}
@@ -105,7 +69,6 @@ function collect(props: readonly string[]): Record<string, Record<string, string
     const entry: Record<string, string> = {}
     for (const p of [...props, ...extra]) {
       const v = style.getPropertyValue(p)
-      // outline-color always resolves to a colour; it only paints when there is an outline.
       if (p === 'outline-color' && style.getPropertyValue('outline-style') === 'none') continue
       if (!EMPTY.has(v)) entry[p] = v
     }
@@ -122,8 +85,6 @@ function collect(props: readonly string[]): Record<string, Record<string, string
       record(key + '::placeholder', getComputedStyle(el, '::placeholder'))
     }
     if (getComputedStyle(el).display === 'list-item') record(key + '::marker', getComputedStyle(el, '::marker'))
-    // The scrollbar — its size and the thumb's inset and rounding are theme tokens too — and,
-    // below, the selection highlight, where the engine reports them
     if (el.scrollHeight > el.clientHeight) {
       record(key + '::-webkit-scrollbar', getComputedStyle(el, '::-webkit-scrollbar'), ['width', 'height'])
       record(key + '::-webkit-scrollbar-track', getComputedStyle(el, '::-webkit-scrollbar-track'))
@@ -139,26 +100,13 @@ function collect(props: readonly string[]): Record<string, Record<string, string
   return out
 }
 
-/**
- * Freezes the page so two runs record the same instant: no transitions half-way through a
- * colour, no rotating plate, no breathing. Both the before and the after run do this, so it does
- * not hide a difference between them.
- */
 async function freeze(page: Page): Promise<void> {
   await page.addStyleTag({
     content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
   })
   await page.mouse.move(720, 2)
   await page.evaluate(() => document.fonts.ready)
-  // A working session's row counts the seconds of its turn and adds to what it says as they
-  // pass, so a scene that took longer would record more of it. Every scene stops the clock at
-  // the same instant after it started.
   await page.clock.pauseAt(CLOCK_START + 5 * 60_000)
-  // The conversation follows its tail and the virtual lists measure rows after they mount, so
-  // where a list ends up scrolled depends on timing, and two identical runs could screenshot
-  // different scroll positions. Every vertical scroller is pinned to its end, again and again,
-  // until nothing has moved for a few checks in a row. (The waits are on this side: the page's
-  // own timers are stopped.)
   let last = ''
   let still = 0
   for (let i = 0; i < 60 && still < 4; i++) {
@@ -191,11 +139,9 @@ async function openDemo(page: Page, scene: '' | 'grid' = ''): Promise<void> {
   await page.goto(scene ? `/?demo=${scene}` : '/?demo')
   if (scene === 'grid') await expect(page.locator('[data-testid^="grid-panel-"]')).toHaveCount(4)
   else await expect(page.getByTestId('chat-stream')).toContainText('rainbow ring')
-  // The demo's plan checklist lands 400ms after the screen attaches.
   await expect(page.getByText("Raise the ring's layer").first()).toBeVisible()
 }
 
-/** Sessions are picked by name: the mock's ids come from a counter that projects share. */
 async function openSession(page: Page, name: string): Promise<void> {
   await page.locator('[data-testid^="session-row-"]', { hasText: name }).click()
   await expect(page.getByTestId('session-view')).toBeVisible()
@@ -228,7 +174,6 @@ test('question card', async ({ page }) => {
   await openDemo(page)
   await openSession(page, 'Pick the hero copy')
   await expect(page.getByTestId('question-card')).toBeVisible()
-  // A click on an option answers a single-choice question (#543), so the picked look is the "Other" slot's
   await page.getByTestId('question-other').click()
   await snapshot(page, 'question')
 })
@@ -288,7 +233,6 @@ test('run dialog with a log', async ({ page }) => {
   await expect(page.getByTestId('run-running-0')).toBeVisible()
   await page.evaluate(() => {
     const mock = (window as never as { __mock: any }).__mock
-    // Whatever the demo has registered first is what just started; write to every run it holds.
     for (const key of mock.commandRuns.keys()) {
       const [projectId, command] = String(key).split('\u0000')
       mock.emitCommandOutput(projectId, command, '\x1b[32m3 tests passed\x1b[0m \x1b[31m1 failed\x1b[0m\r\n')

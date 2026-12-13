@@ -8,15 +8,6 @@ import type { MailStore } from '../dev-services/store/mailbox.js'
 import { dataRoot } from '../data-dir.js'
 import { realOs } from '../os/real.js'
 
-/**
- * The folder move of the Assistant's rename (#2532, docs/plans/assistant-rename.md "The folder move"): the data folders
- * `orchestrator` and `orchestrator-agents` take their new names, with the sessions' folders in the store and what each
- * agent tool keeps of a conversation by its folder. It runs once, at the host's start under the data folder's lock,
- * before any session is restored.
- *
- * Nothing changes before every tool says its records can move (`ToolRecords.plan`). A journal (`folder-move.json`)
- * records the session folders first; a start that finds it runs the steps again, each finding what is already done.
- */
 export const RENAMED_FOLDERS = [
   ['orchestrator', 'assistant'],
   ['orchestrator-agents', 'assistant-agents'],
@@ -24,11 +15,8 @@ export const RENAMED_FOLDERS = [
 
 export const JOURNAL = 'folder-move.json'
 
-/** The store's part: the sessions' folders */
 export interface SessionFolders {
-  /** Every session's folder, any session (the trash's too) */
   readonly allFolders: () => string[]
-  /** Each session folder and touched path that `moved` gives a new place, moved there, in one transaction */
   readonly moveFolders: (moved: (path: string) => string | null) => void
 }
 
@@ -38,7 +26,6 @@ export type FolderMoveDeps = {
   store: SessionFolders
   tools: readonly ToolRecords[]
   log: (line: string) => void
-  /** Called before each step; a test throws here to stop the move as a crash would */
   at?: (step: MoveStep) => void
 }
 
@@ -50,7 +37,6 @@ export type MoveOutcome =
   | { kind: 'moved'; lines: string[]; notices: MoveNotice[] }
   | { kind: 'blocked'; reasons: string[]; notices: MoveNotice[] }
 
-/** The notice of a move that could not run; one per set of reasons, taken back once a move finishes */
 function blockedNotice(reasons: readonly string[]): MoveNotice {
   return {
     body: `Centralu has not moved the Assistant’s folders to their new names yet: ${reasons.join('; ')}. Nothing was moved; Centralu tries again at its next start.`,
@@ -59,7 +45,6 @@ function blockedNotice(reasons: readonly string[]): MoveNotice {
   }
 }
 
-/** The notice of the tools whose conversations wait after the folders moved, taken back once they moved too */
 function waitingNotice(waiting: ReadonlyMap<string, string>): MoveNotice {
   const names = [...waiting.keys()].map((n) => `${n}’s`).join(' and ')
   const why = [...waiting.values()].join('; ')
@@ -70,7 +55,6 @@ function waitingNotice(waiting: ReadonlyMap<string, string>): MoveNotice {
   }
 }
 
-/** The notice of a move a failure stopped; the journal, when it got that far, lets the next start go on */
 export function stoppedNotice(reason: string): MoveNotice {
   return {
     body: `Centralu could not finish moving the Assistant’s folders to their new names: ${reason}. It tries again at its next start.`,
@@ -79,18 +63,12 @@ export function stoppedNotice(reason: string): MoveNotice {
   }
 }
 
-/**
- * Moves the Assistant's folders, or with `dryRun` says what it would do and touches nothing. `none`: nothing is left to
- * move. The data folders and the store's folders move together, before any tool's records: a tool whose step fails or
- * waits leaves sessions in folders that are there, and its records wait for the next start, which the journal tells
- */
 export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?: boolean } = {}): Promise<MoveOutcome> {
   const { os, dataDir, store, tools, log } = deps
   const join = (...parts: string[]) => os.paths.path.join(...parts)
   const at = deps.at ?? (() => {})
   const journal = join(dataDir, JOURNAL)
   const prefixes = RENAMED_FOLDERS.map(([from, to]) => ({ from: join(dataDir, from), to: join(dataDir, to) }))
-  // By name first, then by the real place: a path recorded through a link (`/var` for `/private/var`) is the same folder
   const moved = (path: string): string | null => {
     for (const p of prefixes) {
       const to = os.paths.retarget(path, p) ?? os.paths.retarget(realPlace(os, path), { from: realPlace(os, p.from), to: p.to })
@@ -118,7 +96,6 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
     else blocked.push(`both ${p.from} and ${p.to} hold files`)
   }
   if (folders.length > 0) lines.push(`store: ${folders.length} session folder(s) to their new names`)
-  // A tool whose records wait on their own: one that says so, and any once a move started
   const waiting = new Map<string, string>()
   for (const tool of tools) {
     const plan = await tool.plan(input)
@@ -164,10 +141,6 @@ export async function moveAssistantFolders(deps: FolderMoveDeps, opts: { dryRun?
   return { kind: 'moved', lines, notices }
 }
 
-/**
- * Where `path` really is: its nearest folder that exists through every link (`realpathSync`), with the rest of the path as
- * given; the path itself when nothing on it exists
- */
 function realPlace(os: Os, path: string): string {
   const p = os.paths.path
   const rest: string[] = []
@@ -178,10 +151,6 @@ function realPlace(os: Os, path: string): string {
   }
 }
 
-/**
- * The folder `path` was in before the move (`RENAMED_FOLDERS`), or null when it is in none of the renamed folders: Codex lists
- * a thread under the folder it started in, even after a resume names the new one (docs/plans/assistant-rename.md "The folder move")
- */
 export function folderBeforeMove(path: string, os: Os = realOs(), dataDir: string = dataRoot()): string | null {
   for (const [from, to] of RENAMED_FOLDERS) {
     const before = os.paths.retarget(path, { from: os.paths.path.join(dataDir, to), to: os.paths.path.join(dataDir, from) })
@@ -196,7 +165,6 @@ function isFolder(os: Os, path: string): boolean {
 
 const Journal = z.object({ v: z.literal(1), folders: z.array(z.object({ from: z.string(), to: z.string() })) })
 
-/** The session folders a started move recorded, or null when no move started */
 function readJournal(os: Os, path: string): FolderPair[] | null {
   if (!os.files.existsSync(path)) return null
   const read = Journal.safeParse(JSON.parse(os.files.readFileSync(path, 'utf8')))
@@ -204,10 +172,6 @@ function readJournal(os: Os, path: string): FolderPair[] | null {
   return read.data.folders
 }
 
-/**
- * Renames the data folders still under their old names; a folder rename is one step on one volume. A failure (on Windows,
- * a process still working in the folder) puts back what this call renamed and answers why; null when all moved
- */
 function renameFolders(os: Os, pending: readonly FolderPair[]): string | null {
   const done: FolderPair[] = []
   for (const p of pending) {
@@ -223,7 +187,6 @@ function renameFolders(os: Os, pending: readonly FolderPair[]): string | null {
   return null
 }
 
-/** The move as the host runs it: this data folder, the stores of the tools whose adapters keep records by folder, the host's log */
 export function assistantFolderMove(store: Store, adapters: Iterable<AgentAdapter>, os: Os = realOs()): FolderMoveDeps {
   return {
     os,
@@ -234,7 +197,6 @@ export function assistantFolderMove(store: Store, adapters: Iterable<AgentAdapte
   }
 }
 
-/** Takes back the notices of a wait no delivery has begun to give, once the move finished; `changed` tells the Inbox */
 export function withdrawFolderMoveNotices(records: MailStore, changed: () => void): void {
   const rows = records.transaction(() => {
     const gone = records.delivery.undeliveredNotices('$.folderMove', null)

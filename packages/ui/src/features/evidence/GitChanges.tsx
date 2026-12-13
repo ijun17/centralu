@@ -13,22 +13,17 @@ import { Pill } from '../../components/Pill.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 import { Tooltip } from '../../components/primitives.jsx'
 
-/** The list and committing; a diff opens in the wide overlay */
 export function GitChanges({ projectId, denied }: { projectId: string; denied?: boolean }) {
   const platform = usePlatform()
   const openGit = useStore((s) => s.openGit)
   const setToast = useStore((s) => s.setToast)
-  // Writes go through the store, so the sidebar's count beside it updates too (#49); the file list is read here, since
-  // the store holds only the summary.
   const gitStage = useStore((s) => s.gitStage)
   const gitCommit = useStore((s) => s.gitCommit)
   const touched = useGitRefreshKey(projectId)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  /** Held until the cancelled write answers, so Cancel is pressed once (#1007) */
   const [cancelling, setCancelling] = useState(false)
 
-  // Re-read whenever an agent touches a file, since evidence must be current. A failed read says so, not "No changes" (#850 item 8).
   const status = useLoad(() => platform.git.status(projectId), [platform, projectId], [touched])
   const files = status.data
   const refresh = status.reload
@@ -36,14 +31,12 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
   const unstaged = files?.filter((f) => !f.staged) ?? []
   const staged = files?.filter((f) => f.staged) ?? []
 
-  /** `verb` names the action in a failure's toast ("Could not commit: …", docs/ux-writing.md 1.5) */
   const run = async (fn: () => Promise<void>, verb: string) => {
     setBusy(true)
     try {
       await fn()
       await refresh()
     } catch (e) {
-      // A thrown RPC (disconnect, timeout) must not pass for a success
       setToast(`Could not ${verb}: ${errorMessage(e)}`)
     } finally {
       setBusy(false)
@@ -51,14 +44,11 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
     }
   }
 
-  // A commit or push waits up to ten minutes on a hook or credential helper (#980); this ends it sooner (#1007), and the
-  // write's own answer says it was cancelled.
   const cancel = async () => {
     setCancelling(true)
     try {
       await platform.git.cancel(projectId)
     } catch (e) {
-      // The write goes on, and Cancel can be pressed again
       setCancelling(false)
       setToast(errorMessage(e))
     }
@@ -66,7 +56,6 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
 
   return (
     <section className="flex min-h-0 flex-1 flex-col border-b border-line" data-testid="evidence-git">
-      {/* No 'Changes' label: the tab says it */}
       {files && files.length > 0 && (
         <TabActions>
           <ChangeCount count={changedFileCount(files)} />
@@ -76,7 +65,6 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
         </TabActions>
       )}
 
-      {/* Beside the last list when a refresh failed, in its place when there is none */}
       {!denied && status.error !== null && (
         <LoadFailed
           what="the changes"
@@ -103,9 +91,6 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
         </EmptyState>
       ) : (
         <>
-          {/*
-            Split apart: what goes into the commit is the fact that matters before committing, not a tag per row.
-          */}
           <div className="min-h-0 flex-1 overflow-y-auto">
             <ChangeGroup
               title="Staged"
@@ -134,9 +119,7 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
           </div>
         </>
       )}
-      {/* After a failed read too: git may still commit and push what it could not list */}
       {!denied && (files !== undefined || status.error !== null) && (
-        /* Stays with an empty list (#160): right after a commit the list is "No changes", and Push must remain */
         <div className="mt-auto border-t border-line px-3 py-2">
           <TextInput
             size="sm"
@@ -198,7 +181,6 @@ export function GitChanges({ projectId, denied }: { projectId: string; denied?: 
   )
 }
 
-/** One group (staged / changed). Renders no header at all when empty */
 function ChangeGroup({
   title,
   files,
@@ -261,7 +243,6 @@ function ChangeRow({
   actionLabel: string
   onAction: () => void
 }) {
-  // The row whose diff the wide view shows is selected, as with a commit or tree row
   const selected = useStore(
     (s) =>
       s.overlay?.kind === 'git' &&
@@ -279,14 +260,9 @@ function ChangeRow({
         data-testid={`evidence-file-${file.path}`}
         title={`${file.path} — view diff`}
       >
-        {/* The kind is told apart by a letter, not a color (strict grayscale) */}
         <span className="readout w-3 shrink-0 text-2xs">{statusMark(file.status)}</span>
         <span className="readout truncate text-xs">{file.path}</span>
       </button>
-      {/*
-        Per file, so "everything but this one" is done here, not in a terminal.
-      */}
-      {/* Its own positioned box: the tooltip's anchor is `relative`, and two positions on one element race in the CSS order */}
       <span className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity focus-within:opacity-100 group-hover/file:opacity-100">
         <Tooltip content={`${actionLabel} ${file.path}`} align="right">
           <Button
@@ -304,7 +280,6 @@ function ChangeRow({
   )
 }
 
-/** The words are in the tooltip, as on the top bar's capsules */
 function ChangeCount({ count }: { count: number }) {
   return (
     <Tooltip content={`${count} changed ${count === 1 ? 'file' : 'files'}`} align="right">
@@ -315,23 +290,14 @@ function ChangeCount({ count }: { count: number }) {
   )
 }
 
-/** What failed, with git's reason when it gave one */
 function failure(verb: string, reason: string | undefined): string {
   return reason ? `Could not ${verb}: ${reason}` : `Could not ${verb}`
 }
 
-/**
- * git's untracked `?` reads as unknown, so a new file shows A, as M, A, D and R say what happened; the group says whether
- * it is staged. Display only: the host's `'?'` stays.
- */
 function statusMark(status: GitFileStatus['status']): string {
   return status === '?' ? 'A' : status.toUpperCase()
 }
 
-/**
- * When to re-read: the touched-file count catches a turn's first edit, but not a Bash `git commit`, a terminal command or a
- * re-edit (#160), so `gitEpoch` (turn end, window focus, an approval, a branch switch) joins it.
- */
 export function useGitRefreshKey(projectId: string): string {
   const touched = useStore((s) => {
     let n = 0

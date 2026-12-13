@@ -1,12 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { setup } from './project-screen.js'
 
-/**
- * Settings → Machines says when a linked machine's host runs with administrator rights (#702): Windows OpenSSH gives
- * an administrator's network logon a full token, so every agent there runs elevated. Against the mock, which plays the
- * hub's `machine_status` with what the host said in its hello; the hello itself is links/links.test.ts. A function,
- * because it runs in Chromium and in WebKit: the desktop app is WKWebView.
- */
 export function machineElevatedTests(): void {
   test('a machine whose host runs elevated says so on its row with the way out, and stops when it no longer does', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
@@ -38,7 +32,6 @@ export function machineElevatedTests(): void {
     await expect(note).toHaveCount(0)
   })
 
-  /** The same row says when the machine's host runs outside the person's Windows sign-in (#1224) */
   test('a machine whose host runs in a network logon says Git there cannot use the saved credentials, and stops once it runs in the sign-in', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     await page.getByTestId('open-settings').click()

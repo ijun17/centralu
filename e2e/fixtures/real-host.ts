@@ -12,17 +12,6 @@ import { Store } from '../../packages/agent-host/src/dev-services/store.js'
 import { environmentValues } from '../../packages/agent-host/src/os/process-env.js'
 import { TEST_HOST_ENV } from '../../packages/agent-host/src/updates/updates.test-helpers.js'
 
-/**
- * A real Agent Host process for the recovery e2e (#82): `main.ts` exactly as `pnpm host` runs it,
- * with everything it writes kept in a temporary folder — `--db`, `CC_DATA_DIR` and `HOME` all
- * point there, so neither the person's data folder nor their CLI logins are touched.
- *
- * The page does not talk to the host directly but through `Relay`, a TCP relay on the fixed
- * address the recovery vite server was built with (VITE_HOST_URL). That lets a test cut the
- * page's socket while the host stays up, keep the page out while the host is down, and restart the
- * host behind the same address, the way web and dev mode do.
- */
-
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
 export const RECOVERY_TOKEN = 'e2e-recovery-token'
@@ -41,7 +30,6 @@ export function workspace(): Workspace {
   return { dir, db: join(dir, 'data', 'store.db'), home, project, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
-/** Writes straight into the store while no host has it open */
 export function withStore(db: string, fn: (store: Store) => void): void {
   const store = new Store(db)
   try {
@@ -104,26 +92,14 @@ export async function startHost(ws: Workspace, port: number): Promise<RealHost> 
 
 export type SpawnedHost = { child: ChildProcess; stderr: () => string; kill(signal?: NodeJS.Signals): Promise<void> }
 
-/**
- * The hosts this worker started that have not exited yet. A worker that ends on its own (a failed test, a timeout, a run
- * that is stopped) ends them in `process.on('exit')`: a host left running is orphaned, and one a test stopped with SIGSTOP is
- * left in state T, which ignores SIGTERM until it is resumed (#1890). A worker that is killed with SIGKILL (Playwright does
- * that after a stop that takes 5 minutes, or when the runner itself is killed) runs no code, and leaves its hosts running.
- */
 const running = new Set<ChildProcess>()
 let endsWithWorker = false
 
-/** Resumes a process (a stopped one takes no signal, SIGKILL apart) and then sends it `signal`; Windows has no SIGCONT */
 function resumeAndSignal(child: ChildProcess, signal: NodeJS.Signals): void {
   if (process.platform !== 'win32') child.kill('SIGCONT')
   child.kill(signal)
 }
 
-/**
- * Starts `node <argv>` as a host with the given environment and waits for its ready line. The one place a host of an e2e
- * is started and stopped: `kill` resumes the host first, so a test that stopped it (SIGSTOP, to model a link that went
- * quiet) and then failed does not leave `cleanup` waiting for an exit that never comes.
- */
 export async function spawnHost(argv: string[], env: Record<string, string>, what: string): Promise<SpawnedHost> {
   const run = hostRun()
   const child = spawn(process.execPath, argv, { cwd: root, env: { ...process.env, ...env, ...TEST_HOST_ENV, ...run.env }, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -145,9 +121,7 @@ export async function spawnHost(argv: string[], env: Record<string, string>, wha
           clearTimeout(timer)
           resolve()
         }
-      } catch {
-        // Not the ready line
-      }
+      } catch {}
     })
   })
   return {
@@ -164,54 +138,20 @@ export async function spawnHost(argv: string[], env: Record<string, string>, wha
   }
 }
 
-/**
- * A host's home folder, for the variables a process reads it from: `HOME`, and on Windows `USERPROFILE`, which is where Node's
- * `os.homedir()` looks. With only `HOME` set, a host there read the person's own `~/.ssh/config`, and Settings → Machines
- * offered its hosts instead of the form a machine is typed into (#1839).
- */
 export const homeEnv = (home: string): Record<string, string> => ({ HOME: home, USERPROFILE: home })
 
-/*
- * What the host started is waited for too, not only the host (#368). Its probes (`claude --version`,
- * then `claude auth status`, which the window asks for through `agents.detect` on load) are not
- * ended with it, and with HOME in the workspace they write `home/.claude.json` and
- * `home/.claude/backups/` a moment after the host has exited. Removing the workspace then failed
- * with ENOTEMPTY when a write landed during the removal, and when it landed after, it made the
- * folder again: a Mac that had run the e2e suite for two days held 97 `centralu-e2e-recovery-*`
- * folders with exactly those files. The probes are left to finish rather than killed: the host
- * leaves them alone in the real app as well.
- *
- * They are found by a mark in their environment, which every process the host starts inherits,
- * not by walking the host's children. A list of children taken when the signal is sent misses
- * what the host starts after it: shutting down takes a moment, `agents.detect` runs its probes
- * one after the other, and an `auth status` started when `--version` returned in that moment was
- * on no list (a detect followed by a kill 150-450 ms later left those files behind in 2 of 27
- * runs). Once the host has exited its probes belong to init, so no later walk finds them either.
- * A mark has no such gap: after the host is gone only a marked process can start another one.
- * Unix only: `marked` finds no process on Windows, so there `gone()` returns at once and nothing waits for the probes.
- */
 const HOST_MARK = 'CENTRALU_E2E_HOST_RUN'
 
-/**
- * A mark for one host process: `env` goes into the host's environment, and `gone()` waits until no process
- * carrying it is left. Call `gone()` after the host has exited, and remove the host's folders only after it.
- */
 function hostRun(): { env: Record<string, string>; gone(): Promise<void> } {
   const run = randomUUID()
   return { env: { [HOST_MARK]: run }, gone: () => gone(run) }
 }
 
-/**
- * The running processes whose environment carries `run` as the mark, at any depth below the host (the host's one
- * reader of another process's environment, `os/process-env.ts`). On macOS a platform binary's environment is not shown,
- * so what the host starts as `/bin/sh` is not waited for there; its node and agent children are.
- */
 async function marked(run: string): Promise<number[]> {
   const values = await environmentValues(HOST_MARK, 'all').catch(() => new Map<number, string>())
   return [...values].filter(([, value]) => value === run).map(([pid]) => pid)
 }
 
-/** Waits until no process carries the mark `run`; the probes give up on their own after 5 s, so 15 s is generous */
 async function gone(run: string, timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   for (let left = await marked(run); left.length > 0; left = await marked(run)) {
@@ -220,7 +160,6 @@ async function gone(run: string, timeoutMs = 15_000): Promise<void> {
   }
 }
 
-/** One call over the host's own protocol, straight to the host (not through the relay), with `token` */
 export async function hostCall(port: number, method: string, params: unknown, token = RECOVERY_TOKEN): Promise<{ result: unknown; currentSeq: number }> {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`)
   try {
@@ -247,11 +186,9 @@ export async function hostCall(port: number, method: string, params: unknown, to
   }
 }
 
-/** The TCP relay between the page and the host */
 export class Relay {
   private server: Server
   private pairs = new Set<[Socket, Socket]>()
-  /** While closed, a connection is refused the moment it arrives — the page cannot reach the host */
   closed = false
 
   constructor(private target: () => number) {
@@ -285,7 +222,6 @@ export class Relay {
     })
   }
 
-  /** Cuts every open connection — a dropped socket, while the host itself stays up */
   drop(): void {
     for (const [page, host] of this.pairs) {
       page.destroy()

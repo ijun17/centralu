@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HELD_WAITS_MS, retryHeld, retryHeldSync } from './held.js'
 
-/** The one policy for a file Windows holds for a moment (os/held.ts, #2161): a fake operation refused `n` times */
-
 const refusal = (code: string) => Object.assign(new Error(`${code}: simulated`), { code })
 
 function refusedTimes(code: string, n: number) {

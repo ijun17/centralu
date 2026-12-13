@@ -4,20 +4,6 @@ import { withoutDefaultedFields } from '../packages/protocol/src/test-helpers.js
 import { sessionAddress } from '../packages/agent-host/src/kernel/address.js'
 import { RECOVERY_RELAY_PORT, Relay, freePort, hostCall, seedSession, startHost, withStore, workspace, type RealHost } from './fixtures/real-host.js'
 
-/**
- * A window on an older host (#280). Under the keeper a window of one build can stay attached to a
- * host of an older one until the person switches, and the beta.9 window on a beta.7 host crashed:
- * the session list had no `backgroundTasks` (#305), the UI never ran results through the schema,
- * and the field's `.default([])` never applied ("undefined is not an object (evaluating
- * 'e.filter')").
- *
- * The real UI and a real host, with every frame the host sends rewritten on the way to the page as
- * a host from before every defaulted field would have sent it: each field whose schema carries a
- * `.default()` is taken out of every RPC result, every event and the handshake. A field the
- * protocol adds later always has a default (protocol.md §4), so this stands in for any older host.
- * Runs in the `recovery` project, whose UI is built against the relay on 5178.
- */
-
 const PROJECT = 'p-older'
 const SESSION = 's-older'
 
@@ -27,7 +13,6 @@ test('a window on an older host draws its sessions and a conversation without cr
   withStore(ws.db, (store) => {
     store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
     seedSession(store, PROJECT, SESSION, 'alpha')
-    // A mail to the person that needs a reply, from that session: its marks are fields with defaults, which an older host is taken not to send
     const at = Date.now() - 5_000
     store.mailbox.messages.insert(
       {
@@ -72,25 +57,16 @@ test('a window on an older host draws its sessions and a conversation without cr
     await page.goto('/')
     const row = page.getByTestId(`session-row-${SESSION}`)
     await expect(row).toContainText('alpha')
-    // The list really arrived in the older shape — otherwise this test proves nothing
     expect(stripped).toContain('sessions.list')
 
     await row.click()
     await expect(page.getByTestId('session-view')).toBeVisible()
-    /*
-     * An event in the older shape too, about a session the screen holds. Only that it is survived
-     * is checked: taking out a default that was there from the start can change what the event
-     * means (`session_title` without `auto: false` reads as an automatic title, which does not
-     * replace a name the person gave), and that is the stand-in's doing, not a defect.
-     */
     await hostCall(port, 'sessions.rename', { sessionId: SESSION, name: 'beta' })
     await expect.poll(() => stripped.has('event')).toBe(true)
 
-    // The mailbox in the older shape: the mail waits on the person, with none of its marks, and the Inbox draws its row without crashing
     await page.getByTestId('counter').click()
     expect(stripped).toContain('mail.inbox')
     await expect(page.locator('[data-testid^="mail-waiting-text-"]')).toHaveText('Which branch?')
-    // `needsReply` is a default too: under All mail the mail says no state of its own
     await page.getByTestId('inbox-everything-toggle').click()
     await expect(page.locator('[data-testid^="mail-state-"]').first()).toHaveText('')
 
@@ -103,10 +79,6 @@ test('a window on an older host draws its sessions and a conversation without cr
   }
 })
 
-/*
- * A host from before `agents.handoff` (R4): it answers the window's one call as unknown, and the window hands off step by step,
- * as it did before, from the note the host builds. The relay stands in for that host by answering the one call itself.
- */
 test('a window on a host without agents.handoff hands off step by step', async ({ page }) => {
   test.setTimeout(60_000)
   const ws = workspace()
@@ -146,7 +118,6 @@ test('a window on a host without agents.handoff hands off step by step', async (
     await page.getByTestId('handoff-delete-toggle').locator('input').uncheck()
     await page.getByTestId('confirm-handoff-yes').click()
 
-    // The one call first; on its unknown-method answer, the steps: the note from the host, then the successor's start
     await expect.poll(() => asked.filter((m) => m === 'agents.handoff' || m === 'agents.exportHandoffRecord' || m === 'agents.createSession')).toEqual([
       'agents.handoff', 'agents.exportHandoffRecord', 'agents.createSession',
     ])
@@ -159,10 +130,6 @@ test('a window on a host without agents.handoff hands off step by step', async (
   }
 })
 
-/*
- * A host from before `fs.exists`: the window cannot ask whether a path a reply names is a file, so it links the path as
- * every window did before the check, rather than leaving every path in the conversation as plain code.
- */
 test('a window on a host without fs.exists links the paths a reply names, as before', async ({ page }) => {
   test.setTimeout(60_000)
   const ws = workspace()

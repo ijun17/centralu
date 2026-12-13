@@ -13,12 +13,6 @@ import { ASSISTANT_NOTE_SEAT } from './session-facts.js'
 import { assistantHome, dataRoot } from '../data-dir.js'
 import { shortId } from '../kernel/session-ref.js'
 
-/**
- * The Assistant's handoff_session (#694) over a whole host: who may hand off what, the person's card unless
- * the Assistant is `auto`, the note from the record, the original kept and its
- * children moved (#693) and its apps copied (#1638). The window's own handoff is the UI store's (`handoffSession`); this is the tool's path.
- */
-
 class Handle implements SessionHandle {
   externalId: string | null
   sent: string[] = []
@@ -80,7 +74,6 @@ beforeEach(() => {
     worktreeRoot: join(root, 'worktrees'),
   })
   mgr.merges.prLookup = async () => null
-  // The host's mail, as main.ts wires it: a start gives its task as mail
   wireHostMail(mgr, store)
 })
 afterEach(async () => {
@@ -92,10 +85,6 @@ afterEach(async () => {
 const info = (id: string): SessionInfo => mgr.table.listSessions().find((s) => s.id === id)!
 const named = (name: string) => mgr.table.listSessions().filter((s) => s.name === name)
 
-/**
- * A project with one ordinary session that has said something (under `targetPreset`), and the Assistant under `preset`.
- * A target within the Assistant's preset goes without a card (#1509); one above it asks
- */
 async function world(preset: 'ask' | 'auto' = 'ask', targetPreset: 'ask' | 'auto' = 'ask') {
   const project = await mgr.projects.creation.addProject(root)
   mgr.projects.registry.setProjectTrusted(project.id, true)
@@ -105,12 +94,10 @@ async function world(preset: 'ask' | 'auto' = 'ask', targetPreset: 'ask' | 'auto
   claude.handles.get(target)!.answer('Parser half done; tests in parser.test.ts')
   const assistant = await mgr.assistantSlot.assistant()
   const orch = assistant.id
-  // The slot makes it under `auto` (#2813); a test of an `ask` Assistant sets it, as the person does in its settings
   if (assistant.permissionPreset !== preset) await mgr.sessionSettings.updateSettings(orch, { permissionPreset: preset })
   return { project: project.id, target, orch }
 }
 
-/** handoff_session as the Assistant calls it: a command of its centralu tool */
 const handoff = (orch: string, args: Record<string, unknown>) => centraluOutcome(mgr, orch, { action: 'handoff_session', args })
 
 describe('handoff_session (#694)', () => {
@@ -128,29 +115,24 @@ describe('handoff_session (#694)', () => {
     const r = await handoff(orch, { sessionId: target, tool: 'codex', instructions: 'Finish the parser, then stop.' })
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('built from the record')
-    // Design §6: the Assistant archives any session, so the answer leaves archiving to no one
     expect(r.text.endsWith('The original stays.')).toBe(true)
-    // No card was raised: auto opens this boundary (#603)
     expect(info(orch).pendingApproval).toBeFalsy()
     const both = named('Long run')
     expect(both).toHaveLength(2)
     const heir = both.find((s) => s.id !== target)!
     expect(heir).toMatchObject({ tool: 'codex', permissionPreset: 'ask', model: null })
-    // The original was never asked anything: its only message is the person's
     expect(claude.handles.get(target)!.sent).toEqual(['Build the parser'])
     const opening = codex.handles.get(heir.id)!.sent[0]!
     expect(opening).toContain('You are taking over from a session named "Long run"')
     expect(opening).toMatch(/started this handoff and adds[^\n]*\n\n> Finish the parser, then stop\./)
     const path = /`([^`]+\.md)`/.exec(opening)![1]!
     expect(readFileSync(path, 'utf8')).toContain('Parser half done')
-    // The original stays, told where its work went
     expect(info(target)).toBeTruthy()
     expect(JSON.stringify(store.messages.loadMessages(target, 20))).toContain(`handed this session off to a fresh codex session [${heir.id}]`)
   })
 
   it('hands off a session whose tool this build no longer runs, from its record, to the default tool when none is named', async () => {
     const { target, orch } = await world('auto')
-    // Its tool gone from this build, as a removed adapter leaves its sessions
     adapters.delete('claude')
     const r = await handoff(orch, { sessionId: target })
     expect(r.isError).toBeFalsy()
@@ -160,7 +142,6 @@ describe('handoff_session (#694)', () => {
     expect(readFileSync(path, 'utf8')).toContain('Parser half done')
   })
 
-  // The fake claude here has no delete for its file, as OpenCode, Antigravity and Grok Build (decision 43)
   describe.each([
     ['has no delete for its conversation file', false],
     ['is one this build no longer runs', true],
@@ -197,7 +178,6 @@ describe('handoff_session (#694)', () => {
     expect(info(child).askedBy).toBe(heir.id)
     const path = /`([^`]+\.md)`/.exec(claude.handles.get(heir.id)!.sent[0]!)![1]!
     expect(readFileSync(path, 'utf8')).toContain(`handle: ${child}`)
-    // One line on the original tells the handoff and what went with it (#2360)
     const lines = store.messages.loadMessages(target, 50).flatMap((m) => {
       const p = m.payload as NormalizedEvent
       return p.type === 'notice' && p.label === 'handoff' ? [p.text] : []
@@ -227,11 +207,9 @@ describe('handoff_session (#694)', () => {
     mgr.inputs.respondApproval(orch, info(orch).pendingApproval!.requestId, 'allow')
     expect((await again).isError).toBeFalsy()
     const heir = named('Long run').find((s) => s.id !== target)!
-    // The same tool keeps the original's settings
     expect(heir).toMatchObject({ tool: 'claude', model: 'opus' })
   })
 
-  // #1509 (owner, 2026-10-24): a handoff of a session at rest, into a preset the Assistant itself has, guards nothing
   it.each([['ask', 'ask'], ['auto', 'ask']] as const)(
     'a session at rest within the Assistant\'s preset is handed off with no card (assistant %s, session %s), and the original stays',
     async (preset, targetPreset) => {
@@ -288,7 +266,6 @@ describe('handoff_session (#694)', () => {
     expect(info(orch).pendingApproval).toBeFalsy()
     claude.handles.get(target)!.answer('done')
 
-    // A turn that starts while the card stands is not cut short by the allowance
     const call = handoff(orch, { sessionId: target })
     await eventually(() => !!info(orch).pendingApproval)
     await mgr.inputs.send(target, 'One more thing')
@@ -303,7 +280,6 @@ describe('handoff_session (#694)', () => {
     const { project, orch } = await world('auto')
     const self = await handoff(orch, { sessionId: orch })
     expect(self.text).toContain('does not hand itself off')
-    // An app's agent (#2162): not ordinary
     const app = (await mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask', appId: 'notes' })).id
     expect((await handoff(orch, { sessionId: app })).text).toContain("is not a project's ordinary session (an app's agents are not)")
     expect((await handoff(orch, { sessionId: 'nobody' })).text).toBe('Not run: a session is named by its id, and no session you can see matches "nobody".')
@@ -412,9 +388,7 @@ describe('handoff_session (#694)', () => {
   })
 })
 
-// #2783, #2784: the person hands off or resets the Assistant from the window
 describe("the person's handoff and reset of the Assistant", () => {
-  /** The Assistant under `auto`, which has said something and started a child in the project */
   async function busyAssistant() {
     const { project, orch } = await world('auto')
     await mgr.inputs.send(orch, 'Plan the release')
@@ -455,7 +429,6 @@ describe("the person's handoff and reset of the Assistant", () => {
     expect(line).toBe(`The person reset the Assistant. The sessions it started and the mail it had open are now yours; its conversation is archived and can be read with sessions(action="read", args={sessionId: "${shortId(orch)}"}).`)
   })
 
-  // Owner 2026-12-12 (#2813): the default preset applies when the slot makes an Assistant; a reset keeps the one before's (#2784)
   it('makes a new Assistant under auto, and a reset keeps the preset the person set on the one before', async () => {
     expect((await mgr.assistantSlot.assistant()).permissionPreset).toBe('auto')
     const { orch } = await world('ask')
@@ -465,7 +438,6 @@ describe("the person's handoff and reset of the Assistant", () => {
 
   it('ends at the next start a reset the host stopped in: the older is archived and its child and role go to the newest (#2798)', async () => {
     const { orch, child } = await busyAssistant()
-    // The successor stood, and the host stopped before the rest of the replace
     const heir = await mgr.starts.createSession({ projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', permissionPreset: 'auto' })
     await mgr.tenure.disposeAll()
     mgr = testHost(store, adapters, (_e: NormalizedEvent) => {}, undefined, { worktreeRoot: join(root, 'worktrees') })

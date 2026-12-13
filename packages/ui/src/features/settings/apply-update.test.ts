@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { applyOffer, installedUpdate, type UpdateStatus } from '@cc/protocol'
 import { applyWords, autoApplyDecision, updateStateText, type AutoApplyInput } from './apply-update.js'
 
-/** Applying an installed update (#352): when the automatic mode relaunches, and how the update line words it */
 const installed: UpdateStatus = {
   current: '0.1.0-beta.10',
   latest: '0.1.0-beta.11',
@@ -14,7 +13,6 @@ const installed: UpdateStatus = {
   checkedAt: 1,
 }
 const OLD_WINDOW = '0.1.0-beta.10'
-/** The shell's answer when the bundle on disk is the installed build: ready, and the version its Info.plist names */
 const ready = { ready: true, version: '0.1.0-beta.11' }
 
 describe('an external install on the line', () => {
@@ -24,12 +22,10 @@ describe('an external install on the line', () => {
     expect(autoApplyDecision({ update, windowVersion: OLD_WINDOW, relaunch: disk, busy: false, typing: false, tried: false })).toEqual({ apply: true })
   })
 
-  // #2130: the host found a release past the build waiting on disk; the line offers it, not the waiting one
   it('says the release past the build on disk, and how to finish an install that did half', () => {
     const disk = { ready: true, version: '0.1.0-beta.11' }
     const past: UpdateStatus = { ...installed, phase: 'idle', latest: '0.1.0-beta.12' }
     expect(updateStateText(installedUpdate(past, OLD_WINDOW, disk), null)).toBe('0.1.0-beta.12 is available')
-    // #2131: npm took it and the copy was not replaced; the line says how to finish it
     const half = 'npm installed 0.1.0-beta.12, but the copy at /Applications/Centralu.app was not replaced (busy). Quit Centralu, then run "centralu install" in a terminal.'
     const line = installedUpdate({ ...past, phase: 'failed', error: half }, OLD_WINDOW, disk)!
     expect(updateStateText(line, applyOffer(line, OLD_WINDOW, disk))).toBe(`Installed 0.1.0-beta.11. Apply it to relaunch into it. ${half}`)
@@ -51,19 +47,16 @@ describe('autoApplyDecision', () => {
     expect(autoApplyDecision({ ...idle, update: { ...installed, phase: 'updating' } }).apply).toBe(false)
   })
 
-  /** A session working, an approval or a question waiting, a terminal or a command: never then */
   it('never applies while anything is running, and unknown counts as running', () => {
     expect(autoApplyDecision({ ...idle, busy: true })).toEqual({ apply: false, waitingFor: 'something is running' })
     expect(autoApplyDecision({ ...idle, busy: null })).toEqual({ apply: false, waitingFor: 'something is running' })
   })
 
-  // #1895: without a keeper nothing reports busy, so the line must not say it waits for something that never comes
   it('does not apply by itself, nor say it waits, where the relaunch stops the host', () => {
     expect(autoApplyDecision({ ...idle, relaunch: { ...ready, restartsHost: true }, busy: null })).toEqual({ apply: false })
     expect(autoApplyDecision({ ...idle, relaunch: { ...ready, restartsHost: true } })).toEqual({ apply: false })
   })
 
-  // #1895 step 3: a keeper that holds no agents still reports busy, so the automatic mode keeps waiting for idle there
   it('still applies by itself when idle where a keeper reports busy, though the update stops the host', () => {
     const keeper = { ...ready, restartsHost: true, idleReported: true }
     expect(autoApplyDecision({ ...idle, relaunch: keeper })).toEqual({ apply: true })
@@ -82,12 +75,7 @@ describe('autoApplyDecision', () => {
   })
 })
 
-/**
- * The update line (#43). The order of its checks is the rule (#42), so every case below is a
- * state that also satisfies every later check: each one fails if its check moves after a later one.
- */
 describe('updateStateText', () => {
-  /** Every later check is true at once: a newer version, a known latest, and a recorded error */
   const everything: UpdateStatus = { ...installed, phase: 'idle', error: 'registry unreachable' }
 
   it('says nothing was checked before the host has answered', () => {
@@ -127,7 +115,6 @@ describe('updateStateText', () => {
     expect(updateStateText(everything, null)).toBe('0.1.0-beta.11 is available')
   })
 
-  /** A brief network drop read back as "up to date" is exactly how #42 stayed hidden */
   it('says a check error, never "up to date", when a latest version is known from before', () => {
     expect(updateStateText({ ...everything, newer: false }, null)).toBe('registry unreachable')
   })
@@ -141,7 +128,6 @@ describe('updateStateText', () => {
   })
 })
 
-/** #1895 step 3: what Settings says applying costs, and whether it applies by itself, follows what the update does */
 describe('applyWords', () => {
   const keepsGoing = /keep (going|running)/
 
@@ -153,11 +139,6 @@ describe('applyWords', () => {
     }
   })
 
-  /**
-   * #1895 step 3: an absent `restartsHost` does not mean "the keeper holds them". On Windows and Linux (whose
-   * check is empty), in a browser, in a window before its first check and in one not attached to a keeper, agents do not
-   * keep going and the update does not apply by itself once idle, so the words promise neither
-   */
   it('promises nothing it cannot tell: no keep-going and no applying by itself without a signal', () => {
     const unknown = [undefined, null, { ready: false }, { ready: false, reason: 'not attached to the background keeper' }, { ...ready }]
     for (const r of unknown) {

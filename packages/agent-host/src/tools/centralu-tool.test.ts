@@ -7,19 +7,11 @@ import type { HistoryRequest } from '../usage/index.js'
 import type { ToolContext } from './context.js'
 import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
 
-/*
- * The Assistant's commands (the `centralu` tool, docs/agent-host/tool-profiles.md "The centralu tool"): how they are
- * found and helped with, a wrong call answered with its usage, and the answers of the commands whose text is pinned here.
- * Which role is shown the tool is the role table's (roles.ts); the commands that raise cards have their own
- * `*-commands.test.ts` through a whole host (`testHost`).
- */
-
 function fakeProposals() {
   return { proposals: { proposeMcpServer: vi.fn(() => ({ ok: true as const })), proposeSkill: vi.fn(() => ({ ok: true as const })) } }
 }
 
 const run = (given: GivenPorts, name: string, args: unknown = {}) => runCentralu(contextFor(ASSISTANT, world(), given, [], null), name, args)
-/** usage_history over a fake usage history, and the days and grouping each call asked it for */
 function usageHistory() {
   const asked: { days: number; by: string }[] = []
   const historyFor = vi.fn((p: HistoryRequest) => (asked.push({ days: (Date.parse(p.to) - Date.parse(p.from) - HOUR_MS) / DAY_MS, by: p.by }), { by: 'session' as const, readings: [], rows: [] }))
@@ -33,13 +25,11 @@ describe('find and help', () => {
     expect(r.text).toContain('Next: centralu(action="add_machine", args={sshTarget: "…"}); its arguments: centralu(action="help", args={action: "add_machine"}).')
   })
 
-  // #2791: what the sessions or mail tool does is pointed to first, by its action's name or tag, the commands still listed
   it.each([
     [['create_sub', 'session', 'subagent'], 'Another tool does this: sessions(action="create_sub", args={task: "…"}): a new session that works for you, in your project and under you in the sidebar; this is the subagent to start when asked for one.'],
     [['create', 'session'], 'Another tool does this: sessions(action="create", args={project: "…", task: "…"}): a new session in any project.'],
     [['archive', 'session'], 'Another tool does this: sessions(action="archive", args={sessionId: "…"}): move a finished session to the archive'],
     [['Message'], 'Another tool does this: mail(action="send", args={to: "…", kind: "ask", text: "…"}): a new ask or note'],
-    // Its required argument alone is refused ("give model, effort or both"), so the call shows effort too
     [['model'], 'Another tool does this: sessions(action="model", args={sessionId: "…", effort: "…"}): change a session\'s model or effort'],
   ])('points %j to the tool that does it, before the commands', async (words, line) => {
     const text = (await run({}, 'find', { words })).text
@@ -49,7 +39,6 @@ describe('find and help', () => {
   it('keeps the areas when no command matches, after the other tool, and adds nothing for a word no action is named by', async () => {
     expect((await run({}, 'find', { words: 'spawn' })).text).toMatch(/^Another tool does this: sessions\(action="create_sub", args=\{task: "…"\}\): [^\n]+\nNo command matches "spawn"\. The areas: /)
     expect((await run({}, 'find', { words: ['link', 'machine'] })).text).not.toContain('Another tool')
-    // "agent" names the agent_* commands; subagent and spawn lead to sessions create_sub
     expect((await run({}, 'find', { words: 'agent' })).text).not.toContain('Another tool')
   })
 
@@ -64,7 +53,6 @@ describe('find and help', () => {
     expect(r.text).toContain('  - words (string | string[], required): text matched exactly as written; in a list, any item may match')
   })
 
-  // owner 12-05 Q5: a string is matched whole, and all of them together hold at most 200 characters
   it('lists every command a find matches, however many (owner 12-05 Q5: no count cap)', async () => {
     const all = (await run({}, 'find', { words: '_' })).text
     const named = COMMANDS.filter((c) => c.name.includes('_'))
@@ -89,7 +77,6 @@ describe('find and help', () => {
     expect(one).not.toContain('$schema')
   })
 
-  // Design §4 ⑥: a call inside a text is written by call(); handoff_session takes no handle (sessions find shows the new session)
   it('writes the calls it names in help as calls, and has no handle to wait on', async () => {
     const one = (await run({}, 'help', { action: 'rename_session' })).text
     expect(one).toContain('as sessions(action="find") gives it')
@@ -100,7 +87,6 @@ describe('find and help', () => {
 
   it('answers a name that is no command with the commands like it, as an error, and runs nothing', async () => {
     const tools = fakeProposals()
-    // The one closeness rule (design §3): the name as written, never split into parts
     const r = await run(tools, 'remove_mach')
     expect(r.isError).toBe(true)
     expect(r.text).toMatch(/^No command "remove_mach"\. \d commands? match/)
@@ -115,7 +101,6 @@ describe('a run', () => {
     expect(missing.isError).toBe(true)
     expect(missing.text).toMatch(/^Wrong arguments for centralu propose_mcp_server\.\n\n## propose_mcp_server\n/)
     expect(missing.text).toContain('  - command (string, required)')
-    // A key the command does not take is wrong, not dropped: propose_mcp_server would otherwise propose a server with no arguments
     const extra = await run(tools, 'propose_mcp_server', { name: 'pw', command: 'npx', arguments: ['-y', '@playwright/mcp'] })
     expect(extra.isError).toBe(true)
     expect(extra.text).toMatch(/^Wrong arguments for centralu propose_mcp_server\.\n\n## propose_mcp_server\n/)
@@ -196,7 +181,6 @@ describe('usage_history (docs/agent-host/usage.md "Usage over time")', () => {
     expect((await history.run({})).text).toContain('Usage over the last 7 days on this computer, by session')
     await history.run({ days: 30, by: 'model' })
     await history.run({ days: 500 })
-    // An unknown grouping does not match the command's schema and never reaches the host
     expect((await history.run({ by: 'nonsense' })).isError).toBe(true)
     await history.run({ days: -3 })
     expect(history.asked).toEqual([

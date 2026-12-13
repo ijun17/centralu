@@ -16,18 +16,7 @@ import { fakeBrokerHost, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
-// Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
-
-/**
- * The app template and its runtime (M4 C-1) — exercised by starting a template-scaffolded app with a
- * **real `node`.**
- *
- * This checks the product's template against what spike S-6 already passed (it starts with no
- * install) and against what tripped up an agent back then (a start-up error returned nothing but
- * -32603, with not a single line on stderr, and the stack trace inside the bundled runtime was
- * unreadable).
- */
 
 const BUILD_SCRIPT = fileURLToPath(new URL('../../../scripts/build-app-runtime.mjs', import.meta.url))
 
@@ -50,7 +39,6 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-/** Expands the template into a project app's location — the same function creation (C-1b) uses */
 function scaffold(id: string, name = 'Counter'): string {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
@@ -70,20 +58,10 @@ function runtime(timing: Record<string, number> = {}) {
 }
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 
-/** A server.mjs that uses the template runtime — used to replace the template's own when building a broken or special-purpose app */
 const serverUsing = (body: string) => `import { McpServer, serveStdio, z, centralu } from './runtime/centralu-app-runtime.mjs'
 ${body}
 `
 
-/**
- * A `--import` module that fails the app's start if it resolves any module outside `dir` (Node's own `node:` modules
- * aside), for import and require alike: "starts with no install" is then true wherever the copy is.
- *
- * The test used to check instead that no node_modules or package.json was anywhere above the copy, and failed on a
- * Windows machine whose profile had them: the temporary folder is inside the profile there, and an `npm install` run at
- * the top of the profile leaves both. That check said nothing about the template, and Node would have used such an
- * install without a word, so it did not prove the claim either.
- */
 function onlyInside(dir: string): string {
   const hook = join(root, 'only-inside.mjs')
   const inside = JSON.stringify(pathToFileURL(join(dir, '/')).href)
@@ -131,14 +109,12 @@ describe('the expanded template starts with node alone', () => {
     const read = await c.readResource({ uri: 'ui://counter/index.html' })
     const html = (read.contents[0] as { text: string }).text
     expect(read.contents[0]!.mimeType).toBe('text/html;profile=mcp-app')
-    // The bridge was injected — the placeholder tag is gone
     expect(html).toContain('McpApp')
     expect(html).not.toContain('centralu:mcp-app.js"></script>')
     expect(html).toContain('centralu/notifications/changed')
 
     expect((await c.callTool({ name: 'increment', arguments: { by: 2 } })).structuredContent).toEqual({ count: 2 })
     await c.close()
-    // State lives in the data folder, not the app folder — it survives even after restarting
     expect(JSON.parse(readFileSync(join(data, 'state.json'), 'utf8'))).toEqual({ count: 2 })
     expect(readdirSync(dir).sort()).toEqual(['.gitattributes', 'AGENTS.md', 'CLAUDE.md', 'centralu.app.json', 'runtime', 'server.mjs', 'ui'])
     const again = await connect()
@@ -157,7 +133,6 @@ describe('the expanded template starts with node alone', () => {
     for (const f of ['centralu-app-runtime.mjs', 'centralu-app-runtime.mjs.map', 'mcp-app.js', 'THIRD_PARTY_LICENSES.txt']) {
       expect(readFileSync(join(dir, 'runtime', f)).equals(readFileSync(join(appTemplateDir(), 'runtime', f)))).toBe(true)
     }
-    // No file is left with a placeholder still in it
     const leftovers = ['server.mjs', 'AGENTS.md', 'ui/index.html', 'centralu.app.json'].filter((f) => readFileSync(join(dir, f), 'utf8').includes('{{'))
     expect(leftovers).toEqual([])
   })
@@ -180,7 +155,6 @@ describe('a broken app states the reason', () => {
     expect(info.error).toContain('--- stderr (last lines) ---')
     expect(info.error).toContain('the server could not start — setting up the server threw')
     expect(info.error).toContain('boom while registering tools')
-    // An error in the app's own code is recorded as file:line
     expect(info.error).toMatch(/server\.mjs:\d+/)
   })
 
@@ -196,7 +170,6 @@ describe('a broken app states the reason', () => {
 
   it('even an error inside the bundled runtime is read back under its original file name (source maps)', async () => {
     scaffold('mapped')
-    // The state file in the data folder is corrupt — the error happens inside the runtime's readJson
     const data = join(dataRoot, 'app-data', 'p1', 'mapped')
     mkdirSync(data, { recursive: true })
     writeFileSync(join(data, 'state.json'), '{ not json')
@@ -204,9 +177,7 @@ describe('a broken app states the reason', () => {
     await expect(r.tools(ref('mapped'))).rejects.toThrow()
     const error = r.list().find((a) => a.appId === 'mapped')!.error!
     expect(error).toContain('is not valid JSON')
-    // The original file is named by its path on disk, so with the OS separator (vendored\centralu\… on Windows)
     expect(error).toMatch(/vendored[\\/]centralu[\\/]centralu\.mjs:\d+/)
-    // The line that threw is also printed as its original line — a bundled single line (hundreds of characters) never eats a whole slot of the stderr tail
     expect(error).toContain('throw new Error(`centralu.readJson:')
     expect(error).not.toContain('centralu-app-runtime.mjs')
   })
@@ -260,11 +231,6 @@ describe('the helper', () => {
   })
 })
 
-/**
- * The helper that starts a session (M4 D-1, design §7) — the path from the template's `centralu.agent()` to the desk, and
- * `centralu.answers()` reading the replies to the app's mail. The body of it (a session and its mail) is the host's core's
- * job, so here a fake host receives it instead; the session side runs with a whole host in sessions/app-mail.test.ts.
- */
 describe('centralu.agent (D-1)', () => {
   const asker = (id: string, uses: unknown) => {
     const dir = scaffold(id)
@@ -339,23 +305,17 @@ describe('centralu.agent (D-1)', () => {
     const byName = await r.call(ref('any'), 'summarize', { text: 'x', tool: 'codex' }, s1)
     expect(resultText(byName.result!)).toContain('run_agent refused: this app declared "agent": true, which lets it use the person\'s default agent (claude) only')
     expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x', tool: 'codex' }, s1)).result!)).toBe('on codex')
-    // If the default tool (claude) is not in the list, a request naming no tool falls back to the list's first tool — it never resolves outside the declaration
     expect(resultText((await r.call(ref('listed'), 'summarize', { text: 'x' }, s1)).result!)).toBe('on codex')
     const outside = await r.call(ref('listed'), 'summarize', { text: 'x', tool: 'claude' }, s1)
     expect(resultText(outside.result!)).toContain('run_agent refused: claude is not in this app\'s "uses.agent" (codex)')
     expect(tools).toEqual(['codex', 'codex'])
   })
 
-  /**
-   * A long-running request — the helper gives up after IDLE_MS of silence. The host's keepalive
-   * notification resets that timer, and the helper relays that same beat up as progress on the call it
-   * is handling (so the host → app call is not cut off either). The test shortens IDLE_MS.
-   */
   const longRun = async (keepaliveMs: number) => {
     const dir = asker('waiter', { agent: true })
     const child = spawn('node', ['server.mjs'], {
       cwd: dir,
-      stdio: ['pipe', 'pipe', 'pipe', 'overlapped'], // as the host spawns it (app-process.ts)
+      stdio: ['pipe', 'pipe', 'pipe', 'overlapped'],
       env: { PATH: process.env.PATH!, CENTRALU_BROKER_IDLE_MS: '400' },
     })
     const fd3 = child.stdio[3] as Socket
@@ -373,7 +333,6 @@ describe('centralu.agent (D-1)', () => {
     } finally {
       closeBroker()
       fd3.destroy()
-      // Waited for: the app's working directory is its folder, which Windows will not delete while the process runs (#14)
       const exited = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : once(child, 'exit')
       child.kill('SIGKILL')
       await exited
@@ -388,7 +347,6 @@ describe('centralu.agent (D-1)', () => {
 
   it('a host → app call also survives past its own cap — a beat the helper relays up resets the host\'s timer too', async () => {
     asker('asker', { agent: true })
-    // Shortens the cap on a host → app call to 0.8 seconds, while the session takes 2 seconds to start
     const r = runtime({ callTimeoutMs: 800, brokerKeepaliveMs: 100 })
     r.attachBrokerHost(
       fakeBrokerHost({ startAgent: () => new Promise((resolve) => setTimeout(() => resolve({ sessionId: 's', mailId: 'slow but done' }), 2_000)) }),
@@ -418,7 +376,6 @@ describe('the shutdown promise (S-5)', () => {
     )
     const child = spawn('node', ['server.mjs'], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe', 'overlapped'], env: { PATH: process.env.PATH! } })
     const fd3 = child.stdio[3] as Socket
-    // A real broker server on fd 3, playing the host's part — answers that any run id is open, and the desk answers with a started session
     const closeBroker = serveBroker(fd3, { openRun: () => new AbortController().signal, note: () => {}, refused: () => {}, busy: () => null, notify: async () => null, answers: () => ({ refused: 'no' }), archive: async () => ({ refused: 'no' }) }, async () => ({
       content: [{ type: 'text', text: 'started' }],
       structuredContent: { sessionId: 's', mailId: 'the session started' },
@@ -431,7 +388,6 @@ describe('the shutdown promise (S-5)', () => {
       const r = await c.callTool({ name: 'ask', arguments: {}, _meta: { 'centralu/runId': 'run_test' } })
       expect(resultText(r as never)).toBe('the session started')
 
-      // Closes only stdin — fd 3 is left open on the host side
       child.stdin!.end()
       await until(() => exited, (x) => x)
     } finally {

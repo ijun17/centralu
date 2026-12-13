@@ -1,5 +1,3 @@
-// Back and forward between screens: docs/state-management.md §5a. Pure; the store folds `screenOf` in here.
-
 export type Screen =
   | { kind: 'session'; id: string }
   | { kind: 'project'; id: string }
@@ -7,10 +5,6 @@ export type Screen =
   | { kind: 'grid' }
   | { kind: 'assistant' }
   | { kind: 'settings' }
-  /*
-   * A file and the git screen are pages drawn over the screen they opened from (`under`, owner 2026-10-18), which is
-   * not part of their sameness. A file's `sessionId` is the session whose worktree it opened in (#1209).
-   */
   | { kind: 'file'; path: string; projectId: string | null; sessionId?: string | null; under: Screen | null }
   | {
       kind: 'git'
@@ -21,7 +15,6 @@ export type Screen =
       under: Screen | null
     }
 
-/** Oldest first; `index` is -1 only while there are none */
 export type NavHistory = { entries: Screen[]; index: number }
 
 export const EMPTY_NAV: NavHistory = { entries: [], index: -1 }
@@ -57,7 +50,6 @@ export function visit(h: NavHistory, screen: Screen): NavHistory {
   return { entries, index: entries.length - 1 }
 }
 
-// Closing a layer over the previous entry is a step back, so forward reopens it (docs/state-management.md §5a).
 export function closeLayer(h: NavHistory, under: Screen): NavHistory {
   const kind = h.entries[h.index]?.kind
   if (
@@ -69,10 +61,6 @@ export function closeLayer(h: NavHistory, under: Screen): NavHistory {
   return visit(h, under)
 }
 
-/**
- * Skips and drops gone entries and ones equal to the current (docs/state-management.md §5a). `screen` is null when
- * there is nowhere to go; `history` may still have lost entries.
- */
 export function step(
   h: NavHistory,
   dir: -1 | 1,

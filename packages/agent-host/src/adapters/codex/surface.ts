@@ -4,16 +4,6 @@ import type { AdapterSurface, SurfaceInputs, SurfaceLimitation, ToolSurface } fr
 import { helpSurface, methodsOf, needInput } from '../surface-read.js'
 import { SURFACE_BASELINE } from './surface-baseline.js'
 
-/**
- * What Codex offers, as this adapter reads it (#270, `contract/surface.ts`). Codex generates its app-server protocol
- * (`codex app-server generate-ts`, the same bindings `codex-bindings.mjs --check` reads), so the surface is exact:
- *
- *   command     the client request methods (`ClientRequest.ts`): what the adapter can ask
- *   message     the server notification and server request methods (`ServerNotification.ts`, `ServerRequest.ts`):
- *               what the app-server can send
- *   capability  the CLI's `--help` flags and subcommands (`flag:`, `subcommand:`)
- */
-
 const FILES = ['ClientRequest.ts', 'ServerNotification.ts', 'ServerRequest.ts'] as const
 
 const need = (inputs: SurfaceInputs, key: string): string => needInput(inputs, key, 'Codex')
@@ -33,13 +23,7 @@ export function readCodexSurface(inputs: SurfaceInputs): ToolSurface {
   }
 }
 
-/**
- * What this adapter blocks, drops or works around, each with what it was measured on (see the Claude adapter's list for
- * the rule). The slash commands Codex runs as requests (`/compact`, `/review`, `/goal`, slash-commands.ts) are not
- * here: they use the protocol's own requests, and a request the protocol adds shows up as new.
- */
 export const CODEX_LIMITATIONS: readonly SurfaceLimitation[] = [
-  // The #58 survey's rows to wire "when it is seen" or at low priority: out of CODEX_KNOWN_NOTIFICATIONS on purpose
   ...[
     'item/reasoning/textDelta',
     'item/mcpToolCall/progress',

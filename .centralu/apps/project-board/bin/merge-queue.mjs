@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// The merge queue's watch command (#956): a session runs it in the background after queue_merge, and
-// it exits with the message when one of that session's items needs attention or lands, which wakes
-// the session. While it waits it also drives the queue (the same lease as the board app's server), so
-// the queue carries on when Centralu has stopped the idle app.
-//
-//   node .centralu/apps/project-board/bin/merge-queue.mjs watch --data <app data folder>
-//        [--owner <name>] [--after <seq>] [--minutes <n>]
-//
-// queue_merge answers the whole command. Exit codes: 0 news without attention (merged, closed) or
-// nothing left queued, 3 an item needs attention, 6 no news before the deadline (run it again),
-// 2 a wrong argument or an unreadable queue, 130 or 143 stopped by SIGINT or SIGTERM (the tick in
-// flight finishes and is written down first).
 import { releaseLease, readQueue, startDriver, TICK_MS } from '../queue-driver.mjs'
 import { watchState } from '../queue.mjs'
 import { noticeText, watchStart } from '../notice-acks.mjs'
@@ -37,7 +25,6 @@ if (!ok || !opts.data || (opts.after !== null && !Number.isInteger(opts.after)) 
 
 let after
 try {
-  // With no --after, from the owner's oldest message not acknowledged yet (#1351), so nothing missed is skipped
   after = opts.after ?? watchStart(readQueue(opts.data), opts.owner)
 } catch (e) {
   console.error(e.message)
@@ -52,7 +39,6 @@ let finishing = false
 async function finish(code, lines) {
   if (finishing) return
   finishing = true
-  // A merge in flight finishes and is written down before the process ends
   await driver.stop()
   releaseLease(opts.data, holder)
   for (const l of lines) console.log(l)
@@ -67,7 +53,6 @@ function look() {
     console.error(e.message)
     return finish(2, [])
   }
-  // A batch whose last member landed still has its end to do (and maybe a notice): wait for it
   const { news, left, batchPending, done } = watchState(q, { owner: opts.owner, after })
   const tail = left.length
     ? [`${left.length} still queued${opts.owner ? ` for ${opts.owner}` : ''}. To hear about them, run again in the background:`, again(q.seq)]
@@ -78,7 +63,6 @@ function look() {
   if (done && news.length) return finish(code, [...news.map(noticeText), ...tail])
   if (done) return finish(0, [`Nothing queued${opts.owner ? ` for ${opts.owner}` : ''}.`])
   if (clock() > deadline) return news.length ? finish(code, [...news.map(noticeText), ...tail]) : finish(6, [`No news in ${opts.minutes} minutes.`, ...tail])
-  // The driver's timer does not hold the process; this one does
   setTimeout(look, TICK_MS)
 }
 process.on('SIGINT', () => finish(130, []))

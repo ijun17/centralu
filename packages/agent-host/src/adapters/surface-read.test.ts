@@ -5,7 +5,6 @@ import { Declarations, helpSurface, literalsOf, membersOf, methodsOf } from './s
 const fixture = (name: string) => readFileSync(new URL(`./surface-fixtures/${name}`, import.meta.url), 'utf8')
 
 describe('helpSurface', () => {
-  // Recorded 2026-10-18: `claude --help` of Claude Code 2.1.302 (commander), `codex --help` of codex-cli 0.163.0 (clap)
   const claude = helpSurface(fixture('claude-2.1.302-help.txt'))
   const codex = helpSurface(fixture('codex-0.163.0-help.txt'))
 
@@ -20,7 +19,6 @@ describe('helpSurface', () => {
   })
 
   it('does not take a flag a description only mentions for one the CLI lists', () => {
-    // 2.1.302's `--permission-prompts` description names `--permission-prompt-tool`, which help does not list
     expect(fixture('claude-2.1.302-help.txt')).toContain('--permission-prompt-tool')
     expect(claude).not.toContain('flag:--permission-prompt-tool')
   })
@@ -43,14 +41,12 @@ describe('helpSurface', () => {
 })
 
 describe('Declarations', () => {
-  // An excerpt of @anthropic-ai/claude-agent-sdk 0.3.302's sdk.d.ts (see its header)
   const d = new Declarations(fixture('claude-sdk-0.3.302-excerpt.d.ts.txt'))
 
   it('follows a union through namespaced names and aliases of unions to its object types', () => {
     const objects = d.objectsOf('StdoutMessage')
     const types = objects.flatMap((o) => literalsOf(o, 'type'))
     expect(types).toEqual(expect.arrayContaining(['active_goal', 'assistant', 'result', 'system', 'control_request', 'keep_alive']))
-    // SDKResultMessage = SDKResultSuccess | SDKResultError: both, each a `result`
     expect(types.filter((t) => t === 'result')).toHaveLength(2)
   })
 

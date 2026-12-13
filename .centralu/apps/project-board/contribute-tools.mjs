@@ -1,4 +1,3 @@
-// The contribution procedure: comment, edit_comment, file_issue, open_pr, pre_pr, commit_check, rebase_stack.
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { commentIdOf } from './answers.mjs'
 import { checkoutDir, itemInput, itemOf, itemRef, pathInput, REF_HELP, refOf, repoInput, repoOf } from './board.mjs'
@@ -21,20 +20,8 @@ import { freshCache } from './cache.mjs'
 import { labelTier, tierLabels } from './queue-integrate.mjs'
 import { numberKey, sameRepo, short } from './util.mjs'
 
-// --- The contribution procedure: public text, pull requests, commits, stacks (#386 step 2) ----------
-// The rules come from the repository (the pull request template, the commit conventions) and the
-// private word list from this app's data folder. Each tool refuses with the reasons and writes
-// nothing when a rule fails; the checks run before the first call that changes anything on GitHub.
-
-/** What keeps a comment off GitHub: the public text rules, or that it is empty. */
 const commentProblems = async (body) => (String(body ?? '').trim() ? publicTextProblems(body, await privateWords(), 'The comment') : ['The comment is empty.'])
 
-/**
- * Posts an agent's comment (the `comment` tool): not empty, in English, no word from the private list,
- * no attribution line. The owner's own answers never come through here: the screen saves them on
- * this machine (`save_answer`), and an agent records the decision in English (owner decision,
- * 2026-10-12: the repository is public).
- */
 async function postItemComment({ item, body }) {
   const want = itemOf(item)
   const ref = want.ref
@@ -45,7 +32,6 @@ async function postItemComment({ item, body }) {
   try {
     c = await postComment(want.repo, want.number, body)
   } finally {
-    // Whether or not it went through, the cached thread can no longer be trusted
     forgetThread(want.repo, want.number)
   }
   const base = `https://github.com/${want.repo}/issues/${want.number}`
@@ -57,7 +43,6 @@ async function postItemComment({ item, body }) {
   })
 }
 
-/** Edits only a comment belonging to the account gh is using, after all public-text checks pass. */
 async function editItemComment({ item, url, body }) {
   const want = itemOf(item)
   const ref = want.ref
@@ -72,25 +57,21 @@ async function editItemComment({ item, url, body }) {
   try {
     c = await editComment(want.repo, id.id, body)
   } finally {
-    // As for a post: an edit cut off on the way back may have landed, so the cached thread goes either way
     forgetThread(want.repo, want.number)
   }
   const warnings = foreignBareIssueWarnings(body, want.repo, 'The comment')
   return linesAnswer(`Edited your comment on ${ref}${c.url ? `: ${c.url}` : ''}.`, [['warnings', 'Warnings:', warnings]], { ok: true, ref, comment: c })
 }
 
-// Where GitHub looks for a pull request template; project.json can name the one to use
 const PR_TEMPLATES = ['.github/PULL_REQUEST_TEMPLATE.md', '.github/pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md', 'docs/PULL_REQUEST_TEMPLATE.md']
 const RULES = {
   prTemplates: config.rules?.prTemplate ? [config.rules.prTemplate, ...PR_TEMPLATES.filter((p) => p !== config.rules.prTemplate)] : PR_TEMPLATES,
   commitConventions: config.rules?.commitConventions ?? 'docs/commit-conventions.md',
 }
-const ruleFiles = freshCache({ ttlMs: 10 * 60_000, max: 50 }) // `${repo} ${path} ${ref}` → the text
+const ruleFiles = freshCache({ ttlMs: 10 * 60_000, max: 50 })
 
-/** A rules file from the repository on GitHub, kept 10 minutes; null when the repository has none. */
 const ruleFile = (repo, path, ref) => ruleFiles.get(`${repo.toLowerCase()} ${path} ${ref}`, () => readRepoFile(repo, path, ref))
 
-/** The pull request template of `repo` on `ref`, or null when it has none. */
 async function templateOf(repo, ref) {
   for (const path of RULES.prTemplates) {
     const text = await ruleFile(repo, path, ref)
@@ -101,10 +82,8 @@ async function templateOf(repo, ref) {
 
 const hasClosesHeading = (template) => templateSections(template).some((h) => headingKey(h.heading) === headingKey(CLOSES_HEADING))
 
-/** Whether `repo`'s template on `ref` has a Closes heading: only then does a pull request have to say what it closes (#2449). */
 export const asksCloses = async (repo, ref) => hasClosesHeading(await templateOf(repo, ref))
 
-/** The commit conventions of `repo` (its default branch), or the usual ones with a note why. */
 async function conventionsOf(repo) {
   const { defaultBranch } = await readRepo(repo)
   const text = await ruleFile(repo, RULES.commitConventions, defaultBranch)
@@ -112,7 +91,6 @@ async function conventionsOf(repo) {
   return { conventions: parseConventions(text), source: RULES.commitConventions }
 }
 
-/** Refuses with every problem at once; warnings go along with a success. */
 const refusal = (prefix, problems, extra = {}) =>
   asError(linesAnswer(`${prefix} ${problems.length === 1 ? 'One rule fails' : `${problems.length} rules fail`}; nothing was sent to GitHub.`, [['problems', '', problems]], { ok: false, ...extra }))
 
@@ -137,21 +115,17 @@ const SKIPPED_TIER_LINE = 'Tier: deep (pnpm pre-pr was not run, so the paths wer
 
 const PR_SECTIONS = { why: 'Why', whatChanged: 'What changed', verified: 'Verified', situationsChecked: 'Situations checked', usability: 'Usability', notExercised: 'Not exercised', plannedNotBuilt: 'Planned, not built' }
 
-/** What "Planned, not built" asks (#2488), for open_pr and integrate */
 export const PLANNED_HELP = 'Each item the issue or plan behind this change planned and this change does not build, one per line, with the issue that carries it (#N) or "dropped: <why>"; "None" when it builds all of it. Required when the template has the heading'
 
-/** What a pull request closes, as open_pr and integrate take it (#2449): the tool writes one keyword per issue, so none is left out */
 export const closesInput = z
   .union([itemRef, z.array(itemRef).max(20), z.object({ none: z.string().max(2000) })])
   .describe(`The issue merging it closes, or a list of them, each ${REF_HELP} ("Closes #N" is written for each); or { none: "<why it closes no issue>" } (a sweep, part of #N); required when the template has a Closes heading`)
 
-/** The Closes section written from `closes` for a pull request of `repo` (`issues`: what it closes, as closedIssues names them), or what is wrong with it. */
 function closesOf(closes, repo) {
   if (closes === undefined) return { problem: `closes is missing: give the issues merging it closes, or { none: "<why>" }. ${CLOSES_FORM}` }
   if (closes !== null && typeof closes === 'object' && !Array.isArray(closes)) {
     const why = String(closes.none ?? '').trim()
     if (!why) return { problem: 'closes.none needs the reason it closes no issue (a sweep, part of #N).' }
-    // GitHub reads a keyword anywhere in the description, so a reason that has one closes that issue after all
     const closed = closedIssues(why, repo)
     return closed.length ? { problem: `closes.none says it closes ${closed.join(', ')}, and GitHub would close it on merge: give it as closes, or reword the reason.` } : { text: `None: ${why}`, issues: [] }
   }
@@ -170,7 +144,6 @@ function closesOf(closes, repo) {
   return { text: issues.map((i) => `Closes ${i}`).join('\n'), issues }
 }
 
-/** What GitHub will close when it merges (its links, read back), and a warning for an issue it does not link. */
 async function closingLinks(repo, number, issues, warnings) {
   try {
     const linked = (await readPr(repo, number, 'closingIssuesReferences')).closingIssuesReferences ?? []
@@ -191,14 +164,11 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
   const template = await templateOf(r, target)
   if (template === null) throw new GitHubError('setup', `${r} has no pull request template on ${target} to fill (looked for ${RULES.prTemplates.join(', ')}). Nothing was opened.`)
   const given = { ...sections }
-  // A base cut before the template had "Planned, not built" (a stack's) has no such heading: plannedNotBuilt is left out there, not refused
   const heads = templateSections(template).map((h) => headingKey(h.heading))
   for (const [k, heading] of Object.entries(PR_SECTIONS)) if (named[k] !== undefined && (k !== 'plannedNotBuilt' || heads.includes(headingKey(heading)))) given[heading] = named[k]
-  // Without a Closes heading the template asks for none; a closes given anyway is refused as any heading it lacks
   const closes = named.closes !== undefined || hasClosesHeading(template) ? closesOf(named.closes, r) : { issues: [] }
   const handWritten = Object.keys(sections ?? {}).some((k) => headingKey(k) === headingKey(CLOSES_HEADING))
   if (closes.text !== undefined) given[CLOSES_HEADING] = closes.text
-  // What pnpm pre-pr said (or why it did not run) goes under Verified, where a reviewer reads what was run
   if (verifiedNote) {
     const key = Object.keys(given).find((k) => k.trim().toLowerCase() === 'verified') ?? 'Verified'
     given[key] = [String(given[key] ?? '').trim(), verifiedNote].filter(Boolean).join('\n\n')
@@ -209,14 +179,11 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
   const list = await privateWords()
   const problems = [...subject.problems.map((p) => `Title: ${p}`), ...(closes.problem ? [closes.problem] : []), ...(handWritten ? [`Give what it closes as closes, not as sections.${CLOSES_HEADING}: the keywords are written from it.`] : []), ...filled.problems, ...publicTextProblems(title, list, 'The title'), ...publicTextProblems(filled.body, list, 'The description')]
   const warnings = [...subject.warnings.map((w) => `Title: ${w}`), ...filled.warnings]
-  // The squash commit's subject is "Title (#N)" (the queue's squash) and has to fit, as queue_merge says it: a pull request number has four digits by now
   const long = longSubject({ number: 9999, title, body: '' })
   if (long) problems.push(longSubjectText(long))
   warnings.push(...alsoWarn)
   if (problems.length) return refusal('Not opened:', problems, { warnings })
-  // Stacked on another pull request: that one is a lower now, and a stack's lowers are drafts (#1066)
   const lower = target === info.defaultBranch ? null : ((await prsWithHead(r, target)).find((p) => p.state === 'OPEN') ?? null)
-  // One the merge queue holds lands as itself, and the queue never merges a draft it did not make: it stays ready (#1673)
   const queued = lower && !lower.isDraft && inQueue(r, lower.number)
   const lowerLine = (done) =>
     queued
@@ -224,16 +191,13 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
       : `${done ? 'Turned' : 'Would turn'} ${refOf(r, lower.number)}, which this one is stacked on, into a draft: a stack's lower pull requests run no CI, since its top's run and the merge queue's batch prove the stack (CONTRIBUTING.md).`
   if (dryRun)
     return linesAnswer(`Ready to open "${title}" from ${head} into ${target}${draft ? ' as a draft' : ''} (dry run, nothing sent).${lower && !lower.isDraft ? ` ${lowerLine(false)}` : ''}`, [['warnings', 'Warnings:', warnings]], { ok: true, body: filled.body })
-  // A call cancelled while it waited for its turn opens nothing
   if (signal?.aborted) throw new GitHubError('input', 'the call was cancelled; nothing was sent to GitHub.')
   const pr = await createPr(r, { title, head, base: target, body: filled.body, draft })
-  // Which session opened it (opened.mjs): the merge queue marks a draft ready when that session queues it, and posts a conflict to it
   try {
     noteOpened(centralu.dataDir, { repo: r, number: pr.number, notice: centralu.noticeAddress(), draft: draft === true })
   } catch (e) {
     console.error(`[project-board] open_pr: could not note which session opened ${refOf(r, pr.number)}: ${e?.message ?? e}`)
   }
-  // The tier label (#1259): the pull request is open either way, so any failure here is a warning beside its number
   let labelled = ''
   if (labels.length) {
     try {
@@ -243,7 +207,6 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
       warnings.push(`${e?.message ?? e} Add the label yourself: gh pr edit ${pr.number} --add-label ${labels.join(',')}.`)
     }
   }
-  // The pre-pr status (#1886): on the head pre-pr ran on, or on the head opened when it was skipped
   if (status) {
     const sha = status.sha ?? pr.head
     try {
@@ -253,7 +216,6 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
       warnings.push(`The pre-pr status was not posted: ${e?.message ?? e} queue_merge asks for it; run pre_pr on ${refOf(r, pr.number)}, which posts it.`)
     }
   }
-  // GitHub links closing keywords only into the default branch: a stacked one links none until its top lands, which queue_merge holds to them
   const closing = closes.issues.length && target === info.defaultBranch ? await closingLinks(r, pr.number, closes.issues, warnings) : ''
   let stacked = queued ? ` ${lowerLine(false)}` : ''
   if (lower && !lower.isDraft && !queued) {
@@ -268,7 +230,6 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
   return linesAnswer(`Opened ${refOf(r, pr.number)} "${title}" from ${head} into ${target}${draft ? ' as a draft' : ''}: ${pr.url}${closing}${labelled}${stacked}`, [['warnings', 'Warnings:', warnings]], { ok: true, number: pr.number, url: pr.url, ...(labelled ? { labels } : {}), ...(stacked && !queued ? { drafted: lower.number } : {}) })
 }
 
-/** Whether this machine's merge queue holds the pull request: as itself, a stack's top, or one of the lowers under a top (#2098); a queue file that does not read holds nothing. */
 function inQueue(repo, number) {
   try {
     return readQueue(centralu.dataDir).items.some((i) => ACTIVE.has(i.state) && sameRepo(i.repo, repo) && (numberKey(i.repo, i.pr) === numberKey(repo, number) || (i.lowers ?? []).map(Number).includes(Number(number))))
@@ -277,7 +238,6 @@ function inQueue(repo, number) {
   }
 }
 
-/** The branches of the open pull requests under `base`, oldest first: the rest of the stack. */
 async function lowerBranches(repo, base, defaultBranch) {
   const chain = []
   let branch = base
@@ -290,12 +250,6 @@ async function lowerBranches(repo, base, defaultBranch) {
   return chain
 }
 
-/**
- * pnpm pre-pr on the pushed `head` and the branches of the open pull requests under `base` (#1181), or its skip with a reason:
- * what open_pr and pre_pr write from it. Runs outside the one-write-at-a-time line, so other writes do not wait minutes behind
- * it. Answers `{ refused }`, an answer of what pre-pr found that starts with `refusal`, or `{ note, tier, warnings, skipped, sha, description }`:
- * the Verified note, the tier, and the pre-pr status (no `sha` when skipped: the caller's head is the one).
- */
 async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt, refusal }, ctx) {
   const signal = ctx?.mcpReq?.signal
   const cancelled = () => {
@@ -306,10 +260,8 @@ async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt,
   if (skipPrePr !== undefined) {
     const why = String(skipPrePr).trim()
     if (!why) throw new GitHubError('input', 'skipPrePr needs the reason the checks are skipped; it goes into the description.')
-    // It goes onto GitHub in the pre-pr status too, which no description check reads
     const problems = publicTextProblems(why, await privateWords(), 'skipPrePr')
     if (problems.length) throw new GitHubError('input', problems.join(' '))
-    // Not run, the paths were not judged: deep, so skipping pre-pr never lowers the review (#1259)
     return { note: `\`pnpm pre-pr\` was not run: ${why}\n${SKIPPED_TIER_LINE}`, tier: 'deep', warnings: [], skipped: true, description: prePrDescription('deep', `skipped: ${why}`) }
   }
   if (fork) throw new GitHubError('input', `pnpm pre-pr cannot fetch a fork's branch (${head}) here. Run it in that checkout, and give skipPrePr with what it said.`)
@@ -350,7 +302,6 @@ async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt,
     `\`pnpm pre-pr\` passed at ${String(res.head ?? '').slice(0, 10)}${res.passed.length ? `: ${res.passed.join(', ')}` : ''}.`,
     ...res.exempted.map((x) => `Not run, the ${x.check} check: ${x.reason}`),
     ...res.warnings.map((w) => `Warning (${w.check}): ${w.message}`),
-    // The risk tier by the paths changed (#1259): a line in Verified, and the label the merge queue reads
     res.tier.line,
   ].join('\n')
   warnings.push(...res.warnings.map((w) => `[${w.check}] ${w.message}`))
@@ -358,10 +309,6 @@ async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt,
   return { note, tier: res.tier.name, warnings, skipped: false, sha: res.head, description: prePrDescription(res.tier.name, how) }
 }
 
-/**
- * open_pr: the template and title rules first (cheap, and a wrong title is not learned after minutes), then pnpm pre-pr
- * (checkHead), then the pull request, with pre-pr's tier as a label and its status on the head. pre-pr's findings refuse it.
- */
 async function openPrChecked({ skipPrePr, prePrExempt, path, ...args }, ctx) {
   if (args.dryRun) {
     const dry = await openPr(args)
@@ -374,10 +321,6 @@ async function openPrChecked({ skipPrePr, prePrExempt, path, ...args }, ctx) {
   return serially(openPr)({ ...args, verifiedNote: c.note, labels: [`tier:${c.tier}`], status: { sha: c.sha, description: c.description }, alsoWarn: c.warnings, signal: ctx?.mcpReq?.signal }, ctx)
 }
 
-/**
- * pre_pr (#1886): pnpm pre-pr on an open pull request's head as it is now (checkHead), for a head pushed after open_pr, then
- * the pre-pr status on it, and its tier label raised when the paths now call for more (a label only raises: labelTier).
- */
 async function prePrOn({ pr, path, skipPrePr, prePrExempt }, ctx) {
   const want = itemOf(pr)
   const p = await readPr(want.repo, want.number, QUEUE_PR_FIELDS)
@@ -394,7 +337,6 @@ async function postPrePrOn({ want, p, c }) {
   if (sha !== p.headRefOid) warnings.push(`${want.ref} was at ${short(p.headRefOid)} when read, and pre-pr ran on ${short(sha)}: the branch moved meanwhile. The status is on ${short(sha)}; run pre_pr again if that is not its head now.`)
   const had = labelTier(p.labels)
   const tier = labelTier([...(p.labels ?? []), `tier:${c.tier}`])
-  // As named on the pull request: an unknown tier:<name> counts as deep, but is not called that
   const shown = tierLabels(p.labels).join(', ')
   let labelled = ''
   if (tier !== had) {
@@ -421,10 +363,6 @@ async function fileIssue({ title, body, labels, repo, dryRun }) {
 }
 
 
-/**
- * The pre-pr status of `from` posted on `to`, its restack (#1886): rebase_stack pushes only a replay with the same patch id,
- * so what pre-pr said of the change holds. Answers the line that says what was done; the push stands either way.
- */
 async function carryPrePr(repo, from, to) {
   try {
     const s = await readPrePr(repo, from)
@@ -453,7 +391,6 @@ async function restack({ pr, lower, path, push }) {
   }
 }
 
-/** What open_pr and pre_pr take to leave pre-pr's checks out */
 const PRE_PR_INPUT = {
   skipPrePr: z.string().max(2000).optional().describe('Without running pnpm pre-pr at all: the reason, which goes into Verified and the pre-pr status'),
   prePrExempt: z.object({ tsc: z.string().max(2000), orphans: z.string().max(2000), deps: z.string().max(2000), lint: z.string().max(2000), 'repo-guards': z.string().max(2000), 'store-step': z.string().max(2000), readers: z.string().max(2000), quality: z.string().max(2000), 'quality-baseline': z.string().max(2000), guards: z.string().max(2000), revert: z.string().max(2000) }).partial().strict().optional().describe('Leave one of pnpm pre-pr\'s checks out, by name, with the reason (it goes into Verified): e.g. { "revert": "the new test guards a Windows path this branch only documents" }'),

@@ -27,10 +27,6 @@ import { composingKey, isTextEntry, letterOf } from '../../app/keys.js'
 import { Kbd } from '../../components/primitives.jsx'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
-/**
- * Approval card (FR-3; look: docs/design-system.md §8). Keyboard first: y/n/a, ⌥a for the project; from this session's
- * composer, where those are letters, the `APPROVAL_COMBOS`, which the card then shows.
- */
 export function ApprovalCard({
   sessionId,
   requestId,
@@ -41,11 +37,9 @@ export function ApprovalCard({
   detail: ApprovalDetail
 }) {
   const respond = useStore((s) => s.respondApproval)
-  // Disabled while an answer is in flight: a second one would record an executed command as denied (#158)
   const busy = useStore((s) => !!s.approvalsInFlight[inFlightKey(sessionId, requestId)])
   const sc = useShortcut()
   const inComposer = useComposerFocused(sessionId)
-  // An update (#581), apply (#665) or handoff (#694) card: "always" is this session's only, never the project's
   const updateCard = sessionOnlyAlways(detail)
   const canAlways = offersAlways(detail)
   const keys: AnswerKeys = inComposer
@@ -61,33 +55,25 @@ export function ApprovalCard({
       const st = useStore.getState()
       const action = approvalKeyAction(e, {
         typing: isTextEntry(e.target),
-        // Only the focused session's uncovered card: one y must not approve every card in the grid
         covered: approvalCardCovered(st, sessionId),
         inComposer: composerOf(e.target) === sessionId,
       })
       if (!action) return
-      // `a` does nothing on a new or added project (one folder, #515, #1220)
       if ((detail.kind === 'project_create' || detail.kind === 'project_add') && action.decision === 'always')
         return
-      // Nor where `offersAlways` says no (#428)
       if (!canAlways && action.decision === 'always') return
-      // Nor does a project of another machine (#700): the consent is for this call, nothing is remembered for it
       if (detail.kind === 'project_access' && detail.to.machine && action.decision === 'always') return
-      // Nor an agent started on another machine (#1038), for the same reason
       if (detail.kind === 'agent_start' && action.decision === 'always') return
-      // A cross-project "always" is for the pair (#371): no scope to pick
       if (detail.kind === 'project_access') {
         void respond(sessionId, requestId, action.decision)
         e.preventDefault()
         return
       }
-      // An update or handoff grant stays per-session, never an app-wide setting
       if (sessionOnlyAlways(detail)) {
         void respond(sessionId, requestId, action.decision)
         e.preventDefault()
         return
       }
-      // The "always allow" toast is shown using the matcher the store sent back (#170)
       void respond(sessionId, requestId, action.decision, action.scope)
       e.preventDefault()
     }
@@ -95,7 +81,6 @@ export function ApprovalCard({
     return () => window.removeEventListener('keydown', onKey)
   }, [sessionId, requestId, detail, canAlways, respond])
 
-  // The host's own cards: each draws its question, and every one answers the same way
   const card = { busy, keys, onAnswer: (decision: 'allow' | 'deny' | 'always') => void respond(sessionId, requestId, decision) }
   if (detail.kind === 'project_access') return <ProjectAccessCard detail={detail} {...card} />
   if (detail.kind === 'agent_start') return <AgentStartCard detail={detail} {...card} />
@@ -155,7 +140,6 @@ export function ApprovalCard({
             }
           />
         )}
-        {/* Project scope is ⌥a, a letter: from the composer it stays a click with ⌥ held (the button's title says so) */}
         {!inComposer && !updateCard && canAlways && (
           <span className="ml-auto text-2xs text-ink-faint">
             <Kbd alt /> <Kbd>a</Kbd> whole project
@@ -166,10 +150,6 @@ export function ApprovalCard({
   )
 }
 
-/**
- * A project's first app loan to another (#371). Once is this call, always is the pair's (revoked in
- * Settings), deny is not remembered. The task stands whole, since that is what is agreed to.
- */
 function ProjectAccessCard({
   detail,
   busy,
@@ -230,10 +210,6 @@ function ProjectAccessCard({
   )
 }
 
-/**
- * start_agent on a linked machine (#1038): once (y) or deny (n), every time. The card states the child's permissions,
- * since that is what is agreed to.
- */
 function AgentStartCard({
   detail,
   busy,
@@ -263,7 +239,6 @@ function AgentStartCard({
   )
 }
 
-/** What a card asking for one project folder takes: no "always", one folder */
 type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
   detail: Extract<ApprovalDetail, { kind: K }>
   busy: boolean
@@ -271,7 +246,6 @@ type ProjectCardProps<K extends 'project_create' | 'project_add'> = {
   onAnswer: (decision: 'allow' | 'deny') => void
 }
 
-/** A project's name as a readout, and the machine it is on when it is not this one */
 function NameOnMachine({ name, machine }: { name: string; machine: string | null }) {
   return (
     <>
@@ -289,7 +263,6 @@ function NameOnMachine({ name, machine }: { name: string; machine: string | null
   )
 }
 
-/** create_project (#515): the full path is what is agreed to, and nothing exists until Create. No "always": one folder */
 function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_create'>) {
   const text = projectCardText(detail)
   return (
@@ -328,7 +301,6 @@ function ProjectCreateCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'p
   )
 }
 
-/** add_project (#1220): what the folder's own machine found there is what is agreed to. No "always": one folder, once */
 function ProjectAddCard({ detail, busy, keys, onAnswer }: ProjectCardProps<'project_add'>) {
   const found = !detail.exists ? 'Nothing is there' : detail.folder ? 'A folder that exists' : 'Not a folder'
   const text = projectCardText(detail)
@@ -400,12 +372,6 @@ function ActionKey({
   )
 }
 
-/**
- * No "always" for: an edit with no path (#428: "(no path)" never matches, so it would do nothing); a command with no key
- * (#838: empty, flagged by the card, whose text would also pass the plain command, or ending in `*`, a prefix to an older
- * host); a card this window could not read (#844); the Assistant's change to a linked machine, its settings or the
- * archive (#1219); an app tool call (#2231). The last two are asked each time.
- */
 export function offersAlways(detail: ApprovalDetail): boolean {
   if (isUnknownCard(detail) || isMachineChange(detail) || isAssistantChange(detail) || isAppCall(detail)) return false
   return (detail.kind !== 'file_edit' && detail.kind !== 'command') || alwaysAllowKey(detail) !== ''
@@ -413,10 +379,6 @@ export function offersAlways(detail: ApprovalDetail): boolean {
 
 export type ApprovalKeyAction = { decision: 'allow' | 'deny' | 'always'; scope?: 'session' | 'project' }
 
-/**
- * Covered, or of an unfocused session: each grid pane's card listens on the window, so one y would approve every card
- * up at once. Keyboard approval goes to the focused session only.
- */
 export function approvalCardCovered(
   st: CoveringLayers & { focusedSessionId: string | null },
   sessionId: string,
@@ -424,29 +386,21 @@ export function approvalCardCovered(
   return isCovered(st) || st.focusedSessionId !== sessionId
 }
 
-/**
- * When y/n/a answer. ⌘, ⌃ or ⇧ make another shortcut (⌘A, ⌘⇧A next waiting) that must not trigger "always"; only ⌥
- * passes (⌥a, project scope). Nothing while typing in a field or behind a modal or overlay.
- */
 export function approvalKeyAction(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'> &
     Partial<Pick<KeyboardEvent, 'isComposing' | 'keyCode'>> & { repeat?: boolean },
   ctx: {
     typing: boolean
     covered: boolean
-    /** The keyboard is in the composer of the session this card belongs to (`data-composer-session`) */
     inComposer?: boolean
   },
 ): ApprovalKeyAction | null {
-  // A repeating key is not an approval (#158): held, it would approve the next card before anyone read it
   if (e.repeat || ctx.covered) return null
-  // A key an input method is using belongs to the composition, whatever modifiers it carries (app/keys.ts)
   if (composingKey({ key: e.key, isComposing: !!e.isComposing, keyCode: e.keyCode ?? 0 })) return null
   const combo = approvalComboOf(e)
   if (combo) return ctx.inComposer || !ctx.typing ? combo : null
   if (e.metaKey || e.ctrlKey || e.shiftKey) return null
   if (ctx.typing) return null
-  // By meaning, not keycap: ⌥ or a Korean layout changes `key` (app/keys.ts)
   const k = letterOf(e)
   if (k === 'y') return { decision: 'allow' }
   if (k === 'n') return { decision: 'deny' }
@@ -454,21 +408,12 @@ export function approvalKeyAction(
   return null
 }
 
-/**
- * The combos that answer a card while the keyboard is in the composer, where bare y/n/a are letters of the message.
- * `mod` is ⌘ on a Mac and Ctrl elsewhere; written by meaning, named by the keyboard (`useShortcut`).
- */
 const APPROVAL_COMBOS = {
   allow: ['mod', '⇧Y'],
   deny: ['mod', '⇧D'],
   always: ['mod', '⇧L'],
 } as const
 
-/**
- * Exactly these modifiers, chosen to take no key that means something already (docs/product-spec.md "FR-3"). Also taken:
- * bare mod+letters (⌘N/W/M/H/Q, mod+K/I/B, mod+1-9), mod+⇧N/⇧F (#529), WebView2's mod+⇧I/J/C/R (devtools, hard reload).
- * L, for "always", is off the keys a hand reaches for by habit; project scope stays on ⌥a and ⌥-click.
- */
 function approvalComboOf(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
 ): ApprovalKeyAction | null {
@@ -480,20 +425,16 @@ function approvalComboOf(
   return null
 }
 
-/** The session whose composer holds the keyboard, if any */
 function composerOf(target: EventTarget | null): string | null {
   const el = target as HTMLElement | null
   return el?.dataset?.composerSession ?? null
 }
 
-/** Follows the keyboard into and out of a session's composer, for the hints on its card */
 function useComposerFocused(sessionId: string): boolean {
   const [focused, setFocused] = useState(
     () => composerOf(typeof document === 'undefined' ? null : document.activeElement) === sessionId,
   )
   useEffect(() => {
-    // In a microtask: focusin from a layout effect fires inside React's commit, where a state update warns (flushSync
-    // from a lifecycle); activeElement is settled by then too.
     let live = true
     const update = () =>
       queueMicrotask(() => {
@@ -511,29 +452,22 @@ function useComposerFocused(sessionId: string): boolean {
   return focused
 }
 
-/** The key each answer shows on the card: the bare letter, or the combo while the keyboard is in the composer */
 export type AnswerKeys = { allow: string; deny: string; always: string }
 
 const BARE_KEYS: AnswerKeys = { allow: 'y', deny: 'n', always: 'a' }
 
-/**
- * Also a list row's tooltip (#543). `approvalNotes` stand under the command or path, so nothing the agent asked for is
- * only in the row's head (#683).
- */
 export function detailText(d: ApprovalDetail): string {
   const notes = approvalNotes(d)
   if (d.kind === 'command') return [d.command, d.cwd, ...notes].filter((line) => line !== '').join('\n')
   if (d.kind === 'file_edit') return `${[d.path, ...notes].join('\n')}\n\n${d.diffPreview}`
   if (d.kind === 'project_access') return projectAccessQuestion(d)
   if (d.kind === 'project_create') return projectCreateQuestion(d)
-  // The host writes the whole question with every fact the card shows (#1220)
   if (d.kind === 'project_add') return d.text
   if (d.kind === 'agent_start') return agentStartQuestion(d)
   if (d.kind === 'centralu_update') return centraluUpdateQuestion(d)
   return d.raw
 }
 
-/** The footer of a card answered once or not at all (an agent's start, a worktree, a project): the allow, named for what it does, and Deny */
 function AllowDenyFooter({
   allowLabel,
   keys,

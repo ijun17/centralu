@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-/**
- * The lane resize handle. The size is measured from the pane's own rect, not window.innerWidth: once the layout is
- * pushed past the window that reference drifts, the drag grows more than the hand moved and the screen scrolls
- * sideways. Double-click resets to the default, the way back from an accidental drag.
- *
- * #842 item 11: only the primary button drags (a right-click or macOS Ctrl+click's menu swallows the mouseup, so the
- * edge would follow the pointer). A drag also ends for the owner when the handle unmounts (⌘B closed the panel), else
- * its width animation stays off, and on window blur, where no mouseup comes. It is a focusable separator: arrows move
- * the edge (Shift more), Home and End go to the limits.
- */
 export function ResizeHandle({
   side,
   onResize,
@@ -19,19 +9,16 @@ export function ResizeHandle({
   max,
   onDraggingChange,
 }: {
-  /** The edge the handle is on: `top` resizes the height of a pane stacked under another */
   side: 'left' | 'right' | 'top'
   onResize: (width: number) => void
   onReset: () => void
   testId: string
   min: number
   max: number
-  /** The owner turns its animation off while dragging: interpolating every frame cannot keep up with the hand */
   onDraggingChange?: (dragging: boolean) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
-  // The size the separator reports to a screen reader, measured when it changes by keyboard or a drag ends
   const [now, setNow] = useState<number | null>(null)
   const sizeOf = useCallback(() => {
     const rect = ref.current?.parentElement?.getBoundingClientRect()
@@ -68,7 +55,6 @@ export function ResizeHandle({
       setNow(sizeOf())
     }
 
-    // Text selected while dragging makes the cursor jump
     document.body.style.cursor = side === 'top' ? 'row-resize' : 'col-resize'
     document.body.style.userSelect = 'none'
     window.addEventListener('mousemove', onMove)
@@ -106,7 +92,6 @@ export function ResizeHandle({
         if (next === null) return
         e.preventDefault()
         onResize(next)
-        // The owner may clamp it further: read back what it became
         requestAnimationFrame(() => setNow(sizeOf()))
       }}
       tabIndex={0}
@@ -122,10 +107,8 @@ export function ResizeHandle({
   )
 }
 
-/** The arrows move the edge by this much, Shift by four times as much */
 export const KEY_STEP = 16
 
-/** The size a key moves a handle to, or null; the arrow pointing the way the edge moves grows the pane */
 export function keyResize(
   e: { key: string; shiftKey: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean },
   side: 'left' | 'right' | 'top',

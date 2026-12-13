@@ -1,6 +1,3 @@
-// Local git, for rebase_stack and release: run with runProgram (never a shell), with no prompts and
-// plain English messages. The app server runs as the person (docs/security-boundaries/app-servers.md), so this is their git, their credentials and their checkout; stack.mjs works in a
-// temporary worktree and release.mjs only reads and pushes by id, so the checkout itself is never touched.
 import { runProgram } from './system.mjs'
 import { stat } from 'node:fs/promises'
 import { resolve as resolvePath } from 'node:path'
@@ -13,11 +10,6 @@ export class GitError extends Error {
   }
 }
 
-// What git prints when it could not reach the remote, or the remote did not answer: a failure of the moment, not of the
-// change. Connection and name-lookup failures, a dropped transfer, a timeout, and a server that is away (5xx, 408, 429).
-// Not what a retry does not mend: "unable to access ... returned error: 403/404", a certificate that does not verify,
-// "Permission denied" or "Authentication failed" (and the "could not read from remote repository" that follows them).
-// Those say the same thing the next time, and go to the author.
 const UNREACHABLE = new RegExp(
   [
     'could not resolve host',
@@ -36,7 +28,6 @@ const UNREACHABLE = new RegExp(
   'i',
 )
 
-/** Whether a git failure is the network's (or the remote's being away) rather than the change's: worth trying again, never a conflict */
 export const isNetworkFailure = (e) => e instanceof GitError && UNREACHABLE.test(`${e.message}
 ${e.stderr}`)
 
@@ -46,22 +37,17 @@ const firstLine = (s) =>
     .map((l) => l.replace(/^(?:fatal|error):\s*/, '').trim())
     .find(Boolean) ?? ''
 
-/** Whether `dir` is a folder on the computer this app runs on */
 export const isFolder = (dir) =>
   stat(dir).then(
     (s) => s.isDirectory(),
     () => false,
   )
 
-/** Runs git in `cwd`; answers stdout. `input` goes to stdin. */
 export async function git(cwd, args, { input, timeoutMs = 120_000, env } = {}) {
   try {
-    // Nobody is at a terminal: no prompts, no editor, and messages in English to read them
     const { stdout } = await runProgram('git', args, { cwd, timeoutMs, input, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', LC_ALL: 'C', LANG: 'C', ...env } })
     return stdout
   } catch (error) {
-    // Node answers ENOENT for a cwd that does not exist too, with git installed (#2283: a session on another computer
-    // gave its own checkout's path to this app, which runs on its hub): the folder is asked about before git is blamed
     if (error.code === 'ENOENT') {
       throw new GitError(
         cwd !== undefined && !(await isFolder(cwd))
@@ -77,16 +63,14 @@ export async function git(cwd, args, { input, timeoutMs = 120_000, env } = {}) {
 
 const out = async (cwd, args) => (await git(cwd, args)).trim()
 
-/** The checkout's root, written the way this machine writes paths: git answers `C:/Users/me/x` on Windows */
 export const topLevel = async (dir) => resolvePath(await out(dir, ['rev-parse', '--show-toplevel']))
 
-/** The remote whose configured address is github.com's `repo`, or null. Read as written, before insteadOf. */
 export async function remoteFor(dir, repo) {
   let text = ''
   try {
     text = await git(dir, ['config', '--get-regexp', '^remote\\..*\\.url$'])
   } catch {
-    return null // no remotes at all: git exits 1
+    return null
   }
   const [owner, name] = repo.toLowerCase().split('/')
   const re = new RegExp(`github\\.com[:/]+${owner.replace(/[.]/g, '\\.')}/${name.replace(/[.]/g, '\\.')}(?:\\.git)?/?$`, 'i')
@@ -97,14 +81,6 @@ export async function remoteFor(dir, repo) {
   return null
 }
 
-/**
- * Whether `remote` has `ref` (`refs/heads/docs/x`), from the exit code of `git ls-remote --exit-code`: 2 is nothing
- * matched, and a match is taken only when it is `ref` itself (ls-remote matches a pattern on the name's tail, so
- * `refs/heads/refs/heads/docs/x` would match too). Anything else (no network, the remote away, a timeout) throws its
- * GitError. The text of a failed fetch says "couldn't find remote ref" only when that is the first thing git prints: a
- * line before it (a warning, a trace) made a missing branch read as a failure of the moment (the integrator's `retry`,
- * main's CI on Windows, 2026-10-27).
- */
 export async function remoteHas(dir, remote, ref) {
   let listed
   try {
@@ -116,12 +92,6 @@ export async function remoteHas(dir, remote, ref) {
   return listed.split('\n').some((line) => line.trimEnd().endsWith(`\t${ref}`))
 }
 
-/**
- * Fetches refs of the remote by name and answers their commits, in order. They land under a name of
- * this app's own for a moment and are removed again: no branch or remote-tracking ref of the person's
- * moves. stack.mjs runs one restack at a time, so the names never collide; release.mjs names its own
- * `space` per call.
- */
 export async function fetchRefs(dir, remote, refs, space = 'refs/centralu-restack') {
   const names = refs.map((_, i) => `${space}/${i}`)
   const specs = refs.map((r, i) => `+${r}:${names[i]}`)
@@ -129,7 +99,6 @@ export async function fetchRefs(dir, remote, refs, space = 'refs/centralu-restac
     await git(dir, ['fetch', '--no-tags', '--quiet', remote, ...specs])
     return await Promise.all(names.map((n) => out(dir, ['rev-parse', '--verify', `${n}^{commit}`])))
   } finally {
-    // One after the other: each takes git's lock on the ref store, and at once on Windows under load one of three missed it and stayed behind
     for (const n of names) await git(dir, ['update-ref', '-d', n]).catch(() => {})
   }
 }
@@ -139,8 +108,6 @@ export async function isAncestor(dir, a, b) {
     await git(dir, ['merge-base', '--is-ancestor', a, b])
     return true
   } catch (e) {
-    // Exit 1: not an ancestor. Anything else is an error (an unknown commit, 128). Not by what it printed: a warning
-    // or a trace line comes with an exit 1 too
     if (e.code === 1) return false
     throw e
   }
@@ -150,28 +117,18 @@ export const treeOf = (dir, commit) => out(dir, ['rev-parse', `${commit}^{tree}`
 export const changedFiles = async (dir, a, b) => (await out(dir, ['diff', '--name-only', '--no-renames', a, b])).split('\n').filter(Boolean)
 export const commitCount = async (dir, range) => Number(await out(dir, ['rev-list', '--count', range]))
 
-/**
- * The patch id of the change from `a` to `b`: equal for two diffs that change the same lines the same
- * way, whatever their bases (`git patch-id --stable`). Empty for no change. Without context lines: a
- * line the base changed next to the pull request's own edit is the base's change, not a different
- * edit, and with context the two ids differed for a restack that replayed cleanly.
- */
 export async function patchId(dir, a, b) {
   const diff = await git(dir, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--full-index', '--unified=0', a, b])
   if (!diff.trim()) return ''
   return (await git(dir, ['patch-id', '--stable'], { input: diff })).trim().split(/\s+/)[0] ?? ''
 }
 
-// --- For release (release.mjs) ----------------------------------------------------------------------
-
-/** The checkout's uncommitted changes and untracked files, one path each; empty when clean. */
 export const changes = async (dir) =>
   (await git(dir, ['status', '--porcelain', '--untracked-files=normal']))
     .split('\n')
     .filter((l) => l.trim())
     .map((l) => l.slice(3))
 
-/** The remote's refs under `prefix` (`refs/tags/` or `refs/heads/`) as { name, sha }; an annotated tag's commit. */
 export async function remoteRefs(dir, remote, prefix) {
   const text = await git(dir, ['ls-remote', '--quiet', remote, `${prefix}*`])
   const refs = new Map()
@@ -185,20 +142,9 @@ export async function remoteRefs(dir, remote, prefix) {
   return [...refs].map(([name, sha]) => ({ name, sha }))
 }
 
-/**
- * A file of a commit as text; null when the commit has no such file. A `rev` that is not a commit or tree of the repository
- * (a name that does not exist, an option, a sha it lacks) is a caller's bug, not a missing file: it throws. One
- * `git cat-file --batch` answers "<spec> missing" with exit 0, so nothing is read from git's error text, whose first line is
- * not always the error; but it says "missing" too for an object the tree names and the repository cannot read (a blobless
- * clone with its remote away, a deleted object, a submodule), so a miss asks `rev-parse --verify` whether the tree names the
- * path: if it does, that is a failure and throws. `--batch` reads one name per line, so a path holding a newline (a POSIX file
- * name may) would be two requests and the first one's answer taken for it: those go by `rev-parse --verify` and `git show`,
- * whose arguments are not lines. Any other failure (the repository, a promisor remote away) is git's exit code and throws.
- */
 export async function showFile(dir, rev, path) {
   const spec = `${rev}:${path}`
   if (rev.startsWith('-')) throw new GitError(`git cannot read ${spec}: ${rev} is not a revision`)
-  // `rev-parse --verify --quiet`: exit 0 the object is named, exit 1 and no output it is not; 128 and others are git failing
   const named = async (name) => {
     try {
       await git(dir, ['rev-parse', '--verify', '--quiet', name])
@@ -224,28 +170,19 @@ export async function showFile(dir, rev, path) {
   }
   const found = /^[0-9a-f]{40,64} (\w+) \d+$/.exec(header)
   if (!found) throw new GitError(`git cat-file could not read ${spec}: ${header}`)
-  // A folder or anything else that is not a file: as `git show` prints it
   if (found[1] !== 'blob') return git(dir, ['show', spec])
   return answer.slice(header.length + 1, -1)
 }
 
-/** Every file of a commit's tree. */
 export const filesAt = async (dir, rev) => (await git(dir, ['ls-tree', '-r', '--name-only', '-z', rev])).split('\0').filter(Boolean)
 
-/** The subjects of the first-parent commits after `from` up to `to`, newest first. */
 export const subjects = async (dir, from, to) =>
   (await git(dir, ['log', '--first-parent', '--format=%s', from ? `${from}..${to}` : to])).split('\n').filter(Boolean)
 
-/**
- * An annotated tag object for `commit`, named `name`, with `message`, written to the object store only: no tag ref is made
- * in the checkout (the release pushes it by id). The tagger is the person's git identity, as for their commits.
- */
 export async function tagObject(dir, commit, name, message) {
   const tagger = await out(dir, ['var', 'GIT_COMMITTER_IDENT'])
   return (await git(dir, ['mktag'], { input: `object ${commit}\ntype commit\ntag ${name}\ntagger ${tagger}\n\n${message.replace(/\s+$/, '')}\n` })).trim()
 }
 
-/** Pushes a commit to a new ref of the remote. Never forced: git refuses a ref that exists and is not behind it. */
 export const pushRef = (dir, remote, sha, ref) => git(dir, ['push', '--quiet', remote, `${sha}:${ref}`])
-/** Deletes a branch on the remote (never a tag: the caller names a branch) */
 export const deleteRemoteBranch = (dir, remote, branch) => git(dir, ['push', '--quiet', remote, `:refs/heads/${branch}`])

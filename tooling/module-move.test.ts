@@ -1,7 +1,3 @@
-/**
- * tooling/module-move.ts on a small git repository laid out like this one: what it moves, every kind of path it fixes, what it
- * stops and names, the two invariants (review tier, OS-test shard), and `--check` rebuilding a move commit.
- */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,10 +18,8 @@ const read = (path: string) => readFileSync(join(repo, path), 'utf8')
 const tiers = (deep: string[]) =>
   JSON.stringify({ tiers: ['auto', 'light', 'deep', 'person'], fallback: 'light', rules: [{ id: 'trust', tier: 'deep', paths: deep, why: 'the boundary' }] }, null, 2)
 
-/** The same test times on every OS */
 const everyOs = (times: Record<string, number>) => ({ windows: times, macos: times, linux: times })
 
-/** Module `k` (home src/k/) with a.ts and old/b.ts still outside it; c.ts, its test and the data stay */
 function plant(over: Record<string, string> = {}): void {
   repo = mkdtempSync(join(tmpdir(), 'module-move-'))
   const files: Record<string, string> = {
@@ -62,23 +56,17 @@ describe('module-move', () => {
     expect(plan.problems).toEqual([])
     expect(Object.fromEntries(plan.renames)).toEqual({ [`${H}/a.ts`]: `${H}/k/a.ts`, [`${H}/old/b.ts`]: `${H}/k/b.ts`, [`${H}/old/b.test.ts`]: `${H}/k/b.test.ts` })
     applyMove(repo, plan)
-    // Imports both ways, a URL string out of a moved file, a specifier without an extension left alone when nothing moved under it
     expect(read(`${H}/k/a.ts`)).toBe("import { b } from './b.js'\nexport const data = new URL('../data.json', import.meta.url)\nexport const a = b\n")
     expect(read(`${H}/k/b.test.ts`)).toBe("import { b } from './b.js'\nimport { c } from '../c.js'\nexport const t = [b, c]\n")
     expect(read(`${H}/c.ts`)).toBe("import { a } from './k/a.js'\nexport const c = a\n")
     expect(read(`${H}/c.test.ts`)).toBe("import { c } from './c'\nexport const t = c\n")
-    // A path list kept sorted, a document, the module list, a tiers.json glob, the shard's folder
     expect(read('tooling/os-allowlist.txt')).toBe(`# header\n${H}/c.ts\n${H}/k/b.ts\n${H}/n.ts\n`)
     expect(read('docs/x.md')).toBe(`The rule lives in \`${H}/k/a.ts\` and \`${H}/k/b.test.ts\`.\n`)
-    // A path written from a constant that names the host's source folder, and none other
     expect(read('tooling/guards.js')).toContain("[`${HOST_SRC}/k/b.ts`, `${HOST}/old/b.ts`]")
     expect(read('tooling/modules.js')).toContain("  { id: 'k', home: 'src/k/' },\n")
     expect(JSON.parse(read('.centralu/tiers.json')).rules[0].paths).toEqual([`${H}/c.ts`, `${H}/k/a.ts`])
     expect(read('.github/workflows/build.yml')).toContain(`          ${H}/old/\n          tooling/x\n          ${H}/k/b.test\n`)
-    // The test times kept sorted as their writer leaves them; the folder the move made is read by guard/comments as its source
-    // was, and the folder it emptied leaves the list
     expect(read('tooling/test-durations.json')).toBe(formatDurations(everyOs({ [`${H}/c.test.ts`]: 1, [`${H}/k/b.test.ts`]: 3, [`${H}/m.test.ts`]: 2 }), 'a run'))
-    // All of it staged, nothing left in the working tree
     expect(git('status', '--porcelain').split('\n').filter((l) => l !== '' && l[1] !== ' ')).toEqual([])
   })
 

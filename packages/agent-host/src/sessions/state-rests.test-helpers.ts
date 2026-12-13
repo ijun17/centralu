@@ -9,16 +9,9 @@ import { hostBusy } from '../idle.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/*
- * The whole host the tests of a session at rest run (#428): a fake claude whose turns, cards and late tool results the
- * test drives. Here and in sessions/cards/state-rests.test.ts.
- */
-
 class Handle implements SessionHandle {
   externalId: string
-  /** A background agent's card still open: closing the process releases it, as claude's `releaseAgents` does */
   backgroundCall: string | null = null
-  /** A tool that does not announce its turn: the first thing it says is a card */
   quiet = false
   constructor(
     readonly sessionId: string,
@@ -74,7 +67,6 @@ export let root: string
 export let events: NormalizedEvent[]
 const hosts: TestHost[] = []
 
-/** Each test gets a store and a folder of its own, and every host it started is closed after it */
 export function useRestHosts(): void {
   beforeEach(() => {
     store = new Store()

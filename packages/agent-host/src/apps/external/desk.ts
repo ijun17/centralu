@@ -17,92 +17,33 @@ import { RunRow, type RunLedger } from './runs.js'
 import { sameApp } from '@cc/protocol'
 import { NO_AGENT_ADAPTER } from '../../kernel/tool-answers.js'
 
-/**
- * The broker desk (M4 D) — the **one place** that resolves what an app requests over fd 3.
- *
- * Once the gatekeeper (`broker.ts`) checks only "is there a run currently open for this pipe's app"
- * and hands it off, this is where a single request is fully processed: did the manifest declare it
- * (`uses`), what resolves it (each tool's own body), and what gets returned. Anything not declared is
- * refused before it ever reaches the body (treating an absent declaration as "everything" would be
- * dangerous, see manifest.ts). What is declared is the consent (#2237): the person decided to run the
- * app with its `uses` shown (the project's trust, the user folder, an import's review), so a declared
- * request runs with no card; only a deny an earlier build remembered refuses it (`permit`).
- *
- * The part of the body that only the host's core can do (starting an agent session) is received
- * through `BrokerHost`. The runtime knows nothing about sessions
- * (`host-app-runtime-physics-only`) — the shape needed is declared here, and the sessions fill it in
- * when they are given the runtime (`attachRuntime`).
- */
-
-/** A requesting app — the app the pipe identified, and the manifest read when its process started */
 export type DeskApp = {
   ref: AppRef
-  /** The name a person reads (the manifest's `name`) */
   name: string
   manifest: AppManifest
 }
 
-/** A session an app starts (D-1, design §7) — the shape the desk hands to the host after checking the declaration and the tool */
 export type AgentRunRequest = {
   app: AppRef
   appName: string
-  /** The tool the desk chose — one the manifest allows */
   tool: string
-  /** The words of the mail that is the session's work, needing a reply */
   task: string
-  /** The choices that mail offers, if any */
   choices?: string[]
-  /**
-   * Who has a call open into the requesting app now, whatever run id the app cited (`DeskApps.agentCallers`): the agent
-   * never runs above the lowest of them (owner decision 2026-11-05, `appAgentPreset`)
-   */
   callers: AgentCaller[]
 }
 
-/**
- * Where one open call into an app starts (`AppCalls.agentCallers`): a session (its own call, or an inline view in its
- * conversation), a screen the person opened in the window, or a chain that can no longer be followed
- */
 export type AgentCaller = { kind: 'session'; sessionId: string } | { kind: 'person' } | { kind: 'unknown' }
 
-/** The session a request started and the mail that is its work: the app reads that mail's replies itself (`BrokerHost.appAnswers`) */
 export type AgentRunResult = { sessionId: string; mailId: string }
 
-/**
- * What the desk asks of the runtime — the app list, and the single path for calling an app's tool
- * (`ExternalApps.call`). It receives only these two so it never has to look inside the runtime: a
- * call between apps (D-2) also has to pass through the same path a screen's or a session's call does
- * (audience, run id, cancellation, the ledger).
- */
 export type DeskApps = {
-  /** Whether an app with this name is in the list — this also includes an app with an invalid manifest or an untrusted project's app (calling it gets refused with that reason) */
   has(ref: AppRef): boolean
-  /** The root apps (#1141) with this id, whatever their project — a project that is an app is reached by its id, as a user-folder app was */
   roots(id: string): AppRef[]
-  /** The name a person reads for an app — the manifest's `name`, or the id if absent */
   name(ref: AppRef): string
-  /** A function that masks this app's stored secrets — arguments and reasons written to the ledger (D-6) are masked by the same rule as a tool call's own record */
   redactor(ref: AppRef): (text: string) => string
-  /**
-   * The chain leading up to this run (D-5) — from the call that started the chain to this run, with
-   * one of an app's tool calls as one hop. Runaway prevention checks depth and repetition against
-   * this.
-   */
   chain(runId: string): { ref: AppRef; tool: string }[]
-  /**
-   * Where every call open into this app now starts (owner decision 2026-11-05), not only the cited run's: an app could
-   * cite a run of its own that a screen holds open while it serves a session's call. A call another app made counts
-   * that app's own callers, so an app called through `call_app` inherits its caller's cap
-   */
   agentCallers(ref: AppRef): AgentCaller[]
-  /**
-   * The person denied this run's request (D-4) — either they pressed Deny right there, or it is a
-   * remembered denial. If the requesting app's tool fails because of this, that failure is not a bug
-   * in the app, it is the person's decision: the runtime records it in the error bundle so the screen
-   * can state it that way (alongside C-6).
-   */
   denied(runId: string, denial: CapabilityDenial): void
-  /** The session a notice address names, if this app was given it with a call (#1161 item 1, `notices.ts`) */
   noticeSession(ref: AppRef, address: string): string | null
   call(
     ref: AppRef,
@@ -113,54 +54,20 @@ export type DeskApps = {
   ): Promise<{ status: string; result: CallToolResult | null; error: string | null }>
 }
 
-/** One capability the person denied — which app tried to do what (the exact wording shown in the question). The place to reverse it is that app's runs panel */
 export type CapabilityDenial = { app: AppRef; name: string; capability: string; text: string }
 
-/** Where an app call chain started: a session, or the app of the screen that started it */
 export type CapabilityOrigin = { kind: 'session'; sessionId: string } | { kind: 'view'; app: AppRef }
 
-/** The part of the broker's body the host's core fills in */
 export type BrokerHost = {
-  /** The default agent tool for this scope — the project's default tool for a project app, the Assistant's tool for a user-folder app */
   defaultAgentTool(projectId: string | null): string | null
-  /**
-   * Starts a new session under the app and mails it the task from the app (design §7), then answers at once. If the tool
-   * is unavailable (not installed, not logged in), throws with a reason — that reason is exactly the message the app receives.
-   */
   startAgent(req: AgentRunRequest): Promise<AgentRunResult>
-  /**
-   * Reads one piece of host data (D-3). Called only after the desk has already checked the name
-   * (against the closed list) and the declaration. The app decides the scope: a project app gets that
-   * project, a user-folder app gets the whole user. If it cannot be given (a user-folder app asking
-   * for git.status), this throws with a reason.
-   */
   hostData(name: HostCapability, app: AppRef): Promise<Record<string, unknown>>
-  /** The human-readable name of an agent tool — written into the question ("Claude Code") */
   agentLabel(tool: string): string
-  /**
-   * Mails a session that called the app, from the app, needing no reply (#1161 item 1, design §12). Throws with a reason the
-   * app reads when it cannot be sent (the session is gone)
-   */
   appNotice?(sessionId: string, text: string, app: { appId: string; projectId: string | null; name: string }): Promise<void>
-  /** The replies to mail `mailId` the app sent and where it stands (design §7, §12); null when it is not mail the app sent */
   appAnswers?(app: AppRef, mailId: string): Record<string, unknown> | null
-  /** Archives session `sessionId` when app `app` started it (design §7): what it answers, or why it is refused */
   appArchive?(app: AppRef, sessionId: string): Promise<{ archived: string } | { refused: string }>
 }
 
-/**
- * The app call chain limit (M4 D-5, design §7 "남김") — an app is code, and a loop in code runs hundreds of times before a
- * person ever sees it, and apps calling each other without end would spend the person's machine and usage. Sessions an app
- * starts are not counted (design §7: no cap, warnings only). So this is what the broker counts:
- *
- *   chain depth  an app call chain goes at most 3 hops — the app a screen (or session) calls is hop
- *                1, the app that app calls is hop 2, the app that one calls is hop 3. "The screen's
- *                app → an app that does the work → an app that supplies data" is the longest
- *                combination we design for. A chain deeper than that is more often a loop than a
- *                design. It is a constant, so it is easy to raise
- *   repetition   if the same (app, tool) appears again within one chain, it is refused — A.t → B.x →
- *                A.t is already a loop before it ever reaches the depth cap
- */
 const CHAIN_DEPTH_MAX = 3
 
 const CallAppArgs = z.object({
@@ -169,15 +76,6 @@ const CallAppArgs = z.object({
   args: z.record(z.string(), z.unknown()).optional(),
 })
 
-/**
- * A name an app calls another app by → the app (D-2). Same shape as the rule sessions use to resolve
- * an app (decision 4): a project app calls **its own project's app first**, then the user-folder app
- * of the same name, then the root app of that id (#1141): a project that is an app takes the
- * user-folder app's place, so an app that called a user-folder app by its id still reaches it once
- * it has moved into a project. Only when exactly one project's root app has that id: with two, there
- * is no basis for picking one. Another project's inner app is never reachable even under the same
- * name (trust differs per project, and its own project's sessions are its audience).
- */
 export function resolveCallTarget(asker: AppRef, id: string, has: (ref: AppRef) => boolean, roots: (id: string) => AppRef[] = () => []): AppRef | null {
   if (asker.projectId !== null) {
     const same = { projectId: asker.projectId, appId: id }
@@ -197,46 +95,20 @@ const RunAgentArgs = z.object({
   tool: z.string().optional(),
 })
 
-/** The visible shape of one remembered answer (`apps.permissions`) */
 export type CapabilityDecisionListed = { capability: string; text: string; decision: 'allow' | 'deny'; decidedAt: number; current: boolean }
 
-/** The text of a denial — this goes both into the app's result and its stderr. Also states how to reverse it */
 function deniedText(tool: BrokerToolName, appName: string, text: string): string {
   return `${tool} refused: the person did not allow ${appName} to ${text}. They can change this in the app's Runs panel (Permissions → Forget).`
 }
 
 const NOT_DECLARED = 'this app did not declare "uses": { "agent": … } in centralu.app.json — an app may run an agent only if its manifest says so'
 
-/**
- * One answer from the desk — the result to return to the app, and the outcome to record in the
- * ledger (D-6). `rejected` is policy blocking something (outside the declaration, not allowed by the
- * person, a limit), and `error` is the request being malformed or something going wrong while
- * resolving it (empty text, a bad schema, an agent failing). The runs panel shows these with
- * different words (refused / failed) — to someone fixing the app, "blocked" and "wrong" are
- * different things.
- *
- * `delegated` means call_app reached the called app. That app's own run row (caller kind `app`,
- * parent = the run that triggered this request) is already this request's record — the same event is
- * never written as two rows.
- */
 type Answer = { status: 'ok' | 'error' | 'rejected' | 'delegated'; result: CallToolResult }
 
 const refuse = (text: string): Answer => ({ status: 'rejected', result: { content: [{ type: 'text', text }], isError: true } })
 const fail = (text: string): Answer => ({ status: 'error', result: { content: [{ type: 'text', text }], isError: true } })
 const firstText = (r: CallToolResult): string => r.content.find((c): c is { type: 'text'; text: string } => c.type === 'text')?.text ?? ''
 
-/**
- * The ledger row for one broker request (D-6) — the requesting app's `broker` row, with its parent
- * being the run that triggered it. Kept in the same table as a tool call's row, under the same rules
- * (arguments as a masked summary and a hash, original text kept only for failures). So following one
- * app's ledger down from the root reads as a single chain: "the tool the screen pressed → the agent
- * the app requested".
- *
- * A row is created the first time it is needed (`open`) — for run_agent and host_data, as soon as the
- * request arrives (an agent can run for minutes, and a running row has to be visible), and for
- * call_app, only if it ends without ever reaching the called app (if it does reach it, that app's own
- * row is the record).
- */
 function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName | typeof NOTICE_TOOL, args: Record<string, unknown>, parentRunId: string | null, redact: (text: string) => string): RunRow {
   return new RunRow(
     ledger,
@@ -246,7 +118,6 @@ function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName |
       appId: app.appId,
       kind: 'broker',
       tool,
-      // The requester is this app — who started the chain comes from walking up through parents
       callerKind: 'app',
       callerSessionId: null,
       parentRunId,
@@ -257,12 +128,6 @@ function brokerRow(ledger: RunLedger | null, app: AppRef, tool: BrokerToolName |
   )
 }
 
-/**
- * Checks a requested tool against the declaration (D-1). `true` allows only the person's default
- * agent, and a list allows only the tools it names. A request that names no tool resolves to the
- * default tool — if the default is not in the list, it resolves to the list's first tool instead (it
- * never resolves outside the declaration).
- */
 function pickAgentTool(declared: boolean | string[] | undefined, requested: string | undefined, fallback: string | null): { tool: string } | { error: string } {
   if (declared === true) {
     if (!fallback) return { error: NO_AGENT_ADAPTER }
@@ -288,21 +153,13 @@ export class BrokerDesk {
   constructor(
     private apps: DeskApps,
     private book: CapabilityBook,
-    /** Where a row is kept per request (D-6) — the same thing as the runtime's run ledger. Nothing is kept if absent */
     private ledger: RunLedger | null = null,
   ) {}
 
-  /** The host's core fills in the body (`SessionAppWiring.attachRuntime`). Empties it if null */
   attach(host: BrokerHost | null): void {
     this.host = host
   }
 
-  /**
-   * Runs one request all the way through — and **records a row no matter how it ends** (D-6). A
-   * denial, a failure, a cancellation, all of them. This is where the person building the requesting
-   * app reads "why didn't the agent run" in the runs panel, and where a person reads "what did this
-   * app do in my name".
-   */
   async handle(app: DeskApp, tool: BrokerToolName, args: Record<string, unknown>, call: BrokerCall): Promise<CallToolResult> {
     const row = brokerRow(this.ledger, app.ref, tool, args, call.parentRunId, this.apps.redactor(app.ref))
     if (tool !== 'call_app') row.open()
@@ -317,25 +174,11 @@ export class BrokerDesk {
     }
   }
 
-  /**
-   * A request the gatekeeper never accepted is also a row (D-6) — either there was no run id, or the
-   * presented id was not open for this app. There is no parent: recording the presented id as the
-   * parent would let an app nest a row into someone else's chain with a made-up id. The presented id
-   * survives only inside the reason text.
-   */
   refused(app: DeskApp, tool: BrokerToolName, args: Record<string, unknown>, why: string): void {
     brokerRow(this.ledger, app.ref, tool, args, null, this.apps.redactor(app.ref)).close('rejected', why)
   }
 
-  /**
-   * Mail an app sends a session that called it (#1161 item 1, `notify`, design §12: one path with mail), needing no reply — a
-   * request besides `busy` and `answers` without a run id: the app's queue or timer speaks when nothing is calling it. Only
-   * with `uses.notices` declared, and only to an address it was given with a call (`notices.ts`). Recorded as a run row with
-   * no parent, sent or refused, so the person reads in the app's Runs panel what it told which session. Answers the refusal,
-   * or null once sent.
-   */
   async notice(app: DeskApp, address: string, text: string): Promise<string | null> {
-    // The session it names, recorded with the text: which session the app told what
     const sessionId = this.apps.noticeSession(app.ref, address)
     const row = brokerRow(this.ledger, app.ref, NOTICE_TOOL, { session: sessionId, text }, null, this.apps.redactor(app.ref))
     const refuse = (why: string) => {
@@ -358,25 +201,17 @@ export class BrokerDesk {
     return null
   }
 
-  /** Archives a session the app started (design §7, `archive`): only with `uses.agent` declared, as only then can it have started one */
   async archive(app: DeskApp, sessionId: string): Promise<{ archived: string } | { refused: string }> {
     const declared = app.manifest.uses.agent
     if (!declared || (Array.isArray(declared) && declared.length === 0)) return { refused: `archive refused: ${NOT_DECLARED}` }
     return (await this.host?.appArchive?.(app.ref, sessionId)) ?? { refused: 'archive is unavailable: this Centralu has no agent sessions' }
   }
 
-  /** The replies to a mail app `ref` sent, and where it stands (design §7, `answers`): the host reads only the app's own mail */
   answers(ref: AppRef, mailId: string): { answers: Record<string, unknown> } | { refused: string } {
     const answers = this.host?.appAnswers?.(ref, mailId)
     return answers ? { answers } : { refused: `answers refused: ${JSON.stringify(mailId)} is not a mail this app sent` }
   }
 
-  /**
-   * `host_data` (D-3) — only a name from the closed list, and only one the manifest listed in
-   * `uses.host`. Both default to refusal: a name outside the list is not a capability at all, and one
-   * the manifest never listed is a capability it declared it would not use. The answer is one JSON
-   * value (the same text as `structuredContent`).
-   */
   private async hostData(app: DeskApp, raw: Record<string, unknown>, call: BrokerCall): Promise<Answer> {
     const parsed = HostDataArgs.safeParse(raw)
     if (!parsed.success) return fail(`host_data: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
@@ -396,16 +231,11 @@ export class BrokerDesk {
     return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } }
   }
 
-  /**
-   * `run_agent` (D-1, design §7) — checking the declaration and choosing a tool, then the host starts a session whose work is
-   * a mail from the app, and the app has the session and mail ids at once. The text's length is the mailbox's rule.
-   */
   private async runAgent(app: DeskApp, raw: Record<string, unknown>, call: BrokerCall, row: RunRow): Promise<Answer> {
     const parsed = RunAgentArgs.safeParse(raw)
     if (!parsed.success) return fail(`run_agent: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
     const { task, choices, tool: requested } = parsed.data
     if (!task.trim()) return fail('run_agent needs a task')
-    // The declaration is checked first — an app that never declared this is refused for the same reason no matter what the host could lend it
     const declared = app.manifest.uses.agent
     if (!declared || (Array.isArray(declared) && declared.length === 0)) return refuse(`run_agent refused: ${NOT_DECLARED}`)
     const host = this.host
@@ -423,16 +253,6 @@ export class BrokerDesk {
     return { status: 'ok', result: { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out } }
   }
 
-  /**
-   * `call_app` (D-2) — only the agent-facing (`model`) tools of an app listed in `uses.apps`, under
-   * the same scoping rule as a session.
-   *
-   * The call itself goes through the runtime's one path (caller `app`, parent = the run that
-   * triggered this request). So audience checking (a screen-only tool is refused), refusing an
-   * untrusted or stopped app, run ids, and the ledger all happen exactly as they would for any other
-   * call, and this call is cancelled too if the parent run ends or is cancelled. The called app's
-   * answer is returned as-is — if it answered with a failure, it stays a failure.
-   */
   private async callApp(app: DeskApp, raw: Record<string, unknown>, call: BrokerCall): Promise<Answer> {
     const parsed = CallAppArgs.safeParse(raw)
     if (!parsed.success) return fail(`call_app: ${parsed.error.issues.map((i) => i.message).join('; ')}`)
@@ -455,7 +275,6 @@ export class BrokerDesk {
             : `call_app: there is no app "${id}" in this project or in your user folder, and no project is an app called that`,
       )
     }
-    // Runaway prevention (D-5)
     const path = this.apps.chain(call.parentRunId)
     const shown = [...path, { ref: target, tool }].map((p) => `${p.ref.appId}.${p.tool}`).join(' → ')
     if (path.some((p) => sameApp(p.ref, target) && p.tool === tool)) {
@@ -471,18 +290,11 @@ export class BrokerDesk {
     const denied = this.permit('call_app', app, { kind: 'app', target }, `call the app "${this.apps.name(target)}"${where}`, call)
     if (denied) return denied
     const o = await this.apps.call(target, tool, args ?? {}, { kind: 'app', parentRunId: call.parentRunId }, { signal: call.signal })
-    // From here, the record is the called app's own row (`Answer`'s delegated). If the called app answered, its answer is returned as-is (if it was a failure, it stays a failure)
     if (o.result) return { status: 'delegated', result: o.status === 'ok' ? o.result : { ...o.result, isError: true } }
     const how = o.status === 'cancelled' ? 'was cancelled' : o.status === 'rejected' ? 'was refused' : 'failed'
     return { status: 'delegated', result: { content: [{ type: 'text', text: `call_app: ${id}.${tool} ${how} — ${o.error ?? 'no reason was given'}` }], isError: true } }
   }
 
-  /**
-   * Capability approval (D-4, #2237): returns the result to give the app if denied, or null if allowed. A remembered deny
-   * (or any word but `allow`, #384) refuses until forgotten. Otherwise the request runs with no card: the declaration is
-   * the consent, read where it is enforced (an app runs only once the person trusted it with its `uses`), and an app's
-   * risky tools card where the calling session's preset asks (`asksAbout`, owner 12-06 Q4)
-   */
   private permit(tool: BrokerToolName, app: DeskApp, capability: Capability, text: string, call: BrokerCall): Answer | null {
     const key = capabilityKey(capability)
     const known = this.book.get(app.ref, key)
@@ -491,7 +303,6 @@ export class BrokerDesk {
     return refuse(deniedText(tool, app.name, text))
   }
 
-  /** The remembered denies for one app (D-4), shown and forgettable in the runs panel: the only answer `permit` still reads */
   permissions(ref: AppRef): (CapabilityDecisionListed)[] {
     return this.book
       .list(ref)

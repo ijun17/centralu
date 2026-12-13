@@ -3,17 +3,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * Resume works like Claude's — we do not make the person wait for it (dogfooding: the same 122MB
- * thread took 3 seconds in the CLI, 13+ seconds on our path. The cost of thread/resume re-reading
- * the file belongs to codex, but paying that cost in front of a "Waking…" screen was our own choice).
- *
- * Three contracts guarded here:
- *  1. For a large thread, the handle comes out first after 3 seconds — a message waits in the ready queue until delivered
- *  2. A lock error is thrown as-is within the 3-second window — this keeps the screen's "open elsewhere" note
- *  3. When a background resume fails, it does not go quietly to sleep — the sessions module retires it via adapter_crashed
- *     (or conversation_locked, when the failure is the lock)
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
   hang: new Set<string>(),
@@ -69,16 +58,14 @@ describe('codex lazy resume — like Claude', () => {
       (e) => events.push(e),
     )
     const waited = Date.now() - t0
-    expect(waited).toBeGreaterThanOrEqual(2900) // the window for catching a lock error
-    expect(waited).toBeLessThan(6000) // does not wait past that — that is the entire point of this feature
-    expect(h.externalId).toBe('big-thread') // resume already knows the id — it must be possible to persist it immediately
+    expect(waited).toBeGreaterThanOrEqual(2900)
+    expect(waited).toBeLessThan(6000)
+    expect(h.externalId).toBe('big-thread')
 
-    // A message sent before resume finishes waits in the queue
     h.send('message sent before it woke up')
     await tick()
     expect(methods()).not.toContain('turn/start')
 
-    // Once resume finishes, the queue flows
     state.resolvers.get('thread/resume')!({ thread: { id: 'big-thread' } })
     await tick()
     await tick()
@@ -87,11 +74,6 @@ describe('codex lazy resume — like Claude', () => {
     expect(events.some((e) => e.type === 'error')).toBe(false)
   })
 
-  /*
-   * Before resume finishes, there is no turn to stop (#168). The old Stop did nothing, and a
-   * message queued up behind it went out as turn/start once resume finished — the turn started
-   * after the person had already stopped it.
-   */
   it('a Stop pressed before resume finishes reclaims the queued message, and a message sent after it still goes out (#168)', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
@@ -122,12 +104,6 @@ describe('codex lazy resume — like Claude', () => {
     ).rejects.toThrow(/already open elsewhere/)
   })
 
-  /*
-   * The lock error past the 3-second window (#168, item 5). It used to become adapter_crashed,
-   * losing the code the fork offer is drawn from, and a message queued meanwhile raised the same
-   * failure a second time as `internal`. The rejection text is codex-cli 0.153.4's (measured
-   * 2026-10-03: -32600 from a second app-server resuming a held thread).
-   */
   it('a lock error after the window keeps conversation_locked, said once, naming the message it swallowed (#168)', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
@@ -155,12 +131,6 @@ describe('codex lazy resume — like Claude', () => {
     expect(methods()).not.toContain('turn/start')
   })
 
-  /*
-   * Closed while it was still waking (#428): the person moved on, a swap retired the handle. The real client rejects
-   * the pending thread/resume when it is disposed, so ready fails after `closed` is set, and both places that used to
-   * speak for the messages stayed quiet (send's catch defers to watchBackgroundStart, which returns once closed). The
-   * screen showed them as sent; Claude's rule is that a message is never dropped silently.
-   */
   it('closing it while it wakes says the messages sent meanwhile were not delivered, once', { timeout: 10_000 * SLOW }, async () => {
     state.hang.add('thread/resume')
     const events: NormalizedEvent[] = []
@@ -185,7 +155,6 @@ describe('codex lazy resume — like Claude', () => {
     expect(methods()).not.toContain('turn/start')
   })
 
-  // The same when the resume outlives its cap: the crash that retires the handle names the messages, once
   it('a resume past its cap names the messages sent meanwhile in the crash, once', { timeout: 10_000 * SLOW }, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {

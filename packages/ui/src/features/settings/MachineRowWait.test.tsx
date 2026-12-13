@@ -5,7 +5,6 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../store/store.js'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 
-/* #1579: the row of an update that waits, drawn from a seeded machine (the store is read as in ReconnectRow.test.tsx) */
 let state: Partial<AppState> = {}
 vi.mock('../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../store/store.js')>()
@@ -13,7 +12,6 @@ vi.mock('../../store/store.js', async (importOriginal) => {
   return { ...real, useStore: Object.assign(useStore, real.useStore) }
 })
 
-// Only what the row's loaders ask of it; a static render runs none of them
 const platform = { machines: { hubAuto: async () => null } } as unknown as Platform
 
 const { MachineRow } = await import('./MachinesSection.jsx')

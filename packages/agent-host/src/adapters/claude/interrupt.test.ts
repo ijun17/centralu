@@ -4,26 +4,12 @@ import { SLOW } from '../../../../../tooling/test-timing.js'
 import type { CanUseTool, QueryOptions } from './claude-sdk-fake.test-helpers.js'
 import { recordedWhere } from './recorded.test-helpers.js'
 
-/**
- * What Stop leaves behind (#168). The CLI closes an interrupted turn with an
- * `error_during_execution` result — if that result is treated as a failure marker, a turn the
- * person stopped on purpose gets recorded as "Turn failed". If the stop happens mid-write, the
- * assistant message for that chunk never arrives, and the "body already went out as deltas" flag
- * that got set at that point must not also cause the next turn's whole-response message to be
- * dropped.
- *
- * The SDK is swapped for a fake, and the test pushes the CLI's messages in one by one to run the
- * whole of the adapter's loop.
- */
 const cli = vi.hoisted(() => {
   const inbox: unknown[] = []
   let wake: (() => void) | null = null
-  /** How the stream stops, once the test ends it: done (the process exited) or a throw (it failed) */
   const state = { ending: null as { error?: Error } | null }
   return {
-    /** What the SDK's interrupt answers; a test replaces it, `afterEach` puts back the one that confirms at once */
     interrupt: async (): Promise<unknown> => undefined,
-    /** What the adapter wrote to the CLI, and the permission callback it passed */
     written: [] as Record<string, unknown>[],
     canUseTool: null as CanUseTool | null,
     push(m: unknown) {
@@ -40,7 +26,6 @@ const cli = vi.hoisted(() => {
       state.ending = null
       for (;;) {
         while (inbox.length > 0) yield inbox.shift()
-        // Widened: set by `end` while this generator waits, which narrowing cannot see
         const ending = state.ending as { error?: Error } | null
         if (ending?.error) throw ending.error
         if (ending) return
@@ -69,12 +54,10 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 const { ClaudeAdapter } = await import('./index.js')
 
 const tick = () => new Promise((r) => setTimeout(r, 5))
-// What the CLI sent (recordings/*/interrupt*.jsonl): a streamed piece of text, and the ending of a turn that was stopped
 const [recordedDelta] = recordedWhere('interrupt', (m) => m.type === 'stream_event' && (m.event as { delta?: { type?: string } }).delta?.type === 'text_delta') as unknown as { event: { delta: object } }[]
 const delta = (text: string) => ({ ...recordedDelta, event: { ...recordedDelta!.event, delta: { type: 'text_delta', text } } })
 const [interrupted] = recordedWhere('interrupt-tool', (m) => m.type === 'result' && m.subtype === 'error_during_execution')
 
-/** The session's state after these events, from idle, through the shared state machine; an illegal move is a failure */
 const stateOf = (events: NormalizedEvent[]): SessionState => {
   let state: SessionState = 'idle'
   for (const e of events) {
@@ -107,7 +90,6 @@ describe('stopping a turn in Claude (#168)', () => {
     expect(errors()).toEqual([])
     expect(events.at(-1)).toMatchObject({ type: 'state_change', state: 'waiting_input', reason: 'interrupted' })
 
-    // The same ending for a turn that was not stopped is a failure — the flag is only consumed once.
     handle.send('again')
     cli.push(interrupted)
     await tick()
@@ -131,10 +113,9 @@ describe('stopping a turn in Claude (#168)', () => {
     cli.push(delta('half-written text'))
     await tick()
     handle.interrupt()
-    cli.push(interrupted) // The assistant message for the partial block never arrives.
+    cli.push(interrupted)
     await tick()
 
-    // A whole-response message that arrives without any deltas (e.g., a local response like /usage).
     handle.send('/usage')
     cli.push({ type: 'assistant', parent_tool_use_id: null, message: { role: 'assistant', content: [{ type: 'text', text: 'Usage 42%' }] } })
     await tick()
@@ -143,13 +124,6 @@ describe('stopping a turn in Claude (#168)', () => {
   })
 })
 
-/**
- * Stopped is said only once the CLI says so (#1060). `interrupt()` used to emit waiting_input/interrupted before the
- * SDK's interrupt had answered, so a rejected interrupt showed the turn as stopped while the CLI kept working. A Stop
- * that has not taken effect is a notice, not an error: an error moves the session to `error`, which ends the turn for
- * the host, and the confirmation that may still come (`waiting_input`) is not a move `error` allows. So the states are
- * read through the state machine itself (`transition`), as the host and the window apply them.
- */
 describe('a Stop Claude has not confirmed (interrupt)', () => {
   afterEach(() => {
     cli.interrupt = async () => undefined
@@ -158,7 +132,6 @@ describe('a Stop Claude has not confirmed (interrupt)', () => {
     events.filter((e) => e.type === 'state_change' && e.state === 'waiting_input' && e.reason === 'interrupted')
   const stopNotices = (events: NormalizedEvent[]) =>
     events.flatMap((e) => (e.type === 'notice' && e.label === STOP_NOT_CONFIRMED_LABEL ? [e.text] : []))
-  /** A turn running: sent, and the model's first words arrived */
   async function running(options: ConstructorParameters<typeof ClaudeAdapter>[0] = {}) {
     const s = await session(options)
     s.handle.send('do a long task')
@@ -197,7 +170,6 @@ describe('a Stop Claude has not confirmed (interrupt)', () => {
     expect(stateOf(events)).toBe('working')
     expect(errors()).toEqual([])
     expect(stopNotices(events)).toEqual(['Could not stop: the control request was lost. The turn is still running.'])
-    // The CLI went on, and the turn's ending is not taken for our stop: an error_during_execution is a failure again
     cli.push(delta(' and more'))
     cli.push(interrupted)
     await tick()
@@ -212,7 +184,6 @@ describe('a Stop Claude has not confirmed (interrupt)', () => {
     handle.interrupt()
     cli.push(interrupted)
     await vi.waitFor(() => expect(stoppedStates(events)).toHaveLength(1), { timeout: 5_000 * SLOW })
-    // The bound has passed by now, and the turn it waited on is over: nothing says it could not stop
     await new Promise((r) => setTimeout(r, 60))
     expect(stopNotices(events)).toEqual([])
     expect(stateOf(events)).toBe('waiting_input')
@@ -256,10 +227,8 @@ describe('a Stop Claude has not confirmed (interrupt)', () => {
       vi.advanceTimersByTime(6_000)
       handle.interrupt()
       expect(answers).toHaveLength(2)
-      // 10 s after the first Stop: had the second started the bound again, nothing would be said for 6 s more
       vi.advanceTimersByTime(4_001)
       expect(stopNotices(events)).toHaveLength(1)
-      // And no second bound runs behind it: a timer of the second Stop's own would speak at 16 s
       vi.advanceTimersByTime(6_500)
       expect(stopNotices(events)).toHaveLength(1)
       expect(stateOf(events)).toBe('working')
@@ -283,7 +252,6 @@ describe('a Stop Claude has not confirmed (interrupt)', () => {
       handle.interrupt()
       vi.advanceTimersByTime(10_001)
       expect(stopNotices(events)).toHaveLength(1)
-      // Pressed again: the window says "Stopping…" again, so the bound has to be said again if nothing answers
       handle.interrupt()
       vi.advanceTimersByTime(9_000)
       expect(stopNotices(events)).toHaveLength(1)
@@ -316,7 +284,6 @@ describe('a Stop Claude has not confirmed (interrupt)', () => {
     handle.interrupt()
     for (const m of ending) cli.push(m)
     await tick()
-    // stateOf fails on an illegal move: waiting_input after error or limited would be one
     expect(['error', 'limited']).toContain(stateOf(events))
     expect(stoppedStates(events)).toEqual([])
     await new Promise((r) => setTimeout(r, 60))
@@ -342,11 +309,6 @@ describe('a Stop Claude has not confirmed (interrupt)', () => {
   })
 })
 
-/**
- * Every turn ends (#1829): whatever is lost or cut on the way, a session the CLI has no turn open for, or with no process,
- * does not read as in a turn. Each case drives the CLI through its steps; after each one that leaves the CLI with no open turn,
- * the session's state, read through the shared state machine, is out of its turn by the time the adapter has spoken.
- */
 describe('every turn ends (#1829)', () => {
   const said = (uuid: string, text: string) => ({ type: 'assistant', user_message_uuid: uuid, parent_tool_use_id: null, message: { id: `m-${uuid}`, role: 'assistant', content: [{ type: 'text', text }] } })
   const ended = (uuids: string[]) => ({ type: 'result', subtype: 'success', is_error: false, result: '', user_message_uuids: uuids, modelUsage: {} })
@@ -380,7 +342,6 @@ describe('every turn ends (#1829)', () => {
       for (const [what, act, turnOpen] of steps) {
         act(handle)
         await tick()
-        // An open turn is checked too, so a case that never reached its fault does not pass
         await vi.waitFor(() => expect(isInTurn(stateOf(events)), `after: ${what}`).toBe(turnOpen), { timeout: 2_000 * SLOW })
       }
       await handle.dispose()

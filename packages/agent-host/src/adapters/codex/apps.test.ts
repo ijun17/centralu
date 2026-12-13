@@ -9,20 +9,11 @@ import type { CreateSessionOpts, SessionHandle, SessionToolCalls } from '../cont
 import { servedTools } from '../../tools/runner.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * External apps of a Codex session (#2231): reached through Centralu's bridge and its `app` tool, never a bridge per app, so
- * an app that comes mid-thread needs no restart.
- *
- * The fake is a single app-server client: it records the requests we send (thread settings) and simulates server requests
- * (elicitation). The app side is the real runtime and real apps.
- */
-
 type Req = { method: string; params: Record<string, unknown> }
 type Fake = {
   requests: Req[]
   responses: { id: number | string; payload: unknown }[]
   trigger(r: { id: number | string; method: string; params?: unknown }): void
-  /** Simulates an app-server notification (item/started, etc.) */
   note(n: { method: string; params?: unknown }): void
 }
 
@@ -72,7 +63,6 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
   state.instances.length = 0
   events = []
   handle = await new CodexAdapter({ git: NO_GIT }).createSession(
-    // A project's app only attaches in a trusted project (decision 4) — matching what the sessions module passes, this session belongs to a trusted project
     { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluBridge: BRIDGE, ...over },
     (e) => events.push(e),
   )
@@ -90,7 +80,6 @@ beforeEach(() => {
   w.plant('p2', 'other')
   w.plant('user', 'helper')
   w.rt.refresh()
-  // So a call that never finds its match (B-1) is not waited on for too long — the product's own value is 5 seconds
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
@@ -101,7 +90,6 @@ afterEach(async () => {
   await w.dispose()
 })
 
-/** An ordinary session's tools; the bridge runs them, never this adapter */
 const tools: SessionToolCalls = { role: 'session', served: () => servedTools('session'), run: async () => ({ text: '' }) }
 
 describe("thread/start — Centralu's bridge alone, whatever apps the session has (#2231)", () => {
@@ -150,11 +138,6 @@ describe('elicitation — only our own server is accepted; no app stands behind 
   })
 })
 
-/**
- * **Stopping cuts every app call this session made — even with no turn running.** A call that already returned early past
- * 240 seconds keeps running even after the turn ends. The bridge does not make this decision, so the host's adapter cuts
- * it off. An `app` call comes in through the session's live attachment (`liveFor`) — this test calls through that too.
- */
 describe('stopping a session also stops its app calls — Codex', () => {
   it("interrupt cancels this session's app calls even with no turn running", async () => {
     const c = await start(WORKER)
@@ -163,7 +146,6 @@ describe('stopping a session also stops its app calls — Codex', () => {
     handle!.interrupt()
     expect((await p).isError).toBe(true)
     await kit.until(() => w.records('notes').some((r) => r.t === 'aborted'), Boolean)
-    // Nothing was sent to Codex since there was no turn — the host is what stopped it
     expect(c.requests.some((r) => r.method === 'turn/interrupt')).toBe(false)
   })
 
@@ -177,11 +159,6 @@ describe('stopping a session also stops its app calls — Codex', () => {
   })
 })
 
-/**
- * The card on the in-conversation screen (M4 B-1) — Codex. A call coming in through the bridge does not know the card id.
- * The `item/started` of an `app` call (mcpToolCall on the centralu server, with the app, tool and arguments inside it) is
- * recorded by the attachment layer, and the bridge's call is matched against it.
- */
 describe('the in-conversation screen card id — Codex', () => {
   const mcpItem = (id: string, server: string, args: unknown, status = 'inProgress') => ({
     threadId: 'thread-1',
@@ -204,10 +181,8 @@ describe('the in-conversation screen card id — Codex', () => {
     hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 150 })
     hub.onCall((c) => ids.push(c.callId))
     const c = await start(WORKER)
-    // A call refused before it ran — starts and ends immediately
     c.note({ method: 'item/started', params: mcpItem('call_denied', 'centralu', poke(8)) })
     c.note({ method: 'item/completed', params: mcpItem('call_denied', 'centralu', poke(8), 'failed') })
-    // A call from a child thread, one to a server of the same tool name that is not ours, and one naming an app this session lacks
     c.note({ method: 'item/started', params: { ...mcpItem('call_child', 'centralu', poke(8)), threadId: 'thread-child' } })
     c.note({ method: 'item/started', params: mcpItem('call_other', 'elsewhere', poke(8)) })
     c.note({ method: 'item/started', params: mcpItem('call_missing', 'centralu', poke(8, 'other')) })

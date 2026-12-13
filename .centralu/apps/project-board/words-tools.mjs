@@ -1,4 +1,3 @@
-// The private word list: private_words and edit_private_words.
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { GitHubError } from './github.mjs'
 import { answering, serially } from './handlers.mjs'
@@ -6,7 +5,6 @@ import { answer } from './reply.mjs'
 import { normalizeWords } from './rules.mjs'
 import { plural } from './util.mjs'
 
-// The private word list: in the data folder, never in the repository (owner decision, 2026-10-06)
 const WORDS_FILE = 'private-words.json'
 const WORDS_MAX = 500
 let words = null
@@ -53,7 +51,6 @@ export const tools = {
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    // One at a time like every other write: each edit reads the list and writes it whole
     handler: serially(
       answering(async (args) => {
         const r = await editPrivateWords(args)

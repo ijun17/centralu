@@ -6,11 +6,6 @@ import { Modal } from '../../components/Modal.jsx'
 import { Button } from '../../components/Button.jsx'
 import { TextField } from '../../components/TextField.jsx'
 
-/**
- * Adds an existing folder on a linked machine as a project (#82). The picker cannot see that machine's disk, so the path
- * is typed in its terms (`/home/me/app`, `C:\Users\me\app`, a WSL path); its host checks it. No "Create a new folder":
- * everywhere a project is an existing folder or a new app.
- */
 export function AddRemoteProjectDialog({ machine, onClose }: { machine: string; onClose: () => void }) {
   const name = useMachineName(machine)
   const addProject = useStore((s) => s.addProject)
@@ -30,7 +25,6 @@ export function AddRemoteProjectDialog({ machine, onClose }: { machine: string; 
             await addProject(path.trim(), machine)
             onClose()
           } catch (err) {
-            // Kept in the dialog, with the typed path: a toast would vanish and take the reason with it
             setError(errorMessage(err))
           } finally {
             setBusy(false)

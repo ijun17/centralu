@@ -3,7 +3,6 @@ import { MockPlatform } from './index.js'
 import { seedDemo } from './demo.js'
 
 describe('the demo scene', () => {
-  // "Next waiting" takes the newest wait (ties by session id): an approval raised first loses if a tick falls between
   it('raises the approval after the question, so the shortcut for the next waiting item lands on the approval', async () => {
     const m = new MockPlatform()
     const raised: string[] = []

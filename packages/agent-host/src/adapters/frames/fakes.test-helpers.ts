@@ -8,13 +8,6 @@ import { osOf } from '../../machines/machines.test-helpers.js'
 import { TOOL_USAGE } from '../../usage/usage.test-helpers.js'
 import type { AppsPort, SessionsPort } from '../../sessions/port.js'
 
-/**
- * What a recorded session is given in place of a host (#1498): Centralu's own tools and an attached app, answered with fixed words.
- * The tool being recorded is real (its calls, its tool names, how it reads an answer); the host behind the tools is not, so a
- * recording made with these holds the shape of Centralu's tool results but not the data a host would put in them. The
- * answers are fixed so that a replay sends the recording's own lines.
- */
-
 const SESSION = { sessionId: '5e550000-0000-4000-8000-0000000000d0', sessionName: 'Docs worker', tool: 'claude' } as const
 const SELF = '5e550000-0000-4000-8000-0000000000a0'
 
@@ -22,7 +15,6 @@ const ASKED = { id: 'm1', sender: 'session:h/5e550000-0000-4000-8000-0000000000d
 const ROW = { messageId: 'm1', recipient: 'session:h/5e550000-0000-4000-8000-0000000000a0', recipientProject: null, via: null, dueAt: 0, attemptAt: null, deliveredAt: 0, readAt: null, held: null, attempts: 0, lastError: null, givenAgainAt: null, turnSeq: null, settled: null, settledAt: null, answerId: null, reminded: 0, remindedAt: null, releasedAt: null, releasedWhy: null, toldAt: null }
 const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [ROW], answer: false }
 
-/** The recorded session's mailbox: one mail from the docs worker that needs its reply */
 const fakeMailbox: MailPort = {
   view: () => ({ me: ROW.recipient, starter: null, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null, owed: () => null }),
   send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? ('sessionId' in input.to ? input.to.sessionId : input.to.shownId) : input.to, owed: null }),
@@ -33,7 +25,6 @@ const fakeMailbox: MailPort = {
   find: async () => [ITEM],
 }
 
-/** The ports the scenarios call, answered with fixed words */
 function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
   return {
     mail: fakeMailbox,
@@ -57,14 +48,12 @@ function fakePorts(apps?: SessionApps & SessionAppTools): Ports {
   }
 }
 
-/** What a recorded session's tools reach: the ports a test gives; a call to one it did not give fails */
 export type Ports = { mail?: MailPort; sessions?: Partial<Omit<SessionsPort, 'directory'>>; apps?: Partial<AppsPort> }
 
 const missing = (what: string) => () => {
   throw new Error(`not given: ${what}`)
 }
 
-/** The fake world's sessions: the session itself and the one it mails and reads */
 const directory: SessionDirectory = {
   here: () => [
     { id: SELF, name: 'recorded', project: 'demo', state: 'working', isAssistant: false, startedBy: null },
@@ -79,10 +68,6 @@ const directory: SessionDirectory = {
   }),
 }
 
-/**
- * Centralu's tools of an ordinary session (`session` role) as a host serves them: the real tools over the ports given. What the
- * tools answer is this repository's code, what they reach is `ports`; `dir`: the sessions their names resolve among
- */
 export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: SessionDirectory } = {}): SessionToolCalls {
   const sessionId = o.sessionId ?? SELF
   const s = ports.sessions ?? {}
@@ -107,28 +92,17 @@ export function toolCallsOver(ports: Ports, o: { sessionId?: string; dir?: Sessi
   }
 }
 
-/** The tools of an ordinary session over the fixed operations above. `apps`: the session's attached apps */
 export function fakeCentraluTools(apps?: SessionApps & SessionAppTools): SessionToolCalls {
   return toolCallsOver(fakePorts(apps))
 }
 
-/** What a stand-in tool was handed: the tool's name and the arguments the call carried */
 export type Handed = { tool: string; args: unknown }
 
-/**
- * The tools a host answered for in a recording made through one (`host: true`), noting each call that reaches the session's door in
- * `handed`: a call that never reached it, or reached it with other arguments, shows there. The words of the answer are not the
- * recording's, which a replay does not compare.
- */
 export function notingCentraluTools(handed: Handed[]): SessionToolCalls {
   const base = fakeCentraluTools()
   return { role: base.role, served: base.served, run: (name, input, call) => (handed.push({ tool: name, args: input }), base.run(name, input, call)) }
 }
 
-/**
- * A session's one app with one read-only tool, as its live attachment hands it to an adapter (`SessionApps`) and to
- * Centralu's `app` tool (`SessionAppTools`, #2231)
- */
 export function fakeApps(): SessionApps & SessionAppTools {
   const server = 'app-weather'
   const tools = [

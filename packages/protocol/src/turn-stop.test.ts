@@ -24,10 +24,8 @@ describe('turnStop: why the last turn stopped, from what the host said (#698, #1
   it("is a plain stop once nothing continues it, with a limit's reset when the host knows it", () => {
     expect(stop('error', { reason: 'limit', at: 1, resetAt: 5 })).toEqual({ kind: 'stopped', reason: 'limit', resetAt: 5, error: true })
     expect(stop('error', { reason: 'limit', at: 1 })).toEqual({ kind: 'stopped', reason: 'limit', error: true })
-    // A limit wait with no time is no wait (`waitStands`)
     expect(stop('limited', { reason: 'limit', at: 1, autoContinue: { tries: 0 } })).toEqual({ kind: 'stopped', reason: 'limit', error: false })
     expect(stop('idle', { reason: 'quit', at: 1 })).toEqual({ kind: 'stopped', reason: 'quit', error: false })
-    // A reset belongs to a limit only
     expect(stop('error', { reason: 'network', at: 1, resetAt: 5 })).toEqual({ kind: 'stopped', reason: 'network', error: true })
   })
 

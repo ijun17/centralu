@@ -1,7 +1,3 @@
-/**
- * docs/reuse-index.md lists the helpers the shared packages export (#2626), for a session to search before it writes one: it
- * has to be the one the code gives, or it sends sessions to helpers that are gone and hides the new ones.
- */
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import ts from 'typescript'

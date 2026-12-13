@@ -6,10 +6,6 @@ import { ENTRIES, NO_ENTRY_YET } from '../apps/web/src/design/entries.js'
 import { SLOW } from './test-timing.js'
 import { WINDOW_BUILDS, windowChunks } from './window-build.test-helpers.js'
 
-/**
- * The design gallery (apps/web/design.html, apps/web/src/design/, the *.gallery.tsx entries beside the components): a dev
- * page whose entries every shared component has, drawn from the tokens and never a copy of them, and left out of the app
- */
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const GALLERY = 'apps/web/src/design/'
 const COMPONENTS = 'packages/ui/src/components/'
@@ -17,7 +13,6 @@ const isGallery = (id: string) => id.replaceAll('\\', '/').includes(GALLERY) || 
 
 describe.each(Object.entries(WINDOW_BUILDS))('the %s window build', (_, config) => {
   it('holds no module of the design gallery', async () => {
-    // Not vacuous: the gallery is there to be left out
     expect(existsSync(at(`${GALLERY}main.tsx`)) && existsSync(at(`${COMPONENTS}Button.gallery.tsx`))).toBe(true)
     const modules = (await windowChunks(config, { minify: false })).flatMap((c) => c.moduleIds)
     expect(modules.length).toBeGreaterThan(0)
@@ -25,7 +20,6 @@ describe.each(Object.entries(WINDOW_BUILDS))('the %s window build', (_, config) 
   }, 60_000 * SLOW)
 })
 
-/** Every PascalCase function or constant a file of components/ exports: a component, an icon */
 const componentExports = (): string[] =>
   readdirSync(at(COMPONENTS))
     .filter((f) => /\.tsx?$/.test(f) && !/\.(test|gallery)\.tsx?$/.test(f))

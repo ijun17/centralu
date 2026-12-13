@@ -2,13 +2,7 @@ import { autoContinueOf } from '@cc/protocol/client'
 import { useStore } from '../../store/store.js'
 import { SettingToggle } from './SettingToggle.jsx'
 
-/**
- * "Continue after a usage limit resets" and "Continue when the network is back" (#1415, #2238; on by default): rows of
- * the Background card (Settings.tsx), on what happens to my agents while I am away. Each computer's host continues its
- * own sessions by its own switches.
- */
 export function AutoContinueSection() {
-  // Each switch by itself: a selector that builds an object would read as a change on every store update
   const limit = useStore((s) => autoContinueOf(s.prefs).limit)
   const network = useStore((s) => autoContinueOf(s.prefs).network)
   const setPrefs = (patch: { continueAfterLimit?: boolean; continueOnNetwork?: boolean }) => void useStore.getState().setPrefs(patch)

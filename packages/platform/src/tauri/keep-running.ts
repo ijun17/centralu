@@ -1,10 +1,5 @@
 import type { BackgroundPort } from '../ports/lifecycle.js'
 
-/**
- * "Quit and keep running" (#1512). Background mode goes on first: quitting with it off would stop the turns the person
- * asked to keep, so a keeper that does not turn it on refuses before anything is touched. A failed `stopStrays` still
- * quits, as the plain quit does.
- */
 export async function keepRunningThenQuit(opts: {
   background: Pick<BackgroundPort, 'set'> | undefined
   stopStrays: () => Promise<void>

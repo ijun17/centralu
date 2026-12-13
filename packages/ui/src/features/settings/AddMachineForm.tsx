@@ -16,7 +16,6 @@ export const SHELL_LABEL: Record<RemoteShell, string> = {
   wsl: 'WSL on Windows',
 }
 
-/** A fix with its commands set in the code face: the text between backticks */
 export function withCode(text: string) {
   return text.split('`').map((part, i) =>
     i % 2 === 1 ? (
@@ -29,36 +28,21 @@ export function withCode(text: string) {
   )
 }
 
-/*
- * The hosts list keeps its own toggle look: a press on the picked host asks it again (`pick`), which Segmented, picking
- * only what is not picked yet, would swallow.
- */
 const radioClass = (on: boolean) =>
   `rounded-md border text-xs transition-colors ${on ? 'border-ink-muted bg-surface-hover/40 text-ink' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink'}`
 
-/** What the probe of the picked host stands at */
 type Probing = { alias: string; answer: MachineProbe | null | 'asking' }
 
-/**
- * Settings → Machines → Add a machine (#82, #514). The hosts of the ssh config of the computer the host
- * runs on come first, as VS Code's Remote-SSH lists them: picking one asks it once over BatchMode ssh
- * what runs there, and the dialog offers the ready rows ("Windows", "WSL (Ubuntu)", "Linux or macOS")
- * with a name, so linking needs no typing. A row already linked through that alias says so and is not
- * offered again. Typing a target stays: for a host not in the config, and whenever the probe cannot
- * tell. The list is read again each time the dialog opens, since the config can change between uses.
- */
 export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canCancel: boolean }) {
   const add = useStore((s) => s.addMachine)
   const readHosts = useStore((s) => s.machineSshHosts)
   const probeMachine = useStore((s) => s.probeMachine)
-  /** The config's hosts: undefined while they are read, null when the host could not say (`readHosts` never rejects) */
   const read = useLoad<SshHostList | null>(() => readHosts(), [readHosts])
   const hosts = read.loading ? undefined : (read.data ?? null)
   const [manual, setManual] = useState(false)
   const [probing, setProbing] = useState<Probing | null>(null)
   const [choiceKey, setChoiceKey] = useState<string | null>(null)
   const [name, setName] = useState('')
-  /** The person typed a name: picking another row does not overwrite it */
   const nameTyped = useRef(false)
   const [target, setTarget] = useState('')
   const [shell, setShell] = useState<RemoteShell>('posix')
@@ -67,7 +51,6 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  /** The alias whose probe is the one on screen; null once the dialog is gone */
   const asking = useRef<string | null>(null)
 
   useEffect(
@@ -90,7 +73,6 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
   }
 
   const pick = async (h: SshHost) => {
-    // Picked again while it is asked: one probe is enough. Picked again after it answered: asked again (a key loaded since)
     if (probing?.alias === h.alias && probing.answer === 'asking') return
     asking.current = h.alias
     setError(null)
@@ -98,7 +80,6 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
     if (!nameTyped.current) setName('')
     setProbing({ alias: h.alias, answer: 'asking' })
     const probe = await probeMachine(h.alias)
-    // Another host picked meanwhile, or the dialog closed: this answer is not the one on screen
     if (asking.current !== h.alias) return
     setProbing({ alias: h.alias, answer: probe })
     const first = probe ? firstChoice(probeChoices(h.alias, probe, h.linked)) : null
@@ -106,7 +87,6 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
     if (first && !nameTyped.current) setName(first.name)
   }
 
-  /** To the typed fields, with what the picked host already told */
   const typeByHand = () => {
     setManual(true)
     if (probing && !target) setTarget(probing.alias)
@@ -139,16 +119,11 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
           )
           onDone()
         } catch (err) {
-          // Kept in the form with what was chosen: the host says which field it refused and why
           setError(errorMessage(err))
         } finally {
           setBusy(false)
         }
       }}
-      /*
-        Typing here must not reach the app's shortcuts. A plain Esc still does (#842 item 8): it is how Settings closes,
-        and stopping it here would leave Settings open for as long as a field of this form has the keyboard.
-      */
       onKeyDown={(e) => {
         if (!isPlainEscape(e.nativeEvent)) e.stopPropagation()
       }}
@@ -293,7 +268,6 @@ export function AddMachineForm({ onDone, canCancel }: { onDone: () => void; canC
   )
 }
 
-/** The config's hosts, one row each: the alias, what ssh resolves it to, and the machines linked through it */
 function HostList({ list, picked, onPick }: { list: SshHostList; picked: string | null; onPick: (h: SshHost) => void }) {
   return (
     <div className="mt-2" data-testid="machines-add-hosts">
@@ -338,7 +312,6 @@ function HostList({ list, picked, onPick }: { list: SshHostList; picked: string 
   )
 }
 
-/** A probe that told nothing, in one sentence and what to do (`probeProblem`) */
 function ProbeProblem({ probe }: { probe: MachineProbe }) {
   const problem = probeProblem(probe)
   if (!problem) return null
@@ -362,13 +335,7 @@ type ManualProps = {
   note: string | null
 }
 
-/** The target typed by hand, and what it runs chosen by hand: for a host not in the config, or one the probe could not tell */
 function ManualFields({ name, setName, target, setTarget, shell, setShell, distro, setDistro, note }: ManualProps) {
-  /*
-   * The fields appear to be typed in, so the first takes the keyboard (#528): when the dialog opens
-   * with no hosts to pick, and after "Enter a target by hand". Not from a field the person is
-   * already typing in (`offerFocus`).
-   */
   const nameRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     offerFocus(nameRef.current)

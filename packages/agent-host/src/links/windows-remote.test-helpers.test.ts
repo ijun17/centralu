@@ -2,18 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { RemoteRun } from './tunnel.js'
 import { diedSilently, execThroughSilentDeath, FAKE_SSH_MARK } from './windows-remote.test-helpers.js'
 
-/** The stand-in remote's way of failing without a word (#1244), and the one rerun it gets */
-
 const silent: RemoteRun = { code: 1, stdout: '', stderr: '' }
 const ok: RemoteRun = { code: 0, stdout: '{"v":1,"stop":{"ok":true,"wasRunning":true}}\n', stderr: '' }
-// What Windows PowerShell writes to stderr when it ran: a header and progress records, no error among them
 const progressOnly: RemoteRun = {
   code: 1,
   stdout: '',
   stderr: '#< CLIXML\r\n<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="progress" RefId="0"><TN RefId="0"><T>System.Management.Automation.PSCustomObject</T></TN></Obj></Objs>',
 }
 
-/** An exec that answers each call with the next of `answers`, and counts the calls */
 function script(...answers: Array<RemoteRun | Error>) {
   const calls: string[] = []
   const exec = async (c: unknown) => {
@@ -30,7 +26,6 @@ describe('a command on the stand-in remote that ended without a word', () => {
     expect(diedSilently(silent)).toBe(true)
     expect(diedSilently(progressOnly)).toBe(true)
     expect(diedSilently({ code: null, stdout: '', stderr: '' })).toBe(true)
-    // The fake ssh's own word that it could not run the command, or that the command was ended, is not an answer either
     expect(diedSilently({ code: 1, stdout: '', stderr: `${FAKE_SSH_MARK}spawnSync cmd.exe EPERM\r\n` })).toBe(true)
   })
 

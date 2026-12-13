@@ -8,7 +8,6 @@ import type { ArchiveDeps, SessionArchive } from './port.js'
 export type { ArchiveCommands, ArchiveDeps, ArchiveTexts, EmptyFailure, HousekeepingFlow, HousekeepingMethod, HousekeepingTexts, SessionArchive, TrashMethod } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
-/** The session archive, the purge and the person's star, built once for the host (docs/architecture.md §2) */
 export function wire(deps: ArchiveDeps): SessionArchive {
   const trash = new SessionTrash(deps.host, deps.modules)
   const trashFlow = new TrashFlow(deps.host, trash)

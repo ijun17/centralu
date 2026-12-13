@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { budgetOf, memoryBudgets } from '../e2e/memory-budget.js'
 
-// The memory budget pnpm perf:memory holds each step to (#2792): read from docs/ux-metrics.md, the one place its numbers are
 describe('the memory budget', () => {
   it("reads both budgets from docs/ux-metrics.md's own section", () => {
     const b = memoryBudgets(readFileSync(new URL('../docs/ux-metrics.md', import.meta.url), 'utf8'))
@@ -15,7 +14,6 @@ describe('the memory budget', () => {
     expect(memoryBudgets(doc('| Budget | MB |\n|---|---:|\n| settled | 400 |\n| streaming | 700 |\n'))).toEqual({ settled: 400, streaming: 700 })
     expect(() => memoryBudgets(doc('| settled | 400 |\n'))).toThrow('"| streaming | <MB> |"')
     expect(() => memoryBudgets('# Doc\n\n| settled | 400 |\n| streaming | 700 |\n')).toThrow('no "## Memory budget" section')
-    // The last section of a document ends with it
     expect(memoryBudgets('## Memory budget\n\n| settled | 3 |\n| streaming | 4 |').streaming).toBe(4)
   })
 

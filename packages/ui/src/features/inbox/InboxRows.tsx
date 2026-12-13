@@ -11,16 +11,11 @@ import { answersRow, mailChains, type WaitingRow } from './inboxList.js'
 import { MailRow, WaitingMailRow } from './MailRows.jsx'
 import { useLeavingCards } from './useLeavingCards.js'
 
-/** The list's two groups (owner, 2026-12-07; the words of the Inbox proposal's designs B and C) */
 const GROUPS = [
   { title: 'Needs your answer', answers: true, testId: 'inbox-to-answer' },
   { title: 'To check', answers: false, testId: 'inbox-to-check' },
 ] as const
 
-/**
- * The Inbox's list (design §8): what waits on the person in its two groups, the row the keys are on filled, and every mail by time
- * folded under "All mail". `show` opens a row at its place; `settled` lets a row answer an approval (#543).
- */
 export function InboxRows({
   list,
   cursor,
@@ -33,7 +28,6 @@ export function InboxRows({
   cursor: number
   settled: boolean
   show: (row: WaitingRow, place: number) => void
-  /** "All mail" open: held by the Inbox, as a layout switch draws this list again */
   everythingOpen: boolean
   onToggleEverything: () => void
 }) {
@@ -44,11 +38,9 @@ export function InboxRows({
   const feed = mail?.feed ?? []
   const waiting = mail?.waiting
   const chains = useMemo(() => mailChains(feed, waiting), [feed, waiting])
-  // Nothing to act on: every mail folded under All mail is no reason for the list to look as if something waited
   const nothingWaiting = list.length === 0
   if (nothingWaiting && feed.length === 0) return <Nothing />
   return (
-    // However much there is, the list keeps to the panel and scrolls inside it (#1772); the header stays put
     <div className="flex min-h-0 flex-col overflow-y-auto" data-testid="inbox-list">
       {nothingWaiting && <Nothing />}
       {GROUPS.map(({ title, answers, testId }) => {

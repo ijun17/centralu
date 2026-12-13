@@ -2,14 +2,8 @@ import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeybo
 import type { Anchor } from './anchored.js'
 import { Popover, type PopoverSide } from './Popover.js'
 
-/** The items the keyboard moves between: a pending one keeps focus, a disabled one is skipped */
 const ITEMS = '[role^="menuitem"]:not(:disabled)'
 
-/**
- * A menu of actions: a `Popover` with the menu role. ↑ and ↓ move between its items, round at the ends; Tab from its button
- * goes to the first item and Shift+Tab from there back (#1531), as it is drawn last in the document. Focus stays on the
- * button when it opens.
- */
 export function Menu({
   open,
   onClose,
@@ -25,10 +19,8 @@ export function Menu({
   open: boolean
   onClose: () => void
   anchor: Anchor
-  /** The button that opens it: Escape and Shift+Tab give it the keyboard back, Tab from it goes in */
   trigger?: HTMLElement | null
   testId: string
-  /** Its width: a row menu's by default, wider for one that reads out a state */
   className?: string
   side?: PopoverSide
   align?: 'left' | 'right'
@@ -70,7 +62,6 @@ export function Menu({
   )
 }
 
-/** One item of a menu. Closing is bundled into onClick (`thenClose`): the caller that opens the menu is the one that knows onClose */
 export function MenuItem({
   label,
   onClick,
@@ -86,14 +77,10 @@ export function MenuItem({
   onClick: () => void
   testId: string
   danger?: boolean
-  /** Shown but not pressable, with `title` saying why (a linked machine that is not connected, #734) */
   disabled?: boolean
-  /** Under way (#1533): reads as disabled and presses nothing, but keeps focus, which a disabled button would drop */
   pending?: boolean
   title?: string
-  /** A mark at the item's right end (a machine's link state, #734) */
   trailing?: ReactNode
-  /** The id of text that says more about the item, read with it (#1533: why the last attempt failed) */
   describedBy?: string
 }) {
   return (
@@ -117,13 +104,11 @@ export function MenuItem({
   )
 }
 
-/** An item's press, then the menu closed: `pick(onRename)` for each item of a menu given `pick = thenClose(onClose)` */
 export const thenClose = (onClose: () => void) => (fn: () => void) => () => {
   fn()
   onClose()
 }
 
-/** The line that sets a menu's parts apart: its dangerous action (Delete, Archive) from the everyday ones */
 export function MenuDivider() {
   return <div className="my-1 border-t border-line" />
 }

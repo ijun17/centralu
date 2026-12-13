@@ -8,18 +8,8 @@ import { isDeepStrictEqual } from 'node:util'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { AgentProcess, AgentSpawnSpec } from '../contract.js'
 
-/**
- * Plays a recording (docs/plans/acp-adapter.md §10.2) into an adapter as its tool: each line the adapter writes is
- * matched against the next recorded outgoing one, then the recorded incoming lines up to the next outgoing one are
- * written back. What "the same frame" means is the protocol's (`FrameCodec`): JSON-RPC (ACP) matches by method and
- * rewrites answer ids; a stream-json CLI's lines match by their `type`. Tool-neutral, like the recorder. A recording holds every process a scenario started, one after another, each ended by its `exit`.
- * Nothing waits on a clock: a frame goes out when the adapter has sent what precedes it.
- */
-
-/** `line`: where the frame is in its file (the header is line 1), so a mismatch can name it */
 type Rec = { t: number; dir: 'in' | 'out' | 'exit'; msg?: Record<string, unknown>; code?: number | null; signal?: string | null; line?: number }
 
-/** `name`: the file as `<tool version>/<scenario>.jsonl`, for a failure to name */
 export type Recording = { name?: string; header: Record<string, unknown>; frames: Rec[] }
 
 export function loadRecording(path: string): Recording {
@@ -28,12 +18,10 @@ export function loadRecording(path: string): Recording {
   return { name: `${basename(dirname(path))}/${basename(path)}`, header: (head?.header ?? {}) as Record<string, unknown>, frames: frames.map((f, i) => ({ ...f, line: i + 2 }) as Rec) }
 }
 
-/** The recording a file URL names (`new URL('./recordings/…', import.meta.url)`), for a test outside the OS layer */
 export function recordingAt(url: URL): Recording {
   return loadRecording(fileURLToPath(url))
 }
 
-/** Where `sent` first differs from `want`: the JSON path (empty for the whole value) and both values there */
 export function firstDifference(sent: unknown, want: unknown, path = ''): { path: string; want: unknown; sent: unknown } | null {
   if (isDeepStrictEqual(want, sent)) return null
   const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object'
@@ -46,14 +34,12 @@ export function firstDifference(sent: unknown, want: unknown, path = ''): { path
   return { path, want, sent }
 }
 
-/** Null when `sent` is `want`, else where they differ, in words (`what`: the line being compared; `against`: where `want` comes from) */
 export function differs(what: string, sent: unknown, want: unknown, against = 'the recording'): string | null {
   const d = firstDifference(sent, want)
   const show = (v: unknown) => (v === undefined ? 'nothing' : JSON.stringify(v).slice(0, 200))
   return d && `${what}: first difference at ${d.path || 'the line itself'}: ${against} has ${show(d.want)}, the adapter sent ${show(d.sent)}`
 }
 
-/** The recordings under `root`: one folder per tool version, with the scenarios recorded in it and each one's file */
 export function recordedFolders(root: string): { dir: string; names: string[]; file(name: string): string }[] {
   return readdirSync(root).map((dir) => ({
     dir,
@@ -62,7 +48,6 @@ export function recordedFolders(root: string): { dir: string; names: string[]; f
   }))
 }
 
-/** The folder of the newest tool version under `root`, of those that hold `scenario` if one is named: a re-recording on a version bump replaces the old one */
 export function newestVersion(root: string, scenario?: string): string {
   const numbers = (dir: string) => dir.replace(/^[a-z-]+-/, '').split('.').map(Number)
   const newer = (a: string, b: string) => numbers(a).reduce((order, n, i) => order || n - (numbers(b)[i] ?? 0), 0)
@@ -73,56 +58,29 @@ export function newestVersion(root: string, scenario?: string): string {
     .at(-1)!
 }
 
-/** A new folder for a replay to run in, and the way to take it away */
 export function temporaryFolder(prefix: string): { path: string; remove(): void } {
   const path = mkdtempSync(join(tmpdir(), prefix))
   return { path, remove: () => rmSync(path, { recursive: true, force: true }) }
 }
 
-/**
- * What went wrong in a replay; a test asserts it stays empty and that every frame was used. `failed` rejects at the first
- * mismatch with where it is (the recording, its line, the JSON path), so a run ends there instead of waiting out a step the
- * adapter will never reach; `waitingFor` says what the replay waits for next, for a run that only stalls
- */
 export type ReplayState = { problems: string[]; left(): number; spawned: number; failed: Promise<never>; waitingFor(): string }
 
 const idOf = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : '')
 
-/** What "the same frame" means for one protocol */
 export type FrameCodec = {
-  /** Null when `sent` is the recorded outgoing frame, else why not; `ids` maps recorded ids to the adapter's own */
   match(sent: Record<string, unknown>, recorded: Record<string, unknown>, ids: Map<string, string | number>): string | null
-  /** A recorded incoming frame as it is written to the adapter */
   rewrite(incoming: Record<string, unknown>, ids: Map<string, string | number>): Record<string, unknown>
-  /**
-   * Whether the lines the adapter sends with nothing from the tool between them may come in another order than recorded.
-   * They are sent from separate asynchronous paths (an answer to the tool's request, a context query, a Stop), so their
-   * order differs between runs; what a line is answered with does not depend on it
-   */
   readonly unordered?: (sent: Record<string, unknown>) => boolean
-  /**
-   * A line the adapter sends when it likes, a moment after the tool has finished (Claude: the plan's usage, asked of the CLI once a turn has ended):
-   * a recording may end with it, and a replay that finishes before the adapter asks is not short of it. If the adapter does send it, it is compared
-   */
   readonly optionalAtEnd?: (recorded: Record<string, unknown>) => boolean
-  /**
-   * A query the adapter makes when it likes, not because the tool said something (Claude: a context reading, sent when
-   * the previous one has been answered, so how many go out and where depends on timing). Neither it nor its answer is
-   * played from the recording: the adapter is answered with the recording's first answer to one
-   */
   readonly probe?: {
     is(line: Record<string, unknown>): boolean
-    /** Whether `line` answers one of the recorded probes `asked` (by their ids) */
     answers(line: Record<string, unknown>, asked: Set<string>): boolean
     requestId(line: Record<string, unknown>): string
-    /** The answer to `asked`, made from a recorded one */
     answer(asked: Record<string, unknown>, recorded: Record<string, unknown>): Record<string, unknown>
-    /** What stands for the recorded answer where the recording holds none, if the tool would have answered: left unanswered when absent */
     readonly unrecorded?: Record<string, unknown>
   }
 }
 
-/** JSON-RPC 2.0 (ACP): a request or notification by its method, an answer to the tool's request by its id and result */
 const jsonRpcCodec: FrameCodec = {
   match(sent, want, ids) {
     if (typeof want.method === 'string') {
@@ -140,35 +98,20 @@ const jsonRpcCodec: FrameCodec = {
   },
 }
 
-/**
- * Codex's app-server: JSON-RPC as ACP's, with the recorded `<cwd>` read as the folder the replay runs in (a path in an
- * answer, a file change, a command's output). `cwd`: that folder.
- * `ignoreParams`: parameters of a thread's `thread/start` or `thread/resume` not compared, where the recording's are not the
- * replay's (the bridge's address and credential in `config`, the tools' instructions in `developerInstructions`: words that
- * change with the build); a test asserts what it needs of them.
- * `ignoreConfig`: paths (each a list of keys) into a thread's `config` not compared either (the bridge, the trust list, the
- * recording host's compaction limit); the rest of the config is.
- * `skills`: a host's session asks for `skills/list` when it likes, so it is a probe: from the recording, else with this (`recordedSkillsList`).
- * `host`: a recording of the driver alone, played to a host's session; the driver names no message where a host names each, so the
- * host's name is accepted, and the app-server's echo (an item with `clientId: null`) carries it. A recording made through a host is as is.
- */
 export const codexCodec = (
   cwd: string,
   opts: {
     ignoreParams?: readonly string[]
     ignoreConfig?: readonly (readonly string[])[]
-    /** By method, parameters a recording made before them lacks (`cwd` on `thread/resume`, #2532), compared where it has them */
     since?: Record<string, readonly string[]>
     skills?: Record<string, unknown>
     host?: boolean
   } = {},
 ): FrameCodec => {
-  /** The id a run makes up for an input (`clientUserMessageId`), which the app-server says back on the input's item */
   const ownId = (params: unknown): string | undefined => {
     const id = (params as { clientUserMessageId?: unknown } | undefined)?.clientUserMessageId
     return typeof id === 'string' ? id : undefined
   }
-  // The ignored parameters are a thread's own (`thread/start`, `thread/resume`): the same name in another request is compared
   const withoutOwnId = (params: unknown, method: string): unknown => {
     if (!params || typeof params !== 'object') return params
     const own = method === 'thread/start' || method === 'thread/resume'
@@ -176,7 +119,6 @@ export const codexCodec = (
     const config = (kept as { config?: unknown }).config
     return own && opts.ignoreConfig && config && typeof config === 'object' ? { ...kept, config: opts.ignoreConfig.reduce<unknown>((c, path) => without(c, path), config) } : kept
   }
-  /** The names the host gave messages whose recorded echo has none, in the order they were sent, and the one each echoing item was given */
   const unnamed: string[] = []
   const given = new Map<string, string>()
   return {
@@ -195,7 +137,6 @@ export const codexCodec = (
       const recorded = inFolder(want, cwd)
       const problem = jsonRpcCodec.match(sent, recorded, ids)
       if (problem || typeof recorded.method !== 'string') return problem
-      // A request is also the same by what it asks for (the launch policy, the text, the model), not by its method alone
       const lacks = (opts.since?.[recorded.method] ?? []).filter((k) => !(k in record(recorded.params)))
       const sentParams = lacks.reduce<unknown>((p, k) => without(p, [k]), sent.params ?? null)
       const params = differs(`${recorded.method}’s params`, withoutOwnId(sentParams, recorded.method), withoutOwnId(recorded.params ?? null, recorded.method))
@@ -217,7 +158,6 @@ export const codexCodec = (
       const msg = inFolder(swap(jsonRpcCodec.rewrite(incoming, ids)), cwd) as Record<string, unknown>
       const item = (msg.params as { item?: { type?: string; id?: string; clientId?: unknown } } | undefined)?.item
       if (opts.host && item?.type === 'userMessage' && item.clientId === null && item.id) {
-        // The app-server says a named message back on its item, the same name on the start and the end of it
         if (!given.has(item.id) && unnamed.length > 0) given.set(item.id, unnamed.shift()!)
         if (given.has(item.id)) item.clientId = given.get(item.id)
       }
@@ -226,7 +166,6 @@ export const codexCodec = (
   }
 }
 
-/** `value` without what is at `path` (a list of keys), the objects on the way copied, and left out when nothing else is in them */
 const without = (value: unknown, path: readonly string[]): unknown => {
   const [key, ...rest] = path
   if (!value || typeof value !== 'object' || key === undefined || !(key in value)) return value
@@ -238,40 +177,19 @@ const without = (value: unknown, path: readonly string[]): unknown => {
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
 
-/**
- * What Centralu writes into Claude's stream itself, not the CLI: its MCP server's answer to the CLI's `initialize` (the instructions)
- * and `tools/list` (the tools), made from the tool definitions and instructions in this repository. `check` says whether such an
- * answer's words are what that code makes, so the replay compares them with the code, not with the recorded copy, which every
- * change to a tool would outdate. The rest of the answer (protocol version, capabilities, the envelope) and every other line are
- * compared with the recording.
- */
 type OwnMethod = 'initialize' | 'tools/list'
 export type OwnAnswers = { server: string; check(method: OwnMethod, result: Record<string, unknown>): string | null }
 
 const mcpMessage = (line: Record<string, unknown>) => (line.type === 'control_request' && record(line.request).subtype === 'mcp_message' ? { server: record(line.request).server_name, method: record(record(line.request).message).method } : null)
-/** An answer to the CLI's MCP request without the words Centralu wrote itself, for the rest of it to be compared */
 const withoutOwnWords = (response: unknown) => {
   const body = record(record(response).response)
   const result = Object.fromEntries(Object.entries(record(record(body.mcp_response).result)).filter(([k]) => k !== 'instructions' && k !== 'tools'))
   return { ...record(response), response: { ...body, mcp_response: { ...record(body.mcp_response), result } } }
 }
 
-/** An `initialize` request without the system prompt it gives the CLI */
 const withoutPrompt = (request: unknown) => Object.fromEntries(Object.entries(record(request)).filter(([k]) => k !== 'systemPrompt' && k !== 'appendSystemPrompt'))
 
-/**
- * Claude Code's stream-json (what the SDK speaks to the CLI): a line matches by its `type`, and further by what it asks or
- * answers: a control request by its `subtype`, the answer to the CLI's request (an approval, a hook) by its request id and
- * its verdict, a user message by its content. The ids the SDK and the adapter make up for themselves (a request id, an
- * input's uuid) differ per run, so each is mapped to the recorded one and the CLI's later references to it are rewritten.
- * `cwd`: the folder the session runs in, which the recording's `<cwd>` stands for. `own`: see {@link OwnAnswers}. `hostAnswers`: the
- * recording was made through a real host, whose tools answered the CLI's calls to Centralu's server (`mcp_message`); the replay has
- * no host, so what those answers hold (the tools' list and descriptions, their words) is not compared, only that the adapter answers.
- * `noPrompt`: the recording was made before Centralu gave the agent its system prompt (#2633), so the prompt the `initialize`
- * request carries is not compared; the rest of the request is.
- */
 export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswers?: boolean; noPrompt?: boolean } = {}): FrameCodec => ({
-  // Two inputs of the person are in the order they were sent; the lines around them are not
   unordered: (line) => line.type !== 'user',
   optionalAtEnd: (line) => line.type === 'control_request' && record(line.request).subtype === 'get_usage',
   probe: {
@@ -309,7 +227,6 @@ export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswe
     return null
   },
   rewrite(incoming, ids) {
-    // The CLI asks Centralu's server for what Centralu writes itself: note it, for the answer to be told from the CLI's
     const asks = mcpMessage(incoming)
     if (opts.own && asks?.server === opts.own.server && (asks.method === 'initialize' || asks.method === 'tools/list')) ids.set(`own ${String(incoming.request_id)}`, asks.method)
     const swap = (v: unknown): unknown => {
@@ -322,7 +239,6 @@ export const streamJsonCodec = (cwd: string, opts: { own?: OwnAnswers; hostAnswe
   },
 })
 
-/** A recorded value as it reads in the folder the replay runs in: its `<cwd>` is that folder */
 export function inFolder<T>(v: T, cwd: string): T {
   if (typeof v === 'string') return v.split('<cwd>').join(cwd) as T
   if (Array.isArray(v)) return v.map((x) => inFolder(x, cwd)) as T
@@ -330,7 +246,6 @@ export function inFolder<T>(v: T, cwd: string): T {
   return v
 }
 
-/** What is wrong with the calls' order: a result before its call, a call announced twice, a call with no result or two */
 export function callOrder(events: readonly NormalizedEvent[]): string[] {
   const wrong: string[] = []
   const called = new Set<string>()
@@ -348,7 +263,6 @@ export function callOrder(events: readonly NormalizedEvent[]): string[] {
   return wrong
 }
 
-/** The events of one type, typed */
 export const of = <T extends NormalizedEvent['type']>(events: readonly NormalizedEvent[], type: T) => events.filter((e): e is Extract<NormalizedEvent, { type: T }> => e.type === type)
 
 const describeLine = (m: Record<string, unknown>): string => {
@@ -356,7 +270,6 @@ const describeLine = (m: Record<string, unknown>): string => {
   return typeof subtype === 'string' ? `${String(m.type)} ${subtype}` : String(m.type)
 }
 
-/** `onProblem`: told of each problem as it happens, for a host that no test is waiting on to read `state.problems` after */
 export function replaySpawner(recording: Recording, codec: FrameCodec = jsonRpcCodec, onProblem?: (problem: string) => void): { spawn: (spec: AgentSpawnSpec) => AgentProcess; state: ReplayState; peers: ReplayPeer[] } {
   let cursor = 0
   const frames = recording.frames
@@ -368,7 +281,6 @@ export function replaySpawner(recording: Recording, codec: FrameCodec = jsonRpcC
   }
   let fail!: (e: Error) => void
   const failed = new Promise<never>((_, reject) => (fail = reject))
-  // A replay that ends well never reads it
   failed.catch(() => {})
   const probe = codec.probe
   const asked = new Set(probe ? frames.flatMap((f) => (f.dir === 'out' && f.msg && probe.is(f.msg) ? [probe.requestId(f.msg)] : [])) : [])
@@ -412,11 +324,8 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
   signalCode: NodeJS.Signals | null = null
   killed = false
   private i = 0
-  /** The methods of the lines the adapter has sent, in order (an answer to the tool's request is `answer`): what a test asserts the adapter did */
   readonly sent: string[] = []
-  /** The lines themselves, as the adapter wrote them */
   readonly lines: Record<string, unknown>[] = []
-  /** Told of each mismatch as it happens (`ReplayState.failed`), so a test can fail with it instead of waiting out a stalled step */
   onProblem: ((problem: string) => void) | undefined
   private readonly ids = new Map<string, string | number>()
   private buffer = ''
@@ -426,9 +335,7 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
     private readonly frames: Rec[],
     private readonly problems: string[],
     private readonly codec: FrameCodec = jsonRpcCodec,
-    /** A recorded answer to a probe, for the ones the adapter makes (`FrameCodec.probe`) */
     private readonly probeAnswer?: Record<string, unknown>,
-    /** The recording's name, for a mismatch to give */
     private readonly recording = 'the recording',
   ) {
     super()
@@ -450,7 +357,6 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
     return rest.every((f) => f.dir === 'out' && f.msg && this.codec.optionalAtEnd?.(f.msg)) ? 0 : rest.length
   }
 
-  /** What the replay waits for next, for a failure message */
   waitingFor(): string {
     const next = this.frames[this.i]
     return next ? describeRec(next) : 'nothing more'
@@ -458,7 +364,6 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
 
   private received(msg: Record<string, unknown>): void {
     if (this.codec.probe?.is(msg)) {
-      // A recording that holds no answer to one (the tool ended first) leaves the adapter's query unanswered, as the tool did
       const answer = this.probeAnswer ?? this.codec.probe.unrecorded
       if (answer) this.say(`${JSON.stringify(this.codec.probe.answer(msg, answer))}\n`)
       return
@@ -471,7 +376,6 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
       return
     }
     let problem = this.codec.match(msg, expected.msg, this.ids)
-    // The run of lines recorded with nothing from the tool between them: the line may be any of them
     for (let j = this.i + 1; problem && this.codec.unordered?.(msg) && this.frames[j]?.dir === 'out' && this.frames[j]!.msg && this.codec.unordered(this.frames[j]!.msg!); j++) {
       if (this.codec.match(msg, this.frames[j]!.msg!, this.ids)) continue
       this.frames.splice(this.i, 0, ...this.frames.splice(j, 1))
@@ -485,19 +389,13 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
     this.pump()
   }
 
-  /** `at`: the recorded frame the adapter's line was to be */
   private problem(text: string, at?: Rec): void {
     const found = `${this.recording}${at?.line ? ` line ${at.line}` : ''}: ${text}`
     this.problems.push(found)
     this.onProblem?.(found)
   }
 
-  /**
-   * A line to the adapter. Never within the call that wrote the line it answers: a pipe delivers after the write returned, and a
-   * client registers its wait for an answer after writing the request (Codex's does), so an answer in the same call is lost
-   */
   private say(line: string): void {
-    // The process may end between the call and the microtask (the host deleting a session): a line to a process that ended is lost, as to a real one
     queueMicrotask(() => {
       if (!this.stdout.writableEnded) this.stdout.write(line)
     })
@@ -520,7 +418,6 @@ export class ReplayPeer extends EventEmitter implements AgentProcess {
   private finish(code: number | null, signal: NodeJS.Signals | null): void {
     if (this.ended) return
     this.ended = true
-    // The recorded frames of this process that the adapter never reached are dropped with it
     if (this.frames[this.i]?.dir === 'exit') this.i++
     this.exitCode = code
     this.signalCode = signal

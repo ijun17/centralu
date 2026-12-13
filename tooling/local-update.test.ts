@@ -17,10 +17,6 @@ const temp = () => { const dir = mkdtempSync(join(tmpdir(), 'cc-local-update-'))
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 const base = '0.2.0-beta.20'
 const allowedBase = base
-/**
- * A checkout holding `paths` of this repository, committed, with `tag` on it (none when null): since #1501 the base a
- * local build is cut from is the newest release tag reachable from the checkout's HEAD, not a file
- */
 function taggedCheckout(paths: string[], tag: string | null = `v${base}`): string {
   const root = temp()
   for (const path of paths) {
@@ -81,15 +77,12 @@ describe('version stamping', () => {
     const version = `${base}.local.2`
     stampLocalVersion(root, version)
     expect(readFileSync(join(root, 'packages/protocol/src/version.generated.ts'), 'utf8')).toContain(`export const APP_VERSION: string = '${version}'`)
-    // The bundle's version (Info.plist) and what the window reads at run time, then gives the keeper as --app-version
     expect(JSON.parse(readFileSync(join(root, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8')).version).toBe(version)
     expect(JSON.parse(readFileSync(join(root, 'packaging/npm/centralu/package.json'), 'utf8')).version).toBe(version)
-    // Nothing compiled into Rust any more: Cargo.toml keeps the placeholder
     expect(readFileSync(join(root, 'apps/desktop/src-tauri/Cargo.toml'), 'utf8')).toBe(readFileSync(resolve('apps/desktop/src-tauri/Cargo.toml'), 'utf8'))
   })
 })
 
-// ditto and the launcher swap are macOS's: the app bundle is installed by a local update on darwin-arm64 only
 it.runIf(process.platform === 'darwin')('installs through ditto and the launcher swap against a temporary target', () => {
   const root = temp()
   const source = join(root, 'staged/Centralu.app')
@@ -110,7 +103,6 @@ it('keeps real signing behind approval, and runs no dependency installs or suppl
   expect(workflow).toContain("inputs.dry_run == false && 'npm-publish' || ''")
   expect(workflow).toContain("GITHUB_REF !== 'refs/heads/main'")
   expect(workflow).toContain('validateLocalManifest(bytes, readReleaseBase())')
-  // Both jobs read the base from the release tags, which a shallow checkout lacks (#1501)
   expect(workflow.match(/ {10}fetch-depth: 0\n {10}filter: blob:none\n/g)).toHaveLength(2)
   expect(workflow.match(/ref: \$\{\{ github.sha \}\}/g)).toHaveLength(2)
   expect(readFileSync(resolve('scripts/content-manifest.mts'), 'utf8')).toContain('validateLocalManifest(manifest, readReleaseBase())')
@@ -121,7 +113,6 @@ it('keeps real signing behind approval, and runs no dependency installs or suppl
 
 describe('the data-only manifest boundary', () => {
   it('derives the signing bounds from checkout data rather than an uploaded future release', () => {
-    // The newest release tag reachable from the checkout's HEAD; another tag is not a release
     expect(readReleaseBase(taggedCheckout(['scripts/local-manifest.mjs']))).toBe(base)
     const untagged = taggedCheckout(['scripts/local-manifest.mjs'], 'nightly')
     expect(() => readReleaseBase(untagged)).toThrow(/no release tag \(v\*\) is reachable/)
@@ -176,21 +167,17 @@ describe('the data-only manifest boundary', () => {
   })
 
   it('rehearses the exact workflow signer with a throwaway key and preserves the original bytes', () => {
-    // The signer in a checkout released as the fixture's base, as the workflow's is
     const checkout = taggedCheckout(SIGNER)
     const root = temp()
     const content = join(root, 'content')
     mkdirSync(content)
     const m = fixture()
-    // Populate real content so the generated manifest's hashes are real, then preserve odd
-    // JSON whitespace: reserializing before signing would make verifyManifest fail below.
     for (const f of m.files) {
       mkdirSync(join(content, f.path, '..'), { recursive: true })
       writeFileSync(join(content, f.path), 'x')
       if (f.executable) chmodSync(join(content, f.path), 0o755)
     }
     const generated = JSON.parse(buildManifest(content, { appVersion: m.appVersion, platform: m.platform }).toString())
-    // Windows cannot set Unix execute bits; the manifest is data at the signer boundary.
     generated.files.find((f: { path: string }) => f.path === 'centralu-keeper').executable = true
     const original = Buffer.from('  ' + JSON.stringify({ ...generated, local: m.local }, null, 4) + '\n\n')
     const manifestPath = join(content, MANIFEST_NAME)
@@ -205,14 +192,10 @@ describe('the data-only manifest boundary', () => {
     expect(() => execFileSync(process.execPath, ['--experimental-strip-types', join(checkout, 'scripts/content-manifest.mts'), 'sign-local', manifestPath], { stdio: 'pipe', env: { ...process.env, CONTENT_SIGNING_KEY: '' } })).toThrow()
   })
 
-  // Found by the beta.38 rehearsal on macOS, where the temporary folder is a symlink (/var -> /private/var): the command
-  // compared argv[1] unresolved with a resolved import.meta.url, did nothing and printed nothing. A junction does the
-  // same on Windows, so this runs there too.
   it('runs the signer through a symlinked checkout path too', () => {
     const checkout = taggedCheckout(SIGNER)
     const link = join(temp(), 'link')
     symlinkSync(checkout, link, 'junction')
-    // No command: the usage line and exit 2 when the command ran at all, silence and exit 0 when it did not
     expect(() => execFileSync(process.execPath, ['--experimental-strip-types', join(link, 'scripts/content-manifest.mts')], { stdio: 'pipe' })).toThrow(/usage: content-manifest/)
   })
 
@@ -235,8 +218,6 @@ describe('the data-only manifest boundary', () => {
     expect(isMain(url, undefined)).toBe(false)
   })
 
-  // The workflow's run blocks are bash for GitHub's Linux runner (they are what this runs), and a local update is
-  // darwin-arm64 only (`pnpm local-update` refuses anywhere else), so there is no Windows run of either to check
   it.skipIf(process.platform === 'win32')('rehearses both workflow run blocks locally without environment secrets', () => {
     const root = taggedCheckout(SIGNER)
     const workflow = readFileSync(resolve('.github/workflows/local-content-sign.yml'), 'utf8')
@@ -262,7 +243,6 @@ describe('the data-only manifest boundary', () => {
     })).toThrow(/baseVersion must match the release tag of the checkout/)
     expect(existsSync(join(root, 'manifest-data', MANIFEST_NAME))).toBe(false)
 
-    // The signer must independently refuse the same data if it reaches the artifact boundary.
     mkdirSync(join(root, 'manifest-data'))
     writeFileSync(join(root, 'manifest-data', MANIFEST_NAME), crafted)
     expect(() => execFileSync('/bin/bash', ['-e', '-u', '-o', 'pipefail', '-c', blocks[1]!], {
@@ -271,16 +251,13 @@ describe('the data-only manifest boundary', () => {
     expect(existsSync(join(root, 'manifest-data', SIGNATURE_NAME))).toBe(false)
   })
 
-  // requestSignature is only reached after `pnpm local-update` has checked for darwin-arm64, so Windows never runs it
   it.skipIf(process.platform === 'win32')('dispatches only manifest data, watches the matching run and downloads only its signature using fake gh', async () => {
     const root = temp()
-    // `gh workflow run --json` reads the inputs on stdin, without `--input`
     const gh = fakeGh(root, String.raw`
 if (args[0] === 'workflow') { st.input = fs.readFileSync(0, 'utf8'); save() }
 if (args[1] === 'list') { const j = JSON.parse(JSON.parse(st.input).manifest); console.log(JSON.stringify([{ databaseId: 610, displayTitle: 'local-sign ' + j.appVersion + ' ' + j.local.requestId, url: 'https://example.test/run/610' }])) }
 if (args[1] === 'download') { const dest = args[args.indexOf('--dir') + 1]; fs.mkdirSync(dest, { recursive: true }); fs.writeFileSync(dest + '/content-manifest.json.sig', 'signature-data') }
 `)
-    // requestSignature runs gh with this process's environment: the fake goes first on its PATH
     const env = gh.env()
     vi.stubEnv('PATH', [gh.bin, process.env.PATH].join(delimiter))
     vi.stubEnv('FAKE_GH_STATE', env.FAKE_GH_STATE)

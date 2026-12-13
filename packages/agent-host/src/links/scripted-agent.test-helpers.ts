@@ -1,17 +1,6 @@
 import type { AdapterCapabilities, ApprovalDecision, Attachment, QuestionAnswer, ToolName } from '@cc/protocol'
 import { withAttachmentPaths, type AgentAdapter, type CreateSessionOpts, type EventSink, type SessionHandle } from '../adapters/contract.js'
 
-/**
- * An agent with no model behind it, for linked-host tests and probes (the e2e linked-hosts specs, links/*.test.ts). It answers from a script:
- *   a message containing "approve"   asks to run `echo linked`, then says "approved"/"denied"
- *   a message containing "long job"  starts a turn that lasts while its process lives, until `finish` (so does the Continue after a stop)
- *   a message containing "question"  asks one question (Yes / No), then says "answered: <choice>"
- *   anything else                    replies "echo: <message>"
- * Every turn ends with `turn_complete`. Only the message's own words are read: the mailbox's frame (its `<system-reminder>`, which
- * speaks of "a pending question") is not. `queueBehind`: a message sent while a turn is open is held and runs as a turn of its own
- * after it (#1604), as a tool whose running turn did not read the input does; a message in the gap between a turn's end and the next
- * one's start is held behind it and says the session is working at once, and with `holdNext` the first held one waits for `release()`, so a test sends in the gap rather than racing it.
- */
 class ScriptedHandle implements SessionHandle {
   readonly externalId: string
   private seq = 0
@@ -19,23 +8,18 @@ class ScriptedHandle implements SessionHandle {
   private questions = new Set<string>()
   private open = false
   private readonly held: { text: string; id?: string }[] = []
-  /** The inputs the open turn runs for, what `turnInputs` says when it ends, and what `turnStartInputs` says as a held one opens */
   private taking: string[] = []
   private ending: readonly string[] | null = null
   private starting: readonly string[] | null = null
-  /** A held message's turn is about to open (between a turn's end and its start): a message sent now is behind it */
   private opening = false
-  /** The session was said to be working by a message sent in that gap, so the held turn's own start says nothing */
   private announced = false
   private hold: boolean
   private gate: (() => void) | null = null
-  /** The next answer to a question is said once this resolves, not a moment later (`ScriptedAdapter.holdAnswer`) */
   private answerGate: Promise<void> | null = null
 
   constructor(
     readonly sessionId: string,
     private readonly emit: EventSink,
-    /** Answers inside `send` rather than a moment later, as a tool that refuses at once does */
     private readonly immediate = false,
     private readonly queueBehind = false,
     holdNext = false,
@@ -51,14 +35,12 @@ class ScriptedHandle implements SessionHandle {
   turnInputs?(): readonly string[] | null
   turnStartInputs?(): readonly string[] | null
 
-  /** The next answer to a question goes on only when the returned function is called: a test orders the turn's end after what it does first */
   holdAnswer(): () => void {
     let go!: () => void
     this.answerGate = new Promise<void>((resolve) => (go = resolve))
     return go
   }
 
-  /** Opens the held turn that `holdNext` kept waiting */
   release(): void {
     const begin = this.gate
     this.gate = null
@@ -84,8 +66,6 @@ class ScriptedHandle implements SessionHandle {
   private turn(text: string): void {
     this.open = true
     const id = `${this.sessionId.slice(0, 8)}-${++this.seq}`
-    // What the task says, not Centralu's words around it, whatever they say: a wake's reminder, and a frame's bracketed line (start_agent's),
-    // quoted when the task came as mail; under a mail's frame ("[Centralu] …"), only its quoted lines, the mail's own words
     const bare = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
     const quoted = /^\[Centralu\] /m.test(bare) ? bare.split('\n').filter((l) => l.startsWith('> ')).join('\n') : bare
     const said = quoted.replace(/^(> )?\[.*\]$/gm, '')
@@ -94,14 +74,12 @@ class ScriptedHandle implements SessionHandle {
       this.emit({ type: 'approval_request', sessionId: this.sessionId, requestId: id, detail: { kind: 'command', command: 'echo linked', cwd: '.' } })
       return
     }
-    // A usage limit, in Claude's order: the rejected limit, then the result's error at rest; the turn waits to be continued at the reset
     if (/usage limit/i.test(said)) {
       this.open = false
       this.emit({ type: 'limit_reached', sessionId: this.sessionId, resumeAt: new Date(Date.now() + 60 * 60_000).toISOString(), windowMins: 300 })
       this.emit({ type: 'error', sessionId: this.sessionId, error: { code: 'internal', message: "You've hit your session limit · resets 1:20am", retryable: true } })
       return
     }
-    // A long job, or one continued after its host was stopped: the turn runs until it is ended (`finish`) or its process goes (#1618)
     if (/\blong job\b/i.test(said) || said.includes('Continue where you stopped')) {
       this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text: 'working on it…' })
       return
@@ -119,7 +97,6 @@ class ScriptedHandle implements SessionHandle {
     this.say(`echo: ${text}`)
   }
 
-  /** Ends a long job's turn with this answer */
   finish(text: string): void {
     this.say(text)
   }
@@ -135,8 +112,6 @@ class ScriptedHandle implements SessionHandle {
       this.opening = true
       const begin = () => {
         this.opening = false
-        // The tool opens the turn it runs the held message for, and says which input that is. Already said to be working
-        // (a message sent in the gap), it opens the turn without a word
         this.taking = next.id ? [next.id] : []
         if (!this.announced) {
           this.starting = this.taking
@@ -172,7 +147,6 @@ class ScriptedHandle implements SessionHandle {
     return true
   }
 
-  /** As the real adapters end a stopped turn (`MidTurnLedger`, codex's `normalize`): a stop, not a turn that completed */
   interrupt(): void {
     this.open = false
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'waiting_input', reason: 'interrupted' })
@@ -202,7 +176,6 @@ export class ScriptedAdapter implements AgentAdapter {
       contextUsage: 'none',
       resume: true,
       autoTitle: false,
-      // A message sent into a running turn is named, so the turn that ends can say whether it took it in (`queueBehind`)
       ...(queueBehind ? { midTurnInput: true } : {}),
       attachments: ['image'],
       verbosities: [],
@@ -223,26 +196,22 @@ export class ScriptedAdapter implements AgentAdapter {
     return handle
   }
 
-  /** Holds the session's next answer to a question until the returned function is called (`ScriptedHandle.holdAnswer`) */
   holdAnswer(sessionId: string): () => void {
     const handle = this.handles.get(sessionId)
     if (!handle) throw new Error(`no scripted session ${sessionId}`)
     return handle.holdAnswer()
   }
 
-  /** Ends a session's long job with this answer (`ScriptedHandle.finish`) */
   finish(sessionId: string, text: string): void {
     const handle = this.handles.get(sessionId)
     if (!handle) throw new Error(`no scripted session ${sessionId}`)
     handle.finish(text)
   }
 
-  /** Opens the turn a session's `holdNext` kept waiting (`ScriptedHandle.release`) */
   release(sessionId: string): void {
     this.handles.get(sessionId)?.release()
   }
 
-  /** The conversation lives nowhere but in this object; deleting it for good has nothing to remove */
   async deleteExternalConversation(): Promise<void> {}
 
   async listModels() {

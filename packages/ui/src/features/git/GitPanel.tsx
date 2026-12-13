@@ -17,11 +17,6 @@ type SubTab = 'changes' | 'history' | 'branches'
 
 const DIFF_TRUNCATED_MESSAGE = '…diff is too large; showing part of it. Open in your IDE to see the rest.'
 
-/**
- * Git panel (FR-4, B-2 through B-6): the basis for an approval decision, without leaving for the IDE. No `initial*`
- * is read only at mount: the change list stays visible while this is open (#15), so clicks keep arriving; `pick` says
- * which click the fields belong to.
- */
 export function GitPanel({
   projectId,
   initialPath,
@@ -37,10 +32,6 @@ export function GitPanel({
   initialSub?: SubTab
   pick: number
 }) {
-  /*
-   * No tab strip: Changes, History and Branches are in the evidence sidebar, visible over this (#15), and two copies of
-   * each door would confuse. The screen is the one clicked into (initialSub), not state.
-   */
   const sub: SubTab = initialSub ?? 'changes'
 
   return (
@@ -54,10 +45,6 @@ export function GitPanel({
   )
 }
 
-/**
- * B-2 change diff, only the diff: the list, staging and commit are the sidebar's Changes, visible over this (#15), and
- * two copies of a list leave unclear which to click. Whether a file is staged is looked up in status.
- */
 function Changes({
   projectId,
   initialPath,
@@ -73,19 +60,13 @@ function Changes({
   const setToast = useStore((s) => s.setToast)
   const openFile = useStore((s) => s.openFile)
   const remote = useProjectMachine(projectId) !== null
-  // A project on a linked machine opens in VS Code over Remote-SSH instead (#82); null where that cannot work
   const remoteIde = useRemoteIde(projectId)
   const [selected, setSelected] = useState<GitFileStatus | null>(null)
-  /*
-   * An approval rests on this diff: a slow answer must not draw another file's diff under this name. `useLoad` lets only
-   * the newest read draw, clears the old diff at once, and says when a read failed rather than draw it empty.
-   */
   const diff = useLoad(
     () => (selected ? platform.git.diff(projectId, selected.path, selected.staged) : null),
     [platform, projectId, selected],
   )
 
-  // Follows a sidebar click — once per pick. Clicking again is a retry
   const opened = useRef(-1)
   useEffect(() => {
     if (!initialPath || opened.current === pick) return
@@ -95,16 +76,11 @@ function Changes({
       .status(projectId)
       .then((files) => {
         if (!alive) return
-        /*
-         * By path and list together (#160): a partly staged file (MM) is in both Staged and Changed, and the host
-         * returns the staged one first, so a click under Changed would open the staged diff.
-         */
         const hit = files.find(
           (f) => f.path === initialPath && (initialStaged === undefined || f.staged === initialStaged),
         )
         if (hit) setSelected(hit)
       })
-      // Said, as a failed diff is (#850 item 8): silent, the click looks like it did nothing. Clicking again retries
       .catch((e: unknown) => alive && setToast(`Could not load diff: ${errorMessage(e)}`))
     return () => {
       alive = false
@@ -118,7 +94,6 @@ function Changes({
         data={diff.data ?? null}
         failure={diff.error === null ? undefined : { what: 'the diff', error: diff.error, onRetry: () => void diff.reload() }}
         emptyHint="Pick a file from the Changes list on the right"
-        // A working-tree diff is the one file clicked into, so only `line` is used, not the diff's `file`
         onOpenInIde={
           remote
             ? remoteIde
@@ -144,12 +119,6 @@ function Changes({
   )
 }
 
-/**
- * The diff view, with the diff's green and red (`--color-diff-add/del`, one of the few hues the design system allows): an
- * approval is made by scanning, which grayscale would slow to reading. The `+`/`-` stay for those who cannot see colour.
- * Copying is rebuilt from the data (issue #36, useVirtualCopy): the rows are virtualized, and the screen's − is a
- * typographic minus no patch tool accepts.
- */
 function DiffView({
   path,
   data,
@@ -161,17 +130,10 @@ function DiffView({
 }: {
   path?: string
   data: { diff: string; truncated: boolean; binary: boolean } | null
-  /** The read of the diff failed (#850 item 8): said where the diff would be, never drawn as an empty diff */
   failure?: { what: string; error: string; onRetry: () => void }
-  /** When opened with nothing selected — the list lives in the sidebar, so this has to point there */
   emptyHint?: string
-  /**
-   * Opens the file and line at the top of the screen. Absent for a linked machine (#82) VS Code's Remote-SSH cannot
-   * reach: an IDE on this computer cannot open that machine's file
-   */
   onOpenInIde?: (target: { file: string | null; line?: number }) => Promise<void>
   onOpenViewer?: () => void
-  /** The button's words when it is not this computer's IDE: VS Code over Remote-SSH, for a linked machine (#82) */
   ide?: { label: string; title: string }
 }) {
   const diffText = data?.diff ?? ''
@@ -179,11 +141,6 @@ function DiffView({
   const scrollRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   const copyLines = useMemo(() => rows.map((r) => ({ text: r.body, prefix: r.marker })), [rows])
-  /*
-   * Copy and ⌘A over rows not all mounted: the code viewer's rule (useVirtualCopy, #118). Unlike the viewer's, the
-   * truncation notice stays off the clipboard: a diff is read by `git apply`, and a broken patch is worse than a partial
-   * one (#122).
-   */
   const copyProps = useVirtualCopy({
     scrollRef,
     rowsRef,
@@ -200,7 +157,6 @@ function DiffView({
     overscan: 24,
   })
   const virtualRows = virtualizer.getVirtualItems()
-  // The top row decides both the band's file name and where "Open in IDE" goes, once, so the two never drift apart
   const place: DiffPlace = diffPlaceAt(rows, virtualizer.range?.startIndex ?? virtualRows[0]?.index ?? 0)
 
   if (!path) {
@@ -218,7 +174,6 @@ function DiffView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col" data-testid="diff-view">
-      {/* The panel's tab row height (31px, PanelTabs), so this bar's line meets the tabs' line beside it */}
       <header className="flex h-[31px] shrink-0 items-center gap-2 border-b border-line px-3">
         <span className="readout truncate text-xs text-ink-muted">{path}</span>
         <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -243,11 +198,6 @@ function DiffView({
           )}
         </span>
       </header>
-      {/*
-       * `tabIndex={0}` region, as the viewer's (#139): it scrolls both ways, and at -1 a keyboard could not get in. Named
-       * just `Diff`: the header states the file. The line height is written out (1.5 of 11px, estimateSize's ~17px), not
-       * `leading-code`, so a theme cannot move the rows from their estimate.
-       */}
       <div
         ref={scrollRef}
         role="region"
@@ -258,10 +208,6 @@ function DiffView({
         {...copyProps}
       >
         {place.label && (
-          /*
-           * Sticky on both axes (`left-0`): otherwise scrolling right carries the band away (#122). `aria-hidden`: it
-           * repeats the `diff --git` row visually, which a screen reader would otherwise read twice.
-           */
           <div
             className="sticky left-0 top-0 z-20 border-b border-line bg-surface-raised px-3 py-1"
             data-testid="diff-current-file-band"
@@ -275,11 +221,6 @@ function DiffView({
           {virtualRows.map((v) => {
             const { kind, body } = rows[v.index]!
             const i = v.index
-            /*
-             * A file-boundary band: a commit diff is several files in one text. The sticky name is the
-             * `diff-current-file-band` above; this row marks the `diff --git` line itself and keeps data-line, so a copy
-             * gets the raw text (display ≠ copy, #36).
-             */
             if (kind === 'file') {
               const label = diffFileLabel(body)
               return (
@@ -306,10 +247,6 @@ function DiffView({
                 ref={virtualizer.measureElement}
                 data-diff={kind}
                 data-line={i}
-                /*
-                 * `w-max`: a `w-full` row is the visible width, so a long line's right half would lose its colour when
-                 * scrolled to. `min-w-full` still paints a short line to the edge.
-                 */
                 className={`absolute left-0 top-0 w-max min-w-full ${
                   kind === 'add'
                     ? 'bg-diff-add-bg text-diff-add'
@@ -324,8 +261,6 @@ function DiffView({
                 <span className="inline-block w-4 select-none text-center opacity-70">
                   {kind === 'add' ? '+' : kind === 'del' ? '−' : ''}
                 </span>
-                {/* Indentation is information: under `white-space: normal` a 9-space and an 8-space indent
-                    draw the same (#122). The viewer is whitespace-pre too. */}
                 <span data-code className="whitespace-pre">
                   {body}
                 </span>
@@ -343,7 +278,6 @@ function DiffView({
   )
 }
 
-/** B-3 commit detail: a commit picked in the sidebar's History opens its diff here, full width; the list stays there */
 function History({
   projectId,
   initialSha,
@@ -357,10 +291,6 @@ function History({
   const setToast = useStore((s) => s.setToast)
   const remote = useProjectMachine(projectId) !== null
   const remoteIde = useRemoteIde(projectId)
-  /*
-   * The newest click wins, as on Changes: A's slower answer must not draw while B is picked, and a failed commit must not
-   * leave the one before on screen. Each click is a new request (`pick`), so the same commit clicked again is read again.
-   */
   const request = useMemo(() => ({ sha: initialSha, pick }), [initialSha, pick])
   const detail = useLoad(
     () => (request.sha ? platform.git.commitDetail(projectId, request.sha) : null),
@@ -374,10 +304,6 @@ function History({
         data={detail.data ? { diff: detail.data.diff, truncated: detail.data.truncated, binary: false } : null}
         failure={detail.error === null ? undefined : { what: 'the commit', error: detail.error, onRetry: () => void detail.reload() }}
         emptyHint="Pick a commit from the History list on the right"
-        /*
-         * Opens a real file, never a dead `async () => {}` (#122): the band's file, in the working tree, as an IDE cannot
-         * open a sha's blob. The line is the commit's new side; it can drift after edits, but lands nearer than line 1.
-         */
         onOpenInIde={
           remote
             ? remoteIde
@@ -405,17 +331,10 @@ function History({
   )
 }
 
-/** B-4 branches tab — does not block a dirty working tree; shows what is at stake first */
 function Branches({ projectId }: { projectId: string }) {
   const platform = usePlatform()
   const setToast = useStore((s) => s.setToast)
-  // The one write here moves the branch **name** the sidebar prints, so it goes through the
-  // store too (issue #49) — the dry run beside it changes nothing and stays a plain read.
   const gitCheckout = useStore((s) => s.gitCheckout)
-  /*
-   * A failed read is not an empty list (#850 item 8): no branch at all would read as a repository with none.
-   * A refresh after a checkout that fails keeps the list beside the error
-   */
   const loaded = useLoad<GitBranch[]>(() => platform.git.branches(projectId), [platform, projectId])
   const branches = loaded.data ?? null
   const load = () => void loaded.reload()
@@ -439,9 +358,6 @@ function Branches({ projectId }: { projectId: string }) {
     } else setToast(res.message ?? 'Could not switch')
   }
 
-  // The split is decided by `remote`, which the host derives from the full reference name
-  // (#175). Re-parsing the short name could not tell `origin/main` and `feature/login` apart —
-  // both have a `/` in the short name.
   const local = (branches ?? []).filter((b) => !b.remote)
   const remote = (branches ?? []).filter((b) => b.remote)
 

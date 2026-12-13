@@ -1,4 +1,3 @@
-/** The key-pairing vector, made by a separate Ed25519 (`key-pairing-vector.mjs`), is what the module gives (#1711, slice 2) */
 import { describe, expect, it } from 'vitest'
 import { vector } from './key-pairing-vector.mjs'
 import { hostLinkKey, linkAddress, linkPrivateKeyOfSeed, linkPublicKeyOf, linkTranscript, signLink } from '../packages/agent-host/src/transport/link-keys.js'

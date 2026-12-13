@@ -1,10 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import { Tooltip } from './primitives.jsx'
 
-/**
- * A button with only an icon (docs/design-system.md §5): its label is our own tooltip, shown on hover and on focus,
- * since the native title takes 1-2 seconds and does not match the app.
- */
 export function IconButton({
   label,
   onClick,
@@ -20,7 +16,6 @@ export function IconButton({
   ref,
   className = '',
 }: {
-  /** The tooltip and the accessible name, one string */
   label: string
   onClick?: () => void
   children: ReactNode
@@ -29,14 +24,9 @@ export function IconButton({
   type?: 'button' | 'submit'
   placement?: 'bottom' | 'top'
   align?: 'left' | 'right'
-  /**
-   * The icon in `ink` rather than `ink-faint`. A prop, not a className: with both classes Tailwind picks by the order
-   * of the generated CSS, which can shift between builds; here only one is ever attached.
-   */
   lit?: boolean
   haspopup?: 'menu' | 'dialog'
   expanded?: boolean
-  /** For a list anchored under the button */
   ref?: Ref<HTMLButtonElement>
   className?: string
 }) {

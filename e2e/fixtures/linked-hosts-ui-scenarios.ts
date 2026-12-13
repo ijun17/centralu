@@ -7,20 +7,12 @@ import { LINKED_RELAY_PORT, MACHINE, restartRemote, startLinkedHost, startPair, 
 import { hubCall } from './linked-hosts-scenarios.js'
 import { dragRowToGrid } from './grid-apps.js'
 
-/**
- * The linked-hosts UI of phase 1 (#82, docs/plans/remote-hub.md §7): the real web UI on a hub and a second host, each on
- * its own temporary data folder. Adding a machine goes through Settings → Machines with the manual endpoint
- * `direct:<port>` (linked-host-main.ts), the one thing that differs from an ssh link. A function, because it runs in
- * Chromium and in WebKit: the desktop app is WKWebView.
- */
-
 type Machine = { id: string; name: string; status: string }
 
 async function machines(pair: LinkedPair): Promise<Machine[]> {
   return (await hubCall(pair.hub.port, 'machines.list', {})) as Machine[]
 }
 
-/** Every RPC the page sends, by method, counted at the page's socket */
 function watchCalls(page: Page): { method: string; params: Record<string, unknown> }[] {
   const calls: { method: string; params: Record<string, unknown> }[] = []
   page.on('websocket', (ws) =>
@@ -28,9 +20,7 @@ function watchCalls(page: Page): { method: string; params: Record<string, unknow
       try {
         const frame = JSON.parse(String(f.payload)) as { kind?: string; method?: string; params?: Record<string, unknown> }
         if (frame.kind === 'rpc' && frame.method) calls.push({ method: frame.method, params: frame.params ?? {} })
-      } catch {
-        // Not JSON
-      }
+      } catch {}
     }),
   )
   return calls
@@ -47,7 +37,6 @@ async function addMachine(page: Page, name: string, target: string): Promise<voi
   await expect(page.getByTestId('machines-add-form')).toHaveCount(0)
 }
 
-/** The sidebar's projects, top to bottom, as on screen */
 const listed = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="sidebar"] section[data-testid^="project-"]')].map((el) => el.getAttribute('data-testid')!.slice('project-'.length)),
@@ -73,7 +62,6 @@ async function withPair(opts: Parameters<typeof startPair>[0], body: (pair: Link
   }
 }
 
-/** The app's own document inside a pinned view: the proxy frame, then the app's frame inside it */
 function appView(page: Page, key: string) {
   return page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 }
@@ -92,7 +80,6 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId(`app-row-${key}`).click()
         const view = appView(page, key)
         await expect(view.locator('#count')).toHaveText('0', { timeout: 30_000 })
-        // The address is the hub's: its port, and the instance qualified by the machine (the machine never sees that id)
         const src = (await page.getByTestId(`pinned-app-${key}`).getByTestId('app-frame-iframe').getAttribute('src'))!
         expect(src.startsWith(`http://127.0.0.1:${pair.hub.port}/`)).toBe(true)
         expect(src).toMatch(new RegExp(`/views/${MACHINE}\\.[A-Za-z0-9_-]{16,}/`))
@@ -118,7 +105,6 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId(`app-row-${MACHINE}:_user/notes`).click()
         await expect(page.getByTestId(`pinned-app-${MACHINE}:_user/notes`).getByTestId('pinned-title')).toHaveText('Remote notes')
         await expect(appView(page, `${MACHINE}:_user/notes`).locator('#count')).toHaveText('0', { timeout: 30_000 })
-        // The window sends a lease and a fresh logical-open key; only the lease is stripped at the hub.
         const openKey = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
         expect(calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params)).toEqual([
           { appId: 'notes', projectId: null, machine: MACHINE, lease: true, openKey },
@@ -139,7 +125,6 @@ export function linkedHostsUiTests(): void {
         expect(new Set(opens.map((c) => c.params.openKey)).size).toBe(4)
         expect(calls.filter((c) => c.method === 'apps.recoverView')).toEqual([])
         for (const { params } of opens) {
-          // This is a read-only probe: do not take the browser's lease when querying the result.
           const { lease: _lease, ...query } = params
           const recovered = await hubCall(pair.hub.port, 'apps.recoverView', query) as { instanceId: string }
           const key = params.projectId ? `${params.projectId}/${params.appId}` : `${params.machine ? `${params.machine}:` : ''}_user/${params.appId}`
@@ -225,7 +210,6 @@ export function linkedHostsUiTests(): void {
         await expect(row.getByTestId('external-app-remove-confirm')).toContainText('from Remote box')
         await row.getByTestId('external-app-remove-yes').click()
         await expect(row).toHaveCount(0, { timeout: 15_000 })
-        // Removed there, by name of that machine; this computer's app was never asked
         expect(calls.filter((c) => c.method === 'apps.remove').map((c) => c.params)).toEqual([{ appId: 'notes', projectId: null, machine: MACHINE }])
         expect(existsSync(theirFolder)).toBe(false)
         expect(existsSync(ourFolder)).toBe(true)
@@ -265,7 +249,6 @@ export function linkedHostsUiTests(): void {
       await test.step('a project app of the machine, dropped on the empty grid, shows its view', async () => {
         await dragRowToGrid(page, page.getByTestId(`app-row-${board}`), 'padding')
         await expect(page.getByTestId(`grid-panel-app:${board}`)).toBeVisible()
-        // The window shows a drop at once; the hub's answer is what stays
         await expect
           .poll(() => hubCall(pair.hub.port, 'grid.get', { tagged: true }))
           .toEqual([{ kind: 'app', projectId: `${MACHINE}.p-remote`, appId: 'board' }])
@@ -279,7 +262,6 @@ export function linkedHostsUiTests(): void {
         await expect(page.getByTestId('grid-panel-app:_user/notes')).toBeVisible()
         await expect(gridView(theirNotes).locator('#count')).toHaveText('0', { timeout: 30_000 })
         await expect(gridView('_user/notes').locator('#count')).toHaveText('0', { timeout: 30_000 })
-        // Theirs was opened on that machine, this computer's here
         await expect
           .poll(() => calls.filter((c) => c.method === 'apps.openView' && c.params.appId === 'notes').map((c) => c.params.machine ?? null).sort())
           .toEqual([MACHINE, null].sort())
@@ -312,7 +294,6 @@ export function linkedHostsUiTests(): void {
       const calls = watchCalls(page)
       await page.goto('/')
       await expect(page.getByTestId('project-hub-project')).toBeVisible()
-      // No machine yet: the list is as it always was, and the add-a-folder button is the folder picker with nothing to choose
       await expect(page.getByTestId('add-project')).not.toHaveAttribute('aria-haspopup', 'menu')
 
       await test.step('add the machine in Settings → Machines', async () => {
@@ -344,12 +325,9 @@ export function linkedHostsUiTests(): void {
 
       await test.step("a machine's project dragged above this computer's (#734): the hub keeps the one order, across a reload", async () => {
         expect(await listed(page)).toEqual(['hub-project', 'remote-project', 'second-project'])
-        // The pointer rests on the row first, as a hand does: the row's hover buttons take their room then (#734), and the
-        // name it grabs is where the hand sees it
         await page.getByTestId('project-header-second-project').hover()
         await page.dragAndDrop('[data-testid="project-header-second-project"]', '[data-testid="project-hub-project"]', { targetPosition: { x: 10, y: 2 } })
         await expect.poll(() => listed(page)).toEqual(['second-project', 'hub-project', 'remote-project'])
-        // The hub's own list answers in that order, the machine's projects by their qualified ids
         const order = async () => ((await hubCall(pair.hub.port, 'projects.list', {})) as { name: string }[]).map((p) => p.name)
         await expect.poll(order).toEqual(['second-project', 'hub-project', 'remote-project'])
         await page.reload()
@@ -359,7 +337,6 @@ export function linkedHostsUiTests(): void {
 
       let id = ''
       await test.step('create a session there: New session asks that machine which agents it can run', async () => {
-        // The menu's New session starts it at once (owner, 2026-10-18), with a tool that can run on the project's machine
         await page.getByTestId('project-menu-remote-project').click()
         await page.getByTestId('new-session-remote-project').click()
         await expect.poll(() => calls.some((c) => c.method === 'agents.detect' && c.params.machine === 'remote-box')).toBe(true)
@@ -402,7 +379,6 @@ export function linkedHostsUiTests(): void {
       )!
       const create = async () =>
         (await hubCall(pair.hub.port, 'agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })) as { id: string }
-      // A dormant session: created, then its host restarted under it (a live one is never woken by anything, guard or not)
       const dormant = await create()
       await pair.remote.kill('SIGKILL')
       await restartRemote(pair)
@@ -429,7 +405,6 @@ export function linkedHostsUiTests(): void {
         await expect(page.getByTestId('project-machine-remote-project')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 })
         await expect(page.getByTestId('project-remote-project')).not.toHaveAttribute('data-away', 'true')
         await expect(page.getByTestId('away-note')).toHaveCount(0)
-        // The remote host restarted: the live one's process went with it, and it waits to be written to as the dormant one does
         await expect(page.getByTestId(`session-row-${live.id}`)).toBeVisible()
         await page.waitForTimeout(1000)
         expect(calls.filter((c) => c.method === 'agents.resumeSession')).toEqual([])
@@ -490,7 +465,6 @@ export function linkedHostsUiTests(): void {
 
       await test.step('the machine is back: the project is deleted there, its session is in that machine’s archive, its folder stays', async () => {
         await restartRemote(pair)
-        // Connected is said after the machine was asked for the delete and its lists were read
         await connected()
         expect(await ids(pair.remotePort, 'projects.list')).toEqual([])
         const archive = (await hubCall(pair.remotePort, 'trash.list', {})) as { sessions: { id: string }[] }
@@ -499,7 +473,6 @@ export function linkedHostsUiTests(): void {
         expect(await ids(pair.hub.port, 'projects.list')).toEqual(['p-hub'])
         expect(await ids(pair.hub.port, 'sessions.list')).toEqual([])
         expect(await listed(page)).toEqual(['hub-project'])
-        // And the hub's log says where the delete was done
         expect(pair.hub.stderr()).toContain('[links] Remote box: deleted project "remote-project", as asked here while it was away')
       })
     })
@@ -515,7 +488,6 @@ export function linkedHostsUiTests(): void {
         (p) => p.machine === MACHINE,
       )!
       const dormant = (await hubCall(pair.hub.port, 'agents.createSession', { projectId: project.id, cwd: project.path, tool: 'claude' })) as { id: string }
-      // Asleep: its host restarted under it
       await pair.remote.kill('SIGKILL')
       await restartRemote(pair)
       await connected()
@@ -526,7 +498,6 @@ export function linkedHostsUiTests(): void {
       const reads = () => calls.filter((c) => c.method === 'messages.load' && c.params.sessionId === dormant.id).length
 
       await test.step('the wake is out when the link drops: the pane says the machine is away', async () => {
-        // A stopped process keeps its link open and answers nothing, so the wake is still pending when the link goes
         pair.remote.child.kill('SIGSTOP')
         await page.getByTestId(`session-row-${dormant.id}`).click({ timeout: 5000 })
         await page.getByTestId('prompt-input').click({ timeout: 5000 })
@@ -549,7 +520,6 @@ export function linkedHostsUiTests(): void {
 
   test('versions that differ on one protocol: the machine connects, and the prompt offers to update the older one from here', async ({ page }) => {
     test.setTimeout(120_000)
-    // This hub claims a newer release of the same channel, so the machine (APP_VERSION) is the older side
     const newer = `99.0.0-${APP_VERSION.split('-')[1]?.split('.')[0] ?? 'beta'}.1`
     await withPair({ link: false, hubVersion: newer }, async (pair) => {
       await page.goto('/')
@@ -574,7 +544,6 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('machines-add-command').fill('~/bin/centralu')
         await page.getByTestId('machines-add-confirm').click()
         const row = page.getByTestId('machine-row-own-command')
-        // One protocol connects whatever the app versions (#689): the update is offered, not required
         await expect(row).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
         await expect(page.getByTestId('machine-versions-text-own-command')).toContainText(`older than this computer's ${newer}. Update it there, or keep it as it is`)
         await expect(page.getByTestId('machine-accept-versions-own-command')).toHaveCount(0)
@@ -592,10 +561,8 @@ export function linkedHostsUiTests(): void {
         await page.getByTestId('machines-add-confirm').click()
         await expect(page.getByTestId('machine-row-remote-box')).toHaveAttribute('data-status', 'connected', { timeout: 15_000 })
         await expect(page.getByTestId('machine-versions-text-remote-box')).toContainText(`older than this computer's ${newer}. Update it, or keep it as it is`)
-        // This computer runs a release (not a dev build) and the machine no command of its own: a button, no command line
         await expect(page.getByTestId('machine-update-command-remote-box')).toHaveCount(0)
         await expect(page.getByTestId('machine-update-remote-remote-box')).toHaveText(`Update Remote box to ${newer}`)
-        // Before anything stops there the prompt says what stops; Cancel stops nothing
         await page.getByTestId('machine-update-remote-remote-box').click()
         await expect(page.getByTestId('machine-stop-text-remote-box')).toBeVisible()
         await page.getByTestId('machine-stop-confirm-remote-box').getByRole('button', { name: 'Cancel' }).click()
@@ -607,13 +574,11 @@ export function linkedHostsUiTests(): void {
 
       await test.step('nothing waits for an answer: the machine\'s projects are listed, and its badge still leads back to the offer', async () => {
         await expect(page.getByTestId('project-remote-project')).toBeVisible()
-        // The badge opens the machine's menu; its Machine settings leads to Settings → Machines
         await page.getByTestId('project-machine-remote-project').click()
         await expect(page.getByTestId('machine-menu-remote-box')).toBeVisible()
         await page.getByTestId('machine-menu-settings-remote-box').click()
         await expect(page.getByTestId('settings-machines')).toBeVisible()
         await expect(page.getByTestId('machine-update-remote-remote-box')).toBeVisible()
-        // "Connect anyway" is only for a link that is held, which one protocol never is
         await expect(page.getByTestId('machine-accept-versions-remote-box')).toHaveCount(0)
       })
     })

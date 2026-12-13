@@ -9,27 +9,14 @@ import { GUARD_REFS, removeRun, runDir, sweepStale } from '../scripts/pre-pr-wor
 import { interruptsSoFar, runTool } from '../scripts/interrupts.mjs'
 import { fakeRunners, git, GIT_ENV, gitIn, type Pass, recordedReport, tempDir, yieldBetweenTests } from './pre-pr.test-helpers.js'
 
-/**
- * `pnpm pre-pr` (#1181): the checks run on real git repositories made here, with the tools replaced by fakes
- * (tooling/pre-pr.test-helpers.ts). What it reads in the tools' answers, the store step numbers and the guards against the open
- * pull requests are tested in files of their own (tooling/pre-pr-*.test.ts).
- */
-
 yieldBetweenTests()
 
-/** Starts, with `start`, a real tool that SIGINT ends, as Ctrl-C ends it; throws what `start` throws for it */
 const endedBySigint = (start: typeof execFileSync) => start(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeout: 1000, killSignal: 'SIGINT', stdio: 'ignore' })
 
-/**
- * A real tool ended by SIGINT, as Ctrl-C ends it, started as pre-pr starts its tools; its runner answers a failure, as a real one
- * does. Node names the signal it sent on every system, though on Windows the end is TerminateProcess.
- */
 function interruptedTool() {
   try {
     endedBySigint(runTool)
-  } catch {
-    // the failure every runner answers for it
-  }
+  } catch {}
   return { ok: false, out: 'terminated', timedOut: false }
 }
 
@@ -42,7 +29,6 @@ describe('what pre-pr reads', () => {
     ['e2e/ux/klm.test.ts', true, false],
     ['e2e/ux/core.task.ts', true, false],
     ['e2e/fixtures/usage-donut-gap.ts', true, false],
-    // The harness is code vitest tests: reverted like any other
     ['e2e/flaky-report.ts', false, false],
     ['e2e/playwright.config.ts', false, false],
     ['tooling/fixtures/a.json', true, false],
@@ -82,13 +68,6 @@ describe('what pre-pr reads', () => {
   })
 })
 
-/*
- * The templates below are copied right after their last commit. Since git 2.29 a commit starts `git maintenance run --auto`,
- * detached in newer versions: it takes .git/objects/maintenance.lock before it detaches and gives it up a moment after the
- * commit has returned, so a copy that lists .git/objects in that moment finds the file gone (macOS runs of this file, jobs
- * 127139809160 and 127151555492: `ENOENT ... .git/objects` from cpSync in a beforeEach, in the first test after a template
- * was built). git's trace shows the start whether or not the maintenance had anything to do, so this does not wait for the race.
- */
 describe('the repositories this file builds', () => {
   it('start no background git maintenance when they commit', () => {
     const dir = tempDir('cc-prepr-maintenance-')
@@ -109,7 +88,6 @@ describe('the repositories this file builds', () => {
   })
 })
 
-/** The guards of the repositories below, as the fake reads them (fakeRunners) */
 const DECLARED = `${JSON.stringify([{ test: 'tooling/doc-refs.test.ts', tests: 'holds|finds no reference' }, { test: 'tooling/os-layer.test.ts', tests: 'the allowlist' }])}\n`
 
 describe('pre-pr on a stack of two pull requests', () => {
@@ -128,7 +106,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     return { ...result, calls: fake.calls }
   }
 
-  // The repository every test starts from, built once and copied: the init and the commits per test were most of the setup
   let template = ''
   beforeAll(() => {
     repo = tempDir('cc-prepr-test-template-')
@@ -136,12 +113,10 @@ describe('pre-pr on a stack of two pull requests', () => {
     write('src/a.mjs', 'export const value = 1\n')
     write('src/a.test.mjs', 'keeps a value :: src/a.mjs :: value\n')
     commit('main')
-    // The lower pull request: a fix, a test that guards it, and one that guards nothing
     git(repo, 'checkout', '-q', '-b', 'lower')
     write('src/a.mjs', 'export const value = 2\n')
     write('src/a.test.mjs', 'keeps a value :: src/a.mjs :: value\nknows two :: src/a.mjs :: value = 2\nstill exports :: src/a.mjs :: export\n')
     commit('lower')
-    // The top: a new module with a new test file, one test guarding it and one not
     git(repo, 'checkout', '-q', '-b', 'top')
     write('src/b.mjs', 'export const b = 1\n')
     write('src/b.test.mjs', 'has b :: src/b.mjs :: b = 1\nhas a :: src/a.mjs :: value\n')
@@ -173,7 +148,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     commit('tidier')
     const quality = { findings: ['packages/x/src/a.ts: fta 61.0, over 60.'], notes: ['a note'], ftaDelta: { 'packages/x': 0 }, likeness: { similarFunctions: {}, sameNameHelpers: { 'packages/x': 1 }, prosePairs: {}, classListPairs: {} }, reached: [], fans: [] }
     const fake = fakeRunners({ quality })
-    // The head's worktree goes when the run ends: what the check reads is read while it runs
     let texts: (string | null)[] = []
     const real = fake.runners.quality
     fake.runners.quality = (dir, input) => {
@@ -190,11 +164,9 @@ describe('pre-pr on a stack of two pull requests', () => {
       { check: 'quality-baseline', message: 'Change quality-baseline.json in this pull request: packages/x\'s sameNameHelpers is down to 1.' },
     ])
     expect(r.notes).toContain('a note')
-    // The baseline's rules have a name of their own: a raise exempted with its reason leaves the code's findings on
     expect(prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners({ quality }).runners, exempt: { 'quality-baseline': 'a raise, for its reason' } }).findings.filter((f: { check: string }) => f.check.startsWith('quality'))).toEqual([
       { check: 'quality', message: 'packages/x/src/a.ts: fta 61.0, over 60.' },
     ])
-    // A tool that cannot run (npx offline) is the check not run, which refuses as a finding does
     const offline = fakeRunners()
     offline.runners.quality = () => {
       throw new Error('npx fta-cli@3.1.0 failed: offline')
@@ -202,7 +174,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: offline.runners, only: ['quality'] }).findings).toEqual([
       { check: 'quality', message: 'The quality check: not run: npx fta-cli@3.1.0 failed: offline. Run it again, or exempt quality with the reason it cannot run.' },
     ])
-    // So is a baseline that does not parse (a conflict marker left in it)
     write('quality-baseline.json', '<<<<<<< HEAD\n')
     commit('tidier: a broken baseline')
     const broken = prePr({ cwd: repo, head: 'tidier', base: 'tidy', main: 'main', fetch: false, runners: fakeRunners().runners, only: ['quality', 'quality-baseline'] }).findings
@@ -217,7 +188,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     const solo = run({ head: 'solo' })
     expect(solo.calls.names).toEqual([['src/a.test.mjs']])
     expect(solo.calls.vitest).toEqual([['src/a.test.mjs', 'src/c.test.mjs']])
-    // The run is given the base's tests, so it can end at the first new one that passes
     expect(solo.calls.known).toEqual([['src/a.test.mjs > keeps a value']])
     expect(solo.findings).toEqual([])
     write('src/a.test.mjs', 'keeps a value :: src/a.mjs :: value\nstill exports :: src/a.mjs :: export\n')
@@ -233,10 +203,8 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.calls.vitest).toEqual([])
     expect(r.notes).toContain('Not run, since lint found something: tsc, orphans, deps, repo-guards, store-step, readers, quality, quality-baseline, revert, guards. Fix it, then run the one that failed with pnpm pre-pr --only <check>, and the whole run once more before the pull request.')
     expect(logged.filter((m) => /^lint: \d+ s$/.test(m))).toHaveLength(1)
-    // Nothing found: every step runs, and each says its time
     const ok = run({ log: (m: string) => logged.push(m), exempt: { revert: 'x' } })
     expect(ok.ok).toBe(true)
-    // What held, in the words the pull request's Verified gives it; the exempted check is not among them
     expect(ok.passed).toEqual(['lint on the changed files', 'tsc at 2 head(s)', 'no orphans', 'no dependency errors', 'the repository-wide guards', 'no unchanged test quoting a removed sentence fails', 'the quality ratchet on the touched files', 'quality-baseline.json held'])
     expect(logged.filter((m) => /^[\w-]+: \d+ s$/.test(m)).map((m) => m.split(':')[0])).toEqual(['lint', 'lint', 'tsc', 'dependency-cruiser', 'repo-guards', 'store-step', 'readers', 'quality', 'guards'])
   })
@@ -248,16 +216,13 @@ describe('pre-pr on a stack of two pull requests', () => {
       '--- a/src/defs.ts',
       '+++ b/src/defs.ts',
       '@@ -1,6 +1,1 @@',
-      // #2494's description: the test quoted one sentence of it
       '-    description: `Work and messages; cite=${cite} only when asked. Ask the person with kind: "question". In a report, say what it rests on.`,',
       "+    description: 'Work and messages. Ask the person with kind: \"question\" (or a choice).',",
       "-  short: 'a key',",
       "-import { box } from '../dev-services/store/mailbox-and-more.js'",
       "-  escaped: 'It\\'s a sentence a test spells its own way, whole',",
-      // A removed SQL comment reads as a header line only inside a header
       '--- drop the table, then the rows of the old rules',
       "-  after: 'A sentence after the SQL comment still counts'",
-      // A document's words: a test seldom quotes one, and reading them ran 60 unrelated test files on a large branch (#2188)
       'diff --git a/docs/rules.md b/docs/rules.md',
       '--- a/docs/rules.md',
       '+++ b/docs/rules.md',
@@ -276,7 +241,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(sentences.filter((x: string) => /a key|mailbox|spells|old names|revert check/.test(x))).toEqual([])
   })
 
-  // #2495: a sentence taken out of a module, which a test the branch did not touch still quotes, fails only in CI otherwise
   it('runs the unchanged tests that quote a sentence the branch took out, at the head, and names the ones that fail', () => {
     git(repo, 'checkout', '-q', 'main')
     write('src/defs.mjs', "export const ask = 'Ask the person before you delete anything'\n")
@@ -288,7 +252,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     const r = run({ head: 'reword', main: 'main' })
     expect(r.calls.vitest).toEqual([['src/far.test.mjs']])
     expect(r.findings.map((f: { check: string; message: string }) => [f.check, f.message.split(' fails at the head')[0]])).toEqual([['readers', 'src/far.test.mjs: "quotes the sentence"']])
-    // The test changed with the sentence: it is the branch's own, which the revert check judges
     write('src/far.test.mjs', 'quotes the sentence :: src/defs.mjs :: before an act you cannot undo\n')
     commit('reword: the test too')
     expect(run({ head: 'reword', main: 'main', exempt: { revert: 'x' } }).findings).toEqual([])
@@ -296,7 +259,6 @@ describe('pre-pr on a stack of two pull requests', () => {
 
   it('leaves out a sentence the head still holds in another file, and reads its patterns from a file, not the command line', () => {
     git(repo, 'checkout', '-q', 'main')
-    // Windows ends a command line at 32,767 characters: 1,500 sentences of 40 characters, as -e arguments, pass it (#2531)
     const many = Array.from({ length: 1500 }, (_, i) => `  '${String(i).padStart(4, '0')} is a sentence a tool once described',`)
     write('src/defs.mjs', `export const all = [\n${many.join('\n')}\n  'Ask the person before you delete anything',\n]\n`)
     write('src/far.test.mjs', 'quotes the sentence :: src/defs.mjs :: 0007 is a sentence a tool once described\n')
@@ -305,11 +267,9 @@ describe('pre-pr on a stack of two pull requests', () => {
     write('src/defs.mjs', "export const all = ['Ask the person before you delete anything']\n")
     commit('move: the sentences go')
     expect(run({ head: 'move', main: 'main' }).calls.vitest).toEqual([['src/far.test.mjs']])
-    // A recording that still holds it does not keep it
     write('src/recordings/old.jsonl', '{"description":"0007 is a sentence a tool once described"}\n')
     commit('move: a recording keeps the old words')
     expect(run({ head: 'move', main: 'main' }).calls.vitest).toEqual([['src/far.test.mjs']])
-    // Moved, not removed: the head holds it in a file that is not a test
     write('src/moved.mjs', "export const one = '0007 is a sentence a tool once described'\n")
     commit('move: one lands elsewhere')
     expect(run({ head: 'move', main: 'main' }).calls.vitest ?? []).toEqual([])
@@ -320,10 +280,8 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.calls.lint).toEqual([])
     expect(r.calls.tsc).toEqual([])
     expect(r.findings.map((f: { check: string }) => f.check)).toEqual(['revert'])
-    // Of the two checks one dependency-cruiser run answers, only the one named
     const orphans = run({ only: ['orphans'] }, ['src/lonely.mjs'], { cycle: true })
     expect(orphans.findings.map((f: { check: string }) => f.check)).toEqual(['orphans'])
-    // tsc alone builds every head of the stack, and nothing else
     const tsc = run({ only: ['tsc'] })
     expect(tsc.calls.tsc).toHaveLength(2)
     expect(tsc.calls.lint).toEqual([])
@@ -335,7 +293,6 @@ describe('pre-pr on a stack of two pull requests', () => {
   it('runs the repository-wide guards of every branch at the head, against main, and refuses what they fail', () => {
     const fake = fakeRunners()
     const calls: { files: string[]; o?: { testNamePattern?: string; env?: Record<string, string> } }[] = []
-    // passing; the allowlist's tests skipped on this system; or doc-refs failing and the allowlist's tests renamed
     let state: 'passing' | 'skipped here' | 'failing' = 'passing'
     const failure = 'Error: a section that does not exist'
     let recorded = false
@@ -349,7 +306,6 @@ describe('pre-pr on a stack of two pull requests', () => {
       return { timedOut: false, report: { testResults: [{ name: join(dir, files[0]), status, assertionResults: [{ ancestorTitles, title: 'holds', status, failureMessages: [failure] }] }] } }
     }
     const guarded = (over: Record<string, unknown> = {}) => prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, vitest }, exempt: { revert: 'x' }, ...over })
-    // A branch older than a guard has no file of it to run
     expect(guarded().ok).toBe(true)
     expect(calls).toEqual([])
     write('tooling/doc-refs.test.ts', 'x\n')
@@ -362,17 +318,14 @@ describe('pre-pr on a stack of two pull requests', () => {
       { files: ['tooling/doc-refs.test.ts'], o: expect.objectContaining({ testNamePattern: 'holds|finds no reference', env: { CC_LINT_BASE: main } }) },
       { files: ['tooling/os-layer.test.ts'], o: expect.objectContaining({ testNamePattern: 'the allowlist', env: { CC_LINT_BASE: main } }) },
     ])
-    // Tests the pattern names that this system skips are there: nothing to say
     state = 'skipped here'
     expect(guarded().ok).toBe(true)
-    // A failure is a finding; a pattern that no longer names a test is one too, not a pass
     state = 'failing'
     expect(guarded().findings.map((f: { check: string; message: string }) => [f.check, f.message])).toEqual([
       ['repo-guards', 'tooling/doc-refs.test.ts > refs > holds fails: Error: a section that does not exist'],
       ['repo-guards', 'tooling/os-layer.test.ts has no test named like "the allowlist": tooling/guards.ts declares a guard that is not there.'],
     ])
     expect(guarded({ exempt: { revert: 'x', 'repo-guards': 'a doc reference the next PR adds' } }).ok).toBe(true)
-    // A real failing run (recorded): the finding is the guard's message, which names what it found, up to the stack
     recorded = true
     const [docs] = guarded().findings.map((f: { message: string }) => f.message)
     expect(docs).toBe(
@@ -423,7 +376,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     const r = run({ head: 'unskipped', base: 'unskip' })
     expect(r.calls.names).toEqual([['src/a.test.mjs']])
     expect(r.findings.filter((f: { check: string }) => f.check === 'revert')).toEqual([])
-    // A name the base's file did not have at all is new
     write('src/a.test.mjs', 'keeps a value :: src/a.mjs :: value\nonce skipped :: src/a.mjs :: export\nbrand new :: src/a.mjs :: export\n')
     commit('unskipped: and a new one')
     expect(run({ head: 'unskipped', base: 'unskip' }).findings.map((f: { message: string }) => f.message.split(' passes')[0])).toEqual(['src/a.test.mjs: "brand new"'])
@@ -433,21 +385,17 @@ describe('pre-pr on a stack of two pull requests', () => {
     const r = run({ limitMs: 59_000 })
     expect(r.calls.tsc).toEqual([])
     expect(r.calls.vitest).toEqual([])
-    // The first check cannot start, and the run stops there
     expect(r.findings.map((f: { check: string; message: string }) => [f.check, /: not run: out of time/.test(f.message)])).toEqual([['lint', true]])
     expect(r.ok).toBe(false)
-    // An exempted check is left out, not reported as not run
     expect(run({ limitMs: 59_000, exempt: { tsc: 'x', lint: 'x', revert: 'x' } }).ok).toBe(true)
   })
 
   it('gives each phase what is left of the total', () => {
     const t = { now: 0 }
     const fake = fakeRunners()
-    // Each tsc takes 100 s of the fake clock, out of 300 s
     const slow = { ...fake.runners, tsc: (dir: string, o?: { timeoutMs?: number }) => { t.now += 100_000; return fake.runners.tsc(dir, o) } }
     const r = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: slow, limitMs: 300_000, now: () => t.now })
     expect(r.ok).toBe(false)
-    // Two tsc (300 s, then 200 s left) and the first vitest pass (100 s left)
     expect(fake.calls.timeouts).toEqual([300_000, 200_000, 100_000, 100_000])
   })
 
@@ -461,7 +409,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     const prepared = new Set<string>()
     const runners = {
       ...fake.runners,
-      // The revert check's install (the dependencies changed) is the second given to the head's worktree, and takes more than the whole time
       prepare: (dir: string) => {
         fake.runners.prepare(dir)
         if (prepared.has(dir)) clock.now = 400_000
@@ -475,7 +422,6 @@ describe('pre-pr on a stack of two pull requests', () => {
 
   it('does not judge the tests a run ended early left unrun, when no new test passed in it', () => {
     const fake = fakeRunners()
-    // The stop reporter ended the run, yet no test it ran is a new pass to pre-pr: the two named the tests differently
     const vitest = (dir: string, files: string[], o?: { known?: { file: string; name: string }[]; namesOnly?: boolean }) => {
       const r = fake.runners.vitest(dir, files, o)
       if (o?.known) for (const f of r.report?.testResults ?? []) for (const t of f.assertionResults) if (t.status === 'passed') t.status = 'pending'
@@ -490,13 +436,10 @@ describe('pre-pr on a stack of two pull requests', () => {
     const stopped = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, tsc: () => ({ ok: false, out: '', timedOut: true }) } })
     expect(stopped.findings.filter((f: { check: string }) => f.check === 'tsc').map((f: { message: string }) => f.message.split(': not run')[0]).length).toBe(2)
     expect(stopped.findings.filter((f: { message: string }) => /tsc fails/.test(f.message))).toEqual([])
-    // The run of the changed tests: no report
     const named = (vitest: () => Pass) => ({ ...fake.runners, vitest: (dir: string, files: string[], o?: { namesOnly?: boolean }) => (o?.namesOnly ? fake.runners.vitest(dir, files, o) : vitest()) })
     const first = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: named(() => ({ report: null, timedOut: false })) })
     expect(first.findings.map((f: { check: string }) => f.check)).toEqual(['revert'])
     expect(first.findings[0].message).toMatch(/not run: vitest gave no report/)
-    // ...and one that was stopped at the limit it was given says that, so the step that ran out is named. It is how the step ended
-    // that tells, not the clock: a crash with the time used up reads as a crash
     const clock = { now: 0 }
     const limited = (timedOut: boolean) => named(() => ((clock.now = 300_000), { report: null, timedOut }))
     const outOfTime = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, limitMs: 300_000, now: () => clock.now, runners: limited(true) })
@@ -504,10 +447,8 @@ describe('pre-pr on a stack of two pull requests', () => {
     clock.now = 0
     const crashed = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, limitMs: 300_000, now: () => clock.now, runners: limited(false) })
     expect(crashed.findings.map((f: { message: string }) => f.message)).toEqual([expect.stringMatching(/not run: vitest gave no report \(it did not start, or crashed\)/)])
-    // What vitest printed last says why (#2611): a load error, an unhandled one, a reporter that threw
     const printed = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: named(() => ({ report: null, timedOut: false, out: 'RUN v3\n\u001b[31mError: Cannot find module ./gone.js\u001b[39m\n' })) })
     expect(printed.findings[0].message).toMatch(/gave no report \(it did not start, or crashed\); its last lines:\nRUN v3\nError: Cannot find module \.\/gone\.js/)
-    // The base's names: none, so no test is judged
     const second = prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, vitest: (dir: string, files: string[], o?: { namesOnly?: boolean }) => (o?.namesOnly ? { report: null, timedOut: false } : fake.runners.vitest(dir, files, o)) } })
     expect(second.findings.map((f: { check: string; message: string }) => [f.check, /not run: no test was judged, since vitest gave no report/.test(f.message)])).toEqual([['revert', true]])
   })
@@ -537,17 +478,14 @@ describe('pre-pr on a stack of two pull requests', () => {
     expect(r.warnings.filter((w: { check: string }) => w.check === 'revert').map((w: { message: string }) => w.message)).toEqual([
       "src/a.test.mjs: its version at base does not load with this pull request's other changes reverted (Error: Cannot find module ./helper.js), so which of its tests are new is not known: they were not judged.",
     ])
-    // Verified names the check as passed only for the files it judged
     expect(r.passed).toContain('no new test passes without the change, in the test files judged (1 left out: see the warnings)')
   })
 
   it('reports the first new test that passes with the other changes reverted, and none that fails or was there', () => {
     const r = run()
-    // b.test.mjs's "has a" passes without the change too, but the run ended at the first
     expect(r.findings.filter((f: { check: string }) => f.check === 'revert').map((f: { message: string }) => f.message)).toEqual([
       'src/a.test.mjs: "still exports" passes with this pull request\'s other changes reverted to main, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.',
     ])
-    // The changed files ran once, at the head's version; the base's version was only listed, to learn which tests were there
     expect(r.calls.vitest).toEqual([['src/a.test.mjs', 'src/b.test.mjs']])
     expect(r.calls.names).toEqual([['src/a.test.mjs']])
     expect(r.ok).toBe(false)
@@ -555,14 +493,12 @@ describe('pre-pr on a stack of two pull requests', () => {
 
   it('counts a failed test and a file that did not load as failing without the change, a skipped test as neither (#1806)', () => {
     const fake = fakeRunners()
-    // The base's names load; the run, in the reverted tree, is the one below
     const vitest = (dir: string, files: string[], o?: { namesOnly?: boolean }) => o?.namesOnly ? fake.runners.vitest(dir, files, o) : ({
       timedOut: false,
       report: { testResults: files.map((file) => ({
         name: join(dir, file),
         status: file === 'src/a.test.mjs' ? 'failed' : 'passed',
         message: 'beforeAll threw',
-        // The reverted tree: a.test.mjs did not load, so its tests are skipped; b.test.mjs has one failure and one skipped test
         assertionResults: file === 'src/a.test.mjs' ? [{ title: 'one', status: 'skipped' }, { title: 'two', status: 'skipped' }] : [{ title: 'x', status: 'failed', failureMessages: ['no'] }, { title: 'y', status: 'skipped' }, { title: 'z', status: 'todo' }],
       })) },
     })
@@ -571,14 +507,11 @@ describe('pre-pr on a stack of two pull requests', () => {
   })
 
   it('answers the pull request\'s risk tier by the paths it changes over its base (#1259)', () => {
-    // No rules anywhere: nothing to judge by, so deep
     expect(run().tier).toMatchObject({ name: 'deep', because: [], line: expect.stringMatching(/^Tier: deep \(no \.centralu\/tiers\.json at /) })
     const rule = (id: string, tier: string, paths: string[]) => ({ id, tier, paths, why: id })
     write('.centralu/tiers.json', JSON.stringify({ tiers: ['auto', 'light', 'deep', 'person'], fallback: 'light', rules: [rule('docs', 'auto', ['docs/**']), rule('a', 'deep', ['src/a.mjs'])] }))
     commit('rules')
-    // src/a.test.mjs tests src/a.mjs, so it is deep too
     expect(run().tier).toMatchObject({ name: 'deep', because: ['src/a.mjs', 'src/a.test.mjs'], line: expect.stringMatching(/^Tier: deep, from `src\/a\.mjs` \(a\)/) })
-    // Over the lower pull request, the top changes no src/a.mjs
     expect(run({ base: 'lower' }).tier).toMatchObject({ name: 'light', because: ['.centralu/tiers.json', 'src/b.mjs', 'src/b.test.mjs'] })
   })
 
@@ -597,7 +530,6 @@ describe('pre-pr on a stack of two pull requests', () => {
   })
 
   it('reverts to where the branch left its base, not to what the base has gained since', () => {
-    // main makes the same fix after the branch forked: against main's tip the fix would be no change of the branch's
     git(repo, 'checkout', '-q', 'main')
     write('src/a.mjs', 'export const value = 2\n')
     commit('main fixes it too')
@@ -620,7 +552,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     const top = git(repo, 'rev-parse', 'top')
     expect(r.heads.map((h: { names: string[] }) => h.names[0])).toEqual(['lower', 'top'])
     expect(r.calls.tsc).toEqual([lower, top])
-    // The head's worktree first: lint reads it before tsc
     expect(r.calls.prepare).toEqual([top, lower])
     const tsc = r.findings.filter((f: { check: string }) => f.check === 'tsc')
     expect(tsc).toHaveLength(1)
@@ -696,13 +627,10 @@ describe('pre-pr on a stack of two pull requests', () => {
     const fake = fakeRunners()
     expect(() => prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, lint: interruptedTool } })).toThrow('interrupted')
     expect(fake.calls.tsc).toEqual([])
-    // A tool that failed on its own is its check's finding, and the interrupt of an earlier run is not this one's
     const failed = () => {
       try {
         runTool(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'ignore' })
-      } catch {
-        // its failure, which the runner answers
-      }
+      } catch {}
       return { ok: false, out: 'src/b.mjs: an error' }
     }
     expect(prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners: { ...fake.runners, lint: failed } }).findings.map((f: { check: string }) => f.check)).toEqual(['lint'])
@@ -720,7 +648,6 @@ describe('pre-pr on a stack of two pull requests', () => {
       writeFileSync(join(deps, 'keep.js'), 'keep')
       let tscs = 0
       const fake = fakeRunners({ linkTo: deps })
-      // The first head's tsc is interrupted
       const runners = { ...fake.runners, tsc: (dir: string) => (tscs++ === 0 ? interruptedTool() : fake.runners.tsc(dir)) }
       expect(() => prePr({ cwd: repo, head: 'top', main: 'main', fetch: false, runners, runId: 'interrupted-test' })).toThrow('interrupted')
       expect(tscs).toBe(1)
@@ -736,7 +663,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     ['exits 130, as a tool that caught SIGINT does', 130, true],
     ['exits 1', 1, false],
     ['exits 124, as run-limited.mjs does at its limit', 124, false],
-    // Windows' exit status for Ctrl-C and Ctrl-Break; elsewhere a status is one byte
     ...(process.platform === 'win32' ? [["exits with Windows' status for Ctrl-C", 0xc000013a, true] as [string, number, boolean]] : []),
   ])('counts a real tool that %s as interrupted: %s', (_what, code, interrupted) => {
     const before = interruptsSoFar()
@@ -754,8 +680,6 @@ describe('pre-pr on a stack of two pull requests', () => {
     const deps = tempDir('cc-prepr-checkout-deps-')
     const root = git(repo, 'rev-parse', '--show-toplevel')
     const guardRefs = () => git(repo, 'for-each-ref', '--format=%(refname)', `${GUARD_REFS}/`)
-    // What a killed run leaves: its folder, its owner, a registered worktree with a link into the checkout's dependencies, and
-    // the head of a pull request it fetched for the guards
     const leave = (id: string, pid: number) => {
       const dir = runDir(id)
       mkdirSync(dir, { recursive: true })
@@ -770,8 +694,6 @@ describe('pre-pr on a stack of two pull requests', () => {
       const killed = leave(`killed-${process.pid}`, 999_999)
       const dead = leave(`dead-${process.pid}`, 999_998)
       const living = leave(`living-${process.pid}`, process.pid)
-      // Refs whose run folder is gone: --cleanup of any run takes those of a run, the board's too, whose process is gone. It keeps
-      // those of a living process (its folder may be under another TMPDIR), of an id with no pid, and of a run with a folder
       const orphans = { dead: ['999997-1', 'board-999996-3'], kept: [`${process.pid}-1`, `gone-${process.pid}`] }
       for (const id of [...orphans.dead, ...orphans.kept]) git(repo, 'update-ref', `${GUARD_REFS}/${id}/22`, 'top')
       execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/pre-pr.mjs', import.meta.url)), '--cleanup', `killed-${process.pid}`], { cwd: repo, env: GIT_ENV })
@@ -779,7 +701,6 @@ describe('pre-pr on a stack of two pull requests', () => {
       const keptRefs = orphans.kept.map((id) => `${GUARD_REFS}/${id}/22`)
       expect(guardRefs().split('\n').sort()).toEqual([`${GUARD_REFS}/dead-${process.pid}/21`, `${GUARD_REFS}/living-${process.pid}/21`, ...keptRefs].sort())
       for (const ref of keptRefs) git(repo, 'update-ref', '-d', ref)
-      // The checkout's own, the dead run's and the living one's
       expect(git(repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(3)
       expect(readFileSync(join(deps, 'keep.js'), 'utf8')).toBe('keep')
 
@@ -830,7 +751,6 @@ describe('a tool that runs out of time is stopped with everything it started (#1
     const dir = tempDir('cc-prepr-limit-')
     mkdirSync(join(dir, 'node_modules'))
     const pidFile = join(dir, 'pid')
-    // The entry point starts a worker (as vitest does) and both then wait; the worker writes its pid
     writeFileSync(join(dir, 'node_modules', 'worker.js'), `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000)`)
     writeFileSync(join(dir, 'node_modules', 'main.js'), `require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'worker.js')], { stdio: 'ignore' }); setInterval(() => {}, 1000)`)
     const alive = (pid: number) => {
@@ -845,10 +765,8 @@ describe('a tool that runs out of time is stopped with everything it started (#1
       const r = nodeBin(dir, 'main.js', [], {}, 3000)
       expect(r.timedOut).toBe(true)
       const pid = Number(readFileSync(pidFile, 'utf8'))
-      // Gone, or about to be: the kill is asked for before the answer, the system finishes it
       for (let i = 0; i < 50 && alive(pid); i++) await new Promise((r2) => setTimeout(r2, 100))
       expect(alive(pid)).toBe(false)
-      // A tool that ends on its own is not timed out, and its failure is its own
       writeFileSync(join(dir, 'node_modules', 'bad.js'), 'process.exit(3)')
       expect(nodeBin(dir, 'bad.js', [], {}, 60_000)).toMatchObject({ ok: false, timedOut: false })
     } finally {
@@ -862,7 +780,6 @@ describe('a tool that runs out of time is stopped with everything it started (#1
     writeFileSync(join(dir, 'worker.js'), `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000)`)
     writeFileSync(join(dir, 'main.js'), `require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'worker.js')], { stdio: 'ignore' }); setInterval(() => {}, 1000)`)
     const { spawn } = await import('node:child_process')
-    // Its own process group, as pre-pr's is when the board starts it
     const lead = spawn(process.execPath, [fileURLToPath(new URL('../scripts/run-limited.mjs', import.meta.url)), '600000', process.execPath, join(dir, 'main.js')], { detached: true, stdio: 'ignore' })
     try {
       for (let i = 0; i < 100 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 100))

@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { PROTOCOL_VERSION, releaseOf } from '../packages/protocol/src/index.js'
 
 describe('the protocol a published release declares (#689)', () => {
-  // A hub running a local build installs the newest published release with its own protocol; the
-  // registry knows a release's protocol only by this field
   it('the npm package states the protocol this source speaks', () => {
     const pkg = JSON.parse(readFileSync(new URL('../packaging/npm/centralu/package.json', import.meta.url), 'utf8')) as { protocolVersion?: number }
     expect(pkg.protocolVersion).toBe(PROTOCOL_VERSION)

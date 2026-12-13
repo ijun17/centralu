@@ -6,15 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readTextFile } from './fs.js'
 import { linkDirAsync } from '../link.test-helpers.js'
 
-/*
- * The identity checks on a read must hold with NTFS file ids (#368). There a file id is 64 bits, with the record's
- * reuse count in the top 16, so an id is usually above 2^53, and two different files can come out as the same Number:
- * on windows-2022, 1754 of 2000 pairs of files made the way fs-read-safety.test.ts makes them did (0xf50000000be167
- * and 0xf50000000be168). Its swap test then failed about once in 100 runs, having read the outside file.
- *
- * Here every stat is given such an id, the way Node hands it over: exact as a bigint, rounded as a Number. Each file
- * gets its own id in the order it is first seen, 2^60 + 1, 2^60 + 2, ... which all round to 2^60.
- */
 const hooks = vi.hoisted((): { beforeOpen?: () => Promise<void> } => ({}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {

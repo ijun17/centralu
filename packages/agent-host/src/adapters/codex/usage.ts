@@ -2,22 +2,7 @@ import type { UsageSnapshot, UsageWindow } from '@cc/protocol'
 import { filled, finite } from '../../kernel/json-value.js'
 import { usedPercent } from '../usage-percent.js'
 
-/**
- * Codex usage and limits (FR-9).
- *
- * Unlike Claude, **the API gives daily tokens directly** — there is no need for us to aggregate
- * them. Both methods are official RPCs with no instability marker.
- *   account/rateLimits/read -> the primary/secondary windows
- *   account/usage/read      -> dailyUsageBuckets
- *
- * **Only subscription limits are covered.** credits (additional billing) are out of scope and not read.
- */
 
-
-/**
- * Builds a human-readable name from the window length (minutes) — the tool does not give a name. Also the name of ChatGPT's
- * windows read through OpenCode's sign-in (`opencode/chatgpt-limits.ts`), so one plan's windows read alike from either tool
- */
 export function windowLengthLabel(mins: number | null): string {
   if (mins === null) return 'Limit'
   if (mins >= 10080) return `${Math.round(mins / 10080)}w`
@@ -35,7 +20,6 @@ function toWindow(id: string, raw: unknown): UsageWindow | null {
     id,
     label: windowLengthLabel(mins),
     percent: usedPercent(percent),
-    // codex gives Unix time in seconds
     resetsAt: resets === null ? null : new Date(resets * 1000).toISOString(),
     scope: null,
   }

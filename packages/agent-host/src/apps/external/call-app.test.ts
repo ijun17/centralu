@@ -7,16 +7,6 @@ import { resolveCallTarget } from './desk.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * Apps calling each other (M4 D-2) — when an app asks for `call_app` over fd 3, the desk checks the
- * declaration (`uses.apps`) and the scope, then calls the called app's agent-facing tool through
- * the runtime's one path. Exercised with real app processes (fixtures) and a real run ledger.
- *
- *   p1     a trusted project — notes, other, viewonly
- *   p2     another trusted project — far
- *   user   the user folder — shared, lonely
- */
-
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
@@ -24,7 +14,6 @@ let dataRoot = ''
 let roots: { p1: string; p2: string } = { p1: '', p2: '' }
 let logs = ''
 let rt: ExternalApps
-/** Whether p2 is trusted — a test turns it off to see an untrusted project's root app go unreached */
 let p2Trusted = true
 
 const plant = (where: 'p1' | 'p2' | 'user', id: string, uses: Record<string, unknown> = {}) =>
@@ -39,7 +28,6 @@ const records = (id: string): { t: string; runId?: string | null }[] => {
 const ref = (projectId: string | null, appId: string): AppRef => ({ projectId, appId })
 const SESSION = { kind: 'session' as const, sessionId: 's1' }
 
-/** Asks for `call_app` from inside a call notes (or another app) is handling, and returns the broker's answer */
 const askCallApp = async (asker: AppRef, args: Record<string, unknown>, signal?: AbortSignal) => {
   const out = await rt.call(asker, 'ask_broker', { mode: 'run', tool: 'call_app', args }, SESSION, signal ? { signal } : {})
   return { outcome: out, broker: (out.result?.structuredContent ?? null) as { isError: boolean; text: string; structured: unknown } | null }
@@ -62,7 +50,6 @@ beforeEach(() => {
     runs: memoryLedger(),
     timing: { idleMs: 60_000, graceMs: 500, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
-  // Capability approval (D-4) is not this test's concern — the host allows immediately (the asking itself is covered by capabilities.test.ts)
   rt.attachBrokerHost(fakeBrokerHost({}))
 })
 
@@ -147,8 +134,6 @@ describe('call_app — cancellation propagates down the chain', () => {
     rt.refresh()
     const ac = new AbortController()
     const pending = askCallApp(ref('p1', 'notes'), { app: 'other', tool: 'slow' }, ac.signal)
-    // Cancel only after other has actually received the call — cancelling while it is still starting
-    // would mean the call is never even sent (a valid outcome too, but not what this test covers)
     await until(() => records('other').some((r) => r.t === 'method' && (r as { method?: string }).method === 'tools/call'), (x) => x)
     ac.abort()
     expect((await pending).outcome.status).toBe('cancelled')
@@ -160,7 +145,6 @@ describe('call_app — cancellation propagates down the chain', () => {
 describe('call_app — the called app\'s "changed"', () => {
   it('a called app\'s write tool notifies that app\'s open screens, attributed to the run that requested it (the caller app) — a read-only tool does not notify', async () => {
     plant('p1', 'notes', { apps: ['board'] })
-    // board's peek has readOnlyHint: true; poke has no annotation (treated as a write tool)
     plantApp(join(roots.p1, ...PROJECT_APPS), 'board', { server: { command: process.execPath, args: [FIXTURE, '--mode', 'attach'] } })
     await rt.dispose()
     const changed: { ref: AppRef; cause: unknown }[] = []
@@ -184,10 +168,6 @@ describe('call_app — the called app\'s "changed"', () => {
   })
 })
 
-/**
- * A project that is an app (#1141) answers `call_app` by its id, as the user-folder app it took the place of did: after
- * the asker's own project and the user folder, and only when exactly one project is an app of that id.
- */
 describe('call_app — a project that is an app (#1141)', () => {
   const plantRoot = (where: 'p1' | 'p2', id: string) =>
     plantApp(root, where, { id, server: { command: process.execPath, args: [FIXTURE, '--log', join(logs, `${id}.jsonl`), '--mode', 'mediation'] } })

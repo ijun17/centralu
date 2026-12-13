@@ -5,13 +5,6 @@ import { Store } from '../dev-services/store.js'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * A regression test for ghost sessions (found during M2.5 dogfooding).
- *
- * If the session record was already saved before the adapter's creation failed, a session
- * accumulates in the DB that shows up in the list but cannot be talked to (19 of them actually
- * piled up in practice).
- */
 const failingAdapter: AgentAdapter = {
   tool: 'claude',
   descriptor: { name: 'claude', label: 'Claude Code', mark: 'C', install: 'npm i -g x', login: 'x login' },

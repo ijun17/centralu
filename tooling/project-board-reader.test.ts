@@ -12,7 +12,6 @@ import { ANSWERS_MAX, answerFor, commentIdOf, markRecorded, saveAnswer, unrecord
 import { SLOW } from './test-timing.js'
 import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
 
-// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
 useWarmProcessTable()
 
 describe("the owner's saved answers", () => {
@@ -34,22 +33,10 @@ describe("the owner's saved answers", () => {
   })
 })
 
-/**
- * The board's reader (an issue or pull request read in the view, and a "Needs decision" item answered
- * from it). First the Markdown renderer, whose output the view sets as HTML: it must never let a
- * tag or attribute through that it did not write itself. Then the app, run by the real external-app
- * runtime against a fake `gh` that keeps threads in a JSON file and logs every call, so no real
- * issue is ever read or commented on here.
- */
-
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const allowed = ALLOWED as Record<string, string[]>
 const md = (s: string, opts: Record<string, string> = { repo: 'ijun17/centralu', base: 'https://github.com/ijun17/centralu/issues/1' }) => renderMarkdown(s, opts) as string
 
-/**
- * Every tag in `html`, and what is left when they are taken out. A `<` left over would be markup the
- * renderer did not write as a tag; text must carry it as `&lt;`.
- */
 function tagsOf(html: string) {
   const tags: { name: string; closing: boolean; attrs: [string, string | null][] }[] = []
   const rest = html.replace(/<(\/?)([a-z0-9]+)((?:\s+[a-z-]+(?:="[^"<>]*")?)*)\s*>/g, (_, closing: string, name: string, attrs: string) => {
@@ -59,7 +46,6 @@ function tagsOf(html: string) {
   return { tags, rest }
 }
 
-/** Holds rendered HTML to the renderer's own list: tags, attributes, link schemes and image hosts. */
 function expectSafe(html: string) {
   const { tags, rest } = tagsOf(html)
   expect(rest, `markup outside the renderer's tags in: ${html}`).not.toMatch(/[<>]/)
@@ -112,12 +98,10 @@ describe('the reader renders GitHub Markdown', () => {
     expect(md('<img width="320" alt="x" src="https://user-images.githubusercontent.com/1/a.png">')).toBe(
       '<p><img src="https://user-images.githubusercontent.com/1/a.png" alt="x" width="320" loading="lazy" referrerpolicy="no-referrer"></p>',
     )
-    // Another host would be the view asking a server it has no business with
     expect(md('![t](https://tracker.example/pixel.gif)')).toBe('<p><a href="https://tracker.example/pixel.gif" class="image-link">Image: t</a></p>')
     expect(md('![t](http://github.com/a.png)')).toBe('<p><a href="http://github.com/a.png" class="image-link">Image: t</a></p>')
   })
 
-  // Each line below was written to get a script, a handler or a foreign load through
   const HOSTILE = [
     '<script>alert(1)</script>',
     '<SCRIPT SRC=https://evil.example/x.js></SCRIPT>',
@@ -163,16 +147,11 @@ describe('the reader renders GitHub Markdown', () => {
   it.each(HOSTILE)('writes only its own tags and attributes for %j', (input) => {
     const html = md(input)
     expectSafe(html)
-    // A handler written out as text (`onerror=` escaped in a paragraph or an alt) is only text; expectSafe holds the tags
     expect(html).not.toMatch(/<(script|svg|iframe|style)/i)
     expect(html).not.toMatch(/href="(?!https?:|mailto:)/)
     expectSafe(renderInline(input, { repo: 'ijun17/centralu' }))
   })
 
-  /*
-   * A sweep rather than a list: fragments of Markdown and HTML, joined at random in their thousands,
-   * each output held to the list. A seeded generator, so a failure names an input that fails again.
-   */
   it('writes only its own tags and attributes for 3,000 random mixtures of Markdown and HTML', () => {
     const parts = [
       '<', '>', '"', "'", '`', '``', '[', ']', '(', ')', '!', '*', '_', '~~', '#', '#12', '@a', '\\', '\n', '\n\n', ' ', '|', '---', '> ', '- ', '1. ',
@@ -188,11 +167,6 @@ describe('the reader renders GitHub Markdown', () => {
     }
   })
 
-  /*
-   * A thread is read whole and rendered in the app's one process: a comment built to be slow must
-   * not stall it. Before the scanner stopped copying the rest of the text per character and links
-   * found their brackets in one pass, 50,000 `[` took a quarter of a second.
-   */
   it.each([
     ['[', 50_000],
     ['[a ', 30_000],
@@ -208,7 +182,6 @@ describe('the reader renders GitHub Markdown', () => {
   ] as const)('renders %j repeated %i times in bounded time', (unit, times) => {
     const started = performance.now()
     const html = md(unit.repeat(times))
-    // Generous for a loaded machine; the measured times are 2–80 ms
     expect(performance.now() - started).toBeLessThan(2_000)
     expectSafe(html)
   })
@@ -226,14 +199,10 @@ describe('the reader renders GitHub Markdown', () => {
     })
     const answered = decisionSummary([summary('2026-10-12', 'q?'), { body: '**Decision (owner, 2026-10-12):** A.', createdAt: '2026-10-12T09:00:00Z' }])
     expect(answered.answered).toBe('2026-10-12T09:00:00Z')
-    // An answer before the latest summary does not count for it
     expect(decisionSummary([{ body: 'Decision (owner, 2026-10-01): B' }, summary('2026-10-12', 'q?')]).answered).toBeNull()
   })
 })
 
-// --- The app, against a fake gh ---------------------------------------------------------------------
-
-/** How the fake gh answers (fake-gh.test-helpers.ts gives it args, stdin, st and save, and logs each call) */
 const FAKE_GH = String.raw`
 const fail = (stderr, code = 1, stdout = '') => { process.stdout.write(stdout); process.stderr.write(stderr); process.exit(code) }
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -370,16 +339,12 @@ beforeEach(() => {
   gh.setState(state())
 })
 
-// Waiting for the app trees can take a while on a loaded Windows machine: grace, kill, the process listing and
-// a taskkill per leftover, past the default 10 s hook limit (#1312)
 afterEach(async () => {
-  // Until the app and what it left running have ended: they run Node from this folder and write in it
   await rt?.dispose({ awaitTree: true })
   rt = null
   await removeFakeDir(root)
 }, 30_000 * SLOW)
 
-// A gh that the app was starting when the test ended its tree stays suspended on Windows, for ever (fake-gh.test-helpers.ts)
 afterAll(() => {
   endLeftoverFakes()
 }, 60_000 * SLOW)
@@ -418,7 +383,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
       'mark_answer_recorded — changes, model',
     ])
       expect(r.text).toContain(line)
-    // Nothing on the screen posts the owner's text to GitHub any more
     expect(r.text).not.toMatch(/post_answer|preview_answer/)
     const doc = (await rt!.readResource(ref, 'ui://project-board/index.html')).contents[0] as { text: string; _meta?: { ui?: { csp?: Record<string, string[]> } } }
     expect(doc.text).toContain('McpApp')
@@ -452,7 +416,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect(r.data.decision).toMatchObject({ date: '2026-10-12', recommendation: 'A.', answered: null })
     expect(r.data.decision.question).toContain('data-item="ijun17/centralu#406"')
 
-    // An item outside the project still reads, without board fields and without an answer box
     const other = await call('read_item', { item: 'https://github.com/ijun17/centralu/issues/8' })
     expect(other.data.item).toMatchObject({ inProject: true, status: 'Ready' })
     expect(other.data.needsDecision).toBe(false)
@@ -473,11 +436,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect((r.data.comments as string[])[1]).toMatch(/someone:.*Decision needed/)
   })
 
-  /*
-   * A thread is read from its newest page back, 100 comments a page, up to 1,000. Swept across the
-   * page edges and the limit: every comment arrives once and in order, and a longer thread keeps
-   * its latest 1,000 and says how many there are.
-   */
   it.each([0, 1, 99, 100, 101, 200, 201, 999, 1000, 1001, 1250])('reads a thread of %i comments whole, in order, up to the latest 1,000', async (n) => {
     runtime()
     patch((s) => (s.threads['ijun17/centralu#8']!.comments = Array.from({ length: n }, (_, i) => comment(i + 1))))
@@ -487,9 +445,7 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect(r.data.loadedComments).toBe(kept)
     const ids = r.data.comments.map((c: { id: string }) => c.id)
     expect(ids).toEqual(Array.from({ length: kept }, (_, i) => `IC_${n - kept + i + 1}`))
-    // One page of 100 per read, and never a page past the 1,000th comment
     expect(threadReads()).toHaveLength(Math.max(1, Math.ceil(kept / 100)))
-    // By default the view gets the latest 50
     const short = await call('read_item', { item: 8 })
     expect(short.data.comments.map((c: { id: string }) => c.id)).toEqual(ids.slice(-50))
   })
@@ -514,11 +470,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect(r.data.items[1].decision.question).toContain('fold it into')
   })
 
-  /*
-   * The repository is public and the owner answers in their own words and language: an answer from
-   * the screen is saved on this computer, in the app's data folder (a temporary folder here), and
-   * never reaches GitHub. An agent records the decision in English and marks the answer recorded.
-   */
   const KOREAN = 'A로 갑니다. #406에 합칩니다.'
   const answersFile = () => filesNamed(join(root, 'data'), 'owner-answers.json')
 
@@ -534,7 +485,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect(JSON.parse(readFileSync(file!, 'utf8')).answers).toEqual([
       expect.objectContaining({ repository: 'ijun17/centralu', number: 113, title: 'Narrow-window reading', text: KOREAN, recordedAt: null, recordedUrl: null }),
     ])
-    // Never in the app's folder, which is in the (public) repository
     expect(filesNamed(join(REPO_ROOT, '.centralu/apps/project-board'), 'owner-answers.json')).toEqual([])
 
     const read = await call('read_item', { item: 113 })
@@ -544,7 +494,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect(row(113).ownerAnswer).toMatchObject({ text: KOREAN, recordedAt: null })
     expect(row(101).ownerAnswer).toBeNull()
 
-    // Saving again changes the answer waiting, it does not add another
     const again = await call('save_answer', { item: '#113', text: 'B로 바꿉니다.' })
     expect(again.text).toMatch(/^Saved the changed answer on #113/)
     expect(JSON.parse(readFileSync(file!, 'utf8')).answers.map((a: { text: string }) => a.text)).toEqual(['B로 바꿉니다.'])
@@ -591,7 +540,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
   it('records the decision in English through comment, then marks the answer recorded with that comment', async () => {
     runtime()
     await call('save_answer', { item: 113, text: KOREAN })
-    // The owner's words as written are refused: comment holds agents to English
     const raw = await call('comment', { item: 113, body: KOREAN }, agent)
     expect(raw.isError).toBe(true)
     expect(posts()).toEqual([])
@@ -607,9 +555,7 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect((await call('list_owner_answers', { all: true }, agent)).data.answers[0]).toMatch(/^#113 Narrow-window reading — recorded \d{4}-\d{2}-\d{2}: https:\/\/github\.com\/ijun17\/centralu\/issues\/113#issuecomment-9004\n/)
     expect((await call('list_owner_answers', { view: 'items' }, agent)).data.items[1]).toBe('#113 Narrow-window reading — Needs decision · Medium · UI')
     expect((await call('read_item', { item: 113 })).data.ownerAnswer).toMatchObject({ text: KOREAN, recordedUrl: url })
-    // Recorded is history: not deleted from the screen, and a new answer starts beside it
     expect((await call('save_answer', { item: 113, remove: true })).text).toBe('Not deleted: #113: Its answer is recorded on GitHub already; it is not deleted here.')
-    // Only the agent's English comment went to GitHub
     expect(posts().map((p) => JSON.parse(p.stdin!).body)).toEqual(['**Decision (owner, 2026-10-12):** A. Fold it into #406.'])
   })
 
@@ -630,14 +576,13 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
 
   it('posts an agent comment on the item, answers it rendered, and the next read shows it', async () => {
     runtime()
-    await call('read_item', { item: 113 }) // cached without the comment
+    await call('read_item', { item: 113 })
     const body = '**Decision (owner, 2026-10-12):** A.\n\nFold it into #406.'
     const r = await call('comment', { item: '#113', body }, agent)
     expect(r.isError).toBe(false)
     expect(r.text).toBe('Posted a comment on #113: https://github.com/ijun17/centralu/issues/113#issuecomment-9004.')
     expect(r.data.comment).toMatchObject({ id: 'IC_new4', author: 'owner' })
     expect(r.data.comment.html).toContain('<strong>Decision (owner, 2026-10-12):</strong> A.')
-    // The text went on stdin, never on the command line
     expect(posts()).toEqual([{ args: ['api', '-X', 'POST', 'repos/ijun17/centralu/issues/113/comments', '--input', '-'], stdin: JSON.stringify({ body }) }])
     const after = await call('read_item', { item: 113 })
     expect(after.data.comments.map((c: { id: string }) => c.id)).toEqual(['IC_1', 'IC_2', 'IC_3', 'IC_new4'])
@@ -666,10 +611,6 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     ])
   })
 
-  /*
-   * An edit cut off on the way back may have landed on GitHub (restWrite says so), like a post. The
-   * cached thread must go either way, or the reader keeps showing the old text until the cache runs out.
-   */
   it('forgets the cached thread when an edit fails after GitHub may have stored it', async () => {
     runtime()
     patch((s) => Object.assign(s as object, { viewer: 'coordinator', patchThenOffline: true }))
@@ -682,16 +623,10 @@ describe('the board app reads and answers items', { timeout: 60_000 * SLOW }, ()
     expect(after.data.comments[0].html).toContain('Clarified in English.')
   })
 
-  /*
-   * A read that began before a comment was posted ends after it with the thread as it was. Held back
-   * by the fake, released after the post: it must not go into the cache, or the reader would show
-   * the item without the comment just posted until the cache ran out.
-   */
   it('a read that started before a post never refills the cache with the thread from before it', async () => {
     runtime()
     patch((s) => ((s as unknown as { threadDelayMs: number }).threadDelayMs = 1500))
     const slow = call('read_item', { item: 113 })
-    // The slow read is under way (its gh call is logged) before the post goes out
     await expect.poll(() => threadReads().length, { timeout: 10_000 * SLOW }).toBe(1)
     patch((s) => ((s as unknown as { threadDelayMs: number }).threadDelayMs = 0))
     expect((await call('comment', { item: 113, body: 'An answer.' }, agent)).isError).toBe(false)

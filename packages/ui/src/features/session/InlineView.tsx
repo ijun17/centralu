@@ -7,30 +7,13 @@ import { UpdatedCue } from '../pinned-app/UpdatedCue.jsx'
 import { AppIcon } from '../../components/icons.jsx'
 import { Button } from '../../components/Button.jsx'
 
-/**
- * An in-conversation app view (M4 B-1), below the call's card; its lifetime is the host's (`app_view`), this only renders it.
- * See docs/apps/views.md "Inline, under the tool card (standard)". On close, teardown is sent first, then it collapses
- * into the placeholder. Its `ui/message` always goes to this conversation, and only after the person presses "Send".
- *
- * The conversation list detaches rows far out of view, and a detached row's iframe window is gone, so teardown sent
- * then never arrives. A row with a mounted frame is therefore held by the list (`registerInlineFrame`); a row about to
- * be detached gets `leaving`: the view sends teardown and collapses, and only then does the row detach. When the whole
- * list unmounts (session switch, pinned view) nothing can be held: AppFrame's teardown on unmount is all there is.
- */
 export function InlineViewSlot({ sessionId, callId, leaving = false }: { sessionId: string; callId: string; leaving?: boolean }) {
   const view = useStore((s) => s.inlineViews[sessionId]?.[callId])
   if (!view) return null
-  // If the session changes, the same row can end up rendering a different conversation's card —
-  // a key keeps view states from bleeding into each other
   return <InlineViewBody key={`${sessionId}:${callId}`} sessionId={sessionId} view={view} leaving={leaving} />
 }
 
 function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view: InlineViewState; leaving: boolean }) {
-  /*
-   * A user-folder app's view in a linked machine's conversation is that machine's app (#82), never this computer's of
-   * the same id: it shows under that machine's title, and Pin opens that machine's app. A project app's id already
-   * names its machine.
-   */
   const machine = useStore((s) => (view.projectId === null ? (s.sessions[sessionId]?.machine ?? null) : null))
   const app = useExternalApp(view.projectId, view.appId, machine)
   const pinnable = !!app?.info.home
@@ -44,11 +27,6 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
   const callId = view.callId
 
   const showFrame = (view.state === 'live' || view.state === 'closing') && view.instanceId !== null
-  /*
-   * A handle is registered in the store while the frame is mounted — no matter what collapses
-   * it (scrolling, a limit, the host closing it), teardown goes through this handle first. The
-   * list does not detach a row that has a handle.
-   */
   useEffect(() => {
     if (!showFrame) return
     return registerInlineFrame(sessionId, callId, {
@@ -56,23 +34,15 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
     })
   }, [showFrame, sessionId, callId])
 
-  // The list is about to detach this row — send teardown and collapse. Once collapsed the
-  // handle is unregistered, and only then does the row actually get detached
   useEffect(() => {
     if (leaving && view.state === 'live' && showFrame) void close(sessionId, callId, 'Closed when it scrolled out of view')
   }, [leaving, view.state, showFrame, close, sessionId, callId])
 
-  /*
-   * The frame failed to mount — either the instance was already closed (the host restarted it)
-   * or the document could not be read. Rather than leaving a broken frame, this collapses into
-   * the placeholder. If the host still holds it, "Reopen" opens it again as a new instance.
-   */
   const onFailed = useCallback(
     (message: string) => void close(sessionId, callId, `This view could not be shown: ${message}`),
     [close, sessionId, callId],
   )
 
-  // The view's `ui/message` always goes to this conversation, but only once the person has read it and pressed Send
   const { ask, onMessage, take, settle: settleAsk } = useMessageAsk()
   const answer = async (send: boolean) => {
     const a = take()
@@ -80,8 +50,6 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
     if (!send || !view.instanceId) return a.resolve(false)
     a.resolve(await sendViewMessage(sessionId, view.instanceId, a.text))
   }
-  // Once the view goes away, any pending question is closed as declined — there is no view
-  // left to answer
   useEffect(() => {
     if (view.state !== 'live') settleAsk(false)
   }, [view.state, settleAsk])
@@ -100,8 +68,6 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
         <span className="truncate text-ink-muted" data-testid="inline-view-title">
           {title}
         </span>
-        {/* Reopened with new code (M4 C-4) — the same one-line cue as a pinned view. If it
-        changed too often, the person clicks through */}
         {view.state === 'live' && view.updatedAt && <UpdatedCue key={view.updatedAt} at={view.updatedAt} testId="inline-view-updated" />}
         {view.state === 'live' && view.stale && (
           <button
@@ -185,13 +151,6 @@ function InlineViewBody({ sessionId, view, leaving }: { sessionId: string; view:
   )
 }
 
-/**
- * A slot with no view (the plan: a view that leaves the viewport should leave a still image).
- * A view whose contents are opaque cannot be captured as an image, so this is a line of text
- * instead — which app's view it was and why it collapsed, plus what can be done: "Reopen" if the
- * host still holds this call (does not call the tool again), "Open app" if the app has a home
- * view (pinned view).
- */
 function Placeholder({
   view,
   title,

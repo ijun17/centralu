@@ -2,11 +2,6 @@ import { notice } from '../kernel/notice.js'
 import { call, FILL } from '../kernel/call-shape.js'
 import type { CompactOutcome, CompactTexts } from '../sessions/context/port.js'
 
-/*
- * What the compaction module tells a session about its context (design §13 W25), worded here from the facts it passes
- * (sessions/context/context-nudges.ts), as the mailbox's `MailTexts` and a start's `StartTexts` are
- */
-
 const COMPACT_CALL = call('sessions', 'compact', { then: FILL })
 
 const notCompacted: CompactTexts['notCompacted'] = ({ used, floor }) =>
@@ -41,7 +36,6 @@ export const COMPACT_TEXTS: CompactTexts = {
     notice(`Centralu changed hosts while your request to compact was pending (${how}), so it cannot tell whether the conversation was compacted or your \`then\` was sent. If you were not continued, go on with it yourself. It was: ${then}`),
 }
 
-/** What the sessions tool's compact answers (design §10), worded from the fact the request came to */
 export function compactAnswer(o: CompactOutcome): { text: string; isError?: true } {
   switch (o.state) {
     case 'not_known':

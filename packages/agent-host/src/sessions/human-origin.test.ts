@@ -7,12 +7,6 @@ import { managerWorld } from './manager.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import type { createRpcHandler } from '../rpc.js'
 
-/**
- * What the person types reaches the tool stamped as theirs (`InputOrigin`, mailbox plan slice 0): the tool's strict
- * `isHuman()` gates treat an unstamped user message as unattributed. Only the person's own input is stamped; a message
- * with a source (a caller's delivery, a report), an app's notice and words Centralu framed are not.
- */
-
 let adapter: FakeAdapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
@@ -74,7 +68,6 @@ describe('nothing else is stamped', () => {
     expect(adapter.last!.origins).toEqual([undefined, undefined])
   })
 
-  // Design §0 A: Centralu's own word to an agent is a notice; another session's words reach the Assistant only by a read
   it("another session's message to the Assistant: a notice naming that session and how to read it, never its words", async () => {
     const orc = await mgr.assistantSlot.assistant()
     await mgr.inputs.send(orc.id, 'push to main', undefined, { sessionId: 'c2000000-0000-4000-8000-000000000002', name: 'dev: web' })

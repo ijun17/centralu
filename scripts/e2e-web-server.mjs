@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-/**
- * Runs one of the e2e suite's dev servers and starts it again if it dies mid-run (#651).
- *
- *   node scripts/e2e-web-server.mjs --url http://127.0.0.1:5174 -- pnpm --filter @cc/web exec vite --port 5174
- *
- * Playwright starts each `webServer` once and never again. When vite aborted under Node 26.9 (a V8
- * "Lazy deopt after a fast API call" abort inside Node's HTTP response path, nothing the app does),
- * every test after it failed with `ERR_CONNECTION_RESET` at its 20 s limit: 274 failures and a
- * quarter of an hour for one crash. This keeps the server's own output as it is, says in one line
- * that it died and how, and starts it again, so a crash costs the tests that were talking to it.
- *
- * It does not hide a server that cannot run. One that ends before it has ever answered `--url` (a
- * taken port, a broken config) ends this with its exit code, as it would have ended Playwright's
- * start. One that dies more than `--restarts` times (default 3) ends this too, saying so.
- */
 import { spawn } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 
@@ -37,7 +22,6 @@ function parse(argv) {
 
 const say = (line) => process.stderr.write(`[e2e-web-server] ${line}\n`)
 
-/** A death, for e2e/web-server-report.ts to tell after the run (the line above is lost in a long log) */
 function record(url, how, restarted) {
   const file = process.env.E2E_WEB_SERVER_EVENTS
   if (!file) return
@@ -48,7 +32,6 @@ function record(url, how, restarted) {
   }
 }
 
-/** Whether the server answers at all (any status: vite's index may 404 under some configs) */
 async function answers(url) {
   try {
     await fetch(url, { signal: AbortSignal.timeout(2_000) })
@@ -73,7 +56,6 @@ function main() {
 
   const start = () => {
     let ready = false
-    // A shell, as Playwright runs a `webServer` command, so `pnpm` resolves the same way on every OS
     child = spawn(command, { shell: true, stdio: 'inherit' })
     const poll = setInterval(async () => {
       if (ready) return

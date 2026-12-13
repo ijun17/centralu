@@ -1,9 +1,3 @@
-/**
- * L3 smoke test: verifies end-to-end that usage comes out in the same shape from **both real
- * tools**. Covers only subscription limits — does not read credits.
- *
- * Run with: npx tsx packages/agent-host/scripts/smoke-usage.mts
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +19,6 @@ const show = (name: string, s: UsageSnapshot) => {
   console.log('  no credit info leaked in:', !leaked.includes('credit') ? 'O' : 'X')
 }
 
-// claude can only be queried while a live session exists
 const cwd = mkdtempSync(join(tmpdir(), 'cc-usage-'))
 const ca = new ClaudeAdapter({ userSettings: false })
 const h = await ca.createSession({ sessionId: 'u1', cwd, permissionPreset: 'auto' }, () => {})

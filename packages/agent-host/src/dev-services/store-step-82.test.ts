@@ -1,7 +1,3 @@
-/**
- * Step 82 (#2633, design §8 and §11): what the person's Mark done or Drop of a chain left moves once onto its mails. The build of v81 is
- * this build's `Store` with step 82 left out.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { Store } from './store.js'
@@ -74,7 +70,6 @@ describe('store step 82', () => {
     expect(row(note, PERSON)).toMatchObject({ settled: null, readAt: CLOSED_AT })
     expect(row(answered, PERSON)).toMatchObject({ settled: 'answered', settledAt: 170, readAt: CLOSED_AT })
     expect(row(asked, A)).toMatchObject({ settled: 'withdrawn', settledAt: CLOSED_AT })
-    // Sent after the close, or in a chain the person never closed: as it was
     expect(row(later, PERSON)).toMatchObject({ settled: null, readAt: null })
     expect(row(open_, PERSON)).toMatchObject({ settled: null, readAt: null })
   })

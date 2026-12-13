@@ -4,36 +4,26 @@ import { isFromTheFuture } from '../../kernel/usage-clock.js'
 import { tryParseJson } from '../../kernel/json-value.js'
 import { addCounts } from '../../kernel/count-maps.js'
 
-/** One window of a limit reading, as `agents.usage` names it */
 export type StoredWindow = { id: string; scope: string | null; label: string; percent: number; resetsAt: number | null }
 
-/** A stored reading of one window */
 export type StoredReading = StoredWindow & { tool: ToolName; account: string; at: number }
 
-/** The requests of one hour for one session, project, tool, model and machine (`usage_buckets`, v62) */
 export type UsageBucket = {
-  /** The start of the hour, in ms */
   hour: number
   sessionId: string
-  /** '' for the Assistant */
   projectId: string
   tool: ToolName
-  /** '' when the session had no model set */
   model: string
-  /** '' for this host's own requests */
   machine: string
   requests: number
   input: number
   cacheRead: number
   cacheWrite: number
-  /** Of `cacheWrite`, what the API said stays cached five minutes / an hour */
   cacheWrite5m: number
   cacheWrite1h: number
   output: number
   rebuilds: number
-  /** What the rebuilds wrote to the cache (`rebuild_tokens`, v63): 0 for hours stored before the column, whose rebuilds are not counted in it */
   rebuildTokens: number
-  /** The rebuilds by `RebuildCause` */
   causes: Record<string, number>
 }
 
@@ -60,17 +50,9 @@ const BUCKET_COLUMNS = `hour, session_id AS sessionId, project_id AS projectId, 
   cache_read AS cacheRead, cache_write AS cacheWrite, cache_write_5m AS cacheWrite5m, cache_write_1h AS cacheWrite1h,
   output, rebuilds, rebuild_tokens AS rebuildTokens, causes`
 
-/**
- * What the host keeps of usage over time (docs/agent-host/usage.md "Usage over time"): the limit windows' readings and the tokens per
- * hour. Counts and percentages only, no content. Local to this computer: nothing here is synced.
- */
 export class UsageRecords {
   constructor(private readonly db: Database.Database) {}
 
-  /**
-   * Stores the readings of one tool's account at `at`, leaving out a window that reads as it did last time (same
-   * percent and reset time): a flat line is one row, not one per sample. Returns how many rows were written.
-   */
   addReadings(at: number, tool: ToolName, account: string, windows: readonly StoredWindow[]): number {
     const last = this.db.prepare<unknown[], { percent: number; resetsAt: number | null }>(
       `SELECT percent, resets_at AS resetsAt FROM usage_readings
@@ -92,21 +74,15 @@ export class UsageRecords {
     return written
   }
 
-  /**
-   * Keeps the totals a tool that reports no limits last read (`usage_local_totals`, v64), replacing the ones before: a restart
-   * then shows them at once with `totals.asOf`, while a fresh read goes on. An older read than the one kept is not stored.
-   */
   saveLocalTotals(tool: ToolName, totals: NonNullable<UsageSnapshot['totals']>, now: number = Date.now()): void {
     if (totals.asOf === undefined) return
     const kept = this.db.prepare<unknown[], { at: number }>(`SELECT at FROM usage_local_totals WHERE tool = ?`).get(tool)
-    // A kept row dated in the future (the clock moved back) never blocks a read dated now
     if (kept && kept.at > totals.asOf && !isFromTheFuture(kept.at, now)) return
     this.db
       .prepare(`INSERT INTO usage_local_totals (tool, at, totals) VALUES (?, ?, ?) ON CONFLICT(tool) DO UPDATE SET at = excluded.at, totals = excluded.totals`)
       .run(tool, totals.asOf, JSON.stringify(totals))
   }
 
-  /** The totals `saveLocalTotals` kept for a tool, or null: none, or not in the form this build reads (never a guess) */
   localTotals(tool: ToolName): NonNullable<UsageSnapshot['totals']> | null {
     const row = this.db.prepare<unknown[], { at: number; totals: string }>(`SELECT at, totals FROM usage_local_totals WHERE tool = ?`).get(tool)
     if (!row) return null
@@ -114,10 +90,6 @@ export class UsageRecords {
     return parsed.success && parsed.data && parsed.data.asOf === row.at ? parsed.data : null
   }
 
-  /**
-   * The readings with `from <= at < to`, oldest first, and for each series the last one before `from`: a reading is
-   * stored only when it changes, so the value in force when the range began is that older row. One tool's when `tool` is given.
-   */
   readings(from: number, to: number, tool?: ToolName): StoredReading[] {
     const rows = this.db
       .prepare<unknown[], Omit<StoredReading, 'scope'> & { scope: string }>(
@@ -132,10 +104,6 @@ export class UsageRecords {
     return rows.map((r) => ({ ...r, scope: r.scope || null }))
   }
 
-  /**
-   * Adds each bucket to the row of its key: one upsert per bucket, so a restart or a swap midway through an hour only
-   * adds to it.
-   */
   addBuckets(buckets: readonly UsageBucket[]): void {
     if (buckets.length === 0) return
     const causesOf = this.db.prepare<unknown[], { causes: string }>(
@@ -161,7 +129,6 @@ export class UsageRecords {
     })()
   }
 
-  /** The buckets whose hour is in `[from, to)`, oldest first; one tool's when `tool` is given */
   buckets(from: number, to: number, tool?: ToolName): UsageBucket[] {
     const rows = this.db
       .prepare<unknown[], BucketRow>(`SELECT ${BUCKET_COLUMNS} FROM usage_buckets WHERE hour >= ? AND hour < ? AND (? IS NULL OR tool = ?) ORDER BY hour`)
@@ -169,32 +136,22 @@ export class UsageRecords {
     return rows.map((r) => ({ ...r, causes: parseCauses(r.causes) }))
   }
 
-  /** The start of the oldest hour kept (of one tool when given), null when none is */
   firstHour(tool?: ToolName): number | null {
     const row = this.db.prepare<unknown[], { hour: number | null }>(`SELECT MIN(hour) AS hour FROM usage_buckets WHERE (? IS NULL OR tool = ?)`).get(tool ?? null, tool ?? null)
     return row?.hour ?? null
   }
 
-  /**
-   * Drops the buckets of sessions that no longer exist: a build older than this one purged them during a swap and left
-   * the rows (they would show under the raw id). A trashed session still has its row, so its buckets stay.
-   */
   sweepOrphans(): void {
     this.db.prepare(`/* includes the archive: an archived session still has its row and keeps its buckets */
        DELETE FROM usage_buckets WHERE session_id NOT IN (SELECT id FROM sessions)`).run()
   }
 
-  /** Drops what is older than `before` (ms): hours that began before it, readings taken before it */
   prune(before: number): void {
     this.db.prepare(`DELETE FROM usage_buckets WHERE hour < ?`).run(before)
     this.db.prepare(`DELETE FROM usage_readings WHERE at < ?`).run(before)
   }
 }
 
-/**
- * Claude derives a window's reset time from a relative one, so it moves by a few hundred ms on every read of an unchanged
- * window. A reset time that differs by less than this is the same one.
- */
 const RESET_TOLERANCE_MS = 60_000
 
 function sameReset(a: number | null, b: number | null): boolean {

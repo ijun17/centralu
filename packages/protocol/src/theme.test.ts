@@ -39,7 +39,6 @@ describe('the theme file format (#312)', () => {
       problems: [],
       broken: false,
     })
-    // A name that never was a token is still reported
     expect(
       parseThemeFile('odd', '/odd', '{"name":"O","base":"dark","tokens":{"activity-6":"#f00"}}').problems,
     ).toEqual(['Unknown token "activity-6" is ignored.'])
@@ -58,7 +57,6 @@ describe('the theme file format (#312)', () => {
       problems: ['Unknown token "line-from-a-newer-build" is ignored.'],
       broken: false,
     })
-    // An older file without line-chrome reads without a problem: the window line is the file's line (app/theme.ts resolveSide)
     expect(parseThemeFile('old', '/old', JSON.stringify({ name: 'Old', base: 'dark', tokens: { line: '#111111' } }))).toMatchObject({ tokens: { line: '#111111' }, problems: [], broken: false })
   })
 

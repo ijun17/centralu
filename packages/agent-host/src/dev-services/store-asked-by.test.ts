@@ -1,8 +1,3 @@
-/**
- * Store step v55 (#614, #844): a session another project asked for (ask_project, before #617) loses that asker's mark,
- * and a session started by one of its own project (start_agent) keeps it. The cases are those the host start told
- * apart before the step took the work over; each row is written into a store put back to v54, which is then opened.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -62,7 +57,7 @@ describe('store step v55: old cross-project askers are cleared (#844)', () => {
       session(db, 'started', 'api', 'sibling')
     })
     const { out, ran } = askers(file)
-    expect(ran).toBe(30) // v55, then v56 (#423), v57 (#378), v58 (#418), v59 (#1134), v60 (#550), v61 (#1347), v62 (#1452), v63 (#1492), v64 (#1623), v65 (#1684), v66 (#1899), v67 (M3a-person), v68 and v69 (#2133), v70 (#1630), v71 (#2229), v72 (#2243), v73 (#1324), v74, v75 and v76 (#2258), v77 (#2369), v78 (#2481), v79 (#2532), v80 (#2633), v81 (#2633), v82 (#2633), v83 (#2633), v84 (#2816)
+    expect(ran).toBe(30)
     expect(out).toMatchObject({ asked: null, 'asked-by-trashed': null, started: 'sibling' })
   })
 
@@ -73,11 +68,9 @@ describe('store step v55: old cross-project askers are cleared (#844)', () => {
       message(db, 'purged-ask', JSON.stringify({ text: ASK, from: { sessionId: 'purged', name: 'Old caller' } }))
       session(db, 'assistant-ask', 'api', 'orchestrator')
       message(db, 'assistant-ask', JSON.stringify({ text: ASK, from: { sessionId: 'orchestrator', name: 'Assistant' } }))
-      // Its first message was not the asker's ask_project task: the mark stays, as the host start left it
       session(db, 'assistant-other', 'api', 'orchestrator')
       message(db, 'assistant-other', JSON.stringify({ text: 'hello', from: { sessionId: 'orchestrator', name: 'Assistant' } }))
       session(db, 'purged-quiet', 'api', 'purged')
-      // A payload that is not JSON does not stop the step
       session(db, 'purged-broken', 'api', 'purged')
       message(db, 'purged-broken', '{not json')
     })

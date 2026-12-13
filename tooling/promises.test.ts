@@ -1,4 +1,3 @@
-/** `guard/promises`: a code comment that promises later work names its issue or says "dropped" (tooling/promises.ts; #2488) */
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'

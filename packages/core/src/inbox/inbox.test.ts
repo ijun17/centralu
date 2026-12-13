@@ -6,7 +6,6 @@ const NOW = 1_000_000
 
 const s = (id: string, state: SessionState, opts: Partial<InboxCandidate> = {}): InboxCandidate => ({
   id, projectId: 'p1', name: id, state,
-  // Unread by default, so a `waiting_input` session is listed unless a test reads it (#669)
   waitingSince: NOW - 60_000, lastSeq: 2, lastReadSeq: 1, ...opts,
 })
 
@@ -117,7 +116,6 @@ describe('go to the next waiting item (FR-17)', () => {
   })
 })
 
-/** A turn the network, a quit or its tool cut short (#698): listed as an error is, while the person has not read it */
 describe('stopped turns in the inbox (#698)', () => {
   const quit = { reason: 'quit' as const, at: NOW - 30_000 }
 
@@ -126,7 +124,6 @@ describe('stopped turns in the inbox (#698)', () => {
     expect(inbox.map((i) => i.id)).toEqual(['quit', 'done'])
     expect(inbox[0]).toMatchObject({ waitingSince: quit.at, waitingMs: 30_000 })
     expect(buildInbox([s('quit', 'idle', { waitingSince: null, interruption: quit, lastSeq: 4, lastReadSeq: 4 })], NOW)).toEqual([])
-    // An idle session nothing stopped is not waiting on anyone
     expect(buildInbox([s('idle', 'idle', { waitingSince: null })], NOW)).toEqual([])
   })
 
@@ -149,7 +146,6 @@ describe('stopped turns in the inbox (#698)', () => {
   })
 })
 
-/** A pending assistant proposal waits on the person like an approval (#703) */
 describe('pending proposals', () => {
   const proposals = proposalCandidates(pendingProposals({ mcpProposals: [{ name: 'playwright' }], skillProposals: [{ name: 'weekly' }] }))
 
@@ -159,7 +155,6 @@ describe('pending proposals', () => {
     expect(countWaiting([...proposals, s('a', 'waiting_approval')])).toEqual({ approval: 3, error: 0, input: 0 })
   })
 
-  // The inbox is newest first: a proposal or an app that arrived is placed by when this window first saw it, not on top for good
   it('are placed by the time the window first saw them, among the sessions', () => {
     const stamped = proposalCandidates(pendingProposals({ mcpProposals: [{ name: 'playwright', at: NOW - 5000 }], skillProposals: [] }))
     const arrival = appArrivalCandidates([{ key: 'p1/board', projectId: 'p1', appId: 'board', title: 'Board', asks: [], at: NOW - 50_000 }])
@@ -194,7 +189,6 @@ describe('apps a trusted project gains (#1141)', () => {
     expect(first).toEqual({ seen: { p1: ['p1/notes'] }, arrived: [] })
     const later = noteAppArrivals([app('p1', 'notes'), app('p1', 'board')], new Set(['p1']), first.seen, NOW + 5)
     expect(later.arrived.map((a) => a.key)).toEqual(['p1/board'])
-    // The time the window noted it, which orders its row
     expect(later.arrived[0]?.at).toBe(NOW + 5)
     expect(noteAppArrivals([app('p1', 'notes'), app('p1', 'board')], new Set(['p1']), later.seen, NOW).arrived).toEqual([])
   })

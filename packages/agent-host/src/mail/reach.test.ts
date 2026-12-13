@@ -1,6 +1,3 @@
-/**
- * Who may write to whom, and what trust means (docs/plans/mailbox.md §7.1, §7.2), asked of the host's table.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { A, B, C, ORC, W, addr, world } from './messages.test-helpers.js'
 import { PERSON, sessionAddress } from '../kernel/address.js'
@@ -17,7 +14,6 @@ describe('trust (§7.2)', () => {
     expect(reach.untrusted('p1')).toBe(false)
     expect(reach.untrusted('px')).toBe(true)
     expect(reach.untrusted('deleted')).toBe(true)
-    // Read live, never cached
     projects.set('px', { trusted: true })
     expect(reach.untrusted('px')).toBe(false)
     projects.delete('p1')
@@ -93,7 +89,6 @@ describe('what the service reads of a session', () => {
       shown: (a) => a,
     })
     expect(reach.parentOf(sessionAddress('hub-aaaaaaaa', 'w'))).toBe(starter)
-    // Its own starter here comes first
     expect(reach.parentOf(sessionAddress('hub-aaaaaaaa', 'asked'))).toBe(sessionAddress('hub-aaaaaaaa', 'a'))
     expect(reach.parentOf(sessionAddress('hub-aaaaaaaa', 'm1.x'))).toBeNull()
     expect(reach.parentOf(sessionAddress('hub-cccccccc', 'w'))).toBeNull()

@@ -1,4 +1,3 @@
-/** `test-limits/scaled-by-slow` finds a time limit a test sets for itself that Windows would not get three times of (#845, #1602). */
 import { describe, expect, it } from 'vitest'
 import { guardLinter } from './eslint-virtual.test-helpers.js'
 import { fileURLToPath } from 'node:url'
@@ -66,7 +65,6 @@ describe('a time limit a test sets for itself', () => {
     ['a timeout of a call that is no runner', 'fetch(url, { timeout: 5_000 })'],
     ['a test with a data argument after its function', "it('a', () => {}, { retry: 2 })"],
   ])('is not reported, and the unscaled limit after it is: %s', async (_place, code) => {
-    // The second line keeps this from passing for want of a rule at all
     expect(await inTest(`${code}\nit('b', () => {}, 30_000)`)).toEqual([`${code.split('\n').length + 1}`])
   })
 
@@ -93,7 +91,6 @@ describe('a time limit a test sets for itself', () => {
   })
 
   it('has no exceptions, and each one added later names its file and its reason', () => {
-    // A ceiling: it is lowered when a line goes, never raised (#1602)
     expect(Object.keys(EXCEPTIONS).length).toBeLessThanOrEqual(0)
     const tracked = new Set(execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n'))
     for (const [file, reason] of Object.entries(EXCEPTIONS)) {

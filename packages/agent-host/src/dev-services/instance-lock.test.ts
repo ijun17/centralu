@@ -9,28 +9,17 @@ import { OWNERSHIP_FILE, acquireInstanceLock, lockConflictMessage, processStartT
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { TEST_HOST_ENV } from '../updates/updates.test-helpers.js'
 
-/**
- * If two hosts use the same data folder, each carries a different session list while writing to
- * the same file. That makes the "already loaded" check disagree, and the same conversation ends
- * up twice on the list. Refusing to launch and saying why is better than quietly going wrong.
- */
 const dirs: string[] = []
 const dbIn = () => {
   const d = mkdtempSync(join(tmpdir(), 'cc-lock-'))
   dirs.push(d)
   return join(d, 'store.db')
 }
-// Every lock a test takes is released before this runs: the ownership lock is an open SQLite file, and Windows cannot
-// delete a file that is still open (#14)
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
 describe('single-instance lock for the host', () => {
-  /*
-   * #2334: what the host does to its store before it can answer is said in host.lock, which every starter reads. The record
-   * is pinned by one fixture, which every reader's test reads too
-   */
   it('says the store work in host.lock beside who holds it, replaces the file whole, and takes it out again', () => {
     const fixture = JSON.parse(readFileSync(new URL('../../../../tooling/fixtures/host-lock-store-work.json', import.meta.url), 'utf8')) as { record: string }
     const said = JSON.parse(fixture.record) as { pid: number; at: number; store: StoreWork }
@@ -42,7 +31,6 @@ describe('single-instance lock for the host', () => {
     expect(readFileSync(lock, 'utf8')).toBe(fixture.record.replace(`"pid":${said.pid},`, `"pid":${process.pid},`))
     r.sayWork(null)
     expect(JSON.parse(readFileSync(lock, 'utf8'))).toEqual({ pid: process.pid, started: null, at: said.at, by: 'app' })
-    // Nothing is left beside it, and the release still knows the file for its own
     expect(readdirSync(join(db, '..')).filter((n) => n.startsWith('host.lock'))).toEqual(['host.lock'])
     r.release()
     expect(existsSync(lock)).toBe(false)
@@ -56,12 +44,6 @@ describe('single-instance lock for the host', () => {
     if (r.ok) r.release()
   })
 
-  /*
-   * Until #461 a live owner named in host.lock refused the start, for hosts from before #82 that
-   * knew only the file. Now the file is a description: a host that holds the ownership lock starts
-   * whatever the file says, so a pid reused by an unrelated process (Windows reuses them quickly,
-   * #14) or a start time that cannot be read never refuses one.
-   */
   it('a live, matching owner left in host.lock does not refuse a host that holds ownership', () => {
     const db = dbIn()
     writeFileSync(join(db, '..', 'host.lock'), JSON.stringify({ pid: process.ppid, started: processStartTime(process.ppid) }))
@@ -73,7 +55,6 @@ describe('single-instance lock for the host', () => {
 
   it('a lock left by a dead owner is taken over (the app was force-quit)', () => {
     const db = dbIn()
-    // A pid that cannot exist
     writeFileSync(join(db, '..', 'host.lock'), JSON.stringify({ pid: 999999, started: null }))
     const r = acquireInstanceLock(db)
     expect(r.ok).toBe(true)
@@ -98,7 +79,6 @@ describe('single-instance lock for the host', () => {
   it('never releases someone else\'s lock (that would defeat the point of the block)', () => {
     const db = dbIn()
     const mine = acquireInstanceLock(db)
-    // The situation where another host took it over in the meantime
     const theirs = JSON.stringify({ pid: process.ppid, started: null })
     writeFileSync(join(db, '..', 'host.lock'), theirs)
     if (mine.ok) mine.release()
@@ -110,11 +90,6 @@ describe('single-instance lock for the host', () => {
   })
 })
 
-/*
- * #1223: a desktop window on a linked Windows machine was refused with "close the running window first" while the
- * folder was held by the host a hub's link had started there, and the person had no window to close. host.lock now
- * says who started the host and from where (additive fields), and the refusal names it.
- */
 describe('who holds the folder, said in the refusal (#1223)', () => {
   const at = Date.UTC(2026, 9, 18, 3, 9, 38)
 
@@ -154,7 +129,6 @@ describe('who holds the folder, said in the refusal (#1223)', () => {
     expect(msg).toContain('That `centralu serve` is Centralu 0.1.0-beta.56, older than this window works with. Update Centralu there')
     expect(msg).toContain('or run `centralu serve --stop` here: the link from Mac-mini loses this computer until it reconnects.')
     expect(msg).not.toContain('uses that host')
-    // Only a serve: another holder keeps its own advice
     expect(lockConflictMessage({ pid: 1, started: null, by: 'app' }, 'l', '0.1.0-beta.56')).toContain('Close the running window first')
   })
 
@@ -178,17 +152,9 @@ describe('who holds the folder, said in the refusal (#1223)', () => {
   })
 })
 
-/*
- * The desktop supervisor reads only the host's stdout. When the lock-conflict message went only
- * to stderr, the screen showed the supervisor's bare "agent-host exited (code Some(1))" (sidecar.rs;
- * Korean at the time) instead of the reason (#184). This launches a real host and checks which channel
- * the message comes out on.
- */
 describe('the lock-conflict message reaches the supervisor', () => {
   it('a blocked host also writes the reason to stdout, and exits with 1', () => {
     const db = dbIn()
-    // This test process is the owner: it holds the ownership lock itself, which refuses the host
-    // on every OS (a host.lock alone no longer refuses on Windows, #14)
     const held = acquireInstanceLock(db)
     expect(held.ok).toBe(true)
     const root = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -208,17 +174,10 @@ describe('the lock-conflict message reaches the supervisor', () => {
   }, 60_000 * SLOW)
 })
 
-/*
- * #82: ownership is an exclusive SQLite lock held for the host's lifetime, not the lock file's
- * check-then-write. Measured on main: 8 hosts started at once produced 2 owners, a second acquire
- * in the same process succeeded, and a missing host.lock let a second owner in while the first
- * was alive. Each test below was run against that code; the failures are quoted in the PR.
- */
 describe('single-writer ownership (#82)', () => {
   const lockModule = fileURLToPath(new URL('./instance-lock.ts', import.meta.url))
   const root = fileURLToPath(new URL('../../../../', import.meta.url))
 
-  /** A separate process that takes the lock, reports, then holds it, exits, or dies by SIGKILL */
   function child(db: string, mode: 'hold' | 'crash', holdMs = 1500) {
     const script = join(dirname(db), `child-${Math.random().toString(36).slice(2)}.mts`)
     writeFileSync(
@@ -255,7 +214,6 @@ setTimeout(() => process.exit(0), ${holdMs})
     const owner = child(db, 'hold', 4000)
     try {
       expect(await owner.said).toBe('acquired')
-      // A contender that read the folder before the owner wrote its file, or a person tidying up
       rmSync(join(db, '..', 'host.lock'))
       const r = acquireInstanceLock(db)
       expect(r).toMatchObject({ ok: false, heldByPid: null })
@@ -271,7 +229,6 @@ setTimeout(() => process.exit(0), ${holdMs})
     const owner = child(db, 'crash')
     expect(await owner.said).toBe('acquired')
     await owner.exited
-    // The killed owner's host.lock is still there, naming a dead pid
     expect(existsSync(join(db, '..', 'host.lock'))).toBe(true)
     const r = acquireInstanceLock(db)
     expect(r.ok).toBe(true)
@@ -299,12 +256,6 @@ setTimeout(() => process.exit(0), ${holdMs})
   })
 })
 
-/*
- * LK2: the ownership is an open SQLite handle, and a handle the garbage collector takes is closed,
- * which releases the lock (measured: a second taker in the same process gets it after `gc()`). A
- * caller that keeps nothing of the result must still be the owner, so the module keeps the handle
- * reachable itself. Run in a process of its own, with `--expose-gc`, so the collection is real.
- */
 describe('ownership survives garbage collection (LK2)', () => {
   const lockModule = fileURLToPath(new URL('./instance-lock.ts', import.meta.url))
   const root = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -326,13 +277,7 @@ process.exit(0)
   }, 30_000 * SLOW)
 })
 
-/*
- * LK3: a pid is not an identity, and reading it must not depend on the reader. `ps -o lstart=`
- * follows the locale, so a Korean-locale writer and a C-locale reader read the same start time
- * differently and stole a live lock (the start time is still recorded in `host.lock`).
- */
 describe('reading another process (LK3)', () => {
-  // Windows has no ps and records no start time; ownership there is the SQLite lock alone
   it.skipIf(process.platform === 'win32')('ps runs in the C locale whatever the host was started with', () => {
     const d = mkdtempSync(join(tmpdir(), 'cc-ps-'))
     dirs.push(d)

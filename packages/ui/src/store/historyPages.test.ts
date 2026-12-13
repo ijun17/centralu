@@ -24,11 +24,6 @@ describe('mergeBySeq', () => {
   })
 })
 
-/*
- * The page side is built the way the store builds it: stored rows through `messagesToChat`, with the
- * key counter raised above them first (`loadHistory`). The screen side is the rows live events drew,
- * written out by hand with render keys far from the stored numbers, unless a test is about a clash.
- */
 const said = (seq: number, text: string): StoredMessage =>
   ({ sessionId: 's', seq, role: 'user', kind: 'text', payload: { text }, ts: seq })
 const answered = (seq: number, text: string): StoredMessage =>
@@ -40,7 +35,6 @@ function read(rows: StoredMessage[]): ChatItem[] {
   return items
 }
 
-/** A row on screen, as a live event drew it: a fresh render key, and a stored number once the host gave one */
 type Unkeyed = { [K in ChatItem['kind']]: Omit<Extract<ChatItem, { kind: K }>, 'seq'> }[ChatItem['kind']]
 function live(row: Unkeyed): ChatItem {
   return { seq: nextChatKey() + 10_000, ...row } as ChatItem
@@ -60,7 +54,6 @@ describe('mergePage: the newest page against the rows already on screen', () => 
     const onScreen = live({ kind: 'assistant', storedSeq: 2, text: 'the full' })
     const merged = mergePage([onScreen], read(rows), rows)
     expect(merged.map(text)).toEqual(['q', 'the full answer'])
-    // The key is what the scroll position is anchored to: a new key would redraw the row and lose the reader's place
     expect(merged[1]!.seq).toBe(onScreen.seq)
   })
 
@@ -134,7 +127,6 @@ describe('mergePage: the newest page against the rows already on screen', () => 
   it('a page row whose number is a render key already on screen gets a key of its own, and the screen row keeps its key', () => {
     const rows = [said(1, 'L1'), answered(2, 'L2'), said(3, 'L3')]
     const page = read(rows)
-    // A live row that happens to carry render key 2 (the counter is shared by every session), not stored yet
     const clash = { kind: 'assistant', seq: 2, text: 'live' } as ChatItem
     const merged = mergePage([clash], page, rows)
     expect(merged.map(text)).toEqual(['L1', 'L2', 'L3', 'live'])

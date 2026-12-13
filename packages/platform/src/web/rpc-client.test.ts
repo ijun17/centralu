@@ -3,7 +3,6 @@ import { RpcClient, type RpcClientOptions } from './rpc-client.js'
 import { SessionInfo, liveBackgroundTasks } from '@cc/protocol'
 import { currentSession, missingDefaults, withoutDefaultedFields } from '../../../protocol/src/test-helpers.js'
 
-/** Lets one test make reading a result throw; every other read goes to the real `parseRpcResult` */
 const resultFault = vi.hoisted(() => ({ next: null as Error | null }))
 vi.mock('@cc/protocol/client', async (importOriginal) => {
   const real = await importOriginal<typeof import('@cc/protocol')>()
@@ -18,7 +17,6 @@ vi.mock('@cc/protocol/client', async (importOriginal) => {
   }
 })
 
-/** Connect, disconnect and answers by hand, with fake timers for the backoff */
 class FakeWebSocket {
   static instances: FakeWebSocket[] = []
   static get last(): FakeWebSocket {
@@ -39,28 +37,23 @@ class FakeWebSocket {
   close(): void {
     this.readyState = 3
   }
-  /** As if the server accepted the connection */
   open(): void {
     this.readyState = 1
     this.onopen?.()
   }
-  /** Opens and answers the handshake, so calls may go out */
   ready(hello: Record<string, unknown> = {}): void {
     this.open()
     this.receive({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 0, streamEpoch: 'epoch-a', ...hello })
   }
-  /** Receives a server frame */
   receive(frame: unknown): void {
     this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent)
   }
-  /** As if the connection dropped abruptly (the server went down, a network cut) */
   drop(): void {
     this.readyState = 3
     this.onclose?.()
   }
 }
 
-/** Events go out as they arrive unless a test drives the frames (`frames`): the tests of everything else read them at once */
 function makeClient(opts?: Partial<Omit<RpcClientOptions, 'url' | 'token' | 'WebSocketImpl'>>): RpcClient {
   return new RpcClient({
     url: 'ws://127.0.0.1:1/',
@@ -74,7 +67,6 @@ function makeClient(opts?: Partial<Omit<RpcClientOptions, 'url' | 'token' | 'Web
   })
 }
 
-/** Frames by hand: `next()` runs the frame the client asked for, if any */
 function frames() {
   let due: (() => void) | null = null
   return {
@@ -92,7 +84,6 @@ function frames() {
   }
 }
 
-/** The id of the last rpc frame sent */
 function lastRpcId(ws: FakeWebSocket): string {
   const frames = ws.sent.map((s) => JSON.parse(s) as { kind: string; id?: string }).filter((f) => f.kind === 'rpc')
   return frames[frames.length - 1]!.id!
@@ -107,7 +98,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** An unreadable failure frame still ends the call it answers, rather than leave it to the 30 s timeout */
 describe('RpcClient unreadable response (dogfooding)', () => {
   it('even a failure response that fails validation ends the call — carrying its explanation as-is', async () => {
     const rpc = makeClient()
@@ -120,7 +110,6 @@ describe('RpcClient unreadable response (dogfooding)', () => {
       kind: 'res',
       id: lastRpcId(ws),
       ok: false,
-      // 'ENOENT' is not in ProtocolErrorCode — the whole frame fails validation
       error: { code: 'ENOENT', message: 'ENOENT: no such file or directory', retryable: false },
     })
 
@@ -137,7 +126,6 @@ describe('RpcClient unreadable response (dogfooding)', () => {
     const call = rpc.call('sessions.list', {})
     ws.receive({ kind: 'res', id: 'nobody-waits-for-this', ok: false, error: { code: 'ENOENT', message: 'x' } })
     ws.receive({ kind: 'wat', hello: 1 })
-    // Our call is still alive and well — and ends only when the real answer arrives
     ws.receive({ kind: 'res', id: lastRpcId(ws), ok: true, result: { sessions: [] } })
 
     await expect(call).resolves.toMatchObject({ sessions: [] })
@@ -145,7 +133,6 @@ describe('RpcClient unreadable response (dogfooding)', () => {
   })
 })
 
-/** protocol.md §4: unparsed, a list without `backgroundTasks` crashes the screen on `undefined.filter` */
 describe('RpcClient — an older host\'s answers get the defaults the protocol added since (#280)', () => {
   it('a session list with every defaulted field left out arrives with all of them filled in', async () => {
     const rpc = makeClient()
@@ -158,14 +145,12 @@ describe('RpcClient — an older host\'s answers get the defaults the protocol a
 
     const sessions = await call
     expect(missingDefaults(SessionInfo.array(), sessions)).toEqual([])
-    // The line that took the screen down
     expect(liveBackgroundTasks(sessions[0]!.backgroundTasks)).toEqual([])
     rpc.close()
   })
 })
 
 describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
-  // The host may have run it, so it is not retryable (protocol.md §1)
   it('an RPC sent with no answer yet is rejected as unknown, not retryable, when the connection drops', async () => {
     const rpc = makeClient()
     rpc.connect()
@@ -187,10 +172,8 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
     ws1.ready()
     ws1.drop()
 
-    // Calling while disconnected — queuing is the existing contract
     const call = rpc.call('sessions.list', {})
 
-    // The backoff timer produces a reconnect
     await vi.advanceTimersByTimeAsync(1000)
     const ws2 = FakeWebSocket.last
     expect(ws2).not.toBe(ws1)
@@ -211,8 +194,8 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
     const call = rpc.call('sessions.list', {})
     await vi.advanceTimersByTimeAsync(1000)
     const ws2 = FakeWebSocket.last
-    ws2.ready() // The queue emptied and it was sent
-    ws2.drop() // Dropped again before an answer arrived
+    ws2.ready()
+    ws2.drop()
 
     await expect(call).rejects.toMatchObject({ code: 'connection_lost', retryable: false })
     rpc.close()
@@ -228,7 +211,6 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
     await vi.advanceTimersByTimeAsync(5001)
     await assertion
 
-    // A late-arriving response is quietly ignored (no double resolution)
     FakeWebSocket.last.receive({ kind: 'res', id: lastRpcId(FakeWebSocket.last), ok: true, result: [] })
     rpc.close()
   })
@@ -244,7 +226,6 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
     await vi.advanceTimersByTimeAsync(5001)
     await assertion
 
-    // A rejected call's frame must not go out again on reconnect
     await vi.advanceTimersByTimeAsync(10_000)
     const ws = FakeWebSocket.last
     ws.ready()
@@ -265,10 +246,6 @@ describe('RpcClient rejects in-flight calls on disconnect (U1)', () => {
   })
 })
 
-/*
- * A revival alone can take up to 150 s to start the process (the manager's stage limit); cut at 30 s, the host
- * applies the settings and restarts while the screen shows a failure.
- */
 describe('RpcClient — budget for a call ending in a revival (#164)', () => {
   const RESUMING = [
     'agents.updateSettings',
@@ -293,10 +270,6 @@ describe('RpcClient — budget for a call ending in a revival (#164)', () => {
   })
 })
 
-/*
- * A commit or push runs the repository's hooks and may wait on a sign-in; the host gives it 10 minutes. Cut at 30 s,
- * the screen unlocks its buttons while git still holds the index lock.
- */
 describe('RpcClient — budget for a git write', () => {
   it.each(['git.stage', 'git.commit', 'git.checkout', 'git.push'])('%s waits past the host\'s 10 minutes, and is cut at 11', async (method) => {
     const rpc = makeClient()
@@ -314,10 +287,6 @@ describe('RpcClient — budget for a git write', () => {
   })
 })
 
-/*
- * protocol.md §1: a first-met host's replay finished before the screen attached (a "done" card per finished turn),
- * and a host back at the same address read with the old number would replay nothing.
- */
 describe('RpcClient — the starting point for replay (#173)', () => {
   const ev = (seq: number) => ({
     kind: 'event',
@@ -345,10 +314,8 @@ describe('RpcClient — the starting point for replay (#173)', () => {
     ws.receive({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 3 })
     for (const n of [1, 2, 3, 4]) ws.receive(ev(n))
     expect(got).toEqual(['e4'])
-    // This was a first meeting, so there is nothing to re-read — the screen just started from the list and the store
     expect(conn).not.toContain('resync_required')
 
-    // The next reconnect states what was received up to, and passes through the replay after that, since it was missed
     ws.drop()
     vi.advanceTimersByTime(1000)
     const ws2 = FakeWebSocket.last
@@ -371,13 +338,11 @@ describe('RpcClient — the starting point for replay (#173)', () => {
     const ws2 = FakeWebSocket.last
     ws2.open()
     expect(hellos(ws2)[0]!.afterSeq).toBe(50)
-    // The new host has only numbered three events
     ws2.receive({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 3 })
     expect(conn.filter((s) => s === 'resync_required')).toHaveLength(1)
     ws2.receive(ev(4))
     expect(got[got.length - 1]).toBe('e4')
 
-    // The next disconnect asks for replay using the new host's number — not the old 50
     ws2.drop()
     vi.advanceTimersByTime(1000)
     const ws3 = FakeWebSocket.last
@@ -430,7 +395,6 @@ describe('RpcClient — authenticated readiness (#82)', () => {
 
     ws.receive({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 0, streamEpoch: 'epoch-a' })
     expect(states).toEqual(['connecting', 'connected'])
-    // In the order they were made
     expect(rpcFrames(ws).map((f) => f.id)).toEqual(['1', '2'])
     ws.receive({ kind: 'res', id: '1', ok: true, result: [] })
     ws.receive({ kind: 'res', id: '2', ok: true, result: [] })
@@ -445,7 +409,6 @@ describe('RpcClient — authenticated readiness (#82)', () => {
     const call = rpc.call('sessions.rename', { sessionId: 's', name: 'n' }).finally(() => (settled = true))
     const ws = FakeWebSocket.last
     ws.open()
-    // A wrong token: the host closes without hello_ok
     ws.drop()
     await vi.advanceTimersByTimeAsync(0)
     expect(settled).toBe(false)
@@ -525,8 +488,6 @@ describe('RpcClient — host lifetime and duplicates (#82)', () => {
     rpc.close()
   })
 
-  // The new lifetime has numbered past the old cursor, which a `currentSeq < lastSeq` check cannot see
-  // (protocol.md §1); even without `resyncRequired` its numbers are not the old lifetime's
   it('a hello_ok from another lifetime is a resync, even when its numbers are ahead of the cursor', async () => {
     const { rpc, got, conn } = client()
     FakeWebSocket.last.ready({ streamEpoch: 'epoch-a' })
@@ -537,7 +498,6 @@ describe('RpcClient — host lifetime and duplicates (#82)', () => {
     ws.open()
     ws.receive({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: false, currentSeq: 5, streamEpoch: 'epoch-b' })
     expect(conn.slice(-2)).toEqual(['connected', 'resync_required'])
-    // The other lifetime's 4 and 5 are not "what was missed"
     ws.receive(ev(4))
     ws.receive(ev(5))
     ws.receive(ev(6))
@@ -557,7 +517,6 @@ describe('RpcClient — host lifetime and duplicates (#82)', () => {
     await vi.advanceTimersByTimeAsync(1000)
     const ws = FakeWebSocket.last
     ws.open()
-    // e.g. the replay would not fit the host's budget
     ws.receive({ kind: 'hello_ok', protocolVersion: 1, resyncRequired: true, currentSeq: 900, streamEpoch: 'epoch-a' })
     expect(conn).toContain('resync_required')
     ws.receive(ev(901))
@@ -570,7 +529,6 @@ describe('RpcClient — host lifetime and duplicates (#82)', () => {
   })
 })
 
-/** What a call has come to so far: 'pending', its result, or its error */
 function outcomeOf(p: Promise<unknown>): { value: unknown } {
   const o: { value: unknown } = { value: 'pending' }
   p.then(
@@ -596,7 +554,6 @@ describe('RpcClient — bounded pending work (#82)', () => {
     ws.receive({ kind: 'res', id: '1', ok: true, result: [] })
     ws.receive({ kind: 'res', id: '2', ok: true, result: [] })
     await Promise.all([a, b])
-    // Room again once answered
     const c = rpc.call('sessions.list', {})
     ws.receive({ kind: 'res', id: lastRpcId(ws), ok: true, result: [] })
     await expect(c).resolves.toEqual([])
@@ -639,7 +596,7 @@ describe('RpcClient — deterministic close (#82)', () => {
     const rpc = makeClient()
     rpc.connect()
     FakeWebSocket.last.ready()
-    FakeWebSocket.last.drop() // a reconnect is now scheduled
+    FakeWebSocket.last.drop()
     expect(vi.getTimerCount()).toBeGreaterThan(0)
     rpc.close()
     expect(vi.getTimerCount()).toBe(0)
@@ -656,7 +613,6 @@ describe('RpcClient — deterministic close (#82)', () => {
   })
 })
 
-/** One subscriber that throws costs no one else anything (deliver.ts) */
 describe('RpcClient — a subscriber that throws', () => {
   const ev = (seq: number) => ({ kind: 'event', seq, event: { type: 'message_delta', sessionId: 's1', role: 'assistant', text: `e${seq}` } })
 
@@ -734,7 +690,6 @@ describe('RpcClient — an answer that cannot be read', () => {
     ws.ready()
     const call = rpc.call('sessions.list', {})
     resultFault.next = new RangeError('Maximum call stack size exceeded')
-    // The throw must not escape the socket callback, after the call has already left `pending`
     expect(() => ws.receive({ kind: 'res', id: lastRpcId(ws), ok: true, result: [] })).not.toThrow()
     await expect(call).rejects.toMatchObject({ code: 'internal', message: expect.stringContaining('sessions.list') })
     expect(vi.getTimerCount()).toBe(0)
@@ -779,7 +734,6 @@ describe('RpcClient — connection rights from hello_ok', () => {
     expect(rpc.rights).toBeNull()
 
     await vi.advanceTimersByTimeAsync(1000)
-    // An older host or full-token hello_ok omits `rights`, which reads as 'full'
     FakeWebSocket.last.ready()
     expect(rpc.rights).toBe('full')
 

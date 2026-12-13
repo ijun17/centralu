@@ -1,7 +1,3 @@
-/**
- * The mock mailbox (design §8): what a screen built against it sees. It keeps the host's rules a screen shows (tooling/mail-mock-parity.test.ts
- * holds them to the host's), and the events a change sends.
- */
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { createMockPlatform } from './index.js'
@@ -44,7 +40,6 @@ describe('the mock mailbox', () => {
 
   it('a reply takes the mark off and keeps the choice picked; words alone answer a mail with choices, picking none of them', async () => {
     const p = createMockPlatform()
-    // Mail kinds (docs/plans/mail-kinds.md §4): words are an answer without a choice
     const worded = p.seedMail({ from: worker, body: 'Which branch?', choices: ['main', 'dev'] })
     const { id: words } = await p.mail.answer(worded, 'neither, a new one')
     expect((await p.mail.read(words)).mail).toMatchObject({ body: 'neither, a new one', choice: null, replyTo: worded })

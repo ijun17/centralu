@@ -9,16 +9,6 @@ import { ExternalApps, type RuntimeTiming } from './external/runtime.js'
 import { Store } from '../dev-services/store.js'
 import { removeTree } from '../temp-dir.test-helpers.js'
 
-/**
- * The world shared by tests that attach apps to a session (A-5) — a real runtime, a real app process (a fixture), and a real
- * run record (`storeRunLedger`, the same seam the host's main uses). p1: a trusted project; p2: an untrusted project; user: the
- * user folder (`<dataRoot>/apps`), always trusted. Planting app folders (`apps/external/test-helpers.ts`) is **handed in by the
- * test.** This file is not a `.test.ts`, so it is still bound by the layer rule (`host-core-blind-to-apps`) — rather than
- * loosening the rule so that a core-side file could import behind the runtime's door (`runtime.ts`), the test file carries it
- * in instead. Product code never imports this file.
- */
-
-/** The two hands of `apps/external/test-helpers.ts` — passed straight through by the test file */
 export type PlantKit = {
   plantApp(parentDir: string, id: string, over?: Record<string, unknown>): string
   PROJECT_APPS: readonly string[]
@@ -26,14 +16,9 @@ export type PlantKit = {
 
 export const FIXTURE_APP = fileURLToPath(new URL('./external/test-fixtures/app.mjs', import.meta.url))
 
-/**
- * The fixture app (`--mode attach`: echo, peek, poke, hold) planted in a project folder, logging into `logs` (#1938's
- * linked hosts). `open()` lets its `hold` calls end
- */
 export function plantAttachApp(kit: PlantKit, projectPath: string, id: string, logs: string, o: { root?: boolean } = {}): { open(): void } {
   const gate = join(logs, `${id}.gate`)
   const server = { command: process.execPath, args: [FIXTURE_APP, '--log', join(logs, `${id}.jsonl`), '--gate', gate, '--mode', 'attach'] }
-  // A root app's manifest stands in the project folder itself (#1141)
   if (o.root) kit.plantApp(dirname(projectPath), basename(projectPath), { id, server })
   else kit.plantApp(join(projectPath, ...kit.PROJECT_APPS), id, { server })
   return { open: () => writeFileSync(gate, '') }
@@ -48,13 +33,9 @@ export type AttachWorld = {
   trust: { p1: boolean; p2: boolean }
   store: Store
   rt: ExternalApps
-  /** Plants one fixture app (`--mode attach` by default). Returns the app folder */
   plant(where: 'p1' | 'p2' | 'user', id: string, args?: string[]): string
-  /** Makes the project itself an app (#1141): the fixture's manifest at the project's root, with this id */
   plantRoot(where: 'p1' | 'p2', id: string, args?: string[]): string
-  /** The record that app process wrote about itself */
   records(id: string): Rec[]
-  /** The path to the gate file that releases the `hold` tool (passed via `--gate`) */
   gate(id: string): string
   dispose(): Promise<void>
 }
@@ -107,14 +88,12 @@ export function attachWorld(kit: PlantKit, timing: Partial<RuntimeTiming> = {}):
     async dispose() {
       await rt.dispose()
       store.close()
-      // Retried: a process of an app can still be ending in the folder (#368)
       await removeTree(root)
     },
   }
   return world
 }
 
-/** A session handle that does nothing: these tests read the options the adapter received, not the session */
 class Handle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string) {}
@@ -126,7 +105,6 @@ class Handle implements SessionHandle {
   async dispose() {}
 }
 
-/** A fake agent that records the options each session was created with; a test that reads more of its handle overrides `handle` */
 export class CapturingAdapter implements AgentAdapter {
   descriptor = { name: 'claude', label: 'Claude Code', mark: 'C', install: 'x', login: 'x' }
   readonly capabilities: AdapterCapabilities = {

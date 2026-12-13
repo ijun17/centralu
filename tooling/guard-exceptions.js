@@ -1,23 +1,3 @@
-/**
- * What the `guard/*` lint rules (tooling/eslint-guards.js) let through, by rule and file, each with its reason (#1606).
- *
- * A guard that used to be a test had its exemptions in the test; they are here so that one list says what is
- * let through and why. No comment switches these rules off (they run in a pass that reads no comment as configuration,
- * tooling/eslint-guard-pass.js): a real exception is a line below.
- *
- * An entry says, for one file:
- *   - `reason`: why it stays. Required (a text, or one per kind with `counts`).
- *   - `count`: how many findings the file may hold. More fails, and fewer fails too (the line is lowered with the
- *     change that removes a site), so the list never says more than is true.
- *   - `counts`: how many findings of each kind (by the text the rule gives it: a callee, a class) the file may hold, with a `reason`
- *     for each kind where `reason` is a map. A kind
- *     that is not listed, one more than listed, and one fewer than listed all fail: a second identical call is not let through
- *     by the first one's line.
- *   - none of these: every finding of the rule in that file.
- *
- * The list only shrinks: tooling/guards-checks.test.ts holds a ceiling on its size, and that every file listed is
- * a file in the repository.
- */
 export const EXCEPTIONS = {
   'no-hand-split': {
     'packages/protocol/src/paths.ts': {
@@ -244,12 +224,6 @@ export const EXCEPTIONS = {
   },
 }
 
-/**
- * Where the word "trash" is still said, for `guard/archive-wording` (#1404, #1607): `file` matches the path of a file, `text` the part of a text there that is allowed to say it
- * (the rest of the text is still checked), and `why` is the reason. `pnpm lint` fails on an entry that no file of the whole run used (tooling/lint.ts,
- * `guard/archive-allowed-used`): the file an `own` entry (one for a single file) was for is renamed or gone, or stopped saying it. A many-file entry that some
- * file still uses is held only by the ceiling in tooling/guards-checks.test.ts.
- */
 export const ARCHIVE_ALLOWED = [
   { own: true, file: "ui\\/src\\/features\\/files\\/FileTree\\.tsx$", text: "\\bto (the )?Trash\\b", why: "the OS bin that \"Move to Trash\" in the file tree uses" },
   { own: true, file: "ui\\/src\\/features\\/project\\/DeleteProjectDialog\\.tsx$", text: "The folder itself goes to the Trash|Move the folder to the Trash too|Delete and trash folder|folder goes to this computer's trash", why: "the OS bin the project folder can be moved to" },

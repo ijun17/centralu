@@ -3,12 +3,6 @@ import type { CreateSessionOpts } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * A session that fails to get ready (handshake) never has its handle handed out, so there is
- * nobody left to call dispose. But the app-server has already been started in the constructor —
- * without reclaiming it here, a child process leaked silently, one at a time, on every failure.
- * The client is swapped for a fake so only this contract is checked.
- */
 type MockServerRequest = { readonly id: number | string; readonly method: string; readonly params?: unknown }
 type MockHandlers = {
   readonly onServerRequest: (request: MockServerRequest) => void
@@ -23,7 +17,6 @@ type MockInstance = {
 
 const state = vi.hoisted(() => ({
   failInitialize: true,
-  /** What `initialize` answers */
   initialize: {} as Record<string, unknown>,
   instances: [] as MockInstance[],
 }))
@@ -113,7 +106,6 @@ describe('codex approval requests', () => {
     )
   })
 
-  // #683 review: the counter restarts in each process; a window that missed the swap must not answer the new request
   it("the old process's first request id does not answer the new process's first request", async () => {
     const old = await createLiveSession()
     old.client.trigger({ id: 1, method: 'item/commandExecution/requestApproval', params: { command: 'ls', cwd: '/tmp' } })
@@ -126,7 +118,6 @@ describe('codex approval requests', () => {
 
     expect(newId).not.toBe(oldId)
     expect(next.handle.respondApproval(oldId, 'allow')).toBe(false)
-    // Nothing went back to the new process's request
     expect(next.client.responses).toEqual([])
     await next.handle.dispose()
   })
@@ -156,11 +147,6 @@ describe('codex approval requests', () => {
     )
   })
 
-  /*
-   * The frames below are the ones codex-cli 0.153.4 sent for one edit of one file under the safe preset
-   * (scripts/probe-codex-file-approval.mts), with the temp folder shortened. The request names the item and
-   * carries nothing else; the change is on the item that started 1ms before it.
-   */
   const MEASURED_PATH = '/tmp/cc-codex-approval-KYZhtL/notes.txt'
   const MEASURED_DIFF = '@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n'
   const measuredItem = (status: string) => ({
@@ -217,12 +203,10 @@ describe('codex approval requests', () => {
     const turn = measuredRequest.params.turnId
     const childItem = { ...measuredItem('inProgress'), id: 'child-fc' }
 
-    // An interrupted turn: the item started, and Codex never completed it
     client.notifyFrom({ method: 'item/started', params: { item: measuredItem('inProgress'), threadId: 'thread-1', turnId: turn } })
     client.notifyFrom({ method: 'item/started', params: { item: childItem, threadId: 'child-1', turnId: 'child-turn' } })
     expect(kept().size).toBe(2)
     client.notifyFrom({ method: 'turn/completed', params: { threadId: 'thread-1', turn: { id: turn, status: 'interrupted' } } })
-    // The child keeps running after the parent's turn (#290), and its open item with it
     expect([...kept().keys()]).toEqual(['child-fc'])
     client.trigger(measuredRequest)
     expect(events).toContainEqual(
@@ -285,11 +269,6 @@ describe('codex approval requests', () => {
     })
   })
 
-  /*
-   * #382: only the server this thread was given is ours. A thread without it (an agent an app stood up, the set turned
-   * off in Settings) can still load a `centralu` server from the person's own ~/.codex/config.toml, and accepting its
-   * elicitations would approve that server's tools under every preset.
-   */
   it("declines a centralu elicitation on a thread that was not given Centralu's server", async () => {
     const { client } = await createLiveSession()
 
@@ -318,12 +297,6 @@ describe('the CLI version a Codex app-server runs (#297)', () => {
   })
 })
 
-/**
- * Reasoning summaries of two items run together (#1464). The headings below are the ones the issue quotes from a stored
- * session: `**Checking projects child process****흰 화면의 초기화 로그를 확인합니다.**` and
- * `**검증 기록 출처를 확인합니다****Awaiting RPC verification**`. Each pair is two reasoning items (each starts at part 0
- * and sends no `summaryPartAdded`), appended into one row by the host.
- */
 describe('codex reasoning summaries stay apart (#1464)', () => {
   const live = async () => {
     state.failInitialize = false
@@ -334,7 +307,6 @@ describe('codex reasoning summaries stay apart (#1464)', () => {
     const client = state.instances[0]!
     const say = (method: string, params: Record<string, unknown>) => client.notifyFrom({ method, params: { threadId: 'thread-1', turnId: 't1', ...params } })
     const delta = (itemId: string, summaryIndex: number, text: string) => say('item/reasoning/summaryTextDelta', { itemId, summaryIndex, delta: text })
-    /** What one stored row would hold: the chunks of one open row, joined */
     const reasoning = () => events.filter((e) => e.type === 'reasoning_delta').map((e) => e.text ?? '').join('')
     return { events, say, delta, reasoning }
   }
@@ -380,12 +352,10 @@ describe('codex reasoning summaries stay apart (#1464)', () => {
     delta('rs_3', 0, '**Three**')
     say('turn/completed', { turn: { id: 't1', status: 'completed', items: [], error: null } })
     delta('rs_4', 0, '**Four**')
-    // Joined within the row of rs_1 and rs_2; the tool call and the turn's end each start a row, whose first chunk has none
     expect(reasoning()).toBe('**One**\n\n**Two****Three****Four**')
   })
 })
 
-/** An agentMessage that comes only as `item/completed`, with no delta before it, keeps its text (#2447) */
 describe('codex agent messages that come whole', () => {
   const live = async () => {
     state.failInitialize = false

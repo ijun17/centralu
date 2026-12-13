@@ -2,12 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * Answering an approval while typing: with the keyboard in the session's composer, y/n/a are letters of the message,
- * so the card takes mod+⇧Y (allow), mod+⇧D (deny) and mod+⇧L (always) there, and shows those on its buttons. Outside a
- * text field the bare letters answer as before. Typed with `page.keyboard`, the way a person types (CONTRIBUTING).
- */
-
 const answers = (page: Page) => page.evaluate(() => (window as any).__mock.approvalAnswers as unknown[])
 
 async function sessionTyping(page: Page): Promise<string> {
@@ -16,7 +10,6 @@ async function sessionTyping(page: Page): Promise<string> {
   await page.getByTestId('add-project').click()
   await startSession(page, 'alpha')
   await expect(page.getByTestId('session-view')).toBeVisible()
-  // A new session's composer has the keyboard (#528)
   await expect(page.getByTestId('prompt-input')).toBeFocused()
   return page.evaluate(() => (window as any).__store.getState().focusedSessionId as string)
 }
@@ -86,14 +79,11 @@ test('in the composer, y/n/a are typed and mod+⇧Y / mod+⇧D / mod+⇧L answer
   await expect(card.getByTestId('approve-deny')).toContainText('⌘⇧D')
   await expect(card.getByTestId('approve-always')).toContainText('⌘⇧L')
 
-  // The letters go into the message and answer nothing: keys are handled in the order they are
-  // pressed, so had one answered, its answer would come before the combo's in the list below
   await page.keyboard.type(' no and')
   await expect(input).toHaveValue('yes no and')
 
   await page.keyboard.press('ControlOrMeta+Shift+Y')
   await expect.poll(() => answers(page)).toEqual([{ sessionId: sid, requestId: 'r1', decision: 'allow' }])
-  // Nothing typed by the combo, and the keyboard is still in the composer
   await expect(input).toHaveValue('yes no and')
   await page.keyboard.type(' more')
   await expect(input).toHaveValue('yes no and more')
@@ -118,7 +108,6 @@ test('out of the composer the card shows y/n/a again, and a bare y answers it', 
   await raise(page, sid, 'r1')
   await expect(card).toHaveAttribute('data-keys', 'composer')
 
-  // The keyboard leaves the field: the hints follow it
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await expect(card).toHaveAttribute('data-keys', 'bare')
   await expect(card.getByTestId('approve-allow')).toContainText('y')

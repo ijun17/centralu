@@ -15,13 +15,6 @@ import type { UpdateResumeFolder } from '../../updates/updates.test-helpers.js'
 import { addressOf, mailReader, wireHostMail } from '../host-mail.test-helpers.js'
 import { SLOW, eventually } from '../../../../../tooling/test-timing.js'
 
-/**
- * A handoff moves the original session's mail to the session that took over, with its children (#1574, docs/plans/mailbox.md §7.7,
- * `Handoffs.handOver`): an original that goes gives every unsettled watched row and unread message it holds; one that stays gives those
- * from the children that moved. What the original had not read waits for the successor, delivered afresh. Wired as `main.ts` wires the mailbox
- * (`hostMail` and `useMail`): a whole host and its mail, with fake adapters.
- */
-
 let store: Store
 let root: string
 let events: NormalizedEvent[]
@@ -42,7 +35,6 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** A host with its mailbox, wired as `main.ts` wires it; the delivery's timer never fires, so a test drains a mailbox itself */
 function host(updateResume?: UpdateResumeFolder) {
   const claude = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', claude]])
@@ -55,7 +47,6 @@ function host(updateResume?: UpdateResumeFolder) {
 }
 type Host = ReturnType<typeof host>
 
-/** A parent in a trusted project that may start agents without a card */
 async function parentOf(h: Host) {
   const project = await h.mgr.projects.creation.addProject(root)
   await h.mgr.projects.registry.setProjectTrusted(project.id, true)
@@ -68,14 +59,12 @@ async function session(h: Host, project: string) {
   return (await h.mgr.starts.createSession({ projectId: project, cwd: root, tool: 'claude', permissionPreset: 'ask' })).id
 }
 
-/** A child started without waiting: working, and the parent is told when it ends */
 async function startChild(h: Host, parent: string, task: string) {
   const started = await h.mgr.children.start(parent, { task })
   if (!started.ok) throw new Error(started.error)
   return started.sessionId
 }
 
-/** The handoff as the window does it (`store.handoff`): the note on disk, the new session told whether the original goes, then the original deleted */
 async function handOff(h: Host, project: string, from: string, deleteOld = true, says = deleteOld) {
   await writeHandoffNote(project, from, 'NOTE BODY: where things stand')
   const heir = (await h.mgr.starts.createSession({
@@ -88,22 +77,15 @@ async function handOff(h: Host, project: string, from: string, deleteOld = true,
 }
 
 const at = addressOf
-/** A question from one session to others, as the `mail` tool sends it (needs a reply) */
 const ask = (h: Host, from: string, to: string[], text: string) => h.m.mailbox.send(at(from), { to: at(to[0]!), text, needsReply: true })
-/** An answer to a message, as the `mail` tool's reply sends it */
 const answer = (h: Host, from: string, to: string, text: string) => h.m.mailbox.reply(at(from), { mailId: to, kind: 'answer', text }).message
-/** Work given by mail: a task, delivered and read as a delegation writes it */
 const give = (h: Host, from: string, to: string, text: string) => h.m.mailbox.send(from === PERSON ? PERSON : at(from), { to: at(to), text, needsReply: true })
-/** Whether the message waits for `recipient`'s delivery (due by the time the debounce is over) */
 const pendingFor = (recipient: string, messageId: string) => store.mailbox.delivery.pendingFor(at(recipient), Number.MAX_SAFE_INTEGER).some((p) => p.message.id === messageId)
-/** The mail that started `child`, which needs its reply: from `sender` while it is theirs */
 const taskTo = (child: string, sender: string) => read.to(at(child)).filter((x) => x.message.needsReply && x.message.sender === at(sender)).map((x) => x.message)
-/** The child replies to the mail that started it, as the `mail` tool's reply does: its result */
 const replies = async (h: Host, child: string, text: string) => {
   const [task] = read.to(at(child)).filter((x) => x.message.needsReply)
   return h.m.mailbox.reply(at(child), { mailId: task!.message.id, kind: 'answer', text }).to
 }
-/** The note's line for a moved message, as `movedMessage` words it */
 const unreadLine = (firstLine: string, id: string) =>
   `- mail message "${firstLine}" — unread, now waiting for you — handle: ${id}. It was addressed to the previous session and is yours to read and answer now. Read it with the mail tool.`
 
@@ -123,13 +105,11 @@ describe("a handoff moves the original's mail to the session that took over (#15
     expect(read.row(fromX.id, at(parent))).toMatchObject({ settled: null })
     expect(read.row(fromX.id, at(heir))).toBeUndefined()
     expect((await h.mgr.assistantSlot.runCentraluTool(heir, 'mail', mailInput({ action: 'read', thread: fromChild.id }))).isError).toBeFalsy()
-    // The note lists the message with its handle, in the words of a message the previous session held
     const note = readFileSync(handoffNotePath(project, parent), 'utf8')
     expect(note).toContain('The previous session started or asked for these, or held these mail messages. They are yours now as each line says')
     expect(note).toContain(unreadLine('Which branch?', fromChild.id))
     expect(note).not.toContain(fromX.id)
 
-    // The mail that started the child is the successor's now: its reply goes there
     expect(taskTo(child, heir)).toHaveLength(1)
     expect(await replies(h, child, 'done here')).toBe(at(heir))
   })
@@ -159,7 +139,6 @@ describe("a handoff moves the original's mail to the session that took over (#15
     expect(read.row(answered.id, at(parent))).toBeUndefined()
     expect(read.row(given.id, at(heir))).toMatchObject({ settled: null })
     expect(read.row(given.id, at(parent))).toBeUndefined()
-    // Nothing stopped, so the giver is told nothing
     expect(read.to(at(g)).filter((x) => x.message.sender === 'centralu')).toEqual([])
     expect((await h.mgr.assistantSlot.runCentraluTool(heir, 'mail', mailInput({ action: 'read', thread: given.id }))).text).toContain('G gives A work')
     expect((await h.mgr.assistantSlot.runCentraluTool(heir, 'mail', mailInput({ action: 'inbox' }))).text).toContain(answered.id)
@@ -169,7 +148,6 @@ describe("a handoff moves the original's mail to the session that took over (#15
     const h = host()
     const { project, parent } = await parentOf(h)
     const g = await session(h, project)
-    // In a turn, the original takes no mail until it ends
     await h.mgr.inputs.send(parent, 'work on it')
     await eventually(() => h.mgr.table.sessionInfo(parent)?.state === 'working')
     const note = h.m.mailbox.send(at(g), { to: at(parent), text: 'one more thing', needsReply: false })
@@ -177,10 +155,8 @@ describe("a handoff moves the original's mail to the session that took over (#15
 
     const heir = await handOff(h, project, parent)
     expect(read.row(note.id, at(heir))).toMatchObject({ deliveredAt: null })
-    // The opening message comes first: nothing of the moved mail went in ahead of the note
     expect(h.claude.handles.get(heir)!.sent).toEqual(['You are taking over. Read the note.'])
     expect(pendingFor(heir, note.id)).toBe(true)
-    // Once the successor's first turn ends and the mail is due, the delivery wakes it with the message
     h.claude.handles.get(heir)!.answer('read the note')
     await eventually(async () => {
       await h.m.delivery.process(at(heir))
@@ -195,12 +171,10 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const h = host(f)
     const { project, parent } = await parentOf(h)
     const child = await startChild(h, parent, 'long work')
-    // In a turn, the original takes no mail until it ends
     await h.mgr.inputs.send(parent, 'work on it')
     await eventually(() => h.mgr.table.sessionInfo(parent)?.state === 'working')
     const fromChild = ask(h, child, [parent], 'Which branch?')
     const heir = await handOff(h, project, parent, false)
-    // An update stops the host while the child works: the next host continues its turn
     h.mgr.tenure.stopForUpdate()
     await h.mgr.tenure.disposeAll()
 
@@ -220,7 +194,6 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     const fromChild = ask(h, child, [parent], 'Which branch?')
     const given = give(h, g, parent, 'G gives A work')
     const first = await handOff(h, project, parent, false)
-    // The original stays, and keeps the work it was given; the live child's question went with the child
     expect(read.row(given.id, at(parent))).toMatchObject({ settled: null })
     expect(read.row(fromChild.id, at(first))).toBeDefined()
     const second = await handOff(h, project, first)
@@ -231,7 +204,6 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     expect(read.row(given.id, at(second))).toMatchObject({ settled: null })
     expect(read.row(given.id, at(parent))).toBeUndefined()
     expect(read.to(PERSON)).toEqual([])
-    // The heir is told in its conversation, with the message among what it now follows
     expect(events.some((e) => e.type === 'notice' && e.sessionId === second && e.text.includes('mail message "G gives A work" (unread, now waiting for you)'))).toBe(true)
   })
 
@@ -258,7 +230,6 @@ describe('the handoff mail move in the situations around it (#1574)', () => {
     expect(read.row(fromChild.id, at(parent))).toMatchObject({ settled: null })
     expect(read.row(fromChild.id, at(heir))).toBeUndefined()
     expect(store.sessions.listSessions().find((s) => s.id === child)?.askedBy).toBe(parent)
-    // The mail that started the child stays the original's, as the child does
     expect(taskTo(child, parent)).toHaveLength(1)
     expect(taskTo(child, heir)).toEqual([])
   })
@@ -308,7 +279,6 @@ describe('mail the move cannot simply re-point (#1580 review)', () => {
     const x = await session(h, project)
     const heir = await handOff(h, project, parent, false)
     h.mgr.sessionSettings.rename(heir, 'Successor')
-    // What it sent stays its own: work it gave the heir is not the heir's to receive twice
     give(h, parent, heir, 'A gives B work')
     ask(h, x, [parent], 'X asks A')
     const asks = (await h.mgr.archive.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
@@ -346,7 +316,6 @@ describe('the re-check of the review fixes (#1580)', () => {
     answer(h, x, fromX.id, 'X answers: that')
     const one = (await h.mgr.archive.trash.archiveIfAtRest(parent)) as { archived: false; asks: string[] }
     expect(one.asks).toContain('It holds a message waiting for it ("X answers: that"); it goes to "Successor", which took over from it.')
-    // The heir's own answer is not counted
     expect(one.asks.some((l) => l.includes('B answers'))).toBe(false)
     const g = await session(h, project)
     give(h, g, parent, 'G gives A work')

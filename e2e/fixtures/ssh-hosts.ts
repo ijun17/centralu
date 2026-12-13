@@ -1,15 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setup } from './project-screen.js'
 
-/**
- * Settings → Machines → Add a machine from the ssh config (#514), against the mock: the hosts of
- * `~/.ssh/config` are listed, picking one probes it, and the rows it offers link it with the right
- * shell without typing. The host's side (the config read as OpenSSH reads it, the probe's one
- * command) is machines/ssh-config.test.ts and links/probe.test.ts. A function, because it runs in
- * Chromium and in WebKit: the desktop app is WKWebView.
- */
-
-/** What the mock's host "reads" in ~/.ssh/config, and what each host answers to the probe */
 export async function seedSshConfig(page: Page): Promise<void> {
   await page.evaluate(() => {
     const mock = (window as any).__mock
@@ -45,7 +36,6 @@ export function sshHostsTests(): void {
       await expect(page.getByTestId('machines-add-host-win-pc')).toContainText('user@win-pc.example.ts.net:2222')
       await expect(page.getByTestId('machines-add-host-build-box')).toContainText('me@10.0.0.5')
       await expect(page.getByTestId('machines-add-notes')).toContainText('Match block')
-      // Nothing is asked of a host until it is picked
       await expect(page.getByTestId('machines-add-probe')).toHaveCount(0)
       await expect(page.getByTestId('machines-add-confirm')).toBeDisabled()
     })
@@ -91,7 +81,6 @@ export function sshHostsTests(): void {
 
   test('a probe that answers after another host was picked does not take over the dialog', async ({ page }) => {
     await openMachines(page)
-    // win-pc's answer is held back until build-box has been picked and has answered
     await page.evaluate(() => {
       const mock = (window as any).__mock
       const real = mock.machines.probe
@@ -107,7 +96,6 @@ export function sshHostsTests(): void {
     await page.getByTestId('machines-add-host-build-box').click()
     await expect(page.getByTestId('machines-add-choice-posix')).toHaveAttribute('aria-checked', 'true')
     await page.evaluate(() => (window as any).__releaseWinPc())
-    // Long enough for the held answer to land, were it taken
     await page.waitForTimeout(200)
     await expect(page.getByTestId('machines-add-choice-windows')).toHaveCount(0)
     await expect(page.getByTestId('machines-add-choice-posix')).toHaveAttribute('aria-checked', 'true')

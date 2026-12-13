@@ -5,7 +5,6 @@ import type { MachineInfo, MachineVersions } from '@cc/protocol'
 import type { Platform } from '@cc/platform/ports'
 import { PlatformProvider } from '../../app/PlatformProvider.jsx'
 
-/* #1143: the prompt of a link held at `versions_differ`, drawn from a seeded machine (as in MachineRowWait.test.tsx) */
 vi.mock('../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../store/store.js')>()
   const useStore = (selector: (s: unknown) => unknown) => selector(real.useStore.getState())

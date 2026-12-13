@@ -7,20 +7,10 @@ import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-help
 import type { CreateSessionOpts, SessionHandle } from '../contract.js'
 import { toolCallsOver } from '../frames/fakes.test-helpers.js'
 
-/**
- * A Claude session's apps (#2231): reached through Centralu's in-process server and its `app` tool, never a server per app.
- *
- * The only fake here is `query`: it never starts the CLI, and just records the options passed to the SDK. Centralu's server is
- * built with the **real** `createSdkMcpServer`, and the test stands in for the CLI, sending JSON-RPC directly — on the app
- * side, everything is a real runtime and a real app process (a fixture). So this checks, end to end, that "an `app` call
- * the CLI makes travels the runtime's one path, tagged as a session caller, and gets recorded."
- */
-
 type Sent = { jsonrpc: '2.0'; id?: number; method?: string; result?: Record<string, unknown>; error?: unknown }
 
 const captured = vi.hoisted(() => ({
   options: null as Record<string, unknown> | null,
-  /** Messages the CLI would emit — the stream yields them once the test pushes them in (conversation-view matching, B-1). */
   feed: [] as unknown[],
   wake: null as (() => void) | null,
 }))
@@ -30,7 +20,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importActual) => ({
   query: (args: { options: Record<string, unknown> }) => {
     captured.options = args.options
     return {
-      // Only yields messages the test pushed in, and waits quietly when there are none.
       async *[Symbol.asyncIterator]() {
         for (;;) {
           const next = captured.feed.shift()
@@ -58,21 +47,17 @@ let handle: SessionHandle | null = null
 const WORKER: AppSessionKey = { id: 'claude-s1', kind: 'worker', projectId: 'p1' }
 const servers = () => (captured.options?.mcpServers ?? {}) as Record<string, { type?: string; name?: string; instance?: unknown }>
 
-/** Notices the last session raised */
 let notices: string[] = []
-/** The tool calls the last session put in its conversation, by id */
 let toolCalls: string[] = []
 
 async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) {
   notices = []
   toolCalls = []
-  // The operations the `app` tool reads: the session's live attachment, as SessionTools hands it (#2231), and nothing more to attach
   const centraluTools = toolCallsOver(
     { apps: { live: () => hub.liveFor(key.id), find: async () => ({ ok: true, apps: [] }), reach: async () => ({ ok: false, error: 'nothing to attach' }) } },
     { sessionId: key.id },
   )
   handle = await new ClaudeAdapter().createSession(
-    // A project's apps attach only in a trusted project (decision 4) — this session belongs to a trusted project, matching what the sessions module passes.
     { sessionId: key.id, cwd: '/tmp', permissionPreset: 'ask', projectTrusted: key.projectId !== null, apps: hub.attach(key), centraluTools, ...over },
     (e) => {
       if (e.type === 'notice') notices.push(e.text)
@@ -82,7 +67,6 @@ async function start(key: AppSessionKey, over: Partial<CreateSessionOpts> = {}) 
   return handle
 }
 
-/** Attaches to Centralu's server the way the CLI would — exactly the transport shape the SDK's v1 server receives. */
 async function connect(server = 'centralu') {
   const sent: Sent[] = []
   const pipe = {
@@ -119,7 +103,6 @@ beforeEach(() => {
   w.plant('p1', 'tasks')
   w.plant('user', 'helper')
   w.rt.refresh()
-  // So an unmatched call (B-1) does not wait long — the product's own value is 5 seconds.
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
@@ -130,7 +113,6 @@ afterEach(async () => {
   await w.dispose()
 })
 
-/** An `app` call as the CLI sends it to Centralu's server */
 const appCall = (app: string, tool: string, args: Record<string, unknown> = {}, meta?: Record<string, unknown>) => ({
   name: 'app',
   arguments: { action: 'call', args: { app, tool, input: args } },
@@ -144,7 +126,6 @@ describe("apps through Centralu's one server (#2231)", () => {
     const { request } = await connect()
     const { tools } = (await request('tools/list')) as { tools: { name: string }[] }
     expect(tools.map((t) => t.name)).toContain('app')
-    // Only the Assistant turns off reading settings files — an app being attached (in a trusted project) never changes a worker's own settings load.
     expect(captured.options).not.toHaveProperty('settingSources')
   })
 
@@ -165,26 +146,17 @@ describe("apps through Centralu's one server (#2231)", () => {
     await start(WORKER)
     const { request } = await connect()
     const out = await request('tools/call', appCall('notes', 'poke', { to: 7 }))
-    // The app's blocks as it gave them, after one line that says whose words they are
     expect(out).toMatchObject({ content: [{ type: 'text', text: 'From the app "notes":' }, { type: 'text', text: 'poked 7' }], isError: false })
     const runs = w.rt.runs({ projectId: 'p1', appId: 'notes' })
     expect(runs.map((r) => [r.tool, r.callerKind, r.callerSessionId, r.status])).toEqual([['poke', 'session', 'claude-s1', 'ok']])
-    // A UI-only tool is not one of the session's: refused, never run, naming the tools it has
     const refused = (await request('tools/call', appCall('notes', 'app_only'))) as { isError?: boolean; content: { text: string }[] }
     expect(refused.isError).toBe(true)
     expect(refused.content.map((c) => c.text).join('\n')).toContain('notes has no tool "app_only"')
-    // Refused by the runtime and kept as its row, as every refused call is
     expect(w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => `${r.tool} ${r.status}`)).toContain('app_only rejected')
-    // The server name a session's earlier turns used reaches the same app
     expect(await request('tools/call', appCall('app-notes', 'poke', { to: 8 }))).toMatchObject({ content: [{}, { type: 'text', text: 'poked 8' }] })
   })
 })
 
-/**
- * The card in the conversation view (M4 B-1). Claude Code carries that tool use's id on an MCP
- * tool call (`_meta["claudecode/toolUseId"]`, confirmed in the installed CLI binary). That id is
- * the conversation's `tool_call` callId.
- */
 describe('the conversation-view card id — Claude', () => {
   const heard = () => {
     const ids: Promise<string | null>[] = []
@@ -209,21 +181,18 @@ describe('the conversation-view card id — Claude', () => {
       type: 'assistant',
       message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'mcp__centralu__app', input: { action: 'call', args: { app: 'notes', tool: 'poke', input: { to } } } }] },
     })
-    // A call refused before it ran: its result arrives right after the tool_use.
     captured.feed.push(toolUse('toolu_denied', 2), {
       type: 'user',
       message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_denied', is_error: true, content: 'denied' }] },
     })
     captured.feed.push(toolUse('toolu_ok', 2))
     captured.wake?.()
-    // Waits until the session has shown the last tool use (#845): it notes a tool use for matching before it shows it
     await kit.until(() => toolCalls, (ids) => ids.includes('toolu_ok'))
     await request('tools/call', appCall('notes', 'poke', { to: 2 }))
     expect(await ids[0]).toBe('toolu_ok')
   })
 })
 
-/** The CLI's own call to Centralu's server, sent on the transport so the test can watch for its answer */
 function sendRaw(id: number, params: Record<string, unknown>) {
   const pipe = (servers()['centralu'] as unknown as { instance: { server: { transport: { onmessage(m: unknown): void } } } }).instance.server.transport
   pipe.onmessage({ jsonrpc: '2.0', id, method: 'tools/call', params })
@@ -243,7 +212,6 @@ describe('a slow call — Claude waits', () => {
         if (performance.now() > deadline) throw new Error('the app never started holding')
         await new Promise((r) => realSetTimeout(r, 10))
       }
-      // This outlasts the bridge's 240 seconds and Codex's 300 seconds. At 10 minutes, the runtime's own host-to-app boundary (callTimeoutMs) kicks in.
       await vi.advanceTimersByTimeAsync(6 * 60_000)
       expect(sent.find((m) => m.id === 900)).toBeUndefined()
     } finally {
@@ -256,12 +224,6 @@ describe('a slow call — Claude waits', () => {
   })
 })
 
-/**
- * Stopping or closing a session stops that session's app calls (M4 A-5). The SDK makes no promise
- * about whether the CLI sends a cancellation to a tool call when it interrupts a turn — the fake
- * `query`'s `interrupt` does nothing at all, so if a call stops here, the adapter itself cut it
- * off directly.
- */
 describe('stopping stops app calls too — Claude', () => {
   async function holdViaCli() {
     const { request, sent } = await connect()

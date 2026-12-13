@@ -5,15 +5,12 @@ import { projectNamed as lookup } from './project-lookup.js'
 
 const projectNamed = (...a: Parameters<typeof lookup> extends [...infer A, unknown] ? A : never) => lookup(...a, PROJECT_LOOKUP_TEXTS)
 
-/** How a start reads the project it is given (sessions find shows each project with its name and short id) */
-
 const SHOP = { id: '1f2e3d4c-0000-4000-8000-000000000000', name: 'web-shop' }
 const NOTES = { id: '9a8b7c6d-0000-4000-8000-000000000000', name: 'notes' }
 
 describe('projectNamed', () => {
   it('takes a project by its id, its short id as find shows it, or its name in any case', async () => {
     for (const ref of [SHOP.id, 'p_1f2e3d4c', 'web-shop', 'Web-Shop']) expect(await projectNamed(ref, [SHOP, NOTES], null), ref).toEqual({ ok: true, here: SHOP })
-    // Only the id as find shows it (design §0 C): neither fewer characters nor the bare short id without its p_
     for (const ref of [SHOP.id.slice(0, 4), SHOP.id.slice(0, 8)]) expect(await projectNamed(ref, [SHOP, NOTES], null), ref).toMatchObject({ ok: false })
   })
 
@@ -23,10 +20,6 @@ describe('projectNamed', () => {
   })
 })
 
-/*
- * #1547: a start names a project by `matchProjects` (one tiered match, exact then any case, over this computer and the
- * machines), and a qualified name speaks only of its own machine.
- */
 describe('projectNamed across machines (#1547)', () => {
   const SITE = { id: 'p1', name: 'site' }
   const desk = (name: string) => ({ id: 'm2.pd', name, machine: 'Desk', machineId: 'm2', path: '/d', defaultTool: null })
@@ -55,7 +48,6 @@ describe('projectNamed across machines (#1547)', () => {
     expect(lookups).toHaveLength(1)
   })
 
-  // A place is named as its project; find and the window draw it inside that project, so a name means that project alone
   it('takes the project here for a name its place on a machine shares, and the place once that project is gone (#2677)', async () => {
     const place = { ...desk('site'), id: 'm2.pl', placeOf: SITE.id }
     expect(await projectNamed('site', [SITE], reader([place]).r)).toEqual({ ok: true, here: SITE })

@@ -9,8 +9,6 @@ import { MAIL_TOOL } from './mail-tool.js'
 import { SESSIONS_TOOL } from './sessions-tool.js'
 import { ASSISTANT, PARENT, contextFor, world, type Calls } from './tools.test-helpers.js'
 
-/** What each role is served, what it costs, and the one door every call comes in by (docs/agent-host/tool-profiles.md "Roles") */
-
 describe('the tools a role is served', () => {
   it('gives every session mail, sessions and app, and the Assistant the centralu tool too', () => {
     expect(servedTools('session').map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
@@ -24,10 +22,6 @@ describe('the tools a role is served', () => {
     }
   })
 
-  /*
-   * Every standing a session can have, the longest purposes included: the last of the most levels the person can allow (4),
-   * started by an app, and a level that could not be read. The Assistant has no project and no parent, so it is always level 1
-   */
   const STANDINGS: Record<RoleName, readonly Standing[]> = {
     session: [FIRST_LEVEL, { level: 2, levels: 3, byApp: false }, { level: 4, levels: 4, byApp: false }, { level: 4, levels: 4, byApp: true }, { level: null, levels: 4, byApp: true }],
     assistant: [FIRST_LEVEL],
@@ -85,15 +79,12 @@ describe('a call', () => {
   })
 })
 
-// #2789: an example is a call the action takes, so a wrong call's refusal (which shows the usage) never points at another wrong one
-// #2789: an action with no example of its own and a required argument; one with an example is its author's to keep whole
 describe('every action’s made example', () => {
   const specs = [['mail', MAIL_TOOL.actions], ['sessions', SESSIONS_TOOL.actions], ['app', APP_TOOL.actions], ['centralu', COMMANDS]] as const
   const made = specs.flatMap(([tool, actions]) => actions.filter((a) => !a.example && !a.args.safeParse({}).success).map((a) => [tool, a.name, a] as const))
   it.each(made)('%s %s gives every required argument', (tool, _name, a) => {
     const example = /Example: \w+\(action="[^"]+"(?:, args=\{(.*)\})?\)$/.exec(usage(tool, a))
     expect(example, 'an example line').not.toBeNull()
-    // A number or switch is the caller's to fill too: a live one is refused by a bound, or acts when copied (remove_approval_rule {id: 1})
     expect(example![1] ?? '', `${tool} ${a.name} gives no live value`).not.toMatch(/: (?:-?\d|true\b|false\b)/)
     const required = a.args.safeParse({})
     if (required.success) return

@@ -4,7 +4,6 @@ import { isObj } from '../../kernel/json-value.js'
 import { parseJson } from '../../kernel/json.js'
 import { storedWholeNumber, type SettingsRecords } from './settings.js'
 
-/** One linked machine as stored (#82, v46): the registry's record (links/links.ts `MachineRecord`) */
 export type LinkedMachineRow = {
   id: string
   name: string
@@ -13,56 +12,26 @@ export type LinkedMachineRow = {
   slot: number
   addedAt: number
   acceptedVersions: string | null
-  /** Auto reconnect (#1341), on by default; kept in the `connect` column (v59), see `connectColumn` */
   autoReconnect?: boolean
-  /** When the link to it was last up (#1398), from `app_settings` (`SEEN_KEY`); absent when it never was */
   lastConnectedAt?: number
-  /** The full credentials withdrawn from its row (#1712), by id and when (ms), from `app_settings` (`REVOKED_KEY`); absent when none */
   revoked?: Record<string, number>
 }
 
-/** The highest slot ever handed to a linked machine (#82) */
 const LINK_SLOT_KEY = 'links.slotHighWater'
 
-/**
- * When a machine's link was last up (#1398), in ms, kept per machine so a machine that is away reads "last connected" across
- * a restart of this host. A setting the previous build never reads, so it needs no migration step
- */
 const SEEN_KEY = 'links.lastConnected.'
 
-/**
- * The full credentials the person withdrew from a machine's row (#1712), per machine: a JSON object of credential id and
- * time (ms). A machine's host keeps its record of a withdrawn credential for a week, and the row must not list again after
- * this hub restarts one the person withdrew. A setting the previous build never reads, so it needs no migration step
- * (expand only: nothing here changes what a build before it reads)
- */
 const REVOKED_KEY = 'links.revoked.'
-/**
- * The data folder on the machine a link names (#1903, `RemoteSpec.dataDir`), per machine. A setting the previous build never
- * reads, so it needs no migration step; that build links the machine's own data folder instead
- */
 const DATA_DIR_KEY = 'links.dataDir.'
 
-/** The most ids kept per machine: the newest */
 const REVOKED_MOST = 256
 
-/** Marks that a machine's list was mirrored at least once, so an empty mirror reads as empty rather than unknown */
 const MIRRORED_KEY = 'links.mirrored.'
 
-/**
- * Auto reconnect as the `connect` column keeps it (#1341; v59 added the column for the connect mode, #1134): null for on,
- * the default, and `when_needed` for off. No new migration step: the column already holds exactly this, so a machine
- * that connected when needed reads back with the switch off, and an older build still serving during a host swap reads the
- * same value as it always did (a machine with the switch off is parked at its start there, and is connected by Connect).
- * A column named for the switch would take two steps, adding it and then dropping this one (docs/agent-host/store-migrations.md); none is planned
- */
 const connectColumn = (autoReconnect: boolean | undefined): string | null => (autoReconnect === false ? 'when_needed' : null)
 
-/** Linked machines (#82, v46) and the session and project headers mirrored from them */
 export class LinkedMachineRecords {
   constructor(private readonly db: Database.Database, private readonly settings: SettingsRecords) {}
-
-  // ── Linked machines (#82, v46) ─────────────────────────────────────────────────────────────
 
   listLinkedMachines(): LinkedMachineRow[] {
     const rows = this.db
@@ -90,14 +59,12 @@ export class LinkedMachineRecords {
       slot: r.slot,
       addedAt: r.added_at,
       acceptedVersions: r.accepted_versions,
-      // Anything but the one value for off is on, as a window reads an unknown one
       autoReconnect: r.connect !== 'when_needed',
       ...this.lastSeen(r.id),
       ...this.revokedOf(r.id),
     }))
   }
 
-  /** The credentials withdrawn from the machine's row, as `{ revoked }`, or nothing when there are none or the setting is not what was written */
   private revokedOf(id: string): { revoked?: Record<string, number> } {
     const raw = this.settings.appSetting(`${REVOKED_KEY}${id}`)
     if (raw === null) return {}
@@ -108,7 +75,6 @@ export class LinkedMachineRecords {
     return Object.keys(revoked).length > 0 ? { revoked } : {}
   }
 
-  /** The credentials withdrawn from the machine's row, whole (#1712): the newest `REVOKED_MOST` */
   setLinkedMachineRevoked(id: string, revoked: Record<string, number>): void {
     if (!this.db.prepare(`SELECT 1 FROM linked_machines WHERE id = ?`).get(id)) return
     const newest = Object.entries(revoked).sort(([, a], [, b]) => b - a).slice(0, REVOKED_MOST)
@@ -116,22 +82,15 @@ export class LinkedMachineRecords {
     else this.settings.setAppSetting(`${REVOKED_KEY}${id}`, JSON.stringify(Object.fromEntries(newest)))
   }
 
-  /** When the link to the machine was last up, as `{ lastConnectedAt }`, or nothing when it never was or the setting is not a time */
   private lastSeen(id: string): { lastConnectedAt?: number } {
     const at = Number(this.settings.appSetting(`${SEEN_KEY}${id}`))
     return Number.isSafeInteger(at) && at > 0 ? { lastConnectedAt: at } : {}
   }
 
-  /** The link to the machine was up at `at` (#1398) */
   setLinkedMachineSeen(id: string, at: number): void {
     if (this.db.prepare(`SELECT 1 FROM linked_machines WHERE id = ?`).get(id)) this.settings.setAppSetting(`${SEEN_KEY}${id}`, String(Math.floor(at)))
   }
 
-  /**
-   * Adds a linked machine with the next slot. A slot is never handed out twice, even after its machine is removed:
-   * an approval rule id folded with it may still be on a screen (links/machine-ids.ts), and must not come to name a
-   * rule of the next machine. The high-water mark lives in app_settings.
-   */
   addLinkedMachine(m: Omit<LinkedMachineRow, 'slot'>): LinkedMachineRow {
     return this.db.transaction(() => {
       const used = oneRow(this.db.prepare<unknown[], { s: number | null }>(`SELECT MAX(slot) AS s FROM linked_machines`).get()).s ?? 0
@@ -148,11 +107,6 @@ export class LinkedMachineRecords {
     })()
   }
 
-  /**
-   * The mark, or 0 for none. One that is not a whole number (#384) made the next slot NaN, and every add failed on the
-   * table's NOT NULL with an error that named nothing. It reads as 0, so the highest slot in use decides, and is named
-   * on stderr: a slot of a machine removed since may come back, which only an approval id still on a screen would see.
-   */
   private slotHighWater(): number {
     const raw = this.settings.appSetting(LINK_SLOT_KEY)
     if (raw === null) return 0
@@ -162,7 +116,6 @@ export class LinkedMachineRecords {
     return 0
   }
 
-  /** Removes a machine with its mirrored headers and its grid panels */
   removeLinkedMachine(id: string): void {
     this.db.transaction(() => {
       this.db.prepare(`DELETE FROM machine_headers WHERE machine_id = ?`).run(id)
@@ -181,18 +134,10 @@ export class LinkedMachineRecords {
     this.db.prepare(`UPDATE linked_machines SET accepted_versions = ? WHERE id = ?`).run(key, id)
   }
 
-  /** Auto reconnect for the machine's link (#1341) */
   setLinkedMachineAutoReconnect(id: string, autoReconnect: boolean): void {
     this.db.prepare(`UPDATE linked_machines SET connect = ? WHERE id = ?`).run(connectColumn(autoReconnect), id)
   }
 
-  // `linked_machines.asks` and `machine_ask_consents` (v60, #550) went with ask_project (#2633): no build reads or writes them; a later
-  // contract step drops them (#2656)
-
-  /**
-   * One machine's mirrored sessions or projects, in the order it last listed them; null when never mirrored. A header
-   * that is not JSON is skipped rather than failing the list (#850); the next full mirror writes it again.
-   */
   machineHeaders(machineId: string, kind: 'session' | 'project'): unknown[] | null {
     if (this.settings.appSetting(`${MIRRORED_KEY}${machineId}.${kind}`) === null) return null
     const rows = this.db
@@ -204,12 +149,10 @@ export class LinkedMachineRecords {
     })
   }
 
-  /** Replaces one machine's mirrored list whole, as it was just read */
   replaceMachineHeaders(machineId: string, kind: 'session' | 'project', items: readonly { id: string }[]): void {
     const del = this.db.prepare(`DELETE FROM machine_headers WHERE machine_id = ? AND kind = ?`)
     const ins = this.db.prepare(`INSERT OR REPLACE INTO machine_headers (machine_id, kind, item_id, info, position) VALUES (?, ?, ?, ?, ?)`)
     this.db.transaction(() => {
-      // A machine removed meanwhile has no row to hang headers on
       if (!this.db.prepare(`SELECT 1 FROM linked_machines WHERE id = ?`).get(machineId)) return
       del.run(machineId, kind)
       items.forEach((item, i) => ins.run(machineId, kind, item.id, JSON.stringify(item), i))
@@ -217,7 +160,6 @@ export class LinkedMachineRecords {
     })()
   }
 
-  /** One session header, added or replaced; a new one goes last */
   upsertMachineSession(machineId: string, item: { id: string }): void {
     if (!this.db.prepare(`SELECT 1 FROM linked_machines WHERE id = ?`).get(machineId)) return
     const { p: pos } = oneRow(
@@ -233,7 +175,6 @@ export class LinkedMachineRecords {
       .run(machineId, item.id, JSON.stringify(item), pos)
   }
 
-  /** Changes a few fields of one mirrored session (its name, its state); one that cannot be read is left for the next full mirror */
   patchMachineSession(machineId: string, sessionId: string, patch: Record<string, unknown>): void {
     const row = this.db
       .prepare<unknown[], { info: string }>(`SELECT info FROM machine_headers WHERE machine_id = ? AND kind = 'session' AND item_id = ?`)

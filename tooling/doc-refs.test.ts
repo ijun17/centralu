@@ -1,4 +1,3 @@
-/** `guard/doc-refs`: a `<doc> §n`, `<doc>.md "Heading"`, `<doc>.md HO1` or Markdown link reference points at a section that exists (tooling/doc-refs.ts; #2179) */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -8,7 +7,6 @@ import { anchorOf, danglingRefs, indexDocs, indexTexts, scanRepository } from '.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** The documents the tests of the parser cite, in a folder of their own: a change to a real one is the guard's to judge */
 const DOCS: Record<string, string> = {
   'docs/architecture.md': '# Architecture\n\n## 2. Layers\n\n## 6. Tests\n',
   'docs/plans/mailbox.md': '# Mailbox\n\n## 7. Reach\n\n### 7.7 Roles\n\n## 10. Reminders\n\n### 10.1 At rest\n',

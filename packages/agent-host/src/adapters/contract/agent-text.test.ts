@@ -12,12 +12,6 @@ import { agentTextOf, sessionRole } from './agent-text.js'
 import { servedTools } from '../../tools/runner.js'
 import { NO_GIT } from '../codex/no-git.test-helpers.js'
 
-/**
- * Every tool is told the same text for the same session (`agentTextOf`, docs/agent-host/tool-profiles.md "One system
- * prompt"), read here from each adapter's own transport: Claude's query options, Codex's `thread/start`, and Antigravity's
- * and Grok's session meta. The tools that take no system prompt read it before the conversation's first prompt, which only a running
- * ACP session shows (adapters/acp/session.test.ts).
- */
 const FIRST_PROMPT: readonly ToolName[] = ['opencode']
 
 const TOOLS: { name: ToolName; told: (opts: CreateSessionOpts) => string | undefined }[] = [
@@ -58,7 +52,6 @@ describe('the text a session is told', () => {
     expect(agentTextOf({ ...served, systemPromptAppend: 'A role.' })).toBe(`${SHARED_PROMPT}\n\nA role.`)
     expect(agentTextOf({ ...bare, systemPromptAppend: 'A role.' })).toBe('A role.')
     expect(agentTextOf(bare)).toBeUndefined()
-    // A transport whose tools do not reach the agent tells it none of their lines
     expect(agentTextOf(served, false)).toBeUndefined()
   })
 

@@ -14,19 +14,8 @@ import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-pro
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { NO_GIT } from '../adapters/codex/no-git.test-helpers.js'
 
-/**
- * A Codex session through a whole host and the real adapter, with only the app-server faked, and faked the way
- * codex-cli 0.160.0 behaves where it matters here (measured, `scripts/probe-codex-mcp-instructions.mts`, 2026-10-12):
- *
- *   - `thread/start` names a thread, but nothing is written to resume until the thread's first turn: `thread/resume`
- *     before then is refused with "no rollout found for thread id …" (#524)
- *   - a server's `instructions` reach no model; the thread's `developerInstructions` do (#525), so the one system prompt
- *     goes there
- */
-
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> }[],
-  /** Threads Codex holds a rollout for: those that had a turn */
   written: new Set<string>(),
   n: 0,
 }))
@@ -82,7 +71,6 @@ beforeEach(async () => {
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
   store = new Store()
   const codex: AgentAdapter = new CodexAdapter({ git: NO_GIT })
-  // The conversation list is Codex's own store; without it the sessions module does not block a wake (externalIndexOf)
   codex.listExternalSessions = undefined
   codex.readExternalHistory = undefined
   codex.detect = async () => ({ tool: 'codex', installed: true, loggedIn: true, detail: 'test' })
@@ -90,7 +78,6 @@ beforeEach(async () => {
   rt = new ExternalApps({ projects: () => store.projects.projectRoots(), dataRoot, reservedIds: ['control'] })
   rt.refresh()
   mgr = testHost(store, adapters, () => {}, () => ({ url: 'ws://127.0.0.1:5999', token: 'tok' }), { worktreeRoot: join(root, 'worktrees') })
-  // Where an app made without a project goes (#1141): this test's ~/Centralu
   mgr.projects.creation.home.set(() => join(root, 'Centralu'))
   mgr.merges.prLookup = async () => null
   mgr.apps.attachRuntime(rt)

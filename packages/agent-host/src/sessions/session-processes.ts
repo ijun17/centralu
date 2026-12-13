@@ -16,10 +16,6 @@ import type { WakeRefused } from './session-texts.js'
 import { sessionDemands, unfitError } from './tool-fit.js'
 import type { SessionsModules } from './other-modules.js'
 
-/**
- * What a session's processes reach of the sessions (#1143), typed as the sessions wire declares each member. The sessions wire builds it with
- * getters for its fields (`SessionsModule.parts`), so each is read when used, never kept.
- */
 export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' | 'emit' | 'handles' | 'meta' | 'store' | 'writeSession'> &
   Pick<SessionStartsHost, 'externals' | 'openSession'> & { readonly worktrees: Pick<SessionWorktree['worktrees'], 'worktreeCleanupBlocks'> } &
   { readonly record: SessionRecord; readonly restartPolicy: RestartPolicy } &
@@ -28,71 +24,26 @@ export type SessionProcessesHost = Pick<SessionCore, 'adapters' | 'dropHandle' |
   Pick<MailSessionsHost, 'events'> &
   Pick<LaunchRecordsHost, 'settingFilesFor'> &
   Pick<ToolRegistry, 'refusal' | 'usable'> & {
-    /** A session's process brought up, for a new session or a wake (session-start.ts) */
     readonly starts: Pick<SessionStarts, 'doResumeSession' | 'untrusted'>
-    /** Refuses a process swap while the host lets its sessions go (#839) */
     refuseWhileLettingGo: () => void
   }
 
-/**
- * A session's process: woken (one wake at a time), switched to another tool, put to sleep, restarted, and whether it is idle enough
- * for that. What it reaches of the sessions is `SessionProcessesHost`.
- */
 export class SessionProcesses {
   constructor(
     private readonly host: SessionProcessesHost,
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
-  /**
-   * **The configuration the currently running process actually holds.**
-   *
-   * This can differ from meta (the value shown on screen). Permissions and model are fixed when the
-   * tool is launched, so a mismatch can arise where the screen changes to "auto" but the process
-   * keeps running with the old configuration. In that state, picking "auto" again does nothing,
-   * because compared against meta nothing changed (dogfooding: "it shows auto selected but keeps
-   * asking anyway"). So the comparison baseline is always this map, not meta.
-   */
   readonly running = new Map<string, RunningConfig>()
-  /**
-   * Session currently being resumed -> its promise.
-   *
-   * If send() arrives twice at once, both see "no process" and each starts its own resume — two
-   * processes come up, whichever lands in the handle map later wins, and the one that came up first
-   * is orphaned forever without a dispose. So only one resume runs per session, and the rest wait on
-   * its promise.
-   */
   readonly resuming = new Map<
     string,
     Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }>
   >()
-  /** Session whose process is being ended to put it to sleep (#568) -> that ending; a resume waits for it */
   readonly sleeping = new Map<string, Promise<void>>()
-  /**
-   * Session waiting for a wake to finish so it can be deleted or have its tool switched -> the reason
-   * (#163). That wake steps back without placing a handle — the waiting request came first. A send
-   * that had joined the wake and was waiting is also not sent.
-   */
   readonly leaving = new Map<string, WakeRefused>()
-  /**
-   * Resumes an existing session (FR-10). The path for continuing a conversation after the host is
-   * turned off and back on.
-   *
-   * The process is gone, but external_id and the conversation record remain in the store. If the
-   * adapter's resume succeeds, the same conversation continues; if it fails, it does **not die
-   * quietly** — it is reported with `resumable: false`, so the UI can offer "view history + new
-   * session".
-   */
-  /**
-   * `lockedElsewhere` is **a signal, not a sentence**: the screen says only that the conversation is open elsewhere, with no
-   * Retry, on this flag, never by matching the reason's wording, a contract that would break when the wording changes.
-   */
   async resumeSession(
     sessionId: string,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string; lockedElsewhere?: boolean }> {
-    // If it is already being resumed, wait on that same promise — if each caller started its own, two
-    // processes would come up
-    // A session going to sleep right now (#568) is resumed once its process is gone, never beside it
     const going = this.sleeping.get(sessionId)
     if (going) await going
     const inflight = this.resuming.get(sessionId)
@@ -102,7 +53,6 @@ export class SessionProcesses {
     return p
   }
 
-  /** Says in the conversation that the restart in progress applies a change of the project's trust (#663); a removed one stops it (#2643) */
   noticeTrustRestart(sessionId: string): void {
     if (!this.host.restartPolicy.trustRestartNotice.delete(sessionId)) return
     const m = this.host.meta.get(sessionId)
@@ -113,8 +63,6 @@ export class SessionProcesses {
     this.host.events.onEvent({ type: 'notice', sessionId, level: 'info', from: 'Centralu', label: 'restart', text })
   }
 
-  /** Withdraws an in-progress wake and waits for it to finish (leaving) — called first by delete and
-   * tool-switch (#163) */
   async untilWakeWithdrawn(sessionId: string, why: WakeRefused): Promise<void> {
     const waking = this.resuming.get(sessionId)
     if (!waking) return
@@ -126,14 +74,6 @@ export class SessionProcesses {
     }
   }
 
-  /**
-   * The event sink handed to an adapter — **it carries which handle sent it** (#157). A callback shared by every handle would
-   * let the sessions module only look at the session id and read an event as coming from "whichever handle is currently registered".
-   * When a settings change swaps the process, a late message from the old handle (text from a turn that was winding down, a
-   * late adapter_crashed) would be attributed to the new handle, and a late crash would tear down the freshly launched process.
-   * A message that arrives before a handle has been placed (before `own`) has no known owner yet, so it is still received by
-   * session id alone.
-   */
   handleSink(): { sink: EventSink; own: (h: SessionHandle) => void } {
     let handle: SessionHandle | null = null
     return {
@@ -144,33 +84,14 @@ export class SessionProcesses {
     }
   }
 
-  /** Why `tool` cannot run this session as its next launch would, or null (`tool-fit.ts`) */
   toolRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
     return this.host.refusal(tool, sessionDemands(this.host.settingFilesFor(m)))
   }
 
-  /**
-   * Why running `m`'s tool now is refused: its project's trust (#2643), then what the tool cannot keep. For a path that
-   * runs the tool before the session's start (a tool switch, the tool's own list or history)
-   */
   startRefusal(m: SessionInfo, tool: ToolName = m.tool): string | null {
     return this.host.starts.untrusted(m.projectId) ?? this.toolRefusal(m, tool)
   }
 
-  /**
-   * Switches a session's agent (claude <-> codex).
-   *
-   * **Context does not carry over.** externalId is the tool's own conversation id (Claude's
-   * session_id, Codex's threadId). Switching only the tool and carrying that id over would hand codex
-   * Claude's UUID — so it is **cut off right here.**
-   *
-   * All that is lost is 'the thread to resume from' — the conversation record itself stays exactly as
-   * it is in our own store. The old tool's conversation also stays inside that tool, reachable again
-   * through '+ -> Past conversations'.
-   *
-   * A session is a slot, and the agent is a tool — the slot (name, order, history, grid panel) is left
-   * untouched, and only the tool underneath it is swapped.
-   */
   async switchTool(sessionId: string, tool: ToolName): Promise<SessionInfo> {
     this.host.notBeingRemoved(sessionId)
     this.host.refuseWhileLettingGo()
@@ -179,23 +100,13 @@ export class SessionProcesses {
 
     const adapter = this.host.adapters.get(tool)
     if (!adapter) throw rpcError(`Unknown tool: ${tool}`, 'tool_not_installed')
-    // Before anything is let go: a session switched to a tool that cannot run it would refuse every send after
     const refused = this.startRefusal(m, tool)
     if (refused) throw unfitError(refused)
 
-    /*
-     * Checks whether the new tool is usable before switching to it.
-     * Swapping without checking first would leave the old process already dead while the new one
-     * fails to come up — a spot with no way back and no idea why.
-     */
     const d = await this.host.usable(adapter)
     if (!d.installed || !d.loggedIn) {
       throw rpcError(`Cannot use ${tool}: ${d.detail}`, 'tool_not_installed')
     }
-    /*
-     * Read again after each wait (#839): a session deleted meanwhile is not written back from the copy read before it
-     * (its row in the session archive took the new tool), nor one another switch moved first
-     */
     const from = m.tool
     const stillHere = () => {
       if (this.host.meta.get(sessionId) !== m) throw sessionNotFound(sessionId)
@@ -209,88 +120,41 @@ export class SessionProcesses {
       stillHere()
       this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
-      // The message in progress ends here — kept and indexed (#66), but only once the old process is gone, so its
-      // last deltas grow the open row instead of opening a second one (#213, restartSession's comment)
       this.host.record.closeStream(sessionId)
       this.endTurnWithProcess(sessionId)
     }
 
-    // The new tool knows nothing about the old conversation: carrying the thread over would attach the wrong one
     this.host.writeSession(m, { tool, externalId: null, importedFrom: null })
-    /*
-     * **The model and its dependent settings are also let go together.** Measured (smoke-switch-tool): switching a session that
-     * had sonnet picked on claude over to codex brings the process up, but the first turn dies with a 400, "The 'sonnet' model
-     * is not supported when using Codex with a ChatGPT account"; clearing the model works. A model id is a tool's own
-     * vocabulary, effort has different ranges (claude up to max, codex up to high), and verbosity/serviceTier are codex-only:
-     * **values to pick fresh**, null meaning "that tool's default". The permission preset is kept: safe/normal/auto is a
-     * policy the person sets, and both adapters implement it with the same meaning.
-     */
     this.host.writeSession(m, { model: null, effort: null, verbosity: null, serviceTier: null })
-    /*
-     * Everything up to here is the old tool's conversation — the boundary is recorded (the guard in
-     * doResumeSession reads it). Without recording it, "there is history but no id to resume from"
-     * would look like an accident, and the session just switched would refuse to wake on the next
-     * startup, saying it "lost its resume id".
-     */
-    // The boundary is recorded as **the store's last seq**, not the in-memory lastSeq, which can lag
-    // behind (there is a path where a row that came in as an event never passes through meta) — even
-    // one row of drift would make the guard read it as "lost", and the session just switched would
-    // fail to wake
     this.host.store.settings.setAppSetting(freshStartKey(m.id), String(this.host.store.messages.loadMessages(m.id, 1)[0]?.seq ?? 0))
-    /*
-     * The broadcast state is also written into meta (#163). Broadcasting idle while saving meta as working would show an
-     * interrupted turn as "still working" to a screen that reconnected and to the Assistant's `sessions` find (the settings tool
-     * would refuse that session outright).
-     */
     this.host.events.settleState(m, { type: 'state_change', sessionId, state: 'idle', reason: 'tool_changed' })
 
-    // The new process only comes up once it is addressed (the same rule as resumeSession — launching it here
-    // would run a tool that might never even be used)
     return { ...m, live: false }
   }
 
-  /**
-   * Whether the session is fully idle (#290, #297): its process can be swapped without losing work. The rule is
-   * `sessionIdle` in idle.ts; this adds what only the sessions module knows, whether a process runs and whether its tool
-   * reports background work.
-   */
   sessionIdle(sessionId: string): SessionIdle {
     if (this.host.worktrees.worktreeCleanupBlocks(sessionId)) return { idle: false, reason: 'turn' }
     const m = this.host.sessionOf(sessionId)
     return sessionIdle(m, {
       running: this.host.handles.has(sessionId),
-      // An adopted process whose work the previous host did not record is as silent as a tool that cannot report (#648)
       reportsBackground: !!this.host.adapters.get(m.tool)?.capabilities.backgroundTasks && this.host.restartPolicy.backgroundKnown(sessionId),
     })
   }
 
-  /**
-   * The sessions whose running work this one waits on (#568, the sleep rule in sleep.ts): a child it started, in any project, while a
-   * turn runs there. Its answer is about to come back to it. Whether the child works is all that is read (design §9: no record of the
-   * work given)
-   */
   waitsOn(sessionId: string): string[] {
     return [...this.host.meta.values()].filter((s) => s.askedBy === sessionId && inTurn(s.state)).map((s) => s.id)
   }
 
-  /**
-   * Puts an idle session to sleep (#568): its process ends, the session stays, and the next message, or a screen
-   * waking it, resumes the conversation through `resumeSession`. The policy (when) is sleep.ts; this is only the act,
-   * refused unless the session is still fully idle at this moment. The handle leaves the map first, so a message
-   * arriving meanwhile starts a resume, and that resume waits for this process to be gone (`sleeping`).
-   */
   async sleepSession(sessionId: string): Promise<boolean> {
     const h = this.host.handles.get(sessionId)
     if (!h || this.resuming.has(sessionId) || this.host.restartPolicy.deferredRestarts.has(sessionId) || this.sleeping.has(sessionId) || this.leaving.has(sessionId)) return false
     if (!this.sessionIdle(sessionId).idle || this.waitsOn(sessionId).length > 0) return false
     this.host.dropHandle(sessionId)
     this.running.delete(sessionId)
-    // No process to adopt any more: its compaction ceiling is of no use to a later host (#1376)
     this.host.modelWindows.forget(sessionId)
     this.host.emit({ type: 'session_live', sessionId, live: false, reason: 'asleep' })
     const going = (async () => {
       await h.dispose().catch(() => {})
-      // As a restart does: what the process wrote is ours, and its open row closes (restartSession)
       this.host.externals.stampExternalSynced(sessionId)
       this.host.record.closeStream(sessionId)
     })()
@@ -303,14 +167,8 @@ export class SessionProcesses {
     return true
   }
 
-  /**
-   * Restarts only the agent (an extension of FR-10).
-   * Creating a new session when a tool has become unresponsive breaks the conversation — this swaps only the
-   * process.
-   */
   async restartSession(
     sessionId: string,
-    /** What made the restart, for the cache's rebuild cause (§6.1); a plain new process when absent */
     cause?: RebuildCause,
   ): Promise<{ session: SessionInfo; resumed: boolean; reason?: string }> {
     this.host.notBeingRemoved(sessionId)
@@ -319,36 +177,20 @@ export class SessionProcesses {
       this.host.restartPolicy.restartReasons.set(sessionId, cause)
       if (cause === 'launch_settings') console.error(`[sessions] restarting ${sessionId}: launch settings changed or previously unrecorded`)
     }
-    // Applying a deferred settings change (#164) is also done by this same restart
     this.host.restartPolicy.restartAfterTurn.delete(sessionId)
     this.host.restartPolicy.definitionsRestartAfterTurn.delete(sessionId)
     this.host.restartPolicy.launchSettingsRestartAfterTurn.delete(sessionId)
     this.noticeTrustRestart(sessionId)
-    // A restart for any reason ends a wait for background work: whatever it was holding is applied now (#648)
     this.host.restartPolicy.clearBackgroundHold(sessionId)
     const h = this.host.handles.get(sessionId)
     if (h) {
       await this.host.restartPolicy.disposeForRestart(sessionId, h, cause)
-      // Stamped **after** dispose finishes — so even the outgoing process's last flush falls inside the
-      // marker
       this.host.externals.stampExternalSynced(sessionId)
       this.host.dropHandle(sessionId)
       this.running.delete(sessionId)
-      /*
-       * The dying process's last words are kept (#66), and the message closes only now (#213). Closed before the
-       * dispose, the handle was still registered while it went down, so its last deltas opened a second row: one
-       * reply stored as two, cut mid-word. While it goes down its deltas grow the open row; once it is unregistered,
-       * anything later is dropped (#157). No await between here and the new handle, so the new process starts its own row.
-       */
       this.host.record.closeStream(sessionId)
       this.endTurnWithProcess(sessionId)
     }
-    /*
-     * A process was dropped and no new one took its place (#648): every window is told, as a sleep tells it. Before
-     * this, a restart the host itself started (a definitions or launch-settings refresh, a CLI move) that failed left
-     * the windows showing the session live, so the screen's wake stepped back and the person learnt only when a send
-     * failed. The answer below still names the reason to whoever asked.
-     */
     const dropped = (reason: string) => {
       if (!h || this.host.handles.has(sessionId)) return
       console.error(`[sessions] restart of ${sessionId.slice(0, 8)} did not bring a process up: ${reason}`)
@@ -362,13 +204,6 @@ export class SessionProcesses {
     return r
   }
 
-  /**
-   * A turn its process took with it (#839): a restart or a tool switch disposed the process mid-turn. Claude's dispose
-   * says nothing of the turn, and the new process is stated `idle` by the host (`settleState`), which no wait reads as
-   * a turn's end. So the turn ends here as a Stop ends it, through `onEvent`: a delegation on it settles as stopped and
-   * frees its place under the agent limit, its caller is told, the turn's owner and the queue are released. Called
-   * once the old handle is gone, so a turn end the old process did send is not repeated.
-   */
   endTurnWithProcess(sessionId: string): void {
     const m = this.host.meta.get(sessionId)
     if (m && inTurn(m.state)) this.host.events.onEvent({ type: 'state_change', sessionId, state: 'waiting_input', reason: 'interrupted' })

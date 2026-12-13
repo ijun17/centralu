@@ -1,12 +1,5 @@
 import { z } from 'zod'
 
-/**
- * The ACP frames this adapter reads, parsed at the boundary (agent-host/adapters/contract.md: nothing of a tool's shape leaves
- * `adapters/acp/`). Only the fields read are named; the rest pass through untouched (`looseObject`), since the agent
- * is another program at another version. Shapes from protocol version 1 as recorded from OpenCode 1.19.4, Grok 1.0.106
- * and Antigravity 1.4.3 and 1.5.2 (the replay tests' recordings).
- */
-
 const nullish = <T extends z.ZodType>(t: T) => t.nullish().transform((v) => v ?? undefined)
 
 export const InitializeResult = z.looseObject({
@@ -24,11 +17,9 @@ export const InitializeResult = z.looseObject({
 })
 export type InitializeResult = z.infer<typeof InitializeResult>
 
-/** What `initialize` asks with, from a session and from a lookup alike */
 export const INITIALIZE_PARAMS = {
   protocolVersion: 1,
   clientInfo: { name: 'centralu', version: '1' },
-  // No terminal, no reads and no writes: the agent uses its own tools, whose approvals come as `session/request_permission`
   clientCapabilities: {
     fs: { readTextFile: false, writeTextFile: false },
     terminal: false,
@@ -36,7 +27,6 @@ export const INITIALIZE_PARAMS = {
   },
 }
 
-/** A session capability the agent offers: ACP says an omitted one and a `null` one alike mean it does not */
 export const offers = (capability: unknown): boolean => capability !== undefined && capability !== null
 
 const SelectOption = z.looseObject({ value: z.string(), name: z.string().nullish().optional() })
@@ -55,7 +45,6 @@ export const OpenedSession = z.looseObject({
 })
 export type OpenedSession = z.infer<typeof OpenedSession>
 
-/** `session/list`: the conversations the agent keeps, a page at a time. `updatedAt` is an ISO 8601 time */
 export const SessionList = z.looseObject({
   sessions: z.array(
     z.looseObject({ sessionId: z.string(), cwd: nullish(z.string()), title: nullish(z.string()), updatedAt: nullish(z.string()) }),
@@ -65,14 +54,8 @@ export const SessionList = z.looseObject({
 
 type SessionListPage = z.infer<typeof SessionList>
 
-/** The most pages of `session/list` read for one list, by a lookup and by a session's check that a conversation is gone */
 const LIST_PAGES = 20
 
-/**
- * Every page of `session/list`, by a lookup and by a session's check that a conversation is gone: the rows, and whether
- * they are all the tool has. Not when the page cap ended the reading, nor when a page says it left conversations out
- * (`AcpToolShape.listPartial`): a conversation missing from an incomplete list is unknown, never gone
- */
 export async function listAllPages(
   page: (cursor: string | undefined) => Promise<SessionListPage>,
   partial?: (page: SessionListPage) => boolean,
@@ -127,7 +110,6 @@ type ToolCallContent = z.infer<typeof ToolCallContent>
 const CallStatus = z.enum(['pending', 'in_progress', 'completed', 'failed'])
 type CallStatus = z.infer<typeof CallStatus>
 
-/** `tool_call` and `tool_call_update` share one shape: an upsert by id, every field but the id optional on an update */
 export const ToolCallFields = z.looseObject({
   toolCallId: z.string(),
   title: nullish(z.string()),
@@ -142,7 +124,6 @@ export type ToolCallFields = z.infer<typeof ToolCallFields>
 
 const Chunk = z.looseObject({ content: ContentBlock, messageId: nullish(z.string()) })
 
-/** What `session/update` carries, by `sessionUpdate`. An unknown kind parses as `other`, logged once (`unmapped.ts`) */
 export const SessionUpdate = z.discriminatedUnion('sessionUpdate', [
   Chunk.extend({ sessionUpdate: z.literal('agent_message_chunk') }),
   Chunk.extend({ sessionUpdate: z.literal('agent_thought_chunk') }),
@@ -182,7 +163,6 @@ export type SessionUpdate = z.infer<typeof SessionUpdate>
 
 const SessionNotification = z.looseObject({ sessionId: z.string(), update: z.looseObject({ sessionUpdate: z.string() }) })
 
-/** One `session/update`, read: a known kind, or `other` with its name so it is logged and dropped */
 export type ReadUpdate = { sessionId: string; update: SessionUpdate } | { sessionId: string; other: string } | null
 
 export function readUpdate(params: unknown): ReadUpdate {
@@ -205,10 +185,8 @@ export const RequestPermission = z.looseObject({
 })
 export type RequestPermission = z.infer<typeof RequestPermission>
 
-/** What `session/request_permission` is answered with */
 export type PermissionOutcome = { outcome: { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' } }
 
-/** The text of a content block, or empty for one that carries none (an image, a resource link) */
 export function blockText(block: ContentBlock | undefined): string {
   return block?.type === 'text' ? (block.text ?? '') : ''
 }

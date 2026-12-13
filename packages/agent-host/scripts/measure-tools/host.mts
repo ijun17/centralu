@@ -1,8 +1,3 @@
-/**
- * A host for the measurement (#513): started on a temporary data folder (`CC_DATA_DIR` and `--db`
- * both inside it, never `~/.centralu`), driven over its WebSocket the way the UI drives it, and
- * restartable on the same store so a session can be woken the way a person's is.
- */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,14 +13,12 @@ export type ApprovalPolicy = (event: Json) => 'allow' | 'deny' | 'always'
 
 export class MeasuredHost {
   readonly events: Json[] = []
-  /** When each of `events` arrived (ms since the epoch), index for index */
   readonly eventAt: number[] = []
   private proc: ChildProcess | null = null
   private ws: WebSocket | null = null
   private n = 1
   private pending = new Map<string, { method: string; r: (v: Json) => void; j: (e: Error) => void }>()
   private readonly token = `measure-${process.pid}-${Date.now()}`
-  /** Who answers approval cards: the driver sets it per step */
   approvals: ApprovalPolicy = () => 'deny'
   readonly answered: { kind: string; tool?: string; decision: string }[] = []
 
@@ -40,7 +33,6 @@ export class MeasuredHost {
       env: { ...process.env, ...SCRIPT_HOST_ENV, ...this.env, CC_DATA_DIR: this.dataDir },
     })
     this.proc = proc
-    // The host's own log stays out of the table; the last lines are kept for a failure
     const tail: string[] = []
     proc.stderr!.on('data', (d) => {
       tail.push(...String(d).split('\n').filter(Boolean))
@@ -57,9 +49,7 @@ export class MeasuredHost {
               clearTimeout(t)
               res(j.port)
             }
-          } catch {
-            /* not the handshake */
-          }
+          } catch {}
         }
       })
     })
@@ -74,7 +64,6 @@ export class MeasuredHost {
     await new Promise((r) => setTimeout(r, 300))
   }
 
-  /** Stops the host this driver started, and waits for it to be gone */
   async stop(): Promise<void> {
     this.ws?.close()
     this.ws = null
@@ -111,7 +100,6 @@ export class MeasuredHost {
       this.answered.push({ kind: String(f.event.detail?.kind ?? ''), tool: f.event.detail?.tool, decision })
       void this.rpc('agents.respondApproval', { sessionId: f.event.sessionId, requestId: f.event.requestId, decision }).catch(() => {})
     }
-    // A question the model asks the person is not part of any measurement: it is declined
     if (f.event.type === 'question_request') {
       void this.rpc('agents.answerQuestion', { sessionId: f.event.sessionId, requestId: f.event.requestId, answers: [] }).catch(() => {})
     }
@@ -128,14 +116,12 @@ export class MeasuredHost {
     })
   }
 
-  /** Sends a message and waits for the turn to end; returns the session's events of that turn */
   async turn(sessionId: string, text: string, timeoutMs = 240_000): Promise<Json[]> {
     const mark = this.events.length
     await this.rpc('agents.send', { sessionId, text })
     const done = (e: Json) => e.sessionId === sessionId && (e.type === 'turn_complete' || (e.type === 'state_change' && e.state === 'error'))
     const until = Date.now() + timeoutMs
     while (Date.now() < until && !this.events.slice(mark).some(done)) await new Promise((r) => setTimeout(r, 250))
-    // Usage and the last results can trail the turn's end by a moment
     await new Promise((r) => setTimeout(r, 800))
     return this.events.slice(mark).filter((e) => e.sessionId === sessionId)
   }
@@ -143,42 +129,28 @@ export class MeasuredHost {
 
 export type Call = { name: string; args: unknown; callId: string; ok: boolean | null }
 
-/** Whether each tool call of a turn succeeded, by call id */
 export function toolResults(events: Json[]): Map<string, boolean> {
   const results = new Map<string, boolean>()
   for (const e of events) if (e.type === 'tool_result') results.set(String(e.callId), e.ok === true)
   return results
 }
 
-/**
- * The tool calls in a turn's events, with their arguments. Codex's carry them whole; a Claude call's
- * event can go out while its arguments are still streaming (measured: `{}` for a search whose words
- * the API had), so for Claude the driver reads the arguments from the recorded answer instead.
- */
 export function toolCalls(events: Json[]): Call[] {
   const results = toolResults(events)
   return events
     .filter((e) => e.type === 'tool_call')
     .map((e) => {
       const input = (e.input ?? {}) as Json
-      /*
-       * Codex carries the MCP call's own fields (server, tool, arguments), and no arguments at all for a
-       * call the model made from inside its `exec` tool (codex-cli 0.160.0: `tools.mcp__centralu__sessions({…})`
-       * in JavaScript), where they are code, not a record: undefined, and the call's result says whether it worked
-       */
       let args: unknown = 'tool' in input && 'server' in input ? input.arguments : input
       if (typeof args === 'string') {
         try {
           args = JSON.parse(args)
-        } catch {
-          /* kept as written */
-        }
+        } catch {}
       }
       return { name: String(e.summary?.tool ?? ''), args, callId: String(e.callId), ok: results.has(String(e.callId)) ? results.get(String(e.callId))! : null }
     })
 }
 
-/** A tool's own name, whichever CLI named it: `mcp__centralu__sessions` and Codex's `sessions` are both `sessions` */
 export function bareName(name: string): string {
   const m = /^mcp__([^_]+(?:[-_][^_]+)*?)__(.+)$/.exec(name)
   return m ? m[2]! : name

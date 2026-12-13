@@ -1,9 +1,5 @@
 import type { MailTexts } from './mail-texts.js'
 
-/**
- * Texts for the mailbox's tests (design §10: the mailbox is tested against the memory store and fake texts): each names its
- * fact and the ids it was given, so a test asserts what the mailbox decided, not how tools/mail-tool.ts words it
- */
 export const FAKE_MAIL_TEXTS: MailTexts = {
   handledWithoutReply: (m, by) => `handled-without-reply ${m.id} by ${by?.id ?? 'person'}`,
   delivered: (items) => `delivered ${items.map((i) => `${i.message.id}: ${i.message.body}`).join(' | ')}`,

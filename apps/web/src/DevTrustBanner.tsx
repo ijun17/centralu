@@ -4,24 +4,12 @@ import { Button, ShellBanner } from '@cc/ui'
 import type { RpcClient } from '@cc/platform/web'
 import { devTabKey } from './dev-tab-key.js'
 
-/**
- * Shown only in `apps/web` (`pnpm dev:live`) while connected with the limited credential and not trusted: lets the person
- * trust this tab in the Centralu window, so what is sent from here is theirs and not a script's. The code is the host's
- * (`host.devTabCode`), shown here and on the window's card. The trust's key stays in this tab (dev-tab-key.ts) and is
- * presented at every reconnect; one the host no longer takes (expired, taken back in Settings, or a restarted host) is
- * dropped, and this banner offers the trust again (docs/security-boundaries/dev-browser-tabs.md).
- */
 type TabRpc = Pick<RpcClient, 'call' | 'connectionState' | 'rights' | 'trustedDev'>
 
-/**
- * Whether this connection is a limited one the host does not trust: then the key this tab kept restores nothing (expired,
- * taken back, or a restarted host) and is forgotten
- */
 export function untrustedLimited(rpc: TabRpc): boolean {
   return rpc.connectionState === 'connected' && rpc.rights === 'limited' && !rpc.trustedDev
 }
 
-/** Asks the host for a code, shows it, asks the person's window with it, and keeps the key an Allow answers with */
 export async function askToTrust(rpc: TabRpc, showCode: (code: string) => void, current: () => boolean = () => true): Promise<void> {
   const { code } = await rpc.call('host.devTabCode', {})
   if (!current()) return
@@ -36,7 +24,6 @@ export function DevTrustBanner({ rpc }: { rpc: RpcClient }) {
   const [dismissed, setDismissed] = useState(false)
   const [pendingCode, setPendingCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  /** Each connection's own: an answer to a request from an earlier socket changes nothing */
   const reqGenRef = useRef(0)
 
   useEffect(() => {

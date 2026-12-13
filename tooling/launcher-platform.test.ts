@@ -22,15 +22,6 @@ import {
   windowsInstall,
 } from '../packaging/npm/centralu/bin/platform.mjs'
 
-/**
- * The launcher's Windows path (#14, W3), asked from whatever machine runs the suite.
- *
- * Nobody on this project can run the launcher on Windows before the package ships, and the
- * launcher already on someone's machine cannot be corrected later. So every Windows decision
- * is a function of the platform in `platform.mjs`, and this file asks it what Windows would
- * do — with Windows paths that have spaces in them, because `C:\Users\Jane Doe` is ordinary.
- */
-
 const HOME = 'C:\\Users\\Jane Doe'
 const ENV = {
   LOCALAPPDATA: 'C:\\Users\\Jane Doe\\AppData\\Local',
@@ -55,8 +46,6 @@ describe('which package the launcher looks for', () => {
   })
 
   it('names exactly the platform packages the shim pins', () => {
-    // A target the shim never installs reports "your install is broken"; a pinned package
-    // the launcher does not know reports "not supported" on a machine that has it.
     const shim = JSON.parse(readFileSync(new URL('../packaging/npm/centralu/package.json', import.meta.url), 'utf8')) as {
       optionalDependencies: Record<string, string>
     }
@@ -82,7 +71,6 @@ describe('where `centralu serve` finds the host (#82)', () => {
     const installed = { '@centralu/linux-x64': '/n/@centralu/linux-x64', '@centralu/host-linux-x64': '/r/@centralu/host-linux-x64' }
     const files = ['/n/@centralu/linux-x64/host/main.mjs', '/r/@centralu/host-linux-x64/host/main.mjs']
     expect(lookup('linux', 'x64', installed, files)).toEqual({ entry: '/n/@centralu/linux-x64/host/main.mjs' })
-    // A platform package without its host (Linux before `serve`) does not hide a host-only one
     expect(lookup('linux', 'x64', installed, files.slice(1))).toEqual({ entry: '/r/@centralu/host-linux-x64/host/main.mjs' })
   })
 
@@ -91,7 +79,6 @@ describe('where `centralu serve` finds the host (#82)', () => {
       missingHost: { pkg: '@centralu/linux-x64', entry: '/n/@centralu/linux-x64/host/main.mjs' },
     })
     expect(lookup('linux', 'x64', {}, [])).toEqual({ missingPackage: true })
-    // macOS has no host-only package: a hub never installs on one
     expect(lookup('darwin', 'arm64', { '@centralu/host-darwin-arm64': '/x' }, ['/x/host/main.mjs'])).toEqual({ missingPackage: true })
   })
 })
@@ -101,20 +88,17 @@ describe('starting the app on Windows', () => {
 
   it('starts centralu.exe itself, with the arguments untouched', () => {
     expect(plan.command).toBe(`${PKG_APP}\\centralu.exe`)
-    // One argument stays one argument: no shell, so nothing re-splits or needs quoting.
     expect(plan.args).toEqual(['--flag', 'a value with spaces'])
     expect(plan.options.shell).toBeUndefined()
   })
 
   it('detaches, so the app outlives the launcher and its console', () => {
-    // Not detached, libuv's job object would kill the app when this launcher exits.
     expect(plan.options.detached).toBe(true)
     expect(plan.options.stdio).toBe('ignore')
     expect(plan.attached).toBe(false)
   })
 
   it('does not ask Windows to hide the window', () => {
-    // windowsHide starts the process with SW_HIDE, which a GUI program applies to its window.
     expect(plan.options.windowsHide).toBe(false)
   })
 
@@ -182,7 +166,6 @@ describe('`centralu update` on Windows', () => {
   })
 
   it('refuses an argument the shell would interpret', () => {
-    // The version comes from the registry's response; through a shell it must be a plain token.
     expect(() => npmCommand('win32', ['i', '-g', 'centralu@1.0.0 & calc'])).toThrow(/unexpected argument/)
   })
 
@@ -204,7 +187,6 @@ describe('WebView2 detection', () => {
 
   it('reads the version out of `reg query` output', () => {
     expect(parseRegPv(present)).toBe('129.0.2792.65')
-    // An uninstall can leave the key with 0.0.0.0 behind; Microsoft counts that as absent.
     expect(parseRegPv(present.replace('129.0.2792.65', '0.0.0.0'))).toBeNull()
     expect(parseRegPv('    pv    REG_SZ    \r\n')).toBeNull()
     expect(parseRegPv('')).toBeNull()

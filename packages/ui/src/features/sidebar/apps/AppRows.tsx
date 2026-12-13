@@ -23,7 +23,6 @@ export function AppRows({ apps, sessionsByApp, testId }: { apps: ExternalCatalog
   )
 }
 
-/** A project app's row and, folded or not (#666), the sessions it owns */
 function ProjectAppGroup({ app, projectId, sessions }: { app: ExternalCatalogApp; projectId: string; sessions: SessionSummary[] }) {
   const [folded, setFolded] = useGroupFold(appGroupKey(app.key))
   return (
@@ -34,12 +33,10 @@ function ProjectAppGroup({ app, projectId, sessions }: { app: ExternalCatalogApp
   )
 }
 
-/** A user-folder app's row and, folded or not (#666), the agents it started */
 function UserAppGroup({ app }: { app: ExternalCatalogApp }) {
   const [folded, setFolded] = useGroupFold(appGroupKey(app.key))
   const all = useStore((s) => s.sessions)
   const machine = app.info.machine ?? null
-  // The machine too (#82): two machines' user-folder apps can share an id, and neither has a project to tell them apart
   const own = useMemo(
     () => Object.values(all).filter((s) => !s.projectId && s.appId === app.appId && (s.machine ?? null) === machine),
     [all, app.appId, machine],

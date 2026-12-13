@@ -1,7 +1,3 @@
-/**
- * Store tests: the sidebar, screens, the workspace snapshot and navigation. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { notifyPolicyOf, type ExternalAppInfo } from '@cc/protocol'
 import { DEFAULT_NOTIFY_POLICY, arrangePanels, withOrder, withPanel, type NotifyPolicy } from '@cc/core'
@@ -11,10 +7,6 @@ import { appInfo, resetStore, sessionInfo, trustedProject } from './store.test-h
 
 beforeEach(resetStore)
 
-/*
- * The folded keys live in `prefs.foldedGroups`: saved through `prefs.save`, back on attach. A pick unfolds its
- * session, except where `reveal: false` says the session is already on screen.
- */
 describe('sidebar group folding (#666)', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0))
   const folded = () => useStore.getState().prefs.foldedGroups
@@ -34,7 +26,6 @@ describe('sidebar group folding (#666)', () => {
     await tick()
     expect((await mock.prefs.load()).foldedGroups).toEqual(['session:g-b'])
 
-    // Reopening the app: a store reset to the defaults reads the record back
     useStore.setState({ prefs: { ...useStore.getState().prefs, foldedGroups: [] } })
     await useStore.getState().attach(mock)
     expect(folded()).toEqual(['session:g-b'])
@@ -150,13 +141,11 @@ describe('sidebar group folding (#666)', () => {
     const a = await trustedProject(mock,'/tmp/group-stale')
     mock.sessions.set('g-live', sessionInfo('g-live', { projectId: a.id }))
     const stale = Array.from({ length: 496 }, (_, i) => `session:gone-${i}`)
-    // A linked machine's session and a linked machine's app are not here until that link comes up
     await mock.prefs.save({ foldedGroups: [...stale, 'session:g-live', 'session:m1.far', 'app:m1:_user/far', `app:${a.id}/removed`] })
 
     await useStore.getState().attach(mock)
     await tick()
 
-    // Apps are not judged while the list names none (it may be a read that failed)
     expect(folded()).toEqual(['session:g-live', 'session:m1.far', 'app:m1:_user/far', `app:${a.id}/removed`])
     expect((await mock.prefs.load()).foldedGroups).toEqual(folded())
   })
@@ -184,7 +173,6 @@ describe('sidebar group folding (#666)', () => {
     await useStore.getState().attach(mock)
     useStore.getState().setGroupsFolded(['session:a'], true)
     await tick()
-    // An older host answers with the record it knows: no `foldedGroups` in it
     const save = mock.prefs.save
     mock.prefs.save = async (patch) => {
       const { foldedGroups: _unknown, ...known } = await save(patch)
@@ -237,7 +225,6 @@ describe('sidebar group folding (#666)', () => {
     let fail: (e: Error) => void = () => {}
     mock.prefs.save = () => new Promise((_, reject) => (fail = reject))
     useStore.getState().setGroupsFolded(['session:b'], true)
-    // What attach does when it reads the preferences again: same keys, new array
     useStore.setState((s) => ({ prefs: { ...s.prefs, foldedGroups: [...s.prefs.foldedGroups] } }))
 
     fail(new Error('offline'))
@@ -270,10 +257,6 @@ describe('sidebar group folding (#666)', () => {
   })
 })
 
-/*
- * A fold is kept per project in the workspace snapshot. A picked session must be shown, so every door that picks one
- * unfolds its project, and that is saved too; only restoring a snapshot and clicking a grid panel never unfold.
- */
 describe('sidebar folding (#205)', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0))
   const folds = (mock: MockPlatform) => (mock.workspaceSnapshot as { foldedProjects?: string[] } | null)?.foldedProjects
@@ -292,7 +275,6 @@ describe('sidebar folding (#205)', () => {
     await tick()
     expect(folds(mock)).toEqual([b.id])
 
-    // Reopening the app: the same snapshot, fed to a store reset to the default (nothing folded)
     useStore.setState({ foldedProjects: [] })
     await useStore.getState().attach(mock)
     expect(useStore.getState().foldedProjects).toEqual([b.id])
@@ -367,7 +349,6 @@ describe('sidebar folding (#205)', () => {
     expect([...(folds(mock) ?? [])].sort()).toEqual([a.id, c.id].sort())
   })
 
-  // The file tree's trash refuses the project folder (#838)
   it('deleting a project with its folder trashes the folder through its own door, then removes the project', async () => {
     const mock = new MockPlatform()
     const a = await trustedProject(mock,'/tmp/trash-whole')
@@ -413,7 +394,6 @@ describe('sidebar folding (#205)', () => {
   })
 })
 
-// Kept per project in the workspace snapshot; restored once the availability catalogs have loaded.
 describe('project screen arrangement (#203)', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0))
   const stored = (mock: MockPlatform) =>
@@ -441,8 +421,6 @@ describe('project screen arrangement (#203)', () => {
     mock.sessions.set('arr-r1', sessionInfo('arr-r1', { projectId: a.id }))
     const saved = { [a.id]: { panels: ['session:arr-r1'] } }
     mock.workspaceSnapshot = { focusedSessionId: 'arr-r1', projectPanels: saved } as never
-    // Saves are held off for the whole restore (`restoringWorkspace`), so a crash right after it finds the
-    // stored arrangement unchanged.
     const written: unknown[] = []
     const save = mock.workspace.save
     mock.workspace.save = async (snap) => {
@@ -582,15 +560,12 @@ describe('the workspace snapshot has a single writer (U7)', () => {
     await useStore.getState().attach(mock)
 
     await useStore.getState().setPrefs({ textSize: 1.2 })
-    // Any number lands on the nearest of the five steps
     expect(useStore.getState().prefs.textSize).toBe(1.25)
     useStore.getState().setShowIgnored(false)
     await new Promise((r) => setTimeout(r, 0))
     expect(mock.workspaceSnapshot).not.toHaveProperty('textSize')
   })
 
-  // The store keeps it, not the component, which leaving the git tab would reset (#17). On is the default,
-  // so off is the choice a person makes and the one that has to survive a relaunch.
   it('hiding ignored files survives the next run — a way of viewing belongs to the person', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('si-s1', sessionInfo('si-s1'))
@@ -601,22 +576,17 @@ describe('the workspace snapshot has a single writer (U7)', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect((mock.workspaceSnapshot as { showIgnored?: boolean } | null)?.showIgnored).toBe(false)
 
-    // Reopening the app: the same snapshot, fed to a store reset to the default
     useStore.setState({ showIgnored: true })
     await useStore.getState().attach(mock)
 
     expect(useStore.getState().showIgnored).toBe(false)
   })
 
-  // Only a `typeof` read tells an absent field from a stored `false`: read as `?? false`, every older
-  // snapshot would claim someone turned it off.
   it('a setting absent from the snapshot is left at its default — never having chosen is different from having turned it off', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('si-s2', sessionInfo('si-s2'))
-    // A snapshot from before this setting existed: it has layout, but no opinion on this
     mock.workspaceSnapshot = { focusedSessionId: 'si-s2', panelOpen: true }
 
-    // Just opened: the default (on)
     useStore.setState({ showIgnored: true })
     await useStore.getState().attach(mock)
 
@@ -624,7 +594,6 @@ describe('the workspace snapshot has a single writer (U7)', () => {
   })
 })
 
-// The view comes back with the session. `focusSession` forces `view` to `focus`, so the view is restored after it.
 describe('view restoration', () => {
   it('closed in the grid, it comes back in the grid — session restoration cannot overwrite it', async () => {
     const mock = new MockPlatform()
@@ -646,7 +615,6 @@ describe('view restoration', () => {
     expect((mock.workspaceSnapshot as { view?: string } | null)?.view).toBe('grid')
   })
 
-  // #2133: builds before the rename saved the view as 'orchestrator'
   it.each(['assistant', 'orchestrator'])('a workspace saved with view %s reopens the Assistant screen', async (view) => {
     const mock = new MockPlatform()
     mock.workspaceSnapshot = { view }
@@ -655,7 +623,6 @@ describe('view restoration', () => {
     expect(useStore.getState().view).toBe('assistant')
   })
 
-  // docs/state-management.md §5: a screen that cannot come back opens the Assistant (owner, #2220)
   it('a focused session that is gone opens the Assistant, saved as the screen', async () => {
     const mock = new MockPlatform()
     mock.workspaceSnapshot = { focusedSessionId: 'vw-gone', view: 'focus' }
@@ -667,7 +634,6 @@ describe('view restoration', () => {
     expect(useStore.getState().workspaceReady).toBe(true)
     expect(mock.workspaceSnapshot).toMatchObject({ view: 'assistant' })
 
-    // The grid does not need the session it last focused: it stays the grid
     mock.workspaceSnapshot = { focusedSessionId: 'vw-gone', view: 'grid' }
     await useStore.getState().attach(mock)
     expect(useStore.getState().view).toBe('grid')
@@ -685,7 +651,6 @@ describe('view restoration', () => {
 
     expect(useStore.getState().view).toBe('assistant')
 
-    // A first launch has nothing to come back to: the intro stands, and the person has not passed it
     useStore.setState({ view: 'focus', introSeen: false, projects: {}, sessions: {} })
     const fresh = new MockPlatform()
     fresh.prefs.load = async () => prefs
@@ -703,10 +668,6 @@ describe('view restoration', () => {
   })
 })
 
-/*
- * Every setter the restore goes through saves, so a save midway (`restoringWorkspace`) would write the defaults of the
- * fields restored later over the snapshot. The last one restored, `showIgnored`, shows it.
- */
 describe('restoring the workspace saves nothing until it is done', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0))
   const lateFields = { showIgnored: false }
@@ -723,12 +684,10 @@ describe('restoring the workspace saves nothing until it is done', () => {
       ...lateFields,
     } as never
 
-    // A launch starts from the defaults, which have it on
     useStore.setState({ showIgnored: true })
     await useStore.getState().attach(mock)
     await tick()
     expect(useStore.getState()).toMatchObject(lateFields)
-    // What the host keeps is what the next launch reads
     expect(mock.workspaceSnapshot).toMatchObject(lateFields)
 
     useStore.setState({ showIgnored: true })
@@ -737,7 +696,6 @@ describe('restoring the workspace saves nothing until it is done', () => {
     expect(useStore.getState()).toMatchObject(lateFields)
   })
 
-  // #384: a snapshot an older build saved has no `done` switch; it was not a choice to turn it off
   it('a notification policy from an older snapshot takes the switches it lacks from the defaults', async () => {
     const mock = new MockPlatform()
     mock.workspaceSnapshot = { notifyPolicy: { approval: false, error: true, allDone: true, whenFocused: false, sound: 'loud' } } as never
@@ -746,7 +704,6 @@ describe('restoring the workspace saves nothing until it is done', () => {
     expect(notifyPolicyOf(useStore.getState().prefs)).toEqual({ approval: false, error: true, done: true, allDone: true, whenFocused: false, sound: true })
   })
 
-  // An older build reading the snapshot without `railWidth` falls back to its own default width.
   it('an old snapshot that still carries the control rail\'s width loads in full, and the next save drops it (#97)', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-rail')
@@ -775,7 +732,6 @@ describe('restoring the workspace saves nothing until it is done', () => {
     expect(mock.workspaceSnapshot).not.toHaveProperty('railWidth')
   })
 
-  // Nothing reads them; an older build reading the snapshot without them falls back to its default (on).
   it('an old snapshot that still carries the spin switches loads in full, and the next save drops them (#736)', async () => {
     const mock = new MockPlatform()
     mock.workspaceSnapshot = { panelWidth: 333, spinGrid: false, spinSessionIcon: false, showIgnored: false } as never
@@ -792,7 +748,6 @@ describe('restoring the workspace saves nothing until it is done', () => {
     expect(mock.workspaceSnapshot).not.toHaveProperty('spinSessionIcon')
   })
 
-  // docs/state-management.md §5: the stored snapshot is unread from the start of `attach` (#2220)
   it('a save made while attach is still reading its lists does not write over the stored snapshot (#2220)', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-lists')
@@ -821,8 +776,6 @@ describe('restoring the workspace saves nothing until it is done', () => {
     expect(mock.workspaceSnapshot).toMatchObject({ foldedProjects: [p.id], view: 'grid', sidebarWidth: 301 })
   })
 
-  // `connected` arrives while the lists are read, and a reconnect reads an unread snapshot again (`readWorkspaceAgain`).
-  // Beside the attach's own read, it would lay the snapshot without its screen and let a screenless save through.
   it('the host connecting while attach reads its lists does not start a second read of the snapshot (#2220)', async () => {
     const mock = new MockPlatform()
     const p = await trustedProject(mock,'/tmp/restore-connect')
@@ -866,7 +819,6 @@ describe('restoring the workspace saves nothing until it is done', () => {
   })
 })
 
-// docs/state-management.md §5: a snapshot that could not be read is said, and not saved over until read (#384)
 describe('a workspace snapshot that could not be read', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0))
   const stored = { view: 'focus', foldedProjects: ['kept-fold'], showIgnored: true, introSeen: true, sidebarWidth: 300 }
@@ -875,7 +827,6 @@ describe('a workspace snapshot that could not be read', () => {
     const mock = new MockPlatform()
     await mock.workspace.save(stored)
     const load = mock.workspace.load
-    // The mock's preferences read the snapshot too (an old text size); only the snapshot's own read fails here
     const prefs = await mock.prefs.load()
     mock.prefs.load = async () => prefs
     mock.workspace.load = async () => {
@@ -889,7 +840,6 @@ describe('a workspace snapshot that could not be read', () => {
     await tick()
     expect(mock.workspaceSnapshot).toEqual(stored)
 
-    // Read on the next attach, it is restored and saved as usual again
     mock.workspace.load = load
     await useStore.getState().attach(mock)
     await tick()
@@ -899,7 +849,6 @@ describe('a workspace snapshot that could not be read', () => {
     expect((mock.workspaceSnapshot as { foldedProjects?: string[] }).foldedProjects).toEqual(['kept-fold', 'after-read'])
   })
 
-  /** A window attached to a mock whose snapshot read fails `times` times, then reads as usual */
   async function failedFirstRead(times: number) {
     const mock = new MockPlatform()
     await mock.workspace.save(stored)
@@ -920,7 +869,6 @@ describe('a workspace snapshot that could not be read', () => {
   }
   const folds = (mock: MockPlatform) => (mock.workspaceSnapshot as { foldedProjects?: string[] }).foldedProjects
 
-  // attach runs once per window: a reconnect is the window's next chance to read it, and a timer the one after
   it('is read again on a reconnect, brought back, and saved as usual from then on', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -954,7 +902,6 @@ describe('a workspace snapshot that could not be read', () => {
     }
   })
 
-  // Otherwise a row that never reads stops saving for good
   it('that never reads is saved over with what the window holds, said once, after the last try', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -974,7 +921,6 @@ describe('a workspace snapshot that could not be read', () => {
     }
   })
 
-  // The steps are the window's, not a reconnect's: a reconnect reads at once and the count goes on where it was
   it('goes on up the same steps after a reconnect: four tries in all, then the give-up', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
@@ -1017,14 +963,12 @@ describe('a workspace snapshot that could not be read', () => {
   })
 })
 
-// `workspaceSave`: a machine frozen for hours times out every save, and a dropped save loses every fold made meanwhile.
 describe('a workspace save that fails is sent again', () => {
   const tick = () => new Promise((r) => setTimeout(r, 0))
   const storedFolds = (mock: MockPlatform) =>
     (mock.workspaceSnapshot as { foldedProjects?: string[] } | null)?.foldedProjects
   const timedOut = () => Object.assign(new Error('RPC timed out: workspace.save'), { code: 'timeout', retryable: true })
 
-  /** Makes `workspace.save` fail `times` times, then store as usual. Returns the fold list of every save that was stored */
   function failSaves(mock: MockPlatform, times: number): { written: string[][]; calls: () => number } {
     const save = mock.workspace.save
     const written: string[][] = []
@@ -1075,7 +1019,6 @@ describe('a workspace save that fails is sent again', () => {
     }
   })
 
-  // #841 item 9: silent, the layout is found lost after a restart
   it('says so once the retries while connected run out', async () => {
     const mock = await attached()
     failSaves(mock, 100)
@@ -1092,7 +1035,6 @@ describe('a workspace save that fails is sent again', () => {
     }
   })
 
-  // The steps count on across a newer save: a person who keeps moving panes is told as soon as the retries are spent
   it('says so after the same number of tries when a newer save arrives during a wait', async () => {
     const mock = await attached()
     const { calls } = failSaves(mock, 100)
@@ -1101,7 +1043,7 @@ describe('a workspace save that fails is sent again', () => {
       useStore.setState({ toast: null })
       useStore.getState().toggleProjectFold('steps-a')
       await vi.advanceTimersByTimeAsync(500)
-      useStore.getState().toggleProjectFold('steps-b') // goes at once, on the second step
+      useStore.getState().toggleProjectFold('steps-b')
       await vi.advanceTimersByTimeAsync(0)
       expect(calls()).toBe(2)
       await vi.advanceTimersByTimeAsync(5_000 + 29_000)
@@ -1121,20 +1063,18 @@ describe('a workspace save that fails is sent again', () => {
     let failFirst!: () => void
     let calls = 0
     mock.workspace.save = (snap) => {
-      // The first save hangs the way a frozen host does, and then times out
       if (++calls === 1) return new Promise((_, reject) => (failFirst = () => reject(timedOut())))
       written.push([...((snap as { foldedProjects?: string[] }).foldedProjects ?? [])])
       return save(snap)
     }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      useStore.getState().toggleProjectFold('retry-a') // on its way, and stuck
-      useStore.getState().toggleProjectFold('retry-b') // newer: supersedes it
+      useStore.getState().toggleProjectFold('retry-a')
+      useStore.getState().toggleProjectFold('retry-b')
       failFirst()
       await vi.advanceTimersByTimeAsync(0)
       expect(storedFolds(mock)).toEqual(['retry-a', 'retry-b'])
 
-      // Nothing older arrives later — not from a backoff, not from a reconnect
       await vi.advanceTimersByTimeAsync(60_000)
       mock.setConnectionState('disconnected')
       mock.setConnectionState('connected')
@@ -1151,9 +1091,9 @@ describe('a workspace save that fails is sent again', () => {
     const { written } = failSaves(mock, 1)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      useStore.getState().toggleProjectFold('retry-c') // fails; a retry is armed
+      useStore.getState().toggleProjectFold('retry-c')
       await vi.advanceTimersByTimeAsync(0)
-      useStore.getState().toggleProjectFold('retry-d') // newer, and stored at once
+      useStore.getState().toggleProjectFold('retry-d')
       await vi.advanceTimersByTimeAsync(0)
       expect(storedFolds(mock)).toEqual(['retry-c', 'retry-d'])
 
@@ -1172,7 +1112,7 @@ describe('a workspace save that fails is sent again', () => {
     try {
       useStore.getState().toggleProjectFold('retry-e')
       await vi.advanceTimersByTimeAsync(10 * 60_000)
-      expect(calls()).toBe(4) // the save, then 1 s, 5 s and 30 s later
+      expect(calls()).toBe(4)
 
       useStore.getState().toggleProjectFold('retry-f')
       await vi.advanceTimersByTimeAsync(0)
@@ -1188,8 +1128,6 @@ describe('a workspace save that fails is sent again', () => {
   })
 })
 
-// One subscriber records every screen change (docs/state-management.md §5a), so these go through the store's
-// ordinary doors and read what is on screen after each step.
 describe('back and forward between screens (#374)', () => {
   const live = async () => {
     const mock = new MockPlatform()
@@ -1255,11 +1193,8 @@ describe('back and forward between screens (#374)', () => {
     expect(st()).toMatchObject({ settingsOpen: false, focusedSessionId: 'nav-a' })
   })
 
-  // Owner, 2026-10-18: back closes them onto the screen under them, forward opens them again, closing one
-  // (Esc, its close button) is a step back, and going to another screen closes them.
   describe('a file or the git screen as a page', () => {
     const page = () => ({ overlay: st().overlay?.kind ?? null, viewerPath: st().viewerPath, view: st().view, session: st().focusedSessionId })
-    // Each from an empty history: the store is one module for the file, and resetStore leaves `nav` as it was
     beforeEach(() => useStore.setState({ nav: { entries: [], index: -1 }, overlay: null }))
 
     it('back closes a file onto the session it was opened from, and forward opens it again', async () => {

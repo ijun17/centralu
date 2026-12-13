@@ -1,4 +1,3 @@
-/** `LinkPort` (link-port.ts): one suite, run on a linked machine of the real two-host world and on a fake one */
 import { afterEach, describe, expect, it } from 'vitest'
 import { isObj } from '../kernel/json-value.js'
 import { eventually } from '../../../../tooling/test-timing.js'
@@ -10,10 +9,8 @@ import type { RoutedMachine, RpcHandler } from './router.js'
 
 afterEach(runCleanups)
 
-/** A world the suite runs on: the port, the machine it links, a session there by its qualified id, and that session's name there */
 type World = { port: LinkPort; machine: string; session: string; nameThere: () => Promise<string | undefined> }
 
-/** One machine `m1` whose session `w1` the router renames, as a hub's router would on the machine */
 function fake(reachable = true): World & { tried: string[] } {
   const names = new Map([['w1', 'w1']])
   const tried: string[] = []
@@ -35,7 +32,6 @@ function fake(reachable = true): World & { tried: string[] } {
   return { port: linkPort(() => [m1], route), machine: 'm1', session: 'm1.w1', nameThere: async () => names.get('w1'), tried }
 }
 
-/** The hub of the real two-host world, linked to its machine, and the machine's session `w1` */
 async function real(): Promise<World> {
   const machine = await machineHost({ sessions: ['w1'] })
   const hub = await hubHost(machine.port)

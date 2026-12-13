@@ -1,13 +1,3 @@
-/**
- * The Node a remote runs (docs/plans/remote-hub.md §10.2, §10.3; owner decision 1 of §10.9):
- * `packaging/remote-runtime.json` is the one place its version and archive hashes live, the release
- * checks it against Node's signed SHASUMS256.txt (`scripts/node-pin.mjs`), the host bundle carries
- * it, and CI runs the host's tests on that version. Each of those reads the same file; these tests
- * hold them to it.
- *
- * The fixtures are Node 24.22.1's real SHASUMS256.txt, its detached signature and the key of the
- * releaser who signed it (nodejs/release-keys at the commit the pin names).
- */
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -69,7 +59,6 @@ describe('the pinned Node', () => {
 
 describe('the signature check', () => {
   it('reads the primary key out of an armored key and the signer out of gpgv’s status', () => {
-    // A v4 public key packet: tag 6 in an old-format header (0x98 or 0x99)
     expect([0x98, 0x99]).toContain(dearmor(fixture(`${SIGNER}.asc`).toString('utf8'))[0])
     const status = `[GNUPG:] GOODSIG 20B1A390B168D356 x\n[GNUPG:] VALIDSIG AAAA${'0'.repeat(36)} 2026-09-08 1788904155 0 4 0 22 8 00 ${SIGNER.toLowerCase()}\n`
     expect(validSigner(status)).toBe(SIGNER)
@@ -91,7 +80,6 @@ describe('who reads the pin', () => {
   const build = readFileSync(root('.github/workflows/build.yml'), 'utf8')
   const release = readFileSync(root('.github/workflows/release.yml'), 'utf8')
 
-  /** One job's lines, comments dropped (the same line scan release-workflow.test.ts uses) */
   function job(text: string, name: string): string {
     const lines = text.split('\n')
     const start = lines.indexOf(`  ${name}:`)
@@ -105,12 +93,9 @@ describe('who reads the pin', () => {
     const j = job(build, 'host-tests-remote-node')
     expect(j).toContain(`require("./packaging/remote-runtime.json").node.version`)
     expect(j).toContain('node-version: ${{ steps.pin.outputs.node }}')
-    // Linux whole, and Windows in two shards (build-workflow.test.ts)
     expect(j).toMatch(/runner: ubuntu-24\.04/)
     expect(j).toMatch(/runner: windows-2022/)
     expect(j).toMatch(/vitest run packages\/agent-host packages\/protocol packages\/common tooling\/launcher-/)
-    // Added, not swapped: the app's own host still runs on the person's Node, 22 or later
-    // (they pass no Node of their own: they take the setup action's default)
     expect(readFileSync(root('.github/actions/setup/action.yml'), 'utf8')).toContain("default: '22'")
     for (const name of ['verify', 'windows-tests']) {
       expect(job(build, name)).toContain('uses: ./.github/actions/setup\n')
@@ -127,7 +112,6 @@ describe('who reads the pin', () => {
       "cpSync(join(ROOT, 'packaging/remote-runtime.json'), join(OUT, 'remote-runtime.json'))",
     )
     const npm = readFileSync(root('scripts/release-npm.mts'), 'utf8')
-    // One call per platform package: Linux (shared by both arches), macOS, Windows
     expect(npm.match(/checkRemoteRuntime\(join\(/g)).toHaveLength(3)
   })
 })

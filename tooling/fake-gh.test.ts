@@ -26,7 +26,6 @@ function make() {
 const run = (args: string[], input?: string) =>
   spawnSync('gh', args, { env: gh.env(), input, encoding: 'utf8', windowsHide: true })
 
-/** Reads the state with `read` in a loop while a fake gh rewrites it 200 times; answers the reads that threw and the last number it wrote */
 async function readWhileSpinning(read: (statePath: string) => unknown) {
   const spinner = spawn('gh', ['spin'], { env: gh.env(), stdio: 'ignore', windowsHide: true })
   const done = new Promise((r) => spinner.once('exit', r))
@@ -65,12 +64,6 @@ describe('the shared fake gh', { timeout: 30_000 * SLOW }, () => {
     expect(gh.calls()).toEqual([])
   })
 
-  /*
-   * The fake rewrites the state again and again while the test reads it. Where a file can be replaced under a reader, the
-   * fake writes a whole file and renames it into place, so a read that does not try again never finds it half written. It
-   * wrote in place before, and a reader that tried again (50 times, 20 ms apart) was still beaten by a loaded CI runner: the
-   * main guard reverted an innocent pull request for the failure (#1496).
-   */
   it.skipIf(process.platform === 'win32')('never shows the state half written while the fake is rewriting it', async () => {
     make()
     gh.setState({ n: -1 })
@@ -80,7 +73,6 @@ describe('the shared fake gh', { timeout: 30_000 * SLOW }, () => {
     expect(ended).toBe(199)
   })
 
-  /* Windows refuses to replace a file another process has open, so there the state is written in place and the read waits for it */
   it('reads the state whole while the fake is rewriting it', async () => {
     make()
     gh.setState({ n: -1 })
@@ -90,9 +82,6 @@ describe('the shared fake gh', { timeout: 30_000 * SLOW }, () => {
     expect(ended).toBe(199)
   })
 
-  // The read tries again for a budget of seconds, not a count of tries (50 tries 20 ms apart ran out on a loaded runner, #1496). The wait
-  // between tries and the clock are the test's, so nothing here waits for time to pass: the writer finishes on the 200th try, four
-  // seconds of 20 ms pauses, and the budget is spent when the clock says so
   it('waits for a state that is half written through more tries than before, and gives up when its budget is spent', () => {
     make()
     writeFileSync(gh.statePath, '{"n": 1, "pad": "x')
@@ -103,15 +92,9 @@ describe('the shared fake gh', { timeout: 30_000 * SLOW }, () => {
     let clock = 0
     expect(() => readState(gh.statePath, { pause: () => (clock += 1000), now: () => clock })).toThrow(SyntaxError)
     expect(clock).toBe(6000)
-    // A state that is not there is no half written one: it is an error at once
     expect(() => readState(join(root, 'none.json'), { pause: () => expect.unreachable('it waited for a file that is not there') })).toThrow(/ENOENT/)
   })
 
-  /*
-   * A test that ends its app while the app is starting a gh leaves that gh suspended for ever on Windows (the parent was
-   * gone before it was resumed), and nothing collects it: five stayed on a machine for two days. The sweep ends what still
-   * runs a script of this process's fakes, and nothing else.
-   */
   it.runIf(process.platform === 'win32')('ends a process still running from the folder of a fake gh, and leaves the others', async () => {
     make()
     const idle = join(gh.bin, 'idle.cjs')

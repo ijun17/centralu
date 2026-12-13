@@ -16,10 +16,6 @@ afterEach(() => {
 })
 
 
-/*
- * One folder of a million files must not queue a million lstat calls at once: the walk measures in batches, checks
- * its deadline between them, and gives up past a number of entries, leaving that entry without a size.
- */
 describe('the file system walk that sizes an ignored entry', () => {
   it('adds up the bytes, and has no size past its entry cap or its deadline', async () => {
     mkdirSync(join(dir, 'many'))
@@ -38,10 +34,6 @@ describe('the file system walk that sizes an ignored entry', () => {
     expect(await treeBytes(join(dir, 'a', 'one.bin'), Infinity, Infinity)).toBe(7)
   })
 
-  /*
-   * The walk and the data folders' sizing (`dataBytes`) are one function since #850 item 19. The data folders already
-   * counted a link given as the path itself as nothing; the walk counted the link's own few bytes.
-   */
   itSymlink('a link counts for nothing and is not followed, the path itself included', async () => {
     const outside = join(dir, 'outside.bin')
     writeFileSync(outside, Buffer.alloc(10_000))

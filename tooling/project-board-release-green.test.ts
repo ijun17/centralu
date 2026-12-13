@@ -1,4 +1,3 @@
-/** The commit the next release is cut from, by main's own fully green push run (the harness: project-board-release.test-helpers.ts) */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
@@ -9,14 +8,7 @@ import { BRAND_PATH, BRAND_VERSION, NEXT, type Repo, type State, call, checkout,
 
 useReleaseApp()
 
-/*
- * No file carries the release version (#1501) and there is no bump. The next release is the next
- * prerelease after the newest tag, cut from the newest commit of main since it whose own push run is fully green;
- * the rehearsal is dispatched with the version as an input and counts only for that version (its run name), and the
- * tag is annotated with the notes, their only record.
- */
 describe('the next release is cut from the newest fully green commit (#1501)', { timeout: 60_000 * SLOW }, () => {
-  /** repo(): v<BRAND_VERSION> on `released`, then "feat(ui): one (#10)", then the tip "fix: two (#11)" */
   const one = (s: Repo) => g(s.work, 'rev-parse', `${s.tip}^`)
   const fullTier = (s: Repo, onOne: string, onTip: string) =>
     patchState((st) => {
@@ -29,7 +21,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
   it('cuts the next prerelease from the newest fully green commit, rehearses it by version, and tags it annotated with the notes', async () => {
     const s = repo()
     const at = one(s)
-    // The tip's own run passed only the quick tier; the commit before it ran the full tier
     fullTier(s, 'success', 'skipped')
     runtime()
     const before = checkout(s.work)
@@ -39,7 +30,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
     expect(status.data).toMatchObject({ phase: 'ready-to-tag', version: NEXT, tag: `v${NEXT}`, releaseCommit: at, behind: 1, notes: ['feat(ui): one (#10)'], after: ['fix: two (#11)'] })
     expect(status.data.summary).toContain(`the next release is ${NEXT} from ${at.slice(0, 7)}`)
 
-    // A rehearsal on the same commit of another version is not one of this version
     patchState((st) => st.runs.push(run({ id: 60, head_sha: at, head_branch: `chore/release-${NEXT}`, display_title: 'rehearse 9.9.9' })))
     const early = await call('release', { step: 'tag', path: s.work, confirm: true })
     expect(early.isError).toBe(true)
@@ -61,7 +51,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
     expect(message).toContain(`Merged since v${BRAND_VERSION}:`)
     expect(message).toContain('- feat(ui): one (#10)')
     expect(message).not.toContain('fix: two')
-    // The branch made to rehearse on is gone; the person's checkout did not move
     expect(remoteHas(s.origin, `refs/heads/chore/release-${NEXT}`)).toBeNull()
     expect(checkout(s.work)).toEqual(before)
   })
@@ -105,7 +94,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
   it("approves only on the tagged commit's own CI: no bump PR's run stands for it", async () => {
     const s = repo()
     g(s.work, 'push', '-q', 'origin', `${s.tip}:refs/tags/v${NEXT}`)
-    // A merged PR whose head has the tip's tree: its run does not stand for the tagged commit's own
     const prHead = g(s.work, 'commit-tree', g(s.work, 'rev-parse', `${s.tip}^{tree}`), '-p', one(s), '-m', 'pr head')
     g(s.work, 'push', '-q', 'origin', `${prHead}:refs/pull/900/head`)
     patchState((st) => {
@@ -128,8 +116,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
   })
 
   it('passes over a commit whose brand.ts still declares the version, read as the release guard reads it', async () => {
-    // Right after the switch merges, the newest fully green commit can be one from before it: a tag there is refused by the
-    // guard, and the number is spent on a tag that never publishes (#1501 review item 1)
     const s = repo({ switchAt: 'two' })
     fullTier(s, 'success', 'skipped')
     runtime()
@@ -144,7 +130,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
     expect(named.data.problems.join(' ')).toContain(`${one(s).slice(0, 7)} still declares ${BRAND_VERSION} in ${BRAND_PATH} (the brand scheme)`)
     expect(ghWrites()).toEqual([])
     expect(remoteHas(s.origin, `refs/tags/v${NEXT}`)).toBeNull()
-    // Once the switch's own commit has its full run, it is the release
     patchState((st) => (st.fullTierBySha = { [one(s)]: 'success', [s.tip]: 'success' }))
     const ready = await call('release_status', { path: s.work })
     expect(ready.data).toMatchObject({ phase: 'ready-to-tag', version: NEXT, releaseCommit: s.tip })
@@ -162,7 +147,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
   })
 
   it('refuses to rehearse or tag the next version while the newest tag is still being released', async () => {
-    // The guard refuses a newer tag until the previous version is on the registry (#1501 review item 4)
     const s = repo()
     fullTier(s, 'success', 'success')
     g(s.work, 'push', '-q', 'origin', `${one(s)}:refs/tags/v${NEXT}`)
@@ -178,7 +162,6 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
       expect(r.data.problems.join(' ')).toContain(`v${NEXT}, the newest release tag, is not released yet`)
     }
     expect(ghWrites()).toEqual([])
-    // Its shim on the registry: released, and the next one goes ahead on the tip
     patchState((st) => (st.registry = { centralu: one(s) }))
     const next = await call('release', { step: 'tag', path: s.work, skipRehearsal: true })
     expect(next.isError, next.text).toBe(false)
@@ -186,17 +169,10 @@ describe('the next release is cut from the newest fully green commit (#1501)', {
   })
 })
 
-/*
- * Main's push run runs no job when a batch passed the full tier on its exact tree (#2625, .github/scripts/ci-changes.mjs): its
- * checks are all skipped, the full tier's too, so it is green without the full tier, and its `changes` check names the run
- * that stands for it. The release reads that run alone, by the same rules, and nothing else: not a batch that ran the quick
- * tier, not a tree one file apart, not a run of another repository.
- */
 describe('a push run that ran no job: the full run its note names stands for it (#2625)', { timeout: 60_000 * SLOW }, () => {
   const TREE = 'e'.repeat(40)
   const BATCH = 'b'.repeat(40)
   const NOTE = 'Ran no job: run 5 on queue/batch-5 passed the full tier on this exact tree.'
-  /** Every push run since the tag skipped; the tip's notes run 5 on BATCH, at `run.head_commit`, its full tier `fullTier` */
   const skippedOnMain = (s: Repo, { fullTier = 'success', run = {}, note = NOTE }: { fullTier?: string; run?: Record<string, unknown>; note?: string } = {}) =>
     patchState((st) => {
       st.requiredContexts = ['build', 'full tier']
@@ -227,11 +203,9 @@ describe('a push run that ran no job: the full run its note names stands for it 
     expect(status.data.lines.join(' ')).toContain(`ran no job, as run 5 on queue/batch-5 at ${BATCH.slice(0, 7)} passed the full tier on the same tree`)
   })
 
-  // Main's first skipped push run, 46232436498: its matrix jobs reported unfilled names, and the release read it as pending
   const REQUIRED = ['changes', 'verify', 'verify (vitest 1/3)', 'e2e (chromium 1/4)', 'full tier']
   type Check = { name: string; status: string; conclusion: string | null }
   const SKIPPED = JSON.parse(readFileSync(new URL('./fixtures/skipped-push-run-checks.json', import.meta.url), 'utf8')) as Check[]
-  /** The tip's push run reports `checks`, as GitHub listed run 46232436498's; the batch every required check, passed */
   const asGitHubListed = (s: Repo, checks: Check[] = SKIPPED) =>
     patchState((st) => {
       st.requiredContexts = REQUIRED
@@ -270,7 +244,6 @@ describe('a push run that ran no job: the full run its note names stands for it 
     const s = repo()
     skippedOnMain(s)
     runtime()
-    // The named run stands for the commit, until one thing about it is not so
     expect((await call('release_status', { path: s.work })).data.lines.join(' ')).toContain('as run 5 on queue/batch-5')
     skippedOnMain(s, batch)
     const status = await call('release_status', { path: s.work })
@@ -286,7 +259,6 @@ describe('a push run that ran no job: the full run its note names stands for it 
     tagged(s)
     published(s.tip)
     runtime()
-    // Green, but nothing ran: approve asks for the full tier too
     const refused = await call('release', { step: 'approve', path: s.work, confirm: true })
     expect(refused.isError, refused.text).toBe(true)
     expect(refused.data.problems.join(' ')).toContain('must be green before npm-publish approval: its run did not run the full tier')

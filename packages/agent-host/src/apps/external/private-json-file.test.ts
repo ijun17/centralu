@@ -4,12 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SECRETS_FILE, SecretStore } from './secrets.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * The private JSON file of the app runtime (#850 item 6, #841 item 2), through the class that owns it: the secrets
- * store. What it promises is that an unreadable file is never written over, and that two hosts of a swap writing at
- * once never share a temp file.
- */
-
 let dataRoot = ''
 
 beforeEach(() => {
@@ -23,7 +17,6 @@ afterEach(async () => {
   await removeTree(dataRoot)
 })
 
-/** One write through each owner, and how to read back what it wrote */
 const owners = [
   {
     file: SECRETS_FILE,
@@ -61,14 +54,12 @@ describe.each(owners)('$file', ({ file, write, wrote }) => {
   it('an unreadable file that cannot be moved aside is left as it is and the write is refused', () => {
     const path = join(dataRoot, file)
     writeFileSync(path, DAMAGED)
-    // The name it would be moved to is taken by a folder, so the move fails while a write would still work
     vi.useFakeTimers({ toFake: ['Date'], now: 1_700_000_000_000 })
     mkdirSync(join(dataRoot, `${file}.unreadable-1700000000000`, 'held'), { recursive: true })
 
     expect(write).toThrow(/could not be read, so it was not overwritten/)
     expect(readFileSync(path, 'utf8')).toBe(DAMAGED)
 
-    // Once the obstacle is gone, the next write moves the file aside and goes ahead
     rmSync(join(dataRoot, `${file}.unreadable-1700000000000`), { recursive: true })
     write()
     expect(readFileSync(join(dataRoot, `${file}.unreadable-1700000000000`), 'utf8')).toBe(DAMAGED)
@@ -77,7 +68,6 @@ describe.each(owners)('$file', ({ file, write, wrote }) => {
 
   it("does not write through the other host's temp file during a swap, and leaves none of its own behind", () => {
     const path = join(dataRoot, file)
-    // The other host of a swap, halfway through its own write to `<file>.tmp`, the name a shared temp file would have
     writeFileSync(`${path}.tmp`, 'the other host, half written')
 
     write()
@@ -98,13 +88,11 @@ describe('the secrets store reads a damaged file as empty without losing it', ()
     const logged = vi.mocked(console.error).mock.calls.flat().join('\n')
     expect(logged).toMatch(/app-secrets\.json is unreadable \(it is not valid JSON\); moved to app-secrets\.json\.unreadable-\d+/)
     expect(logged).not.toContain('sk-old')
-    // Said once: the second read finds no file, which is the empty document
     store.names('p1/keys')
     expect(vi.mocked(console.error)).toHaveBeenCalledTimes(1)
   })
 })
 
-// #944: what the screen is told, and for how long
 describe('the secrets store says when its file could not be used', () => {
   it('names the copy a damaged file was moved to, for each app until that app has a value again', () => {
     writeFileSync(join(dataRoot, SECRETS_FILE), DAMAGED)
@@ -112,14 +100,11 @@ describe('the secrets store says when its file could not be used', () => {
     const trouble = store.trouble('p1/keys')
     expect(trouble?.movedTo).toMatch(/^app-secrets\.json\.unreadable-\d+$/)
     expect(existsSync(join(dataRoot, trouble!.movedTo!))).toBe(true)
-    // Further reads find no file, which is no news: it stays said
     expect(store.trouble('p1/keys')).toEqual(trouble)
-    // One file holds every app's values: app A's value entered again says nothing of app B's, nor of why
     store.set('p1/keys', 'API_KEY', 'sk-new-value')
     expect(store.trouble('p1/keys')).toBeNull()
     expect(store.trouble('p2/other')).toEqual(trouble)
     expect(trouble?.reason).toBe('it is not valid JSON')
-    // And a restart finds it again, from the copy in the data folder; why it was moved, only the host that moved it knows
     expect(new SecretStore(dataRoot).trouble('p2/other')).toEqual({ movedTo: trouble!.movedTo, at: trouble!.at })
     expect(new SecretStore(dataRoot).trouble('p1/keys')).toBeNull()
   })
@@ -138,19 +123,13 @@ describe('the secrets store says when its file could not be used', () => {
     const store = new SecretStore(dataRoot)
     const stuck = { movedTo: null, at: 1_700_000_000_000, reason: expect.stringMatching(/^it is not valid JSON, and it could not be moved aside \(\w+\)$/) }
     expect(store.trouble('p1/keys')).toEqual(stuck)
-    // Stuck is the file's, so every app says it
     expect(store.trouble('p2/other')).toEqual(stuck)
     writeFileSync(path, '{}')
-    // Readable again: the folder held for the move is no copy of the file, so nothing is said
     rmSync(join(dataRoot, `${SECRETS_FILE}.unreadable-1700000000000`), { recursive: true })
     expect(store.trouble('p1/keys')).toBeNull()
   })
 })
 
-/*
- * #944: the screen names the file and why it could not be used, and never anything of what the file holds. A parse
- * error's own message quotes the text it choked on, so the reason is a fixed phrase, or an OS error code
- */
 describe('why a file could not be used, without its contents', () => {
   it('a damaged secrets file: not valid JSON, or JSON of another shape, in the trouble and the log line', () => {
     writeFileSync(join(dataRoot, SECRETS_FILE), DAMAGED)
@@ -160,7 +139,6 @@ describe('why a file could not be used, without its contents', () => {
     expect(logged).toMatch(/app-secrets\.json is unreadable \(it is not valid JSON\); moved to app-secrets\.json\.unreadable-\d+/)
     expect(JSON.stringify(store.trouble('p1/keys')) + logged).not.toContain('sk-')
 
-    // A copy found after a restart has no reason to give, and says none
     expect(new SecretStore(dataRoot).trouble('p1/keys')).toEqual({ movedTo: expect.stringMatching(/^app-secrets\.json\.unreadable-\d+$/), at: expect.any(Number) })
 
     writeFileSync(join(dataRoot, SECRETS_FILE), '["sk-in-a-list"]')
@@ -168,7 +146,6 @@ describe('why a file could not be used, without its contents', () => {
   })
 
   it('a secrets file that cannot be read at all: the OS error, in words and as its code', () => {
-    // A folder where the file belongs reads as EISDIR on every OS
     mkdirSync(join(dataRoot, SECRETS_FILE))
     expect(new SecretStore(dataRoot).trouble('p1/keys')).toEqual({ movedTo: null, at: expect.any(Number), reason: 'it is a folder (EISDIR)' })
   })
@@ -179,7 +156,6 @@ describe('why a file could not be used, without its contents', () => {
     const store = new SecretStore(dataRoot)
     const first = store.trouble('p1/keys')
     expect(first).toMatchObject({ movedTo: null, reason: 'it is a folder (EISDIR)' })
-    // Now a damaged file whose copy name is taken by a folder: still stuck, for another reason
     rmSync(path, { recursive: true })
     writeFileSync(path, DAMAGED)
     vi.useFakeTimers({ toFake: ['Date'], now: 1_700_000_000_000 })
@@ -196,7 +172,6 @@ describe('why a file could not be used, without its contents', () => {
   })
 })
 
-// chmod cannot take read permission away on Windows, nor from root
 const posixUser = process.platform !== 'win32' && process.getuid?.() !== 0 ? it : it.skip
 
 describe('a file that cannot be read at all is left where it is', () => {
@@ -213,7 +188,6 @@ describe('a file that cannot be read at all is left where it is', () => {
       chmodSync(path, 0o600)
       expect(readFileSync(path, 'utf8')).toBe(before)
 
-      // Readable again: the next read uses it, and a write keeps what it held
       store.set('p1/keys', 'OTHER', 'sk-other-value')
       expect(store.forApp('p1/keys', ['API_KEY', 'OTHER'])).toEqual({ API_KEY: 'sk-kept-value', OTHER: 'sk-other-value' })
     } finally {
@@ -230,15 +204,10 @@ describe('temp files a crashed write left behind', () => {
       writeFileSync(join(dataRoot, name), 'sk-left-behind', { mode: 0o600 })
       if (age) utimesSync(join(dataRoot, name), age, age)
     }
-    // No process has this pid: the write that made it crashed
     plant(`${file}.2147483646-0badc0de.tmp`)
-    // A live writer's, but minutes old: no write takes that long
     plant(`${file}.${process.pid}-abcdef01.tmp`, old)
-    // The fixed name of an older build, minutes old
     plant(`${file}.tmp`, old)
-    // The other host of a swap, writing right now
     plant(`${file}.${process.ppid}-12345678.tmp`)
-    // Not a temp name this file uses
     plant(`${file}.backup.tmp`, old)
 
     new SecretStore(dataRoot)
@@ -271,7 +240,6 @@ describe('what the runtime keeps beside its private files', () => {
 
   it('the busy book leaves no temp file when the rename fails', async () => {
     const { BusyBook } = await import('./busy-book.js')
-    // A folder in the place of the file: the rename onto it fails after the temp file was written
     const file = join(dataRoot, 'app-busy.json')
     mkdirSync(join(file, 'inside'), { recursive: true })
     new BusyBook(file).set('p1/notes', { projectId: 'p1', appId: 'notes', reason: 'merging', at: 1 })

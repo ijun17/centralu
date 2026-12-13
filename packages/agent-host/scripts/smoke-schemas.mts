@@ -1,12 +1,3 @@
-/**
- * Do the 50 result schemas **match the host's real responses?**
- *
- * The result schemas in `commands.ts` had never once run against the runtime — they were
- * documentation, not a guarantee. This checks them before validation is turned on: if even one
- * schema is wrong, turning validation on would kill a feature that used to work fine.
- *
- * Run with: pnpm smoke:schemas
- */
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,16 +6,13 @@ import { openHost, removeTemp } from './host-client.mjs'
 import { RpcMethods, type RpcMethodName } from '@cc/protocol'
 
 const cwd = mkdtempSync(join(tmpdir(), 'cc-schema-'))
-// Has to be an actual repository to genuinely exercise a source-control lookup
 execSync('git init -q && git commit -q --allow-empty -m init', { cwd })
 writeFileSync(join(cwd, 'a.txt'), 'hello\n')
 
-// Some of the cases write: into the store, which is in memory, and under the data folder, which is this temporary one
 const data = mkdtempSync(join(tmpdir(), 'cc-schema-data-'))
 const client = await openHost({ timeoutMs: 30000, env: { CC_DATA_DIR: data } })
 const { call: rpc } = client
 
-// ── First create what checking needs ────────────────────────────────
 const project = (await rpc('projects.add', { path: cwd })) as { id: string }
 const session = (await rpc('agents.createSession', {
   projectId: project.id,
@@ -38,7 +26,6 @@ const P = project.id
 const S = session.id
 const T = term.terminalId
 
-/** What to send for each method. null means "cannot be called for this check" + a reason */
 const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'projects.list': {},
   'requests.list': {},
@@ -87,24 +74,17 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'terminal.resize': { terminalId: T, cols: 80, rows: 24 },
   'terminal.restart': { terminalId: T, cols: 80, rows: 24 },
   'agents.createSession': { projectId: P, cwd, tool: 'claude', permissionPreset: 'ask' },
-  // A disposable temp repository — actually committing and checking out loses nothing
   'git.commit': { projectId: P, message: 'commit for the check' },
   'git.checkout': { projectId: P, branch: 'main', dryRun: true },
-  // Fails because there is no remote. **Whether that failure response matches the schema** is what is being checked
   'git.push': { projectId: P },
   'attachments.save': { sessionId: S, name: 'a.txt', mime: 'text/plain', dataBase64: 'aGk=' },
   'approvals.deleteRule': { id: 999999 },
-  // Only sends it and checks the response shape (a full turn is covered by smoke.mjs)
   'agents.send': { sessionId: S, text: 'hi' },
-  // Answers even for a nonexistent app — the building session is null, the error bundle is an empty list (M4 C-2, C-6)
   'apps.errors': { appId: 'no-such-app', projectId: P },
-  // A conversation that never opened a view — holds no view (M4 B-1)
   'apps.inlineViews': { sessionId: S },
-  // A capability question and its remembered answer (M4 D-4) — nothing is being asked, and a nonexistent app has no remembered answer (an empty list). Forgetting something that does not exist is fine
   'apps.permissions': { appId: 'no-such-app', projectId: P },
   'apps.forgetPermission': { appId: 'no-such-app', projectId: P, capability: 'agent:claude' },
   'apps.usage': { appId: 'no-such-app', projectId: P },
-  // Reads that need nothing, or only the project or session made above
   'agents.mcpProposals': {},
   'agents.skillProposals': {},
   'agents.assistantSkills': {},
@@ -135,7 +115,6 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'mail.inbox': {},
   'prefs.get': {},
   'themes.list': {},
-  // Writes into the temporary store that the checks after them do not read
   'projects.setWorktreeSetup': { projectId: P, setup: null },
   'assistant.configure': { tool: 'claude' },
   'git.cancel': { projectId: P },
@@ -150,14 +129,11 @@ const CASES: Partial<Record<RpcMethodName, unknown>> = {
   'host.setHubAuto': { allowed: false },
   'updates.setAuto': { enabled: false },
   'updates.setAutoApply': { enabled: false },
-  // Last: it restarts the project's idle sessions in the background, as agents.restartSession does
   'projects.setTrusted': { projectId: P, trusted: true },
 }
 
-/** Several methods left out for one reason */
 const skipped = (why: string, methods: string[]) => Object.fromEntries(methods.map((m) => [m, why]))
 
-/** What cannot be called, and why — leaving it out silently would read as "everything was checked" */
 const SKIP: Record<string, string> = {
   ...skipped('needs a linked machine, which a headless host does not have (machines.test.ts, links.test.ts)', [
     ...['add', 'probe', 'remove', 'reconnect', 'disconnect', 'setAutoReconnect', 'setConnect', 'need', 'acceptVersions', 'install', 'update', 'cancelUpdate', 'rollback', 'uninstall', 'autostart', 'activity', 'hubAuto'].map((m) => `machines.${m}`),
@@ -181,7 +157,6 @@ const SKIP: Record<string, string> = {
   'agents.answerQuestion': 'needs a pending question request (same reason as the approval one)',
   'agents.restartSession': 'actually swaps out the process — would shake up the checks that follow',
   'agents.deleteSession': 'destructive — called separately at the very end',
-  // The trash (#204) needs a session in it — the end of the script puts one there and walks the ways out
   'trash.read': 'needs a session in the trash — called at the end',
   'trash.purge': 'needs a session in the trash — called at the end',
   'trash.empty': 'deletes everything in the trash for good — called at the end',
@@ -208,7 +183,6 @@ const ok: string[] = []
 const bad: { m: string; issues: string }[] = []
 const failed: { m: string; why: string }[] = []
 
-// assistant.tool can only be called by the Assistant itself — get its id first
 try {
   const orc = (await rpc('assistant.get', {})) as { id: string }
   CASES['assistant.tool'] = { sessionId: orc.id, name: 'sessions', args: { action: 'find' } }
@@ -216,16 +190,13 @@ try {
   SKIP['assistant.tool'] = 'could not create the Assistant'
 }
 
-// git.commitDetail fills in a sha once one is obtained
 try {
   const log = (await rpc('git.log', { projectId: P, limit: 1 })) as { sha: string }[]
   if (log[0]?.sha) {
     CASES['git.commitDetail'] = { projectId: P, sha: log[0].sha }
     delete SKIP['git.commitDetail']
   }
-} catch {
-  /* leave it skipped */
-}
+} catch {}
 
 for (const m of Object.keys(RpcMethods) as RpcMethodName[]) {
   if (m in SKIP) continue
@@ -243,7 +214,6 @@ for (const m of Object.keys(RpcMethods) as RpcMethodName[]) {
   }
 }
 
-// Destructive ones go at the very end
 for (const [m, params] of [
   ['terminal.close', { terminalId: T }],
   ['agents.deleteSession', { sessionId: S }],
@@ -253,7 +223,6 @@ for (const [m, params] of [
 ] as const) {
   try {
     const parsed = RpcMethods[m as RpcMethodName].result.safeParse(await rpc(m, params))
-    // agents.deleteSession runs twice (into the trash, and again after the restore) — count a method once
     if (!parsed.success) bad.push({ m, issues: JSON.stringify(parsed.error.issues.slice(0, 3)) })
     else if (!ok.includes(m)) ok.push(m)
   } catch (e) {
@@ -282,6 +251,4 @@ for (const [m, why] of Object.entries(SKIP)) console.log(`  ${m}: ${why}`)
 
 await client.stop()
 removeTemp(data)
-// A call failure counts as a failure too — if the schema could not even be checked and this
-// exits 0, CI reads it as "everything is fine." Neither a mismatch nor a call failure is left green.
 process.exit(bad.length || failed.length ? 1 : 0)

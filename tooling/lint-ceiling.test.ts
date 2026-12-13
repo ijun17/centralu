@@ -9,8 +9,6 @@ import { SLOW } from './test-timing.js'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 describe('the type-assertion ceilings', () => {
-  // The function tooling/lint.ts calls (guardPassFor), on a copy of a package in a temp folder: nothing is written into the
-  // repository, so a killed run leaves nothing for another run to count
   it('hold a package to its ceiling over every file of it, also when the run names one file (pre-pr lints only the changed files)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-ceiling-'))
     try {
@@ -21,7 +19,6 @@ describe('the type-assertion ceilings', () => {
       const run = await guardPassFor(dir, ['packages/protocol/src/a.ts'], ROOT)
       expect(run.totals).toEqual({ 'packages/protocol': 2 })
       expect(run.over).toEqual(['packages/protocol: 2, ceiling 0'])
-      // The counting messages are not findings: nothing is shown for the named file
       expect(run.shown.map((r) => relative(dir, r.filePath))).toEqual([])
       expect((await guardPassFor(dir, [], ROOT)).totals).toEqual({ 'packages/protocol': 2 })
     } finally {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { AgentAdapter } from '../adapters/contract.js'
 import { ToolRegistry } from './tool-registry.js'
 
-/** A tool whose detect is counted and answers what the test sets */
 function tool(name: string) {
   const t = {
     detects: 0,
@@ -30,7 +29,6 @@ describe('a switch reuses a recent detect that found the tool ready (#2786)', ()
     clock.now = 59_999
     expect((await r.usable(t.adapter)).loggedIn).toBe(true)
     expect(t.detects).toBe(1)
-    // Signed out since: an old answer would switch to a tool that cannot come up
     t.loggedIn = false
     clock.now = 60_000
     expect((await r.usable(t.adapter)).loggedIn).toBe(false)

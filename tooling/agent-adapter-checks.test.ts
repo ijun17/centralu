@@ -1,4 +1,3 @@
-/** `local/agent-adapter-checks` protects the adapter boundary in docs/architecture.md §2. */
 import { describe, expect, it } from 'vitest'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 import { fileURLToPath } from 'node:url'

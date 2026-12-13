@@ -1,18 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { newSession, setup, unstar } from './fixtures/control.js'
 
-/**
- * The session archive (#204), on the mock platform: archive → read → delete for good.
- *
- * The retired hide-a-session feature (FR-20) had a way in and no way out; these scenarios walk the ways out through the screen, so
- * an archive that only works from the store's side does not pass. The host's side (what leaves every list and search,
- * what purging removes) is held by the unit tests; the mock follows the same rules (platform.contract.test.ts).
- */
-
-/**
- * A session in `projectName` that the agent has answered, so the archived conversation has both sides to read, with
- * the star it was made with taken off, as Archive waits for that (#2633)
- */
 async function answeredSession(page: Page, projectName: string, prompt: string): Promise<string> {
   const id = await newSession(page, projectName, prompt)
   await unstar(page, id)
@@ -25,7 +13,6 @@ async function answeredSession(page: Page, projectName: string, prompt: string):
   return id
 }
 
-/** Archives a session from its row's menu: the dialog asks first, also for an idle one (#1589) */
 async function deleteSession(page: Page, id: string) {
   await page.getByTestId(`session-menu-${id}`).click()
   await expect(page.getByTestId(`delete-session-${id}`)).toHaveText('Archive session…')
@@ -48,7 +35,6 @@ test('a deleted session waits in the session archive, reads there, and is delete
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
 
-  // The dialog says where it goes and the two ways out, before anything happens; the conversation file is ticked to go with it
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
   await expect(page.getByTestId('confirm-delete')).toContainText('Archive this session?')
@@ -58,13 +44,10 @@ test('a deleted session waits in the session archive, reads there, and is delete
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
   await expect(page.getByTestId('toast')).toContainText('Archived')
-  // Nothing brings it back, so the toast offers nothing
   await expect(page.getByTestId('toast-action')).toHaveCount(0)
-  // Nothing the dialog chose has happened yet: the tool's conversation file waits with it, marked to go when deleted for good
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).toEqual([])
   expect(await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id)).toBe(true)
 
-  // Listed with where it came from, what it holds, and what goes with it
   await openArchive(page)
   await expect(page.getByTestId('trash-total')).toContainText('1 session ·')
   const row = page.getByTestId(`trash-row-${id}`)
@@ -73,14 +56,12 @@ test('a deleted session waits in the session archive, reads there, and is delete
   await expect(page.getByTestId(`trash-holds-${id}`)).toContainText('2 messages')
   await expect(page.getByTestId(`trash-holds-${id}`)).toContainText('conversation file goes too')
 
-  // Read, and only read: the row offers no way back
   await page.getByTestId(`trash-read-${id}`).click()
   await expect(page.getByTestId('trash-reader-messages')).toContainText('what is the answer')
   await expect(page.getByTestId('trash-reader-messages')).toContainText('the answer is forty-two')
   await page.getByTestId('trash-reader-back').click()
   await expect(row.getByRole('button', { name: 'Restore' })).toHaveCount(0)
 
-  // Deleted for good: only now does the tool's file go
   await page.getByTestId(`trash-purge-${id}`).click()
   await expect(page.getByTestId('trash-confirm')).toContainText('This cannot be undone')
   await expect(page.getByTestId('trash-confirm')).toContainText('the tool’s conversation file')
@@ -90,7 +71,6 @@ test('a deleted session waits in the session archive, reads there, and is delete
   expect(await page.evaluate(() => (window as any).__mock.externallyDeleted)).toEqual([id])
 })
 
-// #1589: every archive from the window asks first, also for an idle session
 test('an idle session asks first, Cancel archives nothing, and Archive moves it with no action on its toast; a busy one asks too', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
@@ -109,25 +89,21 @@ test('an idle session asks first, Cancel archives nothing, and Archive moves it 
   await expect(page.getByTestId('toast-action')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__mock.trashBin.size)).toBe(1)
 
-  // A turn under way is cut short by the archive: that one asks
   await page.evaluate((sid: string) => (window as any).__mock.emit({ type: 'state_change', sessionId: sid, state: 'working' }), busy)
   await page.getByTestId(`session-menu-${busy}`).click()
   await expect(page.getByTestId(`delete-session-${busy}`)).toHaveText('Archive session…')
   await page.getByTestId(`delete-session-${busy}`).click()
   await expect(page.getByTestId('confirm-delete')).toContainText('Archive this session?')
   await expect(page.getByTestId(`session-row-${busy}`)).toBeVisible()
-  // The person's Archive moves it, once, and no losses are listed (the real host answers a session in a turn with no lines, which the store tests cover)
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${busy}`)).toHaveCount(0)
   await expect(page.getByTestId('confirm-delete')).toHaveCount(0)
   await expect(page.getByTestId('delete-losses')).toHaveCount(0)
 })
 
-// #1595: what an archive would lose is read when the dialog opens, so it is on screen before the person decides, whichever way the worktree box is ticked
 test('a session the host says would lose something shows it as the dialog opens, and one Archive moves it; Cancel archives nothing', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
-  // The mock host stands for the real one's rule: a session an agent started owes that agent a report (the mailbox, waits and cards say the same)
   await page.evaluate((sid: string) => ((window as any).__mock.store.sessions.get(sid).askedBy = 'an-agent'), id)
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
@@ -146,14 +122,12 @@ test('a session the host says would lose something shows it as the dialog opens,
   await page.getByTestId('confirm-delete-yes').click()
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
   await expect(page.getByTestId('toast-action')).toHaveCount(0)
-  // The choice made in the dialog (the conversation file ticked) came along
   expect(await page.evaluate((sid: string) => (window as any).__mock.trashBin.get(sid)?.removeExternal, id)).toBe(true)
 })
 
 test('with the worktree box ticked the losses show all the same, and one Archive moves the session with its worktree; the unticked file stays at purge', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
-  // The mock host stands for the real one's rule: a session an agent started owes that agent a report (the mailbox, waits and cards say the same)
   await page.evaluate((sid: string) => ((window as any).__mock.store.sessions.get(sid).askedBy = 'an-agent'), id)
   await page.evaluate((sid: string) => {
     const m = (window as any).__mock
@@ -180,11 +154,9 @@ test('with the worktree box ticked the losses show all the same, and one Archive
 test('a loss that appears after the dialog opened is shown at Archive, which moves nothing; the next Archive moves it', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
-  // The read at opening finds nothing; by the time of Archive the session owes a report
   await page.evaluate(() => {
     ;(window as any).__mock.agents.archiveLosses = async () => []
   })
-  // The mock host stands for the real one's rule: a session an agent started owes that agent a report (the mailbox, waits and cards say the same)
   await page.evaluate((sid: string) => ((window as any).__mock.store.sessions.get(sid).askedBy = 'an-agent'), id)
   await page.getByTestId(`session-menu-${id}`).click()
   await page.getByTestId(`delete-session-${id}`).click()
@@ -233,13 +205,11 @@ test('Archive is never held up by the read of the losses', async ({ page }) => {
   await expect(page.getByTestId(`session-row-${id}`)).toHaveCount(0)
 })
 
-// Owner rule, 2026-10-26: what appears is animated, briefly, and not at all under reduced motion
 for (const reduced of [false, true]) {
   test(`the losses open downward in place (${reduced ? 'no animation under reduced motion' : 'cc-expand'})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
     await setup(page, { projects: ['/tmp/alpha'] })
     const id = await answeredSession(page, 'alpha', 'what is the answer')
-    // The mock host stands for the real one's rule: a session an agent started owes that agent a report (the mailbox, waits and cards say the same)
     await page.evaluate((sid: string) => ((window as any).__mock.store.sessions.get(sid).askedBy = 'an-agent'), id)
     await page.getByTestId(`session-menu-${id}`).click()
     await page.getByTestId(`delete-session-${id}`).click()
@@ -311,15 +281,9 @@ test('a deleted project sends its sessions to the session archive', async ({ pag
 
   await openArchive(page)
   await expect(page.getByTestId(`trash-project-${id}`)).toHaveText('alpha (project deleted)')
-  // Nobody was asked about the tool's file when the project went, so it stays even when this is emptied
   await expect(page.getByTestId(`trash-holds-${id}`)).toContainText('conversation file stays')
 })
 
-/*
- * App-agent run records (#378): an older build deleted a session an app stood up with run_agent once its run ended cleanly,
- * and what it did waits in the session archive, grouped by app. No build deletes one now (design §7); the records kept before
- * are listed, read and purged (store-kept-runs.test.ts), and the mock has them put in it directly.
- */
 test('the records of finished app-agent runs are listed by app, read, and deleted for good from the session archive', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await page.evaluate(() => {
@@ -344,14 +308,12 @@ test('the records of finished app-agent runs are listed by app, read, and delete
   await expect(group).toContainText('2 runs')
   await expect(page.getByTestId('trash-run-request-run_a')).toHaveText('Summarize the notes')
 
-  // Read: what the app asked, what came back, and the conversation between
   await page.getByTestId('trash-run-read-run_a').click()
   await expect(page.getByTestId('trash-run-asked')).toHaveText('Summarize the notes')
   await expect(page.getByTestId('trash-run-answer')).toContainText('Answer to: Summarize the notes')
   await expect(page.getByTestId('trash-reader-messages')).toContainText('Read notes.md')
   await page.getByTestId('trash-reader-back').click()
 
-  // One for good, then the session archive emptied takes the other with it
   await page.getByTestId('trash-run-purge-run_a').click()
   await expect(page.getByTestId('trash-confirm')).toContainText('This cannot be undone')
   await page.getByTestId('trash-confirm-yes').click()
@@ -363,10 +325,6 @@ test('the records of finished app-agent runs are listed by app, read, and delete
   expect(await page.evaluate(() => (window as any).__mock.keptRuns.size)).toBe(0)
 })
 
-/*
- * #1143 (rows U11, U12 of the audit): the list is read by `useLoad`, "Load earlier messages" merges pages by `seq` and
- * ignores a press while a page is on its way, and one confirmation is open on the screen at a time.
- */
 test('an archive that could not be read says so and offers a retry, instead of loading for good', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   const id = await answeredSession(page, 'alpha', 'what is the answer')
@@ -380,7 +338,6 @@ test('an archive that could not be read says so and offers a retry, instead of l
   })
   await openArchive(page)
   await expect(page.getByTestId('trash-load-error')).toContainText('Could not read the archive: the host went away')
-  // The total does not say "Loading…" next to the failure
   await expect(page.getByTestId('trash-total')).not.toContainText('Loading')
 
   await page.evaluate(() => {
@@ -393,7 +350,6 @@ test('an archive that could not be read says so and offers a retry, instead of l
   await expect(page.getByTestId(`trash-row-${id}`)).toBeVisible()
 })
 
-/** A archived session holding `count` messages numbered from 1, each saying `said <seq>.` */
 async function archivedLongSession(page: Page, count: number): Promise<string> {
   const id = await answeredSession(page, 'alpha', 'a long one')
   await deleteSession(page, id)
@@ -431,7 +387,6 @@ test('pressing "Load earlier messages" twice in a row reads one page and shows e
 
   await older.dblclick()
   await expect(messages.getByText('said 51.', { exact: true })).toBeVisible()
-  // The second press found a page on its way and asked for nothing
   expect(await page.evaluate(() => (window as any).__mock.readsBefore)).toEqual([null, 251])
   await expect(messages.getByText('said 100.', { exact: true })).toHaveCount(1)
   await expect(messages.getByText('said 251.', { exact: true })).toHaveCount(1)
@@ -444,7 +399,6 @@ test('an earlier page that overlaps what is shown does not draw a message twice'
   await page.evaluate(() => {
     const mock = (window as any).__mock
     const read = mock.trash.read
-    // A page that reaches five messages past the cursor, as an archive that gained rows between two reads would answer
     mock.trash.read = async (sessionId: string, limit: number, beforeSeq?: number) =>
       read(sessionId, limit, beforeSeq === undefined ? undefined : beforeSeq + 5)
   })
@@ -482,19 +436,16 @@ test('"Delete all archived sessions" and a "Delete for good" of subagent steps o
   await expect(page.getByTestId(`trash-steps-row-${sessionId}`)).toBeVisible()
 
   const confirm = page.getByTestId('trash-confirm')
-  // A steps row's confirmation, then Delete all archived sessions: only the latter stays
   await page.getByTestId(`trash-steps-purge-${sessionId}`).click()
   await expect(confirm).toContainText('subagent steps of')
   await page.getByTestId('trash-empty').click()
   await expect(confirm).toHaveCount(1)
   await expect(confirm).toContainText('Delete all 2 for good?')
 
-  // Delete all archived sessions, then an app run's: only the run's stays
   await page.getByTestId('trash-run-purge-run_a').click()
   await expect(confirm).toHaveCount(1)
   await expect(confirm).toContainText('Delete this run of Notes for good?')
 
-  // And a steps row's again takes over from the run's
   await page.getByTestId(`trash-steps-purge-${sessionId}`).click()
   await expect(confirm).toHaveCount(1)
   await expect(confirm).toContainText('subagent steps of')

@@ -85,7 +85,6 @@ describe("OpenCode's listUsage: no limits of its own, a row per provider it is s
       { id: 'openai', label: 'ChatGPT', plan: null, windows: [], reason: CHATGPT_REASONS.expired },
       { id: 'github-copilot', label: 'GitHub Copilot', plan: null, windows: [], reason: COPILOT_REASONS.unreadable },
     ])
-    // The kind and its detail go to host.log, once per provider and kind, never the token
     expect(d.lines).toEqual([
       '[usage] opencode chatgpt: limits not read (expired: token past its expires)',
       '[usage] opencode github-copilot: limits not read (unreadable: TypeError)',

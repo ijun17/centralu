@@ -7,14 +7,6 @@ import { testHost, type TestHost } from '../test-host.js'
 import { createRpcHandler } from '../rpc.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * Races in the session lifecycle — cases where something else lands **in the middle of** swapping
- * a process out or waking one up.
- *
- * The fake adapter hands the test two things: an event sink per handle (`emit`) — to make a
- * discarded handle speak late — and a `createSession` that can be held — to create a window
- * during which the session is still waking up.
- */
 class Handle implements SessionHandle {
   externalId: string | null = 'ext-1'
   sent: string[] = []
@@ -33,7 +25,6 @@ class Handle implements SessionHandle {
     return true
   }
   interrupt() {}
-  /** What the process still says while it goes down, after dispose began and before it finished (#213) */
   lastWords: (() => void) | null = null
   async dispose() {
     this.disposed = true
@@ -51,14 +42,10 @@ class Adapter implements AgentAdapter {
     approvals: true, contextUsage: 'exact', resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false,
   }
   created: Handle[] = []
-  /** The process holding a resumed conversation — from the moment it starts coming up until it closes (mimics Codex's write lock) */
   locked = new Set<string>()
-  /** The options createSession received, recorded **before** it holds — so the test knows the moment waking passed its options along */
   asked: CreateSessionOpts[] = []
-  /** When set, createSession holds until `release()` is called — the window during which a session is waking up */
   gate: Promise<void> | null = null
   private open: (() => void) | null = null
-  /** Set by a test: what the host waits for on its way out (#353) */
   settle?: () => Promise<void>
   constructor(readonly tool: ToolName) {}
   hold() {
@@ -74,10 +61,8 @@ class Adapter implements AgentAdapter {
   get last() {
     return this.created.at(-1)!
   }
-  /** When set, detect holds until `openDetect()` — the window while a tool switch is confirming */
   detectGate: Promise<void> | null = null
   openDetect: (() => void) | null = null
-  /** How many times the tool was asked whether it is ready */
   detects = 0
   async detect() {
     this.detects++
@@ -121,7 +106,6 @@ async function newSession(preset: 'ask' | 'auto' = 'ask'): Promise<string> {
   return s.id
 }
 
-/** Spins the event loop until the condition holds — waits for the sessions module's await chain to reach the fake adapter */
 async function until(ok: () => boolean): Promise<void> {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 1))
   expect(ok()).toBe(true)
@@ -147,7 +131,6 @@ describe('a process that goes while its session is idle (#1397)', () => {
     expect(s.interruption ?? null).toBeNull()
   })
 
-  // #1829: a turn the tool never ended, with the process gone, is ended by the sleep: nothing else would end it
   it('ends a turn the session still reads as running, since no process is left to end it', async () => {
     const id = await newSession()
     const gone = claude.last
@@ -159,7 +142,6 @@ describe('a process that goes while its session is idle (#1397)', () => {
     expect(events.at(-1)).toEqual({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
   })
 
-  // #1829, #673: a card the host raised between turns needs no process; it stays up and closes into its own rest
   it('leaves a card the host raised between turns open, and the state with it', async () => {
     const id = await newSession()
     const gone = claude.last
@@ -169,12 +151,10 @@ describe('a process that goes while its session is idle (#1397)', () => {
     const before = events.length
     gone.emit({ type: 'session_live', sessionId: id, live: false, reason: 'asleep' })
     expect(mgr.table.isLive(id)).toBe(false)
-    // Nothing but the sleep: no turn ended, and the card was not taken down and raised again
     expect(events.slice(before)).toEqual([{ type: 'session_live', sessionId: id, live: false, reason: 'asleep' }])
     expect(mgr.table.listSessions().find((x) => x.id === id)).toMatchObject({ state: 'waiting_approval', pendingApproval: { requestId: 'xp-1' } })
     await rpc('agents.respondApproval', { sessionId: id, requestId: 'xp-1', decision: 'allow' })
     expect(await answer).toBe('allow')
-    // Back to the rest it was raised from
     expect(mgr.table.listSessions().find((x) => x.id === id)!.state).toBe('idle')
   })
 
@@ -190,7 +170,6 @@ describe('a process that goes while its session is idle (#1397)', () => {
     await until(() => claude.created.length === started + 1)
     expect(claude.last).not.toBe(gone)
     expect(claude.last.sessionId).toBe(id)
-    // The same conversation: the new process is asked to resume the thread the old one held
     expect(claude.asked.at(-1)?.resumeExternalId).toBe('thread-1')
     expect(mgr.table.isLive(id)).toBe(true)
     await until(() => claude.last.sent.some((t) => t.includes('carry on')))
@@ -214,16 +193,13 @@ describe('a swapped-out process speaking late (#157)', () => {
     const id = await newSession()
     const old = claude.last
     old.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'the front part of the old turn' })
-    // The person stopped the turn (the issue's order of events: Stop → change settings)
     old.emit({ type: 'state_change', sessionId: id, state: 'waiting_input', reason: 'interrupted' })
 
-    // Changing settings swaps the process out
     await rpc('agents.updateSettings', { sessionId: id, effort: 'high' })
     const fresh = claude.last
     expect(fresh).not.toBe(old)
     expect(old.disposed).toBe(true)
 
-    // The old process finishes emitting the turn it was in the middle of, then dies carrying an error result
     old.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'late text from the old process' })
     old.emit({ type: 'turn_complete', sessionId: id })
     old.emit({
@@ -238,7 +214,6 @@ describe('a swapped-out process speaking late (#157)', () => {
     expect(events.some((e) => e.type === 'turn_complete')).toBe(false)
     expect(texts(id).some((t) => t.includes('late text from the old process'))).toBe(false)
 
-    // The new handle's own crash is still handled the same way as before — the guard did not block the crash branch entirely
     fresh.emit({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'gone', retryable: true } })
     expect(fresh.disposed).toBe(true)
     expect(mgr.table.isLive(id)).toBe(false)
@@ -257,11 +232,6 @@ describe('a swapped-out process speaking late (#157)', () => {
   })
 })
 
-/*
- * A reply cut by replacing the process (#213). The sessions module closed the open message before it awaited the old
- * process's dispose, and the old handle was still registered while it went down — so the dying process's last
- * deltas opened a second row. One reply was stored as two, cut mid-word ("커|밋" in the owner's store).
- */
 describe('A reply cut by replacing the process stays one row (#213)', () => {
   const replies = (sessionId: string) =>
     store
@@ -288,7 +258,6 @@ describe('A reply cut by replacing the process stays one row (#213)', () => {
 
     expect(spoke).toBe(true)
     expect(replies(id)).toEqual(['I will commit it now'])
-    // Closed and indexed once, whole — not the first half
     expect(store.messages.searchMessages('commit it now', 10).some((h) => h.sessionId === id)).toBe(true)
   })
 
@@ -297,10 +266,9 @@ describe('A reply cut by replacing the process stays one row (#213)', () => {
     const old = claude.last
     await rpc('agents.send', { sessionId: id, text: 'commit it' })
     old.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'I will com' })
-    old.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'mit' }) // held in memory, under the flush bar
+    old.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: 'mit' })
 
     const closing = mgr.tenure.disposeAll()
-    // The supervisor may kill the host here, while the processes are still going down
     expect(replies(id)).toEqual(['I will commit'])
     await closing
   })
@@ -322,22 +290,15 @@ describe('A reply cut by replacing the process stays one row (#213)', () => {
   })
 })
 
-/*
- * Settings changed while waking up (#162). Waking reads settings and hands them to the process,
- * then waits for the process — a large Codex conversation can take a dozen-plus seconds. If
- * permissions were switched to safe during that wait, the UI and the store said safe while the
- * process actually ran with auto, and picking safe again did nothing because the sessions module's record
- * (running) already said safe.
- */
 describe('a setting changed while waking or restarting still reaches the process (#162)', () => {
   it('leaves a process that ends up running with safe if it is switched to safe while an asleep auto session is waking', async () => {
     const id = await newSession('auto')
-    await mgr.tenure.disposeAll() // an asleep session (the same state as a host restart)
+    await mgr.tenure.disposeAll()
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id })
     await until(() => claude.asked.length > asked)
-    expect(claude.asked.at(-1)!.permissionPreset).toBe('auto') // waking has already passed auto along
+    expect(claude.asked.at(-1)!.permissionPreset).toBe('auto')
 
     const changing = rpc('agents.updateSettings', { sessionId: id, permissionPreset: 'ask' })
     claude.release()
@@ -367,12 +328,6 @@ describe('a setting changed while waking or restarting still reaches the process
   })
 })
 
-/*
-
-/*
- * A session deleted or switched to another tool while waiting (#163). A wake that waits for the process must not seat the
- * handle and rewrite the row without checking whether the session still exists and is still the same tool.
- */
 describe('deleting or switching tools while a session is waking up (#163)', () => {
   async function sleeping() {
     const id = await newSession()
@@ -395,7 +350,6 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     expect(listed()).not.toContain(id)
     expect(claude.last.disposed).toBe(true)
     expect(mgr.table.isLive(id)).toBe(false)
-    // It does not come back even after the host restarts
     const again = testHost(store, new Map<ToolName, AgentAdapter>([['claude', claude]]), () => {})
     expect(again.table.listSessions().map((x) => x.id)).not.toContain(id)
   })
@@ -455,7 +409,7 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
     claude.hold()
     const asked = claude.asked.length
     const waking = rpc('agents.resumeSession', { sessionId: id }) as Promise<{ resumed: boolean }>
-    await until(() => claude.asked.length > asked) // the wake still comes up with claude at this point
+    await until(() => claude.asked.length > asked)
     codex.openDetect!()
     await switching
     claude.release()
@@ -500,10 +454,6 @@ describe('deleting or switching tools while a session is waking up (#163)', () =
   })
 })
 
-/*
- * Changing settings mid-turn (#164). Neither adapter applies settings live, so changing a setting must not swap the process out
- * immediately: the running turn would vanish, while the UI still says "(from next turn)."
- */
 describe('a setting changed mid-turn is applied once the turn ends (#164)', () => {
   it('does not bring the process down while working, and swaps it for one with the new settings once the turn ends', async () => {
     const id = await newSession()
@@ -543,12 +493,6 @@ describe('a setting changed mid-turn is applied once the turn ends (#164)', () =
   })
 })
 
-/*
- * An old conversation outside the list (#165). The "is it still in the tool" check before waking
- * only looked at the latest 200 conversations the tool gave back — a conversation older than the
- * 201st was blocked with "no record," even with a perfectly intact file, and pressing again just
- * returned the same 200.
- */
 describe('when a tool\'s list is full, being absent from the list does not mean it is gone (#165)', () => {
   class Listing extends Adapter {
     rows: { externalId: string; updatedAt: number }[] = []
@@ -570,7 +514,6 @@ describe('when a tool\'s list is full, being absent from the list does not mean 
     rpc = createRpcHandler(mgr, adapters)
   })
 
-  /** n conversations newer than this session's conversation (ext-1) */
   const newer = (n: number) => Array.from({ length: n }, (_, i) => ({ externalId: `newer-${i}`, updatedAt: 1_000_000 - i }))
 
   it('wakes a conversation even 250 newer conversations behind it', async () => {

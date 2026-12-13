@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LEAVE_GRACE_MS, watchDrags } from './dragShield.jsx'
 
-/**
- * When the cover over the app views goes on and comes off (#296): for the length of any drag, and not a moment after.
- * A cover left behind takes every click meant for the frames, so each way a drag ends is here. Whether the cover
- * catches the drag on a real page is e2e's (fixtures/project-screen.ts, fixtures/grid-apps.ts).
- */
-
 let win: EventTarget
 let seen: boolean[]
 let stop: () => void
@@ -30,7 +24,6 @@ describe('watchDrags', () => {
     expect(now()).toBe(true)
     fire('dragover')
     fire('drop')
-    // Still on while the drop reaches its target: the cover under it is what the target is found through
     expect(now()).toBe(true)
     vi.advanceTimersByTime(0)
     expect(now()).toBe(false)
@@ -59,7 +52,6 @@ describe('watchDrags', () => {
 
   it('moving from one element to the next inside the window does not end it, whatever relatedTarget says', () => {
     fire('dragstart')
-    // The order engines send: the new element's dragenter, the old one's dragleave, then dragover on the new one
     fire('dragenter')
     fire('dragleave', { relatedTarget: null })
     fire('dragover')
@@ -72,10 +64,8 @@ describe('watchDrags', () => {
 
   it('a real mouse move with no button held ends a drag whose end was missed; a still one does not', () => {
     fire('dragstart')
-    // What an engine sends by itself when the page changes under a still pointer
     fire('mousemove', { buttons: 0, movementX: 0, movementY: 0 })
     expect(now()).toBe(true)
-    // A button still held: the drag's own gesture
     fire('mousemove', { buttons: 1, movementX: 4, movementY: 0 })
     expect(now()).toBe(true)
     fire('mousemove', { buttons: 0, movementX: 4, movementY: 1 })

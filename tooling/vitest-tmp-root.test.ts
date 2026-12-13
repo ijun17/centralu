@@ -7,10 +7,8 @@ import setup from './vitest-tmp-root.js'
 const POSIX = process.platform !== 'win32'
 
 describe("the run's temporary folder (#1957)", () => {
-  // The first fake program of a worker compiled the launcher inside its hook: 36 s on a cold, loaded runner, past the 30 s hook limit
   it.skipIf(POSIX)('holds the fake programs’ launcher before any worker asks for one', async () => {
     const kept = process.env.CC_TEST_RUN_TMP
-    // `setup` assigns the variable; stubbing it first has the end of the test put the run's own folder back
     vi.stubEnv('CC_TEST_RUN_TMP', kept)
     const teardown = await setup()
     const root = process.env.CC_TEST_RUN_TMP!

@@ -70,7 +70,6 @@ describe('parseFileRef — what an agent said that we are willing to open', () =
   it('leaves a bare extension alone — `.ts` is a file type, not a file', () => {
     expect(parseFileRef('.ts', ROOT)).toBeNull()
     expect(parseFileRef('.env', ROOT)).toBeNull()
-    // …but with a directory in front of it there is nothing to confuse it with
     expect(parseFileRef('src/.gitignore', ROOT)).toEqual({ path: 'src/.gitignore', line: null })
   })
 

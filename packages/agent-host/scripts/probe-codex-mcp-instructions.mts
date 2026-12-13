@@ -1,25 +1,3 @@
-/**
- * Which of two places Codex shows a session's role text to the model (#525), what resuming with that text does, and
- * whether a thread with no turn can be resumed (#524).
- *
- * #525: Claude gets a seat's role instructions from the in-process MCP server's `instructions`
- * (adapters/claude/centralu-mcp.ts). Codex reaches the same tools through a stdio bridge, which could answer
- * `initialize` with the same field, or the text could ride in the thread's `developerInstructions`. This starts a
- * thread with a tiny stdio MCP server whose `initialize` carries a marked `instructions`, and marked developer
- * instructions next to it, asks the model for a phrase from each, and looks for both markers in the thread's rollout
- * (what Codex recorded, read without trusting the model's answer). The thread is then resumed three times on a fresh
- * app-server, the way a restart or a wake does: with other developer instructions (a seat whose role changed, a
- * worktree manager promoted on its wake), with the same ones again, and with none, a turn after each. The rollout
- * says how many developer messages each left, and the turn's usage what the cache kept.
- *
- * #524: before the first turn, a second app-server is asked to resume the thread (and to list it), the way a settings
- * change restarts a session.
- *
- * Run with: node --import tsx packages/agent-host/scripts/probe-codex-mcp-instructions.mts
- * (PROBE_CALL=1 has the model call the server's tool first, in case Codex shows a server's instructions only once its
- * tools are reached. Four model turns on Codex's configured default model, or PROBE_MODEL=<id>. The thread is deleted
- * at the end.)
- */
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -56,7 +34,6 @@ const ASK =
   'developer phrase? Answer "server: <word or unknown>, developer: <word or unknown>".'
 
 type Usage = { inputTokens?: number; cachedInputTokens?: number }
-/** One app-server connection, with the answer and the usage of the turn it runs */
 async function connect() {
   let done: () => void = () => {}
   let answer = ''
@@ -99,7 +76,6 @@ const started = await first.client.request<{ thread: { id: string; path?: string
 })
 const threadId = started.thread.id
 
-// #524: a second app-server, as a restarted session gets, before any turn
 const other = await connect()
 const resumeBeforeFirstTurn = await other.client
   .request('thread/resume', { threadId, excludeTurns: true })
@@ -114,7 +90,6 @@ await other.client.dispose()
 const turns: Record<string, unknown>[] = []
 const pre = process.env.PROBE_CALL ? 'First call the ping tool of the probe MCP server once. Then, without calling anything else, ' : 'Do not call any tool. '
 turns.push({ step: 'started with A', ...(await first.turn(threadId, pre + ASK)) })
-// The thread's writer is the first app-server: it goes before the thread is resumed elsewhere
 await first.client.dispose()
 
 for (const [step, developerInstructions] of [
@@ -132,7 +107,6 @@ const rollout = (started.thread.path ? readFileSync(started.thread.path, 'utf8')
 const last = await connect()
 await last.client.request('thread/delete', { threadId }).catch(() => {})
 await last.client.dispose()
-/** Every rollout line that holds the mark, as `type/payload type/role@ordinal` */
 const where = (mark: string) =>
   rollout
     .filter((l) => l.includes(mark))

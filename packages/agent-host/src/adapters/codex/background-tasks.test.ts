@@ -3,20 +3,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { BACKGROUND_SUMMARY_CHARS } from '../background-events.js'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * A Codex session's background work: its child agents (#290).
- *
- * The notifications are the measured ones (scripts/probe-codex-background.mts, codex-cli 0.160.0, gpt-5.6-luna,
- * 2026-10-04), in the measured order, with the parent's thread renamed to the id the fake client hands out:
- *
- *   child   thread/status/changed {idle}        ← before the link
- *   parent  item/completed spawnAgent           ← names the child in receiverThreadIds
- *   child   thread/status/changed {active}
- *   child   turn/started
- *   …
- *   child   thread/status/changed {idle}        ← turn/interrupt on the child's own turn
- *   child   turn/completed {interrupted}
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void; onExit: (code: number | null, expected: boolean) => void },
@@ -92,7 +78,6 @@ describe('a Codex session reports its child agents as background work (#290)', (
   it('a child is listed once its launch call names it, with the prompt, and says the parent\'s interrupt leaves it running', async () => {
     const { events, notify, handle } = await session()
     notify(launched.slice(0, 1))
-    // A status from a thread no launch call named yet lists nothing
     expect(events.filter((e) => e.type === 'background_tasks')).toEqual([])
     notify(launched.slice(1))
     expect(lastTasks(events)?.live).toEqual([
@@ -140,7 +125,6 @@ describe('a Codex session reports its child agents as background work (#290)', (
     await handle.dispose()
   })
 
-  // #843: a Claude task's summary was cut at 300 characters and a Codex child's error went whole
   it("a failed child's error is cut at the length a Claude task's summary is", async () => {
     const { events, notify, handle } = await session()
     notify(launched)

@@ -15,27 +15,15 @@ import { useLoad } from '../../app/useLoad.js'
 import { useStore } from '../../store/store.js'
 import { useToolMeta } from '../../store/selectors.js'
 
-/*
- * The settings menu below the composer (FR-7): one button with the values, not four selects a grid pane cannot fit. The
- * models are what the tool's API reports (Claude's `supportedModels()`, Codex's `model/list`), never hardcoded.
- */
-
 const PRESETS = PermissionPreset.options.map((value) => ({ value, ...PRESET_WORDS[value] }))
 
-/** Cached by the host, as spawning the tool per open made the click slow */
 export function useModels(
   tool: ToolName,
   live: boolean,
-  /** The session's machine (#82): the models its own CLI offers there. Null: this computer */
   machine: string | null = null,
 ): { models: ModelOption[]; reason?: string } {
   const platform = usePlatform()
 
-  /*
-   * Read again on `live`: the Claude SDK lists models only through a running Query, so a sleeping session reads none.
-   * Another tool or machine clears the list (one tool's models are not the other's, and Claude's can take seconds);
-   * a wake refreshes the same tool's list in place.
-   */
   const read = useLoad(() => platform.agents.models(tool, machine), [platform, tool, machine], [live])
   return useMemo(() => {
     if (read.error !== null) return { models: read.data?.models ?? [], reason: read.error }
@@ -53,7 +41,6 @@ function useCapabilities(tool: ToolName, machine: string | null): AdapterCapabil
   return useLoad(() => platform.agents.capabilities(tool, machine), [platform, tool, machine]).data
 }
 
-/** The check in a fixed left column, so it and the labels line up whatever the label's length */
 function MenuRow({
   label,
   hint,
@@ -89,21 +76,16 @@ function MenuRow({
       <span className="w-2 shrink-0 text-2xs leading-none text-ink-muted" aria-hidden>
         {selected ? '✓' : ''}
       </span>
-      {/* The label shrinks last,
-          or the hint would outlive the name */}
       <span className="min-w-0 shrink-[0.2] truncate text-sm">{label}</span>
       {hint && <span className="ml-auto min-w-0 truncate text-2xs text-ink-faint">{hint}</span>}
     </button>
   )
 }
 
-// The chosen row is its check and brighter ink: a fill would read as the hover (owner, 2026-10-18)
 function MenuSection({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
   return (
     <div className="border-t border-line py-1 first:border-t-0">
       <p className="px-2 pb-0.5 pt-1 text-2xs text-ink-faint">{label}</p>
-      {/* Once for the group,
-          not on every row */}
       {note && <p className="px-2 pb-1 text-2xs leading-body text-ink-faint">{note}</p>}
       {children}
     </div>
@@ -125,27 +107,21 @@ export function SessionSettings({
   tool: ToolName
   model: string | null
   effort: string | null
-  /** Response length (#54); null: the tool's default */
   verbosity: string | null
-  /** Codex's service_tier; null: the tool's default */
   serviceTier: string | null
   preset: PermissionPreset
   live: boolean
-  /** A folded composer stays up while the menu over it is open */
   onOpenChange?: (open: boolean) => void
 }) {
   const update = useStore((s) => s.updateSessionSettings)
-  // Where this agent compacts by itself is Centralu's setting (#1376): the host that runs the session says what its next start passes
   const compactSetting = useStore((s) => autoCompactOf(s.prefs))
   const compactPlatform = usePlatform()
-  // A session on a linked machine runs that machine's CLI (#82): its models and knobs are asked there
   const machine = useStore((s) => s.sessions[sessionId]?.machine ?? null)
   const { models, reason } = useModels(tool, live, machine)
   const caps = useCapabilities(tool, machine)
   const verbosities = caps?.verbosities ?? NO_LEVELS
   const toolLabel = useToolMeta(tool).label
   const [open, setOpen] = useState(false)
-  // Read when the menu opens and again when the setting or the model changes. A linked machine answers for itself
   const compact = useLoad(
     () => (open ? compactPlatform.agents.autoCompact(sessionId) : null),
     [compactPlatform, sessionId, open],
@@ -155,14 +131,9 @@ export function SessionSettings({
     onOpenChange?.(open)
   }, [open, onOpenChange])
   const close = useCallback(() => setOpen(false), [])
-  // The button as an element, held from its mount: the menu's Tab handling needs it, and a ref is not read while rendering
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
 
-  // The list's entry the model names: a full id (`claude-opus-5-5`) is its alias's entry (`opus`)
   const listed = listedModel(models, model)
-  // A model the list does not hold (set directly, or the list could not be read) is kept so it is not lost. Once the list is
-  // read it says so, and offers the efforts its models take, as the tool may accept them. A list without `resolved` on any row
-  // (an older host) cannot tell, so it says nothing
   const says = models.some((m) => m.resolved)
   const unlisted: ModelOption | null =
     model && !listed
@@ -178,23 +149,19 @@ export function SessionSettings({
   const current = listed ?? unlisted ?? undefined
   const options = unlisted ? [...models, unlisted] : models
 
-  // The `/model` GUI command opens this session's menu
   const menuRequest = useStore((s) => s.settingsMenuRequest)
   useEffect(() => {
     if (menuRequest?.sessionId !== sessionId) return
     setOpen(true)
   }, [menuRequest, sessionId])
 
-  // No pick closes the menu, the model's included: it is for several knobs in a row, and a click on the composer closes it
   const choose = (patch: Parameters<typeof update>[1]) => void update(sessionId, patch)
 
   const modelLabel = listed?.label ?? model ?? 'Default'
-  // The values read without opening the menu; verbosity is labelled, as it shares effort's level names
   const summary = [
     modelLabel,
     effort,
     verbosity && `${verbosity} verbosity`,
-    // Shows the tier's name (Fast), not its id (priority) — exactly the word the person picked
     serviceTier && (current?.tiers.find((t) => t.id === serviceTier)?.name ?? serviceTier),
     PRESETS.find((p) => p.value === preset)?.label,
   ]
@@ -221,7 +188,6 @@ export function SessionSettings({
         <ChevronIcon open={open} size={10} />
       </button>
 
-      {/* Upward first, as the row is at the pane's bottom */}
       <Menu
         open={open}
         onClose={close}
@@ -231,11 +197,8 @@ export function SessionSettings({
         className="w-60 overflow-x-hidden"
         testId="settings-menu"
       >
-        {/* The height cap is on a box of its own: the menu's max-height is the room the window has */}
         <div className="max-h-80 overflow-y-auto">
           <MenuSection label="Model">
-            {/* Not a second Default beside the tool's own
-              (Claude's `default`) */}
             {!models.some((m) => m.id === 'default') && (
               <MenuRow
                 testId="settings-model-default"
@@ -249,17 +212,13 @@ export function SessionSettings({
                 key={m.id}
                 testId={`settings-model-${m.id}`}
                 label={m.label}
-                // A stored full id shows as its entry; picking the entry sets the alias, so the pin is named here
                 title={m.id === listed?.id && model !== m.id ? `${m.label} · pinned ${model}` : m.description}
                 selected={m.id === current?.id}
-                // Reset: support differs per model
                 onPick={() => choose({ model: m.id, effort: null, serviceTier: null })}
               />
             ))}
           </MenuSection>
 
-          {/* Only for a model
-            that takes it */}
           {current && current.efforts.length > 0 && (
             <MenuSection label="Effort">
               <MenuRow
@@ -280,8 +239,6 @@ export function SessionSettings({
             </MenuSection>
           )}
 
-          {/* #54, measured: 82 words at low,
-            269 at high, for one question */}
           {verbosities.length > 0 && (
             <MenuSection label="Verbosity" note="How long answers run — shorter arrives sooner.">
               <MenuRow
@@ -302,8 +259,6 @@ export function SessionSettings({
             </MenuSection>
           )}
 
-          {/* Measured: gpt-5.4 and later offer one tier,
-            Fast; mini none */}
           {current && current.tiers.length > 0 && (
             <MenuSection label="Speed" note="Faster answers spend more of your usage.">
               <MenuRow
@@ -342,9 +297,6 @@ export function SessionSettings({
             </MenuSection>
           )}
 
-          {/* No role group: a manager (#69) is one by having children,
-            not by a pick */}
-
           <MenuSection label="Permissions">
             {PRESETS.map((p) => (
               <MenuRow
@@ -358,10 +310,6 @@ export function SessionSettings({
             ))}
           </MenuSection>
 
-          {/*
-          No tool switch: the conversation would not carry over, so it is a new session. The
-          Assistant's tool, one per install, is in app settings.
-        */}
         </div>
       </Menu>
     </span>

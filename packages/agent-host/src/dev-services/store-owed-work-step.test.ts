@@ -1,9 +1,3 @@
-/**
- * Step 74 (#2258 item 1, docs/plans/mailbox.md M7, M8): the task rows become the one record of owed work. What a build before v70 kept beside
- * them (requests held for a busy session, report marks, delegated turns, whose a turn is) becomes mail once and goes, and the store's floor
- * goes to 70: the builds of v70 on (beta.58 on) write none of it but the marks they leave as they go, which stay in a table no build reads after this
- * step: store step v75 raises the store's floor to v74, and a later step drops the table.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { sessionAddress } from '../kernel/address.js'
@@ -11,16 +5,13 @@ import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { Store, StoreTooNewError } from './store.js'
 import type { MigrationStep } from './store/migrations/context.js'
 
-/** The step these tests are about: a later step is its own file's to check */
 const STEP = 74
 const HOST = 'hub-0000abcd'
 const at = (id: string) => sessionAddress(HOST, id)
 const ADOPTED = 'Work given before this version of Centralu wrote it down as mail. The conversation of the session that does it shows what was asked.'
 
-/** The newest step the next store knows */
 let newest = STEP
 
-/** The store as the build of `newest` opens it */
 class Build extends Store {
   protected override migrationSteps(): MigrationStep[] {
     return super.migrationSteps().filter((s) => s.to <= newest)
@@ -45,7 +36,6 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) await removeTree(d)
 })
 
-/** A raw write as the build of `version` makes it, on a store that build opens */
 function as<T>(version: number, file: string, f: (db: Database.Database) => T): T {
   const s = open(version, file)
   try {
@@ -58,11 +48,6 @@ function as<T>(version: number, file: string, f: (db: Database.Database) => T): 
 const count = (db: Database.Database, table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
 const setting = (db: Database.Database, key: string) => (db.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as { value: string } | undefined)?.value ?? null
 
-/**
- * A store the build of v69 (beta.57) left: sessions a (the caller), w (a's child), b, c, d, t (in the trash) and one whose id no address carries;
- * a's task to w given by mail, a's task to c answered already, and a's message to d; requests it held for b and w, one of them longer than a task and
- * one blank; marks owed to a by w (which has that task open), by c and d (which have none open), by t and by a itself, and to w by b (which has none)
- */
 function v69Store(): string {
   const d = tempRoot('cc-owed-work-')
   dirs.push(d)
@@ -81,7 +66,6 @@ function v69Store(): string {
     db.prepare(`INSERT INTO app_settings (key, value) VALUES ('hub.selfId', ?)`).run(HOST)
     db.prepare(`INSERT INTO mail (id, sender, kind, root_id, body, origin, created_at) VALUES ('${HOST}.m_01', ?, 'task', '${HOST}.m_01', 'land #12', 'start_agent', 1)`).run(at('a'))
     db.prepare(`INSERT INTO mail_recipients (message_id, recipient, due_at, delivered_at) VALUES ('${HOST}.m_01', ?, 1, 1)`).run(at('w'))
-    // Only an open task covers a mark: a settled one, or mail that is no task, does not
     db.prepare(`INSERT INTO mail (id, sender, kind, root_id, body, origin, created_at) VALUES ('${HOST}.m_00a', ?, 'task', '${HOST}.m_00a', 'done long ago', 'send_to_session', 1)`).run(at('a'))
     db.prepare(`INSERT INTO mail_recipients (message_id, recipient, due_at, delivered_at, settled) VALUES ('${HOST}.m_00a', ?, 1, 1, 'answered')`).run(at('c'))
     db.prepare(`INSERT INTO mail (id, sender, kind, root_id, body, origin, created_at) VALUES ('${HOST}.m_00b', ?, 'message', '${HOST}.m_00b', 'fyi', 'mail', 1)`).run(at('a'))
@@ -94,7 +78,6 @@ function v69Store(): string {
     queue.run('q5', 'w', 'b', 'send_to_session', `  ${'x'.repeat(20_000)}`, 5)
     queue.run('q6', 'b', 'x/y', 'send_to_session', 'from an id no address carries', 6)
     queue.run('q7', 'b', 'a', 'send_to_session', ' \n\t ', 7)
-    // The boundary of the cut: 16,000 characters stay whole, 16,001 are cut
     queue.run('q8', 'w', 'b', 'send_to_session', 'y'.repeat(16_000), 8)
     queue.run('q9', 'w', 'b', 'send_to_session', 'z'.repeat(16_001), 9)
     const mark = db.prepare(`INSERT INTO report_marks (session_id, caller_session_id, marked_at) VALUES (?, ?, ?)`)
@@ -124,15 +107,11 @@ describe('step 74: one record of owed work (#2258)', () => {
       expect(tasks).toEqual([
         { sender: at('a'), recipient: at('c'), body: 'done long ago', origin: 'send_to_session', project: null, delivered: 1, readAt: null, dueIn: 0 },
         { sender: at('a'), recipient: at('w'), body: 'land #12', origin: 'start_agent', project: null, delivered: 1, readAt: null, dueIn: 0 },
-        // Held requests: not delivered, due after the delivery's 2 s gap; one from the trash, a blank one and one through a tool no build knows make none
         { sender: at('a'), recipient: at('b'), body: 'run the linter too', origin: 'agent_session', project: 'p1', delivered: null, readAt: null, dueIn: 2_000 },
         { sender: at('a'), recipient: at('w'), body: 'what does parse() return?', origin: 'ask_project', project: 'p1', delivered: null, readAt: null, dueIn: 2_000 },
-        // Trimmed and cut as a task is, saying the rest was not kept; the one from an id no address carries makes none and stops nothing
         { sender: at('b'), recipient: at('w'), body: expect.stringMatching(/^x{15000}x*\n\[Centralu: cut here\. The request was longer; the rest was not kept\.\]$/), origin: 'send_to_session', project: 'p1', delivered: null, readAt: null, dueIn: 2_000 },
         { sender: at('b'), recipient: at('w'), body: 'y'.repeat(16_000), origin: 'send_to_session', project: 'p1', delivered: null, readAt: null, dueIn: 2_000 },
         { sender: at('b'), recipient: at('w'), body: expect.stringMatching(/^z+\n\[Centralu: cut here\. The request was longer; the rest was not kept\.\]$/), origin: 'send_to_session', project: 'p1', delivered: null, readAt: null, dueIn: 2_000 },
-        // The marks with no open task: delivered and read, `send_to_session` since none was started by its caller. a's to w had one open, t is trashed,
-        // a is itself; c's task from a is settled and d's mail from a is no task, so they make one each
         adopted('w', 'b'),
         adopted('a', 'c'),
         adopted('a', 'd'),
@@ -141,7 +120,6 @@ describe('step 74: one record of owed work (#2258)', () => {
       expect(['queued_requests', 'report_marks', 'delegated_turns'].map((t) => count(s.raw, t))).toEqual([0, 0, 0])
       const keys = (s.raw.prepare(`SELECT key FROM app_settings WHERE key LIKE '%:%' OR key = 'report_paused' ORDER BY key`).all() as { key: string }[]).map((r) => r.key)
       expect(keys).toEqual(['report_paused', 'turn_span:w'])
-      // The tasks are mail the store reads as any
       expect(s.mailbox.messages.firstOf(at('b'), 'send_to_session')).toMatchObject({ sender: at('w'), body: ADOPTED, origin: 'send_to_session' })
     } finally {
       s.close()

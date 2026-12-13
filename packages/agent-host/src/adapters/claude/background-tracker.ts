@@ -6,7 +6,6 @@ import { BackgroundEvents, endedSummary } from '../background-events.js'
 
 type TaskInfo = { kind: BackgroundTask['kind']; description: string; parentCallId?: string; ambient?: boolean; nested?: boolean }
 
-/** A Claude task type to the kind the screen shows (#290). Read loosely: the SDK documents the field as open. */
 function taskKind(type: string): BackgroundTask['kind'] {
   if (/agent|teammate/.test(type)) return 'agent'
   if (/bash|shell/.test(type)) return 'shell'
@@ -14,29 +13,11 @@ function taskKind(type: string): BackgroundTask['kind'] {
   return 'other'
 }
 
-/**
- * The session's background work, read off the parent stream (#290).
- *
- * `system/background_tasks_changed` is the level: every live task after a change (`task_id`, `task_type`,
- * `description`, `ambient`), with REPLACE semantics (sdk.d.ts). It carries no tool_use_id, so the launching call
- * comes from `task_started`, which arrived just after the level for the same task every time it was measured
- * (probe-background-tasks.mts). `task_notification` is how a task ended: `completed`, `failed` or `stopped`.
- *
- * `stopsWithTurn` is measured: an interrupt stops a background subagent (`task_notification` stopped, same millisecond),
- * not a backgrounded shell; a subagent's own task and other kinds were not measured, so carry nothing. `Query.stopTask`
- * stops one task (measured on a shell: the same three messages as an interrupt's).
- * The level is per process and nothing is sent at startup (sdk.d.ts), so a new tracker starts empty. A process that
- * goes away takes its tasks silently (measured: `close()` killed a running shell, nothing emitted): `release` says so.
- */
 export class ClaudeBackgroundTracker {
-  /** Ids in the last level, in its order. */
   private live: string[] = []
-  /** Every id the level ever listed — only those are background work (a foreground task's ending is its card's). */
   private readonly seen = new Set<string>()
   private readonly info = new Map<string, TaskInfo>()
-  /** Timers the CLI holds in this process for the session (`ClaudeSchedules`), listed with the tasks */
   private readonly schedules: ClaudeSchedules
-  /** The events, by the rule both adapters share (`BackgroundEvents`): a repeat of the last list is not sent */
   private readonly events: BackgroundEvents
 
   constructor(
@@ -47,17 +28,14 @@ export class ClaudeBackgroundTracker {
     this.events = new BackgroundEvents(sessionId)
   }
 
-  /** When the earliest scheduled wake-up is due (epoch ms), for a look then (`tick`); null with none */
   nextDue(): number | null {
     return this.schedules.nextDue()
   }
 
-  /** Drops the wake-ups whose time has passed; the new level when that changed anything */
   tick(): NormalizedEvent[] {
     return this.schedules.prune() ? this.event() : []
   }
 
-  /** `cards`: the launch cards still open, which an ending closes with it (`BackgroundEvents.event`) */
   push(m: Json, cards?: ReadonlySet<string>): NormalizedEvent[] {
     if (str(m.type) === 'assistant' || str(m.type) === 'user') {
       const changed = this.schedules.push(m)
@@ -66,7 +44,6 @@ export class ClaudeBackgroundTracker {
     if (str(m.type) !== 'system') return []
     const subtype = str(m.subtype)
     if (subtype === 'background_tasks_changed') {
-      // A list item that is not an object reads as no task (#1339): a `null` here crashed the stream loop
       const tasks = Array.isArray(m.tasks) ? m.tasks.filter(isObj) : []
       this.live = []
       for (const t of tasks) {
@@ -82,7 +59,6 @@ export class ClaudeBackgroundTracker {
         this.live.push(id)
         this.seen.add(id)
       }
-      // The CLI's whole list: what the process holds is known from here on (#648)
       return this.event(undefined, true)
     }
     if (subtype === 'task_started' || subtype === 'task_updated') {
@@ -110,8 +86,6 @@ export class ClaudeBackgroundTracker {
     if (subtype === 'task_notification') {
       const id = str(m.task_id)
       const known = this.info.get(id)
-      // Every task that started is forgotten when it ends, foreground ones included: returning first kept each one's
-      // info for the life of the process (#392)
       this.info.delete(id)
       if (!this.seen.has(id)) return []
       this.seen.delete(id)
@@ -123,12 +97,10 @@ export class ClaudeBackgroundTracker {
     return []
   }
 
-  /** A shell or an agent of the CLI's still runs: it would go with the process */
   get running(): boolean {
     return this.live.length > 0
   }
 
-  /** The process went away and took its tasks with it — each live one ends as stopped, with the reason. `cards`: the launch cards that close with it */
   release(why: string, cards?: ReadonlySet<string>): NormalizedEvent[] {
     const timers = this.schedules.release().map((t) => ({ ...t, status: 'stopped' as const, summary: why }))
     if (this.live.length === 0 && timers.length === 0) {

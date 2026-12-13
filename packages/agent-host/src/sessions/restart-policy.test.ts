@@ -4,11 +4,6 @@ import type { SessionHandle } from '../adapters/contract.js'
 import { Store } from '../dev-services/store.js'
 import { RestartPolicy, type RestartHost } from './restart-policy.js'
 
-/*
- * When a deferred restart is applied (#164, #648), on its own: the sessions module's tests (background-tasks,
- * launch-settings, project trust) run the same rule through real turns.
- */
-
 let store: Store
 let meta: Map<string, SessionInfo>
 let running: RestartHost['running']
@@ -46,7 +41,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** The hold a restart waits on, private to the policy */
 const holds = () => (policy as unknown as { backgroundHolds: Map<string, unknown> }).backgroundHolds
 
 const settle = async () => {

@@ -5,10 +5,6 @@ import type { SessionProjects } from '../projects/port.js'
 import type { HostUpdates } from '../updates/port.js'
 import type { HostUsage } from '../usage/port.js'
 
-/**
- * The modules the assembly builds over the sessions, which the sessions reach in turn (`SessionsDeps.modules`): a file inside
- * sessions/ that needs another module takes this from the wire, never a name on the sessions' parts
- */
 export type SessionsModules = {
   readonly projects: Pick<SessionProjects, 'registry' | 'branchPr' | 'creation' | 'deletion' | 'files' | 'trust' | 'readProjects' | 'findProject' | 'listedProject' | 'matchProjects' | 'projectNamed'>
   readonly usage: Pick<HostUsage, 'ledger' | 'recorder' | 'startHistory' | 'historyFor' | 'addRow' | 'tokensOf'>

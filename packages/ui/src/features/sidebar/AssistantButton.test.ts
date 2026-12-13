@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@cc/core'
 import { assistantChildren, assistantListShown } from './AssistantButton.jsx'
 
-// #853: the Assistant's children have no project to hang in, so they hang under its row
 describe("the Assistant's children in the sidebar", () => {
   const row = (id: string, over: Partial<SessionSummary> = {}) => ({ id, kind: 'worker', projectId: null, appId: null, askedBy: null, ...over }) as SessionSummary
   const sessions = Object.fromEntries(
@@ -30,17 +29,14 @@ describe("the Assistant's children in the sidebar", () => {
     expect(ids(assistantChildren(without, 'orc'))).toEqual({ current: ['child'], earlier: [] })
   })
 
-  // #994: a child whose assistant was replaced still has a row
   it('keep a row for a child whose assistant is gone, among the earlier ones', () => {
     const { orc: _, ...without } = sessions
     const withNew = { ...without, orc2: row('orc2', { kind: 'orchestrator' }) }
     expect(ids(assistantChildren(withNew, 'orc2'))).toEqual({ current: [], earlier: ['child'] })
-    // A child of a session still here is that session's, not an earlier Assistant's
     expect(assistantChildren(withNew, 'orc2').earlier.map((s) => s.id)).not.toContain('other-child')
   })
 })
 
-// The children fold under the button while elsewhere; entering Assistant or opening one of its children expands them
 describe("when the Assistant's children's list is drawn", () => {
   const kids = { current: [{ id: 'a' }, { id: 'b' }], earlier: [{ id: 'old' }] }
   it('is folded when neither the Assistant page nor any child is open', () => {

@@ -1,7 +1,3 @@
-/**
- * The rules of tooling/dependency-cruiser.cjs, run by dependency-cruiser itself on small trees: the orphan rule (#1667) and
- * the module rules (docs/architecture.md §2), each refusing one import and letting its neighbour through.
- */
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
@@ -13,13 +9,11 @@ import { HOST, MAP, moduleMap, type Module } from './modules.js'
 import { moduleCycles, readCruise } from './module-graph.js'
 import { virtualFileLinter } from './eslint-virtual.test-helpers.js'
 
-// Read past Vite's copy of the CommonJS exports, which keeps their enumerable part only
 const { moduleRules, noCircular, remoteThroughLinkPort }: typeof config = createRequire(import.meta.url)('./dependency-cruiser.cjs')
 let dir = ''
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 async function cruiseTree(files: Record<string, string>, forbidden: (paths: string[]) => IForbiddenRuleType[]): Promise<ICruiseResult> {
-  // The real path: the cruiser resolves imports through links (macOS /var is /private/var), so they would leave baseDir
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'cruise-')))
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, name)), { recursive: true })
@@ -45,7 +39,6 @@ describe('no-orphans', () => {
   })
 })
 
-/** A small host: two top modules `a` and `b`, a's two sub-modules, the store, a base layer and the assembly */
 const MODULES: Module[] = [
   { id: 'base/store', base: true, open: true, home: 'src/store/' },
   { id: 'base/os', base: true, open: true, home: 'src/os/' },
@@ -58,7 +51,6 @@ const MODULES: Module[] = [
 const h = (path: string) => `${HOST}${path}`
 const leaf = 'export const v = 1\n'
 
-/** The module rules' findings for one importing file, `rule severity from -> to` */
 async function findings(importer: string, imports: string[], { strict = [] as string[], blind = [] as string[], typeOnly = false } = {}): Promise<string[]> {
   const targets = ['src/a/inner.ts', 'src/a/port.ts', 'src/a/index.ts', 'src/a/x/f.ts', 'src/a/y/g.ts', 'src/a/y/port.ts', 'src/b/inner.ts', 'src/store/s.ts', 'src/os/o.ts', 'src/builder.ts', 'src/main.ts']
   const files: Record<string, string> = Object.fromEntries(targets.map((t) => [h(t), leaf]))
@@ -143,7 +135,6 @@ describe('store-blind-to-modules and base-blind-to-modules', () => {
 })
 
 describe('remote-through-link-port', () => {
-  // On the real module map, so a renamed sessions/remote or base/link fails here rather than leaving the rule empty
   async function remoteFindings(imports: string[]): Promise<string[]> {
     const files: Record<string, string> = Object.fromEntries(imports.map((t) => [h(t), leaf]))
     files[h('src/sessions/remote/probe.ts')] = imports.map((to, i) => `import { v as v${i} } from '../../${to.slice('src/'.length).replace(/\.ts$/, '')}'\n`).join('') + leaf
@@ -159,7 +150,6 @@ describe('remote-through-link-port', () => {
 
 describe('the app rules (#81, M4 A), keyed to where the files go', () => {
   const APP_RULES = ['host-app-guest-pass', 'host-app-runtime-physics-only', 'host-core-blind-to-apps']
-  /** The app rules that refuse one import, by name */
   async function refusedBy(from: string, to: string): Promise<string[]> {
     const spec = posix.relative(posix.dirname(from), to).replace(/\.ts$/, '')
     const files = { [h(from)]: `import { v } from '${spec.startsWith('.') ? spec : `./${spec}`}'\n${leaf}`, [h(to)]: leaf }
@@ -198,7 +188,6 @@ describe('the app rules (#81, M4 A), keyed to where the files go', () => {
 
 describe('no-circular', () => {
   const map = moduleMap({ modules: MODULES })
-  /** Whether the cycle is refused (the cruiser names it from one of its files or more) */
   async function refused(files: Record<string, string>): Promise<boolean> {
     const output = await cruiseTree(Object.fromEntries(Object.entries(files).map(([p, t]) => [h(p), t])), () => noCircular(map))
     return output.summary.violations.length > 0

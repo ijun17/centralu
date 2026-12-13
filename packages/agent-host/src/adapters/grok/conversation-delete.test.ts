@@ -4,7 +4,6 @@ import { GrokAdapter } from './index.js'
 
 const ID = '01a25b49-26c7-7731-a235-dcbfa20ceab8'
 
-// What `grok sessions delete` wrote on stdout, exiting 0 each time, measured on 1.0.106 under a temporary home
 describe("Grok Build's conversation delete", () => {
   it('asks its CLI for the session by id and is done when it says so', async () => {
     const asked: (readonly string[])[] = []

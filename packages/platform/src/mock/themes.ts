@@ -5,22 +5,17 @@ import type { Emit } from './event-bus.js'
 import { readStored, writeStored } from './stored.js'
 import { mockError } from './mock-error.js'
 
-/** The themes folder (#312), behind the `themes` port */
 export class ThemesMock {
-  /** File texts by id, as the host's rules: a write replaces the text, every change goes out as `themes_changed` */
   themeFiles = new Map<string, string>()
-  /** Paths `themes.importFile` can read, standing in for files elsewhere on disk */
   themeImportSources = new Map<string, string>()
   readonly revealedThemes: string[] = []
 
-  /** What an editor or an agent saving a theme file does */
   writeThemeFile(id: string, text: string): void {
     this.themeFiles.set(id, text)
     this.persistThemes()
     this.emit({ type: 'themes_changed' })
   }
 
-  // In localStorage, as the real folder survives a restart: a test that reloads the page sees the same
   private themesLoaded = false
   private loadThemes(): void {
     if (this.themesLoaded) return
@@ -56,7 +51,6 @@ export class ThemesMock {
       this.writeThemeFile(id, text)
       return this.themeEntry(id)
     },
-    // The mock stands in for the desktop here: it has a trash and a file manager
     remove: async (id: string) => {
       this.themeFiles.delete(id)
       this.persistThemes()

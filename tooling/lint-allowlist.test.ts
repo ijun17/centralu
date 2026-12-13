@@ -87,7 +87,6 @@ describe('the lists', () => {
 
 describe('applying the lists', () => {
   it('passes a file that holds fewer than its line: two changes that each fix one there must not fail together', () => {
-    // Each change tightened inbox.ts 3 to 2; merged, the file holds 1 and the line says 2 (#1343 review, LOW 3)
     const results = [result('packages/a/src/inbox.ts', [message(BANG)])]
     const { over, loose } = applyAllowlist(ROOT, results, list([['packages/a/src/inbox.ts', BANG, 2]]))
     expect(over).toEqual([])
@@ -146,11 +145,9 @@ describe('tightening the lists', () => {
   })
 
   it('lends no count freed in one file to a finding in another (#1343 review)', () => {
-    // a.ts and gone.ts gave up UNSAFE and BANG: b.ts keeps its line, c.ts stays unlisted, nothing moved
     expect(tightened.get('b.ts')).toEqual(new Map([[UNSAFE, 2]]))
     expect(tightened.has('c.ts')).toBe(false)
     expect(moves).toEqual([])
-    // The review's probe: a `!` fixed in core, a new one in ui
     const probe = tighten(
       list([['packages/core/src/machines/vscode.ts', BANG, 2]]),
       list([['packages/core/src/machines/vscode.ts', BANG, 1], ['packages/ui/src/app/useLoad.ts', BANG, 1]]),
@@ -192,7 +189,6 @@ describe('tightening the lists', () => {
     const ignored = result('packages/a/src/ignored.ts', [{ ...message(null, 1), message: 'File ignored because of a matching ignore pattern.' }])
     const counted = countedFiles(ROOT, [broken, ignored, result('packages/a/src/fine.ts', [])])
     expect([...counted]).toEqual(['packages/a/src/fine.ts'])
-    // So a file that does not parse for now keeps its lines
     const kept = tighten(list([['packages/a/src/broken.ts', UNSAFE, 2]]), list([['packages/a/src/fine.ts', UNSAFE, 2]]), counted, () => true).allow
     expect(kept).toEqual(list([['packages/a/src/broken.ts', UNSAFE, 2]]))
   })
@@ -214,9 +210,7 @@ describe("the lists against main's", () => {
   })
 
   it('refuse a line listed by hand, by a regenerated list, or with a count freed elsewhere (#1343 review)', () => {
-    // A finding fixed in a.ts does not pay for one in c.ts, though the rule's total is the same
     expect(compareWithBase(main, list([['a.ts', UNSAFE, 1], ['b.ts', UNSAFE, 1], ['c.ts', UNSAFE, 1]]))).toEqual([`c.ts ${UNSAFE} 1 (main: 0)`])
-    // Fixed and tightened on main, then listed by hand later
     expect(compareWithBase(list([['a.ts', UNSAFE, 1]]), list([['a.ts', UNSAFE, 1], ['clock.ts', BANG, 1]]))).toEqual([`clock.ts ${BANG} 1 (main: 0)`])
     expect(compareWithBase(main, list([['a.ts', UNSAFE, 3], ['b.ts', UNSAFE, 1]]))).toEqual([`a.ts ${UNSAFE} 3 (main: 2)`])
   })
@@ -224,9 +218,7 @@ describe("the lists against main's", () => {
   it('give a file this change adds nothing, even where main has a stale line for a file once deleted there (#1343 review)', () => {
     const stale = list([['P.ts', UNSAFE, 5]])
     expect(compareWithBase(stale, list([['P.ts', UNSAFE, 5]]), [], ['P.ts'])).toEqual([`P.ts ${UNSAFE} 5 (main: 0)`])
-    // A file that was there all along keeps its line
     expect(compareWithBase(stale, list([['P.ts', UNSAFE, 5]]), [], [])).toEqual([])
-    // A rename onto that path brings its own lines, not the stale ones on top
     expect(compareWithBase(list([['a.ts', UNSAFE, 1], ['P.ts', UNSAFE, 5]]), list([['P.ts', UNSAFE, 6]]), [{ from: 'a.ts', to: 'P.ts' }])).toEqual([
       `P.ts ${UNSAFE} 6 (main: 1)`,
     ])
@@ -236,7 +228,6 @@ describe("the lists against main's", () => {
     const renames = [{ from: 'b.ts', to: 'c.ts' }]
     expect(compareWithBase(main, list([['a.ts', UNSAFE, 2], ['c.ts', UNSAFE, 1]]), renames)).toEqual([])
     expect(compareWithBase(main, list([['c.ts', UNSAFE, 2]]), renames)).toEqual([`c.ts ${UNSAFE} 2 (main: 1)`])
-    // A deleted (renamed-away) file's line left behind lends nothing: it is compared with nothing
     expect(compareWithBase(main, list([['b.ts', UNSAFE, 1], ['c.ts', UNSAFE, 1]]), renames)).toEqual([`b.ts ${UNSAFE} 1 (main: 0)`])
   })
 })
@@ -255,7 +246,6 @@ describe("main's lists", () => {
     git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', message)
     return git(repo, 'rev-parse', 'HEAD')
   }
-  /** A repository whose main has the module and a list, and a branch off it */
   function setUp(): string {
     repo = mkdtempSync(join(tmpdir(), 'lint-main-'))
     git(repo, 'init', '-q', '-b', 'main')
@@ -276,7 +266,6 @@ describe("main's lists", () => {
     write('later.txt', 'main moved on\n')
     commit('main later')
     git(repo, 'checkout', '-q', 'feature')
-    // What lists more than main is told apart from what main has
     const onBranch = mainLists(repo, 'main')
     expect(onBranch).toEqual({ kind: 'lists', base, lists: list([['packages/a/src/x.ts', UNSAFE, 2]]) })
     git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-edit', 'main')
@@ -316,7 +305,6 @@ describe("main's lists", () => {
     write(`${ALLOWLIST_DIR}/packages-a.txt`, formatList(list([['packages/a/src/x.ts', UNSAFE, 1]])))
     const tip = commit('main lowers the same line')
     git(repo, 'checkout', '-q', 'feature')
-    // Both changed the line: the merge stops with a conflict, MERGE_HEAD set, HEAD still the branch tip
     expect(() => git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '--no-edit', 'main')).toThrow()
     expect(git(repo, 'merge-base', 'HEAD', 'main')).toBe(fork)
     expect(baseCommit(repo, 'main')).toBe(tip)
@@ -368,7 +356,6 @@ describe("main's lists", () => {
       { from: 'packages/a/src/kept.ts', to: 'packages/a/src/moved.ts' },
       { from: 'packages/a/src/old.ts', to: 'packages/a/src/new.ts' },
     ])
-    // A new file is not a rename
     expect(renamesSince(repo, base)?.some((r) => r.to === 'packages/a/src/new.ts')).toBe(false)
   }, 60_000 * SLOW)
 

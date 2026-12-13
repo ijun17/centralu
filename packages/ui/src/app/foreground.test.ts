@@ -10,7 +10,6 @@ describe('is the app in front of the person', () => {
     expect(isForeground(true, 'hidden')).toBe(false)
   })
 
-  // After a switch to another app the window is still 'visible': visibility alone would block notifications
   it('is not in front when covered by another app even if the window is visible', () => {
     expect(isForeground(false, 'visible')).toBe(false)
   })

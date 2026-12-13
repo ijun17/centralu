@@ -12,7 +12,6 @@ const ROOT = resolve(import.meta.dirname, '../../..')
 
 describe('execTool', () => {
   let dir = ''
-  // Read again here, so a run that failed before it read them still has its tree ended
   const pidsOf = () => (dir ? treePids(join(dir, 'pids')) : [])
   afterEach(async (test) => {
     await cleanUp(pidsOf(), test)
@@ -20,7 +19,6 @@ describe('execTool', () => {
     dir = ''
   })
 
-  /** A tool `fakeTool` writes into this test's folder, first on PATH */
   function toolOnPath(name: string, js: string): void {
     dir ||= tempRoot('cc-tool-run-')
     vi.stubEnv('PATH', `${fakeTool(dir, name, js)}${delimiter}${env.get('PATH') ?? ''}`)
@@ -40,10 +38,6 @@ describe('execTool', () => {
     await expect(execTool('cc-no-such-tool', ['--version'], { timeoutMs: 30_000 * SLOW })).rejects.toThrow(/^cc-no-such-tool could not be started \(ENOENT\)$/)
   })
 
-  /*
-   * A tool that never answers and has started a child, which started its own, both outside the tool's job on Windows
-   * (`plantTreeScript`); the caller exits as soon as the limit's rejection reaches it, as a script does.
-   */
   it('leaves nothing running when the caller exits on a timeout', async () => {
     dir = tempRoot('cc-tool-run-')
     const pidFile = join(dir, 'pids')
@@ -71,7 +65,6 @@ describe('execTool', () => {
     expect(ran.code, ran.stderr.toString()).toBe(0)
     const pids = treePids(pidFile)
     expect(pids).toHaveLength(3)
-    // A moment for the table to show what has ended; without the wait for the stop, the tree runs on for good
     expect(await settle(() => pids.filter(alive), (left) => left.length === 0, 2_000 * SLOW)).toEqual([])
   }, 120_000 * SLOW)
 })

@@ -13,7 +13,6 @@ import { find, givenWords, wordsTooLong } from '../kernel/find.js'
 
 const appCall = (action: string, args: Parameters<typeof call>[2] = {}) => call('app', action, args)
 
-/** app find: the session's apps and those it can use, by name and description; or one app's tools */
 async function findApps(args: { words?: string | string[]; app?: string }, ctx: ToolContext): Promise<ToolOutput> {
   if (wordsTooLong(args.words)) return wordsRefused('listed')
   const words = givenWords(args.words)
@@ -44,7 +43,6 @@ async function findApps(args: { words?: string | string[]; app?: string }, ctx: 
   return toolDone([...listed.map((r) => `- ${r.name} (${r.where}): ${trustedJsonText(r.what)}`), ...away].join('\n'), { next: `${appCall('find', { app: first.name })} lists its tools.` })
 }
 
-/** Why an app cannot be attached to the caller */
 function notAttachableText(n: NotAttachable, ctx: ToolContext): string {
   switch (n.why) {
     case 'off':
@@ -62,29 +60,21 @@ function notAttachableText(n: NotAttachable, ctx: ToolContext): string {
   }
 }
 
-/** An app the session can use but has not reached yet, reached now: nothing is attached or detached by hand */
 async function attached(app: string, ctx: ToolContext) {
   const r = await ctx.apps.reach(ctx.sessionId, app)
-  // The host's reason (not trusted, inside its project, refused by the person) is the one the caller is told
   if (!r.ok) return 'unknown' in r ? undefined : { error: 'notAttachable' in r ? notAttachableText(r.notAttachable, ctx) : r.error }
   const now = ctx.apps.live(ctx.sessionId)?.current() ?? []
   return ctx.appsModule.namedApp(now, app) ?? now.find((a) => a.server === r.server)
 }
 
-/**
- * Why `app` is not one the caller can use. The host's reason (not trusted, off, not shared, refused by the person) says
- * itself what may be done, so it stands alone; only an unknown name is pointed at `find`
- */
 async function unusable(verb: string, app: string, reached: { error: string } | object | undefined, ctx: ToolContext): Promise<ToolOutput> {
   if (reached && 'error' in reached && typeof reached.error === 'string') return toolRefusal(verb, reached.error)
-  // An unknown name runs nothing and shows the apps named like it, as an unknown project or session does (design §3, W24)
   const more = await ctx.apps.find(ctx.sessionId)
   const names = [...(ctx.apps.live(ctx.sessionId)?.current() ?? []).map((a) => a.name), ...(more.ok ? more.apps.map((a) => a.ref) : [])]
   const like = find(app, names, (n) => [n])
   return toolRefusal(verb, `no app is named ${trustedJsonText(app)}.${like.length ? ` Apps with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`, `${appCall('find')} lists them.`)
 }
 
-/** A call past its bound, left running (session-apps.ts): its run id and the run_status call that gives its result */
 const stillRunningText = (waitMs: number, app: string, runId: string, runStatusTool: string) =>
   `This call is still running (past ${Math.round(waitMs / 1000)} s). Run id: ${runId}\n` +
   `The call has not stopped and carries on. Do not call it again: ${appCall('call', { app, tool: runStatusTool, input: { run_id: runId } })} gives its result.`
@@ -103,7 +93,6 @@ async function callApp(args: { app: string; tool: string; input?: Record<string,
   return { ...r, text: from, ...(r.content ? { content: [{ type: 'text', text: from.split('\n')[0] }, ...r.content] } : {}) }
 }
 
-/** What a check found (design §13 W24): its problems, then the step after them */
 function checkedText(c: AppChecked): string {
   const name = trustedJsonText(c.app)
   const head = c.restarted ? `Restarted ${name} from the current files.` : `Did not restart ${name}${c.notes.length ? `: ${c.notes.join('; ')}` : ''}.`
@@ -146,7 +135,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     args: z.object({ app: z.string().optional().describe('the app; the one in this folder if left out') }),
     run: async (a, ctx) => {
       const r = await ctx.apps.check(ctx.sessionId, a.app)
-      // W24: an app the caller cannot edit is another project's to check
       if (r.ok) return { text: checkedText(r.checked) }
       return toolRefusal('restarted', r.text, r.notEditable ? 'ask a session in its project.' : undefined)
     },

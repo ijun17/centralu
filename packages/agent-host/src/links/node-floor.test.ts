@@ -24,10 +24,6 @@ describe('the Node floor the hub checks machines against (#699)', () => {
     expect(belowFloor('unknown', '22.14.0')).toBe(false)
   })
 
-  /*
-   * The keeper checks the same floor in Rust (`host_proc/node.rs` `below_floor`) and disagreed on `v22.14.0-rc.1`,
-   * `v22` and `v22.x.1`. One fixture pins the three checks; the keeper's test reads it too.
-   */
   it('agrees with the launcher and the keeper on every version in the shared fixture', () => {
     const fixture = JSON.parse(readFileSync(new URL('../../../../tooling/fixtures/node-floor.json', import.meta.url), 'utf8')) as FloorFixture
     expect(fixture.cases.length).toBeGreaterThan(10)
@@ -55,7 +51,6 @@ describe('the Node floor the hub checks machines against (#699)', () => {
     expect(updateNodeSentence({ ...base, reason: 'it runs a command of its own in place of centralu' })).toBe(
       'The Node on Box (22.12.0) is older than 22.14.0, the oldest Centralu runs on, and this computer did not install its own Node there (it runs a command of its own in place of centralu): update Node there, and Centralu starts again.',
     )
-    // A crash under a Node it cannot name, or one at the floor or above, does not claim the Node is old
     expect(switchedSentence({ ...base, found: null, kind: 'crashed', node: '24.21.0' })).toBe(
       'Centralu installed its own Node 24.21.0 on Box, because Centralu crashed on start under the Node on Box, and 22.14.0 is the oldest Centralu runs on.',
     )

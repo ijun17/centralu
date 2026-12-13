@@ -2,43 +2,22 @@ import { z } from 'zod'
 import { AppId, ProjectId, SECRET_VALUE_MAX_CHARS, SessionId } from '../../entities.js'
 import { machineParam } from '../machine-fields.js'
 
-/** Params of the `apps` methods, parsed by the host (docs/apps/broker-and-rpcs.md "RPCs and events"). Results: ./apps.results.ts */
 export const appsParams = {
-  /**
-   * The address carries the per-launch secret and goes only to an allowlisted origin (docs/security-boundaries/app-views.md).
-   * The instance decides the app; `appId` and `projectId` are only checked against it. `hostOrigin` is the caller's
-   * `location.origin`, the one origin the proxy talks to.
-   */
   'apps.viewFrame': z.object({
     appId: AppId,
     projectId: ProjectId.nullable().default(null),
     instanceId: z.string(),
     hostOrigin: z.string(),
   }),
-  /**
-   * For a hub serving a linked machine's open view in its own window (docs/plans/remote-hub.md §11); the UI never asks.
-   * `resource` is the app's raw `resources/read` answer: the hub applies its own CSP, sandbox and origin rules, so nothing
-   * that decides a view's reach comes finished from the other machine. An older host answers "Unknown method".
-   */
   'apps.viewDocument': z.object({ instanceId: z.string() }),
-  /**
-   * Calls the manifest's `home` as the view caller and opens an instance at its `_meta.ui.resourceUri`. Fails with a
-   * reason, leaving no live view, when there is no home or view or the app cannot be reached; an app's own failure answer
-   * still opens (drawing it is the view's job). A keyed open keeps only a failure reservation in the lease grace period.
-   */
   'apps.openView': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),
-    /** A linked machine's user-folder app, which has no project id to name it; ignored with a project */
     ...machineParam,
-    /** docs/apps/broker-and-rpcs.md "RPCs and events". Without it (an older window, a linked machine's view) the view lives until `apps.closeView` */
     lease: z.boolean().optional(),
-    /** One UUID per logical open: a repeat, also across a planned host handover, reuses the instance and never runs home twice */
     openKey: z.string().uuid().optional(),
   }),
-  /** Releases the app the instance held (with no open view it counts down to idle). Closing twice is a no-op */
   'apps.closeView': z.object({ instanceId: z.string() }),
-  /** Reclaims a keyed home open after losing its answer; never calls the home tool. */
   'apps.recoverView': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),
@@ -46,56 +25,27 @@ export const appsParams = {
     lease: z.boolean().optional(),
     openKey: z.string().uuid(),
   }),
-  /**
-   * After every reconnect. `missing`: ids no longer open (the window was away longer than the host waited), which the
-   * window opens again. An instance opened without a lease is left as it is.
-   */
   'apps.holdViews': z.object({ instanceIds: z.array(z.string()).max(1000) }),
-  /**
-   * Never calls the tool again (docs/apps/views.md "Inline, under the tool card"): a new instance gets the held input and
-   * outcome; a call still running gets its outcome through `app_view`. Re-applies the live view cap, which may close the
-   * one open longest (`closed`).
-   */
   'apps.inlineReopen': z.object({ sessionId: SessionId, callId: z.string() }),
-  /**
-   * For a reopened UI planting placeholders: `kept` means Reopen needs no new call; an `instanceId` still open is one the
-   * UI does not know, and closes to release the app. Empty after a host restart (held in memory only).
-   */
   'apps.inlineViews': z.object({ sessionId: SessionId }),
-  /**
-   * Sent only after the person reads it and agrees. The instance decides the app (#93, #94: the string validated is the
-   * one used): an inline view's text goes to its own conversation (`sessionId` only checked), a pinned view's to the one
-   * the person chose (docs/security-boundaries/untrusted-text.md "Text an app sends").
-   */
   'apps.viewMessage': z.object({
     sessionId: SessionId,
     instanceId: z.string(),
     text: z.string().min(1).max(64_000),
   }),
-  /** Answers MCP `resources/read`'s result as is. With `instanceId`, it must match that view's app */
   'apps.readResource': z.object({
     appId: AppId,
     projectId: ProjectId.nullable().default(null),
     uri: z.string(),
     instanceId: z.string().optional(),
   }),
-  /**
-   * Called as a view: only tools with `app` in `visibility`. `result` is the app's own answer; `status: 'rejected'` never
-   * reached the app (`text` says why).
-   */
   'apps.invoke': z.object({
     appId: AppId,
     name: z.string(),
     args: z.record(z.string(), z.unknown()),
     projectId: ProjectId.nullable().optional(),
-    /** The calling view, which skips the `external_app_state_changed` this call causes */
     instanceId: z.string().optional(),
   }),
-  /**
-   * Untrusted and broken apps are listed with a reason: hiding them leaves nowhere to ask why. With `machine`: only that
-   * machine's, asked of it alone, so silence is an error rather than a list without its apps (a trust card names what it
-   * covers). An older hub ignores `machine` and answers the merged list.
-   */
   'apps.list': z.object({ ...machineParam }),
   'apps.runs': z.object({
     appId: AppId,
@@ -103,39 +53,20 @@ export const appsParams = {
     ...machineParam,
     limit: z.number().int().min(1).max(500).default(100),
   }),
-  /** Clears a failed app's run of failures and stops it if up; does not start it (the next need does) */
   'apps.restart': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** A user-folder app only (git withdraws a project app): to `app-trash/`, detached everywhere; `machine`: removed there only */
   'apps.remove': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** In memory since the host started, newest first. What lasts is `apps.runs` */
   'apps.errors': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** docs/apps/view-theme-layout-drag.md "Dragging an item out of a view": the apps/attaching.md rule and what the live agent has */
   'apps.reach': z.object({ sessionId: SessionId, appId: AppId, projectId: ProjectId.nullable() }),
   'apps.permissions': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** A forgotten deny lets the app use it again; an allow decides nothing (#2633 Q4) */
   'apps.forgetPermission': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),
     ...machineParam,
     capability: z.string(),
   }),
-  /** Readable while the record stays, also for an app whose folder is gone */
   'apps.usage': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /** As a session's `app check`: a restart on the current files after in-flight calls; `text` is safe to send to an agent */
   'apps.check': z.object({ appId: AppId, projectId: ProjectId.nullable() }),
-  /**
-   * docs/apps/other-projects-apps.md. Off by default; turning it off detaches it from every session. A user-folder app is
-   * everywhere already: refused.
-   */
-  /**
-   * For a copy another computer runs for the same repository (docs/plans/remote-hub.md §13.7): off, it never starts, is
-   * never called or given to a session here, and a running copy stops. A user-folder app: refused.
-   */
   'apps.setOff': z.object({ appId: AppId, projectId: ProjectId, off: z.boolean() }),
-  /**
-   * The value lives only in a 0600 file on this machine: never in an answer, the list, a log or a run record. Only names
-   * the manifest declares. A running app stops after in-flight calls and gets the value at its next start.
-   */
   'apps.setSecret': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),
@@ -146,15 +77,7 @@ export const appsParams = {
       .max(SECRET_VALUE_MAX_CHARS)
       .nullable(),
   }),
-  /**
-   * A user-folder app: host-kept snapshots, `current` the one matching the code. A project app: the git commits that
-   * touched its folder (`repo: false` and an empty list outside a repository).
-   */
   'apps.versions': z.object({ appId: AppId, projectId: ProjectId.nullable(), ...machineParam }),
-  /**
-   * Snapshots the current code first (so a restore can be undone), then restarts the app on the version after in-flight
-   * calls; open views reopen (`codeStamp`). A changed `server`/`uses` is asked again. A project app: refused (git).
-   */
   'apps.restoreVersion': z.object({
     appId: AppId,
     projectId: ProjectId.nullable(),

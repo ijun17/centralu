@@ -3,12 +3,6 @@ import { APP_CALL, type PermissionPreset, type SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { brokerSaid, brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
-/**
- * Capability approval (M4 D-4, #2237, owner 12-06 Q4) with a whole host, runtime, app process and store: what an app
- * declares runs with no card, whatever the caller's preset; a remembered deny, or a word this build does not know,
- * refuses until forgotten.
- */
-
 let w: BrokerWorld
 
 const APP = () => ({ projectId: w.projectId, appId: 'notes' })
@@ -20,7 +14,6 @@ const answerAgent = () => {
 }
 const session = async (permissionPreset?: PermissionPreset) =>
   (await w.rpc('agents.createSession', { projectId: w.projectId, cwd: w.repo, tool: 'claude', ...(permissionPreset ? { permissionPreset } : {}) })) as SessionInfo
-/** Cards other than the risky app tool's own (`ask_broker` is a write: its card is the app call's, answered by the world) */
 const capabilityCards = () => w.events.filter((e) => e.type === 'approval_request' && !(e.detail.kind === 'other' && e.detail.about === APP_CALL))
 const viewAsksForAgent = () => w.rt.call(APP(), 'ask_broker', { mode: 'run', tool: 'run_agent', args: { task: 'x' } }, { kind: 'view' })
 
@@ -62,17 +55,11 @@ describe('the declaration is the consent: no card asks (#2237, owner 12-06 Q4)',
     expect(w.agentSessions()).toEqual([])
   })
 
-  /*
-   * A decision a newer build recorded in a word this one does not know (#384) is a permission this build cannot read:
-   * it refuses, as it does for anything but `allow`, whoever calls and whatever the uses, and the record stays as it is
-   * for the build that wrote it.
-   */
   it('a stored decision this build does not know refuses, without asking, and is left as it was', async () => {
     w.plant('project', 'notes', { agent: true })
     w.rt.refresh()
     answerAgent()
     const key = `${w.projectId}/notes`
-    // The type holds this build's words only; a newer build's row holds another
     w.store.permissions.putAppPermission(key, w.projectId, { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'allow-this-week' as 'allow', stamp: 'any', decidedAt: 1 })
     for (const preset of ['ask', 'auto'] as const) {
       expect(brokerSaid(await w.callFromSession(await session(preset), 'app-notes', { args: { task: 'x' } }))).toMatchObject({

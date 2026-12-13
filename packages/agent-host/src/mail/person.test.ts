@@ -1,7 +1,3 @@
-/**
- * The person's side of the mailbox (design §8, docs/plans/mailbox.md §12.3 B) over the host's own wiring (`hostMail`): one mail at a time,
- * its marks the mail's own, and the person's reply and Done on one mail.
- */
 import type Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PERSON } from '../kernel/address.js'
@@ -17,7 +13,6 @@ afterEach(() => {
   stops = []
 })
 
-/** A ready host with the person's side as `main.ts` builds it, and the `mail_changed` news it gave the windows */
 function ready() {
   const w = hostWorld()
   w.afterReady()

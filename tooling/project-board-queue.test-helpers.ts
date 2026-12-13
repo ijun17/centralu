@@ -11,10 +11,7 @@ import { SLOW } from './test-timing.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
 import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
 
-// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
 useWarmProcessTable()
-
-/** The harness the project board queue tests share: the app run against a fake `gh`, and the fixtures that feed it. */
 
 export const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url))
 export const WATCH = join(REPO_ROOT, '.centralu/apps/project-board/bin/merge-queue.mjs')
@@ -44,19 +41,11 @@ export const MECHANICAL_FILES = [
   'quality-baseline.json',
 ]
 
-/** The pid of a process that has ended. */
 export function deadPid(): number {
   const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' })
   return Number(r.stdout)
 }
 
-// --- The app, against a fake gh ---------------------------------------------------------------------
-
-/**
- * The fake gh: answers from a state file and logs every call. `on` holds changes applied when a write
- * happens (a rerun starts a new attempt, a merge marks the pull request merged), so a scenario moves
- * the way GitHub would.
- */
 export const FAKE_GH = String.raw`
 const out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v))
 const fail = (msg) => { process.stderr.write('gh: ' + msg + '\n'); process.exit(1) }
@@ -340,55 +329,25 @@ beforeEach(() => {
   fake = fakeGh(root, FAKE_GH, { inProcess: true })
 })
 
-// Waiting for the app trees can take a while on a loaded Windows machine: grace, kill, the process listing and
-// a taskkill per leftover, past the default 10 s hook limit (#1312)
 afterEach(async () => {
-  // Until the app and what it left running have ended: they run Node from this folder and write in it
   await rt?.dispose({ awaitTree: true })
   rt = null
-  // Without blocking the event loop while it retries; a folder Windows still holds is left to its temporary-folder cleanup (#1346)
   await removeFakeDir(root)
 }, 30_000 * SLOW)
 
-// A gh that the app was starting when the test ended its tree stays suspended on Windows, for ever (fake-gh.test-helpers.ts)
 afterAll(() => {
   endLeftoverFakes()
 }, 60_000 * SLOW)
 
-/**
- * The queue moves one poll per `merge_queue` read (PROJECT_BOARD_QUEUE_STEP=read, queue-driver.mjs `STEP_ON_READ`), never on
- * a timer, each poll 100 ms later on the queue's own clock (system.mjs `now`), and every item is due at every poll: a test
- * steps it with `until` and `polls` and waits for no clock. The fake
- * `gh` answers in the app's own process (`inProcess`), so a poll costs no process start (docs/plans/os-layer.md §2.4).
- */
 export const FAST = { PROJECT_BOARD_QUEUE_STEP: 'read', PROJECT_BOARD_QUEUE_TICK_MS: '50', PROJECT_BOARD_QUEUE_POLL_MS: '1', PROJECT_BOARD_QUEUE_SEEN_MS: '1' }
-/**
- * Every git the tests and the app run here (#1346): no automatic maintenance. Since git 2.29 a commit, merge or fetch may
- * start a detached `git maintenance run --auto` that goes on working in the checkout after the command returns, which
- * kept a test's folder busy for its cleanup on Windows (`EBUSY ... rmdir …\\work`, as #503 saw for fixture repositories).
- */
-/** A server that polls only at its start: what a test drives or reads, nothing moves under it */
 export const IDLE_SERVER = { PROJECT_BOARD_QUEUE_STEP: '', PROJECT_BOARD_QUEUE_TICK_MS: String(3_600_000) }
-/**
- * Without two tiers of CI unless a test asks for them (TIERS): the queue as a repository without them runs it, every
- * green run a full one. The tiers this repository has (project.json ci.fullTier) have tests of their own in project-board-queue-batches.test.ts.
- */
 export const NO_TIERS = { PROJECT_BOARD_CI_FULL_TIER: '' }
-/** Two tiers, landing only from a full run (`ci.landTier: full`), as before #1259 */
 export const TIERS = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOARD_CI_LAND_TIER: 'full' }
 export const NO_BATCH = { ...TIERS, PROJECT_BOARD_QUEUE_BATCH: 'off' }
-/** Two tiers, landing after the fast tier (#1259, this repository's project.json) */
 export const FAST_LAND = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOARD_CI_LAND_TIER: 'quick', PROJECT_BOARD_CI_QUICK_CHECKS: '["verify","windows tests"]' }
-/** Two tiers, landing after the fast tier with this repository's own quick checks (project.json ci.quickChecks) */
 export const REAL_QUICK = { PROJECT_BOARD_CI_FULL_TIER: 'full tier', PROJECT_BOARD_CI_LAND_TIER: 'quick' }
-/**
- * No checkout to merge a conflicting pull request in unless a test gives one (#1182): the queue would otherwise
- * merge in the checkout this app is committed in, whose remote is the real GitHub.
- */
 export const NO_CHECKOUT = { PROJECT_BOARD_QUEUE_CHECKOUT: '' }
-/** No main guard unless a test asks for it (#1259): it reads main's runs on its own clock */
 export const NO_GUARD = { PROJECT_BOARD_QUEUE_GUARD: 'off' }
-/** The board's own code is not compared with main unless a test asks for it (#2121): it would read the checkout the tests run from */
 export const NO_CODE_CHECK = { PROJECT_BOARD_CODE_DIR: '' }
 
 export function runtime(state?: Gh, env: Record<string, string> = {}, path: string[] = []) {
@@ -409,7 +368,6 @@ export async function call(name: string, args: Record<string, unknown> = {}) {
   if (!out.result) throw new Error(`${name} did not answer: ${out.status} ${out.error}`)
   return { text: resultText(out.result), isError: out.result.isError === true, data: out.result.structuredContent as any }
 }
-/** The fake gh's state (written whole by both sides, so never read half written) */
 export const gh = (): Gh => fake.state<Gh>()
 export const patchGh = (fn: (s: Gh) => void) => fake.patchState<Gh>(fn)
 export const writes = (): any[][] => gh().writes ?? []
@@ -421,22 +379,13 @@ export const queueFile = () => filesNamed(join(root, 'data'), 'merge-queue.json'
 export const queueOnDisk = () => JSON.parse(readFileSync(queueFile(), 'utf8'))
 export const notices = () => (queueOnDisk().events as { kind: string; notify: boolean; text: string; told?: boolean | 'failed'; repostedAt?: string; reposted?: 'failed' }[]).filter((e) => e.notify)
 
-/**
- * Steps the queue until `ok` holds: each merge_queue read is one poll (FAST), so nothing is waited for by the clock. At most
- * `most` of them. A poll is a call that runs the guard or a batch, many processes of its own: under load one takes 30 s or
- * more, so a time limit across the polls ended a wait for a state that was on its way (#1571). The only limit in time is
- * the test's own: a wait that is still going when little of it is left fails here, saying the state it last saw, instead of
- * as a bare "Test timed out". A step that hangs inside a poll ends in the test's limit.
- */
 export async function pollUntil<T>(step: () => Promise<T>, ok: (q: T) => boolean, what: string, most = 400, testEnds = Infinity): Promise<T> {
   for (let n = 0; ; n++) {
     const q = await step()
     if (ok(q)) return q
-    // `performance.now`, not `Date.now`: a clock a test fakes would end the wait early again
     if (n >= most || performance.now() > testEnds - 10_000) throw new Error(`not after ${n + 1} polls: ${what}: ${JSON.stringify(q)}`)
   }
 }
-/** When the running test ends by its own limit, on `performance.now`'s clock */
 export let testEnds = Infinity
 beforeEach(({ task }) => {
   testEnds = task.timeout ? performance.now() + task.timeout : Infinity
@@ -446,7 +395,6 @@ export async function polls(n = 10) {
   for (let i = 0; i < n; i++) await call('merge_queue', { all: true })
 }
 export const stateOf = (q: any, pr = 77) => q.queue.find((i: any) => i.pr === pr)?.state
-/** Waits for the queue to read the pull request `n` more times (a poll each), rather than for a time. */
 export async function morePolls(n = 2) {
   const reads = () => ghCalls().filter((a) => a[0] === 'pr' && a[1] === 'view').length
   const target = reads() + n
@@ -454,7 +402,6 @@ export async function morePolls(n = 2) {
 }
 
 
-/** A check of one run (its check suite), for a batch's run or a PR's own. */
 export const suiteCheck = (name: string, conclusion: string | null, id: number, suite: number, status?: string) => ({ ...ghCheck(name, conclusion, id), check_suite: { id: suite }, ...(status ? { status } : {}) })
 export const ownRun = (pr: number, head: string, id: number, suite: number, conclusion: string | null = null, attempt = 1) =>
   ghRun(conclusion, attempt, head, { id, head_branch: `feat/b${pr}`, check_suite_id: suite, ...(conclusion === null ? { status: 'queued' } : {}) })
@@ -462,11 +409,9 @@ export const ownChecks = (suite: number, conclusion: string | null) => [
   suiteCheck('verify', conclusion, suite * 10 + 1, suite, conclusion === null ? 'queued' : undefined),
   suiteCheck('windows tests', conclusion, suite * 10 + 2, suite, conclusion === null ? 'queued' : undefined),
 ]
-/** The batch branch's head after A then B are merged into it (the fake's merges answer `batch-<head>`). */
 export const BATCH_HEAD = `batch-${B}`
 export const batchRun = (conclusion: string | null, attempt = 1) => ghRun(conclusion, attempt, BATCH_HEAD, { id: 950, head_branch: 'queue/batch-1', event: 'workflow_dispatch', check_suite_id: 6000, html_url: `https://github.com/${R}/actions/runs/950` })
 export const batchChecks = (conclusion: string) => [suiteCheck('verify', 'success', 61, 6000), suiteCheck('windows tests', conclusion, 62, 6000)]
-/** #77 at A and #78 at B, their own runs queued behind others; CI on the batch passes. */
 export const batchState = (patch: Gh = {}) =>
   ghState({
     prs: { '77': ghPr(77, { headRefOid: A, mergeStateStatus: 'UNSTABLE' }), '78': ghPr(78, { headRefOid: B, mergeStateStatus: 'UNSTABLE' }) },
@@ -483,7 +428,6 @@ export const batchesOnDisk = () => (queueOnDisk().batches ?? []) as any[]
 export const batchEvents = () => (queueOnDisk().events as { kind: string; text: string }[]).filter((e) => e.kind === 'batch').map((e) => e.text)
 export const short2 = (w: any[]) => w.slice(0, 2).join(' ')
 
-/** Runs the watch command with the fake gh on its PATH; answers its exit code and output. */
 export function watch(args: string[]): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [WATCH, ...args], {
@@ -498,14 +442,12 @@ export function watch(args: string[]): Promise<{ code: number | null; out: strin
   })
 }
 
-/** The queue file as the queue left it: the items given (a merged one that landed a commit, say) */
 export function seedQueue(items: Record<string, unknown>[], guard?: Record<string, unknown>) {
   const dir = join(root, 'data', 'app-data', 'p1', 'project-board')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items, events: [], batches: [], batchSeq: 0, batchOff: null, ...(guard ? { guard } : {}) }))
 }
 
-/** The queue landed `commit` (as #90, for another session): the guard watches main once the queue has landed something */
 export const landed = (commit: string, guard?: Record<string, unknown>) =>
   seedQueue([{ repo: R, pr: 90, lowers: [], owner: 'other', state: 'merged', commit, title: 'feat(apps): change 90', updatedAt: new Date().toISOString(), reruns: {} }], guard)
 export const itemsOnDisk = () => (filesNamed(join(root, 'data'), 'merge-queue.json').length ? (queueOnDisk().items as any[]) : [])

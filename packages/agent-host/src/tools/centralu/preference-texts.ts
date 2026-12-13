@@ -4,18 +4,14 @@ import { cardWithdrawn, plainQuoted, cardDenied } from '../../kernel/tool-answer
 import { call } from '../../kernel/call-shape.js'
 import { notPlain } from './words.js'
 
-/** The preference commands' words (preferences.ts): what each change and read answers, and why one is refused */
-
 const onOff = (on: boolean) => (on ? 'on' : 'off')
 
-/** "Automatic updates" as Settings shows it: on when checking and applying both are, and which half is on otherwise */
 function automatic(s: Pick<UpdateStatus, 'auto' | 'autoApply'>): string {
   if (s.auto && s.autoApply) return 'on'
   if (!s.auto && !s.autoApply) return 'off'
   return s.auto ? 'off (checking is on, installing is off)' : 'off (installing is on, checking is off)'
 }
 
-/** The setting in a line */
 function autoCompactText(c: AutoCompact): string {
   if (!c.controlled) return "Centralu does not set when agents compact; each agent's own settings decide"
   const n = nudgeShares(c)
@@ -23,7 +19,6 @@ function autoCompactText(c: AutoCompact): string {
   return `agents compact at ${Math.round(c.share * 100)}% of the model's window, set by Centralu; a session at rest is compacted over ${Math.round(c.idleShare * 100)}%; ${nudge}`
 }
 
-/** The theme files in get_preferences: a line for all, and one in full when asked for */
 function themeFileLines(files: readonly ThemeFileEntry[], one?: string): string[] {
   const state = (f: ThemeFileEntry) => (f.broken ? ', unreadable' : f.problems.length ? `, ${f.problems.length} problems` : '')
   const lines = [
@@ -43,7 +38,6 @@ function themeFileLines(files: readonly ThemeFileEntry[], one?: string): string[
   return lines
 }
 
-/** The models chosen for started agents, in a line */
 function agentModelsText(models: UiPreferences['agentModels']): string {
   const parts = Object.entries(models ?? {}).flatMap(([tool, levels]) =>
     Object.entries(levels).flatMap(([level, c]) => (c ? [`${plainQuoted(tool, 80)} ${level}: ${plainQuoted(c.model, 200)}${c.effort ? ` (${plainQuoted(c.effort, 80)})` : ''}`] : [])),
@@ -59,7 +53,6 @@ const STAYS: Record<PreferenceStays, string> = {
   approvalAndSound: 'the approval notification and the sound stay on', approval: 'it keeps notifying', sound: 'the sound stays on', update: 'it stays off',
 }
 
-/** The preference commands' answers (`PreferencesTexts`); the host's lack of window calls is said once for every flow (texts.ts) */
 export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
   unread: (reason) => `Could not read the preferences: ${reason}`,
   settings: ({ prefs: p, levels, choices, files, themeFile, sleep, updates, versions }) => {
@@ -117,7 +110,6 @@ export const PREFERENCES_TEXTS: Omit<PreferencesTexts, 'noWindow'> = {
     const problems = f.problems.length ? ` Problems the reader found, skipped when applied: ${f.problems.map((x) => plainQuoted(x, 200)).join(' ')}` : ''
     return `Wrote the theme file ${plainQuoted(f.name)} [${f.id}] (${f.base}, ${Object.keys(f.tokens).length} tokens).${problems}`
   },
-  // What `prefs.set` left, for the fields this call set: the record the host wrote, not what was asked
   appearance: (now, set, theme) => {
     const parts: string[] = []
     if (theme) {

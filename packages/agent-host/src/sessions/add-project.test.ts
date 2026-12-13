@@ -12,12 +12,6 @@ import { CrossAdapter } from './cross-project.test-helpers.js'
 import { expectOnlyAssistantRuns, centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-/**
- * The Assistant's add_project and list_machines (#1220), on this computer: a folder that already exists becomes a
- * project only after the person's card, which shows what was found there; a missing path, a file or an existing
- * project is refused before any card; Allow registers it as the sidebar's Add project does. The linked-machine side is
- * in links/links.test.ts, with two real hosts.
- */
 let root: string
 let store: Store
 let events: NormalizedEvent[]
@@ -41,13 +35,11 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** The add-folder card standing in a session, if one is */
 function card(sessionId: string) {
   const pending = mgr.table.listSessions().find((s) => s.id === sessionId)?.pendingApproval
   return pending?.detail.kind === 'project_add' ? { requestId: pending.requestId, detail: pending.detail } : undefined
 }
 
-/** add_project as the Assistant reaches it: a command of its `centralu` tool */
 function addProject(orcId: string, args: Record<string, unknown>) {
   return centraluOutcome(mgr, orcId, { action: 'add_project', args })
 }
@@ -84,7 +76,6 @@ describe('add_project on this computer', () => {
     expect(listed.map((p) => [p.path, p.name, p.trusted])).toEqual([[site, 'site', false]])
     expect(r.text).toContain(`site (p_${listed[0]!.id.slice(0, 8)})`)
     expect(r.text).toContain(JSON.stringify(site))
-    // The windows hear which project it is, to ask about its trust as the sidebar's Add project does
     expect(events).toContainEqual({ type: 'projects_changed', added: listed[0]!.id })
   })
 
@@ -92,7 +83,6 @@ describe('add_project on this computer', () => {
     const plain = join(root, 'Plain')
     mkdirSync(plain)
     const orc = await mgr.assistantSlot.assistant()
-    // A trailing separator, as a person or a model may type it
     const call = addProject(orc.id, { path: `${plain}/` })
     await eventually(() => !!card(orc.id))
     expect(card(orc.id)!.detail).toMatchObject({ path: plain, git: false, origin: null })
@@ -100,7 +90,6 @@ describe('add_project on this computer', () => {
     mgr.inputs.respondApproval(orc.id, card(orc.id)!.requestId, 'allow')
     expect((await call).isError).toBeFalsy()
     const [added] = (await rpc('projects.list', {})) as { id: string; path: string; trusted: boolean }[]
-    // The sidebar's call for the same folder finds that project, as it would one it had added itself
     expect(await rpc('projects.add', { path: plain })).toMatchObject({ id: added!.id, path: added!.path, trusted: false })
   })
 
@@ -255,7 +244,6 @@ describe('who may call them', () => {
     }
     expect(card(s.id)).toBeUndefined()
     expect(((await rpc('projects.list', {})) as unknown[]).length).toBe(1)
-    // The same calls from the Assistant run: its card stands, and the machine list answers
     const orc = await mgr.assistantSlot.assistant()
     const call = addProject(orc.id, { path: other })
     await eventually(() => !!card(orc.id))

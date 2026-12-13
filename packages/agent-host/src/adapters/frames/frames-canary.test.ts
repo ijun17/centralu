@@ -23,13 +23,6 @@ import { CODEX_RECORDINGS } from '../codex/recorded.test-helpers.js'
 import { recordedFolders } from './replay.test-helpers.js'
 import { scenariosFor } from './scenarios.test-helpers.js'
 
-/**
- * The recordings' canary (#1498 step 3, `scripts/frames-canary.mts`): what decides, without an agent's judgement, whether a new CLI
- * version needs more re-recorded than a few representative scenarios. It compares each scenario with itself on the earlier
- * version by what the adapter depends on (kinds, fields, the fields it reads, their types, the values it tells apart, the order
- * within a turn), never by text, ids or timing, so two runs that differ only in what the model said read the same.
- */
-
 const recorded = (version: string, name: string) => readFrames(`${CLAUDE_RECORDINGS}/claude-code-${version}/${name}.jsonl`)
 const claude = RULES.claude!
 
@@ -42,7 +35,6 @@ const stop = (reason: string | null): Frame => ({ dir: 'in', msg: { type: 'strea
 const thought: Frame = { dir: 'in', msg: { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'hm' }] } } }
 const status: Frame = { dir: 'in', msg: { type: 'system', subtype: 'status', status: 'requesting' } }
 
-/** A comparison with Claude Code's rules, as the canary makes it */
 const diff = (before: readonly Frame[], now: readonly Frame[], o: { scenario?: string; known?: Set<string>; rules?: Rules } = {}) =>
   diffShapes(shapeOf(before, o.rules ?? claude), shapeOf(now, o.rules ?? claude), { rules: o.rules ?? claude, unread: unreadKinds('claude', CLAUDE_LIMITATIONS), ...o })
 
@@ -52,7 +44,6 @@ describe('the shape of a recording', () => {
     expect(frameKind(delta('x'))).toBe('in stream_event:content_block_delta/text_delta')
     expect(frameKind({ dir: 'out', msg: { request_id: 'rid-1', type: 'control_request', request: { subtype: 'initialize' } } })).toBe('out control_request:initialize')
     expect(frameKind({ dir: 'exit', msg: { code: 0, sig: null } })).toBe('exit')
-    // Codex's JSON-RPC: a request by its method and item, its answer by the method it answers
     const methods = new Map<string, string>()
     expect(frameKind({ dir: 'out', msg: { id: 7, method: 'turn/start', params: {} } }, methods)).toBe('out turn/start')
     expect(frameKind({ dir: 'in', msg: { id: 7, result: { turn: {} } } }, methods)).toBe('in result:turn/start')
@@ -91,14 +82,12 @@ describe('the shape of a recording', () => {
     expect(differs(diff([task({ last_tool_name: 'Bash' })], [task({})]))).toBe(true)
     expect(differs(diff([result(0.001), { dir: 'exit', msg: {} }], [result(0.001)]))).toBe(false)
     const commands: Frame = { dir: 'in', msg: { type: 'system', subtype: 'commands_changed', commands: [] } }
-    // Dropped by the adapter (its surface's limitations) and ignored on purpose (optional in the rules): neither counts as gone
     expect(unreadKinds('claude', CLAUDE_LIMITATIONS)).toContain('in system:memory_recall')
     expect(diff([commands, result(0.001)], [result(0.001)]).gone).toEqual([])
     const recall: Frame = { dir: 'in', msg: { type: 'system', subtype: 'memory_recall', memories: [] } }
     expect(diff([recall, result(0.001)], [result(0.001)]).gone).toEqual([])
     const inputs = (id: string): Frame => ({ dir: 'in', msg: { type: 'result', subtype: 'success', modelUsage: { 'claude-haiku-5-5': { costUSD: 1 } }, wire_tool_inputs: { [id]: { command: 'ls' } } } })
     expect(differs(diff([inputs('toolu_01QjToWWW6xXUPcfZfSq8ffz')], [inputs('toolu_012DA1wgjh8WkTFgknrUwnbh')]))).toBe(false)
-    // The servers a run had: their fields are not gone when the list is empty now, and are when its items lack them
     const init = (servers: unknown[]): Frame => ({ dir: 'in', msg: { type: 'system', subtype: 'init', mcp_servers: servers } })
     expect(differs(diff([init([{ name: 'a', status: 'connected' }])], [init([])]))).toBe(false)
     expect(diff([init([{ name: 'a', status: 'connected' }])], [init([{ status: 'connected' }])]).fields[0]?.gone).toEqual(['mcp_servers[].name'])
@@ -137,13 +126,11 @@ describe('each scenario compared with itself', () => {
 
 describe('what the adapter depends on', () => {
   it('counts a field the adapter reads gone from every frame, though not every earlier frame had it', () => {
-    // Only the message that starts a turn names the input it runs for
     const before = [prompt('a'), start('u1'), stop('end_turn'), start(), stop('end_turn'), result(0)]
     const now = [prompt('a'), start(), stop('end_turn'), start(), stop('end_turn'), result(0)]
     const d = diff(before, now)
     expect(d.read).toEqual([{ kind: 'in stream_event:message_start', fields: ['user_message_uuid'] }])
     expect(differs(d)).toBe(true)
-    // The same for a field the adapter does not read is a run's choice
     expect(differs(diff(before, now, { rules: { ...claude, read: {} } }))).toBe(false)
   })
 
@@ -158,10 +145,8 @@ describe('what the adapter depends on', () => {
     const d = diff([stop('end_turn'), stop('tool_use')], [stop('end_turn'), stop('model_context_window_exceeded')])
     expect(d.values).toEqual([{ kind: 'in stream_event:message_delta', field: 'event.delta.stop_reason', added: ['model_context_window_exceeded'] }])
     expect(differs(diff([stop('end_turn'), stop('tool_use')], [stop('end_turn')]))).toBe(false)
-    // The behavior Centralu answers a permission request with
     const answer = (behavior: string): Frame => ({ dir: 'out', msg: { type: 'control_response', response: { subtype: 'success', response: { behavior } } } })
     expect(diff([answer('allow'), answer('deny')], [answer('allow'), answer('ask')]).values).toEqual([{ kind: 'out control_response:success', field: 'response.response.behavior', added: ['ask'] }])
-    // A field outside the list may take any value
     const task = (s: string): Frame => ({ dir: 'in', msg: { type: 'system', subtype: 'task_progress', last_tool_name: s } })
     expect(differs(diff([task('Bash')], [task('Read')]))).toBe(false)
   })
@@ -171,7 +156,6 @@ describe('what the adapter depends on', () => {
     const asked: Frame = { dir: 'in', msg: { type: 'control_request', request_id: 'r', request: { subtype: 'can_use_tool', tool_name: 'Bash' } } }
     const d = diff([prompt('a'), asked, tool, result(0)], [prompt('a'), tool, asked, result(0)])
     expect(d.order).toEqual([{ turn: 1, before: ['out user:text', 'in control_request:can_use_tool', 'in user:tool_result', 'in result:success'], now: ['out user:text', 'in user:tool_result', 'in control_request:can_use_tool', 'in result:success'] }])
-    // Text said before a call, and after it: no one place
     expect(differs(diff([prompt('a'), delta('x'), asked, delta('y'), result(0)], [prompt('a'), asked, delta('x'), delta('y'), result(0)]))).toBe(false)
     const limit: Frame = { dir: 'in', msg: { type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } } }
     expect(differs(diff([prompt('a'), limit, asked, result(0)], [prompt('a'), asked, limit, result(0)]))).toBe(false)
@@ -205,7 +189,6 @@ describe('what the canary asks to re-record', () => {
       ['plan', shape([{ dir: 'out', msg: { type: 'control_request', request: { subtype: 'interrupt' } } }])],
       ['web', shape([stop('end_turn')])],
     ])
-    // A new stop reason is the thinking scenario's own: the other recordings with a message_delta still hold
     expect(toRerecord(diffs, earlier)).toEqual(['basic', 'thinking', 'tools'])
   })
 
@@ -235,7 +218,6 @@ describe('the canary scenarios', () => {
     const now = new Map(CANARY.claude!.map((n) => [n, shapeOf(recorded('2.1.316', n), claude)]))
     for (const [n, d] of compareVersions(earlier, now, { rules: claude, unread: unreadKinds('claude', CLAUDE_LIMITATIONS) })) expect(d, n).toMatchObject({ gone: [], added: [], fields: expect.anything(), read: [], types: [], values: [], order: [] })
     expect(toRerecord(compareVersions(earlier, now, { rules: claude, unread: unreadKinds('claude', CLAUDE_LIMITATIONS) }), earlier)).toEqual([])
-    // And tell two scenarios apart
     expect(differs(diff(recorded('2.1.296', 'basic'), recorded('2.1.296', 'approval')))).toBe(true)
   })
 

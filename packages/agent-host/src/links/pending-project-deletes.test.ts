@@ -3,12 +3,6 @@ import type { HeadersMirror, PendingProjectDelete } from './link-deps.js'
 import { heldProjectDeletes } from './links-world.test-helpers.js'
 import { PendingProjectDeletes, TRIES } from './pending-project-deletes.js'
 
-/**
- * The deletes a hub owes one linked machine (#2330), on their own: what is kept, what the hub's lists lose at once, and
- * what each answer of the machine does to the entry. Two real hosts are in away-project-delete.test.ts.
- */
-
-/** A mirror in memory, both machines' lists in it */
 function mirrorOf(lists: Record<string, { sessions: unknown[]; projects: unknown[] }>): HeadersMirror {
   return {
     read: (machine, kind) => lists[machine]?.[kind] ?? null,
@@ -42,7 +36,6 @@ function world() {
       machine,
       list,
       mirror,
-      // As the connection does for the machine's own event: the mirror follows, then the windows are told
       heard: (e) => {
         if (e.type === 'session_deleted') mirror.removeSession(id, e.sessionId)
         heard.push(e)
@@ -62,10 +55,8 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     m1.deletes.keep('p1')
     expect(list.read()).toEqual([{ machine: 'm1', projectId: 'p1', name: 'Shop', at: expect.any(Number) }])
     expect(lists.m1).toEqual({ projects: [{ id: 'p2', name: 'Blog' }], sessions: [{ id: 's2', projectId: 'p2' }] })
-    // Each session as the machine would have said it, then the projects: the windows drop the rows and read the list again
     expect(m1.heard).toEqual([{ type: 'session_deleted', sessionId: 's1' }, { type: 'session_deleted', sessionId: 's3' }, { type: 'projects_changed' }])
     expect(m1.lines).toEqual(['[links] Desk: project "Shop" was deleted here while it is away; it is deleted there when the link is back'])
-    // Another machine's project of the same id is its own
     expect(lists.m2.projects).toHaveLength(1)
     expect(m2.deletes.any).toBe(false)
     expect(m1.deletes.any).toBe(true)
@@ -78,7 +69,6 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     m1.deletes.keep('p2')
     m1.deletes.keep('p1')
     expect(owed()).toEqual(['m1.p1', 'm2.p1', 'm1.p2'])
-    // The second ask found the project gone from the hub's list already: the entry and the log keep the name it was deleted under
     expect(list.read()[0]).toMatchObject({ name: 'Shop' })
     expect(m1.lines.at(-1)).toBe('[links] Desk: project "Shop" was deleted here while it is away; it is deleted there when the link is back')
     m1.deletes.forget()
@@ -108,7 +98,6 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     ])
   })
 
-  /** Asks the machine once: `answer` throws what the machine answered a project's delete with */
   const ask = (m: ReturnType<typeof world>['m1'], answer: (projectId: string) => void, linkUp = true) => {
     const asked: string[] = []
     return m.deletes
@@ -130,14 +119,12 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     expect(await ask(m1, (id) => (id === 'p1' ? busy() : undefined))).toEqual(['p1', 'p2'])
     expect(owed()).toEqual(['m1.p1'])
     expect(m1.deletes.any).toBe(true)
-    // Asked and failed: the next try is after a pause, not at once (`readLists`)
     expect(m1.deletes.unasked).toBe(false)
     expect(m1.lines[2]).toBe('[links] Desk: could not delete project "Shop", as asked here while it was away: database is locked. It is asked again')
     expect(m1.told).toEqual([])
     const heard = m1.heard.length
     expect(await ask(m1, () => {})).toEqual(['p1'])
     expect(owed()).toEqual([])
-    // The machine's lists had it again meanwhile
     expect(m1.heard.slice(heard)).toEqual([{ type: 'projects_changed' }])
     expect(m1.lines.at(-1)).toBe('[links] Desk: deleted project "Shop", as asked here while it was away')
   })
@@ -147,7 +134,6 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     m1.deletes.keep('p1')
     const { at } = list.read()[0]!
     for (let i = 1; i < TRIES; i++) await ask(m1, busy)
-    // A link that went before the answer is no try
     await ask(m1, busy, false)
     expect(owed()).toEqual(['m1.p1'])
     expect(m1.told).toEqual([])
@@ -155,13 +141,11 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     expect(owed()).toEqual([])
     expect(m1.told).toEqual([
       {
-        // The machine's reason is in the log line only
         text: `Couldn't delete "Shop" on Desk, so it's back in the list. Delete it again to try once more.`,
         key: `project-delete:m1:p1:${at}`,
       },
     ])
     expect(m1.lines.at(-1)).toBe('[links] Desk: could not delete project "Shop", as asked here while it was away: database is locked. The project is listed again')
-    // Deleted again later, it has its tries again
     m1.deletes.keep('p1')
     await ask(m1, busy)
     expect(owed()).toEqual(['m1.p1'])
@@ -209,7 +193,6 @@ describe('the deletes a hub owes a linked machine (#2330)', () => {
     }, () => true)
     expect(asked).toEqual(['p1'])
     expect(owed()).toEqual(['m1.p2'])
-    // The lists are read again at once for it (`readLists`)
     expect(m1.deletes.unasked).toBe(true)
   })
 })

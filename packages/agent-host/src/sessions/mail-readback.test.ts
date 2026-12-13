@@ -1,8 +1,3 @@
-/**
- * The catch-up at a wake after a restart, over a whole host and the Claude reader: a mail wake that was accepted and whose
- * answer the host did not record is in the CLI's record, and what the catch-up stores of it must not read as the person's
- * message (docs/plans/mailbox.md §9.2). The record is `getSessionMessages` as the SDK returns it.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { AdapterCapabilities, NormalizedEvent, ToolName } from '@cc/protocol'
@@ -60,7 +55,7 @@ describe('the catch-up after a restart with a mail wake in the CLI’s record', 
     const call = createRpcHandler(first, adapters)
     const p = (await trustedProject(call, tmpdir())) as { id: string }
     const s = (await call('agents.createSession', { projectId: p.id, cwd: tmpdir(), tool: 'claude' })) as { id: string }
-    await first.tenure.disposeAll() // The host went down: the record exists, the process does not
+    await first.tenure.disposeAll()
 
     const second = testHost(store, adapters, (e) => events.push(e))
     await createRpcHandler(second, adapters)('agents.send', { sessionId: s.id, text: 'continue' })

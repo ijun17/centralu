@@ -11,17 +11,12 @@ import { INDENT, rowButton } from '../layout.js'
 import { GroupToggle } from '../rows/GroupToggle.jsx'
 import { foldKeys } from '../rows/groupFold.js'
 
-/**
- * An app row (M4 B-2): a session row's shape with a window icon for a mark. Status is one word at the right, none for
- * idle, running or stopped (an app stops when idle), so "failed" stands out. An app that cannot open has its mark dimmed.
- */
 const APP_HINT: Partial<Record<ExternalAppStatus, string>> = {
   starting: 'starting',
   crashed: 'crashed',
   failed: 'failed',
   untrusted: 'not trusted',
   invalid: 'invalid',
-  // An imported app an older host has not had turned on (M4 E-3)
   unconfirmed: 'not enabled',
 }
 
@@ -32,27 +27,21 @@ export function AppRow({
   onFold,
 }: {
   app: ExternalCatalogApp
-  /** The sessions this app owns: what its chevron folds (#666) */
   sessions: SessionSummary[]
   folded: boolean
   onFold: (folded: boolean) => void
 }) {
   const openApp = useStore((s) => s.openApp)
   const stopApp = useStore((s) => s.stopApp)
-  // A linked machine's user-folder app (#82, remote-hub.md §11) names its machine; a project app's id already does
   const remote = isRemoteUserApp(app.info)
   const machine = remote ? (app.info.machine ?? null) : null
-  // Lit only while its screen is shown, as a session row (useSelectedSessionId)
   const active = useStore(
     (s) => s.view === 'app' && !!s.focusedApp && appKeyOf(s.focusedApp.projectId, s.focusedApp.appId, s.focusedApp.machine) === app.key,
   )
-  // `sessions` are picked by the caller, by machine too (#82): a machine-less filter here would take another machine's session
   const waitsForYou = appSessionsNeedAttention(sessions)
-  // An app running background work (#1236) has Stop on its row; what it does is the icon's tooltip, not text (#1928)
   const busy = app.info.status === 'running' && app.info.busy ? `Running: ${app.info.busy}` : null
   const hint = waitsForYou ? 'asks you' : APP_HINT[app.info.status]
   const projectId = app.projectId
-  // Dimmed while its machine is not connected (#734)
   const away = useStore((s) => isAway({ machine }, s.machines))
   const { ref: badgePlace, at: badgeAt } = useBadgePlace()
   return (
@@ -60,10 +49,6 @@ export function AppRow({
       className={`relative ${INDENT[1]} pr-1.5 ${away ? 'opacity-60' : ''}`}
       data-level={1}
       data-folded={folded || undefined}
-      /*
-        Onto the grid (#288) or its project screen (#203). A user-folder app carries no project type, so every project
-        screen refuses it. Another machine's app too (#82, remote-hub.md §11.8).
-      */
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(APP_MIME, app.key)
@@ -89,7 +74,6 @@ export function AppRow({
         title={app.status.reason ?? app.info.description ?? undefined}
         className={rowButton(active, busy ? 'pr-9' : 'pr-3')}
       >
-        {/* The tool chip's width (17px), so names start in one column */}
         <span className={`flex size-[17px] shrink-0 items-center justify-center ${app.status.runnable ? '' : 'opacity-50'}`}>
           <AppIcon />
         </span>
@@ -106,7 +90,6 @@ export function AppRow({
         )}
       </button>
       {busy && (
-        // A sibling of the row: a button inside a button is neither valid nor reachable by keyboard
         <span className="absolute right-2 top-1/2 flex -translate-y-1/2">
           <IconButton
             label={`Stop ${app.title}: running ${app.info.busy}. It starts again the next time something needs it`}

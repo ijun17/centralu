@@ -5,7 +5,6 @@ import { isMissing } from '../os/errors.js'
 import { isInside as rulesIsInside, pathKey } from '../os/rules.js'
 import { shareRoot, walkLinks, walkLinksSync, type LinkWalk } from './link-walk.js'
 
-/** This OS's path rules */
 const nativePath: PlatformPath = sep === '\\' ? win32 : posix
 const windows = sep === '\\'
 
@@ -37,11 +36,6 @@ export function isMissingPathError(error: unknown): error is MissingPathError {
   return error instanceof MissingPathError
 }
 
-/**
- * The stats are bigint ones so that `dev` and `ino` can be compared as they are (#368). On NTFS a
- * file id is 64 bits and above 2^53, and as a Number two different files can come out equal: the
- * identity checks in fs.ts then let a swapped file through.
- */
 export async function assertExistingPath(root: string, rel: string): Promise<BigIntStats> {
   const result = await walkPath(root, rel, 'existing')
   if (!result.exists) throw new MissingPathError(rel)
@@ -102,8 +96,6 @@ async function walkPath(root: string, rel: string, mode: WalkMode): Promise<Walk
 }
 
 function walkPathSync(root: string, rel: string, mode: WalkMode): WalkResult {
-  // .native, as the async walk's realpath is (#849): the JS one keeps a Windows short name (`RUNNER~1`) as given, while a
-  // link's target comes back in full, so every link under a root spelled short was refused as leaving it
   const rootReal = realpathSync.native(root)
   let current = rootReal
   const parts = pathParts(root, rel)
@@ -142,20 +134,6 @@ function walkPathSync(root: string, rel: string, mode: WalkMode): WalkResult {
   return { stats: statSync(current), exists: true }
 }
 
-/**
- * The segments to walk. **`..` is folded first, by the same `resolve()` as `safeJoin`: the string that is checked has to
- * be the string that is used.** Split as given, `..` is climbed **after** following a symlink, while the syscall's path
- * folds it first; when a link's target sits deeper than the link, `link/../evil` checks one path and opens another:
- *
- *   root/link -> root/sub/deep      the link's target sits deeper than the link itself
- *   root/sub/evil/                  the bait the guard ends up walking
- *   root/evil -> /wherever          where it actually opens
- *
- * (measured: listing, creating, exfiltrating and watching outside the project). A `..` left after folding (`../outside`)
- * is refused by the walking side's `checkedParent`. **Windows (#14):** `relative()` answers an absolute path for another
- * drive or a UNC share (`D:\secret`, `\\evil\share\x`), whose segments would be walked inside the root: refused here by
- * name (hardening; callers hand in checked paths). `p` is a parameter only so the Windows rules can be tested on any OS.
- */
 export function pathParts(root: string, rel: string, p: PlatformPath = nativePath): readonly string[] {
   const rootResolved = p.resolve(root)
   const path = p.relative(rootResolved, p.resolve(rootResolved, rel || '.'))
@@ -164,22 +142,10 @@ export function pathParts(root: string, rel: string, p: PlatformPath = nativePat
   return path.split(separator).filter((part) => part.length > 0 && part !== '.')
 }
 
-/**
- * Whether `candidate` is `root` or lies inside it, judged by segment (#428): `/a/wt-old` is not inside `/a/wt`, and a
- * name that only starts with two dots (`..cache`) is. This is the OS layer's one rule (`isInside` in `os/rules.ts`), for
- * the family of `p`: on Windows by NTFS's own case folding, which tells the Kelvin sign from `k` where Node's `relative()`
- * does not, and another drive or a UNC share is outside. Both are taken as given: canonicalize them first
- * (`canonicalPath`) wherever a link, a short name or a symlinked root could make one path look like two.
- */
 export function isInside(root: string, candidate: string, p: PlatformPath = nativePath): boolean {
   return rulesIsInside(root, candidate, p.sep === '\\' ? 'windows' : 'posix')
 }
 
-/**
- * A path resolved through the nearest folder that exists, so a folder not made yet still compares with its parent's
- * real path. `realpathSync.native` gives the real spelling: the long name for a Windows short one (`RUNNER~1`) and the
- * case on disk on a case-insensitive volume, where the JS `realpathSync` keeps the spelling it was given.
- */
 export function canonicalPath(path: string): string {
   const full = resolve(path)
   try {
@@ -190,7 +156,6 @@ export function canonicalPath(path: string): string {
   }
 }
 
-/** A key every spelling of one path shares, a short name and a link included: `canonicalPath` by the OS's rule (`pathKey` in os/rules.ts) */
 export function canonicalKey(path: string): string {
   return pathKey(canonicalPath(path), windows ? 'windows' : 'posix')
 }
@@ -205,28 +170,11 @@ function assertInside(rootReal: string, candidate: string): void {
   if (!isInside(rootReal, candidate)) throw new UnsafePathError('Path is outside the project')
 }
 
-/**
- * Windows: where an entry `lstat` did not call a link really is, which has to be inside the project as well. libuv
- * calls a reparse point a link only when it can read the target, and `lstat` follows any other: a junction to a volume
- * path (`\\?\Volume{…}\outside`), which anyone can make without a privilege, came back as a plain folder, and the walk
- * went on inside it as if it were in the project while every call after the guard went where it leads. Measured on
- * Windows 11 (#849 follow-up): the file tree listed the outside folder and a dropped file was written there. A junction
- * never leads off the machine (Windows does not follow a mount point to a share), so this realpath connects nowhere.
- */
 function realInside(rootReal: string, real: string): string {
   assertInside(rootReal, real)
   return real
 }
 
-/**
- * Windows: refuses a link before anything follows it, when it or a link after it leads to another machine
- * (`docs -> \\host\share`, or a chain of local links ending in one), or when where it leads cannot be checked
- * (`link-walk.ts`). `realpath` followed it to see whether it stayed inside, and following it is already the
- * connection: Windows opens the share over SMB and offers that machine the person's sign-in, so a repository could
- * plant one for the file tree to open. Measured on Windows 11 (#849 follow-up): realpath answered the share's path,
- * about a second later, before the guard refused it as outside the project. A project that is itself on a share keeps
- * its links on that share (pnpm's junctions, an app folder's links): the walk takes that one share as home.
- */
 function offMachine(walk: LinkWalk): void {
   if (walk.ok) return
   throw new UnsafePathError(walk.reason === 'elsewhere' ? `Path leads off this machine (${walk.why})` : `Path cannot be checked: ${walk.why}`)

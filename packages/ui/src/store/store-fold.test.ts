@@ -4,10 +4,6 @@ import { resetStore } from './store.test-helpers.js'
 
 beforeEach(resetStore)
 
-/*
- * The runs of thinking and tool calls the person opened (#2007) are kept per session in the store, not in the fold
- * line: the virtual list detaches a row and draws it again, and a session is left and come back to.
- */
 describe('foldOpen', () => {
   it('opens a run by the keys of its rows and folds it again, per session', () => {
     const { setFoldOpen } = useStore.getState()

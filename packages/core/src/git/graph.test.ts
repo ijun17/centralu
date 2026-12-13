@@ -25,22 +25,18 @@ describe('layoutCommits', () => {
   })
 
   it('a parent outside the window keeps holding its lane — history does not end there', () => {
-    const rows = layoutCommits([c('b', 'a')]) // a is not in the list
+    const rows = layoutCommits([c('b', 'a')])
     expect(rows[0]!.below).toEqual([0])
   })
 
   it('a merge branches off into a side lane and joins back', () => {
-    // m ─┬─ main(x) ─┐
-    //    └─ side(y) ─┴─ base(z)
     const rows = layoutCommits([c('m', 'x', 'y'), c('x', 'z'), c('y', 'z'), c('z')])
 
     const [m, x, y, z] = rows as [(typeof rows)[0], (typeof rows)[0], (typeof rows)[0], (typeof rows)[0]]
     expect(m.lane).toBe(0)
-    // The first parent continues its own lane; only the second parent branches off to the side
     expect(m.edges).toEqual([0, 1])
     expect(x.lane).toBe(0)
     expect(y.lane).toBe(1)
-    // When the two branches point at the same parent, they merge into one instead of making a new lane
     expect(y.edges).toEqual([0])
     expect(z.lane).toBe(0)
     expect(laneCount(rows)).toBe(2)
@@ -48,20 +44,16 @@ describe('layoutCommits', () => {
 
   it('a lane that branched off is empty again once merged, and the next branch reuses it', () => {
     const rows = layoutCommits([c('m', 'x', 'y'), c('x', 'z'), c('y', 'z'), c('z')])
-    // Only lane 0 comes down into the z row — lane 1 already joined at y and is gone
     expect(rows[3]!.above).toEqual([0])
   })
 
   it('two children pointing at the same parent leave only one lane (no ghost lane)', () => {
-    // Two heads that have the same parent
     const rows = layoutCommits([c('h1', 'p'), c('h2', 'p'), c('p')])
     expect(rows[2]!.lane).toBe(0)
-    // No lane may be left after p
     expect(rows[2]!.below).toEqual([])
   })
 
   it('no ghost lane is left when a parent comes before its child (dates out of order after a rebase)', () => {
-    // A non-topological order with p drawn above c — c's parent p is already drawn, so it must not get a lane
     const rows = layoutCommits([c('p'), c('c', 'p')])
     expect(rows[1]!.below).toEqual([])
     expect(rows[1]!.edges).toEqual([])
@@ -69,10 +61,8 @@ describe('layoutCommits', () => {
   })
 
   it('a merge makes no new lane when its second parent has already been drawn', () => {
-    // A non-topological order where y comes before the merge m
     const rows = layoutCommits([c('y', 'z'), c('m', 'x', 'y'), c('x', 'z'), c('z')])
     const bottom = rows.at(-1)!
-    // No lane may be left once z is drawn — no ghost lane waiting for y
     expect(bottom.below).toEqual([])
   })
 

@@ -2,9 +2,6 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { emit } from '@tauri-apps/api/event'
 import type { ShellHostBuild } from '@cc/platform/tauri'
 
-// Only the shell boundary is mocked: main.tsx boots the real Tauri platform and DesktopRoot.
-// No host is started and no real data or OS APIs are used.
-// A window of a newer build attached to a keeper of an older one, as after an update applied by hand (e2e/relaunch.spec.ts)
 let build: ShellHostBuild = {
   mode: 'keeper', sameBuild: false, keeperSameBuild: false, stopsForUpdate: true, busy: true,
   app: { commit: 'new', version: `0.1.0-beta.${20}` },
@@ -14,9 +11,7 @@ let build: ShellHostBuild = {
 const params = new URLSearchParams(location.search)
 if (params.get('busy') === 'no') build.busy = false
 if (params.get('keeper') === 'earlier') build.stopsForUpdate = false
-/** The restart requests the window sent */
 const calls: string[] = []
-/** Every command the window asked the shell, in order */
 const asked: string[] = []
 let requestError: string | null = null
 const report = async (patch: Partial<ShellHostBuild>) => {

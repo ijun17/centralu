@@ -9,24 +9,6 @@ import { attachWorld, type AttachWorld } from '../../apps/session-apps.test-help
 import type { SessionHandle } from '../contract.js'
 import { servedTools } from '../../tools/runner.js'
 
-/**
- * The tool prefix of a Claude session does not move while the session lives (#513).
- *
- * The prompt cache reuses a request's prefix only while it is byte-identical, and the request's tool
- * list comes first: a tool definition that appears or leaves mid-session makes everything after it be
- * written to the cache again. What Claude Code puts in that list is every MCP tool marked
- * `anthropic/alwaysLoad`; the rest are names announced in the conversation and loaded through tool
- * search (measured against the real CLI with `scripts/measure-tools.mts`, dry, docs/tool-cost.md).
- * So the resident prefix this host controls is the set of alwaysLoad tools across the session's
- * servers, read here the way the CLI reads it: `tools/list` on each server.
- *
- * Since #2231 an app is never a server of the session: it is reached through Centralu's `app` tool,
- * so attaching or detaching one changes no server and no tool.
- *
- * The only fake is `query`, as in apps.test.ts: the servers are the real ones the adapter builds,
- * and the apps are real fixture processes.
- */
-
 const captured = vi.hoisted(() => ({
   options: null as Record<string, unknown> | null,
 }))
@@ -36,7 +18,6 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importActual) => ({
   query: (args: { options: Record<string, unknown> }) => {
     captured.options = args.options
     return {
-      // A stream that never says anything: the servers are what this test reads, not messages
       [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<unknown>>(() => {}) }),
       interrupt: async () => {},
       close: () => {},
@@ -55,7 +36,6 @@ type ServerConfig = { instance: { connect(t: unknown): Promise<void> } }
 let w: AttachWorld
 let hub: SessionAppsHub
 let handle: SessionHandle | null = null
-/** One CLI-side connection per server object: a server connects once, as it does to the CLI */
 let lists: WeakMap<object, () => Promise<ListedTool[]>>
 
 const READER: AppSessionKey = { id: 'claude-reader', kind: 'worker', projectId: 'p1' }
@@ -74,7 +54,6 @@ async function start(): Promise<void> {
   )
 }
 
-/** `tools/list` on a server, as the CLI asks it */
 async function listTools(config: ServerConfig): Promise<ListedTool[]> {
   const known = lists.get(config)
   if (known) return known()
@@ -105,7 +84,6 @@ async function listTools(config: ServerConfig): Promise<ListedTool[]> {
   return list()
 }
 
-/** The resident prefix of a server set: every tool the CLI would keep in the request's tool list, in server order */
 async function residentPrefix(servers: Record<string, unknown>): Promise<string> {
   const resident: unknown[] = []
   for (const [name, config] of Object.entries(servers).sort(([a], [b]) => a.localeCompare(b))) {
@@ -116,7 +94,6 @@ async function residentPrefix(servers: Record<string, unknown>): Promise<string>
   return JSON.stringify(resident)
 }
 
-/** Every tool a server set offers, loaded or not, as the CLI lists them */
 async function everyTool(servers: Record<string, unknown>): Promise<string> {
   const all: unknown[] = []
   for (const [name, config] of Object.entries(servers).sort(([a], [b]) => a.localeCompare(b))) {
@@ -126,7 +103,6 @@ async function everyTool(servers: Record<string, unknown>): Promise<string> {
 }
 
 const initial = () => (captured.options?.mcpServers ?? {}) as Record<string, unknown>
-/** The apps the session's attachment has now */
 const attached = () => hub.liveFor(READER.id)?.current().map((a) => a.server) ?? []
 
 beforeEach(() => {
@@ -149,7 +125,6 @@ describe('the resident tool prefix of a Claude session', () => {
   it("holds an ordinary session's tools, every one loaded, and no app's", async () => {
     await start()
     const prefix = JSON.parse(await residentPrefix(initial())) as { name: string }[]
-    // Nothing waits behind tool search (#2633): the resident prefix is every tool the session is served
     expect(prefix.map((t) => t.name)).toEqual(['mcp__centralu__mail', 'mcp__centralu__sessions', 'mcp__centralu__app'])
     expect((await listTools(initial()['centralu'] as ServerConfig)).map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
   })
@@ -157,7 +132,6 @@ describe('the resident tool prefix of a Claude session', () => {
   it('has no app server, and every tool it offers stays byte-identical when an app is attached and detached', async () => {
     await start()
     const options = captured.options
-    // The session's own app is reached through `app`, not as a server of its own
     expect(attached()).toEqual(['app-notes'])
     expect(Object.keys(initial())).toEqual(['centralu'])
     const before = await everyTool(initial())
@@ -165,12 +139,10 @@ describe('the resident tool prefix of a Claude session', () => {
     w.plant('p1', 'later')
     w.rt.refresh()
     await kit.until(attached, (s) => s.includes('app-later'))
-    // The same query and the same server objects: nothing was restarted or swapped in for it
     expect(captured.options).toBe(options)
     expect(Object.keys(initial())).toEqual(['centralu'])
     expect(await everyTool(initial())).toBe(before)
 
-    // The manifest, not the folder: on Windows the running app holds its folder as its working directory
     rmSync(join(w.roots.p1, '.centralu', 'apps', 'later', 'centralu.app.json'))
     w.rt.refresh()
     await kit.until(attached, (s) => !s.includes('app-later'))

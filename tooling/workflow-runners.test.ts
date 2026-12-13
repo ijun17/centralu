@@ -10,8 +10,6 @@ describe('workflow runner images change only when explicitly upgraded', () => {
   })
 
   it.each(workflows)('%s has no floating hosted runner labels', (name) => {
-    // Scan every live line, not only runs-on: labels can come from a matrix axis,
-    // include entry, YAML alias or expression. Comments may explain the old labels.
     const floating = readFileSync(new URL(name, directory), 'utf8').split('\n')
       .flatMap((line, index) => {
         const config = line.replace(/(^|\s)#.*$/, '')
@@ -25,9 +23,6 @@ describe('workflow runner images change only when explicitly upgraded', () => {
 
 describe('macOS runners and the oldest macOS the app runs on', () => {
   it('no workflow uses a macOS image GitHub has retired', () => {
-    // macos-14 and earlier (and their -large and -xlarge twins) stop running on 2026-11-02 (actions/runner-images#13518),
-    // and fail every job during the brownouts before it. Comments may name them. One test over every workflow, not one
-    // per file: a per-file test for a workflow that never named macOS would pass without the change.
     const retired = workflows.flatMap((name) => readFileSync(new URL(name, directory), 'utf8').split('\n')
       .flatMap((line, index) => {
         const config = line.replace(/(^|\s)#.*$/, '')
@@ -40,7 +35,6 @@ describe('macOS runners and the oldest macOS the app runs on', () => {
     const build = readFileSync(new URL('build.yml', directory), 'utf8')
     const release = readFileSync(new URL('release.yml', directory), 'utf8')
     const tauri = JSON.parse(readFileSync(new URL('../../apps/desktop/src-tauri/tauri.conf.json', directory), 'utf8')) as { bundle: { macOS: { minimumSystemVersion?: string } } }
-    // The knob the Tauri CLI reads for MACOSX_DEPLOYMENT_TARGET, and that writes LSMinimumSystemVersion into Info.plist
     expect(tauri.bundle.macOS.minimumSystemVersion).toBe('11.0')
     expect(build).toContain("MACOSX_DEPLOYMENT_TARGET: '11.0'")
     expect(release).toContain("MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'darwin-arm64' && '11.0' || '' }}")
@@ -60,7 +54,6 @@ describe('macOS runners and the oldest macOS the app runs on', () => {
     const release = readFileSync(new URL('release.yml', directory), 'utf8')
     expect(build).toContain('key: ${{ matrix.target }}-${{ matrix.runner }}')
     expect(release).toContain('key: ${{ matrix.target }}-${{ matrix.runner }}')
-    // The keeper job has no matrix: its key repeats its runner
     const keeper = build.slice(build.indexOf('  keeper:\n'))
     expect(keeper.match(/runs-on: (macos-\d+)/)?.[1]).toBeDefined()
     expect(keeper).toContain(`key: keeper-darwin-arm64-${keeper.match(/runs-on: (macos-\d+)/)?.[1]}`)

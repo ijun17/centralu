@@ -1,9 +1,3 @@
-/**
- * The composer's text height, from a hidden textarea clone that never has a scrollbar (#744): in WebKit with classic
- * scrollbars the box at `height: auto` wraps narrower, one row too tall, and keeps that layout even under
- * `overflow: hidden`. A textarea, as its wrapping and trailing newline are what is measured.
- */
-
 let probe: HTMLTextAreaElement | null = null
 
 function getProbe(): HTMLTextAreaElement {
@@ -18,7 +12,6 @@ function getProbe(): HTMLTextAreaElement {
   return el
 }
 
-/** What affects how the text wraps and how tall a row is */
 const COPIED = [
   'fontFamily',
   'fontSize',
@@ -41,10 +34,6 @@ const COPIED = [
   'tabSize',
 ] as const
 
-/**
- * The height the box needs for its text, padding and border included (the box is `border-box`),
- * or null when it cannot be measured (no layout, or the box is not shown)
- */
 function fitHeight(el: HTMLTextAreaElement): number | null {
   if (typeof window === 'undefined' || typeof getComputedStyle !== 'function') return null
   const style = getComputedStyle(el)
@@ -74,15 +63,9 @@ function fitHeight(el: HTMLTextAreaElement): number | null {
   return text + padding + border
 }
 
-/** The tallest the composer's text box grows before it scrolls. Must match the box's `max-h-40` */
 const COMPOSER_MAX_H = 160
 
-/**
- * Fits a composer's text box to its value. The session's composer and the one before the Assistant exists both
- * call it, so a box that grows with its text grows the same way in both (#1143 U17).
- */
 export function fitComposerHeight(el: HTMLTextAreaElement): void {
-  // Not off the box's own scrollHeight, which can come out a row too many in WebKit (#744)
   const wanted = fitHeight(el)
   if (wanted === null) el.style.height = 'auto'
   el.style.height = `${Math.min(wanted ?? el.scrollHeight, COMPOSER_MAX_H)}px`

@@ -3,16 +3,8 @@ import type { StoredReading, UsageBucket, UsageRecords } from '../dev-services/s
 import { hourFloor } from '../kernel/time-constants.js'
 import { addCounts } from '../kernel/count-maps.js'
 
-/**
- * Answers `usage.history` (docs/agent-host/usage.md "Usage over time") from what `UsageRecorder` stored: the readings of the limit
- * windows as they are, and the hourly buckets summed by day or hour and by one key.
- */
-
-/** The key of the row that holds every key below the first `MAX_KEYS`, so a range of a hundred sessions stays small */
 export const OTHERS_KEY = '*'
-/** At most this many keys per answer, most tokens first */
 export const MAX_KEYS = 50
-/** The key of the sessions that belong to no project (the Assistant) */
 export const NO_PROJECT_KEY = 'none'
 
 export type HistoryNames = {
@@ -22,7 +14,6 @@ export type HistoryNames = {
 
 export type HistoryParams = { from: number; to: number; groupBy: 'day' | 'hour'; by: UsageHistoryBy; tool?: ToolName }
 
-/** The host's local midnight at or before `ms` */
 function dayStart(ms: number): number {
   const d = new Date(ms)
   d.setHours(0, 0, 0, 0)
@@ -42,10 +33,8 @@ function nameOf(key: string, by: UsageHistoryBy, names: HistoryNames): string {
 export const tokensOf = (r: Pick<UsageHistoryRow, 'inputTokens' | 'cacheReadTokens' | 'cacheCreationTokens' | 'outputTokens'>): number =>
   r.inputTokens + r.cacheReadTokens + r.cacheCreationTokens + r.outputTokens
 
-/** The buckets as rows per period and key; the keys past `MAX_KEYS` are summed into `OTHERS_KEY` */
 export function historyRows(buckets: readonly UsageBucket[], p: Pick<HistoryParams, 'groupBy' | 'by'>, names: HistoryNames): UsageHistoryRow[] {
   const rows = new Map<string, UsageHistoryRow>()
-  // A name is looked up once per key, not once per day and key: a lookup may be a query
   const named = new Map<string, string>()
   for (const b of buckets) {
     const period = p.groupBy === 'day' ? dayStart(b.hour) : b.hour
@@ -120,7 +109,6 @@ export function addRow(o: UsageHistoryRow, r: UsageHistoryRow): void {
   o.rebuildCauses = addCounts(o.rebuildCauses, r.rebuildCauses)
 }
 
-/** The readings as one series per tool, account and window */
 function readingSeries(readings: readonly StoredReading[]): UsageHistoryReadings[] {
   const series = new Map<string, UsageHistoryReadings>()
   for (const r of readings) {
@@ -133,7 +121,6 @@ function readingSeries(readings: readonly StoredReading[]): UsageHistoryReadings
   return [...series.values()]
 }
 
-/** `usage.history`: the readings taken in `[from, to)` and the token rows of the hours that begin in it */
 export function usageHistory(usage: UsageRecords, p: HistoryParams, names: HistoryNames): UsageHistory {
   const firstHour = usage.firstHour(p.tool)
   const fromHour = hourFloor(p.from)

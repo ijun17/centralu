@@ -1,22 +1,3 @@
-/**
- * `pnpm lint`: ESLint over the repository, with the type-aware findings that predate those rules allowed at their
- * per-file counts (tooling/lint-allowlist.ts says how).
- *
- *   pnpm lint                  fails on a finding the lists do not hold and on an eslint-disable of a type-aware rule;
- *                              a line above what its file holds, or for a file that is gone, is only reported
- *   pnpm lint:tighten          the same, after moving a renamed file's lines to its new path (renames since the merge
- *                              base with CC_LINT_BASE, origin/main by default) and lowering the lines to what the files hold
- *   pnpm lint <paths>          only these files or folders, from the repository's root (the type-assertion ceilings still count the
- *                              whole repository; tighten leaves
- *                              other files' lines alone, and those of a file that failed to parse)
- *   --record-all               lists every finding: only for the change that turns a rule on (see
- *                              tooling/type-aware-lint.test.ts `TURNED_ON`); fails when other errors remain
- *
- * Two passes: the main one (eslint.config.js), then the guard pass (tooling/eslint-guard-pass.js): the rules that took over a
- * test's whole-tree guard, which no comment can switch off or configure, over the files they read (the .cjs ones too).
- *
- * Exit 0 clean, 1 findings, 2 a crash (tooling/lint-crash.ts).
- */
 import './lint-crash.js'
 import { ESLint } from 'eslint'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -60,14 +41,10 @@ if (unknown.length > 0) {
 const recording = flags.has('--record-all')
 if (recording && paths.length > 0) throw new Error('--record-all lints the whole repository; give it no paths')
 
-// Read first: a list that cannot be read fails before a lint of half a minute, not after. --record-all writes them anew.
 const allow = recording ? new Map<string, Map<string, number>>() : readAllowlist(ROOT)
-// Before ESLint starts its threads: they take the limit that is set when they start (lintHeapMb); never lower than the process has
 setFlagsFromString(`--max-old-space-size=${Math.max(lintHeapMb(totalmem()), Math.floor(getHeapStatistics().heap_size_limit / 1048576))}`)
 const eslint = new ESLint(eslintOptions(ROOT))
 const results = await eslint.lintFiles(paths.length > 0 ? paths : ['.'])
-// The guard pass: its own configuration, and no comment configures it. A file none of its rules reads is not a result.
-// Its ceilings count the whole repository, and not shown: they are not findings (#1607)
 const guardPass = await guardPassFor(ROOT, paths)
 const guardAll = guardPass.all
 const assertions = guardPass.totals
@@ -80,7 +57,6 @@ const archiveStale = whole ? unusedArchiveEntries(archiveUsed) : []
 if (recording) {
   writeAllowlist(ROOT, countFindings(ROOT, results))
   console.log(`Recorded every type-aware finding in ${ALLOWLIST_DIR}/.`)
-  // What it recorded is not shown again; what is left is what it could not list
   for (const r of results) r.messages = r.messages.filter((m) => !(m.severity === 2 && m.ruleId && LISTABLE_RULES.has(m.ruleId)))
 }
 if (flags.has('--tighten')) {
@@ -91,7 +67,6 @@ if (flags.has('--tighten')) {
   else if (!found) console.log(`git could not list the renames since ${base}: lines are only lowered, and a renamed file's findings stay unlisted.`)
   const { allow: tightened, moves } = tighten(allow, countFindings(ROOT, results), countedFiles(ROOT, results), (file) => existsSync(join(ROOT, file)), renames)
   writeAllowlist(ROOT, tightened)
-  // The type-assertion ceilings too, of a whole run: each package's number comes down to what it holds
   if (whole) {
     const file = join(ROOT, 'tooling', 'lint-allowlist.ts')
     const source = readFileSync(file, 'utf8')

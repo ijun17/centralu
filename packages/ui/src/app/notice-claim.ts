@@ -1,13 +1,7 @@
-/**
- * Once per machine (#2168): the windows share their origin's IndexedDB, and the one whose `add` of the event's key
- * succeeds raises the notification (not localStorage: another process sees a write a moment late). Kept `KEPT_MS`
- * against reconnect replays. No IndexedDB, a failure or `CLAIM_BOUND_MS` passed: every window raises, twice not none.
- */
 const DB = 'centralu-notices'
 const STORE = 'raised'
 const KEPT_MS = 10 * 60_000
 
-/** Dropped when it fails, the browser closes it (`onclose`) or a claim fails or times out: kept, it fails every claim */
 let opened: Promise<IDBDatabase> | null = null
 
 function database(idb: IDBFactory): Promise<IDBDatabase> {
@@ -29,7 +23,6 @@ function drop(connection: Promise<IDBDatabase>): void {
   if (opened === connection) opened = null
 }
 
-/** A claim answers in milliseconds; a hung IndexedDB must not silence every window's notification */
 export const CLAIM_BOUND_MS = 500
 
 export function firstToRaise(key: string): Promise<boolean> {
@@ -65,7 +58,6 @@ async function claim(connection: Promise<IDBDatabase>, key: string): Promise<boo
       const add = store.add(now, key)
       add.onsuccess = () => resolve(true)
       add.onerror = (e) => {
-        // Another window took it: the transaction goes on (the old keys still go)
         e.preventDefault()
         resolve(add.error?.name !== 'ConstraintError')
       }

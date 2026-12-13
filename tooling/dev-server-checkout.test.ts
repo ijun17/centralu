@@ -8,11 +8,6 @@ import { REUSE_ENV, checkoutMarker, checkoutRoot, resolvedFolder, reuseServer, s
 import { configOf } from './e2e-affected.js'
 import { freePort } from './free-port.js'
 
-/**
- * A local e2e run reuses the server on its main port only when it serves this checkout (#2451): every worktree's
- * `pnpm dev` listens on the same port. Real vite dev servers in this process, on free ports.
- */
-
 const servers: ViteDevServer[] = []
 const plain: Server[] = []
 const folders: string[] = []
@@ -27,10 +22,6 @@ afterEach(async () => {
   for (const f of folders.splice(0)) rmSync(f, { recursive: true, force: true })
 })
 
-/**
- * A folder with an index page, as the web app's. Named in full (#2695): a Windows temporary folder may be an 8.3 short name
- * (`RUNNER~1` on CI), whose files vite refuses (a path with `~`) until its first `net use` answers
- */
 function appFolder(): string {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dev-server-checkout-')))
   folders.push(root)
@@ -38,7 +29,6 @@ function appFolder(): string {
   return root
 }
 
-/** A vite dev server of an app folder, as `pnpm dev` serves one, with these plugins */
 async function devServer(plugins: Plugin[]): Promise<string> {
   const root = appFolder()
   const port = await freePort()
@@ -78,11 +68,9 @@ describe('which checkout a dev server serves (#2451)', () => {
     expect(checkoutRoot()).not.toMatch(/[/\\]$/)
     const real = join(appFolder(), 'Checkout')
     mkdirSync(real)
-    // A junction on Windows needs no privilege; elsewhere the type is ignored and it is a folder link
     const link = join(dirname(real), 'linked')
     symlinkSync(real, link, 'junction')
     expect(resolvedFolder(link)).toBe(resolvedFolder(real))
-    // macOS and Windows name a folder in any letter case
     if (process.platform !== 'linux') expect(resolvedFolder(real.toUpperCase())).toBe(resolvedFolder(real))
   })
 

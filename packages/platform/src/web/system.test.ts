@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createWebPlatform } from './index.js'
 
-// No socket is opened: only the browser's system port is under test
 class UnconnectedSocket {
   close() {}
 }
 
 const platform = () => createWebPlatform({ token: 'test', WebSocketImpl: UnconnectedSocket as unknown as typeof WebSocket })
 
-/** Never resolves as if the IDE opened, a blocked tab opened, or a notification showed without permission */
 describe('the web system port', () => {
   afterEach(() => vi.unstubAllGlobals())
 
@@ -30,12 +28,10 @@ describe('the web system port', () => {
     await p.dispose()
   })
 
-  /** A browser's Notification, its answer to a request set by the test */
   const fakeNotifications = (answer: 'granted' | 'denied' | null) => {
     const shown: string[] = []
     class FakeNotification {
       static permission = 'default'
-      // null: the browser refuses a request outside a gesture and leaves the permission undecided
       static requestPermission = vi.fn(async () => {
         if (answer) FakeNotification.permission = answer
         return FakeNotification.permission
@@ -47,7 +43,6 @@ describe('the web system port', () => {
     vi.stubGlobal('Notification', FakeNotification)
     return { shown, FakeNotification }
   }
-  /** The port of a fresh page: whether a page has asked is the page's */
   const freshPlatform = async () => {
     vi.resetModules()
     const { createWebPlatform: create } = await import('./index.js')
@@ -60,7 +55,6 @@ describe('the web system port', () => {
     const p = make()
     await expect(p.system.notify('one', 'body')).rejects.toThrow('not allowed for this page yet')
     await expect(p.system.notify('two', 'body')).resolves.toBeUndefined()
-    // Another platform on the same page does not ask again
     const q = make()
     await expect(q.system.notify('three', 'body')).rejects.toThrow('not allowed for this page yet')
     expect(FakeNotification.requestPermission).toHaveBeenCalledTimes(1)
@@ -79,7 +73,6 @@ describe('the web system port', () => {
 
     FakeNotification.permission = 'denied'
     await expect(p.system.notify('again', 'body')).rejects.toThrow('blocked for this page')
-    // Said once, not on every notice
     await expect(p.system.notify('third', 'body')).resolves.toBeUndefined()
     expect(shown).toEqual(['done'])
     await p.dispose()

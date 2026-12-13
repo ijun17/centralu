@@ -30,7 +30,6 @@ describe('execText', () => {
     expect(e).toMatchObject({ ended: 'timeout' })
   }, 60_000 * SLOW)
 
-  // A probe is in the host's group, not a group of its own: what ends the host's group ends it (`StartOptions.contained`)
   it('runs the program in the host group, and a stop reaches what it started there', async () => {
     const os = memoryOs({ as: 'posix' })
     os.programs.add('/usr/bin/tool', (ctx) => {
@@ -58,7 +57,6 @@ describe('execText', () => {
     }
     expect(isExecFailure(failed)).toBe(true)
     expect(failed).toMatchObject({ stdout: '{}', code: 1 })
-    // A program that could not start throws the start's error, which carries no output
     expect(() => execTextSync(join(tmpdir(), 'cc-no-such-program-for-exec-text'), [], { timeoutMs: 30_000 })).toThrow(expect.objectContaining({ code: 'ENOENT' }))
   })
 
@@ -70,10 +68,6 @@ describe('execText', () => {
   })
 })
 
-/**
- * An ssh is ended with the shared stop: what it started (a `ProxyCommand`, `ProxyJump`'s second ssh) goes with it. The
- * stop it had before signalled the pid, and a ProxyCommand that ignored the TERM its ssh passed on ran on.
- */
 describe('endChild', () => {
   let dir = ''
   let pids: number[] = []

@@ -1,7 +1,3 @@
-/**
- * The host's copy of a session's state (`applySessionState`, kept for reconnects and swaps) agrees with the window's
- * (`applyEvent`) after every event of the same sequences (#428).
- */
 import { describe, expect, it } from 'vitest'
 import { applySessionState, type NormalizedEvent, type SessionInfo, type SessionState } from '@cc/protocol'
 import { applyEvent, initialSession, type SessionSummary } from './reducer.js'
@@ -26,7 +22,6 @@ const E = {
   usage: ev({ type: 'usage_update', tokens: { input: 1, output: 1 } }),
 }
 
-/** What a reconnect hands back, from either side */
 const facts = (s: Pick<SessionSummary, 'state' | 'waitingSince' | 'limit' | 'activity' | 'pendingApproval' | 'pendingQuestions'>) => ({
   state: s.state,
   waitingSince: s.waitingSince,
@@ -36,7 +31,6 @@ const facts = (s: Pick<SessionSummary, 'state' | 'waitingSince' | 'limit' | 'act
   questions: s.pendingQuestions.map((q) => q.requestId),
 })
 
-/** Feeds the same events to both sides, comparing after every one */
 function run(events: NormalizedEvent[], start: SessionState = 'idle'): ReturnType<typeof facts> {
   let ui = initialSession({ id: sessionId, projectId: 'p', name: 'n', tool: 'claude', state: start })
   const host = {
@@ -62,13 +56,10 @@ describe('the host keeps the state the window shows', () => {
   })
 
   it('a tool result starts nothing: a late one after the turn leaves the session at rest', () => {
-    // A background agent's card released as its process closes (claude releaseAgents), or a set-aside handle's result
     expect(run([E.go, E.done, E.result])).toMatchObject({ state: 'waiting_input', waitingSince: 1_001 })
     expect(run([E.result]).state).toBe('idle')
-    // Nor does output (#1830): late output is shown, and the rest stays
     expect(run([E.go, E.done, E.delta, E.call]).state).toBe('waiting_input')
     expect(run([E.delta, E.call]).state).toBe('idle')
-    // Nor does one finishing beside a call that waits on the person release the session from that card
     expect(run([E.go, E.approval('a1'), E.result])).toMatchObject({ state: 'waiting_approval', approval: 'a1' })
   })
 
@@ -87,29 +78,19 @@ describe('the host keeps the state the window shows', () => {
   })
 
   it('a limit report does not take a session off the card it waits on', () => {
-    // Codex reports its rate limits at any time (account/rateLimits/updated)
     expect(run([E.go, E.question('q1'), E.limit])).toMatchObject({ state: 'waiting_approval', waitingSince: 1_001, questions: ['q1'], limit: { usedPercent: 100 } })
   })
 
-  /*
-   * What the host states itself goes out as a state_change, and the host applies that same statement to its copy
-   * (manager `settleState`) rather than writing the state by hand.
-   */
   it('the host\'s own statements read the same: resume, tool change, failed re-attach, a card\'s answer and rest', () => {
-    // A resume or a tool change after a limit, an error or a finished turn: idle, and the banners come down
     expect(run([E.go, E.limit, E.state('idle')])).toMatchObject({ state: 'idle', waitingSince: null, limit: null })
     expect(run([E.go, E.error, E.state('idle')])).toMatchObject({ state: 'idle', waitingSince: null })
     expect(run([E.go, E.activity, E.done, E.state('idle')])).toMatchObject({ state: 'idle', activity: null })
-    // A failed re-attach of a session mid-turn, with its card still standing: idle, the dead card gone
     expect(run([E.go, E.approval('a1'), E.state('idle')])).toMatchObject({ state: 'idle', approval: null })
-    // respondApproval for a host card raised in a turn: its resolve, then "working" when nothing else is open
     expect(run([E.go, E.approval('h1'), E.approved('h1'), E.state('working')])).toMatchObject({ state: 'working', approval: null })
-    // restAfterCard for one raised between turns: the rest first, then the resolve, which changes nothing
     expect(run([E.go, E.done, E.approval('h1'), E.state('waiting_input'), E.approved('h1')])).toMatchObject({ state: 'waiting_input', approval: null })
   })
 
   it('a host card raised in limited closes back into limited (#673)', () => {
-    // `raiseHostAsks` / `restAfterCard` (host-cards.ts): the rest is set before the card's resolve
     expect(run([E.go, E.limit, E.approval('h1'), E.state('limited'), E.approved('h1')])).toMatchObject({ state: 'limited', approval: null })
   })
 
@@ -117,10 +98,6 @@ describe('the host keeps the state the window shows', () => {
     expect(run([E.go, E.approval('a1'), E.done]).waitingSince).toBe(1_001)
   })
 
-  /*
-   * Every sequence the rules could meet, not only the ones above: a seeded walk over the events both sides read,
-   * so a rule added to one side and not the other shows up here without anyone thinking of its case.
-   */
   it('agrees on seeded random sequences', () => {
     const pool: NormalizedEvent[] = [
       E.go, E.call, E.result, E.approval('a1'), E.approval('a2'), E.approved('a1'), E.approved('a2'),

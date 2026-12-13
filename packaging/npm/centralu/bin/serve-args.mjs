@@ -1,4 +1,3 @@
-/** The arguments after `centralu serve`, and its help */
 import { DEFAULT_SERVE_PORT } from './serve-port.mjs'
 import { parseLinkPublicKey } from './serve-keys.mjs'
 
@@ -38,52 +37,25 @@ serve, --detach and --connection keep ~/.centralu/bin/centralu up to date: a lau
 paths, for SSH sessions whose PATH has neither npm's global folder nor node. Not when they run
 from an install the app made over SSH, which has a launcher of its own.`
 
-/** The flags that each make serve a different command */
 const MODE_FLAGS = { '--connection': 'connection', '--rotate-token': 'rotate', '--detach': 'detach', '--stop': 'stop', '--window': 'window' }
 const FLAG_OF = { ...Object.fromEntries(Object.entries(MODE_FLAGS).map(([f, m]) => [m, f])), autostart: '--autostart', revoke: '--revoke' }
 
-/**
- * What `--pair` takes (#1405): who the full credential is for, said back in `--connection`'s `others` and on the hub's
- * machine row. A hub sends `hub:<its machine id>`
- */
 export const PAIR_LABEL_RE = /^[A-Za-z0-9:._-]{1,80}$/
 
-/** What `--revoke` takes: a full credential's id, as `--connection` lists it (8 hex characters) */
 export const CREDENTIAL_ID_RE = /^[0-9a-f]{8}$/
 
-/** What `--autostart` takes */
 export const AUTOSTART_ACTIONS = ['on', 'off', 'remove', 'status']
 
-/**
- * The argument a detached launcher is started with: what it needs from the `--detach` that started
- * it, which a process created through WMI does not inherit (it gets the account's default
- * environment, not this one). Never a secret: the token stays in serve.json. Internal, not in the help.
- */
 export const CHILD_FLAG = '--detached-child='
 
-/**
- * What `--from` takes (#1223): a hub's name, short and of characters that cannot break the sentence a refused host says
- * it in, nor a command line. The hub sends its own host name, cleaned the same way (`hubNameForRemote`, links/tunnel.ts)
- */
 const FROM_RE = /^[A-Za-z0-9._-]{1,64}$/
 
-/**
- * What the arguments after `serve` ask for: `{ mode, port }` (plus `child` for a detached launcher,
- * `autostart` for `--autostart`) or `{ error }`.
- *
- * `mode` is `serve`, `detach`, `stop`, `connection`, `rotate`, `autostart` or `help`; `port` is null
- * when not given. `--port` goes with `serve` and `--detach` only: `--connection` has to report the
- * port `serve` uses, not one the caller names, `--stop` stops the one that runs, and the entry
- * `--autostart` writes starts serve on the port it recorded.
- */
 export function parseServeArgs(argv) {
-  // The hub's switch of the install it manages (docs/plans/remote-hub.md §10.5a): whole commands of their own, not in the help
   const b64 = (a) => typeof a === 'string' && /^[A-Za-z0-9_-]{1,4096}$/.test(a)
   if (argv[0] === '--switch') {
     if (argv.length !== 2 || !b64(argv[1])) return { error: '--switch takes one argument, the switch the hub wrote' }
     return { mode: 'switch', port: null, switchArg: argv[1] }
   }
-  // What `--switch` starts: the hub's argument as it came, and the data folder (base64url) when it is not the default
   if (argv[0] === '--switch-run') {
     if (argv.length < 2 || argv.length > 3 || !argv.slice(1).every(b64)) return { error: '--switch-run takes the switch the hub wrote, and the data folder' }
     return { mode: 'switch-run', port: null, switchArg: argv[1], dataDir: argv[2] ?? null }
@@ -110,17 +82,12 @@ export function parseServeArgs(argv) {
       if (typeof raw !== 'string' || !PAIR_LABEL_RE.test(raw)) return { error: `--pair needs a label: letters, digits, ':', '.', '_' and '-' (got ${raw === undefined ? 'nothing' : JSON.stringify(raw)})` }
       pair = raw
     } else if (a === '--pair-key') {
-      /*
-       * `--pair-key <label> <public key>` (#1711, docs/plans/key-pairing.md §4.2): a hub's key pairing, at each link in
-       * place of `--pair`. The key is checked as the host checks it (§4.1): a refused one writes nothing
-       */
       const label = argv[++i]
       const publicKey = argv[++i]
       if (typeof label !== 'string' || !PAIR_LABEL_RE.test(label)) return { error: `--pair-key needs a label: letters, digits, ':', '.', '_' and '-' (got ${label === undefined ? 'nothing' : JSON.stringify(label)})` }
       if (!parseLinkPublicKey(publicKey)) return { error: `--pair-key needs an Ed25519 public key after the label, as 43 characters of base64url (got ${publicKey === undefined ? 'nothing' : JSON.stringify(String(publicKey).slice(0, 64))})` }
       pairKey = { label, publicKey }
     } else if (a === '--key-paired') {
-      // The hub has paired by key with this machine before (#1711, §4.2): a key line removes the label's verifier entry
       keyPaired = true
     } else if (a === '--revoke' || a.startsWith('--revoke=')) {
       const raw = a === '--revoke' ? argv[++i] : a.slice('--revoke='.length)

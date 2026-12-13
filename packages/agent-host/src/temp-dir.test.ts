@@ -18,11 +18,6 @@ describe('temporary folders and fixture repositories (#845)', () => {
     expect(d).toBe(realpathSync.native(d))
   })
 
-  /*
-   * #503: every `git commit` may start a detached `git maintenance run --auto` that keeps working in the repository after
-   * the commit returns, which Windows' folder removal then meets. git's trace shows the start, so this does not depend
-   * on whether the maintenance found anything to do.
-   */
   it('a fixture commit starts no background git maintenance', () => {
     const d = tempRoot('cc-temp-dir-git-')
     made.push(d)
@@ -45,14 +40,8 @@ describe('temporary folders and fixture repositories (#845)', () => {
     }
   })
 
-  /*
-   * Windows will not delete a folder a process is still working in. A process the test started that is ending as the
-   * test does (here one told to leave the moment the removal starts) failed a cleanup without retries with EBUSY, or
-   * EPERM on some Node versions (the remote-Node CI job saw EPERM); `rm`'s retries cover both.
-   */
   it.runIf(process.platform === 'win32')('removes a folder a process is still leaving', async () => {
     const d = tempRoot('cc-temp-dir-busy-')
-    // It works in the folder until its stdin closes, and says so once it runs
     const child = spawn(process.execPath, ['-e', "process.stdout.write('up\\n'); process.stdin.resume().on('end', () => setTimeout(() => process.exit(0), 300))"], {
       cwd: d,
       stdio: ['pipe', 'pipe', 'ignore'],

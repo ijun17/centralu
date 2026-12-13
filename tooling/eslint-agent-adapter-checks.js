@@ -1,9 +1,6 @@
-/** `agent/agent-adapter-checks`: an agent CLI's identity belongs to its adapter. */
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 
-// Read the identities from the adapters enrolled by the registry, without loading adapters
-// (and their SDKs/native modules) into ESLint or keeping a second vendor list here.
 const registryUrl = new URL('../packages/agent-host/src/adapters/registry.ts', import.meta.url)
 const sourceOf = (url) => ts.createSourceFile(url.pathname, readFileSync(url, 'utf8'), ts.ScriptTarget.Latest, true)
 const AGENT_CLI_NAMES = new Set()
@@ -37,7 +34,6 @@ export const agentAdapterChecks = {
     return {
       Literal(node) {
         if (typeof node.value === 'string') report(node, node.value)
-        // An exact-name regexp is the same identity check as a string comparison.
         else if (node.regex) report(node, node.regex.pattern.replace(/^\^|\$$/g, ''))
       },
       TemplateLiteral(node) {

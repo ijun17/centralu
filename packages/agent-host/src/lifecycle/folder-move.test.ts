@@ -1,7 +1,3 @@
-/**
- * The folder move of the Assistant's rename (#2532, lifecycle/folder-move.ts): real files in a folder of the test's own,
- * a real store and a real OpenCode-shaped db; a crash is a throw at a step boundary, and the next start finishes the move.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sessionLiveDefaults, type SessionInfo } from '@cc/protocol'
 import { Store } from '../dev-services/store.js'
@@ -44,7 +40,6 @@ const claudeDir = (cwd: string) => join(root, 'claude', 'projects', claudeKey(cw
 const ocDb = () => join(root, 'opencode.db')
 const slash = (p: string) => (sep === '\\' ? p.replaceAll('\\', '/') : p)
 
-/** A data folder as a build before the move leaves it, with each tool's records of the Assistant and one child */
 function seed(): void {
   write(join(oldHome(), '.keep'), '')
   write(join(oldChild(), 'notes.md'), 'child work')
@@ -55,7 +50,6 @@ function seed(): void {
   store.sessions.setTouchedPaths('child', [join(oldChild(), 'notes.md'), join(root, 'elsewhere.md'), join(lookalike(), 'x.md')])
   store.sessions.upsertSession(session('other', 'claude'))
   store.sessions.setSessionCwd('other', join(root, 'project'))
-  // A folder whose name starts as the old one's does: not the Assistant's, and never moved
   store.sessions.upsertSession(session('lookalike', 'opencode'))
   store.sessions.setSessionCwd('lookalike', lookalike())
   write(join(claudeDir(oldHome()), 'assistant-ext.jsonl'), '{"n":1}\n{"n":2}\n')
@@ -90,7 +84,6 @@ const ocRows = () => {
   }
 }
 
-/** Everything the move touches, to compare a moved data folder with one the move has not touched */
 const state = () => ({
   dataFolders: os.files.readdirSync(data).sort(),
   cwds: ['assistant', 'child', 'other', 'lookalike'].map((id) => store.sessions.sessionCwd(id)),
@@ -104,7 +97,6 @@ const state = () => ({
   childFile: read(join(newChild(), 'notes.md')) ?? read(join(oldChild(), 'notes.md')),
 })
 
-/** The state a finished move leaves */
 const moved = () => ({
   dataFolders: ['assistant', 'assistant-agents'],
   cwds: [newHome(), newChild(), join(root, 'project'), lookalike()],
@@ -172,7 +164,6 @@ describe('the folder move (#2532)', () => {
     expect(os.files.existsSync(join(data, JOURNAL))).toBe(false)
   })
 
-  /** An OS whose `op` throws once, for the call `when` picks: a crash inside a file's move */
   const crashingOnce = (op: 'renameSync' | 'unlinkSync', when: (path: string) => boolean): Os => {
     let crashed = false
     return { ...os, files: { ...os.files, [op]: (a: string, b?: string) => {
@@ -307,7 +298,6 @@ describe('the folder move (#2532)', () => {
     expect(state()).toEqual(moved())
   })
 
-  /** Forms of a path under the old folder that name the same place: a doubled separator, a `.`, and on Windows `\\?\` */
   const forms = () => [
     ['doubled', `${data}${sep}${sep}orchestrator${sep}doubled`, join(newHome(), 'doubled')],
     ['dot', `${data}${sep}.${sep}orchestrator${sep}dot`, join(newHome(), 'dot')],
@@ -331,7 +321,6 @@ describe('the folder move (#2532)', () => {
   })
 
   it('moves a folder recorded through a link to the data folder, by its real place', async () => {
-    // The store and OpenCode name the data folder through a link (macOS: `/var` for `/private/var`); the host is given its real path
     const linked = join(root, 'linked')
     os.files.symlinkSync(data, linked, sep === '\\' ? 'junction' : 'dir')
     const through = (p: string) => join(linked, os.paths.path.relative(data, p))
@@ -461,7 +450,6 @@ describe('the notices of a wait, once the move finished', () => {
   })
 })
 
-/** The OpenCode rows as seeded, before any move */
 const before = () => ({
   opencode: [
     { id: 'o1', directory: slash(oldChild()) },

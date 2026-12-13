@@ -6,15 +6,6 @@ import { ExternalApps, resultText, type AppCaller, type AppRef, type BrokerHost 
 import { PROJECT_APPS, fakeBrokerHost, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * The broker (M4 A-4) — the single path for calling an app's tool, and fd 3, where an app makes
- * outbound requests.
- *
- * Audience, run ids, cancellation, and the "changed" notification are all exercised against a **real
- * app process.** What the app actually received (a run id, a cancellation) is judged by a file the
- * app writes about itself.
- */
-
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
 let fixture = ''
@@ -22,7 +13,6 @@ let dataRoot = ''
 let projRoot = ''
 let appLogs = ''
 let changed: AppRef[] = []
-/** Whoever made the call that produced each notification — same order as `changed` */
 let causes: (AppCaller | null)[] = []
 let rt: ExternalApps
 
@@ -39,7 +29,6 @@ const plant = (id: string, over: Record<string, unknown> = {}) =>
     ...over,
   })
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
-/** The id of a run currently open for that app — waits until the call is sent to the app (peeks inside the runtime) */
 const openRunOf = (appId: string) =>
   until(
     () => [...(rt as unknown as { calls: { openRuns: Map<string, { entry: { ref: AppRef } }> } }).calls.openRuns].find(([, r]) => r.entry.ref.appId === appId)?.[0],
@@ -98,7 +87,6 @@ describe('audience — both directions', () => {
 
     expect((await rt.call(ref('notes'), 'app_only', {}, VIEW)).status).toBe('ok')
     expect((await rt.call(ref('notes'), 'model_only', {}, SESSION)).status).toBe('ok')
-    // A tool with the default (both) can be called by anyone
     expect((await rt.call(ref('notes'), 'echo', { text: 'hi' }, VIEW)).status).toBe('ok')
     expect((await rt.call(ref('notes'), 'echo', { text: 'hi' }, SESSION)).status).toBe('ok')
   })
@@ -128,28 +116,21 @@ describe('outcomes and the "changed" notification', () => {
     make()
     await rt.call(ref('notes'), 'echo', { text: 'x' }, VIEW)
     expect(changed).toEqual([ref('notes')])
-    await rt.call(ref('notes'), 'model_only', {}, VIEW) // denied
+    await rt.call(ref('notes'), 'model_only', {}, VIEW)
     expect(changed).toHaveLength(1)
     const failed = await rt.call(ref('notes'), 'fail', {}, VIEW)
     expect(failed).toMatchObject({ status: 'error', error: 'the thing failed' })
     expect(changed).toHaveLength(2)
   })
 
-  /*
-   * Reading changed nothing. Measured (65acb43): the template screen re-calls its read tool (`show`)
-   * on every notification, and that read itself emits another notification, so a single screen called
-   * `show` roughly 700 times per second (2035 run-ledger rows in three seconds).
-   */
   it('a read-only tool (readOnlyHint: true) never announces, and a tool with no annotation announces attributed to whoever called it', async () => {
     plantApp(join(projRoot, ...PROJECT_APPS), 'board', { server: { command: process.execPath, args: [FIXTURE, '--mode', 'attach'] } })
     make()
     const board = ref('board')
     const frame: AppCaller = { kind: 'view', instanceId: 'frame-1' }
-    // peek has readOnlyHint: true — it reached the app and answered, but changed nothing
     expect((await rt.call(board, 'peek', {}, frame)).status).toBe('ok')
     expect((await rt.call(board, 'peek', {}, SESSION)).status).toBe('ok')
     expect(changed).toEqual([])
-    // poke has no readOnlyHint — treated as a tool that can change something, following MCP's own default
     expect((await rt.call(board, 'poke', { to: 1 }, frame)).status).toBe('ok')
     expect((await rt.call(board, 'poke', { to: 2 }, SESSION)).status).toBe('ok')
     expect(changed).toEqual([board, board])
@@ -179,12 +160,10 @@ describe('cancellation', () => {
     make()
     const ac = new AbortController()
     const p = rt.call(ref('notes'), 'slow', {}, SESSION, { signal: ac.signal })
-    // Cancelled once the call has reached the app, not a fixed 300 ms after the call began: a loaded machine was still starting the app then
     await until(() => records('notes').some((r) => r.t === 'method' && r.method === 'tools/call'), (x) => x)
     ac.abort()
     const out = await p
     expect(out.status).toBe('cancelled')
-    // The signal on the app's own handler fired — the cancellation travelled all the way to the app
     await until(() => records('notes').find((r) => r.t === 'aborted'), (r) => r !== undefined)
     expect(records('notes').find((r) => r.t === 'aborted')!.runId).toBe(out.runId)
   })
@@ -196,7 +175,6 @@ describe('cancellation', () => {
     const parent = rt.call(ref('notes'), 'slow', {}, SESSION, { signal: parentAc.signal })
     const parentId = await openRunOf('notes')
     const child = rt.call(ref('other'), 'slow', {}, { kind: 'app', parentRunId: parentId })
-    // The child call has reached the other app, rather than a fixed 200 ms after it started (#845)
     await until(() => records('other').some((r) => r.t === 'method' && r.method === 'tools/call'), (x) => x)
     parentAc.abort()
     expect((await parent).status).toBe('cancelled')
@@ -239,7 +217,6 @@ describe('the broker server (fd 3)', () => {
     const finished = await rt.call(ref('notes'), 'whoami', {}, VIEW)
     expect(await brokerAnswer('notes', { mode: 'given', runId: finished.runId })).toContain(`rejected: ${finished.runId} is not an open run`)
 
-    // Keeps a live run open on 'other', and 'notes' presents that id — the pipe itself says whose it is
     const ac = new AbortController()
     const live = rt.call(ref('other'), 'slow', {}, SESSION, { signal: ac.signal })
     const liveId = await openRunOf('other')
@@ -269,8 +246,6 @@ describe('when a run ends, the broker work beneath it also ends', () => {
     plant('notes', { uses: { apps: ['other'] } })
     plant('other')
     make(fakeBrokerHost())
-    // The app answers 150 ms after it asks: `other` is started first, so the broker call reaches it inside the run. Started
-    // by the call, it can still be starting when the run closes, and the call is then never sent (`Cancelled while the app was starting`)
     expect((await rt.call(ref('other'), 'echo', { text: 'up' }, SESSION)).status).toBe('ok')
     const out = rt.call(ref('notes'), 'ask_broker', { mode: 'run-detached', tool: 'call_app', args: { app: 'other', tool: 'slow' } }, SESSION)
     await openRunOf('other')

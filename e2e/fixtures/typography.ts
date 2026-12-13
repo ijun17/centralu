@@ -1,12 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 
-/**
- * Fonts, line height and the text size (#312 step 5), run in Chromium (typography.spec.ts) and
- * WebKit (typography-webkit.spec.ts). What is checked is what reaches the page: the computed font
- * and line height of real elements, the terminal's own font, and the root zoom.
- */
-
-// The bundled fonts lead the stacks (#731); an engine may or may not quote a family name it reports
 const DEFAULT_SANS_START = `["']?Pretendard["']?,`
 const DEFAULT_MONO_START = `["']?D2Coding["']?,`
 
@@ -32,7 +25,6 @@ async function closeSettings(page: Page) {
   await expect(page.getByTestId('settings-typography')).toHaveCount(0)
 }
 
-/** A shell in the terminal panel, and the element xterm draws its rows in */
 async function openTerminal(page: Page) {
   await page.getByTestId('evidence-tab-terminal').click()
   await page.getByTestId('terminal-add').click()
@@ -50,7 +42,6 @@ export function typographyTests() {
     })
     expect(loaded).toEqual(expect.arrayContaining(['Pretendard', 'D2Coding']))
     expect(await computed(page, 'markdown', 'fontFamily')).toMatch(new RegExp(`^${DEFAULT_SANS_START}`))
-    // Hangul in the code font is drawn by the code font itself, at twice the width of a Latin cell
     const widths = await page.evaluate(() => {
       const ctx = document.createElement('canvas').getContext('2d')!
       ctx.font = '12px D2Coding'
@@ -60,7 +51,6 @@ export function typographyTests() {
   })
 
   test('slow fonts do not move the first layout: the conversation opens at its bottom (#731)', async ({ page }) => {
-    // As in CI, where the fonts arrive after the first frame would have been laid out with the fallback
     await page.route(/\.woff2(\?|$)/, async (route) => {
       await new Promise((r) => setTimeout(r, 1200))
       await route.continue()
@@ -69,7 +59,6 @@ export function typographyTests() {
     await page.evaluate(() => document.fonts.ready)
     const gap = () => page.getByTestId('chat-stream').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
     await expect.poll(gap).toBeLessThan(40)
-    // and it stays there once the fonts are in, rather than having been at the bottom only before they came
     await page.waitForTimeout(500)
     expect(await gap()).toBeLessThan(40)
   })
@@ -78,7 +67,6 @@ export function typographyTests() {
     await openDemo(page)
     for (const name of ['--font-sans', '--font-mono', '--leading-body', '--leading-code']) expect(await rootStyle(page, name)).toBe('')
     expect(await computed(page, 'markdown', 'fontFamily')).toMatch(new RegExp(`^${DEFAULT_SANS_START}`))
-    // .cc-md is 13px at the body line height, 1.65
     expect(parseFloat(await computed(page, 'markdown', 'lineHeight'))).toBeCloseTo(21.45, 2)
   })
 
@@ -90,11 +78,9 @@ export function typographyTests() {
     await openAppearance(page)
     await page.getByTestId('settings-font-body').selectOption('Inter')
     await expect.poll(() => rootToken(page, '--font-sans')).toMatch(/^"Inter", ["']?Pretendard["']?,/)
-    // The app's own stack stays behind it: Korean still has a font
     expect(await rootToken(page, '--font-sans')).toMatch(/["']Apple SD Gothic Neo["']/)
     expect(await computed(page, 'settings-font-body-sample', 'fontFamily')).toMatch(/^"?Inter"?,/)
 
-    // A font that is not on the list, by name
     await page.getByTestId('settings-font-code').selectOption({ label: 'Other…' })
     const other = page.getByTestId('settings-font-code-other')
     await other.fill('Iosevka Term')
@@ -105,9 +91,7 @@ export function typographyTests() {
     await expect(page.getByTestId('settings-line-height-relaxed')).toHaveAttribute('aria-checked', 'true')
     await closeSettings(page)
 
-    // The reply's prose, its code block and the terminal all follow
     await expect.poll(() => computed(page, 'markdown', 'fontFamily')).toMatch(/^"?Inter"?,/)
-    // 13px × 1.65 × 1.12
     expect(parseFloat(await computed(page, 'markdown', 'lineHeight'))).toBeCloseTo(24.024, 2)
     await expect.poll(() => rows.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Iosevka Term"?,/)
 
@@ -121,7 +105,6 @@ export function typographyTests() {
     await expect(page.getByTestId('settings-font-code-other')).toHaveValue('Iosevka Term')
     await expect(page.getByTestId('settings-line-height-relaxed')).toHaveAttribute('aria-checked', 'true')
 
-    // Back to the defaults: the root is clean again
     await page.getByTestId('settings-font-body').selectOption('')
     await page.getByTestId('settings-font-code').selectOption('')
     await page.getByTestId('settings-line-height-normal').click()
@@ -152,7 +135,6 @@ export function typographyTests() {
     const atDefault = await sample(4)
     await page.getByTestId('settings-scale-4').click()
     await expect.poll(() => rootToken(page, '--text-zoom')).toBe('1.25')
-    // On screen the 125% sample is as tall as it was before 125% was on (the zoom is divided back out)
     expect(Math.abs((await sample(4)) - atDefault)).toBeLessThan(1)
   })
 
@@ -171,7 +153,6 @@ export function typographyTests() {
       await input.fill(long)
       const rows = await input.evaluate((el: HTMLTextAreaElement) => Math.round(el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight)))
       expect(rows).toBeGreaterThan(2)
-      // Every press but the last one moves the caret up a line; the text stays
       for (let i = 1; i < rows; i++) {
         const before = await input.evaluate((el: HTMLTextAreaElement) => el.selectionStart)
         await input.press('ArrowUp')

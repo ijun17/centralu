@@ -4,81 +4,28 @@ import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/s
 import { CLIENT_INFO } from '@cc/protocol'
 import { z } from 'zod'
 
-/**
- * The broker server — the path an app uses to make outbound requests (M4 A-4, from the plan "the
- * path an app uses to make outbound requests", spike S-5).
- *
- * On the fd 3 the host hands the app process, **the host is the MCP server and the app is the
- * client.** Only a process holding the pipe can call it, so there is no token, and the pipe itself
- * tells us who is calling (a pipe is born tied to exactly one app). What the call is for is carried
- * by the **run id**: when the host sends a tool call to the app, it attaches it in
- * `_meta["centralu/runId"]`, and the app attaches that same id when it calls the broker while
- * handling that call (the template's helper hides this — S-5's AsyncLocalStorage).
- *
- * There is exactly one condition for admission: **a run id that is currently open for this pipe's
- * app.** If there is none (the app woke itself up on its own — out of scope for v1), it is refused,
- * and so is someone else's id or a made-up one.
- *
- * This file is **only the gatekeeper and the conduit.** What an admitted request is actually resolved
- * into (declarations, capability approval, runaway prevention, the ledger, and the body of each
- * tool) is decided by the runtime's desk (`desk.ts`) — handed off through a single `BrokerHandler`.
- */
-
-/** The `_meta` key the run id is carried in. Both the host→app call and the app→broker call use the same key */
 export const RUN_META = 'centralu/runId'
 
 export const BROKER_TOOLS = ['run_agent', 'call_app', 'host_data'] as const
 export type BrokerToolName = (typeof BROKER_TOOLS)[number]
 
-/**
- * The interval between progress notifications sent to a waiting broker call.
- *
- * An app's client does not wait forever for one request's answer — the MCP SDK's default cap is 60
- * seconds, and the template's helper also gives up after 60 seconds of silence
- * (`app-runtime/src/broker.mjs`). An agent run takes longer than that (measured: 4.0 seconds for a
- * one-sentence answer from haiku, 5.6 seconds for an answer given a schema — and work that uses
- * tools takes minutes), and capability approval waits on the person for up to 5 minutes (D-4). At
- * once every 10 seconds, that reaches six notifications within the 60-second cap — a few late ones
- * still do not break the connection.
- */
 export const BROKER_KEEPALIVE_MS = 10_000
 
-/** The run that triggered a broker call — used by the desk to stitch the chain together */
 export type BrokerCall = {
-  /** The run id of the host→app call that triggered this broker call */
   parentRunId: string
-  /** Set when the app cancels it, or when the parent run ends or is cancelled */
   signal: AbortSignal
-  /**
-   * Sends a one-line status to the waiting app (a progress notification) — only reaches it if the
-   * app attached a progress token. The keepalive notification is already sent by this conduit itself
-   * (`BROKER_KEEPALIVE_MS`), so the handler only needs to call this when it has something to say,
-   * like "waiting on the person's answer".
-   */
   progress(message: string): void
 }
 
-/** The one desk that resolves an admitted broker call — every tool comes through this single point */
 export type BrokerHandler = (tool: BrokerToolName, args: Record<string, unknown>, call: BrokerCall) => Promise<CallToolResult>
 
-/** What one pipe's gatekeeper asks — "is this id currently open for this app" */
 export type BrokerAdmission = {
-  /** The cancellation signal for that run if it is open, otherwise null */
   openRun(runId: string): AbortSignal | null
-  /** Records a denial in that app's own log — where the building agent reads why it was blocked */
   note(line: string): void
-  /**
-   * The app says it is busy with background work (`reason`), or no longer (`null`) (#1236, `BUSY_TOOL`). Answers why
-   * it is refused, or null once taken.
-   */
   busy(reason: string | null): string | null
-  /** The app mails `address`, needing no reply (#1161 item 1, `NOTICE_TOOL`, design §12). Answers why it is refused, or null once sent */
   notify(address: string, text: string): Promise<string | null>
-  /** The replies to a mail this app sent and where it stands (`ANSWERS_TOOL`, design §7), or why it is refused */
   answers(mailId: string): { answers: Record<string, unknown> } | { refused: string }
-  /** Archives a session this app started (`ARCHIVE_TOOL`, design §7): what it answers, or why it is refused */
   archive(sessionId: string): Promise<{ archived: string } | { refused: string }>
-  /** Also records a request that was never admitted, in the run ledger (D-6) — a denial is a row too. This is where a person reads it, in the app's runs panel */
   refused(tool: BrokerToolName, args: Record<string, unknown>, why: string): void
 }
 
@@ -89,7 +36,6 @@ const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<
     input: z.object({
       task: z.string(),
       choices: z.array(z.string()).optional(),
-      /** A tool name the manifest's `uses.agent` allows. If absent, the person's default agent */
       tool: z.string().optional(),
     }),
   },
@@ -100,44 +46,20 @@ const schemas: Record<BrokerToolName, { description: string; input: z.ZodObject<
   host_data: {
     description:
       "Read Centralu's own data by name — a closed list (sessions.list, git.status), only the names this app declares in uses.host. All of it is read-only",
-    // The name is not restricted to an enum here — for an unrecognized name, the desk states what it can give instead of an SDK input error
     input: z.object({ name: z.string(), args: z.record(z.string(), z.unknown()).optional() }),
   },
 }
 
-/**
- * The one broker request that needs no run id (#1236): the app tells the host about **itself**, that it is busy with
- * background work or no longer, so the idle rule leaves its process running. It asks for nothing outside the app and
- * reaches nothing but this pipe's own app, which is why waking up by itself is allowed here and nowhere else; the
- * manifest has to declare `uses.background`, and the person sees the hold on the app's row and can stop the app.
- * Not a run: it leaves no run record, only a line in the app's log when refused.
- */
 export const BUSY_TOOL = 'busy'
 
-/**
- * A request without a run id (#1161 item 1, design §12): mail that needs no reply, from the app to a session that called it,
- * to the address it was given with that call (`notices.ts`). Its whole check is the desk's (`BrokerDesk.notice`), which
- * records it as a run row with no parent.
- */
 export const NOTICE_TOOL = 'notify'
 
-/**
- * The last request without a run id (design §7): the app reads the replies to a mail it sent, from a timer as well, as no
- * reply is delivered to an app. It reads only this pipe's app's own mail (`BrokerDesk.answers`)
- */
 export const ANSWERS_TOOL = 'answers'
 
-/** Archiving a session this app started, once its work is done (design §7: the app's code or the person archives it); a timer may too, so no run id */
 export const ARCHIVE_TOOL = 'archive'
 
 const text = (t: string, isError = false): CallToolResult => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError } : {}) })
 
-/**
- * Opens the broker server on fd 3. Closed with the function it returns.
- *
- * The host side uses the SDK's transport unmodified (S-5: zero additional code) — `serveStdio`
- * handles both spec generations.
- */
 export function serveBroker(
   fd3: Socket,
   admission: BrokerAdmission,
@@ -209,26 +131,13 @@ export function serveBroker(
           }
           const runSignal = admission.openRun(presented)
           if (!runSignal) {
-            // The presented id could be text the app made up — carry it in the reason, but truncate it
             const shown = presented.length > 80 ? `${presented.slice(0, 80)}…` : presented
             const why = `rejected: ${shown} is not an open run of this app`
             admission.note(`broker rejected ${tool}: ${shown} is not an open run of this app`)
             admission.refused(tool, args as Record<string, unknown>, why)
             return text(why, true)
           }
-          /*
-           * Cancellation arrives by two paths: the app cancels its own broker call
-           * (notifications/cancelled → ctx.mcpReq.signal), or something further up cancels the
-           * parent run. These two are combined so the downstream work never outlives its parent, even
-           * for an app that never forwards a cancellation signal of its own.
-           */
           const signal = AbortSignal.any([ctx.mcpReq.signal, runSignal])
-          /*
-           * Keeps the app alive while it waits — only if the app attached a progress token (per the
-           * spec: no token means never sending a progress notification). The value rises with each
-           * send (per the spec: progress must increase). Stops once it ends — a notification arriving
-           * after the reply would carry a token the receiver no longer recognizes.
-           */
           const token = ctx.mcpReq._meta?.progressToken
           let beat = 0
           const progress = (message?: string) => {

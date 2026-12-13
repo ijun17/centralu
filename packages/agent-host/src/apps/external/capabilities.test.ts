@@ -8,12 +8,6 @@ import { MANIFEST_FILE } from './manifest.js'
 import { PROJECT_APPS, fakeBrokerHost, memoryLedger, plantApp, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * Capability approval (M4 D-4, #2237, owner 12-06 Q4): what an app declares is the consent. A declared capability
- * (agent, another app, host data) runs with no card and nothing remembered; a remembered deny refuses whoever calls, at
- * any `uses`, until it is forgotten. No card asks any more.
- */
-
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
 let root = ''
@@ -26,7 +20,6 @@ const plant = (id: string, uses: Record<string, unknown>) =>
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 const SESSION: AppCaller = { kind: 'session', sessionId: 's1' }
 
-/** Calls the broker from inside a call the app is handling — returns the broker's answer */
 const ask = async (appId: string, tool: string, args: Record<string, unknown>, caller: AppCaller = SESSION, extra: Record<string, unknown> = {}) => {
   const out = await rt.call(ref(appId), 'ask_broker', { mode: 'run', tool, args, ...extra }, caller)
   return out.result!.structuredContent as { isError: boolean; text: string; structured: unknown }
@@ -57,7 +50,6 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-/** The app's author restates what it uses — waits until the host reads the new declaration */
 const usesBecome = async (appId: string, uses: Record<string, unknown>) => {
   const manifest = JSON.parse(readFileSync(join(dir(appId), MANIFEST_FILE), 'utf8'))
   writeFileSync(join(dir(appId), MANIFEST_FILE), JSON.stringify({ ...manifest, uses }))

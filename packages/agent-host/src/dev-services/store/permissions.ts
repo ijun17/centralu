@@ -1,9 +1,7 @@
 import type Database from 'better-sqlite3'
 
-/** One row of app_permissions — the same shape as the runtime's `CapabilityDecision` (locked together structurally, M4 D-4) */
 export type AppPermissionRecord = { capability: string; text: string; decision: 'allow' | 'deny'; stamp: string; decidedAt: number }
 
-/** One row of approval_rules, as the settings screen lists it */
 export type ApprovalRuleRow = {
   id: number
   scope: string
@@ -14,7 +12,6 @@ export type ApprovalRuleRow = {
   createdAt: number
 }
 
-/** What the person has answered: "always" rules, an app's capability requests, and one project reaching another */
 export class PermissionRecords {
   constructor(private readonly db: Database.Database) {}
 
@@ -32,7 +29,6 @@ export class PermissionRecords {
       .run(r.scope, r.projectId ?? null, r.sessionId ?? null, r.matcher, r.decision, Date.now())
   }
 
-  /** Newest first; rules made in the same millisecond by the order they were made, so two reads list them alike (#2701) */
   listApprovalRules(): ApprovalRuleRow[] {
     return this.db
       .prepare<unknown[], ApprovalRuleRow>(
@@ -45,12 +41,9 @@ export class PermissionRecords {
       .all()
   }
 
-  /** A rule has to be deletable — saving without being able to delete would make "show the outcome" only half true */
   deleteApprovalRule(id: number): void {
     this.db.prepare(`DELETE FROM approval_rules WHERE id = ?`).run(id)
   }
-
-  // ── The person's answers to an app's capability requests (M4 D-4) — this store fills in the runtime's `CapabilityBook` ──
 
   getAppPermission(appKey: string, capability: string): AppPermissionRecord | null {
     const row = this.db

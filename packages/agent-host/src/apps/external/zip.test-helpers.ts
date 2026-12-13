@@ -1,18 +1,10 @@
 import { deflateRawSync } from 'node:zlib'
 
-/**
- * A zip writer for tests — **it has to be able to build bad archives.** Names with `..`, absolute
- * paths, symlink entries, a lying declared size. The system's `zip` fixes or rejects these, so it
- * cannot be used to test the import path's judgment. (Test-only. The runtime never imports this.)
- */
 export type ZipSpec = {
   name: string
   data?: Buffer | string
-  /** Unix mode (with the file-type bits) — setting it makes the entry look "made on Unix". A symlink is 0o120777. */
   mode?: number
-  /** 0 for stored, 8 for deflate (the default) */
   method?: 0 | 8
-  /** The uncompressed size to declare — set it differently from the real size to fake a zip bomb */
   declaredSize?: number
 }
 

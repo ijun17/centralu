@@ -10,12 +10,6 @@ import type { Store } from '../../dev-services/store.js'
 import { SessionTrash, type SessionTrashHost } from './session-trash.js'
 import { modulesOver, noModules } from '../other-modules.test-helpers.js'
 
-/*
- * The session archive's own rules (#428): a session is deleted once however often it is asked, one trash operation at a
- * time, and emptying goes on past a failure. The deletion itself and purge run
- * over a whole host and store (trash.test.ts, manager.test.ts).
- */
-
 type Private = {
   trashSessionOnce(...a: unknown[]): Promise<void>
   trashOp<T>(id: string, run: () => Promise<T>): Promise<T>
@@ -80,7 +74,6 @@ describe('a purge while the delete still runs (#839)', () => {
     const worktrees = { worktreeCleanup: new Map<string, string>() } as unknown as SessionTrashHost['worktrees']
     const trash = trashWith({ worktrees })
     let finish!: () => void
-    // The store has moved it to the session archive and the windows list it there; its index still goes in chunks (#2786)
     privates(trash).trashSessionOnce = () => new Promise<void>((r) => (finish = r))
     const deleting = trash.trashSession('s')
     const steps: string[] = []
@@ -113,10 +106,6 @@ describe('a delete while a purge still runs (#839 review)', () => {
   })
 })
 
-/*
- * What a purge lets go of (a sample of hand mutations found none of these asserted).
- * The store is a recording stub: the real rows are the store's own tests.
- */
 describe('purging a session for good', () => {
   let data = ''
   beforeEach(() => {
@@ -139,7 +128,6 @@ describe('purging a session for good', () => {
     const host = {
       recoveryRepair: Promise.resolve(),
       worktrees: { worktreeCleanup: new Map() },
-      // No recovery snapshots here: the worktree module's own stage of a missing folder, which removes nothing
       stageWorktreeRecoveryRemoval: async () => ({ commit: async () => {}, abort: async () => {} }),
       meta: new Map<string, SessionInfo>(o.held ? [['other', { tool: 'claude', externalId: 'ext-1' } as SessionInfo]] : []),
       adapters: new Map<string, AgentAdapter>(o.adapter === 'gone' ? [] : [['claude', (o.adapter === false ? {} : { deleteExternalConversation }) as unknown as AgentAdapter]]),

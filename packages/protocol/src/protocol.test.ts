@@ -1,5 +1,3 @@
-// Golden fixtures: messages this version must parse. A schema change that breaks one breaks backward
-// compatibility; adding a field never may (docs/protocol.md §4).
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -47,7 +45,6 @@ import { currentSession } from './test-helpers.js'
 
 const GOLDEN_EVENTS_V1: unknown[] = [
   { type: 'message_delta', sessionId: 's1', role: 'assistant', text: 'hi' },
-  // messageId is optional, so the frame above still parses
   { type: 'message_delta', sessionId: 's1', role: 'assistant', text: 'hi', messageId: 'm1' },
   {
     type: 'tool_call',
@@ -56,7 +53,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     summary: { tool: 'Bash', title: 'npm test', readOnly: false, paths: [] },
   },
   { type: 'tool_result', sessionId: 's1', callId: 'c1', ok: true, summary: 'exit 0' },
-  // The call's whole record is optional, so the two frames above still parse
   {
     type: 'tool_call',
     sessionId: 's1',
@@ -65,7 +61,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     input: { file_path: 'a.ts', content: 'export {}' },
   },
   { type: 'tool_result', sessionId: 's1', callId: 'c2', ok: true, summary: 'wrote', output: 'wrote a.ts' },
-  // readOnly is optional: adapters do not set it
   {
     type: 'tool_call',
     sessionId: 's1',
@@ -165,7 +160,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       text: 'Add the existing folder C:\\Users\\me\\Desktop\\notes on laptop as the project notes? It is not a git repository.',
     },
   },
-  // An older host sends the first shape, a current one the second
   {
     type: 'approval_request',
     sessionId: 's1',
@@ -189,7 +183,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       app: { appId: 'board', name: 'Board' },
     },
   },
-  // start_agent's card as an older host sends it, then with difficulty and worktree
   {
     type: 'approval_request',
     sessionId: 's1',
@@ -217,7 +210,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       text: 'fix the build',
     },
   },
-  // An update card, and an agent's apply card, which rides on `other`
   {
     type: 'approval_request',
     sessionId: 's1',
@@ -253,10 +245,8 @@ const GOLDEN_EVENTS_V1: unknown[] = [
   },
   { type: 'question_resolved', sessionId: 's1', requestId: 'q1' },
   { type: 'turn_complete', sessionId: 's1' },
-  // A turn that answered against a schema
   { type: 'turn_complete', sessionId: 's1', output: { summary: 'short' } },
   { type: 'state_change', sessionId: 's1', state: 'waiting_input' },
-  // A turn run for a note sent into the turn before; an older build drops origin and reads a plain state change
   {
     type: 'state_change',
     sessionId: 's1',
@@ -276,14 +266,11 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     usedPercent: 21,
     windowMins: 10080,
   },
-  // Without auto, as an older host sends it: read as an automatic name
   { type: 'session_title', sessionId: 's1', title: 'auth refactor' },
-  // auto=false: a name a person set, which an automatic name never overwrites
   { type: 'session_title', sessionId: 's1', title: 'Guard MCP', auto: false },
   { type: 'session_starred', sessionId: 's1', starred: true },
   { type: 'files_touched', sessionId: 's1', paths: ['src/a.ts'] },
   { type: 'user_message', sessionId: 's1', seq: 12, text: 'text the Assistant inserted' },
-  // A message another session sent
   {
     type: 'user_message',
     sessionId: 's1',
@@ -291,7 +278,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: 'clean up the release notes',
     from: { sessionId: 'orc-1', name: 'coordinator session' },
   },
-  // From an inline app screen: a person sent it, but the app wrote it
   {
     type: 'user_message',
     sessionId: 's1',
@@ -306,7 +292,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: 'Triage the failing build',
     fromScript: { credential: 'ci runner' },
   },
-  // An older host still puts the report choice on the person's message: read as a plain message (docs/protocol.md §3.2)
   { type: 'user_message', sessionId: 's1', seq: 17, text: 'I will do this myself', intent: 'takeover' },
   {
     type: 'app_view',
@@ -362,10 +347,8 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     phase: 'closed',
     reason: 'This app was removed',
   },
-  // Measured: Codex sends summary text, Claude only a token estimate, so both are optional
   { type: 'reasoning_delta', sessionId: 's1', seq: 14, text: '**Reviewing path constraints**' },
   { type: 'reasoning_delta', sessionId: 's1', estTokens: 150 },
-  // Codex turn/plan/updated as measured: a snapshot, all three states present
   {
     type: 'plan_update',
     sessionId: 's1',
@@ -375,11 +358,8 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       { text: 'Count its output lines and report', status: 'pending' },
     ],
   },
-  // Codex item/commandExecution/outputDelta as measured
   { type: 'tool_output_delta', sessionId: 's1', callId: 'exec-5de387b1', text: 'tick 2\n' },
-  // Display-only, so no seq
   { type: 'message_image', sessionId: 's1', mime: 'image/png', data: 'aWJs', path: '/tmp/shot.png' },
-  // An image that failed still arrives, so the failure shows
   {
     type: 'message_image',
     sessionId: 's1',
@@ -389,13 +369,11 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     note: 'Image is too large (12MB)',
   },
   { type: 'activity', sessionId: 's1', activity: 'compacting' },
-  // Codex's /review running (measured: an enteredReviewMode item)
   { type: 'activity', sessionId: 's1', activity: 'reviewing' },
   { type: 'compaction', sessionId: 's1' },
   { type: 'compaction', sessionId: 's1', failed: true, reason: 'Not enough messages to compact.' },
   { type: 'compaction', sessionId: 's1', before: 25485, after: 3686 },
   { type: 'settings_changed', sessionId: 's1', model: 'gpt-5.3-codex', effort: 'high', verbosity: null },
-  // The tool switched by itself: recorded without a restart, shown without a toast
   {
     type: 'settings_changed',
     sessionId: 's1',
@@ -404,7 +382,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     verbosity: null,
     by: 'tool',
   },
-  // A change a client made through agents.updateSettings
   {
     type: 'settings_changed',
     sessionId: 's1',
@@ -424,12 +401,9 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     permissionPreset: 'ask',
     by: 'assistant',
   },
-  // A session's `sessions model` on a session it started (#2749)
   { type: 'settings_changed', sessionId: 's1', model: 'opus', effort: 'high', verbosity: null, bySession: 's0' },
-  // Claude Code's /clear, as measured
   { type: 'conversation_reset', sessionId: 's1', seq: 21, trigger: 'clear' },
   { type: 'conversation_reset', sessionId: 's1' },
-  // Measured: a Claude hook block and a Codex configuration warning
   {
     type: 'notice',
     sessionId: 's1',
@@ -457,7 +431,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     items: ['a.b'],
     hint: 'Codex already runs without it; removing it from the file only silences this notice.',
   },
-  // A mail delivery's line; the window folds its mails open (protocol 2: by mail id alone)
   {
     type: 'notice',
     sessionId: 's1',
@@ -467,7 +440,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: '2 messages from a session of your project and Centralu',
     mail: [{ messageId: 'm_1' }, { messageId: 'm_2' }],
   },
-  // What the person's Stop left undelivered, with their own words for the composer (#2696)
   {
     type: 'notice',
     sessionId: 's1',
@@ -475,24 +447,19 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     text: '2 message(s) were still queued when the turn stopped and were not delivered — please resend',
     undelivered: ['first', 'second'],
   },
-  // A broadcast never carries note, so the golden shape has none
   { type: 'handoff', sessionId: 's1', from: 'Mea' },
   { type: 'history_synced', sessionId: 's1', added: 2 },
   { type: 'session_deleted', sessionId: 's1' },
-  // session is a SessionInfo carried as unknown, so events never depend on commands; the receiver parses it
   {
     type: 'session_created',
     sessionId: 's-new',
     session: { id: 's-new', projectId: 'p1', name: 'Worktrees' },
   },
-  // A handoff moved a live child to the session that took over
   { type: 'session_owner', sessionId: 's1', askedBy: 's-heir', parentSessionId: null },
   { type: 'session_handed_off', sessionId: 's1', to: 's-heir' },
   { type: 'worktree_merged', sessionId: 's1' },
-  // An app is unique per (project, id); projectId null is a user-folder app
   { type: 'external_app_state_changed', appId: 'notes', projectId: 'p1' },
   { type: 'external_app_state_changed', appId: 'timer', projectId: null },
-  // The screen that caused a change never hears it again; an unknown cause kind still parses
   {
     type: 'external_app_state_changed',
     appId: 'notes',
@@ -505,14 +472,10 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     projectId: 'p1',
     cause: { kind: 'broker', via: 'x' },
   },
-  // Heard by the run history panel, not an app's screen
   { type: 'external_app_runs_changed', appId: 'notes', projectId: 'p1' },
   { type: 'external_app_runs_changed', appId: 'timer', projectId: null },
-  // Carries nothing: the receiver refetches apps.list
   { type: 'external_apps_changed' },
-  // A file in the themes folder changed: the screen refetches the list
   { type: 'themes_changed' },
-  // Carries nothing: the screen reads prefs.get again
   { type: 'prefs_changed' },
   {
     type: 'host_request',
@@ -526,12 +489,9 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     },
   },
   { type: 'host_request_resolved', requestId: 'r1', outcome: 'allowed' },
-  // Carries nothing: the screen refetches both proposal lists
   { type: 'assistant_proposals_changed' },
   { type: 'projects_changed' },
-  // A project the Assistant added once the person allowed it
   { type: 'projects_changed', added: 'p9' },
-  // A link changed state; on machine_resync the UI reads again what it holds about the machine
   {
     type: 'machine_status',
     machine: {
@@ -543,7 +503,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     },
   },
   { type: 'machine_resync', machineId: 'ubuntu' },
-  // A sign-in's serve waits to take over from this host, gave up, or nothing is pending
   { type: 'host_handover', handover: { state: 'waiting', since: 1791182683464 } },
   { type: 'host_handover', handover: { state: 'gave_up', since: 1791182683464 } },
   { type: 'host_handover', handover: null },
@@ -553,7 +512,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     sessionId: 's1',
     pr: { number: 7, state: 'merged', url: 'https://github.com/x/y/pull/7' },
   },
-  // The union of both tools' goal shapes, and the cleared goal
   {
     type: 'goal',
     sessionId: 's1',
@@ -583,7 +541,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     ended: [{ id: 'b1', kind: 'shell', description: 'sleep 191', status: 'stopped', summary: 'sleep 191' }],
   },
   { type: 'background_tasks', sessionId: 's1', live: [], clearEnded: true },
-  // agent_versions is app-wide; an empty status gets its defaults
   { type: 'agent_version', sessionId: 's1', version: '2.1.289' },
   { type: 'session_live', sessionId: 's1', live: false, reason: 'asleep' },
   { type: 'session_live', sessionId: 's1', live: true },
@@ -599,11 +556,8 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     sessionId: 's1',
     error: { code: 'adapter_crashed', message: 'process exited', retryable: true },
   },
-  // A project or app-wide event carries no sessionId. An older host's half status still parses (docs/protocol.md §4),
-  // or the version check itself would fail on the version difference.
   { type: 'fs_changed', projectId: 'p1', dirs: ['', 'src'] },
   { type: 'update_status', status: { current: '0.1.0-beta.2' } },
-  // Says mail changed and nothing of its content (protocol 2); a new mail the person can read names itself for the notification
   { type: 'mail_changed', toPerson: true },
   { type: 'mail_changed', toPerson: true, arrived: { messageId: 'hub-aaaaaaaa.m_01J', from: { address: 'session:hub-aaaaaaaa/s1', kind: 'session' }, needsReply: true, preview: 'Which branch?' } },
   {
@@ -618,7 +572,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
       checkedAt: 1755000000000,
     },
   },
-  // An agent's "Apply now": the request every window answers, and the go only the ticket's window follows
   { type: 'update_apply_request', requestId: 'r1' },
   { type: 'update_apply_go', requestId: 'r1', ticket: 't1' },
   {
@@ -626,7 +579,6 @@ const GOLDEN_EVENTS_V1: unknown[] = [
     sessionId: 's1',
     interruption: { reason: 'network', at: 1, detail: 'API Error: Connection refused (ECONNREFUSED)' },
   },
-  // A usage limit's stop with its reset and the wait Centralu continues it after (#1415)
   {
     type: 'interruption',
     sessionId: 's1',
@@ -651,7 +603,6 @@ describe('golden: every v1 event type', () => {
   })
 })
 
-// The fallback that reads an unreadable card as `other` must never catch a kind this build knows
 describe('golden: every approval card kind', () => {
   const sent = GOLDEN_EVENTS_V1.filter(
     (e): e is { type: 'approval_request'; requestId: string; detail: { kind: string } } =>
@@ -673,8 +624,6 @@ describe('golden: every approval card kind', () => {
   )
 })
 
-// An unreadable card would cost its whole event, and the session would wait on a question no window shows
-// (docs/protocol.md §3.3). These fixtures are what a newer host may send.
 describe("a newer host's approval card", () => {
   const frame = (detail: unknown, seq = 9) => ({
     kind: 'event',
@@ -703,7 +652,6 @@ describe("a newer host's approval card", () => {
       UNKNOWN_CARD_NOTE,
     ])
     expect(isUnknownCard(d)).toBe(true)
-    // "Always" is not this window's to offer on it, and it is no update card either
     expect(sessionOnlyAlways(d)).toBe(false)
   })
 
@@ -718,7 +666,6 @@ describe("a newer host's approval card", () => {
     )
   })
 
-  // The text alone would make a new kind of reach into another project read as the agent's own words, with Allow live
   it("of a known kind with a word this build does not have says the kind, the word and the projects before the agent's text", () => {
     const d = detailOf(
       frame({
@@ -736,7 +683,6 @@ describe("a newer host's approval card", () => {
       'Its text, as the request gives it (not checked by Centralu): "export the sprites"',
       UNREADABLE_CARD_NOTE,
     ])
-    // A malformed card of a known kind is not said to come from a newer build only
     expect(
       detailOf(frame({ kind: 'command', command: 'rm -rf build', cwd: 7 })).kind === 'other' &&
         lines(detailOf(frame({ kind: 'command', command: 'rm -rf build', cwd: 7 }))),
@@ -785,8 +731,6 @@ describe("a newer host's approval card", () => {
 })
 
 describe('forward compatibility (docs/protocol.md §4)', () => {
-  // `before` is the schema of a build without `person` and `permissionPreset`. It drops a frame it cannot parse whole,
-  // so an old window open across a host swap would miss the change; a new word in `by` would do that.
   it('an older build still parses every settings_changed frame this one sends (#659)', () => {
     const before = z.object({
       sessionId: z.string(),
@@ -820,7 +764,6 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
       type: 'update_status',
       status: { phase: 'updating', error: 'Downloading 3 of 9 MB' },
     })
-    // An older host sends no phase: idle
     expect(parseEventLenient({ type: 'update_status', status: { current: '1.0.0' } })).toMatchObject({
       status: { phase: 'idle' },
     })
@@ -852,7 +795,6 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
     expect(parseEventLenient(raw)).toEqual(raw)
   })
 
-  // `before` is the notice of a build without `undelivered`: an older window reads the line and leaves the words
   it("keeps a Stop's undelivered words through parsing, reads a malformed list as none, and an older build still parses the notice (#2696)", () => {
     const raw = GOLDEN_EVENTS_V1.find((e) => 'undelivered' in (e as object))
     expect(parseEventLenient(raw)).toEqual(raw)
@@ -904,7 +846,6 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
     })
     const row = { ...currentSession('s1'), interruption: { reason: 'quit', at: 'yesterday' } }
     expect(SessionInfo.parse(row).interruption).toBeNull()
-    // An older host sends no interruption at all
     const { interruption: _, ...older } = currentSession('s1')
     expect(SessionInfo.parse(older).interruption).toBeUndefined()
   })
@@ -912,11 +853,8 @@ describe('forward compatibility (docs/protocol.md §4)', () => {
   it('rejects an event missing a required field', () => {
     expect(parseEventLenient({ type: 'message_delta', sessionId: 's1' })).toBeNull()
   })
-  // Retired events (docs/protocol.md §3.2): a window drops one an older host sends as it drops an unknown type
   it.each([
-    // The compiled-in apps' "document changed"
     { type: 'app_state_changed', appId: 'control' },
-    // The proposals' broadcast under the Assistant's old name (#2532), which only a peer of protocol 1 sent
     { type: 'orchestrator_proposals_changed' },
   ])('drops a retired event an older host may still send: $type', (raw) => {
     expect(parseEventLenient(raw)).toBeNull()
@@ -945,7 +883,6 @@ describe('a tool call leaves the host as its card (#221)', () => {
       ok: true,
       summary: 'wrote',
     })
-    // A turn's structured answer is also called `output`, and it is the answer — it stays
     const answered = NormalizedEvent.parse({
       type: 'turn_complete',
       sessionId: 's1',
@@ -977,7 +914,6 @@ describe('a tool call leaves the host as its card (#221)', () => {
         stepSeq: 2,
         step: { type: 'tool_result', sessionId: 's1', callId: 'toolu_sub', ok: true, summary: 'a.ts' },
       },
-      // Its text is what it said, and leaves as it is
       steps[2],
     ])
   })
@@ -1026,8 +962,6 @@ describe('envelope', () => {
   })
 })
 
-// Presentation arrives as data from whichever adapter the host has, so no compiler checks a tool's label and
-// mark: the schema is the only check before a screen draws a half-filled descriptor.
 describe('tool presentation metadata', () => {
   const descriptor = {
     name: 'claude',
@@ -1038,33 +972,26 @@ describe('tool presentation metadata', () => {
   }
 
   it('accepts a tool this build has never heard of', () => {
-    // ToolName is open so a new adapter needs no edit here
     expect(ToolName.safeParse('some-new-agent').success).toBe(true)
   })
 
   it('refuses a nameless tool', () => {
-    // '' is what a missing id degrades into, and it would key a React list and a session row
     expect(ToolName.safeParse('').success).toBe(false)
   })
 
   it('refuses a descriptor with no mark', () => {
-    // The session chip shows only the mark: without one it draws an empty square in the sidebar
     const { mark: _mark, ...noMark } = descriptor
     expect(ToolDescriptor.safeParse(descriptor).success).toBe(true)
     expect(ToolDescriptor.safeParse(noMark).success).toBe(false)
   })
 
   it('refuses a status that is only a detect result', () => {
-    // ToolStatus joins the descriptor and the detect result so no screen has to; the detect half alone must not pass
     const detected = { name: 'claude', installed: true, loggedIn: true, detail: 'v2.0.0' }
     expect(ToolStatus.safeParse({ ...descriptor, ...detected }).success).toBe(true)
     expect(ToolStatus.safeParse(detected).success).toBe(false)
   })
 })
 
-// A session id becomes a path: attachments.save makes its directory, agents.deleteSession removes it recursively
-// without a lookup. Measured without this check, '../../Documents' answered ok and that folder was gone. The schema
-// is the one place every caller of every command passes through.
 describe('SessionId', () => {
   const del = RpcMethods['agents.deleteSession'].params
   const save = RpcMethods['attachments.save'].params
@@ -1073,13 +1000,11 @@ describe('SessionId', () => {
     expect(del.safeParse({ sessionId: '../../Documents' }).success).toBe(false)
     expect(del.safeParse({ sessionId: 'a/b' }).success).toBe(false)
     expect(del.safeParse({ sessionId: '..' }).success).toBe(false)
-    // Refusing a leading dot makes `..` unspellable, with no second rule to keep in step
     expect(del.safeParse({ sessionId: '.hidden' }).success).toBe(false)
     expect(del.safeParse({ sessionId: '' }).success).toBe(false)
   })
 
   it('refuses a project id that is a path (#132)', () => {
-    // The project id is a path segment too: `<worktree root>/<project id>/<session id>` and the handoff notes folder.
     const create = RpcMethods['agents.createSession'].params
     const ok = { cwd: '/tmp/repo', tool: 'claude', worktree: true }
     expect(create.safeParse({ ...ok, projectId: '../escaped' }).success).toBe(false)
@@ -1089,7 +1014,6 @@ describe('SessionId', () => {
       false,
     )
     expect(RpcMethods['apps.remove'].params.safeParse({ appId: 'notes', projectId: null }).success).toBe(true)
-    // Project ids are minted by randomUUID(), like session ids; fixtures use short readable ones
     expect(create.safeParse({ ...ok, projectId: randomUUID() }).success).toBe(true)
     expect(create.safeParse({ ...ok, projectId: 'p1' }).success).toBe(true)
     expect(isProjectId('../escaped')).toBe(false)
@@ -1097,7 +1021,6 @@ describe('SessionId', () => {
   })
 
   it('accepts the ids we actually mint', () => {
-    // Host ids are UUIDs; tests and fixtures use short readable ones
     expect(del.safeParse({ sessionId: randomUUID() }).success).toBe(true)
     expect(del.safeParse({ sessionId: 's1' }).success).toBe(true)
     expect(del.safeParse({ sessionId: 'ho-s1' }).success).toBe(true)
@@ -1132,7 +1055,6 @@ describe("a session's background tasks (#290)", () => {
     list = applyBackgroundTasks(list, { live: [task('b')], ended: [task('a', { status: 'stopped' })] })
     list = applyBackgroundTasks(list, { live: [] })
     expect(list.map((t) => [t.id, t.status])).toEqual([['a', 'stopped']])
-    // A later ending for the same task replaces it rather than listing it twice
     list = applyBackgroundTasks(list, { live: [], ended: [task('a', { status: 'failed' })] })
     expect(list.map((t) => [t.id, t.status])).toEqual([['a', 'failed']])
     for (let i = 0; i < 12; i++)
@@ -1147,13 +1069,11 @@ describe("a session's background tasks (#290)", () => {
   it('the next burst starts a list of its own: what ended before it is not brought back (#2230)', () => {
     let list = applyBackgroundTasks([], { live: [task('a'), task('b')] })
     list = applyBackgroundTasks(list, { live: [task('b')], ended: [task('a', { status: 'failed' })] })
-    // Still the same burst: the ended one stays beside the running one
     expect(list.map((t) => [t.id, t.status])).toEqual([['b', 'running'], ['a', 'failed']])
     list = applyBackgroundTasks(list, { live: [], ended: [task('b', { status: 'stopped' })] })
     expect(list.map((t) => t.id)).toEqual(['a', 'b'])
     list = applyBackgroundTasks(list, { live: [task('c')] })
     expect(list.map((t) => [t.id, t.status])).toEqual([['c', 'running']])
-    // Only an ambient task running starts nothing
     const idle = applyBackgroundTasks([], { live: [], ended: [task('x', { status: 'failed' })] })
     expect(applyBackgroundTasks(idle, { live: [task('w', { ambient: true })] }).map((t) => t.id)).toEqual(['w', 'x'])
   })
@@ -1186,10 +1106,7 @@ describe("a session's background tasks (#290)", () => {
   })
 })
 
-// An older window drops an event whose detail it cannot parse, so the apply card rides on `other`, which every build
-// reads, with its whole question as the text (docs/protocol.md §3.3)
 describe('the apply card in a released window (#665)', () => {
-  // ApprovalDetail's branches as beta.22 shipped them, for the two kinds in question
   const released = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('other'), raw: z.string() }),
     z.object({ kind: z.literal('centralu_update'), action: z.enum(['check', 'install']) }),
@@ -1205,12 +1122,10 @@ describe('the apply card in a released window (#665)', () => {
 
   it('would have been dropped as an update card with a new action', () => {
     expect(released.safeParse({ kind: 'centralu_update', action: 'apply' }).success).toBe(false)
-    // This build does not drop it, but can only say it cannot show it: the question is not in it
     expect(isUnknownCard(ApprovalDetail.parse({ kind: 'centralu_update', action: 'apply' }))).toBe(true)
   })
 })
 
-// The cards whose "always" is for the asking session only: a window keeps it there, and the host remembers it there
 describe('sessionOnlyAlways (#581, #665, #694)', () => {
   it('is an update, an apply and a handoff, and no other card', () => {
     expect(sessionOnlyAlways({ kind: 'centralu_update', action: 'install' })).toBe(true)
@@ -1246,7 +1161,6 @@ describe('ProjectInfo.fromUserFolder (#1301)', () => {
   })
 })
 
-// What an update waits for
 describe('turnsRunning', () => {
   const act = (o: Partial<HostActivity>): HostActivity => ({
     working: 0,
@@ -1265,12 +1179,9 @@ describe('turnsRunning', () => {
   })
 })
 
-// A later release sends the Assistant's wire values under the role's new name (docs/plans/assistant-rename.md, #2532);
-// this build reads both and sends the old one
 describe("the Assistant's values under both names (#2133)", () => {
   it('reads both kinds as the Assistant, and no other kind', () => {
     expect(['orchestrator', 'assistant', 'worker', 'coordinator', undefined, 'Assistant'].map(isAssistantKind)).toEqual([true, true, false, false, false, false])
-    // Sent under the new name since #2532; a peer of beta.57 to beta.84 still sends the old one
     expect(ASSISTANT_KIND).toBe('assistant')
   })
 

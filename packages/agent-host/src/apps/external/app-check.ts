@@ -7,18 +7,15 @@ import { checkScreen, checkTools, formatReport, type AppCheckReport, type CheckF
 import type { AppRef } from './ref.js'
 import type { RuntimeTiming } from './runtime-types.js'
 
-/** What a check asks of the runtime (`ExternalApps.check`) */
 export type CheckHost = {
   readonly timing: RuntimeTiming
   readonly lifecycle: AppLifecycle
-  /** Reads the app's scope now, a deferred manifest change included (`rescan`'s `now`) */
   rescanNow(ref: AppRef): void
   find(ref: AppRef): AppEntry | undefined
   blocker(e: AppEntry, opts: { fresh?: boolean }): Blocker | null
   appsChanged(): void
 }
 
-/** Where a check reports what stops the app from running (`check`) */
 const CHECK_WHERE: Record<Blocker['kind'], CheckFinding['where']> = {
   invalid: 'centralu.app.json',
   untrusted: 'trust',
@@ -27,10 +24,6 @@ const CHECK_WHERE: Record<Blocker['kind'], CheckFinding['where']> = {
   failed: 'start',
 }
 
-/**
- * Checks an app (M4 C-3) — the body of `ExternalApps.check`, which says what a check does and
- * promises. The findings and the report's shape are `check.ts`.
- */
 export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckReport> {
   const label = appLabel(ref)
   const findings: CheckFinding[] = []
@@ -48,14 +41,12 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
     return report(null)
   }
   for (const w of e.warnings) findings.push({ level: 'warning', where: 'centralu.app.json', message: w })
-  // A check gives a stopped app another start (see above), so only what a check cannot clear stops it here
   const blocked = host.blocker(e, { fresh: true })
   if (blocked) {
     findings.push({ level: 'problem', where: CHECK_WHERE[blocked.kind], message: blocked.kind === 'invalid' ? (e.error ?? 'the manifest is invalid') : blocked.reason })
     return report(null)
   }
 
-  // Restarts with the current files — stopped in **the very same tick** the call finishes (see the comment on drain)
   for (;;) {
     if (e.life.inflight === 0) {
       const wasStopped = e.life.gaveUp
@@ -76,11 +67,6 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
   }
 
   let stderr: string | null = null
-  /*
-   * Masks what the report quotes from the app (#1142): its errors, and the names its tools and screens carry. The
-   * process's own rule, the one the start failure and the log use. There is none before a process exists: a start
-   * failure reaches the catch below already masked (`AppProcess.start`).
-   */
   let mask = (text: string): string => text
   const maskFinding = (f: CheckFinding): CheckFinding => ({ ...f, where: mask(f.where), message: mask(f.message) })
   try {
@@ -107,7 +93,6 @@ export async function checkApp(host: CheckHost, ref: AppRef): Promise<AppCheckRe
       stderr = proc.log.tail() || null
     })
   } catch (err) {
-    // Failed to start — the reason already includes the tail of stderr (AppProcess.start)
     findings.push({ level: 'problem', where: 'start', message: mask((err as Error).message) })
   }
   return report(stderr)

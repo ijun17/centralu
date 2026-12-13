@@ -1,4 +1,3 @@
-/** Local release build; only its manifest goes to the environment-gated signer. */
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,23 +23,16 @@ export function installedVersion(target: string): string {
   return output('/usr/bin/defaults', ['read', join(target, 'Contents/Info.plist'), 'CFBundleShortVersionString'])
 }
 
-/** Identical copy and swap to `centralu install`; called only after content verification. */
 export function installLocalBundle(bundle: string, target: string): { replaced: boolean; leftAt: string | null } {
   return swapInto(target, (staging: string) => run('/usr/bin/ditto', [bundle, staging]))
 }
 
-/**
- * Stamp only the disposable checkout (#1501, `stamp-version.mjs`): the UI and host read
- * version.generated.ts, the bundle and the window tauri.conf.json, and the window passes its version
- * to the keeper. Nothing is compiled into Rust any more, so Cargo.toml stays at the placeholder.
- */
 export function stampLocalVersion(root: string, version: string): void {
   ;(stampVersion as (root: string, version: string) => string[])(root, version)
 }
 
 export async function requestSignature(manifest: Buffer, work: string, base: string, ref = 'main'): Promise<string> {
   const m = validateLocalManifest(manifest, base)
-  // stdin preserves newlines and avoids both shell interpolation and command-line size limits.
   execFileSync('gh', ['workflow', 'run', WORKFLOW, '--ref', ref, '--json'], {
     cwd: ROOT, input: JSON.stringify({ manifest: manifest.toString('utf8'), dry_run: 'false' }), stdio: ['pipe', 'inherit', 'inherit'],
   })
@@ -81,13 +73,10 @@ async function main(): Promise<void> {
   const flag = (name: string) => args.includes(name) ? args[args.indexOf(name) + 1] : undefined
   const target = resolve(flag('--target') ?? '/Applications/Centralu.app')
   const installed = installedVersion(target)
-  // The release this checkout was cut from: its newest reachable release tag, as the signing workflow reads it
   const BASE = readReleaseBase(ROOT) as string
   const version = chooseLocalVersion(BASE, installed, flag('--version')) as string
   console.log(`Local update: ${installed} → ${version} (next release: ${nextReleaseVersion(BASE)}) at ${target}`)
   if (args.includes('--plan')) return
-  // Persistent temporary Cargo cache makes subsequent local updates incremental. The lock covers
-  // snapshot creation through install; it is separate from the machine-wide Playwright lock.
   const work = join(tmpdir(), 'centralu-local-update')
   mkdirSync(work, { recursive: true })
   const lock = join(work, 'lock')
@@ -102,7 +91,7 @@ async function main(): Promise<void> {
     const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)
     for (const path of new Set(files)) {
       const from = join(ROOT, path)
-      if (!existsSync(from)) continue // locally deleted tracked files stay deleted
+      if (!existsSync(from)) continue
       const to = join(source, path)
       mkdirSync(dirname(to), { recursive: true })
       cpSync(from, to, { recursive: true, dereference: true })
@@ -112,8 +101,6 @@ async function main(): Promise<void> {
     delete env.CONTENT_SIGNING_KEY
     delete env.CONTENT_SIGNING_KEY_NEXT
     run('pnpm', ['install', '--frozen-lockfile'], source, env)
-    // The same release build as release-npm.mts: beforeBuildCommand bundles the host and UI,
-    // Tauri builds the window and keeper, and only the app bundle (no Finder/DMG automation).
     run('pnpm', ['--filter', '@cc/desktop', 'exec', 'tauri', 'build', '--bundles', 'app'], source, env)
     const bundle = join(work, 'cargo-target/release/bundle/macos/Centralu.app')
     const key = throwawayKey()
@@ -125,7 +112,6 @@ async function main(): Promise<void> {
     }, null, 2)}\n`)
     validateLocalManifest(manifest, BASE)
     writeFileSync(join(contentDir, MANIFEST_NAME), manifest)
-    // Fetch the release-pinned shell; never build a new identity for a local update.
     const lockEntries = readLock()
     if (!lockEntryFor(shellVersionInSource(), 'darwin-arm64', lockEntries)) throw new Error('local update requires the release-pinned shell in shell.lock')
     const shell = await shellToCarry({ usePinned: true, out: join(work, 'shell'), targetDir: join(work, 'cargo-target'), lock: lockEntries })
@@ -136,8 +122,6 @@ async function main(): Promise<void> {
     } else {
       cpSync(await requestSignature(manifest, work, BASE), join(contentDir, SIGNATURE_NAME))
     }
-    // The dry-run signer generated its own key and verified internally; it is intentionally
-    // untrusted. Real installs must verify against the exact keys already compiled into the shell.
     if (dryRun) {
       console.log(`Dry run complete: ${contentDir}. Throwaway signature is not installable.`)
       return
@@ -147,7 +131,6 @@ async function main(): Promise<void> {
     stageBundle(bundle, { shell, contentDir })
     checkStaged(bundle, { keys, platform: 'darwin-arm64', manifest, lock: shell.lock })
     if (installedVersion(bundle) !== version) throw new Error('bundle version does not match the signed manifest')
-    // Approval may take hours. Never replace a newer app installed during that wait.
     assertLocalVersion(version, BASE, installedVersion(target))
     const { leftAt } = installLocalBundle(bundle, target)
     if (leftAt) console.log(`Previous copy left at ${leftAt}; remove it after it is no longer in use.`)

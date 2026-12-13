@@ -1,19 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * How popovers and menus go away (#428), now one rule (`useDismiss`): Escape closes the innermost open thing and
- * nothing behind it; the window losing focus closes it (a click into an app's view takes focus out of this document
- * without a mousedown); Escape gives focus back to the button that opened it.
- *
- * Before, each of seven popovers had its own copy: the sidebar's menu let Escape reach the inbox behind it, and only the
- * span picker closed on blur or gave focus back.
- *
- * A function because it runs in Chromium and in WebKit (popover-dismiss-webkit.spec.ts): the desktop app is WKWebView,
- * where a click does not focus a button.
- */
-
-/** What the window does when focus goes into an app's view or to another application */
 const leaveWindow = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('blur')))
 
 const focusedTestId = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? null)
@@ -39,10 +26,8 @@ export function popoverDismissTests(): void {
       await setup(page, ['/tmp/alpha'])
       await page.getByTestId('project-menu-alpha').click()
       await expect(page.getByTestId('project-menu-open-alpha')).toBeVisible()
-      // The inbox opens by key, since its backdrop would take a click meant for the sidebar
       await page.keyboard.press('ControlOrMeta+i')
       await expect(page.getByTestId('inbox')).toBeVisible()
-      // A menu left open under it would take Escape first (store/layers.ts coveringLayerOpened)
       await expect(page.getByTestId('project-menu-open-alpha')).toHaveCount(0)
 
       await page.keyboard.press('Escape')

@@ -4,14 +4,6 @@ import { Tooltip } from '../../components/primitives.jsx'
 import { Pill } from '../../components/Pill.jsx'
 import { useRelaunchCheck } from './apply-update.js'
 
-/**
- * "A new version is available" (#43), shown only while something new is in the registry: an always-on item costs
- * attention each time it is seen (as shortcut chips did, #33). A press is consent to an irreversible step, so it says
- * what it does. It never restarts by itself unless automatic updates are on; where the desktop app can relaunch with
- * the keeper holding every agent (#352), it offers "Apply now", elsewhere a restart.
- *
- * @param waiting what an automatic apply waits for (`useAutoApplyUpdate`), null when none is pending
- */
 export function UpdateLine({ waiting = null }: { waiting?: string | null }) {
   const reportedUpdate = useStore((s) => s.update)
   const applyUpdate = useStore((s) => s.applyUpdate)
@@ -20,8 +12,6 @@ export function UpdateLine({ waiting = null }: { waiting?: string | null }) {
   const update = installedUpdate(reportedUpdate, APP_VERSION, relaunch)
   if (!update) return null
 
-  // One small "Update" capsule (Pill), shaped as the inbox's; the version and what a press does are in its tooltip. The
-  // words change only while it installs and when it failed.
   if (update.phase === 'updating') {
     return (
       <Tooltip content={`Installing ${update.latest ?? 'the new version'}. Nothing restarts until you apply it.`} align="right">
@@ -46,7 +36,6 @@ export function UpdateLine({ waiting = null }: { waiting?: string | null }) {
 
   if (update.phase === 'restart_required') {
     const offer = applyOffer(update, APP_VERSION, relaunch)
-    // This window is the new build already; the build bar carries the rest (the restart into this build)
     if (offer.kind === 'current') return null
     if (offer.kind === 'apply') {
       return (
@@ -83,7 +72,6 @@ export function UpdateLine({ waiting = null }: { waiting?: string | null }) {
   if (update.phase === 'failed') {
     return (
       <Tooltip content={update.error ?? 'Something went wrong'} testId="update-error" align="right">
-        {/* A failure waits on the person: the signal ink at full strength, dashed */}
         <Pill edge="dashed" data-testid="update-line">
           <UpdateIcon />
           Update failed
@@ -104,7 +92,6 @@ export function UpdateLine({ waiting = null }: { waiting?: string | null }) {
   )
 }
 
-/** An arrow up out of a line: a new version to take */
 function UpdateIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden className="shrink-0">

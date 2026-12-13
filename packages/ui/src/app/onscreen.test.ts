@@ -27,11 +27,9 @@ describe('the gust only blows when a session on screen finishes', () => {
     const screen = { ...ctx, focusedSessionId: null, projectScreen: ['p1', 'p2'] }
     expect(isOnScreen('focus', 'p2', screen)).toBe(true)
     expect(isOnScreen('focus', 'a', screen)).toBe(false)
-    // A picked session is the focus view, and the project's other sessions are off screen
     expect(isOnScreen('focus', 'p2', { ...screen, focusedSessionId: 'p1' })).toBe(false)
   })
 
-  // Off-screen completions belong to notifications: ten sessions would sweep the screen ten times
   it('does not blow for something that finished off screen', () => {
     expect(isOnScreen('focus', 'zzz', ctx)).toBe(false)
     expect(isOnScreen('grid', 'zzz', ctx)).toBe(false)

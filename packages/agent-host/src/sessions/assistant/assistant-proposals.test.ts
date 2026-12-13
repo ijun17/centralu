@@ -5,7 +5,6 @@ import { listSetting } from '../../dev-services/store/settings.js'
 import type { Obj } from '../../kernel/json-value.js'
 import { proposedMcpServerNameError } from '../../apps/apps.test-helpers.js'
 
-/** The three lists in app_settings, as another build or a hand edit may have left them (#384) */
 function withRows(rows: Record<string, string>, changed: () => void = () => {}, apps?: Pick<ExternalApps, 'installUserApp' | 'list'>) {
   const access = {
     appSetting: (k: string) => rows[k] ?? null,
@@ -41,11 +40,6 @@ describe('assistant proposals read from a row another build wrote', () => {
   })
 })
 
-/*
- * What a change writes back (#384). An approval rewrites the skills row whole, so an approved skill a newer build stored in a
- * shape this one cannot read must survive the next approval, and a row that is not a list must not be replaced by it with no
- * word: the approved skills would be gone.
- */
 describe('a change written over a row another build wrote', () => {
   it('approving a skill keeps an approved skill this build cannot read', () => {
     const newer = { name: 'review', steps: ['read the diff', 'run the tests'] }
@@ -74,10 +68,6 @@ describe('a change written over a row another build wrote', () => {
   })
 })
 
-/**
- * A screen re-reads the lists when told one changed (#703), so the tell must come **after** the write: a read made on it has to
- * return the new list. It does not come on the Assistant's `tool_call`, which comes before any of this.
- */
 describe('a change to a proposal list is announced after it is saved', () => {
   it('a skill proposal, its answer, an MCP proposal and its dismissal each announce once, with the list already saved', () => {
     const rows: Record<string, string> = {}
@@ -128,7 +118,6 @@ describe('an approval announces once, when what it changes is saved', () => {
     proposals.proposeMcpServer({ name: 'db', command: 'node', args: ['s.js'] })
     seen.length = 0
 
-    // Nothing restarts: the app tool counts the Assistant's apps at its next call (#2231)
     expect(proposals.resolveMcpProposal('db', true)).toEqual({ ok: true, restart: false })
     expect(seen).toEqual([{ proposals: [], installed: ['db'] }])
   })
@@ -147,10 +136,6 @@ describe('an approval announces once, when what it changes is saved', () => {
   })
 })
 
-/*
- * The person approves a proposal by its name, and approval installs what is stored when they press it (#838). A second proposal
- * under the same name must not replace the first while the person reads it: they would approve one command and get another.
- */
 describe('a pending proposal is never replaced', () => {
   it('a second MCP proposal under a pending name is refused, and approval installs the one the person saw', () => {
     const installed: { id: string; server: { command: string; args: string[] } }[] = []

@@ -19,13 +19,6 @@ import { Badge } from '../../../components/Badge.jsx'
 import { Surface } from '../../../components/Surface.jsx'
 import { EmptyState } from '../../../components/EmptyState.jsx'
 
-/*
- * One row of the conversation (#428). `ToolCard` and `SubagentSteps` stay in this file: a launch card
- * draws its subagent's steps with `ChatRow`, and split out the three would import each other in a
- * circle (tooling/dependency-cruiser.cjs forbids one).
- */
-
-/** Memo, as a delta changes only the last row: without it every visible row re-renders (measured: 2.7 renders per character) */
 export const ChatRow = memo(function ChatRow({
   item,
   projectRoot,
@@ -36,44 +29,30 @@ export const ChatRow = memo(function ChatRow({
 }: {
   item: ChatItem
   projectRoot: string | null
-  /** projectRoot's project, so file links open in this pane's (#182) */
   projectId?: string | null
   sessionId: string
-  /** The list is about to detach the row: an app view in it is torn down (M4 B-1) */
   leaving?: boolean
-  /** A subagent's step in its launch card (#222); the host opens no app view for one */
   nested?: boolean
 }) {
   if (item.kind === 'user') {
     const relayed = isRelayed(item)
     return (
       <div className="flex flex-col items-end" data-testid="msg-user">
-        {/* A delegated message (FR-11): on the person's side, as a directive received,
-            under its source (docs/design-system.md §7) */}
         {item.from && (
           <div className="pb-0.5 text-xs text-ink-muted" data-testid="msg-user-from">
             {item.from.name} <FromArrowIcon />
           </div>
         )}
-        {/* An app view's message (M4 B-1): the person chose to send it,
-            the app wrote it */}
         {item.fromApp && (
           <div className="pb-0.5 text-xs text-ink-muted" data-testid="msg-user-from-app">
             {item.fromApp.name} app <FromArrowIcon />
           </div>
         )}
-        {/* A first message a script wrote (§8.1): the person set the script up, but did not type this */}
         {item.fromScript && (
           <div className="pb-0.5 text-xs text-ink-muted" data-testid="msg-user-from-script">
             script {item.fromScript.credential} <FromArrowIcon />
           </div>
         )}
-        {/* break-words: a long URL or path
-            would widen the conversation */}
-        {/* The person's own on surface-hover: surface-raised and line are too close to the floor
-            in a dark theme to tell what I said (design-system §7) */}
-        {/* Above the text as objects, not "📎 name" in it,
-            which would differ from what was sent (#75) */}
         {item.attachments && item.attachments.length > 0 && (
           <div className="flex max-w-[75%] flex-wrap justify-end gap-1.5 pb-0.5">
             {item.attachments.map((a, i) => (
@@ -81,9 +60,6 @@ export const ChatRow = memo(function ChatRow({
             ))}
           </div>
         )}
-        {/* A relayed message is drawn as the agent's bubble, solid: dashed
-            means failed or unknown (#1629) */}
-        {/* No empty bubble for a message that only sent an image */}
         {(item.text || !item.attachments?.length) && (
           <div
             {...mineBubbleAttrs(relayed)}
@@ -104,19 +80,13 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'reasoning') {
-    /*
-     * A reasoning summary (#58), ink-muted as the path to the body (docs/themes.md "The urgency order"). Markdown,
-     * as Codex sends bold headings; the tone is Markdown's, whose root sets the ink, not this wrapper's.
-     */
     return (
       <div className="min-w-0" data-testid="msg-reasoning">
-        {/* A row stored before the host kept two reasoning items apart has their headings run together (#1464) */}
         <Markdown text={splitRunTogetherHeadings(item.text)} projectRoot={projectRoot} projectId={projectId} linkSessionId={sessionId} tone="muted" />
       </div>
     )
   }
   if (item.kind === 'approval') {
-    // Until decided, the approval card below shows it
     if (!item.decision) return null
     return (
       <p className="readout text-xs text-ink-faint" data-testid="msg-approval-log">
@@ -125,8 +95,6 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'mark') {
-    // A tool's notice (#342) or a line in a capsule, a failure in a dashed box (docs/design-system.md §7); a failed
-    // turn's long sentence (#107) wraps in MarkLine rather than widening the conversation
     if (item.notice) return <NoticeMark notice={item.notice} />
     return (
       <MarkLine
@@ -139,17 +107,13 @@ export const ChatRow = memo(function ChatRow({
     )
   }
   if (item.kind === 'image') {
-    // The agent's image (#40): the host's copy can be swept by the size cap, and then the note says why
     if (!item.data) return <ImageNote path={item.path} name={item.name} note={item.note} />
     return <ImageMessage mime={item.mime} data={item.data} path={item.path} name={item.name} />
   }
-  // A worktree proposal (#69): a line with the branch filled into the window, not a tool card
   if (/propose_worktree_session$/.test(item.tool)) return <WorktreeProposalRow item={item} />
   return (
     <>
       <ToolCard item={item} sessionId={sessionId} projectRoot={projectRoot} projectId={projectId} />
-      {/* The app view this call opened (M4 B-1),
-          if any */}
       {item.callId && !nested && (
         <InlineViewSlot sessionId={sessionId} callId={item.callId} leaving={leaving} />
       )}
@@ -157,9 +121,7 @@ export const ChatRow = memo(function ChatRow({
   )
 })
 
-/** Zoomable (#62), as max-h-80 leaves a screenshot's text unreadable */
 function ImageMessage({ mime, data, path, name }: { mime?: string; data: string; path?: string; name?: string }) {
-  // Bytes the window cannot decode draw as an empty framed box (WebKit paints not even the alt text, #1464): say so instead
   const [undrawable, setUndrawable] = useState(false)
   if (undrawable) return <ImageNote path={path} name={name} note="the window could not draw it" />
   return (
@@ -177,9 +139,7 @@ function ImageMessage({ mime, data, path, name }: { mime?: string; data: string;
   )
 }
 
-/** An image not sent or not drawable (#1464); fades in, as the image may have shown a moment before */
 function ImageNote({ path, name: viewed, note }: { path?: string; name?: string; note?: string }) {
-  // A stored row's `path` is the host's own copy of the file; `name` is the path it was viewed under
   const file = viewed ?? path
   const name = file?.split(/[\\/]/).filter(Boolean).pop()
   const reason = note ? ` (${note})` : ''
@@ -190,19 +150,10 @@ function ImageNote({ path, name: viewed, note }: { path?: string; name?: string;
   )
 }
 
-/** A running tool's output tail, in lines */
 const PREVIEW_LINES = 3
 
-/**
- * The same in visible lines: one JSON blob with no newline wrapped into dozens. `3lh`, not px, which
- * would round leading-body × 11px = 17.875px and show a pixel of a fourth line.
- */
 const PREVIEW_CLAMP = 'max-h-[3lh] overflow-hidden'
 
-/**
- * One title row until opened (docs/design-system.md §7). No scrolling inside it: a scroll area in the
- * conversation takes the wheel from it. A failure shows on the title row while closed.
- */
 function ToolCard({
   item,
   sessionId,
@@ -215,12 +166,7 @@ function ToolCard({
   projectId: string | null
 }) {
   const [open, setOpen] = useState(false)
-  // A call to Centralu's own tools (#730): its own title row and a stronger edge; the rest is this card's
   const read = useMemo(() => centraluCallOf(item), [item])
-  /*
-   * A record with no mark (an older host's) is read by its Claude name; `app-<x>` there is an app's only for an app this
-   * window knows, since a repository's own server may carry that name (#730)
-   */
   const knownApp = useStore(
     (s) => !read?.app || !!item.centralu || s.externalApps.some((a) => a.appId === read.app),
   )
@@ -234,15 +180,12 @@ function ToolCard({
   const showInput =
     !call && open && item.title !== item.tool && (item.title.includes('\n') || item.title.length > 60)
   const running = item.result === undefined && item.ok === undefined
-  // The end of a running tool's output (#58, Codex's outputDelta) until `result`, which is whole: the chunks
-  // have been seen to miss the first
   const liveTail =
     open && item.result === undefined && item.live
       ? item.live.replace(/\s+$/, '').split('\n').slice(-PREVIEW_LINES)
       : []
 
   return (
-    // A Centralu call's card (#730, docs/design-system.md §7); a failed call is dashed
     <div
       className={
         call
@@ -261,7 +204,6 @@ function ToolCard({
           onToggle={() => setOpen((o) => !o)}
         />
       ) : linked ? (
-        // A link cannot sit in the toggle button, so the toggle is the chevron and name; the row's rest still toggles
         <div className="flex w-full items-center">
           <button
             className="flex min-w-0 shrink items-center py-2 pl-3 pr-2.5 text-left"
@@ -288,7 +230,6 @@ function ToolCard({
               ),
             )}
           </span>
-          {/* Not focusable: the toggle button above is the keyboard's way to the same action */}
           <div
             className="flex min-h-[2rem] flex-1 shrink-0 items-center justify-end gap-2.5 self-stretch px-3"
             onClick={() => setOpen((o) => !o)}
@@ -309,7 +250,6 @@ function ToolCard({
           data-testid="tool-card-toggle"
           title={item.title}
         >
-          {/* The tool on a quiet tile, then its input in the code face (owner, 2026-10-18) */}
           <span className="readout max-w-48 min-w-0 truncate rounded-md bg-surface-hover/50 px-1.5 py-0.5 text-2xs text-ink-muted" title={item.tool}>
             {item.tool}
           </span>
@@ -318,15 +258,12 @@ function ToolCard({
           </span>
           {running && <span className="size-1.5 shrink-0 rounded-full bg-ink-muted" aria-label="running" />}
           {item.ok === false && <span className="shrink-0 text-2xs text-ink-muted">failed</span>}
-          {/* The file tree's chevron: one expand mark across the app */}
           <span className="shrink-0 text-ink-faint">
             <ChevronIcon open={open} />
           </span>
         </button>
       )}
 
-      {/* The whole input once open, where the title cuts a long command
-          to one line (owner, 2026-10-18) */}
       {showInput && (
         <div className="border-t border-line px-3 py-2" data-testid="tool-card-input">
           <Badge readout className="mb-1 block tracking-wide">
@@ -350,18 +287,14 @@ function ToolCard({
         </div>
       )}
 
-      {/* A Centralu call's answer, only when opened (owner, 2026-10-18) */}
       {call && open && item.result && item.result.trim() && (
         <div className="border-t border-line px-3 py-2" data-testid="tool-card-output">
           <CentraluCallBody result={item.result} open={open} onOpen={() => setOpen(true)} />
         </div>
       )}
 
-      {/* Output only when opened: preview lines were rarely read and made every call
-          a block (owner, 2026-10-18) */}
       {!call && open && lines.length > 0 && (
         <div className="border-t border-line px-2.5 py-1.5">
-          {/* Named only beside a shown input, where the two would otherwise read as one block */}
           {showInput && (
             <Badge readout className="mb-1 block px-0.5 tracking-wide">
               Output
@@ -388,10 +321,6 @@ function ToolCard({
   )
 }
 
-/**
- * A launch card's subagent steps (#222, docs/state-management.md §4), kept out of the conversation, where
- * they read as the parent's (#98), and drawn with the conversation's own rows.
- */
 export function SubagentSteps({
   sessionId,
   callId,
@@ -450,15 +379,12 @@ export function SubagentSteps({
               </button>
             </p>
           )}
-          {/* Archived steps (#418) are said to be there,
-              or an emptied card reads as one that kept none */}
           {steps && !steps.loading && !steps.error && !!steps.trashed && (
             <p className="text-xs text-ink-faint" data-testid="subagent-steps-trashed">
               {trashedLine(steps.trashed, items.length > 0)}
             </p>
           )}
           {steps && !steps.loading && !steps.error && !steps.trashed && items.length === 0 && (
-            /* Steps deleted for good from the session archive (#418) leave the card as empty as one that never kept any */
             <EmptyState testId="subagent-steps-empty">
               No steps are kept for this agent: it ran before Centralu kept them, or its steps were deleted from the
               session archive.
@@ -479,14 +405,12 @@ export function SubagentSteps({
   )
 }
 
-/** `more`: a running subagent wrote steps under the card since, so the archived ones are "N earlier steps" (#418) */
 function trashedLine(trashed: number, more: boolean): string {
   const one = trashed === 1
   const what = more ? `${formatCount(trashed)} earlier ${one ? 'step was' : 'steps were'}` : one ? 'The step was' : 'The steps were'
   return `${what} archived. Settings → Archive restores ${one ? 'it' : 'them'}.`
 }
 
-/** design-system §7 "Times". The 4px above is its own, so both sides share it; a caller gives only the side padding */
 export function SaidAt({ at, className = '' }: { at: number; className?: string }) {
   return (
     <div className={`pt-1 text-2xs text-ink-faint ${className}`} data-testid="said-at">

@@ -12,14 +12,6 @@ import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter, FIXTURE_APP } from '../apps/session-apps.test-helpers.js'
 
-/**
- * An MCP server a person approved becomes a headless app in the user folder (M4 A-7, decision 8). An approved server is not
- * written to app_settings (`orchestrator_mcp_servers`) and loaded raw into the Assistant's MCP configuration: a call would pass
- * through neither an intermediary nor a record, with no listing and no removal. This is checked here with a real store, a real
- * runtime and a real app process (a fixture); only the adapter is fake — it records the options it received, and an attached
- * app is called through the session's live attachment (`liveFor`) — the same door Centralu's `app` tool calls through (#2231).
- */
-
 const LEGACY_KEY = 'orchestrator_mcp_servers'
 const SERVER = { command: process.execPath, args: [FIXTURE_APP, '--mode', 'attach'] }
 
@@ -32,7 +24,6 @@ let adapter: CapturingAdapter
 let mgr: TestHost
 let rpc: ReturnType<typeof createRpcHandler>
 
-/** Connects the sessions module to the runtime — this is also the moment the legacy registry is migrated (the same seam as the host's main) */
 function connect(): void {
   mgr.apps.attachRuntime(rt)
 }
@@ -70,10 +61,8 @@ const manifestPath = (id: string) => join(dataRoot, 'apps', id, 'centralu.app.js
 const readManifest = (id: string) => JSON.parse(readFileSync(manifestPath(id), 'utf8')) as Record<string, unknown>
 const userApps = () => rt.list().filter((a) => a.projectId === null).map((a) => a.appId)
 const attached = (o: CreateSessionOpts) => o.apps?.current().map((a) => a.server) ?? []
-/** The session's live attachment, as Centralu's `app` tool reaches it (#2231) */
 const live = (sessionId: string) => mgr.apps.sessionAppsHub()!.liveFor(sessionId)!
 
-/** The Assistant's propose_mcp_server, a command of its `centralu` tool */
 const propose = (orcId: string, args: Record<string, unknown>) => mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: 'propose_mcp_server', args })
 
 async function proposeAndApprove(name: string, server = SERVER, why?: string) {
@@ -84,7 +73,6 @@ async function proposeAndApprove(name: string, server = SERVER, why?: string) {
 }
 
 
-/** The Assistant under `ask`, as the person sets it in its settings: the slot makes it under `auto` (#2813), where these cards do not stand */
 async function askAssistant() {
   const made = await mgr.assistantSlot.assistant()
   await mgr.sessionSettings.updateSettings(made.id, { permissionPreset: 'ask' })
@@ -97,7 +85,6 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
     const orc = await askAssistant()
     await propose(orc.id, { name: 'echoer', ...SERVER, why: 'test server' })
     expect(mgr.assistantSlot.mcpProposals().map((p) => p.name)).toEqual(['echoer'])
-    // Nothing exists yet at the proposal stage
     expect(existsSync(join(dataRoot, 'apps', 'echoer'))).toBe(false)
     expect(userApps()).toEqual([])
 
@@ -105,27 +92,21 @@ describe('an approved MCP server becomes a user-folder app (A-7)', () => {
     expect(await mgr.assistantSlot.resolveMcpProposal('echoer', true)).toEqual({ ok: true })
     expect(mgr.assistantSlot.mcpProposals()).toEqual([])
 
-    // A headless app: only a server command, no home. The app stands without starting (it starts the first time it is needed)
     const m = readManifest('echoer')
     expect(m).toMatchObject({ manifestVersion: 1, id: 'echoer', name: 'echoer', description: 'test server', server: SERVER })
     expect(m).not.toHaveProperty('home')
     expect(rt.list().find((a) => a.appId === 'echoer')).toMatchObject({ projectId: null, status: 'stopped', trusted: true, error: null })
-    // It is not written to the legacy registry
     expect(store.settings.appSetting(LEGACY_KEY)).toBeNull()
 
-    // Nothing restarted (#2231): that server is the Assistant's app at once, reached through the `app` tool — no server is loaded raw
     expect(adapter.seen.length).toBe(before)
     const o = adapter.last()
     expect(o.sessionId).toBe(orc.id)
     expect(attached(o)).toEqual(['app-echoer'])
     expect(o).not.toHaveProperty('extraMcpServers')
 
-    // Calling that tool goes through the intermediary and is recorded with the caller (this Assistant). It writes, and the
-    // Assistant's preset asks about a write: the host's card, which the person allows
     const call = live(orc.id).call('app-echoer', 'poke', { to: 3 })
     const card = await until(() => mgr.table.sessionInfo(orc.id)?.pendingApproval, (p) => p !== undefined && p !== null)
     expect(card!.detail).toMatchObject({ kind: 'other', raw: 'echoer: poke {"to":3}', about: 'app_call' })
-    // The card offers no "always": one sent anyway is read as allow, once, and nothing is remembered for the next call
     mgr.inputs.respondApproval(orc.id, card!.requestId, 'always')
     const out = await call
     expect(out.isError).toBeFalsy()
@@ -180,7 +161,6 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
   it('migrates once at startup, and running again yields the same result — only migrated entries are cleared from the legacy key, entries that could not be migrated stay', async () => {
     const legacy = [
       { name: 'echoer', ...SERVER },
-      // A name approved before #93 — it cannot be a valid app id
       { name: 'centralu', command: 'npx', args: ['-y', 'whatever'] },
     ]
     store.settings.setAppSetting(LEGACY_KEY, JSON.stringify(legacy))
@@ -189,11 +169,6 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
     expect(readManifest('echoer')).toMatchObject({ id: 'echoer', server: SERVER })
     expect(JSON.parse(store.settings.appSetting(LEGACY_KEY)!)).toEqual([{ name: 'centralu', command: 'npx', args: ['-y', 'whatever'] }])
 
-    /*
-     * Suppose the host died after writing the app but before clearing the key — the legacy key is
-     * left just as it was at the start. The next startup tries to migrate the same entry again,
-     * and it must not end up with two apps or overwrite the app already migrated.
-     */
     store.settings.setAppSetting(LEGACY_KEY, JSON.stringify(legacy))
     const written = statSync(manifestPath('echoer')).mtimeMs
     const text = readFileSync(manifestPath('echoer'), 'utf8')
@@ -205,7 +180,6 @@ describe('migrates an approved server from the legacy registry (A-7)', () => {
     expect(readdirSync(join(dataRoot, 'apps'))).toEqual(['echoer'])
     expect(JSON.parse(store.settings.appSetting(LEGACY_KEY)!)).toEqual([{ name: 'centralu', command: 'npx', args: ['-y', 'whatever'] }])
 
-    // The Assistant receives the migrated app, and the legacy entry is loaded raw nowhere
     await askAssistant()
     expect(attached(adapter.last())).toEqual(['app-echoer'])
     expect(adapter.last()).not.toHaveProperty('extraMcpServers')
@@ -241,15 +215,11 @@ describe('removal (apps.remove, A-7)', () => {
     expect(userApps()).toEqual([])
     expect(existsSync(join(dataRoot, 'apps', 'echoer'))).toBe(false)
     expect(readdirSync(join(dataRoot, 'app-trash'))).toEqual([expect.stringMatching(/^echoer-\d+$/)])
-    // The session has it no more
     expect(apps.current().map((a) => a.server)).toEqual([])
-    // Even a call that still names it is refused
     const late = await apps.call('app-echoer', 'poke', { to: 1 })
     expect(late.isError).toBe(true)
     expect(JSON.stringify(late.content)).toContain('This session has no app named echoer')
-    // The removed app's run record stays
     expect(rt.runs({ projectId: null, appId: 'echoer' })).toEqual([expect.objectContaining({ tool: 'peek', callerSessionId: orc.id })])
-    // The same name can be proposed again
     const again = await propose(orc.id, { name: 'echoer', ...SERVER })
     expect(again.isError).toBeFalsy()
   })

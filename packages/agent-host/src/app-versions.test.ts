@@ -10,13 +10,6 @@ import { createRpcHandler } from './rpc.js'
 import { testHost, type TestHost } from './test-host.js'
 import { fixtureGit, removeTree, tempRoot } from './temp-dir.test-helpers.js'
 
-/**
- * App versions — from the RPC door (M4 E-1). For a project app, git is the version history, so
- * the host's core reads and shows **only the commits that touched that app's folder** (restoring
- * is done with git). For a user-folder app, versions are the runtime's snapshots. A real
- * repository (git init), a real runtime.
- */
-
 let root = ''
 let repo = ''
 let store: Store
@@ -62,8 +55,6 @@ describe('apps.versions', () => {
     rt.refresh()
 
     const v = (await rpc('apps.versions', { appId: 'notes', projectId })) as AppVersions
-    // The answer matches the protocol shape exactly — internal fields like a snapshot's fingerprint
-    // do not leak through
     expect(RpcMethods['apps.versions'].result.safeParse(v).success).toBe(true)
     expect(v.kind).toBe('git')
     if (v.kind !== 'git') return
@@ -72,7 +63,6 @@ describe('apps.versions', () => {
       ['Tweak the notes app', 'Tester'],
       ['Add the notes app', 'Tester'],
     ])
-    // Restoring is done with git — the host refuses
     await expect(rpc('apps.restoreVersion', { appId: 'notes', projectId, id: v.commits[1]!.sha })).rejects.toThrow(
       "A project app's versions are its git history; restore it with git",
     )
@@ -85,15 +75,12 @@ describe('apps.versions', () => {
     rt.refresh()
     expect(await rpc('apps.versions', { appId: 'notes', projectId })).toEqual({ kind: 'git', repo: false, commits: [] })
     expect(await rpc('apps.versions', { appId: 'mine', projectId: null })).toEqual({ kind: 'snapshots', snapshots: [] })
-    // If a snapshot version was taken, that entry carries only the protocol's fields (the full
-    // fingerprint stays inside the host)
     await rt.call({ projectId: null, appId: 'mine' }, 'echo', { text: 'x' }, { kind: 'view' }).catch(() => {})
     const snaps = (await rpc('apps.versions', { appId: 'mine', projectId: null })) as AppVersions
     expect(RpcMethods['apps.versions'].result.safeParse(snaps).success).toBe(true)
     if (snaps.kind === 'snapshots') for (const s of snaps.snapshots) expect(Object.keys(s).sort()).toEqual(['at', 'bytes', 'current', 'files', 'id', 'reason'])
   })
 
-  /** A root app (#1141): the manifest at the project's own root */
   const rootManifest = () =>
     writeFileSync(
       join(repo, MANIFEST_FILE),
@@ -128,7 +115,6 @@ describe('apps.versions', () => {
     await rpc('projects.delete', { projectId })
     await rpc('projects.add', { path: repo })
     rt.refresh()
-    // The folder registered again is a new project: nothing of the deleted one's secrets reaches it, nor stays in the file
     expect(readFileSync(join(root, 'data', 'app-secrets.json'), 'utf8')).not.toContain('secret-value')
   })
 })

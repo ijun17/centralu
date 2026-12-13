@@ -6,18 +6,12 @@ import { centraluInputId } from '../input-receipts.js'
 import { ENDED, PROBLEM, REPLAYED, recordingFile, replayAdapters } from './replay-agent.test-helpers.js'
 import { loadRecording, replaySpawner, temporaryFolder, type ReplayPeer } from './replay.test-helpers.js'
 
-/**
- * The recorded session a host runs as its agent (#1498): the real Claude adapter on `basic`, started the way the session
- * sessions module starts one, so what comes out is what the adapter makes of the frames the CLI sent.
- */
-
 const folders: { remove(): void }[] = []
 afterEach(() => {
   vi.restoreAllMocks()
   folders.splice(0).forEach((f) => f.remove())
 })
 
-/** A project folder named `name`: the scenario a session in it replays */
 function project(name: string): string {
   const root = temporaryFolder('replay-agent-')
   folders.push(root)
@@ -26,7 +20,6 @@ function project(name: string): string {
 
 const open = async (cwd: string, preset: 'ask' | 'auto' = 'ask', tool: 'claude' | 'codex' = 'claude') => {
   const events: NormalizedEvent[] = []
-  /** The inputs each start of a turn was announced for, as the host reads them as the event arrives */
   const started: (readonly string[])[] = []
   const adapter = replayAdapters().get(tool)!
   const handle: SessionHandle = await adapter.createSession({ sessionId: 's1', cwd, permissionPreset: preset, projectTrusted: true }, (e) => {
@@ -54,7 +47,6 @@ describe('a recorded session as the agent of a host', () => {
     vi.spyOn(console, 'error').mockImplementation((line: unknown) => void lines.push(String(line)))
     const { handle } = await open(project('basic'))
     handle.send('Say something the recording does not hold')
-    // Naming the recording, its line and where the two differ (#2068)
     await vi.waitFor(() => expect(lines.some((l) => l.startsWith(`${PROBLEM} basic: claude-code-`) && l.includes('line 3: the message: first difference at content[0].text') && l.includes('the adapter sent "Say something the recording does not hold"'))).toBe(true), { timeout: 10_000 * SLOW })
     await handle.dispose()
   })
@@ -63,7 +55,6 @@ describe('a recorded session as the agent of a host', () => {
     const lines: string[] = []
     vi.spyOn(console, 'error').mockImplementation((line: unknown) => void lines.push(String(line)))
     const { handle } = await open(project('basic'))
-    // Stopped before it was given its first message: all of the recording is left, in the one process it holds
     await handle.dispose()
     await vi.waitFor(() => expect(lines.some((l) => l.startsWith(`${ENDED} basic: own=`) && !l.includes('own=0'))).toBe(true), { timeout: 10_000 * SLOW })
   })
@@ -77,15 +68,12 @@ describe('a recorded session as the agent of a host', () => {
     const lines: string[] = []
     vi.spyOn(console, 'error').mockImplementation((line: unknown) => void lines.push(String(line)))
     const { handle, events, next, started } = await open(project('basic'), 'auto', 'codex')
-    // The recording of the adapter alone asked for no commands and named no message; a host does both
     const commands = await handle.listCommands?.()
-    // A recording of the adapter alone holds no answer to skills/list: the one an app-server gave a host stands for it
     expect(commands?.map((c) => c.name)).toEqual(expect.arrayContaining(['compact', 'imagegen', 'skill-creator']))
     const id = centraluInputId()
     handle.send('Reply with exactly: hello', { id })
     await next((e) => e.type === 'turn_complete')
     expect(events.find((e) => e.type === 'message_delta')).toMatchObject({ text: 'hello' })
-    // The app-server's echo of the message carries its name, which is how the adapter knows that turn started it
     expect(started).toContainEqual([id])
     expect(lines.filter((l) => l.startsWith(PROBLEM))).toEqual([])
     await handle.dispose()
@@ -112,7 +100,6 @@ describe('a recorded session as the agent of a host', () => {
       const config = (start.params as { config: object }).config as { mcp_servers: Record<string, unknown> } & Record<string, unknown>
       const sent = (changes: Record<string, unknown>) => JSON.parse(JSON.stringify({ ...start, params: { ...(start.params as object), cwd: '/replay', config: { ...config, ...changes } } })) as typeof start
       expect(c.match(sent({ mcp_servers: { centralu: { url: 'http://127.0.0.1:1/another-address' } }, projects: {}, model_auto_compact_token_limit: 1 }), start, new Map())).toBeNull()
-      // A replay host offers no bridge, so its thread has no centralu server at all
       expect(c.match(sent({ mcp_servers: undefined }), start, new Map())).toBeNull()
       expect(c.match(sent({ model_reasoning_summary: 'none' }), start, new Map())).toMatch(/model_reasoning_summary/)
       expect(c.match(sent({ project_doc_max_bytes: 1 }), start, new Map())).toMatch(/project_doc_max_bytes/)
@@ -123,12 +110,10 @@ describe('a recorded session as the agent of a host', () => {
     const row = REPLAYED.find((r) => r.tool === 'codex')!
     const recording = loadRecording(recordingFile(row, 'basic'))
     const peer = replaySpawner(recording, row.codec('/replay', recording)).spawn({ command: 'codex', args: [], cwd: '/replay', env: {} }) as ReplayPeer
-    // Nothing reads the output, so the stream is ended but not yet destroyed: a write to it is an error event
     const errors: Error[] = []
     peer.stdout.on('error', (e) => errors.push(e))
     peer.kill()
     await new Promise((resolve) => setImmediate(resolve))
-    // The adapter's query reaches the process after it ended: the answer to it has nowhere to go
     peer.stdin.write('{"id":"q1","method":"skills/list","params":{}}' + '\n')
     await new Promise((resolve) => setImmediate(resolve))
     await new Promise((resolve) => setImmediate(resolve))

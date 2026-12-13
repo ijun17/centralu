@@ -1,10 +1,3 @@
-/**
- * A list the CLI sends with something in it that is not an object (#1339, the class of #1338's `/compact` crash).
- *
- * Each of these lists was read with `as Json[]`, so a `null` in it threw "Cannot read properties of null" inside the
- * stream loop, which the adapter reports as the whole process crashed (`adapter_crashed`). Each now reads the objects
- * it has and passes the rest by.
- */
 import { describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { ClaudeBackgroundTracker } from './normalize.js'
@@ -50,7 +43,6 @@ describe('a list from the CLI with something in it that is not an object', () =>
 
   it("a tool result's content, without writing a null out as the text \"null\" (tool-summary.ts)", () => {
     expect(resultOutput([null, { type: 'text', text: 'All done.' }])).toBe('All done.')
-    // Anything else that is not a block is kept as its JSON, as before
     expect(resultOutput([undefined, 'x', 7, { type: 'tool_reference', name: 'Read' }])).toBe('"x"\n7\n{"type":"tool_reference","name":"Read"}')
   })
 

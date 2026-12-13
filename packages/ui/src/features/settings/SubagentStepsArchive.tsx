@@ -5,32 +5,17 @@ import { InlineConfirm } from '../../components/InlineConfirm.jsx'
 import { LoadFailed } from '../../components/LoadFailed.jsx'
 import { SettingsCard, SettingsEmpty } from './SettingsLayout.jsx'
 
-/**
- * Subagent steps in Settings → Archive (#418): what each live session's steps take, a way to archive them while the
- * session stays, and archived steps as an archive row. Native subagents' steps (#222) are read only from their launch
- * cards, so nothing else shows their size (one measured store: 46 MB, one session in use), and otherwise only deleting
- * the conversation frees them.
- */
-
-/** A count and its noun, the count through the shared formatter (`formatCount`): "1 run", "1.2k steps" */
 export const stepsCount = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`
 
-/** "2 runs · 1.2k steps · 46.2 MB": what a session's subagent steps take */
 export function stepsTake(s: Pick<SubagentStepsHeld, 'runs' | 'steps' | 'bytes'>): string {
   return `${stepsCount(s.runs, 'run', 'runs')} · ${stepsCount(s.steps, 'step', 'steps')} · ${formatBytes(s.bytes)}`
 }
 
-/** The refusal a row may be showing, and whether an action is running */
 type RowState = {
   busy: boolean
   error: string | null
 }
 
-/**
- * What each live session's subagent steps take, largest first, each with "Archive" at once and Undo on the toast
- * (#1512). `sessions` null while read; `error` when the read failed. `unreached`: linked machines not read (#841's
- * rule), each named; with one, the list is never called empty.
- */
 export function SubagentStepsHeldList({
   sessions,
   unreached = [],
@@ -109,7 +94,6 @@ export function SubagentStepsHeldList({
   )
 }
 
-/** A session's subagent steps in the session archive: a row of the session archive list, with Restore and Delete for good */
 export function TrashedSubagentStepsRow({
   entry: s,
   busy,

@@ -3,7 +3,7 @@ import { Store } from '../dev-services/store.js'
 import { KEEP_DAYS, TURN_END_GAP_MS, UsageRecorder } from './usage-recorder.js'
 import { DAY_MS, HOUR_MS } from '../kernel/time-constants.js'
 
-const T0 = Date.UTC(2026, 9, 12, 10, 0) // an hour boundary
+const T0 = Date.UTC(2026, 9, 12, 10, 0)
 const src = { sessionId: 's1', projectId: 'p1', tool: 'claude' as const, model: 'opus' }
 const rebuild = { rebuild: true, cause: 'expired' as const }
 const plain = { rebuild: false }
@@ -21,7 +21,6 @@ describe('UsageRecorder requests (docs/agent-host/usage.md "Usage over time")', 
     rec.request(src, { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 500, outputTokens: 30, cacheTtl: '5m' }, plain)
     rec.request(src, { inputTokens: 1, cacheReadTokens: 2, cacheCreationTokens: 3 }, plain)
     rec.request({ ...src, model: 'sonnet' }, { inputTokens: 1, cacheReadTokens: 1 }, plain)
-    // Nothing is written until the flush
     expect(store.usage.buckets(0, T0 + DAY_MS)).toEqual([])
 
     expect(rec.flush()).toBe(2)
@@ -37,7 +36,6 @@ describe('UsageRecorder requests (docs/agent-host/usage.md "Usage over time")', 
 
   it('sums what the rebuilds wrote, and the API’s split of the writes into one hour and five minutes (#1492)', () => {
     const { store, rec } = setup()
-    // A rebuild that wrote for an hour and for five minutes at once; a steady write; a rebuild of a tool that reports reads only
     rec.request(src, { inputTokens: 5, cacheReadTokens: 0, cacheCreationTokens: 30_000, cacheTtl: '1h', cacheWrite1hTokens: 20_000, cacheWrite5mTokens: 10_000 }, rebuild)
     rec.request(src, { inputTokens: 5, cacheReadTokens: 30_000, cacheCreationTokens: 500, cacheTtl: '5m', cacheWrite5mTokens: 500, cacheWrite1hTokens: 0 }, plain)
     rec.request({ ...src, tool: 'codex' }, { inputTokens: 9_000, cacheReadTokens: 0 }, rebuild)
@@ -108,11 +106,11 @@ describe('UsageRecorder limit readings', () => {
     const { store, rec, now } = setup()
     await rec.snapshot('claude', snap(40))
     now.at += 10 * 60_000
-    await rec.snapshot('claude', snap(40)) // the same: not a row
+    await rec.snapshot('claude', snap(40))
     now.at += 10 * 60_000
     await rec.snapshot('claude', snap(44))
     now.at += 10 * 60_000
-    await rec.snapshot('claude', snap(44, '2026-10-16T00:00:00.000Z')) // a new reset time is a change
+    await rec.snapshot('claude', snap(44, '2026-10-16T00:00:00.000Z'))
     const r = store.usage.readings(0, T0 + DAY_MS).filter((x) => x.id === 'weekly_all')
     expect(r.map((x) => x.percent)).toEqual([40, 44, 44])
     expect(r[0]).toMatchObject({ tool: 'claude', account: 'acct', label: 'Weekly', scope: null, resetsAt: Date.parse('2026-10-15T00:00:00.000Z') })
@@ -128,7 +126,6 @@ describe('UsageRecorder limit readings', () => {
       now.at += 10 * 60_000
     }
     expect(store.usage.readings(0, now.at).filter((x) => x.id === 'weekly_all')).toHaveLength(1)
-    // A real change of the reset time (a new window began) still writes
     await rec.snapshot('claude', snap(2, new Date(base + 7 * DAY_MS).toISOString()))
     expect(store.usage.readings(0, now.at + 1).filter((x) => x.id === 'weekly_all').map((x) => x.percent)).toEqual([40, 2])
   })

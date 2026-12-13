@@ -41,10 +41,6 @@ export type PlatformStartup<T> =
   | { readonly platform: T; readonly error: null }
   | { readonly platform: null; readonly error: Error }
 
-/**
- * The failure as a value: thrown at a module's top it leaves one console line and a blank page. Here, not in main.tsx,
- * so it is testable: the entry cannot be imported without a DOM, a bundler and a live host (#121).
- */
 export function startPlatform<T>(search: string, env: BrowserEnv, create: PlatformFactories<T>): PlatformStartup<T> {
   try {
     return { platform: isMockMode(search) ? create.mock() : create.host(browserHostOptions(env)), error: null }

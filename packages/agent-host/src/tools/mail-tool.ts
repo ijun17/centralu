@@ -14,16 +14,8 @@ import { archivedRefusal, mailRefusal } from './mail-texts.js'
 import { appName, listLine, mailText, partyText } from './mail-reading.js'
 import { replied, sentText, toPerson } from './mail-results.js'
 
-/*
- * The `mail` tool (docs/agent-host/tool-profiles.md "Mail"): every message between agents and to the person. The mailbox keeps
- * the rules and hands over facts (mail/mailbox.ts); every word an agent reads of mail is written here, the notices the mailbox
- * writes too (`MAIL_TEXTS`).
- */
-
-/** What one answer holds at most, as a read (design §5.3) */
 const READ_CHARS = 20_000
 
-/** The lines that fit one answer, and how many did not */
 function withinRead(all: readonly string[]): { lines: string[]; more: number } {
   let chars = 0
   const lines = all.filter((l) => (chars += l.length + 1) <= READ_CHARS)
@@ -34,11 +26,9 @@ const MAIL_ID = z.string().describe('a mail\'s id, as a mail, a notice or find g
 
 const CHOICES = z.array(z.string()).optional().describe('answers to pick from by number')
 
-/** What did not happen, by the call: `create` is a session's sessions create, which is its mail to the Assistant (#2829) */
 const verbs = { send: 'sent', reply: 'sent', handled: 'marked handled', read: 'read', find: 'found', create: 'started' } as const
 type Verb = keyof typeof verbs
 
-/** The mail port as the calling session's actions use it: how it names parties, and each call made for it */
 type MailOps = MailView & {
   send(m: Parameters<MailPort['send']>[1]): ReturnType<MailPort['send']>
   reply(m: Parameters<MailPort['reply']>[1]): ReturnType<MailPort['reply']>
@@ -75,25 +65,18 @@ export async function withOps(ctx: ToolContext, verb: Verb, fn: (ops: MailOps) =
   }
 }
 
-/**
- * The party `to` names, as the tool reads it: a role word as it is, a session by its id or short id; a name is answered with the sessions it
- * may mean. `send`: a `<computer>.<id>` no session here has goes to the mailbox port, which asks the computer it names
- */
 function recipient(ctx: ToolContext, to: string, o: { send?: boolean } = {}): { to: MailTo; note?: string } | { refused: ToolOutput } {
   const t = to.trim().toLowerCase()
   if (t === 'person' || t === 'assistant' || t === 'parent') return { to: t }
   const r = resolve(ctx.sessions.directory, to.trim(), others(ctx))
-  // A session on a computer that links this one, which only that computer lists: the mailbox port asks it
   if (o.send && !r.ok && r.why === 'unknown' && to.includes('.')) return { to: { shownId: to.trim() } }
   const [first] = r.ok ? [] : r.candidates
   if (!r.ok) return { refused: toolRefusal('sent', unresolvedText(r), first ? `send again with to: ${JSON.stringify(shortId(first.id))}.` : undefined) }
-  // Mail to a session that was handed off goes to the one that took over from it, and the answer says so
   if (r.heir) return { to: { sessionId: r.heir.id }, note: `it took over from ${shortId(r.session.id)} by handoff, so use ${shortId(r.heir.id)} from now on.` }
   if (r.session.archived) return { refused: archivedRefusal('sent', r.session) }
   return { to: { sessionId: r.session.id } }
 }
 
-/** The id the caller writes for the session at `address`, when its role reads that session; null for the person, an app or a session it may not read */
 function readableId(ctx: ToolContext, address: string, ops: MailView): string | null {
   const id = ops.party(address)?.id
   return id && sessionNamed(ctx, id, others(ctx)).ok ? id : null
@@ -137,7 +120,6 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     run: (a, ctx) =>
       withOps(ctx, 'read', async (ops) => {
         if (!a.mailId?.trim()) {
-          // Design §3, §5.3: the whole text counts, the line that says what is left included; what does not fit is read by the next read
           const unreadText = (items: readonly ReaderMail[], more: number) => [...items.map((i) => mailText(i, ops)), ...(more ? [`${more} more: read again with ${call('mail', 'read')}.`] : [])].join('\n\n')
           const { items, more } = await ops.unread((some) => unreadText(some, Number.MAX_SAFE_INTEGER).length <= READ_CHARS)
           if (items.length === 0) return 'No unread mail.'

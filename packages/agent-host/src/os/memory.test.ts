@@ -6,18 +6,10 @@ import type { OsFamily } from './rules.js'
 import type { OsChild } from './port.js'
 import { CLOSE_AFTER_EXIT_MS, RUN_STOP_GRACE_MS, runChild } from './run.js'
 
-/**
- * The in-memory OS (#1599, docs/plans/os-layer.md §7.1) answering as each family does, on whatever OS this runs: the
- * contract's cases with each family's measured answers, properties of its names, and its processes and clock.
- * `real.test.ts` holds it to the real OS on the OS the tests run on.
- */
-
 const FAMILIES: OsFamily[] = ['windows', 'posix']
 
-/** A program that runs until it is ended */
 const waits = (ctx: ProgramContext) =>
   new Promise<void>((resolve) => ctx.ended.addEventListener('abort', () => resolve()))
-/** The same, saying `ready` first (the contract's waiter) */
 const waitsReady = (ctx: ProgramContext) => (ctx.stdout.write('ready'), waits(ctx))
 
 function fresh(family: OsFamily, symlinks = true): MemoryOs {
@@ -44,7 +36,6 @@ describe('the in-memory OS answers the contract as each family does', () => {
     os.files.mkdirSync(t)
     expect(await outcome(() => os.files.symlinkSync(t, `${t}-s`, 'dir'))).toEqual({ error: 'EPERM' })
     expect(await outcome(() => (os.files.symlinkSync(t, `${t}-j`, 'junction'), 'ok'))).toBe('ok')
-    // A junction is absolute: a relative target is read from its folder
     os.files.symlinkSync('t', `${t}-r`, 'junction')
     expect(os.files.readlinkSync(`${t}-r`)).toBe(t)
   })
@@ -113,7 +104,6 @@ describe('names, by property', () => {
           const dir = os.files.mkdtempSync(os.paths.path.join(os.env.temp, 'p-'))
           const written: string[] = []
           for (const n of names) {
-            // On Windows two names that differ only by case are one file: the first one written keeps its spelling
             if (family === 'windows' && written.some((w) => sameOnNtfs(w, n))) continue
             os.files.writeFileSync(os.paths.path.join(dir, n), n)
             written.push(n)
@@ -143,7 +133,6 @@ describe('names, by property', () => {
           const { join } = os.paths.path
           const root = os.files.mkdtempSync(join(os.env.temp, 't-'))
           for (const [dir, file] of pairs) {
-            // A name that is a folder already (or, on Windows, one in another case) is not written as a file
             if (
               os.files.existsSync(join(root, 'src', dir, file)) &&
               os.files.statSync(join(root, 'src', dir, file)).isDirectory()
@@ -201,7 +190,6 @@ describe('processes in memory', () => {
       await os.clock.advance(3000)
       const r = await run
       expect(r.ended).toBe('timeout')
-      // Windows too: the child is ended first, by Node's kill (#2142)
       expect(r).toMatchObject({ code: null, signal: 'SIGTERM' })
     })
 
@@ -209,7 +197,6 @@ describe('processes in memory', () => {
       const os = memoryOs({ as: family })
       const kid = family === 'windows' ? 'C:\\bin\\kid.exe' : '/usr/bin/kid'
       const root = family === 'windows' ? 'C:\\bin\\root.exe' : '/usr/bin/root'
-      // The child ignores TERM; the root starts it and waits
       os.programs.add(kid, (ctx) => {
         ctx.onSignal((s) => s === 'SIGTERM')
         return waits(ctx)
@@ -226,7 +213,6 @@ describe('processes in memory', () => {
       const stopped = os.processes.stop(child, 3000)
       const exit = await stopped
       if (family === 'windows') {
-        // The child is ended first, by Node's kill, and then what it started (#2142)
         expect(exit).toEqual({ code: null, signal: 'SIGTERM' })
         expect(kidRow().exit).toEqual({ code: 1, signal: null })
       } else {
@@ -253,7 +239,6 @@ describe('processes in memory', () => {
     os.programs.add('C:\\Program Files\\Git\\cmd\\git.exe', () => 0)
     os.env.set('Path', `${os.env.get('Path')};C:\\Program Files\\Git\\cmd`)
     expect((await os.processes.run('git', [], { cwd: 'C:\\proj' })).code).toBe(7)
-    // Which is why the host starts what `tools.program` answers
     expect(os.tools.program('git')).toBe('C:\\Program Files\\Git\\cmd\\git.exe')
     expect((await os.processes.run(os.tools.program('git'), [], { cwd: 'C:\\proj' })).code).toBe(0)
   })
@@ -282,7 +267,6 @@ describe('processes in memory', () => {
       const child = os.processes.start(os.env.execPath, [])
       const pid = child.pid ?? 0
       expect(os.processes.signal(pid, 'SIGTERM')).toBe(true)
-      // A process ended by pid from outside: code 1 on Windows, the signal on POSIX (the contract's signal case)
       expect(await child.exited).toMatchObject(
         family === 'windows' ? { code: 1, signal: null } : { code: null, signal: 'SIGTERM' },
       )
@@ -312,7 +296,6 @@ describe('processes in memory', () => {
 
   it('a run whose output a grandchild still holds ends a moment after the program exits', async () => {
     const os = memoryOs({ as: 'posix' })
-    // The grandchild is given the program's own stdout and outlives it, as a daemon a script starts does
     os.programs.add('/usr/bin/daemon', (ctx) => (ctx.stdout.write('d'), waits(ctx)))
     os.programs.add('/usr/bin/starts', (ctx) => {
       ctx.start('/usr/bin/daemon', [], { stdio: ['ignore', 'inherit', 'inherit'] })
@@ -338,7 +321,6 @@ describe('processes in memory', () => {
     abort.abort()
     await os.clock.advance(RUN_STOP_GRACE_MS)
     expect(await run).toMatchObject({ ended: 'aborted', code: null, signal: 'SIGTERM' })
-    // Already aborted: ended at once
     const late = os.processes.run(os.env.execPath, [], { signal: abort.signal })
     await os.clock.advance(RUN_STOP_GRACE_MS)
     expect((await late).ended).toBe('aborted')
@@ -366,7 +348,6 @@ describe('processes in memory', () => {
     const children: unknown[] = []
     const run = os.processes.run('says', [], {
       onChild: (child) => children.push(child),
-      // Not collected, and not counted by maxBuffer; true ends the program
       maxBuffer: 1,
       onStdout: (chunk) => {
         seen.push(chunk.toString())
@@ -451,7 +432,6 @@ describe('processes in memory', () => {
 
   it('posix: what a root started in its group as it ended is swept: TERM, then KILL after the grace', async () => {
     const os = memoryOs({ as: 'posix' })
-    // On TERM the root starts a helper that ignores TERM, then ends: the helper was not in the tree TERM was sent to
     os.programs.add('/usr/bin/helper', (ctx) => (ctx.onSignal((s) => s === 'SIGTERM'), waits(ctx)))
     os.programs.add(
       '/usr/bin/root',
@@ -476,7 +456,6 @@ describe('processes in memory', () => {
   it('runSync: past maxBuffer ENOBUFS, past its time ETIMEDOUT, and the bytes as written when asked', () => {
     const os = memoryOs({ as: 'windows' })
     const cmd = 'C:\\Windows\\System32\\cmd.exe'
-    // cmd writes in the console's code page: 한 in code page 949 is C7 D1
     os.programs.add(cmd, () => 0, {
       sync: ({ args }) =>
         args[0] === 'slow'

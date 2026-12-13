@@ -1,4 +1,3 @@
-/** What the host remembers and lists: message search and permission rules */
 export class RulesMock {
   searchResults: { sessionId: string; seq: number; snippet: string }[] = []
   rulesList: {
@@ -11,7 +10,6 @@ export class RulesMock {
     sessionId?: string | null
   }[] = []
 
-  /** A search answers only once this settles */
   searchHold: Promise<void> | null = null
   searchMessagesError: string | null = null
   readonly search = {
@@ -22,7 +20,6 @@ export class RulesMock {
     },
   }
 
-  /** Saves a permission rule as the host's store does (`addApprovalRule`), with the next id and the time it was made */
   addRule(rule: { scope: string; matcher: string; decision: string; projectId?: string | null; sessionId?: string | null }): void {
     const id = this.rulesList.reduce((max, r) => Math.max(max, r.id), 0) + 1
     this.rulesList.push({ id, createdAt: Date.now(), ...rule })

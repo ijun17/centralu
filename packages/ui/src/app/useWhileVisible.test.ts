@@ -29,7 +29,6 @@ describe('createVisibleTicker (#1143)', () => {
     h.env.at = 1600
     h.t.back()
     expect(h.runs()).toBe(1)
-    // Back again straight away: the last ask is fresh
     h.env.at = 1700
     h.t.back()
     expect(h.runs()).toBe(1)

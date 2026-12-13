@@ -13,18 +13,12 @@ const { mkdirSync, symlinkSync, writeFileSync } = realOs().files
 const join = (...parts: string[]) => realOs().paths.path.join(...parts)
 const pathToFileURL = (path: string) => realOs().paths.toFileUrl(path)
 
-/**
- * `messages.image` through the RPC handler and a real store: an image a reply names is read wherever it is, and every
- * other path is refused for its own reason. The file checks alone are in sessions/message-image.test.ts.
- */
-
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13])
 
 class ScriptHandle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string, private emit: EventSink) {}
   send() {}
-  /** The agent says `text`; `done` closes the reply as a turn's end does */
   say(text: string, done = true) {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text })
     if (done) this.emit({ type: 'turn_complete', sessionId: this.sessionId })
@@ -66,7 +60,6 @@ let session: SessionInfo
 
 beforeEach(async () => {
   root = tempRoot('cc-reply-image-')
-  // Outside the project: a reply's image may be anywhere on the machine
   elsewhere = join(root, 'elsewhere')
   mkdirSync(join(root, 'project', 'out'), { recursive: true })
   mkdirSync(elsewhere)
@@ -98,10 +91,8 @@ describe('an image a reply names', () => {
     writeFileSync(join(elsewhere, 'b c.png'), PNG)
     agent().say(`![a](out/a.png) and ![b](${url})`)
     expect(await image('out/a.png')).toMatchObject({ ok: true, file: join(project.path, 'out', 'a.png') })
-    // The window sends a destination decoded; the reply holds the URL's own %20
     expect(await image(decodeURIComponent(url))).toMatchObject({ ok: true, file: join(elsewhere, 'b c.png') })
 
-    // The first chunk of a reply is written at once; a later one lives in memory until the next flush
     writeFileSync(join(elsewhere, 'live.png'), PNG)
     agent().say('Still going… ', false)
     agent().say(`![live](${join(elsewhere, 'live.png')})`, false)
@@ -149,19 +140,15 @@ describe('a local file link a reply names (messages.resolveFile)', () => {
     expect(await resolveFile(`${txt}#L10-L20`)).toEqual({ ok: true, file: txt })
     expect(await resolveFile(`${txt}:12:4`)).toEqual({ ok: true, file: txt })
     expect(await resolveFile(dir)).toEqual({ ok: true, file: dir })
-    // Raw file:// URL keeps %23 intact so fileURLToPath resolves `report #1.pdf` instead of truncating at `#`
     expect(await resolveFile(hashFileUrl)).toEqual({ ok: true, file: hashFile })
-    // Image links with :1 suffix fall back cleanly in messages.image as well
     expect(await image(`${shot}:1`)).toMatchObject({ ok: true, file: shot })
 
-    // Streaming reply in memory
     const liveFile = join(elsewhere, 'live.zip')
     writeFileSync(liveFile, 'PK')
     agent().say('Streaming… ', false)
     agent().say(`[live](${liveFile})`, false)
     expect(await resolveFile(liveFile)).toEqual({ ok: true, file: liveFile })
 
-    // Subagent reply
     const subFile = join(elsewhere, 'sub.zip')
     writeFileSync(subFile, 'PK')
     agent().raw({
@@ -195,7 +182,6 @@ describe('a path no reply of this session names', () => {
     agent().say('Nothing to show.')
     const got = await image(file)
     expect(got).toMatchObject({ ok: false, reason: 'not_mentioned' })
-    // Nothing about the file: not its bytes, not where it resolves
     expect(got).not.toHaveProperty('file')
   })
 

@@ -1,11 +1,3 @@
-/**
- * The OS layer (#1599, docs/plans/os-layer.md): the shipped code touches the OS only in the layer, the files that
- * still do elsewhere are listed in tooling/os-allowlist.txt, which may only shrink, and the Windows job runs the tests
- * that touch the OS, picked by the same judgement (tooling/os-tests.ts).
- *
- * The rule is checked on virtual paths, as platform-checks.test.ts does, so no file is created; the selection is
- * checked on virtual files laid over the repository (`osSelector`).
- */
 import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,10 +17,6 @@ const eslint = virtualFileLinter()
 const allowlist = layer.readOsAllowlist(ROOT)
 
 let repoPick: Promise<{ all: string[]; picked: string[]; selector: ReturnType<typeof osSelector> }> | undefined
-/**
- * Every test file of the repository, the ones that run on every OS, and the selector that picked them: a whole-repository
- * lint scan, so once per file, and its scans kept for the file's other reads of the repository (the offenders, the Mac's)
- */
 const pickedOnRepo = () =>
   (repoPick ??= (async () => {
     const all = await vitestFiles()
@@ -84,7 +72,6 @@ describe('touching the OS outside the OS layer', () => {
     expect(await refused(HOST, "import { type Stats } from 'node:fs'\nexport type S = Stats\n")).toEqual([])
     expect(await refused(HOST, "import { posix, win32 } from 'node:path'\nexport const j = [posix.join, win32.join]\n")).toEqual([])
     expect(await refused(HOST, "import { posix, join } from 'node:path'\nexport const j = [posix.join, join]\n")).toHaveLength(1)
-    // Other Node modules are not the OS's, nor what of node:url does not convert paths
     expect(await refused(HOST, "import { randomUUID } from 'node:crypto'\nimport { URL, type fileURLToPath } from 'node:url'\nexport const r = [randomUUID, URL]\nexport type F = typeof fileURLToPath\n")).toEqual([])
   })
 
@@ -113,7 +100,6 @@ describe('touching the OS outside the OS layer', () => {
     ] as const) {
       expect(await refused(HOST, code), code).toEqual([expect.stringContaining(`'${what}'`)])
     }
-    // What is the same on every OS, a `process` of the file's own, and what is not seen (docs/plans/os-layer.md §5)
     expect(await refused(HOST, "export const a = [process.argv, process.env.HOME, process.exitCode]\nexport const k = (name: 'kill') => process[name]\n")).toEqual([])
     expect(await refused(HOST, 'export const stop = (process: { kill(): void }) => process.kill()\n')).toEqual([])
     expect(await refused(HOST, "import { argv, type cwd } from 'node:process'\nexport const a = argv\nexport type C = typeof cwd\n")).toEqual([])
@@ -164,7 +150,6 @@ describe('the allowlist', () => {
   it(
     'says no more than is true: every listed file exists and still touches the OS, and every such file is listed',
     async () => {
-      // A file that moved behind the layer takes its line out in the same change; one that is gone does too
       const offenders = await (await pickedOnRepo()).selector.offenders(repoFiles())
       const extra = allowlist.filter((f) => !offenders.includes(f))
       const missing = offenders.filter((f) => !allowlist.includes(f))
@@ -183,7 +168,6 @@ describe('the allowlist', () => {
       if (!base) return
       const main = mainList(base)
       if (main === null) {
-        // Once main has the layer, its list must be readable: a list renamed or unreadable there would pass anything
         expect(gitOk(['cat-file', '-e', `${base}:tooling/os-layer.js`]), `main has tooling/os-layer.js at ${base} but no readable ${layer.OS_ALLOWLIST}`).toBe(false)
         console.warn(`os-layer.test.ts: main has no ${layer.OS_ALLOWLIST} yet at ${base}; this change brings it`)
         return
@@ -209,7 +193,6 @@ describe('the allowlist', () => {
       expect(await refused(app, code), code).toEqual([expect.stringContaining("this app's door (.centralu/apps/project-board/system.mjs)")])
     }
     expect(await refused('.centralu/apps/project-board/system.mjs', "import { execFile } from 'node:child_process'\nexport const e = execFile\n")).toEqual([])
-    // Its own files and paths stay its own: an app is plain Node
     expect(await refused(app, "import { readFileSync } from 'node:fs'\nimport { join } from 'node:path'\nexport const r = [readFileSync, join, process.cwd()]\n")).toEqual([])
     expect(await refused('.centralu/apps/another/server.mjs', "import { spawn } from 'node:child_process'\nexport const s = spawn\n")).toEqual([
       expect.stringContaining('REPO_APP_DOORS'),
@@ -228,7 +211,6 @@ describe('the allowlist', () => {
       expect.stringContaining("the app's clock"),
     ])
     expect(await lint('.centralu/apps/project-board/bin/merge-queue.mjs', code)).toHaveLength(3)
-    // Under another name, or from globalThis, it is the same clock
     for (const alias of ['const D = Date\nexport const a = D.now()\n', 'const { now } = Date\nexport const a = now()\n', 'export const a = globalThis.Date.now()\n', 'let D\nD = Date\nexport const a = D.now()\n']) {
       expect((await lint('.centralu/apps/project-board/queue.mjs', alias)).length, alias).toBeGreaterThan(0)
     }
@@ -241,7 +223,6 @@ describe('the allowlist', () => {
     expect(grown(main, [...main, 'packages/agent-host/src/c.ts'], [])).toEqual(['packages/agent-host/src/c.ts'])
     expect(grown(main, ['packages/agent-host/src/a.ts'], [])).toEqual([])
     expect(grown(main, ['packages/agent-host/src/a2.ts', 'packages/agent-host/src/b.ts'], [{ from: 'packages/agent-host/src/a.ts', to: 'packages/agent-host/src/a2.ts' }])).toEqual([])
-    // A rename does not lend its line to a third file
     expect(grown(main, ['packages/agent-host/src/b.ts', 'packages/agent-host/src/c.ts'], [{ from: 'packages/agent-host/src/a.ts', to: 'packages/agent-host/src/a2.ts' }])).toEqual([
       'packages/agent-host/src/c.ts',
     ])
@@ -254,7 +235,6 @@ describe('the allowlist', () => {
     const main = [old, `${dir}other.test.ts`]
     const pieces = [`${dir}install-windows-install.test.ts`, `${dir}install-windows-update.test.ts`, `${dir}install-windows.test-helpers.ts`]
     const base: Record<string, string> = { [old]: text(500), [`${dir}other.test.ts`]: text(5) }
-    /** The files as `now` has them (the removed file is not there); the base has only what it had */
     const over = (now: Record<string, string>) => ({ base: (f: string) => base[f] ?? null, now: (f: string) => now[f] ?? null })
     const split: Record<string, string> = { [`${dir}other.test.ts`]: text(5), [pieces[0] as string]: text(200), [pieces[1] as string]: text(200), [pieces[2] as string]: text(150) }
     const listed = [...pieces, `${dir}other.test.ts`]
@@ -263,7 +243,6 @@ describe('the allowlist', () => {
       expect(grown(main, listed, [], over(split))).toEqual([])
       const offenders = new Set(listed)
       expect(tightened(`# h\n${main.join('\n')}\n`, offenders, [], over(split))).toBe(`# h\n${[...listed].sort().join('\n')}\n`)
-      // Without the split files given, tightening adds nothing: the pieces are new offenders
       expect(tightened(`# h\n${main.join('\n')}\n`, offenders)).toBe(`# h\n${dir}other.test.ts\n`)
     })
 
@@ -272,7 +251,6 @@ describe('the allowlist', () => {
       expect(grown(main, [...listed, stranger], [], over({ ...split, [stranger]: text(10) }))).toEqual([stranger])
       const near = [`${dir}install-windowsX.test.ts`, 'packages/agent-host/src/install-windows-update.test.ts']
       expect(grown(main, [...listed, ...near], [], over({ ...split, [near[0] as string]: text(10), [near[1] as string]: text(10) }))).toEqual(near)
-      // A file still there lends nothing
       expect(grown(main, listed, [], over({ ...split, [old]: text(500) }))).toEqual(pieces)
     })
 
@@ -280,7 +258,6 @@ describe('the allowlist', () => {
       const away = [`packages/agent-host/src/links/away.test.ts`, `packages/agent-host/src/links/away.ts`]
       const files = { base: (f: string) => (f === away[0] || f === away[1] ? text(100) : null), now: (f: string) => (f === away[1] ? text(100) : null) }
       expect(grown(away, [away[1] as string], [], files)).toEqual([])
-      // Even when the shipped file is new on the list of a main that did not have it
       expect(grown([away[0] as string], [away[1] as string], [], files)).toEqual([away[1]])
     })
 
@@ -298,7 +275,6 @@ describe('the allowlist', () => {
       const other = `${dir}x-other.test.ts`
       const files = { base: (f: string) => (f === x || f === other ? text(100) : null), now: (f: string) => (f === other ? text(100) : null) }
       expect(grown([x], [other], [], files)).toEqual([other])
-      // The same file, new at the base, is a piece
       expect(grown([x], [other], [], { ...files, base: (f: string) => (f === x ? text(100) : null) })).toEqual([])
     })
 
@@ -320,7 +296,6 @@ describe('the allowlist', () => {
 
   it('is tightened from the code (pnpm os:tighten): lines no longer needed go, comments stay, nothing is added', () => {
     const text = '# header\npackages/agent-host/src/a.ts\npackages/agent-host/src/b.ts\npackages/agent-host/src/c.ts\n'
-    // Two changes took out b and c, which sit next to each other: git conflicts on them; the merged tree does not
     const offenders = new Set(['packages/agent-host/src/a.ts', 'packages/agent-host/src/new.ts'])
     expect(tightened(text, offenders)).toBe('# header\npackages/agent-host/src/a.ts\n')
     expect(tightened('packages/agent-host/src/a.ts\r\n', offenders)).toBe('packages/agent-host/src/a.ts\n')
@@ -330,10 +305,8 @@ describe('the allowlist', () => {
   it('is tightened along renames: a renamed file keeps its line under its new path, sorted, and lends it to no other', () => {
     const text = '# header\npackages/agent-host/src/a.ts\npackages/agent-host/src/b.ts\npackages/agent-host/src/c.ts\n'
     const renames = [{ from: 'packages/agent-host/src/a.ts', to: 'packages/agent-host/src/z/a.ts' }]
-    // The queue took main's list on a conflict; this change renamed a.ts and took out b.ts
     const offenders = new Set(['packages/agent-host/src/z/a.ts', 'packages/agent-host/src/c.ts', 'packages/agent-host/src/new.ts'])
     expect(tightened(text, offenders, renames)).toBe('# header\npackages/agent-host/src/c.ts\npackages/agent-host/src/z/a.ts\n')
-    // Without the rename the line would be gone, and the renamed file an offender off the list
     expect(tightened(text, offenders)).toBe('# header\npackages/agent-host/src/c.ts\n')
   })
 
@@ -348,7 +321,6 @@ describe('the allowlist', () => {
   })
 })
 
-/** Does this git command succeed? */
 function gitOk(args: string[]): boolean {
   try {
     execFileSync('git', args, { cwd: ROOT, stdio: 'ignore' })
@@ -358,19 +330,16 @@ function gitOk(args: string[]): boolean {
   }
 }
 
-/** main's merge base, or null (with a warning) where there is none to read */
 function mainBase(what: string): string | null {
   const ref = process.env.CC_LINT_BASE ?? 'origin/main'
   const base = baseCommit(ROOT, ref)
   if (!base) {
-    // CI's verify job fetches main's history and sets CC_LINT_BASE: there, main has to be read
     expect(process.env.CC_LINT_BASE, `no merge base with ${ref}`).toBeUndefined()
     console.warn(`os-layer.test.ts: ${what} not compared with main (no merge base with ${ref})`)
   }
   return base
 }
 
-/** main's allowlist at `base`, or null when there is none to read */
 function mainList(base: string): string[] | null {
   try {
     return layer.parseOsAllowlist(execFileSync('git', ['show', `${base}:${layer.OS_ALLOWLIST}`], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }))
@@ -379,7 +348,6 @@ function mainList(base: string): string[] | null {
   }
 }
 
-/** The lines `current` has that main's list, carried along this change's renames and its split files (`splitPieces`), has not */
 function grown(main: readonly string[], current: readonly string[], renames: ReadonlyArray<{ from: string; to: string }>, files?: SplitFiles): string[] {
   const expected = new Set(main)
   for (const { to } of renames) expected.delete(to)
@@ -466,14 +434,11 @@ describe('the tests that run on every OS', () => {
       code("export const t = process.env.TMPDIR"),
       code("export const t = process.env['TEMP']"),
     ]) {
-      // Tooling tests do not count their own OS imports, so the Windows rule leaves them to Linux
       expect(await select(files).selectTests([T]), files[T]).toEqual([])
       expect(await select(files).selectMacTests([T]), files[T]).toEqual([T])
     }
-    // A module it imports does: the script a test checks makes its temp folder
     const helper = { 'tooling/x-helper.mjs': "import { mkdtempSync } from 'node:fs'; export const h = () => mkdtempSync('x')", [T]: "import { h } from './x-helper.mjs'; export const a = h" }
     expect(await select(helper).selectMacTests([T])).toEqual([T])
-    // Reading a file of the repository is not it
     expect(await select(code("import { readFileSync } from 'node:fs'", "readFileSync('x')")).selectMacTests([T])).toEqual([])
   })
 
@@ -485,16 +450,12 @@ describe('the tests that run on every OS', () => {
     const split = at({ [whole]: text(1400) }, { [whole]: text(750), [reports]: text(160), [prs]: text(370) })
     const dropped = (picked: string[], files = split, pickedAtBase = (t: string): boolean => t === whole) => droppedPieces([whole, reports, prs], new Set(picked), [whole], files, pickedAtBase)
     expect(dropped([whole])).toEqual(new Map([[whole, [reports, prs]]]))
-    // A piece picked for its own text is not dropped; nor is anything cut from a test that ran on Linux only
     expect(dropped([whole, reports])).toEqual(new Map([[whole, [prs]]]))
     expect(dropped([], split, () => false)).toEqual(new Map())
-    // The whole removed: its pieces are named all the same
     expect(dropped([], at({ [whole]: text(1400) }, { [reports]: text(160), [prs]: text(370) }))).toEqual(new Map([[whole, [reports, prs]]]))
-    // A new test beside a picked one that lost no lines (however small), longer than what it lost, or one that was there at the base, is no piece
     expect(dropped([whole], at({ [whole]: text(1400) }, { [whole]: text(1400), [reports]: text(20), [prs]: text(20) }))).toEqual(new Map())
     expect(dropped([whole], at({ [whole]: text(1400) }, { [whole]: text(1300), [reports]: text(160), [prs]: text(370) }))).toEqual(new Map())
     expect(dropped([whole], at({ [whole]: text(1400), [prs]: text(370) }, { [whole]: text(1030), [reports]: text(160), [prs]: text(370) }))).toEqual(new Map([[whole, [reports]]]))
-    // What is left of a shortened test keeps its setup, so its pieces get no lines for one; a removed test's do
     expect(dropped([whole], at({ [whole]: text(1400) }, { [whole]: text(1390), [reports]: text(30), [prs]: text(30) }))).toEqual(new Map())
     expect(dropped([], at({ [whole]: text(10) }, { [reports]: text(30), [prs]: text(30) }))).toEqual(new Map([[whole, [reports, prs]]]))
   })
@@ -523,8 +484,6 @@ describe('the tests that run on every OS', () => {
     expect([tree.read('tooling/listed.test.ts'), tree.isFile('tooling/listed.test.ts'), tree.isFile('tooling'), tree.isFile('tooling/gone.test.ts')]).toEqual([listed, true, false, false])
     expect(() => tree.read('tooling/gone.test.ts')).toThrow(/not a file of/)
 
-    // The listed test removed with its line, the asking one, a plain one and a helper (no test to run) shortened, each
-    // into new tests of their name
     rmSync(join(root, 'tooling/listed.test.ts'))
     write('tooling/os-layer.js', 'export const EVERY_OS_TESTS = []\n')
     write('tooling/listed-start.test.ts', text(60))
@@ -572,7 +531,6 @@ describe('the tests that run on every OS', () => {
       for (const t of all.filter((f) => layer.inOsLayer(f) || allowlist.includes(f))) expect(picked.has(t), t).toBe(true)
       for (const { file } of layer.EVERY_OS_TESTS) expect(picked.has(file), file).toBe(true)
       expect([...picked].filter((t) => /^packages\/(ui|core)\//.test(t))).toEqual([])
-      // vitest.config.ts `CC_TEST_FILES`, across both projects (one is the external-app runtime's own)
       const sample = [...picked].filter((_, i) => i % 50 === 0)
       sample.push(all.find((t) => t.startsWith('packages/agent-host/src/apps/external/')) as string)
       const list = join(mkdtempSync(join(tmpdir(), 'os-tests-')), 'list.txt')
@@ -597,7 +555,6 @@ describe('a listed run (vitest.config.ts `CC_TEST_FILES`)', () => {
   }, 60_000 * SLOW)
 
   it("does not pass its list on: a listed test that starts a vitest of its own runs that vitest's files", async () => {
-    // tooling/vitest-stall-watch.test.ts does this; its child once found no test files on the Windows shard (#1600)
     const out = await new Promise<{ code: number | null; text: string }>((done) => {
       const child = execFile(
         process.execPath,
@@ -629,13 +586,11 @@ describe("the shards, split by each file's measured time", () => {
 
   it('weighs a file with no measured time as the median one, at least a second', () => {
     const durations = { 'a.test.ts': 10, 'b.test.ts': 2, 'c.test.ts': 2 }
-    // new1 and new2 weigh 2 each: a holds 10, the other shard takes b, c and both new files
     expect(balance(['a.test.ts', 'b.test.ts', 'c.test.ts', 'new1.test.ts', 'new2.test.ts'], durations, 2, 0)).toEqual([['a.test.ts'], ['b.test.ts', 'c.test.ts', 'new1.test.ts', 'new2.test.ts']])
     expect(balance(['x.test.ts', 'y.test.ts'], {}, 2, 0)).toEqual([['x.test.ts'], ['y.test.ts']])
   })
 
   it('weighs a file timed at 0 s by what loading it costs, so those files spread over the shards', () => {
-    // Two long files that tie, then six timed at 0 s: weightless, all six follow the first tie into one shard
     const durations = { 'a.test.ts': 10, 'b.test.ts': 10, 'z1.test.ts': 0, 'z2.test.ts': 0, 'z3.test.ts': 0, 'z4.test.ts': 0, 'z5.test.ts': 0, 'z6.test.ts': 0 }
     const tests = Object.keys(durations)
     expect(balance(tests, durations, 2, 0).map((l) => l.length)).toEqual([7, 1])
@@ -644,7 +599,6 @@ describe("the shards, split by each file's measured time", () => {
 
   it("times the macOS full run's tests and Linux's", () => {
     const all = ['packages/agent-host/src/a.test.ts', 'packages/ui/src/b.test.tsx', 'tooling/styles.test.ts', 'tooling/c.test.ts', 'packages/core/src/d.test.ts']
-    // The macOS full run looks in the host, the protocol, common and tooling/; Linux runs all but the styles test
     expect(macTests(all)).toEqual(['packages/agent-host/src/a.test.ts', 'tooling/styles.test.ts', 'tooling/c.test.ts'])
     expect(linuxTests(all)).toEqual(['packages/agent-host/src/a.test.ts', 'packages/ui/src/b.test.tsx', 'tooling/c.test.ts', 'packages/core/src/d.test.ts'])
   })
@@ -669,10 +623,8 @@ describe("the shards, split by each file's measured time", () => {
 
   describe('--refresh-durations, on a durations file and reports in a folder', () => {
     const tests = ['tooling/a.test.ts', 'tooling/b.test.ts', 'tooling/c.test.ts', 'tooling/d.test.ts']
-    /** The same tests on every OS, as the refresh is given them */
     const everyOs = { windows: tests, macos: tests, linux: tests }
     const report = (times: Record<string, number>) => ({ testResults: Object.entries(times).map(([name, secs]) => ({ name: `/w/${name}`, startTime: 0, endTime: secs * 1000 })) })
-    /** A folder with the durations file (`current` on every OS) and one report of the run; the paths of both */
     function setup(current: Record<string, number>, run: unknown) {
       const dir = mkdtempSync(join(tmpdir(), 'os-tests-durations-'))
       const file = join(dir, 'test-durations.json')
@@ -681,16 +633,13 @@ describe("the shards, split by each file's measured time", () => {
       writeFileSync(reportFile, JSON.stringify(run))
       return { file, reportFile, text: () => readFileSync(file, 'utf8') }
     }
-    /** The run's report, given as one OS's */
     const on = (os: TimedOs, reportFile: string) => ({ windows: [], macos: [], linux: [], [os]: [reportFile] })
     const read = (text: string) => parseDurations(text)
 
     it('writes the run over the file for the tests that exist, and keeps or drops the rest (#1983)', () => {
-      // The run predates a split (old.test.ts became c and d) and a delete (gone.test.ts)
       const current = { 'tooling/a.test.ts': 1, 'tooling/b.test.ts': 3, 'tooling/c.test.ts': 5 }
       const f = setup(current, report({ 'tooling/a.test.ts': 9, 'tooling/b.test.ts': 4, 'tooling/old.test.ts': 400, 'tooling/gone.test.ts': 7 }))
       const said = refreshDurationsFile(f.file, on('macos', f.reportFile), everyOs, new Date('2026-11-05T03:00:00Z'))
-      // a and b from the run, c kept, d new at the median of those (4, 5, 9 -> 5); the OSes the run did not time keep theirs, d new at the median (1, 3, 5 -> 3)
       expect(read(f.text())).toEqual({
         macos: { 'tooling/a.test.ts': 9, 'tooling/b.test.ts': 4, 'tooling/c.test.ts': 5, 'tooling/d.test.ts': 5 },
         windows: { ...current, 'tooling/d.test.ts': 3 },
@@ -708,7 +657,6 @@ describe("the shards, split by each file's measured time", () => {
       const said = refreshDurationsFile(f.file, on('windows', f.reportFile), everyOs, new Date('2026-11-05T03:00:00Z'))
       expect(f.text()).toBe(before)
       expect(said).toContain('unchanged')
-      // A name only the run has (gone here) is not a drop from the file
       expect(said).toContain('0 dropped')
     })
 
@@ -719,7 +667,6 @@ describe("the shards, split by each file's measured time", () => {
       expect(f.text()).toBe(before)
       const wrong = setup({ 'tooling/a.test.ts': 1 }, report({ 'tooling/a.test.ts': 2, 'tooling/other.test.ts': 2, 'tooling/x.test.ts': 2 }))
       expect(() => refreshDurationsFile(wrong.file, on('windows', wrong.reportFile), everyOs)).toThrow(/fewer than half/)
-      // Exactly half is enough; and an OS given no report is not held to it
       const half = setup({}, report({ 'tooling/a.test.ts': 2, 'tooling/b.test.ts': 2 }))
       expect(() => refreshDurationsFile(half.file, on('windows', half.reportFile), everyOs)).not.toThrow()
     })
@@ -730,18 +677,14 @@ describe("the shards, split by each file's measured time", () => {
   })
 
   it('refreshes from a run that predates a split and a delete: the files on this checkout, never the ones the run knew', () => {
-    // The run is from before install-windows.test.ts became three files and before gone.test.ts was deleted. The
-    // file now holds one piece (update) and none of the others (#1983).
     const run = durationsFromReports([
       { testResults: [{ name: '/w/tooling/links/install-windows.test.ts', startTime: 0, endTime: 368_900 }, { name: '/w/tooling/gone.test.ts', startTime: 0, endTime: 5000 }, { name: '/w/tooling/a.test.ts', startTime: 0, endTime: 10_000 }] },
       { testResults: [{ name: '/w/tooling/b.test.ts', startTime: 0, endTime: 2000 }] },
     ])
     const current = { 'tooling/a.test.ts': 4, 'tooling/b.test.ts': 6, 'tooling/c.test.ts': 8, 'tooling/links/install-windows-update.test.ts': 6 }
     const tests = ['tooling/a.test.ts', 'tooling/b.test.ts', 'tooling/c.test.ts', 'tooling/links/install-windows-install.test.ts', 'tooling/links/install-windows-switch.test.ts', 'tooling/links/install-windows-update.test.ts']
-    // The reports alone, which is all the first refresh wrote, name the old file and miss the pieces
     expect(Object.keys(run)).toContain('tooling/links/install-windows.test.ts')
     expect(Object.keys(run)).not.toContain('tooling/links/install-windows-switch.test.ts')
-    // Timed by the run (a, b); kept (c, update); the median of those four, 2, 6, 8 and 10 -> 8, for the two new pieces
     expect(refreshDurations(current, run, tests)).toEqual({
       'tooling/a.test.ts': 10,
       'tooling/b.test.ts': 2,
@@ -757,11 +700,9 @@ describe("the shards, split by each file's measured time", () => {
     const durations = parseDurations(text)
     const source = (JSON.parse(text) as { source: string }).source
     expect(formatDurations(durations, source)).toBe(text)
-    // A missing file only weighs the median; most having a time is what keeps the shards even
     const { all, picked, selector } = await pickedOnRepo()
     const timedShare = (os: TimedOs, tests: string[]) => tests.filter((t) => durations[os][t] !== undefined).length / tests.length
     expect(timedShare('windows', picked)).toBeGreaterThan(0.8)
-    // And for the remote Node's Windows shards, which split by the same times (review of #2017: 94 of 525 had none, 6.0 and 9.1 minutes)
     expect(timedShare('windows', remoteNodeTests(all))).toBeGreaterThan(0.9)
     expect(timedShare('macos', macTests(await selector.selectMacTests(all)))).toBeGreaterThan(0.8)
     expect(timedShare('linux', linuxTests(all))).toBeGreaterThan(0.8)

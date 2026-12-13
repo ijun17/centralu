@@ -10,13 +10,6 @@ import { scaffoldApp } from './app-template.test-helpers.js'
 import { fakeBrokerHost, memoryLedger, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * An app's notice into a session that called it (#1161 item 1): with `uses.notices` declared, a call a session started
- * carries that session's address, and the app posts there later from a timer, with no call in progress. Exercised with
- * an app expanded from the template (the helper, the broker, the desk and the address are the product's own); the
- * session side is a recording `appNotice`, and the sessions module's half, mail that needs no reply, has its own test (sessions/app-mail.test.ts).
- */
-
 let root = ''
 let dataRoot = ''
 let projRoot = ''
@@ -39,10 +32,6 @@ afterEach(async () => {
 const ref = (appId: string): AppRef => ({ projectId: 'p1', appId })
 const session: AppCaller = { kind: 'session', sessionId: 's1' }
 
-/**
- * A template app: `address` answers the address its call carried; `later` posts `text` to `to` from a timer, after the
- * call has ended, and writes whether it was taken into `told.json` in its data folder.
- */
 function plant(id: string, { notices = true } = {}): void {
   const dir = join(projRoot, '.centralu', 'apps', id)
   mkdirSync(dirname(dir), { recursive: true })
@@ -94,7 +83,6 @@ async function call(r: ExternalApps, appId: string, tool: string, args: Record<s
   return resultText(out.result!)
 }
 
-/** What the app wrote once its timer's notice was answered */
 async function taken(appId: string): Promise<boolean> {
   const file = join(dataRoot, 'app-data', 'p1', appId, 'told.json')
   const read = () => {
@@ -116,7 +104,6 @@ describe("an app's notice into a session that called it (#1161 item 1)", () => {
     expect(await call(r, 'queue', 'later', { to: address, text: 'Merge queue: merged #77.' })).toBe('scheduled')
     expect(await taken('queue')).toBe(true)
     expect(told).toEqual([{ sessionId: 's1', text: 'Merge queue: merged #77.', app: { appId: 'queue', name: 'queue' } }])
-    // The person reads in the app's Runs panel what it told which session
     const rows = r.runs(ref('queue'), 20).filter((x) => x.tool === 'notify')
     expect(rows.map((x) => x.status)).toEqual(['ok'])
     expect(rows[0]!.argsSummary).toContain('s1')
@@ -155,12 +142,10 @@ describe("an app's notice into a session that called it (#1161 item 1)", () => {
     const first = runtime()
     const address = await call(first.rt, 'queue', 'address')
     await first.rt.dispose()
-    // A host swap: the next host checks the same address with the key it finds in the data folder
     const { rt: r, told } = runtime()
     await call(r, 'queue', 'later', { to: address, text: 'after the swap' })
     expect(await taken('queue')).toBe(true)
     expect(told.map((t) => t.sessionId)).toEqual(['s1'])
-    // The session went: refused, with the reason in the app's Runs panel
     const goneAddress = await call(r, 'queue', 'address', {}, { kind: 'session', sessionId: 'gone' })
     writeFileSync(join(dataRoot, 'app-data', 'p1', 'queue', 'told.json'), 'pending')
     await call(r, 'queue', 'later', { to: goneAddress, text: 'too late' })
@@ -170,7 +155,6 @@ describe("an app's notice into a session that called it (#1161 item 1)", () => {
 })
 
 describe("the desk's own checks on a notice (#1161 item 1)", () => {
-  /** A desk whose every address opens to session s1: only its own checks stand between the app and the session */
   function desk() {
     const told: string[] = []
     const apps = { noticeSession: () => 's1', redactor: () => (t: string) => t } as unknown as DeskApps

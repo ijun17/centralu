@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createLoader, loadErrorText, type Loaded } from './useLoad.js'
 
-/** A loader whose screen is a variable, and questions answered by hand */
 function harness<T>() {
   let shown: Loaded<T> = { data: undefined, error: null, loading: false }
   const loader = createLoader<T>((update) => {
@@ -50,12 +49,10 @@ describe('createLoader (#850 item 8)', () => {
     h.asked[1]!.reject(new Error('the host did not answer'))
     await refresh
     expect(h.shown()).toEqual({ data: ['a.ts'], error: 'the host did not answer', loading: false })
-    // The next answer clears the error
     const again = h.loader.read(h.ask, true)
     h.asked[2]!.resolve(['a.ts', 'b.ts'])
     await again
     expect(h.shown()).toEqual({ data: ['a.ts', 'b.ts'], error: null, loading: false })
-    // Another subject: what was shown belongs to the old one
     const other = h.loader.read(h.ask, false)
     h.asked[3]!.reject(new Error('gone'))
     await other
@@ -72,7 +69,6 @@ describe('createLoader (#850 item 8)', () => {
     await older
     expect(h.shown().data).toBe('beta')
 
-    // A failure of the older one does not cover the newer answer either
     const late = h.loader.read(h.ask, true)
     const latest = h.loader.read(h.ask, true)
     h.asked[3]!.resolve('gamma')

@@ -1,8 +1,3 @@
-/**
- * docs/generated/module-graph.md: the imports between the host's modules, the module rules' findings and the cycles between
- * modules (docs/architecture.md §2). Written by `pnpm docs:modules`; a test fails while it is stale or on a row past main's
- * (`rowsPastMain`).
- */
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -19,11 +14,6 @@ export const DOC = 'docs/generated/module-graph.md'
 export type Import = { from: string; to: string }
 export type Finding = { rule: string; from: string; to: string }
 
-/**
- * The node of the module graph a file is: its module, a sub-module folded into its parent, and each module's port.ts a node
- * of its own. A port takes only the protocol and the base, so two modules using each other's port is no cycle; a cycle is
- * between the insides of modules.
- */
 export function nodeOf(map: ModuleMap, path: string): string | null {
   const id = map.moduleOf(path)
   if (id === null) return null
@@ -33,7 +23,6 @@ export function nodeOf(map: ModuleMap, path: string): string | null {
   return top
 }
 
-/** The shipped code's imports between two nodes */
 function nodeImports(map: ModuleMap, imports: readonly Import[]): [string, string][] {
   return imports.flatMap(({ from, to }) => {
     const [a, b] = [nodeOf(map, from), nodeOf(map, to)]
@@ -41,7 +30,6 @@ function nodeImports(map: ModuleMap, imports: readonly Import[]): [string, strin
   })
 }
 
-/** The cycles between modules: each group of nodes that reach one another, two or more, by the code's imports (Tarjan) */
 export function moduleCycles(map: ModuleMap, imports: readonly Import[]): string[][] {
   const next = new Map<string, Set<string>>()
   for (const [a, b] of nodeImports(map, imports)) next.set(a, (next.get(a) ?? new Set()).add(b))
@@ -67,16 +55,13 @@ export function moduleCycles(map: ModuleMap, imports: readonly Import[]): string
   return cycles.sort((a, b) => a.join().localeCompare(b.join()))
 }
 
-/** The host's imports and the module rules' findings, as `pnpm depcruise` cruises them */
 export async function cruiseHost(): Promise<{ imports: Import[]; findings: Finding[] }> {
   const { output } = await cruise([HOST], { ...config.options, baseDir: ROOT, ruleSet: { forbidden: config.forbidden }, validate: true })
   if (typeof output === 'string') throw new Error('dependency-cruiser gave text, not a result')
   return readCruise(output)
 }
 
-/** The module rules tooling/dependency-cruiser.cjs makes from tooling/modules.js */
 export const MODULE_RULES = new Set(['module-front-door', 'sub-module-siblings', 'store-through-repositories', 'store-blind-to-modules', 'base-blind-to-modules'])
-/** The rules tooling/dependency-cruiser.cjs makes from the module map, which a move keeps true by itself */
 export const MAP_RULES = new Set([...MODULE_RULES, 'remote-through-link-port'])
 
 export function readCruise(result: ICruiseResult): { imports: Import[]; findings: Finding[] } {
@@ -96,7 +81,6 @@ function counted(keys: string[][]): Row[] {
   return [...rows.values()].sort((a, b) => a.key.localeCompare(b.key))
 }
 
-/** The document: shipped code's imports from one module into another, each rule's findings by module, and the cycles */
 export function renderModuleGraph(map: ModuleMap, { imports, findings }: { imports: readonly Import[]; findings: readonly Finding[] }): string {
   const across = counted(
     imports.flatMap(({ from, to }) => {
@@ -134,11 +118,6 @@ export function renderModuleGraph(map: ModuleMap, { imports, findings }: { impor
   ].join('\n')
 }
 
-/**
- * The rows of `doc` past main's `base`, each named by its section: an import or cycle row between two modules main's does not
- * have, and a finding it does not have or has fewer of. More imports along a pair main already has is ordinary work (a new
- * adapter file using the OS layer, which is in the base layers' cycle, #2713), so only a new pair counts there
- */
 export function rowsPastMain(base: string, doc: string): string[] {
   const rows = (text: string) => {
     let section = ''
@@ -155,7 +134,6 @@ export function rowsPastMain(base: string, doc: string): string[] {
   return [...rows(doc)].filter(past).map(([key, count]) => `${key}: ${count} (main: ${before.get(key) ?? 0})`)
 }
 
-/** Main's copy of the document where this branch left it, or null when main has none or this checkout cannot tell */
 export function mainDoc(root = ROOT, ref = 'origin/main'): string | null {
   const base = baseCommit(root, ref)
   if (base === null) return null

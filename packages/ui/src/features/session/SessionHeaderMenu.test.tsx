@@ -6,11 +6,6 @@ import type { AppState } from '../../store/store.js'
 import { resetStore, sessionInfo } from '../../store/store.test-helpers.js'
 const { useStore } = await import('../../store/store.js')
 
-/*
- * The header's ⋯ menu (#2213) with the Assistant's two items (#2783, #2784). Drawn as it first opens: `useStore` reads the
- * state the test set (a server render reads the initial one), the menu's popover is replaced by its rows, and the modal's
- * portal by its children.
- */
 vi.mock('../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../store/store.js')>()
   const useStore = (selector: (s: AppState) => unknown) => selector(real.useStore.getState())
@@ -42,7 +37,6 @@ describe("the header's menu", () => {
 
   it('draws nothing for a session nobody asked that is not the Assistant', () => {
     expect(renderToStaticMarkup(<SessionHeaderMenu session={summary('w2')} />)).toBe('')
-    // An Assistant row that is not the one the window shows (an archived one's leftover) gets nothing either
     useStore.setState({ assistantId: 'as2' })
     expect(renderToStaticMarkup(<SessionHeaderMenu session={assistant} />)).toBe('')
   })

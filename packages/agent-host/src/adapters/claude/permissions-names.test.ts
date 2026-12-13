@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { mcpNameParts } from '@cc/protocol'
 import { isCentraluToolName } from './permissions.js'
 
-/** Which tool names are Centralu's own: the trust decision reads a name the way the screen does (`mcpNameParts`), and is stricter only about `__` (#93, #2173) */
-
 describe('the tool names that are Centralu’s own', () => {
   it('takes the in-process server’s tool', () => {
     expect(isCentraluToolName('mcp__centralu__list_sessions')).toBe(true)

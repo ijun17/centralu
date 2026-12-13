@@ -3,11 +3,6 @@ import { describe, expect, it } from 'vitest'
 import type { SubagentStepsHeld } from '@cc/protocol'
 import { SubagentStepsHeldList, TrashedSubagentStepsRow, stepsTake } from './SubagentStepsArchive.jsx'
 
-/**
- * #418: Settings → Archive says what each session's subagent steps take and moves them to the session archive without the session;
- * in the session archive they are a row of their own.
- */
-
 const held = (sessionId: string, bytes: number, over: Partial<SubagentStepsHeld> = {}): SubagentStepsHeld => ({
   sessionId, name: `Session ${sessionId}`, tool: 'claude', project: { id: 'p1', name: 'alpha' }, runs: 2, steps: 1234, bytes, ...over,
 })
@@ -19,7 +14,6 @@ const testIds = (html: string) => [...html.matchAll(/data-testid="([^"]+)"/g)].m
 describe('what a session’s subagent steps take', () => {
   it('reads as runs, steps and size', () => {
     expect(stepsTake({ runs: 1, steps: 1, bytes: 512 })).toBe('1 run · 1 step · 512 B')
-    // Counts through the shared formatter, as every other count on screen
     expect(stepsTake({ runs: 2, steps: 20689, bytes: 46 * 1024 * 1024 })).toMatch(/^2 runs · 20\.7k steps · 46(\.0)? MB$/)
   })
 
@@ -50,7 +44,6 @@ describe('what a session’s subagent steps take', () => {
     expect(text(html)).not.toContain('Move the subagent steps of')
   })
 
-  // #418: a machine not read left the list saying no session keeps any (#841's rule, ux-writing §1.5)
   it('names each machine it could not read, and never says no session keeps any while one was not read', () => {
     const unreached = [{ machineId: 'm1', name: 'Box' }]
     const none = renderToStaticMarkup(<SubagentStepsHeldList sessions={[]} unreached={unreached} error={null} onRetry={noop} row={idle} onMove={noop} />)

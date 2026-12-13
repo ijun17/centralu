@@ -1,9 +1,3 @@
-/**
- * The key-pairing test vector, produced apart from `packages/agent-host/src/transport/link-keys.ts` (#1711,
- * docs/plans/key-pairing.md §4.3): its own RFC 8032 Ed25519 on BigInt, with `node:crypto` used only for SHA-256, SHA-512
- * and HMAC, never for a curve. `tooling/key-pairing-vector.test.ts` runs it against the module on every test run; run it
- * by hand to print the vector: `node tooling/key-pairing-vector.mjs`.
- */
 import { Buffer } from 'node:buffer'
 import { createHash, createHmac } from 'node:crypto'
 import process from 'node:process'
@@ -20,7 +14,6 @@ const pow = (b, e, m = p) => {
 const inv = (a) => pow(a, p - 2n)
 const d = mod(-121665n * inv(121666n))
 
-// Affine points (x, y); the unified addition law of the twisted Edwards curve -x² + y² = 1 + d·x²·y²
 const add = ([x1, y1], [x2, y2]) => {
   const t = mod(d * x1 * x2 * y1 * y2)
   return [mod((x1 * y2 + x2 * y1) * inv(1n + t)), mod((y1 * y2 + x1 * x2) * inv(1n - t))]
@@ -66,7 +59,6 @@ function sign(seed, message) {
 const field = (b) => Buffer.concat([le(BigInt(b.length), 4).reverse(), b])
 const ascii = (s) => Buffer.from(s, 'ascii')
 
-/** The vector of slice 2: the inputs, the bytes of T, and both signatures */
 export function vector() {
   const hostKeyText = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8'
   const hubSeed = Buffer.alloc(32, 0x42)

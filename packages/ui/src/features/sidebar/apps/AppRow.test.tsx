@@ -5,10 +5,6 @@ import type { ExternalAppInfo } from '@cc/protocol'
 import type { AppState } from '../../../store/store.js'
 import { buildCatalog } from '../../../store/app-catalog.js'
 
-/*
- * An app row drawn from a seeded store. renderToStaticMarkup reads a zustand store's initial state, so `useStore` is
- * replaced by one that reads `state` (as in SessionListRow.test.tsx).
- */
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()
@@ -35,7 +31,6 @@ const render = (a: ReturnType<typeof app>, sessions: SessionSummary[]) =>
 
 describe('an app row says "asks you" for its own sessions only (#1143 U6)', () => {
   it("does not take a linked machine's session of the same app id for this computer's app", () => {
-    // m1's builder of its user app `x` waits on an approval; this computer's `x` row is given none of the sessions
     state = { sessions: { s1: waiting({ machine: 'm1' } as Partial<SessionSummary>) } }
     expect(render(app(), [])).not.toContain('asks you')
   })
@@ -63,7 +58,6 @@ describe('an app holding busy (#1928)', () => {
     expect(html).not.toContain('>Running')
     expect(html).toMatch(/<button[^>]*aria-label="Stop X: running merge queue, 1 item\. It starts again the next time something needs it"[^>]*data-testid="app-stop-[^"]*"[^>]*><svg[^>]*><rect/)
     expect(html).not.toContain('>Stop<')
-    // the reserve for the icon: 36px, not the 56px a text button needs
     expect(html).toContain('pr-9')
     expect(html).not.toContain('pr-14')
   })

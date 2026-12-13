@@ -1,9 +1,3 @@
-/**
- * The harness of the project board's release tool tests (#386 step 3; `useReleaseApp`): the app under the real external-app
- * runtime, against a fake `gh` that records every write and never reaches GitHub, and real git on repositories made here,
- * with a bare one standing for GitHub's. Pushes go to that bare repository by `pushurl`, so nothing here can tag, push or
- * publish anything real.
- */
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -30,16 +24,9 @@ export const RELEASE = JSON.parse(readFileSync(join(APP, 'project.json'), 'utf8'
 export const TEMPLATE = readFileSync(join(REPO_ROOT, '.github/PULL_REQUEST_TEMPLATE.md'), 'utf8')
 export const CONVENTIONS_DOC = readFileSync(join(REPO_ROOT, 'docs/commit-conventions.md'), 'utf8')
 
-/**
- * The fixture's last release: this repository's last under the brand scheme, whose commits the fixture still has
- * before the switch (`switchAt`), the ones the tag scheme passes over.
- */
 export const BRAND_VERSION = '0.1.0-beta.37'
 export const NEXT = nextVersion(BRAND_VERSION) as string
 
-// --- The app, against a fake gh and real git ---------------------------------------------------------
-
-/** How the fake gh answers (fake-gh.test-helpers.ts gives it args, stdin, st and save, and logs each call) */
 export const FAKE_GH = String.raw`
 const fail = (stderr, code = 1, stdout = '') => { process.stdout.write(stdout); process.stderr.write(stderr); process.exit(code) }
 const json = (v) => { process.stdout.write(JSON.stringify(v)); process.exit(0) }
@@ -159,35 +146,22 @@ export type State = {
   dispatchSha?: string
   cancelled?: string[]
   seq?: Record<string, unknown[]>
-  /** No branch protection: the required set comes from the workflow files */
   noProtection?: boolean
-  /** The required set branch protection names (default ['build']) */
   requiredContexts?: string[]
-  /** The `full tier` check's conclusion per commit (none reported when absent) */
   fullTierBySha?: Record<string, string>
-  /** A file's text at one ref (the contents API's ?ref=), before `files` */
   filesAt?: Record<string, Record<string, string>>
-  /** Every workflow's runs not completed, for how busy the runners are */
   activeRuns?: { id: number; status: string }[]
-  /** The npm registry: package name → the commit it was published from; a name not here is absent */
   registry?: Record<string, string | null>
-  /** How many more times the registry answers 404 for a name before it shows what `registry` holds */
   registryHidden?: Record<string, number>
-  /** build.yml's manual runs by id, as GitHub answers one (#2625) */
   sameTreeRuns?: { id: number; [k: string]: unknown }[]
-  /** A commit's check runs as GitHub lists them, in place of `build` and the others made up from `ci` */
   checksBySha?: Record<string, { name: string; status: string; conclusion: string | null }[]>
-  /** The note a push run that ran no job leaves on its `changes` check (id 3), on commit `sha` */
   sameTreeNote?: { sha: string; message: string }
-  /** What each dispatch of the release workflow asked for: the ref and the inputs */
   dispatched?: { ref: string; inputs: Record<string, string> }[]
 }
 
-/** What the shim needs on the registry: every package of packaging/npm but the shim */
 export const REGISTRY_NAMES = readdirSync(join(REPO_ROOT, 'packaging/npm'))
   .filter((d) => d !== 'centralu')
   .map((d) => JSON.parse(readFileSync(join(REPO_ROOT, 'packaging/npm', d, 'package.json'), 'utf8')).name as string)
-/** A local npm registry for the shim's gate, answering from the fake gh's state */
 export function registryServer() {
   const answer = async (req: IncomingMessage, res: ServerResponse) => {
     if (registryHold) {
@@ -215,22 +189,18 @@ export const published = (sha: string, names = REGISTRY_NAMES) => patchState((st
 export const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
 export const agent: AppCaller = { kind: 'session', sessionId: 's1' }
 export let root = ''
-/** Where git is, when the PATH has to be told (gitWrapper) */
 export let gitDirs: string[] = []
 export let rt: ExternalApps | null = null
 export let gh: FakeGh
 export let registry: { url: string; close: () => Promise<void> } | null = null
-/** While set, the registry answers only once it settles; `registryAsked` is called on each request */
 let registryHold: Promise<void> | null = null
 let registryAsked: (() => void) | null = null
-/** Holds the registry's answers until `hold` settles (null: answers at once), calling `asked` on each request */
 export function holdRegistry(hold: Promise<void> | null, asked: (() => void) | null = null): void {
   registryHold = hold
   registryAsked = asked
 }
 
 
-/** The app on this repository's project.json */
 export function runtime() {
   const projectPath = join(root, 'project')
   cpSync(APP, join(projectPath, '.centralu/apps/project-board'), { recursive: true })
@@ -268,14 +238,6 @@ export const write = (base: string, path: string, text: string) => {
 
 export type Repo = { work: string; origin: string; released: string; tip: string }
 
-/**
- * A repository like this one at release time: brand.ts declaring the last release of the brand scheme, released as
- * v<BRAND_VERSION>, then two changes merged. `origin.git` stands for GitHub; fetches reach it through `insteadOf` on
- * GitHub's address, and pushes by `pushurl`, so not even a broken rewrite could push anywhere real.
- *
- * `switchAt`: brand.ts loses its literal from that commit on ("one" by default, or the tip "two"), as on the tag scheme's
- * switch; "none" never does, so every commit since the tag still declares the version.
- */
 export const BRAND_PATH = 'packages/protocol/src/brand.ts'
 export const BRAND_LITERAL = (version: string) => `export const APP_VERSION = '${version}'\n`
 export const BRAND_IMPORT = "export { APP_VERSION } from './version.generated.js'\n"
@@ -289,7 +251,6 @@ export function repo({ version = BRAND_VERSION, switchAt = 'one' }: { version?: 
   const { work, origin } = at(root)
   cpSync(from.origin, origin, { recursive: true })
   cpSync(from.work, work, { recursive: true })
-  // The checkout's config names its origin by path (the push URL and the rewrite of GitHub's address): this copy's own
   const config = join(work, '.git', 'config')
   const escaped = (path: string) => path.replaceAll('\\', '\\\\')
   writeFileSync(config, readFileSync(config, 'utf8').replaceAll(escaped(from.origin), escaped(origin)).replaceAll(from.origin, origin))
@@ -298,7 +259,6 @@ export function repo({ version = BRAND_VERSION, switchAt = 'one' }: { version?: 
   return { work, origin, released, tip }
 }
 
-/** The repositories `repo` has made in this file, by its options: each made once and copied into every test's folder */
 export const madeRepos = new Map<string, { dir: string; released: string; tip: string }>()
 export let madeRoot: string | null = null
 
@@ -309,7 +269,6 @@ export function makeRepo(version: string, switchAt: 'one' | 'two' | 'none') {
   const { origin, work } = githubStandIn(dir)
   g(work, 'config', 'remote.origin.pushurl', origin)
   write(work, BRAND_PATH, BRAND_LITERAL(version))
-  // The packages the shim needs on the registry (release.registry.packages)
   for (const d of readdirSync(join(REPO_ROOT, 'packaging/npm'))) write(work, `packaging/npm/${d}/package.json`, readFileSync(join(REPO_ROOT, 'packaging/npm', d, 'package.json'), 'utf8'))
   write(work, 'docs/releasing.md', `Released ${version} on a Monday.\n`)
   const released = commitAll(work, `chore(release): ${version} (#541)`)
@@ -326,10 +285,8 @@ export function makeRepo(version: string, switchAt: 'one' | 'two' | 'none') {
   return { dir, released, tip }
 }
 
-/** v<BRAND_VERSION> is released: its shim is on the registry (its run is not listed here), so the next release may go ahead */
 export const releasedBefore = (s: Repo) => patchState((st) => (st.registry = { centralu: s.released }))
 
-/** The person's checkout: its branch, head and changes. Must not move. */
 export const checkout = (work: string) => ({ branch: g(work, 'branch', '--show-current'), head: g(work, 'rev-parse', 'HEAD'), status: g(work, 'status', '--porcelain'), refs: g(work, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/tags', 'refs/centralu-release') })
 export const remoteHas = (origin: string, refName: string) => {
   try {
@@ -352,7 +309,6 @@ export const run = (extra: Partial<Run>): Run => ({
 
 
 export function useReleaseApp(): void {
-  // The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
   useWarmProcessTable()
   beforeEach(async () => {
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-project-board-release-')))
@@ -372,10 +328,7 @@ export function useReleaseApp(): void {
     registry = await registryServer()
   })
 
-  // Waiting for the app trees can take a while on a loaded Windows machine: grace, kill, the process listing and
-  // a taskkill per leftover, past the default 10 s hook limit (#1312)
   afterEach(async () => {
-    // Until the app and what it left running have ended: they run Node from this folder and write in it
     await rt?.dispose({ awaitTree: true })
     rt = null
     registryHold = null
@@ -385,7 +338,6 @@ export function useReleaseApp(): void {
     await removeFakeDir(root)
   }, 30_000 * SLOW)
 
-  // A gh that the app was starting when the test ended its tree stays suspended on Windows, for ever (fake-gh.test-helpers.ts)
   afterAll(() => {
     endLeftoverFakes()
   }, 60_000 * SLOW)

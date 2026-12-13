@@ -1,4 +1,3 @@
-// The screen: its resource (with the CSP Centralu reads) and `show`, the home tool.
 import { centralu, z } from './runtime/centralu-app-runtime.mjs'
 import { board, columns, refreshInput, where } from './board.mjs'
 import { config } from './config.mjs'
@@ -7,20 +6,8 @@ import { answer } from './reply.mjs'
 
 export const UI = 'ui://project-board/index.html'
 
-/**
- * What the view may load from outside: images on GitHub's own hosts, nothing else (no network, no
- * frames). `github.com/user-attachments/…` (an image pasted into an issue) redirects to
- * `private-user-images.githubusercontent.com`, and avatars and older uploads live on other
- * `githubusercontent.com` hosts. markdown.mjs writes an <img> only for these hosts; any other image
- * stays a link. Centralu reads this from the resource's contents (docs/apps/views.md "How a view is hosted").
- */
 export const VIEW_CSP = { resourceDomains: ['https://github.com', 'https://*.githubusercontent.com'] }
 
-/**
- * The runtime's `uiResource`, with `_meta` on the resource and on its contents: Centralu reads a
- * view's CSP from the contents (the standard's place, docs/apps/views.md "How a view is hosted"), and the runtime's helper
- * puts nothing there.
- */
 export function viewResource(server, name, uri, file, meta) {
   const withMeta = {
     registerResource: (n, u, cfg, read) =>
@@ -33,9 +20,6 @@ export function viewResource(server, name, uri, file, meta) {
 }
 
 export const tools = {
-  // The home tool: the screen's whole state, read from GitHub. It answers a failure as data rather
-  // than isError, so the screen states the reason (GitHub unreachable, gh missing, scope missing)
-  // instead of showing an empty board, and an outage is not filed as a bug in the app.
   show: {
     config: {
       title: 'Show the board',

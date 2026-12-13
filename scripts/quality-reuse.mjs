@@ -1,36 +1,24 @@
-// The reuse index (#2626): the helpers the shared packages export, for a session to search before it writes one. Written to
-// docs/reuse-index.md by `pnpm quality --reuse-index`; tooling/reuse-index.test.ts fails while it is behind the code.
-//
-// open_pr runs main's copy of this folder (scripts/pre-pr.mjs): import nothing from outside `scripts/`.
 import { posix } from 'node:path'
 
-/** The packages whose helpers every other package may import (docs/architecture.md §2), by their import name */
 export const SHARED = [
   { name: '@cc/protocol', entry: 'packages/protocol/src/index.ts' },
   { name: '@cc/common', entry: 'packages/common/src/index.ts' },
   { name: '@cc/core', entry: 'packages/core/src/index.ts' },
 ]
 
-/** The module a relative import names, among `paths` */
 function resolveImport(from, spec, paths) {
   const stem = posix.join(posix.dirname(from), spec).replace(/\.[cm]?js$/, '')
   return [`${stem}.ts`, `${stem}.tsx`, `${stem}/index.ts`].find((p) => paths.has(p)) ?? null
 }
 
-/** One line of a declaration's text: its whitespace folded */
 const oneLine = (text) => text.replace(/\s+/g, ' ').trim()
 
-/** A function's signature as written: its type parameters, parameters and return type */
 function signatureOf(fn, sf) {
   const types = fn.typeParameters ? `<${fn.typeParameters.map((t) => t.getText(sf)).join(', ')}>` : ''
   const params = fn.parameters.map((p) => p.getText(sf)).join(', ')
   return oneLine(`${types}(${params})${fn.type ? `: ${fn.type.getText(sf)}` : ''}`)
 }
 
-/**
- * The functions one module exports, by the name it exports them under, following `export *` and `export { … } from`: each
- * { name, module, signature }. `seen` keeps a module re-exported twice from being read twice.
- */
 function exportsOf(ts, module, paths, read, seen = new Set()) {
   if (seen.has(module)) return []
   seen.add(module)
@@ -64,7 +52,6 @@ function exportsOf(ts, module, paths, read, seen = new Set()) {
   return out
 }
 
-/** docs/reuse-index.md as it should read: `files` are the checkout's paths, `read(path)` a file's text */
 export function reuseIndex(ts, files, read) {
   const paths = new Set(files)
   const lines = [

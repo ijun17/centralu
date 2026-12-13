@@ -6,19 +6,6 @@ import {
   type ToolSurface,
 } from './contract/surface.js'
 
-/**
- * The comparison behind the drift run's second direction (#270): what the tool offers now, against what someone last
- * reviewed (`baseline`) and what the adapter blocks, drops or works around (`limitations`). Pure, so the tests feed it
- * recorded surfaces; the run that reads the tool and files the issue is `scripts/surface-drift.mts`.
- *
- *   lifted  a limitation that rests on the tool not offering a name, and the tool offers it now
- *   new     offered now, and not in the baseline
- *   stale   a limitation on a name the tool offered when it was measured, and no longer offers
- *   gone    in the baseline, and no longer offered (the names the adapter uses have their own checks, #46)
- *
- * A kind the surface does not carry was not read, so nothing is said about it. `new` and `gone` also need the
- * baseline to carry the kind: the Claude adapter's command list is read only at run time, from the init message.
- */
 export type SurfaceFinding =
   | { sort: 'lifted'; kind: SurfaceKind; name: string; limitation: SurfaceLimitation }
   | { sort: 'new'; kind: SurfaceKind; name: string }
@@ -61,7 +48,6 @@ export function compareSurface(
   return out
 }
 
-/** A key that stays the same while the findings do, so a weekly run can tell an issue it already filed */
 export function findingsKey(findings: readonly SurfaceFinding[]): string {
   return findings
     .map((f) => `${f.sort}:${f.kind}:${f.name}`)
@@ -101,7 +87,6 @@ const line = (f: SurfaceFinding): string => {
   return head
 }
 
-/** The issue body: what was read, against what, and each sort of finding with what to do about it */
 export function surfaceReport(
   tool: string,
   surface: ToolSurface,
@@ -124,10 +109,6 @@ export function surfaceReport(
   return parts.join('\n\n')
 }
 
-/**
- * The text of `adapters/<tool>/surface-baseline.ts` for a reading: what `pnpm drift:surface --record` writes. One name
- * per line, sorted, so a re-recorded baseline's diff is the list of what changed.
- */
 const quoted = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 
 export function baselineSource(surface: ToolSurface, recorded: string): string {
@@ -148,10 +129,6 @@ export function baselineSource(surface: ToolSurface, recorded: string): string {
   )
 }
 
-/**
- * One host.log line per finding, for a surface an adapter reads at run time (the Claude adapter's init message, #270).
- * Only `lifted` and `stale` can be told there; the baseline is the drift run's.
- */
 export function surfaceLogLines(tool: string, sessionId: string, findings: readonly SurfaceFinding[]): string[] {
   return findings
     .filter((f) => f.sort === 'lifted' || f.sort === 'stale')

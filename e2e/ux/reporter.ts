@@ -3,14 +3,6 @@ import { dirname, resolve } from 'node:path'
 import type { FullConfig, Reporter, TestCase, TestResult } from '@playwright/test/reporter'
 import { compareReports, formatReport, makeReport, type PendingTask, type Report, type TaskResult } from './klm.js'
 
-/**
- * Collects every task's result into one report (#518): a JSON file (`UX_REPORT`, by default
- * `test-results/ux-report.json`), the table on stdout, and in GitHub Actions the same table in the
- * job's summary. With `UX_BASELINE` set to an earlier report, it also prints the comparison.
- *
- * The results travel as test attachments, not files a test writes, so they survive sharding and
- * a blob merge like any other attachment.
- */
 export default class UxReporter implements Reporter {
   private readonly tasks: TaskResult[] = []
   private readonly pending: PendingTask[] = []
@@ -30,7 +22,6 @@ export default class UxReporter implements Reporter {
   }
 
   onEnd(): void {
-    // A retry would report the same task twice; the last one counts
     const tasks = [...new Map(this.tasks.map((t) => [t.id, t])).values()]
     const pending = [...new Map(this.pending.map((p) => [p.id, p])).values()]
     const report = makeReport(this.engine, tasks, pending)

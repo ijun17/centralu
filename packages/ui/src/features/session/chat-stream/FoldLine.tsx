@@ -1,14 +1,6 @@
 import { ChevronIcon } from '../../../components/icons.jsx'
 import { foldSummary, type Fold } from './foldRuns.js'
 
-/**
- * The one line a run of thinking and tool calls folds into (#2007): what it holds, how long it took, a mark when a
- * tool call in it failed, and, while the turn is live, the step it is on, so a folded run still visibly moves.
- * Pressing it opens the run in place and pressing it again folds it.
- *
- * Quiet like the tool card's own title row (`ink-faint`, a failure one step up in `ink-muted`): it is the path to what
- * was done, never what waits on the person. No frame, so it reads as a line of the page between two bubbles.
- */
 export function FoldLine({
   fold,
   open,
@@ -17,7 +9,6 @@ export function FoldLine({
 }: {
   fold: Fold
   open: boolean
-  /** The step a live run is on; null for a run that is not live */
   step: string | null
   onToggle: () => void
 }) {

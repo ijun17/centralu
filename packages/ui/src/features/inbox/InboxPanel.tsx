@@ -7,17 +7,10 @@ import type { PaneShows } from './inboxList.js'
 import { MailView } from './MailView.jsx'
 import { SessionWait } from './SessionWait.jsx'
 
-/** The panel's width with the pane beside the list (design C, B17): the list's 320px and the pane's room; InboxPanel's `w-[880px]` is this */
 export const INBOX_WIDE = 880
 
-/** `wide`: the list and the pane beside it; `narrow`: the list alone; `covered`: narrow, the pane over the list */
 export const INBOX_LAYOUTS = ['wide', 'narrow', 'covered'] as const
 
-/**
- * The Inbox's panel (design §8, B17): a 14px card, its rows rounded inside a 4px inset, the row the keys are on filled (no edge
- * bar). Wide, the list keeps 320px and the pane takes the rest; the pane sits over a box of its own, so what it holds never sizes
- * the panel: the list does, from 420px up to the panel's most (600px, `Inbox.tsx`). `className` places it.
- */
 export function InboxPanel({
   layout,
   header,
@@ -52,7 +45,6 @@ export function InboxPanel({
   )
 }
 
-/** The list's title, how many wait, and its keys: Choose while the mail shown has choices, Done off a mail (#2233: D opens one) */
 export function InboxHeader({ count, choices, done }: { count: number; choices: number; done: boolean }) {
   return (
     <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 border-b border-line px-4 py-2.5">
@@ -60,7 +52,6 @@ export function InboxHeader({ count, choices, done }: { count: number; choices: 
       <span className="readout text-xs text-ink-faint" data-testid="inbox-count">
         {count}
       </span>
-      {/* Narrow, the hints wrap a key with its word, never between them */}
       <span className="ml-auto flex flex-wrap items-center justify-end gap-1 text-2xs text-ink-faint">
         <Hint keys={['↑', '↓']} word="Move" />
         <Hint keys={['↵']} word="Open" />
@@ -72,13 +63,7 @@ export function InboxHeader({ count, choices, done }: { count: number; choices: 
   )
 }
 
-/**
- * What the pane beside the list shows (B17, #2728): a session row, only what it waits on (`SessionWait`); a mail, that mail and its
- * replies (`MailView`). Never a session's whole conversation: Open session goes there. A row with no session says where it opens.
- * What it shows fades in as it changes (design-system §9), and takes the pointer and keys at once.
- */
 export function InboxPane({ shows, onOpenSession, onBack }: { shows: PaneShows | null; onOpenSession: (id: string) => void; onBack?: () => void }) {
-  // A chain that arrives after its mail was drawn comes in with a fade of its own, the pane placed on the mail asked for (`MailView`)
   const key = shows?.kind === 'session' ? `s:${shows.id}` : shows?.kind === 'mail' ? `m:${shows.mail.id}:${shows.thread.length > 1 ? 'chain' : 'one'}` : 'none'
   return (
     <div key={key} className="cc-fade flex min-h-0 flex-1 flex-col">
@@ -104,10 +89,6 @@ function Hint({ keys, word }: { keys: string[]; word: string }) {
   )
 }
 
-/**
- * How wide the panel may be: from where it hangs (under the capsule) to EDGE short of the window's right edge (#2455). It
- * narrows rather than shifts, so it stays under the capsule it drops from. Layout pixels: the rect is zoomed (anchored.ts)
- */
 export function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolean): number | null {
   const [room, setRoom] = useState<number | null>(null)
   useLayoutEffect(() => {
@@ -127,10 +108,6 @@ export function useRoomRight(panel: RefObject<HTMLElement | null>, shown: boolea
 
 const PANE = '[data-testid="inbox-right"]'
 
-/**
- * Where Tab goes in the open Inbox (B17): into the pane at its text box, through the pane's other controls, then the list's, and
- * round, so focus never reaches what is behind it; Shift+Tab the other way. From the panel itself, the text box first.
- */
 export function inboxTabTarget(panel: HTMLElement, back: boolean): HTMLElement | null {
   const all = focusablesIn(panel)
   const pane = panel.querySelector(PANE)
@@ -141,10 +118,6 @@ export function inboxTabTarget(panel: HTMLElement, back: boolean): HTMLElement |
   return trapTarget(order, active && panel.contains(active) && active !== panel ? active : panel, panel, back)
 }
 
-/**
- * The Allow or Deny a key presses for the cursor's session (#543, FR-17): its row's own button where the row shows one, else the
- * approval card of that session's pane beside or over the list. Pressed only while enabled, so a key answers what a click would.
- */
 export function approvalButton(panel: HTMLElement, sessionId: string, answer: 'allow' | 'deny', paneIsTheSession: boolean): HTMLButtonElement | null {
   const row = panel.querySelector<HTMLButtonElement>(`[data-row-answer="${answer}"][data-session="${CSS.escape(sessionId)}"]`)
   if (row || !paneIsTheSession) return row

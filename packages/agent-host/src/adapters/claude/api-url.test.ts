@@ -5,7 +5,6 @@ import { claudeApiUrl } from './api-url.js'
 
 describe("the API host Claude Code's turns reach (#1415)", () => {
   const dir = pathsOf().join('cfg', '.claude')
-  /** The files there are: a path read that is not one fails, as a missing file does */
   const files = (texts: Record<string, string>): ReadText => (path) =>
     path in texts ? Promise.resolve(texts[path] ?? '') : Promise.reject(new Error(`ENOENT: ${path}`))
   const settings = pathsOf().join(dir, 'settings.json')

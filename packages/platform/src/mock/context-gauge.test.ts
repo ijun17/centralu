@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { createMockPlatform } from './index.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/*
- * The mock keeps the context reading the way the host does (`nextContext`), so the list a reconnect reads back shows
- * the gauge the window showed live: a turn-end reading stays (#48), a fresh conversation empties it (#304), and a
- * compaction that reports its size moves it there (#1282).
- */
 describe('the mock context gauge', () => {
   it('follows a turn-end reading, a compaction with a size, and a fresh conversation', async () => {
     const mock = createMockPlatform()

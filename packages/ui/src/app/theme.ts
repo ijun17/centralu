@@ -1,19 +1,12 @@
 import { THEME_PRESETS, pickableThemes, THEME_TOKENS, THEME_TOKEN_BY_KEY, type ThemeFileEntry, type ThemePreset, type UiPreferences } from '@cc/protocol/client'
 import { readStored, writeStored } from './stored.js'
 
-/**
- * The theme engine: docs/themes.md "How it is applied". A custom theme's tokens go inline on `<html>` over its
- * preset, and a token it leaves out keeps the preset's value.
- */
-
 export type ThemeBase = 'dark' | 'light'
 
-/** The protocol's list, so the host names the same presets (#1219); the first of each base is that side's default */
 export { THEME_PRESETS }
 
 export { pickableThemes }
 
-/** By theme-file key; a value the browser rejects is never applied */
 export function isValidTokenValue(key: string, value: string): boolean {
   const token = THEME_TOKEN_BY_KEY.get(key)
   if (!token || !value.trim() || value.length > 400) return false
@@ -29,27 +22,21 @@ export function unusableValues(entry: ThemeFileEntry): string[] {
 }
 
 export type ResolvedTheme = {
-  /** The id the person chose (a preset id or a custom theme's id) */
   id: string
   name: string
   base: ThemeBase
-  /** The `[data-theme]` preset block under it */
   preset: string
-  /** A custom theme's tokens, inline (none for a preset) */
   tokens: Record<string, string>
 }
 
-/** A side with no preset of its own borrows Dark */
 function presetFor(base: ThemeBase): ThemePreset {
   return THEME_PRESETS.find((p) => p.base === base) ?? THEME_PRESETS[0]!
 }
 
-/** The picked theme's side, never the OS; a stored `system` reads as Dark: docs/themes.md "Choosing" */
 export function activeSide(mode: UiPreferences['themeMode']): ThemeBase {
   return mode === 'light' ? 'light' : 'dark'
 }
 
-/** An id that names nothing (a deleted custom theme, a newer build's preset) falls back to the side's preset */
 export function resolveSide(
   side: ThemeBase,
   id: string,
@@ -61,7 +48,6 @@ export function resolveSide(
     for (const [key, value] of Object.entries(file.tokens)) {
       if (isValidTokenValue(key, value)) tokens[THEME_TOKEN_BY_KEY.get(key)!.cssVar] = value
     }
-    // A border the file leaves out follows the file's own token, never the preset's: docs/themes.md "The lines"
     for (const token of THEME_TOKENS) {
       const target = token.follows ? THEME_TOKEN_BY_KEY.get(token.follows) : undefined
       if (target && !(token.cssVar in tokens)) tokens[token.cssVar] = `var(${target.cssVar})`
@@ -72,10 +58,8 @@ export function resolveSide(
   return { id: preset.id, name: preset.name, base: preset.base, preset: preset.id, tokens: {} }
 }
 
-/** What the cache keeps, so first paint can pick a side before the preferences arrive */
 export type ThemeChoice = { mode: UiPreferences['themeMode']; dark: ResolvedTheme; light: ResolvedTheme }
 
-/** A stored `accent` is not applied: docs/themes.md "Choosing" */
 export function resolveChoice(prefs: UiPreferences, themeFiles: readonly ThemeFileEntry[]): ThemeChoice {
   return {
     mode: prefs.themeMode,
@@ -88,12 +72,10 @@ export function pickTheme(choice: ThemeChoice): ResolvedTheme {
   return activeSide(choice.mode) === 'dark' ? choice.dark : choice.light
 }
 
-/** What this module last wrote inline, so a switch removes exactly those and nothing else on `<html>` */
 let written: string[] = []
 
 export function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.documentElement): void {
   for (const name of written) root.style.removeProperty(name)
-  // The first-paint script's inline values (#340) would outrank the stylesheet: docs/themes.md "How it is applied"
   root.style.removeProperty('background-color')
   root.style.removeProperty('color-scheme')
   root.dataset.theme = theme.preset
@@ -105,18 +87,15 @@ export function applyTheme(theme: ResolvedTheme, root: HTMLElement = document.do
 
 const CACHE_KEY = 'cc-theme'
 
-/** Storage denied: the next start paints Dark for a moment, then the prefs arrive */
 export function cacheChoice(choice: ThemeChoice): void {
   writeStored(CACHE_KEY, choice)
 }
 
-/** The last run's theme before React draws: docs/themes.md "How it is applied". Unreadable: the stylesheet's Dark */
 export function applyCachedTheme(): void {
   try {
     const choice = readStored(CACHE_KEY) as ThemeChoice | undefined
     if (!choice?.dark || !choice?.light) return
     const theme = pickTheme(choice)
-    // The cache is the page's own writing, but it is re-checked like anything stored
     const tokens: Record<string, string> = {}
     const keyOf = new Map(THEME_TOKENS.map((token) => [token.cssVar, token.key]))
     for (const [name, value] of Object.entries(theme.tokens ?? {})) {
@@ -124,15 +103,9 @@ export function applyCachedTheme(): void {
       if (key && typeof value === 'string' && isValidTokenValue(key, value)) tokens[name] = value
     }
     applyTheme({ ...theme, tokens })
-  } catch {
-    /* a broken cache is the same as none */
-  }
+  } catch {}
 }
 
-/**
- * The last run's custom themes, for `lastGoodThemes` before any file is read: a file broken at start has no clean
- * version yet, and Dark would be written over the cache (docs/themes.md "Theme files"). Re-checked like the cache above.
- */
 export function cachedThemeFiles(): Record<string, ThemeFileEntry> {
   const out: Record<string, ThemeFileEntry> = {}
   const field = (value: unknown, key: string): unknown => (typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined)
@@ -152,7 +125,6 @@ export function cachedThemeFiles(): Record<string, ThemeFileEntry> {
   return out
 }
 
-/** A preset's tokens (by theme-file key), read with the custom layer lifted: a copy starts from what the preset shows */
 export function readPresetTokens(preset: string, root: HTMLElement = document.documentElement): Record<string, string> {
   const saved = written.map((name) => [name, root.style.getPropertyValue(name)] as const)
   const savedTheme = root.dataset.theme
@@ -170,9 +142,6 @@ export function readPresetTokens(preset: string, root: HTMLElement = document.do
   }
 }
 
-// ── The urgency order ───────────────────────────────────────────────────────────
-
-/** The order has to hold on every one of these */
 export const READING_SURFACES = [
   ['--color-surface-floor', 'the floor'],
   ['--color-surface-side', 'the sidebar'],
@@ -181,7 +150,6 @@ export const READING_SURFACES = [
   ['--color-surface-reading-raised', 'cards in the conversation'],
 ] as const
 
-/** Strongest first: what "waiting for you" relies on (product-spec FR-12) */
 export const INK_ORDER = [
   ['--color-ink-signal', 'signal'],
   ['--color-ink', 'text'],
@@ -191,7 +159,6 @@ export const INK_ORDER = [
 
 export type Rgba = [number, number, number, number]
 
-/** WCAG relative luminance of an opaque sRGB colour (channels 0–255) */
 function luminance([r, g, b]: Rgba): number {
   const lin = (c: number) => {
     const s = c / 255
@@ -200,7 +167,6 @@ function luminance([r, g, b]: Rgba): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 }
 
-/** A translucent colour as it lands on an opaque one */
 function over(top: Rgba, bottom: Rgba): Rgba {
   const a = top[3]
   return [top[0] * a + bottom[0] * (1 - a), top[1] * a + bottom[1] * (1 - a), top[2] * a + bottom[2] * (1 - a), 1]
@@ -211,7 +177,6 @@ export function contrast(a: Rgba, b: Rgba): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-/** Each reading surface's contrast with each ink of INK_ORDER, null where a colour is missing; a surface without one is left out */
 export function inkContrasts(colors: Record<string, Rgba>): { surface: (typeof READING_SURFACES)[number]; ratios: (number | null)[] }[] {
   return READING_SURFACES.flatMap((surface) => {
     const found = colors[surface[0]]
@@ -225,7 +190,6 @@ export function inkContrasts(colors: Record<string, Rgba>): { surface: (typeof R
   })
 }
 
-/** One sentence per break of the order on any surface; empty when it holds */
 export function urgencyBreaks(colors: Record<string, Rgba>): string[] {
   const breaks: string[] = []
   for (const { surface: [, surfaceLabel], ratios } of inkContrasts(colors)) {
@@ -240,7 +204,6 @@ export function urgencyBreaks(colors: Record<string, Rgba>): string[] {
   return breaks
 }
 
-/** Computed on a hidden probe and read back from a 1×1 canvas, so any syntax (oklch, color-mix) ends as plain sRGB */
 export function resolveColors(tokens: Record<string, string>, preset: string, names: readonly string[]): Record<string, Rgba> {
   const root = document.documentElement
   const probe = document.createElement('div')

@@ -18,35 +18,15 @@ import { agyUsageSnapshot, readAgyUsage, type UsageReadDeps } from './usage.js'
 import { toModelOptions } from '../acp/models.js'
 import { listAgyModels, saveAgyModels } from './models.js'
 
-/** What Antigravity calls its own subagent tool: named where Centralu's instructions prefer its `sessions` create_sub */
 const AGY_SUBAGENT_TOOL = 'invoke_subagent'
 
-/**
- * What Google's Antigravity agent through ACP can keep (docs/plans/antigravity-adapter.md §6), measured on the registry's
- * server 1.4.3 and 1.5.2 (`recordings/antigravity-<version>/`; the CLI's own `agy acp` is another program, plan §10.1):
- * - **Presets: all four.** The agent stays in its `default` mode, where it asks for every command, edit, web fetch, MCP
- *   call and subagent; Centralu's preset answers each request as it answers any tool's, with no request refused for what
- *   it names (owner decision on #59, 2026-10-28: the agent runs as shipped). Its own viewer and search read files without
- *   asking, its own folder too (plan §4.2); a subagent runs once its card is allowed (or at once
- *   under Auto), and its events are not read as a child's (`builtInSubagents: false`). Its own `auto_edit` and `yolo`
- *   would skip Centralu, so they are never set, and `allow_always` is never sent (spike §5)
- * - **Context: exact** (`usage_update {used, size: 1048576}`), no cost
- * - Resume: `session/load` (replays, dropped) under the one `GEMINI_HOME` Centralu keeps
- */
 const CAPABILITIES: AdapterCapabilities = {
-  // What the agent does or lacks beyond these fields (`attachments` and `keepsRepoFilesOut` stay at the ACP defaults):
-  // - Files of its own in the project: on Linux (measured, 1.4.3 and 1.5.0) and macOS (seen), it writes its `run_workflow`
-  //   skill as `skills/system/run-workflow/SKILL.md` into the session's project at `session/new`; Windows 1.4.3 writes none
-  //   (#2320, docs/plans/antigravity-acp.md §1 has the cause; 1.5.2's server sets no folder for those skills either, read in its source)
-  // - Not offered: untrusted projects (it reads the project's own instruction files, and no flag or variable of its own is known to stop it)
   ...ACP_CAPABILITIES,
-  // It names no conversation: no `session_info_update` from 1.4.3 or 1.5.2 (the CLI's `agy acp` sends one, #2574)
   autoTitle: false,
   instructionChannel: 'developer',
   subagentTool: AGY_SUBAGENT_TOOL,
 }
 
-/** Install and sign-in are Centralu's own (`ToolSetup`) */
 const DESCRIPTOR: ToolDescriptor = {
   name: 'antigravity',
   label: 'Antigravity',
@@ -59,9 +39,7 @@ export type AgyProfileDeps = Partial<Pick<AgySetupDeps, 'appFound' | 'autoUpdate
   dataDir?: string
   platform?: Platform
   arch?: string
-  /** Where a session's `BROWSER` helper may go (`browserFolder`): its real places when not given */
   helperPlaces?: HelperPlaces
-  /** How the usage read starts its process and how long it waits (`readAgyUsage`) */
   usage?: Pick<UsageReadDeps, 'spawn' | 'timeoutMs'>
 }
 
@@ -71,7 +49,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
   const root = deps.dataDir ?? dataRoot()
   const baseHome = agyHome(root, AGY_RELEASE.version)
   const key = agyPlatformKey(deps.platform, deps.arch)
-  // Restore the newest valid install on disk (pinned or auto-updated); otherwise target the pinned default release
   const existing = key ? findInstalledAgy(baseHome, KNOWN_AGY_RELEASES, key) : null
   const initialVersion = existing?.version ?? AGY_RELEASE.version
   const initialArchive = existing?.archive ?? (key ? AGY_RELEASE.archives[key] : null)
@@ -85,7 +62,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
     appFound: agyAppFinder(deps.platform),
     ...deps,
   })
-  /** A process found the sign-in gone: the line turns signed out */
   const signedOut = () => {
     setup.noteSignedOut()
     return rpcError(notSignedIn(DESCRIPTOR, 'centralu'), 'not_logged_in')
@@ -102,16 +78,8 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
       const archive = setup.archive
       const home = setup.home
       if (!archive || !setup.installed()) return null
-      // Its own BROWSER helper (`browserFolder`): the agent never opens a browser itself, and the helper handed the agent's
-      // own login request in a session's process is how a stored sign-in that stopped working is told (`SignInWanted`).
-      // No address is opened from a session: the person asked for a conversation, and the line offers Sign in. Every
-      // command the agent runs inherits `BROWSER`, so any other address (`gcloud auth login`, a script opening a page) is
-      // only logged, never opened and never taken for a sign-in (plan §4.4)
       const folder = await browserFolder(home, deps.platform, deps.helperPlaces, opts.sessionId)
       if (folder.browser === '') {
-        // Without a helper the agent's launcher would start the browser itself, on Windows inside the host's job, and a
-        // stored sign-in that stopped working would hang the start again (#1685); without its TEMP it cannot unpack itself.
-        // Refused rather than started. A path does not change between tries, so the refusal is not worth retrying (#1688)
         console.error(`[Antigravity] session refused: ${folder.why}`)
         throw rpcError(`Antigravity cannot start: ${folder.why}`, 'refused', { retryable: false, data: { reason: folder.refusal } })
       }
@@ -121,8 +89,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
           watch: (wanted: () => void) =>
             folder.watch((text) => {
               if (agentSignInUrl(text)) return wanted()
-              // Google's v2 authorize page with another client may be a new agent release whose client was not measured
-              // (`AGY_RELEASE.oauthClient`): said apart, so a sign-in that stopped working there is not lost in the log
               const other = googleAuthorizeUrl(text)
               console.error(
                 other
@@ -158,7 +124,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
         const models = toModelOptions(options)
         return models.length > 0 ? saveAgyModels(setup.home, models).catch(() => {}) : undefined
       },
-      // Sent on session/new, load and resume
       sessionMeta: (opts) => {
         const append = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
         return append ? { antigravity: { systemPrompt: { append } } } : undefined
@@ -167,10 +132,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
     listModels() {
       return listAgyModels(setup.home, setup.archive, setup, signedOut, DESCRIPTOR.label, DESCRIPTOR.install)
     },
-    /*
-     * Its weekly and five-hour limits per model group, from the agent Centralu signed in (`readAgyUsage`), one read at a
-     * time. No `account()`: the sign-in is this machine's Centralu's own (plan §0), so a linked machine's usage is read there
-     */
     listUsage() {
       const archive = setup.archive
       const home = setup.home
@@ -190,7 +151,6 @@ export function antigravityProfile(deps: AgyProfileDeps = {}): AgyProfile {
   }
 }
 
-/** Google's Antigravity agent through the generic ACP adapter (docs/plans/antigravity-adapter.md) */
 export class AntigravityAdapter extends AcpAdapter {
   readonly tool = 'antigravity'
   readonly setup: AgySetup

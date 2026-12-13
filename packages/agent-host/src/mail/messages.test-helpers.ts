@@ -11,7 +11,6 @@ import { ShownIds } from './shown-ids.js'
 export const HOST = 'hub-aaaaaaaa'
 export const NOW = 1_800_000_000_000
 export const addr = (id: string): string => sessionAddress(HOST, id)
-/** Two sessions of the trusted project p1, one of the trusted p2, two of the untrusted px, the Assistant, and a child of A */
 export const A = addr('a')
 export const B = addr('b')
 export const C = addr('c')
@@ -22,7 +21,6 @@ export const W = addr('w')
 
 type Sess = { projectId: string | null; askedBy?: string | null; here?: boolean; name?: string }
 
-/** A real in-memory store under a message service whose host is a table the test edits */
 export function world() {
   const store = new Store()
   const db = (store as unknown as { db: Database.Database }).db
@@ -51,7 +49,6 @@ export function world() {
     project: (id) => projects.get(id),
     shown: (a, reader) => refs.shown(a, reader),
   }
-  // The hubs that link this host, as a test adds them: the ids a tool prints for their sessions go by their labels
   const hubs: { id: string; label: string; name: string; you: string | null }[] = []
   const refs = new ShownIds({ hostId: HOST, computers: () => ({ machine: () => false, label: () => null, hubs: () => hubs }) })
   const clock = { t: NOW }
@@ -71,7 +68,6 @@ export function world() {
   return { store, db, mail, reach, records: store.mailbox, clock, sessions, projects, message, rowOf, hubs }
 }
 
-/** What a refused call said it was refused for; 'NOT REFUSED' when it was not */
 export function refusedFor(fn: () => unknown): string {
   try {
     fn()
@@ -81,7 +77,6 @@ export function refusedFor(fn: () => unknown): string {
   return 'NOT REFUSED'
 }
 
-/** `refusedFor` of a call that answers later */
 export async function refusedForAsync(fn: () => Promise<unknown>): Promise<string> {
   try {
     await fn()

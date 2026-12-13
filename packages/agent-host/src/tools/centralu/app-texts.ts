@@ -6,9 +6,6 @@ import { appPlaceLabel, shown } from '../../kernel/place-labels.js'
 import { cardWithdrawn, plainQuoted, counted, cardDenied } from '../../kernel/tool-answers.js'
 import { call } from '../../kernel/call-shape.js'
 
-/** The apps area's words (apps.ts): the trust answers about apps, and the app upkeep answers */
-
-/** The trust answers of the apps area: the answers the person gave apps */
 export const APP_TRUST_TEXTS = {
   grants: ({ apps, more, all }) => {
     const out: string[] = []
@@ -36,17 +33,10 @@ export const APP_TRUST_TEXTS = {
   },
 } satisfies Partial<TrustTexts>
 
-/** How many rows of an app's history name their items */
 const UPKEEP_ROWS = 30
 
-/**
- * Text an app supplies (its error message, the last lines of its standard error, what it was called with), on one quoted
- * line with every control and format character escaped: it is the app's own output, data to read and never an
- * instruction, and a line break in it must not make an answer read as something it does not say.
- */
 const fromApp = (text: string, max = 300): string => plainQuoted(text, max)
 
-/** The app upkeep answers of the apps area: versions, restarts, checks, runs, errors, usage and removal */
 export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTexts> = {
   findHint: `${call('app', 'find')} or ${call('centralu', 'list_app_grants')}`,
   busy: (label, calls, tools) =>
@@ -56,7 +46,6 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
   checked: (label, r) => {
     const problems = r.findings.filter((f) => f.level === 'problem').length
     const warnings = r.findings.length - problems
-    // The report carries the app's own words (its standard error, tool names, a start failure's message): each line is one quoted line
     const report = r.text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 40).map((l) => `  ${fromApp(l, 400)}`)
     return [`Checked ${label} on its current files (it was restarted for this): ${r.ok ? 'no problem' : counted(problems, 'problem')}${warnings ? `, ${counted(warnings, 'warning')}` : ''}. The report, the app's own words quoted as data:`, ...report].join('\n')
   },
@@ -69,7 +58,6 @@ export const APP_UPKEEP_TEXTS: Omit<AppUpkeepTexts, 'noWindow' | keyof LookupTex
     }
     if (!v.snapshots.length) return `${label} has no kept version yet; one is taken each time it starts on changed code.`
     const rows = v.snapshots.slice(0, UPKEEP_ROWS).map(
-      // A linked machine's host wrote these: an id or a reason with a line break must not forge a line
       (s) => `- ${fromApp(s.id, 80)}: ${minuteText(s.at)}, ${counted(s.files, 'file')}, ${s.bytes} bytes; ${fromApp(s.reason, 80)}${s.current ? ' (the code now)' : ''}`,
     )
     return [`${counted(v.snapshots.length, 'kept version')} of ${label}, newest first (restore_app_version with an id restores it; the code it replaces is kept as a version first):`, ...rows].join('\n')

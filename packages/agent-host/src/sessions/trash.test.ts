@@ -15,12 +15,6 @@ import { SESSIONS_TOOL } from '../tools/sessions-tool.js'
 import { BROKER_TOOLS, HOST_CAPABILITIES } from '../apps/apps.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * The session archive beyond one session (#204): deleting a project, restoring into a project that is gone, and who can
- * delete for good. The one-session round trip and the guard across the listing paths are in manager.test.ts
- * ("deleting a session"); the store's side is in the UI's store-sessions.test.ts ("the session archive").
- */
-
 class EchoHandle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string, private emit: EventSink) {}
@@ -88,7 +82,6 @@ describe('deleting a project', () => {
     const before = await trash()
     expect(before.sessions.map((s) => s.id).sort()).toEqual([a.id, b.id].sort())
     expect(before.sessions.every((s) => s.project?.id === p.id && s.project.name === p.name && !s.project.exists)).toBe(true)
-    // Nobody was asked about the tool's file, so deleting all archived sessions would leave it in the tool
     expect(before.sessions.find((s) => s.id === a.id)?.conversationFile).toBe('keep')
   })
 
@@ -100,7 +93,6 @@ describe('deleting a project', () => {
     rmSync(dir, { recursive: true, force: true })
 
     expect((await trash()).sessions.map((x) => x.id)).toEqual([s.id])
-    // Still readable, still deletable for good
     await expect(rpc('trash.read', { sessionId: s.id })).resolves.toBeDefined()
     await rpc('trash.purge', { sessionId: s.id })
     expect((await trash()).sessions).toEqual([])
@@ -125,14 +117,6 @@ describe('deleting all archived sessions', () => {
   })
 })
 
-/*
- * Nobody but the person decides to delete for good (#204, carried from #96; #1219). The session archive is reached through the RPC,
- * which is the UI's socket, and by the Assistant's five trash commands, which make the same calls and delete
- * for good only after the person's card (trash-commands.test.ts); `sessions archive` only moves a session to the archive,
- * and nothing in it is destroyed. This holds it three ways: no other agent tool's action,
- * broker tool or host capability is named for it, those five are commands of the Assistant's `centralu` tool alone, and no
- * code outside the RPC handler calls the archive's purge.
- */
 const ASSISTANT_TRASH_COMMANDS = ['list_archive', 'restore_subagent_steps', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived']
 const TRASH_VERB = /archive|trash|purge|delete_session|restore_session|subagent_steps|empty/i
 
@@ -144,10 +128,8 @@ describe('who can delete for good', () => {
       ...HOST_CAPABILITIES,
     ]
     expect(names.length).toBeGreaterThan(10)
-    // A new verb for the session archive has to be named in this list, with the card that guards its delete
     expect(names.filter((n) => TRASH_VERB.test(n)).sort()).toEqual([...ASSISTANT_TRASH_COMMANDS].sort())
     expect([...BROKER_TOOLS, ...HOST_CAPABILITIES].filter((n) => TRASH_VERB.test(n))).toEqual([])
-    // Of every session's tools, only `sessions archive`, which moves a session to the archive and destroys nothing
     const actions = [MAIL_TOOL, SESSIONS_TOOL, APP_TOOL].flatMap((t) => t.actions.map((a) => `${t.name} ${a.name}`))
     expect(actions.filter((n) => TRASH_VERB.test(n))).toEqual(['sessions archive'])
   })
@@ -155,6 +137,4 @@ describe('who can delete for good', () => {
   it("the Assistant's session archive commands are commands of its centralu tool, which no other session is shown", () => {
     expectOnlyAssistantRuns(ASSISTANT_TRASH_COMMANDS)
   })
-
-  // That only the RPC handler calls the purge is the lint rule `guard/purge-callers` (tooling/eslint-guards.js, #1606)
 })

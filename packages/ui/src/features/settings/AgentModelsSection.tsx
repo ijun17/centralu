@@ -12,18 +12,9 @@ const LEVELS: { id: AgentDifficulty; label: string }[] = [
   { id: 'heavy', label: 'Heavy' },
 ]
 
-/**
- * Background's select, at one width per column: Claude's and Codex's rows line up, and a row does not move when the
- * model list arrives after the first paint
- */
 const MODEL_WIDTH = 'w-40'
 const EFFORT_WIDTH = 'w-32'
 
-/**
- * Which model start_agent runs per tool and difficulty (#729): the caller says light, standard or heavy, and this
- * choice applies. A select each, with "Other…" as in the font picker, since Claude lists models only while a session
- * runs. The effort select appears once a model is chosen, as an effort belongs to its model.
- */
 export function AgentModelsSection() {
   const tools = useTools()
   const models = useStore((s) => s.prefs.agentModels)
@@ -56,7 +47,6 @@ export function AgentModelsSection() {
   )
 }
 
-/** A card per tool: its name over three rows, Light, Standard and Heavy, whose selects line up in two columns */
 function ToolRows({
   tool,
   chosen,
@@ -101,19 +91,15 @@ function LevelRow({
   value: AgentModelChoice | undefined
   onPick: (choice: AgentModelChoice | null) => void
 }) {
-  // A full id is the entry that names it (#1989)
   const entry = listedModel(models, value?.model)
   const listed = !value || !!entry
   const choice = useOtherChoice({ other: false, draft: '' })
   const { other } = choice
-  // A model chosen before and no longer listed (or typed, or a list not read yet) stays shown as itself
   const options = value && !entry ? [...models, { id: value.model, label: value.model, efforts: [] }] : models
-  // A model the list does not show (typed under Other…) is offered every effort the tool's listed models have
   const efforts = entry?.efforts ?? [...new Set(models.flatMap((m) => m.efforts))]
   const effortOptions = value?.effort && !efforts.includes(value.effort) ? [...efforts, value.effort] : efforts
   const commit = () => {
     const model = choice.draft.trim()
-    // Left empty: back to the select as it was, rather than a field nothing will fill
     choice.close()
     if (!model) return
     if (model !== value?.model) onPick({ model })
@@ -129,7 +115,6 @@ function LevelRow({
         value={choice.shown(entry?.id ?? value?.model ?? '')}
         onChange={(e) =>
           choice.onSelect(e, listed ? '' : (value?.model ?? ''), (model) =>
-            // A new model takes its own default effort: the effort chosen belonged to the old one
             onPick(model ? { model } : null),
           )
         }
@@ -142,7 +127,6 @@ function LevelRow({
         ))}
         <OtherOption />
       </SettingsSelect>
-      {/* The second column holds its width when empty, so the model selects of every row stay in line */}
       <span className={`${EFFORT_WIDTH} flex`}>
         {other && (
           <OtherInput

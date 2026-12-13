@@ -10,11 +10,6 @@ import { flowAnswer, command } from './command.js'
 import { handoffRefused } from '../handoff-texts.js'
 import { NO_WINDOW, notListed, notPlain, unreachableNow } from './words.js'
 
-/*
- * Sessions as only the Assistant changes them: their names, stars and background lists, and handing one off. The
- * runner has already read `sessionId` as every tool reads a session's id, so these get its whole id.
- */
-
 const SESSION_ID = z.string().describe(`The session's id, as ${call('sessions', 'find')} gives it.`)
 
 export const SESSIONS = [
@@ -54,7 +49,6 @@ export const SESSIONS = [
       instructions: z.string().optional().describe('Extra words for the new session, read after the note.'),
     }),
     run: async (args, ctx) => {
-      // Who may hand off what is HandoffFlow's (handoff-flow.ts)
       const { tool } = args
       const instructions = args.instructions?.trim() ? args.instructions : undefined
       const r = await ctx.handoff.handoffSession(ctx.sessionId, { sessionId: args.sessionId, ...(tool ? { tool } : {}), ...(instructions ? { instructions } : {}) }, ctx.signal)
@@ -69,7 +63,6 @@ export const SESSIONS = [
   }),
 ]
 
-/** The housekeeping answers of the sessions area (rename, star, ended tasks) and of a session the command names */
 export const SESSION_HOUSEKEEPING_TEXTS = {
   noWindow: NO_WINDOW,
   askingSelf: 'This session is the one asking; it does not change itself.',

@@ -10,12 +10,6 @@ import { trustedProject } from './trusted-project.test-helpers.js'
 import type { HostMail } from '../mail/port.js'
 import { wireHostMail } from './host-mail.test-helpers.js'
 
-/**
- * Two projects and a host for the cross-project tests (#371): a caller project and a target project, each a real
- * folder under a temp root (never the person's data folder), served by a fake agent that records what it is sent and
- * answers only when a test says so.
- */
-
 export class CrossHandle implements SessionHandle {
   externalId: string | null = null
   sent: string[] = []
@@ -26,33 +20,22 @@ export class CrossHandle implements SessionHandle {
     readonly opts: CreateSessionOpts,
     private emit: EventSink,
   ) {}
-  /** The ids the host named each input by, in the same order (`SessionHandle.send`'s `opts.id`) */
   ids: (string | undefined)[] = []
-  /**
-   * A test sets this to make the tool one that folds a message in only at a tool round (Claude): the inputs the turn that
-   * ends took in, by id (`SessionHandle.turnInputs`). Unset, the tool takes every message into the running turn
-   */
   turnInputs?: () => readonly string[] | null
-  /** How many inputs the tool holds queued for a turn of their own (`SessionHandle.queuedInputs`); unset, it cannot tell */
   queuedInputs?: () => number
-  /** A test sets this to make the tool one that names the input a turn opens from (`SessionHandle.turnStartInputs`, #1604) */
   turnStartInputs?: () => readonly string[] | null
-  /** The origin each input was stamped with (`SessionHandle.send`'s `opts.origin`), in the same order */
   origins: unknown[] = []
-  /** The inputs that went in without a turn (`SessionHandle.send`'s `opts.quiet`) */
   quiet: string[] = []
   send(text: string, opts?: { id?: string; origin?: unknown; quiet?: boolean; attachments?: readonly Attachment[] }) {
     this.origins.push(opts?.origin)
     this.sent.push(withAttachmentPaths(text, opts?.attachments))
     this.ids.push(opts?.id)
-    // Quiet input is taken without a turn: it changes no state
     if (opts?.quiet) {
       this.quiet.push(text)
       return
     }
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  /** A test sets this to make the tool say it took a tracked input as it starts the turn, as Claude does (`InputObserver.accepted`) */
   acceptsAtOnce = false
   sendTracked(text: string, observer?: InputObserver, opts?: { origin?: unknown; id?: string }): Promise<void> {
     const done = new Promise<void>((resolve, reject) => this.receipts.push({
@@ -63,7 +46,6 @@ export class CrossHandle implements SessionHandle {
     if (this.acceptsAtOnce) observer?.accepted?.()
     return done
   }
-  /** The background tasks the host asked this tool to stop (`SessionHandle.stopBackgroundTask`) */
   stoppedTasks: string[] = []
   async stopBackgroundTask(taskId: string): Promise<void> {
     this.stoppedTasks.push(taskId)
@@ -75,7 +57,6 @@ export class CrossHandle implements SessionHandle {
     this.interrupted++
     for (const receipt of this.receipts.splice(0)) receipt.reject(new Error('Stopped'))
   }
-  /** The turn ends with this as its final text */
   answer(text: string, completeInputs = true) {
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text })
@@ -94,12 +75,10 @@ export class CrossAdapter implements AgentAdapter {
     this.descriptor = { name: tool, label: tool === 'claude' ? 'Claude Code' : 'Codex', mark: 'C', install: 'x', login: 'x' }
   }
   capabilities = { approvals: true, contextUsage: 'exact' as const, resume: true, autoTitle: true, attachments: [], verbosities: [], exclusiveWriter: false, backgroundTasks: false, midTurnInput: true }
-  /** Claude takes input without a turn; Codex starts one for any input (`AgentAdapter.quietInput`) */
   get quietInput(): boolean {
     return this.tool === 'claude'
   }
   handles = new Map<string, CrossHandle>()
-  /** A test sets this to give the tool a model list */
   listModels?: () => Promise<import('@cc/protocol').ModelOption[]>
   async detect() {
     return { tool: this.tool, installed: true, loggedIn: true, detail: 'fake' }
@@ -117,20 +96,17 @@ export class CrossAdapter implements AgentAdapter {
 export type CrossWorld = {
   mgr: TestHost
   store: Store
-  /** The host's mail, wired as main.ts wires it: a start gives its task as mail */
   mail: HostMail
   events: NormalizedEvent[]
   adapters: Map<ToolName, CrossAdapter>
   caller: { id: string; name: string; path: string }
   target: { id: string; name: string; path: string }
-  /** A session in the caller project */
   callerSession(): Promise<string>
   until(ok: () => boolean, ms?: number): Promise<void>
   dispose(): Promise<void>
 }
 
 export async function crossWorld(): Promise<CrossWorld> {
-  // The real spelling (on Windows the long name for `RUNNER~1`), as the host reads paths it grants (#428)
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-xproj-')))
   const callerPath = join(root, 'consumer')
   const targetPath = join(root, 'toolkit')
@@ -142,14 +118,11 @@ export async function crossWorld(): Promise<CrossWorld> {
     ['claude', new CrossAdapter('claude')],
     ['codex', new CrossAdapter('codex')],
   ])
-  // Worktrees (start_agent's, #561) go under the temp root, never the data folder's; no gh is asked about pull requests
   const mgr = testHost(store, adapters as unknown as Map<ToolName, AgentAdapter>, (e) => events.push(e), undefined, { worktreeRoot: join(root, 'worktrees') })
   mgr.merges.prLookup = async () => null
   const mail = wireHostMail(mgr, store)
-  // Both trusted: no session starts in an untrusted project (#2643); a test about one takes trust away and says so
   const caller = await trustedProject(mgr, callerPath)
   const target = await trustedProject(mgr, targetPath)
-  // The shared wait: its limit scales by SLOW as the test limits do, and a failure says what was still wrong (#845)
   const until = async (ok: () => boolean, ms?: number) => {
     await eventually(ok, ms)
   }
@@ -171,7 +144,6 @@ export async function crossWorld(): Promise<CrossWorld> {
   }
 }
 
-/** Mail from `callerId` to `childId` that needs its reply (`MailSessionsView.mailTask`): its message id */
 export function giveTask(mgr: TestHost, callerId: string, childId: string, text: string): string {
   const r = mgr.mail.view.mailTask(callerId, mgr.table.sessionInfo(childId)!, text)
   if ('error' in r) throw new Error(r.error)

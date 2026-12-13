@@ -5,15 +5,10 @@ import { Button } from '../../components/Button.jsx'
 import { IconButton } from '../../components/IconButton.jsx'
 import { CloseIcon } from '../../components/icons.jsx'
 
-/** What the card says of a draft whose session is gone (#378) */
 function keptDraftLine(d: KeptDraft): string {
   return d.name ? `"${d.name}" was deleted. Your draft is kept here.` : 'A session was deleted. Your draft is kept here.'
 }
 
-/**
- * A draft whose session left the window (`keptDrafts`), oldest first, one at a time. It stays until copied or put
- * away: the toast's few seconds are the wrong length for words the person wrote.
- */
 export function KeptDraftCard() {
   const kept = useStore((s) => s.keptDrafts[0])
   const dismiss = useStore((s) => s.dismissKeptDraft)

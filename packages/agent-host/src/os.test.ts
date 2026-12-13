@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { commandInterpreter, openCodeMatchesAnyCase, xdgDataFile, powershell, systemSettingsFolder, systemTool } from './os.js'
 
-/**
- * Windows looks a relative program path up in the working directory first, and the host works in a project's folder:
- * a system program has to be named by a whole path. An empty `SystemRoot` made taskkill's `System32\taskkill.exe`
- * relative (#428).
- */
 describe('a Windows system program', () => {
   it('is under %SystemRoot%\\System32 when SystemRoot is a whole path from a drive', () => {
     expect(systemTool(['taskkill.exe'], { SystemRoot: 'D:\\Win' })).toBe('D:\\Win\\System32\\taskkill.exe')

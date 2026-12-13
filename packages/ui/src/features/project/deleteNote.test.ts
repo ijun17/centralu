@@ -3,14 +3,11 @@ import { awayNote, CHECKING, folderNote } from './deleteNote.js'
 
 const LEFT_ALONE = 'The folder on disk is left alone.'
 
-// The folder sentence (#1301): an ordinary folder is left alone; a user-folder folder registered in place may go to
-// app-trash/ once nothing can restore the project (#1204), never put as certain and never said on a guess.
 describe('the Delete project dialog\'s sentence about the folder', () => {
   it('is today\'s for an ordinary project, and for one from a host that does not send the mark or the answer', () => {
     expect(folderNote({})).toBe(LEFT_ALONE)
     expect(folderNote({ fromUserFolder: false })).toBe(LEFT_ALONE)
     expect(folderNote({}, null)).toBe(LEFT_ALONE)
-    // And for what the host says stays, marked or not
     expect(folderNote({ fromUserFolder: true }, 'stays')).toBe(LEFT_ALONE)
   })
 
@@ -29,13 +26,10 @@ describe('the Delete project dialog\'s sentence about the folder', () => {
   it('says for an app folder that the host may move it, when, where to, that nothing is deleted, and what putting it back is', () => {
     const note = folderNote({}, 'may_move')
     expect(note).not.toContain('left alone')
-    // Never a certainty
     expect(note).toContain('The host may move the folder to app-trash/')
     expect(note).not.toMatch(/the host moves/i)
-    // When: nothing in Centralu's session archive that could bring the project back, nothing else at the folder
     expect(note).toContain('when no session that could bring the project back is left in Centralu’s session archive and no other project is at the folder')
     expect(note).toContain('data folder of the computer it is on')
-    // And that nothing is lost, and what coming back is
     expect(note).toContain('Nothing is deleted')
     expect(note).toContain('under its app id')
     expect(note).toContain('as a new project with its data, logs and versions')

@@ -4,10 +4,6 @@ import { QuestionCard } from '../approval/QuestionCard.jsx'
 import { LastAnswer } from '../session/LastAnswer.jsx'
 import { CompactHeader } from '../session/SessionHeader.jsx'
 
-/**
- * A session row's pane in the Inbox (owner, 2026-12-11, #2728): only what the row waits on, its approval card, its question cards
- * or the turn's last answer, drawn with the conversation's own components, under the session's name and Open session.
- */
 export function SessionWait({ sessionId, onOpenSession, onBack }: { sessionId: string; onOpenSession: () => void; onBack?: () => void }) {
   const session = useStore((s) => s.sessions[sessionId])
   if (!session) return null

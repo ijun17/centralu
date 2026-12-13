@@ -1,7 +1,3 @@
-/**
- * The mailbox in the store (design §8): a copy the host's news keeps current; a mail opened in the Inbox is read for the person; the
- * person's reply and Done go to the host and say why it refuses. Ports go through `MockPlatform`.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
 import { notifyPolicyOf } from '@cc/protocol/client'
@@ -14,7 +10,6 @@ beforeEach(resetStore)
 
 const worker = mockSessionParty('s1', 'Parser')
 
-/** A store attached to a mock, as the app attaches one: its events reach `dispatchEvent` */
 function attached() {
   const platform = new MockPlatform()
   useStore.setState({ platform })
@@ -102,7 +97,6 @@ describe('a mail in the Inbox', () => {
     const platform = attached()
     const a = platform.seedMail({ from: worker, body: 'First' })
     const b = platform.seedMail({ from: worker, body: 'Second' })
-    // Each read waits for the test to let it go, in the order the test picks
     const held = new Map<string, () => void>()
     const read = platform.mail.read.bind(platform.mail)
     vi.spyOn(platform.mail, 'read').mockImplementation((id) => new Promise((resolve) => held.set(id, () => resolve(read(id)))))
@@ -137,7 +131,6 @@ describe('a mail in the Inbox', () => {
     await vi.waitFor(() => expect(useStore.getState().mail?.waiting).toEqual([]))
     expect(await useStore.getState().doneMail('mock.m_gone')).toBe(false)
     expect(useStore.getState().toast).toBe('There is no mail mock.m_gone.')
-    // A failure that is no answer of the host's says what was tried
     platform.mail.done = async () => {
       throw new Error('link down')
     }
@@ -202,12 +195,10 @@ describe('a mail line folded open in a conversation (#2333)', () => {
 describe('the OS notification for mail (#1630)', () => {
   it('a new mail the host names raises one notification and one alert, one that needs a reply as a question and never as an approval; any other change raises none', async () => {
     const platform = attached()
-    // The approval switch is not mail's: off, a question still calls the person
     useStore.setState((s) => ({ appFocused: false, prefs: { ...s.prefs, notifyPolicy: { ...notifyPolicyOf(s.prefs), approval: false } } }))
     const at = { type: 'mail_changed', toPerson: true } as const
     useStore.getState().dispatchEvent({ ...at, arrived: { messageId: 'm1', from: worker, needsReply: true, preview: 'Which branch?' } })
     useStore.getState().dispatchEvent({ ...at, arrived: { messageId: 'm2', from: { address: 'centralu', kind: 'centralu', sessionId: null, name: null, state: null }, needsReply: false, preview: 'Done.' } })
-    // A read mark, a Done, the person's own mail: no `arrived`
     useStore.getState().dispatchEvent(at)
     await vi.waitFor(() => expect(platform.alerts).toHaveLength(2))
     expect(platform.notifications).toEqual([

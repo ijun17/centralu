@@ -1,4 +1,3 @@
-/** Gate G2: the FR-12 table as test cases, so the spec and the implementation agree */
 import { describe, expect, it } from 'vitest'
 import { nextStateFor, type NormalizedEvent, type SessionState } from '@cc/protocol'
 import { canTransition, isWaiting, listedState, needsAnswer, transition } from './state-machine.js'
@@ -40,7 +39,6 @@ describe('event → transition', () => {
   })
 })
 
-// #1830: output is content; only a turn's start and end change the state
 it.each(['message_delta', 'tool_call'] as const)('%s changes no state', (type) => {
   expect(nextStateFor(ev({ type }))).toBeNull()
 })
@@ -50,11 +48,10 @@ describe('blocking illegal transitions', () => {
     expect(canTransition('idle', 'waiting_approval')).toBe(false)
     const r = transition('idle', ev({ type: 'state_change', state: 'waiting_approval' } as never))
     expect(r.illegal).toBe(true)
-    expect(r.state).toBe('idle') // The state stays as it was
+    expect(r.state).toBe('idle')
   })
 
   it('approval and question requests are facts, so the table cannot swallow them (even in idle right after a resume)', () => {
-    // Ignoring a request the host sent leaves the agent blocked forever: the table filters only inferences
     for (const type of ['approval_request', 'question_request'] as const) {
       const r = transition('idle', ev({ type }))
       expect(r.illegal).toBe(false)
@@ -85,7 +82,6 @@ describe('blocking illegal transitions', () => {
   })
 
   it('a card raised between turns closes back into limited, the rest it was raised in (#673)', () => {
-    // restAfterCard (host-cards.ts) sends that rest before the card's resolve; refused, the resolve read as "back to work"
     const r = transition('waiting_approval', ev({ type: 'state_change', state: 'limited' } as never))
     expect(r).toEqual({ state: 'limited', illegal: false })
   })
@@ -120,7 +116,6 @@ describe('needsAnswer', () => {
 describe('listedState', () => {
   it('lists every card the person answers as an approval, as needsAnswer reads it; an error outranks the card', () => {
     expect(listedState({ state: 'working', pendingQuestions: [{}] })).toBe('waiting_approval')
-    // An approval card carried on a row whose state was not raised with it (a summary) is a card all the same
     expect(listedState({ state: 'working', pendingQuestions: [], pendingApproval: { requestId: 'r1' } })).toBe('waiting_approval')
     expect(listedState({ state: 'error', pendingQuestions: [{}], pendingApproval: { requestId: 'r1' } })).toBe('error')
     expect(listedState({ state: 'waiting_input', pendingQuestions: [] })).toBe('waiting_input')

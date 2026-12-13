@@ -9,8 +9,6 @@ import { hubSelfId } from './self-id.js'
 import { linkDepsFor, storeMirror, storeProjectDeletes, storeProjectOrder, storeRegistry, tunnelsFor } from './stored.js'
 import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
-/** The linked machines and the headers mirror in the hub's store (#82, store v46) */
-
 const machine = (id: string) => ({ id, name: id, sshTarget: `${id}.lan`, remote: { shell: 'wsl' as const, wslDistro: 'Ubuntu-24.04', command: null }, addedAt: 1, acceptedVersions: null })
 
 describe('linked machines in the store (#82)', () => {
@@ -20,7 +18,6 @@ describe('linked machines in the store (#82)', () => {
     expect(reg.add(machine('a')).slot).toBe(1)
     expect(reg.add(machine('b')).slot).toBe(2)
     reg.remove('b')
-    // b's folded rule ids may still be on a screen: the next machine does not inherit its slot
     expect(reg.add(machine('c')).slot).toBe(3)
     expect(reg.list()).toEqual([
       expect.objectContaining({ id: 'a', slot: 1, remote: { shell: 'wsl', wslDistro: 'Ubuntu-24.04', command: null, dataDir: null } }),
@@ -30,7 +27,6 @@ describe('linked machines in the store (#82)', () => {
     expect(reg.list()[0]!.acceptedVersions).toBe('1|2')
   })
 
-  // docs/stored-shapes.md: `linked_machines.asks` and `machine_ask_consents` are named by no build; a later contract step drops them (#2656)
   it('removes a machine without naming the ask table of a build that had one', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cc-ask-table-'))
     try {
@@ -62,11 +58,9 @@ describe('linked machines in the store (#82)', () => {
     mirror.patchSession('a', 's1', { state: 'working', name: 'uno' })
     mirror.upsertSession('a', { id: 's3', name: 'three' })
     mirror.removeSession('a', 's2')
-    // The order the remote listed them in, a new one last
     expect(mirror.read('a', 'sessions')).toEqual([{ id: 's1', name: 'uno', state: 'working' }, { id: 's3', name: 'three' }])
     reg.remove('a')
     expect(mirror.read('a', 'sessions')).toBeNull()
-    // A machine that is not linked gets no headers at all
     mirror.replace('ghost', 'projects', [{ id: 'p' }])
     expect(mirror.read('ghost', 'projects')).toBeNull()
   })
@@ -82,7 +76,6 @@ describe('linked machines in the store (#82)', () => {
       ],
       () => true,
     )
-    // a.gone is stored but not known to the mirror: not listed
     expect(store.grid.listGridView()).toEqual([{ kind: 'session', sessionId: 'a.s1' }])
     storeRegistry(store).remove('a')
     expect(store.grid.listGridView()).toEqual([])
@@ -103,7 +96,6 @@ describe('linked machines in the store (#82)', () => {
       () => false,
       elsewhere,
     )
-    // a.gone's project is not known to the mirror: not listed
     expect(store.grid.listGridView()).toEqual([
       { kind: 'app', projectId: null, appId: 'notes' },
       { kind: 'app', projectId: null, appId: 'notes', machine: 'a', span: { cols: 2, rows: 1 } },
@@ -128,7 +120,6 @@ describe('linked machines in the store (#82)', () => {
         (p) => p.machine ?? null,
       )
       store.close()
-      // What a v46 host runs to read the grid's apps (store.ts before #82 phase 2)
       const raw = new Database(db)
       const rows = raw
         .prepare(
@@ -153,7 +144,6 @@ describe('linked machines in the store (#82)', () => {
       storeMirror(store).replace('a', 'sessions', [{ id: 's1' }])
       store.grid.setGridView([{ kind: 'session', sessionId: 'a.s1' }], () => true)
       store.close()
-      // What a v45 host runs to read the grid (store.ts before #82): the remote panel is left out, nothing fails
       const raw = new Database(db)
       const rows = raw
         .prepare(
@@ -224,7 +214,6 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
     const a = new Store(file)
     const b = new Store(file)
     try {
-      // `a` has read "none" when `b` makes and keeps its id; `a` then makes its own
       const read = a.settings.appSetting.bind(a.settings)
       let first = true
       a.settings.appSetting = (key: string) => {
@@ -245,10 +234,6 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
     }
   })
 
-  /*
-   * #1405 review: the label a hub pairs as ends in its own key, drawn from this id. A key from the data folder's path
-   * gave two hubs of one computer name and one path a single label, each replacing the other's credential at each link
-   */
   it('is what the tunnel a link opens pairs under: two stores at one path pair as two hubs', () => {
     const record = { id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, slot: 1, addedAt: 0, acceptedVersions: null }
     const labels = [new Store(), new Store()].map((store) => {
@@ -263,10 +248,6 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
     expect(labels[0]).not.toBe(labels[1])
   })
 
-  /*
-   * #1405 review: main.ts gives `new Links` the deps `linkDepsFor` makes, and cannot name a tunnel of its own (the type
-   * leaves it out). Driven through that function with a real store, the label a link pairs under is the store's id
-   */
   it("makes the tunnel main.ts links with from the store: it pairs as the store's hub id, and main.ts has no tunnel of its own to give", () => {
     const record = { id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, slot: 1, addedAt: 0, acceptedVersions: null }
     const rest = { hub: { version: '0', protocolVersion: 1, dev: true }, mailSwitch: MAIL_SWITCH, broadcast: () => {}, terminal: () => {}, installer: {} as never, hubSelf: () => ({ id: 'x', name: 'x' }), tellPerson: () => {} }
@@ -274,10 +255,8 @@ describe('this host’s id (#550, and the host id in every mail address)', () =>
     try {
       const deps = linkDepsFor(store, rest)
       expect((deps.tunnelFor(record) as SshTunnel).pairsAs.endsWith(`-${hubSelfId(store).slice('hub-'.length)}`)).toBe(true)
-      // The registry is the store's too
       deps.registry.add({ id: 'm1', name: 'box', sshTarget: 'box', remote: { shell: 'posix' as const }, addedAt: 0, acceptedVersions: null })
       expect(storeRegistry(store).list().map((m) => m.id)).toEqual(['m1'])
-      // Even handed one past the type, the store's is what is made
       const own = linkDepsFor(store, { ...rest, tunnelFor: () => { throw new Error('not taken') } } as typeof rest)
       expect((own.tunnelFor(record) as SshTunnel).pairsAs).toBe((deps.tunnelFor(record) as SshTunnel).pairsAs)
     } finally {

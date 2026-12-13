@@ -1,9 +1,3 @@
-/**
- * The SDK swapped for a fake, for a test that calls the `canUseTool` the adapter passed (or reads what it wrote to the CLI)
- * and nothing else. Used as the factory of `vi.mock('@anthropic-ai/claude-agent-sdk', ...)` in the test file: a helper
- * cannot call `vi.mock` for its importer. A test that needs more of the SDK spreads `importOriginal()` first, or adds its own
- * exports after this one.
- */
 export type CanUseTool = (
   name: string,
   input: Record<string, unknown>,
@@ -19,7 +13,6 @@ const idleQuery = (stream: object, commands: unknown[]) => ({
   getContextUsage: async () => undefined,
 })
 
-/** A stream where the CLI says nothing; `onQuery` is handed the options of each `query` call */
 export const fakeClaudeSdk = (onQuery: (options: QueryOptions) => void) => ({
   query: ({ options }: { options: QueryOptions }) => {
     onQuery(options)
@@ -34,7 +27,6 @@ export const fakeClaudeSdk = (onQuery: (options: QueryOptions) => void) => ({
   },
 })
 
-/** A stream that never yields: `messages` collects what the adapter writes to the CLI's stdin */
 export const fakeClaudeSdkWire = (messages: Record<string, unknown>[]) => ({
   query: ({ prompt }: { prompt: AsyncIterable<Record<string, unknown>> }) => {
     void (async () => {

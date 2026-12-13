@@ -10,12 +10,6 @@ import { TerminalService } from './terminal.js'
 import { cleanUp, plantTreeScript, settle, treePids } from '../dev-services/process-tree.test-helpers.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
-/*
- * #1067: on Windows terminals are started by a broker outside the host's work job, so what a person starts in one
- * outlives the host. The broker's handle has the surface `terminal.ts` takes from node-pty and from the keeper.
- */
-
-/** A broker speaking the real protocol with no pty behind it: answers each request with what it was asked */
 const FAKE_BROKER = `
 import { appendFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
@@ -144,10 +138,6 @@ describe('a pty through the broker', () => {
   })
 })
 
-/*
- * #1685: what the host opens for the person (Antigravity's sign-in page) is started by the broker, outside the
- * job, so the browser outlives a Stop and the host. Only an https address is sent; a broker that is gone opens it in the host
- */
 describe('an address opened for the person through the broker', () => {
   let dir = ''
   afterEach(() => {
@@ -172,11 +162,6 @@ describe('an address opened for the person through the broker', () => {
     expect(inHost).toEqual(['https://accounts.google.com/again'])
   })
 
-  /*
-   * The real broker's handler (#1687), pinned because a no-op there would keep every other test green. Its own
-   * `pty-broker.mjs`, imported in a node of its own without starting as a broker, with a stand-in for `spawn`, so no
-   * browser opens: an https address goes to `rundll32 url.dll,FileProtocolHandler` detached, nothing else is started
-   */
   it("the real broker's open starts rundll32 detached with the address whole, and only an https one", () => {
     const probe = `
       globalThis.__ccPtyBrokerImported = true
@@ -205,21 +190,13 @@ describe('an address opened for the person through the broker', () => {
     } finally {
       broker.close()
     }
-    // The host hands it to the registry; dropped there, a sign-in would open from inside the job again. Read as text: the one
-    // real input that reaches it, a sign-in through the real broker, starts the browser on the machine the test runs on
     const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8')
     expect(main).toContain('const adapters = createAdapters({ ...terminalModule.personOpener(),')
   })
 })
 
-/*
- * The real broker and a real shell, through the terminal service as the host wires it (main.ts): what is typed comes
- * back, a resize reaches the console, `exit` ends the tab, and closing a tab ends its shell and what it started.
- */
 describe.runIf(process.platform === 'win32')('a terminal through the real broker (Windows)', () => {
   it('runs input, output, resize, exit and close end to end', async () => {
-    // Holds the files the test plants. No shell runs in it: a process that already reads as exited still holds its working folder
-    // for a moment before Windows lets go of it (milliseconds, about 2 s at worst under load), and removing it then fails with EBUSY (#1952)
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-broker-term-')))
     const shellsIn = process.cwd()
     const broker = PtyBroker.start(brokerPath())
@@ -234,19 +211,15 @@ describe.runIf(process.platform === 'win32')('a terminal through the real broker
     }, brokerPtyModule(broker))
     const prompt = (h: string) => /PS .*>/.test(h)
 
-    // Input and output
     const t = svc.create(shellsIn, 100, 30)
     await settle(() => t.history(), prompt, 60_000 * SLOW)
     svc.input(t.id, 'Write-Output ("mark" + "er-" + $PID)\r')
     const marked = await settle(() => /marker-(\d+)/.exec(t.history()), Boolean, 30_000 * SLOW)
     const shell = Number(marked![1])
     pids.push(shell)
-    // The shell is the broker's child, not the host's: outside the host's job
     const parent = execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${shell}").ParentProcessId`], { encoding: 'utf8', windowsHide: true }).trim()
     expect(Number(parent)).toBe(broker.pid)
 
-    // Resize reaches the pseudoconsole. It travels through the broker in its own time, so the shell is asked its width until
-    // it answers 77; each answer is the event waited for, and one that stays at 100 ends the test after 20 asks (#2500)
     svc.resize(t.id, 77, 21)
     const widths: string[] = []
     for (let n = 1; n <= 20 && widths.at(-1) !== '77'; n++) {
@@ -256,11 +229,9 @@ describe.runIf(process.platform === 'win32')('a terminal through the real broker
     }
     expect(widths.at(-1)).toBe('77')
 
-    // `exit` ends the tab with its code
     svc.input(t.id, 'exit 7\r')
     expect(await settle(() => exits, (e) => e.length > 0, 30_000 * SLOW)).toEqual([7])
 
-    // Closing a tab ends its shell and what it started, as without the broker
     const t2 = svc.create(shellsIn, 100, 30)
     await settle(() => t2.history(), prompt, 60_000 * SLOW)
     svc.input(t2.id, 'Write-Output ("mark" + "er2-" + $PID)\r')

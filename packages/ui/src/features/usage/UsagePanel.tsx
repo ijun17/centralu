@@ -12,10 +12,6 @@ import { HistorySection } from './HistorySection.jsx'
 import { SAME_ACCOUNT_LABEL } from './sameAccount.js'
 import { useLoad } from '../../app/useLoad.js'
 
-/**
- * Group windows into rows when a tool reports multiple distinct model scopes,
- * preserving the order emitted by the adapter so related limits sit together.
- */
 function groupWindows(windows: UsageWindow[]): UsageWindow[][] {
   const scopes = windows.map((w) => w.scope).filter((s): s is string => typeof s === 'string' && s !== '')
   if (new Set(scopes).size >= 2) {
@@ -38,11 +34,9 @@ function groupWindows(windows: UsageWindow[]): UsageWindow[][] {
   return [windows]
 }
 
-/** Usage (FR-9, docs/agent-host/usage.md): subscription limits only, drawn for however many windows a tool has */
-export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A linked machine's limits (#82); null for this computer */ machine?: string | null }) {
+export function UsagePanel({ tool, machine = null }: { tool: ToolName; machine?: string | null }) {
   const platform = usePlatform()
   const meta = useToolMeta(tool)
-  // A session the cache section names opens like a sidebar row, and the dropdown closes
   const focusSession = useStore((s) => s.focusSession)
   const toggleUsage = useStore((s) => s.toggleUsage)
   const openSession = (id: string) => {
@@ -51,10 +45,6 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
   }
 
   const read = useLoad(() => platform.agents.usage(tool, machine ?? undefined), [platform, tool, machine])
-  /*
-   * A slow tool command answers `provisional` (#1623): asked once more to settle, which returns when the command ends.
-   * Never again, so a host that ignores it cannot make a loop.
-   */
   const provisional = read.data?.provisional === true
   const settled = useLoad(() => (provisional ? platform.agents.usage(tool, machine ?? undefined, { settle: true }) : null), [platform, tool, machine, provisional])
   const r = settled.data ?? read.data
@@ -74,16 +64,13 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
     )
   }
 
-  // What the host counted stands apart from the limits: a limit the tool would not tell does not hide it
   const cache = state.cache && (
     <CacheSection cache={state.cache} toolLabel={meta.label} canOpen={(id) => id in useStore.getState().sessions} onOpen={openSession} />
   )
 
   const preferredWindow = state.usage ? (barWindow(state.usage.windows)?.id ?? null) : null
-  // The stored history, independent of the limits too; an older host or a failed read says so in a line
   const history = <HistorySection tool={tool} machine={machine} preferredWindow={preferredWindow} canOpen={(id) => id in useStore.getState().sessions} onOpen={openSession} />
 
-  // A tool with no limits (#1623): docs/design-system.md §10. A failed read (no `notReported`) shows its reason
   if (state.notReported) {
     return (
       <>
@@ -94,7 +81,6 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
     )
   }
 
-  // Failing to read it and there being none are different — the reason is shown as is, the plan kept when known (#2459)
   if (!state.usage || state.usage.windows.length === 0) {
     return (
       <>
@@ -123,13 +109,11 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
           {plan} plan
         </p>
       )}
-      {/* The last numbers a failed read keeps may no longer hold: its reason says so (#2459) */}
       {state.reason && (
         <p className="mb-3 text-xs text-ink-faint" data-testid="usage-reason">
           {state.reason}
         </p>
       )}
-      {/* A linked machine's limits that are this computer's, because one account is signed in to both (#726) */}
       {state.sameAccount && (
         <p className="mb-3 text-xs text-ink-faint" data-testid="usage-same-account">
           {SAME_ACCOUNT_LABEL}
@@ -146,7 +130,6 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
         ))}
       </div>
 
-      {/* Only some tools provide daily tokens (Codex does; Claude has no such window at all) */}
       {daily.length > 0 && <DailyTokens daily={daily} />}
       {cache}
       {history}
@@ -154,7 +137,6 @@ export function UsagePanel({ tool, machine = null }: { tool: ToolName; /** A lin
   )
 }
 
-/** The copy for a tool that reports no limits (#1623), as the owner confirmed it */
 export const NOT_REPORTED_COPY = {
   title: (tool: string) => `${tool} does not report usage limits.`,
   plan: (plan: string) => `${plan} plan`,
@@ -163,9 +145,7 @@ export const NOT_REPORTED_COPY = {
   totalsAsOf: (at: number, now: number) => `As of ${formatReadAt(at, now)}`,
 }
 
-/** Tokens abbreviated, dollars with cents, counts exact, in the person's locale */
 function totalText(value: number | null, unit: 'count' | 'tokens' | 'usd'): string {
-  // The tool printed it in a form that could not be read: a dash, never a number that may be wrong
   if (value === null) return '—'
   return unit === 'usd' ? `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : unit === 'count' ? value.toLocaleString() : formatCount(value)
 }
@@ -173,12 +153,9 @@ function totalText(value: number | null, unit: 'count' | 'tokens' | 'usd'): stri
 function NotReported({ label, usage, machine }: { label: string; usage: UsageSnapshot | null; machine: string | null }) {
   const totals = usage?.totals
   const providerWindow = usage ? snapshotBarWindow(usage) !== null : false
-  // The totals are what that machine counted: the words say where, as the dropdown's header does
   const machineName = useMachineName(machine)
   return (
     <div className="px-4 py-6" data-testid="usage-not-reported">
-      {/* Each part fades in as it arrives; the totals are keyed by the read, so a settle fades them in whole */}
-      {/* Beside a provider's window, here and on the top bar, "no limits" would contradict it */}
       {!providerWindow && (
         <p className="cc-row-in text-center text-sm leading-body text-ink-muted" data-testid="usage-not-reported-text">
           {NOT_REPORTED_COPY.title(label)}
@@ -189,7 +166,6 @@ function NotReported({ label, usage, machine }: { label: string; usage: UsageSna
           {NOT_REPORTED_COPY.plan(usage.plan)}
         </p>
       )}
-      {/* Open, one per provider, above what the tool counted (owner's answer on #2462): each is a limit, the totals are not */}
       {usage?.providers?.map((p) => (
         <section key={p.id} className="cc-row-in mt-5 border-t border-line pt-3 first:mt-0 first:border-t-0 first:pt-0" data-testid={`usage-provider-${p.id}`}>
           <div className="flex items-baseline gap-2">
@@ -234,7 +210,6 @@ function NotReported({ label, usage, machine }: { label: string; usage: UsageSna
   )
 }
 
-/** A donut: fuller is brighter (`usageTone`) */
 function Donut({ window: w }: { window: UsageWindow }) {
   const R = 26
   const C = 2 * Math.PI * R
@@ -269,15 +244,11 @@ function Donut({ window: w }: { window: UsageWindow }) {
             strokeWidth="6"
             strokeLinecap="round"
             strokeDasharray={`${filled} ${C - filled}`}
-            // From 12 o'clock
             transform="rotate(-90 32 32)"
             className={tone}
           />
         </svg>
         <span className={`readout text-md leading-none ${tone}`}>{w.percent}%</span>
-        {/*
-          The window's name is written out: two 74% donuts side by side must say whose limit each is
-        */}
         <span className="max-w-[92px] truncate text-2xs text-ink-faint" title={w.scope ?? undefined}>
           {w.label}
           {w.scope ? ` · ${w.scope}` : ''}
@@ -293,7 +264,6 @@ function ResetTime({ resetsAt }: { resetsAt: string | null }) {
   return <>{resetText(resetsAt, now)}</>
 }
 
-/** Daily tokens — only the most recent 7 days. Bar length is relative to that day's peak */
 function DailyTokens({ daily }: { daily: { date: string; tokens: number }[] }) {
   const recent = daily.slice(-7)
   const peak = Math.max(...recent.map((d) => d.tokens), 1)

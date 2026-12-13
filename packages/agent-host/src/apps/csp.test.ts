@@ -1,8 +1,6 @@
-/** Assembling the CSP for an app view (M4 B-3) — only what is declared; the spec's restrictive default when nothing is declared */
 import { describe, expect, it } from 'vitest'
 import { allowAttribute, approvedPermissions, buildProxyCsp, buildViewCsp, sanitizeDomains } from './csp.js'
 
-/** Policy string → list of values per directive */
 function directives(policy: string): Record<string, string[]> {
   return Object.fromEntries(
     policy.split(';').map((d) => {
@@ -24,11 +22,9 @@ describe('buildViewCsp', () => {
     expect(d['style-src']).toEqual(["'unsafe-inline'"])
     expect(d['img-src']).toEqual(['data:', 'blob:'])
     expect(d['base-uri']).toEqual(["'self'"])
-    // Things absent even from the spec's default: 'self' (= the host port) and eval
     const all = Object.values(d).flat()
     expect(all).not.toContain("'unsafe-eval'")
     expect(Object.entries(d).filter(([k, v]) => k !== 'base-uri' && v.includes("'self'"))).toEqual([])
-    // An empty declaration counts the same as no declaration
     expect(buildViewCsp({ connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] }).policy).toBe(
       buildViewCsp(undefined).policy,
     )
@@ -54,11 +50,6 @@ describe('buildViewCsp', () => {
     expect(approved.connectDomains).toEqual(['https://api.example.com', 'wss://live.example.com'])
   })
 
-  /**
-   * A domain declaration only widens domains. Shapes that would change the policy (keywords, an
-   * entire scheme, `*`, smuggling in a directive) and the loopback where the host itself lives are
-   * not admitted even if declared.
-   */
   it.each([
     ['*', 'everything'],
     ['https:', 'a whole scheme'],
@@ -144,7 +135,6 @@ describe('allowAttribute', () => {
     expect(allowAttribute({})).toBe('')
     expect(allowAttribute({ camera: {}, clipboardWrite: {} })).toBe('camera; clipboard-write')
     expect(allowAttribute({ microphone: {}, geolocation: {} } as never)).toBe('microphone; geolocation')
-    // Does not pass through an unknown feature
     expect(allowAttribute({ usb: {}, 'display-capture': {} } as never)).toBe('')
     expect(approvedPermissions({ camera: {}, usb: {} } as never)).toEqual({ camera: {} })
   })

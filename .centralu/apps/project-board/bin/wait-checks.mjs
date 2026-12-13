@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Wait outside an MCP call: agents can start this in the background and keep working.
 import { readFile } from 'node:fs/promises'
 import { runProgram } from '../system.mjs'
 import { DEFAULT_TIMEOUT_MS, waitForChecks } from '../wait-checks.mjs'
@@ -16,7 +15,6 @@ if (timeoutAt >= 0) {
 }
 const ref = args[0] === '--ref' && args.length === 2 && args[1] && !args[1].startsWith('-') ? args[1] : null
 const config = JSON.parse(await readFile(new URL('../project.json', import.meta.url), 'utf8'))
-// Waits on a pull request's checks for a session that needs them now; run it in the background
 if (!validTimeout || !ref) {
   console.error('Usage: node .centralu/apps/project-board/bin/wait-checks.mjs --ref <branch|sha> [--timeout-minutes <minutes>]')
   process.exit(2)
@@ -25,7 +23,7 @@ const gh = (args, { timeoutMs }) =>
   runProgram('gh', args, {
     env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1', GH_PAGER: '' },
     maxBuffer: 16 * 1024 * 1024,
-    timeoutMs: Math.max(1, Math.ceil(timeoutMs)), // 0 would mean no limit
+    timeoutMs: Math.max(1, Math.ceil(timeoutMs)),
     killSignal: 'SIGKILL',
   }).then(
     (r) => r.stdout,

@@ -10,17 +10,6 @@ import { Store } from './dev-services/store.js'
 import { testHost, type TestHost } from './test-host.js'
 import { createRpcHandler } from './rpc.js'
 
-/**
- * Deleting a project also ends its terminals and Run-menu executions (#177).
- * Both use the path as their key, and the sessions module knows nothing about them. Without ending them the deleted project's dev server
- * would keep holding its port until the app quits, and re-adding the same folder would bring the pre-deletion terminal back to
- * life in the list. Observed from the RPC door that the webview knocks on.
- *
- * The fake pty has no pid, so tree-kill falls back to `pty.kill(signal)` — that call is the proof
- * that it "ended." How the process tree is actually found is covered by kill-tree.test.ts against
- * real processes.
- */
-
 type FakePty = { kill: ReturnType<typeof vi.fn> }
 
 function fakePtyModule(spawned: FakePty[]) {
@@ -77,13 +66,9 @@ describe('project deletion — terminals and executions', () => {
 
     await rpc('projects.delete', { projectId: a.id })
 
-    // The same first shot as the Stop button — anything that survives the grace period is collected
-    // by tree-kill with SIGKILL
-    // Windows has no signals: the pty is closed with kill() and no argument (kill-tree.ts, #14)
     const firstShot = process.platform === 'win32' ? [] : ['SIGTERM']
     expect(termA!.kill).toHaveBeenCalledWith(...firstShot)
     expect(runA!.kill).toHaveBeenCalledWith(...firstShot)
-    // Does not touch the other project
     expect(termB!.kill).not.toHaveBeenCalled()
     expect(runB!.kill).not.toHaveBeenCalled()
 

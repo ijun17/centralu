@@ -2,23 +2,6 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { tokenColor } from './tokens.js'
 
-/**
- * The shell's banner (the desktop keeper's "other build" bar) covers nothing (#326).
- *
- * It used to be laid over the window (`fixed inset-x-0 top-0 z-30`): its text started under the
- * macOS traffic lights and its button sat on the top bar's own controls.
- * Now App draws it in the flow, directly below the top bar, and the lanes give up its height.
- *
- * Driven through apps/web/shell-banner.html, which mounts the real App on the mock with the
- * desktop's own build bar in the slot (apps/desktop/src/build-bar.tsx, fed a made-up keeper report
- * and decided by the same `buildBar`) and reports the macOS 86px window-controls inset. The traffic lights
- * are not in a browser, so their box comes from tauri.conf.json — the same numbers the window is
- * built with.
- *
- * A function, like the other fixtures here, because it runs in Chromium and in WebKit
- * (shell-banner-webkit.spec.ts): the desktop app is WKWebView.
- */
-
 type Box = { x: number; y: number; width: number; height: number }
 
 const conf = JSON.parse(
@@ -27,10 +10,8 @@ const conf = JSON.parse(
   app: { windows: { trafficLightPosition: { x: number; y: number } }[] }
 }
 const light = conf.app.windows[0]!.trafficLightPosition
-/** Three 12px buttons with macOS's 8px gaps between them */
 const LIGHTS: Box = { x: light.x, y: light.y, width: 3 * 12 + 2 * 8, height: 12 }
 
-/** ShellBanner's h-8, border included */
 const BANNER_HEIGHT = 32
 
 const overlaps = (a: Box, b: Box) =>
@@ -42,7 +23,6 @@ async function box(page: Page, testId: string): Promise<Box> {
   return b!
 }
 
-/** What the browser actually hits at the centre of an element — the element itself, or whatever covers it */
 async function hitsItself(page: Page, testId: string): Promise<boolean> {
   return page
     .getByTestId(testId)
@@ -61,10 +41,8 @@ async function open(page: Page, query: string) {
   await expect(page.getByTestId('app-header')).toBeVisible()
 }
 
-/** The banner sits right under the top bar, in the flow, clear of the traffic lights and the header */
 async function expectBelowTopBar(page: Page) {
   const bar = page.getByTestId('host-other-build')
-  // Not laid over anything: a static block, so it takes room instead of covering it
   expect(await bar.evaluate((el) => getComputedStyle(el).position)).toBe('static')
 
   const header = await box(page, 'app-header')
@@ -77,10 +55,7 @@ async function expectBelowTopBar(page: Page) {
   expect(overlaps(banner, header), 'the banner covers part of the top bar').toBe(false)
   expect(overlaps(banner, LIGHTS), 'the banner sits under the traffic lights').toBe(false)
 
-  // Header controls are still the top of the stack where they are drawn
   expect(await hitsItself(page, 'counter'), 'the waiting counter in the top bar is covered').toBe(true)
-  // One line of one height in every state (the lanes must not jump when a restart starts), long
-  // text truncates instead of wrapping, and nothing spills past the window
   expect(banner.height).toBe(BANNER_HEIGHT)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -89,7 +64,6 @@ async function expectBelowTopBar(page: Page) {
   return banner
 }
 
-/** Nothing in the lanes starts under the banner */
 async function expectBelow(page: Page, banner: Box, testIds: string[]) {
   const floor = banner.y + banner.height
   for (const id of testIds) {
@@ -118,19 +92,16 @@ export function shellBannerTests(): void {
       )
 
       await expectBelow(page, banner, ['sidebar', 'session-view', 'pane-header'])
-      // The lanes gave up the banner's height rather than pushing the composer off the bottom
       const composer = await box(page, 'composer-shell')
       expect(composer.y + composer.height).toBeLessThanOrEqual(page.viewportSize()!.height)
     })
 
-    // It hangs from the top bar on the same ground, so its bottom line is the sidebar's line too (#2207)
     test('the other-build bar draws its bottom line in the sidebar line colour', async ({ page }) => {
       await open(page, 'demo=focus&state=other')
       const line = await tokenColor(page, '--color-line-chrome')
       await expect(page.getByTestId('host-other-build')).toHaveCSS('border-bottom-color', line)
     })
 
-    // The sidebar stands under the banner, so the search field does too: the palette hangs under the field, not under the bar's row
     test('the palette hangs under the search field the banner pushed down, and covers none of it', async ({ page }) => {
       await open(page, 'demo=focus&state=other')
       const banner = await box(page, 'host-other-build')
@@ -143,10 +114,6 @@ export function shellBannerTests(): void {
       expect(panel.y - (field.y + field.height)).toBeLessThan(16)
     })
 
-    /*
-     * #1895 step 4, PR 3: a restart into this build, not a switch with phases. It asks first while something runs, says
-     * what stops, and shows one line while the keeper restarts.
-     */
     for (const [state, loses] of [
       ['other', 'Running turns stop and go on once this build is up'],
       ['earlier', 'Also stops agents, terminals and running commands.'],
@@ -175,10 +142,6 @@ export function shellBannerTests(): void {
       expect(await page.evaluate(() => (window as unknown as { __shellCalls: string[] }).__shellCalls)).toEqual(['restart_keeper'])
     })
 
-    /*
-     * #352: a window of an older build than the one running (a backed-up app opened while a newer
-     * one runs) never restarts by itself. The bar still offers the restart, and says it goes back.
-     */
     test('a window of an older build says so, and the restart it offers goes back', async ({ page }) => {
       await open(page, 'demo=focus&state=older')
       await expectBelowTopBar(page)
@@ -186,7 +149,6 @@ export function shellBannerTests(): void {
       await expect(line).toHaveText(
         'This window is an older build (0.1.0-beta.6, 2ffcaec5) than the one running (0.1.0-beta.7, 53b9cf7).',
       )
-      // The paths are one hover away, to tell which app is which
       await expect(line).toHaveAttribute('title', /Running: build 53b9cf7 \(0\.1\.0-beta\.7\) from .*This window: build 2ffcaec5/)
       const button = page.getByTestId('host-restart-keeper')
       await expect(button).toHaveText('Go back to this build')

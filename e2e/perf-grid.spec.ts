@@ -2,26 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 
-/**
- * Measured grid performance (plan step 7).
- *
- * Spec §5.4: "The focus-view structure also helps performance — rendering only one session on
- * screen keeps the steady-state render load lower than a grid's." This measures whether that
- * claim holds, and if so, by how much.
- *
- * What is measured is **frames**. A person cannot feel total elapsed time, but a dropped frame is
- * felt immediately. Is the screen smooth while a response streams, and can the person type while
- * it does.
- */
-
 test.describe.configure({ mode: 'serial' })
 
-/*
- * Not part of the default e2e suite. The measured values depend on machine state, so setting a
- * threshold would eventually turn red for the wrong reason — what comes out of this is not a
- * pass/fail but **a number**.
- *   pnpm perf
- */
 test.beforeEach(() => {
   test.skip(!process.env.PERF, 'Only when PERF=1 — `pnpm perf`')
 })
@@ -33,32 +15,22 @@ type Result = {
   max: number
   janky: number
   heapMB: number | null
-  /** Whether it actually got painted to the screen — if this is false, every number above is meaningless */
   painted: boolean
-  /** How much longer the last item grew (characters) */
   grew: number
 }
 
-/**
- * `rich`: rows as a working session has them, in the mix of a real store (e2e/fixtures/heavy-store.ts): mostly tool
- * calls with their output, an answer every few calls with headings, lists and a code block wider than a panel, some
- * reasoning
- */
 async function boot(page: Page, count: number, rows: 'plain' | 'rich' = 'plain'): Promise<string[]> {
-  // First run to a registered project, as every spec does it
   await setup(page, { projects: ['/tmp/alpha'] })
 
   const ids: string[] = []
   for (let i = 0; i < count; i++) {
     await startSession(page, 'alpha')
     await expect(page.getByTestId('new-session-dialog')).toBeHidden()
-    // The first instruction goes through the composer, not the modal — the dialog has no prompt field (#8)
     await page.getByTestId('prompt-input').fill(`session ${i}`)
     await page.getByTestId('prompt-input').press('Enter')
     ids.push(await page.evaluate(() => (window as never as { __store: any }).__store.getState().focusedSessionId))
   }
 
-  // An empty session is not realistic — seed each session with a 200-line conversation
   await page.evaluate(
     ({ list, rich }: { list: string[]; rich: boolean }) => {
       const store = (window as never as { __store: any }).__store
@@ -69,7 +41,6 @@ async function boot(page: Page, count: number, rows: 'plain' | 'rich' = 'plain')
       const item = (i: number) => {
         const seq = 1000 + i
         if (!rich) return { kind: i % 2 ? 'assistant' : 'user', seq, text: `past message ${i} `.repeat(8) }
-        // The last row is an answer, so the list ends on a drawn row (a run of tool calls folds)
         const k = i === 199 ? 5 : i % 10
         if (k === 0) return { kind: 'user', seq, text: `Please look at part ${i} and fix what is wrong.` }
         if (k === 1) return { kind: 'reasoning', seq, text: `Thinking about part ${i}: `.repeat(6) }
@@ -89,11 +60,6 @@ async function boot(page: Page, count: number, rows: 'plain' | 'rich' = 'plain')
   return ids
 }
 
-/**
- * Streams a delta to each of the `streaming` sessions every frame while measuring the gap between
- * frames. The rhythm matches real streaming — dumping everything in at once would let React batch
- * it, and the measurement would become a lie.
- */
 async function streamAndMeasure(page: Page, streaming: string[], frames: number): Promise<Result> {
   return page.evaluate(
     async ({ ids, n }: { ids: string[]; n: number }) => {
@@ -117,11 +83,6 @@ async function streamAndMeasure(page: Page, streaming: string[], frames: number)
         requestAnimationFrame(tick)
       })
 
-      /*
-       * Checks that the measurement is not a lie.
-       * If the screen never actually changed, frames are smooth by definition —
-       * only checking that the last token is in the DOM turns this into "smooth while actually painting."
-       */
       const painted = document.body.innerText.includes(`token${n - 1}`)
       const store = (window as never as { __store: any }).__store
       const grew = (store.getState().chat[ids[0]!] ?? []).at(-1)?.text?.length ?? 0
@@ -134,7 +95,6 @@ async function streamAndMeasure(page: Page, streaming: string[], frames: number)
         p50: Math.round(at(0.5) * 10) / 10,
         p95: Math.round(at(0.95) * 10) / 10,
         max: Math.round(Math.max(...gaps) * 10) / 10,
-        // Above 32ms means at least one dropped frame at a 60fps baseline
         janky: gaps.filter((g) => g > 32).length,
         heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null,
         painted,
@@ -150,15 +110,9 @@ const show = (label: string, r: Result) =>
     `${label.padEnd(34)} p50=${String(r.p50).padStart(5)}ms  p95=${String(r.p95).padStart(6)}ms  max=${String(r.max).padStart(6)}ms  skipped=${String(r.janky).padStart(3)}/${r.frames}  heap=${r.heapMB}MB  painted=${r.painted}  +${r.grew} chars`,
   )
 
-/**
- * Every panel's conversation drawn at its end. The conversations are seeded into the store, and a list picks the rows
- * it draws on a scroll event, which WebKit had not sent: the drag's first render drew all of them at once, a frame of
- * 100-240 ms that a person never meets, since a panel on screen has long been drawn
- */
 async function settleGrid(page: Page, ids: string[]) {
   await page.evaluate(() => document.querySelectorAll('[data-testid="chat-stream"]').forEach((el) => el.dispatchEvent(new Event('scroll'))))
   for (const id of ids) await expect(page.getByTestId(`grid-panel-${id}`).locator('[data-index="199"]')).toBeAttached()
-  // Drawn and measured: no conversation changes over five frames
   await expect
     .poll(() =>
       page.evaluate(async () => {
@@ -201,18 +155,7 @@ test('grid, 9 panels, only 1 streaming (the steady-state load from §5.4)', asyn
   show('Grid 9 panels · only 1 streaming', await streamAndMeasure(page, [ids[0]!], 120))
 })
 
-/**
- * Dragging a panel across the grid (#2844): the first panel's header is dragged over the other panels and back, as a
- * hand moves. Each crossing of a panel's half re-lays the grid as a preview of the drop (#53). `moved` counts panel
- * nodes moved in the DOM and `scrolls` conversation scroll events: each is a panel laid out and painted again whole, a
- * long frame in WebKit. Chromium adds its main-thread time over the drag. Headless Chromium draws few frames during a
- * mouse drag, so its frame numbers say little; the `drag reflow` tests below measure frames.
- */
 test('dragging a panel across 9 panels', async ({ page, browserName }) => {
-  /*
-    In a run with the drag reflow tests, WebKit died on the test after this mouse drag (a segfault once, a page-setup
-    timeout once), while those tests pass alone; they measure WebKit's drag frames
-  */
   test.skip(browserName === 'webkit', 'Playwright WebKit crashes after a mouse drag; drag reflow covers WebKit')
   test.setTimeout(120_000)
   const ids = await boot(page, 9)
@@ -240,14 +183,11 @@ test('dragging a panel across 9 panels', async ({ page, browserName }) => {
   const before = await metrics()
   await page.mouse.move(from.x + 40, from.y + from.height / 2)
   await page.mouse.down()
-  // Across every row of panels and back: a zigzag over the whole grid
   for (let row = 0; row < 3; row++) {
     const y = grid.y + grid.height * ((row + 0.5) / 3)
     for (let i = 0; i <= 40; i++) await page.mouse.move(grid.x + grid.width * (row % 2 ? 1 - i / 40 : i / 40), y, { steps: 2 })
   }
-  // Back where it started
   await page.mouse.move(from.x + 40, from.y + from.height / 2, { steps: 10 })
-  // Read before the drop, which moves the panels to the saved order once
   const drag = await page.evaluate(() => ({ ...(window as never as { __drag: { previews: number; moved: number; scrolls: number } }).__drag }))
   const after = await metrics()
   await page.mouse.up()
@@ -256,7 +196,6 @@ test('dragging a panel across 9 panels', async ({ page, browserName }) => {
     `Grid drag over 9 panels: ${JSON.stringify(drag)}` +
       (cdp ? ` main thread=${ms('TaskDuration')}ms script=${ms('ScriptDuration')}ms style=${ms('RecalcStyleDuration')}ms layout=${ms('LayoutDuration')}ms` : ''),
   )
-  // Without previews the numbers measure no drag at all
   expect(drag.previews).toBeGreaterThan(0)
   expect(drag.moved).toBe(0)
 })
@@ -267,7 +206,6 @@ test('can the person type while 9 panels are streaming', async ({ page }) => {
   await page.getByTestId('grid-button').click()
   await expect(page.getByTestId(`grid-panel-${ids[8]}`)).toBeVisible()
 
-  // Let all 9 keep streaming in the background
   await page.evaluate((l: string[]) => {
     const mock = (window as never as { __mock: any }).__mock
     const w = window as never as { __stop?: () => void }
@@ -294,16 +232,9 @@ test('can the person type while 9 panels are streaming', async ({ page }) => {
   expect(value).toBe('key test')
 })
 
-/**
- * The moment panels are first opened.
- *
- * Each panel was made to load its own transcript, so opening 9 panels at once means 9 loads. How
- * long that moment takes — this is where this change raised the stakes.
- */
 test('time to first open 9 panels', async ({ page }) => {
   const ids = await boot(page, 9)
 
-  // Storage has the transcript and nothing is loaded on screen yet (right after the app starts)
   await page.evaluate((list: string[]) => {
     const mock = (window as never as { __mock: any }).__mock
     for (const id of list) {
@@ -333,24 +264,6 @@ test('time to first open 9 panels', async ({ page }) => {
   expect(loadedCount).toBe(9)
 })
 
-/**
- * Does it slow down as a conversation grows longer — the answer to "would trimming the top off
- * in the UI help."
- *
- * It already trims in three layers: an unfocused session is capped at 50 items (WINDOW_SIZE), the
- * transcript is read in windows of 200, and virtual scroll only renders the visible rows. Even so,
- * whether **list length itself** is a cost can only be known by measuring it.
- */
-/**
- * Dragging a panel now reflows the whole grid on every dragover (#53) — every hover is a
- * reorder of N keyed panes, each holding a real conversation. The issue's condition for
- * shipping was that this holds up at the panel counts we actually run: 4 / 6 / 9.
- *
- * A dragover is dispatched every frame on a cycling target, alternating left/right halves
- * so *every* event produces a different order — the worst case; a human hand reorders far
- * less often. `reorders` counts the frames where the on-screen order actually changed:
- * if it stays 0 the grid never moved and the frame numbers next to it are meaningless.
- */
 const REFLOWS: { n: number; rows?: 'plain' | 'rich'; streaming?: number }[] = [{ n: 4 }, { n: 6 }, { n: 9 }, { n: 9, rows: 'rich', streaming: 3 }]
 for (const { n, rows = 'plain', streaming = 0 } of REFLOWS) {
   const label = `${n}${rows === 'rich' ? ' rich' : ''} panels${streaming ? `, ${streaming} streaming` : ''}`
@@ -375,14 +288,12 @@ for (const { n, rows = 'plain', streaming = 0 } of REFLOWS) {
           let reorders = 0
           let prevOrder = ''
           let i = 0
-          // The order as seen: the preview moves panels by their cells, not in the DOM (#2844)
           const domOrder = () =>
             [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-panel-"]')]
               .map((el) => ({ id: el.dataset.testid, r: el.getBoundingClientRect() }))
               .sort((p, q) => Math.round(p.r.top) - Math.round(q.r.top) || p.r.left - q.r.left)
               .map((p) => p.id)
               .join()
-          // The long frames: their index and whether the frame before them re-laid the grid
           const long: string[] = []
           let reordered = false
           const tick = () => {
@@ -390,7 +301,6 @@ for (const { n, rows = 'plain', streaming = 0 } of REFLOWS) {
             gaps.push(now - last)
             if (now - last > 32) long.push(`#${i}:${Math.round(now - last)}ms${reordered ? '(reorder)' : ''}`)
             last = now
-            // The last panels stream a token a frame, as a model does; the dragged panel is the first
             for (const id of list.slice(list.length - streams)) mock.emit({ type: 'message_delta', sessionId: id, role: 'assistant', text: `token${i} ` })
             const target = list[1 + (i % (list.length - 1))]!
             const card = document.querySelector(`[data-testid="grid-panel-${target}"]`)!

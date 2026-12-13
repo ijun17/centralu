@@ -1,8 +1,3 @@
-/**
- * The `guard/*` lint rules (tooling/eslint-guards.js): guards that were unit tests reading every source file of a
- * folder (#1606). Each is tried on virtual files: what it reports, what only looks like it, which files it reads, and
- * the exception lines (tooling/guard-exceptions.js) that let a file through.
- */
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -17,14 +12,12 @@ const NL = '\n'
 
 type Hit = { rule: string; line: number }
 
-/** What the guard rules report in `code`, linted as the file at `file` */
 async function hits(file: string, code: string): Promise<Hit[]> {
   const [result] = await eslint.lintText(code, { filePath: join(ROOT, file), warnIgnored: false })
   return (result?.messages ?? []).filter((m) => m.ruleId?.startsWith('guard/')).map((m) => ({ rule: m.ruleId!.slice('guard/'.length), line: m.line }))
 }
 const lines = async (file: string, code: string, rule?: string) => (await hits(file, code)).filter((h) => !rule || h.rule === rule).map((h) => h.line)
 
-/** `code` reports on each of `at`; and the same file with `positive` after it reports only that line (so a case that is not reported fails without the rule) */
 async function quiet(file: string, rule: string, code: string, positive: string) {
   const all = await lines(file, code + NL + positive, rule)
   expect(all).toEqual([code.split(NL).length + 1])
@@ -137,7 +130,6 @@ describe('guard/ui-type-scale', () => {
   it('lets the two listed sizes through in their files, and says when one is gone', async () => {
     const code = "const c = 'leading-[18px]'"
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', code, 'ui-type-scale')).toEqual([])
-    // Another size in that file is a finding; the listed one is no longer there, so the line is stale too
     expect(await lines('packages/ui/src/features/viewer/CodeViewer.tsx', "const c = 'leading-[19px]'", 'ui-type-scale')).toEqual([1, 1])
     expect(await lines('packages/ui/src/features/git/GitPanel.tsx', code, 'ui-type-scale')).toEqual([1, 1])
   })
@@ -204,7 +196,6 @@ describe('guard/hidden-children', () => {
     ["execFile('git', [], {" + NL + '  cwd,' + NL + '  windowsHide: true,' + NL + '}, () => {})'],
     ["const hide = true" + NL + "start('git', [], { windowsHide: hide })"],
     ["start('git', [], { ...base, windowsHide: true })"],
-    // A method of the same name, a name that is not from child_process, and a file that imports nothing from it
     ["/x/.exec(line); db.exec('BEGIN'); keeper.spawn({ kind: 'pty' })"],
   ])('does not report %s', async (body) => {
     expect(await found(body)).toEqual([])
@@ -235,7 +226,6 @@ describe('guard/hidden-children', () => {
   })
 
   it('reads the host sources, not its tests or fixtures', async () => {
-    // Plain JavaScript: the .mjs and .cjs files are not parsed as TypeScript
     const code = "import { spawn as start } from 'node:child_process'" + NL + "start('git')"
     const result = Object.fromEntries(
       await Promise.all(
@@ -371,7 +361,6 @@ describe('guard/display-name (#2755)', () => {
     expect(await lines(card, 'const a = <p>{detail?.source?.branch}</p>', 'display-name')).toEqual([1])
     expect(await lines(card, 'const a = <p>{text.name}{detail.path}</p>', 'display-name')).toEqual([])
     expect(await lines(card, 'const a = detail.to.machine && <p>{notes.remembered}</p>', 'display-name')).toEqual([])
-    // Elsewhere in the window a detail's field is not this rule's
     expect(await lines('packages/ui/src/features/x/X.tsx', 'const a = <p>{detail.to.name}</p>', 'display-name')).toEqual([])
   })
   it('lets tests through, and reads every package', async () => {
@@ -468,7 +457,6 @@ describe('guard/no-hand-coded-error', () => {
 })
 
 describe('guard/purge-callers and guard/subagent-purge-callers', () => {
-  /** What archive/rpc.ts may reach, as tooling/guard-exceptions.js lists it */
   const RPC_LISTED = ['archive.trash.emptyTrash()', 'archive.purgeSession(id)', 'archive.trash.purgeTrashedRuns(ids)']
   it.each([
     ['guard purge', 'packages/agent-host/src/sessions/x.ts', 'mgr.purgeSession(id)', 'purge-callers'],
@@ -542,7 +530,6 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
     const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
     const listed = RPC_LISTED.join(NL)
     expect(await lines(rpc, listed, 'purge-callers')).toEqual([])
-    // The same receiver spelled another way is the same listed reference; a second one of that receiver is a finding, and so is a kind the file does not list
     expect(await lines(rpc, [RPC_LISTED[0], "archive['purgeSession'](id)", RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([])
     expect(await lines(rpc, listed + NL + 'archive.purgeSession.bind(archive)(id)', 'purge-callers')).toEqual([2, 4])
     expect(await lines(rpc, listed + NL + 'const { purgeSession } = archive', 'purge-callers')).toEqual([4])
@@ -551,16 +538,13 @@ describe('guard/purge-callers and guard/subagent-purge-callers', () => {
   it('lets a listed file make the calls listed for it, and no others', async () => {
     const rpc = 'packages/agent-host/src/sessions/archive/rpc.ts'
     expect(await lines(rpc, RPC_LISTED.join(NL), 'purge-callers')).toEqual([])
-    // Another receiver in the same file is a finding
     expect(await lines(rpc, [...RPC_LISTED, 'other.purgeSession(id)'].join(NL), 'purge-callers')).toEqual([4])
-    // A listed call that is no longer made says so
     expect(await lines(rpc, [RPC_LISTED[0], RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([1])
   })
   it('lets a listed call be made as many times as listed: a second identical call is a finding (#204)', async () => {
     const trash = 'packages/agent-host/src/sessions/archive/session-purge.ts'
     const once = ['this.host.store.trash.purgeSession(id)', 'this.purgeSession(id)'].join(NL)
     expect(await lines(trash, once, 'purge-callers')).toEqual([])
-    // The listed line did not make it free: the second call is reported, with the first (the finding is a count, not a place)
     expect(await lines(trash, once + NL + 'this.purgeSession(other)', 'purge-callers')).toEqual([2, 3])
     expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', [RPC_LISTED[0], 'archive.purgeSession(a)', 'archive.purgeSession(b)', RPC_LISTED[2]].join(NL), 'purge-callers')).toEqual([2, 3])
     expect(await lines('packages/agent-host/src/sessions/archive/rpc.ts', 'archive.trash.purgeSubagentSteps(a)' + NL + 'archive.trash.purgeSubagentSteps(b)', 'subagent-purge-callers')).toEqual([1, 2])
@@ -753,7 +737,6 @@ describe('guard/assistant-kind', () => {
     ["s.kind === 'coordinator'"],
     ["kind === 'orchestrator'"],
     ["s.profile === 'assistant'"],
-    // A chat row's kind says `assistant` too
     ["item.kind === 'assistant'"],
     ["// s.kind === 'orchestrator' is what this forbids"],
     ["const kind: SessionKind = 'orchestrator'"],
@@ -791,7 +774,6 @@ describe('guard/assistant-kind', () => {
 describe('the guard rules as a set', () => {
   it('has every rule switched on somewhere, and names no rule that is not there', () => {
     const on = new Set(guardConfigs.flatMap((c) => Object.entries(c.rules).filter(([, level]) => level !== 'off').map(([r]) => r.slice('guard/'.length))))
-    // `type-assertions` counts for tooling/lint.ts, which turns it on itself (ASSERTION_RULE in lint-allowlist.ts)
     expect([...on].sort()).toEqual(Object.keys(guards.rules).sort())
     for (const rule of Object.keys(EXCEPTIONS)) expect(Object.keys(guards.rules), rule).toContain(rule)
   })
@@ -801,7 +783,6 @@ describe('the guard rules as a set', () => {
     expect(pass?.linterOptions?.noInlineConfig).toBe(true)
     const main = await virtualFileLinter().calculateConfigForFile(join(ROOT, 'packages/agent-host/src/x.test.ts'))
     for (const rule of Object.keys(main?.rules ?? {})) expect(/^(guard|test-env|test-limits)\//.test(rule), rule).toBe(false)
-    // And the pass holds these rules only, in every file kind it reads
     for (const file of ['packages/agent-host/src/x.ts', 'packages/ui/src/x.tsx', 'packages/protocol/src/x.ts', 'packages/agent-host/src/x.test.ts', 'e2e/x.ts', 'packages/agent-host/src/x.cjs']) {
       const rules = Object.keys((await eslint.calculateConfigForFile(join(ROOT, file)))?.rules ?? {})
       expect(rules.length, file).toBeGreaterThan(0)
@@ -816,7 +797,6 @@ describe('the guard rules as a set', () => {
       for (const file of built) expect(await linter.isPathIgnored(join(ROOT, file)), file).toBe(true)
       for (const file of source) expect(await linter.isPathIgnored(join(ROOT, file)), file).toBe(false)
     }
-    // And a guard finds what is in such a source folder
     expect(await lines('packages/agent-host/src/dist/x.ts', "execFileSync('git')", 'git-start')).toEqual([1])
   })
 
@@ -836,7 +816,6 @@ describe('the guard rules as a set', () => {
     }
   })
 
-  // The ways a comment was found to switch a rule off (the review of #1620): none of them does anything in the pass
   describe('cannot be switched off by a comment', () => {
     const host = 'packages/agent-host/src/x.mjs'
     const spawnGit = ["import { spawn } from 'node:child_process'", "spawn('git', ['x'])"].join(NL)
@@ -871,14 +850,12 @@ describe('the guard rules as a set', () => {
         const reasons = typeof entry.reason === 'string' ? { '': entry.reason } : entry.reason
         for (const [kind, reason] of Object.entries(reasons)) expect(reason.length, `${rule}: ${file} ${kind} says why`).toBeGreaterThan(10)
         if (entry.count !== undefined) expect(entry.count, `${rule}: ${file}`).toBeGreaterThan(0)
-        // One reason for each kind of finding the file is let through for, when the reasons are told apart
         if (entry.counts) {
           if (typeof entry.reason !== 'string') expect(Object.keys(reasons).sort(), `${rule}: ${file}`).toEqual(Object.keys(entry.counts).sort())
           for (const n of Object.values(entry.counts)) expect(n).toBeGreaterThan(0)
         }
       }
     }
-    // A ceiling: lowered when a line goes, raised only by a new guard for the sites it starts with (#1606, #1607)
     expect(count).toBeLessThanOrEqual(41)
     expect(ARCHIVE_ALLOWED.length).toBeLessThanOrEqual(11)
     for (const a of ARCHIVE_ALLOWED) expect(a.why.length, a.text).toBeGreaterThan(10)
@@ -892,11 +869,9 @@ describe('guard/timed-start', () => {
     ["execFileSync('ps', args, { encoding: 'utf8', timeout: 2000 })"],
     ["const run = promisify(execFile)" + NL + "await run('npm', ['root'], { timeout: 60_000, windowsHide: true })"],
     ["cp.exec(command, { cwd, timeout: 90_000 }, cb)"],
-    // Options spread from elsewhere may carry a timeout the rule cannot see (git-exec's `...DEFAULTS` did)
     ["const run = promisify(execFile)" + NL + "await run('git', args, { cwd, ...DEFAULTS, windowsHide: true })"],
     ["execFileSync('ps', args, { ...base, encoding: 'utf8' })"],
   ])('reports %s', async (code) => {
-    // Reported on its one line: for its limit, and once more when it is also a probe
     expect(new Set(await lines(file, code, 'timed-start')).size).toBe(1)
   })
   it.each([["os.processes.run('claude', args, { timeoutMs: 5000 })"], ["setTimeout(stop, 5000)"], ["new Database(path, { timeout: 0 })"], ["spawn('node', args, { ...base, stdio: 'ignore' })"]])('does not report %s', async (code) => {

@@ -1,47 +1,27 @@
 import { MIN_SUPPORTED_VERSION, releaseOf, turnsRunning, type HostActivity, type MachineInfo, type MachineReach, type MachineStatus } from '@cc/protocol/client'
 
-/**
- * Linked machines on the screen (#82, docs/plans/remote-hub.md): which rows are away, what a link's state and last
- * error mean in words a person can act on, and what the version prompt offers.
- */
-
 type Placed = { machine?: string | null; unreachable?: boolean }
 
-/** What a machine's fact is read from: its `machine_status` row (#1611) */
 type Reached = Pick<MachineInfo, 'status'> & Partial<Pick<MachineInfo, 'reach' | 'autoReconnect'>>
 
-/**
- * Whether the machine can be asked now (R5): the fact its hub says (`MachineInfo.reach`), the one an agent's answer reads
- * too. An older hub says none, and its status decides, with Auto reconnect off as nothing connecting it
- */
 export function machineReach(m: Reached): MachineReach {
   if (m.reach) return m.reach
   return m.status === 'connected' ? { reachable: true } : { reachable: false, ...(m.autoReconnect === false ? { waitsForPerson: true as const } : {}) }
 }
 
-/** Nothing here connects it until the person does (`MachineReach.waitsForPerson`) */
 const waitsForPerson = (m: Reached): boolean => {
   const r = machineReach(m)
   return !r.reachable && r.waitsForPerson === true
 }
 
-/**
- * The one place that decides it, by the machine's fact (`machineReach`); a machine with no row yet is not away. Row
- * dimming, tooltips and the machine badge all read it.
- */
 export function machineAway(machine: Reached | undefined): boolean {
   return machine !== undefined && !machineReach(machine).reachable
 }
 
-/**
- * Away rows stay listed and dimmed, and `wake` refuses them: waking would only fail at the hub. The row's
- * `unreachable` mark is not read: it is about one answer and outlives the outage when a list read lands late (#1611).
- */
 export function isAway(row: Placed | undefined, machines: Readonly<Record<string, MachineInfo>>): boolean {
   return !!row?.machine && machineAway(machines[row.machine])
 }
 
-/** The mark a connected machine's row kept from an older answer does not count (#1611) */
 export function isMirrored(row: Placed | undefined, machines: Readonly<Record<string, MachineInfo>>): boolean {
   return row?.unreachable === true && isAway(row, machines)
 }
@@ -62,20 +42,15 @@ export const MACHINE_STATUS_LABEL: Record<MachineStatus, string> = {
 
 export type MachineProblem = {
   title: string
-  /** A command in it is quoted with backticks */
   fix: string | null
 }
 
-/** ssh's last line (`links/tunnel.ts`) turned into the one step that fixes it (#82); anything else shown as said */
 export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' | 'sshTarget'> & Partial<Pick<MachineInfo, 'shell' | 'autoReconnect' | 'reach'>>): MachineProblem | null {
-  // Disconnected on purpose (#1134)
   if (m.status === 'connected' || m.status === 'disconnected') return null
   const e = m.error ?? ''
   if ((m.status === 'connecting' || m.status === 'starting') && !e) return null
   if (m.status === 'versions_differ') return { title: e || `${m.name} runs another version of Centralu`, fix: null }
-  // A state, not an error (#1398); `awayNote` says when it tries again, so trying is not said twice
   if (m.status === 'away') return { title: `${m.name} is not reachable: asleep, off or off the network`, fix: waitsForPerson(m) ? tries(m) : null }
-  // By the person or after its hosts kept stopping (#1143)
   if (m.status === 'stopped') return { title: e || `Centralu is stopped on ${m.name}`, fix: 'Press Start to start it there' }
   if (m.status === 'not_running') {
     return {
@@ -117,7 +92,6 @@ export function machineProblem(m: Pick<MachineInfo, 'status' | 'error' | 'name' 
   return e ? { title: e, fix: null } : { title: `${m.name} is away`, fix: tries(m) }
 }
 
-/** The host keeps trying only while Auto reconnect is on (#1341) */
 function tries(m: Partial<Pick<MachineInfo, 'autoReconnect'>>): string {
   return m.autoReconnect === false ? 'Auto reconnect is off: press Connect to try again' : 'Centralu keeps trying'
 }
@@ -132,7 +106,6 @@ export function formatAgo(when: number, now: number): string {
   return day < 30 ? `${day}d ago` : `${Math.floor(day / 30)}mo ago`
 }
 
-/** Under an away row's headline (#1398); the raw ssh line is `error`, shown as details. No next attempt where nothing connects it */
 export function awayNote(m: Reached & Pick<MachineInfo, 'lastConnectedAt' | 'nextAttemptAt'>, now: number): { lastConnected: string | null; next: string | null } {
   const inMin = (ms: number) => {
     const min = Math.ceil(ms / 60_000)
@@ -144,10 +117,6 @@ export function awayNote(m: Reached & Pick<MachineInfo, 'lastConnectedAt' | 'nex
   }
 }
 
-/**
- * A host this computer started there (docs/plans/remote-hub.md §10.9, decision 7): in the background, or only while
- * linked where Windows blocks that. `note`: why, or that it installed its own Node (#699). Null: it was running.
- */
 export function hostStartNote(m: Pick<MachineInfo, 'hostStarted' | 'status'>): string | null {
   const s = m.hostStarted
   if (!s) return null
@@ -155,10 +124,6 @@ export function hostStartNote(m: Pick<MachineInfo, 'hostStarted' | 'status'>): s
   return `Centralu runs there only while this computer is linked, and stops with the link.${s.note ? ` ${s.note}` : ''}`
 }
 
-/**
- * Windows gives an Administrators account over ssh a full token with no UAC split, so every agent runs elevated (#702).
- * Not a refusal: the person may want it.
- */
 export function elevatedNote(m: Pick<MachineInfo, 'elevated' | 'name' | 'shell'>): { title: string; fix: string } | null {
   if (m.elevated !== true) return null
   const windows = m.shell === 'powershell' || m.shell === 'wsl'
@@ -168,15 +133,10 @@ export function elevatedNote(m: Pick<MachineInfo, 'elevated' | 'name' | 'shell'>
   }
 }
 
-/**
- * Windows OpenSSH's key login is a network logon with no password: the Credential Manager vault stays locked, so Git
- * cannot use (or save) a sign-in saved in Windows (#1224). The sign-in task moves the host into the person's sign-in.
- */
 export function logonNote(m: Pick<MachineInfo, 'logon' | 'name'> & Partial<Pick<MachineInfo, 'handover'>>): { title: string; fix: string } | null {
   if (m.logon !== 'network') return null
   const title = `Centralu runs on ${m.name} without your Windows sign-in, so Git there cannot use the credentials saved in Windows.`
   const ssh = 'A repository with an SSH remote works either way.'
-  // The sign-in's serve waits for the host's work to end, for 30 minutes at most (#1224)
   if (m.handover?.state === 'waiting') return { title, fix: `It moves into your sign-in on ${m.name} once its agents, terminals and commands there are idle. ${ssh}` }
   if (m.handover?.state === 'gave_up') {
     return { title, fix: `It could not move into your sign-in on ${m.name}: its agents, terminals or commands stayed busy for 30 minutes. It tries again at your next sign-in there. ${ssh}` }
@@ -184,22 +144,15 @@ export function logonNote(m: Pick<MachineInfo, 'logon' | 'name'> & Partial<Pick<
   return { title, fix: `Sign in on ${m.name}: Centralu moves into your sign-in once its agents are idle. ${ssh}` }
 }
 
-/** docs/plans/remote-hub.md §4: across protocols nothing connects; on one protocol "connect anyway" is offered */
 export type VersionPrompt = {
   compatible: boolean
-  /** Set when held only because the remote is below `MIN_SUPPORTED_VERSION` on one protocol (#1143) */
   minimum: string | null
-  /** Known only on one channel with no dev build */
   older: 'hub' | 'remote' | null
   target: string | null
-  /** For when this computer cannot update an older remote itself */
   remoteCommand: string | null
-  /** The remote is older, this computer runs a published release, and the machine runs no command of the person's */
   updateHere: boolean
   text: string
-  /** `centralu.cmd` on PowerShell (#688) */
   centralu: string
-  /** False when connected and the update only offered: one protocol connects whatever the app versions (#689) */
   held: boolean
 }
 
@@ -209,7 +162,6 @@ export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions
   const held = m.status === 'versions_differ'
   if (!held && !(m.status === 'connected' && v.compatible && v.older)) return null
   const hub = v.hub.version
-  // A local build installs the release it was cut from (#689)
   const hubRelease = releaseOf(hub)
   const remote = v.remote.version
   const target = v.older === 'hub' ? remote : v.older === 'remote' ? hubRelease : null
@@ -235,7 +187,6 @@ export function versionPrompt(m: Pick<MachineInfo, 'name' | 'status' | 'versions
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** With no keeper on the remote, its agents end with its host (docs/plans/remote-hub.md §10.5) */
 export function updateStops(name: string, activity: HostActivity | null | undefined): string {
   const after = 'Sessions resume on the new version; a turn in progress is lost.'
   if (!activity) {
@@ -254,7 +205,6 @@ export function updateStops(name: string, activity: HostActivity | null | undefi
   return `Updating stops Centralu on ${name} while it switches, and with it ${list}. ${after}`
 }
 
-/** What an update of a machine with sessions in a turn waits for (#1399); null when none is in a turn or the machine cannot say */
 export function updateWaits(name: string, activity: HostActivity | null | undefined): string | null {
   const n = turnsRunning(activity)
   if (!activity || n === 0) return null
@@ -298,13 +248,11 @@ export function operationNote(m: Pick<MachineInfo, 'operation'>): string | null 
         : o.kind === 'rollback'
           ? `Rolling back to ${o.target ?? 'the earlier version'}`
           : 'Removing Centralu'
-  // A host that sent no count gets the plain step text (#1579)
   if (o.step === 'wait_idle' && o.count !== undefined) return `${what}: waiting for ${count(o.count, 'session', 'sessions')} in a turn…`
   if (o.step === 'wait_open' && o.count !== undefined) return `${what}: waiting for ${o.count === 1 ? '1 open terminal or command there (Cancel, then Update, closes it)' : `${o.count} open terminals or commands there (Cancel, then Update, closes them)`}…`
   return `${what}: ${STEP_TEXT[o.step] ?? o.step}…`
 }
 
-/** Automatic updates cover the linked machines too (#1508) */
 export function followHubLead(autoApply: boolean): string | null {
   return autoApply
     ? "While automatic updates are on, linked machines follow this computer's version: each one on an older release is updated once no session there is in a turn."
@@ -318,7 +266,6 @@ export function followHubNote(m: Pick<MachineInfo, 'followHub'>): string | null 
   return `Updating it to ${f.version} by itself did not go through: ${f.failed.replace(/[.\s]+$/, '')}. ${next}`
 }
 
-/** PowerShell resolves the bare names to the `.ps1` shims a default execution policy blocks (#688) */
 function shims(m: Partial<Pick<MachineInfo, 'shell'>>): { npm: string; centralu: string } {
   return m.shell === 'powershell' ? { npm: 'npm.cmd', centralu: 'centralu.cmd' } : { npm: 'npm', centralu: 'centralu' }
 }
@@ -326,17 +273,12 @@ function shims(m: Partial<Pick<MachineInfo, 'shell'>>): { npm: string; centralu:
 export function installNote(m: Pick<MachineInfo, 'install'>): string | null {
   const i = m.install
   if (!i?.current) return null
-  // `pnpm remote-dev` (#1036)
   const dev = i.current.source?.kind === 'dev' ? `, a dev build of ${i.current.source.commit.slice(0, 10)}${i.current.source.dirty ? ' with uncommitted changes' : ''}` : ''
   return `Installed from this computer: Centralu ${i.current.version}${dev}${i.previous ? ` (${i.previous.version} kept to roll back to)` : ''}`
 }
 
 export type AutostartRow = { label: string; on: boolean; note: string | null }
 
-/**
- * docs/plans/remote-hub.md §10.4 (per machine, off by default). Null on macOS, a Linux without systemd, WSL without
- * interop, or a machine that never said.
- */
 export function autostartRow(m: Pick<MachineInfo, 'autostart' | 'name'>): AutostartRow | null {
   const a = m.autostart
   if (!a?.how) return null

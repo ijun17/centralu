@@ -1,7 +1,3 @@
-/**
- * Store tests: history and its cursor. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
@@ -10,8 +6,6 @@ import { delta, line, readAll, resetStore, sessionInfo, trustedProject } from '.
 
 beforeEach(resetStore)
 
-// The held conversation and the history cursor move together: out of sync, "earlier conversation" prepends a range
-// that does not connect, or the way to load it disappears.
 describe('history cursor', () => {
   const many = (id: string, n: number) =>
     Array.from({ length: n }, (_, i) => ({
@@ -34,7 +28,6 @@ describe('history cursor', () => {
     const chat = useStore.getState().chat['h1']!
     const info = useStore.getState().history['h1']!
     expect(chat.length).toBe(50)
-    // The cursor is at the same spot as the top of the screen — that is what makes the next page line up
     expect(info.oldestSeq).toBe(chat[0]!.seq)
     expect(info.more).toBe(true)
   })
@@ -47,7 +40,6 @@ describe('history cursor', () => {
     const say = (text: string) => mock.emit({ sessionId: s, type: 'message_delta', role: 'assistant', text, messageId: 'msg_1' })
     say('Running the suite')
     for (let i = 0; i < 101; i++) mock.emit({ sessionId: s, type: 'tool_call', callId: `c${i}`, summary: { tool: 'Bash', title: `step ${i}`, paths: [] } })
-    // Trimmed out of sight: the message's row is above the window now
     expect(useStore.getState().history[s]?.more).toBe(true)
     expect(useStore.getState().chat[s]!.some((i) => i.kind === 'assistant')).toBe(false)
     say(', then the checks.')
@@ -56,15 +48,12 @@ describe('history cursor', () => {
     expect(said).toEqual(['Running the suite, then the checks.'])
   })
 
-  // `oldestSeq === chat[0].seq` holds even when that `seq` is the render key and `loadOlder` reads from the wrong
-  // place (#79), so the outcome is checked.
   it('a conversation built only from events still has every stored row exactly once when read back to the end', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('h3', sessionInfo('h3'))
     mock.messages.set('h3', many('h3', 120))
     await useStore.getState().attach(mock)
 
-    // The event arrived before the screen was opened — only `chat` exists, with no cursor
     mock.emit({ sessionId: 'h3', type: 'message_delta', role: 'assistant', text: 'message that arrived first' } as never)
     await vi.waitFor(() => expect(useStore.getState().chat['h3']).toBeDefined())
     expect(useStore.getState().history['h3']).toBeUndefined()
@@ -90,11 +79,6 @@ describe('history cursor', () => {
   })
 })
 
-/*
- * A live row's `seq` is a render key shared by every session; a history row's is the host's number in its session. A
- * cursor taken from the key leaves a gap when lower (A) and appends the newest page again when higher (A2); an event
- * mid-read must not drop the fetched page (B). Measured: an app agent's session showed its prompt and cards twice.
- */
 describe('the cursor for a session where an event arrives before history (#79)', () => {
   const rows = (id: string, n: number, from = 1) =>
     Array.from({ length: n }, (_, i) => ({
@@ -103,7 +87,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     }))
   const L = (n: number) => Array.from({ length: n }, (_, i) => `L${i + 1}`)
 
-  /** Reads another session's large history first — makes the render key far larger than the stored number (the measured condition) */
   async function openBigFirst(mock: MockPlatform, id: string) {
     mock.sessions.set(id, sessionInfo(id))
     mock.messages.set(id, rows(id, 1000))
@@ -119,19 +102,17 @@ describe('the cursor for a session where an event arrives before history (#79)',
     mock.sessions.set('a79-probe', sessionInfo('a79-probe'))
     mock.sessions.set('a79', sessionInfo('a79'))
     await useStore.getState().attach(mock)
-    // Measures the next render key and creates a session 200 lines longer than that — the key lands inside the middle of the stored numbers
     mock.emit({ sessionId: 'a79-probe', type: 'tool_call', callId: 'p', summary: { tool: 'Read', title: 'probe' } } as never)
     const n = useStore.getState().chat['a79-probe']![0]!.seq + over
     mock.messages.set('a79', rows('a79', n))
 
     mock.emit(delta('a79', 'LIVE-D'))
     const key = useStore.getState().chat['a79']![0]!.seq
-    expect(key).toBeLessThan(n) // Condition confirmed: the key is inside the stored range
+    expect(key).toBeLessThan(n)
     useStore.getState().focusSession('a79')
 
     expect(await readAll('a79')).toEqual([...L(n), 'LIVE-D'])
     const chat = useStore.getState().chat['a79']!
-    // The screen's row is not redrawn during the merge (same key) — a stored row with the same number steps around it
     expect(chat.find((i) => line(i) === 'LIVE-D')!.seq).toBe(key)
     expect(new Set(chat.map((i) => i.seq)).size).toBe(chat.length)
   })
@@ -156,7 +137,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     mock.messages.set('b79', rows('b79', 250))
     await useStore.getState().attach(mock)
 
-    // Like the host: reads the page as of the moment the request was received, and the answer arrives later than an event that came in after it
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const real = mock.agents.loadMessages.bind(mock.agents)
@@ -178,7 +158,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await useStore.getState().attach(mock)
     await openBigFirst(mock, 'app79-big')
 
-    // The host creates the session in the background (D-1), the app's request enters as the first message, and the agent reads, writes and replies
     const info = sessionInfo('app79', { appId: 'notes' })
     mock.sessions.set('app79', info)
     mock.emit({ type: 'session_created', sessionId: 'app79', session: info } as never)
@@ -196,7 +175,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     useStore.getState().focusSession('app79')
 
     expect(await readAll('app79')).toEqual(['Make a note', 'Read note.md', 'Write note.md', 'Done.'])
-    // The card being viewed keeps the same key even after merging with history — it is not redrawn, and the read position (scrollAnchor) stays anchored to that key
     const write = useStore.getState().chat['app79']!.find((i) => line(i) === 'Write note.md')
     expect(write).toMatchObject({ seq: key, result: 'written', ok: true })
   })
@@ -213,9 +191,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     )
     mock.messages.set('r79', stored as never)
 
-    // The host replays its buffer to a fresh UI, held until the session is registered: an old message (21), messages in
-    // the page, and a last reply whose start left the buffer (only '150' remains). History draws no approval rows, so
-    // an approval older than the page has no place and is left out
     const replay = [
       { type: 'user_message', sessionId: 'r79', seq: 21, text: 'L21' },
       approval,
@@ -245,7 +220,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     useStore.getState().focusSession('q79')
     await vi.waitFor(() => expect(useStore.getState().history['q79']).toBeDefined())
 
-    // An event for the same row, held in the pen, was replayed later than the page
     for (const e of [
       { type: 'user_message', sessionId: 'q79', seq: 8, text: 'L8' },
       { type: 'tool_call', sessionId: 'q79', seq: 9, callId: 'c9', summary: { tool: 'Read', title: 'T9' } },
@@ -271,7 +245,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
       return page
     }
     useStore.getState().focusSession('s79')
-    // A chunk that arrived after the page was read — the store's own version of that message is still 'Hel'
     mock.emit(delta('s79', 'lo'))
     release()
     mock.agents.loadMessages = real
@@ -287,9 +260,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('e79-other')
 
-    // Before this session is opened: a command that went through approval, a human message (numbered by
-    // its user_message, as the host announces it, #999), an agent's image (numbered like any recorded
-    // row, #868), a failed turn (the schema strips the number, #161)
     mock.emit({ type: 'approval_request', sessionId: 'e79', requestId: 'q1', detail: { kind: 'command', command: 'rm -rf build' } } as never)
     mock.emit({ type: 'approval_resolved', sessionId: 'e79', requestId: 'q1', decision: 'allow' } as never)
     await useStore.getState().send('e79', 'Hi')
@@ -322,7 +292,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     mock.messages.set('d79', rows('d79', 3))
     await useStore.getState().attach(mock)
 
-    // The host never stores an empty chunk and sends it with no number (codex's trailing ""). The chunk that follows starts row 4
     useStore.getState().dispatchEvent(delta('d79', ''))
     mock.emit(delta('d79', 'Answer'))
     useStore.getState().focusSession('d79')
@@ -340,7 +309,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     useStore.getState().focusSession('t79')
     await vi.waitFor(() => expect(useStore.getState().history['t79']).toBeDefined())
 
-    // 60 tool calls follow while it is being viewed — all 50 rows left when leaving are live rows
     for (let i = 121; i <= 180; i++) {
       mock.emit({ sessionId: 't79', type: 'tool_call', callId: `c${i}`, summary: { tool: 'Read', title: `L${i}` } } as never)
     }
@@ -359,13 +327,11 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('off-seen')
 
-    // A worker nobody opens — the trim on losing focus never reaches it
     for (let i = 1; i <= 300; i++) {
       mock.emit({ sessionId: 'off-bg', type: 'tool_call', callId: `c${i}`, summary: { tool: 'Read', title: `L${i}` } } as never)
     }
     expect(useStore.getState().chat['off-bg']!.length).toBeLessThanOrEqual(100)
 
-    // Nothing is lost: opening it reads the cut rows back from the store
     useStore.getState().focusSession('off-bg')
     expect(await readAll('off-bg')).toEqual(L(300))
   })
@@ -391,11 +357,9 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('off-paging')
     await vi.waitFor(() => expect(useStore.getState().history['off-paging']).toBeDefined())
-    // Leaving cuts it to the window: rows 81..130, with older rows still to read
     useStore.getState().focusSession('off-paging-other')
     expect(useStore.getState().history['off-paging']).toMatchObject({ oldestSeq: 81, more: true })
 
-    // A page of older rows is asked for and held on its way
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const real = mock.agents.loadMessages.bind(mock.agents)
@@ -407,7 +371,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     const paging = useStore.getState().loadOlder('off-paging')
     expect(useStore.getState().history['off-paging']!.loading).toBe(true)
 
-    // Meanwhile the session keeps working off screen, past the point where it would be cut
     for (let i = 131; i <= 190; i++) {
       mock.emit({ sessionId: 'off-paging', type: 'tool_call', callId: `c${i}`, summary: { tool: 'Read', title: `L${i}` } } as never)
     }
@@ -415,7 +378,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await paging
     mock.agents.loadMessages = real
 
-    // The page joins the rows it was asked for: no gap between it and the rest
     expect(useStore.getState().chat['off-paging']!.map(line)).toEqual(L(190))
   })
 
@@ -430,12 +392,10 @@ describe('the cursor for a session where an event arrives before history (#79)',
     await useStore.getState().loadOlder('mid-read')
     expect(useStore.getState().chat['mid-read']!.map(line)[0]).toBe('L51')
 
-    // The resumed session caught up on a line said elsewhere: the host announces it and the screen reads again
     mock.messages.set('mid-read', rows('mid-read', 351))
     useStore.getState().dispatchEvent({ type: 'history_synced', sessionId: 'mid-read', added: 1 } as NormalizedEvent)
     await vi.waitFor(() => expect(useStore.getState().chat['mid-read']!.map(line).at(-1)).toBe('L351'))
 
-    // Still where the person was reading, not snapped back to the last page
     expect(useStore.getState().chat['mid-read']!.map(line)).toEqual(L(351).slice(50))
     expect(useStore.getState().history['mid-read']).toMatchObject({ oldestSeq: 51, more: true, loading: false })
     expect(await readAll('mid-read')).toEqual(L(351))
@@ -449,7 +409,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     useStore.getState().focusSession('raced')
     await vi.waitFor(() => expect(useStore.getState().history['raced']).toMatchObject({ oldestSeq: 251 }))
 
-    // "Earlier messages" is asked for, and its page is held on the way
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const real = mock.agents.loadMessages.bind(mock.agents)
@@ -460,7 +419,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
     }
     const paging = useStore.getState().loadOlder('raced')
 
-    // Meanwhile a hundred lines were said elsewhere, and a re-read lands first: a gap the screen cannot bridge, so it shows the new page
     mock.messages.set('raced', rows('raced', 450))
     await useStore.getState().loadHistory('raced')
     expect(useStore.getState().history['raced']).toMatchObject({ oldestSeq: 351 })
@@ -482,7 +440,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
       useStore.getState().focusSession('off-kept')
       expect(await readAll('off-kept')).toEqual(L(150))
 
-      // Looking elsewhere does not take focus: the session stays focused, only the view changes
       useStore.getState().setView(view)
       mock.emit({ sessionId: 'off-kept', type: 'tool_call', callId: 'c151', summary: { tool: 'Read', title: 'L151' } } as never)
 
@@ -494,10 +451,6 @@ describe('the cursor for a session where an event arrives before history (#79)',
   )
 })
 
-/*
- * A state or usage event sent while the host resumes a session must not create `chat[id] = []`: focusing reads an empty
- * array as already read, and history is never asked (measured: an 11,550-line session reopened empty).
- */
 describe('an event arriving before history', () => {
   const many = (id: string, n: number) =>
     Array.from({ length: n }, (_, i) => ({
@@ -530,7 +483,6 @@ describe('an event arriving before history', () => {
     mock.messages.set('c', many('c', 30))
     await useStore.getState().attach(mock)
 
-    // Holds back the answer so the event arrives after the history request goes out but before the answer comes back
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     const real = mock.agents.loadMessages.bind(mock.agents)
@@ -547,8 +499,6 @@ describe('an event arriving before history', () => {
     expect(useStore.getState().chat['c']).toHaveLength(30)
   })
 
-  // An absent `chat[id]` means "not read yet" throughout the store (focus, session creation). The safeguards below
-  // catch an empty slot at load time, so only this pins the event rule.
   it.each(quiet)('%s never creates an empty slot for an unread session', async (_name, ev) => {
     const mock = new MockPlatform()
     mock.sessions.set('g', sessionInfo('g'))
@@ -557,12 +507,9 @@ describe('an event arriving before history', () => {
     mock.emit({ sessionId: 'g', ...ev } as unknown as NormalizedEvent)
 
     expect(useStore.getState().chat['g']).toBeUndefined()
-    // State is still applied as usual — not creating a slot does not mean discarding the event
     expect(useStore.getState().sessions['g']).toBeDefined()
   })
 
-  // An empty slot reads as never read, whatever made it (a filter undoing an optimistically drawn row can empty it
-  // too). The tests above never reach these safeguards.
   it('clicking a session with an empty slot and no cursor still calls history — no matter where the empty slot came from', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('a', sessionInfo('a'))
@@ -606,7 +553,6 @@ describe('an event arriving before history', () => {
     await useStore.getState().attach(mock)
     useStore.getState().focusSession('a')
 
-    // A streaming message arrived first — this is a row that must never be cleared
     mock.emit(delta('d', 'writing right now'))
     useStore.getState().focusSession('d')
     await new Promise((r) => setTimeout(r, 20))
@@ -617,10 +563,6 @@ describe('an event arriving before history', () => {
   })
 })
 
-/*
- * History says only that an app's view stood (or was rejected) under a card, so a reopened UI stands a placeholder
- * there, `kept: false` until the host is asked (M4 B-1). Such a row never becomes a `ChatItem`.
- */
 describe('inlineViewsFromHistory — a past card\'s app view slot', () => {
   const row = (seq: number, payload: Record<string, unknown>) =>
     ({ sessionId: 's-hist', seq, role: 'system' as const, kind: 'app_view' as const, payload, ts: 0 })
@@ -636,7 +578,6 @@ describe('inlineViewsFromHistory — a past card\'s app view slot', () => {
       call(5, 'c-late'),
       row(6, { type: 'app_view', callId: 'c-late', appId: 'viewer', projectId: 'p1', tool: 'show', phase: 'open' }),
       row(7, { type: 'app_view', callId: 'c-late', appId: 'viewer', projectId: 'p1', tool: 'show', phase: 'rejected', reason: "This call's result points at ui://other/main" }),
-      // A malformed row is discarded
       row(8, { type: 'app_view', phase: 'open' }),
     ]
     expect(inlineViewsFromHistory(msgs)).toEqual({
@@ -650,7 +591,6 @@ describe('inlineViewsFromHistory — a past card\'s app view slot', () => {
         rejected: "This call's result points at ui://other/main", reason: "This call's result points at ui://other/main",
       },
     })
-    // The conversation's rows are only the three cards — a history row for an app view never becomes a row
     expect(messagesToChat(msgs).map((i) => i.kind)).toEqual(['tool', 'tool', 'tool'])
   })
 })

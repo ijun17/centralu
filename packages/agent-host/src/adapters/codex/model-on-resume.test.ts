@@ -2,19 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * The model a Codex session runs is the model Centralu shows for it (#1369).
- *
- * A session imported from a Codex thread started elsewhere (gpt-5.5 there) was recorded here as gpt-5.6-terra, which
- * was never sent to the thread: `thread/resume` and `turn/start` carried no model, the thread ran its own, and once the
- * provider retired that one every turn failed ("The 'gpt-5.5' model is not supported when using Codex with a ChatGPT
- * account"). The client is swapped for a fake and the request parameters are inspected, as in verbosity.test.ts.
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
-  /** What `thread/resume` answers: the model and effort the thread has stored (generated/v2/ThreadResumeResponse.ts) */
   resumed: { model: 'gpt-5.5', reasoningEffort: 'medium' },
-  /** Holds `thread/resume`'s answer until released (a slow background resume) */
   gate: null as null | Promise<void>,
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void },
 }))
@@ -96,11 +86,9 @@ describe('what the screen shows is what runs', () => {
 
   it("a session with no recorded model hands the host the thread's model and effort, and its turns ask for them", async () => {
     const { handle, events } = await open({ resumeExternalId: 'ext-1' })
-    // Not an event: the host cannot record one before it has registered the handle (preferences/opened-settings.ts)
     expect(settingsEvents(events)).toEqual([])
     expect(handle.takeOpenedSettings?.()).toEqual({ model: 'gpt-5.5', effort: 'medium' })
     expect(handle.takeOpenedSettings?.()).toBeNull()
-    // Nothing is asked of the thread: it runs its own, which is what the host now records
     handle.send('one')
     await tick()
     expect(turnsStarted()[0]).not.toHaveProperty('model')

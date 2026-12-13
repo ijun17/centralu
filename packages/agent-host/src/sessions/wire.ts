@@ -47,141 +47,69 @@ import { SessionRecord, type SessionRecordHost } from './session-record.js'
 import { ToolQueries, type ToolQueriesHost } from './tool-queries.js'
 import { wire as wireArchive, type ArchiveDeps, type HousekeepingTexts, type SessionArchive } from './archive/index.js'
 
-/**
- * What the host plugs in where it wires the ports (design §10, the dependency turned around: plugged in as the host starts): each module's words, which the MCP
- * module writes (tools/), and the MCP module itself over the ports. The sessions module imports neither
- */
 type SessionsWiring<T extends AgentTools = AgentTools> = {
   texts: { parts: Pick<SessionsParts, 'startTexts' | 'remoteTexts' | 'sessionTexts' | 'projectLookupTexts' | 'localPortsTexts' | 'appCallTexts' | 'attachTexts' | 'runStatusSpec' | 'archiveTexts'>; modules: ModuleTexts; housekeeping: HousekeepingTexts; compact: CompactTexts }
   tools(host: ToolsHost, ports: { sessions: SessionsPort; apps: AppsPort }): T
 }
 
-/** What the sessions module is built with (docs/architecture.md §2) */
 export type SessionsDeps<T extends AgentTools = AgentTools> = SessionsWiring<T> & {
   store: Store
   adapters: Map<ToolName, AgentAdapter>
-  /** Where every event leaves the host, its tool record left out (#221) */
   emit: (e: NormalizedEvent) => void
-  /**
-   * The host's own address, and the credential for one session's bridge, asked when a session starts: the port is only decided
-   * after listen(). The bridge for adapters that cannot attach to the tool in-process (Codex) comes back through this address;
-   * the credential opens only that session's bridge calls (`transport/bridge-token.ts`, #382)
-   */
   endpoint?: (sessionId: string) => { url: string; token: string; credential?: string } | null
   keeperOpts?: {
-    /** Root under which worktrees are created: the data folder's (`worktreesFolder`) unless a test names one */
     worktreeRoot?: string
-    /**
-     * The data folder's list of the turns an update cut (#1618, updates/update-resume.ts): the host before this one wrote
-     * it as it stopped, and each listed session this start finds mid-turn with no process is continued once
-     * (`TurnContinue.wakeAfterUpdate`). This host writes it in turn when a linked hub stops it for an update (`stopForUpdate`)
-     */
     updateResume?: UpdateResumeFolder
-    /**
-     * When the last host was told the system was ending, as it wrote it (lifecycle/system-end.ts, #1397): a session
-     * in a turn the host lost, or ended by `adapter_crashed` about then, stopped because of that, and says so
-     */
     systemEnd?: SystemEnd | null
   }
-  /** The modules built over this one's parts, read when used */
   modules: () => SessionsModules
-  /**
-   * What the host makes after the sessions, each set once it exists (kernel/later.ts): the window's RPC as the router answers it
-   * (#1219), the linked machines' sessions (#82 phase 4, #984) and list (#1220), and the installed agent CLIs' versions (#297),
-   * whose version a process started now runs: a session carries it as its `agentVersion` until the process reports its own
-   */
   late: {
     window: Later<WindowRpc>
     reader: Later<LinkedSessions>
     machineList: Later<() => MachineInfo[]>
     versions: Later<{ installedNow(tool: ToolName): string | null }>
   }
-  /** `CC_SLEEP_AFTER_MS` as set: a shorter quiet period before an idle session sleeps, over the setting, for probes and tests */
   sleepAfterMs?: string
 }
 
-/**
- * What the sessions' own files are built from (`SessionsModule.parts`): their host types at once. Files inside sessions/ are the
- * module's own, so they share it, as an app's files do; nothing outside sessions/ takes it (sessions/module-hosts.ts)
- */
 export type SessionsParts = HandoffDeps['host'] & HostCardsHost & Pick<SessionCards, 'hostCards'> & WorktreeHost & RestartHost & ArchiveDeps['host'] & ToolQueriesHost &
   SessionRecordHost & ExternalConversationsHost & SessionCore & ChildrenDeps['host'] & RemoteAgentsHost & InterruptionWatchHost & LaunchRecordsHost & MergeChecksHost & SessionAppWiringHost & LocalPortsHost & AcrossHost & SessionStartsHost & SessionEventsHost & ToolRegistryHost & LaunchInputsHost & SessionLayoutHost & AssistantSlotHost & LinkedHostHost & SessionSettingsHost & TurnInputsHost & SessionProcessesHost & HostTenureHost
 
-/** The sessions module as the assembly and the tests reach it */
 export type SessionsModule<T extends AgentTools = AgentTools> = {
-  /** The sessions this host knows and their live processes (`SessionTable`, the core's) */
   readonly table: SessionTable
-  /** The sessions port the MCP module calls (design §10): this computer's sessions and the linked machines' */
   readonly sessions: SessionsPort
-  /** The compaction and the context meter (sessions/context): where agents compact, a session's own request, the context notices */
   readonly context: SessionContext
-  /** The agent tools this host runs: the default one, labels, accounts, whether one can start now (tool-registry.ts) */
   readonly toolRegistry: ToolRegistry
-  /** The cards the host raises in a session's approval slot, the rests they were raised in, and the remembered approvals (sessions/cards) */
   readonly cards: SessionCards
-  /** The sidebar order of sessions and the grid's panels (session-layout.ts) */
   readonly layout: SessionLayout
-  /** What is changed on a session: settings, name, read mark, background tasks, CLI move notices (session-settings.ts) */
   readonly sessionSettings: SessionSettings
-  /** start_agent on this computer, and who owns a child session's work (sessions/children) */
   readonly children: SessionChildren
-  /**
-   * The linked machines' sessions (sessions/remote): a linked machine's events and what a hub reads of this host (linkedHost), the
-   * children start_agent starts there (remoteAgents), the sessions port across them, and the reader the assembly makes
-   */
   readonly remote: SessionRemote
-  /** The handoff: the window's and the Assistant's, its note, and the move of the original's children and apps (sessions/handoff) */
   readonly handoffs: SessionHandoff
-  /** A stopped turn waiting for its cause to clear to be continued: an overloaded provider, the network, a usage limit (turn-continue.ts, #1693, #1415) */
   readonly turnContinue: TurnContinue
-  /** What a session's process was started with, kept for the next host, and the restart a change needs (launch-records.ts) */
   readonly launches: LaunchRecords
-  /** Whether worktree branches have landed on their trunk, by git or by their PR (merge-checks.ts) */
   readonly merges: MergeChecks
-  /** The external app runtime as the sessions meet it: attached apps, on-demand access, the broker (session-app-wiring.ts) */
   readonly apps: SessionAppWiring
-  /** The tools a session receives: its profile, its bundle, the reader's set (session-tools.ts) */
   readonly tools: T
-  /** The conversations a tool keeps on its own side: listing, holders, import and catch-up (external-conversations.ts) */
   readonly externals: ExternalConversations
-  /** What a session's events leave in the store: streamed messages, rows, images (session-record.ts) */
   readonly record: SessionRecord
-  /** What the host asks a tool outside a turn: commands, usage, models (tool-queries.ts) */
   readonly toolQueries: ToolQueries
-  /** The session archive, the purge and the person's star, and the Assistant's archive and housekeeping commands (sessions/archive) */
   readonly archive: SessionArchive
-  /** A worktree session's worktree and its recovery snapshots (sessions/worktree) */
   readonly worktree: SessionWorktree
-  /** A session's process brought up, for a new session or a wake, and what it launches with (session-start.ts) */
   readonly starts: SessionStarts
-  /** What a session's tool says, received and settled, and what goes into its conversation (session-events.ts) */
   readonly events: SessionEvents
-  /** What goes into a session's turn from outside its tool: messages, approvals, answers, a Stop, and the waits on a turn (turn-inputs.ts) */
   readonly inputs: TurnInputs
-  /** A session's process: woken, switched, put to sleep, restarted, and whether it is idle (session-processes.ts) */
   readonly processes: SessionProcesses
-  /** What this host takes over at its start and how it lets the sessions go: a quit, a handover, an update's stop (host-tenure.ts) */
   readonly tenure: HostTenure
-  /** The Assistant: its making, its proposals and skills, the bridge's door to its tools (assistant-slot.ts) */
   readonly assistantSlot: SessionAssistant
-  /** Idle sessions put to sleep (#568, sleep.ts); its clock starts once the host is ready (`start`) */
   readonly sleeper: SessionSleeper
-  /** A tool a turn found signed out, told to every window at once (tool-sign-ins.ts) */
   readonly signIns: ToolSignIns
-  /** Hears every event the sessions emit, after it leaves the host: moving idle sessions to a newly installed agent CLI (#297) does */
   hear(listener: (e: NormalizedEvent) => void): void
-  /** What each module built over the sessions is handed: only what its host type names (module-hosts.ts) */
   readonly hosts: ModuleHosts
-  /** The sessions' own wiring: what their parts reach of each other, read by the tests that look inside */
   readonly parts: SessionsParts
-  /** What `callerId` reads of the other sessions (session-reads.ts); `hubView`: a hub's window, with no calling session */
   sessionReads(callerId: string, hubView?: boolean): SessionReads
 }
 
-/**
- * Session lifecycle plus persistence, built once for the host (docs/architecture.md §2). Adapters hold no state
- * (docs/agent-host/adapters/contract.md), so all state tracking and storage happens here.
- */
 export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModule<T> {
   const { store, adapters, modules } = deps
   const keeperOpts = deps.keeperOpts ?? {}
@@ -190,11 +118,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const worktreeRoot = keeperOpts.worktreeRoot ?? worktreesFolder()
   const table = new SessionTable()
   const { handles, meta } = table
-  /**
-   * What the sessions' own files are built from (#428), one object for all of them, and the sessions' objects that
-   * `moduleHosts` gives the other modules' hosts. Each own file's host type (`HandoffFlowHost`, `HostCardsHost`, `RemoteAgentsHost`, …)
-   * picks what it may use; this is the one place that says how each name reaches the sessions. Its fields are getters or calls, read when used and never kept: what they read is made below
-   */
   const parts: SessionsParts & ModuleHostsSource = {
     get adapters() {
       return adapters
@@ -497,7 +420,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
       handle: (id) => handles.get(id),
       adapter: (tool) => adapters.get(tool),
       send: (id, text) => events.sendCompact(id, text),
-      // An ordinary turn of the session's own, in Centralu's channel with no user row; a session with no process is woken for it
       sendThen: (id, text, line, label) =>
         events.deliverMail(id, { text, quiet: false, line, label, audience: 'centralu' }, { leaving: () => tenure.disposing, atRest: () => modules().mail.view.takesTurn(id) }),
       mailWaiting: (id) => modules().mail.view.hooks.peek()?.waiting?.(id) ?? false,
@@ -506,7 +428,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     nudges: {
       session: (id) => meta.get(id),
-      // Every session has the sessions tool, whose compact action this nudges toward
       hasCompactTool: (id) => modules().mail.view.canReadMail(id),
     },
   })
@@ -520,10 +441,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   const events = new SessionEvents(parts, modules)
   const inputs = new TurnInputs(parts)
   const processes = new SessionProcesses(parts, modules)
-  /*
-   * Idle sessions go to sleep (#568, sleep.ts): after 15 minutes by default ("Put idle sessions to sleep after", saved as
-   * `agents.sleepAfterMinutes`, `off` for never). Every session event is heard: a session that said anything is not quiet
-   */
   const SLEEP_AFTER_KEY = 'agents.sleepAfterMinutes'
   const sleeper = new SessionSleeper({
     sessions: table,
@@ -533,7 +450,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
     overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
   })
-  // A turn that found its tool signed out tells every window's tool line at once (tool-sign-ins.ts)
   const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool, async (tool) => {
     const adapter = adapters.get(tool)
     return adapter ? { label: adapter.descriptor.label, setup: setupOf(await toolRegistry.detect(adapter)) } : null
@@ -567,7 +483,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   })
   const assistantSlot = wireAssistant({ host: parts, modules })
 
-  /** What the Centralu tools reach of the sessions (#428); the other modules' members are read when a tool runs, as `modules` is filled after the sessions are built */
   const seat: AssistantSeatHost = {
     store,
     meta,

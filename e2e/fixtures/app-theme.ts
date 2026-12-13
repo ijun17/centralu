@@ -3,25 +3,12 @@ import { expect, test, type FrameLocator, type Page } from '@playwright/test'
 import { THEME_PRESETS } from '../../packages/ui/src/app/theme.js'
 import { appScreenHtml, fixtureViewHtml, startFixtureHost, type FixtureHost } from './app-views.js'
 
-/**
- * The theme reaching app views (#312 step 6), run in Chromium (app-theme.spec.ts) and WebKit
- * (app-theme-webkit.spec.ts).
- *
- * An AppFrame stands alone on the test-bed page (`/app-frame.html`, as in app-frame.spec.ts), with
- * the real host's sandbox proxy behind it. Three screens: the fixture view, which logs every host
- * context it receives; the app template's real `ui/index.html`; and the project-board app's. A
- * theme is switched the way app/theme.ts does it — `data-theme` and `data-theme-base` on `<html>`,
- * then `cc-themechange` — so the stylesheet's presets are what the view is told about.
- */
-
 const TEMPLATE = new URL('../../packages/agent-host/app-template/', import.meta.url)
 const BOARD = new URL('../../.centralu/apps/project-board/', import.meta.url)
 
-/** Dark and Light values from styles/index.css, as the browser computes them */
 const DARK = { floor: '#1d1d1d', ink: 'rgb(245, 245, 247)', signal: 'rgb(255, 255, 255)', danger: 'rgb(255, 159, 151)', thumb: 'rgb(72, 72, 74)' }
 const LIGHT = { floor: '#ffffff', ink: 'rgb(29, 29, 31)', signal: 'rgb(0, 0, 0)', danger: 'rgb(207, 34, 46)', thumb: 'rgb(201, 201, 206)' }
 
-/** A board with more cards than its column can show, so the column scrolls */
 const BOARD_STATE = {
   ok: true,
   project: { title: 'Centralu', url: 'https://example.test/project', number: 1, owner: 'someone' },
@@ -60,12 +47,10 @@ async function mount(page: Page, appId: string, uri: string) {
   await expect(page.getByTestId('frame-a').getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
 }
 
-/** The inner frame the app's HTML runs in (the outer one is the proxy) */
 function view(page: Page): FrameLocator {
   return page.getByTestId('frame-a').getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 }
 
-/** Every line the fixture view logged under one key, as JSON */
 async function entries(v: FrameLocator, k: string): Promise<any[]> {
   return v.locator(`li[data-k="${k}"]`).evaluateAll((lis, key) => lis.map((li) => JSON.parse(li.textContent!.slice(key.length + 1))), k)
 }
@@ -74,7 +59,6 @@ const thumb = (v: FrameLocator, selector: string) => v.locator(selector).first()
 const colorOf = (v: FrameLocator, selector: string) => v.locator(selector).first().evaluate((el) => getComputedStyle(el).color)
 const schemeOf = (v: FrameLocator) => v.locator('html').evaluate((el) => getComputedStyle(el).colorScheme)
 
-/** The colour of one point on screen, from a 1×1 screenshot (a one-row PNG: a filter byte, then R, G, B, A) */
 async function pixel(page: Page, x: number, y: number): Promise<[number, number, number]> {
   const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } })
   const idat: Buffer[] = []
@@ -87,14 +71,12 @@ async function pixel(page: Page, x: number, y: number): Promise<[number, number,
   return [raw[1]!, raw[2]!, raw[3]!]
 }
 
-/** A spot of the view where the template draws nothing (its right edge, half-way down), and the page just left of the frame */
 async function insideAndOutside(page: Page) {
   const box = (await page.getByTestId('frame-a').getByTestId('app-frame-iframe').boundingBox())!
   const y = Math.round(box.y + box.height / 2)
   return { inside: await pixel(page, Math.round(box.x + box.width - 12), y), outside: await pixel(page, Math.round(box.x - 4), y) }
 }
 
-/** A board with items in every column, each title long enough to wrap in a narrow view */
 const BOARD_SPREAD = {
   ...BOARD_STATE,
   columns: ['Needs decision', 'In progress', 'In review', 'On hold', 'Done'],
@@ -128,7 +110,6 @@ async function showBoard(page: Page, state: unknown = BOARD_STATE) {
   await mount(page, 'project-board', 'ui://project-board/index.html')
 }
 
-/** Centralu's own tokens as the host page computes them, in the form the view's computed style reports */
 async function hostValues(page: Page) {
   return page.evaluate(() => {
     const probe = document.createElement('div')
@@ -185,7 +166,6 @@ export function appThemeTests() {
     expect(ctx.styles.variables).toMatchObject({
       '--color-background-primary': DARK.floor,
       '--color-text-primary': '#f5f5f7',
-      // The signal colour, "waiting for you", is the standard's warning (#312 decision 5)
       '--color-text-warning': '#ffffff',
       '--color-text-danger': '#ff9f97',
       '--font-text-md-size': '13px',
@@ -199,12 +179,10 @@ export function appThemeTests() {
     expect(changed.theme).toBe('light')
     expect(changed.styles.variables).toMatchObject({ '--color-background-primary': LIGHT.floor, '--color-text-primary': '#1d1d1f', '--color-text-warning': '#000000' })
     expect(changed.centralu.variables).toMatchObject({ '--centralu-signal': '#000000', '--centralu-scrollbar-thumb': '#c9c9ce' })
-    // Nothing that did not change goes out again
     expect(changed).not.toHaveProperty('locale')
 
     await showTheme(page, 'dark')
     await expect.poll(async () => (await entries(v, 'host-context-changed')).map((c) => c.theme)).toEqual(['light', 'dark'])
-    // The same document all along: it connected once, and the frame never reloaded
     expect(await entries(v, 'connected')).toHaveLength(1)
   })
 
@@ -212,7 +190,6 @@ export function appThemeTests() {
     await mount(page, 'fixture', 'ui://fixture/main')
     const v = view(page)
     const [connected] = await entries(v, 'connected')
-    // The defaults are the stylesheet's own values
     expect(connected.hostContext.styles.variables['--font-sans']).toContain('Apple SD Gothic Neo')
     expect(connected.hostContext.styles.variables['--font-text-md-line-height']).toBe('1.65')
 
@@ -220,12 +197,10 @@ export function appThemeTests() {
     await expect.poll(async () => (await entries(v, 'host-context-changed')).length).toBe(1)
     const [changed] = await entries(v, 'host-context-changed')
     const vars = changed.styles.variables
-    // The picked font goes first, and the app's own stack stays behind it (the Korean fallback)
     expect(vars['--font-sans']).toMatch(/^"Inter", ["']?Pretendard["']?,/)
     expect(vars['--font-sans']).toContain('Apple SD Gothic Neo')
     expect(vars['--font-mono']).toMatch(/^"JetBrains Mono", D2Coding/)
     expect(vars['--font-text-md-line-height']).toBe('1.848')
-    // Headings keep the tight line height
     expect(vars['--font-heading-md-line-height']).toBe('1.3')
     expect(await entries(v, 'connected')).toHaveLength(1)
   })
@@ -244,7 +219,6 @@ export function appThemeTests() {
     expect(await thumb(v, 'html')).toBe(LIGHT.thumb)
     expect(await v.locator('html').evaluate((el) => getComputedStyle(el, '::-webkit-scrollbar').width)).toBe('10px')
 
-    // A custom theme's scrollbar is the template's scrollbar too: the value comes from the token, not a fallback
     await page.evaluate(() => {
       document.documentElement.style.setProperty('--color-scrollbar-thumb', 'rgb(1, 2, 3)')
       window.dispatchEvent(new CustomEvent('cc-themechange'))
@@ -265,7 +239,6 @@ export function appThemeTests() {
 
     await showTheme(page, 'light')
     await expect.poll(() => schemeOf(v)).toBe('light')
-    // The one column waiting on the owner keeps the signal: the Light preset's near-black
     expect(await colorOf(v, '.column.decision .col-head')).toBe(LIGHT.signal)
     expect(await colorOf(v, '.card .title')).toBe(LIGHT.ink)
     expect(await thumb(v, '.cards')).toBe(LIGHT.thumb)
@@ -277,7 +250,6 @@ export function appThemeTests() {
     const v = view(page)
     await expect(v.locator('#count')).toBeVisible()
     await expect.poll(() => styleOf(v, 'button', 'borderTopLeftRadius')).toBe('4px')
-    // The count is the standard's 2xl heading (hostStyles.ts writes 28px), not a size of its own
     expect(await styleOf(v, '#count', 'fontSize')).toBe('28px')
     await page.evaluate(() => {
       const root = document.documentElement.style
@@ -287,7 +259,6 @@ export function appThemeTests() {
       window.dispatchEvent(new CustomEvent('cc-themechange'))
     })
     await expect.poll(() => styleOf(v, 'body', 'fontFamily')).toMatch(/^"?Inter"?,/)
-    // 13px x 1.452
     expect(parseFloat(await styleOf(v, 'body', 'lineHeight'))).toBeCloseTo(18.876, 2)
     expect(await styleOf(v, 'button', 'borderTopLeftRadius')).toBe('6px')
   })
@@ -315,7 +286,6 @@ export function appThemeTests() {
     await showBoard(page)
     const v = view(page)
     await expect(v.locator('.card').first()).toBeVisible()
-    // What Settings → Appearance writes on the root (app/typography.ts), and a custom theme's radius
     await page.evaluate(() => {
       const root = document.documentElement.style
       root.setProperty('--font-sans', '"Inter", -apple-system, sans-serif')
@@ -326,14 +296,12 @@ export function appThemeTests() {
     })
     await expect.poll(() => styleOf(v, 'body', 'fontFamily')).toMatch(/^"?Inter"?,/)
     expect(await styleOf(v, '.num', 'fontFamily')).toMatch(/^"?Iosevka Term"?,/)
-    // 13px x 1.848
     expect(parseFloat(await styleOf(v, 'body', 'lineHeight'))).toBeCloseTo(24.024, 2)
     expect(await styleOf(v, '.card', 'borderTopLeftRadius')).toBe('6px')
     expect(await styleOf(v, '#refresh', 'borderTopLeftRadius')).toBe('6px')
   })
 
   test('in a panel-narrow view the board stacks its columns: nothing overflows sideways and every card reads in full', async ({ page }) => {
-    // A grid panel is about 360-480px wide; the harness frame is the page width less 32px of padding
     await page.setViewportSize({ width: 412, height: 900 })
     await showBoard(page, BOARD_SPREAD)
     const v = view(page)
@@ -356,12 +324,10 @@ export function appThemeTests() {
     expect(layout.width).toBeLessThan(400)
     expect(layout.boardOverflow).toBeLessThanOrEqual(0)
     expect(layout.headerOverflow).toBeLessThanOrEqual(0)
-    // One column under another, each as wide as the board allows
     expect(layout.lefts).toHaveLength(1)
     for (const w of layout.widths) expect(w).toBeGreaterThan(layout.width - 40)
     expect(layout.tops).toEqual([...layout.tops].sort((a, b) => a - b))
     for (const t of layout.titles) expect(t.right).toBeLessThanOrEqual(layout.width)
-    // The decision column is still first
     expect(await v.locator('.column').first().getAttribute('class')).toContain('decision')
   })
 
@@ -370,7 +336,6 @@ export function appThemeTests() {
     await page.evaluate((st) => {
       ;(window as any).__mock.appToolHandler = async () => ({ content: [{ type: 'text', text: 'board' }], structuredContent: st })
     }, BOARD_SPREAD)
-    // A panel's view: it fills a slot of fixed height, so the stacked board scrolls inside it
     const instanceId = fx.open({ projectId: null, appId: 'project-board' }, 'ui://project-board/index.html')
     await page.evaluate((p) => (window as any).__appFrame.mount('a', p), { appId: 'project-board', projectId: null, instanceId, fill: true, className: 'flex flex-col' })
     await page.getByTestId('frame-a').getByTestId('app-frame').evaluate((el: HTMLElement) => (el.style.height = '480px'))
@@ -384,7 +349,6 @@ export function appThemeTests() {
     const current = () => v.locator('#tabs .tab[aria-current]').getAttribute('data-status')
     await expect.poll(current).toBe('Needs decision')
 
-    /** How far a section's top sits below where the first one stands unscrolled */
     const offset = (status: string) =>
       v.locator('body').evaluate((_, s) => {
         const board = document.querySelector('.board')!
@@ -393,12 +357,10 @@ export function appThemeTests() {
         return Math.round(col.getBoundingClientRect().top - board.getBoundingClientRect().top - pad)
       }, status)
 
-    // A tab brings its section to the top, and is the one marked
     await v.locator('#tabs .tab[data-status="In review"]').click()
     await expect.poll(async () => Math.abs(await offset('In review'))).toBeLessThanOrEqual(1)
     await expect.poll(current).toBe('In review')
 
-    // Reachable from the keyboard: Tab onto the next tab, Enter
     await v.locator('#tabs .tab[data-status="In review"]').focus()
     await page.keyboard.press('Tab')
     await expect(v.locator('#tabs .tab[data-status="On hold"]')).toBeFocused()
@@ -406,24 +368,15 @@ export function appThemeTests() {
     await expect.poll(async () => Math.abs(await offset('On hold'))).toBeLessThanOrEqual(1)
     await expect.poll(current).toBe('On hold')
 
-    // Scrolling by hand takes the mark back from the tab, and the mark follows the section in view.
-    // WebKitGTK animates a wheel's scroll: in CI the board went 753 → 101 → 65 → 43 → 23 → 8 → 0
-    // over several frames (#526). The mark already reads "Needs decision" partway there, so the
-    // board is first left to come to rest at the top, where a wheel this long ends. Measured and
-    // moved before then, the scroll still running carried the board on past the move below, and
-    // the mark stayed where it was (what #507 took for a dropped wheel).
     const board = v.locator('.board')
     await board.hover()
     await page.mouse.wheel(0, -100000)
     await expect.poll(() => board.evaluate((b) => b.scrollTop)).toBe(0)
     await expect.poll(current).toBe('Needs decision')
-    // Then the board is moved by an exact amount, which a wheel is not: what is checked here is the
-    // mark following the scroll, and the wheel has already shown it unpins
     const inProgress = await offset('In progress')
     await board.evaluate((b, by) => b.scrollBy(0, by), inProgress + 4)
     await expect.poll(current).toBe('In progress')
 
-    // The wide layout has no tabs
     await page.setViewportSize({ width: 1280, height: 900 })
     await expect(v.locator('#tabs')).toBeHidden()
   })
@@ -436,19 +389,12 @@ export function appThemeTests() {
     await expect(v.locator('#count')).toBeVisible()
     const { inside, outside } = await insideAndOutside(page)
     expect(outside, `page rgb(${outside.join(', ')})`).toEqual([255, 255, 255])
-    // Neither a dark canvas from a proxy stuck on dark nor a white one: exactly the page under it
     expect(inside, `frame rgb(${inside.join(', ')})`).toEqual(outside)
   })
 
   liveTransparencyTest()
 }
 
-/**
- * WebKit repaints a frame's backdrop when the schemes come apart after the first paint (Chromium
- * decides it once, at load), so only WebKit can show a switch leaving an opaque rectangle behind.
- * Part of `appThemeTests`, skipped outside WebKit, so the WebKit twin repeats its base spec exactly
- * (tooling/e2e-webkit-twins.test.ts).
- */
 function liveTransparencyTest() {
   test('a theme switch with a view open keeps it transparent, both ways', async ({ page, browserName }) => {
     test.skip(browserName !== 'webkit', 'only WebKit repaints a frame backdrop after the first paint')

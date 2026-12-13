@@ -1,22 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * Opening the Assistant from a mail in the header mailbox lands on its conversation, the same screen the sidebar's button
- * gives (#1647). The mail's "Open" goes through `focusSession`, and the Assistant screen shows the session named by
- * `assistantId`, which a run learns only when it opens that screen itself: a run that has not (the app was restarted on
- * another session) showed the empty start screen until the person went to the grid and back.
- *
- * A function, like the other fixtures, because it runs in Chromium and in WebKit (the desktop app is WKWebView).
- */
-
 type Mock = { seedMail(s: Record<string, unknown>): string }
 
-/**
- * The Assistant has a conversation on the host and the person is on another session, in a run that has not opened the
- * assistant screen: the store holds the session's row (the list names it) but not the id the screen shows, and has not read
- * its conversation. Returns the Assistant's id.
- */
 async function assistantNotOpenedThisRun(page: Page): Promise<string> {
   await setup(page, ['/tmp/alpha'])
   await page.getByTestId('assistant-button').click()

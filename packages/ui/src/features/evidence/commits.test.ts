@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { GitCommit } from '@cc/protocol'
 import { commitAgo, hasMultipleAuthors } from './commits.js'
 
-/** Two rules the commit list keeps — how long ago it was, and whether a name is worth writing */
-
 const NOW = Date.UTC(2026, 7, 21, 12, 0, 0)
 const minutes = (n: number) => NOW - n * 60_000
 

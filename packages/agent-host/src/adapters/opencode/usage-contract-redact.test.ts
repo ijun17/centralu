@@ -33,7 +33,6 @@ describe("a provider's answer as the live read prints it (#2462)", () => {
       token: TOKEN,
       organization_list: [{ id: ACCOUNT }],
       endpoints: { [EMAIL]: { [ACCOUNT]: TOKEN } },
-      // A field the reader reads, holding an object where a value was expected
       copilot_plan: { owner: EMAIL },
     }
     const printed = JSON.stringify(redactAnswer(answer, COPILOT_USER))

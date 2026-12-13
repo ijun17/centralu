@@ -3,20 +3,11 @@ import { setup } from './control.js'
 import { openSessionDialog, startSession } from './new-session.js'
 import { openMock } from './mock-page.js'
 
-/**
- * A tool's setup line and the top bar's signed-out donuts (#59, owner 2026-10-27): Antigravity's Install and Sign in inside
- * Centralu, the terminal hint for the other tools, a sentence only on a linked machine, and a signed-out donut for every
- * tool that is installed but signed out. Driven through the mock platform, which answers the four setup RPCs and
- * moves the setup the way the host's `tool_setup` event does. A function, because it runs in Chromium and in WebKit
- * (the desktop app is WKWebView): tool-setup.spec.ts and tool-setup-webkit.spec.ts.
- */
-
 type MockWindow = { __mock: any; __store: any }
 
 type Setup = { state: string } & Record<string, unknown>
 const centralu = (state: string, over: Record<string, unknown> = {}): Setup => ({ state, install: 'centralu', signIn: 'centralu', ...over })
 
-/** Puts Antigravity among the tools in the state given (the pickers read the store's tool list, the donuts read detect) */
 async function antigravity(page: Page, setup: Setup, machine?: string): Promise<void> {
   await page.evaluate(
     ([s, box]: readonly [Setup, string | null]) => {
@@ -42,7 +33,6 @@ async function antigravity(page: Page, setup: Setup, machine?: string): Promise<
   )
 }
 
-/** The pickers and labels read the store's tool list, which the app reads at connection: the mock's, after a test changed it */
 async function declareTools(page: Page): Promise<void> {
   await page.evaluate(() => {
     const w = window as unknown as MockWindow
@@ -50,12 +40,10 @@ async function declareTools(page: Page): Promise<void> {
   })
 }
 
-/** The host telling the window how a tool's setup went on, as `tool_setup` */
 async function told(page: Page, setup: Setup, tool = 'antigravity'): Promise<void> {
   await page.evaluate(([t, s]) => (window as unknown as MockWindow).__mock.emit({ type: 'tool_setup', tool: t, setup: s }), [tool, setup] as const)
 }
 
-/** The calls the screens made to the setup actions */
 const calls = (page: Page): Promise<string[]> =>
   page.evaluate(() => (window as unknown as MockWindow).__mock.setupCalls.map((c: { action: string; tool: string }) => `${c.action}:${c.tool}`))
 
@@ -86,11 +74,9 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('tool-blocked-progress-text')).toContainText('50%')
       await expect(page.getByTestId('tool-blocked-progress')).toHaveAttribute('aria-valuenow', '50')
 
-      // Every button that halts work in progress reads Stop, never Cancel (owner, 2026-10-28)
       await expect(page.getByTestId('tool-blocked-stop-install')).toHaveText('Stop')
       await page.getByTestId('tool-blocked-stop-install').click()
       expect(await calls(page)).toEqual(['install:antigravity', 'cancelInstall:antigravity'])
-      // A cancel is the person's own act: back to Install, with nothing to apologise for
       await expect(line).toHaveAttribute('data-setup', 'install')
 
       await told(page, centralu('not_installed', { failure: { reason: 'network', message: 'The download stopped.' } }))
@@ -99,7 +85,6 @@ export function toolSetupTests(): void {
       expect(await calls(page)).toEqual(['install:antigravity', 'cancelInstall:antigravity', 'install:antigravity'])
       await expect(line).toHaveAttribute('data-setup', 'installing')
 
-      // Installed, and signed out: the line goes on to Sign in
       await told(page, centralu('signed_out'))
       await expect(line).toHaveAttribute('data-setup', 'sign_in')
     })
@@ -113,7 +98,6 @@ export function toolSetupTests(): void {
       await page.getByTestId('tool-blocked-install').click()
       expect(await calls(page)).toEqual(['install:antigravity'])
       await expect(line).toHaveAttribute('data-setup', 'installing')
-      // As the host does, an install in progress no longer carries the flag
       expect(await page.evaluate(() => (window as unknown as MockWindow).__mock.detected.find((t: any) => t.name === 'antigravity').setup.appFound)).toBeUndefined()
     })
 
@@ -141,14 +125,12 @@ export function toolSetupTests(): void {
       await page.getByTestId('tool-blocked-sign-in').click()
       expect(await calls(page)).toEqual(['signIn:antigravity'])
       await expect(line).toContainText('Waiting for the browser…')
-      // Its own button is Stop, so it is not mistaken for the dialog's Cancel
       await expect(page.getByTestId('tool-blocked-stop-sign-in')).toHaveText('Stop')
       await page.getByTestId('tool-blocked-stop-sign-in').click()
       await expect(line).toHaveAttribute('data-setup', 'sign_in')
       await page.getByTestId('tool-blocked-sign-in').click()
 
       await told(page, centralu('ready', { plan: { name: 'Free' } }))
-      // Start is enabled at once; the line is still there only to fade out
       await expect(page.getByTestId('create-session-confirm')).toBeEnabled()
       await expect(line).toHaveCount(0)
     })
@@ -209,7 +191,6 @@ export function toolSetupTests(): void {
       await pickAntigravity(page)
       await page.getByTestId('tool-blocked-sign-in').click()
       await expect(page.getByTestId('tool-blocked')).toHaveAttribute('data-setup', 'signing_in')
-      // The host restarted: its detect says signed out, and nothing is signing in
       await page.evaluate(() => {
         const m = (window as unknown as MockWindow).__mock
         m.detected = m.detected.map((t: any) => (t.name === 'antigravity' ? { ...t, setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu' } } : t))
@@ -229,7 +210,6 @@ export function toolSetupTests(): void {
       await page.getByTestId('tool-option-codex').click()
       await expect(page.getByTestId('tool-blocked')).toContainText('Codex needs a login')
       await page.getByTestId('tool-option-claude').click()
-      // On its way out, and still about Codex
       await expect(page.getByTestId('tool-blocked')).not.toContainText('Claude Code')
       await expect(page.getByTestId('tool-blocked')).toHaveCount(0)
     })
@@ -300,7 +280,6 @@ export function toolSetupTests(): void {
       await pickAntigravity(page)
       const line = page.getByTestId('tool-blocked')
       await expect(line).toContainText('Google needs to verify this account.')
-      // Both buttons stand on one line
       const [v, s] = await Promise.all([page.getByTestId('tool-blocked-verify').boundingBox(), page.getByTestId('tool-blocked-sign-in').boundingBox()])
       expect(Math.abs((v?.y ?? 0) - (s?.y ?? 99))).toBeLessThan(4)
       await page.getByTestId('tool-blocked-verify').click()
@@ -308,7 +287,6 @@ export function toolSetupTests(): void {
       await page.getByTestId('tool-blocked-sign-in').click()
       await expect(line).toContainText('Waiting for the browser…')
 
-      // Without an address there is nothing to open: only the sentence and Sign in again
       await told(page, centralu('signed_out', { failure: { reason: 'ineligible', message: 'no' } }))
       await expect(line).toContainText('Google did not set up Antigravity for this account.')
       await expect(page.getByTestId('tool-blocked-verify')).toHaveCount(0)
@@ -317,7 +295,6 @@ export function toolSetupTests(): void {
 
   test.describe("the empty session's tool capsule (#59, owner 2026-10-28)", () => {
     const stored = (page: Page, id: string) => page.evaluate((x) => (window as unknown as MockWindow).__store.getState().sessions[x]?.tool as string, id)
-    // The real adapter cannot keep a project's own files out, so it runs only in trusted projects (the mock's default says nothing of it)
     const likeTheRealAdapter = (page: Page) => page.evaluate(() => ((window as unknown as MockWindow).__mock.capabilityLimits.antigravity = { keepsRepoFilesOut: false }))
 
     test('a tool Centralu sets up is shown dimmed before it is ready; picking it takes the fill and shows the line, ready does not switch the session, and one more click does', async ({ page }) => {
@@ -328,14 +305,12 @@ export function toolSetupTests(): void {
       const radio = page.getByTestId('session-start-tool-antigravity')
       await expect(radio).toBeVisible()
       await expect(radio).toHaveClass(/(^|\s)opacity-50(\s|$)/)
-      // Another tool that is not ready stays out (the 2026-10-18 rule)
       await page.evaluate(() => {
         const m = (window as unknown as MockWindow).__mock
         m.detected = m.detected.map((t: any) => (t.name === 'codex' ? { ...t, installed: false, loggedIn: false } : t))
       })
 
       await radio.click()
-      // The picked tool wears the selected look, and the session's tool is still Claude Code
       await expect(radio).toHaveAttribute('aria-checked', 'true')
       await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'false')
       expect(await stored(page, id)).toBe('claude')
@@ -354,7 +329,6 @@ export function toolSetupTests(): void {
 
       await told(page, centralu('ready'))
       await expect(line).toHaveCount(0)
-      // Ready is not switched to: the look goes back to the session's own tool, and Antigravity is an ordinary ready tool
       await expect(page.getByTestId('session-start-tool-claude')).toHaveAttribute('aria-checked', 'true')
       await expect(radio).toHaveAttribute('aria-checked', 'false')
       await expect(radio).not.toHaveClass(/(^|\s)opacity-50(\s|$)/)
@@ -380,7 +354,6 @@ export function toolSetupTests(): void {
       await expect(claude).toHaveAttribute('aria-checked', 'true')
       await expect(radio).toHaveAttribute('aria-checked', 'false')
       await expect(radio).toHaveClass(/(^|\s)opacity-50(\s|$)/)
-      // The install goes on without the line; nothing asked the host to stop it
       expect(await calls(page)).toEqual(['install:antigravity'])
       await told(page, centralu('signed_out'))
       await told(page, centralu('ready'))
@@ -388,7 +361,6 @@ export function toolSetupTests(): void {
         const m = (window as unknown as MockWindow).__mock
         m.detected = m.detected.map((t: any) => (t.name === 'antigravity' ? { ...t, installed: true, loggedIn: true } : t))
       })
-      // Done while the person was back on Claude Code: no switch, no line, Antigravity undimmed
       await expect(radio).not.toHaveClass(/(^|\s)opacity-50(\s|$)/)
       await expect(claude).toHaveAttribute('aria-checked', 'true')
       await expect(page.getByTestId('session-start-tool-blocked')).toHaveCount(0)
@@ -402,14 +374,11 @@ export function toolSetupTests(): void {
       ['installed, signed out', { installed: true, loggedIn: false, setup: { state: 'signed_out', install: 'centralu', signIn: 'centralu' } }, 'sign-in'],
       ['installed and signed in', { installed: true, loggedIn: true, setup: { state: 'ready', install: 'centralu', signIn: 'centralu' } }, null],
     ] as const) {
-      // Any tool can be the Assistant (#2712), one that cannot keep a project's files out included: its card holds its own
-      // Install or Sign in, as on the new-session dialog, and is picked once it is ready
       test(`the first-run card of Antigravity (${name}) is not refused: ${action ? `its ${action} is in the card` : 'it can be picked'}`, async ({ page }) => {
         await openMock(page)
         await expect(page.getByTestId('intro')).toBeVisible()
         await page.evaluate((t) => {
           const m = (window as unknown as MockWindow).__mock
-          // As the real adapter says: it cannot keep a project's own files out, which the Assistant does not need
           m.capabilityLimits.antigravity = { keepsRepoFilesOut: false }
           const claude = m.detected.find((x: any) => x.name === 'claude')
           m.detected = [claude, { name: 'antigravity', label: 'Antigravity', mark: 'A', install: 'Installed from Centralu', login: 'Sign in with Google', detail: 'agent 1.4.3', ...t }]
@@ -451,7 +420,6 @@ export function toolSetupTests(): void {
         ]
       })
       await declareTools(page)
-      // Asked again when the connection comes back
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('disconnected'))
       await expect(page.getByTestId('connection')).toBeVisible()
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
@@ -459,18 +427,15 @@ export function toolSetupTests(): void {
         await expect(page.getByTestId(`usage-donut-${tool}`)).toHaveAttribute('data-signed-out', 'true')
       }
       await expect(page.getByTestId('usage-donut-opencode')).not.toHaveAttribute('data-signed-out', 'true')
-      // Waiting on the person is the signal's white, not an error's red (design-system §1)
       const ag = page.getByTestId('usage-donut-antigravity')
       await expect(ag.locator('circle[data-ring="dashed"]')).toHaveClass(/text-ink-signal/)
       await expect(ag.locator('circle[data-ring="dashed"]')).not.toHaveClass(/text-danger/)
-      // Signed out draws the dashed ring in full (#1823): not the solid ring, nor the dimmed ring of a tool that reports no usage (#1616)
       await expect(ag.locator('circle[data-ring="dashed"]')).toHaveClass(/opacity-100/)
       await expect(ag.locator('circle[data-ring="solid"]')).toHaveClass(/opacity-0/)
       await expect(ag.locator('circle[data-ring="dim"]')).toHaveClass(/opacity-0/)
       await expect(page.getByTestId('usage-donut-antigravity').locator('text')).toHaveClass(/text-ink-signal/)
       await expect(page.getByTestId('usage-donut-antigravity').locator('text')).not.toHaveClass(/text-danger/)
       await expect(page.getByTestId('usage-donut-absent')).toHaveCount(0)
-      // Something to do is not "no agent"
       await expect(page.getByTestId('usage-no-agent')).toHaveCount(0)
     })
 
@@ -501,7 +466,6 @@ export function toolSetupTests(): void {
       await page.getByTestId('usage-signed-out-line-sign-in').click()
       await expect(page.getByTestId('usage-signed-out-line')).toContainText('Waiting for the browser…')
 
-      // Signed in: the donut turns into a reading and the panel into the usage
       await told(page, centralu('ready'))
       await expect(agy).not.toHaveAttribute('data-signed-out', 'true')
       await expect(page.getByTestId('usage-signed-out')).toHaveCount(0)
@@ -518,11 +482,9 @@ export function toolSetupTests(): void {
       await expect(page.getByTestId('connection')).toBeVisible()
       await page.evaluate(() => (window as unknown as MockWindow).__mock.setConnectionState('connected'))
       await expect(page.getByTestId('usage-donut-antigravity')).toBeVisible()
-      // Uninstalled: it stays in the DOM for its exit, then goes
       await told(page, centralu('not_installed'))
       await expect(page.getByTestId('usage-donut-antigravity')).toHaveAttribute('data-leaving', 'true')
       await expect(page.getByTestId('usage-donut-antigravity')).toHaveCount(0)
-      // Installed and signed out again: it comes in
       await told(page, centralu('signed_out'))
       await expect(page.getByTestId('usage-donut-antigravity')).toHaveClass(/cc-donut-in/)
     })
@@ -550,7 +512,6 @@ export function toolSetupTests(): void {
           expect(style.ms).toBeGreaterThanOrEqual(150)
           expect(style.ms).toBeLessThanOrEqual(200)
         }
-        // The line folds away on success, and Start never waits for it
         await told(page, centralu('ready'))
         await expect(page.getByTestId('create-session-confirm')).toBeEnabled()
         await expect(page.getByTestId('tool-blocked')).toHaveCount(0)

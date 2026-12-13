@@ -1,72 +1,3 @@
-// The mechanical checks before a pull request opens (#1181): `pnpm pre-pr`.
-//
-// open_pr runs main's copy of this folder (`scripts/`, written out on its own, #1931): import nothing from outside `scripts/`.
-//
-// About a quarter of what reviewers sent back could have been caught by a machine before the pull
-// request opened, and most merge-queue trouble was a branch that no longer fit main. So, on the
-// commits a pull request carries (never the working tree, which a pull request does not carry):
-//
-//   main      a warning, never a refusal: the head does not contain main (the merge queue merges it in),
-//             how far behind it is, and which files a merge would conflict on.
-//   tier      never a refusal: the pull request's risk tier by the paths it changes over its base, by
-//             main's .centralu/tiers.json (scripts/tier.mjs, #1259); deep when there are no rules or
-//             they cannot be read. The board writes it into Verified and labels the pull request tier:<name>.
-//
-// Then the checks, cheapest first; a run stops after the first one that finds something and names the ones it did not run.
-// `--only <check>` runs one (again after a fix); the whole run once more before the pull request. Each step's time is printed.
-//
-//   lint      `pnpm lint` on the files the branch changed: CI's run (type-aware rules, allowlists, the packages' type-assertion
-//             ceilings) over fewer files. A finding in an untouched file is left to CI.
-//   tsc       `tsc --noEmit` at every pull request head of the stack, oldest first: each branch tip
-//             between main and the head, and the head. A lower pull request must build on its own,
-//             since it lands on its own.
-//   orphans   dependency-cruiser's `no-orphans` rule as an error, as `pnpm verify` has it.
-//   deps      every other dependency-cruiser rule at error severity, as `pnpm depcruise` fails on them (a cycle, a layer rule).
-//   repo-guards  the repository-wide guards tooling/guards.ts declares (doc references, the OS allowlist), at the head: they fail
-//             on a file the branch did not touch. The declaration is read by scripts/pre-pr-guards.mjs with the head's own tsx.
-//   store-step  a store step number this branch adds (a new `to: N,` under the migrations folder) that main
-//             already has, or that another open pull request adds (#1203): two parallel changes picking the
-//             same number each pass CI alone and clash only when the second lands. `gh` lists the open pull
-//             requests; the stack's own are left out. The Assistant assigns the numbers; this is the backstop.
-//   readers   the vitest files the branch did not change that quote, word for word, a sentence it took out of a code file that is
-//             not a test (a quoted string of SENTENCE_MIN characters or more, on a removed line, in no other code file), run at the
-//             head: a test in another folder that asserts on a tool definition's old sentence failed only in CI (#2494, #2495).
-//   quality   the code-quality ratchet (scripts/quality.mjs, docs/quality-ratchet.md, #2626), on the source files the branch
-//             touches: a file's fta score crossing 60 or rising, a copied block, a function or a sentence like one in another
-//             file, a helper another file already defines.
-//   quality-baseline  quality-baseline.json, which only goes down without a reason: its own name, so a raise exempted with its
-//             reason leaves `quality` on.
-//   revert    each new or changed vitest file is run at the head with every other change of the pull
-//             request reverted to its base: a new test that passes there protects nothing
-//             (CONTRIBUTING.md: a test must fail without its fix). Only tests new in this pull
-//             request count; one that was already there passing is no news. Which tests the base's
-//             version of a file had is read first by a vitest pass that selects none, so it names them all, the skipped and
-//             todo ones too (a test the pull request un-skips was there); the run then ends at the first new test that passes.
-//   guards    never a refusal: when the branch changes a guard of tooling/guards.ts (its test, or a file it declares it reads),
-//             each changed guard is run against every other open, non-draft pull request, its head merged with this branch, and the
-//             ones it would fail are listed with the first line of the failure, as warnings (they go into Verified): a
-//             guard that lands breaks a queued pull request otherwise. The author fixes those in the same change, or tells
-//             their authors. Bounded: a time limit (--guards-limit), only the guards the branch changed, and a
-//             pull request that does not merge cleanly (or needs other dependencies) is skipped and said so. One that
-//             merges is started only with as much time left as the guards took in the revert check's run, since a run cut
-//             off half way says nothing; the ones left are named, with the time a run needs and the time left.
-//
-// Each check runs in a temporary worktree of its own commit, in one folder per run, so the person's
-// checkout is never touched. `--exempt <check>=<reason>` leaves one check out and says why. The
-// board's `open_pr` runs this and refuses with its findings (.centralu/apps/project-board, pre-pr.mjs).
-//
-//   node scripts/pre-pr.mjs [--head <ref>] [--base <ref>] [--main <ref>] [--stack <ref>]... [--exempt <check>=<reason>]...
-//                           [--only <check>]... [--remote <name>] [--no-fetch] [--json] [--run-id <id>] [--limit <seconds>]
-//                           [--guards-limit <seconds>]
-//   node scripts/pre-pr.mjs --cleanup <run-id>     removes what a run that was killed left behind, and the guard refs of
-//                                                  any run whose folder and process are gone
-//
-// --head defaults to HEAD, --main to <remote>/main, --base (what the pull request merges into: a lower
-// pull request's branch in a stack) to main. Unless --no-fetch, the remote is fetched first. The heads of
-// the stack are the local and remote branches between main and the head, and each --stack ref (the
-// board's open_pr fetches the stack under refs of its own and names them so).
-// Exit 0 when nothing was found, 1 with findings, 2 when it could not check, 130 when interrupted: a tool it started was ended by an
-// interrupt (scripts/interrupts.mjs), or one reached it.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -81,31 +12,16 @@ import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt 
 import { ENV, INSTALLED_LOCK, canonical, depcruise, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
 
-// --- What a path is ------------------------------------------------------------------------------
-
-/**
- * A file the tests own: a test, a test helper, a fixture, a UI scenario or ux task. The revert check keeps it, but for an e2e/
- * file a changed vitest test imports ({@link revertedChanges}). The rest of e2e/ (its config, reporters, engine choice) is code
- * vitest tests, so the revert check reverts it.
- */
 export function isTestFile(path) {
   return /(?:^|\/)(?:fixtures|__tests__)\//.test(path) || /\.(?:test|spec)(?:-helpers)?\.[cm]?[jt]sx?$/.test(path) || /^e2e\/(?:.*\/)?[^/]+\.task\.ts$/.test(path)
 }
 
-/** A file vitest runs (vitest.config.ts: everything but e2e/). */
 export function isVitestFile(path) {
   return /\.test\.[cm]?[jt]sx?$/.test(path) && !/(?:^|\/)e2e\//.test(path)
 }
 
-/** A file `pnpm lint` reads: what ESLint's configuration covers, by extension. */
 export const isLintable = (path) => /\.[cm]?[jt]sx?$/.test(path)
 
-// --- The stack ------------------------------------------------------------------------------------
-
-/**
- * The pull request heads of a stack, oldest first: every ref whose tip is one of `commits` (the
- * commits from main to the head, oldest first), and the head itself last. Refs on one commit are one head.
- */
 export function stackHeads({ commits, refs, head }) {
   const at = new Map(commits.map((sha, i) => [sha, i]))
   const by = new Map()
@@ -119,13 +35,6 @@ export function stackHeads({ commits, refs, head }) {
   return [...by.values()].sort((a, b) => (at.get(a.sha) ?? Infinity) - (at.get(b.sha) ?? Infinity))
 }
 
-// --- Running things ------------------------------------------------------------------------------
-
-/**
- * Runs a Node entry point of the worktree's own node_modules; answers { ok, out, timedOut }. `timeout` is in ms, 0 for none.
- * With a limit it runs under run-limited.mjs, which ends the entry point and everything it started at the limit (a plain
- * kill leaves vitest's workers running, to eat the time of the phases after it).
- */
 export function nodeBin(worktree, bin, args, env = {}, timeout = 0) {
   const dir = canonical(worktree)
   const entry = [join(dir, 'node_modules', bin), ...args]
@@ -140,11 +49,8 @@ export function nodeBin(worktree, bin, args, env = {}, timeout = 0) {
 
 const sameText = (a, b) => existsSync(a) && existsSync(b) && readFileSync(a, 'utf8').replace(/\r\n/g, '\n') === readFileSync(b, 'utf8').replace(/\r\n/g, '\n')
 
-/** The real tools. Each takes a worktree (`gh`: the checkout, to run in); tests replace them. */
 export const realRunners = {
-  /** The change's tier: tierOfChange of scripts/tier.mjs, which starts git itself (tierOf reads how it ended) */
   tier: tierOfChange,
-  /** Runs `gh` in the checkout; answers its stdout. */
   gh(args, dir) {
     try {
       return runTool('gh', args, { cwd: dir, encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 })
@@ -152,14 +58,6 @@ export const realRunners = {
       throw new Error(`gh ${args.slice(0, 3).join(' ')} failed: ${tail(`${e.stderr ?? ''}${e.message}`, 3)}`)
     }
   },
-  /**
-   * Gives a worktree its dependencies. When the worktree's lockfile is the one the checkout
-   * installed, its node_modules folders are mirrored with links (seconds, no network; workspace packages stay the worktree's own); otherwise pnpm installs
-   * into the worktree, and into one it installed into before (`installedHere`): pnpm brings its own install to the lockfile, where a
-   * mirror would keep its links. removeRun takes every link away before the worktree goes: a delete that
-   * followed one would reach the checkout's own dependencies. With `linkOnly`, a worktree whose lockfile
-   * differs is not installed (minutes, for each of many pull requests): answers false.
-   */
   prepare(dir, root, { linkOnly = false } = {}) {
     if (!sameText(join(root, INSTALLED_LOCK), join(dir, 'pnpm-lock.yaml')) || installedHere(dir)) {
       if (linkOnly) return false
@@ -169,35 +67,18 @@ export const realRunners = {
     mirrorModules(root, dir)
   },
   tsc(dir, { timeoutMs = 0 } = {}) {
-    // The heap `pnpm typecheck` gives tsc (package.json): Node's default is a quarter of the machine's memory, under what
-    // tsc needs on a 7 GB macOS runner (0.1.0-beta.43's rehearsal)
     return nodeBin(dir, 'typescript/bin/tsc', ['--noEmit', '-p', '.'], { NODE_OPTIONS: `${ENV.NODE_OPTIONS ?? ''} --max-old-space-size=4096`.trim() }, timeoutMs)
   },
   depcruise,
-  /**
-   * The repository-wide guards a worktree declares (tooling/guards.ts), read by scripts/pre-pr-guards.mjs with the worktree's
-   * tsx: `{ guards: [{ test, tests }] | null, changed: [test] }`, `changed` the ones the commits `from`..`to` change. Throws
-   * when it cannot be read.
-   */
   guards(dir, from, to) {
     const r = nodeBin(dir, 'tsx/dist/cli.mjs', [fileURLToPath(new URL('./pre-pr-guards.mjs', import.meta.url)), from, to])
     if (!r.ok) throw new Error(`${GUARDS_FILE} could not be read: ${tail(r.out, 5)}`)
     return JSON.parse(r.out.trim().split('\n').at(-1))
   },
-  /** scripts/quality.mjs's check of a change (scripts/pre-pr-quality.mjs) */
   quality: qualityRunner,
-  /** `pnpm lint <files>` (tooling/lint.ts); with no files, the whole repository. */
   lint(dir, files, { timeoutMs = 0 } = {}) {
     return nodeBin(dir, 'tsx/dist/cli.mjs', ['tooling/lint.ts', ...files], {}, timeoutMs)
   },
-  /**
-   * Runs vitest of the worktree with a data folder of its own; answers `{ report, timedOut }`: vitest's JSON report, or null when
-   * it wrote none, whether it was stopped at `timeoutMs`, and what it printed (`out`). Failing tests exit non-zero, which is an answer here, not an error.
-   * With `namesOnly` no test runs: a name filter nothing matches leaves every test of the files in the report as skipped, the
-   * skipped and todo ones too, in seconds where a run takes minutes. `testNamePattern` runs only the tests whose name it matches.
-   * With `known` (`[{ file, name }]`) the run ends at the first test that passes and is not one of them (pre-pr-stop-reporter.mjs);
-   * the tests it did not reach are in the report as pending. `env` is added to the run's environment.
-   */
   vitest(dir, files, { timeoutMs = 0, namesOnly = false, testNamePattern, known, env = {} } = {}) {
     const tmp = mkdtempSync(join(tmpdir(), 'cc-prepr-vitest-'))
     const out = join(tmp, 'report.json')
@@ -205,7 +86,6 @@ export const realRunners = {
     try {
       const pattern = namesOnly ? '(?!)' : testNamePattern
       const args = ['run', '--reporter=json', `--outputFile=${out}`, ...(pattern ? ['-t', pattern] : [])]
-      // No run here compares the app's JS with main's (tooling/styles.test.ts): CI's verify job does, also where CI is set
       const runEnv = { CC_BUNDLE_COMPARED_BY: 'build.yml verify', ...env, CC_DATA_DIR: data }
       if (known) {
         runEnv.CC_PRE_PR_KNOWN = join(tmp, 'known.json')
@@ -221,21 +101,14 @@ export const realRunners = {
   },
 }
 
-// --- The checks ----------------------------------------------------------------------------------
-
-/** The whole run's time: every phase draws from what is left of it. The board stops the script a little after (pre-pr.mjs there). */
 export const TOTAL_LIMIT_MS = 25 * 60_000
-/** The least time a phase needs to be worth starting; with less it is reported as not run, not cut off half way. */
 export const PHASE_MIN_MS = 60_000
 
-/** Where the repository-wide guards are declared, with the files each reads; read through scripts/pre-pr-guards.mjs */
 const GUARDS_FILE = 'tooling/guards.ts'
 
-/** `pnpm lint` on the files the branch changed. */
 function lintStep(c) {
   const files = c.changed.filter((x) => x.status !== 'D' && isLintable(x.path)).map((x) => x.path)
   if (!files.length || c.outOfTime('lint', 'pnpm lint')) return
-  // A command line has a limit (Windows': 32k): a change this wide is linted whole
   const some = files.join(' ').length > 20000 ? [] : files
   c.log(`pnpm lint on ${some.length || 'all'} file(s)`)
   const r = c.runners.lint(c.top(), some, { timeoutMs: c.left() })
@@ -243,7 +116,6 @@ function lintStep(c) {
   else if (!r.ok) c.findings.push({ check: 'lint', message: `pnpm lint fails on the changed files:\n${tail(r.out, 40)}` })
 }
 
-/** `tsc --noEmit` at every head of the stack, oldest first. */
 function tscStep(c) {
   for (const h of c.heads) {
     c.check()
@@ -257,7 +129,6 @@ function tscStep(c) {
   }
 }
 
-/** dependency-cruiser: its orphans, and its other errors. */
 function depsStep(c) {
   c.log('dependency-cruiser')
   const cruise = c.cruise()
@@ -269,7 +140,6 @@ function depsStep(c) {
   if (c.want('deps')) for (const message of depErrorsOf(cruise)) c.findings.push({ check: 'deps', message })
 }
 
-/** The guards {@link GUARDS_FILE} declares, at the head, against main as CI compares them. */
 function repoGuardsStep(c) {
   const declared = c.declared()
   if (declared.error) {
@@ -277,7 +147,6 @@ function repoGuardsStep(c) {
     return
   }
   if (!declared.guards) {
-    // A branch older than the declaration has none to run; one that removed it would pass in silence
     if (existsAt(c.root, c.forkMain, GUARDS_FILE)) c.findings.push({ check: 'repo-guards', message: `${GUARDS_FILE} is not at this head, though it was where the branch left main: keep it, with the guards it declares.` })
     else c.notes.push(`No ${GUARDS_FILE} at this head: no repository-wide guard was run.`)
     return
@@ -298,15 +167,12 @@ function repoGuardsStep(c) {
     }
     const fails = failuresOf(report, c.top())
     for (const f of fails) c.findings.push({ check: 'repo-guards', message: `${failureLabel(f)} fails: ${f.detail.length > 1 ? `\n${f.detail.join('\n')}` : f.line}` })
-    // A pattern that matches no test any more would pass in silence. By name: a test vitest filtered out and one skipped on this
-    // system both read as skipped
     if (!vitestTests(report, c.top()).some((t) => isGuardTest(g, t.name))) {
       c.findings.push({ check: 'repo-guards', message: `${g.test} has no test named like "${g.tests}": ${GUARDS_FILE} declares a guard that is not there.` })
     }
   }
 }
 
-/** Whether `path` is a file at `commit`. */
 function existsAt(root, commit, path) {
   try {
     git(root, ['cat-file', '-e', `${commit}:${path}`])
@@ -316,7 +182,6 @@ function existsAt(root, commit, path) {
   }
 }
 
-/** A store step number this branch (the whole stack) adds over where it forked from main, that main or another open pull request has. */
 function storeStepStep(c) {
   const added = stepsAddedByDiff(git(c.root, ['diff', '--no-renames', '-U0', c.forkMain, c.at.head, '--', STEP_DIR]))
   if (!added.length) return
@@ -330,7 +195,6 @@ function storeStepStep(c) {
   c.findings.push(...stepFindings({ added, onMain: stepsAt(c.root, c.at.main), others }))
 }
 
-/** The paths from the repository root a module's relative imports may name: `./x.js` is x.js, or x.ts, … */
 function importedPaths(from, text) {
   return [...String(text).matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g)].flatMap((m) => {
     const path = posix.join(posix.dirname(from), m[1])
@@ -339,7 +203,6 @@ function importedPaths(from, text) {
   })
 }
 
-/** The text of the file at `path` in `dir`, or null where there is none: an import's path as guessed (importedPaths) may name none, or a folder. */
 function textIn(dir, path) {
   try {
     return readFileSync(join(dir, path), 'utf8')
@@ -349,12 +212,6 @@ function textIn(dir, path) {
   }
 }
 
-/**
- * The changes (`{ status, path }`) the revert check puts back to the base: all but the tests' own files (isTestFile). A file under
- * e2e/ that a changed vitest file reaches through e2e/ imports, at any depth, goes back too, whatever it is: vitest runs nothing
- * under e2e/, so there it is what a test checks, not a test of its own. `read(path)` answers a file's text at the head, or null
- * where there is none.
- */
 export function revertedChanges(changed, read) {
   const reached = new Set()
   const follow = (from) => {
@@ -368,22 +225,10 @@ export function revertedChanges(changed, read) {
   return changed.filter((x) => !isTestFile(x.path) || (x.path.startsWith('e2e/') && reached.has(x.path)))
 }
 
-/** A quoted string this long is a sentence a test may quote; shorter ones (a key, a word) match tests that never read the file */
 export const SENTENCE_MIN = 24
 
-/**
- * The files a removed sentence is read from, and where one that moved goes on being said: code. A recording (.jsonl) or a
- * document keeps old words, and a test seldom quotes one
- */
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|rs)$/
 
-/**
- * The sentences a branch takes out of code files that are not tests (#2495): each quoted string on a removed line of `diff` (git's,
- * with its `diff --git` headers), and each sentence of it, of at least SENTENCE_MIN characters and with a space in it (an import
- * path has none). A test quotes one sentence of a tool's description as often as the whole (#2494: 'Ask the person with kind:
- * "question".'); a template's `${…}` splits it. A string with an escape in it is left out whole: a test spells it its own way.
- * Whether the head still holds one somewhere (moved code) is readersStep's to ask.
- */
 export function removedSentences(diff) {
   const found = new Set()
   let file = null
@@ -413,12 +258,6 @@ export function removedSentences(diff) {
   return [...found]
 }
 
-/**
- * The tests that read what the branch took out (#2495, removedSentences), run at the head before the revert step puts it back:
- * a vitest file the branch did not change, holding word for word a removed sentence that no code file at the head other than a
- * test holds (moved code keeps it; a recording or a document that still holds it does not). One that fails is a finding. One git
- * grep, its patterns from a file: on Windows a command line stops at 32,767 characters, which a large branch's sentences pass.
- */
 function readersStep(c) {
   const sentences = removedSentences(git(c.root, ['diff', '--no-renames', '-U0', c.fork, c.at.head]))
   if (!sentences.length) {
@@ -431,7 +270,6 @@ function readersStep(c) {
     writeFileSync(join(dir, 'sentences'), sentences.join('\n') + '\n')
     listed = git(c.root, ['grep', '-z', '-o', '-F', '-f', join(dir, 'sentences'), c.at.head, '--'])
   } catch (e) {
-    // git grep's exit code 1 is "nothing found"
     if (e.status !== 1) {
       c.notRun('readers', `git grep for the ${sentences.length} removed sentence(s)`, tail(`${e.stderr ?? ''}${e.message}`, 3))
       return
@@ -468,11 +306,6 @@ function readersStep(c) {
   if (!failures.length) c.notes.push(`${files.length} test file(s) quote a removed sentence and pass at the head.`)
 }
 
-/**
- * The changed tests, at the head, with everything else the pull request changed put back to where it left its base. The base's
- * version of each changed file is asked first which tests it had, by a pass that runs none (it names the skipped and todo ones
- * too, so a test the pull request un-skips was there); then the run ends at the first test that passes and is not one of them.
- */
 function revertStep(c) {
   const tests = c.changed.filter((x) => x.status !== 'D' && isVitestFile(x.path))
   if (!tests.length) {
@@ -481,7 +314,6 @@ function revertStep(c) {
   }
   if (c.outOfTime('revert', 'The changed tests')) return
   const top = c.top()
-  // The guards check reads the head's declaration, which this step puts back to the base
   if (c.want('guards')) c.declared()
   const sources = revertedChanges(c.changed, (path) => textIn(top, path))
   c.log(`Running ${tests.length} test file(s) with ${sources.length} other change(s) reverted to ${c.base}`)
@@ -489,20 +321,16 @@ function revertStep(c) {
     if (s.status === 'A') rmSync(join(top, s.path), { force: true })
     else git(top, ['checkout', c.fork, '--', s.path])
   }
-  // The dependencies changed: the base's, installed (the links into the checkout go first, so nothing installs through them)
   if (sources.some((s) => /(?:^|\/)(?:package\.json|pnpm-lock\.yaml)$/.test(s.path))) {
     unlinkLinksOut(top)
     c.runners.prepare(top, c.root)
   }
-  // Answers the tests and the pass (see realRunners.vitest) and the limit it was given; the tests are null when vitest gave no report
   const run = (files, options = {}) => {
     c.check()
-    // At least a second: an install before this may have used the time up, and a limit of 0 or less means none to the runner
     const limitMs = Math.max(1000, c.left())
     const pass = c.runners.vitest(top, files, { timeoutMs: limitMs, ...options })
     return { ...pass, limitMs, tests: pass.report ? vitestTests(pass.report, top) : null }
   }
-  // A file that is new (added) has no base version to ask
   const existed = tests.filter((t) => t.status !== 'A').map((t) => t.path)
   let before = []
   let judged = tests.map((t) => t.path)
@@ -515,7 +343,6 @@ function revertStep(c) {
       return
     }
     before = named.tests
-    // A base file that does not load names none of its tests, so every test of it would count as new: it is left out
     for (const f of failuresOf(named.report, top).filter((x) => !x.name)) {
       judged = judged.filter((p) => p !== f.file)
       c.warnings.push({ check: 'revert', message: `${f.file}: its version at ${c.base} does not load with this pull request's other changes reverted (${f.line}), so which of its tests are new is not known: they were not judged.` })
@@ -529,8 +356,6 @@ function revertStep(c) {
     return
   }
   const loose = passingNewTests({ reverted: pass.tests, base: before })
-  // The stop reporter ends the run only at a new passing test: tests left pending with none such means it and this file named
-  // the tests differently, and the ones not run were not judged
   if (!loose.length && pass.tests.some((t) => t.status === 'pending')) {
     c.notRun('revert', `The changed tests (${judged.join(', ')})`, 'the run was ended early, yet no new test passed in it, so the tests it did not run were not judged')
     return
@@ -538,15 +363,9 @@ function revertStep(c) {
   for (const t of loose) {
     c.findings.push({ check: 'revert', message: `${t.file}: "${t.name}" passes with this pull request's other changes reverted to ${c.base}, so it protects nothing. Make it fail without the change, or exempt the revert check with the reason it cannot.` })
   }
-  // Failures, not "not passed": a skipped or todo test is neither, and a file that did not load fails with no test of its own
   if (!loose.length) c.notes.push(`${failuresOf(pass.report, top).length} test(s) of ${judged.length} changed file(s) fail without the change; no new test passes without it.`)
 }
 
-/**
- * Only a warning: the guards of {@link GUARDS_FILE} this branch (the whole stack) changes, against every open pull request,
- * merged in. A guard breaks another pull request through what that one adds, in files the guard's branch need not touch, so none
- * is passed over; a branch that changes no guard skips the step.
- */
 function guardsStep(c) {
   const declared = c.declared()
   if (declared.error) {
@@ -568,7 +387,6 @@ function guardsStep(c) {
     return
   }
   const guardsMs = Math.min(c.guardsLimitMs, c.left())
-  // How long the guards took in the revert check's run: the least one run of them needs
   const guardMs = c.revertReport ? filesRunMs(c.revertReport, c.top(), guards) : 0
   c.log(`Guard(s) ${guards.join(', ')}: against ${prs.length} open pull request(s), at most ${Math.round(guardsMs / 1000)} s`)
   const res = runGuards({ root: c.root, remote: c.remote, runId: c.runId, runners: c.runners, prs, head: c.at.head, guards: changed, makeWorktree: (commit) => c.worktree(commit, { linkOnly: true }), dropWorktree: (wt) => removeWorktree(wt, c.root), limitMs: guardsMs, now: c.now, log: c.log, check: c.check, needMs: guardMs, perPrMs: Math.max(GUARDS_PER_PR_MS, Math.ceil(guardMs * 1.5)) })
@@ -576,12 +394,6 @@ function guardsStep(c) {
   c.notes.push(`${guards.join(', ')} run against ${prs.length} open pull request(s): ${res.failing.length} would fail, ${res.skipped.length} skipped, ${res.unchecked.length} not reached.`)
 }
 
-/**
- * The steps of a run, in this order: the cheap ones first, so the common failure is known in seconds, and a run stops after the
- * first step that finds something. `checks` are the names an exemption and `--only` take; one dependency-cruiser run answers two.
- * The revert step puts the head's worktree back to the base: every step that reads the head comes before it, and it reads the
- * guards' declaration first for the guards step (c.declared).
- */
 const STEPS = [
   { name: 'lint', checks: ['lint'], run: lintStep },
   { name: 'tsc', checks: ['tsc'], run: tscStep },
@@ -594,7 +406,6 @@ const STEPS = [
   { name: 'guards', checks: ['guards'], run: guardsStep },
 ]
 
-/** Runs the steps of the checks `c` wants, each timed, until one finds something; then names the checks it did not run. */
 function runSteps(c) {
   const steps = STEPS.filter((s) => s.checks.some(c.want))
   for (const [i, s] of steps.entries()) {
@@ -602,7 +413,6 @@ function runSteps(c) {
     const found = c.findings.length
     const started = c.now()
     s.run(c)
-    // A tool an interrupt stopped fails like a finding: the interrupt is what is said, not that
     c.check()
     c.log(`${s.name}: ${Math.round((c.now() - started) / 1000)} s`)
     if (c.findings.length === found) continue
@@ -612,10 +422,6 @@ function runSteps(c) {
   }
 }
 
-/**
- * What each check held when a run found nothing, as a pull request's Verified names it; `heads` is how many heads tsc built, and
- * `warnings` the run's: the revert check's are the test files it left out, which its line must not claim.
- */
 const PASSED = {
   lint: () => 'lint on the changed files',
   tsc: (heads) => `tsc at ${heads} head(s)`,
@@ -631,19 +437,13 @@ const PASSED = {
   },
 }
 
-/** The checks a pull request can be exempted from, each with a reason, and `--only` runs. `main` is only ever a warning. */
 const CHECKS = STEPS.flatMap((s) => s.checks)
 
-/**
- * The pull request's tier: never a refusal. The review it needs, from the paths it changes over its base, by main's rules;
- * when they cannot be read it is deep, with a warning, so a broken rules file never lets a change through unreviewed.
- */
 function tierOf(root, at, warnings, runners) {
   try {
     const t = runners.tier({ root, base: at.base, head: at.head, rulesRef: at.main })
     return { name: t.tier, line: t.line, because: t.because.map((f) => f.path) }
   } catch (e) {
-    // tier.mjs starts git on its own (the board runs it as one file): its tool's end is read here
     if (endedByInterrupt(e)) throw new Error('interrupted')
     const t = unjudged(`the tier could not be read: ${String(e.message).trim()}`)
     warnings.push({ check: 'tier', message: `The tier could not be read, so it is deep: ${e.message}` })
@@ -651,35 +451,22 @@ function tierOf(root, at, warnings, runners) {
   }
 }
 
-/**
- * The warning, never a finding, for a head that does not contain main, or null: the merge queue merges main in anyway; what
- * matters is that a merge would not conflict.
- */
 function mainWarning(root, at, head, main) {
   try {
     git(root, ['merge-base', '--is-ancestor', at.main, at.head])
     return null
-  } catch {
-    // not an ancestor: said below
-  }
+  } catch {}
   const behind = git(root, ['rev-list', '--count', `${at.head}..${at.main}`]).trim()
   let conflicts = []
   try {
     git(root, ['merge-tree', '--write-tree', '--name-only', '--no-messages', at.main, at.head])
   } catch (e) {
-    // Exit 1: the tree's id, then one conflicted file a line
     conflicts = String(e.stdout ?? '').trim().split('\n').slice(1).filter(Boolean)
   }
   const merge = conflicts.length ? ` A merge conflicts in: ${conflicts.join(', ')}: rebase or merge before it lands.` : ''
   return { check: 'main', message: `${head} does not contain ${main}: ${behind} commit(s) behind. The merge queue merges it in; checked without it.${merge}` }
 }
 
-/**
- * Runs the checks; answers { ok, findings, warnings, exempted, notes, heads, head, tier }. A finding fails the run; a warning does
- * not. `exempt` maps a check of {@link CHECKS} to the reason it is not run; `only`, when not empty, names the checks to run.
- * `runners` replaces the tools (tests); `log` hears progress, and each step's time. A tool an interrupt ended (scripts/interrupts.mjs)
- * stops the run at the next check, with the error `interrupted`.
- */
 export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = [], remote = 'origin', fetch = true, exempt = {}, only = [], runId = `${process.pid}-${Date.now()}`, runners = realRunners, log = () => {}, guardsLimitMs = GUARDS_LIMIT_MS, limitMs = TOTAL_LIMIT_MS, now = Date.now } = {}) {
   const interruptsAtStart = interruptsSoFar()
   const root = resolve(git(cwd, ['rev-parse', '--show-toplevel']).trim())
@@ -710,20 +497,14 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
   const exempted = Object.entries(exempt).map(([check, reason]) => ({ check, reason: String(reason).trim() }))
   const deadline = now() + limitMs
   const left = () => deadline - now()
-  /**
-   * Says a check did not run (it must never read as passed). Every check but the guards is a finding then, so open_pr refuses
-   * unless it is exempted with a reason, as for a failure; the guards are only ever a warning.
-   */
   const notRun = (check, what, why) =>
     (check === 'guards' ? warnings : findings).push({ check, message: `${what}: not run: ${why}.${check === 'guards' ? '' : ` Run it again, or exempt ${check} with the reason it cannot run.`}` })
-  /** True (and says so) when `what` cannot start with the time that is left. */
   const outOfTime = (check, what) => {
     if (left() >= PHASE_MIN_MS) return false
     notRun(check, what, `out of time (${Math.max(0, Math.round(left() / 1000))} s of the ${Math.round(limitMs / 1000)} s left)`)
     return true
   }
   let tier = null
-  // `passed`: what the checks that ran held, when they found nothing; none when nothing was checked
   const answer = (heads, checked = true) => ({
     ok: findings.length === 0,
     findings,
@@ -753,7 +534,6 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
   for (const name of stack) refs.push({ sha: sha(name), name })
   const heads = stackHeads({ commits, refs, head: { sha: at.head, name: head } })
 
-  // The run's folder, with who owns it, so a run that dies halfway is cleaned up by the next (sweepStale) or by --cleanup
   const dir = runDir(runId)
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'owner.json'), `${JSON.stringify({ pid: process.pid, root })}\n`)
@@ -768,11 +548,9 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
     return wt
   }
   let topWt = null
-  // The head's worktree, made by the first step that reads it
   const top = () => (topWt ??= worktree(at.head))
   let cruised = null
   let declared = null
-  // Against where the head left the base, not the base's tip: what the base gained since is not this pull request's
   const fork = git(root, ['merge-base', at.base, at.head]).trim()
   const forkMain = git(root, ['merge-base', at.main, at.head]).trim()
   let listed
@@ -780,10 +558,8 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
     root, remote, base, at, runId, runners, log, now, guardsLimitMs, findings, warnings, notes, want, left, notRun, outOfTime, commits, worktree, fork,
     heads,
     top,
-    // dependency-cruiser's JSON of the head, run once for the steps that read it (dependency-cruiser, quality)
     cruise: () => (cruised ??= runners.depcruise(top())),
     forkMain,
-    // The guards the head declares, and the ones the branch (the whole stack) changes; `{ error }` when they could not be read
     declared: () => {
       if (!declared) {
         const wt = top()
@@ -795,9 +571,7 @@ export function prePr({ cwd = process.cwd(), head = 'HEAD', base, main, stack = 
       }
       return declared
     },
-    // What the pull request changes over its base
     changed: nameStatus(root, fork, at.head),
-    // The open pull requests, read once for the checks that look at them
     openPrs: () => (listed ??= listOpenPrs(runners.gh, root)),
     names: new Set(heads.flatMap((h) => h.names).flatMap((n) => [n, n.replace(`${remote}/`, ''), n.replace(/^refs\/centralu-pre-pr\/[^/]+\//, '')])),
     check: () => {
@@ -839,16 +613,12 @@ export function parseArgs(argv) {
 
 function main() {
   let o
-  // Ctrl-C reaches the tool running now, which ends: the run knows the interrupt by that (prePr), removes its folder and exits.
-  // Handled, the signal does not end this process first; the handler runs only once the synchronous run is over, which an
-  // interrupt between two tools reaches as well
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(signal, () => (process.exitCode = 130))
   try {
     o = parseArgs(process.argv.slice(2))
     if (o.cleanup !== undefined) {
       const root = resolve(git(process.cwd(), ['rev-parse', '--show-toplevel']).trim())
       const left = removeRun(runDir(o.cleanup), root)
-      // Also what runs killed earlier left without a folder to find it by
       sweepGuardRefs(root)
       for (const l of left) console.error(`Left ${l}.`)
       process.exitCode = left.length ? 2 : 0

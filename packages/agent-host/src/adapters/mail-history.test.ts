@@ -3,12 +3,6 @@ import { oldWake, type OldWakeItem } from '../mail/mail.test-helpers.js'
 import { __setSessionApiForTest, readClaudeHistory } from './claude/history.js'
 import { turnsToHistory } from './codex/history.js'
 
-/**
- * A mail wake is the CLI's input, so the tool's record holds it as a user turn (docs/plans/mailbox.md §9.2). Read back after a
- * restart it must not come out as the person's words: the host writes no user row for a delivery, and `read_session` and `recall`
- * would say the person wrote what a session did.
- */
-
 afterEach(() => __setSessionApiForTest(undefined))
 
 const T1 = 'hub-aaaaaaaa.t_01J00000000000000000000001'

@@ -1,14 +1,8 @@
 type Waiting<T> = { resolve: (v: T) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
 
-/**
- * Requests waiting for an answer, by id. A timer goes with its request however it settles, or it keeps a closure alive
- * for the full bound. Timers are unref'd:
- * a wait never keeps the host running.
- */
 export class PendingRequests<T = unknown> {
   private readonly waiting = new Map<string, Waiting<T>>()
 
-  /** `timeout` as a function makes an error that can carry a code or `retryable` */
   wait(id: string | number, timeoutMs: number, timeout: string | (() => Error)): Promise<T> {
     const key = String(id)
     return new Promise<T>((resolve, reject) => {
@@ -20,7 +14,6 @@ export class PendingRequests<T = unknown> {
     })
   }
 
-  /** False when nothing waits for it (answered, timed out, or never asked) */
   resolve(id: string | number, value: T): boolean {
     const w = this.take(id)
     w?.resolve(value)

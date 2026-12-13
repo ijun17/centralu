@@ -8,11 +8,6 @@ import { formatChangedCount } from '../../../app/format.js'
 import { useLoad } from '../../../app/useLoad.js'
 import { useStore } from '../../../store/store.js'
 
-/**
- * The archive confirmation: says plainly what goes and what stays. Sounding scarier than it is ("cannot be undone")
- * would be untrue and would keep the person from cleaning up.
- */
-
 export function ConfirmDelete({
   sessionId,
   name,
@@ -24,35 +19,22 @@ export function ConfirmDelete({
   sessionId: string
   name: string
   tool: ToolName
-  /** Archive for sure: the person has seen what the archive drops, or the host has nothing to list or to decide */
   onConfirm: (deleteWorktree: boolean, deleteExternal: boolean) => void
-  /** The host archived it (or could not) on the first Archive: nothing is left to ask */
   onDone: () => void
   onCancel: () => void
 }) {
   const platform = usePlatform()
   const toolLabel = useToolMeta(tool).label
-  /*
-   * Both choices apply when it is deleted for good from Settings → Archive (#204). The tool's file defaults to deleted:
-   * the person means to clean up. Off, the notice in the same spot says it stays; the two are never shown together.
-   */
   const [fileChosen, setDeleteExternal] = useState(true)
-  // A file the host cannot delete is neither offered nor promised (a tool with no delete for it, or one this build does not run)
   const deletesFile = useDeletesConversationFile(tool)
   const deleteExternal = deletesFile && fileChosen
 
-  // Asked as the dialog opens: only the filesystem knows if it is dirty. Until (or unless) the host answers, nothing is said
   const wt = useLoad(() => platform.agents.worktreeStatus(sessionId), [platform, sessionId]).data ?? null
   const [deleteWorktree, setDeleteWorktree] = useState(false)
-  /*
-   * What archiving loses for good (#1512, #1589, #1595), read as the dialog opens. Archive never waits for it: if it has not
-   * come, the store asks again as it moves the session, and what it finds shows here for the next Archive to confirm.
-   */
   const read = useLoad(() => platform.agents.archiveLosses(sessionId), [platform, sessionId]).data
   const [found, setFound] = useState<string[]>([])
   const losses = found.length > 0 ? found : (read ?? [])
   const asking = useRef(false)
-  // A dialog closed while the host is asked means "no more": its answer moves nothing
   const open = useRef(true)
   useEffect(() => {
     open.current = true
@@ -61,9 +43,7 @@ export function ConfirmDelete({
     }
   }, [])
   const archive = () => {
-    // One question to the host at a time
     if (asking.current) return
-    // Seen by the person: confirmed in one step
     if (losses.length > 0) return onConfirm(deleteWorktree, deleteExternal)
     asking.current = true
     void useStore
@@ -83,7 +63,6 @@ export function ConfirmDelete({
         <p className="text-md text-ink">Archive this session?</p>
         <p className="mt-1.5 truncate text-sm text-ink-muted">{name}</p>
         {losses.length > 0 && (
-          // Opens in place (cc-expand, 180ms; none under reduced motion), no press: the answer arrives after the dialog
           <div className="cc-expand mt-2 grid">
             <div className="min-h-0 overflow-hidden">
               <div className="rounded-md border border-danger bg-danger-bg px-2 py-1.5 text-xs leading-body text-ink" data-testid="delete-losses">
@@ -131,9 +110,6 @@ export function ConfirmDelete({
           <span>Delete the {toolLabel} conversation file too, when deleted for good</span>
         </label>}
 
-        {/*
-          Kept by default: hours of an agent's work may sit there, so deleting it is opted into after reading the loss
-        */}
         {wt && (
           <div className="mt-3 rounded-md border border-line bg-surface-raised p-2.5" data-testid="delete-worktree">
             <p className="text-xs text-ink-muted">
@@ -143,7 +119,7 @@ export function ConfirmDelete({
             {wt.dirty && (
               <p className="mt-1 text-xs text-ink" data-testid="worktree-dirty">
                 {wt.unknown
-                  ? // git did not answer: not known to be clean is not clean (#850)
+                  ?
                     'Its changes could not be counted. Uncommitted work in it would be lost once it is deleted.'
                   : `${formatChangedCount(wt.changedFiles, wt.more)} uncommitted ${wt.changedFiles === 1 && !wt.more ? 'change' : 'changes'} would be lost once it is deleted.`}
               </p>

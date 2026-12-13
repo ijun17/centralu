@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { autocompleteKeyAction, isComposerSendKey, type ComposerKey } from './composerKeys.js'
 
-/**
- * With the setting off, Enter sends and Shift+Enter breaks the line, **exactly as a chat composer's default**,
- * and with it on, Enter must never be read as send. Both are pinned down here as values — how
- * it actually behaves in a real composer lives in e2e (control-composer.spec.ts and control-settings.spec.ts).
- */
 const key = (over: Partial<ComposerKey> = {}): ComposerKey => ({
   key: 'Enter',
   shiftKey: false,
@@ -49,11 +44,6 @@ describe('isComposerSendKey — with the setting on', () => {
   })
 })
 
-/**
- * The rule left behind by #12 and #38. While composing, nothing sends **regardless of the
- * setting** — including Cmd+Enter for someone who turned it on. A setting turned on to stop a
- * half-formed character from going out must not itself cause exactly that.
- */
 describe('isComposerSendKey — while the IME is composing a character', () => {
   it('plain Enter does not send even with the setting off', () => {
     expect(isComposerSendKey(key({ composing: true }), false)).toBe(false)

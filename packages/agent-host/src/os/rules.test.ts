@@ -24,15 +24,8 @@ import {
   type OsFamily,
 } from './rules.js'
 
-/**
- * The OS family's rules (#1599, docs/plans/os-layer.md §7.1), for both families on whatever OS this runs: paths and their
- * case, PATH lookup, the environment's case. Properties over generated paths and names; `real.test.ts` holds what Node
- * itself answers to the same rules on the real OS.
- */
-
 const FAMILIES: OsFamily[] = ['windows', 'posix']
 
-/** An absolute path of the family: a drive or `/`, and some names */
 function absolute(r: Rng, family: OsFamily, depth = r.int(0, 5)): string {
   const names = Array.from({ length: depth }, () => name(r))
   return family === 'windows'
@@ -40,7 +33,6 @@ function absolute(r: Rng, family: OsFamily, depth = r.int(0, 5)): string {
     : posix.join('/', ...names)
 }
 
-/** The same path written another way the family reads as the same: `/` for `\`, a trailing separator, `.` segments */
 function respelled(r: Rng, p: string, family: OsFamily): string {
   let s = p
   if (family === 'windows') s = [...s].map((c) => (c === '\\' && r.bool() ? '/' : c)).join('')
@@ -89,7 +81,6 @@ describe('paths by the family’s rules', () => {
         ({ root, child, sibling, below }) => {
           expect(isInside(root, child, family)).toBe(true)
           expect(isInside(root, sibling, family)).toBe(false)
-          // Not inside what is inside it, unless it is the same
           expect(isInside(child, root, family)).toBe(below === 0)
         },
       )
@@ -117,8 +108,6 @@ describe('paths by the family’s rules', () => {
   }
 
   it('windows: two names are one path exactly when NTFS reads them as one (not by JavaScript case)', () => {
-    // Letters that look alike or that JavaScript folds together, swapped at random: k, K and the Kelvin sign; ı and I;
-    // ß and S; µ and Greek Μ; é, É and e
     const groups = [
       ['k', 'K', '\u212a'],
       ['ı', 'I'],
@@ -140,7 +129,6 @@ describe('paths by the family’s rules', () => {
         expect(samePath(`/d/${a}`, `/d/${b}`, 'posix')).toBe(a === b)
       },
     )
-    // One character never becomes two, and the folded form sorts as NTFS lists (`_` after `Z`)
     expect(foldCase('ß', 'windows')).toBe('ß')
     expect(
       ['_', 'a', 'Z'].sort((x, y) => (foldCase(x, 'windows') < foldCase(y, 'windows') ? -1 : 1)),
@@ -164,10 +152,6 @@ describe('paths by the family’s rules', () => {
   })
 })
 
-/*
- * #2160: three copies read `~` three ways. Kept: `~\` is the home on Windows only (OpenSSH, #849), and what follows is
- * joined below the home (a resolve let `~//etc` name `/etc`); `~user` is no home path anywhere
- */
 describe('a leading ~ by the family’s rules', () => {
   it.each([
     ['posix', '~', '/home/me', '/home/me'],
@@ -272,7 +256,6 @@ describe('the environment and PATH by the family’s rules', () => {
     expect(find('codex', '/windir/')).toBeNull()
     there.add('/usr/local/bin/opencode')
     expect(find('opencode', '/mnt/')).toBe('/usr/local/bin/opencode')
-    // Only a drive letter's folder is Windows': with `root = /` drives are `/c/…`, and `/usr`, `/mnt/wsl`, `/mnt/data` stay Linux's
     const first = (PATH: string, drives: string) => findOnPath('tool', { PATH }, 'posix', () => true, { windowsDrives: drives })
     expect(first('/c/npm:/usr/bin', '/')).toBe('/usr/bin/tool')
     expect(first('/mnt/c:/mnt/wsl/bin', '/mnt/')).toBe('/mnt/wsl/bin/tool')
@@ -350,7 +333,6 @@ describe('Windows path forms Win32 opens as one path', () => {
     expect(samePath('\\\\?\\UNC\\s\\sh\\x', '\\\\s\\sh\\x', 'windows')).toBe(true)
     expect(samePath('\\\\?\\unc\\s\\sh', '\\\\s\\sh', 'windows')).toBe(true)
     expect(isInside('\\\\?\\C:\\x', 'C:\\x\\y', 'windows')).toBe(true)
-    // Node reads `y.` and `y` as two files, so a sibling folder `proj.` is not inside `proj`
     expect(samePath('C:\\x\\y.', 'C:\\x\\y', 'windows')).toBe(false)
     expect(isInside('C:\\work\\proj', 'C:\\work\\proj.\\secret', 'windows')).toBe(false)
     expect(isInside('C:\\work\\proj', 'C:\\work\\proj \\secret', 'windows')).toBe(false)

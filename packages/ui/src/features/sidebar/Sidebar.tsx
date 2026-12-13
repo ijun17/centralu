@@ -17,24 +17,18 @@ import { ProjectBlock } from './project/ProjectBlock.jsx'
 import { UserApps } from './apps/UserApps.jsx'
 import { AddProjectMachines } from './menus/AddProjectMachines.jsx'
 
-/** The observation lane — high density, using as little space as possible (docs/architecture.md design principle 1) */
 export function Sidebar() {
-  // One list across machines (#734), in the hub's order; a linked machine's project carries its machine's badge. A place
-  // is drawn inside the project it was made of (#2677), so it has no block of its own while that project is listed
   const projectIds = useStore((s) => blockProjectIds(s.projects).join(','))
   const ids = projectIds ? projectIds.split(',') : []
-  // Whether the host's first lists have arrived since this window opened; a later reconnect keeps what is shown
   const listed = useStore((s) => s.workspaceReady)
   const machineIds = useStore((s) => Object.keys(s.machines).join(','))
   const machines = machineIds ? machineIds.split(',') : []
   const [addingOn, setAddingOn] = useState<string | null>(null)
-  /** The Add project button's machine choice (#734), open once a machine is linked */
   const [choosing, setChoosing] = useState(false)
   const addAnchor = useRef<HTMLSpanElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const width = useStore((s) => s.sidebarWidth)
   const setSidebarWidth = useStore((s) => s.setSidebarWidth)
-  // The minimum width is in real pixels, whatever the text zoom
   const zoom = useTextZoom()
   const platform = usePlatform()
   const addProject = useStore((s) => s.addProject)
@@ -53,7 +47,6 @@ export function Sidebar() {
   }
 
   return (
-    // Only the project list scrolls (#988): the resize handle, an absolute child, would scroll away with the rows
     <aside
       className="relative flex h-full shrink flex-col overflow-hidden border-r border-line bg-surface-side"
       style={{ width, minWidth: SIDEBAR_MIN / zoom, ...SIDEBAR_VARS }}
@@ -68,28 +61,16 @@ export function Sidebar() {
         testId="sidebar-resize"
       />
       <div className="shrink-0">
-        {/* The palette hangs from wherever this field is measured to be (SearchField) */}
         <div className="px-2 pt-2">
           <SearchField />
         </div>
         <AssistantButton />
         <GridButton />
       </div>
-      {/*
-        The list keeps room for about two rows however short the window (#988); the bottom area gives way first
-      */}
-      {/*
-        The ways a project comes to be, as icons over the list: an existing folder or a new app. No "New folder as a
-        project": the file manager or an agent makes the folder, then it is added.
-      */}
       <div className="mt-4 flex shrink-0 items-center gap-0.5 pb-1 pl-4 pr-2" data-testid="sidebar-projects-head">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-faint">Projects</span>
         <span ref={addAnchor} className="flex">
           <IconButton
-            /*
-             * The app's one folder picker. With a machine linked it first asks where (#734); a linked machine's folder is
-             * typed, as the picker cannot see its disk.
-             */
             label="Add a folder as a project"
             onClick={() => {
               if (machines.length > 0) setChoosing((v) => !v)
@@ -104,15 +85,8 @@ export function Sidebar() {
           </IconButton>
         </span>
       </div>
-      {/*
-        The bar is drawn over the list (OverlayScrollbar): a native one would shift every row as the list outgrows the
-        window. The thumb stands 4px in, clear of the resize handle (w-1) on the same edge.
-      */}
       <div className="relative flex min-h-[4.5rem] flex-1 flex-col">
         <div ref={listRef} className="cc-scroll-overlay min-h-0 flex-1 overflow-y-auto" data-testid="sidebar-projects">
-          {/*
-            Until the first lists arrive the list is not known to be empty, so a skeleton, not "No projects yet"
-          */}
           {ids.length === 0 && !listed ? (
             <SidebarSkeleton />
           ) : ids.length === 0 ? (
@@ -134,9 +108,6 @@ export function Sidebar() {
           <OverlayScrollbar scrollRef={listRef} testId="sidebar-scrollbar" />
         </div>
       </div>
-      {/*
-        The user-folder apps still listed (#1141), capped so they cannot push the list off screen
-      */}
       <div
         className="max-h-[45%] min-h-0 shrink overflow-y-auto border-t border-line empty:hidden"
         data-testid="sidebar-bottom"
@@ -159,7 +130,6 @@ export function Sidebar() {
   )
 }
 
-/** Two projects' shape while the first lists are read: a name line over two session rows each */
 function SidebarSkeleton() {
   return (
     <div

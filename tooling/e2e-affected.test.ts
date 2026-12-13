@@ -7,15 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { changedFiles, changedFilesOf, configOf, configReached, engineOutput, mergeBase, noSpecLines, reachesScreen, readListing, runAffected, specFilter, specsReaching, unseenByImports, withoutShard, type Engine, type Listing } from './e2e-affected.js'
 import { NO_GIT_MAINTENANCE } from './git-fixture.test-helpers.js'
 
-/* `pnpm e2e --affected` (tooling/e2e-affected.ts): which specs, and what a run that picks none says. */
-
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.resetModules()
 })
 
-/** A temporary folder, removed after `body` */
 function inTemp<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), 'cc-e2e-affected-'))
   try {
@@ -25,7 +22,6 @@ function inTemp<T>(body: (dir: string) => T): T {
   }
 }
 
-/** Writes `files` (path → text) under `dir` */
 function write(dir: string, files: Record<string, string>): void {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
@@ -34,7 +30,6 @@ function write(dir: string, files: Record<string, string>): void {
 }
 
 describe('the affected specs', () => {
-  // #2729: a CI batch names its changed files, and each of a job's shards runs its share of the same picked specs
   it("reads CI's changed files, and lists every spec whatever shard the command names", () => {
     expect(changedFilesOf('["e2e/a.ts","packages/x.ts"]')).toEqual(['e2e/a.ts', 'packages/x.ts'])
     expect(changedFilesOf('[]')).toEqual([])
@@ -50,13 +45,10 @@ describe('the affected specs', () => {
   it.each([
     ['e2e', 'darwin', undefined, ['chromium', 'webkit']],
     ['e2e', 'linux', undefined, ['chromium', 'webkit']],
-    // A name that is no engine is not one: the mixed run
     ['e2e', 'darwin', 'firefox', ['chromium', 'webkit']],
-    // Playwright's WebKit on Windows cannot drag (#2022), so an unset run there is Chromium's (e2e/engine.ts)
     ['e2e', 'win32', undefined, ['chromium']],
     ['e2e', 'darwin', 'chromium', ['chromium']],
     ['e2e', 'win32', 'webkit', ['webkit']],
-    // ux numbers compare only within one engine, the desktop app's (e2e/ux/engine.ts)
     ['ux', 'darwin', undefined, ['webkit']],
     ['ux', 'linux', undefined, ['webkit']],
     ['ux', 'win32', undefined, ['chromium']],
@@ -65,8 +57,6 @@ describe('the affected specs', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     vi.stubEnv('E2E_BROWSER', named)
     const { default: config } = await (suite === 'ux' ? import('../e2e/ux/playwright.config.js') : import('../e2e/playwright.config.js'))
-    // The listing carries the config's metadata as it is (a real `--list --reporter=json` of the ux config on Windows:
-    // `"metadata":{"e2eBrowser":"chromium"}`), and no project's browserName
     expect(readListing(JSON.stringify({ config: { rootDir: '/repo/e2e', metadata: config.metadata }, suites: [] }))).toEqual({ specs: [], engines })
   })
 
@@ -83,14 +73,12 @@ describe('the affected specs', () => {
     const reached = (config: string, ...changed: string[]) => configReached(join(root, config), changed.map((f) => join(root, f)), root).map((f) => relative(root, f).split(sep).join('/'))
     const e2e = 'e2e/playwright.config.ts'
     expect(reached(e2e, e2e)).toEqual([e2e])
-    // What it imports, its setup and what that imports, its teardown, its reporter, and the script its web servers' commands name
     expect(reached(e2e, 'e2e/engine.ts')).toEqual([e2e])
     expect(reached(e2e, 'e2e/warm-engine.ts')).toEqual(['e2e/warm-engine.ts'])
     expect(reached(e2e, 'e2e/browser-sandbox.ts')).toEqual(['e2e/warm-engine.ts'])
     expect(reached(e2e, 'e2e/web-server-report.ts')).toEqual(['e2e/web-server-report.ts'])
     expect(reached(e2e, 'e2e/flaky-report.ts')).toEqual(['e2e/flaky-report.ts'])
     expect(reached(e2e, 'scripts/e2e-web-server.mjs')).toEqual(['scripts/e2e-web-server.mjs'])
-    // Not a spec, a fixture, the window's code, or a package the reporter takes a helper from
     expect(reached(e2e, 'e2e/grid.spec.ts', 'e2e/fixtures/usage-donut-gap.ts', 'packages/ui/src/App.tsx', 'packages/protocol/src/index.ts')).toEqual([])
     expect(reached('e2e/ux/playwright.config.ts', 'e2e/ux/reporter.ts', 'e2e/ux/klm.ts')).toEqual(['e2e/ux/reporter.ts'])
     expect(reached('e2e/no-such.config.ts', 'e2e/engine.ts')).toEqual([])
@@ -118,7 +106,6 @@ describe('the affected specs', () => {
   })
 
   it("are the files of Playwright's JSON listing, by its top-level suites, not by the file a test is defined in", () => {
-    // Trimmed from a real `--list --reporter=json` of Playwright 1.62.1: the spec's test is defined in its fixture
     const root = join(tmpdir(), 'repo', 'e2e')
     const listing = {
       config: { rootDir: root.split('\\').join('/'), metadata: { e2eBrowser: 'chromium' }, version: '1.62.1' },
@@ -149,7 +136,6 @@ describe('the affected specs', () => {
     expect(readListing(JSON.stringify(listing))).toEqual({ specs: [join(root, 'usage-donut-gap.spec.ts'), join(root, 'grid.spec.ts')], engines: ['chromium'] })
     expect(readListing(JSON.stringify({ ...listing, suites: [] }))).toEqual({ specs: [], engines: ['chromium'] })
     expect(readListing(JSON.stringify({ ...listing, config: { ...listing.config, metadata: {} } }))).toEqual({ why: 'the config names no engine (metadata.e2eBrowser: chromium, webkit or mixed)' })
-    // A spec that does not load is an error of the listing, not a spec less
     expect(readListing(JSON.stringify({ ...listing, errors: [{ message: "Error: Cannot find module './gone'\nat x" }] }))).toEqual({ why: "Error: Cannot find module './gone'" })
     expect(readListing('Error: no config')).toEqual({ why: 'the listing is not JSON' })
     expect(readListing(JSON.stringify({ suites: [] }))).toEqual({ why: 'the listing names no rootDir or suites' })
@@ -174,17 +160,14 @@ describe('the affected specs', () => {
       const specs = ['donut.spec.ts', 'donut-webkit.spec.ts', 'theme.spec.ts', 'lone.spec.ts'].map((f) => join(repo, 'e2e', f))
       const picked = (...changed: string[]) => specsReaching(specs, changed.map((f) => join(repo, f)), repo).map((f) => f.slice(join(repo, 'e2e').length + 1))
       expect(picked('e2e/fixtures/donut.ts')).toEqual(['donut.spec.ts', 'donut-webkit.spec.ts'])
-      // Through a helper and a workspace package's source, by tsconfig's paths
       expect(picked('packages/theme/src/ink.ts')).toEqual(['theme.spec.ts'])
       expect(picked('e2e/lone.spec.ts', 'docs/a.md')).toEqual(['lone.spec.ts'])
-      // node_modules is not the repository's own: a change there picks nothing
       expect(picked('node_modules/@playwright/test/index.d.ts')).toEqual([])
       expect(picked()).toEqual([])
       if (process.platform === 'win32') expect(picked('E2E/Fixtures/Donut.ts')).toEqual(['donut.spec.ts', 'donut-webkit.spec.ts'])
     })
   })
 
-  // #2740 review: a file read by its path is not followed by the import walk, so a changed file that is not code makes every spec affected
   it('are every spec when a changed file is not code', () => {
     expect(unseenByImports(['e2e/lone.spec.ts', 'tooling/x.ts'])).toBe(false)
     expect(unseenByImports(['e2e/lone.spec.ts', 'e2e/fixtures/answers.golden.txt'])).toBe(true)
@@ -226,7 +209,6 @@ describe('the affected specs', () => {
       git('checkout', '-q', 'feat')
       expect(mergeBase(repo)).toBe(fork)
       expect(mergeBase(repo, 'origin/nothing')).toBeNull()
-      // The files that differ, the uncommitted and the untracked ones too, and CI's answer for them
       expect(changedFiles(fork, repo)).toEqual([])
       expect(reachesScreen(changedFiles(fork, repo), repo)).toBe(false)
       write(repo, { 'docs/a.md': 'a\n' })
@@ -240,7 +222,6 @@ describe('the affected specs', () => {
       git('commit', '-q', '-m', 'both')
       expect(changedFiles(fork, repo)).toEqual(['docs/a.md', 'packages/ui/src/a.ts'])
       expect(() => changedFiles('not-a-commit', repo)).toThrow()
-      // An answer that cannot be had says yes
       expect(reachesScreen(['docs/a.md'], join(repo, 'no-such-folder'))).toBe(true)
     })
   })
@@ -291,7 +272,6 @@ describe('one --affected run', () => {
     })
     expect(await affected({ codes: { chromium: 1, webkit: 2 } })).toMatchObject({ code: 1, ran: [['chromium', [A]], ['webkit', [A]]] })
     expect(await affected({ codes: { webkit: 2 } })).toMatchObject({ code: 2 })
-    // An engine whose listing leaves the spec out (a twin, a WebKit-only spec) runs nothing
     expect(await affected({ listed: { webkit: { specs: [B], engines: ['webkit'] } } })).toMatchObject({ code: 0, ran: [['chromium', [A]]], said: ['e2e: 1 affected spec(s) in chromium: a.spec.ts', 'e2e: no affected spec runs in webkit'] })
   })
 
@@ -325,7 +305,6 @@ describe('one --affected run', () => {
 
   it('fails, and starts no engine, when a listing fails', async () => {
     expect(await affected({ listed: { webkit: { why: "Error: Cannot find module './gone'" } } })).toMatchObject({ code: 1, ran: [], said: ["e2e: the specs in webkit could not be listed: Error: Cannot find module './gone'"] })
-    // The command's own listing, which names the engines, before the config is asked
     const why = 'the config names no engine (metadata.e2eBrowser: chromium, webkit or mixed)'
     expect(await affected({ first: { why }, config: ['e2e/warm-engine.ts'] })).toEqual({ code: 1, ran: [], said: [`e2e: the specs could not be listed: ${why}`], lists: [null] })
   })

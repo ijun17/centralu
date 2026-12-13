@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Grants, type GrantQuery } from './grants.js'
 
-/**
- * The decision order every tool's approvals pass (`grants.ts`, session-core.md §2.7): which step wins when two would
- * answer, what `auto` answers per tool, and that the answer is given at once.
- */
-
 const call = (q: Partial<GrantQuery> = {}): GrantQuery => ({ auto: false, alwaysAllowKey: '', ...q })
 
 describe('the decision order (core/grants.ts)', () => {

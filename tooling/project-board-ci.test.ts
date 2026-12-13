@@ -24,18 +24,7 @@ import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js
 import { SLOW } from './test-timing.js'
 import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
 
-// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
 useWarmProcessTable()
-
-/**
- * ci_status and mark_ready of the project board app (#386). First the decisions as pure
- * functions (ci.mjs), then the app itself, run by the real external-app runtime against a fake `gh`
- * on PATH that answers the REST and `gh pr` calls the tools make and records every merge it is asked
- * for. No real pull request is ever merged here.
- *
- * Why the rule matters: on 2026-10-05 a merge script read "no checks reported yet" as "nothing
- * pending, nothing failed" and merged #380 before its CI had started.
- */
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url))
 
@@ -55,11 +44,6 @@ describe('which checks a workflow requires', () => {
   it("reads this repository's build workflow as the check names CI reports, matrix rows filled in", () => {
     const text = readFileSync(join(REPO_ROOT, '.github/workflows/build.yml'), 'utf8')
     const w = workflowCheckNames(text)
-    // The names `gh pr checks` showed for #415, without the discord-notify job, plus the content
-    // verifier's two rows (#440), the keeper's Linux job (#350) and the host's tests on the remote's pinned Node
-    // (remote-hub.md §10.9), and the e2e suite's WebKit and Chromium shards with the report that merges them, and the
-    // job that says which of them a commit needs (their stand-ins report the same names), and the Windows unit
-    // tests' shards beside `windows tests` (#1035; four since #2697), the remote Node's three Windows shards (#2697), and the fail fast that cancels a manual run after verify (#1222), and the host's tests on macOS (#1704; two shards since #2167), and verify's test shards (#2153)
     expect([...w.names].sort()).toEqual([
       'changes',
       'content verify (macos-15)',
@@ -150,7 +134,6 @@ describe('what the reported checks add up to', () => {
     const r = evaluateChecks({ required: REQUIRED, reported: [...allPassed(), run('notify', 'failure')] })
     expect(r.verdict).toBe('green')
     expect(r.counts).toEqual({ passed: 3, failed: 0, cancelled: 0, pending: 0, missing: 0, total: 3 })
-    // A check outside the required set is shown, not counted
     expect(r.others.map((o: { name: string; state: string }) => `${o.name} ${o.state}`)).toEqual(['notify failed'])
   })
 
@@ -172,18 +155,15 @@ describe('what the reported checks add up to', () => {
     for (const c of ['failure', 'timed_out', 'action_required', 'startup_failure']) {
       expect(evaluateChecks({ required: ['verify'], reported: [run('verify', c)] }).verdict).toBe('failing')
     }
-    // Skipped and neutral pass, as they do for GitHub's own required checks
     expect(evaluateChecks({ required: ['verify', 'lint'], reported: [run('verify', 'skipped'), run('lint', 'neutral')] }).verdict).toBe('green')
   })
 
-  // #2311: a draft flip cancelled the run; #2257: a duplicate run on the head was cancelled by hand
   it('reads a cancelled check as cancelled, not failed: below a failure, above a check still running', () => {
     const cancelled = evaluateChecks({ required: REQUIRED, reported: [run('verify', 'cancelled'), run('linux-x64', 'success'), run('windows tests', 'success')] })
     expect(cancelled.verdict).toBe('cancelled')
     expect(cancelled.counts).toEqual({ passed: 2, failed: 0, cancelled: 1, pending: 0, missing: 0, total: 3 })
     expect(evaluateChecks({ required: REQUIRED, reported: [run('verify', 'cancelled'), run('linux-x64', 'failure'), run('windows tests', 'success')] }).verdict).toBe('failing')
     expect(evaluateChecks({ required: REQUIRED, reported: [run('verify', 'cancelled'), run('linux-x64', null)] }).verdict).toBe('cancelled')
-    // Not required: shown, not counted
     expect(evaluateChecks({ required: ['verify'], reported: [run('verify', 'success'), run('notify', 'cancelled')] }).verdict).toBe('green')
   })
 
@@ -193,16 +173,13 @@ describe('what the reported checks add up to', () => {
     expect(verdict([run('verify', 'success', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['green', 'green'])
     expect(verdict([run('verify', 'failure', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['failing', 'failing'])
     expect(verdict([run('verify', null, { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['pending', 'pending'])
-    // A skip is no result: a draft's run skipped the job a later run cancelled, and it must not read as passed
     expect(verdict([run('verify', 'skipped', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['cancelled', 'cancelled'])
     expect(verdict([run('verify', 'cancelled', { id: 1, at: at(8) }), run('verify', 'skipped', { id: 2, at: at(9) })])).toEqual(['green', 'green'])
-    // Between two of a kind the newest still counts: a cancelled rerun of a cancelled run, a pass after a failure
     expect(verdict([run('verify', 'cancelled', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })])).toEqual(['cancelled', 'cancelled'])
     expect(evaluateChecks({ required: ['verify'], reported: [run('verify', 'cancelled', { id: 1, at: at(8) }), run('verify', 'cancelled', { id: 2, at: at(9) })] }).rows[0].check.id).toBe(2)
     expect(verdict([run('verify', 'success', { id: 1, at: at(8) }), run('verify', 'failure', { id: 2, at: at(9) })])).toEqual(['failing', 'failing'])
   })
 
-  // GitHub lists a commit's check runs in no fixed order, so a history of three reports of one check must read the same in every order
   it('reads three reports of one check the same in every order GitHub may list them', () => {
     const at = (h: number) => `2026-10-05T${String(h).padStart(2, '0')}:00:00Z`
     const orders = <T,>(xs: T[]): T[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((rest) => [x, ...rest])))
@@ -234,10 +211,6 @@ describe('what the reported checks add up to', () => {
   })
 })
 
-/*
- * Two tiers of CI (2026-10-18): a pull request runs the quick tier, and a skipped job counts as passed, so a quick run
- * is green on every check it reports. Nothing lands from it: only a run where the full tier's check passed counts.
- */
 describe('which tier of CI ran on a commit', () => {
   const TIER = 'full tier'
   const of = (...reported: Check[]) => evaluateChecks({ required: [...REQUIRED, TIER], reported })
@@ -247,13 +220,9 @@ describe('which tier of CI ran on a commit', () => {
     expect(ranTier(of(run(TIER, 'skipped'), run('verify', 'success')), TIER)).toBe('quick')
     expect(ranTier(of(run('verify', 'success')), TIER)).toBeNull()
     expect(ranTier(of(run(TIER, null)), TIER)).toBeNull()
-    // A commit status of that name is not the job
     expect(ranTier(of({ kind: 'status', name: TIER, state: 'success' }), TIER)).toBeNull()
-    // The newest report counts: a full run on the branch after its quick run
     expect(ranTier(of(run(TIER, 'skipped', { at: '2026-10-18T01:00:00Z', id: 1 }), run(TIER, 'success', { at: '2026-10-18T02:00:00Z', id: 2 })), TIER)).toBe('full')
-    // Outside the required set (branch protection that does not name it) it still counts
     expect(ranTier(evaluateChecks({ required: REQUIRED, reported: [run(TIER, 'skipped'), ...allPassed()] }), TIER)).toBe('quick')
-    // A repository without tiers runs everything every time
     expect(ranTier(of(run('verify', 'success')), null)).toBe('full')
   })
 
@@ -305,7 +274,6 @@ describe('the squash commit message', () => {
   it("uses the caller's body, also without attribution lines", () => {
     const body = 'Why it changed.\n\nco-authored-by: Someone <a@b.c>\nGenerated with Codex\n\nRefs #386\n  Co-Authored-By: Claude <noreply@anthropic.com>'
     expect(squashMessage({ number: 42, title: 'fix: x', body, description })).toEqual({ subject: 'fix: x (#42)', body: 'Why it changed.\n\nRefs #386' })
-    // A line that only mentions the words keeps them
     expect(stripAttribution('The code generated with this tool is checked.')).toBe('The code generated with this tool is checked.')
   })
 
@@ -330,7 +298,6 @@ const VITEST_LOG = [
   .map(stamp)
   .join('\n')
 
-// Shaped like #368: code blocks with the failure lines, inline code for test names
 const KNOWN = [
   '### 1. keeper e2e: a swap target\'s host copy missing',
   '```',
@@ -352,35 +319,26 @@ describe("a failed job's log", () => {
     expect(firstFailure(log.map(stamp).join('\n'))).toEqual({ line: null, error })
   })
 
-  // 2026-10-21 (#1435): the browser install failed on a 403 from a package source; the artifact upload that runs after a
-  // failure then said "No files were found", and that was the line quoted as the first failure
   it('quotes the first error line of the step that failed first, not the upload that runs after a failure', () => {
     const log = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-webkit-install-403.txt'), 'utf8')
     expect(firstFailure(log)).toEqual({
       line: null,
       error: 'E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease 403 Forbidden [IP: 13.107.246.40 443]',
     })
-    // A step that failed with nothing but its exit code says that, and a later step's error is not quoted instead
     const bare = ['##[group]Run pnpm lint', 'src/a.ts', '##[error]Process completed with exit code 1.', '##[group]Run actions/upload-artifact@x', '##[error]No files were found with the provided path: blob-report.']
     expect(firstFailure(bare.map(stamp).join('\n'))).toEqual({ line: null, error: 'Process completed with exit code 1.' })
-    // An action that failed before any command ran: its own error
     expect(firstFailure(['##[group]Run actions/checkout@x', '##[error]fatal: could not read Username'].map(stamp).join('\n'))).toEqual({ line: null, error: 'fatal: could not read Username' })
   })
 
-  // 2026-10-24 (#1507): the runner was shut down under e2e (chromium 1/5) of the release bump; the tests it stopped
-  // under were reported failed after the shutdown line, and the first of them was quoted as the failure
   it("never names a test the runner's shutdown cut short: the shutdown is the failure", () => {
     const log = readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-runner-shutdown.txt'), 'utf8')
     const error = 'The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.'
     expect(firstFailure(log)).toEqual({ line: null, error })
     expect(cleanLog(log).join('\n')).not.toContain('archive.spec.ts:281')
-    // A test that failed before the shutdown is still the first failure
     const before = ['  ✘   3 [app] › e2e/a.spec.ts:5:1 › opens (1.0s)', ...cleanLog(log).slice(-4)].join('\n')
     expect(firstFailure(before).line).toContain('e2e/a.spec.ts:5:1')
   })
 
-  // Only the runner's own line cuts: a test that prints the same words (reading the fixture above, say) and then really fails
-  // keeps its failure and its quote
   it("cuts a log only at the runner's own shutdown line, followed by its cancellation; the same words in a test's output cut nothing", () => {
     const said = '##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped, or a manually started runner is canceled.'
     const tail = [' FAIL  unit  packages/a/a.test.ts > prints a log > is read', 'AssertionError: expected 1 to be 2', '##[error]Process completed with exit code 1.']
@@ -391,13 +349,10 @@ describe("a failed job's log", () => {
       expect(whole(log), printed).toBe(true)
       expect(firstFailure(log).line, printed).toContain('packages/a/a.test.ts')
     }
-    // At the start of a line, as a test that logs it prints it, but the step was not cancelled: it failed on its own
     const bare = logOf('##[group]Run pnpm test', said, ...tail)
     expect(whole(bare)).toBe(true)
     expect(firstFailure(bare).line).toContain('packages/a/a.test.ts')
-    // Another case, or another words, is not the runner's
     expect(whole(logOf('##[group]Run pnpm test', said.replace('The runner', 'the runner'), ...tail, '##[error]The operation was canceled.'))).toBe(true)
-    // The runner's own line cuts at the last one before the cancellation, whatever a test printed at the start of a line earlier
     const both = logOf('##[group]Run pnpm e2e', said, '  ✓   1 [app] › e2e/a.spec.ts:5:1 › opens (1.0s)', said, '  ✘   2 [app] › e2e/a.spec.ts:9:1 › closes (1.0s)', '##[error]The operation was canceled.')
     expect(cleanLog(both)).toHaveLength(4)
     expect(cleanLog(both).at(-1)).toBe(said)
@@ -409,7 +364,6 @@ describe("a failed job's log", () => {
     expect(failingStepText('nothing failed here')).toBe('')
   })
 
-  // #1699 (job 122750315759): the network is named only in the causes cargo chains under its error, after a run of retry warnings
   it('reads the failure of the step that failed first from its first error line, causes included, warnings before it left out', () => {
     const text = failureText(readFileSync(join(REPO_ROOT, 'tooling/fixtures/ci-log-crates-dns.txt'), 'utf8'))
     expect(text.split('\n')[0]).toMatch(/^error: failed to get `base64` as a dependency/)
@@ -466,12 +420,9 @@ describe("a failed job's log", () => {
   })
 })
 
-// --- The app, against a fake gh ---------------------------------------------------------------------
-
 const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
 const agent: AppCaller = { kind: 'session', sessionId: 's1' }
 
-/** How the fake gh answers (fake-gh.test-helpers.ts gives it args, stdin, st and save, and logs each call) */
 const FAKE_GH = String.raw`
 const out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v))
 const fail = (msg) => { process.stderr.write('gh: ' + msg + '\n'); process.exit(1) }
@@ -526,9 +477,7 @@ const ghRun = (name: string, conclusion: string | null, id: number) => ({
   started_at: '2026-10-05T08:00:00Z',
   app: { slug: 'github-actions' },
 })
-// A full run: the full tier's check passed (project.json ci.fullTier, build.yml's `full tier` job)
 const green = () => [ghRun('full tier', 'success', 10), ghRun('verify', 'success', 11), ghRun('windows tests', 'success', 12), ghRun('linux-x64', 'success', 13), ghRun('notify', 'success', 14)]
-// A pull request's quick run: what it ran passed, the full tier's check skipped, the full tier's jobs not reported
 const PR_BODY = '## Why\n\nBecause.\n\n## What changed\n\nThings.\n\n## Not exercised\n\nNothing.\n\n## Closes\n\nRefs #386\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
 
 function ghState(patch: Record<string, unknown> = {}) {
@@ -566,16 +515,12 @@ beforeEach(() => {
   gh = fakeGh(root, FAKE_GH, { inProcess: true })
 })
 
-// Waiting for the app trees can take a while on a loaded Windows machine: grace, kill, the process listing and
-// a taskkill per leftover, past the default 10 s hook limit (#1312)
 afterEach(async () => {
-  // Until the app and what it left running have ended: they run Node from this folder and write in it
   await rt?.dispose({ awaitTree: true })
   rt = null
   await removeFakeDir(root)
 }, 30_000 * SLOW)
 
-// A gh that the app was starting when the test ended its tree stays suspended on Windows, for ever (fake-gh.test-helpers.ts)
 afterAll(() => {
   endLeftoverFakes()
 }, 60_000 * SLOW)
@@ -587,7 +532,6 @@ function runtime(state: Record<string, unknown>) {
     dataRoot: join(root, 'data'),
     reservedIds: [],
     env: gh.env({}),
-    // The product's probe and call limits: a shorter one only adds a way to fail under load (#368)
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
@@ -625,19 +569,15 @@ describe('the project board app: ci_status', { timeout: 30_000 * SLOW }, () => {
       ].join('\n'),
     )
     expect(r.data.verdict).toBe('failing')
-    // Read-only: nothing merged, nothing deleted
     expect(ghCalls().filter((a) => a[1] === 'merge' || a.includes('DELETE'))).toEqual([])
   })
 
-  // The main guard comments on the known failures issue when a test passed its rerun (#1496), quoting the failing line. That is a
-  // pass, not a judgement: a later pull request failing the same test must not be told to rerun it because of it
   it("leaves the main guard's notes on the known failures issue out of what it matches a failure with", async () => {
     const failing = { checkRuns: [[ghRun('verify', 'success', 11), ghRun('windows tests', 'failure', 12), ghRun('notify', 'success', 14)]], issue: 'Known intermittent failures.' }
     const line = firstFailure(VITEST_LOG).line as string
     const note = `Intermittent failure: windows tests failed on main and passed when its failed jobs were rerun. The first failing line: "${line}"`
     runtime(ghState({ ...failing, issueComments: [`<!-- main-guard note -->\n${note}`] }))
     expect((await call('ci_status', { pr: 77 })).text).not.toContain('known intermittent failure?')
-    // The same words from a person are a known flake
     runtime(ghState({ ...failing, issueComments: [note] }))
     expect((await call('ci_status', { pr: 77 })).text).toContain('known intermittent failure? #368')
   })
@@ -715,7 +655,6 @@ describe('the project board app: ci_status', { timeout: 30_000 * SLOW }, () => {
   })
 
   it('counts a job the pull request itself adds as required, so its failure blocks the merge (#445)', async () => {
-    // #445 added a "content verify" job; read from main only, it was "not required" for that very pull request
     const headWorkflow = WORKFLOW + ['  content:', '    name: content verify', ''].join('\n')
     runtime(ghState({ headWorkflow, checkRuns: [[...green(), ghRun('content verify', 'failure', 15)]] }))
     const status = await call('ci_status', { pr: 77 })
@@ -729,7 +668,6 @@ describe('the project board app: ci_status', { timeout: 30_000 * SLOW }, () => {
     const reported = (...names: string[]) => [[ghRun('full tier', 'success', 10), ghRun('verify', 'success', 11), ...names.map((n, i) => ghRun(n, 'success', 20 + i))]]
     runtime(ghState({ workflow: matrix('ubuntu-24.04, macos-14'), headWorkflow: matrix('ubuntu-24.04, macos-15'), checkRuns: reported('content verify (ubuntu-24.04)', 'content verify (macos-15)') }))
     expect((await call('ci_status', { pr: 77 })).data.verdict).toBe('green')
-    // the head drops the job outright: its names stay required
     runtime(ghState({ workflow: matrix('ubuntu-24.04, macos-14'), headWorkflow: ['jobs:', '  verify:', '    name: verify', ''].join('\n'), checkRuns: reported() }))
     expect((await call('ci_status', { pr: 77 })).data.verdict).not.toBe('green')
   })
@@ -760,11 +698,6 @@ describe('failure excerpts across runners', () => {
   })
 })
 
-/**
- * #386, merge policy (owner, 2026-10-05): merging is the maintainer's act, and "for a contributor,
- * the end of the flow is mark_ready". queue_merge refuses without maintain or
- * admin and told the agent to mark the PR ready, but no tool did it, so agents typed gh pr ready.
- */
 describe('the project board app: mark_ready', { timeout: 30_000 * SLOW }, () => {
   const state = (patch: Record<string, unknown> = {}) => {
     const s = ghState({ permissions: { push: true }, ...patch })
@@ -781,7 +714,6 @@ describe('the project board app: mark_ready', { timeout: 30_000 * SLOW }, () => 
     expect(r.data).toMatchObject({ ready: true, marked: true, verdict: 'green' })
     expect(written().readied).toEqual(['77'])
     expect(written().comments).toBeUndefined()
-    // Ready already: nothing to change, and it says so
     const again = await call('mark_ready', { pr: 77 })
     expect(again.text.split('\n')[0]).toBe('PR #77 was ready for review already. The maintainer merges it (queue_merge).')
     expect(written().readied).toEqual(['77'])
@@ -796,7 +728,6 @@ describe('the project board app: mark_ready', { timeout: 30_000 * SLOW }, () => 
     expect(written().readied).toBeUndefined()
   })
 
-  // #2311: open_pr turned it back into a draft, and the draft flip cancelled its full run
   it('marks a draft ready whose required checks were only cancelled, and says CI runs again', async () => {
     const cancelled = [ghRun('full tier', 'cancelled', 10), ghRun('verify', 'cancelled', 11), ghRun('windows tests', 'cancelled', 12), ghRun('linux-x64', 'cancelled', 13)]
     runtime(state({ checkRuns: [cancelled] }))

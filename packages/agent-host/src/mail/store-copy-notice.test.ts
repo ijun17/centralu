@@ -1,7 +1,3 @@
-/**
- * The person is told when an update changed the store past what an older build reads without the copy kept before it
- * (#2304): one notice from Centralu at the start that ran the step, through the path the warnings take.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Store } from '../dev-services/store.js'
 import { PERSON } from '../kernel/address.js'
@@ -12,7 +8,6 @@ afterEach(() => {
   for (const w of worlds.splice(0)) w.stop()
 })
 
-/** The host's mail started over a store whose open ran step 76 without a copy */
 function started(store: Store): ReturnType<typeof hostWorld> {
   const w = hostWorld({ store })
   worlds.push(w)
@@ -28,7 +23,6 @@ describe('a store step that ran without a copy (#2304)', () => {
     store.copySkipped = { step: 76, reason: 'low_disk', free: 1.5 * 2 ** 30, needed: 2.5 * 2 ** 30 }
 
     const w = started(store)
-    // The mail of a host started again over the same store says nothing twice
     started(store)
 
     const told = notices(store)
@@ -38,7 +32,6 @@ describe('a store step that ran without a copy (#2304)', () => {
     )
     expect(told[0]?.facts.storeCopySkipped).toEqual({ step: 76, reason: 'low_disk' })
     expect(told[0]?.dedupeKey).toBe('storecopy:76')
-    // For the person only, and no session is woken for it
     expect(store.mailbox.messages.recipients(told[0]?.id ?? '').map((r) => r.recipient)).toEqual([PERSON])
     expect(w.delivered).toEqual([])
   })
@@ -55,7 +48,6 @@ describe('a store step that ran without a copy (#2304)', () => {
     started(store)
 
     const body = notices(store)[0]?.body ?? ''
-    // Each of these rounds to 16 GB, as the figure the copy needs does
     expect(body).toContain('the disk has just under 16 GB free, and the copy is made only when 16 GB is free')
   })
 

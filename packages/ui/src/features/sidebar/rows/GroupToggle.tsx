@@ -2,9 +2,6 @@ import { Tooltip } from '../../../components/primitives.jsx'
 import { ChevronIcon } from '../../../components/icons.jsx'
 import { GUTTER_WIDTH, DISCLOSURE_BUTTON, DISCLOSURE_ICON } from '../layout.js'
 
-/**
- * The chevron of a group that folds (#666), in the row's gutter (layout.ts). Faint ink: a state, not a call to act.
- */
 export function GroupToggle({ folded, label, testId, onToggle }: { folded: boolean; label: string; testId: string; onToggle: () => void }) {
   return (
     <span className={`absolute inset-y-0 left-0.5 flex ${GUTTER_WIDTH} items-center justify-center`}>

@@ -2,11 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { fakeRegistry, sha512, type FakeRegistry } from './fake-registry.test-helpers.js'
 import { installVersion, verifiedPackage } from './registry.js'
 
-/**
- * The hub's half of the trust in plan §10.3: the integrity the remote checks the tarball against
- * comes from version metadata whose registry signature checked out here.
- */
-
 let reg: FakeRegistry | null = null
 afterEach(async () => {
   await reg?.close()
@@ -49,7 +44,6 @@ describe('verifiedPackage (#82, plan §10.3)', () => {
 })
 
 describe('installVersion: what a hub puts on a remote (#689)', () => {
-  /** A registry that knows these versions of `centralu`, each with the protocol it declares (none: the field did not exist yet) */
   const registry = (versions: Record<string, number | undefined>): { registry: string; fetch: typeof fetch; asked: string[] } => {
     const asked: string[] = []
     const f: typeof fetch = async (url) => {
@@ -79,7 +73,6 @@ describe('installVersion: what a hub puts on a remote (#689)', () => {
   it('with the base unpublished, takes the newest earlier release with the hub’s protocol', async () => {
     const r = registry({ '0.3.0-beta.5': 1, '0.3.0-beta.6': 1, '0.3.0-beta.4': 1, '0.3.0-beta.8': 1, '0.3.0-beta.7.local.1': 1 })
     const got = await installVersion('0.3.0-beta.7.local.2', 1, r)
-    // beta.23 is newer than the base, and a local build is never on the registry's list of releases to use
     expect(got.version).toBe('0.3.0-beta.6')
     expect(got.note).toMatch(/0\.3\.0-beta\.7 is not published; installing 0\.3\.0-beta\.6/)
   })
@@ -90,12 +83,10 @@ describe('installVersion: what a hub puts on a remote (#689)', () => {
   })
 
   it('a published base that speaks another protocol is not installed: the newest earlier release with the hub’s protocol is, or the refusal says why (#689)', async () => {
-    // The local build raised the protocol; the base release (2.x) still speaks the old one
     const got = await installVersion('0.3.0-beta.7.local.2', 2, registry({ '0.3.0-beta.7': 1, '0.3.0-beta.6': 2, '0.3.0-beta.5': 1 }))
     expect(got.version).toBe('0.3.0-beta.6')
     expect(got.note).toMatch(/0\.3\.0-beta\.7 speaks protocol 1, not this computer’s 2; installing 0\.3\.0-beta\.6/)
     await expect(installVersion('0.3.0-beta.7.local.2', 2, registry({ '0.3.0-beta.7': 1, '0.3.0-beta.6': 1 }))).rejects.toThrow(/0\.3\.0-beta\.7 speaks protocol 1, not this computer’s 2; no earlier release with protocol 2/)
-    // A base that declares the hub’s protocol is taken as it is
     expect((await installVersion('0.3.0-beta.7.local.2', 2, registry({ '0.3.0-beta.7': 2, '0.3.0-beta.6': 2 }))).version).toBe('0.3.0-beta.7')
   })
 

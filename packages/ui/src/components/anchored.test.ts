@@ -45,7 +45,6 @@ describe('placeUnder, options', () => {
   it('tries the side asked for first, and the other only when it fits worse', () => {
     const tip = { width: 100, height: 30 }
     expect(placeUnder({ top: 300, bottom: 322, left: 300 }, tip, WIN, { side: 'above' }).top).toBe(300 - 4 - 30)
-    // Near the top there is no room above: the tooltip goes below the anchor
     expect(placeUnder({ top: 12, bottom: 34, left: 300 }, tip, WIN, { side: 'above' }).top).toBe(34 + 4)
   })
 

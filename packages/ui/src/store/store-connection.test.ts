@@ -1,7 +1,3 @@
-/**
- * Store tests: reconnects, live events, linked machines and offline marks. Ports go through `MockPlatform`.
- * The `pendingEvents` pen is module state that tests cannot clear, so each test uses its own session id.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isAway } from '@cc/core'
 import { pausedOnBackground, SessionState, type MachineInfo, type NormalizedEvent } from '@cc/protocol'
@@ -17,7 +13,6 @@ describe('events arriving before session registration (U2)', () => {
     const mock = new MockPlatform()
     mock.sessions.set('u2-s1', sessionInfo('u2-s1'))
 
-    // The event arrived before registration (streaming from a session already running on the host)
     useStore.getState().dispatchEvent(delta('u2-s1', 'output that arrived first'))
     expect(useStore.getState().chat['u2-s1']).toBeUndefined()
 
@@ -34,7 +29,6 @@ describe('events arriving before session registration (U2)', () => {
     useStore.getState().dispatchEvent(delta('u2-s2', 'once'))
 
     await useStore.getState().attach(mock)
-    // Creating another session runs replayPendingEvents again — an event already replayed must never come back
     const p = await trustedProject(useStore,'/tmp/u2')
     await useStore.getState().createSession(p.id)
 
@@ -48,11 +42,9 @@ describe('handling resync_required (U3)', () => {
     mock.sessions.set('u3-s1', sessionInfo('u3-s1'))
     await useStore.getState().attach(mock)
 
-    // A session was created on the host while disconnected, and event replay was reported as impossible
     mock.sessions.set('u3-s2', sessionInfo('u3-s2', { name: 'created during the disconnect' }))
     mock.setConnectionState('resync_required')
 
-    // The label draws anything but `connected` as 'Disconnected'
     expect(useStore.getState().connection).toBe('connected')
     await vi.waitFor(() => expect(useStore.getState().sessions['u3-s2']).toBeDefined())
     expect(useStore.getState().sessions['u3-s2']!.name).toBe('created during the disconnect')
@@ -69,8 +61,6 @@ describe('handling resync_required (U3)', () => {
     await vi.waitFor(() => expect(spy).toHaveBeenCalledWith('u3-s3'))
   })
 
-  // #173: re-reading only the focused session leaves a gap in the others' conversations, which opening them does not
-  // fill, since their cursor exists.
   it('a resync also fills the gap from the store for other sessions holding a conversation', async () => {
     const mock = new MockPlatform()
     const rows = (id: string, from: number, to: number) =>
@@ -87,7 +77,6 @@ describe('handling resync_required (U3)', () => {
     await vi.waitFor(() => expect(useStore.getState().history['u3-f']).toBeDefined())
     expect(useStore.getState().chat['u3-g']!.map(line)).toEqual(['L1', 'L2', 'L3', 'L4', 'L5'])
 
-    // Three more lines were stored for `g` while disconnected, and the host cannot replay those events
     mock.messages.get('u3-g')!.push(...rows('u3-g', 6, 8))
     mock.setConnectionState('resync_required')
     await vi.waitFor(() =>
@@ -96,10 +85,8 @@ describe('handling resync_required (U3)', () => {
   })
 })
 
-/** Lets every pending promise and zero-delay timer run */
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
-// #841 items 9 and 10: what the window cannot read is said, not dropped
 describe('what the window could not read is said', () => {
   it('a reconnect that cannot read the session list after its retries says so', async () => {
     const mock = new MockPlatform()
@@ -174,7 +161,6 @@ describe('what the window could not read is said', () => {
   })
 })
 
-// docs/state-management.md §5: the recovery's session list can be older than the live events, so it is merged, not applied.
 describe('reconnect recovery against live events', () => {
   it('a relaunched window keeps re-attachment events when recovery overtakes its initial list (#640)', async () => {
     const mock = new MockPlatform()
@@ -183,7 +169,6 @@ describe('reconnect recovery against live events', () => {
     const list = holdList(mock)
     const attaching = useStore.getState().attach(mock)
     await list.asked
-    // A connection recovery registers the row while attach is still waiting for its startup reads.
     await useStore.getState().recoverAfterReconnect(true)
     mock.sessions.get(id)!.state = 'working'
     mock.emit({ type: 'session_live', sessionId: id, live: true })
@@ -200,12 +185,10 @@ describe('reconnect recovery against live events', () => {
     await useStore.getState().attach(mock)
     useStore.setState({ focusedProjectId: 'another-project' })
     mock.setConnectionState('disconnected')
-    // The replacement host resets a session before its process has re-attached.
     mock.sessions.set(id, sessionInfo(id, { tool: 'codex', projectId: 'background', state: 'idle', live: false, name: 'renamed during swap' }))
     const list = holdList(mock)
     const recovery = useStore.getState().recoverAfterReconnect(true)
     await list.asked
-    // These reaffirm the pre-swap values: a value comparison alone cannot see that they are newer.
     mock.sessions.get(id)!.state = 'working'
     mock.emit({ type: 'session_live', sessionId: id, live: true })
     mock.emit({ type: 'state_change', sessionId: id, state: 'working', reason: signal })
@@ -243,7 +226,6 @@ describe('reconnect recovery against live events', () => {
     const mock = new MockPlatform()
     mock.sessions.set('rl-c', sessionInfo('rl-c', { name: 'before the gap', lastSeq: 4, lastReadSeq: 2 }))
     await useStore.getState().attach(mock)
-    // Renamed during the gap: only the list knows
     mock.sessions.set('rl-c', sessionInfo('rl-c', { name: 'renamed in the gap', lastSeq: 4, lastReadSeq: 2 }))
     const list = holdList(mock)
     mock.setConnectionState('resync_required')
@@ -319,14 +301,12 @@ describe('reconnect recovery against live events', () => {
     await useStore.getState().loadHistory('rl-j')
     expect(useStore.getState().chat['rl-j']!.map(line)).toEqual(['L1', 'L2', 'L3'])
 
-    // Two lines were stored while disconnected, and the first re-read times out
     mock.messages.get('rl-j')!.push(...rows('rl-j', 4, 5))
     vi.spyOn(mock.agents, 'loadMessages').mockRejectedValueOnce(Object.assign(new Error('RPC timed out'), { code: 'timeout' }))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       mock.setConnectionState('resync_required')
       await vi.advanceTimersByTimeAsync(0)
-      // Until it is read, nothing claims it was: opening the conversation reads it again too
       expect(useStore.getState().history['rl-j']).toBeUndefined()
       await vi.advanceTimersByTimeAsync(1_000)
       expect(useStore.getState().chat['rl-j']!.map(line)).toEqual(['L1', 'L2', 'L3', 'L4', 'L5'])
@@ -355,7 +335,6 @@ describe('merging the session list on reconnect (U4)', () => {
     mock.sessions.set('u4-gone', sessionInfo('u4-gone'))
     await useStore.getState().attach(mock)
 
-    // While disconnected: one is deleted, one is renamed, one is newly created
     mock.sessions.delete('u4-gone')
     mock.sessions.get('u4-s1')!.name = 'changed name'
     mock.sessions.set('u4-new', sessionInfo('u4-new'))
@@ -371,7 +350,6 @@ describe('merging the session list on reconnect (U4)', () => {
     })
   })
 
-  // #1273: a session a linked computer started says so on its row and header, here and on that computer
   it('a session a linked computer started is read as such from the list, new or already held', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('fh-1', sessionInfo('fh-1', { startedFromHub: true, permissionPreset: 'auto' }))
@@ -411,7 +389,6 @@ describe('merging the session list on reconnect (U4)', () => {
     const mock = new MockPlatform()
     mock.sessions.set('u4-s2', sessionInfo('u4-s2'))
     await useStore.getState().attach(mock)
-    // Local derived state created by an event — a value the host's list does not carry
     useStore.getState().dispatchEvent(delta('u4-s2', 'reply that was in progress'))
     expect(useStore.getState().sessions['u4-s2']!.preview).not.toBe('')
     const preview = useStore.getState().sessions['u4-s2']!.preview
@@ -419,7 +396,6 @@ describe('merging the session list on reconnect (U4)', () => {
     mock.sessions.get('u4-s2')!.name = 'merge-complete marker'
     mock.setConnectionState('disconnected')
     mock.setConnectionState('connected')
-    // The name shows the merge ran; the kept preview is checked on top of that
     await vi.waitFor(() => expect(useStore.getState().sessions['u4-s2']!.name).toBe('merge-complete marker'))
 
     expect(useStore.getState().sessions['u4-s2']!.preview).toBe(preview)
@@ -440,8 +416,6 @@ describe('merging the session list on reconnect (U4)', () => {
   })
 })
 
-// #173: a dropped socket refuses an unanswered `agents.send` with `connection_lost`, but the host may have it; a failure
-// toast and the text back in the composer would have the person send it twice.
 describe('a message sent at the instant of disconnect (#173)', () => {
   async function sendingWhenTheLineDrops(delivered: boolean) {
     const mock = new MockPlatform()
@@ -450,7 +424,6 @@ describe('a message sent at the instant of disconnect (#173)', () => {
     useStore.getState().focusSession('cl-1')
     await vi.waitFor(() => expect(useStore.getState().history['cl-1']).toBeDefined())
     vi.spyOn(mock.agents, 'send').mockImplementationOnce(async (sessionId, text) => {
-      // If the host received and stored it, it is in the store — the confirmation (`user_message`) vanished along with the dropped socket
       if (delivered) mock.messages.set(sessionId, [{ sessionId, seq: 1, role: 'user', kind: 'text', payload: { text }, ts: 1 }])
       mock.setConnectionState('disconnected')
       throw Object.assign(new Error('Connection lost'), { code: 'connection_lost', retryable: true })
@@ -461,7 +434,6 @@ describe('a message sent at the instant of disconnect (#173)', () => {
 
   it('a message the host received is settled after reconnecting — never reported as a failure, never put back', async () => {
     const mock = await sendingWhenTheLineDrops(true)
-    // Unknown while disconnected — the bubble stays and the composer is empty
     expect(useStore.getState().chat['cl-1']!.map(line)).toEqual(['DO THE THING'])
     expect(useStore.getState().drafts['cl-1']?.text ?? '').toBe('')
 
@@ -485,7 +457,6 @@ describe('a message sent at the instant of disconnect (#173)', () => {
   })
 })
 
-// docs/state-management.md §7: `machine_resync` recovers that machine alone: its rows, its open conversations, its wakes.
 describe('linked machines (#82)', () => {
   const box = (over: Partial<MachineInfo> = {}): MachineInfo => ({
     id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'connected',
@@ -530,10 +501,6 @@ describe('linked machines (#82)', () => {
     expect(useStore.getState().machines['box']!.autostart?.on).toBe(true)
   })
 
-  /*
-   * #1902: an update restarts a machine's host: terminals count from 1 again and runs get new ids. The machine's resync is
-   * the only word the window gets; it reaches the views as that machine's count (`resyncsOf`) and the run ledger read again.
-   */
   it("a machine's resync counts for that machine's projects only, and reads their runs again with the new run ids", async () => {
     const mock = new MockPlatform()
     mock.machinesList = [box()]
@@ -547,7 +514,6 @@ describe('linked machines (#82)', () => {
     const counted = (projectId: string) => resyncsOf(useStore.getState(), projectId)
     const [remoteCount, hereCount] = [counted(remote.id), counted(here.id)]
 
-    // The update restarted both hosts' runs; only the machine's resync is announced
     await mock.commands.run(remote.id, 'pnpm dev', 100, 30)
     await mock.commands.run(here.id, 'pnpm dev', 100, 30)
     mock.emit({ type: 'machine_resync', machineId: 'box' })
@@ -580,7 +546,6 @@ describe('linked machines (#82)', () => {
     const localBefore = useStore.getState().sessions['mr-local']
     useStore.setState((st) => ({ drafts: { ...st.drafts, 'box.mr-gone': { text: 'unsent', attachments: [] } } }))
 
-    // On the machine: one session renamed, one deleted, one created. Here: a local rename the list would also carry
     mock.sessions.get('box.mr-a')!.name = 'renamed there'
     mock.sessions.delete('box.mr-gone')
     mock.sessions.set('box.mr-new', sessionInfo('box.mr-new', { projectId: remote.id, machine: 'box' }))
@@ -591,9 +556,7 @@ describe('linked machines (#82)', () => {
     const s = useStore.getState().sessions
     expect(s['box.mr-a']!.name).toBe('renamed there')
     expect(s['box.mr-gone']).toBeUndefined()
-    // What the deleted one held goes with it, as `session_deleted` would clear it (#163)
     expect(useStore.getState().drafts['box.mr-gone']).toBeUndefined()
-    // Scoped: this computer's row is the very same object, not merged from the fresh list
     expect(s['mr-local']).toBe(localBefore)
     expect(useStore.getState().projects[remote.id]?.machine).toBe('box')
   })
@@ -616,7 +579,6 @@ describe('linked machines (#82)', () => {
       },
       wakeLocked: { 'box.mr-lock': true },
     })
-    // One session of the machine left while it was away: forgetting it must not bring the others' notes back
     mock.sessions.delete('box.mr-gone')
 
     mock.emit({ type: 'machine_resync', machineId: 'box' })
@@ -667,7 +629,6 @@ describe('linked machines (#82)', () => {
     await useStore.getState().attach(mock)
     const resume = vi.spyOn(mock.agents, 'resumeSession')
 
-    // The host there restarted: its processes are gone. This computer's session died too, unannounced
     for (const id of [...ids, 'mw-local']) mock.sessions.get(id)!.live = false
     await useStore.getState().recoverMachine('box')
 
@@ -706,7 +667,6 @@ describe('linked machines (#82)', () => {
     const mock = new MockPlatform()
     mock.machinesList = [box({ status: 'unreachable' })]
     const remote = await trustedProject(mock,'/srv/app', 'box')
-    // Listed from the hub's mirror: last heard dormant
     mock.sessions.set('box.ma-1', sessionInfo('box.ma-1', { projectId: remote.id, machine: 'box', live: false, unreachable: true }))
     mock.sessions.set('box.ma-2', sessionInfo('box.ma-2', { projectId: remote.id, machine: 'box', live: true }))
     await useStore.getState().attach(mock)
@@ -714,7 +674,6 @@ describe('linked machines (#82)', () => {
 
     useStore.getState().focusSession('box.ma-1')
     await useStore.getState().wake('box.ma-1')
-    // The UI's own socket drops and comes back; the mirror still says ma-2 was live, but not that it is now
     mock.sessions.get('box.ma-2')!.live = false
     mock.sessions.get('box.ma-2')!.unreachable = true
     mock.setConnectionState('disconnected')
@@ -728,7 +687,6 @@ describe('linked machines (#82)', () => {
   it('a machine_status that arrives before the answer to machines.add is not overwritten by that answer', async () => {
     const mock = new MockPlatform()
     await useStore.getState().attach(mock)
-    // The hub answers `connecting`, but its version check has already broadcast `versions_differ` (measured in e2e)
     vi.spyOn(mock.machines, 'add').mockImplementation(async () => {
       mock.emit({ type: 'machine_status', machine: box({ status: 'versions_differ', error: 'Box runs Centralu 0.1.0' }) })
       return box({ status: 'connecting' })
@@ -748,8 +706,6 @@ describe('linked machines (#82)', () => {
   })
 })
 
-// docs/state-management.md §7: away comes from the machine's own row, never a row's `unreachable` mark (#1611). A row
-// still marked is read again at the hub's next word about the machine.
 describe('a machine the hub says is connected is never shown away (#1611)', () => {
   const box = (over: Partial<MachineInfo> = {}): MachineInfo => ({
     id: 'box', name: 'Box', sshTarget: 'me@box', shell: 'posix', wslDistro: null, command: null, status: 'connected',
@@ -760,7 +716,6 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     return { project: isAway(Object.values(st.projects).find((p) => p.machine === 'box'), st.machines), session: isAway(st.sessions['box.cm-1'], st.machines) }
   }
 
-  /** The hub's mirror answers the next `n` reads of each list, with the mark on the machine's rows: its link was down, or its call failed */
   function mirrored(mock: MockPlatform, n = 1) {
     const mark = <T extends { machine?: string | null }>(rows: T[]) => rows.map((x) => (x.machine === 'box' ? { ...x, unreachable: true } : x))
     const sessions = mock.agents.listSessions
@@ -788,12 +743,9 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     const { mock, remote } = await pair()
     mirrored(mock)
     await useStore.getState().attach(mock)
-    // Whatever the lists said, the machine is connected: nothing dims
     expect(away()).toEqual({ project: false, session: false })
-    // And the marks the lists left are replaced by a read taken once the machine is known to be there
     await vi.waitFor(() => expect(useStore.getState().projects[remote.id]?.unreachable).toBeFalsy())
     await vi.waitFor(() => expect(useStore.getState().sessions['box.cm-1']?.unreachable).toBeFalsy())
-    // The machine's row is the only word: when the link drops, the same rows dim at once
     mock.emit({ type: 'machine_status', machine: box({ status: 'unreachable' }) })
     expect(away()).toEqual({ project: true, session: true })
   })
@@ -826,7 +778,6 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     await vi.waitFor(() => expect(pausedOnBackground(useStore.getState().sessions['box.cm-1']!)).toBe(true))
   })
 
-  // #1822: a list asked while the machine was up and answered after its link dropped does not bring working back
   it('a session list that lands after the link dropped keeps the session not working', async () => {
     const { mock } = await pair()
     mock.sessions.get('box.cm-1')!.state = 'working'
@@ -843,8 +794,6 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
 
   it('a resync that lands while the window\'s own start-up lists are out is not undone by them', async () => {
     const { mock, remote } = await pair()
-    // The start-up project list was read while the link was down; the link comes up, and its resync reaches the window
-    // before that answer does. The answer lands last and writes the mirror's rows over the fresh ones.
     const real = mock.projects.list
     let release!: () => void
     let asked!: () => void
@@ -870,7 +819,6 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
   it.each(['sessions', 'projects'] as const)('a resync whose %s read failed is read again at the machine\'s next status, and nothing is dimmed meanwhile', async (which) => {
     const { mock, remote } = await pair()
     await useStore.getState().attach(mock)
-    // Changed on the machine since: a rename, and a project added
     mock.sessions.get('box.cm-1')!.name = 'renamed there'
     const added = await mock.projects.add('/srv/other', 'box')
     const realSessions = mock.agents.listSessions
@@ -885,18 +833,15 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     await settle()
     mock.agents.listSessions = realSessions
     mock.projects.list = realProjects
-    // What the failed list would have brought is not here yet; the machine is still connected
     if (which === 'sessions') expect(useStore.getState().sessions['box.cm-1']!.name).not.toBe('renamed there')
     else expect(useStore.getState().projects[added.id]).toBeUndefined()
     expect(away()).toEqual({ project: false, session: false })
 
-    // The hub's next word about the connected machine asks for what was owed
     mock.emit({ type: 'machine_status', machine: box() })
     await vi.waitFor(() => expect(useStore.getState().sessions['box.cm-1']!.name).toBe('renamed there'))
     await vi.waitFor(() => expect(useStore.getState().projects[added.id]).toBeDefined())
     expect(useStore.getState().projects[remote.id]).toBeDefined()
 
-    // Nothing is owed any more: the next status of the connected machine reads nothing
     const sessions = vi.spyOn(mock.agents, 'listSessions')
     const projects = vi.spyOn(mock.projects, 'list')
     mock.emit({ type: 'machine_status', machine: box() })
@@ -924,7 +869,6 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     mirrored(mock)
     const read = vi.spyOn(mock.agents, 'listSessions')
     mock.setConnectionState('connected')
-    // The reconnect's own read (the mirror's), then the machine's, taken once the machine list says it is connected
     await vi.waitFor(() => expect(read.mock.calls.length).toBeGreaterThanOrEqual(2))
     await vi.waitFor(() => expect(useStore.getState().sessions['box.cm-1']?.unreachable).toBeFalsy())
     expect(away()).toEqual({ project: false, session: false })
@@ -936,12 +880,10 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     await useStore.getState().attach(mock)
     expect(useStore.getState().sessions['box.cm-1']!.live).toBe(true)
     const resume = vi.spyOn(mock.agents, 'resumeSession')
-    // The mirror's last word is "not live" for both reads: the resync's and the window's reconnect
     mock.sessions.get('box.cm-1')!.live = false
     mirrored(mock, 2)
     mock.emit({ type: 'machine_resync', machineId: 'box' })
     await vi.waitFor(() => expect(useStore.getState().sessions['box.cm-1']!.unreachable).toBe(true))
-    // Not away (its machine is connected), and still not woken
     expect(away().session).toBe(false)
     mock.sessions.get('box.cm-1')!.live = true
     mock.setConnectionState('disconnected')
@@ -969,7 +911,6 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
     }
     const attaching = useStore.getState().attach(mock)
     await first
-    // The link comes up while the window is still reading
     mock.emit({ type: 'machine_status', machine: box() })
     mock.emit({ type: 'machine_resync', machineId: 'box' })
     await settle()
@@ -991,8 +932,6 @@ describe('a machine the hub says is connected is never shown away (#1611)', () =
   })
 })
 
-// Last in the file: it replays thousands of events, and their render keys are module state the #79 cursor tests above
-// measure from.
 describe('the pen for events before registration is bounded (#392)', () => {
   const call = (sessionId: string, i: number) =>
     ({ sessionId, type: 'tool_call', callId: `c${i}`, summary: { tool: 'Read', title: `read ${i}` } }) as NormalizedEvent
@@ -1006,7 +945,6 @@ describe('the pen for events before registration is bounded (#392)', () => {
       await useStore.getState().attach(mock)
       const rows = useStore.getState().chat[id]!.map(line)
       expect(rows.length).toBeLessThanOrEqual(PENDING_EVENTS_MAX)
-      // Under the cap nothing is lost
       if (n <= PENDING_EVENTS_MAX) expect(rows.length).toBe(n)
       expect(rows.at(-1)).toBe(`read ${n}`)
     }
@@ -1016,7 +954,6 @@ describe('the pen for events before registration is bounded (#392)', () => {
     const now = vi.spyOn(Date, 'now')
     try {
       now.mockReturnValue(1_000_000)
-      // A late event for a session already deleted, or one the list never carries
       useStore.getState().dispatchEvent(call('pen-never', 1))
       now.mockReturnValue(1_000_000 + PENDING_EVENTS_MAX_AGE_MS + 1)
       useStore.getState().dispatchEvent(call('pen-later', 1))
@@ -1028,7 +965,6 @@ describe('the pen for events before registration is bounded (#392)', () => {
     mock.sessions.set('pen-later', sessionInfo('pen-later'))
     await useStore.getState().attach(mock)
     expect(useStore.getState().chat['pen-never']).toBeUndefined()
-    // A pen still inside the window is still replayed
     expect(useStore.getState().chat['pen-later']!.map(line)).toEqual(['read 1'])
   })
 })
@@ -1065,7 +1001,6 @@ describe('markRead offline (#842 item 14)', () => {
 
     await expect(useStore.getState().markRead('m')).resolves.toBeUndefined()
     expect(useStore.getState().sessions.m!.lastReadSeq).toBe(1)
-    // Said, so a Done that changed nothing is not a mystery
     expect(useStore.getState().toast).toContain('offline')
   })
 

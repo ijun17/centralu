@@ -5,25 +5,16 @@ import { sessionAddress } from '../kernel/address.js'
 import { BODY_CHARS } from '../mail/mail.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 
-/**
- * The hub's side of `hub.mail` (#2067 item 1, docs/plans/linked-mail.md §3): a session the hub started on a linked
- * machine mails the session here that started it. The machine's call is made by hand on the hub's own connection, as
- * the reverse-asks tests make theirs; the machine's side is linked-mail.test.ts.
- */
-
 afterEach(runCleanups)
 
 
-/** A machine and a hub that started `c1` there, linked; the hub's switch for asks stays off. `held`: the machine's answers to the hub's offers wait for it */
 async function rig(mail: true | 'before' = true, held?: Promise<void>) {
-  // `c1` is there: a hub forgets a child its machine does not list once their link is up (`RemoteAgents.caughtUp`)
   const machine = await machineHost({ sessions: ['w1', 'c1'] })
   if (held) machine.holdOffer(held)
   const hub = await hubHost(machine.port, { mail, children: [remoteChild('c1')] })
   await eventually(() => hub.machine().status === 'connected')
   const client = [...(machine.server as unknown as { byClient: Map<number, unknown> }).byClient.keys()][0]!
   const call = (params: unknown) => machine.server.call(client, 'hub.mail', params)
-  /** A session's address on the hub (its mail's own id) */
   const addressOf = (id: string) => sessionAddress(hub.id, id)
   return { machine, hub, call, addressOf }
 }
@@ -32,27 +23,22 @@ describe('the hub takes mail from a session it started on a linked machine (#206
   it('writes it from that session to the one that started it, whatever the asks switch says', async () => {
     const { hub, call, addressOf } = await rig()
     const r = (await call({ sessionId: C1, text: 'the build is green', urgent: true })) as { ok: true; messageId: string; to: string }
-    // With the parent's address, which the machine keeps its copy under (#2067 item 2)
     expect(r).toEqual({ ok: true, messageId: expect.any(String), to: 'h1', address: addressOf(H1) })
     expect(hub.store.mailbox.messages.message(r.messageId)).toMatchObject({ sender: addressOf(`m1.${C1}`), body: 'the build is green', needsReply: true })
     expect(hub.store.mailbox.messages.recipient(r.messageId, addressOf(H1))).toBeTruthy()
-    // The parent reads it from the child by its name on its machine
     expect(hub.mail!.mailbox.labelOf(addressOf(`m1.${C1}`))).toBe('c1 on Remote box')
     expect(await call({ sessionId: C1, text: 'fyi', needsReply: false })).toMatchObject({ ok: true })
   })
 
   it('honours needsReply now that a reply reaches the machine, and the notice of a parent that went is never left to deliver here', async () => {
     const { hub, call, addressOf } = await rig()
-    // A reply and the "no longer watched" notice reach the child on its machine (#2067 item 2): the question stays one
     const r = (await call({ sessionId: C1, text: 'which branch?', needsReply: true })) as { ok: true; messageId: string }
     expect(hub.store.mailbox.messages.message(r.messageId)).toMatchObject({ needsReply: true })
     hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
-    // The notice to the child is passed on (this machine takes no mail, so it is dropped and said in the log), never delivered here
     await eventually(() => hub.store.mailbox.messages.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
     await eventually(() => !hub.store.mailbox.delivery.dueRecipients().includes(addressOf(`m1.${C1}`)))
   })
 
-  // Until the machine answered this connection's offer it is not reachable for mail: a send is refused as to a machine that is down, nothing kept
   it("refuses a send before the machine answered this connection's offer, keeps a parent's notice owed as for a down link, then drops it when it takes no mail", async () => {
     let release = () => {}
     const { hub, call, addressOf } = await rig(true, new Promise<void>((resolve) => (release = resolve)))
@@ -63,7 +49,6 @@ describe('the hub takes mail from a session it started on a linked machine (#206
     const call0 = link.call.bind(link)
     link.call = (method, params, timeoutMs) => (methods.push(method), call0(method, params, timeoutMs))
     hub.mail!.mailbox.owed.stopped(addressOf(H1), { why: 'archived' })
-    // Passed on once the round of receipts it started has run: still owed, and nothing sent to a machine that has not answered
     await eventually(() => hub.store.mailbox.messages.feedOf(addressOf(`m1.${C1}`), { limit: 10 }).some((m) => m.sender === 'centralu'))
     await hub.mail!.across.sync()
     expect(hub.store.mailbox.delivery.dueRecipients()).toContain(addressOf(`m1.${C1}`))
@@ -76,7 +61,6 @@ describe('the hub takes mail from a session it started on a linked machine (#206
 
   it('answers not_yours for a session it did not start there, and writes nothing', async () => {
     const { hub, call, addressOf } = await rig()
-    // `m1.c1` is the child's id here: the machine names its own session, and the hub qualifies it with the link's machine
     for (const sessionId of [C2, `m1.${C1}`]) {
       expect(await call({ sessionId, text: 'hello' })).toEqual({ ok: false, why: 'not_yours', text: 'Hub mac did not start this session.' })
     }

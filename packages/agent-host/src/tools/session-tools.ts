@@ -12,10 +12,6 @@ import { changeRefusalIn, roleOf } from './roles.js'
 import { residentCost } from './tool-cost.js'
 import { runTool, servedTools } from './runner.js'
 
-/**
- * What a session's tools reach of the sessions besides the ports, each read when used, never kept: who a session is, the
- * person's levels, its cards, the linked machines' list, and the Assistant's centralu commands
- */
 export type SessionToolsHost = Pick<SessionCore, 'meta'> & {
   readonly levelsAllowed: LevelsAllowed
   readonly hostCards: Pick<SessionCards['hostCards'], 'watchRaised'>
@@ -26,10 +22,8 @@ export type SessionToolsHost = Pick<SessionCore, 'meta'> & {
   readonly housekeeping: ToolContext['housekeeping']
 }
 
-/** What a session's tools are read from: its kind for the role, its level and asker for the standing */
 type ToolsRow = Pick<SessionInfo, 'id' | 'kind'> & Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>
 
-/** The module ports a session's tools call (design §10), as the assembly hands them: read when a call runs */
 export type ToolModules = {
   readonly mail: Pick<SessionMail, 'bodyRefusal'> & { readonly view: Pick<MailSessionsView, 'notice' | 'hooks'> }
   readonly machines: Pick<ToolContext['machines'], 'osOf'> & { readonly flow: ToolContext['machineFlow'] }
@@ -40,10 +34,6 @@ export type ToolModules = {
   readonly preferences: { readonly flow: ToolContext['preferences']; readonly store: Pick<UiPreferenceStore, 'uiPreferences'> }
 }
 
-/**
- * The tools a session is served and what its calls run with (design §10): its role in the role table (roles.ts), the
- * ports, and the Assistant's commands. Every session has a role; the Assistant's is its own, every other session's is `session`.
- */
 export class SessionTools implements AgentTools {
   constructor(
     private readonly host: SessionToolsHost,
@@ -51,7 +41,6 @@ export class SessionTools implements AgentTools {
     private readonly modules: () => ToolModules,
   ) {}
 
-  /** Sessions whose process starts before their row is stored: a tool's bridge asks for its tools during the start (`starting`) */
   private readonly unstored = new Map<string, ToolsRow>()
 
   starting(m: ToolsRow): () => void {
@@ -61,7 +50,6 @@ export class SessionTools implements AgentTools {
     }
   }
 
-  /** Whether the session `callerId` may not change how `targetId` runs: the role table's rule, for the settings RPCs a session's credential calls */
   changeRefused(callerId: string, targetId: string): boolean {
     return changeRefusalIn(this.ports.sessions.directory, callerId, targetId) !== null
   }
@@ -83,7 +71,6 @@ export class SessionTools implements AgentTools {
     return this.roleOf(sessionId) === 'assistant'
   }
 
-  /** A session's tools as an adapter serves them: its role, and the one door its calls go through, read at each call */
   calls(m: ToolsRow): SessionToolCalls {
     const role = this.roleOfRow(m)
     const standing = this.standingOf(m)
@@ -106,15 +93,10 @@ export class SessionTools implements AgentTools {
     return role ? residentCost(role).prefixHash : null
   }
 
-  /**
-   * Where a session stands, as its sessions tool's description says it: its level, read when its tools are made, and the
-   * levels the person allows now (a later change is said by a refusal, as the description is not made again)
-   */
   standingOf(m: Partial<Pick<SessionInfo, 'level' | 'appId' | 'askedBy'>>): Standing {
     return { level: m.level ?? null, levels: this.host.levelsAllowed(this.modules().preferences.store.uiPreferences()), byApp: !!m.appId && !m.askedBy }
   }
 
-  /** What one call of a tool by this session runs with, or null when the session is gone */
   context(sessionId: string, call: { signal?: AbortSignal; callId?: string; waitMs?: number } = {}): ToolContext | null {
     const role = this.roleOf(sessionId)
     if (!role) return null
@@ -125,7 +107,6 @@ export class SessionTools implements AgentTools {
   }
 }
 
-/** The tools each role is served, as the app guide lists them */
 const guideSeats = (): GuideSeats => {
   const of = (role: RoleName) => servedTools(role).map((t) => ({ name: t.name, description: t.description }))
   return { assistant: of('assistant'), session: of('session') }

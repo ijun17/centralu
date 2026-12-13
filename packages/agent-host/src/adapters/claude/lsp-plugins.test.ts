@@ -3,12 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * Code intelligence off for one Claude session (#686): every enabled plugin that declares language servers is disabled
- * in that session's flag settings (the SDK's `settings` option), found through the files the CLI reads, and the known
- * TypeScript plugin always. The person's own settings files are never written. The SDK is stubbed: `query` records
- * its options and `resolveSettings` answers with the enabled plugins a test sets.
- */
 const state = vi.hoisted(() => ({ options: [] as Record<string, unknown>[], enabled: {} as Record<string, unknown>, resolved: [] as unknown[] }))
 
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
@@ -40,18 +34,12 @@ const json = (path: string, value: unknown) => {
   writeFileSync(path, JSON.stringify(value))
 }
 
-/**
- * A config folder laid out as the CLI keeps it (read on the owner's machine, CLI 2.1.x): `plugins/installed_plugins.json`
- * points at each installed copy, `plugins/known_marketplaces.json` at each marketplace's checkout
- */
 function layout() {
   const market = join(config, 'plugins', 'marketplaces', 'official')
   const install = (id: string, dir: string) => join(config, 'plugins', 'cache', id.replace('@', '-'), dir)
   json(join(config, 'plugins', 'known_marketplaces.json'), {
     official: { source: { source: 'github', repo: 'x/y' }, installLocation: market },
   })
-  // Anthropic's official LSP plugins declare their servers in the marketplace entry (`strict: false`), with no manifest
-  // in the installed copy
   json(join(market, '.claude-plugin', 'marketplace.json'), {
     plugins: [
       { name: 'pyright-lsp', strict: false, lspServers: { python: { command: 'pyright-langserver', args: ['--stdio'] } } },
@@ -122,9 +110,7 @@ describe('a Claude session without code intelligence', () => {
     layout()
     vi.stubEnv('CLAUDE_CONFIG_DIR', config)
     state.enabled = { 'pyright-lsp@official': true, 'frontend-design@official': true }
-    // An untrusted project's session reads only the person's own layer: the plugins are resolved from that layer too
     await new ClaudeAdapter().createSession({ sessionId: 's1', cwd: '/tmp', permissionPreset: 'ask', noCodeIntelligence: true }, () => {})
-    // Beside the cross-session refusal every session carries in the same layer (cross-session.ts)
     expect(state.options.at(-1)!.settings).toEqual({
       crossSessionInbound: 'refuse',
       enabledPlugins: { 'typescript-lsp@claude-plugins-official': false, 'pyright-lsp@official': false },

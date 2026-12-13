@@ -1,9 +1,3 @@
-/**
- * The project board's contribution tools (#386 step 2): comment, file_issue, open_pr, commit_check and the private word
- * list. First the rules as pure functions (rules.mjs), held to this repository's own documents; then the app under the
- * real external-app runtime against a fake `gh` (project-board-contribute.test-helpers.ts). rebase_stack is in
- * project-board-rebase-stack.test.ts, open_pr's and pre_pr's pre-pr in project-board-pre-pr.test.ts.
- */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -39,7 +33,6 @@ describe('the rules for public text', () => {
       'The comment is not in English ("이것은 영어가 아닙니다"). Write it in English; a word whose exact form matters goes in backticks or a > quote (CONTRIBUTING.md, Language).',
     ])
     expect(englishProblems('Japanese: これは日本語です')).toHaveLength(1)
-    // Quoted verbatim where the exact words matter, as CONTRIBUTING.md asks
     expect(englishProblems('The button says `새 세션` and the log:\n\n```\n오류: 실패\n```\n\n> 원문 그대로\n\nhttps://ko.wikipedia.org/wiki/한글')).toEqual([])
   })
 
@@ -87,7 +80,6 @@ describe('the rules for public text', () => {
     expect(subjectProblems(s, CONVENTIONS).problems.join(' ')).toMatch(why)
   })
 
-  // The length rule at its edge: 72 passes, 73 does not, in characters rather than bytes
   it.each([70, 71, 72, 73, 74])('a subject of %i characters is %s', (n) => {
     const subject = `fix(ui): ${'ä'.repeat(n - 'fix(ui): '.length)}`
     expect([...subject]).toHaveLength(n)
@@ -124,7 +116,6 @@ describe('the rules for public text', () => {
     expect(r.body).not.toMatch(/<!--/)
   })
 
-  // #2449: #2448 wrote "2447" under Closes, and GitHub closed nothing
   const URL = (n: number) => `https://github.com/ijun17/centralu/issues/${n}`
   const described = (closes: string) => `## Why\n\nBecause.\n\n## Closes\n\n${closes}\n\n## Not exercised\n\nNothing`
   it('reads what a description closes: one issue per keyword, as GitHub links it, none in code', () => {
@@ -134,7 +125,6 @@ describe('the rules for public text', () => {
     expect(closedIssues('CLOSES HTTPS://GITHUB.COM/IJUN17/CENTRALU/Issues/7', 'ijun17/centralu')).toEqual(['#7'])
     expect(closesSection(described('Closes #1'))).toBe('Closes #1')
     expect(closesSection('## Why\n\nCloses #1')).toBeNull()
-    // Its heading as the template's are matched, CRLF as GitHub's editor writes it, and no heading read inside a code block
     expect(closesSection('## Closes:\r\n\r\nCloses #1\r\n## Next')).toBe('Closes #1')
     expect(closesSection('## Why\n\n```\n## Closes\n\nCloses #1\n```\n\n## Closes\n\nNone: a sweep\n```\n# not a heading\n```')).toBe('None: a sweep\n```\n# not a heading\n```')
     expect(closesProblems('## Closes\n\n<!-- Closes #N -->\n', '#9')).toEqual(['#9 has an empty Closes section. Write "Closes #N", one line per issue, or "None: <why it closes no issue>" (a sweep, part of #N).'])
@@ -151,11 +141,9 @@ describe('the rules for public text', () => {
   it('warns of a hand-written description that closes several issues after one keyword', () => {
     expect(multiClosingWarnings('## Closes\n\nCloses #2158 #2159 #2162')).toEqual(['The description says "Closes #2158 #2159 #2162": GitHub closes only #2158, not #2159, #2162. Give each issue its own keyword (Closes #2158, Closes #2159, Closes #2162).'])
     expect(multiClosingWarnings('Closes #1\nCloses #2\n\nRefs #3 #4')).toEqual([])
-    // Any keyword before two or more references, in any form; not an example in a fenced block
     expect(multiClosingWarnings('Fixes #1 #2 (both) and Resolves #3, #4 in one go')).toHaveLength(2)
     expect(multiClosingWarnings(`Closes ${URL(1)} ${URL(2)}`)[0]).toContain(`GitHub closes only ${URL(1)}, not ${URL(2)}.`)
     expect(multiClosingWarnings('```\nCloses #1 #2\n```\nCloses #3')).toEqual([])
-    // Nor one quoted in an inline code span, one tick or two; the same line's own keyword is still read
     expect(multiClosingWarnings('`Closes #1 #2` and ``Fixes #3, #4`` are the forms')).toEqual([])
     expect(multiClosingWarnings('`Closes #1` then Closes #2 #3')).toHaveLength(1)
   })
@@ -170,7 +158,6 @@ describe('the rules for public text', () => {
     expect(fillTemplate(TEMPLATE, kept).problems).toEqual([])
     const noUsability = fillTemplate(TEMPLATE, { 'Not exercised': 'Nothing', 'Planned, not built': 'None', 'Situations checked': 'n/a' })
     expect(noUsability.problems.join()).toMatch(/"Usability" is empty, and the template keeps it/)
-    // The self-attack review (#1181): an author who skips it is sent to the situations, not let through
     const noSituations = fillTemplate(TEMPLATE, { 'Not exercised': 'Nothing', 'Planned, not built': 'None', Usability: 'n/a' })
     expect(noSituations.problems.join()).toMatch(/"Situations checked" is empty, and the template keeps it: .*Two builds on one store/)
     const dropped = fillTemplate(TEMPLATE, { ...kept, Why: 'Because.' })
@@ -182,7 +169,6 @@ describe('the rules for public text', () => {
   })
 })
 
-// #2488: umbrella issues were closed by hand with planned items left, and about 40 such items had no owner
 describe('the items an issue plans, and where each went', () => {
   it('reads task boxes anywhere, and numbered lines and rows of a table of work only under a heading of work', () => {
     const body = [
@@ -241,9 +227,7 @@ describe('the items an issue plans, and where each went', () => {
     ])
     expect(planItems(body)[1].where).toBe('the body, "Proposal"')
     expect(planItems('## To do\n\n1. Built by https://github.com/ijun17/centralu/pull/7')[0].state).toBe('carried')
-    // Facts, causes and observations are not work: without a heading of work no numbered line is an item
     expect(planItems('1. The cache is stale\n2. The read races the write')).toEqual([])
-    // A bug's steps to reproduce are not work, but work on making something reproducible is
     expect(planItems('## Repro steps\n\n1. Open the app')).toEqual([])
     expect(planItems('## Fix: make the build reproducible\n\n1. Pin the clock')).toHaveLength(1)
   })
@@ -258,7 +242,6 @@ describe('the items an issue plans, and where each went', () => {
       ],
       bare: ['thin-shell.md'],
     })
-    // A plan cited with a section somewhere is not bare where it is named again
     expect(citedPlans('docs/plans/acp-adapter.md §13, and later docs/plans/acp-adapter.md').bare).toEqual([])
     const plan = ['# Plan', '## 3. Steps', 'intro', '### 3.1 Detail', '1. one', '## 13. The pull requests', '1. **PR 1** (#2400)', '2. The rest', '## 14. Open questions', '1. A question'].join('\n')
     const pulls = '## 13. The pull requests\n1. **PR 1** (#2400)\n2. The rest'
@@ -269,7 +252,6 @@ describe('the items an issue plans, and where each went', () => {
     expect(planSection(plan, '§3.1')).toBe('### 3.1 Detail\n1. one')
     expect(planSection(plan, '§1')).toBeNull()
     expect(planSection(plan, '§15')).toBeNull()
-    // A number is compared whole: §1 is not the 1.2 before it
     expect(planSection('## 1.2 Detail\n1. a\n## 1. Why\n1. b', '§1')).toBe('## 1. Why\n1. b')
   })
 
@@ -301,10 +283,6 @@ describe('the items an issue plans, and where each went', () => {
     expect(planned('- #2490\n- the rest, later\n- n/a')).toEqual(['"Planned, not built" has lines naming no issue (#N) and not saying "dropped: <why>": "- the rest, later", "- n/a".'])
   })
 })
-
-// --- The app, against a fake gh ---------------------------------------------------------------------
-
-/** How the fake gh answers (fake-gh.test-helpers.ts gives it args, stdin, st and save, and logs each call) */
 
 describe('the board app carries the contribution procedure', { timeout: 60_000 * SLOW }, () => {
   useBoardApp()
@@ -340,11 +318,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(filesNamed(join(REPO_ROOT, '.centralu/apps/project-board'), 'private-words.json')).toEqual([])
   })
 
-  /*
-   * The screen's dialog and an agent may edit the list at the same moment. Each edit reads the list,
-   * then writes it whole: two at once must not both start from the list before either, or the later
-   * write drops the earlier one's word. They run one at a time, like every other write.
-   */
   it('keeps both words when two edits of the private list arrive at once', async () => {
     runtime()
     const words = ['Moonbase', 'Side quest', 'Lantern', 'Harbor']
@@ -352,11 +325,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect([...(await call('private_words')).data.words].sort()).toEqual([...words].sort())
   })
 
-  /*
-   * The owner answers decisions in Korean on the screen, and that text is saved on this computer, not
-   * posted (tooling/project-board-reader.test.ts). What reaches GitHub is an agent's comment, held to
-   * English, the private list and no attribution.
-   */
   const KOREAN = '**Decision (owner, 2026-10-12):** A로 갑니다. #406에 합칩니다.'
 
   it("refuses an agent's comment that is not in English, and lets it quote the exact words in code", async () => {
@@ -409,7 +377,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     notExercised: 'The packaged app.',
     plannedNotBuilt: 'None',
     closes: { none: 'Refs #386' },
-    // pnpm pre-pr has its own tests below, on a checkout made for them
     skipPrePr: 'The template is what these tests are about.',
   }
 
@@ -427,11 +394,9 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
       draft: false,
       body: '## Why\n\nProcedure errors.\n\n## What changed\n\nTools.\n\n## Verified\n\nTests.\n\n`pnpm pre-pr` was not run: The template is what these tests are about.\nTier: deep (pnpm pre-pr was not run, so the paths were not judged).\n\n## Situations checked\n\nTwo at once: each call opens its own.\n\n## Usability\n\nn/a\n\n## Not exercised\n\nThe packaged app.\n\n## Planned, not built\n\nNone\n\n## Closes\n\nNone: Refs #386',
     })
-    // The template was read from the base branch, the place a pull request cannot change for itself
     expect(ghCalls().find((c) => c.args.some((a) => a.includes('/contents/')))!.args[3]).toBe('repos/ijun17/centralu/contents/.github/PULL_REQUEST_TEMPLATE.md?ref=main')
   })
 
-  // #2449: #2448 gave "2447" for closes, GitHub linked nothing, and the issue stayed open after the merge
   it('writes a keyword for each issue closes names, says what GitHub will close, and refuses what it cannot write', async () => {
     const linked = { number: 2447, repository: { name: 'centralu', owner: { login: 'ijun17' } } }
     patchState((s) => (s.prs['900'] = pr(900, { closingIssuesReferences: [linked] })))
@@ -454,11 +419,9 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
       expect(refused.isError, JSON.stringify(closes)).toBe(true)
       expect(refused.text).toContain(said)
     }
-    // One issue alone is a list of one; an issue of another repository is written with its name
     const closed = async (closes: unknown) => ((await call('open_pr', { ...PR, closes, dryRun: true })).data.body as string).split('## Closes\n\n')[1]
     expect(await closed('2447')).toBe('Closes #2447')
     expect(await closed(['someone/else#5', 6, 'https://github.com/ijun17/centralu/issues/6'])).toBe('Closes someone/else#5\nCloses #6')
-    // A bare number is the pull request's own repository's issue, as GitHub reads it there
     const other = await call('open_pr', { ...PR, repo: 'someone/else', closes: [5, 'ijun17/centralu#6'], dryRun: true })
     expect((other.data.body as string).split('## Closes\n\n')[1]).toBe('Closes #5\nCloses ijun17/centralu#6')
     const hand = await call('open_pr', { ...PR, sections: { Closes: 'Closes #1' }, dryRun: true })
@@ -466,7 +429,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(writes()).toHaveLength(sent)
   })
 
-  // Another repository's template may have no Closes heading: nothing is asked for, and a closes given is refused as any heading it lacks
   it('asks for no closes when the template has no Closes heading', async () => {
     patchState((s) => (s.files['.github/PULL_REQUEST_TEMPLATE.md'] = TEMPLATE.split('## Closes')[0]!))
     runtime()
@@ -477,7 +439,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect((await call('open_pr', { ...PR, dryRun: true })).text).toContain('The template has no heading "Closes".')
   })
 
-  // A stack on a branch cut before the template had "Planned, not built" fills that branch's template: the field is left out there
   it('leaves plannedNotBuilt out, rather than refusing it, against a template without the heading', async () => {
     patchState((s) => (s.files['.github/PULL_REQUEST_TEMPLATE.md'] = TEMPLATE.replace(/## Planned, not built[\s\S]*?(?=## Closes)/, '')))
     runtime()
@@ -486,7 +447,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(dry.data.body).not.toContain('Planned, not built')
   })
 
-  // #2488: #59 and #2133 were closed by hand with planned items left, which then had no owner
   const UMBRELLA = '## Proposal\n\n1. Close rule (#2495)\n2. Doc guard, later\n3. Templates\n\nIts steps: docs/plans/acp-adapter.md §2'
   const PLAN = '# X\n\n## 1. Why\n\n1. not cited, not read\n\n## 2. Steps\n\n- [x] step one\n- [ ] step two\n'
 
@@ -508,7 +468,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
         'item 5: "step two" (docs/plans/acp-adapter.md §2, "2. Steps")',
       ].join('\n'),
     )
-    // The plan as it is on the default branch
     expect(ghCalls().some((c) => c.args.includes('repos/ijun17/centralu/contents/docs/plans/acp-adapter.md?ref=main'))).toBe(true)
     const wrong = await call('close_issue', { item: 2488, comment: 'Done.', items: { 2: 'later', 9: '#1', 3: '#2495', 5: 'dropped: one covers it' } })
     expect(wrong.data.problems).toEqual([
@@ -530,7 +489,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
       ['repos/ijun17/centralu/issues/2488', { state: 'closed', state_reason: 'completed' }],
     ])
     expect((await call('close_issue', { item: 2488, comment: 'Again.' })).text).toBe('Not closed: #2488 is closed already; nothing was sent to GitHub.')
-    // A citation that does not read would close the plan unchecked; an item's number is written as the refusal writes it
     patchState((s) => (s.issues!['2489'] = { body: '- [ ] a box\n\nIts steps: docs/plans/acp-adapter.md §13' }))
     const unread = await call('close_issue', { item: 2489, comment: 'Done.', items: { '01': '#5' } })
     expect(unread.data.problems).toEqual([
@@ -544,7 +502,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
   it('asks a reason for each item left when closing as not planned too, warns of a plan named without a section, and refuses a pull request, an issue nobody can see and a comment not in English', async () => {
     patchState((s) => (s.issues = { '7': { body: '- [ ] a box' }, '8': { url: 'https://github.com/ijun17/centralu/pull/8' }, '9': { body: 'No plan here; the background is docs/plans/thin-shell.md.' } }))
     runtime()
-    // Switching the reason does not get past the rule: the item is dropped with its own reason
     const switched = await call('close_issue', { item: 7, comment: 'Superseded by #10.', reason: 'not planned' })
     expect(switched.isError).toBe(true)
     expect(switched.data.open).toEqual([{ n: 1, text: 'a box', where: 'the body' }])
@@ -555,7 +512,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect((await call('close_issue', { item: 404, comment: 'Done.' })).text).toMatch(/^Not closed: ijun17\/centralu#404 is not an issue or pull request this GitHub login can see/)
     expect((await call('close_issue', { item: 9, comment: '끝났습니다.' })).data.problems.join()).toMatch(/not in English/)
     expect(writes()).toHaveLength(2)
-    // An issue that plans nothing closes with the comment alone; a plan it names with no section is not read, and it says so
     expect((await call('close_issue', { item: 9, comment: 'Done in #11.' })).text).toBe(
       [
         'Closed #9 as completed: https://github.com/ijun17/centralu/issues/9#issuecomment-1',
@@ -566,7 +522,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(JSON.parse(writes()[2]!.stdin!)).toEqual({ body: 'Done in #11.' })
   })
 
-  // #1066: a stack's lower pull requests are drafts, and build.yml runs no CI for a draft
   it('turns the pull request a new one is stacked on into a draft, and leaves one on main alone', async () => {
     patchState((s) => {
       s.prs['5'] = pr(5, { headRefName: 'feat/low' })
@@ -581,9 +536,7 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(r.text).toContain("Turned #5, which this one is stacked on, into a draft: a stack's lower pull requests run no CI")
     expect(r.data.drafted).toBe(5)
     expect(ghCalls().filter((c) => c.args[1] === 'ready').map((c) => c.args)).toEqual([['pr', 'ready', '5', '--undo', '-R', 'ijun17/centralu']])
-    // The new one is the top: not a draft
     expect(JSON.parse(writes()[0]!.stdin!).draft).toBe(false)
-    // Already a draft, or opened on main: nothing to turn
     for (const base of ['feat/lower-draft', 'main']) {
       const again = await call('open_pr', { ...PR, base })
       expect(again.text).not.toContain('into a draft')
@@ -591,8 +544,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(ghCalls().filter((c) => c.args[1] === 'ready')).toHaveLength(1)
   })
 
-  // #1673: the merge queue lands a queued pull request as itself, and never merges a draft it did not make: drafting it as a
-  // lower would stall it. It stays ready, and the answer says the new one needs a restack once it lands
   it('leaves the pull request it is stacked on ready when the merge queue holds it', async () => {
     patchState((s) => {
       s.prs['5'] = pr(5, { headRefName: 'feat/low' })
@@ -612,7 +563,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(ghCalls().filter((c) => c.args[1] === 'ready')).toEqual([])
   })
 
-  // #2098: a lower of a queued stack is held by the queue as much as a queued top is: drafting it stalled the stack
   it('leaves the pull request it is stacked on ready when it is a lower under a stack the merge queue holds', async () => {
     patchState((s) => {
       s.prs['5'] = pr(5, { headRefName: 'feat/low' })
@@ -627,16 +577,14 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     expect(r.text).toContain('#5, which this one is stacked on, is in the merge queue, so it stays ready')
     expect(r.data.drafted).toBeUndefined()
     expect(ghCalls().filter((c) => c.args[1] === 'ready')).toEqual([])
-    // Landed or closed, the queue holds it no more: it is drafted as any lower
     writeFileSync(join(dir, 'merge-queue.json'), JSON.stringify({ version: 1, seq: 0, pause: null, items: [{ ...queued, state: 'merged' }], events: [], batches: [], batchSeq: 0, batchOff: null }))
     const again = await call('open_pr', { ...PR, base: 'feat/low' })
     expect(again.data.drafted).toBe(5)
   })
 
-  // #2098: queue_merge refused #2090 and #2092 for this much later, and each had to be renamed by hand
   it('refuses a title whose squash subject would be over 72 characters, in the words queue_merge uses, and opens nothing', async () => {
     runtime()
-    const fits = `feat(apps): ${'x'.repeat(52)}` // 64 + " (#9999)" = 72
+    const fits = `feat(apps): ${'x'.repeat(52)}`
     const long = `feat(apps): ${'x'.repeat(53)}`
     const refused = await call('open_pr', { ...PR, title: long })
     expect(refused.isError).toBe(true)
@@ -660,7 +608,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
     const attribution = await call('open_pr', { ...PR, verified: 'Tests.\n\nCo-Authored-By: Claude <noreply@anthropic.com>' })
     expect(attribution.data.problems.join()).toMatch(/The description carries attribution lines/)
     expect(writes()).toEqual([])
-    // dryRun answers the description it would send, and sends nothing
     const dry = await call('open_pr', { ...PR, dryRun: true })
     expect(dry.data.body).toContain('## Not exercised\n\nThe packaged app.')
     expect(writes()).toEqual([])
@@ -697,7 +644,6 @@ describe('the board app carries the contribution procedure', { timeout: 60_000 *
       '3. "fix(ui): added focus": ok',
       '  (warning) "added" reads as a report; the description is imperative ("add", not "added" or "adds").',
     ])
-    // A repository without the document is checked against the usual types, and the answer says so
     patchState((s) => (s.files['docs/commit-conventions.md'] = null))
     const elsewhere = await call('commit_check', { message: 'feat: add a thing', repo: 'someone/else' })
     expect(elsewhere.text).toBe('The message follows the usual Conventional Commits rules (someone/else has no docs/commit-conventions.md).\n"feat: add a thing": ok')

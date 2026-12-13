@@ -4,24 +4,16 @@ import { copiedLinkKind, copySteps, type CopyAnswer, type CopyStep } from './cop
 import type { CopyTreeOptions, OsDirent, OsStats } from './port.js'
 import { retarget } from './rules.js'
 
-/**
- * The `Os`'s tree copy (#1650, os/copy.ts) as the steps it takes, over a tree that only answers: what it reads and
- * makes, whatever the OS. The contract cases (contract.test-helpers.ts) hold the copy to the real OS.
- */
-
 type Entry =
   | { kind: 'dir' }
   | { kind: 'file' }
   | { kind: 'link'; target: string }
-  /** A folder at a second name that is no link (a share to the same disk, a bind mount): `realpath` keeps the name */
   | { kind: 'mount'; target: string }
-  /** A reparse point `lstat` cannot read (a junction to a volume path): a link to the listing, a folder to `lstat` */
   | { kind: 'reparse'; target: string }
   | { kind: 'fifo' }
 
 type Over = { options?: CopyTreeOptions; change?: (step: CopyStep) => void; noNumbers?: boolean }
 
-/** Runs the copy of `from` over `tree` (by POSIX path) and answers the steps it took */
 function stepsOver(tree: Map<string, Entry>, from: string, to: string, over: Over = {}): CopyStep[] {
   const taken: CopyStep[] = []
   let ino = 1n
@@ -47,7 +39,6 @@ function stepsOver(tree: Map<string, Entry>, from: string, to: string, over: Ove
       birthtimeMs: 0,
     }
   }
-  /** Where `path` is in the tree: through links on the way (and the last with `follow`), and through mounts unless `real` */
   const walk = (path: string, follow: boolean, real = false, hops = 0): string | null => {
     const parts = path.split('/').filter(Boolean)
     let at = '/'
@@ -79,7 +70,6 @@ function stepsOver(tree: Map<string, Entry>, from: string, to: string, over: Ove
         const key = walk(s.path, true)
         const e = key === null ? undefined : tree.get(key)
         if (key === null || e?.kind !== 'dir') throw new Error(`listed ${s.path}, which is not a folder`)
-        // A copy that follows a link back up would list for ever
         if (taken.filter((t) => t.op === 'list').length > 50) throw new Error('listed without end')
         const entries = [...tree.keys()]
           .filter((p) => posix.dirname(p) === key && p !== key)
@@ -164,7 +154,6 @@ describe('the tree copy never follows a link', () => {
       ['/t/a', dir],
       ['/t/a/f', file],
     ])
-    // Once the root is listed, `a` is swapped for a link back to the root
     const steps = stepsOver(tree, '/t', '/out', {
       change: (s) => {
         if (s.op === 'list' && s.path === '/t') {
@@ -173,7 +162,6 @@ describe('the tree copy never follows a link', () => {
         }
       },
     })
-    // The listing said folder, `lstat` says link now: made as a link, never listed
     expect(listed(steps)).toEqual(['/t'])
     expect(made(steps)).toEqual(['/out/a -> /t'])
   })
@@ -211,15 +199,12 @@ describe('the tree copy refuses what Node refuses', () => {
       ['/share', { kind: 'mount', target: '/t' }] as const,
     ])
     expect(codeOf(() => stepsOver(tree, '/t', '/t/a/b'))).toBe('ERR_FS_CP_EINVAL')
-    // Node stops at the first parent not there and copies `/t` into itself through `L`
     expect(codeOf(() => stepsOver(tree, '/t', '/L/a/b/c'))).toBe('ERR_FS_CP_EINVAL')
-    // `realpath` of a share does not lead back to the drive: only the entry's numbers tell
     expect(codeOf(() => stepsOver(tree, '/t', '/share/sub'))).toBe('ERR_FS_CP_EINVAL')
     expect(codeOf(() => stepsOver(tree, '/t', '/out/a'))).toBe('ok')
   })
 
   it('an entry the volume gives no number is no other entry (Node: `ino` or `dev` 0)', () => {
-    // `/p`, a parent of the target, would be the source by its numbers
     const tree = new Map([...t, ['/p', dir] as const])
     expect(codeOf(() => stepsOver(tree, '/t', '/p/out', { noNumbers: true }))).toBe('ok')
   })
@@ -281,7 +266,6 @@ describe('with `links`, a link into the tree leads into the copy', () => {
   const links = { from: '/t', to: '/final' }
 
   it('a whole target inside (by name, or where it really leads) at the same place in `to`; a relative one, and any other, as written', () => {
-    // Copied beside its place (`/tmp1`) and renamed to `/final`: the links lead where the copy will stand
     expect(
       made(stepsOver(tree, '/t', '/tmp1', { options: { recursive: true, verbatimSymlinks: true, links } })),
     ).toEqual([
@@ -291,7 +275,6 @@ describe('with `links`, a link into the tree leads into the copy', () => {
       '/tmp1/via -> /final/sub',
       '/tmp1/gone -> /nowhere/x',
     ])
-    // Without verbatimSymlinks, Node's rule makes the relative one whole into the tree first
     expect(made(stepsOver(tree, '/t', '/tmp1', { options: { recursive: true, links } }))).toContain(
       '/tmp1/rel -> /final/sub',
     )

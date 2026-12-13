@@ -1,30 +1,13 @@
-/**
- * `pnpm e2e --affected` (#2373): the UI scenarios a branch changed, in the engines the config runs in (its
- * `metadata.e2eBrowser`, read from Playwright's listing: readListing), one after the other under one e2e lock
- * (tooling/with-e2e-lock.ts). A spec is affected when it, or a file it imports through the repository's own files at any
- * depth, differs from where the branch left main, uncommitted and untracked files included (specsReaching); every spec
- * is when the change reaches the config or a file it names (configReached). Not followed, as they name no file TypeScript resolves: a file read without an import (a JSON fixture read from disk),
- * an imported asset (`import url from './a.png'`), a module loaded through `createRequire`, and an `import()` of a path
- * built at run time (a template string). Given CI's list (CC_CHANGED_FILES), a changed file that is not code makes every
- * spec affected (unseenByImports). Each engine's specs are the ones Playwright lists for it, so a `-webkit.spec.ts`
- * twin, which a one-engine run leaves out (playwright.config.ts), is left out here too. A spec drives a browser: it
- * imports e2e/ helpers, and only a few of those import the window's or the host's code (the theme, for one), so most
- * changes to the window pick no spec. When none is picked and CI's screen check (screenFiles,
- * .github/scripts/ci-changes.mjs) says the change reaches the screen, the run says to pick the specs near it by name.
- * `--affected` takes no filter of its own: a filter given with it widens the run (Playwright runs what any filter matches).
- */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-/** The flag `pnpm e2e` takes for this; Playwright never sees it. */
 export const AFFECTED = '--affected'
 
 export type Engine = 'chromium' | 'webkit'
 
-/** Where the branch left main, or null when main is not in this checkout. */
 export function mergeBase(cwd = process.cwd(), main = 'origin/main'): string | null {
   try {
     return execFileSync('git', ['merge-base', 'HEAD', main], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null
@@ -33,17 +16,11 @@ export function mergeBase(cwd = process.cwd(), main = 'origin/main'): string | n
   }
 }
 
-/** The files of the working tree (relative to `cwd`, the repository's root) that differ from `base`, untracked ones included. */
 export function changedFiles(base: string, cwd = process.cwd()): string[] {
   const git = (args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\0').filter(Boolean)
   return [...git(['diff', '--name-only', '--no-renames', '-z', base]), ...git(['ls-files', '--others', '--exclude-standard', '-z'])]
 }
 
-/**
- * The changed files a CI batch names in CC_CHANGED_FILES (build.yml's `changes` answer `changed`,
- * .github/scripts/ci-changes.mjs): a JSON list of repository paths, read by `--affected`. Null when empty or unset:
- * the branch's own diff is used.
- */
 export function changedFilesOf(text: string | undefined): string[] | null {
   if (!text) return null
   const value: unknown = JSON.parse(text)
@@ -51,30 +28,18 @@ export function changedFilesOf(text: string | undefined): string[] | null {
   return value
 }
 
-/** A file an import can name: what an import walk follows */
 const CODE_FILE = /\.(ts|tsx|mts|cts|mjs|cjs|js|jsx)$/
 
-/** Whether a changed list holds a file the specs' import walk cannot see (one that is not code): every spec is affected then */
 export const unseenByImports = (changed: readonly string[]): boolean => changed.some((f) => !CODE_FILE.test(f))
 
-/**
- * The argument that keeps one engine's results (traces, error context) in `test-results/<engine>` beside the config
- * (`--config` or `-c`), where Playwright would put them: each run empties its output folder first, so one shared folder
- * would keep only the last engine's.
- */
 export function engineOutput(args: string[], engine: string): string {
   return `--output=${join(dirname(configOf(args)), 'test-results', engine)}`
 }
 
-/**
- * A command line without Playwright's `--shard` (`--shard=i/n` or `--shard i/n`): the listing `--affected` picks from is every
- * spec, so that each shard of a CI job picks the same ones and then runs its own share of them.
- */
 export function withoutShard(args: string[]): string[] {
   return args.filter((a, i) => !a.startsWith('--shard=') && a !== '--shard' && args[i - 1] !== '--shard')
 }
 
-/** The config a Playwright command line names (`--config`, `--config=` or `-c`), as given; Playwright's default without one. */
 export function configOf(args: string[]): string {
   let config = 'playwright.config.ts'
   for (const [i, a] of args.entries()) {
@@ -84,15 +49,8 @@ export function configOf(args: string[]): string {
   return config
 }
 
-/** What a listing says: its spec files, and the engines a run of the config is in. */
 export type Listing = { specs: string[]; engines: Engine[] }
 
-/**
- * Playwright's `--list --reporter=json`. The specs (absolute): each top-level suite is one file, named relative to the
- * config's `rootDir`. The engines: the config's own `metadata.e2eBrowser` (an engine, or `mixed`: Chromium with the twins
- * in WebKit, which CI runs as every spec in each), since the listing's projects do not carry their browserName. Answers
- * why not when the listing is not that, or names errors (a spec that does not load).
- */
 export function readListing(json: string): Listing | { why: string } {
   let listing: unknown
   try {
@@ -117,29 +75,17 @@ export function readListing(json: string): Listing | { why: string } {
   return { specs: [...new Set(files.filter((f) => f !== null).map((f) => resolve(rootDir, f)))], engines }
 }
 
-/** The repository's compiler options (tsconfig.json at `root`), so an import resolves as tsc resolves it, `paths` included. */
 function compilerOptions(root: string): ts.CompilerOptions {
   const read = ts.readConfigFile(join(root, 'tsconfig.json'), (p) => ts.sys.readFile(p))
   return ts.parseJsonConfigFileContent(read.config, ts.sys, root).options
 }
 
-/** A path as one key on every system: absolute, and on Windows without regard to case or the separator. */
 const keyOf = (path: string): string => (process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path))
 
-/**
- * The files of `specs` that are one of `changed`, or import one through the repository's own files at any depth (all
- * absolute paths; `root` the repository's). Imports resolve as tsc resolves them; one into node_modules is not followed
- * (a workspace package resolves to its source through tsconfig's `paths`). A spec's tests are often defined in a fixture
- * the spec imports, so the file a test is defined in does not say which spec a change reaches.
- */
 export function specsReaching(specs: string[], changed: string[], root: string): string[] {
   return reaching(specs, changed, root, () => true)
 }
 
-/**
- * The files of `starts` that are one of `changed` or import one at any depth, following the imports `follow` takes
- * (by the specifier as written), resolved as tsc resolves them and never into node_modules (all absolute paths).
- */
 function reaching(starts: string[], changed: string[], root: string, follow: (specifier: string) => boolean): string[] {
   const options = compilerOptions(root)
   const touched = new Set(changed.map(keyOf))
@@ -156,9 +102,7 @@ function reaching(starts: string[], changed: string[], root: string, follow: (sp
         .filter((f): f is string => f !== undefined)
         .map((f) => resolve(f))
         .filter((f) => !/[\\/]node_modules[\\/]/.test(f))
-    } catch {
-      // A file that cannot be read imports nothing that can be followed
-    }
+    } catch {}
     imports.set(keyOf(file), found)
     return found
   }
@@ -176,17 +120,6 @@ function reaching(starts: string[], changed: string[], root: string, follow: (sp
   })
 }
 
-/**
- * The files of the Playwright config `config` (absolute) that a change in `changed` reaches (`root` the repository's): the
- * config and the files it imports, and each file it names by a relative path in a string (its setup and teardown, its
- * reporters, a web server's script in its command) with the files that one imports by a relative path. A word that does
- * not start with `./` or `../` is not taken for a path: a path the config builds (`join(dirname(...), 'x.ts')`), or one
- * quoted inside a command (`node '../x.mjs'`). Every spec runs
- * through them, so a change to one reaches every spec. Read from the config's own source, so a file it starts naming
- * counts at once. A named file's imports of workspace packages are not followed: a spec that uses that code imports it
- * itself (the reporter's error text helper would otherwise make every protocol change a run of every spec). A config that
- * cannot be read reaches nothing here: Playwright's listing then says why.
- */
 export function configReached(config: string, changed: string[], root: string): string[] {
   const named = new Set<string>()
   const visit = (node: ts.Node): void => {
@@ -212,27 +145,17 @@ export function configReached(config: string, changed: string[], root: string): 
   ]
 }
 
-/**
- * The filter that picks one spec file (absolute) and no other: Playwright reads a filter as a regular expression over a
- * test file's path. The spec's own folder is part of it, so `a.spec.ts` does not pick `x/a.spec.ts`; any separator.
- */
 export function specFilter(spec: string): string {
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return `(^|[\\\\/])${[basename(dirname(spec)), basename(spec)].map(escape).join('[\\\\/]')}$`
 }
 
-/** What a run that picked no spec says: nothing ran, and when the screen changed, how to run the specs near the change. */
 export function noSpecLines(base: string, screen: boolean): string[] {
   const none = `e2e: no spec is or imports a file that differs from ${base.slice(0, 10)}; nothing ran.`
   if (!screen) return [none]
   return [none, 'e2e: this change reaches the screen (CI runs every spec for it): run the specs near it by name, `CI=1 pnpm e2e <filter>`.']
 }
 
-/**
- * Whether `files` (relative to `cwd`, the repository's root) reach the screen: CI's one definition, asked of
- * `ci-changes.mjs --screen` (the files on stdin). An answer that cannot be had is taken to say yes: the run
- * then only names a filter.
- */
 export function reachesScreen(files: string[], cwd = process.cwd()): boolean {
   try {
     const script = fileURLToPath(new URL('../.github/scripts/ci-changes.mjs', import.meta.url))
@@ -243,15 +166,6 @@ export function reachesScreen(files: string[], cwd = process.cwd()): boolean {
   }
 }
 
-/**
- * One `--affected` run under the lock. The command is listed first as it is run (`list` given null; a listing starts no
- * browser and no server), which names the engines its config is in. When the change reaches the config (`config`: the
- * config's files it reaches, as shown), every spec, in each engine in turn. Otherwise each engine's specs are the ones
- * listed for it (the first listing's, when there is one engine) and the affected ones picked (`pick`); nothing more when
- * no engine has one; then each engine with any, in turn, given its specs (`run` given null: every spec). `stopCode` is
- * the exit code a signal that reached the runner asks for, or null: once there is one, nothing further starts. Answers the
- * exit code: of several runs, the first failing one's; 1 when a listing fails.
- */
 export async function runAffected(o: {
   base: string
   config: () => string[]
@@ -262,7 +176,6 @@ export async function runAffected(o: {
   screen: () => boolean
   say: (line: string) => void
 }): Promise<number> {
-  /** The listing of `engine` (null: as the command is run), or the exit code that ends the run */
   const list = async (engine: Engine | null): Promise<Listing | number> => {
     const listed = await o.list(engine)
     const stopped = o.stopCode()
@@ -291,7 +204,6 @@ export async function runAffected(o: {
   return runEach(picked, o)
 }
 
-/** Each engine's run in turn (null: every spec), none started once a signal came; the first failing run's exit code. */
 async function runEach(
   runs: [Engine, string[] | null][],
   o: { run: (engine: Engine, specs: string[] | null) => Promise<number>; stopCode: () => number | null; say: (line: string) => void },

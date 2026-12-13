@@ -5,135 +5,68 @@ import type { CreateSessionOpts, EventSink } from '../contract.js'
 import type { CodexClient } from './client.js'
 import { permissionOptionsFor, repoFilesConfig } from './launch-config.js'
 
-/**
- * How a session's thread is opened (`CodexSession.start`): the app-server's handshake, what `thread/resume` and
- * `thread/start` are sent, and what their answers say.
- */
-
 export async function initializeAppServer(client: CodexClient, sessionId: string, emit: EventSink): Promise<void> {
   const init = await client.request<{ userAgent?: unknown }>('initialize', {
     clientInfo: CLIENT_INFO,
     capabilities: null,
   })
   client.notify('initialized')
-  /*
-   * The app-server's version, for moving the session to a newer install (#297). Codex reports it only here, in
-   * `userAgent`: `<our client name>/<server version> (<os>) …` (measured, codex-cli 0.160.0, 2026-10-05:
-   * "centralu/0.160.0 (Mac OS 27.0.1; arm64) unknown (centralu; 0.1.0-beta.10)").
-   */
   const ua = typeof init?.userAgent === 'string' ? init.userAgent : ''
   const version = parseCliVersion(ua.slice(ua.indexOf('/') + 1))
   if (version) emit({ type: 'agent_version', sessionId, version })
 }
 
-/**
- * Where the thread compacts by itself (#1376): `model_auto_compact_token_limit`, a per-thread value that overrides the one in
- * the person's `config.toml` without editing it. Sent on start and on resume alike (a resume's config is an override of
- * the resumed thread); nothing when Centralu does not control it, and the file's setting decides.
- */
 function autoCompactConfig(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>): Record<string, number> {
   return opts.autoCompactTokens ? { model_auto_compact_token_limit: opts.autoCompactTokens } : {}
 }
 
-/** What `thread/resume` is sent: `servers` are the MCP servers (`CodexServers.mcpConfig`), `workspaceConfig` the sandbox's (`sandboxConfig`) */
 export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
   return {
     threadId: opts.resumeExternalId,
-    // The session's folder: without it the thread runs in its stored one, which a move leaves gone (#2532, measured 0.172.0)
     cwd: opts.cwd,
     ...permissionOptionsFor(opts.permissionPreset),
-    /*
-     * The model Centralu shows for this session (#1369). A thread keeps the model it was created or last set with, and
-     * resuming without one runs that: a session imported from a Codex thread started elsewhere, or a thread whose
-     * model the provider has since retired, ran on a model other than the one on screen, and failed every turn for a
-     * model the person never picked here. `ThreadResumeParams.model` is "Configuration overrides for the resumed
-     * thread" (codex-cli 0.160.0). None recorded (the tool's default): nothing is asked, and the thread's own is read
-     * from the answer (`reconcileOpenedThread`). The effort has no place here; it rides every `turn/start`.
-     */
     ...(opts.model ? { model: opts.model } : {}),
-    /*
-     * Metadata only, not the whole history (#342), which nothing here reads. Measured (codex-cli 0.160.0, a five-turn thread,
-     * 2026-10-05): 1,206 KB / 761 ms and a `deprecationNotice`, against 1.9 KB / 351 ms; one long thread's answer was 23 MB
-     */
     excludeTurns: true,
-    /*
-     * Verbosity rides here on resume too (#54): turn/start has no place for it, so leaving it out resets it on every wake.
-     * Without the reasoning-summary switch the item/reasoning/* stream never arrives (measured for #58)
-     */
     config: {
       model_reasoning_summary: 'auto',
       ...(opts.verbosity ? { model_verbosity: opts.verbosity } : {}),
       ...(opts.serviceTier ? { service_tier: opts.serviceTier } : {}),
       ...autoCompactConfig(opts),
-      /*
-       * MCP servers are loaded on resume too (M4 A-5): resume's `config` overrides the resumed thread's ("Configuration
-       * overrides for the resumed thread"), so the same name lands in the same slot whether or not it survived, and an app
-       * attached while the thread ran is attached here
-       */
       ...servers,
-      // Files in the repository only reach this thread in a trusted project — resume follows the same rule (#92)
       ...repoFilesConfig(opts),
       ...workspaceConfig,
     },
   }
 }
 
-/**
- * A resume's failure as it is thrown on: a locked thread gets a sentence and the code `conversation_locked`, which the UI
- * reads to say only that it is open elsewhere
- */
 export function resumeFailure(err: unknown): unknown {
   const msg = (err as Error).message
   if (/active writer/i.test(msg)) {
-    // The lock is a flock (#57, measured): a live process holds it now, never a file a dead one left
     return rpcError('This conversation is already open elsewhere (codex in a terminal, another app, or a process left behind by an unclean shutdown)', 'conversation_locked')
   }
   return err
 }
 
-/** What `thread/start` is sent (see `resumeThreadParams` for `servers` and `workspaceConfig`) */
 export function startThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
   return {
     cwd: opts.cwd,
     ...permissionOptionsFor(opts.permissionPreset),
     model: opts.model,
-    /*
-     * The role is given directly through developerInstructions, never a file (AGENTS.md): a
-     * lower-privilege session that could edit that file could instruct every session.
-     *
-     * Tools are attached through the stdio bridge. What we confirmed by measurement:
-     *   per-thread config.mcp_servers  works (our command actually runs)
-     *   the url (HTTP) approach        does not — not a single request ever arrives
-     * So one extra process ends up running — a cost that does not exist on the Claude path.
-     */
     ...developerInstructions(opts),
-    /*
-     * config is **assembled in this one place only**: with three contributors (summary, verbosity, assistant), one
-     * that built its own config keys would silently overwrite another's entirely.
-     */
     config: {
-      // The reasoning-summary switch (measured for #58): without it, the item/reasoning/* stream never arrives
       model_reasoning_summary: 'auto',
       ...(opts.verbosity ? { model_verbosity: opts.verbosity } : {}),
-      // Response speed (measured: priority = "Fast, 1.5x speed, increased usage")
       ...(opts.serviceTier ? { service_tier: opts.serviceTier } : {}),
       ...autoCompactConfig(opts),
-      // MCP servers — the Assistant's bridge and any attached external app's bridge (including approved MCP servers) (see mcpConfig)
       ...servers,
-      // Files in the repository (.codex/ settings, hooks, rules, AGENTS.md) only in a trusted project (#92, repoFilesConfig)
       ...repoFilesConfig(opts),
       ...workspaceConfig,
     },
   }
 }
 
-/** What Codex calls its own subagent tool (the `multi_agent` feature): the name Centralu's instructions put its `sessions` create_sub before (#1587) */
 export const CODEX_SUBAGENT_TOOL = 'spawn_agent'
 
-/**
- * The thread's developer instructions: the session's whole agent text (`agentTextOf`). Sent at thread/start only: `thread/resume` ignores the field. Both measured:
- * docs/agent-host/tool-profiles.md "One system prompt".
- */
 function developerInstructions(opts: CreateSessionOpts): { developerInstructions?: string } {
   const text = agentTextOf(opts, !!(opts.centraluTools && opts.centraluBridge))
   return text ? { developerInstructions: text } : {}

@@ -1,14 +1,3 @@
-/**
- * L3 smoke test: verifies end-to-end that the permission preset behaves as intended on a **real
- * Claude session**.
- *
- * Checks two things (a suspicion raised during dogfooding):
- *   1. Does "auto" really not ask — if it asks, the preset is not being passed through to the process
- *   2. Does "ask" ask with the person's own settings left out (`userSettings: false`): under ask the CLI's own
- *      defaults decide, and Claude's default mode asks before writing a file
- *
- * Run with: npx tsx packages/agent-host/scripts/smoke-perm.mts
- */
 import { mkdtempSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,7 +22,6 @@ async function run(preset: PermissionPreset) {
     await new Promise((r) => setTimeout(r, 500))
     if (events.some((e) => e.type === 'approval_request')) break
     if (events.some((e) => e.type === 'error')) break
-    // Wait a moment after turn_complete for the file write to actually finish
     if (events.some((e) => e.type === 'turn_complete') && existsSync(join(cwd, 'touched.txt'))) break
   }
   const asked = events.filter((e) => e.type === 'approval_request').length

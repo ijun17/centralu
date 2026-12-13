@@ -3,17 +3,6 @@ import { appScreenHtml, startFixtureHost, type FixtureHost } from './app-views.j
 import { newSession } from './project-screen.js'
 import { openMock } from './mock-page.js'
 
-/**
- * An item dragged out of an app view into a session's composer (#308), run in Chromium (app-drag.spec.ts) and in
- * WebKit (app-drag-webkit.spec.ts).
- *
- * The project-board app's real screen stands on the grid beside a session, in a real frame from the fixture host
- * (the sandbox proxy, an opaque inner frame, and the host's drag relay added to the document by the real ViewHost).
- * A card is dragged with the mouse, so the browser runs the drag itself: only then does the page not hear it (a drag
- * from another origin is not delivered here, agent-host apps/drag-relay.ts), and only then does it end with a real
- * `dragend` in the view, the one thing the relay reports.
- */
-
 const BOARD = new URL('../../.centralu/apps/project-board/', import.meta.url)
 const BOARD_URI = 'ui://project-board/index.html'
 const ISSUE = 'https://example.test/issues/306'
@@ -53,7 +42,6 @@ const composer = (page: Page, sessionId: string): Locator => page.getByTestId(`g
 const notice = (page: Page, sessionId: string): Locator => page.getByTestId(`grid-panel-${sessionId}`).getByTestId('composer-app-notice')
 const reachAsks = (page: Page) => page.evaluate(() => ((window as any).__mock.reachAsks as unknown[]).length)
 
-/** Drags from one point to another with the mouse, in steps, the way a hand does */
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
@@ -68,12 +56,6 @@ const middle = async (l: Locator) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
 
-/**
- * Where a hand presses to pick up board card #306: the middle of the part of it the frame shows, after scrolling the
- * board to it. The grid's board panel is short, and the board's header and status tabs take most of it, so the card can
- * stand partly below the frame's edge: a press at its own middle would land on whatever is under the frame, and no drag
- * would start.
- */
 async function cardGrip(page: Page, pid: string): Promise<{ x: number; y: number }> {
   const card = boardView(page, pid).locator('.card[data-number="306"]')
   await expect(card).toBeVisible()
@@ -84,18 +66,15 @@ async function cardGrip(page: Page, pid: string): Promise<{ x: number; y: number
   const bottom = Math.min(c.y + c.height, f.y + f.height)
   const left = Math.max(c.x, f.x)
   const right = Math.min(c.x + c.width, f.x + f.width)
-  // Enough of the card in sight to press on
   expect(bottom - top).toBeGreaterThan(8)
   expect(right - left).toBeGreaterThan(8)
   return { x: (left + right) / 2, y: (top + bottom) / 2 }
 }
 
-/** Drags board card #306 onto the middle of a session's panel (its conversation: the composer is folded on the grid) */
 async function dragCardTo(page: Page, pid: string, sessionId: string) {
   await drag(page, await cardGrip(page, pid), await middle(page.getByTestId(`grid-panel-${sessionId}`).getByTestId('session-view')))
 }
 
-/** Sets a session's draft and puts the caret at `caret`, as if the person had typed it and clicked there */
 async function draftWithCaret(page: Page, sessionId: string, text: string, caret: number) {
   await page.evaluate(({ s, t }) => (window as any).__store.getState().setDraft(s, { text: t, attachments: [] }), { s: sessionId, t: text })
   const field = composer(page, sessionId)
@@ -123,7 +102,6 @@ export function appDragTests(): void {
       })
     })
 
-    /** Projects alpha (with the board) and beta, a session in each, and the grid: alpha's session, beta's, the board */
     async function boardBesideSessions(page: Page): Promise<{ pid: string; alpha: string; beta: string }> {
       await openMock(page)
       await page.evaluate((state) => {
@@ -165,9 +143,7 @@ export function appDragTests(): void {
       await draftWithCaret(page, alpha, 'Look at please', 'Look at '.length)
       await dragCardTo(page, pid, alpha)
       await expect(composer(page, alpha)).toHaveValue(`Look at ${LINK} please`)
-      // The caret stands right after the link and the space it brought, so typing goes on from there
       await expect.poll(() => composer(page, alpha).evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(`Look at ${LINK} `.length)
-      // A session of the board's own project can use its tools: no line under the link
       await expect.poll(() => reachAsks(page)).toBe(1)
       await expect(notice(page, alpha)).toHaveCount(0)
     })
@@ -178,11 +154,9 @@ export function appDragTests(): void {
       await expect(composer(page, beta)).toHaveValue(`${LINK} `)
       await expect(notice(page, beta)).toHaveAttribute('data-reason', 'other-project')
       await expect(notice(page, beta)).toHaveText("This session can't use Project board's tools: the app belongs to alpha. Ask in a session of alpha to use them.")
-      // Dismissed, it goes
       await notice(page, beta).getByTestId('composer-app-notice-dismiss').click()
       await expect(notice(page, beta)).toHaveCount(0)
 
-      // A Codex thread that started before the board was attached (the host's answer, stood for by the mock)
       await page.evaluate((key) => (window as any).__mock.appAttachments.set(key, 'restart'), `${alpha} ${pid}/project-board`)
       await dragCardTo(page, pid, alpha)
       await expect(composer(page, alpha)).toHaveValue(`${LINK} `)
@@ -190,10 +164,6 @@ export function appDragTests(): void {
       await expect(notice(page, alpha)).toContainText('Restart the session to attach it.')
     })
 
-    /**
-     * A drop out of a user-folder app (#82): the app has no project to say which computer it is on, so the window compares the app's
-     * machine with the session's and says so itself, asking no one. The drop is the event the relay dispatches on the pane.
-     */
     async function dropFrom(page: Page, sessionId: string, from: { appId: string; projectId: null; machine?: string }, sessionMachine?: string) {
       await page.evaluate(
         ({ id, from, sessionMachine }) => {
@@ -213,7 +183,6 @@ export function appDragTests(): void {
       await expect(notice(page, alpha)).toHaveAttribute('data-reason', 'other-machine')
       await expect(notice(page, alpha)).toHaveText('notes runs on Box, and this session is on another computer.')
       expect(await reachAsks(page)).toBe(0)
-      // This computer's own user-folder app, dropped on a session of the linked machine: the same line, the other way
       await notice(page, alpha).getByTestId('composer-app-notice-dismiss').click()
       await dropFrom(page, alpha, { appId: 'notes', projectId: null }, 'm1')
       await expect(notice(page, alpha)).toHaveText('notes runs on this computer, and this session is on another computer.')
@@ -231,9 +200,7 @@ export function appDragTests(): void {
       const { pid, alpha } = await boardBesideSessions(page)
       const target = await middle(page.getByTestId(`grid-panel-${alpha}`).getByTestId('session-view'))
       const frame = (await page.getByTestId(`pinned-app-${viewKey(pid)}`).getByTestId('app-frame-iframe').boundingBox())!
-      // In the frame's own coordinates for WebKit (inside its 1 px border), the page's for Chromium: either way, over the session
       const at = browserName === 'webkit' ? { x: target.x - frame.x - 1, y: target.y - frame.y - 1 } : target
-      // Counted on the page's window, after the bridge's own listener: once both have arrived, both have been handled
       await page.evaluate(() => {
         const w = window as any
         w.__relayed = 0
@@ -241,7 +208,6 @@ export function appDragTests(): void {
           if (e.data?.method === 'centralu/notifications/drag') w.__relayed++
         })
       })
-      // The app's own script posts the relay's two messages, pointing at the session, while the person is elsewhere
       await boardView(page, pid)
         .locator('body')
         .evaluate((_, { x, y }) => {
@@ -255,11 +221,9 @@ export function appDragTests(): void {
     })
 
     test('a card moved between the board\'s own columns stays the board\'s: no composer takes it', async ({ page }) => {
-      // Tall enough that the grid's board panel shows the card and the next column under its header
       await page.setViewportSize({ width: 1280, height: 1200 })
       const { pid, alpha } = await boardBesideSessions(page)
       const v = boardView(page, pid)
-      // A grid panel is narrow, so the board stacks its columns (#306): the next column's head is just below the card
       const head = v.locator('.column[data-status="In progress"] .col-head')
       await expect(head).toBeInViewport()
       await drag(page, await cardGrip(page, pid), await middle(head))
@@ -283,7 +247,6 @@ export function appDragTests(): void {
       await zone.dispatchEvent('drop', { dataTransfer: link })
       await expect(composer(page, alpha)).toHaveValue(`see ${LINK} `)
 
-      // A session dragged onto it (#286) carries its own type: the composer leaves it to the grid
       const session = await page.evaluateHandle(() => {
         const dt = new DataTransfer()
         dt.setData('application/x-cc-session', 'x')
@@ -293,7 +256,6 @@ export function appDragTests(): void {
       await zone.dispatchEvent('drop', { dataTransfer: session })
       await expect(composer(page, alpha)).toHaveValue(`see ${LINK} `)
 
-      // An OS file is still an attachment, not text — even carrying its address as a uri-list
       const file = await page.evaluateHandle(() => {
         const dt = new DataTransfer()
         dt.items.add(new File(['hello'], 'note.txt', { type: 'text/plain' }))
@@ -303,7 +265,6 @@ export function appDragTests(): void {
       await zone.dispatchEvent('drop', { dataTransfer: file })
       await expect(page.getByTestId(`grid-panel-${alpha}`).getByTestId('attachment-list')).toContainText('note.txt')
       await expect(composer(page, alpha)).toHaveValue(`see ${LINK} `)
-      // A drop on the composer is no app's: nobody is asked whether the session reaches one
       expect(await reachAsks(page)).toBe(0)
     })
   })

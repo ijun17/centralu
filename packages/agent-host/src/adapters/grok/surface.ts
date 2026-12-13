@@ -5,12 +5,6 @@ import { execText } from '../../os/exec.js'
 import { GROK_ACP_ARGS, installedGrok } from './install.js'
 import { SURFACE_BASELINE } from './surface-baseline.js'
 
-/**
- * What the installed Grok Build offers (#270), read without a session and without a sign-in: its `--help` commands and the
- * capabilities its ACP server answers `initialize` with. It is one native program, so no bundle names its update kinds.
- * Read signed out, as the baseline was: in an empty Grok home of its own and without `XAI_API_KEY`, since a sign-in adds
- * an auth method (`cached_token`, measured on 1.0.106) and the person's settings are not the tool's
- */
 async function gatherGrok(surface: SurfaceEnv): Promise<SurfaceInputs> {
   const os = realOs()
   const installed = await installedGrok(os)

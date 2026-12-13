@@ -2,11 +2,6 @@ import type { ReactNode } from 'react'
 import { useHeld, usePresence } from '../../components/presence.js'
 import { Badge } from '../../components/Badge.jsx'
 
-/**
- * One group of the Inbox's list (Q7): it comes and goes with the shared fade (docs/design-system.md §9), and its title keeps its
- * last count while its last card leaves, so it never reads 0. `shown`: it has a row, one leaving included; `count`: the rows that
- * still wait
- */
 export function InboxGroup({
   title,
   testId,

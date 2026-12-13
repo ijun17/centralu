@@ -4,26 +4,12 @@ import { sessionAddress } from '../../../kernel/address.js'
 import { messageIdOf, UlidMaker } from '../../../kernel/ids.js'
 import { MigrationRange, type MigrationStep } from './context.js'
 
-/** The migration steps v65 to v74. The rule it follows is written above `migrationSteps` in `index.ts` */
 export class StepsV65 extends MigrationRange {
   steps(): MigrationStep[] {
     return [
       {
         to: 65,
         breaksOlderReaders: false,
-        /**
-         * Mail without threads (docs/plans/mailbox.md §6.1, #1684): messages addressed to parties, and each recipient's progress with one.
-         *
-         *   mail             one message: `reply_to` the message it answers, `root_id` the first of that chain (computed once when stored),
-         *                    `cause_id` the message that started the sender's turn and `depth` the hops to it; `facts` only Centralu writes;
-         *                    `dedupe_key` is unique per sender, Centralu's "once per change" (§6.5); `legacy_thread` the v61 thread (§6.3)
-         *   mail_recipients  one recipient's progress: a v61 receipt's delivery fields, the turn it started or joined, how it was settled
-         *                    (answered, done, withdrawn, reported, gone, legacy), its reminders, when it was released and its sender told (§5.3)
-         *
-         * `mail_turns` gains `message_id`, `starter_id` (so a restart keeps a turn's cause) and `ended_how`; `sessions.mail_args`
-         * is the mail tool schema a session was spawned with (NULL reads as 1). No foreign keys and no CHECK on a word, as v61
-         * (`v58.ts`). Expand only (#292): an older build keeps writing the v61 tables, never names the new ones, and names its columns in every read and insert.
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS mail (
@@ -87,13 +73,6 @@ export class StepsV65 extends MigrationRange {
       {
         to: 66,
         breaksOlderReaders: false,
-        /**
-         * Mail held for the person (docs/plans/mailbox.md §7.4, M2): the Inbox's guidance and the person's trust and Dismiss read every
-         * row with a hold (`heldRows`, `heldPolicy`), and without an index that is a scan of `mail_recipients` at each refresh. The
-         * index holds only the rows that are held, which are few.
-         *
-         * **Expand only (#292's rule).** One index; an older build never names it.
-         */
         run: () => {
           this.db.exec(`CREATE INDEX IF NOT EXISTS mail_recipients_held ON mail_recipients(held) WHERE held IS NOT NULL`)
         },
@@ -101,13 +80,6 @@ export class StepsV65 extends MigrationRange {
       {
         to: 67,
         breaksOlderReaders: false,
-        /**
-         * The person's window numbers a chain's messages (docs/plans/mailbox.md §12, Q-M3a-26) and pages by those numbers (`after`): a number
-         * must never name a second message, and `mail`'s rowid does (SQLite gives a deleted top row's number to the next row). Each message
-         * gets its number here the first time the window reads its chain, in the order stored, and `AUTOINCREMENT` never gives one twice.
-         *
-         * **Expand only (#292's rule).** One table; an older build never names it.
-         */
         run: () => {
           this.db.exec(`CREATE TABLE IF NOT EXISTS mail_numbers (n INTEGER PRIMARY KEY AUTOINCREMENT, message_id TEXT NOT NULL UNIQUE)`)
         },
@@ -115,15 +87,6 @@ export class StepsV65 extends MigrationRange {
       {
         to: 68,
         breaksOlderReaders: false,
-        /**
-         * The Assistant's marker under the role's new name (#2133 step 3, docs/plans/assistant-rename.md): `sessions.is_assistant`,
-         * copied once from `is_orchestrator`.
-         *
-         * **Expand only (#292's rule).** One defaulted column. Nothing in this build reads it: every build that can open this
-         * store writes `is_orchestrator`, and the build before this one writes only that, so `is_orchestrator` is the one
-         * that is never stale and the one read. This build writes both on every upsert (`SessionRecords.upsertSession`), so the
-         * new column is right whenever this build wrote last; a later build that reads it copies it again first (step 4).
-         */
         run: () => {
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all()
           if (cols.length === 0) return
@@ -135,19 +98,6 @@ export class StepsV65 extends MigrationRange {
         to: 69,
         breaksOlderReaders: true,
         minReader: 68,
-        /**
-         * The Assistant's stored values read under the role's new name from here on (#2133 step 4, docs/plans/assistant-rename.md
-         * §3.2): `is_assistant` is copied from `is_orchestrator` on every row once more, each new settings key is set from its
-         * old key, and **a new key whose old key is absent is deleted**. A build of v68 writes both forms, but the build before
-         * it writes and deletes only the old one: after a person went back to it, `is_assistant` and the new keys can be stale,
-         * and where it deleted the old key (the last skill removed, a list emptied) the new key it left would bring back what
-         * the person removed. This copy makes the old form the truth one last time; from here on the new form is read first.
-         *
-         * **Breaks the builds that write the old form alone, and only them:** the floor goes to 68, not 69 (`minReader`). A
-         * build of v68 (beta.54 on) writes and deletes both forms (`SettingsRecords`, `SessionRecords.upsertSession`), so the
-         * new form stays right when a person goes back to it; a build of v67 or before would leave it stale, and is kept out.
-         * Both forms stay, and this build keeps writing both, so v68 still reads the old one; dropping them is a later step.
-         */
         run: () => {
           const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all()
           if (cols.some((c) => c.name === 'is_orchestrator') && cols.some((c) => c.name === 'is_assistant')) {
@@ -159,7 +109,6 @@ export class StepsV65 extends MigrationRange {
              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
           )
           const drop = this.db.prepare(`DELETE FROM app_settings WHERE key = ? AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = ?)`)
-          // The keys as they were when this step shipped, not the live list in store/settings.ts: a step does the same on every store
           for (const [old, renamed] of [
             ['orchestrator_tool', 'assistant_tool'],
             ['orchestrator_mcp_proposals', 'assistant_mcp_proposals'],
@@ -174,15 +123,6 @@ export class StepsV65 extends MigrationRange {
       {
         to: 70,
         breaksOlderReaders: false,
-        /**
-         * The answers a session's question to the person offers (docs/plans/mailbox.md D33, #1630): `mail.choices`, a JSON array of 2 to 6
-         * strings, NULL on every other message. They are the sender's words, so they have a column of their own: `facts` is Centralu's
-         * record, which a session cannot write (docs/security-boundaries/mailbox-and-requests.md).
-         *
-         * **Expand only (#292's rule).** One nullable column. An older build names its columns in every read and insert of `mail`
-         * (`SELECT *` is read by name), so it never sees the column: it opens the store, and a question shows without its choices.
-         * Nothing is backfilled: no build stored choices anywhere else before this one.
-         */
         run: () => {
           this.addColumn('mail', 'choices', 'TEXT')
         },
@@ -190,14 +130,6 @@ export class StepsV65 extends MigrationRange {
       {
         to: 71,
         breaksOlderReaders: false,
-        /**
-         * The subject a session's `mail` send gives the chain it starts (#2229): `mail.subject`, one line of at most 80 characters, NULL on
-         * every other message. The sender's words, so a column of its own as v70's choices: `facts` is Centralu's record. The person's Inbox
-         * names the chain by it instead of its first message's words.
-         *
-         * **Expand only (#292's rule).** One nullable column. An older build names its columns in every read and insert of `mail`, so it
-         * never sees it: it opens the store and names the chain by its words, as before. Nothing is backfilled: no build kept a subject.
-         */
         run: () => {
           this.addColumn('mail', 'subject', 'TEXT')
         },
@@ -205,19 +137,7 @@ export class StepsV65 extends MigrationRange {
       {
         to: 72,
         breaksOlderReaders: false,
-        /**
-         * The holds of an earlier build, ended (#2243). The mail token guard (`budget`) went with D32 (#2014, beta.49) and the `auto` receiver's
-         * first-contact hold (`holdsInbound`) with D10, but the v65 move carried the rows they held (settled `legacy`), so the Inbox's Waiting
-         * listed holds nothing could write any more. A hold stays only if today's gate would hold the mail now (`endOldHolds` says how it is
-         * judged): the delivery also holds moved rows that way (`records.hold` writes `held` alone), so this step cannot tell the two apart.
-         * What goes becomes `dismissed`, the hold word the person's Dismiss sets (not held for the person, never delivered), not `gone` (a party
-         * is gone) or `withdrawn` (the sender stopped waiting), since neither is so. `settled` stays `legacy`.
-         *
-         * Rewrite data one way (#292's rule 1): an older build reads `dismissed` as the person's own Dismiss (its `HELD` filter) and does not
-         * bring the holds back. Nothing is deleted. The sender is not told: the person did not dismiss it.
-         */
         run: () => {
-          // A store with no table, or no row held `budget` or `policy`, has nothing to judge (and a test's partial schema lacks the tables the judgement reads)
           if (!this.hasTable('mail_recipients')) return
           if (this.db.prepare(`SELECT 1 FROM mail_recipients WHERE held IN ('budget', 'policy') LIMIT 1`).get() === undefined) return
           endOldHolds(this.db)
@@ -226,15 +146,6 @@ export class StepsV65 extends MigrationRange {
       {
         to: 73,
         breaksOlderReaders: false,
-        /**
-         * The watches sessions kept (#1324; removed with #2633, the table left for a later contract step, #2656): `mail_watches`, one row per watch. `source` and `target` say what it
-         * waits for (`session` and an address, `time` and the words given), `spec` the rest as JSON (a slot and period, or a session's baseline),
-         * `state` one of `active`, `fired`, `expired`, `cancelled`, `gone`. No CHECK on a word, as v58: a newer build may write one this build
-         * does not know.
-         *
-         * **Expand only (#292's rule).** A new table and its indexes. An older build never names it: after a rollback the watches sleep and fire
-         * nothing, and an update back picks them up.
-         */
         run: () => {
           this.db.exec(`
             CREATE TABLE IF NOT EXISTS mail_watches (
@@ -262,23 +173,11 @@ export class StepsV65 extends MigrationRange {
         to: 74,
         breaksOlderReaders: true,
         minReader: 70,
-        /**
-         * One record of an owed answer (#2258 item 1, docs/plans/mailbox.md M7, M8): the task row. The builds before #1948 steps 2 to 4 (beta.57
-         * and before, newest step 69) kept a second one: `queued_requests`, `report_marks` (also read to settle every task no mark owes),
-         * `delegated_turns` and `RETIRED_SESSION_KEYS`. v70 (beta.58) is the first build to write none of them but the marks it leaves for those
-         * builds, so the floor goes to 70, and this build neither reads nor leaves them anything.
-         * What they left becomes mail once, as the builds from v70 to v73 did at every `ready`: a held request a task from its requester, not
-         * delivered; a mark whose caller has no unsettled task to its session one, delivered, `start_agent` when the caller started the session,
-         * else `send_to_session`. A row whose sessions are not both kept (`deleted_at` NULL) makes no task; then every row of the four goes.
-         * A frozen copy of `MessageService.task`, its cut and the old adoption, on purpose: a step must not call code that may change; only the
-         * id and address shapes are imported, as stored shapes. The tables stay for v70 to v73 until step 76, once step 75 puts the floor at 74.
-         */
         run: () => this.oneRecordOfOwedWork(),
       },
     ]
   }
 
-  /** Step 74: what the builds before v70 kept beside the task rows, turned into tasks and deleted */
   private oneRecordOfOwedWork(): void {
     if (this.hasTable('app_settings')) this.db.prepare(`DELETE FROM app_settings WHERE substr(key, 1, instr(key, ':') - 1) IN (SELECT value FROM json_each(?))`).run(JSON.stringify(RETIRED_SESSION_KEYS))
     if (this.hasTable('delegated_turns')) this.db.exec(`DELETE FROM delegated_turns`)
@@ -296,7 +195,6 @@ export class StepsV65 extends MigrationRange {
     if (marks.length > 0) this.db.exec(`DELETE FROM report_marks`)
   }
 
-  /** This host's id in mail addresses (`hubSelfId`, links/stored.ts): the one kept, else one made and kept, as `hubSelfId` makes it */
   private hostId(): string {
     const stored = this.db.prepare<[string], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(HOST_ID_KEY)?.value
     if (stored && /^hub-[0-9a-f]{8}$/.test(stored)) return stored
@@ -306,31 +204,24 @@ export class StepsV65 extends MigrationRange {
   }
 }
 
-/** The settings key of this host's id (`HUB_SELF_KEY` when step 74 was written) */
 const HOST_ID_KEY = 'hub.selfId'
 
-/** A session's task limit and the line a cut task ends with (`bodyLimit`, `TASK_CUT` then). Only a held request can be that long, and it was never delivered */
 const TASK_LIMIT = 16_000
 const REQUEST_CUT = '\n[Centralu: cut here. The request was longer; the rest was not kept.]'
 
-/** A task's text as `cutTask` kept it then: trimmed, and cut at `TASK_LIMIT` */
 function cutTask(text: string): string {
   const task = text.trim()
   return task.length > TASK_LIMIT ? task.slice(0, TASK_LIMIT - REQUEST_CUT.length) + REQUEST_CUT : task
 }
 
-/** The tools an earlier build queued a request for (`SEND_ORIGINS` then) */
 const OLD_SEND_ORIGINS = ['agent_session', 'ask_project', 'send_to_session']
 
-/** What an earlier build kept per session of whose a turn is and of a paused report (`<name>:<sessionId>` in `app_settings`) */
 const RETIRED_SESSION_KEYS = ['turn_inputs', 'report_turn', 'input_origins', 'report_paused', 'person_report_paused']
 
-/** The words of a task step 74 writes for a report mark: the work was given before mail recorded it */
 const ADOPTED_TASK = 'Work given before this version of Centralu wrote it down as mail. The conversation of the session that does it shows what was asked.'
 
 type KeptSession = { project: string | null; askedBy: string | null }
 
-/** Step 74's tasks, as `MessageService.task` wrote them then: from a kept session to another, a delivered one only when the pair has no open task */
 class OldWorkTasks {
   private readonly ulids = new UlidMaker()
   private readonly now = Date.now()
@@ -360,24 +251,11 @@ class OldWorkTasks {
     const [sender, recipient] = pair
     if (t.delivered && this.open.get(sender, recipient) !== undefined) return
     const id = messageIdOf(this.host, this.ulids.next(this.now))
-    // Trimmed and cut at a session's limit, as `MessageService.task` wrote the task an earlier build's start made of it
     this.mail.run({ id, sender, senderProject: caller.project, body: cutTask(t.body), origin: t.origin(session), now: this.now })
-    // Not delivered: due after the delivery's 2 s gap, as a session's task was (`dueAt`)
     this.row.run({ id, recipient, project: session.project, dueAt: t.delivered ? this.now : this.now + 2_000, delivered: t.delivered ? this.now : null })
   }
 }
 
-/**
- * Step 72's judgement of the holds an earlier build set: every `budget` hold ends on every row (no delivery sets the word), and a `policy`
- * hold ends unless today's gate would hold the mail now. Step 72 judges `policy` on the rows settled `legacy`, all moved by then; step 75 on
- * the rows it moves (`moved`, their rowids), whatever they are settled as, leaving a row moved before it to the delivery that may hold it.
- * A frozen copy of `reach.holdFor` (mail/reach.ts), on purpose: a step runs once on every store and must not call code that may change.
- * It mirrors: `kind = 'message'`; the sender's project (`mail.sender_project`) set, untrusted (`trusted = 0` or no such project) and not
- * the recipient's (`sessions.project_id`); the recipient a kept session of this host (`deleted_at` NULL: the gate holds nothing for a
- * trashed one). Not mirrored: a recipient on another machine, which the gate holds and this dismisses. Acceptable: none is on the owner's
- * store (read only, 2026-11-13: all six held rows leave), Release could not reach such a session from here anyway, and there is no cheap
- * exact way (the far session's project is not stored here)
- */
 export function endOldHolds(db: Database.Database, moved?: readonly number[]): void {
   db.prepare(
     `UPDATE mail_recipients SET held = 'dismissed', attempt_at = NULL, last_error = NULL, attempts = 0
@@ -394,7 +272,6 @@ export function endOldHolds(db: Database.Database, moved?: readonly number[]): v
   ).run({ moved: moved ? JSON.stringify(moved) : null })
 }
 
-/** The addresses of a caller and its session, or null when an id is one no address carries (`checked`): it makes no task, as the start's adoption skipped it */
 function addresses(host: string, callerId: string, sessionId: string): [string, string] | null {
   try {
     return [sessionAddress(host, callerId), sessionAddress(host, sessionId)]

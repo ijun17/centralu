@@ -2,13 +2,6 @@ import { test, expect, type Page } from '@playwright/test'
 import { trustProjects } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * The Assistant's project cards (#515, #82): create_project and add_project raise a card in the approval slot, and
- * the folder is made or added only on the answer. Neither has an "always": it is one folder. The dialogs that used to
- * be tested beside these (New folder on this computer, Create a new folder on a linked machine) are gone with the
- * sidebar's New folder button; the host still makes the folder, and a project it makes on its own joins the sidebar.
- */
-
 async function start(page: Page) {
   await openMock(page)
   await page.getByTestId('intro-card-claude').click()
@@ -16,10 +9,6 @@ async function start(page: Page) {
 }
 
 
-/**
- * The Assistant's create_project: the host raises a card in the Assistant's own approval slot with the full path,
- * and makes the folder only on Create. The card has no "always" — it is one folder — so `a` does nothing.
- */
 test('create_project: the card in the Assistant names the folder and its full path, has no always, and Create answers allow', async ({ page }) => {
   await start(page)
   await page.getByTestId('suggest-create-project').click()
@@ -46,7 +35,6 @@ test('a new-project card takes y and n from the keyboard, and a does nothing —
     ;(window as any).__mock.nextPickedDirectory = '/tmp/alpha'
   })
   await page.getByTestId('assistant-pick-folder').click()
-  // A session starts only in a trusted project (#2643)
   await expect(page.getByTestId('new-session-dialog')).toBeVisible()
   await trustProjects(page)
   await page.getByTestId('create-session-confirm').click()
@@ -56,8 +44,6 @@ test('a new-project card takes y and n from the keyboard, and a does nothing —
   const card = page.getByTestId('approval-card')
   await expect(card).toHaveAttribute('data-kind', 'project_create')
   await card.getByTestId('approval-detail').click()
-  // Keys are handled in the order they are pressed, so the y after it is the proof: had the a
-  // answered, its answer would come first in the list (or the card would be gone for the y)
   await page.keyboard.press('a')
   await page.keyboard.press('y')
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: sid, requestId: 'mk-2', decision: 'allow' }])
@@ -87,7 +73,6 @@ test('create_project on a linked machine: the card names the machine whose disk 
   await expect(card.getByTestId('approval-detail')).toHaveText('Make a new project api on Ubuntu box?')
   await expect(card.getByTestId('approval-machine')).toHaveText('Ubuntu box')
   await expect(card.getByTestId('approval-path')).toHaveText('/home/me/Centralu/api')
-  // The conversation keeps the question with the machine in it, after the card is answered
   await card.getByTestId('approve-deny').click()
   await expect(page.getByText('Make the empty folder /home/me/Centralu/api on Ubuntu box and add it as the project api?')).toBeVisible()
 })
@@ -114,11 +99,6 @@ test('create_project with git: the card names the repository, its branch and whe
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: orc, requestId: 'mk-3', decision: 'deny' }])
 })
 
-/**
- * The Assistant's add_project (#1220): the card shows what the folder's machine found there (the machine, the full
- * path, that it is a folder, the git repository and its origin), has no "always", and a folder added this way is asked
- * about for trust in the sidebar as one the person added.
- */
 test('add_project: the card shows the folder, its machine and its git facts, has no always, and answers allow or deny', async ({ page }) => {
   await start(page)
   await page.getByTestId('suggest-create-project').click()
@@ -145,7 +125,6 @@ test('add_project: the card shows the folder, its machine and its git facts, has
   await expect(card.getByTestId('approve-always')).toHaveCount(0)
   await card.getByTestId('approve-deny').click()
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: orc, requestId: 'mk-a1', decision: 'deny' }])
-  // The conversation keeps the whole question after the card is answered
   await expect(page.getByText(here.text)).toBeVisible()
 
   const linked = {
@@ -179,7 +158,6 @@ test('an add-folder card takes y and n from the keyboard, and a does nothing —
     ;(window as any).__mock.nextPickedDirectory = '/tmp/alpha'
   })
   await page.getByTestId('assistant-pick-folder').click()
-  // A session starts only in a trusted project (#2643)
   await expect(page.getByTestId('new-session-dialog')).toBeVisible()
   await trustProjects(page)
   await page.getByTestId('create-session-confirm').click()
@@ -190,7 +168,6 @@ test('an add-folder card takes y and n from the keyboard, and a does nothing —
   const card = page.getByTestId('approval-card')
   await expect(card).toHaveAttribute('data-kind', 'project_add')
   await card.getByTestId('approval-detail').click()
-  // Keys are handled in the order they are pressed: had the a answered, its answer would come first
   await page.keyboard.press('a')
   await page.keyboard.press('n')
   await expect.poll(() => page.evaluate(() => (window as any).__mock.approvalAnswers)).toEqual([{ sessionId: sid, requestId: 'mk-a3', decision: 'deny' }])

@@ -1,7 +1,3 @@
-/**
- * Every way the host process can be asked to end (docs/runtime-lessons/host-contract.md HO4, HO6, HO7, HO10,
- * HO15), against a stand-in process the test sends signals and errors to.
- */
 import { EventEmitter } from 'node:events'
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -103,7 +99,6 @@ describe("the parent's pipe (HO7)", () => {
     }
   })
 
-  // #1942: the listeners are attached at the end of start-up; a pipe that closed before has no event left to send
   it('a stdin that already ended or closed while the host was starting is the parent gone at once', () => {
     for (const state of [{ readableEnded: true }, { destroyed: true }]) {
       const s = fakeStdin()
@@ -162,7 +157,6 @@ describe('every ending, wired (HO15)', () => {
     const clock = { t: 0 }
     const f = fakeProcess()
     const s = fakeStdin()
-    /** Each leave asked for */
     const left: 'leave'[] = []
     const forced: string[] = []
     const signals = holdSignals(f.proc, () => {})
@@ -186,7 +180,6 @@ describe('every ending, wired (HO15)', () => {
     expect(w.left).toEqual(['leave'])
   })
 
-  // host.stop, as `centralu serve --stop` asks it
   it('a stop asked over the socket is a stop that hands nothing over', () => {
     const w = wired()
     w.endings.stopAsked()
@@ -219,7 +212,6 @@ describe('every ending, wired (HO15)', () => {
     w.f.emitter.emit('SIGHUP', 'SIGHUP')
     expect(w.left).toEqual(['leave'])
     expect(w.forced).toEqual([])
-    // A later one still does: the guard only swallows the duplicates
     w.clock.t = REPEAT_AFTER_MS + 500
     w.f.emitter.emit('SIGINT', 'SIGINT')
     expect(w.forced).toEqual(['asked again while shutting down'])
@@ -232,7 +224,6 @@ describe('every ending, wired (HO15)', () => {
   })
 })
 
-// #1618: the data folder's lists of the turns an update cut, through the real file system
 describe('updateResumeFolder', () => {
   it('writes each stop its own list, under a new name, reads them all, and removes each once dealt with', async () => {
     const dir = tempRoot('cc-update-resume-')
@@ -244,7 +235,6 @@ describe('updateResumeFolder', () => {
       const names = readdirSync(dir)
       expect(names).toHaveLength(2)
       for (const n of names) expect(n).toMatch(/^update-resume\.[0-9a-f-]{36}\.json$/)
-      // Another file in the folder is no list, and a list gone meanwhile reads as none
       writeFileSync(join(dir, 'update-resume.json'), '{"v":1,"ids":["s9"]}')
       expect(f.names().sort()).toEqual([...names].sort())
       expect(f.read('update-resume.00000000-0000-0000-0000-000000000000.json')).toBeNull()
@@ -264,7 +254,6 @@ describe('updateResumeFolder', () => {
       const f = updateResumeFolder(dir)
       recordUpdateCut(f, [{ id: 's1', seq: 3, woken: true }, { id: 's2', seq: 5 }])
       const name = readdirSync(dir)[0]!
-      // A host killed after writing the temporary file (writeFileWhole's name), before the rename: the old list stands, and that file is no list
       const stray = `${name}.4242-0a1b2c3d.tmp`
       writeFileSync(join(dir, stray), '{"v":1,"turns":[]}')
       expect(f.names()).toEqual([name])

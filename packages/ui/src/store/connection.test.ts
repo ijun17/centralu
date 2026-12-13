@@ -6,12 +6,6 @@ import { useStore, type ChatItem } from './store.js'
 import { goodThemes } from './connection.js'
 import { RETRY_MS } from './retry.js'
 
-/**
- * connection.ts: attaching, what a drop and a return do, the recovery's retries (the workspace writer and the resync
- * merge are in store-layout and store-connection tests). Its subscriptions and the recovery's generation are module
- * state, so each test uses its own session ids.
- */
-
 function sessionInfo(id: string, over: Partial<SessionInfo> = {}): SessionInfo {
   return {
     id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: true,
@@ -48,7 +42,6 @@ afterEach(() => {
 })
 
 describe('attaching to a platform', () => {
-  // Each subscription is a fresh closure: one not dropped would double or triple streamed text.
   it('attaching again applies each event once, not once per attach', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('att-1', sessionInfo('att-1'))
@@ -91,7 +84,6 @@ describe('attaching to a platform', () => {
     const s = useStore.getState()
     expect(s.connection).toBe('connected')
     expect(Object.keys(s.sessions)).toEqual(['att-3'])
-    // The composer reads Enter from these: an unreadable value is the default, never a missing one
     expect(s.prefs).toEqual(DEFAULT_UI_PREFERENCES)
     expect(s.gridPanels).toEqual([])
     expect(s.externalApps).toEqual([])
@@ -138,8 +130,6 @@ describe('the connection label', () => {
   })
 })
 
-// A reconnect wakes nothing (#2538): a turn an update cut, and the background work that stop ended, are the host's to continue
-// (#1618, #1902), and a session at rest waits to be written to. Every state a row can hold before the drop, with and without work
 describe('after a reconnect', () => {
   const work = [{ id: 'bg-1', kind: 'shell' as const, description: 'npm run dev', status: 'running' as const }]
   const cases = SessionState.options.flatMap((state) => [
@@ -151,7 +141,6 @@ describe('after a reconnect', () => {
     const mock = new MockPlatform()
     for (const c of cases) mock.sessions.set(c.id, sessionInfo(c.id, { live: true, state: c.state, backgroundTasks: c.backgroundTasks }))
     await useStore.getState().attach(mock)
-    // The new host came up with none of the processes, and lists each row as it was
     for (const c of cases) mock.sessions.get(c.id)!.live = false
     await useStore.getState().recoverAfterReconnect()
 

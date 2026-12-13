@@ -4,7 +4,6 @@ import { later } from '../kernel/later.js'
 import { updatesHost } from './host-runtime.js'
 import { AUTO_APPLY_UPDATES_KEY } from './update-switches.js'
 
-// A release: a source tree's placeholder version never updates anything by itself (#1501), whatever the switches say
 vi.mock('@cc/protocol', async (actual) => ({ ...(await actual<typeof import('@cc/protocol')>()), APP_VERSION: '0.2.0-beta.4' }))
 
 const stores: Store[] = []
@@ -12,7 +11,6 @@ afterEach(() => {
   for (const s of stores.splice(0)) s.close()
 })
 
-/** The host's updates as the host makes them, from a store with `rows` saved; nothing here runs a session */
 function hostUpdates(o: { build?: string; rows?: Record<string, string> } = {}) {
   const store = new Store()
   stores.push(store)
@@ -48,7 +46,6 @@ function hostUpdates(o: { build?: string; rows?: Record<string, string> } = {}) 
   return { follows: () => made.machinesFollow(), drain }
 }
 
-// #1508: the hub's Automatic updates bring its linked machines to its version, by the same rule as its own install (hubUpdatesMachines)
 describe("the hub's linked machines follow its updates", () => {
   const on = { [AUTO_APPLY_UPDATES_KEY]: 'true' }
 

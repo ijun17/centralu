@@ -3,22 +3,10 @@ import { fixtureViewHtml, startFixtureHost, type FixtureHost } from './app-views
 import { newSession as controlNewSession, setup as controlSetup } from './control.js'
 import { openMock } from './mock-page.js'
 
-/**
- * Helpers for the project screen's scenarios (#203), and the scenarios that run in two engines.
- *
- * A panel drag is dispatched by hand, one step per `evaluate`: React commits the `dragstart` state in a microtask,
- * and a `dragover` sent in the same task would still see no drag. A sidebar row is dragged with the mouse instead
- * (`dragRow`): whether the screen refuses it is the browser's answer to the dragover — a drop cursor or none, a drop
- * or none — and only a drag the browser runs itself asks that question.
- */
-
-/** The control scenarios' first run with these projects (fixtures/control.ts), without trusting them */
 export const setup = (page: Page, projects: string[]) => controlSetup(page, { projects })
 
-/** A new session in `projectName`, started at once from its menu, with no first instruction (fixtures/control.ts) */
 export const newSession = (page: Page, projectName: string): Promise<string> => controlNewSession(page, projectName)
 
-/** The panels on the project screen, in the order they stand, row by row: a drag's preview moves them by CSS `order` (#2844) */
 export const panels = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="project-grid"] [data-testid^="project-panel-"]')]
@@ -27,11 +15,6 @@ export const panels = (page: Page) =>
       .map((p) => p.id),
   )
 
-/**
- * An app's view while something is dragged (#296): still in sight — not `visibility: hidden`, not `display: none`, not
- * squeezed to nothing — with its panel's transparent cover over it (dragShield.tsx), so the drag lands on the page and
- * not in the frame. `dimmed` for the view of the panel being dragged.
- */
 export async function expectCoveredInSight(view: Locator, dimmed = false) {
   await expect(view).toHaveCSS('visibility', 'visible')
   await expect(view).not.toHaveCSS('display', 'none')
@@ -47,10 +30,6 @@ export async function expectCoveredInSight(view: Locator, dimmed = false) {
   else await expect(shield).not.toHaveAttribute('data-dimmed')
 }
 
-/**
- * After the drop: no cover left anywhere, and the view's frame takes the pointer again — the element under the middle
- * of the view is its frame.
- */
 export async function expectFrameTakesPointer(page: Page, view: Locator) {
   await expect(page.getByTestId('app-drag-shield')).toHaveCount(0)
   await expect
@@ -64,12 +43,6 @@ export async function expectFrameTakesPointer(page: Page, view: Locator) {
     .toBe(true)
 }
 
-/**
- * What hides an app's view, from its frame (or the view itself, when it shows a notice instead) up to the root: every
- * element with `display: none` or `visibility: hidden` on the way. In WKWebView a frame hidden either way and shown
- * again stops drawing the native scrollbars inside the app's document (PinnedApps' OUT_OF_SIGHT), so a view must
- * come back to an empty list. Playwright's WebKit forces overlay scrollbars, so the paint itself cannot be read here.
- */
 export const hiddenAround = (view: Locator) =>
   view.evaluate((el) => {
     const found: string[] = []
@@ -81,10 +54,6 @@ export const hiddenAround = (view: Locator) =>
     return found
   })
 
-/**
- * A view hidden while another screen is looked at: out of the window, `inert` so nothing reaches it, and still not
- * hidden by `display` or `visibility` on anything around its frame (see `hiddenAround`).
- */
 export async function expectOutOfSight(view: Locator) {
   await expect(view).toHaveAttribute('data-mode', 'hidden')
   await expect(view).not.toBeInViewport()
@@ -92,16 +61,10 @@ export async function expectOutOfSight(view: Locator) {
   expect(await hiddenAround(view)).toEqual([])
 }
 
-/**
- * Drags panel `from` to one side of panel `to` and drops it there. `view` is the app view laid over `from` when it
- * is an app's panel: the view is not inside the panel; it stays in sight, dimmed under its panel's cover, while it is
- * dragged (dragShield.tsx).
- */
 export async function dragPanel(page: Page, from: string, to: string, side: 'before' | 'after', view?: Locator) {
   await page.evaluate((id) => {
     const w = window as any
     w.__dt = new DataTransfer()
-    // The preview moves no panel node, which WebKit would lay out and paint again whole (GridView, #2844)
     w.__moved = 0
     const cells = document.querySelector(`[data-testid="project-panel-${id}"]`)!.parentElement!
     new MutationObserver((m) => (w.__moved += m.length)).observe(cells, { childList: true })
@@ -146,10 +109,8 @@ export async function dragPanel(page: Page, from: string, to: string, side: 'bef
   if (view) await expectFrameTakesPointer(page, view)
 }
 
-/** Where a sidebar row is dropped: one half of a panel, or the screen's own padding (the empty screen's middle) */
 export type RowTarget = { panel: string; side: 'before' | 'after' } | 'padding'
 
-/** Drags a sidebar row (or the Assistant's) onto the project screen with the mouse, and lets go */
 export async function dragRow(page: Page, row: Locator, to: RowTarget) {
   const from = (await row.boundingBox())!
   let x: number
@@ -157,7 +118,6 @@ export async function dragRow(page: Page, row: Locator, to: RowTarget) {
   if (to === 'padding') {
     const grid = (await page.getByTestId('project-grid').boundingBox())!
     const empty = await page.getByTestId('project-empty').count()
-    // The empty screen's middle, or the strip of padding under the panels
     x = grid.x + grid.width / 2
     y = empty ? grid.y + grid.height / 2 : grid.y + grid.height - 3
   } else {
@@ -172,13 +132,6 @@ export async function dragRow(page: Page, row: Locator, to: RowTarget) {
   await page.mouse.up()
 }
 
-/**
- * Records what the last dragover over the project screen answered (`dropEffect`: 'none' is no drop cursor) and how
- * many drops reached the screen.
- *
- * Listened for on React's root, after React's own listener there: the page's handlers have all run by then, and one
- * that stopped the event (a panel taking a drop) stops it from reaching the window, not the root's other listeners.
- */
 export async function watchDrags(page: Page) {
   await page.evaluate(() => {
     const w = window as any
@@ -199,14 +152,12 @@ export async function watchDrags(page: Page) {
 const seenDrags = (page: Page) =>
   page.evaluate(() => (window as any).__drags as { effect: string | null; drops: number })
 
-/** What the project screen remembers for a project (the store's `projectPanels`) */
 export const arrangement = (page: Page, projectId: string) =>
   page.evaluate(
     (p) => (window as any).__store.getState().projectPanels[p] as { panels: string[]; order: string[]; hidden: string[] } | undefined,
     projectId,
   )
 
-/** Adds panels through the same visible sidebar gesture a person uses. */
 export async function addSessionPanels(page: Page, ids: string[]): Promise<void> {
   for (const id of ids) await dragRow(page, page.getByTestId(`session-row-${id}`), 'padding')
 }
@@ -222,12 +173,6 @@ const projectIdOf = (page: Page, name: string) =>
 
 const gridPanels = (page: Page) => page.evaluate(() => (window as any).__store.getState().gridPanels.map((p: any) => p.sessionId) as string[])
 
-/**
- * Sidebar rows dropped on the project screen, the way sessions are dropped on the grid — only this project's.
- *
- * A function, like `appPanelTests`, because it runs in Chromium and in WebKit: the desktop app is WKWebView, and
- * what a refused dragover means (no drop cursor, no drop) is the engine's to decide.
- */
 export function sidebarDropTests(): void {
   test.describe('sidebar rows dropped on the project screen', () => {
     test('an untouched screen asks for the project’s rows and adds only the dropped session', async ({
@@ -247,7 +192,6 @@ export function sidebarDropTests(): void {
 
       await dragRow(page, page.getByTestId(`session-row-${b}`), 'padding')
       await expect.poll(() => panels(page)).toEqual([`session:${b}`])
-      // The other stays in the sidebar; there is no hidden-panel UI and the grid is untouched
       await expect(page.getByTestId(`session-row-${a}`)).toBeVisible()
       await expect(page.getByTestId('project-hidden')).toHaveCount(0)
       expect(await gridPanels(page)).toEqual([])
@@ -271,7 +215,6 @@ export function sidebarDropTests(): void {
       await dragRow(page, page.getByTestId(`session-row-${c}`), { panel: `session:${b}`, side: 'after' })
       await expect.poll(() => panels(page)).toEqual([`session:${a}`, `session:${b}`, `session:${c}`])
 
-      // Remembered through the screen's own arrangement; the grid keeps its own list
       expect(await arrangement(page, pid)).toEqual({
         panels: [`session:${a}`, `session:${b}`, `session:${c}`],
       })
@@ -288,7 +231,6 @@ export function sidebarDropTests(): void {
       await addSessionPanels(page, [a, b])
       expect(await panels(page)).toEqual([`session:${a}`, `session:${b}`])
 
-      // By hand, so the row can end without a drop anywhere (Escape, or let go outside the window)
       const rowEvent = (type: 'dragstart' | 'dragend') =>
         page.evaluate(
           ({ id, type }) => {
@@ -319,7 +261,6 @@ export function sidebarDropTests(): void {
       await rowEvent('dragend')
       await expect(page.getByTestId(`project-panel-session:${a}`)).not.toHaveAttribute('data-drop')
 
-      // A panel picked up next stands where it is until the hand moves it
       await page.evaluate((id) => {
         document
           .querySelector(`[data-testid="project-panel-${id}"] [data-testid="pane-header"]`)!
@@ -355,7 +296,6 @@ export function sidebarDropTests(): void {
       expect(await seenDrags(page)).toEqual({ effect: 'none', drops: 0 })
       expect(await panels(page)).toEqual([`session:${a}`])
 
-      // A drop the dragover did not let in — one fired by a script — is ignored all the same
       await page.evaluate(
         ({ id, on }) => {
           const dt = new DataTransfer()
@@ -377,7 +317,6 @@ export function sidebarDropTests(): void {
       expect(await panels(page)).toEqual([`session:${a}`])
       expect(await arrangement(page, pid)).toEqual(before)
 
-      // This project's own row gets the drop cursor and is dropped, with the same hand
       await watchDrags(page)
       await dragRow(page, page.getByTestId(`session-row-${hidden}`), { panel: `session:${a}`, side: 'after' })
       await expect.poll(() => panels(page)).toEqual([`session:${a}`, `session:${hidden}`])
@@ -386,14 +325,6 @@ export function sidebarDropTests(): void {
   })
 }
 
-/*
- * An app's panel is its pinned view: one instance, one frame, laid over the panel. The frames are real (the sandbox
- * proxy from the fixture host), as in apps.spec.ts, so "the same document" is something the view itself reports.
- *
- * A function rather than a describe in one file, because it runs twice: in Chromium (project-screen.spec.ts) and in
- * WebKit (project-screen-webkit.spec.ts). The frame is placed over its panel by measuring the panel, and the desktop
- * app is WKWebView — where grid-ring.spec.ts found pixel positions that Chromium never showed.
- */
 export function appPanelTests(): void {
   test.describe('app panels', () => {
     let fx: FixtureHost
@@ -451,7 +382,6 @@ export function appPanelTests(): void {
         .locator('iframe')
         .contentFrame()
 
-    /** The view stands inside its panel's slot, to within a pixel */
     async function expectOverSlot(page: Page, key: string) {
       const slot = (await page.getByTestId('project-slot-slider').boundingBox())!
       await expect
@@ -511,20 +441,14 @@ export function appPanelTests(): void {
       await expectOverSlot(page, key)
       const v = viewOf(page, key)
       await expect(v.locator('li[data-k="tool-result"]')).toHaveText('tool-result {"home":"slider"}')
-      // Something done in the view — a reloaded document would lose this line
       await v.locator('#call').click()
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      // The panel moves, its view dimmed in sight while it is dragged; the view follows it without being taken out of the document
       await dragPanel(page, 'app:slider', `session:${s}`, 'before', pinned)
       expect(await panels(page)).toEqual(['app:slider', `session:${s}`])
       await expectOverSlot(page, key)
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      /*
-       * And back, with the mouse this time: the target is the app's panel, whose body is covered by a frame that is
-       * not inside it. The hand has to reach the panel through the frame, so this one cannot be dispatched by hand.
-       */
       const from = (await page
         .getByTestId(`project-panel-session:${s}`)
         .getByTestId('pane-header')
@@ -540,12 +464,10 @@ export function appPanelTests(): void {
       await expectOverSlot(page, key)
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      // Open: the app view shows the same instance, full size, with its header
       await page.getByTestId('project-open-app-slider').click()
       await expect(pinned).toHaveAttribute('data-mode', 'full')
       await expect(pinned.getByTestId('pinned-title')).toHaveText('Slider')
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
-      // × goes back to the project screen, where the app is a panel: it leaves, and the view is not torn down
       await expect(pinned.getByTestId('pinned-close')).toHaveAttribute('aria-label', /^Back to alpha/)
       await pinned.getByTestId('pinned-close').click()
       await expect(pinned).toHaveAttribute('data-mode', 'slot')
@@ -554,7 +476,6 @@ export function appPanelTests(): void {
       expect(await teardowns(page)).toBe(0)
       await page.getByTestId('project-open-app-slider').click()
       await expect(pinned).toHaveAttribute('data-mode', 'full')
-      // A session and back to the project screen: still the one document
       await page.getByTestId(`session-row-${s}`).click()
       await expectOutOfSight(pinned)
       await page.getByTestId('project-header-alpha').click()
@@ -564,12 +485,10 @@ export function appPanelTests(): void {
       await expect(v.locator('li[data-k="connected"]')).toHaveCount(1)
       expect(await opened(page)).toBe(1)
 
-      // Under the text scale the slot is measured in zoomed pixels and the view placed in CSS pixels (slots.ts)
       await page.evaluate(() => (window as any).__store.getState().setPrefs({ textSize: 1.25 }))
       await expectOverSlot(page, key)
       await page.evaluate(() => (window as any).__store.getState().setPrefs({ textSize: 1 }))
 
-      // Removing the panel closes the view, teardown first
       const instanceId = await page.evaluate(
         () => (window as any).__store.getState().pinnedViews[0].instanceId as string,
       )
@@ -627,24 +546,17 @@ export function appPanelTests(): void {
       await expect(pinned).toHaveCount(0)
       expect(await panels(page)).toEqual([`session:${s}`])
 
-      // Beta's slider is another app with the same id: refused while dragged, like another project's session
       await watchDrags(page)
       await dragRow(page, page.getByTestId(`app-row-${other}/slider`), { panel: `session:${s}`, side: 'before' })
       expect(await seenDrags(page)).toEqual({ effect: 'none', drops: 0 })
       expect(await panels(page)).toEqual([`session:${s}`])
 
-      // Alpha's own comes back where it is dropped, in its pinned view
       await dragRow(page, page.getByTestId(`app-row-${key}`), { panel: `session:${s}`, side: 'before' })
       await expect.poll(() => panels(page)).toEqual(['app:slider', `session:${s}`])
       await expect(pinned).toHaveAttribute('data-mode', 'slot')
       await expect(pinned.getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
       await expectOverSlot(page, key)
 
-      /*
-       * A row dropped on the app's panel lands on its view, a frame laid over the panel and not inside it. For the
-       * drop to reach the panel, the panel covers the view while the row is dragged (dragShield.tsx) — and the frame
-       * takes the pointer again after, the same document, with what was done in it.
-       */
       const v = viewOf(page, key)
       await v.locator('#call').click()
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
@@ -659,12 +571,6 @@ export function appPanelTests(): void {
       expect(await gridPanels(page)).toEqual([])
     })
 
-    /*
-     * #288: a session's panel carried into an app's panel from the side, not through its header. In WebKit the frame
-     * took the drag whatever its pointer-events said, so the page heard nothing more and the panel could not land
-     * there. The panel covers its view for the length of the drag (dragShield.tsx) — and, since #296, the view stays
-     * in sight under the cover instead of being hidden.
-     */
     test('a session panel carried sideways into an app’s view lands beside the app, the view in sight all along', async ({
       page,
     }) => {
@@ -705,7 +611,6 @@ export function appPanelTests(): void {
       await v.locator('#call').click()
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
 
-      // Down the session's own panel first, then across into the app's view: the hand never touches the app's header
       const from = (await page.getByTestId(`project-panel-session:${s}`).getByTestId('pane-header').boundingBox())!
       const to = (await page.getByTestId('project-slot-slider').boundingBox())!
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
@@ -721,7 +626,6 @@ export function appPanelTests(): void {
       await expect(v.locator('li[data-k="call-result"]')).toHaveCount(1)
       expect(await opened(page)).toBe(1)
 
-      // The keyboard reaches the view from its panel's header, as it reaches a session panel's conversation (#288)
       await page.getByTestId('project-remove-app:slider').focus()
       await page.keyboard.press('Tab')
       await expect

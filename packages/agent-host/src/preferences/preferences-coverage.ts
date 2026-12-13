@@ -1,23 +1,11 @@
 import type { UiPreferences } from '@cc/protocol'
 
-/**
- * Every stored preference and how the Assistant reaches it (#1978, owner rule 2026-11-05: what the person can set, the
- * assistant can set too). `preferences-coverage.test.ts` fails when a field of `UiPreferences` is not named here (the type
- * also fails to compile), when a named tool field does not exist in the tool's schema, or when an exclusion has no reason.
- * A new preference is added to Settings, to `set_preferences` (or the tool that already carries it) and to this table in
- * one change.
- *
- * Excluded by design, with the reason on each: sign-ins and credentials, OS permission prompts, pairing a machine and
- * the privacy choices only the person grants never reach the Assistant; none of those is a field of this record, so what
- * is excluded here is the rest of the record that is retired or has no field of the Assistant's yet.
- */
 export type PreferenceReach =
   | { tool: 'set_preferences' | 'set_agent_limits'; field: string }
   | { excluded: string }
 
 export const PREFERENCE_COVERAGE: Record<keyof UiPreferences, PreferenceReach> = {
   sendWithModifierEnter: { tool: 'set_preferences', field: 'sendWithModifierEnter' },
-  // Settings picks a theme, not a mode: picking sets the mode to the theme's side and that side's field (docs/themes.md)
   themeMode: { tool: 'set_preferences', field: 'theme' },
   themeDark: { tool: 'set_preferences', field: 'theme' },
   themeLight: { tool: 'set_preferences', field: 'theme' },
@@ -40,5 +28,4 @@ export const PREFERENCE_COVERAGE: Record<keyof UiPreferences, PreferenceReach> =
   autoCompact: { tool: 'set_preferences', field: 'autoCompact' },
 }
 
-/** The switches inside `notifyPolicy` that `set_preferences notifications` leaves out: the product no longer raises them (2026-10-20) */
 export const NOTIFY_SWITCHES_RETIRED: readonly string[] = ['error', 'allDone']

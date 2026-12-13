@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { errorKind, failureSentence, isNetworkFailure, planLimitResetAt } from './error-kind.js'
 
-// The kind is all of an error's text another session's model reads (#1186); the rest is the tool's words
 describe('the kind of an error', () => {
   it.each([
     ['API Error: 529 {"type":"overloaded_error"}', 'overloaded'],
@@ -20,7 +19,6 @@ describe('the kind of an error', () => {
 })
 
 describe('when a limit’s own words say it resets (#1415)', () => {
-  // 2026-11-13 10:00 on this computer's clock
   const now = new Date(2026, 10, 13, 10, 0).getTime()
   const at = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo, d, h, mi).getTime()
 
@@ -39,7 +37,6 @@ describe('when a limit’s own words say it resets (#1415)', () => {
     expect(planLimitResetAt('Claude AI usage limit reached', now)).toBeUndefined()
     expect(planLimitResetAt('try again later', now)).toBeUndefined()
     expect(planLimitResetAt('resets 13:70pm', now)).toBeUndefined()
-    // A 12-hour clock's hour only: "13pm" is no time, not 1 am
     expect(planLimitResetAt('try again at 13 PM.', now)).toBeUndefined()
     expect(planLimitResetAt('try again at 0:30 AM.', now)).toBeUndefined()
   })
@@ -51,7 +48,6 @@ describe('when a limit’s own words say it resets (#1415)', () => {
   })
 })
 
-// The message an ACP adapter raises when its process exits (adapters/acp/session.test.ts): the last words follow a marker
 describe("a process's last words after its exit", () => {
   it('are not read as the turn\'s own failure', () => {
     const message = 'Fake exited (code 1). stderr: connection reset: fetch failed'

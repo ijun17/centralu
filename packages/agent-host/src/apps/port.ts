@@ -25,27 +25,18 @@ export type { BrokerHost } from './external/desk.js'
 export type { InlineViews } from './inline-views.js'
 export type { LinkedAppCalls } from './linked-app-calls.js'
 
-/** This machine's project apps a hub's sessions use (#1938, docs/plans/remote-hub.md §13), and a hub's app's notice to a session here that called it */
 export type AppsAcrossDoor = { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
 export type { LookupTexts } from './app-lookup.js'
 export type { PortBook } from './origin-ports.js'
 export type { RuntimeTiming } from './external/runtime-types.js'
 export type { AppAccess, AppSessions, AppSessionsHost, AppUpkeepFlow, AppUpkeepFlowHost, ExternalApps, LinkedApps, OriginPorts, SessionAppsHub, UserAppAdoption, ViewHost }
 
-/** What `wire()` is handed: the sessions module, as the app sessions and the app upkeep commands reach it */
 export type AppsDeps = {
   readonly host: AppSessionsHost & AppUpkeepFlowHost
-  /** The projects module's port: the projects are wired before the apps */
   readonly projects: AppsProjects
-  /** The mail module's port, read when used: mail is wired after the apps */
   readonly mail: () => AppsMail
 }
 
-/**
- * The apps as the host takes them (docs/architecture.md §2), built once by `wire()`: the sessions an app owns and the Assistant's
- * app upkeep commands, what the assembly builds the external app runtime, the view host and the links' app parts with, and the
- * rules and lookups of apps the other modules apply
- */
 export type HostApps = {
   readonly sessions: AppSessions
   readonly upkeep: AppUpkeepFlow
@@ -64,6 +55,5 @@ export type HostApps = {
   readonly onMachine: typeof onMachine
   readonly proposedMcpServerNameError: typeof proposedMcpServerNameError
   readonly RUN_STATUS_TOOL: typeof RUN_STATUS_TOOL
-  /** The host's app runtime, made once by the assembly: the apps, their views, adoption and the apps across machines */
   readonly runtime: typeof appsRuntime
 }

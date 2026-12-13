@@ -39,10 +39,6 @@ import { CloseIcon, GearIcon, StepIcon } from '../components/icons.jsx'
 import { lazyComponent } from '../components/lazy.jsx'
 import { useWindowListeners } from './windowListeners.js'
 
-/*
- * Not on the first frame for most launches, so it loads when first opened (components/lazy.tsx). The grid stays in the
- * startup bundle: its own code is ~6 KB, and drawn a frame late it would focus a composer after the hand had moved on.
- */
 const Settings = lazyComponent(() => import('../features/settings/Settings.jsx').then((m) => m.Settings))
 
 export function App({
@@ -50,7 +46,6 @@ export function App({
   banner,
 }: {
   platform: Platform
-  /** A line the shell has to say, between the top bar and the lanes (the keeper's "other build" bar, #280) */
   banner?: ReactNode
 }) {
   const attach = useStore((s) => s.attach)
@@ -60,7 +55,6 @@ export function App({
     void attach(platform)
   }, [platform, attach])
 
-  // Held until the host's preferences arrive: the store's defaults would replace the cached theme with a dark flash
   const themeMode = useStore((s) => s.prefs.themeMode)
   const themeDark = useStore((s) => s.prefs.themeDark)
   const themeLight = useStore((s) => s.prefs.themeLight)
@@ -78,7 +72,6 @@ export function App({
     const theme = pickTheme(choice)
     applyTheme(theme)
     cacheChoice(choice)
-    // The desktop window keeps the theme's side whatever the OS is set to, and paints its own strip in the floor
     void platform.system
       .setWindowAppearance(theme.base, getComputedStyle(document.body).backgroundColor)
       .catch(() => {})
@@ -92,8 +85,6 @@ export function App({
     platform,
   ])
 
-  // Held back for the theme's reason. The text size is one CSS zoom on the root: all text is in px, and zoom works
-  // in both WKWebView and the browser
   const bodyFont = useStore((s) => s.prefs.bodyFont)
   const codeFont = useStore((s) => s.prefs.codeFont)
   const lineHeight = useStore((s) => s.prefs.lineHeight)
@@ -108,7 +99,6 @@ export function App({
   useWindowListeners(platform)
 
   useEffect(() => {
-    // document.hasFocus() can still be stale at the moment of blur, so focus and blur pass the value already known
     const onFocus = () => setAppFocused(isForeground(true, document.visibilityState))
     const onBlur = () => setAppFocused(false)
     const onVisibility = () => setAppFocused(isForeground(document.hasFocus(), document.visibilityState))
@@ -127,26 +117,13 @@ export function App({
 
   return (
     <PlatformProvider platform={platform}>
-      {/*
-        A render that throws leaves the window up: without a boundary React shows a blank white screen.
-      */}
       <ErrorBoundary platform={platform}>
-        {/* h-full, not h-screen (100vh) — vh does not know about zoom (--text-zoom comment in index.css) */}
         <div className="relative flex h-full flex-col bg-surface-floor text-ink">
           <TopBar />
-          {/*
-            In the flow below the top bar (#326): over the window its text would sit under the macOS traffic lights,
-            and above the top bar the lights (pinned by trafficLightPosition) would land on it. It shifts the lanes,
-            but only once per build mismatch, at one height (ShellBanner); over the lanes it would hide their tops.
-          */}
           {banner}
           <Body />
-          {/* A program's call waiting for the person (#1405): over the lanes, not in their flow */}
           <HostRequestCards />
           <CommandPalette />
-          {/*
-            Kept once opened: Settings remembers its category while closed
-          */}
           <OnceOpened open={settingsOpen}>
             <Settings />
           </OnceOpened>
@@ -154,13 +131,6 @@ export function App({
           <KeptDraftCard />
           <Toast />
           <GlobalKeys />
-          {/*
-            The window's edge, over the frame: a border on it would push the top bar off the native controls' centre.
-            Four strips with no box around them (`contents`): any window-sized box over the composited scrollers,
-            a bordered one or one only holding the strips, gets a window-sized backing store in WebKit's GPU process
-            (~20 MB at 2x, #2034, #2792). Borders, not 1px backgrounds, which at 1.5x can come out two device pixels
-            thick.
-          */}
           <div aria-hidden className="contents" data-testid="app-edge">
             <span className="pointer-events-none absolute inset-x-0 top-0 border-t border-line" />
             <span className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-line" />
@@ -179,19 +149,13 @@ function OnceOpened({ open, children }: { open: boolean; children: ReactNode }) 
   return opened ? children : null
 }
 
-/**
- * The intro takes the center lane for a person who never created anything, an Assistant included (FR-19, #63). The
- * sidebar stays beside it, so Add project is reachable.
- */
 function Body() {
   const intro = useStore(showsIntro)
   const view = useStore((s) => s.view)
   const zoom = useTextZoom()
-  // The focus lane with a project picked and no session is that project's screen (#203)
   const projectScreen = useStore(projectScreenOf)
   const ready = useStore((s) => s.workspaceReady)
 
-  // No screen until the last one is restored: any other would flash before it (owner, 2026-10-18)
   if (!ready) {
     return (
       <div className="relative flex min-h-0 flex-1">
@@ -204,9 +168,6 @@ function Body() {
   if (intro) {
     return (
       <div className="relative flex min-h-0 flex-1">
-        {/*
-          Its view buttons move past the intro (setView and openAssistant set introSeen): the intro is never forced
-        */}
         <Sidebar />
         <Notices />
         <div className="cc-fade relative flex min-h-0 min-w-0 flex-1">
@@ -215,22 +176,12 @@ function Body() {
       </div>
     )
   }
-  // No evidence lane beside the grid (its panels would drop below their minimum width), the Assistant, or a pinned
-  // app (its record panel stands beside it)
   const hasEvidenceLane = view !== 'assistant' && view !== 'grid' && view !== 'app'
 
   return (
-    // relative here, not on the app: over the top bar a notice card would catch the approval banner's button
     <div className="relative flex min-h-0 flex-1">
       <Sidebar />
       <Notices />
-      {/*
-        The overlay covers only this lane: the sidebar shows another session calling, and the evidence panel's tree
-        is how the next file opens (#15).
-      */}
-      {/*
-        min-w-0: else widening the panel scrolls the whole screen sideways.
-      */}
       <div className="cc-fade relative flex min-h-0 min-w-0 flex-1" style={{ minWidth: centerFloor(zoom) }}>
         {view === 'assistant' ? (
           <AssistantView />
@@ -241,9 +192,6 @@ function Body() {
         ) : (
           <SessionView />
         )}
-        {/*
-          Pinned apps stay mounted here, only hidden: a detached iframe loses its document
-        */}
         <PinnedApps />
         <Overlay />
       </div>
@@ -252,27 +200,16 @@ function Body() {
   )
 }
 
-/** `pr-4` on the right, and the floor of the left padding where no traffic lights take room */
 const EDGE_PADDING = 16
 
-/**
- * The dashboard: one count (FR-12 asks for two; the person chose one), as each row of the list says its kind.
- * Brightness carries the urgency: ink-signal for an approval or an error, grey for waiting for input.
- */
 function TopBar() {
   const counts = useCounts()
-  // Always mounted, so auto-apply (#352) runs on every screen
   const autoApplyWaiting = useAutoApplyUpdate()
   const toggleInbox = useStore((s) => s.toggleInbox)
 
-  // Asked, not assumed: a fixed `pl-[86px]` fits only macOS, whose traffic lights sit inside this bar
   const controlsInset = useCapability('windowControlsInset')
   const windowControls = useCapability('windowControls')
   const sc = useShortcut()
-  /*
-   * The only drag handle, as the title bar is hidden. The traffic lights are fit to the bar via `trafficLightPosition`
-   * in tauri.conf.json: 36px bar, 12px button → y = 12. Change both together (tooling/styles.test.ts checks).
-   */
   return (
     <DragRegion
       className="flex h-9 shrink-0 items-center gap-4 border-b border-line-chrome bg-surface-side pr-4 relative"
@@ -281,55 +218,28 @@ function TopBar() {
     >
       <NavButtons />
 
-      {/*
-        The list drops below the button: where it is pressed is where it appears (#4)
-      */}
-      {/* flex, not inline — an inline span's box is a text line, so top-full lands wrong */}
       <span className="relative flex">
         <InboxPill counts={counts} onOpen={() => toggleInbox()} title={`Waiting (${sc('mod', 'I')})`} />
         <Inbox />
       </span>
 
-      {/*
-        No shortcut chips (#33): a hint read once would draw attention on every glance; the dashboard speaks state.
-      */}
-      {/*
-        The middle is empty on purpose (owner, 2026-11-05) and drags the window.
-      */}
-      {/* data-tauri-drag-region: a double press on the gap inside this wrapper zooms the window, as on the bar itself */}
       <span className="ml-auto flex items-center gap-3 self-stretch" data-tauri-drag-region>
-        {/*
-          Only when a new version is available (#43): state, unlike a chip
-        */}
         <UpdateLine waiting={autoApplyWaiting} />
-        {/*
-          One donut per tool; "Disconnected" stands in its place, "Connected" is never written
-        */}
         <UsageDonuts />
-        {/*
-          Here too, not only in the palette: else only who knows the shortcuts finds the shortcuts table
-        */}
-        {/* A gear, not the word (owner, 2026-10-18): the one settings mark people already know; the name is its tooltip */}
         <IconButton
           label="Settings"
           onClick={() => useStore.getState().toggleSettings(true)}
           testId="open-settings"
           align="right"
         >
-          {/* 20px, the usage donuts' size beside it */}
           <GearIcon size={20} />
         </IconButton>
-        {/* Windows: the window's own controls, flush with the right edge, where the OS title bar was (WindowControls) */}
         {windowControls && <WindowControls />}
-        {/*
-          "Add project" is in the sidebar, where its result appears (#4)
-        */}
       </span>
     </DragRegion>
   )
 }
 
-/** Disabled by the rules a step follows: docs/state-management.md §5a */
 function NavButtons() {
   const canBack = useStore((s) => canStep(s.nav, -1, (x) => screenExists(s, x)))
   const canForward = useStore((s) => canStep(s.nav, 1, (x) => screenExists(s, x)))
@@ -356,7 +266,6 @@ function NavButtons() {
   )
 }
 
-/** The control loop must be operable without a mouse (FR-17) */
 function GlobalKeys() {
   const toggleInbox = useStore((s) => s.toggleInbox)
   const focusSession = useStore((s) => s.focusSession)
@@ -366,7 +275,6 @@ function GlobalKeys() {
     const onKey = (e: KeyboardEvent) => {
       const letter = letterOf(e)
       const mod = e.metaKey || e.ctrlKey
-      // A dialog keeps the keyboard (#842 item 1); the open palette lets only ⌘K, which closes it, through
       const layers = useStore.getState()
       if (dialogOpen(layers)) return
       if (layers.paletteOpen && !(mod && letter === 'k')) return
@@ -377,7 +285,6 @@ function GlobalKeys() {
         else useStore.getState().goForward()
         return
       }
-      // Command palette ⌘K (FR-17)
       if (mod && letter === 'k') {
         e.preventDefault()
         useStore.getState().togglePalette()
@@ -388,7 +295,6 @@ function GlobalKeys() {
         toggleInbox()
         return
       }
-      // The next waiting item, in the inbox's order (core)
       if (mod && e.shiftKey && letter === 'a') {
         e.preventDefault()
         openNextWaiting()
@@ -399,7 +305,6 @@ function GlobalKeys() {
         useStore.getState().togglePanel()
         return
       }
-      // From e.code: with Shift held, e.key is a symbol such as '#'
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1]
       if (mod && !e.shiftKey && digit) {
         const st = useStore.getState()
@@ -412,10 +317,7 @@ function GlobalKeys() {
         return
       }
     }
-    // The global shortcut (⌘⇧A pressed outside the app) comes in through the same action
     const onExternalNext = openNextWaiting
-    // Side buttons (docs/state-management.md §5a) act on release; the press is claimed too, so a browser running the
-    // dev UI does not also step its own history. They work in a text field: a side button never edits text
     const claimSideButton = (e: MouseEvent) => {
       if (navButtonOf(e.button)) e.preventDefault()
     }
@@ -443,23 +345,18 @@ function GlobalKeys() {
 
 function Toast() {
   const toast = useStore((s) => s.toast)
-  // Every toast said, the same words again included: the timer restarts on each (#842 item 14)
   const toastAt = useStore((s) => s.toastAt)
   const action = useStore((s) => s.toastAction)
   const setToast = useStore((s) => s.setToast)
-  // The pointer or the keyboard on it holds this toast (#1512), and only this one: pressing Undo or Dismiss removes the
-  // element under the pointer, which then never says it left
   const [heldFor, setHeldFor] = useState<number | null>(null)
   const held = heldFor === toastAt
   useEffect(() => {
     if (!toast || held) return
-    // A toast with an Undo stays long enough to be read and pressed (#1512); one that only says something goes sooner
     const t = setTimeout(() => setToast(null), action ? 8000 : 2500)
     return () => clearTimeout(t)
   }, [toast, toastAt, action, held, setToast])
   if (!toast) return null
   return (
-    // z-30: the notice cards' tier, above the overlay (z-20), so a failure shows while a file or diff is open
     <div
       className="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line bg-surface-raised py-2 pl-3 pr-1.5 text-sm text-ink shadow-(--shadow-popover)"
       data-testid="toast"
@@ -476,7 +373,6 @@ function Toast() {
           size="sm"
           data-testid="toast-action"
           onClick={() => {
-            // Put away first: a second press while the action runs must not run it twice
             setToast(null)
             action.run()
           }}
@@ -484,7 +380,6 @@ function Toast() {
           {action.label}
         </Button>
       )}
-      {/* Gone before it was read is the toast's whole risk; one that is in the way can be put away (#842 item 14) */}
       <IconButton
         label="Dismiss"
         onClick={() => setToast(null)}

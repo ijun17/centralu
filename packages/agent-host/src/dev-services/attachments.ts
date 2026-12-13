@@ -6,28 +6,8 @@ import { dataBytes, removeData } from './data-folder.js'
 import { rpcError } from '../kernel/rpc-error.js'
 import { realOs } from '../os/real.js'
 
-/**
- * Attachment storage (D-1).
- *
- * An image is never put into the database as base64 — the conversation record would balloon and
- * the FTS index would get polluted. It is saved as a file, and only the path is passed around.
- * Deleting the session cleans it up along with it.
- */
-// **This is a function.** Deciding this at module load time would bake in the value from before
-// the host has settled on a data folder
 const root = () => join(dataRoot(), 'attachments')
 
-/**
- * A session's folder — here, the id has to be **exactly one segment** (#94).
- *
- * That directory is deleted whole, so `"../../Documents"` would delete a folder under the user's home. The protocol
- * filters ids at its boundary (`SessionId`), but these functions are also called without the RPC layer
- * (`saveAttachment(m.id, 'agent-image', …)`), so the side building the path checks again.
- *
- * Not `path-guard`: it follows symlinks and needs the root to exist on disk, but the root is created inside this call
- * and cleanup runs before it exists. With exactly one segment no path can express leaving, a stronger guarantee than
- * a containment check.
- */
 function sessionDir(sessionId: string): string {
   if (!isSessionId(sessionId)) {
     throw rpcError(`Not a session id: ${sessionId}`)
@@ -57,38 +37,29 @@ export async function saveAttachment(
   return { kind: mime.startsWith('image/') ? 'image' : 'file', path: file, name, mime, bytes: buf.length }
 }
 
-/** Removed with the session when it is deleted for good from the session archive (#204) — moving it to the session archive keeps them */
 export async function clearAttachments(sessionId: string): Promise<void> {
   await removeData(sessionDir(sessionId))
 }
 
-/** How much one session's attachments take — the session archive shows what it holds (#204). 0 when there are none */
 export async function attachmentBytes(sessionId: string): Promise<number> {
   return dataBytes(sessionDir(sessionId))
 }
 
-/** The cap on total size — once images started persisting (#40), they could accumulate without limit. The owner's decision: 500MB */
 const ATTACHMENTS_MAX_BYTES = 500 * 1048576
 
-/**
- * Once the cap is exceeded, **the oldest files are deleted first.** The database's path reference
- * survives — a deleted image becomes a "cleaned up" box on screen, and that box is what tells the
- * person this policy exists.
- */
 export async function sweepAttachments(maxBytes: number = ATTACHMENTS_MAX_BYTES): Promise<number> {
   const files: { path: string; size: number; mtime: number }[] = []
   let dirs: string[]
   try {
     dirs = await readdir(root())
   } catch {
-    return 0 // the folder does not exist yet — nothing to delete
+    return 0
   }
   for (const d of dirs) {
     const dir = join(root(), d)
     const names = await readdir(dir).catch(() => [] as string[])
     for (const name of names) {
       const p = join(dir, name)
-      // lstat, as in `dataBytes`: a link is not an attachment, and what it points at is not ours to count
       const s = await lstat(p).catch(() => null)
       if (s?.isFile()) files.push({ path: p, size: s.size, mtime: s.mtimeMs })
     }
@@ -99,7 +70,6 @@ export async function sweepAttachments(maxBytes: number = ATTACHMENTS_MAX_BYTES)
   let removed = 0
   for (const f of files) {
     if (total <= maxBytes) break
-    // A file that could not be removed still takes its space: the sweep goes on to the next oldest (#841)
     if (!(await realOs().files.promises.rm(f.path, { force: true }).then(() => true, () => false))) continue
     total -= f.size
     removed++

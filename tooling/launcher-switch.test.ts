@@ -6,12 +6,6 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeHostStart, clockOf, decodeSwitch, lockIsLive, parseServeArgs, processStartTime, prune, readSwitch, runSwitch, RUNNER_ENV, SWITCH_FILE, SWITCH_LOCK, SWITCH_RUNNER } from '../packaging/npm/centralu/bin/serve.mjs'
 
-/**
- * The machine's own switch of the install the hub manages (`serve --switch`, serve-switch.mjs, docs/plans/remote-hub.md
- * §10.5a), in a temporary data folder with versions placed as the installer places them. The switch end to end, through
- * real shells and fake versions, is in packages/agent-host/src/links/install-windows.test.ts and update-switch.test.ts
- */
-
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '../packaging/npm/centralu/bin/centralu.mjs')
 const NODE = '24.21.0'
 const v = (version: string) => ({ version, node: NODE })
@@ -20,7 +14,6 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/** A data folder with `versions` placed and `current` naming the first */
 function placed(...versions: string[]): string {
   const d = mkdtempSync(join(tmpdir(), 'cc-switch-'))
   dirs.push(d)
@@ -33,7 +26,6 @@ function placed(...versions: string[]): string {
   return d
 }
 
-/** A switch from 1.0.0 to 2.0.0 left at `step`, with `holder` in its lock */
 function switchAt(d: string, step: string, holder: { pid: number; started: string | null; at: number } | null) {
   writeFileSync(
     join(d, 'remote', SWITCH_FILE),
@@ -42,9 +34,7 @@ function switchAt(d: string, step: string, holder: { pid: number; started: strin
   if (holder) writeFileSync(join(d, 'remote', SWITCH_LOCK), JSON.stringify({ id: 'switch-test-0001', ...holder }))
 }
 
-/** This test process, as a live switcher's lock names it */
 const live = () => ({ pid: process.pid, started: processStartTime(process.pid), at: Date.now() })
-/** A pid no process has any more: a child that ran and exited */
 const dead = () => ({ pid: spawnSync(process.execPath, ['-e', '']).pid, started: null, at: Date.now() })
 
 describe('serve --switch, --switch-run and --switch-status, the hub’s commands', () => {
@@ -93,7 +83,6 @@ describe('no host starts beside a switch (§10.5a)', () => {
       switchAt(d, step, live())
       expect(await beforeHostStart({ dataDir: d, env: {}, version: '2.0.0' }), step).toEqual({ go: true })
     }
-    // A switch that ended is no reason
     writeFileSync(join(d, 'remote', SWITCH_FILE), JSON.stringify({ ...readSwitch(d), outcome: 'done' }))
     expect(await beforeHostStart({ dataDir: d, env: {}, version: '2.0.0' })).toEqual({ go: true })
   })
@@ -133,10 +122,6 @@ describe('no host starts beside a switch (§10.5a)', () => {
     expect(readFileSync(join(d, 'remote', SWITCH_RUNNER), 'utf8')).toBe(`2.0.0 ${NODE}\n`)
   })
 
-  /*
-   * #1907: `serve` and `--detach` exited on a missing host entry (or a Node below the floor, or a host already
-   * answering) before they asked the switch, so a dead switcher stayed unfinished until a hub read the status
-   */
   it('finishes a dead switcher before the launcher refuses for a reason of its own, here a missing host entry', () => {
     const d = placed('1.0.0', '2.0.0')
     switchAt(d, 'prune', dead())

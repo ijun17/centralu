@@ -4,16 +4,9 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { IMAGE_MAX_BYTES, imageEventFromDisk, inlineImageEvent, mcpImageEvents, sniffImage } from './images.js'
 
-/**
- * The IO half of imageView (#40) — reads a path into an event the screen can draw.
- * Contract: an event goes out regardless of what fails, and note states the reason whenever data is empty.
- */
-
-// A real 8x8-pixel PNG (the same file used in the measurement probe)
 const PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFklEQVR4nGP8z8Dwn4EIwESMolGFtFEIAJ2yAhH+Iz4jAAAAAElFTkSuQmCC'
 
-// A real animated GIF (3 frames, 24x24): the trailer is found by walking its blocks, as its data holds 0x3b bytes too
 const GIF_B64 =
   'R0lGODlhGAAYAIEAAAAUyAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABQAAACwAAAAAGAAYAAAIKQABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDPgwIACH5BAEFAAEALAAAAAAYABgAgVAUyAAAAAAAAAAAAAgpAAEIHEiwoMGDCBMqXMiwocOHECNKnEixosWLGDNq3Mixo8ePIEM+DAgAIfkEAQUAAQAsAAAAABgAGACBoBTIAAAAAAAAAAAACCkAAQgcSLCgwYMIEypcyLChw4cQI0qcSLGixYsYM2rcyLGjx48gQz4MCAA7'
 const GIF = Buffer.from(GIF_B64, 'base64')
@@ -47,10 +40,6 @@ describe('imageEventFromDisk', () => {
     expect(e).toMatchObject({ data: '', path: join(dir, 'gone.png'), note: 'the file is gone' })
   })
 
-  /*
-   * #1464: bytes that are there but no picture were sent whole, and the window drew an empty framed box (WebKit paints
-   * nothing for an image it cannot decode). The host says why instead of sending them.
-   */
   it('a file cut short (read while the tool is still writing it) is not sent as a picture', async () => {
     const whole = Buffer.from(PNG_B64, 'base64')
     await writeFile(join(dir, 'cut.png'), whole.subarray(0, whole.length - 20))
@@ -88,7 +77,6 @@ describe('a whole picture is never held back for what follows its end (#1464)', 
     expect(sniffImage(Buffer.concat([png, Buffer.alloc(300, 7)]))).toEqual({ mime: 'image/png', complete: true })
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]), Buffer.alloc(5000, 9)])
     expect(sniffImage(jpeg)).toEqual({ mime: 'image/jpeg', complete: true })
-    // Padding after the trailer: 64 bytes, well past where a search from the back would look (browsers draw it)
     expect(sniffImage(Buffer.concat([GIF, Buffer.alloc(64)]))).toEqual({ mime: 'image/gif', complete: true })
   })
 
@@ -97,11 +85,9 @@ describe('a whole picture is never held back for what follows its end (#1464)', 
     await writeFile(join(dir, 'noext'), 'text')
     const e = await imageEventFromDisk('s1', join(dir, 'noext'))
     expect(e).toMatchObject({ data: '', note: 'the file is not a picture' })
-    // A dot in the folder's name is not the file's extension
     await mkdir(join(dir, 'my.dir'), { recursive: true })
     await writeFile(join(dir, 'my.dir', 'shot'), 'text')
     expect(await imageEventFromDisk('s1', join(dir, 'my.dir', 'shot'))).toMatchObject({ note: 'the file is not a picture' })
-    // A folder named like a picture: the system's own message holds the whole path, the note says what it is
     await mkdir(join(dir, 'folder.png'), { recursive: true })
     const folder = await imageEventFromDisk('s1', join(dir, 'folder.png'))
     expect(folder).toMatchObject({ data: '', note: expect.any(String) })
@@ -116,7 +102,6 @@ describe('sniffImage (#1464)', () => {
     expect(sniffImage(jpeg([0xff, 0xd9]))).toEqual({ mime: 'image/jpeg', complete: true })
     expect(sniffImage(jpeg([1, 2, 3]))).toEqual({ mime: 'image/jpeg', complete: false })
     expect(sniffImage(GIF)).toEqual({ mime: 'image/gif', complete: true })
-    // Every cut of the file short of its trailer is cut short, whatever bytes it ends on
     for (let cut = 6; cut < GIF.length; cut++) expect(sniffImage(GIF.subarray(0, cut))).toEqual({ mime: 'image/gif', complete: false })
     const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([20, 0, 0, 0]), Buffer.from('WEBP'), Buffer.alloc(16)])
     expect(sniffImage(webp)).toEqual({ mime: 'image/webp', complete: true })

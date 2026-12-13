@@ -5,11 +5,8 @@ import type { ProjectStore } from './project-store.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
-/** Handoff notes and records (#78, #102, #142), written to the host's data folder rather than the project */
 export class HandoffMock {
-  /** Path → text, kept apart from the project files (#142) */
   handoffNotes = new Map<string, string>()
-  /** As an older host or linked machine without `agents.handoff`: the window takes the steps itself */
   handoffUnknown = false
 
   private placeHandoffNote(s: SessionInfo, text: string): string {
@@ -18,7 +15,6 @@ export class HandoffMock {
     return path
   }
   readonly agents: Pick<AgentPort, 'exportHandoffRecord' | 'handoff' | 'resetAssistant'> = {
-    /** Placed where notes go, as on the host (#102, #142) */
     exportHandoffRecord: async (sessionId: string, toTool?: ToolName) => {
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
@@ -29,12 +25,10 @@ export class HandoffMock {
       if (this.handoffUnknown) throw mockError('Unknown method: agents.handoff')
       const s = this.store.sessions.get(sessionId)
       if (!s) throw mockError(`Session not found: ${sessionId}`, 'session_not_found')
-      // As the host (#2783): the Assistant hands off too, and the one before always goes
       const assistant = s.projectId === null && isAssistantKind(s.kind)
       if (!s.projectId && !assistant) throw mockError(HANDOFF_FROM_ELSEWHERE)
       return { heir: await this.replace(s, tool, true, assistant || deleteOld) }
     },
-    // As HandoffFlow.resetAssistant (#2784): a new, empty Assistant with its settings, and the one before archived
     resetAssistant: async () => {
       const s = [...this.store.sessions.values()].find((x) => x.projectId === null && isAssistantKind(x.kind))
       if (!s) throw mockError('There is no Assistant to reset')
@@ -42,7 +36,6 @@ export class HandoffMock {
     },
   }
 
-  /** As HandoffFlow.replace, in its order: the successor, its name, its grid panel, the event, then the original's star and archive */
   private async replace(s: SessionInfo, tool: ToolName, keeps: boolean, deleteOld: boolean): Promise<SessionInfo> {
     const port = this.port()
     const record = keeps ? await port.exportHandoffRecord(s.id, tool) : null
@@ -74,12 +67,9 @@ export class HandoffMock {
   constructor(
     private readonly store: SessionStore,
     private readonly projectStore: ProjectStore,
-    /** The platform's own port, read at each call: a test that replaces one of its calls is followed here too */
     private readonly port: () => Pick<AgentPort, 'exportHandoffRecord' | 'createSession' | 'rename' | 'setStarred' | 'deleteSession' | 'models'>,
     private readonly emit: Emit,
-    /** As `SessionLayout.handedOff`: the successor takes the original's panel in the stored grid */
     private readonly handedOff: (from: string, to: string) => void,
-    /** `AssistantMock.make`: the Assistant's successor, with the settings it keeps */
     private readonly newAssistant: (settings: ReturnType<typeof heirSettings>) => SessionInfo,
   ) {}
 }

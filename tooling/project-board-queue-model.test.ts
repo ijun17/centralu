@@ -8,35 +8,15 @@ import { dequeue, enqueue } from '../.centralu/apps/project-board/queue.mjs'
 import { readQueue, tick, updateQueue } from '../.centralu/apps/project-board/queue-driver.mjs'
 import { SLOW } from './test-timing.js'
 
-/*
- * The merge queue against a model of GitHub (#1538, #1548; the review of #1563).
- *
- * The queue's own code runs for real: `tick` of queue-driver.mjs, and through it the batch steps (building, reading
- * CI, landing, stopping when main moved, building again). Only github.mjs is
- * replaced, by a model that holds what GitHub holds: the pull requests with the files they change, main and its tree,
- * the batch branches, and the workflow runs with their checks and jobs, which take time (a run is in progress for a while,
- * its checks finish a moment before the run is marked completed), fail, and are cancelled and rerun. The model never decides what the queue should do; it only answers what GitHub would,
- * and records what the queue asked GitHub to do. What must hold is checked on those records:
- *
- *  - nothing lands unless the run that proved it was complete: a batch from a finished run that passed the fast tier, which
- *    every batch is started as (#2729), and a batch an older board made, with no tier, only from a finished full run;
- *  - nothing lands on a main that is not the tree the batch tested;
- *  - main moving under a batch never reaches a session until a pull request has been stopped by it MOVED_CAP times
- *    on one head, and no pull request is built again more than that;
- *  - nothing loops: once the world is calm, every pull request lands or needs a session within a bounded number of ticks.
- */
-
 const R = 'ijun17/centralu'
 
 const hoisted = vi.hoisted(() => {
-  // Every poll due at once: the model's clock is the ticks'
   process.env.PROJECT_BOARD_QUEUE_POLL_MS = '1'
   process.env.PROJECT_BOARD_QUEUE_SEEN_MS = '1'
   const world: { current?: unknown } = {}
   return { world }
 })
 
-/** What the model answers for github.mjs: the world as it is, set for each sequence */
 vi.mock('../.centralu/apps/project-board/github.mjs', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const w = () => hoisted.world.current as World
@@ -60,7 +40,6 @@ vi.mock('../.centralu/apps/project-board/github.mjs', async (importOriginal) => 
     deleteBranch: async (_repo: string, name: string) => w().deleteBranch(name),
     mergePr: async (_repo: string, n: number, sha: string) => w().mergePr(n, sha),
     postStatus: async () => undefined,
-    // Every head carries open_pr's pre-pr status (#1886): the model's pushes are the authors'
     readStatus: async () => ({ state: 'success', description: 'tier:light; passed' }),
     openPrsOnBase: async () => [],
     prsWithHead: async () => [],
@@ -87,7 +66,6 @@ const REQUIRED = [
   'e2e (chromium 2/2)',
 ]
 const SHARDS = REQUIRED.filter((n) => n.startsWith('e2e ('))
-/** What a pull request changes: what a batch runs is the files' to decide in CI, so the queue never looks at them */
 const FILES = ['packages/ui/src/App.tsx', 'packages/agent-host/src/sessions/x.ts', 'docs/guide.md', 'tooling/project-board-queue.test.ts']
 
 type Plan = 'green' | 'red' | 'infra'
@@ -101,7 +79,6 @@ type Run = {
   attempt: number
   suite: number
   plan: Plan
-  /** world steps since this attempt started, the steps until its checks finish, and the steps its run stays in progress after that */
   age: number
   duration: number
   lag: number
@@ -114,7 +91,6 @@ type Branch = { sha: string; tree: string; members: { n: number; head: string; f
 type Pr = { n: number; head: string; file: string; state: 'OPEN' | 'MERGED'; mergeCommit: string | null }
 type Landing = { n: number; head: string; branch: string }
 
-/** Whether a finished run proves what lands, by the model's own rules (the check on every landing, and tested below on made-up runs) */
 function proof(run: Run | undefined, { heavy }: { heavy: boolean }): string | null {
   if (!run) return 'no run at all'
   if (run.status !== 'completed') return `the run is ${run.status}`
@@ -134,19 +110,15 @@ class World {
   branches = new Map<string, Branch>()
   runs: Run[] = []
   landings: Landing[] = []
-  /** Landings from a batch an older board made, with no tier */
   heavyLandings = 0
   violations: string[] = []
   trees = new Map<string, string>()
   counter = 0
   clock = Date.UTC(2026, 9, 26)
   calm = false
-  /** Ticks left of a busy main: something else lands on it every tick (a release, merges by hand) */
   storm = 0
   required = REQUIRED
-  /** A pull request's title when it is not the usual one (a person edited it) */
   titles = new Map<number, string>()
-  /** Pull requests GitHub says BLOCKED for (a rule the batch does not satisfy), and a fixed number of steps every run takes */
   blocked = new Set<number>()
   runSteps: number | null = null
   constructor(public rand: () => number) {}
@@ -163,7 +135,6 @@ class World {
     return p
   }
 
-  // --- the pull requests
   open(n: number) {
     this.prs.set(n, { n, head: this.newHead(n), file: this.pick(FILES), state: 'OPEN', mergeCommit: null })
     this.startOwnRun(this.pr(n))
@@ -196,9 +167,7 @@ class World {
     }
   }
 
-  // --- main, branches and files
   readMain = () => ({ sha: this.main.sha, tree: this.main.tree })
-  /** A branch's head (a batch's), else main's. The read can fail on the connection (`lost.read`), as any of them can */
   readCommit(ref: string) {
     const b = this.branches.get(ref)
     if (!b) return this.readMain()
@@ -208,15 +177,9 @@ class World {
     }
     return { sha: b.sha, tree: b.tree }
   }
-  /**
-   * Chances that GitHub's answer to a write is lost: the merge into a batch branch (a third of them never done, a third done
-   * before the answer is lost, a third done late: at the branch's next write, after the queue has read the branch back), and
-   * the read of a branch's head. What the queue can know of the branch is only what it reads back.
-   */
   lost = { merge: 0, read: 0 }
   lostCount = { mergeBefore: 0, mergeAfter: 0, mergeLate: 0, read: 0 }
   private lose = (what: string) => new (this.errorClass())('github', `GitHub refused ${what}: Post "https://api.github.com/repos": EOF`, { lost: true })
-  /** Something merges into main that the queue did not (a merge by hand) */
   externalMerge() {
     this.main = { sha: `m${++this.counter}`, tree: this.tree(this.main.tree, `external${this.counter}`) }
   }
@@ -259,7 +222,6 @@ class World {
     b.members.push({ n: p.n, head, files: [p.file] })
     b.steps.set(head, b.tree)
   }
-  /** A merge GitHub was still doing when the answer was lost lands at the branch's next write */
   private applyLate(b: Branch) {
     for (const head of b.late.splice(0)) this.apply(b, head)
   }
@@ -268,7 +230,6 @@ class World {
   }
   githubError!: new (kind: string, message: string, opts?: { lost?: boolean }) => Error
 
-  /** The squash of a pull request into main, and what the model checks about it before it happens */
   mergePr(n: number, sha: string): string | null {
     const p = this.prs.get(n)
     if (!p || p.state !== 'OPEN') return `pull request ${n} is not open`
@@ -294,7 +255,6 @@ class World {
     return null
   }
 
-  // --- CI
   private plan(attempt: number): Plan {
     if (this.calm) return 'green'
     const r = this.rand()
@@ -325,7 +285,6 @@ class World {
   private startOwnRun(p: Pr) {
     this.runs.push(this.startRun(p.head, `feat/b${p.n}`, 'pull_request', 'quick'))
   }
-  /** The checks a run reports at its age: in progress until its duration, then as its plan says */
   private fill(run: Run) {
     const done = run.age >= run.duration
     const names = ['changes', 'full tier', 'verify', 'verify (vitest 1/2)', 'verify (vitest 2/2)', 'windows tests (vitest 1/2)', 'windows tests (vitest 2/2)', 'macos tests', ...(run.tier === 'full' ? SHARDS : [])]
@@ -345,7 +304,6 @@ class World {
       run.conclusion = run.plan === 'red' ? 'failure' : run.plan === 'infra' ? 'cancelled' : 'success'
     }
   }
-  /** Time passes: every run in progress gets older */
   advance() {
     for (const r of this.runs) {
       if (r.status !== 'in_progress') continue
@@ -377,7 +335,6 @@ class World {
   cancel(runId: number) {
     const r = this.runs.find((x) => x.id === runId)
     if (!r || r.status === 'completed') return
-    // As on GitHub: the checks still going end cancelled with it
     Object.assign(r, { status: 'completed', conclusion: 'cancelled' })
     for (const c of r.checks) if (c.status !== 'completed') Object.assign(c, { status: 'completed', conclusion: 'cancelled' })
   }
@@ -402,7 +359,6 @@ class World {
       ),
     }
   }
-  /** The dispatched runs on a branch, as GitHub lists a workflow's runs */
   dispatchRuns(branch?: string) {
     return this.runs.filter((r) => r.event === 'workflow_dispatch' && r.branch === branch).map((r) => ({ id: r.id, headSha: r.sha, createdAt: r.createdAt }))
   }
@@ -425,7 +381,6 @@ const rng = (seed: number) => {
 
 const ref = (_repo: string, n: number) => `#${n}`
 
-/** One generated sequence against the real queue: events, ticks, then a calm world until the queue is quiet */
 async function simulate(
   seed: number,
   { steps = 70, busyMain = false, setup, during }: { steps?: number; busyMain?: boolean; setup?: (world: World, dir: string) => void; during?: (world: World, q: any) => void } = {},
@@ -445,14 +400,11 @@ async function simulate(
   let ticks = 0
   const oneTick = async () => {
     ticks++
-    // GitHub answers over the network, so a real tick gives the event loop turns; the model answers at once, and without
-    // this the sequences would run as one synchronous stretch, holding the worker (#2771)
     await new Promise((r) => setImmediate(r))
     during?.(world, readQueue(dir))
     world.advance()
     now += 20_000
     await tick(dir, { holder, now, ref })
-    // The records of the queue: what stopped for main moving, and who was told what
     const q = readQueue(dir)
     for (const e of q.events as { seq: number; text: string; notify?: boolean; kind: string }[]) {
       if (seenEvents.has(e.seq)) continue
@@ -467,13 +419,10 @@ async function simulate(
     for (const e of q.events as { seq: number; text: string; notify?: boolean; kind: string }[]) {
       if (!e.notify || !/something else landed|batched again/.test(e.text) || told.has(e.seq)) continue
       told.add(e.seq)
-      // A session hears of main moving only past the cap, for a pull request that was stopped that often on its head
       const n = /#(\d+)/.exec(e.text)?.[1]
       const past = [...stops.entries()].some(([k, c]) => k.startsWith(`${n}@`) && c > MOVED_CAP)
       if (!past) throw fail(`a session was told about main moving before #${n} had been stopped ${MOVED_CAP + 1} times: ${e.text}`)
     }
-    // A batch is never dropped for what the run lacks while the run is still going: all of its checks may have reported a
-    // moment before GitHub marks it completed, and a batch dropped then loses a full run and tells its session it failed
     for (const e of q.events as { seq: number; text: string }[]) {
       const m = /^Batch (queue\/batch-\d+): (its run passed|its run passed without)/.exec(e.text)
       if (!m || judged.has(e.seq)) continue
@@ -481,10 +430,7 @@ async function simulate(
       const latest = world.runs.filter((r) => r.branch === m[1]).sort((x, y) => y.attempt - x.attempt)[0]
       if (latest && latest.status !== 'completed') throw fail(`${m[1]} was dropped for what its run lacks while the run was ${latest.status}: ${e.text.slice(0, 120)}`)
     }
-    // Stopped by main moving more often than the cap allows for: MOVED_CAP times batched again, then once more in a batch with
-    // others and once alone, and a session hears of it
     for (const [key, c] of stops) if (c > MOVED_CAP + 2) throw fail(`${key} was stopped ${c} times by main moving, more than the cap of ${MOVED_CAP} (and the two stops after it) allows`)
-    // `alone` belongs to the head it was set on; a pull request pushed since is not counted by the old head's stops
     for (const it of q.items as { pr: number; alone?: { head: string; text: string } }[]) {
       if (!it.alone) continue
       const stopped = stops.get(`${it.pr}@${it.alone.head}`) ?? 0
@@ -495,7 +441,6 @@ async function simulate(
   }
   try {
     for (let i = 0; i < steps; i++) {
-      // A busy main: something else lands on it every tick for the whole sequence, and nobody pushes (a new head starts the count over)
       if (busyMain && i === 2) world.storm = steps
       const r = world.rand()
       const n = 1 + Math.floor(world.rand() * 5)
@@ -508,7 +453,6 @@ async function simulate(
         if (!p) world.open(n)
         if (!p || p.state === 'OPEN') {
           updateQueue(dir, (q: unknown) => enqueue(q, { repo: R, pr: n, owner: 'me', at: world.iso() }, ref))
-          // Queued again, as its session is told to do: it is looked at afresh, and what was counted for it starts over
           for (const k of [...stops.keys()]) if (k.startsWith(`${n}@`)) stops.delete(k)
         }
       } else if (r < 0.24) {
@@ -516,7 +460,6 @@ async function simulate(
       } else if (r < 0.32) world.externalMerge()
       else if (r < 0.36) updateQueue(dir, (q: unknown) => dequeue(q, { repo: R, pr: n, at: world.iso() }, ref))
       else if (r < 0.4) {
-        // A batch made by an older board has no tier
         updateQueue(dir, (q: unknown) => {
           const b = activeBatch(q)
           if (b && b.state === 'ci') {
@@ -528,14 +471,12 @@ async function simulate(
       } else if (r < 0.52 && world.storm === 0) world.storm = 12 + Math.floor(world.rand() * 12)
       await oneTick()
     }
-    // Calm: no new events, CI as it should be. Every pull request lands or needs a session, and the queue is quiet
     world.calm = true
     world.storm = 0
     for (const r of world.runs) if (r.status === 'in_progress') r.plan = 'green'
     let quiet = 0
     for (let i = 0; i < 300 && quiet < 3; i++) {
       const q = await oneTick()
-      // An item whose title is too long is work too: the board app keeps polling it (queueBusy), for the title to be shortened
       const working = q.items.some((it: { state: string; reason?: { kind: string } | null }) => ['ci', 'waiting'].includes(it.state) || (it.state === 'attention' && it.reason?.kind === 'subject')) || activeBatch(q)
       quiet = working ? 0 : quiet + 1
     }
@@ -554,21 +495,16 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     for (let seed = 1; seed <= 40; seed++) {
       const r = await simulate(seed)
       totals.landed += r.world.landings.length
-      // Every batch is started as the quick tier, whatever its files (#2729): CI decides from them what runs
       for (const d of r.world.dispatches) expect(d.inputs, `seed ${seed}`).toEqual({ tier: 'quick' })
       totals.dispatched += r.world.dispatches.length
       totals.stops += [...r.stops.values()].reduce((x, y) => x + y, 0)
       totals.stoppedPastCap += [...r.stops.values()].filter((c) => c > MOVED_CAP).length
     }
-    // The sequences reach what the invariants are about: landings, both kinds of batch, and main moving under batches
     expect(totals.landed).toBeGreaterThan(40)
     expect(totals.dispatched).toBeGreaterThan(20)
     expect(totals.stops).toBeGreaterThan(20)
   })
 
-  // #1961: GitHub's answer to a merge into a batch branch is lost, before it did it, after it, or late (after the queue read the
-  // branch back), and the read of the branch's head fails now and then. The queue's view of what is in the branch (its steps) must be the branch's (the model's), and whatever
-  // lands must be a tree CI ran (the check on every landing)
   it("keeps the batch's steps the branch's members when answers are lost (#1961)", async () => {
     const lost = { mergeBefore: 0, mergeAfter: 0, mergeLate: 0, read: 0 }
     let landed = 0
@@ -586,15 +522,12 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
       for (const k of Object.keys(lost) as (keyof typeof lost)[]) lost[k] += r.world.lostCount[k]
       landed += r.world.landings.length
     }
-    // The sequences reach every kind of lost answer, and batches land through them
     for (const [k, n] of Object.entries(lost)) expect(n, k).toBeGreaterThan(5)
     expect(landed).toBeGreaterThan(20)
   })
 
-  // #1593: the title is lengthened while the batch's CI runs, so landing stops it, and then shortened. It must be neither `alone` nor
-  // `batchless` (its session was told the queue carries on by itself) and lands in a second batch, with no new queue_merge
   it('lands a pull request whose title was lengthened during its batch and shortened again, with no new queue_merge', async () => {
-    const LONG = `feat(apps): ${'x'.repeat(60)}` // 77 characters with " (#1)"
+    const LONG = `feat(apps): ${'x'.repeat(60)}`
     let lengthened = false
     let shortened = false
     const seen: { state: string; alone: unknown; batchless: unknown }[] = []
@@ -617,7 +550,6 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
         }
       },
     })
-    // It reached attention `subject` with nothing marking it, and landed from a second batch
     expect(seen).toEqual([{ state: 'attention', alone: null, batchless: null }])
     expect(r.world.dispatches).toHaveLength(2)
     expect(r.world.landings.map((l) => l.n)).toEqual([1])
@@ -626,9 +558,6 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     expect(r.q.items.find((i: { pr: number }) => i.pr === 1)).toMatchObject({ state: 'merged' })
   })
 
-  // #1527: a batch cancels a member's own run; the batch is green and stops before it (GitHub says BLOCKED), so it goes back to
-  // its own CI, whose run the queue reruns; the next batch, of it alone, cancels that rerun and stops too. A run the queue
-  // cancelled itself is not the pull request's failure: never "cancelled again", and the session hears why the batch stopped
   it('reruns an own run its batch cancelled as often as batches cancel it, and says why the batch stopped before it', async () => {
     const r = await simulate(11, {
       steps: 0,
@@ -645,20 +574,15 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
     const texts = (r.q.events as { text: string }[]).map((e) => e.text)
     expect(texts.filter((t) => /cancelled again/.test(t))).toEqual([])
     expect(r.world.landings.map((l) => l.n)).toEqual([1])
-    // Its own run was cancelled by both batches, and run again after each
     const own = r.world.runs.find((x) => x.branch === 'feat/b2')!
     expect(own.attempt).toBe(3)
     const item = r.q.items.find((i: { pr: number }) => i.pr === 2)
     expect(item).toMatchObject({ state: 'attention', reason: { kind: 'full-tier' } })
     expect(item.reason.text).toMatch(/stopped before #2: GitHub says BLOCKED/)
-    // Each batch's line says why it stopped
     expect(r.q.batches.map((b: { why?: string }) => b.why)).toEqual([expect.stringMatching(/BLOCKED/), expect.stringMatching(/BLOCKED/)])
-    // The branch and what landed once each: the reason is stored without them
     expect(batchLine(r.q.batches[0], ref)).toBe('Batch queue/batch-1: #1, #2 — ended (stopped), landed 1 of 2: stopped before #2: GitHub says BLOCKED (a rule asks for something the batch does not give) for #2.')
   })
 
-  // The cap: with something landing on main every tick, no batch can land, and each pull request is stopped again and again.
-  // It is built again MOVED_CAP times, then once with others and once alone, and then its session is told, once; nothing loops
   it('stops building a pull request again after the cap when main never stops moving, and then tells its session once', async () => {
     let told = 0
     let past = 0
@@ -670,12 +594,10 @@ describe('the merge queue against a model of GitHub: queueing, pushes, main movi
         if (it.state === 'attention' && /something else landed/.test(it.reason?.text ?? '')) expect(told).toBeGreaterThan(0)
       }
     }
-    // Some pull request was stopped past the cap, was given up on, and its session heard of it
     expect(past).toBeGreaterThan(0)
     expect(told).toBeGreaterThan(0)
   })
 
-  // The checks on every landing must be able to fail: made-up runs, one for each way the first versions let a landing through
   describe('what a landing is checked against', () => {
     const quick = (extra: Partial<Run> = {}): Run => ({
       id: 1,

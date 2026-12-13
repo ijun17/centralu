@@ -6,10 +6,6 @@ import { ROLE_NAMES } from '../../tools/roles.js'
 import { servedTools } from '../../tools/runner.js'
 import { SHARED_PROMPT } from '../contract/system-prompt.js'
 
-/**
- * What Claude Code is told in the flag layer (#1376): where it compacts by itself, per session and without touching a file,
- * next to the plugins that code intelligence turns off (#686). Nothing when Centralu does not set it.
- */
 const off = { settings: { enabledPlugins: { 'ts-lsp': false as const } } }
 
 describe('flagSettings', () => {
@@ -37,7 +33,6 @@ describe('flagSettings', () => {
   })
 })
 
-/** A role's tools; they are never called here */
 const tools = (role: (typeof ROLE_NAMES)[number]): NonNullable<CreateSessionOpts['centraluTools']> => ({ role, served: () => servedTools(role), run: async () => ({ text: '' }) })
 
 describe('the options of a session\'s query', () => {
@@ -57,11 +52,9 @@ describe('the options of a session\'s query', () => {
     })
   it('carry the setting', () => {
     expect(options(120_000)).toMatchObject({ settings: { autoCompactWindow: 153_000, autoCompactEnabled: true } })
-    // The cross-session refusal is always in the flag layer; Centralu adds nothing of its own to it
     expect(options().settings).toEqual({ crossSessionInbound: 'refuse' })
   })
 
-  // Owner 12-05 night: Centralu does not turn an agent CLI's own tools off; its question shows as the session's card
   it("leave the CLI's own choice tool on for every session, one with Centralu's mail too", () => {
     for (const role of ROLE_NAMES) expect(options(undefined, { centraluTools: tools(role) }).disallowedTools, role).not.toContain('AskUserQuestion')
     expect(options().disallowedTools).not.toContain('AskUserQuestion')
@@ -97,20 +90,17 @@ describe('thinking (#2062)', () => {
       },
       canUseTool: () => Promise.resolve({ behavior: 'deny' as const, message: '' }),
     })
-    // The real SDK builds the command line: the flag has to survive it, not only sit in the options
     expect(() => query({ prompt: 'hi', options: o })).toThrow('not started')
     const args = specs[0]?.args ?? []
     const at = args.indexOf('--thinking-display')
     expect(at).toBeGreaterThan(-1)
     expect(args[at + 1]).toBe('summarized')
-    // And whether the model thinks stays the CLI's and the model's to decide
     expect(args).not.toContain('--thinking')
   })
 })
 
 describe('the task-list tools (#2063)', () => {
   afterEach(() => vi.unstubAllEnvs())
-  /** The environment the real SDK starts the CLI with */
   const startedEnv = () => {
     const specs: { env: Record<string, string | undefined> }[] = []
     const o = claudeQueryOptions({
@@ -136,7 +126,6 @@ describe('the task-list tools (#2063)', () => {
     expect(startedEnv()).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', CC_HOST_URL: 'http://127.0.0.1:1' })
   })
 
-  // Owner 12-05 night: the person's own value wins
   it("are the person's choice when their environment sets the variable", () => {
     vi.stubEnv('CLAUDE_CODE_ENABLE_TODO_TOOLS', '0')
     expect(startedEnv()).toMatchObject({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '0' })

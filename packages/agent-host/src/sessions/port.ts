@@ -1,7 +1,3 @@
-/*
- * The session core as the other modules take it (docs/architecture.md §2): types only. The assembly builds the core and hands
- * each module the members its host names; the MCP's ports are ports.ts.
- */
 export type { AskChange } from './change-card.js'
 export type { StopWhy } from './interruptions.js'
 export type { LevelsAllowed } from './levels.js'

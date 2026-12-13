@@ -5,10 +5,6 @@ import type { Platform } from '@cc/platform/ports'
 import type { AppState } from '../../../store/store.js'
 import { PlatformProvider } from '../../../app/PlatformProvider.jsx'
 
-/*
- * The archive dialog as it first opens. renderToStaticMarkup draws the initial state: `useStore` reads a seeded state
- * (as in ConfirmHandoff.test.tsx) and the modal's portal is replaced by its children.
- */
 const tools = [
   { name: 'claude', label: 'Claude Code', mark: 'C', install: '', deletesConversation: true },
   { name: 'antigravity', label: 'Antigravity', mark: 'A', install: '', deletesConversation: false },

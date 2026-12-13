@@ -4,13 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { swapInto } from '../packaging/npm/centralu/bin/swap.mjs'
 
-/**
- * `centralu install` (and `centralu update`, which runs it) replacing the copy in
- * `/Applications`, run against a temporary folder.
- *
- * It used to delete the installed app first and copy the new one after, so a copy that failed
- * left the person with no app at all, from a command they ran to update it.
- */
 let parent: string
 let source: string
 let target: string
@@ -35,7 +28,6 @@ describe('replacing the installed app', () => {
   it('a copy that fails leaves the old app in place, whole', () => {
     bundle(target, 'old')
     const failing = (staging: string) => {
-      // Half a bundle, then the copy dies (a full disk, an interrupted ditto)
       mkdirSync(join(staging, 'Contents'), { recursive: true })
       throw new Error('ditto: No space left on device')
     }

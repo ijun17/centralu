@@ -3,7 +3,6 @@ import { openCodeRefusal } from './refusal.js'
 
 const SES = 'ses_e600df488ffeGAYTEpMWl3DhiT'
 
-/** Lines of OpenCode 1.19.4's stderr (`--print-logs --log-level ERROR`), recorded against a local provider that answers 429 */
 const line = (error: string, { agent = 'build', session = SES } = {}) =>
   `timestamp=2026-11-03T05:47:05.067Z level=ERROR run=63c04314 message="stream error" providerID=openai modelID=gpt-5 session.id=${session} small=${agent === 'title'} agent=${agent} mode=primary error.error="${error}"`
 

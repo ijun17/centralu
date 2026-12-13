@@ -5,25 +5,7 @@ import { Button } from '../../components/Button.jsx'
 import { useStore } from '../../store/store.js'
 import { useToolMeta } from '../../store/selectors.js'
 
-/**
- * "Claude Code 2.1.290 installed — this session runs 2.1.282" (#297).
- *
- * Every session runs its own agent process, and an update to the CLI reaches it only when that process starts again.
- * With the keeper holding processes across app restarts, a session can run an old CLI for weeks with nothing saying
- * so. This line says so, quietly — it is information, not a warning: the session works as it did.
- *
- * Next to it, one app-wide action: restart every idle session on the installed version. It is app-wide because the
- * update is: a person who just updated `claude` wants all of their sessions on it, not to visit each one. A session
- * that is busy is left alone and keeps the line.
- *
- * Shown only for a live session whose version and the installed one are both known, and when the installed one is
- * newer — `runsOlderCli`, the comparison the host restarts by, so the line never offers what the host would refuse.
- */
 export function AgentVersionNotice({ session }: { session: SessionSummary }) {
-  /*
-   * Compared with the CLI installed **where the session runs** (#82): a session on a linked machine runs that machine's
-   * CLI, and comparing it with this computer's would offer a restart the remote host refuses, or miss one it would do.
-   */
   const machine = session.machine ?? null
   const versions = useStore((s) => (machine ? s.machineAgentVersions[machine] : s.agentVersions) ?? null)
   const installed = versions?.installed[session.tool] ?? null
@@ -32,7 +14,6 @@ export function AgentVersionNotice({ session }: { session: SessionSummary }) {
   const apply = useStore((s) => s.applyAgentVersions)
   const check = useStore((s) => s.checkMachineAgentVersions)
   const known = versions !== null
-  // Asked once, when a live remote session's header first needs it; the machine's resync asks again
   useEffect(() => {
     if (machine && session.live && !known) void check(machine)
   }, [machine, session.live, known, check])

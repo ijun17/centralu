@@ -6,14 +6,6 @@ import type { ProjectInfo, StoredMessage } from '@cc/protocol'
 import { PlatformProvider } from '../../../app/PlatformProvider.jsx'
 import type { AppState, ChatItem } from '../../../store/store.js'
 
-/*
- * Each row kind drawn from a fixture, pinning what the conversation shows (#428): a change to a card shows up
- * here before it shows up on screen.
- *
- * The rows are drawn with renderToStaticMarkup, which reads a zustand store's *initial* state (the server
- * snapshot of useSyncExternalStore), so `useStore` is replaced by one that reads `state`: a test seeds the
- * sessions, projects and subagent steps its row looks up.
- */
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()
@@ -38,11 +30,9 @@ const stored = (seq: number, kind: StoredMessage['kind'], payload: unknown, role
   ({ sessionId: 'sub', seq, role, kind, payload, ts: 0 })
 
 const render = (node: React.ReactNode) => {
-  // A file link names the platform's file manager (#1143 U23), so the rows are drawn inside a provider as in the app
   const html = renderToStaticMarkup(
     <PlatformProvider platform={{ capabilities: { fileManagerName: 'Finder' } } as Platform}>{node}</PlatformProvider>,
   )
-  // Text alone, so assertions read as what a person sees
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
   return { html, text: text.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') }
 }
@@ -62,7 +52,6 @@ describe('ChatRow: what the person sent', () => {
   it('names the session a delegated message came from and gives it a solid, deeper bubble', () => {
     const { html, text } = row({ kind: 'user', seq: 1, text: 'Do the task', from: { sessionId: 'o1', name: 'Manager' } })
     expect(testIds(html)).toEqual(['msg-user', 'msg-user-from'])
-    // The arrow after the source is an icon standing on the text's baseline, not the font's ⤷ (#2332)
     expect(text).toBe('Manager Do the task')
     expect(html).toMatch(/data-testid="msg-user-from">Manager <svg[^>]*align-baseline/)
     expect(html).toContain('border-line bg-surface-raised text-ink')
@@ -114,7 +103,6 @@ describe('ChatRow: what the agent said', () => {
     const { html, text } = row({ kind: 'assistant', seq: 2, text: 'Done with **all** of it' })
     expect(testIds(html)[0]).toBe('msg-assistant')
     expect(html).toContain('<strong>all</strong>')
-    // A reply keeps its own ink, not the reasoning row's
     expect(html).toContain('cc-md max-w-[80ch] text-ink/90')
     expect(html).not.toContain('text-ink-muted')
     expect(text).toBe('Done with all of it')
@@ -123,7 +111,6 @@ describe('ChatRow: what the agent said', () => {
   it('renders a reasoning summary dimmed, through markdown too', () => {
     const { html, text } = row({ kind: 'reasoning', seq: 2, text: '**Planning** the change' })
     expect(testIds(html)[0]).toBe('msg-reasoning')
-    // The tone is on Markdown's own root, whose ink the body takes; a colour on the row around it never reached the words
     expect(html).toContain('cc-md max-w-[80ch] text-ink-muted [&amp;_strong]:text-ink-muted')
     expect(html).not.toContain('text-ink/90')
     expect(text).toBe('Planning the change')
@@ -137,22 +124,18 @@ describe('ChatRow: what the agent said', () => {
 
     const missing = row({ kind: 'image', seq: 3, mime: 'image/png', data: '', path: '/tmp/out.png', note: 'over the 500MB cap' })
     expect(testIds(missing.html)).toEqual(['msg-image-missing'])
-    // One muted line, the file's name in it and the whole path in the tooltip (#1464)
     expect(missing.text).toBe('Viewed an image: out.png — could not be read (over the 500MB cap)')
     expect(missing.html).toContain('title="/tmp/out.png"')
 
-    // A file on a Windows machine is named by its last part too, and an image with no path (a tool's) says so
     expect(row({ kind: 'image', seq: 3, mime: '', data: '', path: String.raw`C:\Users\a\shot.png`, note: 'the file is gone' }).text).toBe(
       'Viewed an image: shot.png — could not be read (the file is gone)',
     )
-    // After a reload `path` is the host's own copy: the line and the tooltip are of the viewed file, kept as `name`
     const reloaded = row({ kind: 'image', seq: 3, mime: '', data: '', path: '/data/attachments/ab12.png', name: '/work/shots/out.png', note: 'the saved copy was cleared (total-size cap)' })
     expect(reloaded.text).toBe('Viewed an image: out.png — could not be read (the saved copy was cleared (total-size cap))')
     expect(reloaded.html).toContain('title="/work/shots/out.png"')
     expect(row({ kind: 'image', seq: 3, mime: '', data: '', note: 'too large (12MB)' }).text).toBe('An image from the agent — could not be shown (too large (12MB))')
   })
 
-  // #1464: stored rows from before the host joined two reasoning items with a blank line
   it('draws the headings of a reasoning row stored run together as lines of their own', () => {
     const { html } = row({ kind: 'reasoning', seq: 2, text: '**Checking projects child process****흰 화면의 초기화 로그를 확인합니다.**' })
     expect(html).not.toContain('****')
@@ -174,46 +157,37 @@ describe('ChatRow: approvals and marks', () => {
     const divider = row({ kind: 'mark', seq: 5, text: 'conversation compacted here', mark: 'compaction' })
     expect(testIds(divider.html)).toEqual(['msg-mark'])
     expect(divider.text).toBe('conversation compacted here')
-    // Every line is a capsule with its kind (#2338), a failure a dashed box, the kind taken from the row, not its words
     expect(divider.html).toContain('data-mark="compaction"')
     expect(divider.html).toMatch(/rounded-full border[^"]*border-line/)
     const failed = row({ kind: 'mark', seq: 5, text: 'conversation compacted here', mark: 'failed' })
     expect(failed.html).toContain('data-mark="failed"')
     expect(failed.html).toMatch(/rounded-field border border-dashed/)
     expect(failed.html).not.toContain('rounded-full')
-    // A compaction's sentence says what happened, so it has no icon; the other kinds keep theirs (owner, 2026-11-22)
     expect(divider.html).not.toContain('<svg')
     expect(failed.html).toContain('<svg')
 
-    // A notice for the person starts open: the capsule says who and what, the explanation is under it
     const notice = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Codex · config warning', audience: 'you', body: 'the key is unknown', from: 'Codex' } })
     expect(testIds(notice.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head', 'notice-audience', 'mark-folded', 'notice-summary'])
     expect(notice.html).toContain('aria-expanded="true"')
     expect(notice.text).not.toContain('ignored')
     expect(notice.text).toContain('Codex · config warning')
-    // One for Centralu starts closed: the capsule only
     const theirs = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Codex · deprecation', audience: 'centralu', body: 'loads history the old way', from: 'Codex' } })
     expect(testIds(theirs.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head', 'notice-audience'])
     expect(theirs.html).toContain('aria-expanded="false"')
-    // Centralu's own line for Centralu: closed too, but it does not say "for Centralu" after Centralu (owner, 2026-11-18)
     const own = row({ kind: 'mark', seq: 5, text: 'ignored', mark: 'notice', notice: { head: 'Centralu · next step after compaction', audience: 'centralu', body: 'Centralu sent the agent its next step after the compaction', from: 'Centralu' } })
     expect(testIds(own.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-head'])
     expect(own.html).toContain('aria-expanded="false"')
     expect(own.text).toContain('Centralu · next step after compaction')
     expect(own.text).not.toContain('for Centralu')
-    // Centralu's own sentence, so the UI face, not the code face (#2332)
     expect(notice.html).not.toContain('readout')
     expect(divider.html).not.toContain('readout')
 
-    // A mail line is the capsule with the mail icon, and no head (#2332)
     const mail = row({ kind: 'mark', seq: 6, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true } })
     expect(testIds(mail.html)).toEqual(['msg-mark', 'notice-summary'])
     expect(mail.text).toBe('1 message from Centralu')
     expect(mail.html).toMatch(/rounded-full border[^"]*border-line/)
-    // It names no messages (an older host's line), so nothing folds (#2333)
     expect(mail.html).not.toContain('aria-expanded')
 
-    // One that names its messages folds open to them, closed at first
     const folds = row({ kind: 'mark', seq: 7, text: '1 message from Centralu', mark: 'notice', notice: { head: '', body: '1 message from Centralu', from: 'Centralu', mail: true, delivered: [{ messageId: 'm1' }] } })
     expect(testIds(folds.html)).toEqual(['msg-mark', 'mark-toggle', 'notice-summary'])
     expect(folds.html).toContain('aria-expanded="false"')
@@ -227,10 +201,6 @@ describe('ChatRow: approvals and marks', () => {
 })
 
 describe('ChatRow: tool cards', () => {
-  /*
-   * The output shows only once a card is opened (owner, 2026-10-18): closed, a card is its title row, with no preview
-   * lines and no "N more lines". What an open card draws is checked in e2e, since a static render cannot press the toggle.
-   */
   it('shows the tool and its title in the header, collapsed, with none of its output', () => {
     const { html, text } = row(tool({ result: 'one\ntwo\nthree\nfour\nfive\n\n' }))
     expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle'])
@@ -265,7 +235,6 @@ describe('ChatRow: tool cards', () => {
     const { html, text } = row(tool({ tool: 'Read', title: 'Read: /repo/src/a.ts', paths: ['/repo/src/a.ts'] }))
     expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'tool-card-title', 'file-link'])
     expect(text).toBe('Read Read: /repo/src/a.ts')
-    // The link's text is the path, and it is not inside the toggle button
     expect(html).toMatch(/<button[^>]*data-testid="file-link"[^>]*>\/repo\/src\/a\.ts<\/button>/)
     expect(html).not.toMatch(/data-testid="tool-card-toggle"[^>]*>(?:(?!<\/button>).)*file-link/s)
   })
@@ -323,7 +292,6 @@ describe('ChatRow: tool cards', () => {
     expect(testIds(failed.html)).not.toContain('subagent-steps-empty')
   })
 
-  // #418: a card whose steps the person archived must not read as one that never kept any
   it('says the steps were archived, all of them or the earlier ones, and where they come back from', () => {
     state = { subagentSteps: { s1: { c1: { open: true, more: false, loading: false, error: null, rows: [], trashed: 12 } } } }
     const all = row(tool({ tool: 'Agent', title: 'x', callId: 'c1' }))
@@ -335,7 +303,6 @@ describe('ChatRow: tool cards', () => {
     const some = row(tool({ tool: 'Agent', title: 'x', callId: 'c1' }))
     expect(some.text).toContain('Later 1 earlier step was archived. Settings → Archive restores it.')
 
-    // One step is "it", and a count goes through the shared formatter (#418)
     state = { subagentSteps: { s1: { c1: { open: true, more: false, loading: false, error: null, rows: [], trashed: 1 } } } }
     expect(row(tool({ tool: 'Agent', title: 'x', callId: 'c1' })).text).toContain('The step was archived. Settings → Archive restores it.')
     state = { subagentSteps: { s1: { c1: { open: true, more: false, loading: false, error: null, rows: [stored(1500, 'text', { text: 'Later' })], trashed: 1499 } } } }
@@ -413,11 +380,9 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
     )
     expect(html).toContain('data-centralu-call="centralu"')
     expect(html).toContain('data-mark="centralu"')
-    // A rounder card on its own tint with a stronger hairline (owner, 2026-10-18); the answer only once opened
     expect(html).toContain('bg-surface-hover/15')
     expect(html).toContain('border-line-strong')
     expect(testIds(html)).toEqual(['tool-card', 'tool-card-toggle', 'centralu-call-mark', 'centralu-call-label', 'tool-card-title', 'centralu-call-open'])
-    // The session it reached is a chip with its name (owner, 2026-10-18)
     expect(text).toBe('Started a session write the parser (codex, heavy) Parser →')
     expect(text).not.toContain('mcp__centralu__sessions')
     expect(html).toContain('title="Open Parser"')
@@ -435,14 +400,12 @@ describe("ChatRow: Centralu's own tool calls (#730)", () => {
       }),
     )
     expect(text).toBe('Sent more to an agent Failed Good. Merge it The session "Parser" is busy with a turn that is not yours (working). Parser →')
-    // The label truncates instead of pushing the mark over the chip
     expect(html).toMatch(/min-w-0 truncate[^"]*"[^>]*data-testid="centralu-call-label"/)
   })
 
   it('reads a Claude name an older host stored without the mark, and gives no link to the session it is in', () => {
     const { html, text } = row(tool({ tool: 'mcp__centralu__read_session', title: 'mcp__centralu__read_session', centralu: undefined }))
     expect(html).toContain('data-centralu-call="centralu"')
-    // No answer yet: the call says it is still running beside its sentence
     expect(text).toBe('Read session running…')
     state = { sessions: { s1: session('s1') } }
     const self = row(tool({ tool: 'mcp__centralu__agent_session', title: 'Checked on an agent', centralu: { tool: 'agent_session', label: 'Checked on an agent', sessionId: 's1' } }))

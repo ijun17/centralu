@@ -1,15 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * The composer shows an image it is about to send as the image itself (#284).
- *
- * Files are pasted the way a screenshot arrives: a `paste` event on the composer whose clipboard carries the file. The
- * images are drawn on a canvas in the page, so each is a real PNG of a chosen size — fake bytes would not decode, and
- * would take the broken-image path the third scenario tests on purpose.
- */
-
-/** Pastes a file into the composer. `png` draws a real PNG of that size; `bytes` sends the given text as the file */
 async function paste(
   page: Page,
   name: string,
@@ -40,7 +31,6 @@ async function paste(
 const composerHeight = (page: Page) =>
   page.getByTestId('prompt-input').evaluate((el) => el.closest('form')!.getBoundingClientRect().height)
 
-/** The scenarios, as a function so they run in Chromium and in WebKit (the desktop app is WKWebView) */
 export function composerThumbnailTests(): void {
   test.describe('the composer shows a pasted image as a thumbnail before sending (#284)', () => {
     test('a pasted image shows as an <img> of its own bytes, named, zooms on click, and its remove button removes it', async ({
@@ -55,7 +45,6 @@ export function composerThumbnailTests(): void {
       await expect(img).toBeVisible()
       await expect(img).toHaveAttribute('src', `data:image/png;base64,${b64}`)
       await expect(img).toHaveAttribute('alt', 'Screenshot 2026-10-04 at 10.12.03.png')
-      // It decoded: a broken image would have fallen back to the chip
       expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(16)
       await expect(list.getByTestId('attachment-chip')).toHaveCount(0)
 
@@ -107,16 +96,13 @@ export function composerThumbnailTests(): void {
       await expect(thumbs).toHaveCount(1)
       await expect.poll(() => thumbs.first().evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(40)
       const one = await composerHeight(page)
-      // The strip did add a row
       expect(one).toBeGreaterThan(before)
 
-      // A tall image, whose natural height would make its row taller than a wide one's
       await paste(page, 'tall.png', { png: [10, 80] })
       await expect(thumbs).toHaveCount(2)
       await expect.poll(() => thumbs.nth(1).evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(10)
       expect(await composerHeight(page)).toBe(one)
 
-      // Both on one row, the same height
       const boxes = await thumbs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
       expect(boxes[0]!.height).toBe(boxes[1]!.height)
       expect(boxes[0]!.top).toBe(boxes[1]!.top)

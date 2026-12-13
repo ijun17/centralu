@@ -35,7 +35,6 @@ describe('the Mach-O files under a folder', () => {
     return dir
   }
   const macho = Buffer.from('cffaedfe00000000', 'hex')
-  // The fake `otool` answers by file name, so no macOS is needed
   const answers = (table: Record<string, string>) => (path: string) => table[basename(path)] ?? ''
 
   it('passes when every one asks for the supported macOS or less, add-ons and helpers included', () => {

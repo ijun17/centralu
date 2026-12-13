@@ -2,11 +2,6 @@ import { useState, type ChangeEvent, type InputHTMLAttributes, type SelectHTMLAt
 import { isPlainEnter } from '../../app/keys.js'
 import { ChevronIcon } from '../../components/icons.jsx'
 
-/**
- * The settings' selects: `compact` (a row's quiet value: sleep time, a model) or `raised` (a value on its own line: a
- * theme, a font); `className` goes on the frame (a width). Drawn, not the OS's: the native arrow and fill differ per
- * engine and look dropped in. The select underneath is native (props, test id, list); only the face and chevron are ours.
- */
 const SELECT_TONE = {
   compact: 'bg-surface-floor',
   raised: 'bg-surface-raised',
@@ -30,18 +25,12 @@ export function SettingsSelect({
   )
 }
 
-/** The value of the "Other…" option: no listed choice can be it */
 const OTHER = '\u0000other'
 
-/** The last option of a select whose list is not all there is: the person types the rest */
 export function OtherOption() {
   return <option value={OTHER}>Other…</option>
 }
 
-/**
- * The state of a select whose "Other…" opens a text field. `asked`: opened by choosing "Other…", not open from the
- * start for an unlisted value; only an asked field takes the keyboard, so opening Settings pulls no focus.
- */
 export function useOtherChoice(initial: { other: boolean; draft: string }) {
   const [other, setOther] = useState(initial.other)
   const [draft, setDraft] = useState(initial.draft)
@@ -51,12 +40,7 @@ export function useOtherChoice(initial: { other: boolean; draft: string }) {
     draft,
     setDraft,
     asked,
-    /** What the select shows: "Other…" while the field is open, else the current `value` */
     shown: (value: string) => (other ? OTHER : value),
-    /**
-     * The select's `onChange`: "Other…" opens the field with `seed` typed in; any listed choice
-     * closes it and goes to `pick`.
-     */
     onSelect: (e: ChangeEvent<HTMLSelectElement>, seed: string, pick: (value: string) => void) => {
       if (e.target.value === OTHER) {
         setOther(true)
@@ -67,15 +51,10 @@ export function useOtherChoice(initial: { other: boolean; draft: string }) {
       setOther(false)
       pick(e.target.value)
     },
-    /** Back to the select as it was */
     close: () => setOther(false),
   }
 }
 
-/**
- * The text field behind "Other…". It commits on blur and on Enter, but not on the Enter that ends
- * an input-method composition (#181): a Korean name's last syllable is still being composed then.
- */
 export function OtherInput({
   draft,
   onDraft,

@@ -1,4 +1,3 @@
-/** A thin bar for work with a known end (docs/design-system.md §9); `value` 0 to 1, null breathes (unknown length) */
 export function ProgressBar({ value, label, testId, className = '' }: { value: number | null; label: string; testId?: string; className?: string }) {
   const pct = value === null ? 100 : Math.max(0, Math.min(1, value)) * 100
   return (

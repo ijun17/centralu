@@ -20,48 +20,15 @@ import { ViewHost } from '../packages/agent-host/src/apps/view-host.js'
 import { startSession } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * The refresh loop of an open view (M4 B-5 regression) — reconstructed exactly as it was measured.
- *
- * Measured (65acb43): leaving a single view of an app built from our template open made `show` get
- * called roughly 700 times a second (618 run-log lines in one second, 2,035 in three). The loop:
- * every call the runtime forwards to the app emits "it changed" → the host broadcasts it → the
- * store counts it → AppFrame sends the view `centralu/notifications/changed` → the template view
- * calls `show` on every notification → that `show` emits "it changed" again. A pinned view and an
- * inline view read the same counter. Running this test against 65acb43's wiring produces, over
- * three seconds, 886 lines of `show` with one pinned view, 2,025 with two views, and 2,926 with two
- * views and an unannotated `show`.
- *
- * So the host side here is real: an app scaffolded from the template (a real `node` process), a
- * real runtime and run log, a real ViewHost and inline views (InlineViews), and the same "it
- * changed" wiring as main.ts (`broadcastAppChanges`). The UI is real too (on a mock platform). What
- * is plugged into the mock is only the wire to the host: a view's tool call passes the caller as
- * "a view and its instance" to the runtime, the way `apps.invoke` (apps/rpc.ts) does, and the host's
- * broadcast is streamed through the mock's `emit`.
- */
-
 const APP = 'counter'
-/**
- * How long a view is left open and watched — the same as when it was measured.
- *
- * These windows are the one place this file waits on the clock, because what they bound is a
- * rate: the host lets one app's "changed" out at most once per APP_CHANGE_WINDOW_MS of wall
- * time, so a ceiling for a loop is a count per span of time. A slow machine cannot hide a loop
- * in them either: a loop feeds itself, and the one measured ran about 700 times a second, so
- * however slowly it turns it is far past these ceilings within a window.
- */
 const WATCH_MS = 3000
 
 type Harness = {
   ref: AppRef
-  /** This app's `show` run-log count — one line per call (app_runs) */
   showRuns(): number
   list(): unknown[]
-  /** As if a session's agent called `show` — an inline view shows up below that card */
   agentShows(sessionId: string, callId: string): Promise<void>
-  /** As if a session's agent called the read-only `summarize` — the app asks for an agent, and that agent runs until `releaseAgent` */
   agentSummarizes(sessionId: string): Promise<unknown>
-  /** As if a session's agent called `increment` — a change that every open view hears */
   agentIncrements(sessionId: string): Promise<unknown>
   releaseAgent(): void
   close(): Promise<void>
@@ -76,7 +43,6 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   const dir = join(projRoot, '.centralu', 'apps', APP)
   scaffoldApp(appTemplateDir(), dir, { id: APP, name: 'Counter', description: 'Counter app' })
   if (opts.unannotatedShow) {
-    // An app whose read tool is missing its annotation — the first layer of defense (reads do not announce) is absent for this app
     const file = join(dir, 'server.mjs')
     const line = '      annotations: { readOnlyHint: true },\n'
     const src = readFileSync(file, 'utf8')
@@ -84,11 +50,6 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
     writeFileSync(file, src.replace(line, ''))
   }
   if (opts.summarize) {
-    /*
-     * The app exactly as it was measured — the agent that built it marked `summarize` read-only,
-     * and that tool asks for the person's agent (M4 D-1). A call to a read-only tool does not
-     * emit "it changed" (#190).
-     */
     const file = join(dir, 'server.mjs')
     const end = '  return server\n})'
     const src = readFileSync(file, 'utf8')
@@ -103,7 +64,6 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   }
 
   const store = new Store()
-  // The host's broadcast → the mock's emit. Anything arriving after the test ends and the page closes is dropped
   const toPage = (e: unknown) => void page.evaluate((ev) => (window as any).__mock.emit(ev), e).catch(() => {})
   const changes = broadcastAppChanges(toPage)
   const runChanges = broadcastAppRuns(toPage)
@@ -117,7 +77,6 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
     timing: { idleMs: 60_000, graceMs: 1_000, probeTimeoutMs: 3_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
-  // The session the app starts: it starts once the test releases it
   let release: () => void = () => {}
   rt.attachBrokerHost({
     defaultAgentTool: () => 'claude',
@@ -147,9 +106,7 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
   await page.exposeFunction('__loopFrame', (appId: string, instanceId: string, o: { projectId?: string | null; hostOrigin: string }) =>
     views.frame({ app: { appId, projectId: o.projectId ?? null }, instanceId, hostOrigin: o.hostOrigin }),
   )
-  // The host's exact logic for opening a pinned view (apps.openView, apps/rpc.ts)
   await page.exposeFunction('__loopOpenView', (appId: string, pid: string | null) => openHomeView(rt, views, { appId, projectId: pid }))
-  // The same caller as apps.invoke (apps/rpc.ts) — a view, and that view's instance
   await page.exposeFunction(
     '__loopCall',
     async (appId: string, tool: string, args: Record<string, unknown>, from: { projectId?: string | null; instanceId?: string }) => {
@@ -158,7 +115,6 @@ async function startHost(page: Page, projectId: string, opts: { unannotatedShow?
       return out.result ?? { content: [{ type: 'text', text: out.error ?? '' }], isError: true }
     },
   )
-  // The run panel reads the real runtime's log (apps.runs, apps/rpc.ts)
   await page.exposeFunction('__loopRuns', (appId: string, pid: string | null, limit: number) => rt.runs({ appId, projectId: pid }, limit))
   await page.evaluate(() => {
     const w = window as any
@@ -200,7 +156,6 @@ test.afterEach(async () => {
   host = null
 })
 
-/** One trusted project and one session in it — left with the session visible */
 async function projectAndSession(page: Page): Promise<{ pid: string; sid: string }> {
   await openMock(page)
   await page.evaluate(() => ((window as any).__mock.nextPickedDirectory = '/tmp/alpha'))
@@ -214,20 +169,17 @@ async function projectAndSession(page: Page): Promise<{ pid: string; sid: string
   return { pid, sid }
 }
 
-/** The inner frame the app's HTML runs in (the outer one is the proxy) */
 const inner = (page: Page, testId: string): FrameLocator =>
   page.getByTestId(testId).getByTestId('app-frame-iframe').contentFrame().locator('iframe').contentFrame()
 const pinnedView = (page: Page, pid: string) => inner(page, `pinned-app-${pid}/${APP}`)
 const inlineView = (page: Page) => inner(page, 'inline-view')
 
-/** `show` calls made by a view — per calling instance */
 const viewShows = (page: Page, instanceId: string) =>
   page.evaluate(
     (id) => ((window as any).__mock.appToolCalls as { tool: string; from: { instanceId?: string } }[]).filter((c) => c.tool === 'show' && c.from.instanceId === id).length,
     instanceId,
   )
 
-/** Opens the app from the sidebar — the host calls home (`show`) and the pinned view shows up */
 async function openPinned(page: Page, pid: string): Promise<string> {
   await page.getByTestId(`app-row-${pid}/${APP}`).click()
   await expect(page.getByTestId(`pinned-app-${pid}/${APP}`).getByTestId('app-frame')).toHaveAttribute('data-phase', 'ready')
@@ -235,7 +187,6 @@ async function openPinned(page: Page, pid: string): Promise<string> {
   return page.evaluate(() => (window as any).__store.getState().pinnedViews[0].instanceId as string)
 }
 
-/** Goes back to the session (the pinned view only hides, staying alive) and has the agent call `show` — an inline view shows up below that card */
 async function openInline(page: Page, h: Harness, sid: string): Promise<string> {
   await page.getByTestId(`session-row-${sid}`).click()
   await expect(page.getByTestId('session-view')).toBeVisible()
@@ -275,20 +226,12 @@ test('a pinned view and an inline view open together do not wake each other — 
   console.log(`pinned view + inline view: show ran ${settled} times to open, then over the next ${WATCH_MS}ms, ${more} more times`)
   expect(more).toBeLessThanOrEqual(2)
 
-  // The inline view changes the value: the view that made the change already knows from its own response
   const before = { pinned: await viewShows(page, pinned), inline: await viewShows(page, inline) }
   await inlineView(page).locator('#increment').click()
   await expect(inlineView(page).locator('#count')).toHaveText('1')
-  /*
-   * The view that made the change never re-reads. Seen through the next change, an agent's: the
-   * inline view re-reads for that one and draws its answer, and a view's calls reach the host in
-   * the order it makes them, so a re-read of its own change would have been counted before that
-   * one.
-   */
   await host.agentIncrements(sid)
   await expect(inlineView(page).locator('#count')).toHaveText('2')
   expect(await viewShows(page, inline)).toBe(before.inline + 1)
-  // The pinned view is hidden meanwhile and hears neither change (#2792); shown again, it re-reads once for both
   expect(await viewShows(page, pinned)).toBe(before.pinned)
   await expect(pinnedView(page, pid).locator('#count')).toHaveText('0')
   await page.getByTestId(`app-row-${pid}/${APP}`).click()
@@ -301,7 +244,6 @@ test('even an app whose read tool is missing readOnlyHint has the mutual-wakeup 
   const { pid, sid } = await projectAndSession(page)
   host = await startHost(page, pid, { unannotatedShow: true })
   await page.evaluate((l) => (window as any).__mock.setExternalApps(l), host.list())
-  // Two views in sight: a hidden pinned view hears no change (#2792), so it could not take part in the loop
   await openInline(page, host, sid)
   await page.evaluate(
     (e) => (window as any).__mock.emit(e),
@@ -315,13 +257,7 @@ test('even an app whose read tool is missing readOnlyHint has the mutual-wakeup 
   await page.waitForTimeout(WATCH_MS)
   const more = host.showRuns() - settled
   console.log(`unannotated show, two inline views: over ${WATCH_MS}ms, show ran ${more} times`)
-  // Not 0: a guard that measured no loop would pass with nothing capping it
   expect(more).toBeGreaterThan(0)
-  /*
-   * A broadcast is capped at one per app per 250ms. At most two views re-read per broadcast (when
-   * the owners are mixed), so over 3 seconds the ceiling is (3000/250 + 1) × 2 = 26. Measured at
-   * 22-24. With nothing capping this, the two views wake each other thousands of times.
-   */
   expect(more).toBeLessThanOrEqual((WATCH_MS / APP_CHANGE_WINDOW_MS + 1) * 2)
 })
 
@@ -334,12 +270,10 @@ test('an agent chain raised by a read-only tool shows up in the run panel withou
   const view = page.getByTestId(`pinned-app-${pid}/${APP}`)
   await view.getByTestId('pinned-runs-toggle').click()
   const rows = view.getByTestId('runs-panel').getByTestId('run-row')
-  // The two opening `show` calls (home, the view's first read) — nothing is still running
   await expect(rows.getByTestId('run-tool')).toHaveText(['show', 'show'])
   const shown = await viewShows(page, pinned)
 
   const summarized = host.agentSummarizes(sid)
-  // Refresh is not clicked — the chain shows up in the panel while the agent is still running
   await expect(rows.getByTestId('run-tool')).toHaveText(['summarize', 'run_agent', 'show', 'show'])
   await expect(rows.nth(1).getByTestId('run-status')).toHaveText('running')
   await expect(rows.nth(1).getByTestId('run-caller')).toHaveText(`Asked by Counter`)
@@ -348,20 +282,11 @@ test('an agent chain raised by a read-only tool shows up in the run panel withou
   await summarized
   await expect(rows.nth(0).getByTestId('run-status')).toHaveText('ok')
   await expect(rows.nth(1).getByTestId('run-status')).toHaveText('ok')
-  /*
-   * It only read — an open view does not re-read. Seen through a change that comes after it (an
-   * agent's increment): the view re-reads for that one and draws its answer, and its calls reach
-   * the host in the order it makes them, so a re-read for the chain would have been counted first.
-   */
   await host.agentIncrements(sid)
   await expect(pinnedView(page, pid).locator('#count')).toHaveText('1')
   expect(await viewShows(page, pinned)).toBe(shown + 1)
 })
 
-/**
- * The color of a single point on screen — decodes a 1×1 screenshot (PNG) directly. A one-row
- * IDAT: one filter byte, then R, G, B(, A).
- */
 async function pixel(page: Page, x: number, y: number): Promise<[number, number, number]> {
   const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } })
   const idat: Buffer[] = []
@@ -375,14 +300,6 @@ async function pixel(page: Page, x: number, y: number): Promise<[number, number,
   return [raw[1]!, raw[2]!, raw[3]!]
 }
 
-/*
- * An app view's background (M4 B-3) — the host screen is `color-scheme: dark` and its iframe
- * inherits that. If the proxy page and the app page do not declare a color scheme, Chromium
- * decides the iframe and its document have different color schemes and paints the document
- * background opaque (white, since that is the light scheme). The template view's text is a light
- * color, so it was unreadable on a white background. WKWebView (Tauri) always keeps child frames
- * transparent, so this never surfaced there.
- */
 test('a template app\'s view stays transparent over the host\'s dark background even on Chromium — it does not paint a white canvas', async ({ page }) => {
   test.setTimeout(60_000)
   const { pid } = await projectAndSession(page)
@@ -391,14 +308,11 @@ test('a template app\'s view stays transparent over the host\'s dark background 
   await openPinned(page, pid)
   const frame = page.getByTestId(`pinned-app-${pid}/${APP}`).getByTestId('app-frame-iframe')
   const box = (await frame.boundingBox())!
-  // A spot on the template view with no text or button (the frame's bottom-right corner), and the host background just outside it (the pinned view's margin)
   const y = Math.round(box.y + box.height - 12)
   const inside = await pixel(page, Math.round(box.x + box.width - 12), y)
   const outside = await pixel(page, Math.round(box.x - 4), y)
   expect(Math.max(...outside), `host rgb(${outside.join(', ')})`).toBeLessThan(80)
-  // Transparent — neither Chromium's white canvas nor a separately painted dark canvas, but exactly the host's background
   expect(inside, `frame rgb(${inside.join(', ')}), host rgb(${outside.join(', ')})`).toEqual(outside)
-  // The app page declares the host theme it received as its own color scheme
   const inner = pinnedView(page, pid)
   await expect.poll(() => inner.locator('html').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
 })

@@ -4,10 +4,6 @@ import { hasPs } from '../os.js'
 import { environValue, environmentValues, psEnvironmentValues } from './process-env.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
-/**
- * Reading one variable of another process's environment (#1898). An environment holds secrets: a session's credential
- * rides in it, so only the asked variable's value may come out, whatever else is there.
- */
 describe('environValue (/proc/<pid>/environ)', () => {
   const environ = ['PATH=/usr/bin', 'CC_HOST_CREDENTIAL=s3cret-credential', 'CENTRALU_OWNER_X=other', 'CENTRALU_OWNER=1a2b3c', ''].join('\0')
 
@@ -18,7 +14,6 @@ describe('environValue (/proc/<pid>/environ)', () => {
 })
 
 describe('psEnvironmentValues (macOS `ps -E -ww -o pid=,command=`)', () => {
-  // Recorded shapes: arguments, then the environment, joined by spaces; a platform binary shows no environment at all
   const out = [
     '  501 /opt/homebrew/bin/node server.js PATH=/usr/bin CC_HOST_CREDENTIAL=s3cret-credential CENTRALU_OWNER=1a2b3c',
     '  502 /bin/sleep 30',
@@ -42,7 +37,6 @@ describe('environmentValues', () => {
     await expect(environmentValues('A=B', [1])).rejects.toThrow(/not a variable name/)
   })
 
-  /** What `execText` rejects with: the program ran and failed, and carries what it printed */
   const failure = (fields: { code: number | null; ended?: 'timeout' }, stdout: string) =>
     Object.assign(new Error('ps failed'), { stdout, stderr: '', ...fields })
   const printed = '  501 node server.js CC_HOST_CREDENTIAL=s3cret-credential CENTRALU_OWNER=1a2b3c\n'
@@ -63,10 +57,6 @@ describe('environmentValues', () => {
     expect(await environmentValues('PATH', 'all', 'win32')).toEqual(new Map())
   })
 
-  /*
-   * A real child of this test with a variable in its environment. Where there is `ps` (Linux, WSL, macOS) the value is
-   * read back, and nothing else of it; on Windows nothing is read, so a marked process is never taken for ours there.
-   */
   it('reads a real child\'s variable back, and only that', async () => {
     const value = `v${process.pid}x${Date.now()}`
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', env: { ...process.env, CC_TEST_MARK: value, CC_TEST_SECRET: 's3cret' } })

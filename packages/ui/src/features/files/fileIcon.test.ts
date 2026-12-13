@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FILE_ICON, iconForFile } from './fileIcon.js'
 
-// The table is hardcoded, so what matters most is falling behind: an unknown extension gets the default icon, never a blank
 describe('iconForFile', () => {
   it('uses its own icon for a known extension', () => {
     expect(iconForFile('App.tsx')).not.toBe(DEFAULT_FILE_ICON)
@@ -29,7 +28,6 @@ describe('iconForFile', () => {
   it('identifies things by name itself — not caught by an extension', () => {
     expect(iconForFile('Dockerfile')).not.toBe(DEFAULT_FILE_ICON)
     expect(iconForFile('.gitignore')).not.toBe(DEFAULT_FILE_ICON)
-    // A leading dot is not an extension
     expect(iconForFile('.env')).toBe(DEFAULT_FILE_ICON)
   })
 

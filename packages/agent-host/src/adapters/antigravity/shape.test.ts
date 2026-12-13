@@ -8,12 +8,6 @@ import { AntigravityAdapter, antigravityProfile } from './index.js'
 import { agyStderrLine, readAgyCall } from './shape.js'
 import { driven, fakeInstall, HOST_TEST_ARCHIVE, HOST_TEST_PLATFORM, fakeSignIn, pathIn, sessionOpts, tempData, tokenPath } from './agent-files.test-helpers.js'
 
-/**
- * What the spike could not make the agent send on cue (docs/plans/antigravity-adapter.md §5, §6): a question to the person
- * (`interaction_*`, read in its binary), what Centralu offers at the start, and the stderr kept out of messages. The frames here are
- * written by hand in the shapes the binary and the recordings show, and say so.
- */
-
 const data: { done(): void }[] = []
 afterEach(() => {
   for (const d of data.splice(0)) d.done()
@@ -44,7 +38,6 @@ const base: PeerScript = (method) => {
   return { result: null }
 }
 
-/** A question as the agent's binary builds one: `interaction_<hex>`, no kind, empty input, one option per answer */
 const QUESTION = {
   sessionId: SID,
   toolCall: { toolCallId: 'interaction_0f3a', title: 'Which file should I change?', rawInput: {} },
@@ -99,7 +92,6 @@ describe('what Centralu offers the agent at the start', () => {
     expect(init.params.clientCapabilities).toMatchObject({ fs: { readTextFile: false, writeTextFile: false } })
     const created = (await peer.next((m) => m.method === 'session/new')) as { params: Record<string, unknown> }
     expect(created.params._meta).toBeUndefined()
-    // The agent reads with its own viewer as shipped; a read sent here anyway, mid-turn, is not served, and the turn goes on
     handle.send('go')
     await peer.next((m) => m.method === 'session/prompt')
     expect(await peer.ask('fs/read_text_file', { sessionId: SID, path: tokenPath(w.home) })).toMatchObject({ code: -32601 })
@@ -107,7 +99,6 @@ describe('what Centralu offers the agent at the start', () => {
     peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
     await w.event((e) => e.type === 'turn_complete')
     expect(w.events.some((e) => e.type === 'error')).toBe(false)
-    // A second turn on the same process
     handle.send('again')
     await peer.next((m) => m.method === 'session/prompt' && peer.methods().filter((x) => x === 'session/prompt').length === 2)
     peer.release('session/prompt', { result: { stopReason: 'end_turn' } })
@@ -160,11 +151,9 @@ describe("an allowed edit's run", () => {
     handle.send('go')
     const peer = w.peers[0]!
     await peer.next((m) => m.method === 'session/prompt')
-    // The first edit is allowed (Auto, no card), then ends failed with no run of its own
     peer.update(SID, edit('ed-1', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
     await peer.ask('session/request_permission', asked('ed-1'))
     peer.update(SID, edit('ed-1', 'failed', { rawOutput: 'Tool call was approved but never executed.' }))
-    // A second edit of the same file is allowed, and runs under a new id
     peer.update(SID, edit('ed-2', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
     await peer.ask('session/request_permission', asked('ed-2'))
     peer.update(SID, { ...edit(`${SID}:3`, 'in_progress', { rawInput: { file_path: '/work/notes.txt' } }), title: 'Running edit_file' })
@@ -182,7 +171,6 @@ describe("an allowed edit's run", () => {
     await peer.next((m) => m.method === 'session/prompt')
     peer.update(SID, edit('ed-1', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
     await peer.ask('session/request_permission', asked('ed-1'))
-    // A second edit of the same file is announced (pending) before the first one's run comes
     peer.update(SID, edit('ed-2', 'pending', { rawInput: { TargetFile: '/work/notes.txt' } }))
     peer.update(SID, { ...edit(`${SID}:3`, 'in_progress', { rawInput: { file_path: '/work/notes.txt' } }), title: 'Running edit_file' })
     peer.update(SID, { sessionUpdate: 'tool_call_update', toolCallId: `${SID}:3`, status: 'completed', rawOutput: 'Edited' })
@@ -212,7 +200,6 @@ describe('the log of a split stderr line', () => {
   })
 })
 
-/** The request the review recorded after asking for a subagent (the WS frame's `raw`, the project path made neutral) */
 const SUBAGENT = {
   sessionId: SID,
   toolCall: {
@@ -228,7 +215,6 @@ const SUBAGENT = {
   ],
 }
 
-/** An edit request as the agent asks for one (`replace_file_content`, kind `edit`) */
 const touching = (id: string, title: string, kind: string, rawInput: Record<string, unknown>) => ({
   sessionId: SID,
   toolCall: { toolCallId: id, title, kind, status: 'pending', rawInput },
@@ -239,10 +225,6 @@ const touching = (id: string, title: string, kind: string, rawInput: Record<stri
 })
 const YES = { outcome: { outcome: 'selected', optionId: 'allow_once' } }
 
-/**
- * Owner decision on #59 (2026-10-28): the agent runs as shipped. A subagent, and a request naming a file in the agent's own
- * folder, are answered as any other request: under Auto without a card, under the other presets with one
- */
 describe("requests Centralu once refused (subagents, the agent's own folder)", () => {
   const asks = (home: ReturnType<typeof world>['home']) => [
     SUBAGENT,
@@ -308,11 +290,9 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     const handle = await w.adapter.createSession(opts, w.emit)
     const created = w.peers[0]!.received.find((m) => m.method === 'session/new')
     const meta = (created?.params as { _meta?: { antigravity?: { systemPrompt?: { append?: string } } } } | undefined)?._meta
-    // Centralu's text, then the role's (#2633)
     expect(meta?.antigravity?.systemPrompt?.append).toBe(`${SHARED_PROMPT}\n\nYou are a focused reviewer.`)
     await handle.dispose()
 
-    // Also sent on session/load (resume)
     const w2 = world(capture, 'ask')
     const loadedHandle = await w2.adapter.createSession({ ...opts, resumeExternalId: SID }, w2.emit)
     const loaded = w2.peers[0]!.received.find((m) => m.method === 'session/load')
@@ -320,7 +300,6 @@ describe('system prompt injection (_meta.antigravity.systemPrompt.append)', () =
     expect(loadMeta?.antigravity?.systemPrompt?.append).toBe(meta?.antigravity?.systemPrompt?.append)
     await loadedHandle.dispose()
 
-    // Also sent on session/resume when the agent advertises resume instead of loadSession
     const w3 = world(captureResume, 'ask')
     const resumedHandle = await w3.adapter.createSession({ ...opts, resumeExternalId: SID }, w3.emit)
     const resumed = w3.peers[0]!.received.find((m) => m.method === 'session/resume')

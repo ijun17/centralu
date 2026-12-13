@@ -5,7 +5,6 @@ import { readSchema, renderSchemaDoc } from './schema-doc.js'
 
 const docs = (p: string) => readFileSync(fileURLToPath(new URL(`../../../../docs/${p}`, import.meta.url)), 'utf8')
 
-/** The table names in a concept doc's "Where it is stored" lists. A table named in passing elsewhere has no concept */
 function storedTables(doc: string, heading: string): Set<string> {
   const lists = [...doc.matchAll(new RegExp(`^${heading}:\\n\\n((?:- .*\\n(?:  .*\\n)*)+)`, 'gm'))].map((m) => m[1]!)
   return new Set(lists.flatMap((l) => [...l.matchAll(/^- `([a-z_]+)`/gm)].map((m) => m[1]!)))

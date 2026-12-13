@@ -2,13 +2,6 @@ import { createHmac } from 'node:crypto'
 import { isSessionId } from '@cc/protocol'
 import { sameSecret } from './http.js'
 
-/**
- * The Codex bridge's credential (#382): good for one session's bridge calls and nothing else, since the bridge's environment is
- * readable by any process of the same user (docs/security-boundaries/keeper.md "The front door"). Derived, not stored: an HMAC of
- * the session id keyed by the host's token, so the next host after a swap accepts it (bridge-reconnect.test.ts). Shape
- * `ccb1:<sessionId>:<mac>`; a session id never contains `:` (`isSessionId`). Its label keeps it apart from other values derived
- * from the token (`deriveHttpSecret` uses its own)
- */
 const PREFIX = 'ccb1'
 
 function mac(hostToken: string, sessionId: string): string {
@@ -27,16 +20,11 @@ export function bridgeSessionOf(hostToken: string, given: string): string | null
   return sameSecret(parts[2]!, mac(hostToken, sessionId)) ? sessionId : null
 }
 
-/** Every RPC the bridge sends (centralu-bridge.mjs) and nothing more: each names its `sessionId`, and the host judges what that session may do */
 const BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'assistant.tools',
   'assistant.tool',
 ])
 
-/**
- * Why a connection with the bridge credential of `boundSession` may not make this call, or null: the call must name that
- * session (`assistant.tools` without one lists the full assistant set)
- */
 export function bridgeRefusal(boundSession: string, method: string, params: unknown): string | null {
   if (!BRIDGE_METHODS.has(method)) return `A Codex bridge's credential cannot call ${method}`
   const sessionId = (params as { sessionId?: unknown } | null | undefined)?.sessionId

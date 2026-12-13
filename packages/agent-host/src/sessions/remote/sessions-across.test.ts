@@ -8,16 +8,10 @@ import { sessionsAcross, type AcrossHost } from './sessions-across.js'
 import { PROJECT_HELPERS } from '../../projects/projects.test-helpers.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
-/**
- * The one start every start goes through (design §10): the caller's level is checked there once, whichever implementation the start then
- * goes to. A session at the deepest level starts none anywhere (design §6 [12-05], owner 12-05 Q1): not in its own project, not in a
- * linked machine's project, not in a new place of its project on a machine
- */
 describe('a start through the sessions port', () => {
   const world = (level: number, o: { there?: string; own?: string | null } = {}) => {
     const startAgent = vi.fn(async () => ({ ok: true as const, state: 'working' as const, sessionId: 'c', sessionName: 'c', tool: 'claude', taskMail: 'mail-1' }))
     const remoteStart = vi.fn(async () => ({ ok: true as const, state: 'working' as const, sessionId: 'm1.c', sessionName: 'c', tool: 'claude', taskMail: 'mail-1' }))
-    // Typed by the members it fakes, so a change to one of them breaks the build here
     const reader: Pick<LinkedSessions, 'projects' | 'machineOf'> = {
       projects: async () => ({ projects: [{ id: 'm1.p', machineId: 'm1', machine: 'Box', name: o.there ?? 'app', path: '/app', defaultTool: null }], away: [], machines: [{ machine: 'Box', machineId: 'm1' }] }),
       machineOf: () => null,
@@ -51,7 +45,6 @@ describe('a start through the sessions port', () => {
     expect(started()).toBe(1)
   })
 
-  // #2677: create_sub names no project and is always the caller's child in its own; create names one and is at its top level
   describe('create_sub and create', () => {
     it("starts create_sub in the caller's own project as its child, and create from a session with no project at the top level of the one named", async () => {
       const own = world(1, { there: 'shop' })

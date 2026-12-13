@@ -13,12 +13,6 @@ import { eventually } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { keepOldRun } from '../dev-services/store/kept-runs.test-helpers.js'
 
-/**
- * The Assistant's session archive commands (#1219): listing, restoring and moving subagent steps to the session archive act at once;
- * deleting for good, one item or all of it, waits for a card that names what goes, and never takes what the card did not
- * name. Each makes the window's own call (here the real RPC handler on a real store), so a session id is checked as the
- * window checks it.
- */
 const COMMANDS = ['list_archive', 'restore_subagent_steps', 'archive_subagent_steps', 'delete_archived', 'delete_all_archived'] as const
 
 let root: string
@@ -69,7 +63,6 @@ const addSteps = (sessionId: string, n: number, parent = 'toolu_agent') => {
 const trash = async () => (await rpc('trash.list', {})) as { sessions: TrashedSession[]; runs: TrashedRun[]; subagentSteps: TrashedSubagentSteps[]; bytes: number }
 const live = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).map((s) => s.id)
 
-/** A kept app run, as a deleted app-agent session leaves it (#378) */
 async function keptRun() {
   store.sessions.upsertSession({
     id: 'a1', projectId, kind: 'worker', tool: 'claude', externalId: null, name: 'Notes · agent 10:00', autoNamed: false, state: 'idle',
@@ -113,7 +106,6 @@ describe('list_archive', () => {
     expect(r.text).toContain('Kept app runs (only delete_all_archived deletes these):')
     expect(r.text).toContain('- "Notes · agent 10:00" of the app "Notes"')
     expect(r.text).toMatch(new RegExp(`- "Steps away" \\[${moved.id}\\]: 2 steps in 1 run, `))
-    // A session holding steps, not in the session archive yet
     expect(r.text).toMatch(new RegExp(`Sessions holding subagent steps that archive_subagent_steps can move to the session archive:\\n- "Busy one" \\[${other.id}\\]: 3 steps in 1 run`))
   })
 })
@@ -148,7 +140,6 @@ describe('restore_subagent_steps and archive_subagent_steps', () => {
   })
 })
 
-// The one archive is `sessions` archive (design §3, §6): the Assistant archives any session with it
 describe("the Assistant's sessions archive", () => {
   const listed = async () => ((await rpc('sessions.list', {})) as SessionInfo[]).map((s) => s.id)
   const archive = (caller: string, sessionId: string) => mgr.assistantSlot.runCentraluTool(caller, 'sessions', { action: 'archive', args: { sessionId } })
@@ -162,21 +153,18 @@ describe("the Assistant's sessions archive", () => {
     expect(r.text).toContain('Archived "Old work"')
     expect(await listed()).not.toContain(s.id)
     const inTrash = (await trash()).sessions.find((x) => x.id === s.id)!
-    // The two boxes of the window's delete stay unchecked: nothing goes for good with it
     expect(inTrash.conversationFile).not.toBe('remove')
     expect(inTrash.worktree?.remove ?? false).toBe(false)
   })
 
   it('refuses before moving anything: itself, an id no session has, a bad id', async () => {
     const orc = await mgr.assistantSlot.assistant()
-    // Its own id names no session it sees
     expect((await archive(orc.id, orc.id)).text).toMatch(/^Not archived: no session you can see has the id/)
     const nobody = 'deadbeef-0000-4000-8000-000000000000'
     expect((await archive(orc.id, nobody)).text).toContain(`no session you can see has the id "${nobody}"`)
     expect((await archive(orc.id, '../x')).isError).toBe(true)
   })
 
-  // Design §6 "세션 보관은 카드 없이": no card, no refusal by kind, and a busy session is archived too, its process stopped
   it('archives a busy session, a coordinator and its own child at once, with no card', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const busy = await newSession('Busy')
@@ -221,7 +209,6 @@ describe('delete_archived', () => {
     expect(denied.r.text).toMatch(/did not approve it, so nothing was deleted/)
     expect((await trash()).sessions.length).toBe(2)
     await answered(orc.id, 'delete_archived', { sessionId: a.id }, 'always')
-    // The next one asks again
     const second = await answered(orc.id, 'delete_archived', { sessionId: b.id }, 'deny')
     expect(second.r.isError).toBe(true)
     expect((await trash()).sessions.map((s) => s.id)).toEqual([b.id])
@@ -251,7 +238,6 @@ describe('delete_archived', () => {
     expect(question).toContain('Delete the archived subagent steps of "Stepped" for good? 2 steps in 1 run')
     expect(question).toContain('The session, its conversation and the steps not in the session archive stay.')
     expect(r.text).toBe('Deleted the archived subagent steps of "Stepped" for good.')
-    // The step moved after the card was raised is still in the session archive
     expect((await trash()).subagentSteps.map((t) => [t.sessionId, t.steps])).toEqual([[s.id, 1]])
     expect(await live()).toContain(s.id)
   })
@@ -282,12 +268,10 @@ describe('delete_all_archived', () => {
     expect(r.text).toBe('Deleted for good: 2 sessions, 1 app run, the subagent steps of 1 session.')
     const t = await trash()
     expect([t.sessions, t.runs, t.subagentSteps]).toEqual([[], [], []])
-    // The session whose steps were deleted is still there
     expect(await live()).toContain(stepped.id)
   })
 
   it('names every session it deletes, however many (owner 12-05 Q5: no cap nobody stated)', async () => {
-    // One frozen clock for every deletion: they all land in the same millisecond, as they can on a fast machine
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(Date.UTC(2026, 0, 2))
@@ -299,7 +283,6 @@ describe('delete_all_archived', () => {
     const { question } = await answered(orc.id, 'delete_all_archived', {}, 'deny')
     expect(question).toContain('delete 12 sessions')
     expect(question).not.toContain('more sessions')
-    // Newest first, by name: with every deletion in one millisecond, the order of equal times must still be the order they were archived in
     expect(question).toContain(`Sessions: ${Array.from({ length: 12 }, (_, i) => `"Session ${12 - i}"`).join(', ')}.`)
     expect((await trash()).sessions.map((s) => s.name)).toEqual(Array.from({ length: 12 }, (_, i) => `Session ${12 - i}`))
   })
@@ -336,7 +319,6 @@ describe('delete_all_archived', () => {
   })
 
   it('shows a name that hides characters as escapes on the card', async () => {
-    // A name no rename would write, as an older build or a tool's own title may have left it
     store.sessions.upsertSession({
       id: 'b1', projectId, kind: 'worker', tool: 'claude', externalId: null, name: `Plan${String.fromCharCode(0x202e)}gnp.txt`, autoNamed: false, state: 'idle',
       lastReadSeq: 0, lastSeq: 0, createdAt: 1, waitingSince: null, live: false, model: null, effort: null,

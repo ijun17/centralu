@@ -2,15 +2,6 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * Codex reconnecting on its own is not a failure, and shows while it lasts (#168, item 3).
- *
- * The sequence below is what codex-cli 0.153.4 sent on 2026-10-03 for one turn against a
- * provider whose stream closed before `response.completed` (stream_max_retries=2): two
- * `error{willRetry:true}` notices, then the final `error{willRetry:false}` and
- * `turn/completed{status:"failed"}`, both carrying the same reason. Rate-limit updates arrive
- * between the attempts, so only an item counts as "output flows again".
- */
 const state = vi.hoisted(() => ({
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void },
 }))

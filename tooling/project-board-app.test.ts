@@ -9,25 +9,13 @@ import { endLeftoverFakes, fakeGh, type FakeGh } from './fake-gh.test-helpers.js
 import { SLOW } from './test-timing.js'
 import { useWarmProcessTable } from '../packages/agent-host/src/os/process-table.test-helpers.js'
 
-// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
 useWarmProcessTable()
-
-/**
- * The project board app committed with this repository (`.centralu/apps/project-board`), run by
- * the real external-app runtime against a **fake `gh`** on PATH. The fake answers the same GraphQL
- * the app sends and keeps the project in a JSON file, so a write is visible to the next read the way
- * it is on GitHub, and every call is logged so a test can see what reached "GitHub".
- *
- * The live checks against the real project (list, needs decision, #8 round trip) are in the pull
- * request that added the app; they need the person's own gh login and are not run here.
- */
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url))
 const ref: AppRef = { projectId: 'p1', appId: 'project-board' }
 const agent: AppCaller = { kind: 'session', sessionId: 's1' }
 const screen: AppCaller = { kind: 'view' }
 
-/** How the fake gh answers (fake-gh.test-helpers.ts gives it args, st and save, and logs each call) */
 const FAKE_GH = String.raw`
 const fail = (stderr, code = 1, stdout = '') => { process.stdout.write(stdout); process.stderr.write(stderr); process.exit(code) }
 if (st.mode === 'offline') fail('error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n')
@@ -103,7 +91,6 @@ function project() {
   return {
     mode: 'ok',
     fields: [
-      // Not GitHub's order on purpose: the decision column comes first whatever the field's order is
       { id: 'F_status', name: 'Status', options: opt('s', ['Ready', 'Needs decision', 'In progress', 'In review', 'On hold', 'Done']) },
       { id: 'F_priority', name: 'Priority', options: opt('p', ['High', 'Medium', 'Low']) },
       { id: 'F_area', name: 'Area', options: opt('a', ['UI', 'Host', 'Apps', 'Design']) },
@@ -130,29 +117,21 @@ beforeEach(() => {
   gh.setState(project())
 })
 
-// Waiting for the app trees can take a while on a loaded Windows machine: grace, kill, the process listing and
-// a taskkill per leftover, past the default 10 s hook limit (#1312)
 afterEach(async () => {
-  // Until the app and what it left running have ended: they run Node from this folder and write in it
   await rt?.dispose({ awaitTree: true })
   rt = null
   await removeFakeDir(root)
 }, 30_000 * SLOW)
 
-// A gh that the app was starting when the test ended its tree stays suspended on Windows, for ever (fake-gh.test-helpers.ts)
 afterAll(() => {
   endLeftoverFakes()
 }, 60_000 * SLOW)
 
-/** The runtime the host uses, on this repository, with `gh` resolving to the fake (or to nothing) */
 function runtime(withGh = true) {
-  // Without gh, the PATH is the fake's node folder alone: node through a link of its own, so the folder node lives in
-  // (often Homebrew's, which holds the real gh too) is never on it
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
-    // Nor answered in its process: no gh at all
     env: withGh ? gh.env() : gh.env({ PATH: gh.node, PROJECT_BOARD_FAKE_PROGRAMS: '' }),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 5_000, connectTimeoutMs: 10_000 },
   })
@@ -170,7 +149,6 @@ const queries = () => ghCalls().map((a) => a.find((x) => x.startsWith('query='))
 const mutations = () => queries().filter((q) => q.startsWith('query=mutation'))
 const patchState = (patch: Record<string, unknown>) => gh.patchState((s) => Object.assign(s, patch))
 const setMode = (mode: string) => patchState({ mode })
-/** The project item each field write went to, in the order "GitHub" received them */
 const writtenItems = () => ghCalls().filter((a) => a.some((x) => x.includes('updateProjectV2ItemFieldValue'))).map((a) => a.find((x) => x.startsWith('item='))!.slice(5))
 const stored = (id: string) => gh.state<ReturnType<typeof project>>().items.find((i) => i.id === id)
 
@@ -203,7 +181,6 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
         '#8 Polish the overall design — On hold · Low · Design',
       ].join('\n'),
     )
-    // Two items per page in the fake: three board pages were read, once, and the second call came from the short cache
     await call('list_items', { area: 'host' })
     expect(queries().filter((q) => q.includes('projectV2(number'))).toHaveLength(3)
 
@@ -216,7 +193,6 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
   })
 
   it('answers reads compactly, with the text saying exactly what the structured part says, and the rest only on request', async () => {
-    // Claude Code hands the model structuredContent, not the text (docs/apps/attaching.md "What the model reads from a result")
     runtime()
     for (const [name, args] of [
       ['list_items', {}],
@@ -251,7 +227,6 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
       missing: ['#42', 'other/repo#3'],
     })
 
-    // The same filter on list_items, combined with the others
     const listed = await call('list_items', { numbers: [8, '#113', 42] })
     expect(listed.data!.items).toEqual(['#8 Polish the overall design — On hold · Low · Design', '#113 Narrow-window reading — Needs decision · Medium · UI'])
     expect(listed.data!.missing).toEqual(['#42'])
@@ -277,14 +252,12 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
 
   it('sets a status on GitHub and back, saying in one line what changed, checked against GitHub', async () => {
     runtime()
-    await call('list_items') // fills the cache with "On hold"
+    await call('list_items')
     const there = await call('set_item_fields', { item: '#8', status: 'ready' })
     expect(there.isError).toBe(false)
     expect(there.text).toBe('Project Centralu on GitHub: 1 changed. Read back from GitHub: as set.\n#8 Status On hold → Ready')
-    // The same words are the structured part, which is what Claude Code hands the model
     expect(there.data).toEqual({ summary: 'Project Centralu on GitHub: 1 changed. Read back from GitHub: as set.', results: ['#8 Status On hold → Ready'] })
     expect(stored('item-8')!.values.Status).toBe('Ready')
-    // The next read is not the board cached before the write
     expect((await call('list_items', { status: 'Ready' })).text).toContain('#8 Polish the overall design')
 
     const back = await call('set_item_fields', { item: 'https://github.com/ijun17/centralu/issues/8', status: 'On hold' })
@@ -307,7 +280,6 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
   })
 
   it('runs writes sent at once in arrival order, so each "from" is true and the last one wins', async () => {
-    // A live Claude session sent both halves of a round trip in parallel
     runtime()
     const [there, back] = await Promise.all([call('set_item_fields', { item: '8', status: 'Ready' }), call('set_item_fields', { item: '8', status: 'On hold' })])
     expect(there.data!.results).toEqual(['#8 Status On hold → Ready'])
@@ -328,7 +300,6 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
         '#113 Status Needs decision → Ready',
         '#8 Status On hold → Ready, Priority Low → High',
         '#101 Status Needs decision → Ready',
-        // The second entry for #8 starts from what the first one set
         '#8 Status Ready → In review',
       ].join('\n'),
     )
@@ -339,14 +310,12 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
       'High',
       'Ready',
     ])
-    // One fresh read before the batch and one to check it (three pages each), not two per item
     expect(queries().filter((q) => q.includes('projectV2(number'))).toHaveLength(6)
   })
 
   it('carries on past an item that fails, and lists the failures after the lines', async () => {
     runtime()
     patchState({ failItems: ['item-113'] })
-    // An absent issue still fails; an existing issue outside the project is now added automatically.
     const r = await call('set_item_fields', { items: [8, 404, 113, 101], status: 'Ready' })
     expect(r.isError).toBe(false)
     expect(r.text).toBe(
@@ -362,7 +331,6 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
     expect(r.data!.failed).toHaveLength(2)
     expect(stored('item-101')!.values.Status).toBe('Ready')
 
-    // When every item failed, the answer is an error
     const none = await call('set_item_fields', { items: [404, 113], status: 'Done' })
     expect(none.isError).toBe(true)
     expect(none.data!.summary).toBe('Project Centralu on GitHub: 2 failed.')
@@ -456,7 +424,6 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
         '#43 added: A pull request (PR); Status (none) → In review',
         '#42 added: A new issue; Status (none) → In review, Area (none) → UI',
         '#8 already in the project; Status On hold → In review',
-        // Named twice: added once, and the second entry starts from what the first one set
         '#42 already in the project; Status In review → Done',
         'Failed:',
         '#999 is not an issue or pull request this GitHub login can see. Nothing added.',
@@ -466,12 +433,9 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
     expect(writtenItems()).toEqual(['item-43', 'item-42', 'item-42', 'item-8', 'item-42'])
   })
 
-  // set_item_fields always refused an add answered without its item; add_item went on with no id,
-  // waited on reading back an item it could never find, and called it added
   it('says so when GitHub answers an add without the item it made, in add_item as in set_item_fields', async () => {
     runtime()
     patchState({ addNoItem: true })
-    // Each its own issue: the fake adds it all the same, so a second call would find it on the board
     for (const [tool, n] of [['add_item', 42], ['set_item_fields', 43]] as const) {
       const r = await call(tool, { item: `#${n}`, status: 'Ready' })
       expect(r.isError).toBe(true)
@@ -496,15 +460,10 @@ describe('the project board app', { timeout: 30_000 * SLOW }, () => {
     expect((r.data!.items as unknown[]).length).toBe(4)
   })
 
-  /*
-   * An unreachable GitHub, a missing scope, a logged-out or missing gh: each must be one plain
-   * sentence with the fix, never an empty board or an empty list.
-   */
   it.each([
     ['offline', /^GitHub could not be reached \(error connecting to api\.github\.com\)\. Check the network, then refresh\.$/],
     ['no-scope', /lacks the "project" scope this app needs\. Run `gh auth refresh -s project`/],
     ['logged-out', /^gh is not logged in to github\.com\. Run `gh auth login`/],
-    // The project is private: someone without access sees why, and what to do about it
     ['no-access', /cannot see it\. A project can be private to its owner: ask for access, or point project\.json at a project your account can see\.$/],
   ])('when gh fails (%s), the tools and the screen say why instead of showing nothing', async (mode, message) => {
     runtime()

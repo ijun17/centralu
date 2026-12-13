@@ -55,7 +55,6 @@ const SAMPLE_1_4_OPTIONS: ConfigOption[] = [
   },
 ]
 
-/** OpenCode 1.19.4's `session/new` answer, cut to two models: a model select and a mode select, no effort */
 const OPENCODE_OPTIONS: ConfigOption[] = [
   {
     id: 'model',
@@ -195,7 +194,6 @@ describe('offeredModels', () => {
   const { dirname, join } = paths.path
   const NONE = 'A running session is required to list models'
   let n = 0
-  /** A file of its own in the test file's temporary folder, and a CLI whose version the test sets */
   const kept = (version: string | null = '1.19.4') => {
     const cli = { version }
     const file = join(env.temp, `offered-${n++}`, 'opencode.json')

@@ -4,7 +4,6 @@ import { RecordingSocket } from './recording-socket.test-helpers.js'
 
 const turn = () => new Promise((r) => setTimeout(r, 0))
 
-/** The memory probe's report (#2792) between a window and a host of another build */
 describe("the window's memory report", () => {
   it('reads a host without the probe as off, and never rejects', async () => {
     const p = createWebPlatform({ token: 't', WebSocketImpl: RecordingSocket as unknown as typeof WebSocket })

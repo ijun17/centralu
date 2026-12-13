@@ -10,11 +10,6 @@ import { rows } from './projects.js'
 import { dayText } from '../../timing.js'
 import { NO_WINDOW, notListed } from './words.js'
 
-/*
- * The session archive (#1219). Listing, and moving subagent steps there and back, act at once; deleting for good waits
- * for the person's card naming what goes. The flow passes the facts; `ARCHIVE_TEXTS` words each answer.
- */
-
 const ARCHIVED_ID = z.string().describe('The id list_archive gives.')
 const WHAT = z.enum(['session', 'steps']).optional()
 
@@ -54,7 +49,6 @@ export const ARCHIVE = [
   }),
 ]
 
-/** What deleting an archived session for good takes with it besides its conversation, as the window's row says it */
 function goesWith(s: TrashedSession): string[] {
   const parts: string[] = []
   if (s.conversationFile === 'remove') parts.push("the tool's own conversation file")
@@ -62,16 +56,12 @@ function goesWith(s: TrashedSession): string[] {
   return parts
 }
 
-/** Where a row is kept, when it is not on this computer */
 const where = (m: { machine?: string | null }) => (m.machine ? ` on the linked machine ${shown(m.machine)}` : '')
 
-/** Machines whose session archive a call could not reach, as the card and the answer both begin it */
 const archivesUnreached = (names: readonly string[]): string => `The session archive on ${names.join(', ')} could not be reached`
 
-/** How many rows of a list name their items; the rest are counted */
 const ROWS = 25
 
-/** One archived session for list_archive */
 function archivedLine(s: TrashedSession): string {
   const project = s.project ? `project ${shown(s.project.name)}${s.project.exists ? '' : ' (deleted)'}` : 'no project'
   const keeps = s.conversationFile === 'keep' ? '; its tool conversation file stays' : ''
@@ -87,7 +77,6 @@ function runLine(r: TrashedRun): string {
   return `- ${shown(r.sessionName)} of the app ${shown(r.app.name)}${where(r)}: ${counted(r.messages, 'message')}, ${bytesText(r.bytes)}, kept ${dayText(r.keptAt)}`
 }
 
-/** Why the archive did not take a session, from the reason word it named */
 const NOT_ARCHIVED: Record<string, string> = {
   busy: 'it is being deleted right now. Try again once that is done',
 }
@@ -97,10 +86,6 @@ function failureText(f: EmptyFailure): string {
   return `${what}: ${withoutStop(f.error)}`
 }
 
-/**
- * The archive commands' answers (design §10), from the facts the flow passes (sessions/archive/trash-flow.ts). `starredByPerson`: the
- * person's star keeps it, for a caller that cannot take the star off (an app, a session other than the Assistant)
- */
 export const ARCHIVE_TEXTS: ArchiveTexts & { starredByPerson(label: string): string } = {
   noWindow: NO_WINDOW,
   listed: (trash, held) => {

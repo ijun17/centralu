@@ -1,4 +1,3 @@
-/** What `pnpm pre-pr` reads in its tools' answers (scripts/pre-pr-reports.mjs): vitest's JSON report, recorded or from a real run, and dependency-cruiser's. */
 import { fileURLToPath } from 'node:url'
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,7 +34,6 @@ describe("what pre-pr reads in its tools' answers", () => {
   })
 
   it('names a file from a root given by another spelling of its folder, as vitest reports it by its real path', () => {
-    // A link stands in for a Windows temporary folder's 8.3 name: both reach the folder vitest names by its real path
     const base = tempDir('cc-prepr-spelling-')
     try {
       mkdirSync(join(base, 'real'))
@@ -53,7 +51,6 @@ describe("what pre-pr reads in its tools' answers", () => {
   })
 
   it('names the tests of a file with the real vitest without running one, the skipped and todo ones too', () => {
-    // A folder of its own that reaches this checkout's dependencies, so no test file lands among the repository's
     const dir = tempDir('cc-prepr-names-')
     try {
       symlinkSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules'), join(dir, 'node_modules'), 'junction')
@@ -70,14 +67,12 @@ describe("what pre-pr reads in its tools' answers", () => {
           '',
         ].join('\n'),
       )
-      // And one that does not load, as a base file may not with the pull request's test helpers: a failure of the file, no test
       writeFileSync(join(dir, 'broken.test.ts'), "import { gone } from './gone.js'\nimport { it } from 'vitest'\nit('uses it', () => gone())\n")
       const named = realRunners.vitest(dir, ['names.test.ts', 'broken.test.ts'], { timeoutMs: 60_000 * SLOW, namesOnly: true })
       expect(named.timedOut).toBe(false)
       expect(failuresOf(named.report, dir)).toEqual([{ file: 'broken.test.ts', name: '', line: expect.stringContaining('gone.js'), detail: expect.any(Array) }])
       const tests = vitestTests(named.report, dir)
       expect(tests.map((t: { name: string }) => t.name).sort()).toEqual(['a block > inside too', 'a skipped block > inside', 'is not run here', 'is skipped', 'is todo', 'runs'])
-      // None ran: the first would have failed
       expect(new Set(tests.map((t: { status: string }) => t.status))).toEqual(new Set(['skipped']))
       expect(vitestTests(null, dir)).toEqual([])
     } finally {
@@ -88,12 +83,10 @@ describe("what pre-pr reads in its tools' answers", () => {
 
   it('tells each run that CI\'s verify job compares the app\'s JS with main\'s, so CI set where pre-pr runs does not ask it for main\'s record', () => {
     const dir = tempDir('cc-prepr-env-')
-    // This run may be one pre-pr started, whose environment every run it starts inherits: only the runner's own setting counts
     const inherited = ENV.CC_BUNDLE_COMPARED_BY
     delete ENV.CC_BUNDLE_COMPARED_BY
     try {
       symlinkSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules'), join(dir, 'node_modules'), 'junction')
-      // What tooling/styles.test.ts asks of its environment before it demands main's record
       writeFileSync(join(dir, 'env.test.ts'), "import { expect, it } from 'vitest'\nit('is told', () => expect(Boolean(process.env.CI) && !process.env.CC_BUNDLE_COMPARED_BY).toBe(false))\n")
       const r = realRunners.vitest(dir, ['env.test.ts'], { timeoutMs: 60_000 * SLOW, env: { CI: '1' } })
       expect(vitestTests(r.report, dir).map((t: { status: string }) => t.status)).toEqual(['passed'])
@@ -117,9 +110,7 @@ describe("what pre-pr reads in its tools' answers", () => {
       const status = Object.fromEntries(vitestTests(r.report, dir).map((t: { name: string; status: string }) => [t.name, t.status]))
       expect(status['g > known']).toBe('passed')
       expect(status['g > new']).toBe('passed')
-      // The test running when the run is ended may finish; the ones after it never start
       expect(Object.values(status).filter((v) => v === 'pending').length).toBeGreaterThanOrEqual(3)
-      // Without `known` nothing ends the run
       const all = realRunners.vitest(dir, ['stop.test.ts'], { timeoutMs: 60_000 * SLOW })
       expect(vitestTests(all.report, dir).filter((t: { status: string }) => t.status === 'pending')).toEqual([])
     } finally {
@@ -130,13 +121,11 @@ describe("what pre-pr reads in its tools' answers", () => {
 
   it('reads how long the slowest of some files of a report took on its own, not the span the shared pass took around them', () => {
     const root = join(tmpdir(), 'r')
-    // a ran at the start and b at the end of a long pass: the span is 44 s, a pass of the two together takes the slower's 7 s
     const report = { testResults: [{ name: join(root, 'a.test.ts'), startTime: 1000, endTime: 5000 }, { name: join(root, 'b.test.ts'), startTime: 38_000, endTime: 45_000 }, { name: join(root, 'c.test.ts'), startTime: 0, endTime: 50_000 }] }
     expect(filesRunMs(report, root, ['a.test.ts', 'b.test.ts'])).toBe(7000)
     expect(filesRunMs(report, root, ['a.test.ts'])).toBe(4000)
     expect(filesRunMs(report, root, ['other.test.ts'])).toBe(0)
     expect(filesRunMs(null, root, ['a.test.ts'])).toBe(0)
-    // A file with no time in the report counts for nothing, not for NaN (which no gate and no limit would take as a number)
     expect(filesRunMs({ testResults: [{ name: join(root, 'a.test.ts'), startTime: 1000 }, { name: join(root, 'b.test.ts'), startTime: 0, endTime: 3000 }] }, root, ['a.test.ts', 'b.test.ts'])).toBe(3000)
   })
 
@@ -152,7 +141,6 @@ describe("what pre-pr reads in its tools' answers", () => {
       { file: 'tooling/a.test.ts', name: 'g > one', line: 'Error: boom', detail: ['Error: boom'] },
       { file: 'tooling/b.test.ts', name: '', line: 'Cannot find module ./x', detail: ['Cannot find module ./x'] },
     ])
-    // A real report (recorded): vitest's JSON has no diff, so what a failure says is the guard's message, which names what it found
     expect(failuresOf(recordedReport('os-allowlist-failing.json', root), root)).toEqual([
       {
         file: 'tooling/os-layer.test.ts',
@@ -170,7 +158,6 @@ describe("what pre-pr reads in its tools' answers", () => {
   })
 })
 
-// #2611: a crash's message ends in its stack: the cause line is kept ahead of the last lines
 describe('a vitest run that left no report', () => {
   it('says its error line and its last lines', () => {
     const stack = Array.from({ length: 15 }, (_, i) => `    at frame${i} (file.js:${i}:1)`).join('\n')

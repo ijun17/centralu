@@ -1,12 +1,8 @@
 import { parseUpdateResume, type CutTurn, type UpdateResumeFolder } from './update-resume.js'
 
-/** A data folder's lists of the turns an update cut (#1618), played by a map; lifecycle/stopped-mark.ts reaches the real one */
 export function memoryUpdateFolder(): UpdateResumeFolder & {
-  /** The lists' text by name */
   readonly files: Map<string, string>
-  /** The turns all the lists name, in the order written; null when there is no list */
   turns(): CutTurn[] | null
-  /** The sessions they name (turns and what else the stop ended), once each */
   ids(): string[] | null
 } {
   const files = new Map<string, string>()

@@ -10,7 +10,6 @@ afterEach(async () => {
   await w.dispose()
 })
 
-// #1669: a fork makes a git worktree, which on a loaded machine takes longer than the 2 s the wait once allowed
 it('until waits past two seconds for a thing that takes that long, and says what it was still waiting for if it never comes', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
   let done = false

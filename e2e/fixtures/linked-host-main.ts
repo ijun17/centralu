@@ -22,31 +22,14 @@ import { ViewHost } from '../../packages/agent-host/src/apps/view-host.js'
 import { OriginPorts, type PortBook } from '../../packages/agent-host/src/apps/origin-ports.js'
 import { randomBytes } from 'node:crypto'
 
-/**
- * A host for the linked-hosts e2e (#82): the real store, session manager, RPC handler, terminals,
- * server and router, composed as `main.ts` composes them, with a scripted agent instead of Claude
- * or Codex so no model is involved (`scripted-agent.test-helpers.ts`). `--agent replay` puts the real
- * adapters on recorded sessions instead (#1498, `replay-agent.test-helpers.ts`).
- *
- * `--link '{"id":"m1","name":"Remote","port":N,"token":"…"}'` links it to another such host,
- * reached directly on loopback: the transport is the one thing that differs from a real link, and
- * `tunnel.test.ts` covers ssh with a fake `ssh` on PATH.
- */
-
 const { values } = parseArgs({
   options: {
     port: { type: 'string' },
     db: { type: 'string' },
     token: { type: 'string' },
     link: { type: 'string' },
-    /** Real ssh links, for probe 3 (docs/plans/remote-hub.md §8): a JSON array */
     'ssh-links': { type: 'string' },
-    /**
-     * The version this hub says it runs, as a release (not a dev build), for the version prompt's e2e (#82): the hub
-     * then compares versions with a machine instead of connecting whatever they are (plan §4)
-     */
     'hub-version': { type: 'string' },
-    /** `replay`: the real adapters on recorded sessions (replay-agent.test-helpers.ts) in place of the scripted agent */
     agent: { type: 'string' },
   },
 })
@@ -55,7 +38,6 @@ const token = values.token!
 const store = new Store(values.db!)
 const adapters = values.agent === 'replay' ? replayAdapters() : scriptedAdapters()
 const mgr = testHost(store, adapters, (e) => server.broadcast(e), () => null)
-// A new project's ~/Centralu (#515) is the one in this host's temporary HOME, never the home of whoever runs the suite
 mgr.projects.creation.home.set(() => projectsHome(process.platform, process.env.HOME!))
 let up = false
 const toScreens = (f: Parameters<HostServer['pushTerminal']>[0]) => {
@@ -67,7 +49,6 @@ const commands = new CommandRunner(toScreens)
 const link = values.link ? (JSON.parse(values.link) as { id: string; name: string; port: number; token: string }) : null
 type SshLink = { id: string; name: string; target: string; remote?: RemoteSpec; configFile?: string }
 const sshLinks = values['ssh-links'] ? (JSON.parse(values['ssh-links']) as SshLink[]) : []
-// The hub's own store keeps the links, as `main.ts` does; a restart of this host finds them there
 const registry = storeRegistry(store)
 for (const r of [
   ...(link ? [{ id: link.id, name: link.name, sshTarget: 'direct', remote: { shell: 'posix' as const }, addedAt: Date.now(), acceptedVersions: null }] : []),
@@ -75,12 +56,6 @@ for (const r of [
 ]) {
   if (!registry.list().some((x) => x.id === r.id)) registry.add(r)
 }
-/**
- * A machine added through the UI (Settings → Machines) with the ssh target `direct:<port>` is reached straight on
- * loopback, the way `--link` is (#82): the manual endpoint the UI's e2e adds a machine with. `direct:<port>:protocol=<n>`
- * makes that host's connection line claim another protocol, for the refusal across protocols. The transport is the one
- * thing that differs from a real link; `tunnel.test.ts` covers ssh.
- */
 function directEndpoint(target: string): { port: number; protocolVersion: number } | null {
   const m = /^direct:(\d+)(?::protocol=(\d+))?$/.exec(target)
   return m ? { port: Number(m[1]), protocolVersion: m[2] ? Number(m[2]) : PROTOCOL_VERSION } : null
@@ -93,10 +68,8 @@ const links = new Links({
   broadcast: (e) => server.broadcast(e),
   terminal: (f) => server.pushTerminal(f),
   mirror: storeMirror(store),
-  // Kept in this host's store, as `main.ts` keeps them: a hub started again still owes them (#2330)
   projectDeletes: storeProjectDeletes(store),
   sessionMarks: storeSessionMarks(store),
-  // This host has no mailbox: what `main.ts` writes to the person's Inbox is a line of its log here
   tellPerson: (text) => console.error(`[links] to the person: ${text}`),
   registry,
   tunnelFor: (record) => {
@@ -106,7 +79,6 @@ const links = new Links({
     if (direct) {
       return new DirectTunnel(() => ({ v: 1, port: direct.port, token, version: APP_VERSION, protocolVersion: direct.protocolVersion, dataDir: '', hostRunning: true }))
     }
-    // Any other machine added through the UI goes over the real ssh, as in `main.ts`; a manual run can name its own ssh config
     if (!link || record.id !== link.id) {
       return new SshTunnel({ target: record.sshTarget, remote: record.remote, configFile: process.env.CC_LINKED_SSH_CONFIG, log: (line) => console.error(line) })
     }
@@ -117,11 +89,6 @@ const links = new Links({
 })
 mgr.layout.links.set(links)
 const allowedOrigins = (process.env.CC_HOST_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean)
-/*
- * Apps and their views, composed as `main.ts` composes them (remote-hub.md §11): the real runtime (an app is a real
- * `node` process scaffolded from the template), the real ViewHost with its port book in this host's store, and, on a
- * hub, a linked machine's views served from here through `linkedViews`. Discovery only scans until an app is needed.
- */
 const externalApps = new ExternalApps({
   projects: () => store.projects.projectRoots(),
   dataRoot: process.env.CC_DATA_DIR!,
@@ -131,7 +98,6 @@ const externalApps = new ExternalApps({
   emitRunsChanged: () => {},
 })
 externalApps.refresh()
-// An app's place or status changed: the window (and a hub linked here) reads the list again, as main.ts wires it
 onExternalAppListChanged(externalApps, () => {
   if (up) server.broadcast({ type: 'external_apps_changed' })
 })
@@ -155,7 +121,6 @@ const views: ViewHost = new ViewHost({
 const router: Router = new Router({ routes: ROUTES,
   local: createRpcHandler(mgr, adapters, { terminals, commands, machines: links, externalApps, views }),
   machines: () => links.all(),
-  // The project order across machines, kept in this host's store as main.ts keeps it (#734)
   order: storeProjectOrder(store),
 })
 const server: HostServer = new HostServer({

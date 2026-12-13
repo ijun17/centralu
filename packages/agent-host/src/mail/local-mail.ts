@@ -2,7 +2,6 @@ import type { Mailbox } from './mailbox.js'
 import type { MailQuery, MailReads } from './mail-reads.js'
 import type { MailImpl, MailPort } from './port.js'
 
-/** The mailbox on this computer (design §10): the caller's address is the host's, never one the call names */
 export type LocalMail = MailImpl & Pick<MailPort, 'view' | 'handled' | 'read' | 'unread'> & { find(caller: string, q: MailQuery): Promise<ReturnType<MailReads['find']>> }
 
 export function localMail(mailbox: Mailbox, address: (sessionId: string) => string): LocalMail {

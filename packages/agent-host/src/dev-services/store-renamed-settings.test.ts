@@ -1,8 +1,3 @@
-/**
- * The Assistant's settings after #2532 (docs/plans/assistant-rename.md §3.4): only the new key is read and written, a
- * delete removes the old key too, and store step 79 deletes the old keys and rewrites the old `via` once. The builds the
- * floor admits (v75 to v78) read the new key first and the old one where the new one is missing.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
@@ -19,7 +14,6 @@ const KEYS = [
 const LATEST = new Store().latestKnownVersion
 let newest = LATEST
 
-/** The store as the build of `newest` opens it */
 class Build extends Store {
   protected override migrationSteps(): MigrationStep[] {
     return super.migrationSteps().filter((s) => s.to <= newest)

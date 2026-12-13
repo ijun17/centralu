@@ -2,12 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { NormalizedEvent } from '@cc/protocol'
 import { MockPlatform } from './index.js'
 
-/**
- * The mock fans out as the web client does (#972 item 4): a subscriber that throws is reported and the rest still get
- * the value, so a test sees no screen break the app would not have.
- */
 describe('the mock fan-out', () => {
-  // Put back after each test (#845 item 15): a spy made once for the file outlives the test
   let quiet: MockInstance<typeof console.error>
   beforeEach(() => {
     quiet = vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -5,22 +5,6 @@ import { ASSISTANT_PROMPT, SHARED_PROMPT } from '../adapters/contract/system-pro
 import { appGuide, BUILD_RULES, type GuideSeats } from '../tools/app-guide.js'
 import { COMMAND_NAMES } from '../tools/centralu-tool.js'
 
-/**
- * The guide does not speak of a tool that does not exist (M4 P-4).
- *
- * The app guide is the text the Assistant reads to explain the app to a person, and under M4 it
- * also becomes the first thing an agent that builds an app reads. That text kept advertising
- * `archive_session` even after the archive feature was removed (58d2335) — if the Assistant
- * trusted it and called the tool, "unknown tool" would come back, and a person would end up being
- * told about a feature that does not exist. The control-rail app's (#81, removed in #97) tools had
- * the opposite problem: it knew about none of them.
- *
- * The per-role tool list is generated from the role table, so that side cannot go wrong anymore.
- * What remains at risk is a command name inside a hand-written sentence. So every word shaped like
- * one (snake_case) is pulled out of the whole text and checked against the tools and commands.
- */
-
-/** The tools each role is served, as the host hands them to the guide */
 const SEATS: GuideSeats = {
   assistant: servedTools('assistant').map((t) => ({ name: t.name, description: t.description })),
   session: servedTools('session').map((t) => ({ name: t.name, description: t.description })),
@@ -30,14 +14,12 @@ const PLACES = { template: '/opt/centralu/app-template', userApps: '/home/me/.ce
 
 const guide = (): string => appGuide(SEATS, PLACES)
 
-/** Every tool and every command of the `centralu` tool */
 const KNOWN = new Set<string>([...TOOL_NAMES, ...COMMAND_NAMES])
 
 function toolLikeWords(text: string): string[] {
   return [...new Set(text.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [])]
 }
 
-/** The list section for one seat, within the Assistant topic */
 function seatSection(text: string, heading: string): string {
   const start = text.indexOf(`## ${heading}`)
   expect(start).toBeGreaterThanOrEqual(0)

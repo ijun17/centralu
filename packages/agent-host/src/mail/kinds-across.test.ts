@@ -3,8 +3,6 @@ import { forPeer } from './kinds-across.js'
 import { remoteMail } from './remote-mail.js'
 import { acrossWhy } from './across.js'
 
-/** What a send's kind fields become for a peer (docs/plans/mail-kinds.md §5): all of them for one that reads kinds, today's reply or a new mail for an older one */
-
 const withChoices = (id: string) => id === 'h.m_choices'
 
 describe('forPeer', () => {
@@ -13,7 +11,6 @@ describe('forPeer', () => {
     expect(forPeer({ text: 'q' }, false, withChoices)).toEqual({ text: 'q' })
   })
 
-  // #2780: a hub passing it on to an older machine keeps no copy of the ask, so the sender, which has one, says it
   it('gives every peer an answer in words to an ask with choices with choice 0, and an ask or a note said in reply none', () => {
     expect(forPeer({ text: 'main', replyTo: 'h.m_choices', ends: true }, true, withChoices)).toEqual({ text: 'main', replyTo: 'h.m_choices', ends: true, choice: 0 })
     expect(forPeer({ text: 'Which?', replyTo: 'h.m_choices', ends: false }, true, withChoices)).toEqual({ text: 'Which?', replyTo: 'h.m_choices', ends: false })

@@ -6,20 +6,12 @@ import { assistantHome } from '../../data-dir.js'
 import { SESSION_TEXTS } from '../../tools/session-texts.js'
 import { modulesOver } from '../other-modules.test-helpers.js'
 
-/*
- * The Assistant's handoff_session on its own (#694): the steps a handoff takes, in order, and what each failure on
- * the way leaves (nothing handed off, and the session free to be handed off again). The tool's behaviour over the real
- * sessions module (the card, the note file, the children it moves) is in handoff-session.test.ts.
- */
-
 let meta: Map<string, SessionInfo>
-/** Each step the flow took of the sessions, in order */
 let steps: string[]
 let created: Parameters<HandoffFlowHost['createSession']>[0][]
 let answer: Awaited<ReturnType<ChangeAsker['askHost']>>
 let auto: boolean
 let host: HandoffFlowHost
-/** The project's remembered settings by tool, and what its tool lists */
 let defaults: Record<string, ToolDefaults>
 let listed: ModelOption[]
 
@@ -42,7 +34,6 @@ beforeEach(() => {
   host = {
     meta,
     sessionTexts: SESSION_TEXTS,
-    // A tool this build does not run (`gone`) hands to the scope's default (`ToolRegistry.heirTool`)
     heirTool: (t) => (t.tool === 'gone' ? 'codex' : t.tool),
     toolProblem: async (tool) => {
       steps.push(`toolProblem ${tool}`)
@@ -95,7 +86,6 @@ const flowOf = () =>
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {})
 
 describe('from the record', () => {
-  // A session above the Assistant's own `ask`, so the handoff raises its card (#1509)
   beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
 
   it('asks the person, builds the note, starts the successor with the original\'s settings, and tells the original', async () => {
@@ -109,7 +99,6 @@ describe('from the record', () => {
       handoff: { from: 'Long run', note: 'the record', fromSessionId: 't1' },
     })
     expect(created[0]!.initialPrompt).toContain('keep the tests green')
-    // The original's one line is written as the successor is made, with what moved (#2360): the flow gives its words
     expect(created[0]!.handedOffBy!('heir')).toEqual({ by: 'Assistant', tool: 'claude', successorId: 'heir' })
   })
 
@@ -151,12 +140,10 @@ describe('from the record', () => {
     }
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'failed', error: 'the project folder is gone' } })
     expect(steps.slice(-1)).toEqual(['create'])
-    // Asked again, it fails the same way, not as a handoff still under way
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'failed', error: 'the project folder is gone' } })
   })
 })
 
-// #1509 (owner, 2026-10-24): the card guards nothing for a session at rest whose preset the Assistant has itself
 describe('no card when the handoff guards nothing', () => {
   const callerWith = (permissionPreset: SessionInfo['permissionPreset']) =>
     meta.set('orch', target({ id: 'orch', name: 'Assistant', kind: 'orchestrator', projectId: null, permissionPreset }))
@@ -172,7 +159,6 @@ describe('no card when the handoff guards nothing', () => {
     expect(steps).not.toContain('card other')
   })
 
-  // Re-check RM3: the table alone decides, so a row changed changes the handoff
   it('follows PRESET_ASKS.handoff: an ask row flipped to always cards the handoff it would let through', async () => {
     quiet()
     callerWith('ask')
@@ -216,7 +202,6 @@ describe('no card when the handoff guards nothing', () => {
     callerWith('ask')
     meta.set('t1', target({ state: 'working' }))
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', sessionId: 't1' } })
-    // A card is named in words, as the busy rule names it: the state's own word for one included
     meta.set('t1', target({ state: 'waiting_approval' }))
     expect(await flowOf().handoff('orch', meta.get('t1')!, {})).toMatchObject({ ok: false, refused: { why: 'midTurn', sessionId: 't1', busy: 'approval' } })
     expect(steps).toEqual([])
@@ -248,7 +233,6 @@ describe('no card when the handoff guards nothing', () => {
     callerWith('ask')
     const flow = flowOf()
     await flow.handoff('orch', meta.get('t1')!, {})
-    // A session above the Assistant asks: nothing carried over from the card-free call
     meta.set('t1', target({ permissionPreset: 'auto' }))
     steps = []
     await flow.handoff('orch', meta.get('t1')!, {})
@@ -257,7 +241,6 @@ describe('no card when the handoff guards nothing', () => {
 })
 
 describe('the checks and the card', () => {
-  // A session above the Assistant's own `ask`, so the handoff raises its card (#1509)
   beforeEach(() => void meta.set('t1', target({ permissionPreset: 'auto' })))
 
   it('a tool that cannot start a session is refused before any card', async () => {
@@ -274,7 +257,6 @@ describe('the checks and the card', () => {
     answer = null
     expect(await flow.handoff('orch', meta.get('t1')!, {})).toEqual({ ok: false, refused: { why: 'withdrawn' } })
     expect(steps.filter((s) => s.startsWith('record') || s === 'create')).toEqual([])
-    // Neither answer counts for the next call: it is asked again
     answer = 'allow'
     steps = []
     await flow.handoff('orch', meta.get('t1')!, {})
@@ -341,7 +323,6 @@ describe('the checks and the card', () => {
   })
 })
 
-// The window's handoff in one call (`agents.handoff`, R4): the steps the window took one by one, in the window's order
 describe("the window's handoff", () => {
   it('makes the successor, names it, tells the windows, then takes the star off the original and archives it, last', async () => {
     meta.set('t1', target({ starred: true }))
@@ -373,7 +354,6 @@ describe("the window's handoff", () => {
     expect(created[0]).toMatchObject({ tool: 'codex', model: 'gpt-5', effort: 'medium' })
     for (const k of ['verbosity', 'serviceTier']) expect(created[0]).not.toHaveProperty(k)
 
-    // A model the tool no longer lists is dropped with its effort
     listed = [{ id: 'gpt-6', label: 'GPT-6', efforts: [], defaultEffort: null, tiers: [] }]
     created = []
     await flowOf().forWindow('t1', { tool: 'codex', deleteOld: false }, true)
@@ -430,7 +410,6 @@ describe("the window's handoff", () => {
   })
 })
 
-// #2783, #2784: the person hands off or resets the Assistant, through the window's one path
 describe("the Assistant's handoff and reset", () => {
   const assistantSeat = { projectId: null, kind: 'assistant', cwd: assistantHome(), tool: 'claude', model: 'opus', effort: 'high', permissionPreset: 'ask' }
 
@@ -473,7 +452,6 @@ describe("the Assistant's handoff and reset", () => {
   })
 })
 
-// #2798: a host that stopped between the successor's start and the archive left two Assistants
 describe("the end of an Assistant's replace a host left part way", () => {
   it('ends it at the start as a replace ends: the older goes, unstarred, its work and role to the newest; other sessions stay', async () => {
     meta.set('loose', target({ id: 'loose', projectId: null }))
@@ -487,7 +465,6 @@ describe("the end of an Assistant's replace a host left part way", () => {
     host.trash.trashSession = async (...a) => (await held, trash(...a))
     const flow = flowOf()
     const finishing = flow.finishAssistantReplace()
-    // A reset while it runs would archive the heir the role then goes to
     await expect(flow.resetAssistant()).rejects.toThrow('"Assistant" is already being handed off.')
     release()
     await finishing

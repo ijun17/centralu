@@ -1,18 +1,5 @@
-/**
- * The host's modules (docs/architecture.md §2): every code file of packages/agent-host is in exactly one. Read by the dependency
- * rules (tooling/dependency-cruiser.cjs), docs/generated/module-graph.md and the move script (tooling/module-move.ts).
- */
-
-/** Where the paths below start */
 export const HOST = 'packages/agent-host/'
 
-/**
- * A module: `home` is its folder, where tooling/module-move.ts puts its files; `also` are folders of it that stay where they are;
- * `files` are its files outside those, listed by name until its move. A test or test helper (`x.test.ts`, `x.test-helpers.ts`)
- * is in the module of the file it is named after, or else the module of its folder. `base`: the layers the modules stand on,
- * which take no module (base-blind-to-modules); `open`: a base layer with no front door. A sub-module (`sessions/context`)
- * uses its parent freely; its siblings reach it only through the parent. `testDoor`: files a test outside may take besides the door.
- */
 export const MODULES = [
   { id: 'base/kernel', base: true, open: true, home: 'src/kernel/' },
   { id: 'base/agents', base: true, open: true, home: 'src/adapters/', files: ['src/tool-launch.ts', 'src/tool-run.ts', 'src/tool-sign-ins.ts'] },
@@ -41,35 +28,24 @@ export const MODULES = [
   { id: 'terminal', home: 'src/terminal/', testDoor: ['src/terminal/terminal.test-helpers.ts'] },
   { id: 'window', files: ['src/host-request-targets.ts', 'src/host-requests.ts', 'src/rpc.ts', 'src/rpc/declare.ts', 'src/rpc/host-runtime.ts', 'src/rpc/host.ts', 'src/rpc/method-rights-doc.ts', 'src/rpc/routes-doc.ts', 'src/rpc/tools.ts', 'src/rpc/whole-host.ts', 'src/rpc/window.ts', 'src/sessions/window-rpc.ts', 'src/ui-crash-log.ts'] },
   { id: 'mcp', home: 'src/tools/' },
-  // The tests that start the whole host take the assembly through its test builder only, so no coupling hides in a test
   { id: 'assembly', testDoor: ['src/test-host.ts'], files: ['src/assembly.ts', 'src/main.ts', 'src/test-host.ts'] },
 ]
 
-/** The modules whose front door (and, for a sub-module, its siblings' reach) is an error: each one at its step in the plan */
 export const STRICT = ['sessions', 'sessions/remote', 'sessions/context', 'sessions/archive', 'sessions/handoff', 'sessions/children', 'sessions/cards', 'sessions/worktree', 'sessions/assistant', 'projects', 'projects/workspace', 'mail', 'apps', 'machines', 'preferences', 'updates', 'usage', 'terminal']
 
-/**
- * The base modules whose reach into a module (base-blind-to-modules, store-blind-to-modules) is an error; the rest's is a
- * warning until its step
- */
 export const BLIND = ['base/agents', 'base/kernel', 'base/store', 'base/lifecycle', 'base/link']
 
 const CODE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
 const TEST = /\.test(?:-helpers)?\.[cm]?tsx?$/
 
-/** A code file of the host: what a module holds */
 export const isHostCode = (path) => path.startsWith(HOST) && /^(?:src|app-runtime\/src)\//.test(path.slice(HOST.length)) && CODE.test(path) && !path.endsWith('.d.ts')
 export const isTest = (path) => TEST.test(path)
-/** `src/a/x` for `src/a/x.ts`, its tests `x.test.ts` and helpers `x.test-helpers.ts` */
 export const stemOf = (path) => path.replace(TEST, '').replace(CODE, '')
-/** The folders a module holds (relative to HOST) */
 export const foldersOf = (m) => [...(m.home ? [m.home] : []), ...(m.also ?? [])]
 
-/** The questions the rules and the move script ask of a module list: this repository's below, a test's own */
 export function moduleMap({ modules, strict = [], blind = [] }) {
   const byId = new Map(modules.map((m) => [m.id, m]))
   const named = new Map(modules.flatMap((m) => (m.files ?? []).map((f) => [stemOf(f), m.id])))
-  /** The module a repository path is in, or null outside the host's code */
   function moduleOf(path) {
     if (!isHostCode(path)) return null
     const p = path.slice(HOST.length)
@@ -80,12 +56,10 @@ export function moduleMap({ modules, strict = [], blind = [] }) {
     for (const m of modules) for (const folder of foldersOf(m)) if (p.startsWith(folder) && folder.length > length) [found, length] = [m.id, folder.length]
     return found
   }
-  /** The module a sub-module folds into, or null for a top module */
   function parentOf(id) {
     const cut = id.lastIndexOf('/')
     return cut > 0 && byId.has(id.slice(0, cut)) ? id.slice(0, cut) : null
   }
-  /** The repository paths other modules may take: the home's port.ts and index.ts, and for tests the test door */
   function doorOf(id, forTests = false) {
     const m = byId.get(id)
     const door = m?.home ? [`${m.home}port.ts`, `${m.home}index.ts`] : []

@@ -4,21 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeProjectFolder, projectFolderTarget, projectsHome } from './project-folder.js'
 
-/**
- * Where a new project goes by default (#515): `~/Centralu` on every machine (owner decision, 2026-10-12), never the
- * Desktop, which macOS protects with a permission prompt. No real home is read here: the home is passed in.
- */
-
 describe('the default location of a new project', () => {
   it('is ~/Centralu on macOS and on Linux (WSL included), whatever the Desktop is called', () => {
     expect(projectsHome('darwin', '/Users/me', {})).toBe('/Users/me/Centralu')
-    // A localized XDG Desktop changes nothing: the folder is the home's own
     expect(projectsHome('linux', '/home/me', { XDG_CONFIG_HOME: '/cfg' })).toBe('/home/me/Centralu')
   })
 
   it('is %USERPROFILE%\\Centralu on Windows, in Windows path terms on any machine', () => {
     expect(projectsHome('win32', 'C:\\x', { USERPROFILE: 'C:\\Users\\me' })).toBe('C:\\Users\\me\\Centralu')
-    // No USERPROFILE: the home Node reports
     expect(projectsHome('win32', 'C:\\Users\\me', {})).toBe('C:\\Users\\me\\Centralu')
   })
 })
@@ -41,7 +34,6 @@ describe('making the folder', () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-pfold-')))
     try {
       const target = projectFolderTarget({ name: 'race' }, join(root, 'Centralu'))
-      // Someone makes it after the check (or while the Assistant's card stood)
       mkdirSync(target.path, { recursive: true })
       writeFileSync(join(target.path, 'keep.txt'), 'mine')
       expect(() => makeProjectFolder(target)).toThrow(/already in/)

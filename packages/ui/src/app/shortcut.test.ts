@@ -7,7 +7,6 @@ const PC: ShortcutKeys = { mod: 'Ctrl', alt: 'Alt', join: '+' }
 
 describe('shortcut notation (#32)', () => {
   it('on a Mac this is exactly what was already on screen', () => {
-    // If these strings change, e2e and the settings table break together
     expect(shortcut(MAC, 'mod', 'I')).toBe('⌘I')
     expect(shortcut(MAC, 'mod', '⇧A')).toBe('⌘⇧A')
     expect(shortcut(MAC, 'mod', '⇧1~4')).toBe('⌘⇧1~4')
@@ -20,20 +19,17 @@ describe('shortcut notation (#32)', () => {
     expect(shortcut(PC, 'alt', 'a')).toBe('Alt+a')
   })
 
-  // Symbols join directly (`⌘⇧A`); names joined that way read as one word (`CtrlShiftA`)
   it('names do not run together', () => {
     expect(shortcut(PC, 'mod', '⇧A')).toBe('Ctrl+⇧A')
     expect(shortcut(PC, 'mod', '⇧A')).not.toContain('Ctrl⇧')
   })
 
   it('a piece that is not a token passes through unchanged regardless of keyboard', () => {
-    // Only 'mod' and 'alt' are translated. Everything else is the key name itself
     expect(shortcut(MAC, 'esc')).toBe('esc')
     expect(shortcut(PC, 'mod', '1~9')).toBe('Ctrl+1~9')
   })
 
   it('a single piece needs nothing to join', () => {
-    // Some places, like ApprovalCard's "Hold ⌥ and click…", call for just one modifier key
     expect(shortcut(MAC, 'alt')).toBe('⌥')
     expect(shortcut(PC, 'alt')).toBe('Alt')
   })

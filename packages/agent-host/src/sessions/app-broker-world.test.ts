@@ -3,16 +3,9 @@ import { errorMessage, type SessionInfo } from '@cc/protocol'
 import { PROJECT_APPS, plantApp } from '../apps/external/test-helpers.js'
 import { brokerWorld, type BrokerWorld } from './app-broker.test-helpers.js'
 
-/*
- * #1354: a fake agent answers a send on a timer. A test that ended with a send still unanswered let the timer fire
- * after the world had closed its store, and the run failed on an unhandled `The database connection is not open` with every
- * test passing. The world now lets the timers land before it closes the store, and one asked for after that fails by name.
- */
-
 let w: BrokerWorld | null = null
 
 afterEach(async () => {
-  // Only reached with a world the test did not dispose itself
   await w?.dispose()
   w = null
 })
@@ -21,7 +14,6 @@ async function session(world: BrokerWorld, tool: 'claude' | 'codex' = 'claude'):
   return (await world.rpc('agents.createSession', { projectId: world.projectId, cwd: world.repo, tool })) as SessionInfo
 }
 
-/** A write to the store, as a fake agent makes one */
 function markRead(world: BrokerWorld, sessionId: string, outcomes: string[]): void {
   try {
     world.store.sessions.markRead(sessionId, 0)
@@ -34,7 +26,6 @@ function markRead(world: BrokerWorld, sessionId: string, outcomes: string[]): vo
 describe('the broker world and the fake agent\'s timers (#1354)', () => {
   it('an answer still to come when the world is disposed lands while the store is open', async () => {
     const world = (w = await brokerWorld({ plantApp, PROJECT_APPS }))
-    // Slower than the world's whole disposal, so the answer cannot land before the store is closed by luck
     world.claude.answerDelayMs = 300
     const s = await session(world)
     const outcomes: string[] = []
@@ -45,7 +36,6 @@ describe('the broker world and the fake agent\'s timers (#1354)', () => {
     await world.dispose()
     w = null
 
-    // The answer was waited for, not left to fire on a closed store
     expect(outcomes).toEqual(['written'])
   })
 
@@ -57,7 +47,6 @@ describe('the broker world and the fake agent\'s timers (#1354)', () => {
     const second = await session(world, 'codex')
     const outcomes: string[] = []
     world.codex.onSend = (h) => markRead(world, h.sessionId, outcomes)
-    // The first agent's answer sends to the second, which answers 100 ms later still
     world.claude.onSend = () => world.codex.handles.get(second.id)!.send('relayed')
     await world.rpc('agents.send', { sessionId: first.id, text: 'hello' })
 

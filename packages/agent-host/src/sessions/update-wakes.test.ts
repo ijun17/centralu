@@ -12,12 +12,6 @@ import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 import { SessionTable } from './session-core.js'
 
-/**
- * The sessions an update's stop left wake a few at a time (#1913): with forty sessions all forty woke together, each one's first request
- * re-reading its whole conversation. At most `UPDATE_WAKES_AT_ONCE` wait for their first answer at once, cut turns first, and none is left out.
- */
-
-/** A tool whose turn answers only when the test says so: a note going in starts a turn and nothing more */
 class Handle implements SessionHandle {
   externalId: string | null
   readonly sent: string[] = []
@@ -32,7 +26,6 @@ class Handle implements SessionHandle {
     this.sent.push(text)
     this.emit({ type: 'state_change', sessionId: this.sessionId, state: 'working' })
   }
-  /** The first answer of the turn's model request */
   answer() {
     this.emit({ type: 'message_delta', sessionId: this.sessionId, role: 'assistant', text: 'on it' })
   }
@@ -48,7 +41,6 @@ class Handle implements SessionHandle {
   async dispose() {}
 }
 
-/** The conversations the tool keeps, across the hosts of one test's store: what a next host's resume finds */
 const known = new Set<string>()
 
 class Adapter implements AgentAdapter {
@@ -97,7 +89,6 @@ function host(store: Store, folder: UpdateResumeFolder) {
   return { mgr, adapter, events, session, rpc: createRpcHandler(mgr, adapters) }
 }
 
-/** A first host with `cut` sessions mid-turn and `idle` sessions at rest with a running task, stopped for an update; the next host over the same store */
 async function updated(cut: number, idle: number) {
   const store = new Store()
   const folder = memoryUpdateFolder()
@@ -122,10 +113,8 @@ async function updated(cut: number, idle: number) {
   return { store, folder, ids, all: [...ids.cut, ...ids.idle] }
 }
 
-/** The sessions of host `b` whose note went in and that have not answered yet */
 const waking = (b: ReturnType<typeof host>, answered: Set<string>) => [...b.adapter.handles.values()].filter((h) => h.sent.length > 0 && !answered.has(h.sessionId))
 
-/** The engine alone, on a host of plain maps: `n` sessions at rest that an update's stop left, each send handed at once */
 function engine(n: number) {
   const meta = new Map<string, SessionInfo>()
   const sent: string[] = []
@@ -147,7 +136,6 @@ function engine(n: number) {
   return { engine, meta, sent, steps, ids }
 }
 
-// Two hosts over one store and several sessions each: every wait is on an event, and the limit is the work's, scaled for a loaded machine (#2264)
 describe('the sessions an update stopped wake a few at a time (#1913)', { timeout: 30_000 * SLOW }, () => {
   it(`never has more than ${UPDATE_WAKES_AT_ONCE} waiting for their first answer, cut turns first, and wakes every one in the end`, async () => {
     const { store, folder, ids, all } = await updated(2, 3)
@@ -157,7 +145,6 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     let most = 0
     while (answered.size < all.length) {
       await eventually(() => waking(b, answered).length === Math.min(UPDATE_WAKES_AT_ONCE, all.length - answered.size))
-      // A turn of the event loop more: nothing past the slots goes in meanwhile
       await new Promise((r) => setTimeout(r, 0))
       const now = waking(b, answered)
       most = Math.max(most, now.length)
@@ -169,7 +156,6 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     expect(most).toBe(UPDATE_WAKES_AT_ONCE)
     expect(order.slice(0, 2).sort()).toEqual([...ids.cut].sort())
     expect(new Set(order)).toEqual(new Set(all))
-    // Each got its note once, and the lists are gone
     for (const id of all) expect(b.adapter.handles.get(id)!.sent).toHaveLength(1)
     await eventually(() => folder.files.size === 0)
   })
@@ -185,10 +171,8 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
   it("keeps the slot over a resumed process's own turn end with no request: the burst is the note's request (engine)", async () => {
     const e = engine(UPDATE_WAKES_AT_ONCE + 1)
     await eventually(() => e.sent.length === UPDATE_WAKES_AT_ONCE && e.steps.filter((x) => x.endsWith(':sent')).length === UPDATE_WAKES_AT_ONCE)
-    // Claude Code ends a turn of its own right after a resume, before the note's request (measured): not the wake's answer
     e.engine.observe({ type: 'turn_complete', sessionId: 's0' })
     expect(e.sent).toHaveLength(UPDATE_WAKES_AT_ONCE)
-    // Its first answer is
     e.engine.observe({ type: 'usage_update', sessionId: 's0', tokens: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0 } })
     expect(e.sent).toEqual(e.ids)
   })
@@ -259,7 +243,6 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     const { store, folder, ids, all } = await updated(1, 1)
     const b = host(store, folder)
     await eventually(() => waking(b, new Set()).length === 2)
-    // The resumed process ends a turn of its own before the note's request (measured): the session reads at rest, its list entry gone
     for (const h of waking(b, new Set())) h.finish()
     await eventually(() => all.every((id) => b.session(id).state !== 'working'))
     b.mgr.tenure.stopForUpdate()
@@ -292,9 +275,7 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     await eventually(() => waking(b, new Set()).length === UPDATE_WAKES_AT_ONCE)
     const [stopped, queued] = ids.cut.filter((id) => !b.adapter.handles.get(id)?.sent.length)
     await b.rpc('agents.interrupt', { sessionId: stopped })
-    // Dropped at once, not when a slot frees: the hello stops naming it, and its list entry is dealt with
     expect(b.mgr.tenure.updateContinued().map((c) => c.sessionId)).not.toContain(stopped)
-    // The first update's list still stands (the other queued turn is not dealt with) and names the stopped one at its mark: a Stop writes no row
     b.mgr.tenure.stopForUpdate()
     await b.mgr.tenure.disposeAll()
     const c = host(store, folder)
@@ -316,7 +297,6 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
 
   it('does not continue a woken entry the person stopped while it was queued, though its list still names others (#2264 re-check)', async () => {
     const { store, folder, all } = await updated(UPDATE_WAKES_AT_ONCE + 2, 0)
-    // As a second update's stop left them: every turn woken before it and caught at rest before its first answer, listed `woken`
     folder.files.clear()
     for (const s of store.sessions.listSessions()) store.sessions.upsertSession({ ...s, state: 'waiting_input' })
     recordUpdateCut(folder, all.map((id) => ({ id, seq: store.messages.nextSeq(id) - 1, woken: true as const })))
@@ -325,10 +305,8 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     const [stopped, other] = all.filter((id) => !c.adapter.handles.get(id)?.sent.length)
     expect(c.session(stopped!).state).toBe('working')
     await c.rpc('agents.interrupt', { sessionId: stopped })
-    // The other queued one is not dealt with, so its list stands: without the stopped one's entry
     expect(folder.turns()!.map((t) => t.id)).not.toContain(stopped)
     expect(folder.turns()!.map((t) => t.id)).toContain(other)
-    // A plain quit now, before anything answered; the start after it
     await c.mgr.tenure.disposeAll()
     hosts.splice(hosts.indexOf(c.mgr), 1)
     const d = host(store, folder)
@@ -359,7 +337,6 @@ describe('the sessions an update stopped wake a few at a time (#1913)', { timeou
     b.mgr.tenure.stopForUpdate()
     await b.mgr.tenure.disposeAll()
     const c = host(store, folder)
-    // The ones woken before it were in their wake turn when it stopped them: that turn is cut, and continued first
     await eventually(() => [...woken].every((id) => c.adapter.handles.get(id)?.sent.length === 1))
     for (const id of woken) {
       expect(c.adapter.handles.get(id)!.sent[0]).toContain('was updated while your turn was running')

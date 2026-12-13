@@ -35,7 +35,6 @@ describe('when the totals were read (asOf)', () => {
     const first = await ask({ settle: true })
     expect(first.totals?.asOf).toBe(13_000)
     clock += 5 * 60_000
-    // Stale: the same totals come back at once with the time they were read, not the time they were asked
     const stale = await ask()
     expect(stale.totals?.asOf).toBe(13_000)
   })
@@ -54,7 +53,6 @@ describe('when the totals were read (asOf)', () => {
     await ask()
     expect(runs).toBe(1)
     clock += 200_000
-    // 400 s after the end of a 30 s run: past ten times it
     expect((await ask()).provisional).toBe(true)
     await vi.waitFor(() => expect(runs).toBe(2))
   })
@@ -90,7 +88,6 @@ describe('when the totals were read (asOf)', () => {
   })
 })
 
-/** One table as `opencode stats` boxes it, with the two count rows written the way a computer's language writes them */
 const table = (sessions: string, messages: string) =>
   [`│Sessions${sessions.padStart(40)} │`, `│Messages${messages.padStart(40)} │`, `│Input${'257.0K'.padStart(43)} │`, `│Total Cost${'$12.50'.padStart(38)} │`].join('\n')
 const counts = (out: string) => {
@@ -154,7 +151,6 @@ describe("OpenCode's usage: local totals from `opencode stats` (#1623)", () => {
 })
 
 describe('the count rows, written in the language of the computer (RV1625)', () => {
-  // What `toLocaleString()` writes for 1204 and 1204567 in each language; the digits can only be grouped, never a decimal
   const WRITTEN: [string, string, number][] = [
     ['en-US', '1,204', 1204],
     ['de-DE', '1.204', 1204],
@@ -181,7 +177,6 @@ describe('the count rows, written in the language of the computer (RV1625)', () 
     })
   }
 
-  // Not a grouped whole number: a decimal, a mix of separators, a group that is not three digits, a letter, another script
   for (const text of ['1.2', '1,2', '12.34', '1.204,5', '1,204.5', '1.204,567', '1,2045', '1 20 4', '1.20', '1204.567', '1,,204', ',204', '1,', '1e3', '١٢٠٤', '1 204 5', '12,3,456', '1,234,56', '']) {
     it(`does not read ${JSON.stringify(text)} as a number`, () => {
       expect(parseCount(text)).toBeNull()
@@ -200,7 +195,6 @@ describe('the count rows, written in the language of the computer (RV1625)', () 
     for (const locale of ['en-US', 'de-DE', 'fr-FR', 'de-CH', 'ko-KR', 'hi-IN']) {
       for (const n of [7, 1204, 120400, 1204567]) {
         const text = n.toLocaleString(locale)
-        // A runtime without the language's data writes it another way: nothing to say about it
         if (!/^[\d.,\u00a0\u202f '’]+$/.test(text)) continue
         expect(parseCount(text), `${locale} ${text}`).toBe(n)
       }

@@ -9,10 +9,6 @@ import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * What a machine answers a hub that starts a child there (#1038): its project's `origin` (`projects.origin`), by which
- * the hub finds its checkout of the caller's repository, and a new session there, at level 1 of its project.
- */
 let root: string
 let store: Store
 let mgr: TestHost
@@ -62,11 +58,6 @@ describe('a session another machine starts (#1038)', () => {
   })
 })
 
-/**
- * The preset a session another machine's start_agent starts here runs under (#1273): an `auto` caller's child runs
- * `auto` here only while this machine's "Allow auto from a linked computer" switch is on, and anything else keeps the
- * preset the hub gave, `normal` at most. The window's own start is not touched.
- */
 describe('a session a linked computer starts, under the preset it carries (#1273)', () => {
   const create = async (more: Record<string, unknown>, trusted = true) => {
     const project = (await trustedProject(rpc, repo(`app-${Math.random().toString(36).slice(2)}`, null))) as { id: string; path: string }
@@ -93,7 +84,6 @@ describe('a session a linked computer starts, under the preset it carries (#1273
     expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'ask', startedFromHub: true })
   })
 
-  // #1273 (owner decision): the switch only restricts, so a damaged record reads as off, never as on
   it('reads a damaged record as off, and an absent switch as on', async () => {
     store.settings.setAppSetting('ui_preferences', 'not a json object')
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
@@ -104,7 +94,6 @@ describe('a session a linked computer starts, under the preset it carries (#1273
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: true })
   })
 
-  // #1273: a machine with no window of its own is set from the hub's Settings → Machines
   it('takes the switch from the hub, and answers it as it now reads', async () => {
     expect(await rpc('host.setHubAuto', { allowed: false })).toEqual({ allowed: false })
     expect(await rpc('host.hubAuto', {})).toEqual({ allowed: false })
@@ -113,7 +102,6 @@ describe('a session a linked computer starts, under the preset it carries (#1273
     expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })).toMatchObject({ permissionPreset: 'auto' })
   })
 
-  // #1273: the mark lives beside the row, so a session read back from the store must carry it
   it('keeps the mark through a host restart', async () => {
     const child = await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'auto' } })
     expect(mgr.table.listSessions().find((s) => s.id === child.id)).toMatchObject({ permissionPreset: 'auto', startedFromHub: true })
@@ -126,7 +114,6 @@ describe('a session a linked computer starts, under the preset it carries (#1273
     expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
     expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
     expect(await create({ permissionPreset: 'auto', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
-    // `edits` (#1525) is above normal: a linked machine's child gets no more than normal, while the window's own start keeps it
     expect(await create({ permissionPreset: 'ask', fromHub: { callerPreset: 'ask' } })).toMatchObject({ permissionPreset: 'ask' })
     expect(await create({ permissionPreset: 'ask' })).toMatchObject({ permissionPreset: 'ask' })
     const own = await create({ permissionPreset: 'auto' })

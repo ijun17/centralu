@@ -1,7 +1,3 @@
-/**
- * The system ending, asked of real hosts (#1397; the harness: host-process.test-helpers.ts): the notice, the leave that
- * waits for systemd's answer, and the start that reads it are steps main.ts takes in order.
- */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -14,10 +10,6 @@ import { setup, startHost, settle, endHosts, exitsSoon } from './host-process.te
 afterEach(endHosts)
 
 describe('the host process, started for real: the system ending', () => {
-  /*
-   * #1397: a host writes that the system is ending when it is told so (system-end.ts), and the next start reads that alone. Asked of
-   * real hosts: the notice, the leave that waits for systemd's answer, and the start that reads it are steps main.ts takes in order.
-   */
   const token = 'token-handed-on-stdin-0123456789'
   const asWindow = (s: ReturnType<typeof setup>, extra: Record<string, string> = {}) => {
     const host = startHost(s, ['--watch-parent'], { CC_HOST_TOKEN_ON_STDIN: '1', CC_STARTED_BY: 'app', ...extra })
@@ -25,7 +17,6 @@ describe('the host process, started for real: the system ending', () => {
     return host
   }
   const noticeOf = (s: ReturnType<typeof setup>) => (existsSync(join(s.dir, SYSTEM_END_FILE)) ? readFileSync(join(s.dir, SYSTEM_END_FILE), 'utf8') : null)
-  /** A session the last host left in a turn, as a killed agent leaves it */
   const leftInTurn = (s: ReturnType<typeof setup>) => {
     const store = new Store(s.db)
     try {
@@ -42,7 +33,6 @@ describe('the host process, started for real: the system ending', () => {
       store.close()
     }
   }
-  /** The reason the next start gives the session `leftInTurn` left */
   const nextStartSays = async (s: ReturnType<typeof setup>) => {
     leftInTurn(s)
     const next = asWindow(s)
@@ -56,7 +46,6 @@ describe('the host process, started for real: the system ending', () => {
       store.close()
     }
   }
-  /** A `systemctl` that answers `word` to `is-system-running`, first on the host's PATH (and the login shell's answer, setup's `tools`) */
   const systemctl = (s: ReturnType<typeof setup>, word: string) => {
     const tools = join(s.dir, 'tools')
     mkdirSync(tools, { recursive: true })
@@ -69,7 +58,6 @@ describe('the host process, started for real: the system ending', () => {
     const s = setup()
     const first = asWindow(s)
     await first.ready
-    // The window quitting in direct mode: its end of the pipe closes, and no stopped.json is written
     first.p.stdin.end()
     expect(await exitsSoon(first)).toBe(0)
     expect(noticeOf(s)).toBeNull()
@@ -80,7 +68,6 @@ describe('the host process, started for real: the system ending', () => {
     const s = setup()
     const first = asWindow(s)
     await first.ready
-    // As the window says it at Windows' end-session question, then goes with the session
     first.p.stdin.write(`${JSON.stringify({ op: 'system-ending' })}\n`)
     await settle(300)
     first.p.stdin.end()
@@ -90,7 +77,6 @@ describe('the host process, started for real: the system ending', () => {
     expect(s.log()).toContain('[agent-host] the last host was told the system was ending, at ')
   }, 120_000 * SLOW)
 
-  // systemd is asked only on Linux (os.ts `systemStoppingQueries`)
   const linux = process.platform === 'linux'
   it.skipIf(!linux)('on Linux the parent going while systemd is stopping waits for its answer, and the next start finds a shutdown (#1397 deep review 1)', async () => {
     const s = setup()

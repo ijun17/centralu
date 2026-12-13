@@ -4,23 +4,16 @@ import type { AppToolResult } from '../ports/index.js'
 import { isAppToolResult } from '../app-tool-result.js'
 import type { Emit } from './event-bus.js'
 
-/** What the mock knows per app, keyed `(project ?? _user)/app`; the app modules each read and change it */
 export class AppRegistry {
-  /** Most recent first; a test fills it in, as making a bundle is the runtime's job */
   readonly appErrors = new Map<string, AppErrorBundle[]>()
-  /** Broadcasts the list as the runtime does: a read-only tool's failure emits no "changed", so this is the only signal */
   recordAppError(appId: string, projectId: string | null, bundle: AppErrorBundle): void {
     const key = appKeyOf(projectId, appId)
     this.appErrors.set(key, [bundle, ...(this.appErrors.get(key) ?? [])])
     this.emit({ type: 'external_apps_changed' })
   }
-  /** Recorded by `openView`, as the host's ViewHost knows an instance */
   readonly pinnedInstances = new Map<string, { appId: string; projectId: string | null; uri: string }>()
-  /** Most recent first; a test fills it in. Only the runtime makes a record (tested in agent-host) */
   readonly appRuns = new Map<string, AppRun[]>()
-  /** Recorded when `app_view`'s open is broadcast */
   readonly inlineInstances = new Map<string, { sessionId: string; appId: string; projectId: string | null }>()
-  /** Held like the host and returned when reopened; keyed by `session callId` */
   readonly inlineRecords = new Map<
     string,
     {
@@ -30,11 +23,9 @@ export class AppRegistry {
       toolInput: Record<string, unknown>
       toolResult?: AppToolResult
       cancelled?: string
-      /** Null once closed; the record stays */
       instanceId: string | null
     }
   >()
-  /** The mock's discovery; a test fills it with `setExternalApps` */
   externalAppList: ExternalAppInfo[] = []
   setExternalApps(list: ExternalAppInfo[]): void {
     this.externalAppList = structuredClone(list)
@@ -42,7 +33,6 @@ export class AppRegistry {
   }
 
   recordInlineView(event: NormalizedEvent): void {
-    // As the host (apps.viewMessage, apps.inlineReopen); `kept: false` means the host discarded the outcome
     if (event.type === 'app_view') {
       const key = `${event.sessionId} ${event.callId}`
       const rec = this.inlineRecords.get(key)

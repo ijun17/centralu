@@ -15,20 +15,12 @@ import { boundGit } from '../../dev-services/git-exec.js'
 import { modulesOver, noModules } from '../other-modules.test-helpers.js'
 import type { SessionsModules } from '../other-modules.js'
 
-/** A project's folder as its workspace binds it (`ProjectFiles.workspace`): the start reads trust from it */
 const workspaceOf = (trusted: boolean): SessionsModules['projects']['files']['workspace'] => (_p, folder = '') => ({ git: boundGit(folder, trusted), files: async () => [], search: async () => [] })
-
-/*
- * The worktree code over a host it reaches only through `WorktreeHost` (#428): the refusals before anything is checked
- * out, and which sessions a cleanup under way holds still. Checking out, setting up and cleaning up are covered over
- * a whole host (manager-worktree-create.test.ts, worktree sessions).
- */
 
 let root: string
 let store: Store
 let meta: Map<string, SessionInfo>
 
-/** A host with only `given`; reading anything else throws, naming it */
 function hostWith(given: Partial<WorktreeHost>): WorktreeHost {
   return new Proxy(given as WorktreeHost, {
     get(target, key) {
@@ -65,11 +57,9 @@ describe('before anything is checked out', () => {
   it("an untrusted project's repository is not checked out, and an asking session's auto is not asked to open that (#2643)", async () => {
     const dir = repo('untrusted')
     const asked: string[] = []
-    // The projects' trust gate over this test's store, which has no project p1 registered: not trusted
     const registry = registryOver({ store, registryTexts: REGISTRY_TEXTS, autoBoundaryOpen: (id: string, boundary?: string) => (asked.push(`${id}:${boundary}`), true) } as never, () => ({ atAdoptedFolder: () => false }))
     const wt = new WorktreeSessions(hostWith({
       worktreeRoot: join(root, 'trees') }), modulesOver({ projects: { registry: { trustGate: registry.trustGate.bind(registry) }, files: { workspace: workspaceOf(false) } } }))
-    // The person (no caller) is not told what a session should do instead
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1' }, 's1')).rejects.toThrow(/^Project "p1" is not trusted, so checking out a worktree is refused — trust it from the project menu.$/)
     await expect(wt.createWorktree({ cwd: dir, projectId: 'p1', askedBy: 'parent' }, 's1')).rejects.toThrow(`Project "p1" is not trusted, so checking out a worktree is refused — the person can trust it from the project menu. ${ASK_THE_PERSON}`)
     expect(asked).toEqual([])
@@ -91,7 +81,6 @@ describe('what a cleanup under way holds still (#647)', () => {
     at('helper', join(tree, 'pkg'))
     at('other', root)
     expect(wt.worktreeCleanupBlocks('helper')).toBe(false)
-    // The code keeps the native canonical form (`canonicalPath`): on Windows that is the long name, not the 8.3 one
     wt.worktreeCleanup.set('child', canonicalPath(tree))
     expect(wt.worktreeCleanupBlocks('child')).toBe(true)
     expect(wt.worktreeCleanupBlocks('helper')).toBe(true)
@@ -112,7 +101,6 @@ describe('where a new session worktree forks from (#1484)', () => {
     git(dir, [...identity, 'commit', '-q', '--allow-empty', '-m', 'one'])
     git(dir, ['remote', 'add', 'origin', bare])
     git(dir, ['push', '-q', '-u', 'origin', 'main'])
-    // The remote moves on; the checkout sits on an unrelated branch, behind
     const other = join(root, 'other')
     execFileSync('git', ['clone', '-q', bare, other])
     git(other, [...identity, 'commit', '-q', '--allow-empty', '-m', 'two'])

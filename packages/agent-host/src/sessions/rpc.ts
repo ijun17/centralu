@@ -26,7 +26,6 @@ import type { TurnContinue } from './turn-continue.js'
 import type { TurnInputs } from './turn-inputs.js'
 import type { MailSessionsView } from '../mail/port.js'
 import type { SessionRemote } from './remote/port.js'
-/** What the sessions' handlers are given: each member they call, typed by its owner; the hubs' offers; the sleeper */
 type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly archive: Pick<SessionArchive, 'trash'>
   readonly externals: Pick<ExternalConversations, 'listExternalSessions'>
@@ -42,15 +41,8 @@ type SessionsContext = Pick<RpcServices, 'hubs' | 'sleeper'> & {
   readonly turnContinue: Pick<TurnContinue, 'stopContinue'>
 }
 
-/** The RPC methods of sessions (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
-
 const NO_SLEEPER = 'Putting sessions to sleep is unavailable on this host'
 
-/**
- * Who wrote a call's text when a script (the limited credential) made it (§8.1, #1468): its label, from the connection and
- * never from a field of the call. `_call` is for the compiler only: it must be a name in `SCRIPT_TEXT` (links/routes.ts), the list a
- * hub refuses to forward, so a new caller has to add its call there. Nothing checks that the name is the caller's own, or that a listed name has a caller
- */
 const scriptAuthor = (_call: ScriptTextCall, ctx?: CallContext) => (ctx?.rights === 'limited' && !ctx.trustedDev ? { credential: scriptLabel(ctx.label) } : undefined)
 
 const OWN: readonly Declaration<SessionsContext>[] = [
@@ -59,25 +51,19 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     route: project(sessionInfo, (p, q) => {
       const handoff = p.handoff
       if (!isObj(handoff) || typeof handoff.fromSessionId !== 'string') return p
-      // The predecessor's note file lives on its own machine; one elsewhere is passed as text alone
       const { fromSessionId, ...rest } = handoff
       return { ...p, handoff: q.owns(fromSessionId) ? { ...rest, fromSessionId: q.strip(fromSessionId, 'The predecessor') } : rest }
     }),
-    // A script (the limited credential) that starts a session with a first message owes nobody a wait: the work is the person's, a task answered in their Inbox (docs/plans/mailbox.md §10.6.3)
     handler: async (p, { hubs, starts }, ctx) => {
-      // Where a worktree forked from (#1488): in the answer, as a linked computer's hub has no other way to read it
       let worktreeBase: string | undefined
-      // A hub's start_agent (#2067): which hub, from the connection it came in on, never from the call
       const startedByHub = p.fromHub && ctx ? hubs?.on?.(ctx.client) : undefined
       const info = await starts.createSession({
         ...p,
         onWorktreeBase: (note) => (worktreeBase = note),
         fromScript: scriptAuthor('agents.createSession', ctx),
         ...(startedByHub ? { startedByHub } : {}),
-        // The person's own window (#2350): the only start whose tool becomes the project's default
         ...(ctx?.window ? { personsPick: true as const } : {}),
       })
-      // Created before that hub's offer arrived on this connection: recorded when it does
       if (p.fromHub && ctx && !startedByHub) hubs?.awaitOffer?.(ctx.client, info.id)
       return worktreeBase ? { ...info, worktreeBase } : info
     },
@@ -86,7 +72,6 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     rights: 'everyday',
     route: session(),
     handler: async ({ sessionId, text, attachments }, { inputs }, ctx) => {
-      // A script (the limited credential) is not the person typing: its text is stored and handed on as the script's, under the label of its connection (§8.1)
       await inputs.send(sessionId, text, attachments, undefined, true, scriptAuthor('agents.send', ctx))
       return { ok: true as const }
     },
@@ -94,7 +79,6 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('agents.interrupt', {
     rights: 'everyday',
     route: session(),
-    // `by`: a session on a hub stopped it (`LinkedSessions.interrupt`), which its stop notice names (W19)
     handler: async (p, { inputs, mail }) => {
       if (p.by) mail.view.stoppedBy(p.sessionId, p.by)
       return ack(inputs.interrupt(p.sessionId))
@@ -111,10 +95,8 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     handler: async (p, { sessionSettings }) => ack(sessionSettings.clearBackgroundTasks(p.sessionId)),
   }),
   declare('agents.deleteSession', {
-    /** Moving to the trash drops owed reports, grants and waiting cards (owner, #1371) */
     rights: 'asks',
     route: session(),
-    // Deleting moves the session to the trash (#204); only the trash.* methods (sessions/archive/rpc.ts) remove anything for good
     handler: async ({ sessionId, deleteWorktree, deleteExternal }, { archive }) => {
       return ack(await archive.trash.trashSession(sessionId, deleteWorktree, deleteExternal))
     },
@@ -144,15 +126,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     },
     route: session(sessionInfo),
     handler: async (p, { remote, sessionSettings }) => {
-      /*
-       * **Fields are never pulled out one at a time.**
-       *
-       * When effort was added, pulling it out here was overlooked, and the UI sent it but it never
-       * reached the host — nothing happened, silently, with no error. Passing the parsed result
-       * through whole means this spot never needs fixing again as more settings are added.
-       */
       const { sessionId, by, bySession, ...settings } = p
-      // `by` comes only from a hub's Assistant or a session there, which direct no Assistant here (#1941)
       if (by || bySession) remote.linkedHost.directedFromHub(sessionId)
       return await sessionSettings.updateSettings(sessionId, settings, bySession ? { session: bySession } : by ? 'assistant' : 'person')
     },
@@ -178,7 +152,6 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   }),
   declare('messages.image', {
     rights: 'everyday',
-    // Read on the machine the session runs on; the path it resolved is that machine's, so there is nothing to reveal here
     route: session((r) => {
       if (!isObj(r) || !('file' in r)) return r
       const { file: _file, ...rest } = r
@@ -190,7 +163,6 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   }),
   declare('messages.resolveFile', {
     rights: 'everyday',
-    // A file on a linked machine cannot be revealed in this computer's file manager — refuse locally without forwarding
     route: {
       kind: 'noRemote',
       key: 'sessionId',
@@ -252,7 +224,6 @@ const OWN: readonly Declaration<SessionsContext>[] = [
     handler: async ({ sessionId, seq }, { sessionSettings }) => ack(sessionSettings.markRead(sessionId, seq)),
   }),
   declare('sessions.clearError', {
-    // Hiding a failure is the person's (an agent's script may not clear what went wrong with it)
     rights: 'window',
     route: session(),
     handler: async ({ sessionId, seq }, { sessionSettings }) => {
@@ -276,6 +247,5 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   }),
 ]
 
-/** The session core's methods and its sub-modules', which reach the window through the core's door (docs/architecture.md §2) */
 type Each = typeof OWN | typeof cards | typeof archive | typeof handoff | typeof context | typeof worktree | typeof assistant | typeof remote
 export const DECLARATIONS: readonly Each[number][] = [...OWN, ...cards, ...archive, ...handoff, ...context, ...worktree, ...assistant, ...remote]

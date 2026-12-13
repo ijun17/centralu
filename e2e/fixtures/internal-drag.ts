@@ -1,30 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addSessionPanels, newSession, panels, setup } from './project-screen.js'
 
-/**
- * A drag that started inside the app is never a file from the OS (#286).
- *
- * In the packaged app (WKWebView), dragging a grid panel whose conversation showed a screenshot onto another session
- * panel attached the screenshot instead of placing the session: WebKit put the dragged element's images on the drag as
- * files, so the drag carried `Files` next to the session type, and the session panel took it for a file dropped in
- * from Finder.
- *
- * Playwright's engines do not do that. A real mouse drag of a header whose panel holds an `<img>`, measured on
- * 2026-10-04 with Playwright 1.62.1, carried only the types the page set (`application/x-cc-session` and the mark) in
- * both WebKit and Chromium, also with the panel as the drag image; a dragged `<img>` carried `text/html` and
- * `text/uri-list`, no `Files`, and `files.length` was 0 every time. So the engine's part is played here by hand: each
- * drag is dispatched with a `DataTransfer` built in the page that already holds an image `File`, and its own handlers
- * add the rest at `dragstart`, as they would in the app. Steps go one `evaluate` each, because React commits the
- * `dragstart` state in a microtask (see project-screen.ts).
- *
- * Nothing attaching cannot be waited for, so each scenario ends by dropping a real file from the OS on the same spot
- * and waiting for that: attaching is asynchronous, and the screenshot, dropped first, would have landed first.
- */
-
 const SHOT = 'screenshot-in-the-conversation.png'
 const OS_FILE = 'from-finder.pdf'
 
-/** Picks up `selector` with a drag that already carries an image file, the way WebKit hands one over */
 async function pickUp(page: Page, selector: string, closest?: string) {
   await page.evaluate(
     ({ selector, closest, shot }) => {
@@ -42,11 +21,6 @@ async function pickUp(page: Page, selector: string, closest?: string) {
   )
 }
 
-/**
- * Carries the picked-up drag over `selector` and lets go there, at `x` across `card` (the panel whose half decides
- * before or after), then ends the drag on its source, in the order the browser fires them. Returns the types the drop
- * carried, so a test can say it really had `Files` on it.
- */
 async function letGo(page: Page, selector: string, card: string, x = 0.8): Promise<string[]> {
   await page.evaluate(
     ({ selector, card, x }) => {
@@ -78,7 +52,6 @@ async function letGo(page: Page, selector: string, card: string, x = 0.8): Promi
   )
 }
 
-/** A file from Finder dropped on `selector`: the one drop that must still attach */
 async function dropOsFile(page: Page, selector: string) {
   await page.evaluate(
     ({ selector, name }) => {
@@ -110,10 +83,6 @@ async function openGrid(page: Page, ids: string[]) {
   for (const id of ids) await expect(page.getByTestId(`grid-panel-${id}`)).toBeVisible()
 }
 
-/**
- * The screenshot was not attached anywhere: only the file from Finder, dropped after it on the same spot (`at`), was,
- * to the session of the panel it was dropped in (`panel`)
- */
 async function onlyTheOsFileAttached(page: Page, at: string, panel: string) {
   await dropOsFile(page, at)
   await expect(page.locator(panel).getByTestId('attachment-list')).toContainText(OS_FILE)
@@ -126,7 +95,6 @@ const header = (id: string) => `[data-testid="grid-panel-${id}"] [data-testid="p
 const chat = (id: string) => `[data-testid="grid-panel-${id}"] [data-testid="chat-stream"]`
 const cell = (id: string) => `[data-testid="grid-panel-${id}"]`
 
-/** The scenarios, as a function so they run in Chromium and in WebKit (the desktop app is WKWebView) */
 export function internalDragTests(): void {
   test.describe('a drag that started inside the app is never a file from the OS (#286)', () => {
     test('a grid panel carrying a screenshot as a file, dropped on another panel’s conversation, is placed and attaches nothing', async ({
@@ -140,7 +108,6 @@ export function internalDragTests(): void {
       await pickUp(page, header(a))
       await expect(page.getByTestId(`grid-panel-${a}`)).toHaveClass(/opacity-40/)
       const types = await letGo(page, chat(b), cell(b))
-      // The drop really did carry the file, next to the session
       expect(types).toEqual(expect.arrayContaining(['Files', 'application/x-cc-session']))
 
       await expect.poll(() => gridPanels(page)).toEqual([b, a])
@@ -182,8 +149,6 @@ export function internalDragTests(): void {
     test('something picked up out of a conversation, which no handler of ours types, is not attached where it is dropped', async ({
       page,
     }) => {
-      // Selected text with a screenshot in it, or the screenshot itself: the engine starts that drag, not our code,
-      // so only the mark every drag gets at dragstart says it is ours
       await setup(page, ['/tmp/alpha'])
       const a = await newSession(page, 'alpha')
       const b = await newSession(page, 'alpha')
@@ -242,7 +207,6 @@ export function internalDragTests(): void {
       await pickUp(page, `[data-testid="session-row-${a}"]`, 'li')
       await letGo(page, '[data-testid="file-drop-root"]', '[data-testid="file-drop-root"]')
 
-      // A file from Finder dropped after it still comes in, and is all that does
       await dropOsFile(page, '[data-testid="file-drop-root"]')
       await expect(page.getByTestId(`file-${OS_FILE}`)).toBeVisible()
       await expect(page.getByTestId(`file-${SHOT}`)).toHaveCount(0)
@@ -260,7 +224,6 @@ export function internalDragTests(): void {
       await page.keyboard.press('Meta+k')
       await expect(page.getByTestId('palette-input')).toBeVisible()
 
-      // The palette's field does not preventDefault on its own, so this measures the floor (App.tsx)
       const blocked = await page.evaluate(() => {
         const field = document.querySelector('[data-testid="palette-input"]')!
         const over = (fromInside: boolean) => {

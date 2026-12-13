@@ -9,54 +9,24 @@ import { removeData } from './data-folder.js'
 import { canonicalKey, canonicalPath, isInside } from './path-guard.js'
 
 
-/*
- * ── Worktrees (FR-2's lower-priority option) ─────────────────────────────────────
- *
- * **Working directly in the original directory is the default.** A worktree is an isolation
- * mechanism only someone who wants it turns on, and every function here exists for that one
- * checkbox.
- *
- * The location is **outside the repository** (`~/.centralu/worktrees/…`). Putting it inside
- * would require adding a line to `.gitignore` — us editing the user's own file — and leaving it
- * out would make `git status` messy.
- */
-
 export type Worktree = { path: string; branch: string; base?: string }
 
-/**
- * Creates one worktree and its branch, forked **from `from`** (#76), else from the root's HEAD, whose meaning changes
- * the moment a person switches branches in the root.
- *
- * A failure is never swallowed: a session that ran quietly in the original directory would be believed isolated. A
- * trunk that does not exist is rejected by git rather than replaced by HEAD: a worktree forked from somewhere other
- * than its named trunk is never detected as merged.
- */
 export async function gitWorktreeAdd(
   repo: GitIn,
   path: string,
   branch: string,
   from?: string,
-  /** The branch is there already (#1662): the worktree checks it out as it is, and `from` is not read */
   existing = false,
 ): Promise<Worktree> {
-  // **Only in a trusted project:** why neither turning the filters off nor `--no-checkout` is a safe middle is in
-  // docs/security-boundaries/project-trust.md "Git before trust (#407)". The sessions module says why before it gets here.
   if (!repo.trusted) {
     throw rpcError('A worktree can only be created in a trusted project')
   }
-  // A write's bound (#980): the checkout runs the repository's filters and its post-checkout hook
   await repo.run(existing ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(from ? [from] : [])], { timeout: GIT_WRITE_TIMEOUT_MS })
   return { path, branch }
 }
 
-/** How long the fetch of a worktree's base may take before the worktree forks from what is here (#1484) */
 export const FORK_FETCH_TIMEOUT_MS = 20_000
 
-/**
- * How the trunk a new worktree forks from was found (#1484), as facts the start answer words (tools/session-texts.ts `forkNote`).
- * `why`: why the remote was not fetched, null when there is no remote; `onlyLocal`: commits the local trunk has and the remote does not;
- * `behind`: commits the local trunk lacks of the remote as last fetched; `moved`: a branch asked for moved from `was` to the remote's head
- */
 export type ForkFact =
   | { how: 'fetched'; there: string; sha: string; onlyLocal?: { branch: string; n: number }; moved?: { branch: string; was: string } }
   | { how: 'noTrunk'; sha: string }
@@ -64,21 +34,16 @@ export type ForkFact =
   | { how: 'fromLocal'; why: string | null; ref: string; sha: string; behind?: { there: string; n: number } }
   | { how: 'noCommit' }
 
-/** Where a new worktree forks from (#1484): the commit, the ref it was read from, and how it was found */
 export type ForkFound = {
   sha: string | null; ref: string; fact: ForkFact
-  /** There is a remote and it was not fetched (it failed, or the project is not trusted): the local ref may be behind it (#1488) */
   unfetched?: true
 }
 
-/** A repository with no commit: git makes the worktree on an unborn branch, with nothing to record as the base */
 const NO_COMMIT: ForkFound = { sha: null, ref: 'HEAD', fact: { how: 'noCommit' } }
 
 
-/** Why an untrusted project's remote is not fetched, wherever a fetch is skipped for it */
 export const UNTRUSTED_NO_FETCH = "the project is not trusted, and a fetch runs the repository's network settings"
 
-/** How many commits `range` (`a..b`) holds; null when it cannot be told */
 async function commitCount(cwd: string, range: string): Promise<number | null> {
   const n = Number((await git(cwd, ['rev-list', '--count', range]).catch(() => '')).trim())
   return Number.isFinite(n) && n >= 0 ? n : null
@@ -88,20 +53,6 @@ async function configValue(cwd: string, key: string): Promise<string> {
   return (await git(cwd, ['config', '--get', key]).catch(() => '')).trim()
 }
 
-/**
- * The commit a new worktree for new work forks from (#1484): **the trunk as the remote has it**, not the checkout's
- * HEAD, which on another branch gave a session a base 279 commits behind main, and work built on it (a store migration
- * number main had taken) was lost.
- *
- * Order, for `trunk` (null: the remote's default branch, else a local `main` or `master`):
- *   1. fetch the trunk from its remote, bounded (`timeoutMs`), and fork from the remote-tracking ref it updated;
- *   2. no remote, a failed fetch, or an untrusted project (a fetch runs the repository's network settings): the newer
- *      of the local trunk and the remote-tracking ref last fetched, with a note saying why and how far behind;
- *   3. no trunk found at all: the checkout's HEAD, said as such. Nothing here throws for the fetch.
- *
- * A commit, not a ref: `git worktree add -b <branch> <path> origin/main` would make the new branch track `origin/main`;
- * and `baseSha` is then exactly what the branch started from.
- */
 export async function resolveForkBase(
   repo: GitIn,
   trunk: string | null,
@@ -145,7 +96,6 @@ export async function resolveForkBase(
     const fetched = await gitFetchBranch(repo, remote, branch, opts.timeoutMs)
     if ('why' in fetched) why = fetched.why
     else {
-      // Commits only the local trunk has: not on the remote, so not in the worktree
       const onlyLocal = (await local(branch)) ? await commitCount(repoCwd, `${tracking}..refs/heads/${branch}`) : null
       return {
         sha: fetched.sha,
@@ -154,7 +104,6 @@ export async function resolveForkBase(
       }
     }
   }
-  // Not fetched: the newer of the local trunk and the remote-tracking ref as last fetched
   const l = await gitRevParse(repoCwd, `refs/heads/${branch}`)
   const trackingName = remote ? `${remote}/${branch}` : null
   const t = tracking ? await gitRevParse(repoCwd, tracking) : null
@@ -175,21 +124,14 @@ export async function resolveForkBase(
   return { sha, ref, fact: { how: 'fromLocal', why, ref, sha, ...behind }, ...(remote ? { unfetched: true } : {}) }
 }
 
-/** The remote `branch` is fetched from: its own (`branch.<name>.remote`), else origin, else the only one; null when there is none */
 export async function gitBranchRemote(repoCwd: string, branch: string, remotes?: string[]): Promise<string | null> {
   const all = remotes ?? (await git(repoCwd, ['remote']).catch(() => '')).split('\n').map((r) => r.trim()).filter(Boolean)
   const own = await configValue(repoCwd, `branch.${branch}.remote`)
   return all.includes(own) ? own : all.includes('origin') ? 'origin' : all.length === 1 ? (all[0] ?? null) : null
 }
 
-/**
- * Fetches `branch` from `remote` into its remote-tracking ref, bounded (`timeoutMs`), and gives the commit it is at; or
- * why not, in words for an answer. It runs the repository's network settings, so an untrusted project's is not fetched.
- * A prompt no one can answer has nothing to wait on (`cloneEnv`), as for a clone.
- */
 export function gitFetchBranch(repo: GitIn, remote: string, branch: string, timeoutMs = FORK_FETCH_TIMEOUT_MS): Promise<{ sha: string } | { why: string }> {
   if (!repo.trusted) return Promise.resolve({ why: UNTRUSTED_NO_FETCH })
-  // Starts at once share one fetch (#1488): two fetches of one ref in one repository lose a lock race to each other, and wait twice
   const flight = `${canonicalKey(repo.cwd)}\n${remote}\n${branch}`
   const running = fetchesInFlight.get(flight)
   if (running) return running
@@ -199,13 +141,11 @@ export function gitFetchBranch(repo: GitIn, remote: string, branch: string, time
 }
 const fetchesInFlight = new Map<string, Promise<{ sha: string } | { why: string }>>()
 
-/** What git says when it fails on this computer's own repository, not on the remote: it says nothing of the remote, so it is not remembered */
 const LOCAL_FETCH_FAILURE = /cannot lock ref|unable to write|unable to create|unpack-objects|index-pack|permission denied.*\.git|no space left/i
 
 async function fetchBranch(repo: GitIn, remote: string, branch: string, timeoutMs: number): Promise<{ sha: string } | { why: string }> {
   const repoCwd = repo.cwd
   const tracking = `refs/remotes/${remote}/${branch}`
-  // A remote that just failed is not asked again for a while (#1488): every start would otherwise wait out the bound
   const key = `${canonicalKey(repoCwd)}\n${remote}`
   const failed = failedFetches.get(key)
   if (failed && Date.now() - failed.at < FETCH_RETRY_AFTER_MS) return { why: failed.why }
@@ -222,40 +162,19 @@ async function fetchBranch(repo: GitIn, remote: string, branch: string, timeoutM
     const f = execFailure(e)
     const said = f.stderr?.trim() || f.message || 'git failed'
     const why = `Could not fetch ${remote} (${said.split('\n')[0]})`
-    // Not when the remote answered that this branch is not there (a new branch) or this repository failed locally: that says nothing of the next fetch (git's words are untranslated: `LC_ALL` in `runGit`'s env, git-exec.ts)
     if (!/couldn't find remote ref/i.test(said) && !LOCAL_FETCH_FAILURE.test(said)) failedFetches.set(key, { at: Date.now(), why })
     return { why }
   }
 }
 
-/** How long a repository's failed fetch is remembered, and the remote not asked again (#1488) */
 export const FETCH_RETRY_AFTER_MS = 5 * 60_000
 const failedFetches = new Map<string, { at: number; why: string }>()
 
-/**
- * The tips `remote`'s copy of `branch` had here, newest first (its reflog, at most 200): a commit one of them holds was
- * pushed, also when a force-push replaced it since (#1662, a rebased pull request). None when there is no reflog.
- */
 export async function gitRemoteTips(repoCwd: string, remote: string, branch: string): Promise<string[]> {
   const out = await git(repoCwd, ['log', '--walk-reflogs', '-n', '200', '--format=%H', `refs/remotes/${remote}/${branch}`]).catch(() => '')
   return out.split('\n').map((line) => line.trim()).filter(Boolean)
 }
 
-/**
- * Has this branch's work **entirely landed in the trunk** (#69)?
- *
- * The sum of two checks:
- *   1. Has the branch tip moved from its base? If not, that is "no work done yet": a fresh branch is an ancestor of
- *      the trunk, so is-ancestor alone would read it as merged the instant it is created.
- *   2. Is the branch an ancestor of the trunk (`merge-base --is-ancestor`)? This catches an
- *      ordinary merge and a fast-forward merge.
- *
- * **The caller says what the trunk is** (#76, worktreeManager.baseBranch): the root's HEAD changes meaning when a
- * person switches branches there. `HEAD` is the default only for worktrees recorded with no trunk.
- *
- * **Not caught (measured, 2026-08-29):** a squash merge (is-ancestor, `branch --merged` and `git cherry` all say
- * unmerged), and a rebase merge once the sha changes. The cost is one badge, not data (`gitBranchPr` sees them).
- */
 export async function gitBranchMerged(
   projectCwd: string,
   branch: string,
@@ -268,16 +187,10 @@ export async function gitBranchMerged(
     await git(projectCwd, ['merge-base', '--is-ancestor', tip, trunk])
     return true
   } catch {
-    return false // the branch does not exist, or is not an ancestor — either way this is not "merged"
+    return false
   }
 }
 
-/**
- * Whether a name can be a branch (#69) — the judgment is left to git itself.
- *
- * Reimplemented ref name rules would go stale when git changes its own. `check-ref-format --branch` needs no
- * repository, so cwd can be anywhere.
- */
 export async function gitValidBranchName(name: string): Promise<boolean> {
   try {
     await git(process.cwd(), ['check-ref-format', '--branch', name])
@@ -287,20 +200,6 @@ export async function gitValidBranchName(name: string): Promise<boolean> {
   }
 }
 
-/**
- * Removes a worktree for good, uncommitted changes and all: its folder, then git's entry for it. The caller has saved the
- * work in it or has the person's decision to lose it. A locked worktree stays unless `unlocked` (git's second `--force`).
- *
- * **The host removes the folder, not git (#1655, #1560):** on Windows git deletes through a junction what it leads to
- * (one to the project takes the project and its `.git`), and stops at a path past 260 characters after dropping its
- * entry, leaving a folder nothing cleans (measured, git 2.47). git then drops its entry, named as git lists it (it does not match a Windows short name).
- *
- * Never a link (git would take what it leads to), nor a folder holding a checkout this repository lists. An unlisted
- * folder is taken as a removal's leftover only when it is a session's folder in `worktreeRoot`
- * (`<root>/<project>/<session>`) with no `.git` of its own. A folder that cannot all be removed (a file held open)
- * throws, and git's entry stays for a retry. `leftoverOnly` refuses a folder git lists, so a list that cannot be read
- * removes nothing.
- */
 export async function gitWorktreeRemove(
   repoCwd: string,
   path: string,
@@ -314,7 +213,6 @@ export async function gitWorktreeRemove(
   if (entry?.main) throw new Error(`${path} is the project's own folder, not a worktree`)
   if (entry && leftoverOnly) throw new Error(`git still lists ${path} as a worktree of ${repoCwd}; nothing was removed (git worktree remove takes it if it is not wanted)`)
   if (entry?.locked && !unlocked) throw new Error(`${path} is a locked worktree; unlock it first`)
-  // Inside and not the same: real paths, so a short name or a link git listed is not taken for another folder
   const below = (root: string, p: string) => canonicalKey(root) !== canonicalKey(p) && isInside(canonicalPath(root), canonicalPath(p))
   const held = list.find((w) => w !== entry && below(real, w.path))
   if (held) throw new Error(`${path} holds ${held.path}, which git lists as a checkout; nothing was removed`)
@@ -328,13 +226,6 @@ export async function gitWorktreeRemove(
   if (entry) await git(repoCwd, ['worktree', 'remove', '--force', '--force', entry.path])
 }
 
-/**
- * How many commits of a worktree's own neither a remote nor the trunk has (#1161 item 3): what removing the worktree and
- * its branch would lose for good. Its own: those its checkout is on now (`head`, a commit id) and those of the branch
- * made for it, which the agent may have moved off. Read in the repository, against every remote-tracking ref as last
- * fetched or pushed: a branch pushed from here has its own. `pushed`: commits known to have been on a remote too
- * (`gitRemoteTips`). null when it cannot be told (a ref gone, git failing), which a caller must read as "keep it".
- */
 export async function gitUnpublishedCommits(repoCwd: string, head: string, branch: string, trunk: string, pushed: string[] = []): Promise<number | null> {
   try {
     const n = Number((await git(repoCwd, ['rev-list', '--count', head, `refs/heads/${branch}`, '--not', trunk, '--remotes', ...pushed])).trim())
@@ -344,52 +235,34 @@ export async function gitUnpublishedCommits(repoCwd: string, head: string, branc
   }
 }
 
-/** Deletes a branch ref after the caller has preserved local work or obtained the person's discard decision. */
 export async function gitBranchDelete(repo: GitAt, branch: string): Promise<void> {
   await git(repo, ['branch', '-D', branch])
 }
 
-/**
- * Whether uncommitted changes remain: this guards a forced removal, so work inside a submodule counts. Before trust
- * status skips submodules (`--ignore-submodules=all`, `git-exec.ts`), so any submodule at all counts as a change and
- * removal asks first (the case of trust taken away after the worktree was made).
- */
 export async function gitWorktreeDirty(
   at: GitAt,
   limits: SummaryLimits = {},
 ): Promise<{ dirty: boolean; changedFiles: number; more?: true; unknown?: true }> {
   const { cwd: path, trusted } = gitIn(at)
   const summary = await gitSummary(at, limits)
-  // Not known to be clean is not clean: removal asks first. A folder the system denied is not known either
   if (summary.unknown || summary.denied) return { dirty: true, changedFiles: 0, unknown: true }
   let changedFiles = summary.changedFiles
   if (!trusted && summary.isRepo) {
-    // `ls-files --stage` reads the index only; mode 160000 is a submodule (a gitlink)
     const staged = await git(path, ['ls-files', '--stage', '-z']).catch(() => '')
     changedFiles += staged.split('\0').filter((line) => line.startsWith('160000 ')).length
   }
   return { dirty: changedFiles > 0, changedFiles, ...(summary.more ? { more: true as const } : {}) }
 }
 
-/**
- * Why a folder's uncommitted work keeps it, as `gitWorktreeDirty` read it, or null when there is none: one wording for every
- * removal that asks (an archived session's worktree, a place no session is in)
- */
 export function uncommittedWork(state: Awaited<ReturnType<typeof gitWorktreeDirty>>): string | null {
   if (state.unknown) return 'may hold uncommitted changes (they could not be read)'
   return state.dirty ? `holds ${state.changedFiles}${state.more ? '+' : ''} uncommitted file${state.changedFiles === 1 ? '' : 's'}` : null
 }
 
-/** The same for commits when it could not be told whether a remote has them */
 export const UNPUBLISHED_UNKNOWN = 'may hold commits no remote has (it could not be told)'
 
-/** One worktree git lists (#715, #1655): detached ones have no branch; the first git lists is the project's own folder */
 export type WorktreeEntry = { path: string; branch: string | null; main: boolean; locked: boolean }
 
-/**
- * Every worktree git lists for this repository, detached ones too. One a person deleted from Finder is still listed
- * until `prune`, so callers filter it out.
- */
 export async function gitWorktreeList(repoCwd: string): Promise<WorktreeEntry[]> {
   if (!(await isRepo(repoCwd))) return []
   const out = await git(repoCwd, ['worktree', 'list', '--porcelain'])

@@ -3,9 +3,6 @@ import { ListRow } from '../../components/ListRow.jsx'
 import { Surface } from '../../components/Surface.jsx'
 import { EmptyState } from '../../components/EmptyState.jsx'
 
-// The parts every Settings category is laid out with, so the pages read as one window. `More` stays in the page while
-// closed (`hidden`): what a row says for safety stays there for a screen reader's search and a test reading the text.
-/** The rail: a row per category, the chosen one `current` */
 export function SettingsNav<Id extends string>({
   categories,
   current,
@@ -67,7 +64,6 @@ export function SettingsGroup({
 }: {
   title?: ReactNode
   hint?: ReactNode
-  /** A control beside the heading (Reset to defaults, Delete all archived sessions…) */
   action?: ReactNode
   children: ReactNode
   testId?: string
@@ -89,7 +85,6 @@ export function SettingsGroup({
   )
 }
 
-/** The card alone: rows split by hairlines, for a list that brings its own heading. `as="li"` for a card in a list */
 export function SettingsCard({
   as: Tag = 'div',
   children,
@@ -109,7 +104,6 @@ export function SettingsCard({
   )
 }
 
-/** A quiet line inside a card, where its list is empty */
 export function SettingsEmpty({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
     <EmptyState size="sm" className="px-4 py-3" testId={testId}>
@@ -129,10 +123,8 @@ export function SettingsRow({
 }: {
   label: ReactNode
   hint?: ReactNode
-  /** The rest of the explanation, behind `More`; opened, it runs the row's full width under the control */
   more?: ReactNode
   control?: ReactNode
-  /** What follows the row under it (a confirmation, a list the switch turns on) */
   children?: ReactNode
   testId?: string
   className?: string
@@ -158,7 +150,6 @@ export function SettingsRow({
   )
 }
 
-/** "More": the rest of a hint, opened in place; kept in the page while closed (see the file's top) */
 export function More({ children, label = 'More' }: { children: ReactNode; label?: string }) {
   const [open, setOpen] = useState(false)
   return (

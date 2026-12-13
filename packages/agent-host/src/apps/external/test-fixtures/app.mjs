@@ -1,38 +1,3 @@
-/**
- * The app used by the external app runtime tests (M4 A). A real MCP server started as a real child
- * process — it imports the v2 server SDK straight from the workspace (the same shape as spike S-5's
- * app-node).
- *
- *   node app.mjs --log <jsonl> [--mode <mode>]
- *
- * --log   writes what this process saw, one JSON object per line. Tests count "how many times it
- *         started", "which methods arrived", and "what environment it received" from this file —
- *         judging by what the app actually experienced, not by anything the host says.
- * --mode  normal | crash-on-start | ignore-eof | grandchild | stubborn-grandchild | detached-grandchild | ignore-eof-detached | hold-fd3 | flood-stderr
- *         | secret-to-stderr | bad-tool-name | mediation | view | attach
- *
- * `attach` is the bundle for A-5 (attaching to a session): tools with different annotations (the
- * read-only `peek`, the mutating `poke`), a screen-only tool, `hold`, which holds open until a gate
- * (a `--gate <file>`) appears, and tools added at startup from the names listed in
- * `--extra-from <file>` (for an app whose tool list changes). `--resident` adds `pinned`, which declares
- * Claude Code's `anthropic/alwaysLoad` (#513).
- *
- * `mediation` opens the tool bundle for A-4: tools with different audiences, a tool that returns the
- * run id it received, a tool that waits for cancellation, tools that fail or die, and a tool that
- * calls the broker on fd 3. The broker client follows the template helper's own shape exactly (S-5):
- * it unrefs the fd 3 socket, and attaches the received run id back onto its own calls.
- *
- * `view` tests the shape a screen (B-3) receives: an app that keeps state in the server (a single
- * interval), a result's `structuredContent`, `isError`, and `_meta`, and a `ui://` document that
- * declares a CSP. The candidates for a fixed screen's (B-2) home also live here (`home`, `no_screen`,
- * `agent_home`, `bad_home`, `failing_home`).
- *
- * `inline` is the bundle for an in-conversation screen (B-1): an agent-facing tool that declares its
- * own screen (`ui://<app id>/main`) (`show`, `show_big` which chooses the size of its result, and
- * `hold_view` which holds open until the gate appears), a screen-less tool (`plain`), and tools that
- * impersonate someone else's screen (`spoof` in its declaration, `spoof_result` in its result — both
- * point at `ui://other/main`).
- */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import net from 'node:net'
@@ -65,24 +30,14 @@ if (MODE === 'secret-to-stderr') {
   process.stderr.write(`about to use token=${process.env.FIXTURE_SECRET}\n`)
 }
 if (MODE === 'ignore-eof' || MODE === 'ignore-eof-detached') {
-  // This timer keeps the process alive even after stdin closes — this tests the shutdown rule's "end the tree after the grace period"
   setInterval(() => {}, 1000)
 }
 if (MODE === 'hold-fd3') {
-  // fd 3 without unref — exactly the shape that kept a Node app from ending in S-5. Only once the
-  // host closes fd 3 ('end') do we close ours, and only then can the process end
   const sock = new net.Socket({ fd: 3, readable: true, writable: true })
   sock.on('end', () => sock.end())
   sock.on('error', () => {})
 }
 if (MODE === 'stubborn-grandchild') {
-  /*
-   * A grandchild that ignores SIGTERM — the app itself ends cleanly once its input closes, but this
-   * grandchild holds on against the SIGTERM the group receives. Recorded only **after** attaching its
-   * handler: measured, a grandchild still starting (state R in ps) received SIGTERM and died before it
-   * ever attached the handler. The SIGTERM it holds off is written to the log (`sigterm-held`), so a test knows the
-   * first blow came, rather than sleeping and hoping it had.
-   */
   const held = `process.on('SIGTERM', () => require('node:fs').appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ pid: process.pid, at: Date.now(), t: 'sigterm-held' }) + '\\n'))`
   const kid = spawn(process.execPath, ['-e', `${held}; process.stdout.write('ready\\n'); setInterval(() => {}, 1000)`], {
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -94,45 +49,30 @@ if (MODE === 'stubborn-grandchild') {
   })
 }
 if (MODE === 'detached-grandchild' || MODE === 'ignore-eof-detached') {
-  /*
-   * A grandchild started outside the app's own job, the way any non-Node app (Python, a shell) starts its children on
-   * Windows. Node puts a child spawned without `detached` into a job that ends it together with this process; this one
-   * is not in it, so on Windows it outlives the app unless the host collects it (#14). `ignore-eof-detached` is the same
-   * child under an app that also keeps running once its input closes, so the host has to end the tree itself (#849).
-   */
   const kid = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true, windowsHide: true })
   kid.unref()
   log({ t: 'grandchild', grandchild: kid.pid })
 }
 if (MODE === 'ignore-eof' || MODE === 'grandchild') {
-  // A grandchild in the same group — left orphaned unless the host ends the whole tree
   const kid = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
-  // So the grandchild's handle never keeps this process alive — 'grandchild' is an app that ends cleanly on its own but leaves a grandchild behind
   kid.unref()
   log({ t: 'grandchild', grandchild: kid.pid })
 }
 
-// Records the method of every incoming request — the test checks whether generation probing
-// (`server/discover`) arrived. Attached on the same tick as the SDK's own listener, so nothing the
-// SDK sees is missed here
 process.stdin.on('data', (chunk) => {
   for (const line of chunk.toString('utf8').split('\n')) {
     try {
       const m = JSON.parse(line)
       if (m.method) log({ t: 'method', method: m.method })
-    } catch {
-      // A fragmented line — this is only a tap used for counting, so it is discarded
-    }
+    } catch {}
   }
 })
 
 const RUN_META = 'centralu/runId'
 let brokerP
-/** The broker client on fd 3 — connects the first time it is called */
 function broker() {
   brokerP ??= (async () => {
     const sock = new net.Socket({ fd: 3, readable: true, writable: true })
-    // fd 3 alone must never keep the app alive — stdin's EOF is what means "end" (S-5)
     sock.unref()
     const c = new Client({ name: 'fixture-app', version: '0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } })
     await c.connect(new StdioServerTransport(sock, sock))
@@ -152,7 +92,6 @@ serveStdio(() => {
     server.registerTool('model_only', { description: 'Only for agents', ...vis(['model']) }, async () => say('model_only ran'))
     server.registerTool('app_only', { description: 'Only for views', ...vis(['app']) }, async () => say('app_only ran'))
     server.registerTool('bad_visibility', { description: 'Malformed visibility', _meta: { ui: { visibility: 'app' } } }, async () => say('should never run'))
-    // In v2, a tool with no input schema has a handler that receives only ctx
     server.registerTool('whoami', { description: 'Returns the run id this call carried' }, async (ctx) =>
       say(String(ctx.mcpReq._meta?.[RUN_META] ?? '')),
     )
@@ -170,13 +109,6 @@ serveStdio(() => {
       log({ t: aborted ? 'aborted' : 'finished', runId: ctx.mcpReq._meta?.[RUN_META] ?? null })
       return say(aborted ? 'aborted' : 'finished')
     })
-    /*
-     * A tool that calls the broker. If `args` is given, it is carried as-is (otherwise each tool has
-     * its own fixed arguments); if `timeoutMs` is given, a progress notification resets that cap
-     * (`resetTimeoutOnProgress`) — this checks whether the host keeps a waiting request alive. The
-     * result carries one line of text plus the broker's answer verbatim in `structuredContent`
-     * (isError, text, structured).
-     */
     const askBroker = (name, config) => server.registerTool(
       name,
       {
@@ -187,7 +119,6 @@ serveStdio(() => {
           tool: z.string().optional(),
           args: z.record(z.string(), z.unknown()).optional(),
           timeoutMs: z.number().optional(),
-          // Relays the broker's progress message up onto this call — what the template's helper (`centralu.agent`) does
           relay: z.boolean().optional(),
         }),
       },
@@ -197,8 +128,6 @@ serveStdio(() => {
         const c = await broker()
         const name = tool ?? 'run_agent'
         if (mode === 'run-detached') {
-          // Waits only long enough for the request to reach the broker, then answers without waiting
-          // for the result — an app whose requested work tries to outlive the run that requested it
           void c.callTool({ name, arguments: given ?? { task: 'fire and forget' }, _meta: meta }).catch(() => {})
           await new Promise((r) => setTimeout(r, 150))
           return say('detached')
@@ -230,7 +159,6 @@ serveStdio(() => {
       },
     )
     askBroker('ask_broker', { description: 'Calls the host broker on fd 3' })
-    // A read-only tool that does the same thing — even a read-only tool can request an agent and start a chain (the runs panel's signal, M4 D-6)
     askBroker('ask_broker_read', { description: 'Calls the host broker on fd 3, and changes nothing itself', annotations: { readOnlyHint: true } })
     server.registerResource('view', 'ui://fixture/view', { mimeType: 'text/html;profile=mcp-app' }, async (uri) => ({
       contents: [{ uri: uri.href, mimeType: 'text/html;profile=mcp-app', text: '<p>fixture view</p>' }],
@@ -256,9 +184,6 @@ serveStdio(() => {
       },
     )
     server.registerTool('agent_only', { description: 'Only for agents', _meta: { ui: { visibility: ['model'] } } }, async () => say('agent_only ran'))
-    // Candidates for the fixed screen's (B-2) home: a tool that declares a screen, one with no screen,
-    // a screen tool open only to agents, and one that points somewhere that is not ui://. `home`
-    // records every call — the test checks whether the host really called it
     server.registerTool('home', { description: 'Opens the slider', _meta: { ui: { resourceUri: 'ui://fixture/main' } } }, async (ctx) => {
       log({ t: 'home', runId: ctx.mcpReq._meta?.[RUN_META] ?? null })
       return state()
@@ -313,7 +238,6 @@ serveStdio(() => {
     const extraFrom = arg('extra-from')
     const extra = extraFrom && existsSync(extraFrom) ? JSON.parse(readFileSync(extraFrom, 'utf8')) : []
     for (const name of extra) server.registerTool(name, { description: `Extra tool ${name}` }, async () => say(`${name} ran`))
-    // Tools that declare how risky a write is (`tool-risk.ts`): --risks adds them, so the lists other tests count stay as they were
     if (process.argv.includes('--risks')) {
       const w = (risk, ann, extra = {}) => ({ description: `Declares ${risk}`, inputSchema: z.object({ push: z.boolean().optional() }), annotations: { readOnlyHint: false, ...ann }, _meta: { 'centralu/risk': risk, ...extra } })
       server.registerTool('note', w('local', { destructiveHint: false, openWorldHint: false }), async () => say('noted'))
@@ -324,7 +248,6 @@ serveStdio(() => {
       server.registerTool('open', w('routine', { destructiveHint: false, openWorldHint: true }, { 'centralu/askWhen': { path: '*' }, 'centralu/askUnless': { skipPrePr: '*', dryRun: true } }), async () => say('opened'))
       server.registerTool('release', { description: 'Declares nothing', annotations: { readOnlyHint: false, destructiveHint: true } }, async () => say('released'))
     }
-    // An app asking Claude Code to keep its tool loaded in every request (#513): the flag the SDK sets for `alwaysLoad`
     if (process.argv.includes('--resident')) {
       server.registerTool('pinned', { description: 'Asks to stay loaded', _meta: { 'anthropic/alwaysLoad': true } }, async () => say('pinned ran'))
     }

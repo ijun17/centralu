@@ -1,4 +1,3 @@
-/** `{turn: {id}}` — the turn/started notification and the turn/start response give it in the same shape */
 export function turnIdOf(payload: unknown): string | null {
   const turn = (payload as { turn?: { id?: unknown } } | undefined)?.turn
   return typeof turn?.id === 'string' ? turn.id : null

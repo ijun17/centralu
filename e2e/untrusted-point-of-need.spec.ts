@@ -2,14 +2,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { setup, newSession } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
-/**
- * A project the person has not trusted (#1512, #2643): what is off is said where they meet it, with the way to trust it
- * there, and the first worktree offers what a new worktree lacks.
- */
-
 const trustCalls = (page: Page) => page.evaluate(() => (window as any).__mock.trustCalls as { projectId: string; trusted: boolean }[])
 
-/** A session whose project the person then stopped trusting: no session starts in an untrusted one (#2643) */
 async function sessionThatLostTrust(page: Page): Promise<void> {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha')
@@ -24,10 +18,8 @@ test("a session of an untrusted project says its sessions can't start, and trust
 
   const notice = page.getByTestId('untrusted-notice')
   await expect(notice).toContainText("alpha is not trusted: its sessions can't start")
-  // The rest of what is off stands in the hover text, so a narrow panel keeps one line
   await expect(notice.locator('span').first()).toHaveAttribute('title', /its sessions can't start and its apps don't run/)
 
-  // The decision stays the person's: the card with the project's apps opens in place, and Trust is its answer
   const before = (await trustCalls(page)).length
   await page.getByTestId('untrusted-notice-trust').click()
   expect(await trustCalls(page)).toHaveLength(before)
@@ -59,7 +51,6 @@ test('a session in an untrusted project is refused before the press, with Trust 
   await setup(page, { projects: ['/tmp/alpha'], trusted: false })
   await openSessionDialog(page, 'alpha')
   await expect(page.getByTestId('session-untrusted')).toContainText(`Project "alpha" is not trusted: its sessions can't start`)
-  // Nothing is saved or refused by pressing: Start waits until the project is trusted
   await expect(page.getByTestId('create-session-confirm')).toBeDisabled()
   await page.getByTestId('session-untrusted-trust').click()
   await page.getByTestId('session-untrusted-trust-card-yes').click()
@@ -90,7 +81,6 @@ test('the first worktree offers the install command and the .env files as chips 
   await expect(env).toHaveText('copy .env, .env.local')
   await env.click()
   await expect(page.getByTestId('worktree-copy-files')).toHaveValue('.env, .env.local')
-  // Pressed again, it takes them out; node_modules was never offered by it
   await env.click()
   await expect(page.getByTestId('worktree-copy-files')).toHaveValue('')
 })

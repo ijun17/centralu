@@ -1,9 +1,3 @@
-/**
- * What `SessionEvents.onEvent` does, as its host sees it: every member of `SessionEventsHost` it calls, with what it passes,
- * and every event it emits, in order, for a corpus of event sequences through a whole host over the fake adapter. The log
- * names nothing private to `SessionEvents`, so it holds across a reshaping of its implementation: a reordered call, a call
- * dropped or added, or an emitted event that differs, changes the file it is compared with.
- */
 import { afterAll, describe, expect, it } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import type { SessionEventsHost } from './session-events.js'
@@ -11,15 +5,12 @@ import { type FakeHandle, managerWorld } from './manager.test-helpers.js'
 import { removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/** The projects' folder; the log shows it as `<tmp>` */
 const root = tempRoot('cc-session-events-')
 afterAll(() => removeTree(root))
 
 const MAP_WRITES: ReadonlySet<PropertyKey> = new Set(['set', 'delete', 'add', 'clear'])
-/** A change of a row's fields: not a call out, and the log shows it in the session every later line names */
 const UNLOGGED: ReadonlySet<PropertyKey> = new Set(['writeSession'])
 
-/** A value as the log shows it: ids by first appearance, times and the temp folder as placeholders, a session by its id and state */
 function shower() {
   const ids = new Map<string, string>()
   const idOf = (s: string) => {
@@ -50,7 +41,6 @@ function shower() {
   return show
 }
 
-/** The host or the modules, with every call into them written to `log`: a function member, or a method of an object member, by its path */
 function recording<T extends object>(target: T, log: string[], show: (v: unknown) => unknown, path = ''): T {
   return new Proxy(target, {
     get(t, prop) {
@@ -69,14 +59,12 @@ function recording<T extends object>(target: T, log: string[], show: (v: unknown
   })
 }
 
-/** A host whose `SessionEvents` reaches it through the recording host, a project, and a session started in it */
 async function world() {
   const w = managerWorld()
   const log: string[] = []
   const show = shower()
   const parts: SessionEventsHost = w.mgr.parts
   Reflect.set(w.mgr.events, 'host', recording(parts, log, show))
-  // The other modules it calls (`SessionsDeps.modules`), in the same log, by their path
   const modules: unknown = Reflect.get(w.mgr.events, 'modules')
   if (typeof modules !== 'function') throw new Error('no modules')
   Reflect.set(w.mgr.events, 'modules', () => recording(modules(), log, show))
@@ -88,7 +76,6 @@ async function world() {
     return { id: s.id, h }
   }
   const onEvent = (e: NormalizedEvent, from?: FakeHandle | null) => w.mgr.events.onEvent(e, from ?? null)
-  /** What one step did: the log since the last mark, under a heading */
   const marks: string[] = []
   const mark = (title: string) => {
     marks.push(`## ${title}`, ...log.splice(0))
@@ -190,10 +177,6 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     await expect(w.marks.join('\n') + '\n').toMatchFileSnapshot('./session-events.characterization-2.golden.txt')
   })
 
-  /*
-   * The state below is set straight on the sessions' parts (not through the recording host): what another part of the sessions
-   * would have set before the event, so the log holds only what `onEvent` does with it
-   */
   it('keeps what it does with a call waiting on the turn, a compaction, events of a session not made yet, and the context estimate', async () => {
     const w = await world()
     const caller = await w.start()
@@ -226,7 +209,6 @@ describe('SessionEvents.onEvent as its host sees it', () => {
     w.onEvent({ type: 'notice', sessionId: id, level: 'info', label: 'background task', text: 'dev server stopped' }, h)
     w.parts.record.unborn.set('unborn-1', [])
     w.onEvent({ type: 'message_delta', sessionId: 'unborn-1', role: 'assistant', text: 'early' })
-    // Kept for the session it belongs to, in a list the log does not see
     expect(w.parts.record.unborn.get('unborn-1')?.map((e) => e.type)).toEqual(['message_delta'])
     w.mark('a task ending a restart already named, and an event of a session not made yet')
 

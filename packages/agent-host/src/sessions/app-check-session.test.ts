@@ -9,16 +9,8 @@ import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CapturingAdapter } from '../apps/session-apps.test-helpers.js'
 
-/**
- * A session tries out the apps it edits (M4 C-3): a project's session gets the project's apps and checks the app in its
- * folder; a session whose folder holds no app checks none. The store, trust, runtime and template are all real; only the
- * adapter is fake.
- */
-
 class Handle implements SessionHandle {
-  // A different conversation per session — if it were the same, resuming would be blocked with "another session already holds that conversation"
   readonly externalId: string
-  /** The words sent to this session's agent — empty if nobody sent anything */
   readonly sent: string[] = []
   constructor(readonly sessionId: string) {
     this.externalId = `ext-${sessionId}`
@@ -35,7 +27,6 @@ class Handle implements SessionHandle {
 
 class FakeAdapter extends CapturingAdapter {
   override descriptor = { name: 'x', label: 'X', mark: 'X', install: 'x', login: 'x' }
-  /** The event sink received per session — the test emits turns in place of the tool */
   sinks = new Map<string, EventSink>()
   handles = new Map<string, Handle>()
   fail = false
@@ -98,7 +89,6 @@ afterEach(async () => {
   await removeTree(root)
 })
 
-/** A runnable app from the template in this test's project */
 function projectApp(id: string): void {
   scaffoldApp(appTemplateDir(), `${appsFolder}/${id}`, { id, name: id, description: `${id} app` })
   rt.refresh()
@@ -115,7 +105,6 @@ describe('a session tries out the apps it edits (C-3)', () => {
     expect(servers(o)).toEqual(['app-notes', 'app-other'])
     expect(o.centraluTools?.role).toBe('session')
     expect(mgr.tools.roleOf(worker.id)).toBe('session')
-    // The list the bridge (Codex) asks for is the same role's (#2231)
     const tools = (await rpc('assistant.tools', { sessionId: worker.id })) as { name: string }[]
     expect(tools.map((t) => t.name)).toEqual(['mail', 'sessions', 'app'])
   })
@@ -133,10 +122,8 @@ describe('a session tries out the apps it edits (C-3)', () => {
       isError: true,
       text: 'Not restarted: "project-board" is not in your folder. You can check only apps you can edit.\nInstead: ask a session in its project.',
     })
-    // The bridge (Codex) path goes through the same door
     const viaBridge = (await rpc('assistant.tool', { sessionId: worker.id, name: 'app', args: { action: 'check' } })) as { text: string }
     expect(viaBridge.text).toMatch(/^Restarted "notes" from the current files\. No problems\./)
-    // Two in the folder and none named (#2790): refused with their ids, not as if there were none; named, it is checked
     projectApp('todo')
     const two = await mgr.assistantSlot.runCentraluTool(worker.id, 'app', { action: 'check', args: {} })
     expect(two).toEqual({ isError: true, text: 'Not restarted: 2 apps are in your folder ("notes", "todo"). Name the one to check: app(action="check", args={app: "notes"}).' })

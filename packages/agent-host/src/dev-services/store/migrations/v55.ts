@@ -1,28 +1,13 @@
 import { MigrationRange, type MigrationStep } from './context.js'
 
-/** The words an ask_project task opened with before #617 (`askFrame`), which mark a session another project asked for */
 const ASK_PROJECT_MARK = "through Centralu's ask_project"
 
-/** The migration steps from v55, in order. The rule they follow is written above `migrationSteps` in `index.ts` */
 export class StepsV55 extends MigrationRange {
   steps(): MigrationStep[] {
     return [
       {
         to: 55,
         breaksOlderReaders: false,
-        /**
-         * Old cross-project ownership goes (#614, #844): `asked_by_session_id` names only the session that started this one in its
-         * own project (start_agent), so a row naming an asker in another project (ask_project, #371) is cleared, leaving an ordinary
-         * session of its project (who asked stays in the conversation's `from`). Such a row is told apart case by case:
-         *   - an asker listed with a project: cleared when that project is not the row's;
-         *   - an asker in the trash: the same, with the project its trash record keeps (a trashed row's `project_id` is
-         *     null), a record with none counting as no project;
-         *   - otherwise (purged, or listed with no project, as the Assistant is): cleared when the row's first message
-         *     is the task that asker sent, framed as ask_project framed it.
-         *
-         * Expand only (#292): null reads as "nobody asked" in every build. A row a build up to beta.20 writes with the
-         * cross-project meaning after this step keeps its "asked by" mark, as that build shows it anyway.
-         */
         run: () => {
           const cols = new Set(this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(sessions)`).all().map((c) => c.name))
           if (!['asked_by_session_id', 'deleted_at', 'trash'].every((c) => cols.has(c))) return
@@ -49,13 +34,7 @@ export class StepsV55 extends MigrationRange {
       },
       {
         to: 56,
-        // Drops `usage_facts`: an older schema.sql recreates it empty, and builds up to beta.10 still ran DELETE FROM it
         breaksOlderReaders: true,
-        /**
-         * The unused usage aggregate goes (#423): no build ever wrote a row, and no release since #420 names it, which is
-         * the "one release later" that §5.1 rule 2 asks for. `schema.sql` does not create it either, so a new store and a
-         * migrated one end with the same tables. `IF EXISTS` because a fresh store never had the table.
-         */
         run: () => {
           this.db.exec(`DROP TABLE IF EXISTS usage_facts`)
         },
@@ -63,20 +42,8 @@ export class StepsV55 extends MigrationRange {
       {
         to: 57,
         breaksOlderReaders: false,
-        /**
-         * An app-agent run keeps its own record (#378). `app_runs` gains the app's request, the agent's answer and its
-         * structured output for a run_agent row (masked like the rest of the row). A session the run stood up is
-         * deleted once the run ends cleanly; what it said is copied first into `app_run_records` (one row per run, with
-         * what the trash lists), `app_run_messages` (its conversation, the same columns as `messages`) and
-         * `app_run_subagent_messages` (its subagents' steps, as `subagent_messages` keeps them, #222). None points at
-         * `sessions`: the record outlives the session, the run log line and the project.
-         *
-         * **Expand only (#292's rule).** Nullable columns and new tables, which an older build never reads. An older
-         * build that purges a session still deletes its `app_runs` rows, as it always did; this build clears the link.
-         */
         run: () => {
           const cols = new Set(this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(app_runs)`).all().map((c) => c.name))
-          // A store without the run log (a test's partial schema) gets it from its own step; the columns go with it there
           if (cols.size > 0) {
             if (!cols.has('request')) this.db.exec(`ALTER TABLE app_runs ADD COLUMN request TEXT`)
             if (!cols.has('answer')) this.db.exec(`ALTER TABLE app_runs ADD COLUMN answer TEXT`)

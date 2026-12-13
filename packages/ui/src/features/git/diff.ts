@@ -1,23 +1,12 @@
-// A diff's text split the way the screen draws it, apart from the component so "the line on screen" is testable: a
-// diff's row is a file's line only after `@@ -a,b +c,d @@` and the lines surviving in the new file below it are counted.
-
 type DiffRowKind = 'file' | 'add' | 'del' | 'hunk' | 'ctx'
 export type DiffRow = { readonly kind: DiffRowKind; readonly marker: string; readonly body: string }
 
-/** Where the top of the screen currently is in the diff — the name for the band and the line number to hand to the IDE */
 export type DiffPlace = {
-  /** The b/ side path from `diff --git`. null for a single-file diff with no header */
   readonly file: string | null
-  /** The name to draw in the band. `before → after` if the name changed */
   readonly label: string | null
-  /** Line number in the new file. undefined if no hunk header was found */
   readonly line?: number
 }
 
-/**
- * A line split as drawn: the marker in its own span, `body` the rest, so the copy can rejoin them. A blanket
- * `replace(/^[+-]/, '')` would cut a dash from every `--- a/foo`, which is a context line here.
- */
 export function toDiffRow(line: string): DiffRow {
   const kind: DiffRowKind = line.startsWith('diff --git ')
     ? 'file'
@@ -29,7 +18,6 @@ export function toDiffRow(line: string): DiffRow {
           ? 'hunk'
           : 'ctx'
   const marked = kind === 'add' || kind === 'del'
-  // The clipboard gets the ASCII marker. The screen gets the typographic one, in GitPanel.
   return { kind, marker: marked ? line.charAt(0) : '', body: marked ? line.slice(1) : line }
 }
 
@@ -54,20 +42,11 @@ function hunkNewStart(body: string): number | null {
   return m ? Number(m[1]) : null
 }
 
-/**
- * Whether the row survives in the new file. A line removed with `-` is not counted, and
- * `\ No newline at end of file` is a note git attaches, not a line — counting it would throw
- * every hunk off by one.
- */
 function onNewSide(row: DiffRow): boolean {
   if (row.kind === 'add') return true
   return row.kind === 'ctx' && !row.body.startsWith('\\ ')
 }
 
-/**
- * Which file, and which line of it, row `index` is. One backward scan: the first hunk header met is the line's base,
- * the `diff --git` further back the file, and only lines surviving in the new file are counted on the way.
- */
 export function diffPlaceAt(rows: readonly DiffRow[], index: number): DiffPlace {
   if (rows.length === 0) return { file: null, label: null }
   const at = Math.min(Math.max(index, 0), rows.length - 1)

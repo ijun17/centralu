@@ -11,6 +11,4 @@ describe('rpcError (#850)', () => {
     expect({ code: away.code, retryable: away.retryable, data: away.data }).toEqual({ code: 'internal', retryable: true, data: { machine: 'm1' } })
     expect({ message: sessionNotFound('s-1').message, code: sessionNotFound('s-1').code }).toEqual({ message: 'Session not found: s-1', code: 'session_not_found' })
   })
-
-  // That none is assembled by hand is the lint rule `guard/no-hand-coded-error` (tooling/eslint-guards.js, #1606)
 })

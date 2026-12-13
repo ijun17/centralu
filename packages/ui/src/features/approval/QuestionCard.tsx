@@ -4,14 +4,6 @@ import { Button } from '../../components/Button.js'
 import { useStore } from '../../store/store.js'
 import { WaitingCard, WaitingFooter } from '../../components/WaitingCard.jsx'
 
-// AskUserQuestion: the answer is content for the model, not whether something runs, so apart from the approval card.
-// Nothing is truncated: a cut option cannot be answered. Several questions are tabs, not a stack (#8): stacked, they
-// outgrow a panel and push Answer below everything.
-
-/**
- * A click is the whole answer for exactly one single-choice question (#543 item 5): Answer would be a second decision
- * (`M P B B`, 2.6 s). Several questions, or a multiple-choice one, keep Answer.
- */
 export function answersOnPick(questions: Question[]): boolean {
   return questions.length === 1 && !questions[0]!.multiSelect
 }
@@ -27,13 +19,10 @@ export function QuestionCard({
 }) {
   const answer = useStore((s) => s.answerQuestion)
   const [picked, setPicked] = useState<Record<number, string[]>>({})
-  // The free-form slot, ours to draw: the tool's schema says "There should be no 'Other' option, that will be provided
-  // automatically."
   const [otherOn, setOtherOn] = useState<Record<number, boolean>>({})
   const [otherText, setOtherText] = useState<Record<number, string>>({})
   const [active, setActive] = useState(0)
   const [sending, setSending] = useState(false)
-  // Gates every send: two clicks (or click and Enter) before a re-render would both read `sending` as false
   const inFlight = useRef(false)
 
   const toggle = (qi: number, label: string, multi: boolean) => {
@@ -42,7 +31,6 @@ export function QuestionCard({
       if (!multi) return { ...p, [qi]: [label] }
       return { ...p, [qi]: cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label] }
     })
-    // On a single-select question, the free-form slot and the options push each other out
     if (!multi) setOtherOn((o) => ({ ...o, [qi]: false }))
   }
 
@@ -51,13 +39,11 @@ export function QuestionCard({
     if (!multi) setPicked((p) => ({ ...p, [qi]: [] }))
   }
 
-  /** Picked plus typed */
   const answersFor = (qi: number): string[] => {
     const typed = otherOn[qi] ? (otherText[qi] ?? '').trim() : ''
     return [...(picked[qi] ?? []), ...(typed ? [typed] : [])]
   }
 
-  // All or nothing: sent half, the model invents the rest
   const answered = questions.map((_, i) => answersFor(i).length > 0)
   const ready = answered.every(Boolean)
   const tabbed = questions.length > 1
@@ -86,8 +72,6 @@ export function QuestionCard({
     )
   }
 
-  // A quick pick is recorded first, so a failed send still shows it; one made while an answer is in flight is ignored.
-  // "Other" never comes here: it opens the field, and Answer sends it.
   const pick = (qi: number, label: string, multi: boolean) => {
     if (quick) {
       if (inFlight.current) return
@@ -106,9 +90,6 @@ export function QuestionCard({
     >
 
       {tabbed && (
-        /*
-          The evidence panel's tab shapes; a tab's dot says whether it is answered, without visiting it.
-        */
         <nav
           className="mt-2 flex items-center gap-0.5 border-b border-line px-2 pb-1"
           data-testid="question-tabs"
@@ -136,9 +117,6 @@ export function QuestionCard({
 
       <div className="mt-2 flex flex-col gap-3 px-3">
         {questions.map((q, qi) =>
-          /*
-            An inactive tab renders nothing; its half-typed answer lives in this card's state, so a peek loses nothing.
-          */
           tabbed && qi !== active ? null : (
             <div key={qi} className="flex flex-col gap-1.5">
               <div className="flex items-baseline gap-2">
@@ -148,7 +126,6 @@ export function QuestionCard({
                   </span>
                 )}
                 <span className="text-md leading-tight text-ink">{q.question}</span>
-                {/* Known before pressing, not after */}
                 {q.multiSelect && <span className="shrink-0 text-2xs text-ink-faint">multiple allowed</span>}
               </div>
               <div className="flex flex-col gap-1">
@@ -167,7 +144,6 @@ export function QuestionCard({
                       }`}
                     >
                       <div className="text-sm text-ink">{o.label}</div>
-                      {/* The description is the grounds for the choice — never folded, never cut */}
                       {o.description && (
                         <div className="mt-0.5 text-xs leading-tight text-ink-faint">{o.description}</div>
                       )}
@@ -175,7 +151,6 @@ export function QuestionCard({
                   )
                 })}
 
-                {/* An answer not offered */}
                 <button
                   type="button"
                   data-testid="question-other"

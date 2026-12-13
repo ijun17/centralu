@@ -8,11 +8,6 @@ import { SYSTEM_END_FILE, SYSTEM_END_TAIL_MS, SystemEndNotice, askSystemStopping
 const { files } = realOs()
 const join = (...parts: string[]) => realOs().paths.path.join(...parts)
 
-/*
- * #1397: a host writes that the system is ending when it is told so, and nothing else; the next start reads it. These are the
- * notice's rules; sessions/system-end.test.ts is what a start does with it, host-process-system-end.test.ts the real host.
- */
-
 const notice = () => {
   let t = 1_000
   const written: (SystemEnd | null)[] = []
@@ -90,7 +85,6 @@ describe('the notice in the data folder', () => {
 
 describe('asking whether the system is ending', () => {
   const queries = systemStoppingQueries('linux')
-  /** A run whose answers are given per query, `null` for one that never answers; the children it started, and those it was told to end */
   const runs = (answers: Record<string, string | null>) => {
     const killed: string[] = []
     const run = (_command: string, args: readonly string[], options: { onChild: (child: { kill(): boolean }) => void }) => {

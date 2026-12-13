@@ -10,18 +10,6 @@ import { later, type Later } from '../kernel/later.js'
 import { SessionAppsHub, type AppSessionKey, type LinkedApprove } from './session-apps.js'
 import { attachWorld, type AttachWorld } from './session-apps.test-helpers.js'
 
-/**
- * Which session receives which app (M4 A-5, decision 4) — verified against a real runtime and
- * real app processes.
- *
- *   a project's session    that project's apps, only if the project is trusted
- *   assistant           only the user-folder apps
- *   an unattached app      an invalid manifest, an untrusted project, an app halted after repeated failures
- *
- * And when that set changes (an app comes or goes, trust flips, the tool list changes), the
- * attached side hears about it.
- */
-
 let w: AttachWorld
 let hub: SessionAppsHub
 
@@ -36,7 +24,6 @@ beforeEach(() => {
   w.plant('p2', 'other')
   w.plant('user', 'helper')
   w.rt.refresh()
-  // So an unmatched call (B-1) is not waited on for long — the production value is 5 seconds
   hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 300 })
 })
 
@@ -48,13 +35,9 @@ afterEach(async () => {
 describe('decision 4 — which apps attach', () => {
   it('a project session receives only its own trusted project\'s apps, and the Assistant receives only user-folder apps', () => {
     expect(servers(worker('p1'))).toEqual(['app-notes', 'app-tasks'])
-    // A coordinating session is a project session too — the split is by project, not by kind
     expect(servers({ id: 'c1', kind: 'coordinator', projectId: 'p1' })).toEqual(['app-notes', 'app-tasks'])
-    // An untrusted project's apps do not attach to that project's sessions either
     expect(servers(worker('p2'))).toEqual([])
-    // User-folder apps go only to the Assistant — a project's apps never go to the Assistant
     expect(servers(ORCH)).toEqual(['app-helper'])
-    // A session with no project (and that is not the Assistant) receives nothing
     expect(servers(worker(null))).toEqual([])
   })
 
@@ -65,7 +48,6 @@ describe('decision 4 — which apps attach', () => {
     const a = hub.attach(worker('p1'))
     expect(a.current().map((x) => x.server)).toEqual(['app-broken', 'app-notes'])
 
-    // The fixture dies the moment it starts up — maxFailures is 1, so it halts after just one
     await w.rt.tools({ projectId: 'p1', appId: 'broken' }).catch(() => {})
     await kit.until(() => a.current().map((x) => x.server).join(), (n) => n === 'app-notes')
 
@@ -85,13 +67,11 @@ describe('whether a session can reach an app, and why not (#308, apps.reach)', (
     expect(hub.reach(worker('p1'), { projectId: 'p2', appId: 'other' })).toEqual(elsewhere)
     expect(hub.reach(ORCH, notes)).toEqual(elsewhere)
     expect(hub.reach(worker(null), { projectId: null, appId: 'helper' })).toEqual(elsewhere)
-    // A session that gets no apps at all (one an app stood up)
     expect(hub.reach(null, notes)).toEqual(elsewhere)
     expect(hub.reach(worker('p1'), { projectId: 'p1', appId: 'gone' })).toEqual({ reachable: false, reason: 'unavailable' })
   })
 
   it('an app the session would be given says what stops it: the project\'s trust, then the app\'s own state', () => {
-    // p2 is untrusted: its own session is told so, not that the app belongs elsewhere
     expect(hub.reach(worker('p2'), { projectId: 'p2', appId: 'other' })).toEqual({ reachable: false, reason: 'untrusted' })
     writeFileSync(join(w.roots.p1, '.centralu', 'apps', 'tasks', MANIFEST_FILE), '{ not json')
     w.rt.refresh()
@@ -99,10 +79,6 @@ describe('whether a session can reach an app, and why not (#308, apps.reach)', (
   })
 })
 
-/**
- * The session's apps are counted again at each read (#2231): the `app` tool lists and calls what the session has at that
- * moment, so nothing is announced to an adapter, and an app that comes or goes mid-session is there, or gone, at once.
- */
 describe("the session's apps as they come and go", () => {
   it('current() follows an app folder appearing and disappearing', async () => {
     const a = hub.attach(worker('p1'))
@@ -138,12 +114,10 @@ describe('the tool list', () => {
   it('is unknown at first (null), and reads only the agent tools by spinning up the app the first time it is needed — descriptions and annotations pass through unchanged', async () => {
     const a = hub.attach(worker('p1'))
     expect(a.current().find((x) => x.server === 'app-notes')?.tools).toBeNull()
-    // Attaching alone does not spin up the app (performance budget: zero app processes while nothing is happening)
     expect(w.records('notes').filter((r) => r.t === 'start')).toEqual([])
 
     const tools = await a.tools('app-notes')
     const names = tools.map((t) => t.name).sort()
-    // app_only is UI-only — it never appears in the agent's list. run_status is a tool the host added
     expect(names).toEqual(['echo', 'hold', 'peek', 'poke', 'run_status'])
     expect(tools.find((t) => t.name === 'peek')).toMatchObject({
       title: 'Peek',
@@ -155,7 +129,6 @@ describe('the tool list', () => {
       properties: { to: { type: 'number', description: 'the new value' } },
     })
 
-    // The list read is remembered — even after the app goes down, the next session knows the list without spinning the app up
     await w.rt.restart({ projectId: 'p1', appId: 'notes' })
     const b = hub.attach(worker('p1', 'w2'))
     expect(b.current().find((x) => x.server === 'app-notes')?.tools?.map((t) => t.name).sort()).toEqual(names)
@@ -171,7 +144,7 @@ describe('the tool list', () => {
 
     writeFileSync(extra, JSON.stringify(['added_later']))
     await w.rt.restart({ projectId: 'p1', appId: 'grows' })
-    await a.tools('app-grows') // returns the remembered list — spinning the app up happens on the next need
+    await a.tools('app-grows')
     await w.rt.tools({ projectId: 'p1', appId: 'grows' }, 'model')
     expect(a.current().find((x) => x.server === 'app-grows')?.tools?.map((t) => t.name)).toContain('added_later')
   })
@@ -199,7 +172,6 @@ describe('calling', () => {
 
   it('an unattached app cannot be called even by its known name — it never reaches the runtime', async () => {
     const a = hub.attach(worker('p1'))
-    // another project's app, a user-folder app
     for (const server of ['app-other', 'app-helper']) {
       const out = await a.call(server, 'echo', { text: 'x' })
       expect(out.isError).toBe(true)
@@ -219,13 +191,6 @@ describe('calling', () => {
   })
 })
 
-/**
- * Joining a call to its conversation card (M4 B-1). The in-conversation UI stands beneath that
- * call's card — the attachment decides which card that is. If the adapter gives an id, that is
- * it; otherwise it is joined by the call start the adapter saw (`noteCall`) and by matching
- * (server, tool, args), in the order they arrived. The two notifications come by different paths
- * (Codex's stdout, the bridge's WebSocket), so it must work whichever one arrives first.
- */
 describe('joining a call to its card id (B-1)', () => {
   const heard = () => {
     const calls: { tool: string; callId: Promise<string | null> }[] = []
@@ -275,7 +240,6 @@ describe('joining a call to its card id (B-1)', () => {
     hub = new SessionAppsHub(w.rt, { texts: APP_CALL_TEXTS, runStatus: RUN_STATUS_SPEC, toolListWaitMs: 10_000, callJoinWaitMs: 100 })
     const calls = heard()
     const a = hub.attach(worker('p1'))
-    // A start with a different tool or different args is not a match for this call
     a.noteCall('item-x', 'app-notes', 'peek', {})
     a.noteCall('item-y', 'app-notes', 'poke', { to: 99 })
     const out = await a.call('app-notes', 'poke', { to: 6 })
@@ -284,10 +248,6 @@ describe('joining a call to its card id (B-1)', () => {
   })
 })
 
-/**
- * The person's say on an app call (#2231, decision 5): decided by the host at the call, with its arguments, the same on every
- * CLI. A read never asks; otherwise every preset but `auto` asks, whatever the person's own CLI settings (owner 12-06).
- */
 describe("the person's say on an app call, at the call (#2231)", () => {
   type Asked = { sessionId: string; raw: string; about: string | undefined; signal: AbortSignal }
   let asked: Asked[]
@@ -333,7 +293,6 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     })
   }
 
-  // Owner 12-06 review: a call no session made itself, made for one, is decided by that session's preset on the one call path
   it("an inline view's call in a session is decided by that session's preset; a screen the person opened runs unasked", async () => {
     const notes = { projectId: 'p1', appId: 'notes' }
     for (const p of ['ask', 'auto'] as const) {
@@ -354,7 +313,6 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     const notes = { projectId: 'p1', appId: 'notes' }
     let parent = ''
     const holding = w.rt.call(notes, 'hold', {}, { kind: 'session', sessionId: 'sess-chain' }, { onRun: (id) => (parent = id) })
-    // The app has the call: its run is open for a call it makes in turn
     await kit.until(() => w.records('notes'), (recs) => recs.some((r) => (r as { t?: string }).t === 'holding'))
     answer = 'deny'
     expect(await w.rt.call(notes, 'poke', { to: 9 }, { kind: 'app', parentRunId: parent })).toMatchObject({ status: 'rejected', error: 'The person denied this call. Nothing ran.' })
@@ -363,7 +321,6 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     await holding
   })
 
-  // Owner 12-06 (review D2): a chain under a linked host's session is decided by that session's own host, as one of its own sessions' calls
   it("a chain a linked host's session started is asked of that session's own host, never run unasked here; one that does not know the ask refuses it", async () => {
     const notes = { projectId: 'p1', appId: 'notes' }
     let parent = ''
@@ -414,7 +371,6 @@ describe("the person's say on an app call, at the call (#2231)", () => {
     const missing = await a.call('app-notes', 'nope', {})
     expect(JSON.stringify(missing.content)).toContain('notes has no tool \\"nope\\". Nothing ran.')
     expect(asked).toEqual([])
-    // The unknown tool reached the runtime, which refused it and kept the row: the app's runs show what the agent tried
     expect(w.rt.runs({ projectId: 'p1', appId: 'notes' }).map((r) => `${r.tool} ${r.status}`)).toEqual(['nope rejected'])
   })
 

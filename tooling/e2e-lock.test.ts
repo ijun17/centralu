@@ -1,8 +1,3 @@
-/**
- * The e2e lock (tooling/e2e-lock.ts, tooling/with-e2e-lock.ts; #1632). It is in the OS layer, so this runs on every OS:
- * the unit cases with the OS's answers replaced, and the real ones (two runners at once, a holder killed, a run in another
- * time zone and locale) with real processes, which on Windows ask PowerShell for a start time and on Linux read `/proc`.
- */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -52,14 +47,10 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-/** A probe over a table of live processes: pid → start stamp */
 const probeOf = (live: Record<number, Started>): Probe => ({ alive: (pid) => pid in live, startOf: (pid) => live[pid] ?? null })
 const holder = (pid: number, started: Started | null, extra: Partial<Holder> = {}): Holder => ({ pid, started, at: 1_000, command: 'playwright test', cwd: '/work', ...extra })
-/** Writes a lock file by hand: this holder as the given generation */
 const write = (h: unknown, gen = 1) => writeFileSync(`${file}.${gen}`, JSON.stringify(h))
-/** What is in the lock folder that belongs to the lock (its generations and any private file) */
 const lockFiles = () => readdirSync(dir).filter((n) => n.startsWith('lock.json')).sort()
-/** The holder of the lock now: the highest generation */
 const top = () => {
   const all = generations(file)
   const g = all[all.length - 1]
@@ -72,8 +63,6 @@ const taken = (r: Attempt) => {
 
 describe('where the lock is and how a start time is asked', () => {
   it('is one fixed file: /tmp on POSIX and ProgramData on Windows, whatever TMPDIR and TEMP say, or the file E2E_LOCK_FILE names', () => {
-    // $TMPDIR is per user on macOS and unset under ssh and cron; %TEMP% is what a shell or a sandbox sets for itself. Neither
-    // can be where a machine-wide lock is, and `os.tmpdir()` reads both from the real environment, so they are set here
     const keep = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP }
     try {
       process.env.TMPDIR = join(dir, 'per-user-tmp')
@@ -106,9 +95,7 @@ describe('where the lock is and how a start time is asked', () => {
     expect(processStartTime(7, ask('Mon Oct 26 10:00:00 2026'), 'linux', noProc)).toBe(Date.UTC(2026, 9, 26, 10, 0, 0))
     expect(asked[0]).toEqual({ file: 'ps', args: ['-o', 'lstart=', '-p', '7'], env: PS_ENV })
     expect(PS_ENV).toEqual({ LC_ALL: 'C', TZ: 'UTC0' })
-    // A day below ten is padded with a space
     expect(processStartTime(7, ask('Tue Oct  6 09:05:01 2026'), 'darwin')).toBe(Date.UTC(2026, 9, 6, 9, 5, 1))
-    // Windows: the integer PowerShell printed
     expect(processStartTime(7, ask('1793069759858'), 'win32')).toBe(1793069759858)
     expect(processStartTime(7, ask('not a number'), 'win32')).toBeNull()
     expect(processStartTime(7, ask(null), 'win32')).toBeNull()
@@ -120,20 +107,17 @@ describe('where the lock is and how a start time is asked', () => {
     expect(parseLstart('Mon Oct 26 10:00:00 2026')).toBe(Date.UTC(2026, 9, 26, 10, 0, 0))
   })
   it('on Linux is the start tick from /proc with the boot id, which a stepped clock does not move, and ps only when /proc cannot be read', () => {
-    // The name can hold spaces and brackets: the fields are counted from the last `)`
     const stat = '123 (my (odd) name) S 1 123 123 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 987654 1234567 89 18446744073709551615'
     const proc = (path: string) => (path === '/proc/123/stat' ? stat : path === '/proc/sys/kernel/random/boot_id' ? 'b00t-1d\n' : null)
     expect(procStamp(123, proc)).toBe('b00t-1d:987654')
     expect(procStamp(124, proc)).toBeNull()
     expect(procStamp(123, (p) => (p.endsWith('boot_id') ? '' : stat))).toBeNull()
     expect(procStamp(123, () => '123 (x) S 1 2')).toBeNull()
-    // `ps` is not asked at all, and the clock is not read: the answer is the same at any time
     const noPs = () => {
       throw new Error('ps must not be asked')
     }
     expect(processStartTime(123, noPs, 'linux', proc)).toBe('b00t-1d:987654')
     expect(processStartTime(123, () => 'Mon Oct 26 10:00:00 2026', 'linux', () => null)).toBe(Date.UTC(2026, 9, 26, 10, 0, 0))
-    // macOS and Windows record the creation time, an absolute time; they are not asked for ticks
     expect(processStartTime(123, () => 'Mon Oct 26 10:00:00 2026', 'darwin', proc)).toBe(Date.UTC(2026, 9, 26, 10, 0, 0))
     if (process.platform === 'linux') expect(processStartTime(process.pid)).toMatch(/^[0-9a-f-]+:\d+$/)
   })
@@ -151,7 +135,6 @@ describe('where the lock is and how a start time is asked', () => {
       const started = processStartTime(process.pid)
       expect(started).not.toBeNull()
       if (typeof started === 'number') {
-        // About when this process started
         expect(Math.abs(started - (Date.now() - process.uptime() * 1000))).toBeLessThan(120_000)
       }
       for (const [tz, locale] of [
@@ -197,21 +180,16 @@ describe('when a holder is gone', () => {
     const probe = probeOf({ 10: 10 * HOUR, 11: 20 * HOUR })
     expect(procGone({ pid: 10, started: 10 * HOUR }, probe)).toBe(false)
     expect(procGone({ pid: 12, started: 10 * HOUR }, probe)).toBe(true)
-    // The id was reused
     expect(procGone({ pid: 11, started: 10 * HOUR }, probe)).toBe(true)
-    // The same second, read twice, is the same process
     expect(procGone({ pid: 10, started: 10 * HOUR + 1000 }, probe)).toBe(false)
-    // A start time that was not known when it was written, or cannot be read now, never makes a live process gone
     expect(procGone({ pid: 10, started: null }, probe)).toBe(false)
     expect(procGone({ pid: 10, started: 10 * HOUR }, { alive: () => true, startOf: () => null })).toBe(false)
   })
   it('compares a Linux stamp whole, and a stamp with a time as never gone because the two cannot be compared', () => {
     const probe = probeOf({ 10: 'boot-a:500' })
     expect(procGone({ pid: 10, started: 'boot-a:500' }, probe)).toBe(false)
-    // Another start tick, or another boot: the id was reused
     expect(procGone({ pid: 10, started: 'boot-a:501' }, probe)).toBe(true)
     expect(procGone({ pid: 10, started: 'boot-b:500' }, probe)).toBe(true)
-    // A stamp written where /proc could not be read, read where it can (or the other way): the process is alive, so it is held
     expect(procGone({ pid: 10, started: 10 * HOUR }, probe)).toBe(false)
     expect(procGone({ pid: 11, started: 'boot-a:500' }, probeOf({ 11: 10 * HOUR }))).toBe(false)
   })
@@ -222,7 +200,6 @@ describe('when a holder is gone', () => {
     expect(holderGone(withChild(20), probe)).toBe(false)
     expect(holderGone(withChild(21), probe)).toBe(true)
     expect(holderGone(holder(20, 5 * HOUR), probe)).toBe(false)
-    // A child named before its start time is known is held while it lives
     expect(holderGone(holder(10, 1 * HOUR, { child: { pid: 20, started: null } }), probe)).toBe(false)
   })
   it('asks for a start time once per process, again after a minute or after the process was seen gone', () => {
@@ -236,7 +213,6 @@ describe('when a holder is gone', () => {
     now = 61_000
     procGone({ pid: 5, started: 3 * HOUR }, probe)
     expect(asked).toBe(2)
-    // The process dies and its id is used again: the new one is asked about
     live.delete(5)
     expect(procGone({ pid: 5, started: 3 * HOUR }, probe)).toBe(true)
     live.add(5)
@@ -287,14 +263,12 @@ describe('taking the lock', () => {
     expect(r).toMatchObject({ ok: false, holder: 'unreadable', path: `${file}.1` })
     expect(readFileSync(`${file}.1`, 'utf8')).toBe('not json')
     expect(waitingLine('unreadable', `${file}.1`)).toContain('delete it if no run holds it')
-    // A stamp in a form this host does not make names a process all the same: the holder is read, and is held while its process lives
     write({ pid: 1, started: 'Mon Oct 26 10:00:00 2026', at: 1, command: 'x', cwd: '/' })
     expect(tryAcquire(file, holder(2, 2 * HOUR), probeOf({ 1: 1 * HOUR, 2: 2 * HOUR }))).toMatchObject({ ok: false, holder: { pid: 1 } })
   })
   it('gives back only its own lock', () => {
     const live = probeOf({ 1: 1 * HOUR, 2: 2 * HOUR })
     const first = taken(tryAcquire(file, holder(1, 1 * HOUR), live))
-    // The file now names someone else (this one was taken over after it was thought gone)
     write(holder(2, 2 * HOUR))
     first.release()
     expect(top()).toMatchObject({ pid: 2 })
@@ -311,7 +285,7 @@ describe('taking the lock', () => {
   it('leaves no private files behind', () => {
     write(holder(1, 1 * HOUR))
     taken(tryAcquire(file, holder(2, 2 * HOUR), probeOf({ 2: 2 * HOUR })))
-    taken(tryAcquire(file, holder(4, 4 * HOUR), probeOf({ 4: 4 * HOUR }))) // takes over from 2, which is not in this table
+    taken(tryAcquire(file, holder(4, 4 * HOUR), probeOf({ 4: 4 * HOUR })))
     expect(lockFiles()).toEqual(['lock.json.3'])
   })
 
@@ -321,7 +295,6 @@ describe('taking the lock', () => {
     it('lets one take it and the others see its lock, whoever looked first (three runs, all of which judged the holder gone before any of them took it)', () => {
       write(holder(1, 1 * HOUR))
       const results: Record<string, Attempt> = {}
-      // C judged holder 1 gone and is about to take it; before it does, B judged it too and is about to; before that, A takes it
       const c = tryAcquire(file, holder(4, 4 * HOUR), live, {
         afterJudged: () => {
           results.b = tryAcquire(file, holder(3, 3 * HOUR), live, {
@@ -334,7 +307,6 @@ describe('taking the lock', () => {
       expect(results.a).toMatchObject({ ok: true })
       expect(results.b).toMatchObject({ ok: false, holder: { pid: 2 } })
       expect(c).toMatchObject({ ok: false, holder: { pid: 2 }, tookOver: [] })
-      // A's lock was not moved, and is the only one
       expect(top()).toMatchObject({ pid: 2, started: 2 * HOUR })
       expect(lockFiles()).toEqual(['lock.json.2'])
     })
@@ -344,13 +316,11 @@ describe('taking the lock', () => {
       const late = tryAcquire(file, holder(5, 5 * HOUR), live, {
         afterJudged: (judged) => {
           if (judged?.pid !== 1) return
-          // Run 2 takes it over and gives it back; nothing is left, so run 3 makes generation 1 again, and it is live
           taken(tryAcquire(file, holder(2, 2 * HOUR), live)).release()
           expect(lockFiles()).toEqual([])
           taken(tryAcquire(file, holder(3, 3 * HOUR), live))
         },
       })
-      // The late run made generation 2, saw a live lock below it, and withdrew
       expect(late).toMatchObject({ ok: false, holder: { pid: 3 } })
       expect(lockFiles()).toEqual(['lock.json.1'])
       expect(top()).toMatchObject({ pid: 3 })
@@ -367,8 +337,6 @@ describe('taking the lock', () => {
     })
 
     it('does not hold a lock below a file that names no holder (the empty instant of a lock made without a hard link): that file is the lock', () => {
-      // The check on a higher generation is for this case alone: a live holder above is refused by the liveness test and a
-      // dead one is removed with the stale files, but a file that cannot be read is skipped by both
       write(holder(1, 1 * HOUR))
       const late = tryAcquire(file, holder(5, 5 * HOUR), live, {
         afterJudged: (judged) => {
@@ -376,7 +344,6 @@ describe('taking the lock', () => {
         },
       })
       expect(late).toMatchObject({ ok: false, holder: 'unreadable', path: expect.stringContaining('lock.json.5') })
-      // Nothing of ours is left below the file
       expect(lockFiles()).toEqual(['lock.json.1', 'lock.json.5'])
     })
   })
@@ -389,11 +356,9 @@ describe('taking the lock', () => {
         const live = probeOf({ 1: 1 * HOUR, 2: 2 * HOUR })
         const first = tryAcquire(spelled, holder(1, 1 * HOUR), live)
         expect(first.ok, spelled).toBe(true)
-        // Another spelling of the same file sees it as held, and its holder
         expect(tryAcquire(file, holder(2, 2 * HOUR), live), spelled).toMatchObject({ ok: false, holder: { pid: 1 } })
         taken(first).release()
         expect(lockFiles(), spelled).toEqual([])
-        // A holder that is gone is taken over through the same spelling
         write(holder(9, 9 * HOUR))
         const over = tryAcquire(spelled, holder(2, 2 * HOUR), live)
         expect(over.ok, spelled).toBe(true)
@@ -409,7 +374,6 @@ describe('taking the lock', () => {
         throw Object.assign(new Error('EISDIR: illegal operation on a directory, link'), { code: 'EISDIR' })
       }
       expect(() => tryAcquire(file, holder(1, 1 * HOUR), probeOf({ 1: 1 * HOUR }), { link: eisdir })).toThrow(/cannot create the lock .*lock\.json\.1 \(EISDIR\): the folder must support hard links/)
-      // No private file is left behind, and nothing is held
       expect(lockFiles()).toEqual([])
     })
     it('writes the lock in one call on a folder that refuses hard links in the ways it knows', () => {
@@ -429,17 +393,14 @@ describe('naming the child', () => {
     const answers: (Started | null)[] = [null, null, 7 * HOUR]
     let asked = 0
     const first = trackChild(held, 9, { ask: () => Promise.resolve(answers[asked++] ?? null), alive: () => true, retryMs: 1 })
-    // Before the first answer, before anything is awaited: the child is in the lock
     expect(top()).toMatchObject({ pid: 1, child: { pid: 9, started: null } })
     await first
     expect(asked).toBe(3)
     expect(top()).toMatchObject({ child: { pid: 9, started: 7 * HOUR } })
-    // A child that is gone before its start time was known stays named, and the asking ends
     let gone = 0
     await trackChild(held, 10, { ask: () => (gone++, Promise.resolve(null)), alive: () => false, retryMs: 1 })
     expect(gone).toBe(1)
     expect(top()).toMatchObject({ child: { pid: 10, started: null } })
-    // A lock given back ends the asking, too
     let more = 0
     const loop = trackChild(held, 11, { ask: () => (more++, Promise.resolve(null)), alive: () => true, retryMs: 1 })
     await eventually(() => more > 2 || undefined, 5_000)
@@ -459,14 +420,12 @@ describe('naming the child', () => {
     const run = (pid: number | undefined, code: number) => () => (started.push(pid ?? 0), { pid, done: Promise.resolve(code) })
     expect(await inTurn(run(9, 0))).toBe(0)
     const second = inTurn(run(10, 1))
-    // The first run has ended, and its lookup goes on: the second is not started yet
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(started).toEqual([9])
     settle()
     expect(await second).toBe(1)
     expect(started).toEqual([9, 10])
     expect(tracked).toEqual([9, 10])
-    // A run that could not be started (no pid) is tracked by nothing, and the next one waits for nothing of it
     settle()
     expect(await inTurn(run(undefined, 2))).toBe(2)
     expect(await inTurn(run(11, 0))).toBe(0)
@@ -504,7 +463,6 @@ describe('waiting for it', () => {
     const held = await acquireLock({ file, command: 'x', probe: { alive: (pid) => pid === process.pid, startOf: () => 5 * HOUR }, pollMs: 20, say: (l) => said.push(l) })
     expect(said).toEqual([expect.stringContaining('pid 1')])
     expect(said[0]).toContain('is gone; taking the lock over')
-    // Held by a live process: the wait ends when it is stopped
     const stop = new AbortController()
     setTimeout(() => stop.abort(), 100)
     await expect(acquireLock({ file, command: 'y', probe: { alive: () => true, startOf: () => 5 * HOUR }, pollMs: 20, say: () => {}, signal: stop.signal })).rejects.toThrow('stopped while waiting')
@@ -516,7 +474,6 @@ describe('who takes it', () => {
   it('is each of the four commands, and no document tells anyone to wrap them in a shell line any more', () => {
     const scripts = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts
     for (const name of ['e2e', 'ux', 'perf', 'perf:memory']) expect(scripts[name], name).toContain('tooling/with-e2e-lock.ts')
-    // The command Playwright runs is still the one each script named
     expect(scripts.e2e).toContain('playwright test --config e2e/playwright.config.ts')
     expect(scripts.ux).toContain('playwright test --config e2e/ux/playwright.config.ts')
     expect(scripts.perf).toContain('playwright test perf- --config e2e/playwright.config.ts --workers=1')
@@ -529,7 +486,6 @@ describe('who takes it', () => {
     expect(agents).toMatch(/native Windows/)
     const contributing = readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8')
     expect(contributing).toMatch(/WSL/)
-    // The shell line this replaced is gone from the runners, so no document tells a session to expect its folder
     expect(contributing).not.toMatch(/centralu-e2e\.lock/)
   })
 })
@@ -542,13 +498,10 @@ describe('the runners (real processes)', () => {
     for (const pid of pids.splice(0)) {
       try {
         process.kill(pid)
-      } catch {
-        // gone
-      }
+      } catch {}
     }
   })
 
-  /** `tooling/with-e2e-lock.ts node -e <script>` on this lock file, with this environment added */
   function runner(script: string, env: Record<string, string> = {}) {
     const child = spawn(process.execPath, ['--import', 'tsx', 'tooling/with-e2e-lock.ts', 'node', '-e', script], {
       cwd: ROOT,
@@ -561,12 +514,10 @@ describe('the runners (real processes)', () => {
     child.stdout.on('data', () => {})
     const result = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.on('close', (code, signal) => resolve({ code, signal })))
     const done = result.then((r) => r.code)
-    // A killed runner's child keeps its pipes open, so `close` waits for it; `exit` does not
     const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.on('exit', (code, signal) => resolve({ code, signal })))
     return { child, done, result, exited, stderr: () => err }
   }
   it('hands the command what follows a -- without the -- itself (#1692)', () => {
-    // A script file, since `node -e` would strip the -- itself and hide the difference
     const script = join(dir, 'argv.cjs')
     writeFileSync(script, 'process.stdout.write(JSON.stringify(process.argv.slice(2)))')
     const r = spawnSync(process.execPath, ['--import', 'tsx', 'tooling/with-e2e-lock.ts', 'node', script, '--', 'tool-setup'], {
@@ -579,11 +530,6 @@ describe('the runners (real processes)', () => {
 
   const logLine = (id: string, what: string) => `require('node:fs').appendFileSync(${JSON.stringify(join(dir, 'log.txt'))}, '${id} ${what}\\n')`
   const win = process.platform === 'win32'
-  /**
-   * A command that logs its start and ends, logging its end, once the test creates `gate`. It holds the lock for as long as the
-   * test needs, not for a length of time a loaded machine can overrun: a run that arrives late would find the lock free and
-   * never wait. It ends by itself after two minutes, so a failed test leaves no run polling for a gate that never comes.
-   */
   const heldUntilGate = (id: string) =>
     `${logLine(id, 'start')}; const t = setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(join(dir, 'gate'))})) { clearInterval(t); clearTimeout(cap); ${logLine(id, 'end')} } }, 20); const cap = setTimeout(() => process.exit(1), 120_000)`
   const openGate = () => writeFileSync(join(dir, 'gate'), '')
@@ -594,12 +540,10 @@ describe('the runners (real processes)', () => {
     async () => {
       const a = runner(heldUntilGate('a'))
       const b = runner(heldUntilGate('b'))
-      // The holder keeps the lock until the other has said it waits
       await eventually(() => isWaiting(a) || isWaiting(b) || undefined, 60_000)
       openGate()
       expect(await Promise.all([a.done, b.done])).toEqual([0, 0])
       const log = readFileSync(join(dir, 'log.txt'), 'utf8').trim().split('\n')
-      // Never interleaved: each run ends before the other starts
       expect(log).toHaveLength(4)
       expect(log[0]?.split(' ')[0]).toBe(log[1]?.split(' ')[0])
       expect(log[2]?.split(' ')[0]).toBe(log[3]?.split(' ')[0])
@@ -629,19 +573,15 @@ describe('the runners (real processes)', () => {
   it(
     'lets six runs started over one stale lock go one after the other, and exactly one of them takes it over',
     async () => {
-      // A lock whose holder is a process that has ended
       const dead = spawnSync(process.execPath, ['-e', '0']).pid
       write(holder(dead, 123 * HOUR, { at: 5_000, command: 'a run that was killed' }))
       const runs = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => runner(heldUntilGate(id)))
-      // The one that took the lock holds it until the other five have said they wait
       await eventually(() => runs.filter(isWaiting).length === 5 || undefined, 60_000)
       openGate()
       expect(await Promise.all(runs.map((r) => r.done))).toEqual([0, 0, 0, 0, 0, 0])
       const log = readFileSync(join(dir, 'log.txt'), 'utf8').trim().split('\n')
-      // Each run ended before the next one started
       expect(log.map((l) => l.split(' ')[1])).toEqual(['start', 'end', 'start', 'end', 'start', 'end', 'start', 'end', 'start', 'end', 'start', 'end'])
       for (let i = 0; i < log.length; i += 2) expect(log[i]?.split(' ')[0]).toBe(log[i + 1]?.split(' ')[0])
-      // One taken over the dead holder's lock; the others waited for a live one
       expect(runs.filter((r) => r.stderr().includes(`the holder, pid ${dead}`))).toHaveLength(1)
       expect(lockFiles()).toEqual([])
     },
@@ -652,7 +592,6 @@ describe('the runners (real processes)', () => {
     'does not take a live lock over because the second run has another time zone and locale',
     async () => {
       const run = (id: string, env: Record<string, string>) => runner(heldUntilGate(id), env)
-      // The holder is in one zone and locale, and the runs that wait are in others: the writer of the lock and the reader differ
       const a = run('a', { TZ: 'Pacific/Auckland', LC_ALL: 'ko_KR.UTF-8', LANG: 'ko_KR.UTF-8' })
       await eventually(() => lockFiles().length > 0 || undefined, 60_000)
       const b = run('b', { TZ: 'UTC', LC_ALL: 'C', LANG: 'C' })
@@ -661,7 +600,6 @@ describe('the runners (real processes)', () => {
       openGate()
       expect(await Promise.all([a.done, b.done, c.done])).toEqual([0, 0, 0])
       const log = readFileSync(join(dir, 'log.txt'), 'utf8').trim().split('\n')
-      // Three runs, one after another: nobody ran alongside a live holder
       expect(log.map((l) => l.split(' ')[1])).toEqual(['start', 'end', 'start', 'end', 'start', 'end'])
       for (let i = 0; i < log.length; i += 2) expect(log[i]?.split(' ')[0]).toBe(log[i + 1]?.split(' ')[0])
       for (const r of [a, b, c]) expect(r.stderr()).not.toContain('taking the lock over')
@@ -682,20 +620,16 @@ describe('the runners (real processes)', () => {
       expect(held.pid).toBe(long.child.pid)
       const childPid = held.child?.pid ?? 0
       pids.push(childPid)
-      // The runner is killed
       process.kill(held.pid, 'SIGKILL')
       await long.exited
       if (win) {
-        // Node on Windows puts the processes it starts in a job that ends with it: nothing runs on, and the lock is free
         await eventually(() => !isAlive(childPid) || undefined, 30_000)
       } else {
-        // On POSIX the child runs on, and the lock is still held until it is gone too
         const whileChildRuns = tryAcquire(file, describeSelf('probe'))
         expect(whileChildRuns.ok).toBe(false)
         process.kill(childPid, 'SIGKILL')
         await eventually(() => !isAlive(childPid) || undefined, 30_000)
       }
-      // A run that starts now takes the lock over
       const next = runner(logLine('next', 'ran'))
       expect(await next.done).toBe(0)
       expect(next.stderr()).toContain(`the holder, pid ${held.pid}`)
@@ -709,7 +643,6 @@ describe('the runners (real processes)', () => {
   it(
     'keeps the lock held when the runner is killed between starting its command and learning when it started',
     async () => {
-      // A runner whose question about the start time is never answered: what is in the lock is what the first record said
       const script = `
         import { spawn } from 'node:child_process'
         import { acquireLock, trackChild } from './tooling/e2e-lock.ts'
@@ -726,16 +659,13 @@ describe('the runners (real processes)', () => {
       const exited = new Promise<void>((resolve) => driver.on('exit', () => resolve()))
       const childPid = Number(await eventually(() => /child (\d+)/.exec(out)?.[1], 60_000))
       pids.push(childPid)
-      // Named, with no start time
       expect(top()).toMatchObject({ pid: driver.pid, child: { pid: childPid, started: null } })
       process.kill(driver.pid ?? 0, 'SIGKILL')
       await exited
       if (win) {
-        // The job object ended the child with the driver
         await eventually(() => !isAlive(childPid) || undefined, 30_000)
         taken(tryAcquire(file, describeSelf('probe'))).release()
       } else {
-        // The command is still running: the next run waits for it, and takes the lock when it is gone
         const wait = tryAcquire(file, describeSelf('probe'))
         expect(wait).toMatchObject({ ok: false, holder: { pid: driver.pid, child: { pid: childPid } } })
         process.kill(childPid, 'SIGKILL')
@@ -753,7 +683,6 @@ describe('the runners (real processes)', () => {
       const r = runner('process.exit(7)')
       expect(await r.done).toBe(7)
       expect(lockFiles()).toEqual([])
-      // A command that kills itself with SIGKILL: 137 where there are signals; Windows ends the process with exit code 1
       const killed = runner("process.kill(process.pid, 'SIGKILL'); setInterval(() => {}, 1000)")
       expect(await killed.done).toBe(win ? 1 : 137)
       expect(lockFiles()).toEqual([])
@@ -770,24 +699,18 @@ describe('the runners (real processes)', () => {
       await eventually(() => waiting.stderr().includes('held by pid') || undefined, 60_000)
       process.kill(waiting.child.pid ?? 0, 'SIGTERM')
       expect(await waiting.result).toEqual(win ? { code: 1, signal: null } : { code: 143, signal: null })
-      // The holder still holds it
       expect(top()).toMatchObject({ pid: holderRun.child.pid })
       holderRun.child.kill()
     },
     120_000 * SLOW,
   )
 
-  // The macOS rehearsal of 0.1.0-beta.43: a SIGTERM between the wait's listeners going and the run's coming ended the runner
-  // by the OS's default, its command kept running and the test above waited for it. Sent here as the runner says it took
-  // the lock, which was inside that gap, several times
   it.skipIf(win)(
     'passes on a SIGTERM that reaches it as it takes the lock, before the command has started, and ends with 143',
     async () => {
       for (let i = 0; i < 5; i++) {
-        // A command that ends by itself, so a runner the signal ended outright does not leave it holding the pipes
         const r = runner('setTimeout(() => {}, 4000)')
         const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => r.child.once('exit', (code, signal) => resolve({ code, signal })))
-        // On the line itself, not on a poll, which would come after the gap
         let sent = false
         r.child.stderr?.on('data', () => {
           if (sent || !r.stderr().includes('e2e lock: taken')) return
@@ -810,11 +733,8 @@ describe('the runners (real processes)', () => {
         const h = top()
         return h !== null && h !== 'unreadable' && h.child ? h.child.pid : undefined
       }, 60_000)
-      // The command never ends by itself: if the signal ended the runner outright (#1681), it would be left running
       if (command !== undefined) pids.push(command)
       process.kill(running.child.pid ?? 0, 'SIGTERM')
-      // Windows has no signal: the runner is ended outright, and its job object ends the command. `exited`, not `result`: a
-      // command the runner left holding its pipes keeps `close` from coming, and this case then waited its 120 s
       expect(await running.exited).toEqual(win ? { code: 1, signal: null } : { code: 143, signal: null })
       if (!win) {
         expect(lockFiles()).toEqual([])

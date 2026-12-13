@@ -2,13 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import schema from '@modelcontextprotocol/ext-apps/schema.json'
 import { activeTheme, readHostStyles } from './hostStyles.js'
 
-/**
- * What an app view is told about Centralu's theme (#312 step 6): every MCP Apps style variable,
- * read from our tokens where the view sits. The node test run has no CSS, so the computed style is
- * stood in for by a table per element, and `<html>` by an object carrying the theme's side.
- */
-
-/** Every token styles/index.css defines that the mapping reads, with a value of its own */
 const TOKENS: Record<string, string> = {
   '--color-surface-floor': '#101010',
   '--color-surface-raised': '#181818',
@@ -50,11 +43,9 @@ const TOKENS: Record<string, string> = {
   '--scrollbar-radius': '5px',
 }
 
-/** The standard's own list of style variables (ext-apps' schema), not the copy hostStyles.ts was written from */
 const STANDARD_KEYS = (schema as unknown as { $defs: { McpUiStyleVariableKey: { anyOf: { const: string }[] } } })
   .$defs.McpUiStyleVariableKey.anyOf.map((k) => k.const)
 
-/** Stands in for `getComputedStyle`: what each element computes, as the browser returns it (untrimmed) */
 function computes(byElement: Map<Element, Record<string, string>>, base?: 'light' | 'dark') {
   vi.stubGlobal('document', { documentElement: { dataset: base ? { themeBase: base } : {} } })
   vi.stubGlobal('getComputedStyle', (el: Element) => ({
@@ -109,7 +100,6 @@ describe('readHostStyles', () => {
     }
     expect(centralu).not.toHaveProperty('--centralu-signal')
     expect(Object.values(variables).every((v) => v !== '')).toBe(true)
-    // Values Centralu writes out itself do not depend on any token
     expect(variables['--color-background-ghost']).toBe('transparent')
     expect(variables['--font-weight-bold']).toBe('700')
   })

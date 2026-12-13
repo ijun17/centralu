@@ -1,4 +1,3 @@
-// Board items: list_items and get_items read them, set_item_fields and add_item write them.
 import { z } from './runtime/centralu-app-runtime.mjs'
 import { board, byPriority, columns, detailInput, FIELDS, forget, itemOf, itemRef, itemsAnswer, matches, none, pick, REF_HELP, unseen } from './board.mjs'
 import { addContent, findContent, GitHubError, resolveOption, setOption } from './github.mjs'
@@ -6,7 +5,6 @@ import { answering, serially } from './handlers.mjs'
 import { asError, failure, linesAnswer, reason } from './reply.mjs'
 import { numberKey, sleep } from './util.mjs'
 
-// --- Writing: one item or a batch -------------------------------------------------------------------
 const fieldInputs = {
   status: z.string().optional().describe('Status, for example "Ready" or "In review"'),
   priority: z.string().optional().describe('Priority: High, Medium or Low'),
@@ -23,15 +21,9 @@ const batchInputs = (verb) => ({
   ...fieldInputs,
 })
 
-// Failures after which the next items would fail the same way: stop there instead of repeating it.
 const STOPS = new Set(['network', 'auth', 'scope', 'gh-missing', 'setup', 'forbidden', 'internal'])
 const stops = (e) => STOPS.has(e instanceof GitHubError ? e.kind : 'internal')
 
-/**
- * Turns `item` or `items` (plus the top-level fields, which apply to every entry that does not set
- * its own) into a list of entries, and checks every reference and option name before anything is
- * written: one wrong name changes nothing, and the answer says each problem once.
- */
 function plan(b, { item, items, status, priority, area }, { needFields }) {
   if (item !== undefined && items !== undefined) throw new GitHubError('input', 'Give item (one) or items (a list), not both. Nothing changed.')
   if (item === undefined && items === undefined) throw new GitHubError('input', 'Give item (one) or items (a list). Nothing changed.')
@@ -66,14 +58,8 @@ function plan(b, { item, items, status, priority, area }, { needFields }) {
 }
 
 const change = (d) => `${d.field} ${none(d.from)} → ${d.to}`
-/** What a failed write did before it failed (`writeFields` puts it on the error). */
 const doneThen = (err) => (err.done?.length ? `${err.done.map(change).join(', ')} done, then ` : '')
 
-/**
- * Applies the planned options to one item, one field at a time, skipping a field that already has
- * the value. `item` is this batch's own copy, updated after each write so a later entry for the
- * same item starts from the truth. A failed write carries what was done.
- */
 async function writeFields(b, item, options) {
   const done = []
   const same = []
@@ -91,7 +77,6 @@ async function writeFields(b, item, options) {
       e.done = done
       throw e
     } finally {
-      // Whether or not this write landed, the cached board can no longer be trusted.
       forget()
     }
     done.push({ field, from: item[key], to: option.name })
@@ -100,11 +85,6 @@ async function writeFields(b, item, options) {
   return { done, same }
 }
 
-/**
- * GitHub can take a moment to list an item that was just added: on 2026-10-04 the read right after
- * `addProjectV2ItemById` came back without it four times in a row, and a second read a few seconds
- * later had it. So a read that looks for items tries a few times, with short waits.
- */
 const LIST_WAITS_MS = [0, 500, 1000, 1500, 2000]
 async function findFresh(itemIds) {
   let last
@@ -116,13 +96,7 @@ async function findFresh(itemIds) {
   return { board: last, byId: new Map(last.items.map((i) => [i.itemId, i])) }
 }
 
-/**
- * Reads the touched items again, fresh, once for the whole batch, and adds to each line what
- * GitHub shows when it is not what was set. It never throws: by now something may have been
- * written, and a failed read must not hide that. Returns the summary's last words.
- */
 async function readBack(rows) {
-  // Only items that answer with a line: a failed one's line already says how far it got.
   const touched = rows.filter((r) => r.line && r.touched)
   if (!touched.length) return ''
   let byId
@@ -131,7 +105,6 @@ async function readBack(rows) {
   } catch (e) {
     return ` Reading it back from GitHub failed: ${e?.message ?? e}`
   }
-  // A batch may name the same item twice: each field is checked on the last line that set it.
   const last = new Map()
   for (const r of touched) for (const k of FIELDS) if (r.options[k]) last.set(`${r.itemId} ${k}`, r)
   let off = 0
@@ -153,7 +126,6 @@ async function readBack(rows) {
 
 const count = (n, word) => (n ? [`${n} ${word}`] : [])
 
-/** The answer of a write: one line per item, the failures, and `isError` only when nothing worked. */
 function writeAnswer(b, ok, counts, failed, tail) {
   const summary = `Project ${b.project.title} on GitHub: ${[...counts, ...count(failed.length, 'failed')].join(', ')}.${tail}`
   const a = linesAnswer(summary, [
@@ -163,7 +135,6 @@ function writeAnswer(b, ok, counts, failed, tail) {
   return ok.length === 0 && failed.length ? asError(a) : a
 }
 
-/** Records a failed entry, and when it means the rest would fail too, the entries not tried. */
 function fail(failed, entries, i, text, e) {
   failed.push(text)
   if (!stops(e)) return false
@@ -176,11 +147,6 @@ const fieldNamesOf = (b) => Object.fromEntries(FIELDS.map((k) => [k, b.fields[k]
 
 const notVisible = (ref) => `${unseen(ref)} Nothing added.`
 
-/**
- * Adds an entry's issue or pull request to the project, for both writes. Answers null when this login
- * cannot see it. GitHub answering the add without the item it made is a failure (`added`: it may be on
- * the project all the same), never an item without an id.
- */
 async function addToProject(b, e) {
   const content = await findContent(e.want.repo, e.want.number)
   if (!content) return null
@@ -190,7 +156,6 @@ async function addToProject(b, e) {
   return { content, itemId }
 }
 
-// The two writes. Registered below; each runs inside oneAtATime.
 async function setItemFields(args) {
   let b, entries
   try {
@@ -258,11 +223,8 @@ async function addItem(args) {
   }
   const rows = []
   const failed = []
-  // One holder per project item, shared by every entry that names it: an item is added once, and a
-  // later entry's "from" is what an earlier one set.
   const holders = new Map()
   let stopped = null
-  // First every add, in order.
   for (const [i, e] of entries.entries()) {
     const key = numberKey(e.want.repo, e.want.number)
     const row = { options: e.options, fieldNames: fieldNamesOf(b), head: `${e.ref} already in the project` }
@@ -293,8 +255,6 @@ async function addItem(args) {
     Object.assign(row, { holder, itemId: holder.itemId })
     rows.push(row)
   }
-  // Then the fields, in the same order. A new item's current values come from GitHub, which may
-  // list it only a moment later (findFresh), so every "from" is what GitHub had.
   const toSet = rows.filter((r) => Object.keys(r.options).length)
   const unlisted = [...new Set(toSet.map((r) => r.holder))].filter((h) => !h.item)
   if (!stopped && unlisted.length) {
@@ -387,8 +347,6 @@ export const tools = {
     }),
   },
 
-  // Writes. Visible to agents and to the screen (the board's status menu and drag call this one), so
-  // both go through the same code. Every answer names what changed on GitHub, then checks it.
   set_item_fields: {
     config: {
       title: 'Set Status, Priority or Area',

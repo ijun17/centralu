@@ -11,11 +11,6 @@ import { SLOW } from '../../../../tooling/test-timing.js'
 import { linkDir } from '../link.test-helpers.js'
 import { boundGit } from './git-exec.js'
 
-/**
- * porcelain v2 parsing is checked against real git output — a hand-written string could
- * reproduce exactly the same mistake we made (the field count) all over again.
- */
-
 const dirs: string[] = []
 const repo = () => {
   const d = mkdtempSync(join(tmpdir(), 'cc-git-'))
@@ -27,14 +22,6 @@ const repo = () => {
   return { d, git }
 }
 
-/**
- * Records the arguments git **actually received** — a shim is put ahead of it on PATH, which
- * passes everything through to the real git.
- *
- * Why execFile itself is not intercepted: intercepting it would stop the real git from running,
- * and the same test would lose its power to check the result too. Here the real git runs
- * unchanged, and only its command line is copied.
- */
 function recordGitArgv(): { calls: () => string[][]; restore: () => void } {
   const dir = mkdtempSync(join(tmpdir(), 'cc-git-argv-'))
   dirs.push(dir)
@@ -64,12 +51,6 @@ function recordGitArgv(): { calls: () => string[][]; restore: () => void } {
   }
 }
 
-/**
- * The same record on Windows, where no shim on PATH can stand in for git: the host spawns git by
- * its absolute path (#14), and a sh script could not be spawned anyway. Git writes the arguments it
- * received itself, one `start` event per process in its trace2 log; only the processes the host
- * started are kept, not the ones git starts under them.
- */
 function recordGitArgvTrace2(log: string): { calls: () => string[][]; restore: () => void } {
   const previous = process.env.GIT_TRACE2_EVENT
   process.env.GIT_TRACE2_EVENT = log
@@ -93,24 +74,16 @@ afterEach(() => {
 })
 
 describe('gitStatusFiles — porcelain v2', () => {
-  /*
-   * A rename (2) entry has one extra field before the path (R100, etc.).
-   * Reading it at the same position as an ordinary (1) entry turns the path into
-   * "R100 new-name" — a file that does not exist — and staging failed silently.
-   */
   it('a renamed file comes out under its new name (the score field does not leak into the path)', async () => {
     const { d, git } = repo()
     writeFileSync(join(d, 'old.txt'), 'the content needs to be long enough for git to recognize it as a rename\n'.repeat(5))
     git('add', '.')
     git('commit', '-q', '-m', 'init')
-    // Rename to a name with a space — this also checks whether path reconstruction (join) breaks
     git('mv', 'old.txt', 'new name.txt')
 
     const files = await gitStatusFiles(d)
     expect(files).toEqual([{ path: 'new name.txt', staged: true, status: 'R' }])
-    // The original name (old.txt) must not leak out as a separate entry (under -z it arrives as the next NUL token)
     expect(files.some((f) => f.path.includes('old.txt'))).toBe(false)
-    // Staging only succeeds if the parsed path is a real file: a wrong parse fails silently here
     await expect(gitStage(d, files.map((f) => f.path))).resolves.toBeUndefined()
   })
 
@@ -126,10 +99,6 @@ describe('gitStatusFiles — porcelain v2', () => {
   })
 })
 
-/**
- * A fake git on PATH that answers `status` with `script` and passes every other call to the real one (POSIX only:
- * on Windows the host spawns git by its absolute path).
- */
 function fakeStatus(script: string): () => void {
   const dir = mkdtempSync(join(tmpdir(), 'cc-git-status-'))
   dirs.push(dir)
@@ -149,7 +118,6 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
   it.skipIf(!posix)('counts an endless list of untracked files up to its cap, still a repository', async () => {
     const { d, git } = repo()
     git('commit', '-q', '--allow-empty', '-m', 'init')
-    // More than the 32 MB a buffered read holds, which would overflow and read as "not a repository"
     const restore = fakeStatus(
       `printf '# branch.oid 0\\0# branch.head main\\0'; i=0; while :; do printf '? new/%s-%0200d\\0' $i 0; i=$((i+1)); done`,
     )
@@ -169,17 +137,12 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
       const summary = await gitSummary(boundGit(d, true), { timeoutMs: 500 })
       expect(summary.isRepo).toBe(true)
       expect(summary.unknown).toBe(true)
-      // A worktree whose count is unknown is not called clean: removal asks first
       expect((await gitWorktreeDirty(boundGit(d, true), { timeoutMs: 500 })).dirty).toBe(true)
     } finally {
       restore()
     }
   }, 30_000 * SLOW)
 
-  /*
-   * #841 item 1: any failure of `rev-parse --git-dir` read as "not a repository", so a repository git refuses to read
-   * (here one of a format this git does not know; a folder owned by another user is another) showed an empty panel.
-   */
   it('a repository git refuses to read is an error, not "not a repository"', async () => {
     const { d, git } = repo()
     git('commit', '-q', '--allow-empty', '-m', 'init')
@@ -187,7 +150,6 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     await expect(isRepo(d)).rejects.toThrow(/repo version/)
     await expect(gitStatusFiles(d)).rejects.toThrow(/repo version/)
     await expect(gitLog(d)).rejects.toThrow(/repo version/)
-    // A plain folder is still no repository, read as empty
     const plain = mkdtempSync(join(tmpdir(), 'cc-git-plain-'))
     try {
       expect(await isRepo(plain)).toBe(false)
@@ -214,7 +176,6 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
   it.skipIf(!posix)('reads git in English: a translated "not a git repository" is still no repository', async () => {
     const d = mkdtempSync(join(tmpdir(), 'cc-not-git-'))
     dirs.push(d)
-    // What git prints under a Korean locale, and the English it prints under C or C.UTF-8
     const restore = fakeStatus(
       `if [ "\${LC_ALL%%.*}" = C ]; then echo 'fatal: not a git repository (or any of the parent directories): .git' >&2; else echo 'fatal: 깃 저장소가 아닙니다' >&2; fi; exit 128`,
     )
@@ -246,7 +207,6 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
   it.skipIf(!posix)('ends when git ends, even if a process git started still holds its output', async () => {
     const { d, git } = repo()
     git('commit', '-q', '--allow-empty', '-m', 'init')
-    // A hook or filter left running with git's stdout: the pipe stays open after git exits
     const restore = fakeStatus(`sleep 20 & printf '# branch.head main\\0? a.ts\\0'; exit 0`)
     try {
       expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
@@ -269,7 +229,6 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
   it.skipIf(!posix)('reads a path whose character is cut between two chunks of git\'s output as one path', async () => {
     const { d, git } = repo()
     git('commit', '-q', '--allow-empty', '-m', 'init')
-    // 가 is EA B0 80: the first write ends inside it. The same path then arrives whole
     const restore = fakeStatus(`printf '# branch.head main\\0? \\352\\260'; sleep 0.3; printf '\\200.ts\\0? \\352\\260\\200.ts\\0'; exit 0`)
     try {
       expect(await gitSummary(boundGit(d, true))).toEqual({ isRepo: true, branch: 'main', changedFiles: 1 })
@@ -301,7 +260,6 @@ describe('the change summary on a large or slow tree (#850 review of item 10)', 
     writeFileSync(join(d, 'a.ts'), 'a\n')
     git('add', '.')
     git('commit', '-qm', 'init')
-    // `1 D.` for the index and `? a.ts` for the file still there: one file
     git('rm', '-q', '--cached', 'a.ts')
     expect(changedFileCount(await gitStatusFiles(d))).toBe(1)
     expect((await gitSummary(d)).changedFiles).toBe(1)
@@ -314,11 +272,9 @@ describe('the changed-file count (#850 item 10)', () => {
     writeFileSync(join(d, 'a.ts'), 'one\n')
     git('add', '.')
     git('commit', '-qm', 'init')
-    // Staged, then changed again: under Staged and under Changes
     writeFileSync(join(d, 'a.ts'), 'two\n')
     git('add', 'a.ts')
     writeFileSync(join(d, 'a.ts'), 'three\n')
-    // A new folder: git's default lists the folder, the panel lists its files
     mkdirSync(join(d, 'new'))
     writeFileSync(join(d, 'new', 'x.ts'), 'x\n')
     writeFileSync(join(d, 'new', 'y.ts'), 'y\n')
@@ -331,13 +287,10 @@ describe('the changed-file count (#850 item 10)', () => {
 })
 
 describe('untrusted repository status', () => {
-  // core.fsmonitor is a command from the repository's local config. Merely registering an
-  // untrusted folder must not run it before the person has approved that repository.
   it('disables fsmonitor until the project is trusted', async () => {
     const { d, git } = repo()
     const marker = join(d, 'fsmonitor-ran')
     const hook = join(d, 'fsmonitor.sh')
-    // Forward slashes: Git for Windows runs the hook through its sh, which reads a backslash as an escape
     const posixPath = (p: string) => p.replaceAll('\\', '/')
     writeFileSync(hook, `#!/bin/sh\nprintf ran >> "${posixPath(marker)}"\nprintf '2\\n'\n`)
     chmodSync(hook, 0o755)
@@ -391,14 +344,6 @@ describe('git path containment', () => {
       argv.restore()
     }
 
-    /*
-     * Looking at the result alone, only one of the three `--` is actually load-bearing: wherever
-     * the `:(literal)` prefix is applied, the argument already starts with `:`, so git has
-     * nothing to read as an option, and conversely, wherever `--` is present, the call passes
-     * even with no prefix. The two overlap and hide each other's absence, so **removing just one
-     * of them still passed** (#121). So this checks the line git actually received, not the
-     * result.
-     */
     const carrying = argv.calls().filter((args) => args.some((a) => a.includes('owned.patch')))
     expect(carrying.length).toBeGreaterThan(0)
     for (const args of carrying) {
@@ -456,14 +401,6 @@ describe('git path containment', () => {
   })
 })
 
-/**
- * The git path leaked through the same split (#119).
- *
- * `assertLexicalGitPath` passed git a string with `..` folded away, while
- * `assertCanonicalGitPath` checked the unfolded string. When a symlink's target sat deeper than
- * the link itself, the two disagreed: the check looked inside the project and passed, while git
- * read the outside file and returned its content as the diff body.
- */
 describe('a .. past a symlink cannot reveal an outside file\'s content (#119)', () => {
   it('the diff is rejected', async () => {
     const { d } = repo()
@@ -479,11 +416,6 @@ describe('a .. past a symlink cannot reveal an outside file\'s content (#119)', 
   })
 })
 
-/**
- * The branch list and checkout (#175) — checked against a real repository with an `origin`. The
- * short name (`refname:short`) does not add `remotes/` to a remote branch, so `origin/main` and
- * `feature/login` could not be told apart by their name alone.
- */
 describe('branches with a remote (#175)', () => {
   const withOrigin = () => {
     const { d: upstream, git: up } = repo()
@@ -533,11 +465,6 @@ describe('branches with a remote (#175)', () => {
   })
 })
 
-/**
- * A Korean name comes through the diff header as written (#176). With `core.quotePath` at its
- * default, git wraps it as `diff --git "a/\355\225\234…" "b/…"`, so the label on screen became
- * that raw escaped header, and a click meant to reach the file lost the path.
- */
 describe('Korean file names in git output (#176)', () => {
   it('the diff header carries the name as written', async () => {
     const { d, git } = repo()
@@ -586,9 +513,6 @@ describe('commit detail and commit errors (#160)', () => {
   })
 })
 
-/*
- * #134: the cap is in characters (why the name is `maxChars`). Both places (`gitDiff`, `gitCommitDetail`) share the one named value.
- */
 describe('the diff cap counts characters and is one named value (#134)', () => {
   it('maxChars cuts at that many characters even when the bytes are several times more', async () => {
     const { d } = repo()
@@ -596,7 +520,7 @@ describe('the diff cap counts characters and is one named value (#134)', () => {
     const { diff, truncated } = await gitDiff(d, '한글.txt', { maxChars: 1_000 })
     expect(truncated).toBe(true)
     expect(diff.length).toBe(1_000)
-    expect(Buffer.byteLength(diff, 'utf8')).toBeGreaterThan(2_000) // if this counted bytes, it would have cut off here
+    expect(Buffer.byteLength(diff, 'utf8')).toBeGreaterThan(2_000)
   })
 
   it('both the working diff and the commit diff stop at GIT_DIFF_MAX_CHARS', async () => {
@@ -615,12 +539,6 @@ describe('the diff cap counts characters and is one named value (#134)', () => {
   })
 })
 
-/*
- * #849: the sizes beside the copy candidates. Given a bare name, Windows looks in the child's working folder before
- * PATH, and du ran with the project as that folder, so a `du.exe` committed to a repository ran on the first look at
- * this list (and with none planted, Windows has no du on PATH, so every size was empty). The planted one here is a
- * copy of node, which prints nothing for `-sk`: had it run, there would be no sizes.
- */
 describe('the sizes of ignored entries', () => {
   it('measures them without running a du planted in the project', async () => {
     const { d } = repo()
@@ -635,7 +553,6 @@ describe('the sizes of ignored entries', () => {
         copyFileSync(process.execPath, join(d, name))
       }
     }
-    // Set, it stops Windows looking in the working folder first; a person's environment rarely has it
     const noCwd = process.env.NoDefaultCurrentDirectoryInExePath
     delete process.env.NoDefaultCurrentDirectoryInExePath
     let entries
@@ -644,7 +561,6 @@ describe('the sizes of ignored entries', () => {
     } finally {
       if (noCwd !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = noCwd
     }
-    // du counts blocks on disk, the file system walk bytes: either way at least what was written
     expect(entries.find((e) => e.path === 'build/')?.bytes).toBeGreaterThanOrEqual(1500)
   })
 })

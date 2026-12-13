@@ -3,12 +3,7 @@ import { grantClipboard } from './fixtures/clipboard.js'
 import { GIT_DIFF_MAX_CHARS } from '../packages/agent-host/src/dev-services/git.js'
 import { newSession, setup } from './fixtures/control.js'
 
-/**
- * The real host's diff cap (`gitDiff`/`gitCommitDetail`) — the exact value the host emits (#134).
- * What it measures is **character count**.
- */
 const HOST_DIFF_MAX_CHARS = GIT_DIFF_MAX_CHARS
-/* Each row is 11 characters (`+row-00000` plus a newline), so the nastiest input just under the cap is this many rows (36,363 rows for a 400,000-character cap) */
 const HOSTILE_DIFF_ROWS = Math.floor(HOST_DIFF_MAX_CHARS / 11)
 const HOSTILE_LAST_ROW = `row-${String(HOSTILE_DIFF_ROWS - 1).padStart(5, '0')}`
 const DIFF_TRUNCATED_MESSAGE = '…diff is too large; showing part of it. Open in your IDE to see the rest.'
@@ -18,7 +13,6 @@ function hostileDiff(): string {
 }
 
 test('hostile fixture stays within the audit-input cap the host actually applies', () => {
-  // While this was measured against 400KiB (409,600), the name was a lie — this input would have been truncated by the real host (#121)
   expect(hostileDiff().length).toBeLessThanOrEqual(HOST_DIFF_MAX_CHARS)
 })
 
@@ -47,7 +41,6 @@ test('newline-dense working diff is virtualized without losing tail rows', async
   })
   await expect(diffView).toContainText(HOSTILE_LAST_ROW)
 
-  // Select all means the complete backing diff, not only the virtual rows on screen.
   await diffView.locator('.overflow-auto').click({ position: { x: 100, y: 100 } })
   await page.keyboard.press('ControlOrMeta+a')
   const copied = await diffView.locator('.overflow-auto').evaluate((root) => {
@@ -110,12 +103,6 @@ test('normal working diff renders completely without a truncation notice', async
   await expect(page.locator('[data-testid="diff-view"] [data-diff]')).toHaveCount(5)
 })
 
-/**
- * The `toHaveCount(0)` assertions above were, for a long time, **statements that could never
- * fail**: the mock hardcoded truncated to false, so the case where the notice appears never
- * existed at all (#121). Only once this case, where it does appear, is exercised does the "it
- * does not appear" case become a real claim.
- */
 test('working diff cut at the host cap says so', async ({ page }) => {
   await setup(page, { projects: ['/tmp/security-diff'] })
   await page.evaluate(() => {
@@ -145,7 +132,6 @@ test('working diff opens IDE through host-resolved absolute handoff and reports 
   await page.getByTestId('open-in-ide').click()
   await expect
     .poll(() => page.evaluate(() => window.__mock?.opened ?? []))
-    // `@@ -1 +1 @@`'s first line is at the top, so it is line 1 — a missing `line` gets caught here
     .toEqual([{ path: '/mock-project/src/small.ts', line: 1 }])
 
   await page.evaluate(() => {
@@ -184,7 +170,6 @@ test('newline-dense commit diff is virtualized without a lossy row cap', async (
   await expect(diffView).toContainText(HOSTILE_LAST_ROW)
 })
 
-/* commitDetail.truncated was wired up but had not a single passing test exercising it (#121) */
 test('commit diff cut at the host cap says so', async ({ page }) => {
   await setup(page, { projects: ['/tmp/security-diff'] })
   await page.evaluate(() => {
@@ -203,15 +188,6 @@ test('commit diff cut at the host cap says so', async ({ page }) => {
   await expect(page.getByTestId('diff-truncation')).toHaveText(DIFF_TRUNCATED_MESSAGE)
 })
 
-/**
- * A person who picks a file from the sidebar also copies the whole diff with ⌘A (#118).
- *
- * The tests above **click** the diff pane before copying, so they only covered the case where
- * focus is on the pane. What a person actually does — pick a file from the evidence sidebar and
- * immediately press ⌘A — was never exercised. On that path, focus stayed on the sidebar button,
- * ⌘A went to the document, and the copy listener attached to the pane, holding only the mounted
- * rows, also suppressed the default action, turning 37,236 rows into 60.
- */
 test('pressing ⌘A right after picking a file in the sidebar still copies the whole diff (#118)', async ({ page }) => {
   await grantClipboard(page)
   await setup(page, { projects: ['/tmp/security-diff'] })
@@ -223,7 +199,6 @@ test('pressing ⌘A right after picking a file in the sidebar still copies the w
   }, hostileDiff())
   await newSession(page, 'security-diff', 'inspect diff', { tool: 'claude' })
 
-  // Do not click the pane — picking it from the sidebar is all that happens
   await page.getByTestId('evidence-file-src/bomb.ts').click()
   const diffView = page.getByTestId('diff-view')
   await expect(diffView).toBeVisible()
@@ -239,12 +214,6 @@ test('pressing ⌘A right after picking a file in the sidebar still copies the w
   expect(copied).toBe(hostileDiff())
 })
 
-/**
- * What follows are the "Diff pane" items from #122 — all claims about what is **visible**, so
- * each test actually scrolls and measures bounding boxes rather than reading CSS.
- */
-
-/** Gets to a single-file working diff being open. The six lines the tests below used to repeat every time. */
 async function openWorkingDiff(page: Page, path: string, diff: string): Promise<void> {
   await setup(page, { projects: ['/tmp/security-diff'] })
   await page.evaluate(
@@ -268,11 +237,6 @@ const MINIFIED_DIFF = [
   `+${'b'.repeat(4_000)}`,
 ].join('\n')
 
-/**
- * The band only had `sticky top-0` set — scrolling it sideways pushed it out along with everything
- * else (#122). The moment someone scrolls right to read a minified line, the strip that told them
- * which file this was disappears.
- */
 test('the file band and row backgrounds still cover the visible width after scrolling horizontally', async ({ page }) => {
   await openWorkingDiff(page, 'src/min.js', MINIFIED_DIFF)
   await expect(page.getByTestId('diff-current-file-band')).toContainText('src/min.js')
@@ -294,7 +258,6 @@ test('the file band and row backgrounds still cover the visible width after scro
     }
   })
 
-  // The horizontal scroll has to actually happen for this test to claim anything
   expect(seen.scrollLeft).toBe(1_500)
   expect(seen.band.left).toBeGreaterThanOrEqual(-1)
   expect(seen.band.right).toBeGreaterThanOrEqual(-1)
@@ -302,7 +265,6 @@ test('the file band and row backgrounds still cover the visible width after scro
   expect(seen.row.right).toBeGreaterThanOrEqual(-1)
 })
 
-/** If a line indented 9 spaces and one indented 8 spaces start at the same position, the diff is lying (#122) */
 test('a one-space difference in indentation is still one space on screen', async ({ page }) => {
   const diff = [
     'diff --git a/src/indent.ts b/src/indent.ts',
@@ -324,26 +286,18 @@ test('a one-space difference in indentation is still one space on screen', async
     }),
   )
 
-  // The 9-space line has to sit exactly one character to the right of the 8-space line (11px monospace ≈ 6.6px)
   expect(lefts[0]! - lefts[1]!).toBeGreaterThan(3)
 })
 
-/** The band and the `diff --git` row in the list look like one thing to the eye but were two to a screen reader (#122) */
 test('the file name appears only once in the accessibility tree', async ({ page }) => {
   await openWorkingDiff(page, 'src/min.js', MINIFIED_DIFF)
   await expect(page.getByTestId('diff-current-file-band')).toContainText('src/min.js')
   await expect(page.getByTestId('diff-file-band')).toBeVisible()
 
-  /*
-   * The header once — that is this view's title. The `diff --git` row in the list once — that is
-   * the actual content. The band is a device for tracking that row visually, so if it appeared
-   * here too, that would make three.
-   */
   const snapshot = await page.getByTestId('diff-view').ariaSnapshot()
   expect(snapshot.split('src/min.js').length - 1).toBe(2)
 })
 
-/** If Tab lands on an unnamed `<div>`, there is no way to say where it landed (#122) */
 test('the scroll pane is a named region and is reachable by Tab', async ({ page }) => {
   await openWorkingDiff(page, 'src/min.js', MINIFIED_DIFF)
 
@@ -359,11 +313,9 @@ test('the scroll pane is a named region and is reachable by Tab', async ({ page 
   })
   expect(focused.isScroller).toBe(true)
   expect(focused.role).toBe('region')
-  // Adding the file name to the label would overlap the header and get read twice — the same problem as the test right above
   expect(focused.label).toBe('Diff')
 })
 
-/** What ⌘A puts on the clipboard has to be the patch — a notice meant for a person breaks `git apply` (#122) */
 test('copying a truncated diff with ⌘A does not mix the notice into the clipboard', async ({ page }) => {
   await grantClipboard(page)
   const diff = 'diff --git a/src/huge.ts b/src/huge.ts\n@@ -1 +1 @@\n-old()\n+next()'
@@ -378,7 +330,6 @@ test('copying a truncated diff with ⌘A does not mix the notice into the clipbo
   await newSession(page, 'security-diff', 'inspect diff', { tool: 'claude' })
 
   await page.getByTestId('evidence-file-src/huge.ts').click()
-  // The notice must still be showing on screen — the fact that it was truncated does not disappear
   await expect(page.getByTestId('diff-truncation')).toHaveText(DIFF_TRUNCATED_MESSAGE)
 
   const diffView = page.getByTestId('diff-view')
@@ -391,15 +342,6 @@ test('copying a truncated diff with ⌘A does not mix the notice into the clipbo
   expect(copied).toBe(diff)
 })
 
-/**
- * The first diff row that shows below the file band (the band covers everything above it), once a scroll has been rendered.
- *
- * A scroll is taken up in steps: WebKit sends the `scroll` event with the next frame, the virtualizer reads it then, and React
- * renders its answer in a task of its own. Two animation frames after `scrollTop` was set are not always enough on WebKit (a run
- * that measured earlier read the rows of the old scroll, or none), so the page is asked until a row beyond `after` shows, never
- * after a fixed wait. (A scroll set before the diff has its rows stays at 0: the caller waits for the scrollable height first.) The rows and `place` (what Open in IDE sends) come from the same render, so a row read here is the one
- * the click then reports.
- */
 async function topRowBelowBand(page: Page, after: number): Promise<number> {
   const measure = () =>
     page.locator('[data-testid="diff-view"] .overflow-auto').evaluate((root) => {
@@ -412,14 +354,11 @@ async function topRowBelowBand(page: Page, after: number): Promise<number> {
   return measure()
 }
 
-/** If it opens at line 1 instead of the line that was being looked at, "go open it in your IDE" is only half true (#122) */
 test('the IDE opens at the line currently being viewed', async ({ page }) => {
   const body = Array.from({ length: 400 }, (_, i) => `+line-${String(i).padStart(3, '0')}`).join('\n')
   const diff = ['diff --git a/src/long.ts b/src/long.ts', '@@ -0,0 +1,400 @@', body].join('\n')
   await openWorkingDiff(page, 'src/long.ts', diff)
 
-  // Row 0 is `diff --git`, row 1 is `@@`, row 2 is line 1 of the new file
-  // The frame shows before the rows do: a scrollTop set while the diff is still empty is clamped to 0 and stays there
   const scrollRoot = page.locator('[data-testid="diff-view"] .overflow-auto')
   await expect.poll(() => scrollRoot.evaluate((root) => root.scrollHeight - root.clientHeight)).toBeGreaterThan(2_000)
   await scrollRoot.evaluate((root) => {
@@ -433,11 +372,6 @@ test('the IDE opens at the line currently being viewed', async ({ page }) => {
     .toEqual([{ path: '/mock-project/src/long.ts', line: topRow - 1 }])
 })
 
-/**
- * "Open in IDE" on a commit diff was wired to `async () => {}`, so clicking it did nothing quietly
- * (#122). A commit view has several files, so which file it opens has to be whichever one the
- * band is pointing at.
- */
 test('Open in IDE also opens the file and line currently being viewed in a commit diff', async ({ page }) => {
   const rows = (name: string) =>
     Array.from({ length: 80 }, (_, i) => `+${name}-${String(i).padStart(2, '0')}`).join('\n')
@@ -471,7 +405,6 @@ test('Open in IDE also opens the file and line currently being viewed in a commi
   })
   await expect(page.getByTestId('diff-current-file-band')).toContainText('src/second.ts')
 
-  // The second file's rows start at 82 (`diff --git`) and 83 (`@@`), so new-file line = row − 83
   const topRow = await topRowBelowBand(page, 83)
 
   await page.getByTestId('open-in-ide').click()

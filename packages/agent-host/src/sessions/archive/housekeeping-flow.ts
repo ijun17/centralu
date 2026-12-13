@@ -6,7 +6,6 @@ import { refusedReason } from '../../kernel/rpc-error.js'
 import type { FlowAnswer } from '../../kernel/tool-answers.js'
 import type { SessionsModules } from '../other-modules.js'
 
-/** The window's calls the housekeeping commands make, and no others */
 export type HousekeepingMethod =
   | 'sessions.list'
   | 'sessions.rename'
@@ -22,20 +21,12 @@ export type HousekeepingMethod =
   | 'files.search'
 type Calls = WindowCalls<HousekeepingMethod>
 
-/** What the housekeeping commands reach of the sessions: the window, and how a project is found by name */
 export type HousekeepingFlowHost = { readonly window: WindowPort<HousekeepingMethod> }
 
-/** A session as the answers name it */
 type Named = Pick<SessionInfo, 'id' | 'name'>
-/** One agent CLI as `agents.detect` lists it, with its limits when it is installed and logged in */
 export type AgentStatusRow = { status: RpcResult<'agents.detect'>[number]; usage: RpcResult<'agents.usage'> | null }
-/** A project's git state, as `projects.gitStatus` and `projects.origin` read it */
 export type GitFacts = { label: string; path: string; status: RpcResult<'projects.gitStatus'>; origin: string | null }
 
-/**
- * The words of the housekeeping commands' answers, which the MCP module writes (design §10: the sessions, updates and projects areas
- * of tools/centralu); the flow passes the facts
- */
 export type HousekeepingTexts = LookupTexts & {
   noWindow: string
   askingSelf: string
@@ -62,21 +53,8 @@ export type HousekeepingTexts = LookupTexts & {
   files(f: { label: string; query: string; paths: readonly string[] }): string
 }
 
-/** The longest session name the command sets (the sidebar shows one line) */
 const NAME_MAX = 120
 
-/**
- * The Assistant's housekeeping and reads of the window (#1219, fourth slice): renaming a session, taking ended
- * background tasks off its list, and reading how the agent CLIs stand (installed, logged in, their limits, their models),
- * a project's git state, and its files by name. Each is the call the window makes (`sessions.rename`,
- * `agents.clearBackgroundTasks`, `agents.detect`, `agents.usage`, `agents.models`, `projects.gitStatus`, `files.search`) through
- * the router, so a linked machine's session or project is reached the way the window reaches it. None asks: a name is
- * restored by setting the old one (the answer quotes it), ended tasks are the tool's finished work, and the rest read.
- *
- * What the window can do here and this does not: stopping a session's background task ends a process the session started
- * and cannot be undone, marking a session read hides a notice the person has not seen, and reordering the sidebar is the
- * person's arrangement of their own screen (docs/agent-host/assistant/window-parity.md "The inventory behind #1219").
- */
 export class HousekeepingFlow {
   constructor(
     private readonly texts: HousekeepingTexts,
@@ -84,12 +62,10 @@ export class HousekeepingFlow {
     private readonly modules: () => Pick<SessionsModules, 'projects'>,
   ) {}
 
-  /** A command against the window: refused without one, a thrown error answered with its message */
   private windowed(run: (call: Calls) => Promise<FlowAnswer>): Promise<FlowAnswer> {
     return withWindow(this.host.window(), this.texts.noWindow, run)
   }
 
-  /** A session the command may act on: one the caller is not, on a machine that answers; or the sentence that says why not */
   private async session(call: Calls, caller: string, id: string): Promise<{ error: string } | { row: SessionInfo }> {
     const checked = SessionId.safeParse(id.trim())
     if (!checked.success) return { error: issuesOf(checked.error) }
@@ -105,7 +81,6 @@ export class HousekeepingFlow {
       const next = name.trim()
       if (!next) return { ok: false, error: this.texts.nameMissing }
       if (HIDDEN_CHARS.test(next)) return { ok: false, error: this.texts.nameHidden }
-      // A name is shown in the sidebar and in reports beside the host's own notices, which begin with [Centralu]: a worker's name must not pass for one
       if (/^\[\s*centralu\b/i.test(next)) return { ok: false, error: this.texts.nameCentralu }
       if (next.length > NAME_MAX) return { ok: false, error: this.texts.nameTooLong(NAME_MAX) }
       const found = await this.session(call, caller, id)
@@ -117,7 +92,6 @@ export class HousekeepingFlow {
     })
   }
 
-  /** The person's star on a session (#2633): the same twice answers that it already is */
   star(caller: string, id: string, starred: boolean): Promise<FlowAnswer> {
     return this.windowed(async (call) => {
       const found = await this.session(call, caller, id)

@@ -3,11 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MachineInfo } from '@cc/protocol'
 import type { AppState } from '../../../store/store.js'
 
-/*
- * Reconnect in a project's menu (#1533), drawn from a seeded machine row. renderToStaticMarkup reads a zustand store's
- * initial state, so `useStore` is replaced by one that reads `state` (as in SessionListRow.test.tsx). What a press does,
- * and what the row turns into, is the scenario in e2e/fixtures/sidebar-machines.ts.
- */
 let state: Partial<AppState> = {}
 vi.mock('../../../store/store.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../store/store.js')>()
@@ -68,10 +63,8 @@ describe('Reconnect in a project menu', () => {
 
   it('puts its result in a live region that is not a status among the menu items, and describes the row by it only once it has one', () => {
     const html = render(machine({ status: 'refused', error: 'box@box: Permission denied (publickey).' }))
-    // A menu holds menu items: an unnamed `status` between them is not one (#1543)
     expect(html).not.toContain('role="status"')
     expect(html).toMatch(/<div id="[^"]+" aria-live="polite"[^>]*data-testid="reconnect-result-api">/)
-    // Nothing to describe the row by before a press has a result
     expect(html).not.toContain('aria-describedby')
   })
 

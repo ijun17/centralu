@@ -4,7 +4,6 @@ import { isTextEntry, pressesItself } from '../../app/keys.js'
 import { approvalCardCovered, approvalKeyAction } from '../approval/ApprovalCard.jsx'
 import { composerFocusAnswer } from '../session/composerFocus.js'
 
-/** A key as a real keyboard sends it: `code` names the key cap, `key` what it types (a Korean layout types ㅛ on Y) */
 const key = (
   k: string,
   mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; code: string; repeat: boolean; isComposing: boolean; keyCode: number }> = {},
@@ -21,7 +20,6 @@ describe('inboxKeyAction (#683 review: the list hears the window, so it keeps th
     expect(inboxKeyAction(key('y'), FREE)).toBe('allow')
     expect(inboxKeyAction(key('n'), FREE)).toBe('deny')
     expect(inboxKeyAction(key('Escape'), FREE)).toBe('close')
-    // Read by meaning: ㅛ on the Y key of a Korean layout, outside a composition, is y
     expect(inboxKeyAction(key('ㅛ', { code: 'KeyY' }), FREE)).toBe('allow')
   })
 
@@ -35,7 +33,6 @@ describe('inboxKeyAction (#683 review: the list hears the window, so it keeps th
 
   it('answers nothing on a key an input method is composing with', () => {
     expect(inboxKeyAction(key('ㅛ', { code: 'KeyY', isComposing: true }), FREE)).toBeNull()
-    // WKWebView's composing keys carry keyCode 229
     expect(inboxKeyAction(key('Process', { code: 'KeyY', keyCode: 229 }), FREE)).toBeNull()
     expect(inboxKeyAction(key('Enter', { isComposing: true }), FREE)).toBeNull()
   })
@@ -49,7 +46,6 @@ describe('inboxKeyAction (#683 review: the list hears the window, so it keeps th
 })
 
 describe('inboxCovered', () => {
-  // The list itself is open: it does not cover itself
   const base = { openLayers: 0, paletteOpen: false, settingsOpen: false, usageOpen: false, inboxOpen: true, overlay: null }
   it('is any layer over the list', () => {
     expect(inboxCovered(base)).toBe(false)
@@ -65,7 +61,6 @@ describe('Enter on a focused control (#842 item 2)', () => {
   it('leaves Enter to a focused button or link, and still opens the row from the list itself', () => {
     expect(inboxKeyAction(key('Enter'), { ...FREE, onButton: true })).toBeNull()
     expect(inboxKeyAction(key('Enter'), { ...FREE, onButton: false })).toBe('open')
-    // The other keys still act on the row under the cursor
     expect(inboxKeyAction(key('d'), { ...FREE, onButton: true })).toBe('done')
     expect(inboxKeyAction(key('Escape'), { ...FREE, onButton: true })).toBe('close')
   })
@@ -81,7 +76,6 @@ describe('the number keys (#2229)', () => {
 })
 
 describe('a session pane inside the open Inbox (B17): its keys while its reply box has the keyboard, the list’s everywhere else', () => {
-  // Targets as the window's listener reads them: the reply box, a button of the pane, its conversation
   const target = (tagName: string, control: boolean) => ({ tagName, closest: () => (control ? {} : null), addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true })
   const replyBox = target('TEXTAREA', false)
   const paneButton = target('BUTTON', true)

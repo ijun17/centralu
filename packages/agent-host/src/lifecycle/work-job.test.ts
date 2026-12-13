@@ -10,9 +10,6 @@ import { fileHolding, ownProcesses } from '../process.test-helpers.js'
 import { WORK_JOB_LIMITS, joinWorkJob, workJobLine, workJobWanted } from './work-job.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 
-/*
- * #1067 (#840 item 7, option b): on Windows the host joins a job object that ends what it started when it ends.
- */
 describe('joining the work job', () => {
   const os = (answer: (script: string) => Promise<string>, needed = true) => ({ needed, powershell: answer })
   afterEach(() => vi.unstubAllEnvs())
@@ -39,10 +36,8 @@ describe('joining the work job', () => {
     let script = ''
     const job = await joinWorkJob(4321, os(async (s) => ((script = s), 'ok 720\r\n')))
     expect(job).toEqual({ state: 'joined', handle: 720 })
-    // KILL_ON_JOB_CLOSE; not BREAKAWAY_OK (0x800), which let what Git Bash started leave the job
     expect(WORK_JOB_LIMITS).toBe(0x2000)
     expect(script).toContain(`Join(4321, ${WORK_JOB_LIMITS})`)
-    // The copy in the host is not inheritable: a child holding it would keep the job, and its processes, alive
     expect(script).toMatch(/DuplicateHandle\(GetCurrentProcess\(\), job, host, out copy, 0, false, 2\)/)
     expect(workJobLine(job)).toContain('end with this host')
   })
@@ -55,10 +50,6 @@ describe('joining the work job', () => {
   })
 })
 
-/**
- * Reads back, from outside, the job a process holds a handle to: copies the handle out of it and asks the job for its
- * limits, and whether the process is in it. Answers `<limit flags> <in it>`.
- */
 const READ_JOB = (pid: number, handle: number) => `
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
@@ -86,11 +77,6 @@ public static class ReadJob {
 [ReadJob]::Read(${pid}, ${handle})
 `
 
-/*
- * The real thing, on Windows: a stand-in host, in the real host's order, starts work the host's ways, each of which
- * starts a process through PowerShell's Start-Process (a program that is not Node). Without the job those outlived it
- * (measured on Windows 11). What a terminal started must outlive it: the terminal broker was started before the job.
- */
 describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
   const HELPER = fileURLToPath(new URL('./work-job.test-helpers.ts', import.meta.url))
   const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -98,14 +84,10 @@ describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
   let dir = ''
   let host: ChildProcess | undefined
   const started: number[] = []
-  // What the test has seen end is not ended again afterwards: its number may be someone else's by then (#1308)
   let own = ownProcesses()
   const alive = (pid: number) => own.alive(pid)
   afterEach(async () => {
-    // Before the host goes: closing its job ends the work too, and a number it frees must not be signalled after
-    // Only what this test started and has not seen end, the terminal's grandchild above all (it is meant to stay)
     own.end(started.splice(0))
-    // By its handle: Node sends nothing once the child has exited
     host?.kill()
   })
 
@@ -130,7 +112,6 @@ describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
     }).trim()
     const [flags, inIt] = read.split(' ')
     expect(inIt, read).toBe('True')
-    // KILL_ON_JOB_CLOSE; neither BREAKAWAY_OK (0x800) nor SILENT_BREAKAWAY_OK (0x1000)
     expect(Number(flags) & 0x2000, read).toBe(0x2000)
     expect(Number(flags) & (0x800 | 0x1000), read).toBe(0)
   })
@@ -143,7 +124,6 @@ describe.runIf(endsWorkWithJob())('the work job on Windows (#1067)', () => {
 
     execFileSync(systemTool(['taskkill.exe']), ['/PID', String(host!.pid), '/F'], { stdio: 'ignore', windowsHide: true })
     expect(await settle(() => work.filter(alive), (left) => left.length === 0, 10_000 * SLOW)).toEqual([])
-    // The broker ends with the host, and its pseudoconsole with it; what the terminal started outside it stays
     expect(await settle(() => alive(job.broker!), (up) => !up, 10_000 * SLOW)).toBe(false)
     expect(alive(pid('terminal'))).toBe(true)
   })

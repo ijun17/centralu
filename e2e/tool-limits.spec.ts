@@ -2,11 +2,6 @@ import { test, expect, type Page } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 
-/**
- * A tool that declares what it cannot keep (docs/plans/acp-adapter.md §7: an ACP tool cannot be kept from a project's own
- * files) stays in the pickers, greyed, with the host's own reason (`launchRefusal`), instead of failing after the person
- * picked it. The mock's Codex plays such a tool here.
- */
 const limitCodex = (page: Page) =>
   page.evaluate(() => {
     const m = (window as any).__mock

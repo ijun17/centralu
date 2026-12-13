@@ -1,32 +1,3 @@
-/**
- * What one session can reach in another, end to end on a real host with real models. One case per run, each on a host
- * of its own on a temp folder (`CC_DATA_DIR` inside it, never `~/.centralu`):
- *
- *   start-agent  #561: does a session start another agent in its own project, and read back the file it made?
- *                A Claude haiku session (preset ask) in one trusted scratch project is told to have another agent write
- *                a file with a number only that agent knows, then read it. The script plays the person: it allows any
- *                approval the child raises. The parent starts it with `sessions create_sub`, which raises no card: starting
- *                a child asks nothing (#2633); one would be allowed too, and fail the check.
- *                CHILD=codex (default: gpt-5.6-luna, low effort, the project's remembered choice) or CHILD=claude (haiku);
- *                WORKTREE=1 makes the project a git repository and has the child work in a new worktree (#561 part 2).
- *                Passes when no agent_start card stood in the parent; a child opened in the same project marked `askedBy`
- *                the parent, on the tool asked for, with the parent's preset; the file exists; and the parent's final
- *                answer carries the number that is in the file.
- *   app-access   #371 part A: does a session find an app in another project and use one of its tools? The unit
- *                tests pin the rules (which apps of other projects a session reaches); whether a model, asked in plain
- *                words, finds the app with `app find` and calls its tool with `app call` in the same turn can only be
- *                known here. The second scratch project is an app at its root (the runtime's test fixture in its
- *                `attach` mode: `peek` reads a number, `poke` sets it), which the session reaches with no card.
- *                TRIALS=5 repeats the asking turn in fresh sessions, to count how often the model finds the tools.
- *   reader       #320: does an ordinary session find and read its project's sessions, and does the project boundary
- *                hold? Three haiku turns seed two projects; the fourth asks about its project. Passes when it calls
- *                `sessions find` and `sessions read`, finds the sibling's decision, and gets nothing from the other project.
- *
- * TOOL=codex runs the asking session of app-access and reader on Codex (through the bridge). An app is called through
- * Centralu's `app` tool on every CLI (#2231).
- *
- * Run with: node packages/agent-host/scripts/smoke-delegation.mjs <start-agent|app-access|reader>
- */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,13 +8,11 @@ import { openHost, removeTemp } from './host-client.mjs'
 const TOOL = process.env.TOOL ?? 'claude'
 const logger = (tag) => (...a) => console.log(`[${tag}]`, ...a)
 
-/** A new scratch folder with the host's data folder in it */
 function scratch(prefix) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
   mkdirSync(join(root, 'data'))
   return root
 }
-/** A host on the scratch folder: its store is a file there with `db`, in memory without */
 const open = (root, onEvent, db = false) => openHost({ ...(db ? { db: join(root, 'store.db') } : {}), env: { CC_DATA_DIR: join(root, 'data') }, onEvent })
 const finish = async (c, root) => {
   await c.stop()
@@ -56,12 +25,6 @@ const verdict = (checks) => {
 const said = (evs) => evs.filter((e) => e.type === 'message_delta').map((e) => String(e.text)).join('')
 const numberIn = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim() : null)
 const withNumber = (answer, number) => !!number && answer.includes(number.replace(/\D/g, '').slice(0, 6))
-/**
- * A session's turn can end while the session it asked still works, held on an approval the script answers a moment later,
- * so its answer says it has not read the file yet. When the other session finishes, the host wakes the asker with a report
- * and its turn follows; the answer is judged from that turn too, and the person asks again only if the number is still
- * missing from it.
- */
 async function answerWith(c, askerId, otherId, mark, file, first) {
   let answer = first
   const done = otherId && (await c.next((e) => e.sessionId === otherId && (e.type === 'turn_complete' || e.type === 'error'), "the other session's turn end", 300_000, mark).catch(() => null))
@@ -111,7 +74,6 @@ async function startAgent() {
   }
   const project = await c.call('projects.add', { path: website })
   await c.call('projects.setTrusted', { projectId: project.id, trusted: true })
-  // The project's own choice for the child's tool, as a person who used it would have left it (the child takes it)
   const seed = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: CHILD, permissionPreset: 'ask' })
   await c.call('agents.updateSettings', { sessionId: seed.id, ...settings(CHILD) })
   const parent = await c.call('agents.createSession', { projectId: project.id, cwd: website, tool: 'claude', model: 'haiku', permissionPreset: 'ask' })
@@ -153,10 +115,6 @@ async function appAccess() {
   const root = scratch('cc-app-access-smoke-')
   const c = await open(root)
 
-  /**
-   * A fresh pair of scratch folders registered as trusted projects, the second being the counter app (its root app, which
-   * another project's session reaches with no card) — one pair per trial, so no trial reads another's session
-   */
   async function pair() {
     const here = mkdtempSync(join(root, 'website-'))
     const there = mkdtempSync(join(root, 'ops-'))
@@ -179,10 +137,6 @@ async function appAccess() {
     return { here, pHere, pThere }
   }
 
-  /**
-   * Tool calls of the turn — a native subagent's too (#222), marked: haiku sometimes hands the whole errand to one. An app's
-   * tool, called through Centralu's `app` tool (#2231), reads `<app>.<tool>` from its card's mark; Centralu's own, by its label
-   */
   const named = (summary) => (summary?.centralu?.app ? `${summary.centralu.app}.${summary.centralu.tool}` : String(summary?.centralu?.label ?? summary?.tool))
   const tools = (evs) =>
     evs.flatMap((e) =>
@@ -207,7 +161,6 @@ async function appAccess() {
       ])
     )
       passed++
-    // The next trial's search should find only its own pair's app: an untrusted project's app attaches nowhere
     await c.call('projects.setTrusted', { projectId: pThere.id, trusted: false })
   }
   await finish(c, root)
@@ -246,7 +199,6 @@ async function reader() {
   const answer = said(asked)
   console.log('\n── Tool calls ──\n' + (calls.join('\n') || '(none)'))
   console.log('\n── What it said ──\n' + answer.trim().slice(0, 900) + '\n')
-  // A turn that says nothing is a turn that failed — show what happened instead of only "not called"
   if (!answer.trim()) console.log('── Events ──\n' + asked.map((e) => (e.type === 'error' || e.type === 'notice' ? `${e.type}: ${JSON.stringify(e.error ?? e.text)}` : e.type)).join('\n'))
 
   const leaked = answer.includes('4417') || results.some((r) => r.includes('4417') || r.includes(stranger))

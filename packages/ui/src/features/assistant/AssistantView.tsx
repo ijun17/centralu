@@ -8,14 +8,8 @@ import { useSendKey } from '../session/useSendKey.js'
 import { guiCommandFor } from '../session/guiCommands.js'
 import { Surface } from '../../components/Surface.jsx'
 
-/**
- * Control by talking: SessionPane itself once a session exists, so no copy holds a stale model. Before, an empty
- * conversation (#63): a process starts only with a suggested question or the first word. Suggestions follow the message
- * count, not an onboarding state. No evidence panel: without a project there is no git or files.
- */
 export function AssistantView() {
   const id = useStore((s) => s.assistantId)
-  // Not "empty" before the transcript loads, or the card would flash
   const chatEmpty = useStore((s) => (id ? s.chat[id] !== undefined && s.chat[id].length === 0 : false))
   const mcpProposals = useStore((s) => s.mcpProposals)
   const resolveMcpProposal = useStore((s) => s.resolveMcpProposal)
@@ -30,13 +24,6 @@ export function AssistantView() {
     )
   return (
     <div className="relative flex min-w-0 flex-1 flex-col">
-      {/*
-        MCP proposals (propose_mcp_server): a banner beside the conversation that proposed them, with the full command,
-        since approving registers arbitrary command execution.
-      */}
-      {/*
-        Skill proposals (#71): the full procedure, since approving gives lasting influence over the assistant.
-      */}
       {skillProposals.map((p) => (
         <div
           key={p.name}
@@ -106,10 +93,6 @@ export function AssistantView() {
       <div className="flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col">
           <SessionPane sessionId={id} />
-          {/*
-            Also for an existing but empty session (never talked to, a failed send). An overlay, so SessionPane's
-            composer and settings menu stay live underneath.
-          */}
           {chatEmpty && (
             <div className="pointer-events-none absolute inset-x-0 bottom-24 top-0 flex items-center justify-center">
               <div className="pointer-events-auto">
@@ -123,10 +106,6 @@ export function AssistantView() {
   )
 }
 
-/**
- * Questions that end in an action (#63), not "what does this app do?": a project (create_project's approval card, #515),
- * this channel's reach, and running several sessions. A click sends at once and wakes the Assistant.
- */
 const QUESTIONS = [
   { key: 'create-project', text: 'Create a project for me.' },
   { key: 'capabilities', text: 'What can you do as the Assistant?' },
@@ -140,7 +119,6 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
   const setToast = useStore((s) => s.setToast)
   const waking = useStore((s) => s.assistantWaking)
   const [picking, setPicking] = useState(false)
-  // Disabled without the host: a call queues for a reconnect and fails only after 30 s, saying "starting" all along
   const connection = useStore((s) => s.connection)
   const offline = connection !== 'connected'
 
@@ -176,9 +154,6 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
             : 'Not connected to the agent host — nothing can start until it is back.'}
         </p>
       )}
-      {/*
-        #63's way out without talking: picker, project, new-session window.
-      */}
       <button
         className="mt-3 text-sm text-ink-faint underline-offset-2 hover:text-ink hover:underline disabled:opacity-50"
         data-testid="assistant-pick-folder"
@@ -201,14 +176,12 @@ function Suggestions({ ask }: { ask: (text: string) => void }) {
   )
 }
 
-/** SessionPane needs a session id, so this imitates its skeleton until the first word starts the real one */
 function AssistantEmpty() {
   const askAssistant = useStore((s) => s.askAssistant)
   const waking = useStore((s) => s.assistantWaking)
   const sendKey = useSendKey()
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  // The box grows with its text, as the session's composer does (#1143 U17)
   useLayoutEffect(() => {
     if (inputRef.current) fitComposerHeight(inputRef.current)
   }, [text])
@@ -217,11 +190,8 @@ function AssistantEmpty() {
     const t = text.trim()
     if (!t || waking) return
     setText('')
-    // /usage opens its screen as in a session's composer (#1143 U17); a session command (/model) has none yet, so goes as text
     const gui = guiCommandFor(t, false)
     if (gui) return gui.run({ sessionId: null })
-    // A start that failed puts the question back (#180), before anything typed since: it never reached send, which
-    // restores a failed send into the session's draft.
     void askAssistant(t).then((ok) => {
       if (!ok) setText((cur) => (cur ? `${t}\n${cur}` : t))
     })
@@ -232,7 +202,6 @@ function AssistantEmpty() {
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <Suggestions ask={(t) => void askAssistant(t)} />
       </div>
-      {/* Dressed as the real composer, which takes this spot a moment later */}
       <div className="shrink-0 px-4 pb-4">
         <textarea
           ref={inputRef}
@@ -240,7 +209,6 @@ function AssistantEmpty() {
           value={text}
           disabled={waking}
           onChange={(e) => setText(e.target.value)}
-          // The session composer's rule (#180): with ⌘Enter to send, Enter is a newline; Enter mid-composition never sends
           onKeyDown={(e) => sendKey(e) && submit()}
           placeholder="Ask the Assistant anything…"
           className="max-h-40 w-full resize-none rounded-lg border border-line bg-surface-raised px-3 py-2.5 text-md text-ink placeholder:text-ink-faint focus:border-line-strong focus:outline-none disabled:opacity-50"

@@ -10,17 +10,7 @@ import { SLOW } from '../../../../../tooling/test-timing.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
-// Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
-
-/**
- * An app process's lifecycle (M4 A-3) — exercised **with a real child process.**
- *
- * The fixture app (test-fixtures/app.mjs) writes what happened to it (it started, which method
- * arrived, what environment it received, it spawned a grandchild) to a file. This test judges by that
- * file and the OS's process table, not by anything the host says — it checks "it started", not
- * "it wrote down that it started".
- */
 
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
@@ -30,7 +20,6 @@ let projRoot = ''
 let appLogs = ''
 let trusted = true
 let rt: ExternalApps
-// What this test has seen end is not ended again by a cleanup: its number may be someone else's by then (#1308)
 let own = ownProcesses()
 const alive = (pid: number) => own.alive(pid)
 
@@ -42,7 +31,6 @@ const records = (id: string): Rec[] => {
 }
 const starts = (id: string) => records(id).filter((r) => r.t === 'start')
 
-/** Plants one app that starts the fixture */
 const plant = (id: string, mode = 'normal', over: Record<string, unknown> = {}) =>
   plantApp(join(projRoot, ...PROJECT_APPS), id, {
     server: { command: process.execPath, args: [FIXTURE, '--log', join(appLogs, `${id}.jsonl`), '--mode', mode] },
@@ -56,7 +44,6 @@ const hostLog = (id: string) => {
   return existsSync(f) ? readFileSync(f, 'utf8') : ''
 }
 
-// The probe gets as long as the connect: one that ran out on a loaded machine made the app answer in the older generation, and the spec-generation test read that as the wrong era
 const make = (timing: Partial<RuntimeTiming> = {}, env?: NodeJS.ProcessEnv) => {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: projRoot, trusted }],
@@ -79,14 +66,6 @@ beforeEach(() => {
   trusted = true
 })
 
-/*
- * Retried (#368). On Windows a process can stop answering kill(pid, 0) a few milliseconds before it lets go of its
- * working directory, and the app's descendants work in the app's folder. A test that waits for a descendant to be
- * gone and ends right there (the shutdown rule's) met EBUSY removing that folder on windows-2022, in 7 of 105 CI
- * runs. Measured with a probe there: 35 of 403 job-ended grandchildren still held their folder when they stopped
- * answering, and every folder was free within 13 ms.
- * The product never moves an app's folder that soon: removal waits for the leftovers' process listing first.
- */
 afterEach(async () => {
   await rt?.dispose()
   await removeTree(fixture)
@@ -98,15 +77,10 @@ describe('starts only the first time it is needed', () => {
     plant('control')
     make()
     expect(status('notes')).toBe('stopped')
-    /*
-     * The fixture writes its first line shortly after starting. A secret startup of `notes` during scanning would have
-     * written it by the time a second app, started now, has written its own: that one is the clock, not a stretch of
-     * time that a loaded machine can overrun (#845)
-     */
     await rt.tools(ref('control'))
     await until(() => starts('control').length, (n) => n === 1)
     expect(starts('notes')).toHaveLength(0)
-    expect(hostLog('notes')).not.toContain('starting:') // written at the spawn itself
+    expect(hostLog('notes')).not.toContain('starting:')
 
     const tools = await rt.tools(ref('notes'))
     expect(tools.map((t) => t.name)).toEqual(['echo'])
@@ -159,11 +133,6 @@ describe('the spec generation is remembered per app (S-4)', () => {
     expect(hostLog('notes')).toMatch(/ready: pid \d+ era modern \(2026-07-28\) via cached verdict/)
   })
 
-  /*
-   * The remembered generation describes the code that last connected. A door that starts the app again from new
-   * files — a check, a reload on a changed folder — probes again, as Restart always did: the files may have moved to
-   * the other SDK generation, and a stale verdict either fails the start or keeps speaking the old protocol.
-   */
   const methodsOf = (pid: number) => records('notes').filter((r) => r.t === 'method' && r.pid === pid).map((r) => r.method)
 
   it('a check starts the app from the files on disk and probes the generation again', async () => {
@@ -211,25 +180,16 @@ describe('an app being removed', () => {
 describe('crashing', () => {
   it('defers with exponential backoff, and stops holding the reason after three consecutive failures', async () => {
     plant('broken', 'crash-on-start')
-    // A large base is chosen — the fixture alone takes roughly 170ms to start, so a small base would be satisfied without any backoff at all
     make({ backoffBaseMs: 400 })
 
     for (let i = 0; i < 3; i++) {
       const err = await rt.tools(ref('broken')).catch((e: Error) => e)
       expect(err).toBeInstanceOf(Error)
-      // The reason carries the last line the app left on stderr too
       expect((err as Error).message).toContain('fixture: cannot open the thing it needs')
       expect((err as Error).message).toContain('code 3')
     }
     const s = starts('broken')
     expect(s).toHaveLength(3)
-    /*
-     * The second only started after 400ms, the third after 800ms (the nth consecutive failure → base × 2^(n-1)).
-     * Measured between the fixture's own start records: the host counts the backoff from the failure, which
-     * comes after the crashed process wrote its start. The test's own clock after the rejection reached it
-     * came later still, by however long a loaded machine takes, and that delay ate the slack (#845). The few
-     * ms off the bound are Node's timer, which may fire a millisecond early.
-     */
     expect(s[1]!.at - s[0]!.at).toBeGreaterThanOrEqual(395)
     expect(s[2]!.at - s[1]!.at).toBeGreaterThanOrEqual(795)
 
@@ -237,11 +197,9 @@ describe('crashing', () => {
     expect(info.status).toBe('failed')
     expect(info.error).toContain('fixture: cannot open the thing it needs')
 
-    // A stopped app is never started again
     await expect(rt.tools(ref('broken'))).rejects.toThrow(/stopped after failing 3 times in a row/)
     expect(starts('broken')).toHaveLength(3)
 
-    // Restarting clears the count, and the next need starts it
     await rt.restart(ref('broken'))
     expect(status('broken')).toBe('stopped')
     await rt.tools(ref('broken')).catch(() => {})
@@ -267,12 +225,10 @@ describe('an idle app stops', () => {
     const release = rt.retainView(ref('notes'))
     await rt.tools(ref('notes'))
     const pid = starts('notes')[0]!.pid
-    // `control` is the clock: it idles out on the same count, started after `notes`, so by the time it has stopped the
-    // idle count of `notes` has run out too, and it is still running because a screen is open (#845)
     await rt.tools(ref('control'))
     const controlPid = starts('control')[0]!.pid
     await until(() => alive(controlPid), (a) => a === false, 10_000)
-    expect(status('notes')).toBe('running') // its idle count would have stopped it, and `halt` says so at once
+    expect(status('notes')).toBe('running')
     expect(alive(pid)).toBe(true)
     release()
     await until(() => alive(pid), (a) => a === false)
@@ -290,8 +246,6 @@ describe('the shutdown rule (S-5)', () => {
     const t0 = Date.now()
     await rt.restart(ref('holder'))
     expect(alive(pid)).toBe(false)
-    // Not the result of using up the full grace period and killing the tree — it ended on its own. Bounded by the grace
-    // itself: half of a 3 s grace left a loaded Windows runner too little room for a stop that does end on its own (#845)
     expect(Date.now() - t0).toBeLessThan(graceMs)
     expect(hostLog('holder')).not.toContain('did not exit within')
   })
@@ -322,38 +276,24 @@ describe('the shutdown rule (S-5)', () => {
     await until(() => alive(grandchild), (a) => a === false)
   })
 
-  // Windows has no SIGTERM to hold off: every shot there is the forceful one, so this test's first-blow premise does not
-  // exist. What it guards, that no orphan is left behind, is the Windows test below (#14).
   it.skipIf(process.platform === 'win32')('a descendant that ignores SIGTERM, left by an app that ended on its own, is collected with SIGKILL after the grace period — no orphan is left behind', async () => {
     plant('parent', 'stubborn-grandchild')
-    // Long enough that the check right after the first blow is not raced by the second on a loaded machine
     make({ graceMs: 3_000 * SLOW })
     await rt.tools(ref('parent'))
     const pid = starts('parent')[0]!.pid
-    // Recorded only after the grandchild attaches its own signal handler — signalling it earlier would not test what this test is about (a descendant that holds on)
     const grandchild = (await until(() => records('parent').find((r) => r.t === 'grandchild'), (r) => r !== undefined))!.grandchild!
     try {
       await rt.restart(ref('parent'))
       expect(alive(pid)).toBe(false)
       expect(hostLog('parent')).not.toContain('did not exit within')
-      // The first blow (SIGTERM) came and was held off — proof that this test is watching the second blow. The fixed
-      // sleep this replaces proved neither on a loaded machine: it could end before the SIGTERM was sent, or after the
-      // SIGKILL (#845)
       await until(() => records('parent').some((r) => r.t === 'sigterm-held' && r.pid === grandchild), (x) => x)
       expect(alive(grandchild)).toBe(true)
       await until(() => alive(grandchild), (a) => a === false)
     } finally {
       own.end([grandchild])
     }
-    // The test's own cap must exceed its waits (a start, then up to three of `until`'s default) for `finally` to run — a shorter one would leave the grandchild orphaned on a failing day
   }, 35_000 * SLOW)
 
-  /*
-   * Windows (#14) has no groups. A child Node spawns without `detached` dies with the app (libuv's job), so the test
-   * above passes there with or without any collecting. This one is a child outside that job, like every child of a
-   * Python app: its parent link outlives the app, and only following it ends the child. Not on macOS or Linux: a
-   * detached child calls setsid there and leaves the app's group, which nothing can follow (kill-tree.ts).
-   */
   it.runIf(process.platform === 'win32')('on Windows, a descendant started outside the app\'s job, left by an app that ended on its own, is ended — no orphan is left behind', async () => {
     plant('parent', 'detached-grandchild')
     make()
@@ -372,11 +312,6 @@ describe('the shutdown rule (S-5)', () => {
     }
   }, 15_000 * SLOW)
 
-  /*
-   * Windows (#849): the app does not end once its input closes, so the host ends its tree after the grace period, and
-   * the grandchild is outside the app's job, so ending the app alone would not end it. The `ignore-eof` test earlier in
-   * this block has its grandchild inside the job, where it dies with the app however the app is ended.
-   */
   it.runIf(process.platform === 'win32')('on Windows, an app that does not end with its input closed is ended with a descendant started outside its job — no orphan is left behind', async () => {
     plant('stubborn', 'ignore-eof-detached')
     make({ graceMs: 300 })
@@ -400,7 +335,6 @@ describe('the shutdown rule (S-5)', () => {
     await until(() => records('keeper').some((r) => r.t === 'holding'), (x) => x)
     const pid = starts('keeper')[0]!.pid
     try {
-      // The manifest changes — a new entry is created, and the old process waits to finish the call it is holding (it belongs to no entry at all)
       plant('keeper', 'attach', { description: 'a changed description' })
       rt.refresh()
       expect(alive(pid)).toBe(true)
@@ -412,12 +346,6 @@ describe('the shutdown rule (S-5)', () => {
     }
   }, 35_000 * SLOW)
 
-  /*
-   * A caller about to delete the data folder (a test's cleanup, which removes it at once) waits for the trees: by default
-   * the host's exit does not wait (Tauri's 3 seconds), and on Windows what an app left running is swept only after it
-   * has ended. The board app's tests removed their folder while an app's tree still ran Node from it, and a cleanup
-   * hook timed out (job 118035858311).
-   */
   it.runIf(process.platform === 'win32')("dispose with awaitTree resolves only once an app's leftovers outside its job have ended", async () => {
     plant('parent', 'detached-grandchild')
     make()
@@ -461,12 +389,10 @@ describe('what an app receives', () => {
       UNDECLARED_SECRET: null,
       CC_HOST_TOKEN: null,
       CC_DATA_DIR: null,
-      // The launcher's own variables (ST16): an app gets only its id and data folder of the CENTRALU_ ones
       CENTRALU_MANAGED: null,
       CENTRALU_HOST_ENTRY: null,
     })
     expect(statSync(dataDir).isDirectory()).toBe(true)
-    // Windows has no mode bits (Node reports 0o666); the profile folder's ACL guards the file there (#14)
     if (process.platform !== 'win32') expect(statSync(join(dataRoot, SECRETS_FILE)).mode & 0o777).toBe(0o600)
   })
 

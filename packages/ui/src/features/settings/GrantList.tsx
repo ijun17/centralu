@@ -7,11 +7,6 @@ import { formatDay } from '../../app/format.js'
 import { Button } from '../../components/Button.jsx'
 import { SettingsEmpty } from './SettingsLayout.jsx'
 
-/**
- * Answers given once that can be taken back (#850 item 12), in Settings → Permissions: always-allow rules and project
- * consents. A refused take-back says why and the row stays; a taken-back row leaves at once and the list is re-read,
- * which then decides. A row's button takes no second press while its take-back runs.
- */
 export function GrantList<T>({
   load,
   keyOf,
@@ -24,19 +19,14 @@ export function GrantList<T>({
 }: {
   load: Load<T[]>
   keyOf: (item: T) => string
-  /** What the row says, before its date */
   row: (item: T) => ReactNode
   dateOf: (item: T) => number
   action: { label: string; failed: string; testId: (item: T) => string; run: (item: T) => Promise<unknown> }
-  /** What was being read, as it ends "Could not read …" */
   what: string
   empty: string
   testIds: { list: string; empty: string; failed: string; error: string; row?: (item: T) => string }
 }) {
-  /** Taken back here and not yet gone from a re-read list: hidden at once instead of after the read */
   const [gone, setGone] = useState<string[]>([])
-  // A list read anew is the host's word, shown even under a key taken back earlier (revoked and granted again while
-  // Settings stays open, #850)
   useEffect(() => setGone([]), [load.data])
   const [running, setRunning] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -58,7 +48,6 @@ export function GrantList<T>({
   }
 
   const list = load.data?.filter((item) => !gone.includes(keyOf(item)))
-  // Rows of the settings card the caller puts this in (SettingsGroup): the card draws the frame and the hairlines
   return (
     <>
       {error && (
@@ -66,7 +55,6 @@ export function GrantList<T>({
           {error}
         </p>
       )}
-      {/* Beside the last list when a refresh failed, in its place when there is none */}
       {load.error !== null && (
         <div className="px-4 py-3">
           <LoadFailed what={what} error={load.error} onRetry={() => void load.reload()} testId={testIds.failed} />

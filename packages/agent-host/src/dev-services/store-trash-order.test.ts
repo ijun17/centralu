@@ -1,8 +1,3 @@
-/**
- * The session archive lists the most recently archived session first. Two archivings in one millisecond must not tie: the
- * order of equal times is up to SQLite (a macOS CI run listed "Session 2" among the newest ten and left out "Session 3").
- * The clock is frozen here, so every archiving reads the same time on every machine.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sessionLiveDefaults } from '@cc/protocol'
 import type Database from 'better-sqlite3'
@@ -45,7 +40,6 @@ describe('the order of the session archive', () => {
   })
 
   it('lists the sessions a deleted project takes with it in the sidebar order, top first', () => {
-    // Neither the order they were made in nor its reverse
     s.sessions.setSessionOrder(['s2', 's3', 's1'])
     s.trash.deleteProject('p1')
     const rows = s.trash.listTrash()

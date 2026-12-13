@@ -1,7 +1,3 @@
-/**
- * tooling/modules.js places every code file of the host in one module (docs/architecture.md §2): a file a change adds to an
- * old folder, or one main added before a rebase, fails here until its line is written.
- */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -31,7 +27,6 @@ describe('the host modules', () => {
   })
 })
 
-/** A module's wire as its front door offers it: in index.ts, or in the file index.ts passes it on from */
 function wireOf(home: string): string | null {
   const door = readFileSync(join(ROOT, HOST, home, 'index.ts'), 'utf8')
   const from = /export \{ wire \} from '\.\/(.+)\.js'/.exec(door)?.[1]
@@ -40,7 +35,6 @@ function wireOf(home: string): string | null {
 }
 
 describe("each module's wire", () => {
-  // The assembly builds a module with what its port declares (W3): a wire that took a class or another module's inside would hide a coupling
   it('takes nothing, or one argument of a type its port.ts names', () => {
     const doors = MODULES.flatMap(({ id, home, open }) => (home && !open && existsSync(join(ROOT, HOST, home, 'index.ts')) ? [{ id, home }] : []))
     expect(doors.length).toBeGreaterThan(15)

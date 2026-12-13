@@ -1,16 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './project-screen.js'
 
-/**
- * A turn the network, a quit or its tool cut short (#698). The host decides why (`SessionInfo.interruption`, the
- * `interruption` event); the screen says it in the inbox, on the sidebar's tool mark and above the composer, and offers
- * Continue, which sends one message. On 2026-10-15 the internet dropped twice while several child sessions worked: the
- * Claude children ended in `error` and the person had to find each one and type "continue".
- *
- * The session the tests are about is never the one on screen, except where the conversation's own note is checked:
- * a session in front of the person is marked read by itself, which would hide the inbox rows these tests set up.
- */
-
 type Mock = { emit(e: Record<string, unknown>): void }
 
 const ECONNREFUSED = 'API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)'
@@ -22,7 +12,6 @@ async function emit(page: Page, events: Record<string, unknown>[]) {
   }, events)
 }
 
-/** As the host sends it: the turn fails after the CLI's retries, then why */
 const networkFailure = (sid: string) => [
   { type: 'state_change', sessionId: sid, state: 'working' },
   { type: 'message_delta', sessionId: sid, role: 'assistant', text: 'waiting on pnpm verify' },
@@ -50,7 +39,6 @@ export function interruptedSessionTests() {
     await expect(item(page, child)).toContainText('Stopped: network')
     await page.getByTestId(`inbox-continue-${child}`).click()
 
-    // One message, the person's, as if typed: the agent still has its conversation
     await expect
       .poll(() =>
         page.evaluate(
@@ -68,7 +56,6 @@ export function interruptedSessionTests() {
     const s = await newSession(page, 'alpha')
     await emit(page, networkFailure(s))
     const note = page.getByTestId('stop-note')
-    // In the inbox's words, without the tool's, which the conversation's line keeps
     await expect(note).toHaveText(/^Stopped: network/)
     await expect(note).not.toContainText('ECONNREFUSED')
 
@@ -80,7 +67,6 @@ export function interruptedSessionTests() {
     await setup(page, ['/tmp/alpha'])
     const s = await newSession(page, 'alpha')
     await newSession(page, 'alpha')
-    // What a start sends no window, but lists: idle, the quit line unread, the reason (the mock gets it by the event)
     await emit(page, [
       { type: 'notice', sessionId: s, level: 'warning', from: 'Centralu', label: 'stopped', text: 'Centralu quit or restarted while this turn was running, so it stopped before it finished.' },
       { type: 'interruption', sessionId: s, interruption: { reason: 'quit', at: Date.now() } },
@@ -97,7 +83,6 @@ export function interruptedSessionTests() {
   test('a usage limit that stopped the turn is listed the same way while it rests limited, with Continue and Done (#2360)', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
     const s = await newSession(page, 'alpha')
-    // Another session in front, so the stop's turn stays unread
     await newSession(page, 'alpha')
     await emit(page, [
       { type: 'state_change', sessionId: s, state: 'working' },
@@ -156,7 +141,6 @@ export function interruptedSessionTests() {
     const s = await newSession(page, 'alpha')
     const at = new Date(2030, 0, 1, 1, 20).getTime()
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now(), autoContinue: { at, tries: 0 } } }])
-    // The line above the composer says the wait in place of the stop, with the wait's buttons and not its own Continue
     const note = page.getByTestId('stop-note')
     const wait = note.getByTestId('auto-continue-wait')
     await expect(wait).toHaveText('Usage limit · continues at Jan 1, 2030, 01:20')
@@ -164,7 +148,6 @@ export function interruptedSessionTests() {
     await expect(note.getByTestId('auto-continue-stop')).toBeVisible()
     await expect(page.getByTestId('stop-note-continue')).toHaveCount(0)
     await expect(note).not.toContainText('Stopped: usage limit')
-    // Where it fits, the words and both buttons share one row
     const middles = await Promise.all(
       [wait, note.getByTestId('auto-continue-now'), note.getByTestId('auto-continue-stop')].map(async (l) => {
         const box = (await l.boundingBox())!
@@ -172,23 +155,19 @@ export function interruptedSessionTests() {
       }),
     )
     expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2)
-    // The header shows nothing of it
     await expect(page.getByTestId('session-name').locator('xpath=..').getByTestId('auto-continue')).toHaveCount(0)
 
-    // Don't continue: the wait leaves, and the line says the stop with its Continue
     await page.getByTestId('auto-continue-stop').click()
     await expect(page.getByTestId('auto-continue')).toHaveCount(0)
     await expect(note).toContainText('Stopped: usage limit')
     await expect(page.getByTestId('stop-note-continue')).toHaveText('Continue')
 
-    // The inbox row says the wait in the line's words; a network wait says what it waits for
     const failure = networkFailure(other)
     await emit(page, [...failure.slice(0, -1), { type: 'interruption', sessionId: other, interruption: { reason: 'network', at: Date.now(), autoContinue: { tries: 1 } } }])
     await openInbox(page)
     await expect(item(page, other)).toContainText('Network lost · continues when the network is back')
     await expect(page.getByTestId(`inbox-continue-${other}`)).toHaveText('Continue now')
 
-    // Continue now sends the one message, and the wait and the line go
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('inbox')).toBeHidden()
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: { reason: 'network', at: Date.now(), autoContinue: { tries: 1 } } }])
@@ -210,17 +189,14 @@ export function interruptedSessionTests() {
       { type: 'error', sessionId: s, error: { code: 'internal', message, retryable: true } },
     ]
 
-    // A limit stop nothing continues: the reset the host parsed from the tool's words, Continue, and Done for the error
     await emit(page, [...failWith(codex), { type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now(), detail: codex, resetAt: new Date(2030, 10, 23, 17, 2).getTime() } }])
     await expect(note).toHaveCount(1)
     await expect(note.getByTestId('stop-note-words')).toHaveText('Stopped: usage limit · resets at Nov 23, 2030, 17:02')
     await expect.poll(buttons).toEqual(['Continue', 'Done'])
     await expect(note).not.toContainText('Upgrade to Pro')
-    // Done takes the error's mark off; the stop and its Continue stay
     await page.getByTestId('stop-note-done').click()
     await expect.poll(buttons).toEqual(['Continue'])
 
-    // An error no continue fixes: the one line, with Done only
     await emit(page, [...failWith('Invalid API key · Please run /login'), { type: 'interruption', sessionId: s, interruption: null }])
     await expect(note.getByTestId('stop-note-words')).toHaveText('Stopped: error')
     await expect.poll(buttons).toEqual(['Done'])
@@ -245,7 +221,6 @@ export function interruptedSessionTests() {
     await page.getByTestId('stop-note-pick-model').click()
     await expect(page.getByTestId('settings-menu')).toBeVisible()
 
-    // Another failure after the person's next message is not a refusal: the plain note
     await page.keyboard.press('Escape')
     await emit(page, [
       { type: 'user_message', sessionId: s, seq: 50, text: 'try again' },
@@ -270,7 +245,6 @@ export function interruptedSessionTests() {
     await expect(note.getByTestId('stop-note-words')).toHaveText(said)
     await expect.poll(() => note.getByRole('button').allTextContents()).toEqual(['Continue', 'Done'])
     await expect(page.getByTestId('chat-stream')).not.toContainText('Centralu gave up')
-    // Another session in front: this one is listed, in the note's words
     await newSession(page, 'alpha')
     await openInbox(page)
     await expect(item(page, s)).toContainText(said)
@@ -282,7 +256,6 @@ export function interruptedSessionTests() {
     const s = await newSession(page, 'alpha')
     await page.evaluate(() => (document.documentElement.style.fontSize = '24px'))
     const at = new Date(2030, 0, 1, 1, 20).getTime()
-    // The limit's wait, then the network's, the longest words a wait has
     for (const [interruption, words] of [
       [{ reason: 'limit', at: Date.now(), autoContinue: { at, tries: 0 } }, 'Usage limit · continues at Jan 1, 2030, 01:20'],
       [{ reason: 'network', at: Date.now(), autoContinue: { tries: 1 } }, 'Network lost · continues when the network is back'],
@@ -294,16 +267,10 @@ export function interruptedSessionTests() {
   })
 }
 
-/** The wait above the composer: its words not cut and inside the line, both buttons wholly in the window and pressable */
 async function expectWaitWhole(page: Page) {
   const wait = page.getByTestId('auto-continue-wait')
-  // Measured once the line has faded in
   await expect.poll(() => page.getByTestId('stop-note').evaluate((el) => el.getAnimations({ subtree: true }).every((x) => x.playState !== 'running'))).toBe(true)
 
-  /*
-   * The words are not cut: nothing overflows their box, and every line of them is drawn inside the line above the
-   * composer. Not the window: where the pane's edge falls is the app's layout, not this line's (#2362, #2455)
-   */
   const words = await wait.evaluate((el) => {
     const note = el.closest('[data-testid="stop-note"]')!.getBoundingClientRect()
     const range = document.createRange()
@@ -316,7 +283,6 @@ async function expectWaitWhole(page: Page) {
   })
   expect(words).toEqual({ overflow: 0, inside: true })
 
-  // Each button is wholly in the window, its label on one line and not cut, and a press at any corner reaches it
   for (const id of ['auto-continue-now', 'auto-continue-stop']) {
     const button = page.getByTestId(id)
     const seen = await button.evaluate((el) => {
@@ -341,7 +307,6 @@ async function expectWaitWhole(page: Page) {
   }
 }
 
-/** The header's limit badge keeps its gauge, and leaves the reset to the note while the note says a time (#1415) */
 export function limitBadgeTests() {
   test("the header's limit badge drops its reset while the note says a time, and keeps it when the note says none", async ({ page }) => {
     await setup(page, ['/tmp/alpha'])
@@ -359,7 +324,6 @@ export function limitBadgeTests() {
     await page.getByTestId('auto-continue-stop').click()
     await expect(page.getByTestId('stop-note-words')).toHaveText('Stopped: usage limit · resets at Jan 1, 2030, 01:20')
     await expect(badge).toHaveText('Limit 100%')
-    // A stop that says no time (an older host, which sends no reset): the badge keeps the reset, so it is said somewhere
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now() } }])
     await expect(page.getByTestId('stop-note-words')).toHaveText('Stopped: usage limit')
     await expect(badge).toHaveText('Limit 100% · resets Jan 1, 2030, 01:20')
@@ -378,7 +342,6 @@ export function limitBadgeTests() {
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now(), resetAt: at.getTime() } }])
     await expect(page.getByTestId('stop-note-words')).toHaveText('Stopped: usage limit · resets at Jan 1, 2030, 01:20')
     await expect(badge).toHaveCount(0)
-    // A note that says no time: the badge keeps the reset, so it is said somewhere
     await emit(page, [{ type: 'interruption', sessionId: s, interruption: { reason: 'limit', at: Date.now() } }])
     await expect(page.getByTestId('stop-note-words')).toHaveText('Stopped: usage limit')
     await expect(badge).toHaveText('Limit reached · resets Jan 1, 2030, 01:20')

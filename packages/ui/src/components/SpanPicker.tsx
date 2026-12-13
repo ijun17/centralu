@@ -4,13 +4,6 @@ import { GRID_SPAN_MAX, type GridSpan } from '@cc/protocol/client'
 import { useAnchoredPlacement } from './anchored.js'
 import { useDismiss } from './useDismiss.js'
 
-/**
- * An app panel's span on the grid, in cells (#306), one control for the panel's top bar and Settings → Apps. A matrix
- * of GRID_SPAN_MAX cells a side; cells past the grid's room now are dashed and can still be picked: the span is kept
- * and the panel stands at the largest size that fits (core's `packGrid`). In body and `fixed` (anchored.ts): a grid
- * panel is overflow-hidden and the app's view is laid over it, so a hung popover would be clipped and covered.
- */
-
 const spanLabel = (s: GridSpan): string => `${s.cols}×${s.rows}`
 const spanWords = (s: GridSpan): string => `${s.cols} × ${s.rows}`
 
@@ -25,17 +18,11 @@ export function SpanButton({
   testId,
   title,
 }: {
-  /** The span asked for, what the button says */
   value: GridSpan
-  /** The span was chosen at this level (bright), not inherited from the one below it (faint) */
   chosen: boolean
-  /** What picking "default" falls back to, and in whose words: "from Settings", "the app's", … */
   fallback: { span: GridSpan; label: string }
-  /** The largest span the grid has room for now; absent in Settings, where no grid is measured */
   room?: GridSpan
-  /** The panel stands smaller than `value` asks, because the window has no room for it */
   clamped?: boolean
-  /** The span it stands at, when clamped */
   shown?: GridSpan
   onPick: (span: GridSpan | null) => void
   testId: string
@@ -45,7 +32,6 @@ export function SpanButton({
   const buttonRef = useRef<HTMLButtonElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
 
-  // A click into an app's view takes focus without a mousedown here, so blur closes it too (useDismiss)
   useDismiss({ open, onClose: () => setOpen(false), refs: [buttonRef, popRef], returnFocusTo: buttonRef })
 
   const hint = clamped && shown ? `This window fits ${spanWords(shown)}, so it stands at that until there is room` : null
@@ -57,7 +43,6 @@ export function SpanButton({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        // A mousedown on the button must not start the header's window drag
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
         title={hint ? `${title}: ${spanWords(value)}. ${hint}` : `${title}: ${spanWords(value)}`}

@@ -14,7 +14,6 @@ export type {
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
-/** The mail, built once for the host (docs/architecture.md §2) */
 export function wire(deps: MailDeps): SessionMail {
   return {
     view: new MailSessionsView(deps.host),

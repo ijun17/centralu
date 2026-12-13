@@ -14,7 +14,6 @@ let dir = ''
 
 function run(args: string[], conclusion = 'success', direct = false, pending = false, scenario = '') {
   dir = mkdtempSync(join(tmpdir(), 'cc-wait-checks-'))
-  // Answers from the scenario in its environment and the calls before this one
   const gh = fakeGh(dir, String.raw`
 const a = args
 const calls = fs.readFileSync(process.env.FAKE_GH_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l).args).slice(0, -1)
@@ -47,7 +46,6 @@ else if (a[1].includes('/commits/')) {
   process.stdout.write(JSON.stringify({ sha: scenario === 'moving' && resolved ? 'def5678' : process.env.FAKE_SHA }))
 } else process.exit(2)
 `)
-  // This process's own HOME, as before the shared fake
   const { HOME: _home, ...fakeEnv } = gh.env({ PROJECT_BOARD_WAIT_POLL_MS: '1', FAKE_CONCLUSION: conclusion, FAKE_SHA: SHA, FAKE_SCENARIO: scenario, FAKE_PENDING: pending ? '1' : '' })
   const result = spawnSync(direct ? SCRIPT : process.execPath, direct ? args : [SCRIPT, ...args], {
     encoding: 'utf8', timeout: 25_000,
@@ -57,7 +55,6 @@ else if (a[1].includes('/commits/')) {
 }
 
 describe('wait-checks', { timeout: 30_000 * SLOW }, () => {
-  // A pull request's checks are the host's watch (#1324): its form is refused before asking GitHub anything
   it('takes --ref only, with its deadline before or after it, and answers a pull request with the usage', () => {
     const r = run(['77'])
     expect(r.status).toBe(2)
@@ -67,7 +64,6 @@ describe('wait-checks', { timeout: 30_000 * SLOW }, () => {
     expect(run(['--timeout-minutes', '1', '--ref', 'main']).status).toBe(0)
   })
 
-  // Windows starts no program through a `#!` line, so there is no direct run to check there
   it.skipIf(process.platform === 'win32')('runs directly through its executable shebang', () => {
     const r = run(['--ref', 'main'], 'success', true)
     expect(r.error).toBeUndefined()

@@ -1,25 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './fixtures/control.js'
 
-/**
- * The Inbox's pane beside the list (owner, 2026-12-10 and 2026-12-11, #2728): a row shows only what it waits on, drawn with the
- * conversation's own pieces, never a session's conversation. A session row: its approval card, its question card or its turn's
- * last answer, under the session's header with Open session. A mail row: the mail and its direct replies, read as the cursor
- * reaches it. A row with no session says where it opens. The mail's reply box takes words only and keeps a draft per mail.
- */
-
 const YOU = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const party = (sid: string, name: string) => ({ address: `session:mock/${sid}`, kind: 'session', sessionId: sid, name, state: 'idle' })
 const seed = (page: Page, spec: Record<string, unknown>) => page.evaluate((s) => (window as any).__mock.seedMail(s) as string, spec)
 const right = (page: Page) => page.getByTestId('inbox-right')
 
-/** Wide, so the pane stands beside the list */
 async function wide(page: Page, projects: string[] = ['/tmp/alpha']): Promise<void> {
   await page.setViewportSize({ width: 1400, height: 860 })
   await setup(page, { projects })
 }
 
-/** Nothing of a session's conversation or its composer is in the pane */
 async function noConversation(page: Page): Promise<void> {
   for (const id of ['chat-stream', 'msg-user', 'prompt-input']) await expect(right(page).getByTestId(id)).toHaveCount(0)
 }
@@ -78,7 +69,6 @@ test('a finished turn’s row shows its last answer bubble only, and one that en
   )
   await page.getByTestId('counter').click()
   await page.getByTestId(`inbox-item-${said}`).click({ position: { x: 40, y: 12 } })
-  // The bubble after the tool call, not the one before it, nor the call
   await expect(right(page).getByTestId('last-answer')).toHaveText(/The last answer\./)
   await expect(right(page).getByTestId('last-answer')).not.toContainText('An earlier answer.')
   await noConversation(page)
@@ -104,13 +94,11 @@ test('the cursor on a mail reads it and shows its direct replies; moving on show
   const r1 = await seed(page, { from: YOU, to: lexer, body: 'Did WebKit pass?', needsReply: false, replyTo: newer })
   const r2 = await seed(page, { from: lexer, body: 'Yes, 212 passed.', needsReply: false, replyTo: newer })
   await page.getByTestId('counter').click()
-  // The newest waiting mail is on top: shown with both its replies, in order, without a press
   await expect(right(page).getByTestId(`mail-bubble-${r1}`)).toContainText('Did WebKit pass?')
   await expect(right(page).getByTestId(`mail-bubble-${r2}`)).toContainText('Yes, 212 passed.')
   const y = async (id: string) => (await right(page).getByTestId(`mail-bubble-${id}`).boundingBox())!.y
   expect(await y(newer)).toBeLessThan(await y(r1))
   expect(await y(r1)).toBeLessThan(await y(r2))
-  // Read, as the pane showed it
   await expect.poll(() => page.evaluate((id) => (window as any).__store.getState().mail.feed.find((m: { id: string }) => m.id === id)?.unread, newer)).toBe(false)
   await noConversation(page)
   await page.keyboard.press('j')
@@ -140,7 +128,6 @@ test('a reply box takes text and links dropped on it, and no file', async ({ pag
   await seed(page, { from: party(sid, 'Lexer'), body: 'Keep it?' })
   await page.getByTestId('counter').click()
   await expect(right(page).getByTestId('mail-reply')).toBeVisible()
-  // Every file the window saves for a message, counted
   await page.evaluate(() => {
     const w = window as any
     w.__saves = 0
@@ -168,7 +155,6 @@ test('a half-written reply is the mail’s: it is there again when the Inbox ope
   await seed(page, { from: party(sid, 'Lexer'), body: 'Second?' })
   await page.getByTestId('counter').click()
   await right(page).getByTestId('mail-reply').fill('Half a reply')
-  // Closed by a press outside it: Esc in the box is the box's
   await page.getByTestId('inbox-backdrop').click({ position: { x: 5, y: 840 } })
   await expect(page.getByTestId('inbox')).toBeHidden()
   await page.getByTestId('counter').click()
@@ -179,8 +165,6 @@ test('a half-written reply is the mail’s: it is there again when the Inbox ope
 })
 
 test('typing in a reply box redraws the box, never the mail’s pane (docs/state-management.md)', async ({ page }) => {
-  // Counts the renders of named components per commit, from React's devtools hook: a fiber rendered when it is a new
-  // object in the committed tree and did work (a memo that bailed out is cloned without it)
   await page.addInitScript(() => {
     const NAMES = ['MailView', 'ReplyBox']
     const w = window as never as { __renders: Record<string, number>; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }
@@ -232,7 +216,6 @@ test('typing in a reply box redraws the box, never the mail’s pane (docs/state
   await box.pressSequentially('abcde')
   await expect(box).toHaveValue('abcde')
   const renders = await page.evaluate(() => (window as never as { __renders: Record<string, number> }).__renders)
-  // The counter works: the box renders per key
   expect(renders.ReplyBox).toBeGreaterThanOrEqual(5)
   expect(renders.MailView).toBe(0)
 })
@@ -256,7 +239,6 @@ test('↑ on the first row, the cursor on a mail, keeps the mail shown and reads
   const sid = await newSession(page, 'alpha', 'Lexer')
   const id = await seed(page, { from: party(sid, 'Lexer'), body: 'Merge now?' })
   await seed(page, { from: YOU, to: party(sid, 'Lexer'), body: 'Did WebKit pass?', needsReply: false, replyTo: id })
-  // Every read of a mail the window makes, counted
   await page.evaluate(() => {
     const mail = (window as any).__mock.mail
     const read = mail.read.bind(mail)
@@ -275,7 +257,6 @@ test('a read that failed with the cursor on its mail is tried again when the lis
   await wide(page)
   const sid = await newSession(page, 'alpha', 'Lexer')
   const id = await seed(page, { from: party(sid, 'Lexer'), body: 'Merge now?' })
-  // The first read of a mail fails, as a dropped link would
   await page.evaluate(() => {
     const mail = (window as any).__mock.mail
     const read = mail.read.bind(mail)
@@ -285,12 +266,10 @@ test('a read that failed with the cursor on its mail is tried again when the lis
   await page.getByTestId('counter').click()
   await expect(page.getByTestId('toast')).toContainText('Could not open this mail')
   await expect(right(page).getByTestId(`mail-bubble-${id}`)).toBeVisible()
-  // The list read again (a reply arrives) reads the mail under the cursor again, which shows its reply
   const reply = await seed(page, { from: YOU, to: party(sid, 'Lexer'), body: 'Did WebKit pass?', needsReply: false, replyTo: id })
   await expect(right(page).getByTestId(`mail-bubble-${reply}`)).toContainText('Did WebKit pass?')
 })
 
-/** A session with a finished turn whose history the window has not read: its read waits for `__releaseHistory()`, or forever */
 async function finishedUnread(page: Page): Promise<string> {
   const sid = await page.evaluate(() => {
     const w = window as any
@@ -306,14 +285,12 @@ async function finishedUnread(page: Page): Promise<string> {
       return info.id as string
     })
   })
-  // Its turn ends once the window knows the session and shows another
   await expect.poll(() => page.evaluate((s) => !!(window as any).__store.getState().sessions[s], sid)).toBe(true)
   await newSession(page, 'alpha', 'In front')
   await page.evaluate((s) => {
     const m = (window as any).__mock
     m.emit({ type: 'state_change', sessionId: s, state: 'working' })
     m.emit({ type: 'turn_complete', sessionId: s })
-    // The window heard of it with nothing stored; its summary now says two messages are, unread
     const w = window as any
     w.__store.setState((st: any) => ({ sessions: { ...st.sessions, [s]: { ...st.sessions[s], lastSeq: 2 } } }))
   }, sid)

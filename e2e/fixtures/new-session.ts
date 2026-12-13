@@ -1,15 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 
-/*
- * Starting a session (owner, 2026-10-18): the project's ⋯ menu has one New session, and it starts the session at once
- * with what the project remembers (`startSessionNow`); the sidebar's + is gone. The window with the options (the tool,
- * a past conversation, a worktree) opens from the palette's New session, a worktree proposal, or when no tool can run.
- */
-
 const sessionIds = (page: Page) =>
   page.evaluate(() => Object.keys((window as any).__store.getState().sessions) as string[])
 
-/** Trusts every project, or those named, as the person does from the project menu: for a test about something else */
 export async function trustProjects(page: Page, names?: string[]): Promise<void> {
   await page.evaluate(async (only) => {
     type Project = { id: string; name: string; trusted: boolean }
@@ -20,10 +13,6 @@ export async function trustProjects(page: Page, names?: string[]): Promise<void>
   }, names ?? null)
 }
 
-/**
- * Starts a session in the project from its menu, as a person does, and returns it once it is on screen. The project is
- * trusted first, as the person would before: no session starts in one that is not (#2643)
- */
 export async function startSession(page: Page, projectName: string): Promise<string> {
   await trustProjects(page, [projectName])
   const before = new Set(await sessionIds(page))
@@ -42,11 +31,6 @@ export async function startSession(page: Page, projectName: string): Promise<str
   return made
 }
 
-/**
- * Opens the new-session window for the project, for a test about what the window offers. It goes through the store's
- * `openNewSession`, the action behind each of the window's doors (the palette, a worktree proposal, a start that found
- * no tool to run); the palette's door is checked on its own in discoverable-entries.spec.ts.
- */
 export async function openSessionDialog(page: Page, projectName: string): Promise<void> {
   await page.evaluate((name) => {
     const st = (window as any).__store.getState()

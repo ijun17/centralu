@@ -14,16 +14,9 @@ import { commandRig, expectOnlyAssistantRuns, answersGolden } from './assistant-
 import type { SessionSleeper } from './sleep.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
-/**
- * The Assistant's preference commands (#1219, second slice): `get_preferences` reads what Settings shows,
- * `set_preferences` changes the reversible settings the window offers through the window's own calls (here the real
- * RPC handler, so the validation is the window's), and "apply updates when idle" turned on waits for the person's card.
- * The update, sleep and agent-version services are stand-ins that record what they were asked.
- */
 const COMMANDS = ['get_preferences', 'set_preferences', 'apply_agent_versions'] as const
 
 let root: string
-/** What the host announced, to see that a change reaches every window */
 let announced: string[]
 let store: Store
 let mgr: TestHost
@@ -72,7 +65,6 @@ function fakeSleeper() {
 function fakeVersions() {
   const calls: boolean[] = []
   const applied: string[] = []
-  /** What the header's "restart idle sessions on the new CLI" answers */
   let result: { restarted: string[]; busy: string[] } = { restarted: [], busy: [] }
   let status: AgentVersions = { installed: { claude: '2.0.0' }, autoApply: true, checkedAt: null } as AgentVersions
   const service = {
@@ -115,7 +107,6 @@ afterEach(async () => {
 
 const { card, run, answered: answeredAny } = commandRig<(typeof COMMANDS)[number]>(() => mgr, ASSISTANT_CHANGE)
 
-/** Runs set_preferences, whose card the person answers with `decision`; the card's question and the answer */
 const answered = (orcId: string, args: Record<string, unknown>, decision: 'allow' | 'deny' | 'always', whileStanding?: () => Promise<void>) =>
   answeredAny(orcId, 'set_preferences', args, decision, whileStanding)
 
@@ -135,9 +126,7 @@ describe('get_preferences', () => {
     expect(r.text).toContain('- Automatic updates (check, install, and apply when idle): off (checking is on, installing is off) (autoUpdate, asks the person to turn on)')
     expect(r.text).toContain('running 1.0.0, latest known 1.1.0 (newer)')
     expect(r.text).toContain('- Move idle sessions to a newly installed agent CLI: on')
-    // The accent colour is gone from the product (owner decision 2026-10-20): not offered, so not listed
     expect(r.text).not.toMatch(/accent/i)
-    // Read only: nothing was set, and nothing was asked of the registry (the stand-in would have said so)
     expect(updates.calls).toEqual(['check:false'])
     expect(sleeper.calls).toEqual([])
   })
@@ -149,7 +138,6 @@ describe('get_preferences', () => {
     expect(r.text).toContain('- Send with Ctrl+Enter instead of Enter: off (set_preferences sendWithModifierEnter)')
     expect(r.text).toContain('- Sidebar groups folded: 0')
     expect(r.text).toContain("Limits on agents (set_agent_limits changes them, behind the person's card)")
-    // Always on (2026-10-20): not a setting, so the inventory does not list it
     expect(r.text).not.toContain('read-only tools')
     expect(r.text).not.toMatch(/sessionTools/)
     expect(r.text).toContain('- Levels of sessions in a project: 2')
@@ -250,7 +238,6 @@ describe('set_preferences: appearance', () => {
     const r = await run(orc.id, 'set_preferences', { theme: 'solarized', textSize: 1.25 })
     expect(r.isError).toBe(true)
     expect(r.text).toContain('No theme is called "solarized". Choose one of: "Dark" [dark], "Light" [light]')
-    // The other change in the same call is not made either: it is refused as a whole before anything is written
     expect(await prefs()).toEqual(before)
   })
 
@@ -287,7 +274,6 @@ describe('set_preferences: appearance', () => {
     const long = await run(orc.id, 'set_preferences', { bodyFont: 'x'.repeat(201) })
     expect(long.isError).toBe(true)
     expect(long.text).toMatch(/Nothing changed: .*bodyFont/)
-    // The window's call says the same
     await expect(rpc('prefs.set', { patch: { bodyFont: 'x'.repeat(201) } })).rejects.toThrow(/bodyFont/)
     const hidden = await run(orc.id, 'set_preferences', { codeFont: 'Menlo\u0007' })
     expect(hidden.text).toMatch(/codeFont has a control or formatting character/)
@@ -311,7 +297,6 @@ describe('the notification switches (#1306)', () => {
     const orc = await mgr.assistantSlot.assistant()
     const r = await run(orc.id, 'get_preferences')
     expect(r.text).toContain('- Approval needed: off; a session finishes out of sight: on; even while the app is focused: off; sound: off')
-    // The snapshot is read once: a window of an older build writing it again changes nothing
     await rpc('workspace.save', { layout: { notifyPolicy: { approval: true, error: true, done: true, allDone: true, whenFocused: true, sound: true } } })
     expect(((await prefs()) as { notifyPolicy: { approval: boolean } }).notifyPolicy.approval).toBe(false)
   })
@@ -322,16 +307,13 @@ describe('the notification switches (#1306)', () => {
     const r = await run(orc.id, 'set_preferences', { notifications: { done: false, whenFocused: true } })
     expect(r.isError).toBeFalsy()
     expect(r.text).toBe('Now: notifications: approval on, a session finishes out of sight off, even while focused on, sound on.')
-    // The stored record keeps the dropped switches as they were, for older builds
     expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: false, allDone: true, whenFocused: true, sound: true })
     expect(announced.filter((t) => t === 'prefs_changed')).toEqual(['prefs_changed'])
     expect(card(orc.id)).toBeUndefined()
-    // A second call changes only its own switch
     await run(orc.id, 'set_preferences', { notifications: { whenFocused: false } })
     expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toEqual({ approval: true, error: true, done: false, allDone: true, whenFocused: false, sound: true })
   })
 
-  // Owner decision 2026-10-20: the window no longer raises the "error" and "every session finished" notifications
   it('refuse the "error" and "every session finished" switches with the command help, changing nothing', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const before = await prefs()
@@ -344,7 +326,6 @@ describe('the notification switches (#1306)', () => {
     expect(await prefs()).toEqual(before)
   })
 
-  // Turning off what says a card waits is the Assistant choosing what the person stops hearing about
   describe('the approval notification', () => {
     it('asks before it is turned off, naming what stops notifying, and turns it off on Allow', async () => {
       const orc = await mgr.assistantSlot.assistant()
@@ -382,7 +363,6 @@ describe('the notification switches (#1306)', () => {
       const off = await run(orc.id, 'set_preferences', { notifications: { approval: false, done: false } })
       expect(off.isError).toBeFalsy()
       expect(card(orc.id)).toBeUndefined()
-      // The person changes another switch while the card stands: only what the card named is written over it
       await rpc('prefs.set', { patch: { notifyPolicy: { approval: true } } })
       await answered(orc.id, { notifications: { approval: false } }, 'allow', async () => {
         await rpc('prefs.set', { patch: { notifyPolicy: { done: true } } })
@@ -407,7 +387,6 @@ describe('the notification switches (#1306)', () => {
     })
   })
 
-  // The sound is how an approval reaches someone away: muting it while an approval would still notify is the same stop
   describe('the sound', () => {
     it('asks to be turned off while an approval would still notify, saying that it is how an approval reaches the person', async () => {
       const orc = await mgr.assistantSlot.assistant()
@@ -451,7 +430,6 @@ describe('the notification switches (#1306)', () => {
       const both = await answered(orc.id, { notifications: { approval: false, sound: false } }, 'allow')
       expect(both.question).not.toContain('Turn off the notification sound?')
       expect(((await prefs()) as { notifyPolicy: unknown }).notifyPolicy).toMatchObject({ approval: false, sound: false })
-      // Nothing left to silence: "error" is still on in the record, but the window no longer raises it
       expect(((await prefs()) as { notifyPolicy: { error: boolean } }).notifyPolicy.error).toBe(true)
       await run(orc.id, 'set_preferences', { notifications: { sound: true } })
       const quiet = await run(orc.id, 'set_preferences', { notifications: { sound: false } })
@@ -498,7 +476,6 @@ describe('the notification switches (#1306)', () => {
     const r = await run(orc.id, 'set_preferences', { textSize: 1.1, notifications: { done: false } })
     expect(r.text).toContain('Now: text size 1.1.')
     expect(r.text).toContain('a session finishes out of sight off')
-    // The window's own call, with a value that is no boolean, is refused by the same schema
     await expect(rpc('prefs.set', { patch: { notifyPolicy: { sound: 'loud' } } })).rejects.toThrow(/sound/)
   })
 })
@@ -528,10 +505,6 @@ describe('set_preferences: idle sleep and the update switches', () => {
     expect(card(orc.id)).toBeUndefined()
   })
 
-  /*
-   * Owner decision 2026-10-20: one "Automatic updates" setting, checking plus installing and applying when idle. Turning it
-   * on is still the card #1309 added: with both on, code arrives without a later question
-   */
   describe('autoUpdate', () => {
     it('asks before turning it on, saying that code then arrives unasked, and turns both halves on only on Allow', async () => {
       updates.set({ auto: false, autoApply: false })
@@ -545,7 +518,6 @@ describe('set_preferences: idle sleep and the update switches', () => {
     })
 
     it('asks when only one half is off, and ends with both on', async () => {
-      // Checking on, installing off: what every host had before 2026-10-20 unless the person turned apply on
       const orc = await mgr.assistantSlot.assistant()
       const { question, r } = await answered(orc.id, { autoUpdate: true }, 'allow')
       expect(question).toContain('Turn on "Automatic updates"?')
@@ -688,7 +660,6 @@ describe('apply_agent_versions', () => {
     expect(r.isError).toBeFalsy()
     expect(r.text).toContain('Restarted 2 idle sessions on the installed agent CLI (s-a, s-b).')
     expect(r.text).toContain('1 session is busy and left as it is (s-c)')
-    // An agent asked, not the person's own button: the quiet period is kept
     expect(versions.applied).toEqual(['applyNow keepQuiet', 'applyNow keepQuiet'])
     expect(card(orc.id)).toBeUndefined()
   })
@@ -827,7 +798,6 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect(await prefs()).toMatchObject({ agentModels: { claude: { heavy: { model: 'opus', effort: 'max' } } } })
     const inList = await run(orc.id, 'set_preferences', { agentModels: { claude: { heavy: { model: 'opus', effort: 'low' } } } })
     expect(inList.text).not.toContain('Note:')
-    // A full id the list names by its alias (#1989) is in the list: no note, and the alias's efforts apply
     const pinned = await run(orc.id, 'set_preferences', { agentModels: { claude: { heavy: { model: 'claude-opus-5-5', effort: 'low' } } } })
     expect(pinned.text).not.toContain('Note:')
     expect((await run(orc.id, 'set_preferences', { agentModels: { claude: { heavy: { model: ' ' } } } })).isError).toBe(true)
@@ -847,7 +817,6 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect(await prefs()).toMatchObject({ themeMode: 'light', themeLight: 'my-theme-2' })
   })
 
-  // #2214: a file never takes a preset's id, so the preset and the file are both there and each is picked by its own id
   it('a theme file named like a preset is filed under another id, and picked by that id in the same call; the preset stays pickable', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const made = await run(orc.id, 'set_preferences', { themeFile: { name: 'Dark', base: 'dark', tokens: {} }, theme: 'dark-2' })
@@ -858,7 +827,6 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect(await prefs()).toMatchObject({ themeDark: 'dark' })
   })
 
-  // #2214: the name of the file made in the call is that file's, not the same-named preset's (the id lookup finds the preset first)
   it('a theme file and its own name in one call picks the new file, not the preset of that name', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const made = await run(orc.id, 'set_preferences', { themeFile: { name: 'Dark', base: 'dark', tokens: {} }, theme: 'Dark' })
@@ -867,7 +835,6 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect(await prefs()).toMatchObject({ themeDark: 'dark-2' })
   })
 
-  // The one way the pick after a write can fail: the file is gone again when it is looked up. The write stands, the rest is applied, the pick is reported
   it('a theme file removed between its write and the pick is reported as not picked, and the rest of the call is applied', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const real = rpc
@@ -881,7 +848,6 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect(await prefs()).toMatchObject({ textSize: 1.25, themeDark: 'dark' })
   })
 
-  // #2214: an explicit id writes to that file, so a preset's id would hide the preset; one already stored there is still edited
   it('a preset id is not taken by an explicit id; a file already stored under it is edited in place', async () => {
     const orc = await mgr.assistantSlot.assistant()
     const refused = await run(orc.id, 'set_preferences', { themeFile: { id: 'hc-dark', name: 'Mine', base: 'dark', tokens: {} } })
@@ -912,7 +878,6 @@ describe('theme files and the models for started agents (#1978)', () => {
     expect(await rpc('themes.list', {})).toEqual([])
   })
 
-  // Two files of one name: the theme named in the call that writes the second is the second (it was ambiguous before #2214 and the call picked nothing)
   it('the name of the file written in the call picks that file, also when an older file has the same name', async () => {
     const orc = await mgr.assistantSlot.assistant()
     await run(orc.id, 'set_preferences', { themeFile: { name: 'Twin Peaks', base: 'dark', tokens: {} } })

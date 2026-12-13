@@ -4,13 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { StallWatch, stallMessage, type Stall } from './vitest-stall-watch.js'
 import { SLOW } from './test-timing.js'
 
-/*
- * The stall watch (#368): vitest's worker gives up on its own messages after 60 s, so a test that holds the event loop
- * for about a minute failed a whole Windows run with "Timeout calling onTaskUpdate", naming no test.
- */
 describe('the stall watch', () => {
   const memory = { freeMb: 900, totalMb: 16_000 }
-  /** `at.cpu` is the worker's CPU time; a test that does not move it describes a worker that did not run */
   function watch(at: { now: number; cpu?: number }) {
     const reports: Stall[] = []
     const w = new StallWatch({
@@ -47,7 +42,6 @@ describe('the stall watch', () => {
     at.now += 1_000 + 50_000
     w.tick()
     expect(w.take()).toEqual({ ms: 50_000, where: 'here', spanMs: 51_000, cpuMs: 0, memory })
-    // Once per test
     expect(w.take()).toBeUndefined()
   })
 
@@ -61,7 +55,6 @@ describe('the stall watch', () => {
   it('tells a worker that was computing from one that was not running, by the CPU it used over the gap', () => {
     const at = { now: 0, cpu: 0 }
     const { w, reports } = watch(at)
-    // On time: the CPU used between ticks is not counted into the next gap
     at.now += 1_000
     at.cpu += 700
     w.tick()
@@ -98,10 +91,8 @@ describe('the stall watch in a test run', () => {
     expect(out.code).toBe(1)
     expect(out.text).toMatch(/held for \d+\.\d s at once in "holds the loop" \(tooling[/\\]fixtures[/\\]stall[/\\]stall-probe\.test\.ts\)/)
     expect(out.text).toMatch(/held for \d+\.\d s at once in "holds the loop with its timers faked"/)
-    // The real CPU and memory readings reach the line; which wording a computing loop gets on a loaded machine is not asserted
     const used = [...out.text.matchAll(/used (?:only )?(\d+\.\d) s of CPU over the (\d+\.\d) s since its last turn\. Free memory then: \d+ of [1-9]\d* MB\./g)]
     expect(used.length).toBeGreaterThan(0)
-    // One process's CPU can exceed the wall time only if more than one worker's CPU were counted
     for (const [, cpu, span] of used) expect(Number(cpu)).toBeLessThanOrEqual(Number(span))
     expect(out.text).not.toMatch(/in "gives the loop a turn/)
     expect(out.text).toMatch(/Tests {2}2 failed \| 1 passed/)

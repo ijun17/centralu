@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Qualifier } from './qualifier.js'
 
-/**
- * A linked machine's mail in the hub's terms (#2268): the hub opens the machine's mail, so every party it names reads as the
- * hub's mail names it (docs/plans/linked-mail.md §6), and the machine's mail news reaches the hub's windows without being news for the person.
- */
-
 const HUB = 'hub-aaaa1111'
-/** The machine's own id in mail addresses (its answer to the hub's offer) */
 const OWN = 'hub-bbbb2222'
 const ROOT = `${OWN}.m_01JABCDEFGHJKMNPQRSTVWXY01`
 
@@ -35,7 +29,6 @@ describe("a linked machine's mail parties in the hub's terms", () => {
     for (const p of [
       party(`session:${HUB}/h1`, { sessionId: 'h1', name: 'Lead' }),
       party(`session:${HUB}/m2.x`, { sessionId: 'm2.x' }),
-      // A session of a machine the machine links itself as a hub, and one of another hub that links it: not the hub's to rename
       party(`session:${OWN}/m3.y`, { sessionId: 'm3.y' }),
       party('session:hub-cccc3333/z', { sessionId: 'z' }),
       { address: 'person', kind: 'person', sessionId: null, name: null, state: null },
@@ -78,7 +71,6 @@ describe("a linked machine's mail news", () => {
     expect(machine().event({ type: 'mail_changed', toPerson: true, arrived: { messageId: ROOT, from, needsReply: false, preview: 'hi' } })).toEqual({ type: 'mail_changed', toPerson: false })
   })
 
-  // #2333: a session there opens its mail line's mails through the hub, which routes `mail.read` by the mail's machine
   it("names the mails of a mail line in a session there as the machine's, live and stored alike", () => {
     const mail = [{ messageId: ROOT }]
     const line = { type: 'notice', sessionId: 'w1', level: 'info', from: 'Centralu', label: 'mail', text: '1 message from c1', mail }
@@ -87,7 +79,6 @@ describe("a linked machine's mail news", () => {
     expect(machine().messages([{ sessionId: 'w1', seq: 3, role: 'system', kind: 'marker', ts: 1, payload: line }])).toEqual([
       expect.objectContaining({ sessionId: 'm1.w1', payload: expect.objectContaining({ sessionId: 'm1.w1', mail: qualified }) }),
     ])
-    // A notice with no mail, and a stored row of another kind, gain no field
     expect(machine().event({ type: 'notice', sessionId: 'w1', level: 'info', text: 'x' })).not.toHaveProperty('mail')
   })
 })

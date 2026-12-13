@@ -7,10 +7,6 @@ import { WHAM_EXPIRED_RECORDED } from './recordings/provider-limits.test-helpers
 const NOW = Date.UTC(2026, 10, 22, 12)
 const SIGN_IN = { access: 'acc-secret', expires: NOW + 3_600_000, accountId: 'acct-1' }
 
-/**
- * Made by hand, not recorded (the one recorded token had expired): fields as Codex's own client reads them, openai/codex at
- * 065e18b04021008e2e7d504db8dc50275f589f73, `codex-rs/codex-backend-openapi-models/src/models/rate_limit_*.rs`
- */
 const WHAM_HAND_MADE = {
   plan_type: 'plus',
   rate_limit: {

@@ -1,44 +1,15 @@
-// The release workflow's guard: which version a run of release.yml builds, and whether it publishes.
-// It runs first and alone, so a run it refuses has built nothing and published nothing.
-//
-// The tag scheme (#1501): brand.ts imports the version from the generated file, or does not name it at all, so no file
-// carries the release version; the tag is the only statement of it, and the build stamps it. Told by `sourceScheme`,
-// which the project board reads commits with too, from project.json `release.source`: only positive evidence is the
-// tag scheme, and a declaration neither reading understands, or a literal version, stops the run (#1501 review item
-// 2). Since the tree no longer ties a run to a version, the guard holds the tag to these rules:
-//   - only a tag push publishes; a manual run is always a rehearsal, whatever `dry_run` says (a manual
-//     publish of a free version would leave a version on npm with no tag, and the next release stuck);
-//   - the tag is the newest `v[0-9]*` tag, and the previous one is an ancestor of the tagged commit
-//     (a tag on an older commit would ship without the previous release's fixes);
-//   - the tagged commit is on the default branch, in a checkout with its whole history (a shallow one
-//     shows no previous tag, and every check against it would pass unasked);
-//   - the version is after every version of `centralu` on the registry, and with no previous tag
-//     visible the registry must have none (the tags were not fetched, or were deleted);
-//   - the previous version's `centralu` is on the registry (two tags at once: the older one's shim
-//     finishing last would leave `latest` on it);
-//   - `centralu@<version>` is not on the registry from another commit (a re-run of this release's
-//     own run finds its own packages, from this commit, and goes on: docs/releasing.md "When a job
-//     fails halfway").
-//   A rehearsal builds the `version` input, or the next prerelease after the newest tag, which must
-//   be after every tag and on a commit that descends from the newest one.
-//
-// In the workflow: node scripts/release-guard.mjs   (with the history and tags: fetch-depth 0)
-
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { isMain } from './is-main.mjs'
 import { compareVersions, nextVersion, parseVersion, sourceScheme } from '../.centralu/apps/project-board/versions.mjs'
 
-// Where the version is declared and how the tag scheme reads: the board's release configuration, one definition for both
 const SOURCE = JSON.parse(readFileSync(new URL('../.centralu/apps/project-board/project.json', import.meta.url), 'utf8')).release.source
 export const BRAND = SOURCE.path
 export const TAG_PREFIX = 'v'
 export const SHIM = 'centralu'
 
-/** brand.ts's scheme: `{ scheme: 'brand', version }`, `{ scheme: 'tag' }`, or `{ scheme: null, problem }` (`sourceScheme`). */
 export const schemeOf = (text) => sourceScheme(text, SOURCE)
 
-/** The next prerelease, or null when there is none to count (`nextVersion` throws a sentence instead). */
 function nextPrerelease(version) {
   try {
     return nextVersion(version)
@@ -47,7 +18,6 @@ function nextPrerelease(version) {
   }
 }
 
-/** Release tags (`v` and a version) of `names`, newest first. */
 export function releaseTags(names) {
   return names
     .filter((n) => n.startsWith(TAG_PREFIX) && parseVersion(n.slice(TAG_PREFIX.length)))
@@ -57,16 +27,6 @@ export function releaseTags(names) {
 
 const truthy = (v, fallback) => (v === 'true' || v === 'false' ? v : fallback)
 
-/**
- * The guard's answer. `facts`: `event` (GITHUB_EVENT_NAME), `ref` (GITHUB_REF_NAME), `inputs`
- * (`dryRun`, `alsoLatest`, `version`, as the workflow gives them: strings, maybe empty), `source`
- * (brand.ts's `schemeOf`), `tags` (every tag name), `head` (the commit being built), `shallow` (the
- * checkout's history is cut short), and four questions: `ancestor(tag)` (is that tag's commit an
- * ancestor of head), `onMain()` (is head on the default branch), `registry(name, version)`
- * (`{ state: 'absent' }` or `{ state: 'present', gitHead }`), `published(name)` (every version the
- * registry has of it, empty when none); the last two throw when the registry does not answer. Answers `{ ok, scheme, version, dryRun, alsoLatest,
- * errors, notes }`; `ok` false means the run stops here.
- */
 export async function decide(facts) {
   const { event, ref, inputs = {}, source = { scheme: null, problem: 'was not read.' } } = facts
   const errors = []
@@ -76,7 +36,6 @@ export async function decide(facts) {
   const answer = (scheme, version, dryRun, alsoLatest) => ({ ok: errors.length === 0, scheme, version, dryRun, alsoLatest, errors, notes })
 
   if (source.scheme !== 'tag') {
-    // Never the tag scheme by default: a literal would let a tag of any version publish
     errors.push(`${BRAND} ${source.problem ?? `still declares APP_VERSION as "${source.version}" (the brand scheme).`} Nothing is built until it reads as the tag scheme.`)
     return answer(null, '', 'true', 'true')
   }
@@ -99,7 +58,6 @@ export async function decide(facts) {
     return answer('tag', version, 'false', 'true')
   }
 
-  // A rehearsal: never a publish, whatever dry_run says
   if (inputs.dryRun === 'false') notes.push('dry_run was unticked, but under the tag scheme only a tag push publishes: this run is a rehearsal.')
   const newest = tags[0] ?? null
   let version = want
@@ -122,7 +80,6 @@ export async function decide(facts) {
 
 async function registryChecks({ facts, version, previous, errors }) {
   try {
-    // After everything npm has (the design's check): a tag below a published version, on an old commit with no tag before it, passed every other check
     const all = (await facts.published(SHIM)).filter((v) => parseVersion(v)).sort(compareVersions)
     const newest = all.at(-1) ?? null
     if (newest && !all.includes(version) && compareVersions(version, newest) <= 0) errors.push(`${version} is not after ${SHIM}@${newest}, the newest version on the registry.`)
@@ -143,7 +100,6 @@ const short = (sha) => String(sha ?? '').slice(0, 12)
 
 const REGISTRY = String(process.env.RELEASE_GUARD_REGISTRY || 'https://registry.npmjs.org').replace(/\/+$/, '')
 
-/** Every version of `name` the registry has; empty when it has none. */
 async function published(name) {
   const r = await fetch(`${REGISTRY}/${encodeURIComponent(name).replace('%40', '@')}`, { headers: { accept: 'application/vnd.npm.install-v1+json' }, signal: AbortSignal.timeout(20_000) })
   if (r.status === 404) return []
@@ -192,7 +148,6 @@ async function main() {
   for (const n of result.notes) console.log(`::notice::${n}`)
   for (const e of result.errors) console.log(`::error::${e}`)
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `version=${result.version}\ndry_run=${result.dryRun}\nalso_latest=${result.alsoLatest}\nscheme=${result.scheme ?? ''}\n`)
-  // Say out loud what the jobs after this one are about to do, on the run's summary page
   if (env.GITHUB_STEP_SUMMARY) {
     const lines = [`## centralu ${result.version || '(no version)'}`, '']
     if (!result.ok) lines.push('**Refused.** Nothing was built or published:', '', ...result.errors.map((e) => `- ${e}`), '')

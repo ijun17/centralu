@@ -42,10 +42,8 @@ describe('a linked machine’s apps on the grid (#82, remote-hub.md §11.8)', ()
     expect(gridPanelKey(theirs)).toBe('app:m1:_user/notes')
     expect(gridPanelKey(appGridPanel(null, 'notes'))).toBe('app:_user/notes')
     expect(parseAppKey('m1:_user/notes')).toEqual({ projectId: null, appId: 'notes', machine: 'm1' })
-    // A project app's qualified id already names its machine: no machine is kept
     expect(appGridPanel('m1.p1', 'board', 'm1')).toEqual({ kind: 'app', projectId: 'm1.p1', appId: 'board' })
     expect(appKeyOf('m1.p1', 'board', 'm1')).toBe('m1.p1/board')
-    // Only a machine's user folder can stand before `:`
     expect(parseAppKey('m1:p1/board')).toBeNull()
     expect(parseAppKey('M!:_user/notes')).toBeNull()
   })
@@ -122,7 +120,6 @@ describe('sanitizeGridPanels', () => {
   })
 })
 
-// #306: an app panel's span rides on its placement, and only an app panel has one
 describe('an app panel’s span', () => {
   it('survives sanitizing, clamped; one that is not a span reads as none chosen', () => {
     expect(
@@ -149,7 +146,6 @@ describe('an app panel’s span', () => {
       appGridPanel(null, 'notes'),
     ])
     expect(withPanelSpan(set, 'app:p1/board', null)).toEqual(list)
-    // A session's key changes nothing: a session panel is always 1 × 1
     expect(withPanelSpan(list, 's1', { cols: 2, rows: 1 })).toEqual(list)
   })
 })

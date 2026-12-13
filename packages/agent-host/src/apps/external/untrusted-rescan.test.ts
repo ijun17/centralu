@@ -7,13 +7,6 @@ import { PROJECT_APPS, plantApp, until } from './test-helpers.js'
 import { alive } from '../../process.test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
-/**
- * An app an `auto` session started in an untrusted project (#839, item 4). `auto` opened the trust boundary for its own
- * calls, so the app ran in a project that was never trusted, and every rescan of that project stopped it as "no longer
- * trusted", though it had never been. Since #1141 an untrusted project's apps run for no caller, `auto` included, and the
- * runtime asks nothing about the caller: the case cannot arise. Only trust lost is a reason to stop a running app.
- */
-
 const FIXTURE = fileURLToPath(new URL('./test-fixtures/app.mjs', import.meta.url))
 
 let fixture = ''
@@ -53,7 +46,6 @@ afterEach(async () => {
 })
 
 describe('an app auto started in a project never trusted (#839)', () => {
-  // An untrusted project's apps run for nobody, auto included (owner, #1141): the case #839 fixed cannot arise any more
   it('no caller can start it, an auto session included: its tools and its calls are refused, and no process starts', async () => {
     await expect(rt.tools(ref, 'model')).rejects.toThrow("This app's project is not trusted")
     expect((await rt.call(ref, 'echo', { text: 'x' }, { kind: 'session', sessionId: 'auto-1' })).status).toBe('rejected')

@@ -3,15 +3,10 @@ import type { AppState, StoreGet, StoreSet } from './state.js'
 import { omitKey } from './patch.js'
 import { forgetSessions, mergeListedSince, replayPendingEvents, trackWorkingSince, watchLiveEvents } from './sessionList.js'
 
-/**
- * An answer's row is kept only when no `machine_status` came first (#82): `add` answers `connecting` after the version
- * check broadcast `versions_differ` (measured in e2e), and a held link sends nothing more.
- */
 function withAnswered(machines: Record<string, MachineInfo>, m: MachineInfo): Record<string, MachineInfo> {
   return machines[m.id] ? machines : { ...machines, [m.id]: m }
 }
 
-// Machines whose resync is not whole (docs/state-management.md §7, #1611), per platform: a new one starts clean
 const unrecovered = new WeakMap<object, Set<string>>()
 const unrecoveredOf = (platform: object): Set<string> => {
   let set = unrecovered.get(platform)
@@ -23,10 +18,6 @@ export function resyncOwed(platform: object | null, machineId: string): boolean 
   return platform !== null && (unrecovered.get(platform)?.has(machineId) ?? false)
 }
 
-/**
- * Bumped by a host resync (#842) or the project's machine's (#1902): an updated host restarts terminals and runs with
- * new ids, so a view keeping the old ones draws a shell under an old tab or stays on a gone run.
- */
 export function resyncsOf(s: Pick<AppState, 'hostResyncs' | 'machineResyncs' | 'projects'>, projectId: string): number {
   const machine = s.projects[projectId]?.machine
   return s.hostResyncs + (machine ? (s.machineResyncs[machine] ?? 0) : 0)
@@ -39,7 +30,6 @@ export function reloadCommandRuns(get: StoreGet, machineId?: string): void {
   }
 }
 
-// docs/state-management.md §7 (#1611): a whole list can land after the machine's own resync
 export function machinesHoldingMirror(s: Pick<AppState, 'machines' | 'sessions' | 'projects'>): string[] {
   const ids = new Set<string>()
   for (const row of [...Object.values(s.sessions), ...Object.values(s.projects)]) {
@@ -75,9 +65,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     try {
       const list = await platform.machines.list()
       set({ machines: Object.fromEntries(list.map((m) => [m.id, m])) })
-    } catch {
-      /* the host did not answer: the last list stays */
-    }
+    } catch {}
   },
 
   async addMachine(spec) {
@@ -104,7 +92,6 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
 
   async removeMachine(machineId) {
     await get().platform!.machines.remove(machineId)
-    // Its sessions and projects leave with its own resync; the row goes now
     set((s) => ({ machines: omitKey(s.machines, machineId), machineAgentVersions: omitKey(s.machineAgentVersions, machineId) }))
   },
 
@@ -140,7 +127,6 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
   async setMachineAutoReconnect(machineId, autoReconnect) {
     try {
       const m = await get().platform!.machines.setAutoReconnect(machineId, autoReconnect)
-      // The setting is the answer's: a `machine_status` sent before it may predate the change
       set((s) => ({ machines: { ...s.machines, [m.id]: { ...(s.machines[m.id] ?? m), autoReconnect: m.autoReconnect } } }))
       return true
     } catch (e) {
@@ -154,12 +140,10 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     try {
       const r = kind === 'update' ? await port.update(machineId, when ? { when } : undefined) : await port[kind](machineId)
       set((s) => ({ machines: withAnswered(s.machines, r.machine) }))
-      // What an update that stopped working turns says it ended (#1399)
       if (kind === 'update' && 'note' in r && r.note) set({ toast: r.note })
       return true
     } catch (e) {
       const what = { install: 'Install', update: 'Update', rollback: 'Rollback', uninstall: 'Uninstall' }[kind]
-      // An update that waits for sessions can outlast the call: the row says where it is (#1399)
       if (kind === 'update' && /timed out/i.test(errorMessage(e))) set({ toast: 'The update is still under way; the machine\'s row shows where it is' })
       else set({ toast: `${what} failed: ${errorMessage(e)}` })
       return false
@@ -211,9 +195,7 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     try {
       const v = await platform.agents.versions(force, machineId)
       set((s) => ({ machineAgentVersions: { ...s.machineAgentVersions, [machineId]: v } }))
-    } catch {
-      // Away, or a host that does not know the machine parameter: the header stays quiet, as for this computer
-    }
+    } catch {}
   },
 
   async recoverMachine(machineId) {
@@ -227,14 +209,12 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
       platform.agents.listSessions().catch(() => null),
       platform.projects.list().catch(() => null),
     ]).finally(watch.stop)
-    // docs/state-management.md §7: when a resync is whole, and when a machine is owed a read (#1611)
     const mirrored = (x: { machine?: string | null; unreachable?: boolean }) => ofMachine(x) && x.unreachable === true
     const whole = !!fresh && !!projects && !fresh.some(mirrored) && !projects.some(mirrored)
     if (whole) unrecoveredOf(platform).delete(machineId)
     else unrecoveredOf(platform).add(machineId)
     if (!fresh) return
     set((st) => {
-      // docs/state-management.md §7, step 1: only this machine's rows move (#163)
       const { sessions, gone } = mergeListedSince(asked, st.sessions, fresh.filter(ofMachine), watch.touched, ofMachine)
       let nextProjects = st.projects
       if (projects) {
@@ -247,7 +227,6 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
         for (const [id, p] of theirs) if (!nextProjects[id]) nextProjects[id] = p
       }
       const forgotten = forgetSessions(st, gone)
-      // A wake's failure note from a dropping link clears with the link back (#1840); a lock elsewhere's note stays
       const base = forgotten.wakeError ?? st.wakeError
       const wakeError = Object.fromEntries(Object.entries(base).filter(([id]) => !ofMachine(sessions[id] ?? {}) || st.wakeLocked[id]))
       return {
@@ -260,12 +239,9 @@ export const machineActions = (set: StoreSet, get: StoreGet): MachineActions => 
     })
     replayPendingEvents(get)
     get().pruneFoldedGroups()
-    // A remote's user-folder and project apps come and go with it
     void get().refreshExternalApps()
-    // Its agent CLIs may have moved while it was away
     if (get().machineAgentVersions[machineId]) void get().checkMachineAgentVersions(machineId)
 
-    // docs/state-management.md §7, step 2: the hub does not replay a remote's gap (#173)
     const holding = new Set(Object.keys(get().chat))
     const focused = get().focusedSessionId
     if (focused) holding.add(focused)

@@ -5,13 +5,6 @@ import type { MailItem } from '@cc/protocol/client'
 import type { WaitingRow } from './inboxList.js'
 import { useLeavingCards } from './useLeavingCards.js'
 
-/*
- * The list's rows are derived on every render (`arrangeInbox` over a moving clock): a new array each time, with the same
- * content. A hook that compares them by identity sets state on every render pass and never settles. These tests render a
- * component that makes its rows afresh each pass: compared by keys it settles in one pass; by identity, React stops at
- * its limit of render passes.
- */
-
 const party = { address: 'person', kind: 'person', sessionId: null, name: null, state: null }
 const mail = (id: string): MailItem => ({ id, sender: party, to: party, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
 const rows = (...ids: string[]): WaitingRow[] => ids.map((id) => ({ kind: 'mail', mail: mail(id) }))
@@ -22,7 +15,6 @@ describe('the cards on their way out (#2229)', () => {
     let seen: ReturnType<typeof useLeavingCards> = []
     function Probe() {
       passes += 1
-      // A second pass, as the clock moving makes the Inbox render again, with the rows made afresh
       const [again, setAgain] = useState(false)
       if (!again) setAgain(true)
       seen = useLeavingCards(rows('a', 'b'))

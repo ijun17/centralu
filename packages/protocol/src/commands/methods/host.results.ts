@@ -14,7 +14,6 @@ import {
   SshHostList,
 } from '../../machines.js'
 
-/** Results of the `host` methods, read through `parseRpcResult`. Params and what each method does: ./host.params.ts */
 export const hostResults = {
   'updates.status': UpdateStatus,
   'updates.setAuto': UpdateStatus,
@@ -52,17 +51,10 @@ export const hostResults = {
   'host.setHubAuto': z.object({ allowed: z.boolean() }),
   'host.credentials': z.object({
     credentials: z
-      // Unbounded, so the hub's count of those it does not list is exact. `gone`, `check`, `publicKey`: docs/rpc/window.md
       .array(z.object({ id: z.string().max(16), label: z.string().max(80), created: z.number(), replaced: z.boolean().catch(false).default(false), gone: z.boolean().optional(), check: z.string().max(64).optional(), publicKey: z.string().max(64).optional().catch(undefined) }))
       .nullable(),
-    /** The error code while serve.json is there but cannot be read (`credentials` is null then) */
     unreadable: z.string().max(40).nullable().optional(),
-    /** By first use: the hub of that `hub:` label tells the ones it paired itself from one paired under it by something else */
     usedUnderHubLabels: z.array(z.object({ id: z.string().max(16), label: z.string().max(80), created: z.number(), check: z.string().max(64).optional(), publicKey: z.string().max(64).optional().catch(undefined) })).optional(),
-    /**
-     * Every id this host's record holds as used, listed or not: a hub clears a use it was told of only once the record has
-     * it, and keeps it when a restarted host has none. Absent from an older host, and the hub clears what it was told.
-     */
     usedIds: z.array(z.string().max(16)).optional(),
   }),
   'host.stop': z.union([
@@ -72,14 +64,9 @@ export const hostResults = {
   'host.handover': z.object({ ok: z.literal(true) }),
   'host.systemEnding': z.object({ ok: z.literal(true) }),
   'host.devTabCode': z.object({ code: z.string() }),
-  /** `key`: what the tab presents in its next hellos (`devTabKey`) until `expiresAt`; absent from an older host */
   'host.trustDevTab': z.object({ ok: z.literal(true), key: z.string().optional(), expiresAt: z.number().optional() }),
   'host.devTabs': z.array(DevTab),
   'host.revokeDevTab': z.object({ ok: z.literal(true) }),
-  // `mail`: this host takes `host.mail`, so the hub's task for a child here says to mail
-  // `apps`: this host answers `host.apps` and `host.appCall`
-  // `host`: this host's id in mail addresses (`hubSelfId`), by which the hub reads its mail in the hub's terms
-  // `mailKinds`: as `HubOffer.mailKinds`, for the machine
   'host.hubOffer': z.object({
     ok: z.literal(true),
     mail: z.boolean().optional(),
@@ -87,13 +74,11 @@ export const hostResults = {
     apps: z.boolean().optional(),
     host: z.string().max(200).optional(),
   }),
-  // As `hub.mail` answers (machines-hub.ts `HubMailResult`, which the window's bundle leaves out)
   'host.mail': z.union([
     z.object({ ok: z.literal(true), messageId: z.string().min(1).max(200), to: z.string().max(500), address: z.string().max(300), ended: z.boolean().optional() }),
     z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) }),
   ]),
   'host.mailRows': z.object({ ok: z.literal(true) }),
-  // The tasks moved; one this host does not have from that hub, or settled already, is left out
   'host.mailMove': z.union([z.object({ ok: z.literal(true), moved: z.number().int().min(0) }), z.object({ ok: z.literal(false), why: z.string().min(1).max(100), text: z.string().max(4000) })]),
   'host.apps': LinkedAppsResult,
   'host.appCall': LinkedAppCallResult,

@@ -4,10 +4,8 @@ import { noticeWords } from './notices.js'
 import { paramsOf, type Loose } from './params.js'
 import type { ThreadSettings } from './generated/v2/ThreadSettings.js'
 
-/** The thread settings a Codex model switch is measured against (#304) — Codex's own words for them. */
 export type CodexThreadSettings = { model: string | null; effort: string | null; serviceTier: string | null }
 
-/** The settings a `thread/start` or `thread/resume` answer says the thread runs with (top level, as answered on 0.160.0). */
 export function threadSettingsOf(res: Record<string, unknown> | undefined): CodexThreadSettings | null {
   if (!res) return null
   const thread = asObj(res.thread)
@@ -20,15 +18,6 @@ export function threadSettingsOf(res: Record<string, unknown> | undefined): Code
   }
 }
 
-/**
- * A thread whose settings changed under it (#304, not exercised: Centralu's own effort override per turn did not send
- * it in #58's survey). `thread/settings/updated {threadId, threadSettings}` carries the whole of them
- * (generated/v2/ThreadSettings.ts). They are compared with what the thread said it runs with, not with what Centralu
- * asked for: Codex answers a default with a concrete value (no model asked → `gpt-5.6-luna`), and comparing with the
- * request would call that a change. Only a real difference becomes a notice and a `settings_changed` the tool made,
- * whose other fields are what the process was launched with (`launched`) — the host applies only what differs from
- * those.
- */
 export function threadSettingsChanged(
   sessionId: string,
   before: CodexThreadSettings | null,
@@ -64,18 +53,6 @@ export function threadSettingsChanged(
   }
 }
 
-/**
- * What a thread runs with against what Centralu shows, right after `thread/resume` (#1369). The session's recorded model
- * is sent with the resume (`resumeThreadParams`), so a thread normally answers with it. Two cases are left:
- *  - Nothing is recorded (a session imported from a Codex thread started elsewhere, or one that never picked a model):
- *    the thread runs what it was last set with. Its model and effort become the session's settings, so the screen names
- *    what runs.
- *  - A model is recorded and the thread answers with another one (the provider put its own in the place of the one asked
- *    for): the answer wins, with a warning, for the same reason. Never one model on screen and another running.
- * The effort is adopted only together with the model: a session keeping its model with no effort chosen is on the tool's
- * default, which Codex answers with a concrete value (`threadSettingsChanged`), so "default" would become a fixed effort
- * on every wake. A recorded effort is sent with every turn. Nothing differs: nothing returns (`answered`: `threadSettingsOf`).
- */
 export function reconcileOpenedThread(
   sessionId: string,
   answered: CodexThreadSettings | null,

@@ -5,7 +5,6 @@ import { readCachedAgyModels, writeCachedAgyModels, type AgyHome } from './agent
 import type { AgyArchive } from './release.js'
 import type { AgySetup } from './setup.js'
 
-/** Baseline models available in Antigravity when no cache exists yet */
 export const AGY_BASELINE_MODELS: readonly ModelOption[] = [
   {
     id: 'gemini-4-argon',
@@ -44,13 +43,11 @@ export const AGY_BASELINE_MODELS: readonly ModelOption[] = [
   },
 ]
 
-/** Saves discovered models to the Antigravity home cache */
 export async function saveAgyModels(home: AgyHome, models: readonly ModelOption[]): Promise<void> {
   if (models.length === 0) return
   await writeCachedAgyModels(home, `${JSON.stringify(models, null, 2)}\n`)
 }
 
-/** Lists available Antigravity models from cache, or baseline if uncached */
 export async function listAgyModels(
   home: AgyHome,
   archive: AgyArchive | null,
@@ -74,8 +71,6 @@ export async function listAgyModels(
         return checked.data
       }
     }
-  } catch {
-    // Missing or invalid cache file falls back to baseline
-  }
+  } catch {}
   return [...AGY_BASELINE_MODELS]
 }

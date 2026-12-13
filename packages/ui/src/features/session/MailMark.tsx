@@ -8,16 +8,6 @@ import { messageBubble } from '../../components/bubble.js'
 import { useStore } from '../../store/store.js'
 import type { DeliveredMail } from '../../store/state/mail.js'
 
-/**
- * The line a mail delivery leaves in the receiver's conversation ("1 message from Centralu"): the mail icon and only how many and
- * from whom (owner, 2026-11-17, #2332 option C). The capsule, not a head, says it is mail.
- *
- * A line that names its messages (`delivered`, #2333) folds open in place to show them (`MarkLine`'s fold), each as a relayed message
- * is drawn (the sender over a bubble in the other side's colours, as a delegated task's message, #1948), its body cut at six lines,
- * with the way to it in the Inbox. Closed at first. The messages are read when it first opens, as a look in, so opening it
- * reads nothing for anyone; what was read is kept here, above the fold, so closing and opening again reads nothing more (#2333).
- * A read that failed is tried again on the next open. A line from an older host, or stored before, names none and does not fold.
- */
 export function MailMark({ text, delivered }: { text: string; delivered?: MailDelivered[] }) {
   const [read, setRead] = useState<Read | null>(null)
   const readDeliveredMail = useStore((s) => s.readDeliveredMail)
@@ -47,7 +37,6 @@ export function MailMark({ text, delivered }: { text: string; delivered?: MailDe
 
 type Read = { state: 'reading' } | { state: 'read'; mail: DeliveredMail } | { state: 'failed'; reason: string }
 
-/** The messages the line delivered, as read */
 function Delivered({ read }: { read: Read }) {
   if (read.state !== 'read') {
     return (
@@ -64,7 +53,6 @@ function Delivered({ read }: { read: Read }) {
           <div className="pb-0.5 text-xs text-ink-muted">
             {partyName(m.sender)} <FromArrowIcon />
           </div>
-          {/* The cut is on an inner element with no padding of its own: a clamp hides at the padding edge, so on the bubble the seventh line's top showed in its bottom padding */}
           <div className={`text-md ${messageBubble('theirs')}`}>
             <div className="line-clamp-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
               {m.body}

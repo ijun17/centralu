@@ -1,4 +1,3 @@
-/** The release tool approving the platforms and the shim, with and without wait (the harness: project-board-release.test-helpers.ts) */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -39,7 +38,6 @@ describe('release: approving the platforms and the shim', { timeout: 60_000 * SL
     expect(r.data.summary).toContain(`Approved npm-publish for v${NEXT} (linux-x64) after`)
     expect(r.data.lines).toContain(`The tagged commit's own CI at ${s.tip.slice(0, 7)}: green.`)
     expect(approvals()).toHaveLength(1)
-    // Every pending answer was read before the one approval
     expect(gh.state<State>().seq![`ci:${s.tip}`]).toEqual(['green'])
   })
 
@@ -76,7 +74,6 @@ describe('release: approving the platforms and the shim', { timeout: 60_000 * SL
     const s = waitingRelease(SHIM_WAITING)
     published(s.tip)
     patchState((st) => {
-      // The platforms still building: nothing waits on the environment for the first reads
       st.seq = { 'pending:61': [[], [], [], [], st.pending['61']] }
       st.registryHidden = { [REGISTRY_NAMES[0]!]: 2 }
     })
@@ -108,20 +105,17 @@ describe('release: approving the platforms and the shim', { timeout: 60_000 * SL
     expect(failed.data.problems).toEqual(['Not every platform job succeeded (linux-x64: failure); the shim may not go out before all of them have.'])
     expect(approvals()).toEqual([])
 
-    // The verify jobs a tag push skipped, its tree verified by a rehearsal (#2723), are no failure
     patchState((st) => (st.jobs['61'] = [...SHIM_WAITING, { name: 'verify darwin-arm64 (1)', status: 'completed', conclusion: 'skipped' }]))
     const ok = await call('release', { step: 'approve', path: s.work, confirm: true })
     expect(ok.data.approved, ok.text).toBe(true)
   })
 
-  /** build.yml with these jobs, by name */
   const buildYml = (...names: string[]) => `on:\n  push:\n  pull_request:\njobs:\n${names.map((n, i) => `  job${i}:\n    name: ${n}\n    runs-on: ubuntu-24.04\n`).join('')}`
 
   it("judges the tagged commit by its own workflow's checks, not main's newer ones", async () => {
     const s = waitingRelease(PLATFORMS_WAITING)
     patchState((st) => {
       st.noProtection = true
-      // main's workflow gained a job after the tag; the tagged commit's run never had it
       st.files['.github/workflows/build.yml'] = buildYml('build', 'windows tests (vitest 1/2)')
       st.filesAt = { [s.tip]: { '.github/workflows/build.yml': buildYml('build') } }
     })
@@ -144,7 +138,6 @@ describe('release: approving the platforms and the shim', { timeout: 60_000 * SL
 
   it('does not approve the shim past its gate while GitHub lists no waiting job yet', async () => {
     const s = waitingRelease(SHIM_WAITING)
-    // Nothing on the registry: only the shim gate stands in the way
     patchState((st) => (st.seq = { 'jobs:61': [[SHIM_WAITING[0], SHIM_WAITING[1], { ...SHIM_WAITING[2], status: 'queued' }], SHIM_WAITING] }))
     const first = await call('release', { step: 'approve', path: s.work, confirm: true })
     expect(first.isError).toBe(true)
@@ -166,7 +159,6 @@ describe('release: approving the platforms and the shim', { timeout: 60_000 * SL
     await asked
     abort.abort()
     expect((await answer).data.status).toBe('cancelled')
-    // Let the cancellation reach the app before the registry answers and the gate passes
     await new Promise((r) => setTimeout(r, 1_000 * SLOW))
     holdRegistry(null)
     release()

@@ -40,7 +40,6 @@ describe('HistoryView (docs/agent-host/usage.md "Usage over time")', () => {
     expect(text).toContain('Weekly 41% now')
     expect(html).toContain('data-testid="usage-history-line"')
     expect(html).toMatch(/<path d="M[\d.]+,[\d.]+ H[\d.]+ V[\d.]+ H[\d.]+ V[\d.]+ H200"/)
-    // Most tokens first; 9 of 10 input tokens came from the cache; only a session on this screen opens
     expect(text.indexOf('Session here')).toBeLessThan(text.indexOf('Old work'))
     expect(text).toContain('Session here 50.5k · 90.0% hit')
     expect(html).toMatch(/<button[^>]*data-testid="usage-history-row-here"/)

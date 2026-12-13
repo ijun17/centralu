@@ -11,15 +11,9 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true })
 }
 
-/*
- * #1007: a commit or push from the git panel waits up to ten minutes (#980) on a hook or a credential helper waiting
- * on a sign-in nobody will give. The person can end it: git is ended as a timeout ends it, and the write answers that
- * it was cancelled, not that it failed.
- */
 describe('a git write the person cancels (#1007)', () => {
   let root: string
 
-  /** A repository with a staged change, whose pre-commit hook sleeps far longer than the test waits */
   function slowCommit(): string {
     root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-git-cancel-')))
     git(root, 'init', '-q')
@@ -46,19 +40,15 @@ describe('a git write the person cancels (#1007)', () => {
     const commit = runs.run('p1', (signal) => gitCommit(repo, 'two', signal))
     try {
       expect(await settle(() => existsSync(hookStarted(repo)), Boolean, 10_000 * SLOW)).toBe(true)
-      // Another project's cancel does not reach it
       expect(runs.cancel('p2')).toBe(false)
 
       const started = Date.now()
       expect(runs.cancel('p1')).toBe(true)
       expect(await commit).toEqual({ ok: false, message: 'Cancelled', cancelled: true })
-      // Well before the hook would have ended (30 s): at the stop's grace, not the write's ten minutes
       expect(Date.now() - started).toBeLessThan(15_000 * SLOW)
       expect(git(repo, 'log', '--format=%s').trim()).toBe('one')
-      // Nothing is left running to cancel
       expect(runs.cancel('p1')).toBe(false)
     } finally {
-      // A failed run leaves no git holding the folder
       runs.cancel('p1')
       await commit
     }

@@ -2,14 +2,10 @@ import { declare, ack, type Declaration } from '../../rpc/declare.js'
 import type { SessionProjects } from '../port.js'
 import { project, projectInfo } from '../../links/routes.js'
 
-/** The RPC methods of projects/workspace (docs/architecture.md §2): what the limited credential may do with each, how it reaches a linked machine, and its handler */
-
-/** What the handlers reach: the project's git panel and files, and its git status as the registry reads it */
 type WorkspaceContext = { readonly projects: Pick<SessionProjects, 'files'> & { readonly registry: Pick<SessionProjects['registry'], 'projectGitStatus'> } }
 
 export const DECLARATIONS: readonly Declaration<WorkspaceContext>[] = [
   declare('git.status', {
-    // Git and files in a project: what the OS user does with git and a shell anyway
     rights: 'everyday',
     route: project(),
     handler: async (p, { projects }) => projects.files.gitStatusFiles(p.projectId),
@@ -85,13 +81,11 @@ export const DECLARATIONS: readonly Declaration<WorkspaceContext>[] = [
     rights: 'everyday',
     route: project(),
     handler: async ({ projectId, paths }, { projects }, ctx) => {
-      // Each window's set is its own, and the watchers are the union (#842 item 6)
       return { watched: projects.files.watchDirs(projectId, paths, ctx?.client) }
     },
   }),
   declare('fs.readFile', {
     rights: 'everyday',
-    // The session whose folder the file is in (#1209) is that machine's too
     route: project(undefined, (p, q) => ({ ...p, sessionId: q.stripMaybe(p.sessionId, 'The session the file belongs to') })),
     handler: async ({ projectId, path, sessionId }, { projects }) => {
       return projects.files.readTextFile(projectId, path, sessionId)
@@ -99,7 +93,6 @@ export const DECLARATIONS: readonly Declaration<WorkspaceContext>[] = [
   }),
   declare('fs.exists', {
     rights: 'everyday',
-    // As `fs.readFile`'s: the session's folder is on that machine too (#1209)
     route: project(undefined, (p, q) => ({ ...p, sessionId: q.stripMaybe(p.sessionId, 'The session the files belong to') })),
     handler: async ({ projectId, paths, sessionId }, { projects }) => projects.files.filesExist(projectId, paths, sessionId),
   }),

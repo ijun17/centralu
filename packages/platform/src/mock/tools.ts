@@ -2,15 +2,12 @@ import { setupOfDetection, type AdapterCapabilities, type ToolName, type ToolSet
 import type { Emit } from './event-bus.js'
 import type { AgentPort, MachineRef } from '../ports/index.js'
 
-/** What the ACP-based tools declare on the real host: no subagents or peer messaging */
 const ACP_TOOL: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'processModel' | 'builtInSubagents' | 'peerMessaging'> = { verbosities: [], exclusiveWriter: false, toolDeferral: false, processModel: 'per-session', builtInSubagents: false, peerMessaging: false }
 
-/** The agent tools the mock knows: what is detected, their models and capabilities, and the slash command list */
 export class ToolsMock {
   constructor(private readonly emit: Emit) {}
   setupCalls: { action: string; tool: ToolName; machine?: MachineRef }[] = []
 
-  /** Open so a test can build "a tool that is not logged in" */
   detected: ToolStatus[] = [
     {
       name: 'claude',
@@ -34,7 +31,6 @@ export class ToolsMock {
     },
   ]
 
-  /** The mock's adapter catalogue follows the same data shape as the host registry, not branches in its ports. */
   private readonly mockToolProfiles = new Map<ToolName, {
     models: { id: string; label: string; efforts: string[]; defaultEffort: string | null; tiers: { id: string; name: string; description: string }[] }[]
     capabilities: Pick<AdapterCapabilities, 'verbosities' | 'exclusiveWriter' | 'toolDeferral' | 'instructionChannel' | 'processModel' | 'builtInSubagents' | 'peerMessaging'>
@@ -65,19 +61,15 @@ export class ToolsMock {
     if (!first) throw new Error('no mock agent is registered')
     return first
   }
-  /** By machine id (#82) */
   machineDetected: Record<string, ToolStatus[]> = {}
 
-  /** `ready: false` stands for "the tool is not ready yet" */
   commandState: { ready: boolean; commands: { name: string; description: string; argumentHint: string }[] } =
     {
       ready: true,
       commands: [],
     }
-  /** What a tool declares it cannot keep (`keepsRepoFilesOut`) */
   capabilityLimits: Record<ToolName, Partial<AdapterCapabilities>> = {}
   commandsError: string | null = null
-  /** Moves a tool to a setup and tells the app, as the host's `tool_setup` event does; detect answers it from then on */
   private setSetup(tool: ToolName, setup: ToolSetup, machine?: MachineRef): ToolSetup {
     const list = (machine && this.machineDetected[machine]) || this.detected
     const t = list.find((x) => x.name === tool)
@@ -127,7 +119,6 @@ export class ToolsMock {
       ...this.mockToolProfiles.get(tool)?.capabilities,
       ...this.capabilityLimits[tool],
     }),
-    /** A linked machine answers `machineDetected[machine]` when a test set one (#82), else what this computer has */
     detect: async (machine?: MachineRef) => (machine && this.machineDetected[machine]) || this.detected,
   }
 }

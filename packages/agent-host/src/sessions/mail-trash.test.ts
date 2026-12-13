@@ -1,8 +1,3 @@
-/**
- * A session that goes to the trash leaves the work it held in the mailbox (#1347, docs/plans/mailbox.md §7.7, `partyGone`): what waited for its
- * answer is settled `gone` and each sender is told once, its own unsettled messages are withdrawn, and the trash move is not undone by a
- * mailbox that fails.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import type { SessionInfo } from '@cc/protocol'
@@ -39,10 +34,6 @@ describe('deleting a session while it holds work in the mailbox', () => {
   })
 })
 
-/**
- * The window's archive of a session that looks idle (#1512, `agents.archiveIfAtRest`): the host moves it only when nothing it holds would be
- * lost, and the mailbox is part of that. Restoring does not bring its mail back, so a session that holds a task or a question asks first.
- */
 describe('archiving a session that looks idle', () => {
   const archive = (sessionId: string) => world.rpc('agents.archiveIfAtRest', { sessionId }) as Promise<{ archived: boolean; asks?: string[] }>
   const listed = () => world.mgr.table.listSessions().map((s) => s.id)

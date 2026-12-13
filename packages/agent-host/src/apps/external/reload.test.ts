@@ -9,18 +9,7 @@ import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { SLOW } from '../../../../../tooling/test-timing.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
-// The stops read the process table: one warm reader for the file, not a PowerShell per read on Windows
 useWarmProcessTable()
-
-/**
- * Reflecting changes (M4 C-4) — when the app folder changes, this restarts once, **when the building
- * session's turn ends.** A call in progress is never cut off. If there is no building session, or it
- * is idle, this waits for things to go quiet.
- *
- * This never waits on fs events (#153): the test calls the scan watching would trigger directly
- * (`refresh`). Judged by the pid the app process itself reports, and by the tool list the runtime
- * knows about.
- */
 
 let root = ''
 let dataRoot = ''
@@ -58,7 +47,6 @@ function make(opts: { timing?: Partial<RuntimeTiming> } = {}) {
 const gate = () => join(root, 'gate')
 const serverFile = () => join(projRoot, '.centralu', 'apps', ID, 'server.mjs')
 
-/** Expands the template app, adding two test tools (pid, hold) */
 function plant(): void {
   const dir = join(projRoot, '.centralu', 'apps', ID)
   mkdirSync(dirname(dir), { recursive: true })
@@ -72,7 +60,6 @@ function plant(): void {
   })`)
 }
 
-/** What a building agent does — adds a tool to server.mjs */
 function addTools(code: string): void {
   const f = serverFile()
   writeFileSync(f, readFileSync(f, 'utf8').replace('  return server\n})', `${code}\n  return server\n})`))
@@ -89,22 +76,12 @@ const status = () => rt.list().find((a) => a.appId === ID)?.status
 const reloads = () => (readFileSync(join(dataRoot, 'app-logs', 'p1', `${ID}.log`), 'utf8').match(/reloading: /g) ?? []).length
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/*
- * What the runtime has scheduled or running to reflect a change (the reflector's quiet and turn-end timers, a reload in
- * progress). A test that says "nothing happens" waits until this is empty instead of for a stretch of the clock: a
- * wrongly scheduled reload shows here, and the assertion after it sees its result however slow the machine is (#845).
- */
 type ReflectorState = { quietTimers: Map<string, unknown>; reloading: Map<string, unknown> }
 const reflector = () => (rt as unknown as { reflector: ReflectorState }).reflector
 const reflectPending = () => reflector().quietTimers.size + reflector().reloading.size
 const reflectDone = () => until(reflectPending, (n) => n === 0, 10_000)
 
 describe('restarts after going quiet', () => {
-  /*
-   * Judged by when the reload happened, from its own log line, rather than by asking the app at a moment chosen with
-   * sleeps: that check had 150 ms to spare on each side (two 250 ms sleeps against 400 ms of quiet), and a loaded
-   * machine either reloaded before the second change or had not yet answered by the time the quiet ran out (#845).
-   */
   it('waits for things to go quiet after the last change — a continuing change resets the count', async () => {
     plant()
     const quietMs = 1_000 * SLOW
@@ -113,16 +90,14 @@ describe('restarts after going quiet', () => {
     const before = await pid()
     addTool('one')
     rt.refresh()
-    await sleep(quietMs * 0.3) // a delay, shorter than the quiet: the second change comes later than the first
+    await sleep(quietMs * 0.3)
     addTool('two')
     const last = Date.now()
-    rt.refresh() // resets the count — the quiet starts from here
+    rt.refresh()
     await until(known, (names) => names.includes('one') && names.includes('two'))
     expect(await pid()).not.toBe(before)
     expect(reloads()).toBe(1)
     const reloadedAt = Date.parse(/^(\S+) \[centralu\] reloading: /m.exec(readFileSync(join(dataRoot, 'app-logs', 'p1', `${ID}.log`), 'utf8'))![1]!)
-    // Counted from the first change, it would have come 300 ms sooner. The few ms off are a timer that fires early and
-    // the log's millisecond clock
     expect(reloadedAt - last).toBeGreaterThanOrEqual(quietMs - 5)
   })
 
@@ -131,7 +106,6 @@ describe('restarts after going quiet', () => {
     make({ timing: { maxFailures: 1 } })
     await rt.tools(ref)
     const broken = readFileSync(serverFile(), 'utf8')
-    // Fails at start and leaves a file in its own folder each time, as a program with a log there does
     addTools(`  process.getBuiltinModule('node:fs').appendFileSync(new URL('./crash.log', import.meta.url), 'start\\n')\n  throw new Error('half-written tool')`)
     rt.refresh()
     await until(status, (s) => s === 'failed')
@@ -141,7 +115,6 @@ describe('restarts after going quiet', () => {
     await reflectDone()
     expect(starts()).toBe(before)
     expect(status()).toBe('failed')
-    // The person fixes the file in an editor and saves
     writeFileSync(serverFile(), broken)
     addTool('fixed')
     rt.refresh()
@@ -160,8 +133,6 @@ describe('restarts after going quiet', () => {
     const dir = dirname(serverFile())
     const starts = () => readFileSync(join(dir, 'start.log'), 'utf8').split('\n').length - 1
     const before = starts()
-    // A process the app left behind, writing into its folder after it gave up, each time one more write: the first starts the
-    // app again, the others do not
     let revived = 0
     for (let i = 0; i < 3; i++) {
       appendFileSync(join(dir, 'late.log'), 'x')
@@ -184,7 +155,6 @@ describe('restarts after going quiet', () => {
   throw new Error('half-written tool')`)
     rt.refresh()
     await until(status, (s) => s === 'failed')
-    // A save starts it, and it runs, then exits on its own and gives up again, with no change to a file
     writeFileSync(serverFile(), good)
     addTools(`  ${logStart}
   setTimeout(() => process.exit(3), 1_000)`)
@@ -192,7 +162,6 @@ describe('restarts after going quiet', () => {
     await until(status, (s) => s === 'running')
     await until(status, (s) => s === 'failed', 10_000)
     await reflectDone()
-    // The next save starts it again, with the fix
     writeFileSync(serverFile(), good)
     addTool('fixed')
     rt.refresh()
@@ -207,7 +176,6 @@ describe('restarts after going quiet', () => {
     await rt.restart(ref)
     addTool('added')
     rt.refresh()
-    // The quiet timer runs out and finds the app not running (watching could also see this edit and reset it)
     await reflectDone()
     expect(status()).toBe('stopped')
   })
@@ -225,8 +193,6 @@ describe('a call in progress runs to completion even if the manifest changes', (
     writeFileSync(mf, readFileSync(mf, 'utf8').replace('"description": "counter"', '"description": "counter, renamed"'))
     rt.refresh()
     expect(rt.list().find((a) => a.appId === ID)!.description).toBe('counter, renamed')
-    // A new call goes to the new manifest's process, started after the change: had the old process been cut off, it
-    // would have been by now. The held call is still waiting for the gate
     expect(await pid()).not.toBe(before)
     writeFileSync(gate(), '')
     const out = await held
@@ -237,12 +203,6 @@ describe('a call in progress runs to completion even if the manifest changes', (
   })
 })
 
-/**
- * A manifest change mid-turn (C-4) — measured: within a building session's turn (10:09:55-10:11:09),
- * the manifest changed at 10:10:45 and the app went down with "stopping: manifest changed", and the
- * screen went blank and reopened with the half-edited code. The manifest is treated the same as any
- * other file in the folder — once, at turn end.
- */
 describe('the list\'s codeStamp — the fingerprint of the code currently running', () => {
   const stamp = () => rt.list().find((a) => a.appId === ID)?.codeStamp
 
@@ -254,18 +214,15 @@ describe('the list\'s codeStamp — the fingerprint of the code currently runnin
     const first = stamp()
     expect(first).toMatch(/^[0-9a-f]{16}$/)
 
-    // Died and came back on the next call — the same code
     const before = await pid()
     process.kill(before, 'SIGKILL')
     await until(status, (s) => s === 'crashed')
     expect(await pid()).not.toBe(before)
     expect(stamp()).toBe(first)
-    // A person restarted it — still the same code
     await rt.restart(ref)
     await pid()
     expect(stamp()).toBe(first)
 
-    // Starts again with new code once an edit goes quiet
     addTool('added')
     rt.refresh()
     await until(known, (names) => names.includes('added'))
@@ -273,7 +230,6 @@ describe('the list\'s codeStamp — the fingerprint of the code currently runnin
     expect(second).toMatch(/^[0-9a-f]{16}$/)
     expect(second).not.toBe(first)
 
-    // A check starts with the current files at once, without waiting for the edit to go quiet
     addTool('checked')
     await rt.check(ref)
     expect(stamp()).not.toBe(second)

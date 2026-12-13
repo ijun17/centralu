@@ -3,12 +3,6 @@ import type { NormalizedEvent } from '@cc/protocol'
 import { HostServer } from '../packages/agent-host/src/transport/server.js'
 import { RpcClient } from '../packages/platform/src/web/rpc-client.js'
 
-/**
- * The real client against the real server over real sockets (#82). The unit tests on each side
- * use a fake for the other; these check that the two halves of the recovery contract (the host's
- * lifetime epoch and replay budget, the client's readiness, cursor and duplicate filter) actually
- * meet. Based on the shape of #91's rpc-recovery test.
- */
 const delta = (text: string): NormalizedEvent => ({ type: 'message_delta', sessionId: 's', role: 'assistant', text })
 
 function watch(rpc: RpcClient) {
@@ -47,14 +41,12 @@ describe('real sockets: recovery across a host restart (#82)', () => {
       for (const t of ['A1', 'A2', 'A3']) host.broadcast(delta(t))
       await vi.waitFor(() => expect(texts).toEqual(['A1', 'A2', 'A3']))
 
-      // A mutation reaches the host, and the host dies before answering
       const rename = rpc.call('sessions.rename', { sessionId: 's', name: 'new' })
       const unknown = expect(rename).rejects.toMatchObject({ code: 'connection_lost', retryable: false })
       await vi.waitFor(() => expect(mutations).toBe(1))
       await host.close()
       await unknown
 
-      // The new lifetime numbers past the old cursor before the client is back
       host = new HostServer({
         rights: new Map(),
         port,
@@ -69,7 +61,6 @@ describe('real sockets: recovery across a host restart (#82)', () => {
       await vi.waitFor(() => expect(states).toContain('resync_required'))
       host.broadcast(delta('B6'))
       await vi.waitFor(() => expect(texts).toEqual(['A1', 'A2', 'A3', 'B6']))
-      // The mutation whose outcome was unknown was not sent to the new host
       expect(mutations).toBe(1)
       await expect(rpc.call('sessions.list', {})).resolves.toEqual([])
     } finally {
@@ -90,7 +81,6 @@ describe('real sockets: recovery across a host restart (#82)', () => {
       host.broadcast(delta('first'))
       await vi.waitFor(() => expect(texts).toEqual(['first']))
 
-      // Drop the client's socket from the host side, and build a gap that will not fit the budget
       const before = states.length
       for (const ws of (host as unknown as { clients: Set<{ terminate(): void }> }).clients) ws.terminate()
       await vi.waitFor(() => expect(states.slice(before)).toContain('disconnected'))
@@ -100,7 +90,6 @@ describe('real sockets: recovery across a host restart (#82)', () => {
       await expect(rpc.call('sessions.list', {})).resolves.toEqual([])
       host.broadcast(delta('live'))
       await vi.waitFor(() => expect(texts).toEqual(['first', 'live']))
-      // No reconnect loop: still the one socket
       await new Promise((r) => setTimeout(r, 200))
       expect(states.slice(before)).toEqual(['disconnected', 'connecting', 'connected', 'resync_required'])
     } finally {

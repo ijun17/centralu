@@ -2,23 +2,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { NormalizedEvent } from '@cc/protocol'
 import { NO_GIT } from './no-git.test-helpers.js'
 
-/**
- * A Codex subagent is **a different thread** (the codex side of #98).
- *
- * The multi_agent feature is on by default in codex (features/src/lib.rs: key "multi_agent",
- * Stage::Stable, default_enabled: true), and the model starts a child thread with spawn_agent.
- * The app-server attaches that thread's listener to **every initialized connection** whenever a
- * new thread is created (app-server/src/lib.rs: thread_created_rx ->
- * try_attach_thread_listener(thread_id, initialized_connection_ids)). The only place that
- * announces "a new thread was created" is agent spawning
- * (notify_thread_created in core/src/agent/control/spawn.rs). So a child thread's notifications
- * arrive on our own connection, differing only in threadId — confirmed from source, then measured
- * live for #222 (codex-cli 0.153.4 and 0.160.0; scripts/probe-codex-subagent.mts).
- *
- * Our adapter used not to look at threadId. A child's tool calls and text would go into the
- * parent's conversation, the child's turn/started would become the turn stop targets, and the
- * child's turn/completed would flip the parent to "finished."
- */
 const state = vi.hoisted(() => ({
   requests: [] as { method: string; params: Record<string, unknown> | undefined }[],
   handlers: null as null | { onNotification: (n: { method: string; params?: unknown }) => void },
@@ -89,11 +72,6 @@ describe("a codex child thread's notifications are not the parent session's conv
   })
 })
 
-/*
- * The shapes and order measured live (scripts/probe-codex-subagent.mts, codex-cli 0.160.0, 2026-10-03): the parent's
- * spawnAgent item starts with `receiverThreadIds: []`, the child's first notification arrives in the same millisecond
- * as the spawnAgent `item/completed` that names it, and before it; then the child's items arrive with its threadId.
- */
 describe("what a codex child agent did is kept under the spawnAgent card that launched it (#222)", () => {
   const CHILD = '01a0fefe-fb63-7651-8db6-90b34dc90f00'
   const SPAWN = 'exec-91551a68-2713-4d0f-b31c-91da3ce6a2f1'

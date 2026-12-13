@@ -3,7 +3,6 @@ import type { ChatItem } from '../../../store/store.js'
 import { dayBreaksOnPage, foldIsOpen, foldKeys, foldRuns, foldSummary, liveRun, liveStep, rowsBeyond } from './foldRuns.js'
 
 let n = 0
-// A row without its render key, whichever kind: the key is numbered here
 type Draft = ChatItem extends infer T ? (T extends unknown ? Omit<T, 'seq'> & { seq?: number } : never) : never
 const row = (item: Draft): ChatItem => ({ ...item, seq: item.seq ?? ++n })
 const user = () => row({ kind: 'user', text: 'q' })
@@ -70,7 +69,6 @@ describe('foldRuns: how a run is remembered and drawn', () => {
     const [run] = foldRuns([tool({ storedSeq: 5 }), tool({ storedSeq: 6 })], none).runs
     expect(foldIsOpen(run!, undefined, null)).toBe(false)
     expect(foldIsOpen(run!, { s6: true }, null)).toBe(true)
-    // Opened while its row had no host number yet: the number arriving later does not close it
     const [live] = foldRuns([tool({ seq: 70 })], none).runs
     const opened = Object.fromEntries(live!.keys.map((k) => [k, true as const]))
     const [stored] = foldRuns([tool({ seq: 70, storedSeq: 12 })], none).runs
@@ -97,7 +95,6 @@ describe('foldRuns: how a run is remembered and drawn', () => {
     const { runs } = foldRuns(chat, none)
     const breaks = new Map([[2, 'Sunday']])
     expect([...dayBreaksOnPage(breaks, runs, chat.length, () => false)]).toEqual([[3, 'Sunday']])
-    // Open, the divider stays on its own row
     expect([...dayBreaksOnPage(breaks, runs, chat.length, () => true)]).toEqual([[2, 'Sunday']])
   })
 
@@ -153,7 +150,6 @@ describe('rowsBeyond', () => {
     const range = { startIndex: 20, endIndex: 30 }
     const hidden = new Uint8Array(60)
     hidden.fill(1, 6, 20)
-    // Rows 6-19 are hidden: only row 5 is drawn between row 5 and the range
     expect(rowsBeyond(range, 5, hidden)).toBe(1)
     hidden.fill(1, 31, 60)
     expect(rowsBeyond(range, 45, hidden)).toBe(0)

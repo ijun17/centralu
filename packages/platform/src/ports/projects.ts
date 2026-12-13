@@ -7,40 +7,15 @@ import type { MachineRef } from './common.js'
 
 export interface ProjectPort {
   reorder(orderedIds: string[]): Promise<ProjectInfo[]>
-  /** `machine`: a folder on that linked machine, the path in its own terms (#82) */
   add(path: string, machine?: MachineRef): Promise<ProjectInfo>
-  /**
-   * An empty folder `name` in `parent`, or in `machine`'s `~/Centralu`, made by that machine's host (#515). Refused in
-   * one sentence when the name is taken or not one folder name. `source`: a clone by that machine's git with its saved
-   * sign-ins, and an empty `name` is the repository's.
-   */
   create(name: string, parent?: string, machine?: MachineRef, source?: GitSource): Promise<ProjectInfo>
-  /** Where `create` would make the folder, or why it would refuse; makes nothing (#515) */
   createPreview(name: string, parent?: string, machine?: MachineRef, source?: GitSource): Promise<{ parent: string; path: string | null; error: string | null }>
   list(): Promise<ProjectInfo[]>
   gitStatus(projectId: string): Promise<ProjectInfo>
-  /**
-   * Deletes the record, not the folder: the OS trash is the shell's, so the caller trashes the folder first. The row
-   * holds the path, so deleting it first would leave nothing to point at.
-   */
   remove(projectId: string): Promise<{ ok: true }>
-  /**
-   * Asked when the Delete project dialog opens (#1301): `may_move`: the host may move the folder (a user-folder
-   * folder registered in place); `around_may_move`: the folder around it may. Without an answer,
-   * `ProjectInfo.fromUserFolder` decides.
-   */
   deleteOutlook(projectId: string): Promise<{ folder: 'stays' | 'may_move' | 'around_may_move' | 'unsure' }>
-  /**
-   * Replaces the list whole (#44), like `reorder`: for a short list edited by hand that states every edit. Answers what
-   * was stored: the host drops blank entries.
-   */
   setCommands(projectId: string, commands: SavedCommand[]): Promise<SavedCommand[]>
   setWorktreeSetup(projectId: string, setup: { command: string; copyFiles: string[] } | null): Promise<void>
-  /** Trust lets its apps run and its settings apply (M4, decision 3); off stops those apps at once (`external_apps_changed`) */
   setTrusted(projectId: string, trusted: boolean): Promise<void>
-  /**
-   * Where a new worktree forks from and what "merged" is measured against (#76). The caller decides: a default further
-   * down would silently bake in the wrong trunk.
-   */
   setWorktreeTrunk(projectId: string, baseBranch: string): Promise<void>
 }

@@ -3,7 +3,6 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { bundleOutFolder } from '../packages/agent-host/scripts/bundle-out.mjs'
 
-/** `CC_BUNDLE_OUT` is removed and written whole by bundle.mjs (#1036): never the checkout, nothing in it, nothing above it */
 describe('the folder a host bundle may be written to', () => {
   const root = resolve(tmpdir(), 'cc-checkout')
 

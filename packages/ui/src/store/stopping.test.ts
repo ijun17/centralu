@@ -4,10 +4,6 @@ import { sessionLiveDefaults, STOP_NOT_CONFIRMED_LABEL } from '@cc/protocol'
 import { MockPlatform } from '@cc/platform/mock'
 import { useStore } from './store.js'
 
-/**
- * Stop is said once the tool confirms it (#1060), so the store remembers the Stop the person pressed until the session
- * leaves working: the button says "Stopping…", and a notice that the Stop has not taken effect gives it its words.
- */
 const info = (id: string): SessionInfo => ({
   id, projectId: 'p1', kind: 'worker', tool: 'claude', externalId: null, name: id, autoNamed: true,
   state: 'idle', lastReadSeq: 0, lastSeq: 0, createdAt: 0,
@@ -21,7 +17,6 @@ async function working(id: string) {
   const mock = new MockPlatform()
   mock.sessions.set(id, info(id))
   await useStore.getState().attach(mock)
-  // The tool takes its time to confirm: the interrupt is sent, and nothing comes back yet
   mock.agents.interrupt = async () => {}
   mock.emit({ type: 'state_change', sessionId: id, state: 'working' } as NormalizedEvent)
   await tick()
@@ -40,7 +35,6 @@ describe('a Stop waiting for the tool (#1060)', () => {
     mock.emit({ type: 'state_change', sessionId: 'stop-a', state: 'waiting_input', reason: 'interrupted' } as NormalizedEvent)
     await tick()
     expect(useStore.getState().sessions['stop-a']?.state).toBe('waiting_input')
-    // The next turn is a new one: the old Stop is not its own
     mock.emit({ type: 'state_change', sessionId: 'stop-a', state: 'working' } as NormalizedEvent)
     await tick()
     expect(useStore.getState().workingSince['stop-a']).not.toBe(useStore.getState().stopping['stop-a']?.turn)
@@ -63,7 +57,6 @@ describe('a Stop waiting for the tool (#1060)', () => {
     await tick()
     mock.emit({ type: 'approval_resolved', sessionId: 'stop-d', requestId: 'r1' } as NormalizedEvent)
     await tick()
-    // Back to working: the clock started again, and the Stop is still this turn's
     expect(useStore.getState().sessions['stop-d']?.state).toBe('working')
     expect(useStore.getState().stopping['stop-d']?.turn).toBe(useStore.getState().workingSince['stop-d'])
 

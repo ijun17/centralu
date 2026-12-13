@@ -1,11 +1,3 @@
-/**
- * A worktree session's files are read from its worktree (#1209), through the RPC door the viewer uses.
- *
- * `fs.readFile` and `fs.resolve` were keyed by the project only, so a link in a worktree session's reply opened the
- * main checkout's file: the old version of a file the agent changed, or "not found" for one only on its branch. With
- * the session named, the host reads from that session's folder and refuses anything outside it, the main checkout
- * included (docs/security-boundaries/desktop.md "Project files and native handoff").
- */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,7 +26,6 @@ const read = (path: string, sessionId?: string) =>
 
 beforeEach(async () => {
   const world = managerWorld()
-  // native: the host answers with the expanded spelling of a Windows short name (#14)
   root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-session-folder-')))
   repo = join(root, 'repo')
   execFileSync('git', ['init', '-q', '-b', 'main', repo], { cwd: root })
@@ -48,7 +39,6 @@ beforeEach(async () => {
   mgr.merges.prLookup = async () => null
   rpc = createRpcHandler(mgr, adapters)
   projectId = (await trustedProject(rpc, repo)).id
-  // A worktree is only made in a trusted project (#407)
   await rpc('projects.setTrusted', { projectId, trusted: true })
 })
 
@@ -61,9 +51,7 @@ describe("a session's files (#1209)", () => {
 
     expect((await read('a.txt', s.id)).text).toBe('branch\n')
     expect((await read('only-on-branch.txt', s.id)).text).toBe('new\n')
-    // The absolute path a reply prints is read from the same folder
     expect((await read(join(wt, 'a.txt'), s.id)).text).toBe('branch\n')
-    // Without the session the call is what it always was: the project's own checkout
     expect((await read('a.txt')).text).toBe('main\n')
     await expect(read('only-on-branch.txt')).rejects.toThrow()
   })
@@ -108,7 +96,6 @@ describe("a session's files (#1209)", () => {
     expect(realpathSync.native((await resolve('reveal')).path)).toBe(realpathSync.native(join(wt, 'a.txt')))
     await expect(resolve('trash')).rejects.toThrow(/not resolved for trash/)
     await expect(resolve('project')).rejects.toThrow(/not resolved for project/)
-    // The worktree folder itself is not handed to the OS, as the project folder is not
     await expect(
       rpc('fs.resolve', { projectId, path: '.', sessionId: s.id }),
     ).rejects.toThrow()

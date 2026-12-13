@@ -9,14 +9,7 @@ import { fakeBrokerHost, until } from './test-helpers.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { useWarmProcessTable } from '../../os/process-table.test-helpers.js'
 
-// Its stops read the process table on Windows, as a host's do: with the host's warm reader (#2178)
 useWarmProcessTable()
-
-/**
- * An app's errors (M4 C-6). Failing to start, crashing, and a tool
- * failing are kept per app, and the host answers when asked. It does not send them on its own.
- * Exercised with real apps that use the template's runtime.
- */
 
 let root = ''
 let dataRoot = ''
@@ -79,7 +72,7 @@ describe('keeps recent errors per app', () => {
     expect(recent).toHaveLength(1)
     expect(latest).toMatchObject({ kind: 'start', tool: null, args: null, runId: null })
     expect(latest!.at).toBeGreaterThanOrEqual(t0)
-    expect(latest!.message).not.toContain('--- stderr') // the reason and stderr are carried separately
+    expect(latest!.message).not.toContain('--- stderr')
     expect(latest!.stderr.join('\n')).toContain('forgot to define the tools')
     expect(latest!.text).toMatch(/^App App broken \(p1\/broken\): the app could not start \(\d{4}-/)
     expect(latest!.text).toContain('stderr (last lines):')
@@ -122,7 +115,6 @@ describe('keeps recent errors per app', () => {
     expect(recent.find((b) => b.kind === 'tool')).toMatchObject({ tool: 'boom' })
   })
 
-  // #2680 (review D1): an app that writes a line past the read buffer's ceiling and keeps running is a dead app, not a running one whose calls all fail
   it('broke its connection with an over-long line and kept running — it is a crash, and its process is stopped', async () => {
     app('flood', tools(`centralu.tool(server, 'flood', { description: 'Floods', annotations: { readOnlyHint: true } }, async () => {
     // Ignores the end of its input and every way out but a kill
@@ -202,11 +194,6 @@ describe('the list\'s lastErrorAt (C-6)', () => {
   })
 })
 
-/**
- * A capability the person denied (D-4): a tool that stopped on a remembered denial is the person's decision, not an app
- * bug, and the host knows it: the broker line beneath that run got a `refused` from the person's answer. The bundle
- * carries that decision.
- */
 describe('a call stopped by a denied capability is not an app bug', () => {
   it('carries the decision whether it was a remembered denial or the failure of an app that called the denied one — a real bug still comes through as itself', async () => {
     const summarize = `centralu.tool(server, 'summarize', { description: 'Sum up', inputSchema: z.object({}), annotations: { readOnlyHint: true } }, async () => ({
@@ -223,7 +210,6 @@ describe('a call stopped by a denied capability is not an app bug', () => {
   })`),
       (m) => (m.uses = { apps: ['notes'] }),
     )
-    // The person denied the agent once, and the deny is remembered
     const book = memoryCapabilityBook([{ app: ref('notes'), decision: { capability: 'agent:claude', text: 'run an agent (Claude Code) in a new session', decision: 'deny', decidedAt: 1 } }])
     const r = make(book)
     r.attachBrokerHost(fakeBrokerHost())
@@ -233,16 +219,13 @@ describe('a call stopped by a denied capability is not an app bug', () => {
     expect(first.status).toBe('error')
     expect(r.errors(ref('notes')).latest).toMatchObject({ kind: 'tool', tool: 'summarize', runId: first.runId, denied })
 
-    // Again: the same decision
     const again = await r.call(ref('notes'), 'summarize', {}, SESSION)
     expect(r.errors(ref('notes')).latest).toMatchObject({ runId: again.runId, denied })
 
-    // board's failure from calling notes also has that denial as its reason
     const nested = await r.call(ref('board'), 'digest', {}, SESSION)
     expect(nested.status).toBe('error')
     expect(r.errors(ref('board')).latest).toMatchObject({ tool: 'digest', runId: nested.runId, denied })
 
-    // A real bug is unchanged from before — no decision is attached
     const bug = await r.call(ref('board'), 'save', {}, SESSION)
     expect(bug.status).toBe('error')
     expect(r.errors(ref('board')).latest).toMatchObject({ tool: 'save', runId: bug.runId, denied: null })

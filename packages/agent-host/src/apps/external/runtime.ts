@@ -30,97 +30,50 @@ import { carryAppFiles, returnAppFiles, sweepCarryLeftovers } from './carry.js'
 import type { Snapshot } from './versions.js'
 import type { Audience } from './visibility.js'
 
-/**
- * The external app runtime (M4 A) — **the one file that is the door the core knows external apps
- * through.**
- *
- * An external app is a folder discovered at runtime and the process that folder starts. (Compiled
- * built-in apps lived beside them until the last one, the control app, was removed in #97.) The
- * rule from #81 still holds: the core's path to knowing about an app has to stay narrow — so this
- * runtime never imports the core, and instead **receives**
- * what it needs (the project list and their trust, the data folder) through `ExternalAppsDeps`. This
- * is the same inversion #97 did for the UI runtime: the runtime declares what it needs, and the host
- * fills it in.
- *
- * It never imports the store either. Projects and trust are asked for through a function — asked
- * every time because the store is the single source of truth. Holding a copy here would mean the
- * copy still answers "yes" after trust has been turned off.
- */
-
 export type { AppRef } from './ref.js'
-/** The file that makes a folder an app — the host's core asks whether a folder has one (#1141) */
 export { MANIFEST_FILE } from './manifest.js'
 
-/** The shape of a check report also leaves through this door (C-3) */
 export type { AppCheckReport } from './check.js'
-/** The part of the broker's body the host's core fills in (D) — the sessions module supplies it via `attachBrokerHost` */
 export type { AgentRunRequest, AgentRunResult, BrokerHost } from './desk.js'
-/** Where a capability approval's answer is stored (D-4) — the host fills it in with the store (`app-permission-book.ts`) */
 export type { CapabilityBook } from './capabilities.js'
-/** The closed list of host data (D-3) — the sessions module fills in what each name gives */
 export type { HostCapability } from './capabilities.js'
 
-/** The shape of the ledger also leaves through this door — a place for the core to fill in (main.ts, `app-run-ledger.ts`) */
 export type { RunLedger, AppRunRow } from './runs.js'
-/** The folders the app guide names, the template a session copies and the user folder (`app-template.ts`) — the same door */
 export { appPlaces, type AppPlaces } from './discovery.js'
-/** The rule for reading a tool's declared screen also leaves through this door — an in-conversation screen (B-1) uses the same validation as a fixed screen */
 export { resourceUriOf } from './visibility.js'
 
-/** What the runtime is given and the shape of what a call returns (`runtime-types.ts`) — they leave through this door too */
 export type { AppCaller, AppCallOutcome, ExternalAppsDeps, RuntimeTiming } from './runtime-types.js'
 import { invalidReason, keepsVersions, newEntry, resetLife, type AppEntry, type Blocker, type Scope } from './app-entry.js'
 import { DEFAULT_TIMING, type AppCaller, type AppCallOutcome, type ExternalAppsDeps, type RuntimeTiming } from './runtime-types.js'
 import { offRefusal } from './unusable.js'
 import { DAY_MS } from '../../kernel/time-constants.js'
 
-/** Joins together the text parts of a result (`app-calls.ts`) — leaves through this door */
 export { resultText } from './app-calls.js'
-/** What keeps a listed app from being given or run, and its wording to an agent (`unusable.ts`) — the same door */
 export { insideProjectRefusal, offRefusal, unusableAs } from './unusable.js'
 
 export class ExternalApps {
-  /** Scope key → (app id → entry) */
   private scopes = new Map<string, { scope: Scope; apps: Map<string, AppEntry> }>()
   private watchers: DirWatchers
   private disposed = false
   private timing: RuntimeTiming
   private secrets: SecretStore
-  /** What an app process is started with: its folders, environment and secrets (`app-start-env.ts`) */
   private startEnv: AppStartEnv
-  /** An app's resources and its fixed screen (`app-resources.ts`) */
   private resources: AppResources
-  /** `onAppsChanged` subscribers, and whether a notification is already scheduled for this tick */
   private appsListeners = createListeners((err) => console.error('[apps] apps-changed listener failed:', err))
   private appsNotePending = false
-  /** Recent error bundles per app key (`appKeyOf`) and which were sent (C-6) — `error-log.ts` */
   private errorLog = new ErrorLog(() => this.appsChanged())
-  /** Apps being removed (`removeUserApp`, by `appKeyOf`) — none of them starts again while its folder moves */
   private removing = new Set<string>()
-  /**
-   * The broker desk (D) — the one place that resolves what an app requests over fd 3. A call between
-   * apps (D-2) goes through this runtime's single path (`call`). Constructed in the constructor —
-   * where the answer's storage (`deps.permissions`) and the wait cap (`timing`) are decided.
-   */
   private desk: BrokerDesk
-  /** Handover (E-1) — the versions of an app outside git (`handover.ts`) */
   private handover: AppHandover
 
-  /** The apps holding busy, kept so the next host resumes them (#1236) — `busy-book.ts` */
   private busyBook: BusyBook
-  /** The one wait before resuming them, from the first scan (`refresh`) */
   private resumeTimer: NodeJS.Timeout | null = null
   private resumeScheduled = false
-  /** The addresses an app may post a notice to: the sessions that called it (#1161 item 1) — `notices.ts` */
   private notices: NoticeAddresses
 
-  /** An app process's lifecycle (A-3) — `app-lifecycle.ts` */
   private lifecycle: AppLifecycle
-  /** Reflecting a changed app folder (C-4) — `change-reflector.ts` */
   private reflector: ChangeReflector
-  /** The single path an app's tool is called through, and the runs it holds open (A-4) — `app-calls.ts` */
   private calls: AppCalls
-  /** Who decides a call made for a session that did not make it itself (`approveCallsWith`); none: every such call runs */
   private approver: ApproveCall | null = null
 
   constructor(private deps: ExternalAppsDeps) {
@@ -152,7 +105,6 @@ export class ExternalApps {
       appsChanged: () => this.appsChanged(),
       emitChanged: (ref) => this.deps.emitChanged?.(ref),
     })
-    // Every ledger row passes through this one place — a tool-call row (`call`) and a broker-request row (the desk) alike. So the runs panel's own signal is also produced here, once
     const notify = deps.emitRunsChanged
     if (deps.runs && notify) this.deps = { ...deps, runs: announcingLedger(deps.runs, notify) }
     this.calls = new AppCalls({
@@ -169,7 +121,6 @@ export class ExternalApps {
     this.desk = new BrokerDesk(
       {
         has: (ref) => this.find(ref) !== undefined,
-        // Only a trusted project's: a root app reaches beyond its project because its project is trusted (#1141)
         roots: (id) => [...this.scopes.values()].flatMap(({ apps }) => [...apps.values()]).filter((e) => e.found.root === true && e.scope.trusted && e.ref.appId === id).map((e) => e.ref),
         name: (ref) => this.find(ref)?.manifest?.name ?? ref.appId,
         redactor: (ref) => this.startEnv.masker(ref),
@@ -186,55 +137,34 @@ export class ExternalApps {
     this.startEnv = new AppStartEnv(this.deps, this.timing, this.secrets, this.calls, this.desk, this.lifecycle)
     this.resources = new AppResources(this.timing, this.lifecycle, (ref) => this.require(ref))
     this.watchers = new DirWatchers((key) => this.rescan(key), deps.watchFlushMs)
-    /*
-     * Once at startup: closes a run that never saw its own ending, and prunes anything past
-     * retention. This is the safe moment for it — this host has not opened a single run yet.
-     */
     const settled = deps.runs?.settleUnfinished('the host stopped before this call finished') ?? 0
     const pruned = deps.runs?.prune(Date.now() - RUN_RETENTION_MS) ?? 0
     if (settled || pruned) console.error(`[apps] run records: ${settled} unfinished closed, ${pruned} past retention removed`)
     this.handover = new AppHandover(deps.dataRoot, deps.handover)
   }
 
-  /**
-   * An app's recent error bundles (M4 C-6) — failing to start, an unannounced exit, a tool failure.
-   * Read by `apps.errors` (the Assistant's `list_app_errors`).
-   */
   errors(ref: AppRef): { latest: HeldErrorBundle | null; recent: HeldErrorBundle[] } {
     ref = this.resolve(ref)
     return this.errorLog.errors(appKeyOf(ref))
   }
 
-  /** Records one error bundle for this app (`ErrorLog.record`) */
   private recordError(e: AppEntry, b: Omit<HeldErrorBundle, 'text' | 'denied'> & { denied?: HeldErrorBundle['denied'] }, proc: AppProcess | null = null): void {
     this.errorLog.record(appKeyOf(e.ref), `${e.manifest?.name ?? e.ref.appId} (${this.label(e.ref)})`, b, proc)
   }
 
-  /**
-   * Receives the part of the broker's body only the host's core can do (an agent session) (D). Called
-   * by the sessions when they are given the runtime (`SessionAppWiring.attachRuntime`) — the host and
-   * the tests use the same seam. Empties it if null: a request afterward is refused with "no
-   * agent to lend".
-   */
   attachBrokerHost(host: BrokerHost | null): void {
     this.desk.attach(host)
   }
 
-  /** The remembered capability answers for one app (D-4), most recent first (`BrokerDesk.permissions`) */
   permissions(ref: AppRef): CapabilityDecisionListed[] {
     return this.desk.permissions(this.resolve(ref))
   }
 
-  /** Forgets one remembered answer (D-4) — a forgotten deny no longer refuses (#2237) */
   forgetPermission(ref: AppRef, capability: string): void {
     ref = this.resolve(ref)
     this.desk.forgetPermission(ref, capability)
   }
 
-  /**
-   * The agent usage one app has requested (D-5) — over the last day, and over the 30 days records are
-   * kept. Read by the runs panel (`apps.usage`).
-   */
   agentUse(ref: AppRef): { day: AgentUse; month: AgentUse } {
     ref = this.resolve(ref)
     const now = Date.now()
@@ -246,20 +176,11 @@ export class ExternalApps {
     }
   }
 
-  /** One app's run records, most recent first (B-7) — records are still readable even for an app whose folder is gone */
   runs(ref: AppRef, limit = 100): AppRunListed[] {
     ref = this.resolve(ref)
     return this.deps.runs?.list(ref.projectId, ref.appId, limit) ?? []
   }
 
-  /**
-   * Re-reads the project list and trust, and rescans everything.
-   *
-   * Called once at startup, and whenever a project is added or removed or trust changes (an RPC door
-   * calls this). Changes inside a folder are tracked separately by watching — this function decides
-   * "which folders to watch". **It never starts anything** — an app starts only the first time it is
-   * needed.
-   */
   refresh(): void {
     if (this.disposed) return
     const want = new Map<string, Scope>()
@@ -283,13 +204,6 @@ export class ExternalApps {
     }
   }
 
-  /**
-   * Starts again the apps that held busy when the last host stopped (#1236) — the one exception to "never starts
-   * anything": an app that keeps working on its own clock (a merge queue) would otherwise stand still from a restart or
-   * a swap until something calls it. Each record is spent here: a started app that still has work holds busy again
-   * (and is recorded again), one that has none goes on the idle rule. An app that is gone, may not run (untrusted,
-   * failed) or no longer declares `uses.background` is not started.
-   */
   private resumeBusy(): void {
     this.resumeTimer = null
     if (this.disposed) return
@@ -303,7 +217,6 @@ export class ExternalApps {
     }
   }
 
-  /** Every discovered external app — an untrusted project's app and one with a broken manifest appear too, with their reason */
   list(): ExternalAppInfo[] {
     const out: ExternalAppInfo[] = []
     for (const { apps } of this.scopes.values()) {
@@ -312,14 +225,6 @@ export class ExternalApps {
     return out
   }
 
-  /**
-   * An app's tool list — if the app is down, **this is where it starts** (the first time it is
-   * needed).
-   *
-   * A tool with `__` in its name is dropped right here (A-1's `toolNameError`). The place a list is
-   * read is the place it is enforced: this list becomes the source of truth both for what attaches to
-   * a session (A-5) and for the tools a screen can call.
-   */
   async tools(ref: AppRef, audience?: Audience): Promise<Tool[]> {
     ref = this.resolve(ref)
     const e = this.require(ref)
@@ -327,18 +232,10 @@ export class ExternalApps {
     return all.filter((t) => !audience || t.visibility.includes(audience)).map((t) => t.tool)
   }
 
-  /** The session apps' hub decides a call an inline view or an app's chain makes for a session (`madeFor` (apps/external/chain-start.ts)), as at the session's own `app` call */
   approveCallsWith(fn: ApproveCall): void {
     this.approver = fn
   }
 
-  /**
-   * The last tool list read — **never starts the app.** Null if it has never been read.
-   *
-   * The side that attaches an app to a session (A-5) checks this first, and starts the app with
-   * `tools()` only if there is none. The list survives even while the app is down, so an app process
-   * does not start every time a session starts.
-   */
   knownTools(ref: AppRef, audience?: Audience): Tool[] | null {
     ref = this.resolve(ref)
     const known = this.require(ref).life.known
@@ -346,33 +243,10 @@ export class ExternalApps {
     return known.filter((t) => !audience || t.visibility.includes(audience)).map((t) => t.tool)
   }
 
-  /**
-   * The app list, or an app's agent-facing tools, may have changed (A-5) — the moment to recount which
-   * apps are attached to a session.
-   *
-   * When this fires: an app folder appears, disappears, or its manifest changes; a project is added
-   * or removed; trust changes; an app stops (repeated failure) or restarts; a re-read tool list
-   * differs from before. **What** changed is never carried — the receiving side re-reads `list()` and
-   * `knownTools()` instead (the same approach as #81's "one notification, then re-read"). Changes
-   * piling up within one tick are collapsed into one.
-   *
-   * This also fires for an app's lifecycle (starting, running, stopped from being idle, dead) (A-8).
-   * Since the sidebar and the fixed screen show `list()`'s status, every place that status changes has
-   * to pass through here. The session side compares what it currently sees (the attached apps and
-   * tools) and does nothing if unchanged, so more notifications never mean more work. Why this is not
-   * split into two separate notifications: the day something that changes the list calls only one of
-   * the two, that change would reach only one of the two kinds of listener.
-   */
   onAppsChanged(listener: () => void): () => void {
     return this.appsListeners.add(listener)
   }
 
-  /**
-   * The person changed what the store says of an app (`ref`) or of apps generally: sharing (#371 part A), a project
-   * consent, or off on this computer (#1938, §13.7). Nothing about an app itself changed, so nothing restarts: the list
-   * is announced again and the session side recounts (an app no longer shared, or off, leaves the sessions that had it).
-   * Only an app now off stops at once, as losing trust does; on again, it starts the next time it is needed.
-   */
   appSettingsChanged(ref?: AppRef): void {
     const e = ref && this.find(ref)
     if (e && this.blocker(e)?.kind === 'off') void this.lifecycle.halt(e, 'turned off on this computer')
@@ -385,111 +259,58 @@ export class ExternalApps {
     queueMicrotask(() => {
       this.appsNotePending = false
       if (this.disposed) return
-      // One listener's failure never blocks another session's update
       this.appsListeners.emit()
     })
   }
 
-  /**
-   * The **single path** through which an app's tool is called (M4 A-4).
-   *
-   * A call from a screen (`apps.invoke`), from a session's proxy server (A-5), and from another app
-   * via the broker (D-2) all come through here. So audience checking, issuing a run id, cancellation,
-   * the "changed" notification, and the ledger (A-6) all happen exactly once per call, through the
-   * same code — with two paths, one of them eventually misses a check.
-   */
   async call(ref: AppRef, name: string, args: Record<string, unknown>, caller: AppCaller, opts: AppCallOptions = {}): Promise<AppCallOutcome> {
     ref = this.resolve(ref)
     return this.calls.call(this.require(ref), name, args, caller, opts)
   }
 
-  /** Reads an app's resource, starting the app the first time it is needed (`AppResources.readResource`, `app-resources.ts`) */
   readResource(ref: AppRef, uri: string): Promise<ReadResourceResult> {
     ref = this.resolve(ref)
     return this.resources.readResource(ref, uri)
   }
 
-  /** The resources an app offers, following pagination up to a cap (`AppResources.listResources`, `app-resources.ts`) */
   listResources(ref: AppRef, maxPages?: number): Promise<ListResourcesResult['resources']> {
     ref = this.resolve(ref)
     return this.resources.listResources(ref, maxPages)
   }
 
-  /**
-   * One screen is holding this app open (called by ViewHost's open). While a screen is open, this is
-   * never treated as an idle app — call the returned function to release the hold (close).
-   */
   retainView(ref: AppRef): () => void {
     ref = this.resolve(ref)
     return this.lifecycle.retainView(this.require(ref), ref)
   }
 
-  /** The tool that opens the fixed screen, and that screen; starts the app when first needed (`AppResources.homeView`, `app-resources.ts`) */
   homeView(ref: AppRef): Promise<{ tool: string; resourceUri: string }> {
     ref = this.resolve(ref)
     return this.resources.homeView(ref)
   }
 
-  /**
-   * A screen's origin handling (B-3) — the manifest's `view.origin`. Opaque if the app does not exist
-   * or its manifest is invalid: an unknown app is never handed a real origin (a port that leaves
-   * storage behind).
-   */
   viewOrigin(ref: AppRef): 'opaque' | 'app' {
     ref = this.resolve(ref)
     return this.find(ref)?.manifest?.view?.origin ?? 'opaque'
   }
 
-  /** Whether the app is discovered: its folder is there, in a project that is (or the user folder). Trusted or not */
   exists(ref: AppRef): boolean {
     ref = this.resolve(ref)
     return this.find(ref) !== undefined
   }
 
-  /**
-   * Lets a stopped app start again (B-6's "Restart"). Clears consecutive failures and backoff, and
-   * stops it if running — **never starts it**, the next time it is needed does.
-   */
   async restart(ref: AppRef): Promise<void> {
     ref = this.resolve(ref)
     const e = this.require(ref)
     await this.lifecycle.halt(e, 'restart requested')
-    // The person stopped it: a busy hold it had is not resumed by the next host either (#1236)
     this.busyBook.set(appKeyOf(e.ref), null)
     resetLife(e.life)
-    // A stopped app had been detached from sessions — announce so it can attach again. A crashed app's
-    // reason is also cleared, changing its status in the list (A-8)
     this.appsChanged()
   }
 
-  /**
-   * Creates a screen-less app in the user folder (M4 A-7, decision 8) — where an MCP server a person
-   * approved turns into an app. **This never starts it.** The body and what it refuses:
-   * `installUserApp` in `app-folders.ts`.
-   */
   installUserApp(spec: UserAppSpec): ExternalAppInfo {
     return installUserApp(this.folderHost, spec)
   }
 
-  /**
-   * Checks an app (M4 C-3) — called by a session's `check` and by `apps.check`. This is where an
-   * agent tests an app it edits in place of a person.
-   *
-   *   1. Rescans — reads the just-edited manifest under the same validation discovery uses
-   *      (`parseManifest`)
-   *   2. Restarts **with the current files** — a running process could still be old code. A call in
-   *      progress is never cut off: this waits for it to finish (`checkDrainMs`), and past that, checks
-   *      the running process instead and states so
-   *   3. **Actually** calls for the tool list — in S-6, even a broken server's process stayed alive
-   *   4. Reads each `ui://` screen the tools point at, one at a time
-   *   5. Validates the naming, audience, annotation, and home problems (`check.ts`)
-   *
-   * **This never leaves the app in a strange state.** A check tries starting even a stopped (failed)
-   * app — the same as a person pressing "Restart" (it clears consecutive failures). So repeating a
-   * check never pushes an app further toward stopped: if it fails to start, that one failure
-   * (crashed) and its reason are recorded, and if it starts, it becomes a normal running app (stopping
-   * again if idle). A check never calls a tool, so it leaves no row in the run ledger.
-   */
   async check(ref: AppRef): Promise<AppCheckReport> {
     ref = this.resolve(ref)
     return checkApp(
@@ -498,7 +319,6 @@ export class ExternalApps {
         lifecycle: this.lifecycle,
         rescanNow: (r) => {
           const key = r.projectId ?? USER_APP_SCOPE
-          // A check is a request to read the current files right now
           if (this.scopes.has(key)) this.rescan(key)
           else this.refresh()
         },
@@ -510,17 +330,11 @@ export class ExternalApps {
     )
   }
 
-  /**
-   * Removes a user-folder app (M4 A-7) — the path for withdrawing an approved MCP server from the
-   * list. The folder moves to the trash; a project app is never removed. The body and what it
-   * refuses: `removeUserApp` in `app-folders.ts`.
-   */
   async removeUserApp(ref: AppRef): Promise<void> {
     ref = this.resolve(ref)
     return removeUserApp(this.folderHost, ref)
   }
 
-  /** What making and removing an app folder reaches in the runtime (`app-folders.ts`) */
   private get folderHost(): FoldersHost {
     return {
       disposed: () => this.disposed,
@@ -535,52 +349,33 @@ export class ExternalApps {
     }
   }
 
-  /** Rescans the user folder right now — scans everything if it has never scanned before (pre-startup) */
   private rescanUser(): void {
     this.rescanScopeOf({ projectId: null, appId: '' })
   }
 
-  /** Rescans the scope an app lives in right now — scans everything if it has never scanned it before */
   private rescanScopeOf(ref: AppRef): void {
     const key = ref.projectId ?? USER_APP_SCOPE
     if (this.scopes.has(key)) this.rescan(key)
     else this.refresh()
   }
 
-  /**
-   * A project was deleted (#1141): its apps' secrets go with it, as its apps' grants and runs go with the project's rows
-   * (`deleteProject` in the store). A project id is never reused — the folder registered again is a new project — so
-   * nothing could read them again. Data, logs and kept versions stay on disk, as they always did.
-   */
   forgetProject(projectId: string): void {
     try {
       this.secrets.forgetScope(projectId)
     } catch (e) {
-      // A secrets file stuck in place (`private-json-file.ts`) — the project is gone either way; the values stay until it reads
       console.error(`[apps] could not forget the secrets of deleted project ${projectId}: ${(e as Error).message}`)
     }
   }
 
-  /**
-   * Carries what is kept on disk for an app from one key to another (#1141): a user-folder app registered as a project
-   * keeps its data folder, log, kept versions and secrets under its new key. Each is **copied**, never moved — a previous
-   * build serving during a swap still reads the old key — and only where the new key has nothing yet, so running this
-   * again after an interruption changes nothing and never writes over what the app has written since.
-   */
   async carryAppState(from: AppRef, to: AppRef): Promise<void> {
     await carryAppFiles(this.deps.dataRoot, this.startEnv.appKey(from), this.startEnv.appKey(to))
     this.secrets.carry(this.startEnv.appKey(from), this.startEnv.appKey(to))
   }
 
-  /** Where the user folder keeps the app of this id (`<data folder>/apps/<id>`) */
   userAppDir(appId: string): string {
     return join(this.deps.dataRoot, USER_APPS_REL, appId)
   }
 
-  /**
-   * Settles once the apps of a project just removed have stopped (`dropScope`): Windows does not move a folder a
-   * process works in (#14), so a folder the project gives back waits for this (#1204)
-   */
   async projectStopped(projectId: string): Promise<void> {
     const stopping = this.stopping.get(projectId)
     if (!stopping) return
@@ -588,17 +383,8 @@ export class ExternalApps {
     if (this.stopping.get(projectId) === stopping) this.stopping.delete(projectId)
   }
 
-  /**
-   * A deleted project that a user-folder app had become (#1204) gives that app back: its folder goes to `app-trash/` as
-   * a removed user-folder app's does, and what it kept under the project's key returns to the user-folder key, where a
-   * folder put back into the user folder finds it (`returnAppFiles`). The adoption decides when and checks that the
-   * folder is the one the project was made from (`UserAppAdoption`); this does the moving, in one synchronous step.
-   * What the user-folder key already held is kept beside the folder (`<id>-<ms>-user-data`), never deleted. Refused
-   * while the project is still registered here. Returns where the folder went, or null when it was not there
-   */
   returnAdoptedApp(projectId: string, appId: string): string | null {
     if (this.scopes.has(projectId)) throw new Error(`project ${projectId} is still registered`)
-    // The keys first: a key that cannot be made must stop this before anything moves
     const from = this.startEnv.appKey({ projectId, appId })
     const to = this.startEnv.appKey({ projectId: null, appId })
     const dir = this.userAppDir(appId)
@@ -608,32 +394,15 @@ export class ExternalApps {
     return trashed
   }
 
-  /** Removes the half copies a carry interrupted by a stopped host left beside their places (`carry.ts`) */
   sweepCarryLeftovers(): void {
     sweepCarryLeftovers(this.deps.dataRoot)
   }
 
-  /** Writes a secret value (clears it if `null`). A running app receives it starting from its next startup */
   setSecret(ref: AppRef, name: string, value: string | null): void {
     ref = this.resolve(ref)
     this.secrets.set(this.startEnv.appKey(ref), name, value)
   }
 
-  /**
-   * A person sets, changes, or clears a secret value (M4 E, the secrets section) — the body of
-   * `apps.setSecret`.
-   *
-   * Only **the names the manifest declares** can be set. Setting a name the manifest never declared
-   * does nothing, since the app never receives it (`forApp`), and the person is left asking "I set it,
-   * why doesn't it work". Clearing does not check the name — even a value for a name no longer in the
-   * declaration has to be removable. **Never carries the value in any message**: a denial travels all
-   * the way to the screen as an RPC error.
-   *
-   * A running app is stopped **only after finishing a call in progress** — the next time it is needed,
-   * it starts with the new value (an app receives its environment once, at startup). This also clears
-   * a stopped app's failure count: setting a value for an app that failed to start repeatedly for lack
-   * of a key is the person fixing it (the same as Restart).
-   */
   updateSecret(ref: AppRef, name: string, value: string | null): void {
     ref = this.resolve(ref)
     const e = this.require(ref)
@@ -651,23 +420,15 @@ export class ExternalApps {
     }
     if (L.proc || L.starting) void this.lifecycle.haltWhenDrained(e, 'a secret changed; the next need starts it with the new value').then(fresh)
     else fresh()
-    // The list's "set / unset" just changed — this announces it without waiting for the app to stop
     this.appsChanged()
   }
 
-  // ── Handover: versions (E-1) ────────────────────────────────────────────────────────────
-
-  /**
-   * Whether Centralu keeps copies of this app's code (E-1): a user-folder app, and a root app whose project is not a git
-   * repository (#1141). Any other app's versions are git's, which the host's core reads (`apps.versions`)
-   */
   keepsVersions(ref: AppRef): boolean {
     ref = this.resolve(ref)
     const e = this.find(ref)
     return e ? keepsVersions(e) : ref.projectId === null
   }
 
-  /** Versions of an app outside git (`keepsVersions`) — an app in git is versioned there, and the host's core reads those */
   snapshots(ref: AppRef): (Snapshot & { current: boolean })[] {
     ref = this.resolve(ref)
     this.rescanScopeOf(ref)
@@ -675,21 +436,12 @@ export class ExternalApps {
     return this.handover.versionsOf(appKeyOf(ref), this.require(ref).dir)
   }
 
-  /**
-   * Restores one version — captures the current code as a version before writing it back, clears the
-   * consecutive-failure count since this is code the person chose, and **restarts with that code** (if
-   * the app has ever started before. A call in progress is waited out — the same path as reflecting a
-   * change). If the manifest also changed, a new entry is created and the old process stops after
-   * finishing its call. If an imported app's version carries a different server or uses, that entry
-   * waits on confirmation again.
-   */
   restoreVersion(ref: AppRef, id: string): ExternalAppInfo {
     ref = this.resolve(ref)
     this.rescanScopeOf(ref)
     if (!this.keepsVersions(ref)) throw new AppUnavailableError("A project app's versions are its git history; restore it with git")
     const before = this.require(ref)
     this.handover.restore(appKeyOf(ref), id, before.dir, { root: before.found.root === true })
-    // A version the person chose — reads that version's manifest right now
     this.rescanScopeOf(ref)
     const e = this.require(ref)
     resetLife(e.life)
@@ -698,10 +450,6 @@ export class ExternalApps {
     return this.info(e)
   }
 
-  /**
-   * The host is exiting: every app process stops, within the shutdown budget (`stopAll`). `awaitTree` waits until each
-   * process and what it left running have ended, for a caller about to delete the data folder (a test's cleanup).
-   */
   async dispose({ awaitTree = false }: { awaitTree?: boolean } = {}): Promise<void> {
     this.disposed = true
     if (this.resumeTimer) clearTimeout(this.resumeTimer)
@@ -713,9 +461,6 @@ export class ExternalApps {
     await this.lifecycle.stopAll(all, { awaitTree })
   }
 
-  // ── Reflecting changes (C-4) ─────────────────────────────────────────────────────────────────
-
-  /** An app that is gone takes its error bundles with it (`ErrorLog.forget`) */
   private forgetErrors(ref: AppRef): void {
     this.errorLog.forget(appKeyOf(ref))
   }
@@ -724,15 +469,6 @@ export class ExternalApps {
     return appLabel(ref)
   }
 
-  // ── Discovery ──────────────────────────────────────────────────────────────────────
-
-  /**
-   * The key an app is held under now (#1141). A user-folder app registered as a project in place is that project's root
-   * app, and its old key `user/<id>` still reaches it: an older window during a swap, a stored name, a script or any
-   * other caller of the old key gets the app, not "no such app". Only while the user folder has no app of that id (a
-   * new one there takes the key back) and the project still is (deleting it ends the alias). Every public method that
-   * takes a ref resolves it first, so trust and every other rule apply to the app it reaches, as to its new key.
-   */
   resolve(ref: AppRef): AppRef {
     if (ref.projectId !== null || this.scopes.get(USER_APP_SCOPE)?.apps.has(ref.appId)) return ref
     const projectId = this.deps.adoptedProjectOf?.(ref.appId)
@@ -765,36 +501,17 @@ export class ExternalApps {
       status: this.status(e),
       error: e.error ?? e.life.lastError,
       warnings: [...e.warnings, ...e.life.toolWarnings],
-      // The full fingerprint is not needed — it is only ever a key for comparison, so the first 16 characters are enough
       ...(e.life.loaded ? { codeStamp: e.life.loaded.slice(0, 16) } : {}),
       ...(lastErrorAt !== undefined ? { lastErrorAt } : {}),
-      // The panel span the app recommends on the grid (#306), already clamped by the manifest's reading
       ...(m?.view?.span ? { span: m.view.span } : {}),
       ...this.startEnv.secretSlots(e),
       ...(e.found.root ? { root: true } : {}),
       ...(this.isOff(e) ? { off: true } : {}),
-      // What it declares it will ask for, for the project's trust card (#1141). Always, once the manifest is read, an empty
-      // one too: absent then means it could not be read (or an older host said nothing), which the Assistant's trust
-      // card tells apart from asking for nothing (#1219)
       ...(m ? { uses: m.uses } : {}),
-      // Holding its process for background work now (#1236): the row says so, in the app's words
       ...(this.lifecycle.busyReason(e) !== null ? { busy: this.lifecycle.busyReason(e)! } : {}),
     }
   }
 
-  /**
-   * Why this app may not run right now, or null — **the one rule** a call, a start, a check, a reload and the list's
-   * status all read, so none of them can let through what another refuses. In order:
-   *
-   *   invalid      the manifest did not pass validation
-   *   untrusted    its project is not trusted: an untrusted project's apps run for nobody, a session under `auto`
-   *                included (owner, #1141; #603's opening no longer applies to apps, so no caller is asked about)
-   *   off          a project app the person turned off on this computer (#1938, §13.7): the copy of an app another
-   *                computer runs, so it never starts here, and a busy one is not started again after a restart
-   *   removing     its folder is moving to the trash (`removeUserApp`) — nothing starts it meanwhile
-   *   failed       it stopped after `maxFailures` failures in a row. `fresh` leaves this out: for a door that is
-   *                about to give the app a fresh start itself (a check, a reload on changed files)
-   */
   private blocker(e: AppEntry, opts: { fresh?: boolean } = {}): Blocker | null {
     if (!e.manifest) return { kind: 'invalid', reason: invalidReason(e) }
     if (!e.scope.trusted) {
@@ -811,21 +528,13 @@ export class ExternalApps {
     return null
   }
 
-  /** A project app the person turned off here (#1938); a user-folder app has no such switch */
   private isOff(e: AppEntry): boolean {
     return e.ref.projectId !== null && this.deps.off?.(e.ref) === true
   }
 
   private status(e: AppEntry): ExternalAppInfo['status'] {
     const blocked = this.blocker(e)
-    /*
-     * An app being removed has no status of its own: its folder is gone a moment later, and the protocol's list of
-     * statuses is read by a UI that may be a build older than this host (a swap), which would refuse a new value.
-     * It reads as what it is until its folder moves: running while `removeUserApp` stops it, then stopped — or
-     * failed, if it had stopped after repeated failures (`blocker` names removal before that).
-     */
     if (blocked && blocked.kind !== 'removing' && blocked.kind !== 'off') return blocked.kind
-    // Nor has an app turned off here (#1938), for the same reason: it reads stopped, and the list's `off` says why
     if (blocked?.kind === 'off') return 'stopped'
     const L = e.life
     if (L.gaveUp) return 'failed'
@@ -835,14 +544,12 @@ export class ExternalApps {
     return 'stopped'
   }
 
-  /** Rescans one scope */
   private rescan(key: string): void {
     const held = this.scopes.get(key)
     if (!held || this.disposed) return
     const { scope } = held
     const result = scope.projectId === null ? this.scanUserFolder(scope.root) : scanProject(scope.root)
     const seen = new Set<string>()
-    /** Whether there was a change that could change the set of apps attached to a session (A-5) */
     let changed = false
     for (const found of result.apps) {
       seen.add(found.folder)
@@ -851,21 +558,10 @@ export class ExternalApps {
         const lostTrust = prev.scope.trusted && !scope.trusted
         if (prev.scope.trusted !== scope.trusted) changed = true
         prev.scope = scope
-        /*
-         * An app in a project that lost trust is stopped immediately — it stays in the list. Only trust lost: an app an
-         * `auto` session started in a project never trusted was stopped by every rescan (#839; since #1141 none starts)
-         */
         if (lostTrust) void this.lifecycle.halt(prev, 'project is no longer trusted')
-        // Did something outside the manifest change (server.mjs, a screen…) (C-4)? Measured only for an app that has started at least once
         else if (prev.life.stamp !== null && folderFingerprint(prev.dir) !== prev.life.stamp) this.reflector.folderChanged(prev)
         continue
       }
-      /*
-       * The manifest changed — a process started with the old command is stopped, and its counts and
-       * remembered generation start fresh. A new call is received by the new entry. The old process is
-       * stopped **only after a call in progress finishes** (C-4): editing files must never cut off
-       * someone's call.
-       */
       if (prev) {
         void this.lifecycle.haltWhenDrained(prev, 'manifest changed')
       }
@@ -883,14 +579,12 @@ export class ExternalApps {
     if (changed) this.appsChanged()
   }
 
-  /** The user folder's apps, less those registered as projects in place (#1141): they are those projects' root apps */
   private scanUserFolder(root: string): ReturnType<typeof scanApps> {
     const found = scanApps(root, USER_APPS_REL, [])
     const adopted = this.deps.adoptedUserApp
     return adopted ? { ...found, apps: found.apps.filter((a) => !adopted(a.folder, a.dir)) } : found
   }
 
-  /** The apps of projects just removed, still stopping (`dropScope`), by project id */
   private readonly stopping = new Map<string, Promise<unknown>>()
 
   private dropScope(key: string): void {
@@ -902,7 +596,6 @@ export class ExternalApps {
       halts.push(this.lifecycle.halt(e, 'project removed', { awaitTree: true }).catch(() => {}))
       this.forgetErrors(e.ref)
     }
-    // Waited for before its folder moves, when the project gives back a user-folder app (`projectStopped`)
     if (halts.length) this.stopping.set(key, Promise.all(halts))
     if (held?.apps.size) this.appsChanged()
   }

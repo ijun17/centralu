@@ -214,10 +214,8 @@ describe('Antigravity ACP release and auto-update', () => {
       makeFolder(t.home.root, 'tmp')
       makeFolder(t.home.root, 'usage')
 
-      // Folder without marker
       makeFolder(t.home.root, '1.4.0')
 
-      // Valid installed versions
       fakeInstallVersion(t.home, '1.4.3', AGY_1_4_3_RELEASE.archives['darwin-aarch64'])
       fakeInstallVersion(t.home, '1.5.2', AGY_RELEASE.archives['darwin-aarch64'])
 
@@ -296,7 +294,6 @@ describe('Antigravity ACP release and auto-update', () => {
       })
 
       expect(setup.version).toBe('1.4.3')
-      // Constructor does not hit network on its own
       await setup.whenTidy()
       expect(fetchCalls).toBe(0)
 
@@ -374,7 +371,6 @@ describe('Antigravity ACP release and auto-update', () => {
       const t = tempData()
       data.push(t)
       fakeInstallVersion(t.home, '1.4.3', AGY_1_4_3_RELEASE.archives['darwin-aarch64'], true)
-      // Corrupted 1.6.0 folder without binaries
       makeFolder(t.home.root, '1.6.0')
 
       const profile = antigravityProfile({ dataDir: t.dir, platform: 'darwin', arch: 'arm64' })

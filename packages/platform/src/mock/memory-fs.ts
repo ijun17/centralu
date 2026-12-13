@@ -2,17 +2,11 @@ import { wireBaseName, wireJoin, wireParent, wireSegments } from '@cc/protocol/c
 import type { FsEntry, FsFile } from '../ports/index.js'
 import { mockError } from './mock-error.js'
 
-/** The mock's file tree: the listing grouped by parent path, and the file contents by path */
 export type MemoryFsState = { entries: Record<string, FsEntry[]>; files: Record<string, string> }
 
-/** The tree and the host's rules for changing it; what the port records for tests stays on MockPlatform */
 export class MemoryFs {
   state: MemoryFsState = { entries: {}, files: {} }
 
-  /**
-   * Rejected in the mock too, or e2e never sees "cannot touch outside the project" (the contract test caught it).
-   * `wireSegments`, not a `/` written here, so it is the host's check (#47).
-   */
   requireInside(rel: string): void {
     const fail = () => {
       throw mockError('Path is outside the project')
@@ -27,7 +21,6 @@ export class MemoryFs {
     }
   }
 
-  /** A folder takes everything under it along, as on the host */
   private detach(path: string): FsEntry | null {
     const parent = wireParent(path)
     const siblings = this.state.entries[parent] ?? []
@@ -54,10 +47,6 @@ export class MemoryFs {
     return { entries, files }
   }
 
-  /**
-   * Builds the whole path up to the file, as the host does (#104): with content alone `trash` would not find it in the
-   * listing. A test faking "the agent left a note" comes in here.
-   */
   place(path: string, text: string): void {
     this.state.files[path] = text
     const segs = wireSegments(path).filter(Boolean)
@@ -74,7 +63,6 @@ export class MemoryFs {
   }
 
   search(query: string, limit: number): { path: string; name: string }[] {
-    // No real fuzzy matching: the UI flow is what is tested
     const all = Object.values(this.state.entries)
       .flat()
       .filter((e) => !e.isDir)
@@ -85,7 +73,6 @@ export class MemoryFs {
       .map((e) => ({ path: e.path, name: e.name }))
   }
 
-  /** The host's order (dev-services/fs.ts listDir, #999), whatever order a test seeded */
   listDir(path: string): FsEntry[] {
     return [...(this.state.entries[path] ?? [])].sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
   }
@@ -104,7 +91,6 @@ export class MemoryFs {
     return { path: `/mock-project/${path}` }
   }
 
-  /** The host's `moveEntry` rules: a taken spot names the collision, no folder into itself, same place is `moved: false` */
   move(from: string, toDir: string): { path: string; moved: boolean } {
     this.requireInside(from)
     this.requireInside(toDir)
@@ -131,7 +117,6 @@ export class MemoryFs {
 
   importFile(toDir: string, name: string, dataBase64: string): { path: string } {
     this.requireInside(toDir)
-    // Only the name's last segment, as the host: a path in the name cannot escape the destination
     const leaf = wireBaseName(name)
     const path = wireJoin(toDir, leaf)
     if ((this.state.entries[toDir] ?? []).some((e) => e.path === path)) {
@@ -145,10 +130,8 @@ export class MemoryFs {
     return { path }
   }
 
-  /** Removes the entry and everything under it; throws, removing nothing, when the path is outside or gone */
   trash(path: string): void {
     this.requireInside(path)
-    // The root is no listing entry, but the host's resolveExisting lets it through: refused here, only e2e would block it
     if (wireSegments(path).every((seg) => seg === '' || seg === '.')) {
       this.state.entries = {}
       this.state.files = {}

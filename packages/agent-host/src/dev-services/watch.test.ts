@@ -6,12 +6,6 @@ import { DirWatchers, MAX_WATCHED_DIRS } from './watch.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink, linkDir } from '../link.test-helpers.js'
 
-/**
- * Checked against the real filesystem — this module's contract is not "when the OS gives an
- * event" but "when a file actually changes." fs.watch's event shape differs by platform (macOS
- * lumps things together as rename), and a mocked event cannot catch that difference.
- */
-
 const dirs: string[] = []
 const watchers: DirWatchers[] = []
 
@@ -33,13 +27,6 @@ afterEach(() => {
 })
 
 describe('DirWatchers — watches only expanded directories (#34)', () => {
-  /*
-   * macOS's fs.watch (FSEvents) starts its stream asynchronously, so **a change right after the
-   * watch begins can be missed** (this was actually missed running the full suite — it passes on
-   * its own). In the app, the next change catches it, so the contract is "notices eventually," and
-   * the test checks exactly that contract: it keeps writing until an event arrives. Writing once
-   * and waiting would turn the OS's own startup delay into a test failure.
-   */
   it('a file created from outside is reported by its directory', async () => {
     const root = tmp()
     mkdirSync(join(root, 'src'))
@@ -54,25 +41,15 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     expect(got.flat()).toContain('src')
   })
 
-  /*
-   * Measured: writing 500 files took 36ms and fired 501 events. Reading again on every event would
-   * be 500 listing requests — the contract this test checks is "far fewer notifications than
-   * events." Not "exactly once": once a burst runs longer than the flush window (80ms), keeping up
-   * with one notification per interval is **the design** (why the screen never starves through an
-   * entire npm install). Under the load of the full suite, writing 100 files once ran past the
-   * window and became two notifications — that was not a failure.
-   */
   it('one burst (100 files) folds into far fewer notifications than events', async () => {
     const root = tmp()
     const got: string[][] = []
     const w = makeWatcher((_p, d) => got.push(d))
     w.setWatched('p1', root, [''])
-    // Fires the burst only after clearing FSEvents's startup delay (see the comment above) — what is measured here is folding, not startup
     await new Promise((r) => setTimeout(r, 300))
 
     for (let i = 0; i < 100; i++) writeFileSync(join(root, `f${i}.txt`), 'x')
     await eventually(() => got.length > 0)
-    // counted only after giving time for any remaining flush to arrive
     await new Promise((r) => setTimeout(r, 300))
     expect(got.length).toBeLessThanOrEqual(4)
     expect(got.flat()).toContain('')
@@ -140,10 +117,6 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     expect(got).toEqual([])
   })
 
-  /*
-   * #849: on Windows a watcher per expanded folder held each one open, so renaming or moving it, or a folder above it,
-   * failed with EPERM, from the file tree, an agent's `mv` and git alike.
-   */
   it('an expanded folder and the folders above it can still be renamed, and the change is reported', async () => {
     const root = realpathSync.native(tmp())
     mkdirSync(join(root, 'src', 'components'), { recursive: true })
@@ -156,7 +129,6 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
     await eventually(() => got.flat().includes(''))
     expect(got.flat()).toContain('')
 
-    // Expanded again where it is now, it is watched as before
     got.length = 0
     expect(w.setWatched('p1', root, ['', 'lib', 'lib/components'])).toBe(3)
     await new Promise((r) => setTimeout(r, 300))
@@ -171,8 +143,6 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
 
   it('hitting the cap returns the number actually kept — it never silently truncates', () => {
     const root = tmp()
-    // 300 real subdirectories, more than the cap: only a directory that exists is watched, so all 300 are
-    // created, and the count that comes back is the cap — the caller can tell the list was cut
     for (let i = 0; i < 300; i++) mkdirSync(join(root, `d${i}`))
     const w = makeWatcher(() => {})
     const rels = Array.from({ length: 300 }, (_, i) => `d${i}`)
@@ -180,14 +150,6 @@ describe('DirWatchers — watches only expanded directories (#34)', () => {
   })
 })
 
-/**
- * Watching leaked through the same split too (#119).
- *
- * Walking with `..` left unfolded made the guard follow the link and then climb to a parent,
- * while the path a watch was actually attached to was the one `safeJoin` had already folded first.
- * That means a live watcher ends up attached to a directory outside the project — which means we
- * are listening in on what happens in someone else's folder.
- */
 describe('each window keeps its own watch set (#842 item 6)', () => {
   it('two holders on one project watch the union, and one folding does not unwatch the other', () => {
     const root = tmp()
@@ -197,10 +159,8 @@ describe('each window keeps its own watch set (#842 item 6)', () => {
     w.setWatched('p1', root, ['', 'a'], 1)
     w.setWatched('p1', root, ['', 'b'], 2)
     expect(w.watchedCount('p1')).toBe(3)
-    // Window 1 folds a: window 2's b stays watched, and so does the root both have open
     w.setWatched('p1', root, [''], 1)
     expect(w.watchedCount('p1')).toBe(2)
-    // Window 1 leaves the project
     w.setWatched('p1', root, [], 1)
     expect(w.watchedCount('p1')).toBe(2)
   })

@@ -1,29 +1,14 @@
-/**
- * Keeper scenarios (`keeper-integration.mjs`): an update as a stop and continue, with a host crash,
- * background mode and a quit under the keeper started next (#1895). An announced relaunch ("Apply
- * now" holding the keeper, #352) went with #1895 step 4 PR 3: an update stops the keeper. The keeper
- * a Linux window started from a copy out of its AppImage (FI4, FI5) went with step 4 PR 7.
- */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { alive, attachHere, familyOf, hostClient, request, sleep, status, waitFor } from './keeper-test-processes.mjs'
 import { attachClient, check, log, newData, readyView, session, startKeeper, STEPS, tempDirs, toolResults, transcript } from './keeper-integration-harness.mjs'
 
-/** `--claude`: the update and the crash below also cut a claude (`haiku`) turn. A few cents of model use; never in CI */
 const WITH_CLAUDE = process.argv.includes('--claude')
-/** The line a turn an update cut and Centralu continued carries in the conversation (`UPDATE_CONTINUE_LINE`) */
 const CONTINUED = 'Centralu was updated during this turn'
 const stoppedMark = (data) => existsSync(join(data, 'stopped.json')) && readFileSync(join(data, 'stopped.json'), 'utf8')
 const hostLog = (data) => readFileSync(join(data, 'host.log'), 'utf8')
 
-/**
- * An update is a stop and continue (#1895): `stop` with `forUpdate` stops the host, which ends its own terminal, dev server
- * and agents and lists them, and then the keeper; the keeper started next opens the terminal again, starts the dev server
- * again and (`--claude`) continues the cut turn with Centralu's note. Under that keeper a host crash ends the processes the
- * host started and reopens nothing, its turn shown stopped; background mode keeps the host and its children with no window
- * attached; and stop ends everything, noting that the person quit.
- */
 async function scenarioUpdate() {
   log('\nan update: the keeper stops the host for it and exits (#1895)')
   const data = newData()
@@ -39,7 +24,6 @@ async function scenarioUpdate() {
   check(!existsSync(join(data, 'children.sock')), 'the keeper serves no child socket: the host spawns its own children')
   const ann = await request(sock, { op: 'relaunching' })
   check(ann.ok === false, 'it takes no announced relaunch: an update stops it instead (#1895 step 4)', JSON.stringify(ann))
-  // Said by the host's line after its ready line, which the keeper reads on its own thread
   check(await waitFor(async () => (await status(sock))?.stopsForUpdate === true, 10_000, 100), 'its host says it stops for an update')
 
   let host = await hostClient(view.status.port, view.status.token)
@@ -61,7 +45,6 @@ async function scenarioUpdate() {
   const before = familyOf([view.hostPid])
   check(before.length >= 3, `the host runs its terminal and dev server itself (${before.length - 1} processes under it)`)
   host.close()
-  // From a window attached now, as the shell asks: `app` is another process, and the keeper judges the one asking (#2117)
   const here = await attachHere(sock)
   const stop = await request(sock, { op: 'stop', forUpdate: true }, 40_000)
   here.destroy()

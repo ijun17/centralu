@@ -1,11 +1,3 @@
-/**
- * App views of a linked machine, served by the hub (#82, docs/plans/remote-hub.md §11).
- *
- * Two real ViewHosts: the machine's, which holds the instance and reads its app (a stand-in `ViewSource`, as in
- * view-host.test.ts), and the hub's, behind a real HostServer, which serves the view in its own window. Between them
- * the real router, qualifier and `linkedViews`; only the link itself is a stand-in that calls the machine's ViewHost
- * the way its RPC handler does (`apps.viewDocument` in apps/rpc.ts).
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import { request } from 'node:http'
 import { HostServer } from '../transport/server.js'
@@ -48,7 +40,6 @@ function memoryBook() {
   return { ports, assigned: () => (book.raw ? (JSON.parse(book.raw) as PortBook).assigned : {}) }
 }
 
-/** The machine `m1`: its own ViewHost, never listening (nothing of it is reached over HTTP) */
 function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = {}) {
   const book = memoryBook()
   const views = new ViewHost({ secret: REMOTE_SECRET, allowedOrigins: [HOST_ORIGIN], source: source(docs, modes), ports: book.ports, hostPort: () => 17175, log: () => {} })
@@ -64,7 +55,6 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
       this.asked.push(params)
       const p = params as { instanceId: string }
       if (this.answer) return this.answer(p)
-      // What its handler (apps/rpc.ts) answers
       const d = await views.document(p.instanceId)
       return { appId: d.app.appId, projectId: d.app.projectId, uri: d.uri, origin: d.origin, resource: d.resource }
     },
@@ -75,7 +65,6 @@ function machine(docs: Record<string, Doc>, modes: Record<string, OriginMode> = 
   return { views, m, book }
 }
 
-/** The hub: its own apps, the router in front of its handler, and its ViewHost on a real door */
 async function hub(m: RoutedMachine, own: { docs?: Record<string, Doc>; modes?: Record<string, OriginMode>; remote?: RemoteViews; port?: number } = {}) {
   const router = new Router({ routes: ROUTES, local: async () => Promise.reject(new Error('This app view is not open')), machines: () => [m] })
   const book = memoryBook()
@@ -133,7 +122,6 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
 
     const frame = await h.views.frame({ app: HUB_BOARD, instanceId: `m1.${instanceId}`, hostOrigin: HOST_ORIGIN })
     expect(frame.url.startsWith(`http://127.0.0.1:${h.port}/${HUB_SECRET}/views/m1.${instanceId}/?`)).toBe(true)
-    // Loopback is refused by the hub's own CSP rules, whatever the machine's app declared
     expect(frame.sandbox.csp.connectDomains).toEqual(['https://api.example.com'])
     expect(remote.m.asked).toEqual([{ instanceId }])
 
@@ -144,13 +132,11 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
     const cfg = pageConfig(page.body)
     expect(cfg).toMatchObject({ mode: 'opaque', hostOrigin: HOST_ORIGIN, sandbox: 'allow-scripts allow-forms' })
     expect(cfg.html).toContain('from-the-machine')
-    // The drag relay goes into a remote view as into an own one
     expect(cfg.html).toContain('<script')
     for (const text of [frame.url, page.body]) {
       expect(text).not.toContain(REMOTE_SECRET)
       expect(text).not.toContain('17175')
     }
-    // The machine never bound a port for it
     expect(remote.book.assigned()).toEqual({})
   })
 
@@ -186,12 +172,10 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
     expect(served.remoteProject!.body).toContain('remote project board')
     expect(served.remoteUser!.body).toContain('remote user board')
     expect(served.hubProject!.body).toContain('hub project board')
-    // Four apps, four origins: storage never mixes across machines in this window
     expect(new Set(Object.values(served).map((s) => s.appOrigin)).size).toBe(4)
     expect(Object.keys(h.book.assigned()).sort()).toEqual(['_user/board', 'm1._user/board', 'm1.p1/board', 'p1/board'])
     expect(remote.book.assigned()).toEqual({})
 
-    // One app's origin never serves another's document, a machine's or an own one
     const swap = (src: string, id: string) => src.replace(/\/views\/[^/]+\/view$/, `/views/${id}/view`)
     expect((await get(swap(served.hubProject!.src, remoteProject))).status).toBe(404)
     expect((await get(swap(served.remoteProject!.src, hubProject))).status).toBe(404)
@@ -205,7 +189,6 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
     await expect(h.views.frame({ app: { projectId: 'm1.p1', appId: 'other' }, instanceId: id, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
     await expect(h.views.frame({ app: BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })).rejects.toThrow(/not open/)
 
-    // A machine claiming a project of another machine would get that machine's origin here
     const liar: RemoteViews = {
       document: async () => ({
         app: { projectId: 'm2.p1', appId: 'board' },
@@ -234,7 +217,6 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
     const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`
     const first = await hub(remote.m)
     const url = (await first.views.frame({ app: HUB_BOARD, instanceId: id, hostOrigin: HOST_ORIGIN })).url
-    // The next host behind the same address (under the keeper: the front door's port, the same derived secret)
     const next = await hub(remote.m)
     const page = await get(url.replace(`:${first.port}/`, `:${next.port}/`))
     expect(page.status).toBe(200)
@@ -251,7 +233,6 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
     expect((await get(`http://127.0.0.1:${h.port}/${HUB_SECRET}/views/${id}/?host=${encodeURIComponent(HOST_ORIGIN)}`)).status).toBe(404)
   })
 
-  // #1143: a view is the person's, though the hub asks for its document with no window's context
   it('a machine the person disconnected: the view tells the person where to connect it', async () => {
     const remote = machine({ 'p1/board ui://board/main': { html: '<p>b</p>' } })
     const id = `m1.${remote.views.open(BOARD, 'ui://board/main').instanceId}`
@@ -260,11 +241,6 @@ describe('the hub serves a linked machine’s app views (plan §11)', () => {
     expect(err).toMatchObject({ message: `${remote.m.name} is not connected. Connect it in Settings → Machines, then try again.`, data: { machine: 'm1' } })
   })
 
-  /*
-   * A machine on a newer Centralu (#384) may answer with a field or an origin mode this hub does not know. The answer
-   * was parsed strictly, so the view did not open at all, with a parse error. It is read as the window reads a newer
-   * host's answers, and an origin mode this hub cannot read is `opaque`, the one that shares nothing.
-   */
   it('a newer machine’s answer opens, and an origin mode the hub does not know is opaque', async () => {
     const remote = machine({})
     remote.m.answer = () => ({

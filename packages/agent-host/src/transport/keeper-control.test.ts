@@ -47,11 +47,6 @@ describe('the control channel on the host’s stdin (#280 step 3, #1895)', () =>
     expect(seen).toEqual(['stop true'])
   })
 
-  /*
-   * #538: the keeper writes the token as the first line on this same stdin, and the host reads it first
-   * (`readHandedToken`), which leaves the stream paused with what followed put back. A listener alone does not
-   * restart a paused stream: without the channel's own resume, every control line after the token went unread.
-   */
   it('reads the control lines that came after the token line, from the paused stream it is handed', async () => {
     const input = new PassThrough()
     const token = readHandedToken(input, 1000)
@@ -70,7 +65,6 @@ describe('the control channel on the host’s stdin (#280 step 3, #1895)', () =>
     const ch = new ControlChannel(input)
     const seen: string[] = []
     ch.on('stop', (m) => seen.push(`stop ${m.forUpdate}`))
-    // Valid JSON once its end arrives, but over the cap before it does
     input.write(`{"op":"stop","forUpdate":false,"pad":"${'x'.repeat(64 * 1024)}`)
     input.write('"}\n{"op":"stop","forUpdate":true}\n')
     await new Promise((r) => setImmediate(r))

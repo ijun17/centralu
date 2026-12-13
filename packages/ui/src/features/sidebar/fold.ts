@@ -1,12 +1,6 @@
 import { pausedOnBackground, type BackgroundTask, type Interruption, type SessionState } from '@cc/protocol/client'
 import { isListedWaiting, listedState, type ReadTracked } from '@cc/core'
 
-/**
- * The counts a project's name line shows of its sessions (#205), so a fold never hides "who is waiting for me" (FR-1).
- * Read in counter order: approval, error (the inbox counts it as waiting, core `isWaiting`), input, working, then
- * `background` (a turn ended while its background work runs, #2146). Idle and rate-limited neither call nor move, so
- * are not counted. Never summed (FR-12): "3" alone does not say three of what.
- */
 export const FOLD_SUMMARY_STATES = ['waiting_approval', 'error', 'waiting_input', 'working', 'background'] as const
 
 export type FoldSummaryState = (typeof FOLD_SUMMARY_STATES)[number]
@@ -16,14 +10,10 @@ export function foldSummary(
 ): { state: FoldSummaryState; count: number }[] {
   const counts = new Map<SessionState | 'background', number>()
   for (const raw of sessions) {
-    // An open question is an approval here as it is in the inbox (`listedState`): the line cannot call it working or nothing
     const s = { ...raw, state: listedState(raw) }
-    // An idle session is not counted, read or unread: an unread answer would look as urgent as an approval. The inbox lists those
     const stopped = !!s.interruption && isListedWaiting(s)
-    // A turn paused on its own background work is not "working" (#2146) but its own quieter chip. Subagents count once
     const paused = !stopped && pausedOnBackground(s)
     if (s.state === 'waiting_input' && !stopped && !paused) continue
-    // A stopped turn the inbox lists counts with the errors, as the inbox's counters count it (#698)
     const counted = stopped ? 'error' : paused ? 'background' : s.state
     counts.set(counted, (counts.get(counted) ?? 0) + 1)
   }

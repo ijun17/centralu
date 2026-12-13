@@ -1,15 +1,9 @@
-/**
- * `pnpm drift:acp-schema`: red when the latest published `@agentclientprotocol/sdk` has a `schema.json` that no longer carries
- * a method, update kind or field the ACP adapter depends on (`adapters/acp/schema-contract.ts`, #2480). The package is installed into
- * a temp folder, never the workspace; nothing is started.
- */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { missingFields, missingFromSchema } from '../packages/agent-host/src/adapters/acp/schema-contract.js'
 import { execTool } from '../packages/agent-host/src/tool-run.js'
 
-/** The schema the tools speak (protocol version 1), with the unstable methods and kinds the tools also send */
 const SCHEMA = 'schema/v1/schema.unstable.json'
 
 const dir = mkdtempSync(join(tmpdir(), 'acp-schema-'))

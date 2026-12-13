@@ -6,10 +6,8 @@ import type { GridMock } from './grid.js'
 import type { Emit } from './event-bus.js'
 import { mockError } from './mock-error.js'
 
-/** The session archive (#204), behind the `trash` port: deleting a session moves it here until it is deleted for good */
 export class TrashMock {
   readonly externallyDeleted: string[] = []
-  /** As the host: nothing chosen in the dialog happens until the session is deleted for good */
   readonly trashBin = new Map<
     string,
     {
@@ -22,7 +20,6 @@ export class TrashMock {
     }
   >()
 
-  /** Deleted app-agent runs (#378); the mock runs no app agent, so a test or demo puts one here (`keepRun`) */
   readonly keptRuns = new Map<string, { run: TrashedRun; request: string; answer: string; output?: unknown; messages: StoredMessage[] }>()
 
   keepRun(r: { run: Omit<TrashedRun, 'messages' | 'bytes' | 'requestPreview'>; request: string; answer: string; output?: unknown; messages: StoredMessage[] }): void {
@@ -95,28 +92,23 @@ export class TrashMock {
     purge: async (sessionId: string) => {
       const t = this.trashBin.get(sessionId)
       if (!t) throw mockError(`Not in the session archive: ${sessionId}`, 'session_not_found')
-      // As the host: the tool's file chosen for removal goes only now
       if (t.removeExternal) this.externallyDeleted.push(sessionId)
       this.trashBin.delete(sessionId)
-      // Its subagent steps go with it, in the session archive or not (#222)
       for (const key of this.subagentKeys(sessionId)) {
         for (const m of this.store.subagentMessages.get(key) ?? []) this.store.subagentTrashedAt.delete(`${key} ${m.seq}`)
         this.store.subagentMessages.delete(key)
       }
     },
-    // Sessions only, as the host: the run records and the subagent steps are the window's to delete, each it listed
     empty: async () => {
       const ids = [...this.trashBin.keys()]
       for (const id of ids) await this.trash.purge(id)
       return { purged: ids.length, failed: [] }
     },
-    // A session's subagent steps, to the session archive without it and back (#418), with the host's rules
     subagentUsage: async () => ({ sessions: this.subagentEntries() }),
     trashSubagentSteps: async (sessionId: string) => {
       if (!this.store.sessions.has(sessionId)) {
         throw mockError('That session is no longer here: it was deleted, or is in the session archive', 'session_not_found')
       }
-      // Strictly later than the session's last move, as the host stamps it, so a window's `upTo` never reaches a later one
       const prev = Math.max(0, ...this.subagentSteps(sessionId, true).map(([key, m]) => this.store.subagentTrashedAt.get(`${key} ${m.seq}`) ?? 0))
       const now = Math.max(this.clock.now(), prev + 1)
       const moved = { steps: 0, bytes: 0 }
@@ -140,12 +132,10 @@ export class TrashMock {
     },
   }
 
-  /** The launch cards of a session that keep steps: `<session id> <launch call id>` */
   private subagentKeys(sessionId: string): string[] {
     return [...this.store.subagentMessages.keys()].filter((k) => k.startsWith(`${sessionId} `))
   }
 
-  /** A session's steps, in the session archive or under their cards, each with its card's key */
   private subagentSteps(sessionId: string, trashed: boolean): [string, StoredMessage][] {
     const out: [string, StoredMessage][] = []
     for (const key of this.subagentKeys(sessionId)) {
@@ -156,7 +146,6 @@ export class TrashMock {
     return out
   }
 
-  /** A live session's archived steps (moved at or before `upTo`, when given), or the host's refusal when it has none */
   private trashedSteps(sessionId: string, upTo = Number.MAX_SAFE_INTEGER): [string, StoredMessage][] {
     const session = this.store.sessions.get(sessionId)
     const trashed = session
@@ -168,12 +157,10 @@ export class TrashMock {
     return trashed
   }
 
-  /** What each live session's subagent steps take, under their cards (largest first) */
   private subagentEntries(): SubagentStepsHeld[] {
     return this.heldSubagentSteps(false).sort((a, b) => b.bytes - a.bytes)
   }
 
-  /** What each session's subagent steps in the session archive take (latest first) */
   private trashedSubagentEntries(): TrashedSubagentSteps[] {
     return this.heldSubagentSteps(true)
       .map((held) => ({ ...held, deletedAt: held.deletedAt ?? 0 }))
@@ -209,7 +196,6 @@ export class TrashMock {
   ) {}
 }
 
-/** A step's size as the mock counts a message's (`list`): its payload as JSON */
 function stepBytes(m: StoredMessage): number {
   return JSON.stringify(m.payload).length
 }

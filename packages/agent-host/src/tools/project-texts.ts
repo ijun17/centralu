@@ -5,13 +5,9 @@ import { ASK_THE_PERSON } from './start-texts.js'
 import { NO_MACHINE_LINKED, noMachineCalled } from './centralu/words.js'
 import { cardDenied, cardWithdrawn, withoutStop } from '../kernel/tool-answers.js'
 
-/* What a project lookup, project creation, the cross-project gate and the trust gate tell an agent, worded from the facts they pass */
-
-/** Why no project was found by `ref`, with a line for each project named like it (W24) */
 export const noProjectNamed = (ref: string, like: readonly string[]) =>
   `no project is named ${trustedJsonText(ref)}.${like.length ? ` Projects with similar names:\n${like.map((l) => `- ${l}`).join('\n')}` : ''}`
 
-/** A project among several a name matches: its name, id and the machine it is on */
 export const projectChoice = (p: ProjectChoice) => `${p.name} [${p.id}] on ${p.machine === null ? 'this computer' : `${p.machine}${p.away ? ` (which ${awayPhrase(p.away)})` : ''}`}`
 
 export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
@@ -23,7 +19,6 @@ export const PROJECT_LOOKUP_TEXTS: ProjectLookupTexts = {
   projectAway: (one) => `${one.name} [${one.id}] is on ${one.machine}, which ${awayPhrase(one.away)}. ${tryAgainAfter(one.away)}`,
 }
 
-/** A refusal of create_project or add_project: one head, then why */
 export const nothingWas = (nothing: 'added' | 'made', why: string) => `Nothing was ${nothing}: ${withoutStop(why)}.`
 
 function folderWhy(f: FolderRefused): string {
@@ -41,7 +36,6 @@ export const PROJECT_CREATION_TEXTS: ProjectCreationTexts = {
   noMachineNamed: (named, nothing) => nothingWas(nothing, `${noMachineCalled(named)}, and leaving machine out means this computer`),
 }
 
-/** A command whose calling session went before it answered */
 export const CALLER_GONE = 'The calling session is gone'
 
 export const REGISTRY_TEXTS: ProjectRegistryTexts = {

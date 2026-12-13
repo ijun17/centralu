@@ -6,12 +6,6 @@ import { ExternalApps } from './runtime.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 import { linkDir } from '../../link.test-helpers.js'
 
-/**
- * Where an app folder is placed (`placement.ts`) — every door that writes a new app folder goes
- * through the path guard, so a linked `apps/` that points out of the data folder writes nothing
- * there. Checked through the runtime's own doors, on a real folder tree.
- */
-
 let root = ''
 let dataRoot = ''
 let outside = ''
@@ -45,16 +39,10 @@ describe('a new user-folder app is placed through the path guard', () => {
     const made = rt.installUserApp({ id: 'db', name: 'db', description: 'a server', server })
     expect(made).toMatchObject({ appId: 'db', projectId: null, status: 'stopped', dir: join(dataRoot, 'apps', 'db') })
     expect(existsSync(join(dataRoot, 'app-data', '_user', 'db'))).toBe(true)
-    // No temp folder is left beside it
     expect(readdirSync(join(dataRoot, 'apps'))).toEqual(['db'])
   })
 })
 
-/*
- * A name that is taken stays what it is (#1143). Every door asks `placeAppFolder`, which refuses a name with anything on it,
- * a broken link included (lstat): a check by `existsSync` follows the link, finds nothing, and the new folder is renamed
- * over a name someone put there.
- */
 describe('a new app is never placed over a name that is taken', () => {
   const dangling = () => {
     mkdirSync(join(dataRoot, 'apps'))
@@ -81,7 +69,6 @@ describe('a new app is never placed over a name that is taken', () => {
     expect(() =>
       placeAppFolder(dataRoot, null, 'late', (staging) => {
         mkdirSync(staging)
-        // Someone made the folder meanwhile: an empty one, which a rename would replace without a word
         mkdirSync(dir)
       }),
     ).toThrow(new AppFolderTaken(dir))

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rowsFromMetrics } from './caret.js'
 
-/**
- * Measured values → "is it the first row, or the last?" The side that draws the mirror can only
- * be tested in a real browser (jsdom has no layout), so this only checks the judgment. The
- * actual arrow-key behavior is covered by e2e.
- */
 describe('rowsFromMetrics', () => {
   const LH = 20
 
@@ -22,7 +17,6 @@ describe('rowsFromMetrics', () => {
   })
 
   it('a fractional height (like 16.5px) does not throw off the row count', () => {
-    // Two lines, line height 16.5 → the caret starts the second line (16.5), total 33
     expect(rowsFromMetrics(16.5, 33, 16.5)).toEqual({ first: false, last: true })
     expect(rowsFromMetrics(0, 33, 16.5)).toEqual({ first: true, last: false })
   })

@@ -1,12 +1,6 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useOpenLayer } from '@cc/ui'
 
-/**
- * What every dialog the desktop draws itself needs, written once: it counts as an open layer (so a
- * global shortcut — y/n/a on an approval card, the inbox keys — never answers what lies behind it),
- * it takes the keyboard when it opens and gives it back when it closes (useOpenLayer), Esc cancels,
- * and Tab stays inside it. The quit dialog keeps its own Enter/Esc handling and counts its layer itself.
- */
 function useDialogLayer(box: RefObject<HTMLElement | null>, onCancel?: () => void): void {
   useOpenLayer()
   useEffect(() => {
@@ -37,7 +31,6 @@ function useDialogLayer(box: RefObject<HTMLElement | null>, onCancel?: () => voi
   }, [box, onCancel])
 }
 
-/** The desktop's own confirmation dialog: the backdrop that cancels on a press outside, and the box (useDialogLayer) */
 export function DesktopDialog({
   onCancel,
   testId,

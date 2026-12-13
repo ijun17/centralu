@@ -1,26 +1,14 @@
-/** Forbids circular dependencies, plus a second line of defense for the layer rules (docs/architecture.md §6). */
 const { readdirSync } = require('node:fs')
 const { join } = require('node:path')
 const { HOST, MAP, isHostCode, isTest } = require('./modules.js')
 
 const TEST = '\\.test(-helpers)?\\.[cm]?tsx?$'
-/**
- * The app rules below are keyed to where the files are going (M11 moves the session side of apps into apps/): the contract,
- * the external app runtime's folder, and the layers that call them, among them the session side of apps by its file names
- * at its home in apps/, so a file keeps its verdict before and after its move
- */
 const APP_CONTRACT = '^packages/agent-host/src/apps/contract(\\.test)?\\.ts$'
 const APP_RUNTIME = '^packages/agent-host/src/apps/external/'
-// One pattern, not a list: tooling/module-move.ts judges each pattern of a rule on its own
 const APP_CALLERS =
   '^packages/agent-host/src/((rpc/)?(sessions|dev-services|adapters|projects|mail|machines|preferences|updates|usage|terminal)/|apps/(app-access|app-call-bounds|app-lookup|app-results|app-sessions|app-upkeep-flow|linked-session-apps|session-apps)(\\.test|\\.test-helpers)?\\.ts$)'
-/**
- * The host's dev tools: they never ship (the bundle is built from src/main.ts and copies only files of src/), so they may
- * take a module's inner files, as e2e, which is not cruised at all, does
- */
 const DEV_TOOLS = '^packages/agent-host/scripts/'
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** One pattern for exactly these paths, grouped by folder (one long alternation makes the cruise three times slower) */
 function exactly(paths) {
   const byFolder = new Map()
   for (const p of paths) {
@@ -30,7 +18,6 @@ function exactly(paths) {
   return `^(?:${[...byFolder].map(([folder, names]) => `${escape(folder)}(?:${names.map(escape).join('|')})`).join('|')})$`
 }
 
-/** The host's code files, from the repository root, as dependency-cruiser names them */
 function hostFiles() {
   const root = join(__dirname, '..')
   return ['src', 'app-runtime/src'].flatMap((dir) =>
@@ -38,10 +25,6 @@ function hostFiles() {
   )
 }
 
-/**
- * The module rules (docs/architecture.md §2), made from a module map and the files it places. Each is a warning until its
- * module is on the map's `strict` list (front door, siblings, store) or `blind` list (a base module's reach up).
- */
 function moduleRules(map, files) {
   const own = new Map()
   for (const f of files) {
@@ -97,12 +80,6 @@ function moduleRules(map, files) {
   return rules
 }
 
-/**
- * Cycles between files. Each module's port.ts is a node of its own (docs/architecture.md §2), so a cycle through one is
- * skipped; one whose imports are all values runs when its files load, and is refused through a port too. The cruiser judges a
- * cycle's steps one condition at a time, so the skip cannot ask that the step into the port be the type-only one: a cycle
- * through a port with any type-only step is skipped (dependency-cruiser.test.ts holds the three cases)
- */
 function noCircular(map) {
   const ports = exactly(map.modules.filter((m) => m.home && !m.open).map((m) => map.doorOf(m.id)[0]))
   return [
@@ -111,10 +88,6 @@ function noCircular(map) {
   ]
 }
 
-/**
- * sessions/remote reaches the links through their port only (links/link-port.ts): an act through the router's rewrite, a read
- * in a machine's terms. Its declaration names a route (links/routes.ts), as every module's does
- */
 function remoteThroughLinkPort(map, files) {
   const of = (id) => files.filter((f) => map.moduleOf(f) === id)
   return {
@@ -141,55 +114,21 @@ module.exports = {
           '\\.d\\.[cm]?ts$',
           'index\\.ts$',
           'main\\.tsx?$',
-          // The bridge codex launches **directly** with `node <path>`. Having no import is
-          // normal — the path is found at runtime by bridge-path.ts and copied into the bundle
-          // by bundle.mjs.
           'adapters/codex/centralu-bridge\\.mjs$',
-          // The screen-side entry point of the app runtime — esbuild bundles it out to the app
-          // template's runtime/mcp-app.js (build-app-runtime.mjs).
           'agent-host/app-runtime/src/view\\.mjs$',
-          // Files in the app template are used **by being copied into an app folder**
-          // (app-template.test-helpers.ts in tests). Nothing imports them from inside the template itself.
           'agent-host/app-template/',
-          // Shared by test files only, which this cruise leaves out (doNotFollow below); one with no imports of its own
-          // looks unused from here
           '\\.test-helpers\\.ts$',
         ],
       },
       to: {},
     },
-    /*
-     * The app layer (#81): isolation here means not "complete" but **one-directional**, and that
-     * direction is enforced here rather than left to convention. The UI half of these rules went
-     * with the built-in app framework (`packages/ui/src/apps/`, removed in #97); what stays is the
-     * host's: the contract and the external app runtime do not lean on the layers that call them.
-     */
     {
       name: 'host-app-guest-pass',
       comment: 'The host app contract does not lean on the layers that call it (#81, #97).',
       severity: 'error',
-      // A layer's RPC declarations are that layer's, in rpc/ or at its module's home. Except the tool contract, which the adapters own
-      // and the app contract names (adapters/contract/tool-contract.ts)
       from: { path: APP_CONTRACT },
       to: { path: APP_CALLERS, pathNot: '^packages/agent-host/src/adapters/contract/tool-contract\\.ts$' },
     },
-    /*
-     * The external app runtime (M4 A) is not a guest but **the layer that carries guests**, so
-     * one rule differs. Since external apps are folders and processes, the runtime has to keep
-     * a few of the same OS promises the terminal and the command runner already keep: watching
-     * a folder (watch), a path that never leaks outside its root (path-guard), and a shutdown
-     * that finishes off descendants too (kill-tree), and a child started as the root of such a
-     * tree with what it leaves swept (grouped-child, shared with the agent CLIs, #428), and removing
-     * a folder that a Windows process may still hold for a moment (data-folder: retries, and
-     * logs instead of throwing, #975).
-     * Building two copies of those would repeat the same accident as having two versions of
-     * "how do we kill a tree".
-     *
-     * So what is allowed is **narrowed by name** — only physical modules with no product
-     * meaning. Sessions and adapters are still forbidden (a session is one caller of the
-     * runtime, #97). The store is forbidden too: the runtime declares what it needs as
-     * `ExternalAppsDeps` and the host fills it in.
-     */
     {
       name: 'host-app-runtime-physics-only',
       comment: 'All the external app runtime can take from the core is the named physical modules (M4 A).',
@@ -204,8 +143,6 @@ module.exports = {
       name: 'host-core-blind-to-apps',
       comment: 'Nothing outside apps reaches the external app runtime (#81, M4 A).',
       severity: 'error',
-      // Discovery, processes and brokering are unknown to the rest of the host: it takes the runtime, and the contract, through
-      // apps' front door (module-front-door), which apps/port.ts and apps/index.ts open onto apps/external/runtime.ts
       from: { path: '^packages/agent-host/src', pathNot: ['^packages/agent-host/src/apps/', TEST] },
       to: { path: APP_RUNTIME },
     },
@@ -230,13 +167,6 @@ module.exports = {
       from: { path: '^packages/agent-host/src' },
       to: { path: '^packages/(ui|core|platform)/src' },
     },
-    /*
-     * What the screen bundles reaches the protocol through packages/protocol/src/client.ts alone (#1648): every schema in a module
-     * it reaches is in the JS bundle, so the whole entry, a module that only the host reads, or a relative path into the package
-     * puts them back. Here the specifier is resolved, so an alias, a relative path and a re-export are all the file they name.
-     * guard/import-boundary says the same in lint, with its message; the built bundle is checked for it as well (tooling/styles.test.ts).
-     * A new host-only method stays out by being in a <concept>.params.ts, which client.ts does not reach (client.test.ts).
-     */
     {
       name: 'screen-takes-protocol-through-client',
       comment: "ui, platform, core and the apps import the protocol only through '@cc/protocol/client' (packages/protocol/src/client.ts), which leaves out the host-only schemas (#1648).",
@@ -289,26 +219,14 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    // src-tauri/target and resources are Rust and bundle build output, so they are not parsed
-    // (introduced in M2).
     exclude: {
-      // app-template/runtime: a minified build artifact with nothing worth reading
-      // (scripts/build-app-runtime.mjs). content-verify: a Rust crate whose only scripts are
-      // signed test fixtures, read as bytes. The host's tests are read: they keep to the module rules as its code does.
       path: '(spike|dist|node_modules|src-tauri/(target|gen|resources)|desktop/content-verify|adapters/codex/generated|app-template/runtime|(?<!^packages/agent-host/.*)\\.test\\.tsx?$)',
     },
     tsConfig: { fileName: 'tsconfig.json' },
-    /*
-     * A type-only import (`import type`) counts as a dependency too.
-     * Without this, a file that only exports types (adapters/contract.ts) gets flagged as "a
-     * file nobody uses" — when in reality six places use it. Once false warnings mix in, the
-     * warnings stop being read.
-     */
     tsPreCompilationDeps: true,
     enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['import', 'require', 'node', 'default'] },
   },
 }
-// For the rules' tests, out of the copy dependency-cruiser clones (a function cannot be cloned)
 Object.defineProperty(module.exports, 'moduleRules', { value: moduleRules, enumerable: false })
 Object.defineProperty(module.exports, 'remoteThroughLinkPort', { value: remoteThroughLinkPort, enumerable: false })
 Object.defineProperty(module.exports, 'noCircular', { value: noCircular, enumerable: false })

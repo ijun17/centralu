@@ -8,7 +8,6 @@ import { DAY_MS, HOUR_MS, hourFloor } from '../kernel/time-constants.js'
 export type { CacheLedger, HistoryRequest, HostUsage, UsageDeps, UsageRecorder } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
-/** The usage, built once for the host (docs/architecture.md §2) */
 export function wire(deps: UsageDeps): HostUsage {
   const recorder = new UsageRecorder(deps.usage, { accountOf: deps.accountOf })
   const ledger = new CacheLedger(Date.now(), deps.billingOf)

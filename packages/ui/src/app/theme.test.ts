@@ -29,7 +29,6 @@ describe('resolving a side', () => {
   })
 
   it('gives a theme file its own line as the window line unless the file sets one, and a preset keeps its own', () => {
-    // No colour from the preset or another token is mixed in: the window borders are the file's line, as it names it or inherits it
     expect(resolveSide('dark', 'mine', [file({ base: 'dark', tokens: { line: '#aa0000' } })]).tokens).toMatchObject({ '--color-line': '#aa0000', '--color-line-chrome': 'var(--color-line)' })
     expect(resolveSide('dark', 'mine', [file({ base: 'dark', tokens: {} })]).tokens).toMatchObject({ '--color-line-chrome': 'var(--color-line)' })
     expect(resolveSide('dark', 'mine', [file({ base: 'dark', tokens: { line: '#aa0000', 'line-chrome': '#00aa00' } })]).tokens['--color-line-chrome']).toBe('#00aa00')
@@ -63,10 +62,6 @@ describe('resolving a side', () => {
   })
 })
 
-/*
- * A theme file a person or another build wrote (#384): the host lists unknown keys as problems and passes every value
- * on as text, so a colour this window cannot use is caught here, alone. It is never applied, and Settings says which.
- */
 describe('a custom theme named like a preset (#2214)', () => {
   const custom = file({ id: 'hc-dark-2', name: 'High contrast dark', base: 'dark', tokens: { 'surface-floor': '#223344' } })
 
@@ -129,7 +124,6 @@ describe('the urgency order (contrast is urgency)', () => {
   })
 
   it('judges a translucent ink by where it lands', () => {
-    // Half-transparent white over black is a mid grey: weaker than the opaque muted ink
     expect(urgencyBreaks({ ...dark, '--color-ink-muted': [255, 255, 255, 0.2] })).toEqual([
       'On the floor, background information stands out as much as secondary or more.',
     ])
@@ -140,10 +134,6 @@ describe('the urgency order (contrast is urgency)', () => {
   })
 })
 
-/*
- * A custom theme whose file is broken when the window starts has no clean version in memory. The last run's cache stands in
- * for it, so the window keeps the theme's floor instead of falling to Dark and writing Dark over the cache.
- */
 describe('a custom theme whose file is broken at start', () => {
   const cache = {
     mode: 'dark',

@@ -16,7 +16,6 @@ describe('rememberedRunJs: npm\'s prefix is asked for once, not on every launch 
     clock = 1_000
     answer = 'D:\\npm'
     expect(run('a.js')).toBe('D:\\npm')
-    // A miss is not kept: the next launch asks again
     answer = null
     clock = 5_000
     expect(run('a.js')).toBeNull()
@@ -26,13 +25,6 @@ describe('rememberedRunJs: npm\'s prefix is asked for once, not on every launch 
   })
 })
 
-/**
- * Windows (#14), simulated. Node refuses to spawn a `.cmd` without a shell, and a shell would read
- * the JSON and prompts in our arguments as its own syntax, so a package manager's batch shim is
- * read for the program it starts.
- */
-
-// npm 10's cmd-shim output for `npm i -g @openai/codex`.
 const NPM_SHIM = [
   '@ECHO off',
   'GOTO start',
@@ -53,7 +45,6 @@ const NPM_SHIM = [
   'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*',
 ].join('\r\n')
 
-// pnpm's (@zkochan/cmd-shim) for a global install.
 const PNPM_SHIM = [
   '@SETLOCAL',
   '@IF NOT DEFINED NODE_PATH (',
@@ -67,14 +58,8 @@ const PNPM_SHIM = [
   ')',
 ].join('\r\n')
 
-// npm's shim for a package whose bin is an executable.
 const EXE_SHIM = '@ECHO off\r\nGOTO start\r\n:start\r\n"%dp0%\\node_modules\\tool\\bin\\tool.exe"   %*\r\n'
 
-/**
- * The `npm.cmd` Node's Windows installer puts beside `node.exe`, as read on Windows 11 with Node
- * 24.21 (2026-10-08). Not cmd-shim output: it starts a variable, after asking npm for the global
- * prefix in case a newer npm was installed there. `npx.cmd` is the same with `npx-cli.js`.
- */
 const nodeDistShim = (cli: 'npm' | 'npx') => {
   const V = cli.toUpperCase()
   return [
@@ -128,11 +113,6 @@ describe('reading a batch shim for the program it starts', () => {
   })
 })
 
-/**
- * PA12: the Claude Agent SDK takes one path (`pathToClaudeCodeExecutable`) and runs a `.js` through
- * Node and anything else directly, so a shim found on PATH becomes the program behind it. Handing
- * it `claude.cmd` would fail the spawn the same way Node's own `.cmd` refusal does.
- */
 describe('the single path handed to the Claude SDK', () => {
   const dir = 'C:\\Users\\me\\AppData\\Roaming\\npm'
   const env = { Path: dir, PATHEXT: '.COM;.EXE;.BAT;.CMD' }
@@ -185,10 +165,6 @@ describe('how a tool found on PATH is started', () => {
     expect(launchFor('/usr/local/bin/codex', deps({}, 'darwin'))).toEqual({ command: '/usr/local/bin/codex', args: [] })
   })
 
-  /*
-   * #849: Yarn v1's global bin is a shim of a shim, so claude and codex installed with `yarn global add` showed as not
-   * installed, or failed with EINVAL, the outer .cmd being all there was to spawn.
-   */
   const yarnBin = 'C:\\Users\\me\\AppData\\Local\\Yarn\\bin'
   const yarnDotBin = 'C:\\Users\\me\\AppData\\Local\\Yarn\\Data\\global\\node_modules\\.bin'
   const yarnEntry = 'C:\\Users\\me\\AppData\\Local\\Yarn\\Data\\global\\node_modules\\@openai\\codex\\bin\\codex.js'
@@ -233,10 +209,6 @@ describe('a program the host runs in a project folder', () => {
     expect(programPath('git', 'darwin', () => '/opt/homebrew/bin/git')).toBe('git')
   })
 
-  /*
-   * #838: with git or gh not on PATH at all, the bare name was the answer, and Windows looks a bare name up in the
-   * child's working folder first: the project's, where a planted git.exe or gh.exe then ran before any trust.
-   */
   it('on Windows never the bare name when nothing is found: a path only an administrator can make, which is not there', () => {
     for (const name of ['git', 'gh']) {
       const path = programPath(name, 'win32', () => null)
@@ -250,15 +222,10 @@ describe('a program the host runs in a project folder', () => {
     expect(toolCommand('codex', 'win32', () => 'C:\\npm\\codex.cmd')).toBe('C:\\npm\\codex.cmd')
     expect(toolCommand('codex', 'win32', () => null)).toBe(notOnPath('codex', process.env, 'win32'))
     expect(toolCommand('claude', 'win32', () => null)).toBe(notOnPath('claude', process.env, 'win32'))
-    // Under WSL the start's own PATH search would find the Windows install on a drive, which the lookup passed over
     expect(toolCommand('claude', 'linux', () => null)).toBe('/centralu-not-on-path/claude')
     expect(toolCommand('codex', 'darwin', () => null)).toBe('/centralu-not-on-path/codex')
   })
 
-  /*
-   * #849: Node refuses to spawn a .cmd (EINVAL), so a gh.cmd or git.cmd first on PATH made every call throw, gitBranchPr
-   * too, which is documented not to.
-   */
   it('never a .cmd: the .exe its shim starts, else the first .exe on PATH, else a path that is not there', () => {
     const shim = 'C:\\Users\\me\\scoop\\shims\\gh.cmd'
     const exe = 'C:\\Users\\me\\scoop\\apps\\gh\\current\\bin\\gh.exe'
@@ -269,7 +236,6 @@ describe('a program the host runs in a project folder', () => {
     expect(programPath('gh', 'win32', find(true), () => ({ command: NODE, args: ['C:\\x\\gh.js'] }))).toBe(later)
     __forgetPrograms()
     __forgetPrograms()
-    // Never the bare name, which Windows would look up in the project first (a planted gh.exe), and not remembered
     let asked = 0
     const none = (_n: string, exts?: string) => (++asked, exts === undefined ? shim : null)
     expect(programPath('gh', 'win32', none, (p) => ({ command: p, args: [] }))).toBe('C:\\Users\\me\\scoop\\shims\\gh.exe')
@@ -339,10 +305,6 @@ describe("an app manifest's command on Windows", () => {
     expect(resolveCommand('bin/server', env, deps(files, 'linux'), '/apps/a')).toEqual({ command: 'bin/server', args: [] })
   })
 
-  /*
-   * #849: a path was read from the host's own folder, so a relative `.cmd` was never found (and then refused by the
-   * spawn with EINVAL), and an extensionless one never had its `.cmd` tried: only on Windows, the app did not start.
-   */
   const app = 'C:\\Users\\me\\apps\\a'
   const appFiles = { [`${app}\\bin\\server.cmd`]: '@"%~dp0\\..\\server.js" %*\r\n', [`${app}\\server.js`]: '', [`${app}\\run.cmd`]: '@echo run\r\n' }
 

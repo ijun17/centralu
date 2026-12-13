@@ -4,35 +4,13 @@ import { durationText } from '../timing.js'
 import type { MessageRecords } from '../dev-services/store/messages.js'
 import { clipPreview, lastResponse } from './turn-answer.js'
 
-/** Where a running turn is, for a wait past its bound and a busy answer (#1186): time with nothing recorded ("40 s"), last step */
 export type TurnProgress = { quietFor: string; lastStep?: string }
 
-/**
- * The read side of a session's transcript that the sessions module turns into labels, previews,
- * recall context and assistant memory. Only reads stored messages, so it needs no more of
- * the store than this.
- */
 export type MessageReader = Pick<MessageRecords, 'loadMessages' | 'loadMessagesFrom'>
 
-/**
- * How much past conversation to hand a new Assistant (line count and line length).
- *
- * This text is appended to the system prompt, so it has a budget. Include everything and
- * regaining context spends all of it; include too little and "what were we talking about" is
- * lost. 40 lines x 600 characters leaves the trunk of the last few turns — if detail is needed,
- * recall searches our store.
- */
 const MEMORY_MESSAGES = 40
 const MEMORY_LINE_CHARS = 600
 
-/**
- * Budget for restoring the area around a recall hit (#66) — measured in **characters**, not count.
- *
- * When a row was a delta, 120 rows were a sentence or two, but once a row is a message, 120 rows
- * can be hundreds of thousands of characters — a single recall could burn through the
- * Assistant's whole context. So it fills starting from the messages nearest the target point,
- * with a per-message cap and an overall budget.
- */
 const CONTEXT_SPAN_MSGS = 8
 const CONTEXT_MSG_CHARS = 600
 const CONTEXT_CHARS = 4000
@@ -41,11 +19,6 @@ function payloadHasFrom(payload: unknown): boolean {
   return payload !== null && typeof payload === 'object' && 'from' in payload
 }
 
-/**
- * Who wrote a stored message that is not the session's own answer (#838): another session (`from`, a send_to_session
- * or a report), an app (`fromApp`, a view's message or work it asked for), a script (`fromScript`, the first message of a session it started, §8.1), or else the person. Read from the row, so
- * a reader can say who wrote each line instead of making all of it the person's.
- */
 export type MessageAuthor = { kind: 'person' } | { kind: 'session'; name: string } | { kind: 'app'; name: string } | { kind: 'script'; name: string }
 
 export function authorOf(payload: unknown): MessageAuthor {
@@ -57,7 +30,6 @@ export function authorOf(payload: unknown): MessageAuthor {
   return { kind: 'person' }
 }
 
-/** Every line after a message's first, indented: a line break inside one message never starts a line of its own (#838) */
 const LINE_BREAKS = /\r\n|[\n\r\u0085\u2028\u2029]/g
 function indentedLines(text: string): string {
   return text.replace(LINE_BREAKS, '\n  ')
@@ -69,45 +41,24 @@ function payloadText(payload: unknown): string {
   return typeof text === 'string' ? text : String(text ?? '')
 }
 
-/**
- * A name a person can actually **tell sessions apart by.** A session that has gone through compaction ends up with the same
- * name every time: "This session is being continued from a previous…" (the compaction summary becomes the first user message,
- * and the auto-name just picks that up). Four sessions in `sessions` find once shared the same title: the project name barely
- * disambiguates, but **two sessions in the same project cannot be told apart,** and the Assistant must never guess, so it would
- * have to ask the person every time. In that case, **the first real instruction** is used as the name instead of the title.
- */
 export function labelOf(reader: MessageReader, s: SessionInfo): string {
   if (!/^This session is being continued|^Caveat: The messages below/i.test(s.name)) return s.name
-  // Since this is measured in messages, 100 is plenty (#66) — 400 messages was a correction from the days
-  // rows were deltas
   const rows = reader.loadMessages(s.id, 100)
   for (const r of rows) {
     if (r.kind !== 'text' || r.role !== 'user') continue
     const t = ((r.payload as { text?: string }).text ?? '').trim()
-    // Skips the compaction summary itself — that is exactly what ruined the name in the first place
     if (!t || /^This session is being continued|^Caveat:/i.test(t)) continue
     return `${oneLineText(t, 60)} (resumed session)`
   }
   return `${s.name.slice(0, 40)}…`
 }
 
-/**
- * Restores the conversation **around that spot.**
- *
- * The budget is measured in **characters**, not count (#66). When a row was a delta, 120 rows was a
- * sentence or two, plenty — but once a row is a message, the same count can be hundreds of thousands
- * of characters, and a single recall could burn through the Assistant's whole context. So it
- * alternates (before, after), filling from the messages nearest the target point, and stops at a
- * per-message cap and an overall budget.
- */
 export function contextAt(
   reader: MessageReader,
   sessionId: string,
   seq: number,
-  /** The reader's handoff predecessor (#1487): its agent's words are marked as the predecessor's, not as an agent's the reader knows */
   predecessor = false,
 ): string {
-  // seq+1: toward the front, including the target row itself, and then toward the back
   const before = reader.loadMessages(sessionId, CONTEXT_SPAN_MSGS, seq + 1)
   const after = reader.loadMessagesFrom(sessionId, seq, CONTEXT_SPAN_MSGS)
   const nearFirst: StoredMessage[] = []
@@ -127,11 +78,6 @@ export function contextAt(
     chosen.push(r)
   }
   chosen.sort((x, y) => x.seq - y.seq)
-  /*
-   * Every message is marked with who wrote it, and its own line breaks are indented (#838). Only the person's used to
-   * be marked, and every user row was "[person]": a child's report or an app's text read as the person's words, and a
-   * line in any message could start a "[person]" line of its own.
-   */
   const parts: string[] = []
   for (const r of chosen) {
     const t = ((r.payload as { text?: string }).text ?? '').slice(0, CONTEXT_MSG_CHARS)
@@ -145,10 +91,6 @@ export function contextAt(
   return parts.join('\n')
 }
 
-/**
- * Where a running turn is (`TurnProgress`, #1186): how long the session has recorded nothing, and its last step, a
- * tool call's title cut to one line included (the session's words, rendered as JSON)
- */
 export function progressOf(reader: MessageReader, sessionId: string, now = Date.now()): TurnProgress | undefined {
   const last = reader.loadMessages(sessionId, 1).at(-1)
   if (!last) return undefined
@@ -164,14 +106,12 @@ export function progressOf(reader: MessageReader, sessionId: string, now = Date.
   return { quietFor: durationText(ms), ...(lastStep ? { lastStep } : {}) }
 }
 
-/** When it last moved, to tell which session's conversation is happening right now */
 export function lastActiveOf(reader: MessageReader, sessionId: string): string | undefined {
   const rows = reader.loadMessages(sessionId, 1)
   const ts = rows[rows.length - 1]?.ts
   return ts ? new Date(ts).toISOString().slice(0, 16).replace('T', ' ') : undefined
 }
 
-/** The timestamp of that spot — needed to order conversations across several sessions */
 export function timeOf(reader: MessageReader, sessionId: string, seq: number): string | undefined {
   const rows = reader.loadMessages(sessionId, 1, seq + 1)
   const ts = rows[0]?.ts
@@ -179,12 +119,9 @@ export function timeOf(reader: MessageReader, sessionId: string, seq: number): s
 }
 
 export function previewOf(reader: MessageReader, sessionId: string, maxChars = 120): string {
-  // Reading is in units of merged messages (#66) — finding the last response no longer needs hundreds of
-  // rows
   const rows = reader.loadMessages(sessionId, 30)
   const text = lastResponse(rows)
   if (text) return clipPreview(text, maxChars)
-  // No response yet: the title of the tool call it is running says what it is doing
   if (rows.some((x) => x.role === 'assistant')) return ''
   for (let i = rows.length - 1; i >= 0; i--) {
     const title = (rows[i]!.payload as { summary?: { title?: string } }).summary?.title
@@ -193,30 +130,16 @@ export function previewOf(reader: MessageReader, sessionId: string, maxChars = 1
   return ''
 }
 
-/**
- * **Hands past memory over** to a freshly born assistant. Switching tools splits off a new process and that tool's context
- * disappears with it, while the screen still shows the conversation: for a worker session "started a new conversation" is
- * honest, but the Assistant is the app's one **standing counterpart,** and losing its memory is losing the relationship itself.
- * A summary of the conversation in our own store is appended to the new process's system prompt: not a resume but a
- * **handoff**, which cannot restore it word for word but hands over what was being talked about. **Only the person's own words
- * and its own answers go in.** Not a message another session or an app sent (#838), and each message's own line breaks are
- * indented, so its text cannot start a line that reads as the person's. Tool results (the body of another session pulled in
- * through `sessions` read or recall) are excluded: opening a path where text a worker wrote gets promoted into a system prompt
- * would recreate exactly the channel from lower privilege to higher privilege (the same reason `assistantHome` (data-dir.ts) turns off
- * folder documents).
- */
 export function assistantMemory(reader: MessageReader, sessionId: string): string {
   const rows = reader.loadMessages(sessionId, MEMORY_MESSAGES)
   const lines: string[] = []
   for (const m of rows) {
     if (m.kind !== 'text') continue
     if (m.role !== 'user' && m.role !== 'assistant') continue
-    // Another session's words and an app's text are not the person's (#838): neither goes into the prompt
     if (m.role === 'user' && authorOf(m.payload).kind !== 'person') continue
     if (payloadHasFrom(m.payload)) continue
     const text = payloadText(m.payload).trim()
     if (!text) continue
-    // A line break inside a message is indented, so no text can start a "Person:" line of its own (#838)
     lines.push(`${m.role === 'user' ? 'Person' : 'Me'}: ${indentedLines(text.slice(0, MEMORY_LINE_CHARS))}`)
   }
   if (lines.length === 0) return ''

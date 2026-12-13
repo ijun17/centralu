@@ -1,9 +1,3 @@
-/**
- * The project board's release tool (#386 step 3): docs/releasing.md as `release_status` and `release` (rehearse, tag,
- * approve). First the version rules (versions.mjs); then the app, its checks, rehearsal and tag (the harness:
- * project-board-release.test-helpers.ts). Approving with wait and the shim's gate are in project-board-release-approve.test.ts,
- * the commit a release is cut from in project-board-release-green.test.ts.
- */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -39,7 +33,6 @@ describe('the version rules', () => {
     expect(compareVersions('2.3.0-beta.16', '2.3.0-beta.16')).toBe(0)
   })
 
-  // The board and the workflow's guard read versions with this one parser (the guard's own copy took no leading zero)
   it('takes no version with a leading zero in a numeric prerelease id, or a build suffix', () => {
     for (const v of ['1.0.0-beta.01', '1.0.0-01', '1.0.0+build', '01.0.0']) expect(parseVersion(v), v).toBeNull()
     expect(parseVersion('1.0.0-beta.1a')).toMatchObject({ pre: ['beta', '1a'] })
@@ -128,7 +121,6 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     expect(approved.isError, approved.text).toBe(false)
     expect(approved.data.approved).toBe(true)
     expect(ghWrites()).toHaveLength(1)
-    // Every call rechecks CI, including the shim's later approval.
     patchState((st) => { st.ci = 'failing' })
     const again = await call('release', { step: 'approve', path: s.work, confirm: true })
     expect(again.isError, again.text).toBe(true)
@@ -244,7 +236,6 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     expect(r.text).toContain('release — changes, model')
   })
 
-  // A tag is pushed by commit from GitHub's history (#1350), so where the checkout is does not matter to it
   it.each([
     ['another branch', (w: string) => g(w, 'switch', '-q', '-c', 'topic')],
     ['a checkout behind GitHub', (w: string) => g(w, 'reset', '-q', '--hard', 'HEAD~1')],
@@ -322,14 +313,12 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     expect(r.data.summary).toBe(
       `Tagged v${NEXT} on ${s.tip.slice(0, 7)}. The release run: https://github.com/ijun17/centralu/actions/runs/61. It waits for approval on npm-publish: the platform jobs first, then the shim. Next: release step approve, or approve on GitHub.`,
     )
-    // Pushed by commit: no tag or branch made in the checkout
     expect(checkout(s.work)).toEqual(before)
     expect(ghWrites()).toEqual([])
     const twice = await call('release', { step: 'tag', path: s.work, confirm: true, skipRehearsal: true })
     expect(twice.data.problems).toEqual([`Nothing landed on main since v${NEXT}; there is nothing to release.`])
   })
 
-  /** n more changes merged after the release commit: answers main's new head (GitHub's main moves with it) */
   function landMore(s: Repo, n = 2) {
     for (let i = 1; i <= n; i++) {
       write(s.work, `later-${i}.txt`, `${i}\n`)
@@ -346,10 +335,8 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     const at = s.tip
     releasedBefore(s)
     const head = landMore(s)
-    // Their own runs have not passed: the release stays on the commit before them
     patchState((st) => (st.ciBySha = { [head]: 'pending', [g(s.work, 'rev-parse', `${head}^`)]: 'pending' }))
     const branch = `chore/release-${NEXT}`
-    // Another commit with the same tree: the rehearsal runs on it
     const same = g(s.work, 'commit-tree', g(s.work, 'rev-parse', `${at}^{tree}`), '-p', s.released, '-m', 'rehearsal candidate')
     g(s.work, 'push', '-q', 'origin', `${same}:refs/heads/${branch}`)
     runtime()
@@ -357,17 +344,14 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     const started = await call('release', { step: 'rehearse', path: s.work, confirm: true })
     expect(started.isError, started.text).toBe(false)
     expect(remoteHas(s.origin, `refs/heads/${branch}`)).toBe(same)
-    // The run is on the branch's commit, not the release commit: it is found and reported
     expect(started.data.run).toBe('https://github.com/ijun17/centralu/actions/runs/77')
     expect(started.data.summary).toContain(': https://github.com/ijun17/centralu/actions/runs/77.')
     expect(started.data.summary).not.toContain('does not list the run yet')
-    // Tagged on that rehearsal; the branch is not at the release commit, so the tag leaves it
     patchState((st) => Object.assign(st.runs[0]!, { status: 'completed', conclusion: 'success' }))
     const tagged = await call('release', { step: 'tag', path: s.work, confirm: true })
     expect(tagged.isError, tagged.text).toBe(false)
     expect(remoteHas(s.origin, `refs/heads/${branch}`)).toBe(same)
     g(s.origin, 'tag', '-d', `v${NEXT}`)
-    // Another tree on it: nothing is started, and nothing is moved
     g(s.work, 'push', '-q', '-f', 'origin', `${s.released}:refs/heads/${branch}`)
     patchState((st) => (st.runs.length = 0))
     const other = await call('release', { step: 'rehearse', path: s.work, confirm: true })
@@ -377,21 +361,18 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     expect(ghWrites()).toHaveLength(1)
   })
 
-  // #1259: changes land after the fast tier, so main's own push run (the full tier) is the only evidence for a release
   it("refuses to tag a commit whose only green run is a batch's quick run, until main's own full run on it passes", async () => {
     const s = repo()
     releasedBefore(s)
     const batch = { event: 'workflow_dispatch', head_branch: 'queue/batch-1' }
     patchState((st) => {
       st.ci = 'green'
-      // The runs GitHub has on the commits since the tag are the merge queue's batches' (workflow_dispatch on queue/batch-1), not main's push runs
       st.ciRunOverrides = { ...st.ciRunOverrides, [s.tip]: batch, [g(s.work, 'rev-parse', `${s.tip}^`)]: batch }
     })
     runtime()
     const refused = await call('release', { step: 'tag', path: s.work, version: NEXT, skipRehearsal: true, confirm: true })
     expect(refused.data.problems.join(' ')).toContain('has a fully green push run of its own yet')
     expect(remoteHas(s.origin, `refs/tags/v${NEXT}`)).toBeNull()
-    // Main's own push run on it passed: CI is no longer a reason
     patchState((st) => (st.ciRunOverrides = {}))
     const status = await call('release', { step: 'tag', path: s.work, version: NEXT, skipRehearsal: true })
     expect(status.isError, status.text).toBe(false)
@@ -451,6 +432,4 @@ describe('release', { timeout: 60_000 * SLOW }, () => {
     expect(cancelled.data.summary).toContain('Cancelled duplicate run 62')
     expect(gh.state<State>().cancelled).toEqual(['repos/ijun17/centralu/actions/runs/62/cancel'])
   })
-
-  /** A tagged NEXT whose release run 61 waits on npm-publish with `jobs` */
 })

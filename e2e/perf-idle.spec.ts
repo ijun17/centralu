@@ -3,26 +3,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { setup } from './fixtures/control.js'
 import { startSession } from './fixtures/new-session.js'
 
-/**
- * Measured steady-state render load (dogfooding finding: "the battery drains fast").
- *
- * This measures not streaming but **doing nothing at all**. Cost while a response is streaming is
- * the cost of real work, but cost while sitting idle is pure waste — and on a laptop that waste
- * gets billed to the battery.
- *
- * Three things are watched together:
- *  - React commit count: if commits keep running while state is quiet, a timer is hiding somewhere
- *  - Running animation count: an infinite CSS animation keeps repainting the screen with no commit at all
- *  - Total browser-process CPU: what the two above actually cost in practice (measured with top)
- *
- * Measured on WebKit — the real app is WKWebView. It once caught a rotating session border
- * (a conic-gradient angle animated through a registered CSS variable, unable to offload to the
- * compositor); that border is gone (#736), and a session's look is a still line and fill.
- *
- * No threshold is set (same reason as perf-grid) — what comes out of this is **a number**.
- *   pnpm perf
- */
-
 const engine = process.env.E2E_BROWSER === 'chromium' ? 'chromium' : 'webkit'
 test.use({ browserName: engine })
 test.describe.configure({ mode: 'serial' })
@@ -31,7 +11,6 @@ test.beforeEach(() => {
   test.skip(!process.env.PERF, 'Only when PERF=1 — `pnpm perf`')
 })
 
-/** Every process of the selected engine under ms-playwright, including its helpers. */
 function browserPids(): number[] {
   const out = execSync('ps -Ao pid,command').toString()
   return out
@@ -41,16 +20,11 @@ function browserPids(): number[] {
     .filter((n) => Number.isFinite(n))
 }
 
-/**
- * Measures interval CPU with top. The first sample is dropped, since it is a cumulative figure
- * since boot. ps's %cpu is a decaying average and cannot keep up with scenario changes, so top's
- * interval value is used instead.
- */
 function cpuOver(seconds: number, pids: number[]): number {
   const out = execSync(`top -l ${seconds + 1} -s 1 -stats pid,cpu,command`, {
     maxBuffer: 32 * 1024 * 1024,
   }).toString()
-  const blocks = out.split(/Processes:/).slice(2) // drops the first block (cumulative)
+  const blocks = out.split(/Processes:/).slice(2)
   const wanted = new Set(pids)
   let total = 0
   for (const block of blocks) {
@@ -64,13 +38,11 @@ function cpuOver(seconds: number, pids: number[]): number {
 
 type Sample = { commits: number; perSec: number; animations: number; cpu: number }
 
-/** Counts commits over the interval, and measures CPU for that same interval from outside */
 async function measure(page: Page, seconds: number): Promise<Sample> {
   const pids = browserPids()
   await page.evaluate(() => {
     ;(window as never as { __commits: number }).__commits = 0
   })
-  // While the (synchronous) CPU measurement runs, the page keeps doing whatever it does
   const cpu = cpuOver(seconds, pids)
   const { commits, animations } = await page.evaluate(() => ({
     commits: (window as never as { __commits: number }).__commits,
@@ -85,7 +57,6 @@ const show = (label: string, s: Sample) =>
   )
 
 async function boot(page: Page, count: number): Promise<string[]> {
-  // The hook has to attach before React does, or commits go unseen
   await page.addInitScript(() => {
     const w = window as never as { __commits: number; __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown }
     w.__commits = 0
@@ -110,14 +81,12 @@ async function boot(page: Page, count: number): Promise<string[]> {
     }
   })
 
-  // First run to a registered project, as every spec does it
   await setup(page, { projects: ['/tmp/alpha'] })
 
   const ids: string[] = []
   for (let i = 0; i < count; i++) {
     await startSession(page, 'alpha')
     await expect(page.getByTestId('new-session-dialog')).toBeHidden()
-    // The first instruction goes through the composer, not the modal — the dialog has no prompt field (#8)
     await page.getByTestId('prompt-input').fill(`session ${i}`)
     await page.getByTestId('prompt-input').press('Enter')
     ids.push(await page.evaluate(() => (window as never as { __store: any }).__store.getState().focusedSessionId))
@@ -125,7 +94,6 @@ async function boot(page: Page, count: number): Promise<string[]> {
   return ids
 }
 
-/** State changes go through the real path (events) — the same flow the app actually goes through */
 async function setStates(page: Page, ids: string[], state: 'idle' | 'working') {
   await page.evaluate(
     ({ list, s }: { list: string[]; s: string }) => {
@@ -140,7 +108,6 @@ test('how much does the app spend while sitting idle', async ({ page }) => {
   test.setTimeout(120000)
   const ids = await boot(page, 4)
 
-  // Sessions become working the moment they are created (the initial prompt) — start from a quiet baseline
   await setStates(page, ids, 'idle')
   await page.waitForTimeout(500)
   show('Focus view · all 4 idle', await measure(page, 8))
@@ -155,7 +122,6 @@ test('how much does the app spend while sitting idle', async ({ page }) => {
   await page.waitForTimeout(500)
   show('Grid, 4 panels · all 4 working', await measure(page, 8))
 
-  // What remains once only animations are turned off — the remainder is what timers and re-renders account for
   await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important }' })
   await page.waitForTimeout(500)
   show('Grid, 4 panels · working · animations off', await measure(page, 8))

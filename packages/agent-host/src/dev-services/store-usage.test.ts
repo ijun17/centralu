@@ -1,6 +1,3 @@
-/**
- * The tables behind usage over time (v62, docs/agent-host/usage.md "Usage over time"): an expand step, and the upserts the recorder uses.
- */
 import { describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -15,7 +12,6 @@ const bucket = (over: Partial<UsageBucket> = {}): UsageBucket => ({
   requests: 1, input: 10, cacheRead: 100, cacheWrite: 1000, cacheWrite5m: 0, cacheWrite1h: 1000, output: 5, rebuilds: 1, rebuildTokens: 1000, causes: { expired: 1 }, ...over,
 })
 
-/** The newest step this build knows: every open below runs up to it */
 const LATEST = new Store().latestKnownVersion
 
 describe('v62 usage tables', () => {
@@ -26,7 +22,6 @@ describe('v62 usage tables', () => {
       const first = new Store(file)
       first.projects.addProject({ id: 'p1', path: '/tmp/p1', name: 'p1' })
       first.close()
-      // The state a v54 build left: the new tables do not exist yet, the version is the one before this step (v61)
       const raw = new Database(file)
       raw.exec('DROP TABLE usage_readings; DROP TABLE usage_buckets; PRAGMA user_version = 61')
       raw.close()
@@ -50,7 +45,6 @@ describe('v63 rebuild tokens (#1492)', () => {
     try {
       const file = join(dir, 'store.db')
       new Store(file).close()
-      // The state a v62 build left: the table without the column, with an hour a rebuild was counted in
       const raw = new Database(file)
       open.push(raw)
       raw.exec(`DROP TABLE usage_buckets; PRAGMA user_version = 62`)
@@ -67,7 +61,6 @@ describe('v63 rebuild tokens (#1492)', () => {
       expect(s.schemaVersion).toBe(LATEST)
       expect(s.usage.buckets(0, 2 * 3_600_000)).toMatchObject([{ sessionId: 's1', requests: 3, rebuilds: 1, rebuildTokens: 0 }])
       s.close()
-      // The previous build names its columns and has none of this one: its insert takes the default
       const older = new Database(file)
       open.push(older)
       older.exec(`INSERT INTO usage_buckets (hour, session_id, tool, requests, rebuilds) VALUES (7200000, 's2', 'claude', 1, 1)`)
@@ -75,16 +68,13 @@ describe('v63 rebuild tokens (#1492)', () => {
       const again = new Store(file)
       open.push(again)
       expect(again.usage.buckets(0, 3 * 3_600_000).map((b) => b.rebuildTokens)).toEqual([0, 0])
-      // This build adds to an hour of the older one's: the tokens add to what is there
       again.usage.addBuckets([bucket({ sessionId: 's2', projectId: '', model: '', hour: 7_200_000, rebuilds: 1, rebuildTokens: 400 })])
       expect(again.usage.buckets(7_200_000, 3 * 3_600_000)).toMatchObject([{ rebuilds: 2, rebuildTokens: 400 }])
     } finally {
       for (const d of open) {
         try {
           d.close()
-        } catch {
-          /* closed already */
-        }
+        } catch {}
       }
       rmSync(dir, { recursive: true, force: true })
     }
@@ -157,7 +147,6 @@ describe('v64 the last totals of a tool that reports no limits (#1623)', () => {
       expect(s.usage.localTotals('opencode')).toBeNull()
       s.usage.saveLocalTotals('opencode', totals(5))
       s.close()
-      // The previous build neither names nor reads the table: it opens the store and carries on
       const older = new Database(file)
       open.push(older)
       expect(older.prepare('SELECT COUNT(*) AS n FROM usage_buckets').get()).toEqual({ n: 1 })
@@ -166,9 +155,7 @@ describe('v64 the last totals of a tool that reports no limits (#1623)', () => {
       for (const d of open) {
         try {
           d.close()
-        } catch {
-          /* closed already */
-        }
+        } catch {}
       }
       rmSync(dir, { recursive: true, force: true })
     }
@@ -203,7 +190,6 @@ describe('v64 the last totals of a tool that reports no limits (#1623)', () => {
     s.usage.saveLocalTotals('opencode', totals(10_000_000, 99), 5_000)
     s.usage.saveLocalTotals('opencode', totals(6_000, 30), 7_000)
     expect(s.usage.localTotals('opencode')).toEqual(totals(6_000, 30))
-    // Not in the future any more: an older read still does not replace it
     s.usage.saveLocalTotals('opencode', totals(1_000, 5), 7_000)
     expect(s.usage.localTotals('opencode')).toEqual(totals(6_000, 30))
   })
@@ -228,9 +214,7 @@ describe('v64 the last totals of a tool that reports no limits (#1623)', () => {
       for (const d of open) {
         try {
           d.close()
-        } catch {
-          /* closed already */
-        }
+        } catch {}
       }
       rmSync(dir, { recursive: true, force: true })
     }

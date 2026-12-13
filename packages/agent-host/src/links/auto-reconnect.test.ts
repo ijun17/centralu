@@ -21,15 +21,6 @@ import { eventually, SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from '../sessions/trusted-project.test-helpers.js'
 import { MAIL_SWITCH } from '../mail/mail.test-helpers.js'
 
-/**
- * Auto reconnect (#1341, owner decision 2026-10-20), a switch per linked machine and on by default. On: the hub connects
- * when it starts and after every drop, on the backoff. Off: it tries once when it starts; after a drop or a failed
- * attempt it tries no more until the person presses Connect, and an agent's call that needs the machine is answered at
- * once as not connected. Nothing connects a machine on a need any more (the connect mode of #1134 is gone).
- *
- * Two real hosts in one process, as links.test.ts runs them; only the transport is direct.
- */
-
 afterEach(runCleanups)
 
 async function remoteHost(store = new Store()) {
@@ -50,7 +41,6 @@ async function remoteHost(store = new Store()) {
   return { mgr, store, port, server, adapters }
 }
 
-/** The remote's host goes away and comes back on the same port, as one swapped in place does */
 async function bounce(remote: Awaited<ReturnType<typeof remoteHost>>) {
   await remote.server.close()
   const server: HostServer = new HostServer({
@@ -64,17 +54,11 @@ async function bounce(remote: Awaited<ReturnType<typeof remoteHost>>) {
   cleanups.push(() => server.close())
 }
 
-/**
- * A tunnel that counts its openings, so a test can tell that no attempt was made. `unreachable`: ssh cannot reach the
- * machine, as a laptop that was closed. `drop()` ends the transport, as an ssh that exits does
- */
 class ControlledTunnel implements Tunnel {
   opens = 0
   closes = 0
   unreachable = false
-  /** What ssh says when `unreachable`; a connect timeout when absent */
   failure: string | null = null
-  /** How long an opening takes, as an ssh to a slow machine */
   openMs = 0
   private downListener: ((reason: string) => void) | undefined
   constructor(private readonly line: () => ConnectionLine) {}
@@ -147,11 +131,9 @@ async function hubHost(line: () => ConnectionLine, o: HubOptions = {}) {
   return { links, deps, store, mgr, call, router, row, events, tunnel: () => tunnels[0] as ControlledTunnel }
 }
 
-/** Long enough for several attempts at the test's backoff (50 ms doubling to 200 ms), scaled for a loaded machine */
 const WINDOW_MS = 400 * SLOW
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** A git folder whose `origin` is `url`, with one commit */
 function checkout(url: string): string {
   const dir = folder()
   const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore' })
@@ -168,7 +150,6 @@ describe('a data folder kept with the machine that this build does not take (#19
     const hub = await hubHost(() => lineFor(1), { store })
     await eventually(() => hub.row().status === 'unreachable')
     expect(hub.row().error).toMatch(/^Not a data folder Centralu can name there: \/tmp\/cc\\ .*; remove Laptop and add it again with another$/)
-    // Well past the backoff's first steps (50 ms, 200 ms): nothing tried again
     await new Promise((r) => setTimeout(r, 600))
     expect(hub.events.filter((e) => e.type === 'machine_status' && e.machine.status === 'connecting')).toEqual([])
     expect(hub.tunnel().opens).toBe(0)
@@ -226,7 +207,6 @@ describe('a machine with Auto reconnect off (#1341)', () => {
         return tunnel
       },
     })
-    // A connect that timed out: the machine does not answer (#1398)
     await eventually(() => hub.row().status === 'away')
     await pause(WINDOW_MS)
     expect(tunnel!.opens).toBe(1)
@@ -241,7 +221,6 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     const remote = await remoteHost()
     const hub = await hubHost(() => lineFor(remote.port), { autoReconnect: false })
     await eventually(() => hub.row().status === 'connected')
-    // Every connect says so to the windows (`machine_resync`): a second one is the link coming back after the drop
     const resyncs = () => hub.events.filter((e: any) => e.type === 'machine_resync').length
     const before = resyncs()
     await bounce(remote)
@@ -318,7 +297,6 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     const remote = await remoteHost()
     const hub = await hubHost(() => lineFor(remote.port))
     await eventually(() => hub.row().status === 'connected')
-    // What `operate` sets while an install or update runs
     ;(hub.links.get('m1') as unknown as { busy: string }).busy = 'update'
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
@@ -326,7 +304,6 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: false })
     const opens = hub.tunnel().opens
     hub.tunnel().unreachable = false
-    // The operation's retry still comes, and its check (the host's hello) is met
     await eventually(() => hub.tunnel().opens > opens && hub.row().status === 'connected')
   })
 
@@ -353,7 +330,6 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     await hub.call('machines.setAutoReconnect', { machineId: 'm1', autoReconnect: true })
     await eventually(() => hub.row().status === 'connected')
     expect(hub.tunnel().opens).toBe(2)
-    // And it does as before from here on: the next drop is retried by itself
     hub.tunnel().drop()
     await eventually(() => hub.tunnel().opens === 3 && hub.row().status === 'connected')
   })
@@ -371,7 +347,6 @@ describe('a machine with Auto reconnect off (#1341)', () => {
     await pause(300)
     expect(hub.tunnel().opens).toBe(opens)
     expect(hub.row().status).toBe('unreachable')
-    // The person's Connect connects, as ever
     await hub.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.row().status === 'connected')
   })
@@ -422,13 +397,7 @@ describe('a call that needs a machine that is connecting (#1341)', () => {
   })
 })
 
-/*
- * A machine that does not answer at all (#1398): ssh's connect timed out, there is no route, or the name does not resolve. It is
- * asleep, off or off the network: the row says `away`, with when it was last connected and when the hub tries again, and ssh's
- * own line as the details. A real failure (a key refused, a host key changed) stays an error, `unreachable`, with its reason.
- */
 describe('a machine that does not answer (#1398)', () => {
-  // Which of ssh's lines are no answer and which a real failure is away.ts's rule, held line by line in away.test.ts; here one of each through the hub
   const NO_ANSWER = 'ssh could not reach laptop: ssh: connect to host laptop port 22: Operation timed out'
   const REAL_FAILURE = 'ssh could not reach laptop: me@laptop: Permission denied (publickey).'
 
@@ -467,12 +436,10 @@ describe('a machine that does not answer (#1398)', () => {
     await eventually(() => hub.row().status === 'connected')
     const connectedAt = hub.row().lastConnectedAt
     expect(connectedAt).toEqual(expect.any(Number))
-    // The laptop closes: the link drops, and every attempt after it times out
     hub.tunnel().unreachable = true
     hub.tunnel().drop()
     expect(hub.row().status).toBe('unreachable')
     await eventually(() => hub.row().status === 'away')
-    // When the machine was last up, not when it said hello: it stayed up until the link dropped
     expect(hub.row().lastConnectedAt as number).toBeGreaterThanOrEqual(connectedAt as number)
     expect(hub.row().lastConnectedAt as number).toBeLessThanOrEqual(Date.now())
   })
@@ -489,7 +456,6 @@ describe('a machine that does not answer (#1398)', () => {
     expect(seen).toEqual(expect.any(Number))
     await first.links.stop()
 
-    // This host starts again; the laptop is still asleep
     const second = await hubHost(() => lineFor(remote.port), {
       store,
       tunnel: (line) => {
@@ -509,12 +475,10 @@ describe('a machine that does not answer (#1398)', () => {
   })
 
   it('shows a Connect pressed during an attempt as connecting when it joins an attempt that is under way, not as nothing', async () => {
-    // Each attempt takes a while (a connect that times out), and the backoff is short: some attempt is under way
     const { hub, tunnel, statuses } = await down(NO_ANSWER, { retryMs: [20 * SLOW, 20 * SLOW] })
     await eventually(() => hub.row().status === 'away')
     tunnel().openMs = 600 * SLOW
     const opens = tunnel().opens
-    // A quiet retry is now opening: the row still says away
     await eventually(() => tunnel().opens > opens)
     expect(hub.row().status).toBe('away')
     const before = statuses().length
@@ -535,7 +499,6 @@ describe('a machine that does not answer (#1398)', () => {
   it('does not keep the time of an attempt it will not make: Disconnect, then Connect', async () => {
     const { hub, tunnel } = await down(NO_ANSWER, { retryMs: [60_000, 60_000] })
     await eventually(() => hub.row().status === 'away' && hub.row().nextAttemptAt !== null)
-    // Some time passes, so that the time told before the Disconnect is plainly older than the one told after
     await pause(1_500)
     await hub.call('machines.disconnect', { machineId: 'm1' })
     tunnel().unreachable = true
@@ -543,7 +506,6 @@ describe('a machine that does not answer (#1398)', () => {
     const pressed = Date.now()
     await hub.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.row().status === 'away')
-    // What the windows are told after Connect: a time from the attempts before the Disconnect is not the next one's
     const told = hub.events.slice(from).flatMap((e: any) => (e.type === 'machine_status' && e.machine.status === 'away' ? [e.machine.nextAttemptAt as number | null] : []))
     expect(told.length).toBeGreaterThan(0)
     for (const at of told) expect(at === null || at > pressed + 59_000).toBe(true)
@@ -553,7 +515,6 @@ describe('a machine that does not answer (#1398)', () => {
     await eventually(() => tunnel().opens >= 5)
     const seen = statuses()
     expect(seen).toContain('away')
-    // Connecting came once, at the start; after the first away there is none until something answers
     expect(seen.slice(seen.indexOf('away'))).not.toContain('connecting')
     expect(hub.row().status).toBe('away')
   })
@@ -563,7 +524,6 @@ describe('a machine that does not answer (#1398)', () => {
     await eventually(() => hub.row().status === 'away' && hub.row().nextAttemptAt !== null)
     expect(hub.row().nextAttemptAt as number).toBeGreaterThan(Date.now() - 50)
     await eventually(() => tunnel().opens >= 4)
-    // What the windows were told: the row of each attempt carries its own time, later than the one before
     const told = hub.events.flatMap((e: any) => (e.type === 'machine_status' && e.machine.status === 'away' && e.machine.nextAttemptAt ? [e.machine.nextAttemptAt as number] : []))
     expect(new Set(told).size).toBeGreaterThanOrEqual(3)
     expect([...told]).toEqual([...told].sort((a, b) => a - b))
@@ -585,13 +545,11 @@ describe('a machine that does not answer (#1398)', () => {
     tunnel().unreachable = false
     await hub.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.row().status === 'connected')
-    // The person's Connect shows what it does; the backoff's own attempts stay quiet
     expect(statuses().slice(before)).toContain('connecting')
     expect(hub.row().nextAttemptAt).toBeNull()
   })
 
   it('is not away once ssh answers, whatever comes of the rest of the attempt', async () => {
-    // ssh gets through, but nothing listens at the host there: the link is connecting, not away, while it tries
     const { hub, tunnel, statuses } = await down(NO_ANSWER, { retryMs: [200 * SLOW, 200 * SLOW] }, true, 1)
     await eventually(() => hub.row().status === 'away')
     const away = statuses().length
@@ -654,15 +612,8 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
     const s = await hub.call('agents.createSession', { projectId: `m1.${p.id}`, cwd: p.path, tool: 'claude' })
     await hub.call('machines.disconnect', { machineId: 'm1' })
 
-    // Someone at that machine works in the session meanwhile
     const there = s.id.slice('m1.'.length)
     await remote.mgr.inputs.send(there, 'while you were away')
-    /*
-     * Wait for the turn there to have answered and ended: its reply stored, the session resting after it. Waiting for
-     * `idle` passed at once, since the session is still idle when send returns and its turn starts 20 ms later (the
-     * scripted agent), and a turn ends in `waiting_input`, not `idle`. A loaded runner then read the history after the
-     * reconnect before the reply was in it (a full-tier failure of #1238)
-     */
     await eventually(async () => (await remote.mgr.record.loadMessages(there, 200)).some((m: any) => m.payload?.text === 'echo: while you were away'))
     await eventually(() => remote.mgr.table.listSessions().find((x) => x.id === there)?.state === 'waiting_input')
     await expect(hub.call('messages.load', { sessionId: s.id })).rejects.toMatchObject({ data: { reason: 'unreachable' } })
@@ -680,7 +631,6 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
     const hub = await hubHost(() => lineFor(remote.port), { autoReconnect: false })
     await eventually(() => hub.row().status === 'connected')
     await hub.call('machines.disconnect', { machineId: 'm1' })
-    // A direct tunnel has no shell, so the operation is refused; the link is up anyway, as it would be for ssh
     await expect(hub.call('machines.autostart', { machineId: 'm1' })).rejects.toThrow(/no shell/)
     await eventually(() => hub.row().status === 'connected')
     await pause(300)
@@ -689,11 +639,6 @@ describe('the person’s Disconnect and Connect (#1134)', () => {
 })
 
 describe('the backoff after a good connection (#1134)', () => {
-  /*
-   * With a cap of 5 minutes, a link that kept its count after connecting would wait minutes after its next drop. Once
-   * the connection has stayed up a while (`stableMs`, #1143), not at its hello: a host that answers and stops again at
-   * once would otherwise be started again at the first step for good
-   */
   it('starts again from its first step once a connection stayed up a while', async () => {
     const remote = await remoteHost()
     let tunnel: ControlledTunnel | undefined
@@ -708,9 +653,7 @@ describe('the backoff after a good connection (#1134)', () => {
     await eventually(() => tunnel!.opens >= 3)
     tunnel!.unreachable = false
     await eventually(() => hub.row().status === 'connected')
-    // A timer set after the stable one, so it runs after it whatever the load
     await pause(100)
-    // The drop schedules the next attempt at once (`transportDown`); its delay is the last timer set
     const timers = vi.spyOn(globalThis, 'setTimeout')
     try {
       tunnel!.drop()
@@ -743,7 +686,6 @@ describe('the setting across builds (#1341)', () => {
     const store = new Store()
     store.machines.addLinkedMachine({ id: 'm1', name: 'Laptop', sshTarget: 'laptop', remote: { shell: 'posix' }, addedAt: 1, acceptedVersions: null })
     expect(store.machines.listLinkedMachines()[0]!.autoReconnect).toBe(true)
-    // What the connect mode wrote (v59): the column holds `when_needed`
     store.machines.addLinkedMachine({ id: 'm2', name: 'Server', sshTarget: 'server', remote: { shell: 'posix' }, addedAt: 2, acceptedVersions: null })
     ;(store as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db
       .prepare(`UPDATE linked_machines SET connect = 'when_needed' WHERE id = 'm2'`)
@@ -758,11 +700,6 @@ describe('the setting across builds (#1341)', () => {
 })
 
 describe("an agent's call on a machine nothing here will connect is answered at once (#1341)", () => {
-  /**
-   * A remote with a checkout of the hub's repository and a worker that can resume, and a hub whose trusted project's
-   * session h1 asks. The hub connected once, so its mirror knows the machine; then its Auto reconnect is off and the
-   * link is gone, as it stands after a drop
-   */
   async function rig(o: { off?: boolean; deps?: Partial<MachineDeps> } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
@@ -816,7 +753,6 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     hub.tunnel().drop()
     expect(hub.row().status).toBe('unreachable')
     const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })
-    // A call tried to connect it just now (#1532), and the sentence says so once
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Laptop is not reachable right now; the attempt to connect it just now failed') })
     expect((r as { text: string }).text).not.toContain('ask the person')
   })
@@ -825,7 +761,6 @@ describe("an agent's call on a machine nothing here will connect is answered at 
     const { hub } = await rig()
     await hub.call('machines.reconnect', { machineId: 'm1' })
     await eventually(() => hub.row().status === 'connected')
-    // Past the machine's reach: this rig's hub runs no mail, so the start stops only where its work would go as mail (#1948 step 6)
     expect(await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Laptop' })).toEqual({
       state: 'refused',
       text: 'Nothing was made on Laptop: this computer gives work to another machine only by mail, and its mail is not running.',
@@ -834,7 +769,6 @@ describe("an agent's call on a machine nothing here will connect is answered at 
 })
 
 describe("an agent's call that needs a machine whose link is down makes it connect now (#1532)", () => {
-  /** A hub with a machine that has a session w1, connected; its backoff is long (a minute, to five), so the next try is far off */
   async function rig(o: { autoReconnect?: boolean; deps?: Partial<MachineDeps> } = {}) {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
@@ -849,7 +783,6 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     return { hub, reader, tunnel: hub.tunnel(), remote }
   }
   type Rig = Awaited<ReturnType<typeof rig>>
-  /** The link drops: the machine is mid-backoff, its next try a minute away */
   async function drop(r: Rig, { sshAnswers }: { sshAnswers: boolean }): Promise<void> {
     r.tunnel.unreachable = !sshAnswers
     r.tunnel.drop()
@@ -864,7 +797,6 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: true })
     expect(r.tunnel.opens).toBe(opens + 1)
     expect(r.hub.row().status).toBe('connected')
-    // Not the minute of the backoff, and the machine is not asked again afterwards
     expect(Date.now() - at).toBeLessThan(10_000 * SLOW)
     expect(await r.reader.read('m1.w1', 1)).toMatchObject({ ok: true })
     expect(r.tunnel.opens).toBe(opens + 1)
@@ -874,13 +806,11 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const r = await rig({ deps: { callWindowMs: 50 } })
     await drop(r, { sshAnswers: true })
     const opens = r.tunnel.opens
-    // The machine the act is about: a lookup of every machine's projects tries none (the next test)
     expect((await r.reader.projects({ machineId: 'm1' })).away).toEqual([])
     expect(r.hub.row().status).toBe('connected')
     expect(r.tunnel.opens).toBe(opens + 1)
     await drop(r, { sshAnswers: true })
     await pause(80)
-    // The link is brought up for the read, which the machine answers: not refused for reachability
     const read = await r.reader.read('m1.w1', 1)
     expect(JSON.stringify(read)).not.toContain('not reachable')
     expect(r.hub.row().status).toBe('connected')
@@ -935,7 +865,6 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: expect.stringContaining('the attempt to connect it just now failed') } })
     expect(answer).toMatchObject({ said: { attempt: expect.stringContaining('Operation timed out') } })
     expect(r.tunnel.opens).toBe(opens + 1)
-    // The step after the minute it was at (two minutes), not the first step again as the person's Connect would give
     await eventually(() => r.hub.row().status === 'away')
     expect(r.hub.row().nextAttemptAt! - Date.now()).toBeGreaterThan(90_000)
   })
@@ -960,7 +889,6 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     await eventually(() => r.tunnel.opens === opens + 1)
     const at = Date.now()
     const answer = await r.reader.read('m1.w1', 1)
-    // Not the minute an attempt under way was waited for, nor the attempt's own 1.5 s
     expect(Date.now() - at).toBeLessThan(1_000 * SLOW)
     expect(answer).toMatchObject({ ok: false, said: { fact: 'away', attempt: 'an attempt to connect it is still under way' } })
     await pressed
@@ -1027,19 +955,15 @@ describe("an agent's call that needs a machine whose link is down makes it conne
     const r = await rig()
     await drop(r, { sshAnswers: true })
     const opens = r.tunnel.opens
-    // A window's call (it has a connection) is refused as before and starts nothing
     await expect(r.hub.router.handle('agents.interrupt', { sessionId: 'm1.w1' }, { client: 1 })).rejects.toThrow('not reachable right now')
     await pause(100)
     expect(r.tunnel.opens).toBe(opens)
-    // The host's own call, for an agent, connects it first
-    // It reached the machine, where that session is at rest with no process: the answer is the machine's (a Stop with nothing to stop), not a refusal for reachability
     await expect(r.hub.router.handle('agents.interrupt', { sessionId: 'm1.w1' })).resolves.toEqual({ ok: true })
     expect(r.tunnel.opens).toBe(opens + 1)
   })
 })
 
 describe('an answer that a machine could not be reached says what was tried, once (#1532)', () => {
-  /** As the #1341 rig: a hub project that asks, a machine with a checkout of its repository, the link dropped with ssh not answering */
   async function rig() {
     const remoteStore = new Store()
     remoteStore.projects.addProject({ id: 'p-app', path: checkout('git@github.com:me/app.git'), name: 'app-checkout' })
@@ -1070,7 +994,6 @@ describe('an answer that a machine could not be reached says what was tried, onc
 
   it("the router's refusal carries the reason too, whether the window or the host asks", async () => {
     const { hub } = await rig()
-    // A call made the attempt (the host's own, for an agent): it failed, and the window's refusal after it says how
     await expect(hub.router.handle('agents.interrupt', { sessionId: 'm1.w1' })).rejects.toThrow('not reachable right now; the attempt to connect it just now failed')
     const refusal = await hub.router.handle('agents.interrupt', { sessionId: 'm1.w1' }, { client: 1 }).catch((e: Error) => e.message)
     expect(refusal).toMatch(/^Laptop is not reachable right now; the attempt to connect it just now failed: .*Operation timed out.*; this works again once its link is back$/)
@@ -1091,13 +1014,11 @@ describe('an answer that a machine could not be reached says what was tried, onc
       observe: () => {},
       hides: () => false,
     }
-    // The machine that is down is a real link, mid-backoff with a long step; Desk is a stand-in that is up
     hub.mgr.late.reader.set(linkedReader(() => [...hub.links.all(), desk], (method, params) => hub.call(method, params)))
     hub.tunnel().openMs = 5_000 * SLOW
     const opens = hub.tunnel().opens
     const at = Date.now()
     const r = await hub.mgr.sessions.start('h1', { task: 'say hello', machine: 'Desk' })
-    // Desk is reached at once and the start goes on to what refuses it next here: this hub's mail is not running
     expect(r).toMatchObject({ state: 'refused', text: expect.stringContaining('Nothing was made on Desk') })
     expect(Date.now() - at).toBeLessThan(2_000 * SLOW)
     expect(hub.tunnel().opens).toBe(opens)
@@ -1106,10 +1027,6 @@ describe('an answer that a machine could not be reached says what was tried, onc
 })
 
 describe('a bare project name that only a down machine holds (#1547)', () => {
-  /**
-   * The hub restarted after `newproj` was created on Laptop: its mirror of Laptop is empty, Laptop is down (the backoff's
-   * next step is far off), and ssh answers again. Desk is a machine that is up, a stand-in
-   */
   async function rig(o: { deskHas?: string; dead?: boolean } = {}) {
     const named = (name: string) => {
       const dir = join(folder(), name)
@@ -1130,7 +1047,6 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       deps: { retryMs: [60_000, 300_000] },
     })
     await hub.mgr.projects.registry.setProjectTrusted('p-hub', true)
-    // sessions create gives its task as mail
     wireHostMail(hub.mgr, hubStore)
     await eventually(() => hub.row().status === 'away')
     hub.tunnel().unreachable = false
@@ -1149,8 +1065,6 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
       observe: () => {},
       hides: () => false,
     }
-    // A machine that is down and has an attempt under way that takes a while, as a backoff's ssh to a machine that hangs;
-    // each wait on it is counted, so a test asks whether a call waited, not how long it took
     let deadWaits = 0
     const dead: RoutedMachine = {
       ...desk,
@@ -1176,7 +1090,6 @@ describe('a bare project name that only a down machine holds (#1547)', () => {
 
   it('sessions create by the bare name tries it too', async () => {
     const { hub, opens, remote } = await rig()
-    // The project is found on the machine and the session made there; this rig runs no mail across, so the task mail fails, said as it is (owner 12-05 Q2)
     const r = await hub.mgr.assistantSlot.runCentraluTool('orch', 'sessions', { action: 'create', args: { project: 'newproj', task: 'say hello' } })
     expect(r).toMatchObject({ text: 'Not started: its task did not go: that computer is not linked to this computer now.' })
     expect(hub.tunnel().opens).toBe(opens + 1)

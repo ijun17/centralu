@@ -1,10 +1,3 @@
-/**
- * A child's exit reported once its output has all arrived (#428), for agent CLIs (`adapters/local-process.ts`) and app
- * processes: 'exit' can come before the last output, the line a reader needs, and a grandchild that inherited the pipe can hold
- * it open, so the wait is capped at `capMs`
- */
-
-/** How long an exit waits for the last of the output before it is reported anyway */
 const EXIT_AFTER_OUTPUT_MS = 1000
 
 export class ExitAfterDrain {
@@ -18,7 +11,6 @@ export class ExitAfterDrain {
     private readonly capMs = EXIT_AFTER_OUTPUT_MS,
   ) {}
 
-  /** The process has exited. `drained`: its output is already known to be all here */
   exited(drained = false): void {
     if (this.reported) return
     this.exitKnown = true
@@ -28,13 +20,11 @@ export class ExitAfterDrain {
     this.timer.unref?.()
   }
 
-  /** The output has ended. Before the exit, the report waits for it; after it, the report goes now */
   drained(): void {
     this.outputDrained = true
     if (this.exitKnown) this.fire()
   }
 
-  /** Reports nothing, ever: the process was let go of */
   cancel(): void {
     this.reported = true
     this.clear()

@@ -12,11 +12,6 @@ import { testHost, type TestHost } from '../test-host.js'
 import { expectOnlyAssistantRuns, answersGolden } from './assistant-commands.test-helpers.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
 
-/**
- * The Assistant's housekeeping and read commands (#1219, fourth slice): renaming a session, clearing its ended
- * background tasks, and reading how the agent CLIs stand, a project's git state and its files. Each makes the window's own
- * call through the real RPC handler on a real store. None asks.
- */
 const COMMANDS = ['rename_session', 'clear_background_tasks', 'agent_status', 'agent_models', 'project_git_status', 'search_project_files'] as const
 type Command = (typeof COMMANDS)[number]
 
@@ -58,7 +53,6 @@ const nameOf = async (id: string) => ((await rpc('sessions.list', {})) as Sessio
 function run(orcId: string, command: Command, args: Record<string, unknown> = {}) {
   return mgr.assistantSlot.runCentraluTool(orcId, 'centralu', { action: command, args })
 }
-/** Whether a card stands in the session */
 const asking = (sessionId: string) => !!mgr.table.listSessions().find((s) => s.id === sessionId)?.pendingApproval
 
 describe('rename_session: a name that passes for a host notice', () => {
@@ -95,11 +89,9 @@ describe('rename_session', () => {
       [{ sessionId: s.id, name: '   ' }, /Give name/],
       [{ sessionId: s.id, name: 'x'.repeat(121) }, /longer than 120 characters/],
       [{ sessionId: s.id, name: 'Lap‮top' }, /control or formatting character/],
-      // A joiner or a soft hyphen between letters makes a lookalike of another name (#2734)
       [{ sessionId: s.id, name: '[\u200dCentralu]' }, /control or formatting character/],
       [{ sessionId: s.id, name: '[Cent\u00adralu]' }, /control or formatting character/],
       [{ sessionId: orc.id, name: 'Me' }, /does not change itself/],
-      // A session is named by its id, as every tool names one: a word that is no id, and an id no session has
       [{ sessionId: 's-nothing', name: 'Me' }, /^Not run: a session is named by its id/],
       [{ sessionId: '0123abcd-0000-4000-8000-000000000000', name: 'Me' }, /^Not run: no session you can see has the id "0123abcd-/],
       [{ sessionId: '../x', name: 'Me' }, /./],
@@ -192,7 +184,6 @@ describe('project_git_status and search_project_files', () => {
     const r = await run(orc.id, 'project_git_status', { project: 'proj' })
     expect(r.isError).toBeFalsy()
     expect(r.text).toMatch(/^proj \(p_[0-9a-f]{8}\): on the branch ".+", 1 changed file; no origin\.$/)
-    // The short id the answer shows is taken back
     expect((await run(orc.id, 'project_git_status', { project: `p_${project.id.slice(0, 8)}` })).text).toMatch(/^proj \(p_[0-9a-f]{8}\): on the branch/)
     expect((await run(orc.id, 'project_git_status', { project: 'ghost' })).text).toContain('No project is called "ghost"; list_projects names them.')
   })
@@ -232,7 +223,6 @@ describe('who may run them', () => {
   it("refuses an ordinary session's calls through the centralu tool, and changes nothing", async () => {
     const target = await newSession('Target')
     const caller = await newSession('Ordinary')
-    // The Assistant reaches the same command, so the refusal below is the seat's and not a missing command
     const orc = await mgr.assistantSlot.assistant()
     expect((await run(orc.id, 'rename_session', { sessionId: target.id, name: 'Renamed by the Assistant' })).isError).toBeFalsy()
     await rpc('sessions.rename', { sessionId: target.id, name: 'Target' })

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { asError, rethrowAsError, toError } from './to-error.js'
 
-/** What Rust's commands reject with: a plain string, not an Error */
 const plainReason = (reason: string): unknown => reason
 function rustRejects(reason: string): never {
   throw plainReason(reason)

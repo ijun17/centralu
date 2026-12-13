@@ -12,12 +12,6 @@ import { CapturingAdapter as BaseAdapter, FIXTURE_APP } from '../apps/session-ap
 import { fixtureGit, removeTree, tempRoot } from '../temp-dir.test-helpers.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * Whether the sessions module hands apps to a session according to decision 4 when it spawns it (M4 A-5)
- * — checked with a real store, real trust and a real worktree. Only the adapter is fake: all this
- * test checks is the options it received.
- */
-
 class Handle implements SessionHandle {
   externalId = 'ext-1'
   constructor(readonly sessionId: string) {}
@@ -85,11 +79,8 @@ describe('apps handed to a session by the sessions module (decision 4)', () => {
     await create()
     const o = adapter.last()
     expect(servers(o)).toEqual(['app-notes'])
-    // Not the Assistant's role, whose tools manage Centralu
     expect(o.centraluTools?.role).toBe('session')
-    // The path back to the host is still received — Codex's app bridge returns to this address
     expect(o.centraluBridge).toEqual({ url: 'ws://127.0.0.1:5999', token: 'tok' })
-    // And every session's agent finds the host and its own credential (#1405): the bridge's credential is not that
     expect(o.hostAccess).toEqual({ url: 'ws://127.0.0.1:5999', credential: 'ccs1-cred' })
   })
 
@@ -128,7 +119,6 @@ describe('apps.reach — whether a session can use an app\'s tools (#308)', () =
   it('answers from decision 4, and refuses a session that does not exist', async () => {
     const s = await create()
     expect(await reach(s.id, 'notes', projectId)).toEqual({ reachable: true })
-    // A user-folder app goes only to the Assistant
     expect(await reach(s.id, 'helper', null)).toEqual({ reachable: false, reason: 'other-project' })
 
     await rpc('projects.setTrusted', { projectId, trusted: false })

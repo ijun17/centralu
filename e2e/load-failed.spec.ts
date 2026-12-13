@@ -3,13 +3,6 @@ import { newSession, setup } from './fixtures/project-screen.js'
 import { openSessionDialog } from './fixtures/new-session.js'
 import { openMock } from './fixtures/mock-page.js'
 
-/**
- * A list read when its screen shows says so when the read fails (#850 item 8, `useLoad`). It used to draw the failure
- * as an empty list: "No changes", "No commits yet", "No saved rules", when the host had not answered at all. Retry
- * reads again, and the list appears once the host answers.
- */
-
-/** Makes one port call fail until the returned function is called */
 async function failing(page: Page, port: 'git' | 'rules' | 'agents', method: string, message: string): Promise<() => Promise<void>> {
   await page.evaluate(
     ([port, method, message]) => {
@@ -83,7 +76,6 @@ test('a refresh of the changes that fails keeps the last list, with the error be
   await expect(page.getByTestId('evidence-change-count')).toHaveText('1')
 
   await failing(page, 'git', 'status', 'git did not answer')
-  // A turn's end reads the list again
   await page.evaluate(() => {
     const m = (window as any).__mock
     for (const s of [...m.sessions.values()] as any[]) m.emit({ type: 'turn_complete', sessionId: s.id })
@@ -100,7 +92,6 @@ test('the intro says a failed tool check failed, not that no tool is ready', asy
 
   await expect(page.getByTestId('intro-detect-failed')).toContainText('detect did not answer')
   await expect(page.getByTestId('intro-blocked')).toHaveCount(0)
-  // The last answer stays: a card that was ready is still there to pick
   await expect(page.getByTestId('intro-card-claude')).toBeEnabled()
 
   await heal()
@@ -111,7 +102,6 @@ test('the intro says a failed tool check failed, not that no tool is ready', asy
 test('the new session dialog says a failed tool check failed, and does not call the tool missing', async ({ page }) => {
   await setup(page, ['/tmp/alpha'])
   const heal = await failing(page, 'agents', 'detect', 'detect did not answer')
-  // The menu's New session starts at once (owner, 2026-10-18); the dialog is the palette's, opened here directly
   await openSessionDialog(page, 'alpha')
 
   await expect(page.getByTestId('tool-detect-failed')).toContainText('detect did not answer')
@@ -154,6 +144,5 @@ test('a commit whose read fails says so, rather than asking to pick the commit j
   await page.getByTestId('history-commit-aaa111').click()
 
   await expect(page.getByTestId('diff-failed')).toContainText('Could not read the commit: git show did not answer')
-  // Not the empty hint that asks for the commit just picked
   await expect(page.getByTestId('diff-empty')).toHaveCount(0)
 })

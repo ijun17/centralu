@@ -10,16 +10,6 @@ import { HUB_SELF_KEY } from './store-keys.js'
 import { placeKey } from './projects.js'
 import { STAMP_AHEAD_WINDOW_MS, stampAfter } from './archive-stamp.js'
 
-/**
- * What a session in the session archive remembers (`sessions.trash`, #204). The archive was called the trash until
- * #1404; the table column, the type names and the `trash.*` protocol methods keep the old word because the store and
- * the protocol only grow.
- *
- *   projectId, projectName, projectPath   where it came from. A trashed session has no `project_id` (see
- *                                         `trashSession`), and its project may be deleted meanwhile
- *   removeExternal   delete the tool's own conversation file (Claude JSONL, Codex rollout) when deleted for good
- *   removeWorktree   remove the session's worktree when deleted for good
- */
 export type TrashRecord = {
   projectId: string | null
   projectName: string | null
@@ -28,7 +18,6 @@ export type TrashRecord = {
   removeWorktree: boolean
 }
 
-/** One row of `listTrash` */
 export type TrashedRow = {
   id: string
   name: string
@@ -36,17 +25,13 @@ export type TrashedRow = {
   deletedAt: number
   messages: number
   bytes: number
-  /** The tool knows this conversation by an id of its own — there is a file of the tool's to keep or delete */
   hasConversationFile: boolean
-  /** It was the Assistant, whose handoff note has a folder of its own (#2783) */
   isAssistant: boolean
   record: TrashRecord
   worktree: { path: string; branch: string } | null
 }
 
-/** A record written by an older or broken build reads as "keep everything" — deleting for good must be asked for */
 function parseTrashRecord(json: string | null): TrashRecord {
-  // Unreadable, or JSON that is not an object (#850): the defaults below keep the files
   const r: Partial<Record<keyof TrashRecord, unknown>> = asObj(parseJson(json))
   return {
     projectId: filled(r.projectId),
@@ -57,14 +42,8 @@ function parseTrashRecord(json: string | null): TrashRecord {
   }
 }
 
-/**
- * One chunk of a session deletion (#179). Removing one index row from the real database took
- * about 0.064ms (1,774ms for 27,887 rows), so 250 rows keeps one chunk under about 20ms. Cutting
- * it finer would only add more commits and lengthen the total time.
- */
 const DELETE_CHUNK = 250
 
-/** The session archive (#204, `trash` in the code): moving a session out of the live list and back, deleting it for good, and deleting a project */
 export class TrashRecords {
   constructor(
     private readonly db: Database.Database,
@@ -72,23 +51,8 @@ export class TrashRecords {
     private readonly mailbox: Pick<MailMessages, 'purgeParty'>,
   ) {}
 
-  // ── The trash (#204) ──
-  //
-  // Deleting a session moves it here; only Settings removes it for good. While it is here its rows stay as they
-  // were, except its search index, which is dropped: no search and no agent's `recall` can reach it, and the index is
-  // the larger half of the store (71MB of 137MB, measured for #96). Restoring rebuilds the index from the messages.
-
-  /**
-   * The time a session is archived at: now, but later than the latest archived session's when that is not earlier, even
-   * within one millisecond (`stampAfter`). `deleted_at` is also the archive's order (most recently archived first,
-   * `listTrash`), and two archivings in one millisecond (a loop, a fast machine, a coarse clock) would otherwise tie and
-   * leave the order to SQLite. The sessions table's rowid is no help: it is the order they were created in, not archived
-   * in. A scan of the sessions table (no index leads with `deleted_at`), so a loop reads it once and steps the stamp
-   * itself. Call it inside the transaction that writes the stamp.
-   */
   private nextDeletedAt(): number {
     const now = Date.now()
-    // Only stamps within the window of now count: one from a clock that was far ahead must not hide the ones after it
     const { last } = oneRow(
       this.db
         .prepare<unknown[], { last: number | null }>(`SELECT MAX(deleted_at) as last FROM sessions WHERE deleted_at < ?`)
@@ -97,27 +61,12 @@ export class TrashRecords {
     return stampAfter(last, now)
   }
 
-  /**
-   * Moves a live session into the trash. `record` carries where it came from and what the person chose to remove
-   * with it once it is deleted for good. Returns false when there was no live session to move.
-   *
-   * The first transaction, before anything slow, sets `deleted_at` (it leaves every listing), clears `project_id` (kept
-   * in `record`: the FK cascades a project delete, which would destroy a trashed session still pointing at it) and drops
-   * its grid panel (layout, not a record).
-   *
-   * The index rows are then dropped in chunks, letting the event loop go between them (#179: the biggest session in
-   * a copy of the real store held 32,323 index rows, and dropping them in one transaction froze the host for 2.9s).
-   * Stopped halfway, the session is in the trash with part of its index, which `searchMessages` skips; purging
-   * finishes the job. The two steps are `moveToTrash` and `dropTrashedIndex`: the host says the session is gone between
-   * them (#2786), as nothing reads a trashed session's index.
-   */
   async trashSession(sessionId: string, record: TrashRecord, chunk = DELETE_CHUNK): Promise<boolean> {
     if (!this.moveToTrash(sessionId, record)) return false
     await this.dropTrashedIndex(sessionId, chunk)
     return true
   }
 
-  /** `trashSession`'s first transaction; false when there was no live session to move */
   moveToTrash(sessionId: string, record: TrashRecord): boolean {
     return this.db.transaction((): boolean => {
       const moved = this.db
@@ -129,7 +78,6 @@ export class TrashRecords {
     })()
   }
 
-  /** `trashSession`'s index rows, dropped in chunks */
   async dropTrashedIndex(sessionId: string, chunk = DELETE_CHUNK): Promise<void> {
     const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
     await this.walkMessages(sessionId, chunk, (rows) => {
@@ -137,25 +85,11 @@ export class TrashRecords {
     })
   }
 
-  /**
-   * Deletes a session in the trash for good. It is the only way a session's rows leave the store, and it takes only
-   * a session already in the trash: a live one has to be moved there first.
-   *
-   * Everything that points at the session goes with it (#96 found 57 of 304 commit links pointing at gone sessions);
-   * its settings by their shape (`SESSION_SETTING_OF`), not by name, so a key added later is not left behind. The app
-   * runs it started or ran in stay in their app's run log with the link cleared (#378), so the app's history keeps them.
-   *
-   * Chunked like `trashSession` (#179: on the same copy of the real store the longest pause went from 2.9s to 84ms;
-   * the whole took 4.1s, with the event loop turning 231 times). The rows that are not messages, and the session row,
-   * go in the last chunk's transaction, so a purge cut short leaves the session in the trash with fewer messages, to be
-   * purged again, and never messages without a session.
-   */
   async purgeSession(sessionId: string, chunk = DELETE_CHUNK): Promise<boolean> {
     if (!this.isTrashed(sessionId)) return false
     const pick = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM messages WHERE session_id = ? LIMIT ?`)
     const dropFts = this.db.prepare(`DELETE FROM messages_fts WHERE rowid = ?`)
     const dropMsg = this.db.prepare(`DELETE FROM messages WHERE rowid = ?`)
-    // A subagent's steps (#222) go first, in the same chunks: they can outnumber the conversation's own rows
     const pickSub = this.db.prepare<unknown[], { rowid: number }>(`SELECT rowid FROM subagent_messages WHERE session_id = ? LIMIT ?`)
     const dropSub = this.db.prepare(`DELETE FROM subagent_messages WHERE rowid = ?`)
     const step = this.db.transaction((): boolean => {
@@ -172,20 +106,12 @@ export class TrashRecords {
       this.db.prepare(`DELETE FROM commit_sessions WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE app_runs SET session_id = NULL WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`UPDATE app_runs SET caller_session_id = NULL WHERE caller_session_id = ?`).run(sessionId)
-      /*
-       * The mail it was a party to (#1347): its rows and its turns go with the
-       * session. Its address is `session:<hostId>/<sessionId>`; the messages it sent stay while another
-       * party has a row. What waited on it was settled when it went to the trash (`StopNotices.partyGone`)
-       */
       const host = this.db.prepare<[string], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(HUB_SELF_KEY)?.value
       if (host) {
-        // This host's own address only: a session of another host with the same id is not this one (linked machines, slice 4)
         const address = `session:${host}/${sessionId}`
-        // Its rows in the message tables, and each message left with no row (docs/plans/mailbox.md §6)
         this.mailbox.purgeParty(address)
       }
       this.db.prepare(`DELETE FROM mail_turns WHERE session_id = ?`).run(sessionId)
-      // Every setting kept for it (`<name>:<sessionId>`, `SESSION_SETTING_OF` in store/settings.ts)
       this.db.prepare(`DELETE FROM app_settings WHERE ${SESSION_SETTING_OF}`).run({ sessionId })
       this.db.prepare(`DELETE FROM usage_buckets WHERE session_id = ?`).run(sessionId)
       this.db.prepare(`DELETE FROM sessions WHERE id = ? AND deleted_at IS NOT NULL`).run(sessionId)
@@ -195,7 +121,6 @@ export class TrashRecords {
     return true
   }
 
-  /** One session's messages in seq order, one transaction per chunk, letting the event loop go between chunks (#179) */
   private async walkMessages(
     sessionId: string,
     chunk: number,
@@ -219,13 +144,11 @@ export class TrashRecords {
     return !!this.db.prepare(`SELECT 1 FROM sessions WHERE id = ? AND deleted_at IS NOT NULL`).get(sessionId)
   }
 
-  /** The ids in the trash — for the few callers that must tell "in the trash" from "gone" */
   trashedIds(): Set<string> {
     const rows = this.db.prepare<unknown[], { id: string }>(`SELECT id FROM sessions WHERE deleted_at IS NOT NULL`).all()
     return new Set(rows.map((r) => r.id))
   }
 
-  /** A session in the trash, with its record — null when it is not in the trash */
   trashedSession(sessionId: string): { session: SessionInfo; record: TrashRecord; deletedAt: number } | null {
     const session = this.sessions.readSessions(`s.id = ? AND s.deleted_at IS NOT NULL`, sessionId)[0]
     if (!session) return null
@@ -237,10 +160,6 @@ export class TrashRecords {
     return { session, record: parseTrashRecord(row.trash), deletedAt: row.deletedAt }
   }
 
-  /**
-   * Whether the trash holds a session of this project (its record names it); an adopted folder is not given back while
-   * this is true (`UserAppAdoption.released`, #1204)
-   */
   holdsProject(projectId: string): boolean {
     return !!this.db
       .prepare(
@@ -250,7 +169,6 @@ export class TrashRecords {
       .get(projectId)
   }
 
-  /** The project folders the trash's sessions name, in their kept spelling (`UserAppAdoption.released`, #1204) */
   trashedProjectPaths(): string[] {
     return (
       this.db
@@ -264,11 +182,6 @@ export class TrashRecords {
       .filter((p): p is string => typeof p === 'string')
   }
 
-  /**
-   * What is in the trash, most recently deleted first, with how much of the store each one holds: the bytes of its
-   * messages (the index is already gone). Settings shows the total, because nothing empties the trash on its own.
-   * Measured on a copy of the real store (135,828 messages): summing every session's messages takes about 40ms.
-   */
   listTrash(): TrashedRow[] {
     const rows = this.db
       .prepare<unknown[], (Omit<TrashedRow, 'record' | 'worktree' | 'hasConversationFile' | 'isAssistant'> & {
@@ -300,18 +213,6 @@ export class TrashRecords {
     }))
   }
 
-  /**
-   * Deletes a project. Its sessions go to the trash (#204), not with it.
-   *
-   * The sessions module moves each session to the trash first (`ProjectDeletion.deleteProject`), which also stops its process.
-   * This step catches any live row that did not get there, in the project row's transaction, so deleting a project
-   * cannot destroy a conversation; such a row keeps the tool's conversation file and the worktree (nobody was asked).
-   * Its index rows are dropped by hand: `messages_fts` is a virtual table with no foreign key, so no CASCADE reaches it.
-   *
-   * The project's own rows go with it: project-scope rules, the answers given to its apps, and the app runs and commit
-   * links that point at no session still here. Rows that point at a trashed session (its rules, commit links, app runs)
-   * stay with it until it is deleted for good.
-   */
   deleteProject(projectId: string): void {
     const tx = this.db.transaction(() => {
       const project = this.db.prepare<unknown[], { name: string; path: string }>(`SELECT name, path FROM projects WHERE id = ?`).get(projectId)
@@ -325,11 +226,6 @@ export class TrashRecords {
       const left = this.db.prepare<unknown[], {
         id: string
       }>(`SELECT id FROM sessions WHERE project_id = ? AND deleted_at IS NULL ORDER BY sidebar_order, created_at, rowid`).all(projectId)
-      /*
-       * The archive lists the newest stamp first, and the person should see these in the sidebar's order, top first: so
-       * the top session gets the highest stamp and the last one the lowest. The stamp is read once and stepped here,
-       * not read per session (a scan of the sessions table each)
-       */
       const first = this.nextDeletedAt()
       for (const [i, { id }] of left.entries()) {
         this.db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT rowid FROM messages WHERE session_id = ?)`).run(id)
@@ -338,7 +234,6 @@ export class TrashRecords {
           .run(first + left.length - 1 - i, JSON.stringify(record), id)
         this.db.prepare(`DELETE FROM grid_layout WHERE session_id = ?`).run(id)
       }
-      // The project's apps leave the grid with it: layout, like a session's panel
       this.db.prepare(`DELETE FROM grid_layout WHERE kind = 'app' AND project_id = ?`).run(projectId)
       this.db
         .prepare(
@@ -352,7 +247,6 @@ export class TrashRecords {
            DELETE FROM commit_sessions WHERE project_id = ? AND session_id NOT IN (SELECT id FROM sessions)`,
         )
         .run(projectId)
-      // The run log for that project's apps is part of this deletion too (M4 A-6) — a run that points at a session in the archive stays with it
       this.db
         .prepare(
           `/* includes the archive: a run of a session in the archive stays with it */
@@ -362,11 +256,8 @@ export class TrashRecords {
         )
         .run(projectId)
       this.db.prepare(`DELETE FROM app_run_failures WHERE project_id = ? AND run_id NOT IN (SELECT id FROM app_runs)`).run(projectId)
-      // Answers given to that project's apps' capabilities too (M4 D-4) — a folder registered again is asked again
       this.db.prepare(`DELETE FROM app_permissions WHERE project_id = ?`).run(projectId)
-      // The instructions for agents an earlier build kept for it (#1161, removed): nothing reads them; a later contract step drops this (#2633)
       this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(`agent_instructions:${projectId}`)
-      // A place's record of the hub's project it was made from (#2677)
       this.db.prepare(`DELETE FROM app_settings WHERE key = ?`).run(placeKey(projectId))
       this.db.prepare(`DELETE FROM projects WHERE id = ?`).run(projectId)
     })

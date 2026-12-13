@@ -4,12 +4,6 @@ import { crossWorld, type CrossWorld } from './cross-project.test-helpers.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { HOUR_MS } from '../kernel/time-constants.js'
 
-/*
- * #1397: a shutdown, restart or sign-out ends the agents' processes. Codex's app-servers got the system's termination and exited 0
- * while the host was still up, which was written as `adapter_crashed` and shown as an error. The host now records, as it goes, that
- * it was told the system was ending (lifecycle/system-end.ts); the next start reads that notice and nothing else.
- */
-
 const T0 = 1_800_000_000_000
 
 let w: CrossWorld
@@ -32,7 +26,6 @@ const handleOf = (id: string) => w.adapters.get('claude')!.handles.get(id)!
 const crash = (id: string) =>
   handleOf(id).event({ type: 'error', sessionId: id, error: { code: 'adapter_crashed', message: 'codex app-server exited (code 0)', retryable: true } })
 
-/** What the host before this one left: a session in a turn, one ended by `adapter_crashed` at `crashedAt` (exit 0, as the issue shows), one at rest */
 async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
   const mk = () => w.callerSession()
   const inTurn = await mk()
@@ -42,7 +35,6 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
   await w.mgr.inputs.send(crashed, 'another job')
   vi.setSystemTime(crashedAt)
   if (o.queued) {
-    // As the Claude adapter's close does with a follow-up still queued (`undeliveredError`, adapters/session-kit.ts): the sessions module closes the crashed handle
     const h = handleOf(crashed)
     const dispose = h.dispose.bind(h)
     h.dispose = async () => {
@@ -55,7 +47,6 @@ async function lastHost(crashedAt: number, o: { queued?: boolean } = {}) {
   return { inTurn, crashed, idle }
 }
 
-/** The start after, an hour on: `systemEnd` is what the last host's record said, or `null` when it said nothing of the system */
 function nextStart(systemEnd: SystemEnd | null) {
   vi.setSystemTime(T0 + HOUR_MS)
   const mgr = testHost(w.store, w.adapters, () => {}, undefined, systemEnd ? { systemEnd } : {})
@@ -73,7 +64,6 @@ describe('a session the system ended under the host (#1397)', () => {
       expect(info(b, id)).toMatchObject({ state: 'idle', interruption: { reason: 'shutdown' } })
       expect(w.store.sessions.listSessions().find((s) => s.id === id)).toMatchObject({ state: 'idle', interruption: { reason: 'shutdown' } })
       expect(rowsOf(id).at(-1)).toContain('The computer shut down, restarted or signed out while this turn was running, so it stopped before it finished.')
-      // The record only: the note above the composer offers Continue (#2360)
       expect(rowsOf(id).at(-1)).not.toContain('Send a message')
     }
   })
@@ -102,7 +92,6 @@ describe('a session the system ended under the host (#1397)', () => {
     const b = nextStart({ at: T0 })
     expect(info(b, crashed)).toMatchObject({ state: 'error', interruption: null })
     expect(rowsOf(crashed).at(-1)).toContain('adapter_crashed')
-    // However long before its turn began, a turn still running when the system ended is the system's
     expect(info(b, inTurn).interruption).toMatchObject({ reason: 'shutdown' })
   })
 
@@ -115,7 +104,6 @@ describe('a session the system ended under the host (#1397)', () => {
 
   it('is a quit for a turn with rows from after that end: a later host, of a build that reads no record, ran it', async () => {
     const { inTurn } = await lastHost(T0 + 5_000)
-    // The record's end is two hours before the turn's rows
     expect(info(nextStart({ at: T0 - 2 * HOUR_MS }), inTurn).interruption).toMatchObject({ reason: 'quit' })
     expect(info(nextStart({ at: T0 - SYSTEM_END_TAIL_MS }), inTurn).interruption).toMatchObject({ reason: 'quit' })
   })

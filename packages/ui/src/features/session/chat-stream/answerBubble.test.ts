@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { ChatItem } from '../../../store/store.js'
 import { answerEnds, bubbleOf, dayBreaks, joinsNext, lastAnswer } from './answerBubble.js'
 
-// The agent's answer as a bubble (docs/design-system.md §7): what splits it, where its time goes, the day dividers
-
 let key = 0
 const user = (at?: number): ChatItem => ({ kind: 'user', seq: ++key, text: 'ask', ...(at === undefined ? {} : { at }) })
 const said = (at?: number): ChatItem => ({ kind: 'assistant', seq: ++key, text: 'answer', ...(at === undefined ? {} : { at }) })
@@ -38,7 +36,6 @@ describe('bubbleOf', () => {
 
 describe('answerEnds', () => {
   it('marks the last answer bubble before the person speaks again, once per answer', () => {
-    // One answer split by tool calls into three bubbles: the time goes under the last only
     const chat = [user(), said(), call(), said(), call(), said(), user(), said(), said()]
     expect([...answerEnds(chat)].sort((a, b) => a - b)).toEqual([5, 8])
   })

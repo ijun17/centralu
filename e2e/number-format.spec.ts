@@ -1,11 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newSession, setup } from './fixtures/project-screen.js'
 
-/**
- * Sizes, counts and clocks are written by one rule (`app/format.ts`, #428). The cases that went wrong, on screen: a token count
- * past a million came out as "2500.0k", and a context gauge for a model with no window as "Infinity%".
- */
-
 async function emit(page: Page, sessionId: string, event: Record<string, unknown>) {
   await page.evaluate(([sid, e]) => (window as any).__mock.emit({ ...(e as object), sessionId: sid }), [sessionId, event] as const)
 }

@@ -11,20 +11,7 @@ import { testHost } from '../test-host.js'
 import { SLOW } from '../../../../tooling/test-timing.js'
 import { trustedProject } from './trusted-project.test-helpers.js'
 
-/**
- * Putting a session to sleep (#568) and moving it to a newly installed CLI (#297) without a keeper, with real
- * processes. This is the only path on Windows, where there is no keeper, and the one `pnpm dev`, e2e and a debug app
- * take elsewhere. `sleep.test.ts` and `agent-versions-direct.test.ts` hold the rules with handles that stand for a
- * process; this is about what ending one reaches: the CLI and the helper it started (a language server, an MCP server)
- * are both gone, on Windows by `taskkill /T` or the sweep after the exit (`local-process.ts`).
- *
- * The adapter spawns the CLI as the Claude adapter does without a keeper (`spawnLocalAgent`), and on dispose closes
- * its stdin and signals it, as the SDK does.
- */
-
-// Real processes: a node start costs seconds on a loaded machine, and every wait below is bounded on its own
 vi.setConfig({ testTimeout: 30_000 * SLOW })
-/** The sweep after an exit lists processes through PowerShell on Windows, which alone takes most of a second */
 const GONE_MS = 5_000 * SLOW
 
 class Handle implements SessionHandle {
@@ -92,7 +79,6 @@ afterEach(() => {
   killLeftovers(started)
 })
 
-/** A host without a keeper: no process source, the adapter starts its own processes. The version service as main.ts wires it */
 function host() {
   const adapter = new Adapter()
   const adapters = new Map<ToolName, AgentAdapter>([['claude', adapter]])

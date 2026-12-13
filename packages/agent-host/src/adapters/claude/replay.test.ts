@@ -8,21 +8,12 @@ import { fakeCentraluTools } from '../frames/fakes.test-helpers.js'
 import { servedTools } from '../../tools/runner.js'
 import { CLAUDE_RECORDINGS, CLAUDE_REPLAY_SESSION, recordedMessages, recordedVersion, replayedClaudeAdapter } from './recorded.test-helpers.js'
 
-/**
- * The Claude adapter against recordings of the real CLI (#1498): the CLI's stream-json, recorded at its process by
- * `scripts/frames-record.mts` driving this adapter through the scenario, played back to the real SDK and adapter in place of
- * the CLI. A replay checks what the adapter sends the CLI (each line by its kind and what it answers) and what it makes of
- * what the CLI answered, and the tests below read the events it emitted. A scenario's lines were never written by hand.
- */
-
 type Replayed = { events: NormalizedEvent[]; problems: string[]; left: number; spawned: number; started: AgentSpawnSpec[] }
 
-/** The recording of `scenario` played through the adapter (`edit`: changes the recording first, for a test of what a replay notices) */
 async function replay(dir: string, name: string, edit?: (recording: Recording) => void): Promise<Replayed> {
   const recording = loadRecording(recordedFolders(CLAUDE_RECORDINGS).find((f) => f.dir === dir)!.file(name))
   edit?.(recording)
   const named = scenariosFor('claude').find((s) => s.name === name)!
-  // Driven under the preset it was recorded with
   const preset = PermissionPreset.safeParse(recording.header.preset)
   const scenario = preset.success ? { ...named, preset: preset.data } : named
   const folder = temporaryFolder('claude-replay-')
@@ -31,7 +22,6 @@ async function replay(dir: string, name: string, edit?: (recording: Recording) =
   const started: AgentSpawnSpec[] = []
   const spawn = (spec: AgentSpawnSpec) => (started.push(spec), replayed(spec))
   const adapter = replayedClaudeAdapter()
-  // A step the adapter never reaches fails with what it sent instead of the recording's next line, not with a timeout
   const events = await drive(adapter, scenario, cwd, `replay-${name}`, 10_000, () => peers.at(-1)?.kill('SIGKILL'), {
     tool: 'claude',
     session: { ...CLAUDE_REPLAY_SESSION, spawn },
@@ -56,7 +46,6 @@ for (const { dir, names: recorded } of recordedFolders(CLAUDE_RECORDINGS)) {
 
 describe('what a replay notices', () => {
   const own = recordedVersion('centralu-mail')
-  /** The recorded line of the adapter's answer to the CLI's `method` request */
   const answerTo = (recording: Recording, method: string) => {
     const asked = recording.frames.find((f) => f.dir === 'in' && (f.msg?.request as { message?: { method?: string } } | undefined)?.message?.method === method)!.msg!.request_id
     return recording.frames.find((f) => f.dir === 'out' && (f.msg?.response as { request_id?: unknown } | undefined)?.request_id === asked)!.msg as { response: { response: { mcp_response: { result: unknown } } } }
@@ -120,7 +109,6 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     const { events } = await run('approval')
     expect(of(events, 'approval_request').map((c) => (c.detail.kind === 'command' ? c.detail.command : c.detail.kind))).toEqual(['touch probe-1.txt', 'touch probe-2.txt', 'touch probe-3.txt'])
     expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow', 'deny', 'always'])
-    // The scenario's own commands: a run on Windows also checks each file with `Test-Path`, read-only and run without asking
     const touches = new Set(of(events, 'tool_call').filter((c) => /^touch /.test(String((c.input as { command?: unknown } | undefined)?.command))).map((c) => c.callId))
     expect(of(events, 'tool_result').filter((r) => touches.has(r.callId)).map((r) => r.ok)).toEqual([true, false, true, true])
     expect(ended(events)).toBe(4)
@@ -159,18 +147,15 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     expect(ended(events)).toBe(2)
   })
 
-  // #2146: a native background subagent is the session's own background work, so a turn that ends while it runs is paused on it
   it('background-agent: a subagent run in the background is live as an agent task when the turn ends, so the session reads as paused until it ends', async () => {
     const { events } = await run('background-agent')
     expect(of(events, 'tool_call').filter((c) => c.summary.tool === 'Agent').map((c) => c.input)).toMatchObject([{ run_in_background: true }])
-    // The session's task list as the host and the screen fold it (`applyBackgroundTasks`), read at each turn's end
     let tasks: BackgroundTask[] = []
     const atEnds: boolean[] = []
     for (const e of events) {
       if (e.type === 'background_tasks') tasks = applyBackgroundTasks(tasks, e)
       if (e.type === 'turn_complete') atEnds.push(pausedOnBackground({ state: 'waiting_input', backgroundTasks: tasks }))
     }
-    // Paused at the first turn's end on the running subagent; not once the CLI woke the model with its report
     expect(atEnds).toEqual([true, false])
     expect(tasks.filter((t) => t.kind === 'agent').map((t) => t.status)).toEqual(['completed'])
   })
@@ -179,7 +164,6 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
     const { events } = await run('failed')
     expect(of(events, 'error')).toHaveLength(1)
     expect(of(events, 'error')[0]!.error.message).toContain('no-such-model-xyz')
-    // The CLI writes the same words as a synthetic assistant message first: that is no answer of the agent's (#2050)
     expect(said(events)).toBe('')
     expect(of(events, 'notice')).toEqual([])
     expect(ended(events)).toBe(0)
@@ -203,7 +187,6 @@ describe(`what the adapter makes of the CLI's real turns (${recordedVersion()})`
   it('resume: the conversation goes on in a new process that knows the first one’s word', async () => {
     const { events, spawned, started } = await run('resume')
     expect(spawned).toBe(2)
-    // The second process is told which conversation to go on with (the id the first one said); the first starts a new one
     const flagged = (spec: AgentSpawnSpec, name: string) => spec.args.find((a) => a === name || a.startsWith(`${name}=`)) ?? null
     expect(flagged(started[0]!, '--resume')).toBeNull()
     expect(flagged(started[1]!, '--resume')).toBe('--resume=00000003-0000-4000-8000-000000000002')
@@ -277,7 +260,6 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
     expect(calls(events).map((c) => c.summary.tool)).toEqual(['ToolSearch', 'EnterPlanMode', 'Write', 'ExitPlanMode'])
     const cards = of(events, 'approval_request')
     expect(cards).toHaveLength(1)
-    // No plan-shaped card: the plan reaches the person as the tool's raw input (what the adapter makes of ExitPlanMode today)
     expect(cards[0]!.detail).toMatchObject({ kind: 'other', raw: expect.stringContaining('ExitPlanMode') })
     expect(of(events, 'approval_resolved').map((e) => e.decision)).toEqual(['allow'])
     expect(results(events).map((r) => r.ok)).toEqual([true, true, true, true])
@@ -328,7 +310,6 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
 
   it("mcp-app: an app call in the `app` tool's shape before #2633 (app and tool beside the action) is a Centralu call of an app it cannot name, asks nothing as a read tool, and returns the app's words (#2231)", async () => {
     const { events } = await run('mcp-app')
-    // The CLI sees one tool, `app`; no app is an MCP server of the session
     expect(calls(events).filter((c) => c.summary.tool.startsWith('mcp__app-'))).toEqual([])
     const call = calls(events).find((c) => c.summary.tool === 'mcp__centralu__app' && (c.input as { action?: string }).action === 'call')
     expect(call?.summary.centralu).toEqual({ tool: 'app', label: 'Called an app' })
@@ -347,7 +328,6 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
     const { events } = await run('long-output')
     const [result] = results(events)
     expect(result).toMatchObject({ ok: true, summary: expect.stringContaining('Output too large'), output: expect.stringContaining('Full output saved to') })
-    // What the CLI handed over is a short preview of 6000 lines, not the lines
     expect(result!.output!.length).toBeLessThan(5000)
     expect(result!.output).not.toContain('line 6000')
     expect(ended(events)).toBe(1)
@@ -391,17 +371,14 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
   })
 
   it('thinking: the thinking the CLI shows arrives as reasoning text before the answer, not as an empty block, and the turn ends once', async () => {
-    // Recorded as a session runs: no setting of its own turns thinking on, as no session passes one (#2062 review)
     expect(scenariosFor('claude').find((s) => s.name === 'thinking')).not.toHaveProperty('settings')
     const { events } = await run('thinking')
     const reasoning = of(events, 'reasoning_delta').map((e) => e.text ?? '').join('')
-    // Exactly the words the CLI streamed: the finished message repeats them, and the adapter does not say them twice (`reasoningStreamed`)
     const streamed = recordedMessages('thinking')
       .flatMap((m) => ((m as { event?: { delta?: { type?: string; thinking?: string } } }).event?.delta?.type === 'thinking_delta' ? [(m as { event: { delta: { thinking: string } } }).event.delta.thinking] : []))
       .join('')
     expect(streamed).toMatch(/17/)
     expect(reasoning).toBe(streamed)
-    // ...as deltas, one per streamed piece: the same words once from the finished message would also join to `streamed`
     const pieces = recordedMessages('thinking').filter((m) => (m as { event?: { delta?: { type?: string; thinking?: string } } }).event?.delta?.type === 'thinking_delta' && !!(m as { event: { delta: { thinking: string } } }).event.delta.thinking)
     expect(of(events, 'reasoning_delta').filter((e) => !!e.text)).toHaveLength(pieces.length)
     expect(events.findIndex((e) => e.type === 'reasoning_delta' && !!e.text)).toBeLessThan(events.findIndex((e) => e.type === 'message_delta'))
@@ -420,7 +397,6 @@ describe(`what the adapter makes of the CLI's real turns, the tools Centralu's s
 
   it("mcp-call: a tool of an MCP server of the person's own is named by its server and tool, asks nothing under auto, and returns the server's text", async () => {
     const { events } = await run('mcp-call')
-    // The model first looks the tool up (ToolSearch), as the tools of an MCP server are deferred
     const ping = calls(events).find((c) => c.summary.tool === 'mcp__probe__ping')
     expect(ping).toBeDefined()
     expect(of(events, 'approval_request')).toEqual([])

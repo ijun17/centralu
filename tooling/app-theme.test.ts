@@ -2,17 +2,10 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CENTRALU_SOURCES, STYLE_SOURCES, readHostStyles } from '../packages/ui/src/features/app-frame/hostStyles.js'
 
-/*
- * The theme as an app view receives it (packages/ui features/app-frame/hostStyles.ts), checked
- * against the stylesheet it reads. Here rather than next to it because it reads index.css as a
- * file, and packages/ui does not use Node APIs.
- */
 const css = readFileSync(new URL('../packages/ui/src/styles/index.css', import.meta.url), 'utf8')
-/** Every custom property the stylesheet declares, with its first value: the `@theme` block, Dark */
 const declared = new Map<string, string>()
 for (const m of css.matchAll(/^\s*(--[a-z0-9-]+):\s*([^;]+);/gm)) if (!declared.has(m[1]!)) declared.set(m[1]!, m[2]!.trim())
 
-/** Every token a source names: the plain ones, and the ones a made-up value reads */
 function tokensOf(sources: Record<string, unknown>): string[] {
   const out: string[] = []
   for (const source of Object.values(sources)) {
@@ -33,7 +26,6 @@ afterEach(() => {
 
 describe('the theme as an app view receives it (#312 step 6)', () => {
   it('maps every MCP Apps style variable', () => {
-    // The type makes the map complete; this keeps the count honest if the type ever widens
     expect(Object.keys(STYLE_SOURCES)).toHaveLength(76)
   })
 
