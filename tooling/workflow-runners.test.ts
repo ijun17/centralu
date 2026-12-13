@@ -52,7 +52,7 @@ describe('macOS runners and the oldest macOS the app runs on', () => {
     expect(build).toContain('node scripts/macos-minos.mjs apps/desktop/src-tauri/target/release/bundle/macos/Centralu.app')
     expect(build).toContain('tee "$RUNNER_TEMP/tauri-build.log"')
     expect(build).toContain('grep -n "was built for newer" "$RUNNER_TEMP/tauri-build.log"')
-    expect(releaseScript).toMatch(/await stageShellAndContent\(target\.id, dest\)\n(?:\s+\/\/[^\n]*\n)?[^\n]*\n\s+step\('Checking the oldest macOS the package runs on'\)\n\s+const problems = \(minosProblems/)
+    expect(releaseScript).toMatch(/await stageShellAndContent\(target\.id, dest\)\n(?:\s+\/\/[^\n]*\n)*\s+step\('Checking the oldest macOS the package runs on'\)\n\s+const problems = \(minosProblems/)
   })
 
   it('keeps the runner image in every cache key of a macOS build, so a runner move rebuilds from scratch', () => {
