@@ -110,6 +110,17 @@ describe('a new folder name', () => {
       expect(folderNameError(bad, false), JSON.stringify(bad)).not.toBeNull()
     }
     expect(folderNameError('x'.repeat(256), false)).toMatch(/too long/)
+  })
+
+  it('has no control character, the C1 ones (U+0080 to U+009F) included, which no file list or terminal shows', () => {
+    for (const bad of ['x\u001fy', 'x\u007fy', 'x\u0085y', 'x\u009fy']) {
+      expect(folderNameError(bad, false), JSON.stringify(bad)).toMatch(/control character/)
+      expect(gitSourceError(`https://host/${bad}.git`), JSON.stringify(bad)).toMatch(/control character/)
+    }
+    expect(folderNameError('x y', false)).toBeNull()
+  })
+
+  it('is counted in bytes', () => {
     // Counted in bytes: 128 two-byte letters are 256 bytes
     expect(folderNameError('é'.repeat(128), false)).toMatch(/too long/)
   })
