@@ -208,14 +208,15 @@ export function nextFrames(page: Page, n = 2): Promise<void> {
 }
 
 /**
- * Puts the pointer over a grid conversation and waits until it scrolls: in the grid it scrolls only under the pointer
- * (docs/design-system.md §7), and WebKit sends a wheel that comes before the frame making it a scroller to a box that
- * cannot scroll
+ * Puts the pointer over a grid conversation and rests there, as a person reading it does: in the grid it scrolls only
+ * under the pointer (docs/design-system.md §7). WebKit drops one wheel sent within a few frames after it became a
+ * scroller and none after 60 frames (measured, #2792): a known cost of the design, which a test of what follows a scroll
+ * must not land in
  */
 export async function hoverToScroll(stream: Locator): Promise<void> {
   await stream.hover()
   await expect.poll(() => stream.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto')
-  await nextFrames(stream.page())
+  await nextFrames(stream.page(), 60)
 }
 
 /**
