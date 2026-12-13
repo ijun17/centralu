@@ -44,7 +44,7 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
       const arrival = get().appArrivals.find((a) => a.key === key)
       if (arrival) get().openApp(arrival.projectId, arrival.appId)
       get().dismissAppArrival(key)
-    } else get().focusSession(id, opts)
+    } else get().focusSession(id, { ...opts, toReply: true })
   },
 
   openNextWaiting() {
@@ -80,8 +80,10 @@ export const focusActions = (set: StoreSet, get: StoreGet): FocusActions => ({
     set({
       focusedSessionId: id,
       overlay: null,
-      // A composer asked to take the keyboard belongs to the session asked for, not the one shown now (#528)
-      ...(get().composerFocusFor !== null && get().composerFocusFor !== id ? { composerFocusFor: null } : {}),
+      // A composer asked to take the keyboard belongs to the session asked for, not the one shown now (#528). The grid
+      // gives one only to a person who came to answer: opening or restoring it gives none, as a blinking caret keeps
+      // every panel's layers in GPU memory (#2792, docs/spikes/2026-10-memory-heavy-store.md §10.2)
+      ...(onGrid && opts?.toReply ? { composerFocusFor: id } : get().composerFocusFor !== null && get().composerFocusFor !== id ? { composerFocusFor: null } : {}),
       ...(reveal ? { foldedProjects: get().foldedProjects.filter((p) => p !== rowProject) } : {}),
       // A pick from elsewhere (a mail, a notice, the waiting list) names the Assistant's session here (#1647), or its
       // screen would show the empty start over a conversation that exists

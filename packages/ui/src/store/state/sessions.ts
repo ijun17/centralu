@@ -46,7 +46,7 @@ export type SessionsSlice = {
    * `preferGrid`: an alert's door (inbox, "done" cards) goes to the session's grid panel if it has one; the sidebar and
    * palette mean "that one, large". `reveal: false` keeps a folded project folded (#205); see `focusSession`.
    */
-  focusSession(id: string | null, opts?: { preferGrid?: boolean; reveal?: boolean; targetSeq?: number }): void
+  focusSession(id: string | null, opts?: { preferGrid?: boolean; reveal?: boolean; targetSeq?: number; toReply?: boolean }): void
   /** A waiting session, or a pending assistant proposal (an `isProposalId` id) whose card is on the Assistant (#703). */
   openWaiting(id: string, opts?: { preferGrid?: boolean }): void
   /** The newest wait first (core's `nextWaitingSession`) */

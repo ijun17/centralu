@@ -65,7 +65,7 @@ export const handoffActions = (set: StoreSet, get: StoreGet): HandoffActions => 
             // The pick becomes the project's default, as the host decides (`personsPick`, #2350); shown at once
             projects: st.projects[project.id] ? { ...st.projects, [project.id]: { ...st.projects[project.id]!, defaultTool: opts.tool } } : st.projects,
           }))
-          get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true } : undefined)
+          get().focusSession(heir.id, gridSessionIds(get().gridPanels).includes(heir.id) ? { preferGrid: true, toReply: true } : undefined)
         }
       } catch (e) {
         // A host without `agents.handoff` cannot hand the Assistant off either
@@ -135,7 +135,7 @@ async function handoffInSteps(
   const grid = gridWithSuccessor(get().gridPanels, sessionId, info.id)
   if (grid) {
     await get().setGridPanels(grid)
-    get().focusSession(info.id, { preferGrid: true })
+    get().focusSession(info.id, { preferGrid: true, toReply: true })
   }
 
   /*

@@ -58,18 +58,8 @@ export function GridView() {
   const ref = useRef<HTMLDivElement>(null)
   // In real pixels (real-size.ts)
   const { width, height } = useRealSize(ref)
-  const { cardOf, place, snapshotScroll, liftPanel, dragging, setDragging, previewOf, dropMark, aim, clearDrag, endDrag } =
+  const { place, snapshotScroll, liftPanel, dragging, setDragging, previewOf, dropMark, aim, clearDrag, endDrag } =
     usePanelDrag()
-
-  /*
-   * Focus the selected panel's composer: one arriving from notices came to reply. A hand on the panel (onFocusCapture)
-   * already put focus there, so then this does nothing.
-   */
-  useEffect(() => {
-    if (!focusedSessionId) return
-    const input = cardOf(focusedSessionId)?.querySelector<HTMLTextAreaElement>('[data-testid="prompt-input"]')
-    input?.focus()
-  }, [focusedSessionId, cardOf])
 
   // A deleted session or an app the list lacks is not drawn but stays stored. The screen works in core's `gridPanelKey`.
   const known = new Set(Object.keys(sessions))
