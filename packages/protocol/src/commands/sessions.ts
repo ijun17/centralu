@@ -24,6 +24,20 @@ export function isAssistantKind(kind: unknown): boolean {
   return kind === 'orchestrator' || kind === 'assistant'
 }
 
+export function importedSessionIds(
+  sessions: Iterable<{ id: string; tool: string; importedFrom?: string | null; externalId?: string | null }>,
+  tool: string,
+): Map<string, string> {
+  const known = new Map<string, string>()
+  for (const s of sessions) {
+    if (s.tool !== tool) continue
+    for (const key of [s.importedFrom, s.externalId]) {
+      if (key && !known.has(key)) known.set(key, s.id)
+    }
+  }
+  return known
+}
+
 export function isAssistantOrCoordinator(kind: unknown): boolean {
   return isAssistantKind(kind) || kind === 'coordinator'
 }

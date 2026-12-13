@@ -52,6 +52,7 @@ export function linkedSessions(
   const lookupMs = options.lookupMs ?? LOOKUP_MS
   const machines = () => port.mirror()
   const machineById = (id: string): MirroredMachine | null => findMachine(machines(), id)
+  const listed = (m: MirroredMachine, kind: 'sessions' | 'projects', id: unknown): unknown => (m.lastKnown(kind) ?? []).find((x) => isObj(x) && x.id === id)
   const at = (qualifiedId: string): { machine: MirroredMachine; id: string } | null => qualifiedMachine(machines(), qualifiedId)
   const owner = (qualifiedId: string): MirroredMachine | null => at(qualifiedId)?.machine ?? null
   const refusal = (said: AcrossFact): AcrossRefusal => ({ ok: false, said })
@@ -340,11 +341,11 @@ export function linkedSessions(
       const found = at(sessionId)
       if (!found) return null
       const m = found.machine
-      const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === found.id) ?? m.unshown(found.id)
+      const s = listed(m, 'sessions', found.id) ?? m.unshown(found.id)
       if (!isObj(s) || isAssistantKind(s.kind)) return null
       const projectId = projectIdOf(s)
       if (projectId === null) return { trusted: true }
-      const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === projectId)
+      const p = listed(m, 'projects', projectId)
       return { trusted: isObj(p) && p.trusted === true }
     },
 
@@ -362,10 +363,10 @@ export function linkedSessions(
       const found = at(sessionId)
       if (!found) return null
       const m = found.machine
-      const s = (m.lastKnown('sessions') ?? []).find((x) => isObj(x) && x.id === found.id)
+      const s = listed(m, 'sessions', found.id)
       if (!isObj(s)) return null
       const projectName = options.listedProject(projectIdOf(s), (id) => {
-        const p = (m.lastKnown('projects') ?? []).find((x) => isObj(x) && x.id === id)
+        const p = listed(m, 'projects', id)
         return isObj(p) ? displayName(p.name) : undefined
       })
       return { name: displayName(s.name), project: `${projectName} on ${m.name}`, projectName }

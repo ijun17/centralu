@@ -1,10 +1,8 @@
-import { createRequire } from 'node:module'
-import { commandShell, type PtyModule } from './terminal.js'
+import { commandShell, loadNodePty, type PtyModule } from './terminal.js'
 import type { EndedRun } from '../updates/port.js'
-import { PtySlot, isPtyModule, type PtyStreamSink } from './pty-slot.js'
+import { PtySlot, type PtyStreamSink } from './pty-slot.js'
 import { KILL_GRACE_MS } from '../os/kill-tree.js'
 
-const require = createRequire(import.meta.url)
 
 export type CommandRun = {
   command: string
@@ -120,10 +118,7 @@ export class CommandRunner {
   }
 
   protected loadPty(): PtyModule {
-    if (this.ptys) return this.ptys
-    const loaded: unknown = require('node-pty')
-    if (!isPtyModule(loaded)) throw new Error('node-pty did not load as a terminal module')
-    return loaded
+    return this.ptys ?? loadNodePty()
   }
 
   private entry(cwd: string, command: string, runId: string, startedAt: number): Entry {

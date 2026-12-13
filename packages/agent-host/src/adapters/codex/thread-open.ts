@@ -20,6 +20,18 @@ function autoCompactConfig(opts: Pick<CreateSessionOpts, 'autoCompactTokens'>): 
   return opts.autoCompactTokens ? { model_auto_compact_token_limit: opts.autoCompactTokens } : {}
 }
 
+function threadConfig(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
+  return {
+    model_reasoning_summary: 'auto',
+    ...(opts.verbosity ? { model_verbosity: opts.verbosity } : {}),
+    ...(opts.serviceTier ? { service_tier: opts.serviceTier } : {}),
+    ...autoCompactConfig(opts),
+    ...servers,
+    ...repoFilesConfig(opts),
+    ...workspaceConfig,
+  }
+}
+
 export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<string, unknown>, workspaceConfig: Record<string, unknown>): Record<string, unknown> {
   return {
     threadId: opts.resumeExternalId,
@@ -27,15 +39,7 @@ export function resumeThreadParams(opts: CreateSessionOpts, servers: Record<stri
     ...permissionOptionsFor(opts.permissionPreset),
     ...(opts.model ? { model: opts.model } : {}),
     excludeTurns: true,
-    config: {
-      model_reasoning_summary: 'auto',
-      ...(opts.verbosity ? { model_verbosity: opts.verbosity } : {}),
-      ...(opts.serviceTier ? { service_tier: opts.serviceTier } : {}),
-      ...autoCompactConfig(opts),
-      ...servers,
-      ...repoFilesConfig(opts),
-      ...workspaceConfig,
-    },
+    config: threadConfig(opts, servers, workspaceConfig),
   }
 }
 
@@ -53,15 +57,7 @@ export function startThreadParams(opts: CreateSessionOpts, servers: Record<strin
     ...permissionOptionsFor(opts.permissionPreset),
     model: opts.model,
     ...developerInstructions(opts),
-    config: {
-      model_reasoning_summary: 'auto',
-      ...(opts.verbosity ? { model_verbosity: opts.verbosity } : {}),
-      ...(opts.serviceTier ? { service_tier: opts.serviceTier } : {}),
-      ...autoCompactConfig(opts),
-      ...servers,
-      ...repoFilesConfig(opts),
-      ...workspaceConfig,
-    },
+    config: threadConfig(opts, servers, workspaceConfig),
   }
 }
 

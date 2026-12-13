@@ -1,4 +1,4 @@
-import { oneLineText, recordedRowKind, type LaunchDemands, errorMessage } from '@cc/protocol'
+import { importedSessionIds, oneLineText, recordedRowKind, type LaunchDemands, errorMessage } from '@cc/protocol'
 import { remember } from './folder-cache.js'
 import type {
   ExternalSession,
@@ -86,13 +86,7 @@ export class ExternalConversations {
 
     try {
       const rows = await adapter.listExternalSessions(project.path, limit)
-      const known = new Map<string, string>()
-      for (const s of this.host.meta.values()) {
-        if (s.tool !== tool) continue
-        for (const key of [s.importedFrom, s.externalId]) {
-          if (key && !known.has(key)) known.set(key, s.id)
-        }
-      }
+      const known = importedSessionIds(this.host.meta.values(), tool)
       return {
         supported: true,
         sessions: rows.map((r) => ({

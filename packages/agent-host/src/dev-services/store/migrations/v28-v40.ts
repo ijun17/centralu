@@ -167,10 +167,8 @@ export class StepsV28ToV40 extends MigrationRange {
         to: 38,
         breaksOlderReaders: false,
         run: () => {
-          const cols = this.db.prepare<unknown[], { name: string }>(`PRAGMA table_info(app_runs)`).all()
-          if (cols.length === 0) return
-          if (!cols.some((c) => c.name === 'tokens_in')) this.db.exec(`ALTER TABLE app_runs ADD COLUMN tokens_in INTEGER`)
-          if (!cols.some((c) => c.name === 'tokens_out')) this.db.exec(`ALTER TABLE app_runs ADD COLUMN tokens_out INTEGER`)
+          this.addColumn('app_runs', 'tokens_in', 'INTEGER')
+          this.addColumn('app_runs', 'tokens_out', 'INTEGER')
         },
       },
       {

@@ -2,10 +2,10 @@ import { isObj, tryParseJson } from '../kernel/json-value.js'
 import type { Readable, Writable } from 'node:stream'
 import { spawn as startProcess, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { isPtyModule, type Pty, type PtyModule } from './pty-slot.js'
+import type { Pty, PtyModule } from './pty-slot.js'
+import { loadNodePty } from './terminal.js'
 
 type BrokerEvent =
   | { ev: 'ready' }
@@ -194,13 +194,6 @@ function openInHost(url: string): void {
   } catch {}
 }
 
-const require = createRequire(import.meta.url)
-
-function loadNodePty(): PtyModule {
-  const loaded: unknown = require('node-pty')
-  if (!isPtyModule(loaded)) throw new Error('node-pty did not load as a terminal module')
-  return loaded
-}
 
 function stringEnv(env: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}

@@ -7,6 +7,12 @@ import type { EndedTerminal } from '../updates/port.js'
 
 const require = createRequire(import.meta.url)
 
+export function loadNodePty(): PtyModule {
+  const loaded: unknown = require('node-pty')
+  if (!isPtyModule(loaded)) throw new Error('node-pty did not load as a terminal module')
+  return loaded
+}
+
 export type { PtyModule } from './pty-slot.js'
 
 export type TerminalHandle = {
@@ -116,10 +122,7 @@ export class TerminalService {
   }
 
   protected loadPty(): PtyModule {
-    if (this.ptys) return this.ptys
-    const loaded: unknown = require('node-pty')
-    if (!isPtyModule(loaded)) throw new Error('node-pty did not load as a terminal module')
-    return loaded
+    return this.ptys ?? loadNodePty()
   }
 
   private entry(id: string, cwd: string, title: string, cols: number, rows: number): Entry {
