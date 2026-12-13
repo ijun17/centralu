@@ -297,3 +297,22 @@ describe('a slow call (#2786)', () => {
     }
   })
 })
+
+describe("a window's memory report through the RPC door (#2792, memory-probe.ts)", () => {
+  const rpcOf = (memoryProbe?: { report: (p: { counts?: Record<string, number> }) => { on: boolean } }) => createRpcHandler(NO_HOST, new Map(), memoryProbe ? { memoryProbe } : {})
+
+  it('answers off on a host without the probe', async () => {
+    expect(await rpcOf()('ui.reportMemory', { counts: { domElements: 3 } })).toEqual({ on: false })
+  })
+
+  it('hands the counts on, and refuses a count that is text, a fraction, or under a key that is not a name', async () => {
+    const reports: unknown[] = []
+    const rpc = rpcOf({ report: (p) => (reports.push(p), { on: true }) })
+    expect(await rpc('ui.reportMemory', { counts: { domElements: 3, 'store.chatItems': 10 } })).toEqual({ on: true })
+    expect(reports).toEqual([{ counts: { domElements: 3, 'store.chatItems': 10 } }])
+    await expect(rpc('ui.reportMemory', { counts: { domElements: 'secret text' } })).rejects.toThrow()
+    await expect(rpc('ui.reportMemory', { counts: { domElements: 1.5 } })).rejects.toThrow()
+    await expect(rpc('ui.reportMemory', { counts: { '/Users/me/project': 1 } })).rejects.toThrow()
+    expect(reports).toHaveLength(1)
+  })
+})

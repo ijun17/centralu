@@ -1,13 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryProbe, hostMemorySample, PROBE_TICK_MS } from './memory-probe.js'
-import { createRpcHandler } from './rpc.js'
-import { Store } from './dev-services/store.js'
-import { testHost } from './test-host.js'
 import { removeTree, tempRoot } from './temp-dir.test-helpers.js'
 import { realOs } from './os/real.js'
 import type { Os } from './os/port.js'
-import type { AgentAdapter } from './adapters/contract.js'
-import type { ToolName } from '@cc/protocol'
 import { SLOW } from '../../../tooling/test-timing.js'
 
 const { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } = realOs().files
@@ -223,27 +218,5 @@ describe('the memory probe', () => {
       expect(k).toMatch(/^[a-zA-Z][a-zA-Z0-9._]*$/)
       expect(typeof v).toBe('number')
     }
-  })
-
-  describe('through the RPC door', () => {
-    const rpcOf = (memoryProbe?: { report: (p: { counts?: Record<string, number> }) => { on: boolean } }) => {
-      const adapters = new Map<ToolName, AgentAdapter>()
-      return createRpcHandler(testHost(new Store(), adapters, () => {}), adapters, memoryProbe ? { memoryProbe } : {})
-    }
-
-    it('answers off on a host without the probe', async () => {
-      expect(await rpcOf()('ui.reportMemory', { counts: { domElements: 3 } })).toEqual({ on: false })
-    })
-
-    it('hands the counts on, and refuses a count that is text, a fraction, or under a key that is not a name', async () => {
-      const reports: unknown[] = []
-      const rpc = rpcOf({ report: (p) => (reports.push(p), { on: true }) })
-      expect(await rpc('ui.reportMemory', { counts: { domElements: 3, 'store.chatItems': 10 } })).toEqual({ on: true })
-      expect(reports).toEqual([{ counts: { domElements: 3, 'store.chatItems': 10 } }])
-      await expect(rpc('ui.reportMemory', { counts: { domElements: 'secret text' } })).rejects.toThrow()
-      await expect(rpc('ui.reportMemory', { counts: { domElements: 1.5 } })).rejects.toThrow()
-      await expect(rpc('ui.reportMemory', { counts: { '/Users/me/project': 1 } })).rejects.toThrow()
-      expect(reports).toHaveLength(1)
-    })
   })
 })

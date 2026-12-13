@@ -159,7 +159,7 @@ export const COMMENT_SHARE_HELD = {
     'packages/platform/src/ports/system.ts': 62,
     'packages/protocol/src/app-id.ts': 40,
     'packages/protocol/src/commands/methods/apps.params.ts': 47,
-    'packages/protocol/src/commands/methods/host.params.ts': 55,
+    'packages/protocol/src/commands/methods/host.params.ts': 53,
     'packages/protocol/src/commands/methods/projects.params.ts': 44,
     'packages/protocol/src/commands/methods/sessions.params.ts': 42,
     'packages/protocol/src/commands/methods/settings.params.ts': 54,
