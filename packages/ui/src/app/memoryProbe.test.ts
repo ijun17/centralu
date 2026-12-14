@@ -5,7 +5,7 @@ import { MEMORY_ASK_EVERY, MEMORY_REPORT_MS, memoryCounts, startMemoryProbe } fr
 import { messagesToChat, useStore } from '../store/store.js'
 import { resetStore } from '../store/store.test-helpers.js'
 
-function stubPage(active: string | null = null) {
+function stubPage(active: string | null = null, focused = true) {
   vi.stubGlobal('document', {
     activeElement: active === null ? null : { getAttribute: (name: string) => (name === 'data-testid' ? active : null) },
     getElementsByTagName: () => ({ length: 900 }),
@@ -13,6 +13,7 @@ function stubPage(active: string | null = null) {
     images: { length: 4 },
     getAnimations: () => [1, 2],
     visibilityState: 'visible',
+    hasFocus: () => focused,
   })
   vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 840, devicePixelRatio: 2 })
 }
@@ -67,6 +68,12 @@ describe("the probe's split of what the window holds (#2792)", () => {
     expect(memoryCounts(() => ({})).composerFocused).toBe(1)
     stubPage('chat-stream')
     expect(memoryCounts(() => ({})).composerFocused).toBe(0)
+  })
+
+  it('says whether the window has focus, apart from whether it is visible, so a caret on screen in a window behind another app can be told apart (#2894)', () => {
+    expect(memoryCounts(() => ({}))).toMatchObject({ 'window.visible': 1, 'window.focused': 1 })
+    stubPage('prompt-input', false)
+    expect(memoryCounts(() => ({}))).toMatchObject({ 'window.visible': 1, 'window.focused': 0, composerFocused: 1 })
   })
 })
 
