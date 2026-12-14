@@ -266,6 +266,19 @@ pnpm perf:memory --engines webkit --steps shell,long,stream --stream-parts worki
 pnpm perf:memory --store <a folder with a copy of store.db> --steps long,grid,revisit,mail,appview --viewport 1280x840   # a real store
 ```
 
+For the GPU process (#2894):
+
+```bash
+pnpm perf:memory --engines webkit --steps long,composer,grid,composer-grid --layers   # a focused composer, then blurred
+pnpm perf:memory --engines webkit --steps long,stream --stream-minutes 30 --sample-minutes 5   # growth over a long stream
+```
+
+- **Regions:** on macOS each sample also reads the GPU and WebContent processes' dirty regions with `footprint -p <pid>`: Malloc Large, owned unmapped graphics, IOSurface and IOAccelerator, and in WebContent its untagged graphics. Before #2894 the run read only `top`, so §1's "no `footprint`" describes the runs above. On macOS 27.2.1 `footprint` read the harness's own WebKit processes as the user who ran it, without sudo and with no prompt, in under a second. Elsewhere the run says it skips the regions and goes on.
+- **`composer` and `composer-grid`:** these sample with the composer focused, then blurred: in the focus view, and in the last grid panel. With `--layers`, the composited layers are listed at each of those samples as well as at `grid`.
+  - The grid already puts focus in its selected panel's composer, so `composer-grid-focused` moves focus to the last panel, which also selects it. `composer-grid-blurred` is `grid --blur` with the last panel selected.
+  - Later steps then start with no focus.
+- **`--sample-minutes`:** samples the stream every that many minutes, instead of at 60 s and 150 s. It is refused without the `stream` step.
+
 `--store` runs on a copy of a real store instead of a seeded one (#2792): the copy is scrubbed of what would make the
 host act outward (linked machines, waiting mail, a turn that continues by itself, merge checks, trusted projects, app
 grants, kept compaction steps; `scrubStore` in e2e/fixtures/store-copy.ts names each table), and every host the run
