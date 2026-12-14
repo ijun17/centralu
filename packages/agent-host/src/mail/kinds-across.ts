@@ -1,3 +1,4 @@
+import type { MailLater } from '@cc/protocol'
 import type { MailStore } from '../dev-services/store/mailbox.js'
 import type { Mailbox } from './mailbox.js'
 import type { ReplyKind } from './port.js'
@@ -26,7 +27,7 @@ export const endedOf = (r: { ended?: boolean | undefined }): { ended?: boolean }
 export function writeReply(
   d: { mailbox: Pick<Mailbox, 'reply'>; records: Pick<MailStore, 'messages'> },
   from: string,
-  p: { text: string; replyTo: string; needsReply?: boolean | undefined; ends?: boolean | undefined; choices?: string[] | undefined; choice?: number | undefined; id?: string | undefined; later?: { until: number; clock: string } | undefined },
+  p: { text: string; replyTo: string; needsReply?: boolean | undefined; ends?: boolean | undefined; choices?: string[] | undefined; choice?: number | undefined; id?: string | undefined; later?: MailLater | undefined },
 ): { id: string; ended: boolean } {
   const kind = wireKind(d.records, from, p)
   const r = d.mailbox.reply(from, {

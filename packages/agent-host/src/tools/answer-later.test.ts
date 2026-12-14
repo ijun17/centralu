@@ -47,4 +47,32 @@ describe('an ask its reader marks to answer later (#2896)', () => {
     const note = idOf((await w.tool(A, 'send', { to: B, text: 'FYI', kind: 'note' })).text)
     expect(await w.tool(B, 'reply', { mailId: note, kind: 'note', text: 'ok', later: 30 })).toEqual({ isError: true, text: `Not sent: later needs an ask you owe; nothing at ${note} waits for your answer.` })
   })
+
+  it('gives an ask reminded twice one more reminder after the time, not a handled with no reminder', async () => {
+    const w = world()
+    const ask = idOf((await w.tool(A, 'send', { to: B, text: 'Run the WebKit suite', kind: 'ask' })).text)
+    await w.advance(0)
+    w.endTurn(B)
+    await w.advance(REMINDER_MS.first + 60_000)
+    w.endTurn(B)
+    await w.advance(REMINDER_MS.again + 60_000)
+    w.endTurn(B)
+    expect(reminders(w)).toHaveLength(2)
+    await w.tool(B, 'reply', { mailId: ask, kind: 'note', text: 'Queued', later: 30 })
+    await w.advance(30 * 60_000 + REMINDER_MS.again + 60_000)
+    expect(reminders(w)).toHaveLength(3)
+    expect(w.row(ask, at(B))?.settled).toBeNull()
+  })
+
+  it('takes the newest mark, also when it moves the time earlier', async () => {
+    const w = world()
+    const ask = idOf((await w.tool(A, 'send', { to: B, text: 'Run the WebKit suite', kind: 'ask' })).text)
+    await w.advance(0)
+    await w.tool(B, 'reply', { mailId: ask, kind: 'note', text: 'Tonight', later: 600 })
+    w.clock.t += 1
+    await w.tool(B, 'reply', { mailId: ask, kind: 'note', text: 'Sooner', later: 10 })
+    w.endTurn(B)
+    await w.advance(10 * 60_000 + REMINDER_MS.again + 60_000)
+    expect(reminders(w)).toHaveLength(1)
+  })
 })

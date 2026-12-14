@@ -1,4 +1,4 @@
-import type { MailChoices } from '@cc/protocol'
+import type { MailChoices, MailLater } from '@cc/protocol'
 import type {
   MailFacts,
   MailKind,
@@ -85,7 +85,7 @@ export class Mailbox {
     return messageIdOf(this.opts.hostId, this.ulids.next(this.now()))
   }
 
-  sentAcross(sender: string, input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices; later?: { until: number; clock: string } }): MailRow {
+  sentAcross(sender: string, input: { id: string; to: string; text: string; needsReply: boolean; replyTo?: string; subject?: string; choices?: MailChoices; later?: MailLater }): MailRow {
     return this.run(() => {
       const now = this.now()
       const target = input.replyTo === undefined ? undefined : this.records.messages.message(input.replyTo)

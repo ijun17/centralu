@@ -1,4 +1,4 @@
-import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams, displayName } from '@cc/protocol'
+import { HostMailParams, HubMailResult, errorMessage, oneLineText, type HubMailParams, displayName, type MailLater } from '@cc/protocol'
 import { CENTRALU, PERSON, PERSON_ID, isPerson, isSessionId, parseAddress, sessionAddress } from '../kernel/address.js'
 import { refusalReason } from './rules.js'
 import { MailRefused, type Ending, type Refusal } from './port.js'
@@ -10,7 +10,7 @@ import { later } from '../kernel/later.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import { AcrossReceipts } from './across-receipts.js'
 
-type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; ends?: boolean; choices?: string[]; choice?: number; later?: { until: number; clock: string } }
+type SendInput = { to: string; text: string; needsReply: boolean; replyTo?: string; ends?: boolean; choices?: string[]; choice?: number; later?: MailLater }
 type Fields = Omit<Kept, 'question' | 'text'>
 type Way = { peer: AcrossPeer; method: 'host.mail' | 'hub.mail'; from: { hubId: string } | { machineId: string }; params(id: string, text: string): HostMailParams | HubMailParams }
 
@@ -222,7 +222,7 @@ export class MailAcross extends AcrossReceipts {
   private write(
     from: string,
     to: string,
-    p: { text: string; needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined; later?: { until: number; clock: string } | undefined },
+    p: { text: string; needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined; later?: MailLater | undefined },
   ): HubMailResult {
     if (p.id !== undefined) {
       if (!FOREIGN_ID.test(p.id) || p.id.startsWith(`${this.d.hostId}.`)) return { ok: false, why: 'bad_value', text: `${oneLineText(p.id, 200)} is not an id another computer may give a message.` }
@@ -281,7 +281,7 @@ function sideOf(address: string): string {
   return dot < 0 ? `session:${p.host}/` : `session:${p.host}/${p.sessionId.slice(0, dot + 1)}`
 }
 
-function pick(p: { needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined; later?: { until: number; clock: string } | undefined }) {
+function pick(p: { needsReply?: boolean | undefined; replyTo?: string | undefined; ends?: boolean | undefined; notice?: boolean | undefined; id?: string | undefined; choices?: string[] | undefined; choice?: number | undefined; later?: MailLater | undefined }) {
   return { ...(p.needsReply !== undefined ? { needsReply: p.needsReply } : {}), ...(p.replyTo ? { replyTo: p.replyTo } : {}), ...(p.ends !== undefined ? { ends: p.ends } : {}), ...(p.notice ? { notice: true } : {}), ...(p.id ? { id: p.id } : {}), ...(p.choices ? { choices: p.choices } : {}), ...(p.choice !== undefined ? { choice: p.choice } : {}), ...(p.later ? { later: p.later } : {}) }
 }
 

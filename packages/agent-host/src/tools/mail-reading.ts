@@ -26,7 +26,7 @@ function stateWords(i: ReaderMail, ops: MailView): string {
   if (!m.needsReply) return ''
   if (m.sender === ops.me) {
     const open = i.to.filter((r) => r.settled === null && r.answerId === null)
-    const later = open.map((r) => ops.later(m.id, r.recipient)).find((l) => l !== null)
+    const later = open.map((r) => ops.later(m.id, r.recipient)).find((l) => l !== null && l.until > Date.now())
     if (later) return `, answers later by about ${later.clock}`
     return open.length > 0 ? ', waits for its answer' : i.to.some((r) => r.settled === 'answered') ? ', answered' : ', handled'
   }

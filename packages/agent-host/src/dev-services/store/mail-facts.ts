@@ -1,3 +1,4 @@
+import { MailLater } from '@cc/protocol'
 import { z } from 'zod'
 
 export const RELEASE_WHY = ['reminders', 'waited', 'working', 'waiting', 'stopped', 'error', 'gone', 'lost', 'limit', 'network', 'interrupted', 'quit', 'shutdown', 'uncontinued'] as const
@@ -48,6 +49,6 @@ export const MailFacts = z.looseObject({
   picked: z.boolean().optional(),
   choice: z.object({ n: z.number().int().min(0), text: z.string() }).optional(),
   handled: HandledWhy.optional(),
-  later: z.object({ until: z.number(), clock: z.string() }).optional(),
+  later: MailLater.optional(),
 })
 export type MailFacts = z.infer<typeof MailFacts>

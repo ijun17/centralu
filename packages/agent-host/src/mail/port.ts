@@ -1,4 +1,4 @@
-import type { MailChoices } from '@cc/protocol'
+import type { MailChoices, MailLater } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import type { MailAcross } from './across.js'
@@ -58,7 +58,7 @@ export type MailTo = 'person' | 'assistant' | 'parent' | { sessionId: string } |
 export type MailFindQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; sessionId?: string }
 
 export type ReplyKind = 'answer' | 'ask' | 'note'
-export type LaterMark = { until: number; clock: string }
+export type LaterMark = MailLater
 export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string; choice?: number; choices?: readonly string[]; later?: number; laterMark?: LaterMark }
 export type ReplyWire = { needsReply: boolean; replyTo: string; ends: boolean; choice?: number; choices?: string[] }
 export type Ending = { ended: MailRow | null; withdrawn: MailRow[] }

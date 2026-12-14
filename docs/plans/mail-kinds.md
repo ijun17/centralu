@@ -250,9 +250,9 @@ aside only while its reader has an open ask q, sent after M reached it (today's 
 M is also set aside while **its reader said it answers later** (#2896, owner 2026-12-14): `reply` with kind `"note"` and
 `later` (minutes, 1 to 1440) on an ask the caller owes, at `mailId` or above it. The note is written under that ask with
 `facts.later` (the time, and the clock as the reader's host reads it, `HH:MM`), and the ask's `reminded` is set to 1, so
-no reminder comes and it is not marked handled until then. After the time the ask is reminded once, naming the time it
-was expected, and is marked handled 20 minutes of rest after that, as any ask. A new `later` note renews the mark (no
-cap). The asker reads "Answers later, by about HH:MM." in the note's head and ", answers later by about HH:MM" in its
+no reminder comes and it is not marked handled until then. After the time the ask is reminded once, after 20 minutes of
+rest as any second reminder, naming the time it was expected, and is marked handled 20 minutes of rest after that. A
+new `later` note renews the mark, the newest one counting even when it is earlier (no cap). The asker reads "Answers later, by about HH:MM." in the note's head and ", answers later by about HH:MM" in its
 own mail's state; across machines the time crosses as `later` on `hub.mail` / `host.mail` (an addition; an older peer
 drops it and shows the note only). The person's Inbox shows no mark (owner, C3).
 

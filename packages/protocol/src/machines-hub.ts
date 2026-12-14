@@ -12,7 +12,7 @@ export const HubOffer = z.object({
   mailKinds: z.boolean().optional(),
 })
 export type HubOffer = z.infer<typeof HubOffer>
-export const MailLater = z.object({ until: z.number(), clock: z.string().max(8) })
+export const MailLater = z.object({ until: z.number(), clock: z.string().regex(/^\d\d:\d\d$/) })
 export type MailLater = z.infer<typeof MailLater>
 
 export const HubMailParams = z.object({

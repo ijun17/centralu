@@ -1,3 +1,4 @@
+import type { MailLater } from '@cc/protocol'
 import type { MailRow, MailStore, RecipientRow } from '../dev-services/store/mailbox.js'
 import { MailRefused, type ReplyInput, type ReplyWire } from './port.js'
 import { checkedBody, checkedChoices, kindRefusal, pickedChoice } from './rules.js'
@@ -27,7 +28,7 @@ export function answerTarget(records: Records, reader: string, target: MailRow):
   return null
 }
 
-export type Said = { ends: MailRow | null; text: string; facts: { choice?: { n: number; text: string }; later?: { until: number; clock: string } }; wire: ReplyWire }
+export type Said = { ends: MailRow | null; text: string; facts: { choice?: { n: number; text: string }; later?: MailLater }; wire: ReplyWire }
 
 export function said(records: Records, from: string, target: MailRow, input: ReplyInput): Said {
   const wrong = kindRefusal(input.kind, input)
@@ -74,7 +75,8 @@ export function stillOwed(records: Pick<MailStore, 'messages' | 'replies'>, read
   return null
 }
 
-export function laterOf(records: Records, askId: string, reader: string): { until: number; clock: string } | null {
-  const marks = records.messages.repliesTo(askId).flatMap((m) => (m.sender === reader && m.facts.later ? [m.facts.later] : []))
-  return marks.reduce<{ until: number; clock: string } | null>((newest, m) => (newest === null || m.until > newest.until ? m : newest), null)
+export function laterOf(records: Records, askId: string, reader: string): MailLater | null {
+  const marked = records.messages.repliesTo(askId).filter((m) => m.sender === reader && m.facts.later)
+  const newest = marked.reduce<MailRow | null>((last, m) => (last === null || m.createdAt > last.createdAt || (m.createdAt === last.createdAt && m.id > last.id) ? m : last), null)
+  return newest?.facts.later ?? null
 }
