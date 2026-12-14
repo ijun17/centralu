@@ -131,6 +131,7 @@ export function forgetSessions(s: AppState, gone: ReadonlySet<string>): Partial<
     scrollAnchor: keep(s.scrollAnchor),
     notices: s.notices.filter((n) => !gone.has(n.sessionId)),
     history: keep(s.history),
+    askBefore: keep(s.askBefore),
     subagentSteps: keep(s.subagentSteps),
     foldOpen: keep(s.foldOpen),
     drafts: keep(s.drafts),

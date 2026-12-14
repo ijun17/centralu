@@ -175,3 +175,55 @@ test('a window on a host without fs.exists links the paths a reply names, as bef
     ws.cleanup()
   }
 })
+
+test('a window on a host that ignores the role on messages.load pins no question and shows no error (#2792)', async ({ page }) => {
+  test.setTimeout(60_000)
+  const ws = workspace()
+  withStore(ws.db, (store) => {
+    store.projects.addProject({ id: PROJECT, path: ws.project, name: 'older' })
+    seedSession(store, PROJECT, SESSION, 'alpha')
+    store.messages.appendMessages([
+      { sessionId: SESSION, seq: 1, role: 'user', kind: 'text', payload: { text: 'Fix the build' }, ts: Date.now() },
+      ...Array.from({ length: 150 }, (_, i) => ({
+        sessionId: SESSION, seq: i + 2, role: 'assistant' as const, kind: 'text' as const, payload: { text: `step ${i + 1}` }, ts: Date.now(),
+      })),
+    ])
+  })
+  const port = await freePort()
+  const relay = new Relay(() => port)
+  const roles: unknown[] = []
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+
+  await page.routeWebSocket(new RegExp(`:${RECOVERY_RELAY_PORT}/?$`), (route) => {
+    const server = route.connectToServer()
+    route.onMessage((m) => {
+      const f = JSON.parse(String(m)) as { kind?: string; method?: string; params?: { role?: unknown } }
+      if (f.kind === 'rpc' && f.method === 'messages.load' && f.params && 'role' in f.params) {
+        roles.push(f.params.role)
+        delete f.params.role
+        server.send(JSON.stringify(f))
+        return
+      }
+      server.send(m)
+    })
+    server.onMessage((m) => route.send(m))
+  })
+
+  let host!: RealHost
+  try {
+    host = await startHost(ws, port)
+    await relay.listen(RECOVERY_RELAY_PORT)
+    await page.goto('/')
+    await page.getByTestId(`session-row-${SESSION}`).click()
+    await expect(page.getByTestId('msg-assistant').last()).toHaveText('step 150')
+    await expect.poll(() => roles).toEqual(['user'])
+    await expect(page.getByTestId('sticky-user')).toHaveCount(0)
+    await expect(page.getByTestId('app-crashed')).toHaveCount(0)
+    expect(errors).toEqual([])
+  } finally {
+    await relay.close()
+    if (host) await host.kill('SIGTERM')
+    ws.cleanup()
+  }
+})

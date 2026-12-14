@@ -280,6 +280,56 @@ test("Scrolling pins the current turn's own message to the top", async ({ page }
   expect(await stream.evaluate((el) => el.scrollTop)).toBe(settledTop)
 })
 
+test('reopening a session whose last turn runs past one page pins its question without scrolling (#2792)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const id = await newSession(page, 'alpha', 'task')
+  await page.evaluate((sid) => {
+    const m = (window as any).__mock
+    const steps = Array.from({ length: 150 }, (_, i) => ({
+      sessionId: sid, seq: i + 2, role: 'assistant', kind: 'text', payload: { text: `step ${i + 1}` }, ts: Date.now(),
+    }))
+    m.messages.set(sid, [{ sessionId: sid, seq: 1, role: 'user', kind: 'text', payload: { text: 'Fix the build' }, ts: Date.now() }, ...steps])
+    const store = (window as any).__store
+    store.setState({ chat: { ...store.getState().chat, [sid]: undefined }, history: {} })
+    return store.getState().loadHistory(sid)
+  }, id)
+  await expect(page.getByTestId('msg-assistant').last()).toHaveText('step 150')
+  await expect(page.getByTestId('sticky-user')).toContainText('Fix the build')
+  expect(await page.evaluate((sid) => (window as any).__store.getState().chat[sid].some((i: { kind: string }) => i.kind === 'user'), id)).toBe(false)
+})
+
+test('coming back to a session whose question is held above the view never shows an earlier question first (#2792)', async ({ page }) => {
+  await setup(page, { projects: ['/tmp/alpha'] })
+  const other = await newSession(page, 'alpha', 'other task')
+  const id = await newSession(page, 'alpha', 'task')
+  await page.evaluate(({ sid, other }) => {
+    const m = (window as any).__mock
+    const row = (seq: number, role: string, text: string) => ({ sessionId: sid, seq, role, kind: 'text', payload: { text }, ts: Date.now() })
+    m.messages.set(sid, Array.from({ length: 120 }, (_, i) =>
+      i === 0 ? row(1, 'user', 'Old question') : i === 60 ? row(61, 'user', 'Recent question') : row(i + 1, 'assistant', `step ${i + 1}`)))
+    const store = (window as any).__store
+    store.setState({
+      chat: { ...store.getState().chat, [sid]: undefined },
+      history: {},
+      askBefore: { [sid]: { beforeSeq: 21, row: { kind: 'user', text: 'Old question', key: 'asked', storedSeq: 1 } } },
+    })
+    store.getState().focusSession(other)
+    return store.getState().loadHistory(sid)
+  }, { sid: id, other })
+  expect(await page.evaluate((sid) => (window as any).__store.getState().history[sid].oldestSeq, id)).toBe(21)
+  await page.evaluate(() => {
+    const seen: string[] = ((window as any).__pinsSeen = [])
+    new MutationObserver(() => {
+      const pin = document.querySelector('[data-testid="sticky-user"]')
+      if (pin && !pin.closest('[data-settling]')) seen.push(pin.textContent ?? '')
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+  })
+  await page.evaluate((sid) => (window as any).__store.getState().focusSession(sid), id)
+  await expect(page.getByTestId('msg-assistant').last()).toHaveText('step 120')
+  await expect(page.getByTestId('sticky-user')).toContainText('Recent question')
+  expect(await page.evaluate(() => (window as any).__pinsSeen.filter((t: string) => t.includes('Old question')))).toEqual([])
+})
+
 test('Staying at the bottom follows a growing reply down', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'work')

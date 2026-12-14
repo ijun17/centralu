@@ -86,13 +86,13 @@ export class MessageRecords {
       .all(...sessionIds, ...kinds, `%${q.replace(/[\\%_]/g, '\\$&')}%`, ...sessionIds, limit)
   }
 
-  loadMessages(sessionId: string, limit = 200, beforeSeq?: number): StoredMessage[] {
+  loadMessages(sessionId: string, limit = 200, beforeSeq?: number, role?: StoredMessage['role']): StoredMessage[] {
     const raw = this.db
       .prepare<unknown[], (StoredMessage & { payload: string })>(
         `SELECT session_id as sessionId, seq, role, kind, ${CARD_PAYLOAD}, ts FROM messages
-         WHERE session_id = ? AND (? IS NULL OR seq < ?) ORDER BY seq DESC LIMIT ?`,
+         WHERE session_id = ? AND (? IS NULL OR seq < ?) AND (? IS NULL OR role = ?) ORDER BY seq DESC LIMIT ?`,
       )
-      .all(sessionId, beforeSeq ?? null, beforeSeq ?? null, limit)
+      .all(sessionId, beforeSeq ?? null, beforeSeq ?? null, role ?? null, role ?? null, limit)
     return readRows(raw.reverse())
   }
 

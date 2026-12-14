@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { isTextEntry } from '../../../app/keys.js'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -122,13 +122,19 @@ export function useChatScroll({
   const virtRef = useRef(virtualizer)
   virtRef.current = virtualizer
 
+  const [settling, setSettlingState] = useState(false)
+  const syncStickyRef = useRef(syncSticky)
+  syncStickyRef.current = syncSticky
+  const setSettling = useCallback((on: boolean) => {
+    if (!on) syncStickyRef.current()
+    setSettlingState(on)
+  }, [])
+
   const endLanding = () => {
     cancelAnimationFrame(landing.current)
     stillLanding.current = false
     setSettling(false)
   }
-
-  const [settling, setSettling] = useState(false)
 
   useLayoutEffect(() => {
     const el = scrollRef.current

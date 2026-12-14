@@ -152,6 +152,7 @@ export const useStore = create<AppState>()(isolatedListeners((rawSet, get) => {
     themeFiles: [] as ThemeFileEntry[],
     skillProposals: [] as { name: string; content: string; why?: string; at?: number }[],
     history: {},
+    askBefore: {},
     subagentSteps: {},
     foldOpen: {},
     resuming: {},

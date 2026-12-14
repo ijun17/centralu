@@ -186,9 +186,7 @@ const OWN: readonly Declaration<SessionsContext>[] = [
   declare('messages.load', {
     rights: 'everyday',
     route: session(messages),
-    handler: async ({ sessionId, limit, beforeSeq }, { record }) => {
-      return record.loadMessages(sessionId, limit, beforeSeq)
-    },
+    handler: async (p, { record }) => record.loadMessages(p.sessionId, p.limit, p.beforeSeq, p.role),
   }),
   declare('messages.subagent', {
     rights: 'everyday',

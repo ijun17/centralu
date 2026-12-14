@@ -264,8 +264,8 @@ export class SessionRecord {
     return this.host.store.messages.loadSubagentMessages(sessionId, parentCallId, { afterSeq, limit })
   }
 
-  async loadMessages(sessionId: string, limit: number, beforeSeq?: number): Promise<StoredMessage[]> {
-    const rows = this.host.store.messages.loadMessages(sessionId, limit, beforeSeq)
+  async loadMessages(sessionId: string, limit: number, beforeSeq?: number, role?: StoredMessage['role']): Promise<StoredMessage[]> {
+    const rows = this.host.store.messages.loadMessages(sessionId, limit, beforeSeq, role)
     const { readFile } = await import('node:fs/promises')
     return Promise.all(
       rows.map(async (r) => {

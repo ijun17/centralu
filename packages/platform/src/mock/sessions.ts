@@ -1,4 +1,4 @@
-import type { Attachment, PermissionPreset, CreateSessionParams, SessionInfo, MessageImage, ToolName } from '@cc/protocol/client'
+import type { Attachment, PermissionPreset, CreateSessionParams, SessionInfo, MessageImage, StoredMessage, ToolName } from '@cc/protocol/client'
 import { DEFAULT_AUTO_COMPACT, HOST_DEFAULT_PRESET, isRecord, STARRED_REFUSAL, oneLineText, SUBAGENT_STEPS_PAGE, wireSegments, displayName, FORMAT_CHARS, SESSION_NAME_HIDDEN } from '@cc/protocol/client'
 import type { AgentPort } from '../ports/index.js'
 import { mockSessionInfo } from './session-info.js'
@@ -319,9 +319,9 @@ export class SessionsMock {
       return { cleared: true, newer: false }
     },
     listSessions: async () => [...this.store.sessions.values()].map((s) => ({ ...s })),
-    loadMessages: async (sessionId: string, limit = 200, beforeSeq?: number) => {
+    loadMessages: async (sessionId: string, limit = 200, beforeSeq?: number, role?: StoredMessage['role']) => {
       const all = this.store.messages.get(sessionId) ?? []
-      const filtered = beforeSeq ? all.filter((m) => m.seq < beforeSeq) : all
+      const filtered = all.filter((m) => (!beforeSeq || m.seq < beforeSeq) && (!role || m.role === role))
       return filtered.slice(-limit)
     },
     messageImage: async (sessionId: string, path: string): Promise<MessageImage> => {

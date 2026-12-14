@@ -133,7 +133,7 @@ export function ChatStream({
   })
   forgetUnlistedSizes(virtualizer.itemSizeCache, keys)
 
-  const sticky = useStickyUser({ scrollRef, chat, virtualizer, folded: bottomPeek })
+  const sticky = useStickyUser({ sessionId, scrollRef, chat, virtualizer, folded: bottomPeek })
   const { stickyIndex } = sticky
   const { onScroll, endLanding, noteInput, held, settling } = useChatScroll({
     sessionId,
