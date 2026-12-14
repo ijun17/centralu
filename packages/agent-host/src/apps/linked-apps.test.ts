@@ -4,12 +4,13 @@ import { insideProjectRefusal } from './external/runtime.js'
 import { sessionAddress } from '../kernel/address.js'
 import { LinkedApps, type LinkedTool } from './linked-apps.js'
 
-const LONG_AGO_MS = 60 * 60_000
 import { runCleanups } from '../links/links-world.test-helpers.js'
 import { hubHost, machineHost, H1 } from '../links/reverse-link.test-helpers.js'
 import { eventually } from '../../../../tooling/test-timing.js'
 import { runTool } from '../tools/runner.js'
 import { PARENT, contextFor, world as toolsWorld } from '../tools/tools.test-helpers.js'
+
+const LONG_AGO_MS = 60 * 60_000
 
 afterEach(runCleanups)
 
@@ -173,6 +174,38 @@ describe("a hub's session uses a machine's project app (#1938)", () => {
     expect(machine.apps!.rt.runs({ projectId: 'p-remote', appId: 'board' })).toEqual([])
   })
 
+})
+
+describe('a session whose mail was refused while its computer was away hears once that it is back (#2891)', () => {
+  const host = { id: 'm1', name: 'Box' }
+  const rig = () => {
+    const linked = new LinkedApps()
+    const told: [string, string][] = []
+    linked.tell.set((id, body) => void told.push([id, body]))
+    return { linked, told }
+  }
+
+  it('names each recipient once, and says it once', () => {
+    const { linked, told } = rig()
+    linked.mailedAway(host, 's1', '"w1" (m1.a1a1a1a1)')
+    linked.mailedAway(host, 's1', '"w2" (m1.b2b2b2b2)')
+    linked.mailedAway(host, 's1', '"w1" (m1.a1a1a1a1)')
+    linked.mailedAway(host, 's2', '"w1" (m1.a1a1a1a1)')
+    linked.back('m1')
+    linked.back('m1')
+    expect(told).toEqual([
+      ['s1', 'Box is reachable again; your mail to "w1" (m1.a1a1a1a1) and "w2" (m1.b2b2b2b2) was not sent. Send it again if needed.'],
+      ['s2', 'Box is reachable again; your mail to "w1" (m1.a1a1a1a1) was not sent. Send it again if needed.'],
+    ])
+  })
+
+  it('tells an archived or deleted session nothing', () => {
+    const { linked, told } = rig()
+    linked.mailedAway(host, 's1', '"w1" (m1.a1a1a1a1)')
+    linked.forget('s1')
+    linked.back('m1')
+    expect(told).toEqual([])
+  })
 })
 
 describe('a session whose app call was refused while its host was away hears once that the host is back', () => {

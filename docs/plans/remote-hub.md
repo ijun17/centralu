@@ -1703,7 +1703,10 @@ Never a fallback to a copy: an app of another machine that cannot be reached ans
   window that dropped older calls is gone (owner, 2026-12-14, #2891): an absence longer than it left a session with no
   notice at all. Mail a session sent there while it was away and that was refused (`MailAcross.refusedAway`) goes in the
   same notice: "<host> is reachable again; your mail to "w1" (…) was not sent. Send it again if needed.", or with both,
-  "… was not sent and <app> was not called. Retry if needed." An archived or deleted session gets nothing (`forget`). An
+  "… was not sent and <app> was not called. Retry if needed." (one line when both are told at the same offer; the app
+  part waits until the host answers app calls, so it can come as a second line). Mail a hub refused because the hub's
+  other machine was away is not known here as such and gets no notice. An archived or deleted session gets nothing
+  (`forget`). An
   offer answered also comes while the host is still away or does not answer app calls on that connection, so a
   session's app record waits until it can call the host. An app the session has called since the host could take it is
   not told. A call of a tool not in a list the
