@@ -73,7 +73,7 @@ describe('naming a session', () => {
     expect(resolve(w.dir, `m1.${shortId(CHILD)}`, all).ok).toBe(false)
   })
 
-  it('reads a bare id as another machine’s session when no session here has it, and as the one here when one does (#2898)', () => {
+  it('reads a bare id as another machine’s session when no session here has it, and as the one here when one does, readable or not (#2898)', () => {
     const remote: SessionRow = { id: `lab.e9e9e9e9-0000-4000-8000-000000000000`, name: 'over there', project: 'p1', state: 'idle', machine: 'lab', isAssistant: false, startedBy: null }
     const twin: SessionRow = { ...remote, id: `lab.${CHILD}` }
     const w = world({ remote: [remote, twin] })
@@ -81,6 +81,8 @@ describe('naming a session', () => {
     expect(there.ok && there.session.id).toBe(remote.id)
     const here = resolve(w.dir, shortId(CHILD), all)
     expect(here.ok && here.session.id).toBe(CHILD)
+    const unreadableHere = resolve(world({ remote: [{ ...remote, id: `lab.${ASSISTANT}` }] }).dir, shortId(ASSISTANT), notAssistant)
+    expect(!unreadableHere.ok && unreadableHere.why).toBe('unknown')
   })
 
   it('answers a bare id two other machines share with both (#2898)', () => {
@@ -90,9 +92,4 @@ describe('naming a session', () => {
     expect(!r.ok && r.candidates.map((s) => s.id).sort()).toEqual([row('box').id, row('lab').id])
   })
 
-  it('does not read a bare id as another machine’s session when a session here the caller may not read has it (#2898)', () => {
-    const elsewhere: SessionRow = { id: `lab.${ASSISTANT}`, name: 'over there', project: 'p1', state: 'idle', machine: 'lab', isAssistant: false, startedBy: null }
-    const r = resolve(world({ remote: [elsewhere] }).dir, shortId(ASSISTANT), notAssistant)
-    expect(!r.ok && r.why).toBe('unknown')
-  })
 })
