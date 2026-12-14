@@ -247,6 +247,9 @@ describe('pre-pr on a stack of two pull requests', () => {
       expect(r.warnings.filter((w) => w.check === 'commits').map((w) => w.message.replace(/\(.*\)/, '(…)'))).toEqual([
         'The commit messages were not checked: ../.centralu/apps/project-board/rules.mjs did not load beside this script (…). A project board app older than #2906 writes only scripts/ out to run it; update its checkout and restart the app.',
       ])
+      mkdirSync(join(copy, '.centralu', 'apps', 'project-board'), { recursive: true })
+      writeFileSync(join(copy, '.centralu', 'apps', 'project-board', 'rules.mjs'), "throw new Error('the rules are broken')\n")
+      expect(() => execFileSync(process.execPath, [join(copy, 'scripts', 'pre-pr.mjs'), '--only', 'commits', '--no-fetch', '--head', 'top', '--main', 'main'], { cwd: repo, encoding: 'utf8', env: GIT_ENV, stdio: 'pipe' })).toThrow('the rules are broken')
     } finally {
       rmSync(copy, { recursive: true, force: true })
     }

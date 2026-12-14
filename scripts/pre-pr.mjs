@@ -13,7 +13,10 @@ import { ENV, INSTALLED_LOCK, canonical, depcruise, git, installedHere, mirrorMo
 import { tierOfChange, unjudged } from './tier.mjs'
 
 const BOARD_RULES = '../.centralu/apps/project-board/rules.mjs'
-const boardRules = await import(BOARD_RULES).catch((e) => ({ unread: String(e.message).split('\n')[0] }))
+const boardRules = await import(BOARD_RULES).catch((e) => {
+  if (e?.code !== 'ERR_MODULE_NOT_FOUND') throw e
+  return { unread: String(e.message).split('\n')[0] }
+})
 
 export function isTestFile(path) {
   return /(?:^|\/)(?:fixtures|__tests__)\//.test(path) || /\.(?:test|spec)(?:-helpers)?\.[cm]?[jt]sx?$/.test(path) || /^e2e\/(?:.*\/)?[^/]+\.task\.ts$/.test(path)
