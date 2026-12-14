@@ -188,7 +188,7 @@ class WebAgentPort implements AgentPort {
     return this.rpc.call('sessions.list', {})
   }
   loadMessages(sessionId: string, limit = 200, beforeSeq?: number, role?: StoredMessage['role']) {
-    return this.rpc.call('messages.load', { sessionId, limit, beforeSeq, ...(role ? { role } : {}) })
+    return this.rpc.call('messages.load', { sessionId, limit, beforeSeq, role })
   }
   loadSubagentMessages(sessionId: string, parentCallId: string, afterSeq?: number, limit = SUBAGENT_STEPS_PAGE) {
     return this.rpc.call('messages.subagent', { sessionId, parentCallId, afterSeq, limit })

@@ -132,9 +132,13 @@ export const historyActions = (set: StoreSet, get: StoreGet): HistoryActions => 
     if (!platform || get().askBefore[sessionId]?.beforeSeq === beforeSeq) return
     const asked = { beforeSeq, row: null }
     set((s) => ({ askBefore: { ...s.askBefore, [sessionId]: asked } }))
-    const msgs = await platform.agents.loadMessages(sessionId, 1, beforeSeq, 'user').catch(() => [])
-    const row = messagesToChat(msgs).find((i) => i.kind === 'user') ?? null
-    set((s) => (s.askBefore[sessionId] !== asked ? {} : { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq, row } } }))
+    const msgs = await platform.agents.loadMessages(sessionId, 1, beforeSeq, 'user').catch(() => null)
+    set((s) => {
+      if (s.askBefore[sessionId] !== asked) return {}
+      if (!msgs) return { askBefore: omitKey(s.askBefore, sessionId) }
+      const row = messagesToChat(msgs).find((i) => i.kind === 'user') ?? null
+      return { askBefore: { ...s.askBefore, [sessionId]: { beforeSeq, row } } }
+    })
   },
 
   setFoldOpen(sessionId, keys, open) {

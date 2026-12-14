@@ -631,6 +631,16 @@ describe('the question a held window starts below (#2792)', () => {
     expect(useStore.getState().askBefore['q2']).toEqual({ beforeSeq: before, row: null })
   })
 
+  it('a call that failed is asked again the next time, not kept as no question', async () => {
+    const mock = new MockPlatform()
+    const before = await opened('q4', mock)
+    vi.spyOn(mock.agents, 'loadMessages').mockRejectedValueOnce(new Error('host gone'))
+    await useStore.getState().loadAskBefore('q4', before)
+    expect(useStore.getState().askBefore['q4']).toBeUndefined()
+    await useStore.getState().loadAskBefore('q4', before)
+    expect(useStore.getState().askBefore['q4']!.row).toMatchObject({ kind: 'user', text: 'Fix the build' })
+  })
+
   it('an answer for a window that has since moved is dropped', async () => {
     const mock = new MockPlatform()
     const before = await opened('q3', mock)
