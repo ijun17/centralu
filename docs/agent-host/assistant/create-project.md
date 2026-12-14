@@ -16,16 +16,16 @@ by the host of the machine the project lives on, with that machine's own path ru
 | No `parent`: the machine's `~/Centralu/projects`, made if missing | `projectsHome` |
 
 **The default location is `~/Centralu/projects`** on every machine: `~/Centralu/projects` on macOS and Linux (WSL
-included), `%USERPROFILE%\Centralu\projects` on Windows (`projectsHome`, a platform module; the names are `USER_DIR` and
-`PROJECTS_DIR` in protocol, which the mock shows too). It is made on first use.
+included), `%USERPROFILE%\Centralu\projects` on Windows (`projectsHome`, a platform module; the folders are
+`PROJECTS_HOME_PARTS` in protocol, which the mock shows too). It is made on first use.
 
 | Decision | Why |
 |---|---|
 | `~/Centralu`, not the Desktop (owner, 2026-10-12; the first build of #515 used the Desktop) | No permission prompt: on macOS the Desktop is a protected folder, and the first look into it (typing a name in the dialog) asked for access in Centralu's name; a folder of the home is not protected. Visible: it is found in Finder or Explorer, where a person looks for their work. One rule everywhere: no Desktop known-folder lookup (PowerShell on Windows, XDG on Linux), and a WSL distro or a server, which have no Desktop, get the same folder as a laptop |
-| `~/Centralu/projects`, not `~/Centralu` itself (owner, 2026-12-15, #2919) | `~/Centralu` holds more of the person's Centralu things than projects: reports go to `~/Centralu/reports` (#2919), and a project named `reports` would otherwise share that folder. A project made before this stays where it is: the store records each project by its path |
+| `~/Centralu/projects`, not `~/Centralu` itself (owner, 2026-12-15, #2919) | `~/Centralu` holds more of the person's Centralu things than projects: reports go to `~/Centralu/reports` (#2919), and a project named `reports` would otherwise share that folder. A project made before this stays where it is: the store records each project by its path. One made before under the name `projects` is now the folder new projects go into: they are made inside it, as inside any trusted folder of the person's (an untrusted one still raises the card, `insideUntrusted`) |
 | Apart from the data folder (`~/.centralu`) | The data folder is the app's and an uninstall may remove it; projects are the person's work and must not go with it |
 
-The host only has a default location when the assembly wires one in (`assembly.ts`) (`ProjectCreation.useProjectsHome`); without it a
+The host only has a default location when the assembly wires one in (`assembly.ts`) (`creation.home`); without it a
 call with no `parent` is refused. That is what keeps tests and the linked-hosts e2e (which give a temporary `HOME`'s
 `Centralu/projects`) out of the home of whoever runs them.
 

@@ -12,9 +12,7 @@ export const CLIENT_INFO = { name: APP_SLUG, title: APP_NAME, version: APP_VERSI
 
 export const DATA_DIR = '.centralu'
 
-export const USER_DIR = APP_NAME
-
-export const PROJECTS_DIR = 'projects'
+export const PROJECTS_HOME_PARTS = [APP_NAME, 'projects'] as const
 
 export const DATA_DIR_DEV = '.centralu-dev'
 
