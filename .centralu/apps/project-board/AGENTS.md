@@ -57,9 +57,9 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
 
 - `file_issue` puts the new issue on the board as Ready, or the decision status with the `proposal` label.
 - `queue_merge` and `integrate` move the issues the pull request closes (`closedIssues` of its description) to In
-  review, except one archived or closed and Done, and keep each one's Status from before on the queue item
+  review, except one closed, and keep each one's Status from before on the queue item
   (`statusBefore`, per issue: a re-queue adds the issues not yet in it; a failed board read records nothing; a queue file
-  from before has none, and those issues are left as they are). Nothing moves once the item left the queue meanwhile.
+  from before has none, and those issues are left as they are).
 - A landing into the default branch (`afterMerge`) moves the issues the landed description closes to Done; `unqueue`,
   the pull request closed unmerged while queued, or merged into another branch, moves each back to its Status from before (Ready when it had none), only
   while it is still In review: a person's change since wins. `close_issue` moves the issue to Done (as not planned too).
@@ -72,7 +72,7 @@ Ready). The board's own tools now move it, through `set_item_fields`'s code (`mo
   once a day while it runs (`sweepWhenDue` from the queue's tick, one at a time with the tools' writes, the last run
   kept in `board-sweep.json` in the data folder; the first start only writes that down).
 - A move that fails is one line in the answer ("The board's Status was not set: …"), never a refusal, and never stops
-  the queue. `PROJECT_BOARD_STATUSES=off` and `PROJECT_BOARD_SWEEP_MS` are for tests only (the queue's and the
+  the queue. An archived item stays as it is (`set_item_fields` answers "is archived on the board: left as it is"). `PROJECT_BOARD_STATUSES=off` and `PROJECT_BOARD_SWEEP_MS` are for tests only (the queue's and the
   contribution tests run with moves off; `tooling/project-board-statuses.test.ts` turns them on against the queue's
   fake board).
 

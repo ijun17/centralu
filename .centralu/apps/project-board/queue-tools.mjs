@@ -252,8 +252,7 @@ async function vitestProblems(top, p, defaultBranch) {
 async function reviewing(top, body) {
   const refs = closedOnBoard(body, top.repo)
   if (!refs.length) return null
-  const queued = () => Boolean(findItem(readQueue(dataDir()), top.repo, top.number))
-  const { before, line } = await intoReview(refs, queued)
+  const { before, line } = await intoReview(refs)
   if (before)
     updateQueue(dataDir(), (q) => {
       const item = findItem(q, top.repo, top.number)

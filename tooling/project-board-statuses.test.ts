@@ -37,9 +37,16 @@ describe('the board follows the work of its own tools (#2899)', { timeout: 60_00
     expect(statusOf(956)).toBe('On hold')
   })
 
-  it('leaves an archived issue, and one closed and Done, where they are; moves one reopened while still Done', async () => {
+  it('leaves an archived issue where it is when closing it', async () => {
+    runtime(ghState({ board: [{ number: 40, state: 'OPEN', status: 'In progress', archived: true }] }), STATUSES)
+    const closed = await call('close_issue', { item: 40, comment: 'Built in #41.' })
+    expect(closed.text).toContain('Board: #40 is archived on the board: left as it is.')
+    expect(gh().board).toEqual([{ number: 40, state: 'OPEN', status: 'In progress', archived: true }])
+  })
+
+  it('leaves an archived issue, and a closed one, where they are; moves one reopened while still Done', async () => {
     for (const [row, after] of [
-      [{ state: 'CLOSED', status: 'Done' }, 'Done'],
+      [{ state: 'CLOSED', status: 'In progress' }, 'In progress'],
       [{ state: 'OPEN', status: 'In progress', archived: true }, 'In progress'],
       [{ state: 'OPEN', status: 'Done' }, 'In review'],
     ] as const) {

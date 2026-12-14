@@ -30,20 +30,18 @@ export async function moveStatuses(entries) {
 
 async function itemsNow(refs) {
   const b = await board({ fresh: true })
-  return Object.fromEntries(refs.map((r) => [r, { item: b.items.find(matches(itemOf(r))), archived: b.archived?.some(matches(itemOf(r))) }]))
+  return Object.fromEntries(refs.map((r) => [r, b.items.find(matches(itemOf(r)))]))
 }
 
-export async function intoReview(refs, stillQueued = () => true) {
+export async function intoReview(refs) {
   let now
   try {
     now = await itemsNow(refs)
   } catch (e) {
     return { before: null, line: `The board's Status was not set: ${reason(e)}` }
   }
-  const finished = ({ item }) => item?.status === STATUSES.done && item.state !== 'OPEN'
-  const moving = refs.filter((r) => !now[r].archived && !finished(now[r]))
-  const before = Object.fromEntries(moving.map((r) => [r, now[r].item?.status ?? null]))
-  if (!stillQueued()) return { before: null, line: null }
+  const moving = refs.filter((r) => now[r]?.state !== 'CLOSED')
+  const before = Object.fromEntries(moving.map((r) => [r, now[r]?.status ?? null]))
   return { before, line: await moveStatuses(moving.map((item) => ({ item, status: STATUSES.inReview }))) }
 }
 
@@ -56,7 +54,7 @@ export async function backFromReview(before = {}) {
   } catch (e) {
     return `The board's Status was not set back: ${reason(e)}`
   }
-  return moveStatuses(refs.filter((r) => now[r].item?.status === STATUSES.inReview).map((item) => ({ item, status: before[item] ?? STATUSES.filed })))
+  return moveStatuses(refs.filter((r) => now[r]?.status === STATUSES.inReview).map((item) => ({ item, status: before[item] ?? STATUSES.filed })))
 }
 
 export const intoDone = (refs) => moveStatuses(refs.map((item) => ({ item, status: STATUSES.done })))
