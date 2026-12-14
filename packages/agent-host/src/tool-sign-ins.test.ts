@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { setupOfDetection, type NormalizedEvent } from '@cc/protocol'
+import { setupOfDetection, type NormalizedEvent, type ToolSetup } from '@cc/protocol'
 import { ToolSignIns } from './tool-sign-ins.js'
 
 const signedOut = (sessionId: string): NormalizedEvent => ({ type: 'error', sessionId, error: { code: 'not_logged_in', message: 'Claude Code is not signed in.', retryable: false } })
@@ -57,7 +57,7 @@ describe('whether a session can read mail now (owner, #2813)', () => {
     found.loggedIn = true
     expect(await s.signedOut('s1')).toBeNull()
     expect(await s.signedOut('s1')).toBeNull()
-    expect(asked).toEqual(['codex', 'claude', 'claude'])
+    expect(asked).toEqual(['codex', 'codex', 'claude', 'claude'])
   })
 
   it('lets the mail go when the detect asked again fails: it says nothing of the sign-in', async () => {
@@ -70,61 +70,104 @@ describe('whether a session can read mail now (owner, #2813)', () => {
 })
 
 describe('a sign-in that stops working (#2903)', () => {
+  const settle = () => new Promise((r) => setImmediate(r))
   function codex() {
     const told: NormalizedEvent[] = []
     const lost: unknown[][] = []
+    const disk: { setup: ToolSetup; signInStamp?: string } = { setup: setupOfDetection(true, true), signInStamp: 'stamp-1' }
     let now = 100
-    const s = new ToolSignIns((e) => told.push(e), (id) => (id === 'c1' ? 'codex' : undefined), async () => null, (...a) => lost.push(a), () => now++)
-    return { s, told, lost }
+    const s = new ToolSignIns((e) => told.push(e), (id) => (id === 'c1' ? 'codex' : undefined), async () => ({ label: 'Codex', ...disk }), (...a) => lost.push(a), () => now++)
+    return { s, told, lost, disk }
   }
   const out = { type: 'tool_setup', tool: 'codex', setup: setupOfDetection(true, false) }
   const ready = { type: 'tool_setup', tool: 'codex', setup: setupOfDetection(true, true) }
 
-  it('a refused usage read of a tool found signed in raises one notice, and its detect says signed out until the sign-in file changes', () => {
-    const { s, told, lost } = codex()
+  it('a refused usage read of a tool found signed in raises one notice, and its detect says signed out until the sign-in file changes', async () => {
+    const { s, told, lost, disk } = codex()
     expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('ready')
     s.usageRead('codex', 'refused')
     s.observe(signedOut('c1'))
     s.usageRead('codex', 'refused')
+    await settle()
     expect(lost).toEqual([['codex', 'usage', 100]])
     expect(told).toEqual([out])
     expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('signed_out')
     expect(told).toEqual([out])
 
+    disk.signInStamp = 'stamp-2'
     expect(s.detected('codex', setupOfDetection(true, true), 'stamp-2').state).toBe('ready')
     expect(told).toEqual([out, ready])
     s.observe(signedOut('c1'))
+    await settle()
     expect(lost).toEqual([['codex', 'usage', 100], ['codex', 'turn', 101]])
   })
 
-  it('a usage read that works, or a turn that ends, ends the refusal', () => {
+  it('a refusal before any detect, or after the sign-in file changed, is held against the file as it is then: one notice per break', async () => {
+    const { s, lost } = codex()
+    s.usageRead('codex', 'refused')
+    await settle()
+    expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('signed_out')
+    s.usageRead('codex', 'refused')
+    await settle()
+    expect(lost).toEqual([['codex', 'usage', 100]])
+
+    const later = codex()
+    later.s.detected('codex', setupOfDetection(true, true), 'stamp-1')
+    later.disk.signInStamp = 'stamp-2'
+    later.s.observe(signedOut('c1'))
+    await settle()
+    expect(later.s.detected('codex', setupOfDetection(true, true), 'stamp-2').state).toBe('signed_out')
+    later.s.observe(signedOut('c1'))
+    await settle()
+    expect(later.lost).toEqual([['codex', 'turn', 100]])
+  })
+
+  it('a usage read that works, or a turn that ends, ends the refusal', async () => {
     const { s, told, lost } = codex()
     s.detected('codex', setupOfDetection(true, true), 'stamp-1')
     s.usageRead('codex', 'refused')
+    await settle()
     s.usageRead('codex', 'read')
     expect(told).toEqual([out, ready])
     expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('ready')
     s.observe(signedOut('c1'))
+    await settle()
     s.observe({ type: 'turn_complete', sessionId: 'c1' })
     expect(s.detected('codex', setupOfDetection(true, true), 'stamp-1').state).toBe('ready')
     expect(lost).toHaveLength(2)
   })
 
-  it('raises no notice for a tool a detect already found signed out, nor for a read that failed for another reason', () => {
-    const { s, lost } = codex()
+  it('raises no notice for a tool a detect already found signed out, one never signed in, nor a read that failed for another reason', async () => {
+    const { s, lost, disk } = codex()
     s.detected('codex', setupOfDetection(true, false))
     s.usageRead('codex', 'refused')
     s.observe(signedOut('c1'))
+    await settle()
     expect(lost).toEqual([])
+
+    const never = codex()
+    never.disk.setup = setupOfDetection(true, false)
+    delete never.disk.signInStamp
+    never.s.usageRead('codex', 'refused')
+    await settle()
+    expect(never.lost).toEqual([])
+
+    disk.signInStamp = 'stamp-1'
     s.detected('codex', setupOfDetection(true, true), 'stamp-1')
     s.usageRead('codex', 'failed')
+    await settle()
     expect(lost).toEqual([])
   })
 
-  it('a tool whose detect gives no sign-in stamp goes by its detect, as before', () => {
-    const { s } = codex()
+  it('a tool whose detect gives no sign-in stamp goes by its detect, and its break still raises one notice', async () => {
+    const { s, lost, disk } = codex()
+    delete disk.signInStamp
     s.detected('codex', setupOfDetection(true, true))
     s.usageRead('codex', 'refused')
+    await settle()
     expect(s.detected('codex', setupOfDetection(true, true)).state).toBe('ready')
+    s.usageRead('codex', 'refused')
+    await settle()
+    expect(lost).toEqual([['codex', 'usage', 100]])
   })
 })

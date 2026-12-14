@@ -15,6 +15,8 @@ export class ToolSignIns {
   private readonly out = new Set<ToolName>()
   private readonly stamps = new Map<ToolName, string | undefined>()
   private readonly refused = new Map<ToolName, { stamp: string | undefined }>()
+  private readonly checking = new Map<ToolName, number>()
+  private readonly noticed = new Map<ToolName, string | undefined>()
 
   constructor(
     private readonly emit: (e: NormalizedEvent) => void,
@@ -72,6 +74,8 @@ export class ToolSignIns {
 
   private worked(tool: ToolName): void {
     this.out.delete(tool)
+    this.checking.delete(tool)
+    this.noticed.delete(tool)
     if (!this.refused.delete(tool)) return
     if (this.terminal.has(tool)) this.tell(tool, setupOfDetection(true, true))
   }
@@ -81,7 +85,21 @@ export class ToolSignIns {
     this.out.add(tool)
     this.refused.set(tool, { stamp: this.stamps.get(tool) })
     if (this.terminal.has(tool)) this.tell(tool, setupOfDetection(true, false))
-    if (first) this.lost(tool, by, this.now())
+    if (first) void this.confirmLost(tool, by, this.now())
+  }
+
+  private async confirmLost(tool: ToolName, by: RefusedBy, since: number): Promise<void> {
+    this.checking.set(tool, since)
+    const now = await this.redetect(tool).catch(() => null)
+    if (this.checking.get(tool) !== since) return
+    this.checking.delete(tool)
+    if (!now) return
+    this.stamps.set(tool, now.signInStamp)
+    this.refused.set(tool, { stamp: now.signInStamp })
+    if (now.setup.state !== 'ready') return
+    if (this.noticed.has(tool) && this.noticed.get(tool) === now.signInStamp) return
+    this.noticed.set(tool, now.signInStamp)
+    this.lost(tool, by, since)
   }
 
   private tell(tool: ToolName, setup: ToolSetup): void {

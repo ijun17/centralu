@@ -141,9 +141,10 @@
    the usage read's `401 Unauthorized`, from the recording `sign-in-revoked`, #2903). A tool whose sign-in can stop working
    while its file stays reports `DetectResult.signInStamp` (Codex: `auth.json`'s modification time): `ToolSignIns` then
    keeps the tool signed out in `agents.detect` until the stamp changes, a usage read works or a turn ends; without a
-   stamp the next detect decides, as before. The first refusal of a tool not already known signed out writes the person
-   one notice (`WARNING_TEXT.signInLost`, the tool's own sign-in step from `signInStep`); a detect that finds the tool
-   signed out raises none. The refusal lives in the host's memory, so after a restart a sign-in still broken raises one more.
+   stamp the next detect decides, as before. The first refusal of a tool not already known signed out asks a detect at
+   once, and the refusal holds against the stamp it finds; when that detect still finds the tool signed in, the person
+   gets one notice (`WARNING_TEXT.signInLost`, the tool's own sign-in step from `signInStep`), and no other for the same
+   break until a turn or read works or the stamp changes. A tool the detect finds signed out, then or at startup, raises none. The refusal lives in the host's memory, so after a restart a sign-in still broken raises one more.
 5. Done. **ui, core, platform and protocol are unchanged**: the adapter introduces itself
    (step 2). (If more was needed, that is not the adapter's fault but the protocol
    lacking a concept — consider extending the protocol first)
