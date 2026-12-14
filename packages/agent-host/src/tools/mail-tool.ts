@@ -172,7 +172,7 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
     }),
     run: (a, ctx) =>
       withOps(ctx, 'reply', async (ops) => {
-        const r = await ops.reply({ mailId: a.mailId, kind: a.kind, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}), ...(a.choices ? { choices: a.choices } : {}), ...(a.later !== undefined ? { later: a.later } : {}) })
+        const r = await ops.reply({ mailId: a.mailId, kind: a.kind, later: a.later, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}), ...(a.choices ? { choices: a.choices } : {}) })
         return replied(r, a.kind, ops) + toPerson(r, a.kind === 'ask')
       }),
   }),

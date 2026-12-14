@@ -59,7 +59,7 @@ export type MailFindQuery = { words?: readonly string[]; since?: number; unanswe
 
 export type ReplyKind = 'answer' | 'ask' | 'note'
 export type LaterMark = MailLater
-export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string; choice?: number; choices?: readonly string[]; later?: number; laterMark?: LaterMark }
+export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string; choice?: number; choices?: readonly string[]; later?: number | undefined; laterMark?: LaterMark }
 export type ReplyWire = { needsReply: boolean; replyTo: string; ends: boolean; choice?: number; choices?: string[] }
 export type Ending = { ended: MailRow | null; withdrawn: MailRow[] }
 export type Replied = { id: string; to: string; answers: MailRow; text: string; later?: LaterMark } & Ending
