@@ -223,7 +223,7 @@ export function remoteMachineToolsTests(): void {
 
     const opened = (page: Page) => page.evaluate(() => (window as unknown as MockWindow).__mock.openedUrls as string[])
 
-    test('the project, a folder, a file and a diff line each open on the machine; nothing opens on this computer', async ({ page }) => {
+    test('a folder, a file and a diff line each open on the machine; nothing opens on this computer', async ({ page }) => {
       await setup(page, { projects: ['/tmp/alpha'] })
       await page.evaluate(() => {
         const m = (window as unknown as MockWindow).__mock
@@ -235,14 +235,13 @@ export function remoteMachineToolsTests(): void {
       await remoteProject(page, { name: 'Box', sshTarget: 'me@box' }, '/home/me/proj')
       await openSession(page, 'proj')
 
-      await test.step('the project itself, from its menu in the sidebar', async () => {
-        await page.getByTestId('project-menu-proj').click()
-        await page.getByTestId('open-vscode-proj').click()
-        await expect.poll(() => opened(page)).toEqual(['vscode://vscode-remote/ssh-remote+me@box/home/me/proj'])
-        await page.getByTestId('project-menu-alpha').click()
-        await expect(page.getByTestId('new-session-alpha')).toBeVisible()
-        await expect(page.getByTestId('open-vscode-alpha')).toHaveCount(0)
-        await page.keyboard.press('Escape')
+      await test.step("not the project from its sidebar menu, which reads the same for a linked machine's project as for this computer's (#2873)", async () => {
+        for (const name of ['proj', 'alpha']) {
+          await page.getByTestId(`project-menu-${name}`).click()
+          await expect(page.getByTestId(`new-session-${name}`)).toBeVisible()
+          await expect(page.getByTestId(`project-menu-open-${name}`)).not.toContainText('VS Code')
+          await page.keyboard.press('Escape')
+        }
         await page.getByTestId('evidence-tab-files').click()
       })
 
@@ -255,7 +254,6 @@ export function remoteMachineToolsTests(): void {
         await page.getByTestId('file-src/a b.ts').click({ button: 'right' })
         await page.getByTestId('file-menu-vscode').click()
         await expect.poll(() => opened(page)).toEqual([
-          'vscode://vscode-remote/ssh-remote+me@box/home/me/proj',
           'vscode://vscode-remote/ssh-remote+me@box/home/me/proj/src',
           'vscode://vscode-remote/ssh-remote+me@box/home/me/proj/src/a%20b.ts:1',
         ])
@@ -295,10 +293,6 @@ export function remoteMachineToolsTests(): void {
       await page.keyboard.press('Escape')
 
       await setMachine(page, 'box', { shell: 'wsl', wslDistro: 'Ubuntu' })
-      await page.getByTestId('project-menu-proj').click()
-      await expect(page.getByTestId('new-session-proj')).toBeVisible()
-      await expect(page.getByTestId('open-vscode-proj')).toHaveCount(0)
-      await page.keyboard.press('Escape')
       await page.getByTestId('file-a.ts').click({ button: 'right' })
       await expect(page.getByTestId('file-menu')).toHaveCount(0)
     })

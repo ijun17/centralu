@@ -35,10 +35,15 @@ ext-apps examples here, from their published npm packages, with a minimal manife
 ## Pinned, in the main area (Centralu's way, within the standard)
 
 Apps stand in the sidebar under their project. A **root app** is its project (#1141): it has no row of
-its own; the project's line carries an app mark (dimmed, with the reason in its label, when the app
-cannot run; lit while its screen shows or its view asks something), and the mark and "Open as app" in
-the project's menu open it. The project's line is dragged onto the grid or its project screen as an
-app row is. Its sessions (its agents) are the project's sessions. The
+its own; the project's name carries an app mark right after it (dimmed when the app cannot run, with the
+reason as the last line of the name's tooltip; lit while its screen shows), and the name with its mark is
+one button that opens the app (#2880). Its accessible name starts with the visible project name:
+"<project> — open the app", then " — <status>: <reason>" when the app cannot run. Such a project has no project screen and no evidence panel, even while one of
+its sessions is open: every path that would show its project screen shows the app instead (a manifest
+appearing under an open project screen, back and forward, the palette, its focused session leaving),
+and closing the app's own screen lands on the Assistant. Its git, files and terminal are therefore not
+shown in Centralu; a file link in one of its sessions still opens the viewer. The project's line is
+dragged onto the grid as an app row is. Its sessions (its agents) are the project's sessions. The
 "Your apps" section is gone, which also settles #732's crowded bottom; a user-folder app still listed
 (a linked machine on a build from before #1141, or one this host could not move into a project)
 stands in "Other apps" above the bottom row, which is drawn only while there is one. Opening one

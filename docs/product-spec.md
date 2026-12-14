@@ -627,7 +627,7 @@ Observation (left, dense) separated from operation (right, full width). Not a gr
     the project screen, the session's row for a session, the app's row for an app. A row mark alone says "this row"; the tint says whose, and
     it is the only mark a folded project (#205) has room for. The grid, the Assistant, a session with no
     project and an app in the user folder tint nothing — none of them is a project. Both layers are colour only, so selecting moves no row.
-  - **A project folds and unfolds on click, not on hover.** Clicking the fold arrow or anywhere on the project row's background (empty space or status counts) toggles the saved fold — opening a folded project or collapsing an open one. Clicking the project's name opens the project screen (§5.5) without toggling the fold; clicking the root app icon or the `⋯` menu acts on those controls alone without toggling the fold. Resting the mouse pointer on a folded project does not expand it. Hovering the row background tints the row and lights the chevron; hovering the project name underlines the name and leaves the row toggle quiet so the two actions read apart.
+  - **A project folds and unfolds on click, not on hover.** Clicking the fold arrow or anywhere on the project row's background (empty space or status counts) toggles the saved fold — opening a folded project or collapsing an open one. Clicking the project's name opens the project screen (§5.5), or a root add-on's screen when the project is one (its icon sits right after the name, one button with it, #2880), without toggling the fold; clicking the `⋯` menu acts on it alone without toggling the fold. Resting the mouse pointer on a folded project does not expand it. Hovering the row background tints the row and lights the chevron; hovering the project name underlines the name and leaves the row toggle quiet so the two actions read apart.
   - **The Assistant's children fold under its button and expand while in the Assistant.** The sessions the Assistant started with `sessions create_sub` (and the "Started by an earlier assistant" group) are folded while on other views (Grid, a project, a project session, or an app) and do not expand on hover. Entering the Assistant page expands them under the Assistant button; clicking one of the children keeps the list expanded while that child is open, and leaving to another view folds them again. Nothing on the folded button says how many children there are: no count and no mark. A child waiting on an approval or in error still shows in the inbox.
 - Focus view: one session at full width. Bottom tabs switch to the file tree/git/viewer — at full width each tab is actually a usable size.
   - **Background work** ([#290](https://github.com/ijun17/centralu/issues/290)). When the agent runs tasks behind the
@@ -730,7 +730,9 @@ always 1 × 1. The owner's grid that asked for it: a few sessions and the projec
 ### 5.5 Project screen (2026-09-30, [#203](https://github.com/ijun17/centralu/issues/203))
 
 Clicking a project's name in the sidebar opens its screen (the name opens it; the arrow beside it
-folds the project's rows, #205). Like the grid, the screen starts empty and shows **only panels the
+folds the project's rows, #205). A root add-on's project (a `centralu.app.json` at its root) has no
+project screen: its name opens the add-on, and no other path shows its project screen (owner,
+2026-12-14, #2880; [apps/views.md](apps/views.md)). Like the grid, the screen starts empty and shows **only panels the
 person adds**, laid out and moved the way the grid's are (owner, 2026-10-13, [#604](https://github.com/ijun17/centralu/issues/604)).
 
 | Decision | Why |

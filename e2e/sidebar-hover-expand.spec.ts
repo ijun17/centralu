@@ -131,7 +131,7 @@ test('Project row: clicking the root app button opens the app without toggling f
       },
     ])
   })
-  await page.getByTestId('project-app-alpha').click()
+  await page.getByTestId('project-header-alpha').click()
   await expect(rows(page, 'alpha')).toHaveCount(0)
   await expect(page.getByTestId('project-alpha')).toHaveAttribute('data-folded', 'true')
 })

@@ -2,19 +2,24 @@ import { appKeyOf, appPanelId, arrangePanels, gridSessionIds, sessionPanelId } f
 import { isOnScreen } from '../app/onscreen.js'
 import type { AppState } from './state.js'
 import type { Screen } from './navHistory.js'
+import type { ExternalAppInfo } from '@cc/protocol/client'
 import { gridAppViewKey, isApp } from './appKeys.js'
 
+export function rootAppOf(s: Pick<AppState, 'externalApps'>, projectId: string | null): ExternalAppInfo | undefined {
+  return projectId === null ? undefined : s.externalApps.find((a) => a.projectId === projectId && a.root === true)
+}
+
 export function projectScreenOf(
-  s: Pick<AppState, 'view' | 'focusedSessionId' | 'focusedProjectId' | 'projects'>,
+  s: Pick<AppState, 'view' | 'focusedSessionId' | 'focusedProjectId' | 'projects' | 'externalApps'>,
 ): string | null {
   const pid = s.view === 'focus' && !s.focusedSessionId ? s.focusedProjectId : null
-  return pid && s.projects[pid] ? pid : null
+  return pid && s.projects[pid] && !rootAppOf(s, pid) ? pid : null
 }
 
 export function openProjectOf(
   s: Pick<
     AppState,
-    'view' | 'focusedSessionId' | 'focusedProjectId' | 'focusedApp' | 'projects' | 'sessions'
+    'view' | 'focusedSessionId' | 'focusedProjectId' | 'focusedApp' | 'projects' | 'sessions' | 'externalApps'
   >,
 ): string | null {
   if (s.view === 'app') {
@@ -27,15 +32,16 @@ export function openProjectOf(
   return pid && s.projects[pid] ? pid : null
 }
 
-export function evidenceProjectOf(s: Pick<AppState, 'focusedSessionId' | 'focusedProjectId' | 'sessions'>): string | null {
+export function evidenceProjectOf(s: Pick<AppState, 'focusedSessionId' | 'focusedProjectId' | 'sessions' | 'externalApps'>): string | null {
   const sess = s.focusedSessionId ? s.sessions[s.focusedSessionId] : null
-  return sess ? sess.projectId : s.focusedProjectId
+  const pid = sess ? sess.projectId : s.focusedProjectId
+  return rootAppOf(s, pid) ? null : pid
 }
 
 export function newSessionProjectOf(
   s: Pick<
     AppState,
-    'view' | 'focusedSessionId' | 'focusedProjectId' | 'focusedApp' | 'projects' | 'sessions'
+    'view' | 'focusedSessionId' | 'focusedProjectId' | 'focusedApp' | 'projects' | 'sessions' | 'externalApps'
   >,
 ): string | null {
   const known = (pid: string | null | undefined) => (pid && s.projects[pid] ? pid : null)
@@ -51,7 +57,7 @@ export function newSessionProjectOf(
 export function projectScreenSessions(
   s: Pick<
     AppState,
-    'view' | 'focusedSessionId' | 'focusedProjectId' | 'projects' | 'sessions' | 'projectPanels'
+    'view' | 'focusedSessionId' | 'focusedProjectId' | 'projects' | 'sessions' | 'projectPanels' | 'externalApps'
   >,
 ): string[] {
   const pid = projectScreenOf(s)
@@ -138,6 +144,7 @@ export function screenOf(
     | 'focusedSessionId'
     | 'focusedProjectId'
     | 'projects'
+    | 'externalApps'
     | 'overlay'
     | 'viewerPath'
     | 'viewerProjectId'
@@ -163,7 +170,7 @@ export function screenOf(
 }
 
 function screenUnder(
-  s: Pick<AppState, 'view' | 'focusedApp' | 'focusedSessionId' | 'focusedProjectId' | 'projects'>,
+  s: Pick<AppState, 'view' | 'focusedApp' | 'focusedSessionId' | 'focusedProjectId' | 'projects' | 'externalApps'>,
 ): Screen | null {
   switch (s.view) {
     case 'grid':

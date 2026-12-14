@@ -609,7 +609,7 @@ describe('the archive dialog (#1589) and a toast\'s action (#1512)', () => {
 describe('newSessionProjectOf (#529)', () => {
   const projects = { p1: { id: 'p1' } as never, p2: { id: 'p2' } as never, p3: { id: 'p3' } as never }
   const sessions = { a: { id: 'a', projectId: 'p2' } as never, orch: { id: 'orch', projectId: null } as never }
-  const base = { view: 'focus' as const, focusedSessionId: null, focusedProjectId: null, focusedApp: null, projects, sessions }
+  const base = { view: 'focus' as const, focusedSessionId: null, focusedProjectId: null, focusedApp: null, projects, sessions, externalApps: [] }
 
   it("is the open session's project, the project screen's, or the open app's", () => {
     expect(newSessionProjectOf({ ...base, focusedSessionId: 'a', focusedProjectId: 'p3' })).toBe('p2')
