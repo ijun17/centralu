@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type PageScreenshotOptions } from '@playwright/test'
 import { addSessionPanels, newSession, setup } from './project-screen.js'
 import { screenshots, useScheme } from './screenshots.js'
 
@@ -175,7 +175,7 @@ export function sessionLookTests() {
     const watched = new Proxy(page, {
       get: (target, key) =>
         key === 'screenshot'
-          ? async (o: { path: string; animations?: string; caret?: string }) => (
+          ? async (o: PageScreenshotOptions & { path: string }) => (
               shot.push([await target.locator('html').getAttribute('data-theme-base'), basename(o.path), o.animations, o.caret]), target.screenshot(o)
             )
           : Reflect.get(target, key, target),
