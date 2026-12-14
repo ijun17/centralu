@@ -21,6 +21,7 @@ const LIMIT_MS = 30 * 60_000
 const BEAT_MS = 60_000
 const scriptLimit = (limitMs) => Math.max(60, Math.floor(limitMs / 1000) - 120)
 const COPY_PREFIX = 'cc-board-pre-pr-'
+const FOLDERS_SCRIPTS_IMPORT = ['.centralu/apps/project-board']
 let calls = 0
 
 export function answerOf(stdout) {
@@ -44,7 +45,10 @@ async function mainScript(root, mainRef, script, into) {
   if (!(await git(root, ['ls-tree', '--name-only', mainRef, '--', script])).trim()) return null
   const folder = dirname(script)
   const env = { GIT_INDEX_FILE: join(into, 'index') }
-  await git(root, folder === '.' ? ['read-tree', mainRef] : ['read-tree', `--prefix=${folder}/`, `${mainRef}:${folder}`], { env })
+  if (folder === '.') await git(root, ['read-tree', mainRef], { env })
+  for (const f of folder === '.' ? [] : [folder, ...FOLDERS_SCRIPTS_IMPORT.filter((x) => x !== folder)]) {
+    if ((await git(root, ['ls-tree', '--name-only', mainRef, '--', f])).trim()) await git(root, ['read-tree', `--prefix=${f}/`, `${mainRef}:${f}`], { env })
+  }
   await git(root, ['checkout-index', '--all', `--prefix=${into.split(sep).join('/')}/files/`], { env })
   return join(into, 'files', script)
 }

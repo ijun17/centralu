@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ownProcesses } from '../packages/agent-host/src/process.test-helpers.js'
 import { SLOW } from './test-timing.js'
+import { CHECKS } from '../scripts/pre-pr.mjs'
 import { g, githubStandIn } from './git-fixture.test-helpers.js'
 import { type State, agent, call, commit, gh, patchState, pr, ref, root, rt, runtime, useBoardApp, writes } from './project-board-contribute.test-helpers.js'
 
@@ -135,6 +136,20 @@ describe('open_pr runs pnpm pre-pr before it opens anything', { timeout: 60_000 
     const [run] = prePrCalls()
     expect(fileURLToPath(run!.script)).toBe(join(copyOf(run!.script), 'files', 'check.mjs'))
     expect(existsSync(copyOf(run!.script))).toBe(false)
+  })
+
+  it('writes this app\'s folder from main beside the script\'s, for the rules they share (#2906)', async () => {
+    const { runPrePr } = await import('../.centralu/apps/project-board/pre-pr.mjs')
+    const c = prePrCheckout()
+    mkdirSync(join(c.work, '.centralu/apps/project-board'), { recursive: true })
+    writeFileSync(join(c.work, '.centralu/apps/project-board/rules.mjs'), `export const answer = ${JSON.stringify({ ok: true, findings: [], notes: ['the shared rules ran'], heads: [], head: c.tools })}\n`)
+    writeFileSync(join(c.work, 'scripts/pre-pr.mjs'), "import { answer } from '../.centralu/apps/project-board/rules.mjs'\nprocess.stdout.write(JSON.stringify(answer) + '\\n')\n")
+    g(c.work, 'add', '.centralu', 'scripts')
+    g(c.work, 'commit', '-q', '-m', 'rules shared with the app')
+    g(c.work, 'push', '-q', 'origin', 'main')
+    const r = await runPrePr({ dir: c.work, repo: 'ijun17/centralu', head: 'feat/tools', base: 'main', main: 'main' })
+    expect(r.ran, r.why).toBe(true)
+    expect(r.notes).toEqual(['the shared rules ran'])
   })
 
   it('answers that the script could not be written out, with its refs removed, instead of throwing', async () => {
@@ -417,7 +432,7 @@ describe('open_pr\'s pre-pr: exemptions, warnings, cancellation and time', { tim
     )
   })
 
-  it.each(['tsc', 'orphans', 'deps', 'lint', 'repo-guards', 'store-step', 'readers', 'quality', 'quality-baseline', 'guards', 'revert'])('passes an exemption from %s on to pre-pr', async (check) => {
+  it.each<string>(CHECKS)('passes an exemption from %s on to pre-pr', async (check) => {
     const c = prePrCheckout()
     prePrAnswers({ ok: true, findings: [], notes: [], passed: [], heads: [{ sha: c.tools }], head: c.tools, warnings: [], exempted: [{ check, reason: 'The reason it stands.' }] })
     runtime()

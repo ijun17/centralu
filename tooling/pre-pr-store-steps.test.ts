@@ -36,7 +36,7 @@ ${ns.map(step).join('')}    ]
   }
   const commit = (message: string) => {
     git(repo, 'add', '-A')
-    git(repo, 'commit', '-q', '-m', message)
+    git(repo, 'commit', '-q', '-m', `test: ${message}`)
   }
   type Pr = { number: number; title: string; headRefName: string; headRefOid: string; files: Record<string, string> }
   const fakeGh = (prs: Pr[], calls: string[][] = []) => (args: string[]) => {

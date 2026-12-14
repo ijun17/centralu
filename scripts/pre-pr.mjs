@@ -12,6 +12,12 @@ import { STEP_DIR, otherPrsAddingSteps, stepFindings, stepsAddedByDiff, stepsAt 
 import { ENV, INSTALLED_LOCK, canonical, depcruise, git, installedHere, mirrorModules, nameStatus, pnpm, removeRun, removeWorktree, runDir, sweepGuardRefs, sweepStale, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 import { tierOfChange, unjudged } from './tier.mjs'
 
+const BOARD_RULES = '../.centralu/apps/project-board/rules.mjs'
+const boardRules = await import(BOARD_RULES).catch((e) => {
+  if (e?.code !== 'ERR_MODULE_NOT_FOUND') throw e
+  return { unread: String(e.message).split('\n')[0] }
+})
+
 export function isTestFile(path) {
   return /(?:^|\/)(?:fixtures|__tests__)\//.test(path) || /\.(?:test|spec)(?:-helpers)?\.[cm]?[jt]sx?$/.test(path) || /^e2e\/(?:.*\/)?[^/]+\.task\.ts$/.test(path)
 }
@@ -105,6 +111,37 @@ export const TOTAL_LIMIT_MS = 25 * 60_000
 export const PHASE_MIN_MS = 60_000
 
 const GUARDS_FILE = 'tooling/guards.ts'
+
+const CONVENTIONS_FILE = 'docs/commit-conventions.md'
+
+function conventionsAt(root, commit) {
+  try {
+    return boardRules.parseConventions(git(root, ['show', `${commit}:${CONVENTIONS_FILE}`]))
+  } catch {
+    return boardRules.DEFAULT_CONVENTIONS
+  }
+}
+
+export function commitMessages(root, from, to) {
+  return git(root, ['log', '--reverse', '--no-merges', '--no-show-signature', '-z', '--format=%H%n%B', `${from}..${to}`])
+    .split('\0')
+    .filter(Boolean)
+    .map((record) => /^(?<sha>[0-9a-f]+)\n(?<message>[\s\S]*)$/.exec(record).groups)
+}
+
+function commitsStep(c) {
+  if (boardRules.unread) {
+    c.warnings.push({ check: 'commits', message: `The commit messages were not checked: ${BOARD_RULES} did not load beside this script (${boardRules.unread}). A project board app older than #2906 writes only scripts/ out to run it; update its checkout and restart the app.` })
+    return
+  }
+  const conventions = conventionsAt(c.root, c.at.main)
+  for (const { sha, message } of commitMessages(c.root, c.at.main, c.at.head)) {
+    const { problems, warnings } = boardRules.commitProblems(message, conventions)
+    const label = `${sha.slice(0, 10)} "${message.split(/\r?\n/)[0]}"`
+    if (problems.length) c.findings.push({ check: 'commits', message: `${label}: ${problems.join(' ')} Reword it to follow ${CONVENTIONS_FILE}.` })
+    for (const w of warnings) c.warnings.push({ check: 'commits', message: `${label}: ${w}` })
+  }
+}
 
 function lintStep(c) {
   const files = c.changed.filter((x) => x.status !== 'D' && isLintable(x.path)).map((x) => x.path)
@@ -395,6 +432,7 @@ function guardsStep(c) {
 }
 
 const STEPS = [
+  { name: 'commits', checks: ['commits'], run: commitsStep },
   { name: 'lint', checks: ['lint'], run: lintStep },
   { name: 'tsc', checks: ['tsc'], run: tscStep },
   { name: 'dependency-cruiser', checks: ['orphans', 'deps'], run: depsStep },
@@ -423,6 +461,7 @@ function runSteps(c) {
 }
 
 const PASSED = {
+  ...(boardRules.unread ? {} : { commits: () => `the commit messages against ${CONVENTIONS_FILE}` }),
   lint: () => 'lint on the changed files',
   tsc: (heads) => `tsc at ${heads} head(s)`,
   orphans: () => 'no orphans',
@@ -437,7 +476,7 @@ const PASSED = {
   },
 }
 
-const CHECKS = STEPS.flatMap((s) => s.checks)
+export const CHECKS = STEPS.flatMap((s) => s.checks)
 
 function tierOf(root, at, warnings, runners) {
   try {
