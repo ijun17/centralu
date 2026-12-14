@@ -5,7 +5,7 @@ import { whichTool } from '../../env-path.js'
 import { toolCommand } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
 import { installedCliVersion } from '../../kernel/cli-version.js'
-import type { AgentAdapter, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
+import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { withCodexClient } from './short-lived.js'
 import { codexHome } from './home.js'
 import { codexApiUrl } from './api-url.js'
@@ -31,7 +31,7 @@ void _allVerbositiesListed
 
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
-  constructor(private readonly deps: { git: SandboxGit }) {}
+  constructor(private readonly deps: { git: SandboxGit; spawn?: (spec: AgentSpawnSpec) => AgentProcess }) {}
   apiUrl(): Promise<string> {
     return codexApiUrl()
   }
@@ -115,7 +115,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async listUsage() {
-    return readCodexUsage(toolCommand('codex'))
+    return readCodexUsage(toolCommand('codex'), this.deps.spawn)
   }
 
   async listModels() {
