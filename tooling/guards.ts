@@ -182,6 +182,7 @@ export const NOT_GUARDS: Readonly<Record<string, readonly string[]>> = {
     'tooling/vitest-data-dir.test.ts',
     'tooling/vitest-stall-watch.test.ts',
     'tooling/vitest-tmp-root.test.ts',
+    'tooling/vm-regions.test.ts',
     'tooling/worktree-script.test.ts',
   ],
   "lists the tracked files only to check that each exception of its lint rule names one, and the rule's ceiling is no exception": [
