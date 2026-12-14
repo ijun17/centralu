@@ -20,8 +20,13 @@ export const ReportEntry = z.object({
   path: z.string(),
   sessionId: z.string().nullable().default(null),
   projectId: z.string().nullable().default(null),
+  machine: z.string().nullable().default(null),
 })
 export type ReportEntry = z.infer<typeof ReportEntry>
+
+export function reportKey(r: Pick<ReportEntry, 'id' | 'machine'>): string {
+  return r.machine ? `${r.machine}/${r.id}` : r.id
+}
 
 const LINKED_REPORT = /(?:^|[\\/])reports[\\/](\d{4}-\d{2}-\d{2}-[^\\/]+)[\\/]index\.html$/
 

@@ -350,10 +350,8 @@ export class Router {
       const { m, r } = a
       out = combine(method, out, r, m.q)
     }
-    if (method === 'trash.list' && isObj(out) && Array.isArray(out.sessions)) {
-      const at = (t: unknown) => (isObj(t) && typeof t.deletedAt === 'number' ? t.deletedAt : 0)
-      out = { ...out, sessions: (out.sessions as unknown[]).slice().sort((a, b) => at(b) - at(a)) }
-    }
+    if (method === 'trash.list' && isObj(out) && Array.isArray(out.sessions)) out = { ...out, sessions: newestBy(out.sessions, 'deletedAt') }
+    if (method === 'reports.list' && Array.isArray(out)) out = newestBy(out, 'modifiedAt')
     if (method === 'trash.empty' && missed.length && isObj(out)) {
       const failed = Array.isArray(out.failed) ? out.failed : []
       out = { ...out, failed: [...failed, ...missed.map((m) => ({ sessionId: m.id, name: m.name, error: 'this machine could not be reached, so its archived sessions were not deleted' }))] }
@@ -365,15 +363,22 @@ export class Router {
   }
 }
 
+function newestBy(rows: readonly unknown[], key: string): unknown[] {
+  const at = (t: unknown) => (isObj(t) && typeof t[key] === 'number' ? t[key] : 0)
+  return rows.slice().sort((a, b) => at(b) - at(a))
+}
+
 const isMailId = (id: string): boolean => parseMailId(id)?.kind === 'message'
 
 function combine(method: RpcMethodName, acc: unknown, r: unknown, q: Qualifier): unknown {
-  const list = (x: unknown) => (Array.isArray(x) ? x : [])
+  const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : [])
   switch (method) {
     case 'messages.search':
       return [...list(acc), ...list(q.hits(r))]
     case 'apps.list':
       return [...list(acc), ...list(r).map((a) => q.app(a))]
+    case 'reports.list':
+      return [...list(acc), ...list(r).map((x) => q.report(x))]
     case 'approvals.rules':
       return [...list(acc), ...list(r).map((x) => q.rule(x, (n) => encodeNumber(q.slot, n)))]
     case 'trash.list': {

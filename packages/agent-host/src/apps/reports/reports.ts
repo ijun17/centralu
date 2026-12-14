@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto'
-import { linkedReportName, REPORT_FILE, writtenReports, type ReportEntry, type RpcResult } from '@cc/protocol'
+import { isReportName, linkedReportName, REPORT_FILE, writtenReports, type ReportEntry, type RpcResult } from '@cc/protocol'
 import type { ReportLinkRecords } from '../../dev-services/store/messages.js'
 import { rpcError } from '../../kernel/rpc-error.js'
 import type { Os, OsWatcher } from '../../os/port.js'
 import type { HttpRoute } from '../../transport/http.js'
-import { listReportFiles, readReport, readTitleOf, REPORT_MAX_BYTES, reportFileOf, type ReportFile } from './report-files.js'
+import { listReportFiles, readReport, readTitleOf, reportFileOf, reportPageUrl, servableReport, type ReportFile } from './report-files.js'
+import type { LinkedReportPages, ReportDocument } from './linked-reports.js'
 import type { ReportPreviews } from './report-previews.js'
 import { captureOnly, LINK_RELAY_SCRIPT } from './report-scripts.js'
 
@@ -26,6 +27,7 @@ export type ReportsDeps = {
   hostPort: () => number | null
   secret: string
   changed: () => void
+  linked: LinkedReportPages
 }
 
 export class Reports {
@@ -78,16 +80,25 @@ export class Reports {
   }
 
   frame(id: string, hostOrigin: string, capture = false): ReportFrame {
-    if (!this.allowed.has(hostOrigin)) throw rpcError(`Reports cannot be shown from origin ${hostOrigin}`)
-    const port = this.deps.hostPort()
-    if (port === null) throw rpcError('The host is not listening yet')
-    const report = reportFileOf(this.deps.os, this.deps.root, id)
-    if (!report) return { url: null, refused: 'gone' }
-    if (report.size > REPORT_MAX_BYTES) return { url: null, refused: 'too_large' }
-    return {
-      url: `http://127.0.0.1:${port}/${this.deps.secret}/reports/${encodeURIComponent(id)}/?${new URLSearchParams({ host: hostOrigin, ...(capture ? { capture: '1' } : {}) })}`,
-      refused: null,
-    }
+    const port = this.portFor(hostOrigin)
+    const refused = servableReport(this.deps.os, this.deps.root, id).refused
+    return refused ? { url: null, refused } : { url: reportPageUrl(port, this.deps.secret, id, hostOrigin, capture, null), refused: null }
+  }
+
+  frameOn(machine: string | undefined, id: string, hostOrigin: string, capture = false): ReportFrame | Promise<ReportFrame> {
+    return machine === undefined ? this.frame(id, hostOrigin, capture) : this.linkedFrame(machine, id, hostOrigin, capture)
+  }
+
+  async linkedFrame(machine: string, id: string, hostOrigin: string, capture = false): Promise<ReportFrame> {
+    const port = this.portFor(hostOrigin)
+    const refused = await this.deps.linked.load(machine, id)
+    return refused ? { url: null, refused } : { url: reportPageUrl(port, this.deps.secret, id, hostOrigin, capture, machine), refused: null }
+  }
+
+  async documentHtml(id: string): Promise<ReportDocument> {
+    const { refused, report } = servableReport(this.deps.os, this.deps.root, id)
+    const html = report && (await readReport(this.deps.os, report))
+    return html ? { html, refused: null } : { html: null, refused: refused ?? 'gone' }
   }
 
   folder(id: string): { path: string } {
@@ -97,7 +108,13 @@ export class Reports {
   }
 
   get routes(): HttpRoute[] {
-    return [{ method: 'GET', path: /\/reports\/([^/]+)\//, handle: (req) => this.proxyPage(req.params[0] ?? '', req.query.get('host'), req.query.get('capture') === '1') }]
+    return [
+      {
+        method: 'GET',
+        path: /\/reports\/([^/]+)\//,
+        handle: (req) => this.proxyPage(req.params[0] ?? '', req.query.get('host'), req.query.get('capture') === '1', req.query.get('machine')),
+      },
+    ]
   }
 
   close(): void {
@@ -107,7 +124,7 @@ export class Reports {
     this.timer = null
   }
 
-  private async proxyPage(encoded: string, hostOrigin: string | null, capture: boolean) {
+  private async proxyPage(encoded: string, hostOrigin: string | null, capture: boolean, machine: string | null) {
     if (hostOrigin === null || !this.allowed.has(hostOrigin)) return null
     let id: string
     try {
@@ -115,13 +132,20 @@ export class Reports {
     } catch {
       return null
     }
-    const report = reportFileOf(this.deps.os, this.deps.root, id)
-    const html = report && (await readReport(this.deps.os, report))
+    if (!isReportName(id)) return null
+    const html = machine === null ? (await this.documentHtml(id)).html : await this.deps.linked.html(machine, id).catch(() => null)
     if (!html) return null
     const page = capture
       ? this.deps.page(captureOnly(html, randomBytes(16).toString('hex')), hostOrigin, [])
       : this.deps.page(html, hostOrigin, [LINK_RELAY_SCRIPT])
     return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.csp, 'Cache-Control': 'no-store' }, body: page.body }
+  }
+
+  private portFor(hostOrigin: string): number {
+    if (!this.allowed.has(hostOrigin)) throw rpcError(`Reports cannot be shown from origin ${hostOrigin}`)
+    const port = this.deps.hostPort()
+    if (port === null) throw rpcError('The host is not listening yet')
+    return port
   }
 
   private reportAt(sessionId: string, written: string): ReportFile | null {
@@ -142,7 +166,7 @@ export class Reports {
   private entry(r: ReportFile, links: ReturnType<ReportLinkRecords['all']>): ReportEntry {
     const link = links.get(r.id)
     const sessionId = link?.sessionId && this.deps.liveSession(link.sessionId) ? link.sessionId : null
-    return { id: r.id, title: this.titleOf(r), modifiedAt: r.modifiedAt, path: this.deps.os.paths.path.dirname(r.file), sessionId, projectId: link?.projectId ?? null }
+    return { id: r.id, title: this.titleOf(r), modifiedAt: r.modifiedAt, path: this.deps.os.paths.path.dirname(r.file), sessionId, projectId: link?.projectId ?? null, machine: null }
   }
 
   private titleOf(r: ReportFile): string {

@@ -108,6 +108,7 @@ With the limited credential: runs.
 - `projects.list`
 - `projects.origin`
 - `projects.reorder`
+- `reports.document`
 - `reports.folder`
 - `reports.frame`
 - `reports.list`

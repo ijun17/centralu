@@ -2,6 +2,7 @@ import type { ReportEntry } from '@cc/protocol/client'
 import { usePlatform } from '../../app/PlatformProvider.jsx'
 import { RelativeAge } from '../../components/RelativeAge.jsx'
 import { Surface } from '../../components/Surface.jsx'
+import { useMachineName } from '../../store/selectors.js'
 import { useStore } from '../../store/store.js'
 import { useReportPreview } from './previews.js'
 import { ReportMenu } from './ReportMenu.jsx'
@@ -10,6 +11,7 @@ export function ReportCard({ report, onOpen, leaving = false }: { report: Report
   const platform = usePlatform()
   const preview = useReportPreview(platform, report)
   const project = useStore((s) => (report.projectId ? (s.projects[report.projectId]?.name ?? null) : null))
+  const machine = useMachineName(report.machine)
   return (
     <div
       className={`group relative min-w-0 transition-opacity duration-150 ${leaving ? 'pointer-events-none opacity-0' : 'cc-fade'}`}
@@ -40,6 +42,7 @@ export function ReportCard({ report, onOpen, leaving = false }: { report: Report
         <span className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2">
           <span className="line-clamp-2 text-sm font-medium text-ink">{report.title}</span>
           <span className="truncate text-xs text-ink-faint">
+            {machine && <span data-testid="report-machine">{`${machine} · `}</span>}
             {project && `${project} · `}
             <RelativeAge when={report.modifiedAt} />
           </span>

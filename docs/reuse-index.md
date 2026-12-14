@@ -121,6 +121,7 @@ the code. The pre-pr `quality` check points here when a pull request defines a h
 | `recordedRowKind` | `(e: NormalizedEvent): RecordedRowKind \| null` | transcript-rows.ts |
 | `releaseOf` | `(v: string): string` | semver.ts |
 | `repoNameOf` | `(url: string): string` | paths.ts |
+| `reportKey` | `(r: Pick<ReportEntry, 'id' \| 'machine'>): string` | entities/reports.ts |
 | `runsOlderCli` | `(running: string \| null \| undefined, installed: string \| null \| undefined): boolean` | agent-version.ts |
 | `sameApp` | `(a: AppIdent, b: AppIdent): boolean` | app-key.ts |
 | `secretValueProblem` | `(value: string): string \| null` | entities/apps.ts |

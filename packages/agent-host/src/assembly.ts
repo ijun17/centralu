@@ -139,6 +139,7 @@ export function assemble(deps: AssembleDeps) {
     hostPort: () => viewPort(launch.frontDoor, deps.listening()),
     secret: deps.httpSecret,
     changed: () => deps.events({ type: 'reports_changed' }),
+    call: (method, params) => door.get().router.handle(method, params),
   })
   mgr.record.replies.set((sessionId, text) => reports.noteReply(sessionId, text))
   const hostMailbox = mgr.mail.host({ store, sessions: { table: mgr.table, record: mgr.record, mail: mgr.mail, projects: mgr.projects, apps: mgr.apps, remote: mgr.remote, signIns: mgr.signIns }, hostId: hubSelfId(store), texts: MAIL_TEXTS, push: deps.events })

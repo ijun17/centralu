@@ -2,7 +2,7 @@ import { appKeyOf, appPanelId, arrangePanels, gridSessionIds, sessionPanelId } f
 import { isOnScreen } from '../app/onscreen.js'
 import type { AppState } from './state.js'
 import type { Screen } from './navHistory.js'
-import type { ExternalAppInfo } from '@cc/protocol/client'
+import { reportKey, type ExternalAppInfo } from '@cc/protocol/client'
 import { gridAppViewKey, isApp } from './appKeys.js'
 
 export function rootAppOf(s: Pick<AppState, 'externalApps'>, projectId: string | null): ExternalAppInfo | undefined {
@@ -209,7 +209,7 @@ export function screenExists(
     case 'app':
       return s.externalApps.some((a) => isApp(a, screen.projectId, screen.appId, screen.machine))
     case 'report':
-      return screen.id === null || !s.reports || s.reports.some((r) => r.id === screen.id)
+      return screen.id === null || !s.reports || s.reports.some((r) => reportKey(r) === screen.id)
     default:
       return true
   }

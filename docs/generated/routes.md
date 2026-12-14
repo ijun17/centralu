@@ -71,9 +71,6 @@ Goes to the hub's own host, whatever the parameters say.
 - `prefs.set`
 - `reports.folder`
 - `reports.frame`
-- `reports.list`
-- `reports.preview`
-- `reports.savePreview`
 - `requests.answer`
 - `requests.list`
 - `themes.import`
@@ -129,6 +126,7 @@ Goes to the machine named by the prefix of `sessionId`.
 - `messages.load`: answer rewritten
 - `messages.subagent`: answer rewritten
 - `messages.subagentTrashed`
+- `reports.resolve`: answer rewritten
 - `sessions.clearError`
 - `sessions.markRead`
 - `sessions.rename`
@@ -227,6 +225,9 @@ Goes to the machine the optional `machine` parameter names, the hub when absent.
 - `projects.create`: answer rewritten
 - `projects.createPreview`
 - `projects.inspect`: answer rewritten
+- `reports.document`
+- `reports.preview`
+- `reports.savePreview`
 - `trash.purgeRuns`
 - `trash.readRun`: answer rewritten
 - `usage.history`: answer rewritten
@@ -241,6 +242,7 @@ Goes to every reachable machine, combined by the router.
 - `messages.search`
 - `projects.list`
 - `projects.reorder`
+- `reports.list`
 - `sessions.list`
 - `subagents.usage`
 - `trash.empty`
@@ -262,7 +264,6 @@ Goes to as `session` or `project`, and refused for a remote one: the answer is a
 
 - `fs.resolve`: by `projectId`
 - `messages.resolveFile`: by `sessionId`; answered here for a remote one
-- `reports.resolve`: by `sessionId`; answered here for a remote one
 
 ## chain
 

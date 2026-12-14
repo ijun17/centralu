@@ -24,14 +24,14 @@ export function ReportFull({ report }: { report: ReportEntry }) {
     let live = true
     setFrame(null)
     setFailed(null)
-    platform.reports.frame(report.id, { hostOrigin: window.location.origin }).then(
+    platform.reports.frame(report.id, { hostOrigin: window.location.origin, machine: report.machine }).then(
       (f) => live && setFrame(f),
       (e: unknown) => live && setFailed(errorMessage(e)),
     )
     return () => {
       live = false
     }
-  }, [platform, report.id, report.modifiedAt])
+  }, [platform, report.id, report.modifiedAt, report.machine])
 
   useEffect(() => {
     const heard = (e: MessageEvent) => {
@@ -83,9 +83,11 @@ export function ReportFull({ report }: { report: ReportEntry }) {
           <EmptyState form="pane" className="flex-1 px-6" title="This report is gone" hint="Its folder was moved or deleted." testId="report-gone" />
         ) : frame?.refused === 'too_large' ? (
           <EmptyState form="pane" className="flex-1 px-6" title="This report is too large to show here" testId="report-too-large">
-            <Button className="mt-3" onClick={() => void useStore.getState().openReportInBrowser(report.id)}>
-              Open in browser
-            </Button>
+            {!report.machine && (
+              <Button className="mt-3" onClick={() => void useStore.getState().openReportInBrowser(report.id)}>
+                Open in browser
+              </Button>
+            )}
           </EmptyState>
         ) : frame?.url ? (
           <iframe

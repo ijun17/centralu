@@ -3,6 +3,8 @@ import { Store } from '../../dev-services/store.js'
 import { memoryOs, type MemoryOs } from '../../os/memory.js'
 import type { OsFamily } from '../../os/rules.js'
 import { REPORT_MAX_BYTES, reportTitle } from './report-files.js'
+import { DECLARATIONS } from '../rpc.js'
+import { LinkedReportPages } from './linked-reports.js'
 import { Reports } from './reports.js'
 import { isPreviewPng, ReportPreviews } from './report-previews.js'
 import { CAPTURE_SCRIPT, LINK_RELAY_SCRIPT } from './report-scripts.js'
@@ -26,7 +28,7 @@ function png(width: number, height: number): string {
   return b.toString('base64')
 }
 
-type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; live: Set<string> }
+type Rig = { os: MemoryOs; store: Store; reports: Reports; root: string; changes: number[]; named: Set<string>; live: Set<string>; linkedDocs: Map<string, string>; linkedAsked: unknown[] }
 
 let stores: Store[] = []
 
@@ -43,6 +45,14 @@ function rig(as: OsFamily): Rig {
   const named = new Set<string>()
   const live = new Set(['s1', 's2'])
   const changes: number[] = []
+  const linkedDocs = new Map<string, string>()
+  const linkedAsked: unknown[] = []
+  const call = async (method: string, params: unknown) => {
+    linkedAsked.push({ method, params })
+    const { id, machine } = params as { id: string; machine: string }
+    const html = linkedDocs.get(`${machine}/${id}`)
+    return html === undefined ? { html: null, refused: 'gone' } : { html, refused: null }
+  }
   const reports = new Reports({
     os,
     root,
@@ -57,8 +67,9 @@ function rig(as: OsFamily): Rig {
     hostPort: () => 4100,
     secret: 'S'.repeat(43),
     changed: () => changes.push(os.clock.now()),
+    linked: new LinkedReportPages(call, () => os.clock.now()),
   })
-  return { os, store, reports, root, changes, named, live }
+  return { os, store, reports, root, changes, named, live, linkedDocs, linkedAsked }
 }
 
 function write(r: Rig, id: string, html: string): string {
@@ -148,6 +159,45 @@ describe.each(['posix', 'windows'] as const)('reports on %s', (as) => {
     expect(await serve('http://evil.example')).toBeNull()
     expect(await serve(null)).toBeNull()
     expect(await serve(ORIGIN, '../2026-12-15-plan')).toBeNull()
+  })
+
+  it("serves a linked machine's report from this host's own isolated page, fetched once for the frame and its load, and says when it is gone (#2919)", async () => {
+    const r = rig(as)
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
+    await expect(r.reports.linkedFrame('m1', '2026-12-15-plan', 'http://evil.example')).rejects.toThrow('cannot be shown from origin')
+    const { url } = await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)
+    expect(url).toBe(`http://127.0.0.1:4100/${'S'.repeat(43)}/reports/2026-12-15-plan/?host=${encodeURIComponent(ORIGIN)}&machine=m1`)
+    const route = r.reports.routes[0]!
+    const serve = () =>
+      route.handle({ method: 'GET', path: '/reports/2026-12-15-plan/', query: new URLSearchParams({ host: ORIGIN, machine: 'm1' }), headers: {}, params: ['2026-12-15-plan'] })
+    expect(JSON.parse(String((await serve())?.body))).toMatchObject({ html: '<p>from m1</p>', hostOrigin: ORIGIN })
+    expect(r.linkedAsked).toHaveLength(1)
+    await r.os.clock.advance(16_000)
+    r.linkedDocs.delete('m1/2026-12-15-plan')
+    expect(await serve()).toBeNull()
+    expect(await r.reports.linkedFrame('m1', '2026-12-15-plan', ORIGIN)).toEqual({ url: null, refused: 'gone' })
+    expect(r.linkedAsked).toHaveLength(3)
+  })
+
+  it('answers reports.frame with a machine from that machine, and without one from this computer (#2919)', async () => {
+    const r = rig(as)
+    write(r, '2026-12-15-plan', '<p>here</p>')
+    r.linkedDocs.set('m1/2026-12-15-plan', '<p>from m1</p>')
+    const frame = DECLARATIONS.find((d) => d.method === 'reports.frame')!
+    const ask = (params: object) => frame.handler(params as never, { reports: r.reports } as never)
+    expect(await ask({ id: '2026-12-15-plan', hostOrigin: ORIGIN, machine: 'm1' })).toMatchObject({ url: expect.stringContaining('&machine=m1') })
+    expect(r.linkedAsked).toHaveLength(1)
+    expect(await ask({ id: '2026-12-15-plan', hostOrigin: ORIGIN })).toMatchObject({ url: expect.not.stringContaining('machine') })
+    expect(r.linkedAsked).toHaveLength(1)
+  })
+
+  it('hands its own report to the hub that asks, or why not', async () => {
+    const r = rig(as)
+    write(r, '2026-12-15-plan', '<p>hi</p>')
+    write(r, '2026-12-15-big', 'x'.repeat(REPORT_MAX_BYTES + 1))
+    expect(await r.reports.documentHtml('2026-12-15-plan')).toEqual({ html: '<p>hi</p>', refused: null })
+    expect(await r.reports.documentHtml('2026-12-15-big')).toEqual({ html: null, refused: 'too_large' })
+    expect(await r.reports.documentHtml('2026-12-15-none')).toEqual({ html: null, refused: 'gone' })
   })
 
   it('does not serve a report over the size cap', async () => {

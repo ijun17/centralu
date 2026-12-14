@@ -531,9 +531,9 @@ export function createWebPlatform(opts: WebPlatformOptions): Platform {
     reports: {
       list: () => rpc.call('reports.list', {}),
       resolve: (sessionId, path) => rpc.call('reports.resolve', { sessionId, path }),
-      frame: (id, o) => rpc.call('reports.frame', { id, hostOrigin: o.hostOrigin, ...(o.capture ? { capture: true } : {}) }),
-      preview: async (id) => (await rpc.call('reports.preview', { id })).png,
-      savePreview: async (id, modifiedAt, png) => (await rpc.call('reports.savePreview', { id, modifiedAt, png })).saved,
+      frame: (id, o) => rpc.call('reports.frame', { id, hostOrigin: o.hostOrigin, ...(o.capture ? { capture: true } : {}), ...(o.machine ? { machine: o.machine } : {}) }),
+      preview: async (id, machine) => (await rpc.call('reports.preview', { id, ...(machine ? { machine } : {}) })).png,
+      savePreview: async (id, modifiedAt, png, machine) => (await rpc.call('reports.savePreview', { id, modifiedAt, png, ...(machine ? { machine } : {}) })).saved,
       remove: async (id) => {
         if (!opts.nativeFiles) return { supported: false, reason: NO_DESKTOP_TRASH }
         const { path } = await rpc.call('reports.folder', { id })

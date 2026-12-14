@@ -3,13 +3,21 @@ import { MockPlatform } from '@cc/platform/mock'
 import type { ReportEntry } from '@cc/protocol/client'
 import type { ChatItem } from '../../store/store.js'
 import { answerTexts } from '../session/chat-stream/answerBubble.js'
-import { knownLinks, linkedOnce, resolveLinks } from './ReplyReports.jsx'
+import { knownLinks, linkedOnce, resolveLinks, stillListed } from './ReplyReports.jsx'
 
-const entry = (id: string): ReportEntry => ({ id, title: id, modifiedAt: 1, path: `/r/${id}`, sessionId: 's1', projectId: null })
+const entry = (id: string): ReportEntry => ({ id, title: id, modifiedAt: 1, path: `/r/${id}`, sessionId: 's1', projectId: null, machine: null })
 
 describe('the reports under a reply', () => {
   it('are one card per report, in the order the reply names them, without the links the host refused', () => {
     expect(linkedOnce([entry('b'), null, entry('a'), entry('b')]).map((r) => r.id)).toEqual(['b', 'a'])
+  })
+
+  it("show the listed copy of each linked report, a linked machine's apart from this one's of the same name, and none that went (#2919)", () => {
+    const here = entry('a')
+    const onBox = { ...entry('a'), title: 'on box', machine: 'box' }
+    expect(stillListed([onBox], [here, onBox]).map((r) => r.title)).toEqual(['on box'])
+    expect(stillListed([onBox], [here])).toEqual([])
+    expect(stillListed([onBox], null)).toEqual([onBox])
   })
 
   it('ask the host once per link a reply shown again names, and again for a link it refused, whose report may come later', async () => {
