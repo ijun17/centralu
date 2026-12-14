@@ -18,6 +18,7 @@ export class MailReminders {
     private readonly records: MailStore,
     private readonly host: {
       rest(address: string): RestFacts | null
+      away(address: string): boolean
       remind(address: string, text: string): Promise<boolean>
       personWroteSince(address: string, since: number): boolean
       sweepEveryMs: number
@@ -42,7 +43,7 @@ export class MailReminders {
     for (const address of owing) {
       const f = this.host.rest(address)
       if (!f || f.receiver.kind !== 'ready' || f.receiver.joins || f.receiver.stoppedAt !== undefined) continue
-      const rows = this.mailbox.owed.unanswered(address, (at) => this.host.personWroteSince(address, at))
+      const rows = this.mailbox.owed.unanswered(address, (at) => this.host.personWroteSince(address, at)).filter(({ item }) => !this.host.away(item.message.sender))
       if (rows.length === 0) {
         this.rest.delete(address)
         continue

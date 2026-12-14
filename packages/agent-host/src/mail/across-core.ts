@@ -115,6 +115,13 @@ export class AcrossCore {
     return r !== null && r.kind !== 'here'
   }
 
+  away(address: string): boolean {
+    const r = this.route(address)
+    if (r?.kind === 'machine') return this.peers?.machine?.(r.machineId)?.reachable === false
+    if (r?.kind === 'hub') return this.peers?.hub?.(r.hubId)?.reachable === false
+    return false
+  }
+
   foreignName(address: string): { name: string } | undefined {
     const r = this.route(address)
     if (!r || r.kind === 'here') return undefined

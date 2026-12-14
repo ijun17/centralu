@@ -161,6 +161,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   )
   const reminders = new MailReminders(mailbox, records, {
     now,
+    away: (address) => across.away(address),
     sweepEveryMs: delivery.sweepEveryMs,
     personWroteSince: (address, since) => {
       const party = parseAddress(address)
