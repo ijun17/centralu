@@ -56,6 +56,19 @@ describe('releasing one project for a while (#2932)', () => {
     expect(listed()).toEqual(['hub/board', 'place/board'])
   })
 
+  it('keeps the project let go of until the last of two overlapping releases ends', async () => {
+    let endInner: () => void = () => {}
+    const inner = rt.releaseProject('place', () => new Promise<void>((resolve) => (endInner = resolve)))
+    const outer = rt.releaseProject('place', async () => {
+      endInner()
+      await inner
+      rt.refresh()
+      return listed()
+    })
+    expect(await outer).toEqual(['hub/board'])
+    expect(listed()).toEqual(['hub/board', 'place/board'])
+  })
+
   it('takes the project back when the work fails', async () => {
     await expect(rt.releaseProject('place', async () => Promise.reject(new Error('could not be moved')))).rejects.toThrow('could not be moved')
     expect(listed()).toEqual(['hub/board', 'place/board'])

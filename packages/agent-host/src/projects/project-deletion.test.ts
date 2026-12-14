@@ -74,4 +74,31 @@ describe('deleting a project', () => {
     expect(await deletion.settlePlace(id)).toBe('left')
     expect(fs.existsSync(clone)).toBe(true)
   })
+
+  it('a place moved aside while a session came into it is moved back and left (#2932)', async () => {
+    const root = tempRoot('cc-settle-place-')
+    roots.push(root)
+    const { files: fs, paths: { path } } = realOs()
+    const id = randomUUID()
+    const clone = path.join(root, 'worktrees', 'places', id, 'shop')
+    fs.mkdirSync(clone, { recursive: true })
+    await runGit(clone, ['init', '-q'])
+    let reads = 0
+    const host = {
+      emit: vi.fn(),
+      meta: { values: () => (++reads < 4 ? [] : [{ id: 's1', projectId: id }]).values() },
+      store: {
+        projects: { listProjects: () => [{ id, path: clone }], placeOf: () => ({ hubId: 'hub', projectId: 'p' }) },
+        sessions: { sessionCwd: () => null },
+      },
+      worktreeRoot: path.join(root, 'worktrees'),
+      record: { startingIn: new Map() },
+      releaseProjectApps: <T,>(_id: string, during: () => Promise<T>) => during(),
+    } as unknown as ProjectDeletionHost
+    const deleteProject = vi.fn()
+    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: deleteProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
+
+    expect(await deletion.settlePlace(id)).toBe('left')
+    expect([reads, fs.existsSync(clone), fs.existsSync(path.join(root, 'worktrees', 'places', '.gone-' + id)), deleteProject.mock.calls.length]).toEqual([4, true, false, 0])
+  })
 })

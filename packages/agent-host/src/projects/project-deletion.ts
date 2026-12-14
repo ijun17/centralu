@@ -39,7 +39,7 @@ export class ProjectDeletion {
   settlePlace(projectId: string): Promise<Settled> {
     const under = this.settling.get(projectId)
     if (under) return under
-    const run = settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.host.releaseProjectApps(id, () => this.projects.files.releaseWatchers(id, during)) }, projectId)
+    const run = settlePlace(this.host, { deleteProject: (id) => this.deleteProject(id), release: (id, during) => this.host.releaseProjectApps(id, () => this.projects.files.releaseWatchers(id, during)), stopping: this.stopping.signal }, projectId)
       .then((settled) => {
         if (settled === 'kept') this.kept.add(projectId)
         else this.kept.delete(projectId)
@@ -60,7 +60,10 @@ export class ProjectDeletion {
 
   private readonly rounds = new Set<Promise<void>>()
 
-  async settled(): Promise<void> {
+  private readonly stopping = new AbortController()
+
+  async stop(): Promise<void> {
+    this.stopping.abort()
     await Promise.allSettled([...this.rounds])
   }
 

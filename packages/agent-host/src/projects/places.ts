@@ -71,7 +71,7 @@ export type Settled = 'gone' | 'kept' | 'left'
 
 export type Release = <T>(projectId: string, during: () => Promise<T>) => Promise<T>
 
-export type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release }
+export type SettleOps = { deleteProject: (id: string) => Promise<void>; release: Release; stopping: AbortSignal }
 
 export async function settlePlace(host: SettleHost, ops: SettleOps, id: string): Promise<Settled> {
   const path = host.store.projects.listProjects().find((p) => p.id === id)?.path
@@ -92,14 +92,18 @@ export async function settlePlace(host: SettleHost, ops: SettleOps, id: string):
   }
   const aside = goneFolder(host, id)
   return ops.release(id, async () => {
-    if (occupied()) return 'left'
     if (realOs().files.existsSync(placeFolder(host, id))) {
-      const stuck = await moveAside(placeFolder(host, id), aside)
-      if (stuck) {
-        console.error(`[projects] the place ${placeFolder(host, id)} stays for now: it could not be moved (${errorMessage(stuck)})`)
+      const move = await moveAside(placeFolder(host, id), aside, () => !occupied() && !ops.stopping.aborted, ops.stopping)
+      if (!move) return 'left'
+      if (!move.moved) {
+        console.error(`[projects] the place ${placeFolder(host, id)} stays for now: it could not be moved (${errorMessage(move.error)})`)
         return 'kept'
       }
-    }
+      if (occupied()) {
+        realOs().files.renameSync(aside, placeFolder(host, id))
+        return 'left'
+      }
+    } else if (occupied()) return 'left'
     await ops.deleteProject(id)
     realOs().files.rmSync(aside, { recursive: true, force: true })
     console.error(`[projects] removed the place ${placeFolder(host, id)}: no session is in it any more, and nothing in it was unsaved`)
@@ -109,19 +113,22 @@ export async function settlePlace(host: SettleHost, ops: SettleOps, id: string):
 
 export const PLACE_MOVE_WAITS_MS: readonly number[] = [0, 2000, 4000]
 
-export async function moveAside(from: string, to: string, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<unknown> {
-  let last: unknown = null
+export type MoveAside = { moved: true } | { moved: false; error: unknown }
+
+export async function moveAside(from: string, to: string, mayTry: () => boolean, stopping?: AbortSignal, waits: readonly number[] = PLACE_MOVE_WAITS_MS): Promise<MoveAside | null> {
+  let error: unknown = null
   for (const ms of waits) {
-    if (ms) await sleep(ms)
+    if (ms && !(await sleep(ms, stopping).then(() => true, () => false))) break
+    if (!mayTry()) return null
     try {
       await realOs().files.promises.rename(from, to)
-      return null
+      return { moved: true }
     } catch (e) {
-      last = e
-      if (!isHeld(e)) return e
+      error = e
+      if (!isHeld(e)) break
     }
   }
-  return last
+  return { moved: false, error }
 }
 
 const goneFolder = (host: Pick<PlaceHost, 'worktreeRoot'>, id: string): string => realOs().paths.path.join(host.worktreeRoot, 'places', `.gone-${id}`)

@@ -181,16 +181,18 @@ export class ExternalApps {
     return this.deps.runs?.list(ref.projectId, ref.appId, limit) ?? []
   }
 
-  private readonly released = new Set<string>()
+  private readonly released = new Map<string, number>()
 
   async releaseProject<T>(projectId: string, during: () => Promise<T>): Promise<T> {
-    this.released.add(projectId)
+    this.released.set(projectId, (this.released.get(projectId) ?? 0) + 1)
     try {
       if (this.scopes.has(projectId)) this.dropScope(projectId)
       await this.projectStopped(projectId)
       return await during()
     } finally {
-      this.released.delete(projectId)
+      const left = (this.released.get(projectId) ?? 1) - 1
+      if (left > 0) this.released.set(projectId, left)
+      else this.released.delete(projectId)
       this.refresh()
     }
   }
