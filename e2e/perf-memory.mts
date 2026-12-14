@@ -29,6 +29,7 @@ import { errorMessage } from '@cc/protocol'
 import { agentFence, fencedEnv, stubStarts, type AgentFence } from './fixtures/agent-fence.js'
 import { seedBoardApp } from './fixtures/board-app.js'
 import { budgetOf, memoryBudgets } from './memory-budget.js'
+import { readRegionsMB, REGIONS_SKIPPED, type Region } from './vm-regions.js'
 import { screenshotPng, seedHeavyStore, type SeedSummary, type StoreProfile } from './fixtures/heavy-store.js'
 import { freePort } from './fixtures/real-host.js'
 import { copyStore, ownProject, scrubStore, storeRun, type StoreCounts, type StoreRun } from './fixtures/store-copy.js'
@@ -40,7 +41,7 @@ const STREAM_PARTS = ['working', 'text', 'reasoning', 'tools', 'subagent', 'imag
 type StreamPart = (typeof STREAM_PARTS)[number]
 const ENGINES = ['webkit', 'chromium'] as const
 type Engine = (typeof ENGINES)[number]
-const STEPS = ['blank', 'shell', 'long', 'scrolled', 'grid', 'switched', 'stream', 'background', 'revisit', 'appview', 'mail'] as const
+const STEPS = ['blank', 'shell', 'long', 'composer', 'scrolled', 'grid', 'composer-grid', 'switched', 'stream', 'background', 'revisit', 'appview', 'mail'] as const
 type Step = (typeof STEPS)[number]
 
 const { values } = parseArgs({
@@ -50,6 +51,7 @@ const { values } = parseArgs({
     viewport: { type: 'string', default: '1440x900' },
     engines: { type: 'string' },
     'stream-minutes': { type: 'string', default: '5' },
+    'sample-minutes': { type: 'string' },
     'ui-root': { type: 'string', default: root },
     label: { type: 'string', default: 'main' },
     out: { type: 'string' },
@@ -88,6 +90,8 @@ const engines = (values.engines ?? (process.platform === 'darwin' ? 'webkit,chro
 if (engines.includes('webkit') && process.platform !== 'darwin')
   throw new Error('WebKit is measured on macOS only: its processes are found by their macOS names. Use --engines chromium.')
 const streamMs = Number(values['stream-minutes']) * 60_000
+const sampleEveryMs = values['sample-minutes'] === undefined ? null : Number(values['sample-minutes']) * 60_000
+if (sampleEveryMs !== null && !(sampleEveryMs > 0)) throw new Error(`--sample-minutes ${values['sample-minutes']}: use a number of minutes above 0`)
 const backgroundMs = Number(values['background-minutes']) * 60_000
 const BACKGROUND_SESSIONS = Number(values['background-sessions'])
 const REVISIT_ROUNDS = Number(values['revisit-rounds'])
@@ -130,6 +134,7 @@ type Sample = {
   frozen: number
   rowsReceived: number
   wsBytesIn: number
+  regionsMB: Partial<Record<'gpu' | 'content', Partial<Record<Region, number>>>> | null
   afterGc: {
     contentFootprintMB: number
     allContentFootprintMB: number
@@ -227,6 +232,22 @@ function engineProcs(engine: Engine, before: Set<number>, hostPid: number): { pr
     procs.push({ pid: p.pid, role, footprintMB: fp.get(p.pid) ?? 0, rssMB: p.rssKB / 1024 })
   }
   return { procs, host: fp.get(hostPid) ?? 0 }
+}
+
+let regionsSkipped = false
+function regionsOf(procs: Proc[]): Sample['regionsMB'] {
+  if (process.platform !== 'darwin') {
+    if (!regionsSkipped) console.error(`no GPU or WebContent regions in the samples: ${REGIONS_SKIPPED}, and this is ${process.platform}`)
+    regionsSkipped = true
+    return null
+  }
+  const out: NonNullable<Sample['regionsMB']> = {}
+  for (const p of procs) {
+    if (p.role !== 'gpu' && p.role !== 'content') continue
+    const mine = (out[p.role] ??= {})
+    for (const [region, mb] of Object.entries(readRegionsMB(p.pid) ?? {}) as [Region, number][]) mine[region] = round((mine[region] ?? 0) + mb)
+  }
+  return out
 }
 
 async function pageCounts(page: Page) {
@@ -540,7 +561,8 @@ async function stream(
     Array.from({ length: count }, () => words[Math.floor(r() * words.length)]).join(' ') + ' '
   const png = screenshotPng(3, 1440, 900).toString('base64')
   const start = Date.now()
-  const marks = sample ? [60_000, 150_000, ms].filter((t) => t <= ms) : []
+  const every = sampleEveryMs
+  const marks = !sample ? [] : every === null ? [60_000, 150_000, ms].filter((t) => t <= ms) : Array.from({ length: Math.floor(ms / every) }, (_, i) => (i + 1) * every)
   const send = (part: StreamPart, e: Record<string, unknown>) => {
     if (parts.has(part)) wire.inject({ sessionId, ...e })
   }
@@ -764,7 +786,7 @@ async function measureEngine(
   engine: Engine
   seed: Omit<SeedSummary, 'sessions' | 'projects'> | StoreCounts
   samples: Sample[]
-  layers: Layer[] | null
+  layers: { step: string; layers: Layer[] }[]
   heapGrowth: { span: string; rows: ReturnType<typeof heapGrowth> }[]
 }> {
   const work = mkdtempSync(join(tmpdir(), 'centralu-perf-memory-'))
@@ -772,7 +794,7 @@ async function measureEngine(
   const home = join(work, 'home')
   mkdirSync(home)
   const samples: Sample[] = []
-  let layers: Layer[] | null = null
+  const layers: { step: string; layers: Layer[] }[] = []
   let host: ChildProcess | null = null
   let server: Server | null = null
   let browser: Browser | null = null
@@ -862,6 +884,7 @@ async function measureEngine(
           jsEventListeners: null,
           rowsReceived: wire.rowsReceived,
           wsBytesIn: wire.bytesIn,
+          regionsMB: null,
           afterGc: null,
           painted: step.startsWith('stream-') && wire.lastText
             ? await page.evaluate((t) => document.body.innerText.includes(t.trim()), wire.lastText)
@@ -869,6 +892,7 @@ async function measureEngine(
         })
       }
       const pick = reps.find((s) => s.totalFootprintMB === median(reps.map((x) => x.totalFootprintMB)))!
+      pick.regionsMB = regionsOf(engineProcs(engine, before, host!.pid!).procs)
       const h = await heap(cdp)
       pick.jsEventListeners = h.jsEventListeners
       let collected = true
@@ -915,6 +939,17 @@ async function measureEngine(
           ` | nodes=${out.domNodes} rows=${out.renderedRows} received=${out.rowsReceived} host=${out.hostFootprintMB}MB counted=${out.countedMB}MB` +
           (out.painted === null ? '' : ` painted=${out.painted}`),
       )
+    }
+
+    const layersNow = () => (cdp ? compositedLayers(cdp, page) : webkitLayers(page))
+    const composerSteps = async (step: string, input: ReturnType<Page['getByTestId']>) => {
+      for (const state of ['focused', 'blurred'] as const) {
+        if (state === 'focused') await input.focus()
+        else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+        await sleep(SETTLE_MS)
+        await sample(`${step}-${state}`)
+        if (values.layers) layers.push({ step: `${step}-${state}`, layers: await layersNow() })
+      }
     }
 
     if (steps.has('blank')) {
@@ -1034,6 +1069,8 @@ async function measureEngine(
       await sample('long')
     }
 
+    if (steps.has('composer')) await composerSteps('composer', page.getByTestId('prompt-input').first())
+
     if (steps.has('scrolled')) {
       for (let i = 0; i < 20; i++) {
         await pageBack()
@@ -1049,7 +1086,12 @@ async function measureEngine(
       if (values.blur) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
       await sleep(SETTLE_MS)
       await sample('grid')
-      if (values.layers) layers = cdp ? await compositedLayers(cdp, page) : await webkitLayers(page)
+      if (values.layers) layers.push({ step: 'grid', layers: await layersNow() })
+    }
+
+    if (steps.has('composer-grid')) {
+      if (!steps.has('grid')) throw new Error('--steps composer-grid needs grid before it')
+      await composerSteps('composer-grid', page.getByTestId(`grid-panel-${seed.gridSessionIds.at(-1)}`).getByTestId('prompt-input'))
     }
 
     if (steps.has('switched')) {
@@ -1284,15 +1326,29 @@ for (const r of results) {
     console.log('|---|---:|---:|')
     for (const g of rows) console.log(`| \`${g.name.replace(/\|/g, '\\|')}\` | ${g.mb} | ${g.count} |`)
   }
-  if (r.layers) {
-    const drawn = r.layers.filter((l) => l.drawsContent)
+  const withRegions = r.samples.filter((s) => s.regionsMB)
+  if (withRegions.length) {
+    console.log('\n### GPU and WebContent regions, dirty MB (footprint)\n')
+    console.log('| step | gpu Malloc Large | gpu graphics unmapped | gpu IOSurface | gpu IOAccelerator | content Malloc Large | content graphics |')
+    console.log('|---|---:|---:|---:|---:|---:|---:|')
+    for (const s of withRegions) {
+      const g = s.regionsMB!.gpu ?? {}
+      const c = s.regionsMB!.content ?? {}
+      console.log(
+        `| ${s.step} | ${g.mallocLarge ?? 0} | ${g.graphicsUnmapped ?? 0} | ${g.ioSurface ?? 0} | ${g.ioAccelerator ?? 0} | ` +
+          `${c.mallocLarge ?? 0} | ${c.untaggedGraphics ?? 0} |`,
+      )
+    }
+  }
+  for (const { step, layers } of r.layers) {
+    const drawn = layers.filter((l) => l.drawsContent)
     console.log(
-      `\n### Composited layers in the grid (${r.layers.length}, ${drawn.length} drawing, ` +
+      `\n### Composited layers at ${step} (${layers.length}, ${drawn.length} drawing, ` +
         `${round(drawn.reduce((a, l) => a + l.mb, 0))} MB${r.engine === 'chromium' ? ` of area at DPR ${DPR}` : ''})\n`,
     )
     console.log('| panel | element | size | MB | reasons |')
     console.log('|---|---|---:|---:|---|')
-    for (const l of [...r.layers].sort((a, b) => a.panel.localeCompare(b.panel) || b.mb - a.mb))
+    for (const l of [...layers].sort((a, b) => a.panel.localeCompare(b.panel) || b.mb - a.mb))
       console.log(
         `| ${l.panel || '–'} | \`${l.node.replace(/\|/g, '\\|')}\` | ${l.width}×${l.height} | ${l.mb} | ${l.reasons.join(', ')} |`,
       )
