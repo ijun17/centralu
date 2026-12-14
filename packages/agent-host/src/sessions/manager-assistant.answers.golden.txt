@@ -109,6 +109,7 @@ It starts at the top level of the project, on the machine that holds it. From an
 Arguments:
   - project (string, required): a project, by its name or id as find lists it
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
+  - tool (string): the agent CLI (claude, codex, …); the project default if left out
   - model (string): a model id or alias as the tool lists it; wins over difficulty
   - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
 Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})
@@ -127,6 +128,7 @@ It starts at the top level of the project, on the machine that holds it. From an
 Arguments:
   - project (string, required): a project, by its name or id as find lists it
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
+  - tool (string): the agent CLI (claude, codex, …); the project default if left out
   - model (string): a model id or alias as the tool lists it; wins over difficulty
   - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
 Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})
@@ -139,6 +141,7 @@ It starts at the top level of the project, on the machine that holds it. From an
 Arguments:
   - project (string, required): a project, by its name or id as find lists it
   - task (string, required): the whole task, as the new session will read it: its goal, the result you want back, its limits, and where the evidence is
+  - tool (string): the agent CLI (claude, codex, …); the project default if left out
   - model (string): a model id or alias as the tool lists it; wins over difficulty
   - effort (string): reasoning effort as the model lists it; without it, the person's choice for that model, else its default
 Example: sessions(action="create", args={project: "shop", task: "Summarize README.md in three lines."})

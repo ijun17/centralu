@@ -714,7 +714,7 @@ describe('starting another agent in the same project', () => {
 
     it("is a session's ask to the Assistant, which its answer ends: nothing starts at the call, nor with no Assistant to ask", async () => {
       const s = await session()
-      const args = { task: 'port the lexer', project: w.target.name, model: 'opus' }
+      const args = { task: 'port the lexer', project: w.target.name, tool: 'codex', model: 'opus' }
       expect(await createTool(s, args)).toEqual({ isError: true, text: NO_ASSISTANT })
       const orch = await w.mgr.assistantSlot.assistant()
       const r = await createTool(s, args)
@@ -722,7 +722,7 @@ describe('starting another agent in the same project', () => {
       expect(more).toEqual([])
       expect(ask).toMatchObject({
         needsReply: true,
-        body: `Start a session for me with sessions create:\nsessions(action="create", args={project: ${JSON.stringify(w.target.name)}, task: "port the lexer", model: "opus"})\nStart it as it is or as you judge, then answer with the new session's id, or why not.`,
+        body: `Start a session for me with sessions create:\nsessions(action="create", args={project: ${JSON.stringify(w.target.name)}, task: "port the lexer", tool: "codex", model: "opus"})\nStart it as it is or as you judge, then answer with the new session's id, or why not.`,
       })
       expect(r).toEqual({ text: `Asked the Assistant to start it, as only the Assistant starts a session in another project: your request went to it as ${ask!.id}, an ask from you, so you are woken when it answers. Nothing is started until then.` })
       expect(card(s)).toBeFalsy()
@@ -760,10 +760,23 @@ describe('starting another agent in the same project', () => {
       expect(openTasks(orch.id, child!.id)).toEqual([expect.objectContaining({ body: 'port the lexer', needsReply: true })])
     })
 
-    it('takes none of create_sub\'s worktree, tool, difficulty, name or lsp: create is refused with them and starts nothing', async () => {
+    it("starts the Assistant's create on the tool it names, with that tool's model, in that project", async () => {
+      const acp = new CrossAdapter('acp-like')
+      acp.listModels = async () => [{ id: 'neon', label: 'neon', efforts: [], defaultEffort: null, tiers: [] }]
+      w.adapters.set(acp.tool, acp)
       w.store.projects.setProjectTrusted(w.target.id, true)
       const orch = await w.mgr.assistantSlot.assistant()
-      for (const extra of [{ worktree: true }, { tool: 'claude' }, { difficulty: 'light' }, { name: 'Lexer' }, { lsp: true }]) {
+      const r = await createTool(orch.id, { task: 'port the lexer', project: w.target.name, tool: acp.tool, model: 'neon' })
+      if (r.text.startsWith('No session yet')) w.mgr.inputs.respondApproval(orch.id, agentCard(orch.id)!.requestId, 'allow')
+      else expect(r.text).toContain(` in ${w.target.name}, at the top level of that project. `)
+      await w.until(() => there().length === 1)
+      expect(there()[0]).toMatchObject({ tool: acp.tool, model: 'neon', askedBy: orch.id })
+    })
+
+    it('takes none of create_sub\'s worktree, difficulty, name or lsp: create is refused with them and starts nothing', async () => {
+      w.store.projects.setProjectTrusted(w.target.id, true)
+      const orch = await w.mgr.assistantSlot.assistant()
+      for (const extra of [{ worktree: true }, { difficulty: 'light' }, { name: 'Lexer' }, { lsp: true }]) {
         expect((await createTool(orch.id, { task: 'port the lexer', project: w.target.name, ...extra })).text).toMatch(/^Wrong arguments for sessions create\./)
       }
       expect(there()).toEqual([])

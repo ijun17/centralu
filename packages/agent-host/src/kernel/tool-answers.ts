@@ -26,6 +26,8 @@ export function issuesText(error: z.ZodError): string {
   return error.issues.map((i) => `${i.path.join('.') || '(args)'}: ${i.message}`).join('; ')
 }
 
+export const wrongArguments = (what: string, issues: string): string => `Wrong arguments for ${what}: ${issues}. Nothing ran.`
+
 const authorLine = (text: string | undefined): string => oneLineText((text ?? '').split('\n')[0]?.trim() ?? '', 200)
 
 function argsOf(t: AppToolSpec): string {
