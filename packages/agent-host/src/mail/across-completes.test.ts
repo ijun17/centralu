@@ -14,6 +14,7 @@ describe('completes: an answered address is the session the sender named (#2703)
     ['a short id, completed', at(HUB, '68310000'), at(HUB, FULL), true],
     ['a short id in capitals, completed as resolve reads it', at(HUB, '6831000A'), at(HUB, '6831000a-0000-4000-8000-000000000000'), true],
     ["a machine's short id, completed under the same machine", at(HUB, 'm2.68310000'), at(HUB, `m2.${FULL}`), true],
+    ["a bare short id, completed on the machine the hub found it on (#2898)", at(HUB, '68310000'), at(HUB, `m2.${FULL}`), true],
     ['the same address', at(HUB, 'person'), at(HUB, 'person'), true],
     ['a full id in capitals, answered in small letters', at(HUB, FULL.toUpperCase()), at(HUB, FULL), true],
     ['the person, made another session', at(HUB, 'person'), at(HUB, 'person-x'), false],

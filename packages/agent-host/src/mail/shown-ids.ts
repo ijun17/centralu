@@ -57,7 +57,7 @@ export function completes(named: string, full: string): boolean {
   if (a?.kind !== 'session' || b?.kind !== 'session' || a.host !== b.host) return false
   const [aOn, aId] = machineAndId(a.sessionId)
   const [bOn, bId] = machineAndId(b.sessionId)
-  return aOn === bOn && idCompletes(aId, bId)
+  return (aOn === bOn || (aOn === '' && MACHINE_ID_RE.test(bOn.slice(0, -1)))) && idCompletes(aId, bId)
 }
 
 function machineAndId(sessionId: string): [string, string] {

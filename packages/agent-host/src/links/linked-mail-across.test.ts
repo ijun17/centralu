@@ -567,9 +567,12 @@ describe('a session id in either form, on either side (#2898)', () => {
     await eventually(() => ['m1', 'm2'].every((m) => hub.links.get(m)?.takesMail === true))
     await eventually(() => machine.hubs.mailHubs().length === 1)
     await eventually(() => (hub.links.get('m2')?.lastKnown('sessions') ?? []).length >= 1)
-    const r = await tool(machine, W1, 'send', { to: sid('w2').slice(0, 8), text: 'by the bare id', kind: 'note' })
-    expect(r.text).toMatch(/^Sent /)
+    const label = machine.hubs.mailHubs()[0]!.label
+    const r = await tool(machine, W1, 'send', { to: sid('w2').slice(0, 8), text: 'which branch?', kind: 'ask' })
+    expect(r.text).toContain(`(${label}.m2.${sid('w2').slice(0, 8)})`)
     expect(second.store.mailbox.messages.recipient(idOf(r), at(second, sid('w2')))).toBeDefined()
+    expect((await tool(second, sid('w2'), 'reply', { mailId: idOf(r), kind: 'answer', text: 'main' })).text).toMatch(/^Answered /)
+    await eventually(() => machine.store.mailbox.messages.recipient(idOf(r), at(hub, `m2.${sid('w2')}`))?.settled === 'answered')
   })
 
   it("a machine's session is told no session has an id that neither it nor its hub knows, in whatever form it typed it", async () => {
