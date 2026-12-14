@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { addSessionPanels, newSession, setup } from './project-screen.js'
 import { screenshots, useScheme } from './screenshots.js'
@@ -171,11 +171,20 @@ export function sessionLookTests() {
     await newSession(page, 'alpha')
     await useScheme(page, 'dark')
     const folder = info.outputPath('shots')
-    await screenshots(page, 'sidebar', folder)
+    const shot: [string | null, string][] = []
+    const watched = new Proxy(page, {
+      get: (target, key) =>
+        key === 'screenshot'
+          ? async (o: { path: string }) => (shot.push([await target.locator('html').getAttribute('data-theme-base'), basename(o.path)]), target.screenshot(o))
+          : Reflect.get(target, key, target),
+    })
+    await screenshots(watched, 'sidebar', folder)
+    expect(shot).toEqual([
+      ['dark', 'sidebar-dark.png'],
+      ['light', 'sidebar-light.png'],
+    ])
     expect(readdirSync(folder).sort()).toEqual(['sidebar-dark.png', 'sidebar-light.png'])
-    const [dark, light] = ['dark', 'light'].map((s) => readFileSync(join(folder, `sidebar-${s}.png`)))
-    expect(dark!.subarray(1, 4).toString()).toBe('PNG')
-    expect(dark!.equals(light!)).toBe(false)
+    expect(readFileSync(join(folder, 'sidebar-light.png')).subarray(1, 4).toString()).toBe('PNG')
     await expect(page.locator('html')).toHaveAttribute('data-theme-base', 'dark')
   })
 
