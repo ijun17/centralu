@@ -37,9 +37,9 @@ export const DECLARATIONS: readonly Declaration<ToolsContext>[] = [
     handler: async (_p: unknown, { adapters, signIns, toolRegistry }) => Promise.all(
         [...adapters.values()].map(async (a) => {
           const d = await toolRegistry.detect(a)
-          const { installed, loggedIn, detail } = d
-          const shape = setupOf(d)
-          signIns?.detected(a.tool, shape)
+          const { installed, detail } = d
+          const shape = signIns?.detected(a.tool, setupOf(d), d.signInStamp) ?? setupOf(d)
+          const loggedIn = d.loggedIn && shape.state !== 'signed_out'
           return { ...a.descriptor, installed, loggedIn, detail, setup: shape, deletesConversation: !!a.deleteExternalConversation }
         }),
       ),

@@ -114,7 +114,7 @@ type NormalizedEvent =
   | { type: 'update_apply_request'; requestId }                 // #665: an agent's "Apply now"; each window answers with updates.answerApply: its verdict, and (additive) its shell's `relaunch` answer and `windowVersion`, which a host that knows them judges by `applyVerdict`; an older window's verdict is taken as it is
   | { type: 'update_apply_go';  requestId, ticket }             // #665: only the window holding ticket relaunches: updates.reportApply started, then the outcome
   | { type: 'agent_versions';   status: AgentVersions }         // #297: { installed: {tool: version|null}, autoApply (defaults to true), checkedAt }
-  | { type: 'tool_setup';       tool, setup: ToolSetup }         // #59: an install's progress and end, a sign-in's start and end, a session that found the tool signed out; never the sign-in address
+  | { type: 'tool_setup';       tool, setup: ToolSetup }         // #59: an install's progress and end, a sign-in's start and end, a session or a usage read that found the tool signed out (#2903); never the sign-in address
   | { type: 'fs_changed';       projectId, dirs: string[] }     // #34
   | { type: 'themes_changed' }                                // #312: a file in <data>/themes changed — re-read themes.list
   | { type: 'prefs_changed' }                                 // #1306: the screen preferences changed (a window, or the Assistant) — re-read prefs.get

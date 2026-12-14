@@ -161,6 +161,24 @@ describe('agents.usage: limits and prompt cache figures', () => {
     }
   })
 
+  it('a usage read refused as signed out tells the person once and makes agents.detect say signed out until the sign-in changes (#2903)', async () => {
+    let stamp = 'signed-in-at-1'
+    Object.assign(adapter, {
+      detect: async () => ({ tool: 'claude', installed: true, loggedIn: true, detail: 'fake', signInStamp: stamp }),
+      listUsage: async () => Promise.reject(Object.assign(new Error('Claude Code is not signed in.'), { code: 'not_logged_in' })),
+    })
+    const lost: unknown[] = []
+    mgr.mail.view.hooks.set({ sessionGone: () => undefined, sessionChanged: () => undefined, signInLost: (tool, words) => void lost.push([tool, words]) })
+    const host = createRpcHandler(mgr, new Map([['claude', adapter]]), { signIns: mgr.signIns })
+    const claude = async () => ((await host('agents.detect', {})) as { name: string; loggedIn: boolean; setup?: { state: string } }[]).find((t) => t.name === 'claude')
+    expect(await claude()).toMatchObject({ loggedIn: true, setup: { state: 'ready' } })
+    expect(await host('agents.usage', { tool: 'claude' })).toMatchObject({ supported: false })
+    expect(await claude()).toMatchObject({ loggedIn: false, setup: { state: 'signed_out' } })
+    expect(lost).toEqual([['claude', { label: 'Claude Code', step: 'Run x login in a terminal.', by: 'usage' }]])
+    stamp = 'signed-in-at-2'
+    expect(await claude()).toMatchObject({ loggedIn: true, setup: { state: 'ready' } })
+  })
+
   it('does not say a tool with no adapter reports no limits: nothing is known about it, so it is unknown (#1616)', async () => {
     const r = await rpc('agents.usage', { tool: 'cursor' })
     expect(r).toMatchObject({ supported: false, reason: 'cursor does not support usage queries', usage: null })

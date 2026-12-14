@@ -37,10 +37,12 @@ describe('modelRejection', () => {
     expect(modelRejection(plain, null)).toBeNull()
     expect(modelRejection(plain, 'other')).toBeNull()
     expect(modelRejection(bad(plain), 'other')?.model).toBe('gpt-5.5')
-    for (const kind of ['usageLimitExceeded', 'contextWindowExceeded', 'unauthorized', { httpConnectionFailed: { httpStatusCode: 400 } }]) {
+    for (const kind of ['usageLimitExceeded', 'contextWindowExceeded', { httpConnectionFailed: { httpStatusCode: 400 } }]) {
       expect(modelRejection(bad(plain), kind)).toBeNull()
       expect(turnError(bad(plain), kind)).toMatchObject({ retryable: true })
     }
+    expect(modelRejection(bad(plain), 'unauthorized')).toBeNull()
+    expect(turnError(bad(plain), 'unauthorized')).toMatchObject({ code: 'not_logged_in', retryable: false })
     expect(turnError(plain, 'badRequest')).toMatchObject({ retryable: false, data: { reason: 'model_rejected', model: 'gpt-5.5' } })
   })
 

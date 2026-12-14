@@ -1,12 +1,13 @@
-import { existsSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AdapterCapabilities, ToolDescriptor } from '@cc/protocol'
 import { whichTool } from '../../env-path.js'
 import { toolCommand } from '../../tool-launch.js'
 import { execTool } from '../../tool-run.js'
 import { installedCliVersion } from '../../kernel/cli-version.js'
-import type { AgentAdapter, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
+import type { AgentAdapter, AgentProcess, AgentSpawnSpec, CreateSessionOpts, DetectResult, EventSink, SessionHandle } from '../contract.js'
 import { withCodexClient } from './short-lived.js'
+import { CODEX_DESCRIPTOR } from './descriptor.js'
 import { codexHome } from './home.js'
 import { codexApiUrl } from './api-url.js'
 import { lastCompactSummary as rolloutLastCompactSummary } from './rollout.js'
@@ -29,9 +30,14 @@ type MissingVerbosity = Exclude<Verbosity, (typeof CODEX_VERBOSITIES)[number]>
 const _allVerbositiesListed: MissingVerbosity extends never ? true : never = true
 void _allVerbositiesListed
 
+function signInFileStamp(path: string): string | undefined {
+  const stat = statSync(path, { throwIfNoEntry: false })
+  return stat ? String(stat.mtimeMs) : undefined
+}
+
 export class CodexAdapter implements AgentAdapter {
   readonly tool = 'codex' as const
-  constructor(private readonly deps: { git: SandboxGit }) {}
+  constructor(private readonly deps: { git: SandboxGit; spawn?: (spec: AgentSpawnSpec) => AgentProcess }) {}
   apiUrl(): Promise<string> {
     return codexApiUrl()
   }
@@ -39,13 +45,7 @@ export class CodexAdapter implements AgentAdapter {
   readonly contextAtRequest = true
   readonly surface = CODEX_SURFACE
 
-  readonly descriptor: ToolDescriptor = {
-    name: 'codex',
-    label: 'Codex',
-    mark: 'X',
-    install: 'npm i -g @openai/codex',
-    login: 'codex login',
-  }
+  readonly descriptor: ToolDescriptor = CODEX_DESCRIPTOR
 
   readonly capabilities: AdapterCapabilities = {
     approvals: true,
@@ -79,12 +79,14 @@ export class CodexAdapter implements AgentAdapter {
     try {
       const { stdout } = await execTool('codex', ['--version'], { timeoutMs: 5000 })
       const version = `${stdout.trim()} · ${path ?? 'PATH'}`
-      const loggedIn = existsSync(join(codexHome(), 'auth.json'))
+      const signInStamp = signInFileStamp(join(codexHome(), 'auth.json'))
+      const loggedIn = signInStamp !== undefined
       return {
         tool: 'codex',
         installed: true,
         loggedIn,
         detail: loggedIn ? version : `${version} · login required`,
+        ...(signInStamp === undefined ? {} : { signInStamp }),
       }
     } catch {
       return {
@@ -115,7 +117,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async listUsage() {
-    return readCodexUsage(toolCommand('codex'))
+    return readCodexUsage(toolCommand('codex'), this.deps.spawn)
   }
 
   async listModels() {

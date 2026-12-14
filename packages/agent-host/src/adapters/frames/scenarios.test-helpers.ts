@@ -383,6 +383,15 @@ export const SCENARIOS: readonly Scenario[] = [
     async run() {},
   },
   {
+    name: 'sign-in-revoked',
+    tools: ['codex'],
+    presetFor: { codex: 'auto' },
+    async run(d) {
+      await d.adapter.listUsage?.().catch(() => {})
+      await turn(d, 'Reply with exactly: hello')
+    },
+  },
+  {
     name: 'basic',
     tools: ANY_TOOL,
     presetFor: { claude: 'ask', opencode: 'auto', codex: 'auto' },

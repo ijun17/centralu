@@ -26,7 +26,7 @@ import { parseSleepSetting, SessionSleeper, sleepOverrideFrom, storedSleepSettin
 import { setupOf, ToolSignIns } from '../tool-sign-ins.js'
 import { worktreesFolder } from '../data-dir.js'
 import type { MachineInfo, NormalizedEvent, ToolName } from '@cc/protocol'
-import { autoContinueOf, autoCompactOf } from '@cc/protocol'
+import { autoContinueOf, autoCompactOf, signInStep } from '@cc/protocol'
 import { labelOf } from './transcript-view.js'
 import { askChange } from './change-card.js'
 import { levelsAllowed } from './levels.js'
@@ -433,7 +433,23 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
   })
   const externals = new ExternalConversations(parts, modules)
   const record = new SessionRecord(parts, modules)
-  const toolQueries = new ToolQueries(parts, modules)
+  const signIns = new ToolSignIns(
+    deps.emit,
+    (sessionId) => table.sessionInfo(sessionId)?.tool,
+    async (tool) => {
+      const adapter = adapters.get(tool)
+      if (!adapter) return null
+      const found = await toolRegistry.detect(adapter)
+      return { label: adapter.descriptor.label, setup: setupOf(found), ...(found.signInStamp === undefined ? {} : { signInStamp: found.signInStamp }) }
+    },
+    (tool, by, since) => {
+      const adapter = adapters.get(tool)
+      if (!adapter) return
+      const step = signInStep(adapter.descriptor, adapter.setup ? 'centralu' : 'terminal')
+      modules().mail.view.hooks.peek()?.signInLost?.(tool, { label: adapter.descriptor.label, step, by }, since)
+    },
+  )
+  const toolQueries = new ToolQueries(parts, modules, signIns)
   const archive = wireArchive({ host: parts, modules, housekeepingTexts: deps.texts.housekeeping })
   const restartPolicy = new RestartPolicy(parts)
   const worktree = wireWorktree({ host: parts, modules })
@@ -449,10 +465,6 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     readAfterMinutes: () => parseSleepSetting(store.settings.appSetting(SLEEP_AFTER_KEY)),
     writeAfterMinutes: (minutes) => store.settings.setAppSetting(SLEEP_AFTER_KEY, storedSleepSetting(minutes)),
     overrideMs: sleepOverrideFrom(deps.sleepAfterMs),
-  })
-  const signIns = new ToolSignIns(deps.emit, (sessionId) => table.sessionInfo(sessionId)?.tool, async (tool) => {
-    const adapter = adapters.get(tool)
-    return adapter ? { label: adapter.descriptor.label, setup: setupOf(await toolRegistry.detect(adapter)) } : null
   })
   out.hear((e) => sleeper.observe(e))
   out.hear((e) => signIns.observe(e))

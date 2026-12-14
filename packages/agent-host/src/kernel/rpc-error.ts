@@ -30,6 +30,8 @@ export const reasonWord = (v: unknown): string | null => (typeof v === 'string' 
 
 export const refusedReason = (err: unknown): string | null => reasonWord(asObj(asObj(err).data).reason)
 
+export const isSignedOut = (err: unknown): boolean => asObj(err).code === 'not_logged_in'
+
 export function refusedWith<F extends { reason: string }>(sentence: string, fact: F): RpcError {
   return rpcError(sentence, 'refused', { data: fact })
 }

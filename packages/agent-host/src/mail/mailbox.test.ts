@@ -190,7 +190,7 @@ describe('mail to a session whose tool is signed out here (owner, #2813)', () =>
       text: 'Claude Code is signed out on this computer, so "beta" (b2222222) cannot read mail now; nothing was sent or kept. The person signs it in; to tell them: mail(action="send", args={to: "person", kind: "note", text: "…"}).',
       isError: true,
     })
-    expect(detects).toEqual([false])
+    expect(detects).toEqual([true, false])
     expect(w.store.mailbox.messages.feedOf(at(B), { limit: 1 })).toEqual([])
   })
 
@@ -201,7 +201,7 @@ describe('mail to a session whose tool is signed out here (owner, #2813)', () =>
     signIns.observe(outFor(B))
     expect((await w.tool(A, 'send', { to: B, text: 'Ready now?', kind: 'ask' })).isError).toBeFalsy()
     expect((await w.tool(A, 'send', { to: B, text: 'And now?', kind: 'ask' })).isError).toBeFalsy()
-    expect(detects).toEqual([true])
+    expect(detects).toEqual([true, true])
   })
 
   it('goes again once a turn of the tool completes, and mail to the person is never held for it', async () => {
@@ -211,7 +211,7 @@ describe('mail to a session whose tool is signed out here (owner, #2813)', () =>
     expect((await w.tool(A, 'send', { to: 'person', text: 'FYI', kind: 'note' })).isError).toBeFalsy()
     signIns.observe({ type: 'turn_complete', sessionId: C })
     expect((await w.tool(A, 'send', { to: B, text: 'Ready?', kind: 'ask' })).isError).toBeFalsy()
-    expect(detects).toEqual([])
+    expect(detects).toEqual([true])
   })
 })
 

@@ -11,6 +11,8 @@ import {
 import { ownLimits, type AgentAdapter, type LocalUsage, type SessionHandle } from '../adapters/contract.js'
 import type { Store } from '../dev-services/store.js'
 import { withTimeout } from '../timing.js'
+import { isSignedOut } from '../kernel/rpc-error.js'
+import type { ToolSignIns } from '../tool-sign-ins.js'
 import { isFromTheFuture } from '../kernel/usage-clock.js'
 import { liveTools, type SessionCore } from './session-core.js'
 import { LimitReads, type LimitsRead } from './limit-reads.js'
@@ -46,6 +48,7 @@ export class ToolQueries {
   constructor(
     private readonly host: ToolQueriesHost,
     private readonly modules: () => Pick<SessionsModules, 'usage'>,
+    private readonly signIns?: Pick<ToolSignIns, 'usageRead'>,
   ) {}
 
   private readonly commandCache = new Map<string, CommandInfo[]>()
@@ -115,8 +118,11 @@ export class ToolQueries {
     if (kept) return 'failure' in kept ? failedAnswer(kept.failure) : answered(kept.read)
 
     try {
-      return await answered(await this.limits.read(tool, adapter.listUsage.bind(adapter)))
+      const read = await this.limits.read(tool, adapter.listUsage.bind(adapter))
+      this.signIns?.usageRead(tool, 'read')
+      return await answered(read)
     } catch (err) {
+      this.signIns?.usageRead(tool, isSignedOut(err) ? 'refused' : 'failed')
       return failedAnswer(errorMessage(err))
     }
   }

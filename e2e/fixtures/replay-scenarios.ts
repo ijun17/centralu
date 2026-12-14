@@ -616,6 +616,8 @@ const NOT_PLAYED: Record<string, string> = {
   'codex/centralu-compact-real': 'the host starts the compaction (thread/compact/start) after the agent calls Centralu\'s compact_self, and a replay host never serves that call (the bridge is the recording host\'s); playing it would mean typing /compact, which draws a bubble the real session never draws, and the host-started compaction would go unexercised',
   'codex/goal-set':
     "no turn runs: the person's two steps are /goal commands, which the adapter sends as thread/goal/set and thread/goal/clear and answers in the chat with confirmation lines of its own words, which the recording does not hold, and the goal is cleared before Codex starts a turn for it; the adapter replay test plays it and checks the goal listed as background work, then gone",
+  'codex/sign-in-revoked':
+    "its first process is a usage read the host starts on its own, not a session's, and the replay host gives a session one process; its turn then ends in the sign-in refusal, whose screen is the failed scenario's error mark, and the adapter replay test plays both processes to not_logged_in",
   'codex/rate-limited':
     "its turn ends in the 429 error the host retries after 30 s, so a replay would end the session before that retry starts a turn the recording does not hold; the screen it would leave is the failed scenario's error mark, and the adapter replay test and turn-continue.test play it to that error and the retry notice's words",
 }
