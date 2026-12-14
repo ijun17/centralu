@@ -22,6 +22,7 @@ export type { AppSessionKey, LinkedApprove } from './session-apps.js'
 export type { AppUpkeepMethod, AppUpkeepTexts } from './app-upkeep-flow.js'
 export type { AttachRefused, AttachTexts, NotAttachable } from './app-access.js'
 export type { BrokerHost } from './external/desk.js'
+export type { MakeProject } from './external/app-folders.js'
 export type { InlineViews } from './inline-views.js'
 export type { LinkedAppCalls } from './linked-app-calls.js'
 

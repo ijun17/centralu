@@ -282,9 +282,10 @@ describe('a user-folder app becomes a project in place', () => {
     expect(rt.resolve(old)).toEqual(old)
   })
 
-  it('one that appears later (an approved MCP server) follows, without a restart', async () => {
+  it('one that appears later (an older build wrote it) follows, without a restart', async () => {
     adoption.watch()
-    rt.installUserApp({ id: 'server-x', name: 'Server X', description: 'd', server: { command: 'npx', args: ['x'] } })
+    plantUserApp('server-x')
+    rt.refresh()
     await expect.poll(() => rt.list().find((a) => a.appId === 'server-x')?.root).toBe(true)
   })
 })

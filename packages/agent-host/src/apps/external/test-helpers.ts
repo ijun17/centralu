@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { MANIFEST_FILE, MANIFEST_VERSION } from './manifest.js'
-import { appsFolderOf } from './placement.js'
+import { USER_APPS_PARTS } from './discovery.js'
 import type { AgentTokens, AppRunListed, AppRunRow, RunLedger } from './runs.js'
 import type { BrokerHost } from './desk.js'
 import { eventually } from '../../../../../tooling/test-timing.js'
@@ -33,7 +33,7 @@ export function plantApp(
 export const IMPORTS_FILE = 'app-imports.json'
 
 export function plantImportedApp(dataRoot: string, id: string, over: Record<string, unknown> = {}): string {
-  const dir = plantApp(appsFolderOf(dataRoot, null), id, over)
+  const dir = plantApp(join(dataRoot, ...USER_APPS_PARTS), id, over)
   writeImportMark(dataRoot, id, dir)
   return dir
 }

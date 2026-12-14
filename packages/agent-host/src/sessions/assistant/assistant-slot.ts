@@ -30,12 +30,16 @@ export class AssistantSlot {
 
   constructor(
     private readonly host: AssistantSlotHost,
-    private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail'>,
+    private readonly modules: () => Pick<SessionsModules, 'apps' | 'mail' | 'projects'>,
   ) {
     this.proposals = new AssistantProposals(
       host.store.settings,
       () => this.host.appsHub?.rt,
       (...a) => this.modules().apps.proposedMcpServerNameError(...a),
+      async (name, fill) => {
+        const made = await this.modules().projects.creation.createProject(name, undefined, undefined, fill)
+        return { id: made.id, path: made.path }
+      },
       () => this.host.emit({ type: 'assistant_proposals_changed' }),
     )
   }
@@ -66,7 +70,7 @@ export class AssistantSlot {
   }
 
   async resolveMcpProposal(name: string, approve: boolean): Promise<{ ok: boolean; error?: string }> {
-    return this.afterProposal(this.proposals.resolveMcpProposal(name, approve))
+    return this.afterProposal(await this.proposals.resolveMcpProposal(name, approve))
   }
 
   private async afterProposal({ restart, ...result }: ProposalOutcome): Promise<{ ok: boolean; error?: string }> {

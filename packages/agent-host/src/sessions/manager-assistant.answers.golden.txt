@@ -375,7 +375,7 @@ Example: sessions(action="model", args={sessionId: "s2", effort: "high"})
 
 ## assistant skills — propose -> approve -> load into prompt (#71) > an MCP server proposal lands as the person's card, and a command is not a tool by its own name (#512)
 > centralu {"action":"propose_mcp_server","args":{"name":"playwright","command":"npx","args":["-y","@playwright/mcp"]}}
-< Proposed the "playwright" MCP server. An approval card appeared on screen, and once the person approves it, that server becomes a user-folder app and this session restarts; after the restart, the conversation continues and the app tool reaches the new tools as "playwright". It is not installed until approved.
+< Proposed the "playwright" MCP server. An approval card appeared on screen, and once the person approves it, that server becomes a root app (a new project in the projects folder); the app tool reaches the new tools as "playwright". It is not installed until approved.
 > propose_skill {"name":"other","content":"x"}
 <! No tool "propose_skill" in Centralu. The tools you have: mail, sessions, app, centralu.
 

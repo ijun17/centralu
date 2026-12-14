@@ -1,5 +1,7 @@
 ## projects.create > makes an empty folder in ~/Centralu, making ~/Centralu when it is missing, and registers it
 
+## projects.create > fills the folder before it is registered, and a fill that fails leaves no folder and no project (#2885)
+
 ## projects.create > registers an empty folder as trusted, so its first session reads the project settings (#655)
 
 ## projects.create > registering a folder already in the list leaves its trust as it was (#655)

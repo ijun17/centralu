@@ -10,7 +10,7 @@ import { memoryCapabilityBook } from './capabilities.js'
 import type { AppCheckReport } from './check.js'
 import { AppCalls, type AppCallOptions, type ApproveCall } from './app-calls.js'
 import { checkApp } from './app-check.js'
-import { appTrashEntry, installUserApp, moveToAppTrash, removeUserApp, type FoldersHost, type UserAppSpec } from './app-folders.js'
+import { appTrashEntry, installRootApp, moveToAppTrash, removeUserApp, type FoldersHost, type MakeProject, type ServerAppSpec } from './app-folders.js'
 import { AppLifecycle } from './app-lifecycle.js'
 import { ChangeReflector } from './change-reflector.js'
 import { ErrorLog } from './error-log.js'
@@ -307,8 +307,8 @@ export class ExternalApps {
     this.appsChanged()
   }
 
-  installUserApp(spec: UserAppSpec): ExternalAppInfo {
-    return installUserApp(this.folderHost, spec)
+  installRootApp(spec: ServerAppSpec, makeProject: MakeProject): Promise<ExternalAppInfo> {
+    return installRootApp(this.folderHost, spec, makeProject)
   }
 
   async check(ref: AppRef): Promise<AppCheckReport> {
@@ -340,6 +340,8 @@ export class ExternalApps {
       disposed: () => this.disposed,
       deps: this.deps,
       rescanUser: () => this.rescanUser(),
+      refresh: () => this.refresh(),
+      rootEntry: (appId) => [...this.scopes.values()].flatMap(({ apps }) => [...apps.values()]).find((e) => e.found.root === true && e.ref.appId === appId),
       find: (ref) => this.find(ref),
       require: (ref) => this.require(ref),
       info: (e) => this.info(e),

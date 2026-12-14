@@ -72,8 +72,8 @@ export const APPS = [
     name: 'propose_mcp_server',
     about:
       'Proposes installing an MCP server to the person, when a capability like browser automation (Playwright) is needed. ' +
-      'It installs nothing itself. If the person approves, that server becomes a user-folder app and ' +
-      'this session restarts; after the restart, the app tool reaches its tools.',
+      'It installs nothing itself. If the person approves, that server becomes a root app (a new project in the projects folder); ' +
+      'the app tool reaches its tools.',
     args: z.object({
       name: z.string().describe('Server name (for example, playwright): lowercase letters, digits and hyphens, 32 characters or fewer. Becomes the tool prefix.'),
       command: z.string().describe('The command to run (for example, npx).'),
@@ -83,6 +83,6 @@ export const APPS = [
     proposed: (a) => ({ name: a.name.trim(), command: a.command.trim(), args: a.args, why: a.why }),
     lacking: (p) => (p.name && p.command ? null : 'Give name and command: a proposal cannot be made without knowing what to start and how.'),
     send: (proposals, p) => proposals.proposeMcpServer(p),
-    words: (p) => ({ what: `the "${p.name}" MCP server`, approved: 'that server becomes a user-folder app', after: `the app tool reaches the new tools as "${p.name}"`, until: 'It is not installed until approved.' }),
+    words: (p) => ({ what: `the "${p.name}" MCP server`, approved: 'that server becomes a root app (a new project in the projects folder)', after: `the app tool reaches the new tools as "${p.name}"`, until: 'It is not installed until approved.' }),
   }),
 ]

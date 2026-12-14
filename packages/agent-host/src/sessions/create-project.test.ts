@@ -67,6 +67,21 @@ describe('projects.create', () => {
     expect(events.some((e) => e.type === 'projects_changed')).toBe(true)
   })
 
+  it('fills the folder before it is registered, and a fill that fails leaves no folder and no project (#2885)', async () => {
+    const seen: string[] = []
+    const made = await mgr.projects.creation.createProject('db', undefined, undefined, (path) => {
+      seen.push(...readdirSync(path), String(store.projects.listProjects().length))
+      writeFileSync(join(path, 'centralu.app.json'), '{}')
+    })
+    expect(seen).toEqual(['0'])
+    expect(readdirSync(made.path)).toEqual(['centralu.app.json'])
+    await expect(mgr.projects.creation.createProject('broken', undefined, undefined, () => {
+      throw new Error('disk full')
+    })).rejects.toThrow('disk full')
+    expect(existsSync(join(centralu, 'broken'))).toBe(false)
+    expect(store.projects.listProjects().map((p) => p.name)).toEqual(['db'])
+  })
+
   it('registers an empty folder as trusted, so its first session reads the project settings (#655)', async () => {
     const info = (await rpc('projects.create', { name: 'game' })) as { id: string; path: string; trusted: boolean }
     expect(info.trusted).toBe(true)

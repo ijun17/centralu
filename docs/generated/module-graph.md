@@ -11,9 +11,9 @@ The window layer owns each method's declared rights; the judging is the transpor
 |---|---|---|
 | apps | base/agents | 6 |
 | apps | base/kernel | 31 |
-| apps | base/lifecycle | 12 |
+| apps | base/lifecycle | 11 |
 | apps | base/link | 14 |
-| apps | base/os | 19 |
+| apps | base/os | 17 |
 | apps | base/store | 7 |
 | apps | base/transport | 4 |
 | apps | mail | 3 |
@@ -315,7 +315,7 @@ other's port is no cycle.
 | apps | projects/workspace port | 1 |
 | apps | sessions port | 3 |
 | apps | window | 2 |
-| apps port | apps | 19 |
+| apps port | apps | 20 |
 | base/agents | base/kernel | 58 |
 | base/agents | base/lifecycle | 21 |
 | base/agents | base/os | 43 |

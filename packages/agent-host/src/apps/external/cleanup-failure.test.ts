@@ -2,7 +2,6 @@ import { chmodSync, existsSync, mkdirSync, utimesSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppHandover, STAGING_REL, discard } from './handover.js'
-import { placeAppFolder } from './placement.js'
 import { AppVersions, VERSIONS_KEPT } from './versions.js'
 import { removeTree, tempRoot } from '../../temp-dir.test-helpers.js'
 
@@ -104,17 +103,6 @@ describe('versions', () => {
     writeFileSync(locked, 'x')
     chmodSync(locked, 0)
     expect(() => versions.capture('app', app, 'x')).toThrow(/EACCES/)
-    expect(logged.join('\n')).toMatch(/EBUSY/)
-  })
-})
-
-describe('placing an app folder', () => {
-  it('a failed fill reports its own error when the half-written folder cannot be removed', () => {
-    const fill = (staging: string) => {
-      mkdirSync(staging)
-      throw new Error('could not write the app')
-    }
-    expect(() => placeAppFolder(dataRoot, null, 'x', fill, busy)).toThrow('could not write the app')
     expect(logged.join('\n')).toMatch(/EBUSY/)
   })
 })

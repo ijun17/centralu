@@ -82,7 +82,7 @@ visibility is not read as the default: the side that is wrong stays closed.
   windows hear them again (`session_created`) in the same run. A folder whose manifest is invalid or names another id (a backup copy) is not moved: it stays
   listed with its reason, as today. Copies leave the old key's state for a previous
   build during a swap (`user-app-adoption.ts`, [plans/root-apps.md](../plans/root-apps.md) §4). One that
-  appears later, such as an approved MCP server, is registered the same way while the host runs.
+  appears later (one an older build wrote) is registered the same way while the host runs.
   **The old key still reaches it:** a call or any other request by `user/<id>` (an older window during
   a swap, a stored name, a script) resolves to the project's root app (`ExternalApps.resolve`, which
   every runtime method taking a key reads first), with that app's trust and rules, while the user
@@ -117,10 +117,15 @@ visibility is not read as the default: the side that is wrong stays closed.
   folder, when (no session that could bring the project back left in the archive, no other project at the folder), where to, that nothing is deleted and
   what putting it back is; a host without the call leaves the mark deciding, and a project that stays keeps "The folder on disk
   is left alone." (`features/project/deleteNote.ts`).
-- An MCP server approved through `propose_mcp_server` becomes a **user-folder app with no screen**
-  (a manifest only). Its calls go through the same path as every app's, are recorded, and can be
-  removed. Servers approved earlier are moved over when the host starts; moving them again changes
-  nothing (#152).
+- An MCP server approved through `propose_mcp_server` becomes a **root app with no screen** (#2885, owner
+  decision on #2692): a new project made in the default projects folder (`<projects home>/<id>`, trusted, as
+  `create_project` makes one) holding only its `centralu.app.json`, never a folder in the data folder
+  (`installRootApp`, `apps/external/app-folders.ts`). A folder of that name already there refuses the approval and
+  is left alone, with `create_project`'s own sentence; the same server approved again is the app already made. A name Windows
+  keeps for a device (`con`, `nul`, `com1`, …) is refused when it is proposed, on every machine. Its calls go through the same path as
+  every app's, are recorded, and can be removed. Servers approved before apps existed are made root apps the same
+  way when the host starts; one already made is not made again (#152). One an earlier build placed in the data
+  folder stays where adoption registered it.
 - The proposal itself waits in `assistant_mcp_proposals` until the person answers. Every change to
   that list (and to the skill proposal list) is announced by the host with
   `assistant_proposals_changed`, sent after the write, and the screen re-reads on it: not on the

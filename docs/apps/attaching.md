@@ -31,7 +31,7 @@ them), and giving the Assistant every trusted project's root app (#1141) meant t
 ten projects that are apps. A rule that gives a session apps by a count that grows on its own (projects) is not
 added to decision 4; such apps are reached on demand ([other-projects-apps.md](other-projects-apps.md)). What it is
 given is bounded by things the person set up for that session: its own project's apps, and
-for the Assistant the user folder, where an MCP server the person approved for it lands (A-7). Measured with the template's app
+for the Assistant the user folder (an MCP server the person approved for it is a root app since #2885, which it reaches on demand like any trusted root app, A-7). Measured with the template's app
 (two agent tools and the host's `run_status`), with 0, 3 and 10 trusted root apps: given to the
 Assistant as servers, Codex 6,800 / 9,179 / 14,733 characters and 11 / 20 / 41 tools, Claude 6,800 / 7,004 / 7,483 (the
 names alone); reached on demand, the same 6,800 in every case (`sessions/assistant-app-cost.test.ts`,

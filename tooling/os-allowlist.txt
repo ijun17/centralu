@@ -95,8 +95,6 @@ packages/agent-host/src/apps/external/limits.test.ts
 packages/agent-host/src/apps/external/mediation.test.ts
 packages/agent-host/src/apps/external/notices.test.ts
 packages/agent-host/src/apps/external/notices.ts
-packages/agent-host/src/apps/external/placement.test.ts
-packages/agent-host/src/apps/external/placement.ts
 packages/agent-host/src/apps/external/private-json-file.test.ts
 packages/agent-host/src/apps/external/private-json-file.ts
 packages/agent-host/src/apps/external/reload.test.ts

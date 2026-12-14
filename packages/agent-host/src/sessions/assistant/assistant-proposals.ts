@@ -1,5 +1,5 @@
-import { errorMessage } from '@cc/protocol'
-import type { ExternalApps, HostApps } from '../../apps/port.js'
+import { errorMessage, folderNameError } from '@cc/protocol'
+import type { ExternalApps, HostApps, MakeProject } from '../../apps/port.js'
 import type { SettingsRecords } from '../../dev-services/store/settings.js'
 import { readJsonObjects } from '../../kernel/json.js'
 
@@ -24,6 +24,7 @@ export type Skill = { name: string; content: string; why?: string }
 export type ProposalRefused =
   | { why: 'serverName'; error: string }
   | { why: 'installed' | 'skillExists' | 'pending'; name: string }
+  | { why: 'folderName'; name: string }
   | { why: 'skillName' | 'empty' }
   | { why: 'tooLong'; length: number; max: number }
   | { why: 'full'; max: number }
@@ -44,6 +45,7 @@ export class AssistantProposals {
     private readonly store: Pick<SettingsRecords, 'appSetting' | 'setAppSetting' | 'deleteAppSetting' | 'list'>,
     private readonly apps: () => ExternalApps | undefined,
     private readonly proposedMcpServerNameError: HostApps['proposedMcpServerNameError'],
+    private readonly makeProject: MakeProject,
     private readonly changed: () => void = () => {},
   ) {}
 
@@ -58,6 +60,7 @@ export class AssistantProposals {
   proposeMcpServer(spec: McpProposal): ProposalAnswer {
     const nameError = this.proposedMcpServerNameError(spec.name)
     if (nameError) return { ok: false, refused: { why: 'serverName', error: nameError } }
+    if (folderNameError(spec.name, true)) return { ok: false, refused: { why: 'folderName', name: spec.name } }
     if (this.userAppExists(spec.name)) return { ok: false, refused: { why: 'installed', name: spec.name } }
     if (this.mcpProposals().some((p) => p.name === spec.name)) return { ok: false, refused: { why: 'pending', name: spec.name } }
     const proposals = this.mcpProposals()
@@ -82,14 +85,14 @@ export class AssistantProposals {
   }
 
   private userAppExists(id: string): boolean {
-    return !!this.apps()?.list().some((a) => a.projectId === null && a.appId === id)
+    return !!this.apps()?.list().some((a) => a.appId === id && (a.projectId === null || a.root === true))
   }
 
   private legacyMcpServers(): { name: string; command: string; args: string[] }[] {
     return storedList(this.store.appSetting(LEGACY_MCP_SERVERS_KEY), isMcp)
   }
 
-  migrateApprovedMcpServers(rt: ExternalApps): void {
+  async migrateApprovedMcpServers(rt: ExternalApps): Promise<void> {
     const legacy = this.legacyMcpServers()
     if (legacy.length === 0) {
       if (this.store.appSetting(LEGACY_MCP_SERVERS_KEY) !== null) this.store.deleteAppSetting(LEGACY_MCP_SERVERS_KEY)
@@ -98,12 +101,15 @@ export class AssistantProposals {
     const left: typeof legacy = []
     for (const s of legacy) {
       try {
-        rt.installUserApp({
-          id: s.name,
-          name: s.name,
-          description: clampLine(`Previously approved MCP server (propose_mcp_server): ${[s.command, ...s.args].join(' ')}`),
-          server: { command: s.command, args: s.args },
-        })
+        await rt.installRootApp(
+          {
+            id: s.name,
+            name: s.name,
+            description: clampLine(`Previously approved MCP server (propose_mcp_server): ${[s.command, ...s.args].join(' ')}`),
+            server: { command: s.command, args: s.args },
+          },
+          this.makeProject,
+        )
       } catch (err) {
         left.push(s)
         console.error(`[apps] approved MCP server "${s.name}" was not moved into an app: ${errorMessage(err)}`)
@@ -112,7 +118,7 @@ export class AssistantProposals {
     if (left.length === 0) this.store.deleteAppSetting(LEGACY_MCP_SERVERS_KEY)
     else this.store.setAppSetting(LEGACY_MCP_SERVERS_KEY, JSON.stringify(left))
     const moved = legacy.length - left.length
-    if (moved > 0) console.error(`[apps] ${moved} approved MCP server(s) moved into user-folder apps`)
+    if (moved > 0) console.error(`[apps] ${moved} approved MCP server(s) moved into root apps`)
   }
 
   skillProposals(): { name: string; content: string; why?: string }[] {
@@ -147,12 +153,19 @@ export class AssistantProposals {
     return { ok: true, restart: true }
   }
 
-  resolveMcpProposal(name: string, approve: boolean): ProposalOutcome {
-    const proposals = this.mcpProposals()
-    const hit = proposals.find((p) => p.name === name)
+  private resolving: Promise<unknown> = Promise.resolve()
+
+  resolveMcpProposal(name: string, approve: boolean): Promise<ProposalOutcome> {
+    const turn = this.resolving.then(() => this.resolveMcpProposalNow(name, approve))
+    this.resolving = turn.catch(() => {})
+    return turn
+  }
+
+  private async resolveMcpProposalNow(name: string, approve: boolean): Promise<ProposalOutcome> {
+    const hit = this.mcpProposals().find((p) => p.name === name)
     if (!hit) return { ok: false, error: `No pending proposal named "${name}"`, restart: false }
     const dropProposal = () => {
-      this.list<McpProposal>(MCP_PROPOSALS_KEY, isMcp).write(proposals.filter((p) => p.name !== name))
+      this.list<McpProposal>(MCP_PROPOSALS_KEY, isMcp).write(this.mcpProposals().filter((p) => p.name !== name))
       this.changed()
     }
     if (!approve) {
@@ -163,12 +176,15 @@ export class AssistantProposals {
     const rt = this.apps()
     if (!rt) return { ok: false, error: 'External apps are unavailable — the approved server has nowhere to run', restart: false }
     try {
-      rt.installUserApp({
-        id: hit.name,
-        name: hit.name,
-        description: clampLine(hit.why?.trim() || `MCP server approved by the person (propose_mcp_server): ${[hit.command, ...hit.args].join(' ')}`),
-        server: { command: hit.command, args: hit.args },
-      })
+      await rt.installRootApp(
+        {
+          id: hit.name,
+          name: hit.name,
+          description: clampLine(hit.why?.trim() || `MCP server approved by the person (propose_mcp_server): ${[hit.command, ...hit.args].join(' ')}`),
+          server: { command: hit.command, args: hit.args },
+        },
+        this.makeProject,
+      )
     } catch (err) {
       return { ok: false, error: `Could not install "${name}" as an app: ${errorMessage(err)}`, restart: false }
     }

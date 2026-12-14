@@ -5,14 +5,14 @@ import { listSetting } from '../../dev-services/store/settings.js'
 import type { Obj } from '../../kernel/json-value.js'
 import { proposedMcpServerNameError } from '../../apps/apps.test-helpers.js'
 
-function withRows(rows: Record<string, string>, changed: () => void = () => {}, apps?: Pick<ExternalApps, 'installUserApp' | 'list'>) {
+function withRows(rows: Record<string, string>, changed: () => void = () => {}, apps?: Pick<ExternalApps, 'installRootApp' | 'list'>) {
   const access = {
     appSetting: (k: string) => rows[k] ?? null,
     setAppSetting: (k: string, v: string) => void (rows[k] = v),
     deleteAppSetting: (k: string) => void delete rows[k],
   }
   const store = { ...access, list: <T extends object>(key: string, has: (x: Obj) => boolean) => listSetting<T>(access, key, has) }
-  return { proposals: new AssistantProposals(store, () => apps as ExternalApps | undefined, proposedMcpServerNameError, changed), rows }
+  return { proposals: new AssistantProposals(store, () => apps as ExternalApps | undefined, proposedMcpServerNameError, async (name) => ({ id: `p-${name}`, path: `/projects/${name}` }), changed), rows }
 }
 
 describe('assistant proposals read from a row another build wrote', () => {
@@ -69,7 +69,7 @@ describe('a change written over a row another build wrote', () => {
 })
 
 describe('a change to a proposal list is announced after it is saved', () => {
-  it('a skill proposal, its answer, an MCP proposal and its dismissal each announce once, with the list already saved', () => {
+  it('a skill proposal, its answer, an MCP proposal and its dismissal each announce once, with the list already saved', async () => {
     const rows: Record<string, string> = {}
     const seen: { skills: string[]; mcp: string[] }[] = []
     const { proposals } = withRows(rows, () => seen.push({ skills: proposals.skillProposals().map((p) => p.name), mcp: proposals.mcpProposals().map((p) => p.name) }))
@@ -83,18 +83,18 @@ describe('a change to a proposal list is announced after it is saved', () => {
     expect(proposals.resolveSkillProposal('tidy', false).ok).toBe(true)
     expect(seen.at(-1)).toEqual({ skills: [], mcp: ['db'] })
 
-    expect(proposals.resolveMcpProposal('db', false).ok).toBe(true)
+    expect((await proposals.resolveMcpProposal('db', false)).ok).toBe(true)
     expect(seen.at(-1)).toEqual({ skills: [], mcp: [] })
     expect(seen).toHaveLength(4)
   })
 
-  it('a refused proposal and an answer to nothing announce nothing', () => {
+  it('a refused proposal and an answer to nothing announce nothing', async () => {
     let told = 0
     const { proposals } = withRows({}, () => told++)
     expect(proposals.proposeSkill({ name: 'bad name!', content: 'x' }).ok).toBe(false)
     expect(proposals.proposeSkill({ name: 'empty', content: ' ' }).ok).toBe(false)
     expect(proposals.resolveSkillProposal('nothing', true).ok).toBe(false)
-    expect(proposals.resolveMcpProposal('nothing', true).ok).toBe(false)
+    expect((await proposals.resolveMcpProposal('nothing', true)).ok).toBe(false)
     expect(told).toBe(0)
   })
 })
@@ -110,26 +110,26 @@ describe('an approval announces once, when what it changes is saved', () => {
     expect(seen).toEqual([{ proposals: [], skills: ['tidy'] }])
   })
 
-  it('approving an MCP server announces once, with the proposal gone and the app installed', () => {
+  it('approving an MCP server announces once, with the proposal gone and the app installed', async () => {
     const installed: string[] = []
-    const apps = { installUserApp: (a: { id: string }) => void installed.push(a.id), list: () => [] } as unknown as Pick<ExternalApps, 'installUserApp' | 'list'>
+    const apps = { installRootApp: (a: { id: string }) => void installed.push(a.id), list: () => [] } as unknown as Pick<ExternalApps, 'installRootApp' | 'list'>
     const seen: { proposals: string[]; installed: string[] }[] = []
     const { proposals } = withRows({}, () => seen.push({ proposals: proposals.mcpProposals().map((p) => p.name), installed: [...installed] }), apps)
     proposals.proposeMcpServer({ name: 'db', command: 'node', args: ['s.js'] })
     seen.length = 0
 
-    expect(proposals.resolveMcpProposal('db', true)).toEqual({ ok: true, restart: false })
+    expect(await proposals.resolveMcpProposal('db', true)).toEqual({ ok: true, restart: false })
     expect(seen).toEqual([{ proposals: [], installed: ['db'] }])
   })
 
-  it('an approval whose install fails announces nothing: the proposal stays where it was', () => {
+  it('an approval whose install fails announces nothing: the proposal stays where it was', async () => {
     let told = 0
-    const apps = { installUserApp: () => { throw new Error('manifest refused') }, list: () => [] } as unknown as Pick<ExternalApps, 'installUserApp' | 'list'>
+    const apps = { installRootApp: () => { throw new Error('manifest refused') }, list: () => [] } as unknown as Pick<ExternalApps, 'installRootApp' | 'list'>
     const { proposals } = withRows({}, () => told++, apps)
     proposals.proposeMcpServer({ name: 'db', command: 'node', args: [] })
     expect(told).toBe(1)
 
-    const r = proposals.resolveMcpProposal('db', true)
+    const r = await proposals.resolveMcpProposal('db', true)
     expect(r.ok).toBe(false)
     expect(proposals.mcpProposals().map((p) => p.name)).toEqual(['db'])
     expect(told).toBe(1)
@@ -137,9 +137,9 @@ describe('an approval announces once, when what it changes is saved', () => {
 })
 
 describe('a pending proposal is never replaced', () => {
-  it('a second MCP proposal under a pending name is refused, and approval installs the one the person saw', () => {
+  it('a second MCP proposal under a pending name is refused, and approval installs the one the person saw', async () => {
     const installed: { id: string; server: { command: string; args: string[] } }[] = []
-    const apps = { installUserApp: (a: (typeof installed)[number]) => void installed.push(a), list: () => [] } as unknown as Pick<ExternalApps, 'installUserApp' | 'list'>
+    const apps = { installRootApp: (a: (typeof installed)[number]) => void installed.push(a), list: () => [] } as unknown as Pick<ExternalApps, 'installRootApp' | 'list'>
     const { proposals } = withRows({}, () => {}, apps)
     expect(proposals.proposeMcpServer({ name: 'db', command: 'node', args: ['server.js'] }).ok).toBe(true)
 
@@ -147,7 +147,7 @@ describe('a pending proposal is never replaced', () => {
     expect(swap).toEqual({ ok: false, refused: { why: 'pending', name: 'db' } })
     expect(proposals.mcpProposals()).toEqual([{ name: 'db', command: 'node', args: ['server.js'] }])
 
-    expect(proposals.resolveMcpProposal('db', true).ok).toBe(true)
+    expect((await proposals.resolveMcpProposal('db', true)).ok).toBe(true)
     expect(installed.map((a) => a.server)).toEqual([{ command: 'node', args: ['server.js'] }])
   })
 
@@ -171,11 +171,11 @@ describe('approved MCP servers of the old directory move into apps', () => {
   const LEGACY = 'orchestrator_mcp_servers'
   const entry = (name: string) => ({ name, command: 'node', args: [`${name}.js`] })
 
-  it('removes only the entries that became apps from the old key, keeps one that failed for the next startup, and deletes the key once all moved', () => {
+  it('removes only the entries that became apps from the old key, keeps one that failed for the next startup, and deletes the key once all moved', async () => {
     const installed: string[] = []
     let refuse = new Set(['centralu'])
     const apps = {
-      installUserApp: (a: { id: string }) => {
+      installRootApp: (a: { id: string }) => {
         if (refuse.has(a.id)) throw new Error('not an app id')
         installed.push(a.id)
       },
@@ -184,23 +184,63 @@ describe('approved MCP servers of the old directory move into apps', () => {
     const { proposals, rows } = withRows({ [LEGACY]: JSON.stringify([entry('db'), entry('centralu'), entry('docs')]) })
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    proposals.migrateApprovedMcpServers(apps)
+    await proposals.migrateApprovedMcpServers(apps)
     expect(installed).toEqual(['db', 'docs'])
     expect(JSON.parse(rows[LEGACY]!)).toEqual([entry('centralu')])
 
     refuse = new Set()
-    proposals.migrateApprovedMcpServers(apps)
+    await proposals.migrateApprovedMcpServers(apps)
     expect(installed).toEqual(['db', 'docs', 'centralu'])
     expect(rows[LEGACY]).toBeUndefined()
   })
 
-  it('run again after everything moved, installs nothing a second time', () => {
+  it('run again after everything moved, installs nothing a second time', async () => {
     const installed: string[] = []
-    const apps = { installUserApp: (a: { id: string }) => void installed.push(a.id), list: () => [] } as unknown as ExternalApps
+    const apps = { installRootApp: (a: { id: string }) => void installed.push(a.id), list: () => [] } as unknown as ExternalApps
     const { proposals, rows } = withRows({ [LEGACY]: JSON.stringify([entry('db')]) })
-    proposals.migrateApprovedMcpServers(apps)
+    await proposals.migrateApprovedMcpServers(apps)
     expect(rows[LEGACY]).toBeUndefined()
-    proposals.migrateApprovedMcpServers(apps)
+    await proposals.migrateApprovedMcpServers(apps)
     expect(installed).toEqual(['db'])
+  })
+})
+
+describe('an approved MCP server is a root app (#2885)', () => {
+  it('approval makes its project in the default projects folder, and a root app of that name counts as installed', async () => {
+    const made: string[] = []
+    const apps = {
+      installRootApp: async (a: { id: string }, make: (name: string) => Promise<{ id: string; path: string }>) => void made.push((await make(a.id)).path),
+      list: () => [],
+    } as unknown as Pick<ExternalApps, 'installRootApp' | 'list'>
+    const { proposals } = withRows({}, () => {}, apps)
+    proposals.proposeMcpServer({ name: 'db', command: 'node', args: ['s.js'] })
+    expect(await proposals.resolveMcpProposal('db', true)).toEqual({ ok: true, restart: false })
+    expect(made).toEqual(['/projects/db'])
+
+    const listed = { installRootApp: async () => {}, list: () => [{ appId: 'db', projectId: 'p-db', root: true }] } as unknown as Pick<ExternalApps, 'installRootApp' | 'list'>
+    expect(withRows({}, () => {}, listed).proposals.proposeMcpServer({ name: 'db', command: 'node', args: [] })).toEqual({ ok: false, refused: { why: 'installed', name: 'db' } })
+  })
+})
+
+describe('approvals at once (#2885)', () => {
+  it('settle one after the other: each leaves the list, and a proposal made meanwhile stays', async () => {
+    let release: () => void = () => {}
+    const installed: string[] = []
+    const apps = {
+      installRootApp: (a: { id: string }) => (installed.push(a.id), a.id === 'a' ? new Promise<void>((r) => (release = r)) : Promise.resolve()),
+      list: () => [],
+    } as unknown as Pick<ExternalApps, 'installRootApp' | 'list'>
+    const { proposals } = withRows({}, () => {}, apps)
+    proposals.proposeMcpServer({ name: 'a', command: 'node', args: [] })
+    proposals.proposeMcpServer({ name: 'b', command: 'node', args: [] })
+    const first = proposals.resolveMcpProposal('a', true)
+    const second = proposals.resolveMcpProposal('b', true)
+    await vi.waitFor(() => expect(installed).toEqual(['a']))
+    proposals.proposeMcpServer({ name: 'c', command: 'node', args: [] })
+    release()
+    expect(await first).toEqual({ ok: true, restart: false })
+    expect(await second).toEqual({ ok: true, restart: false })
+    expect(installed).toEqual(['a', 'b'])
+    expect(proposals.mcpProposals().map((p) => p.name)).toEqual(['c'])
   })
 })
