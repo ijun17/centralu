@@ -12,20 +12,28 @@ export const HubOffer = z.object({
   mailKinds: z.boolean().optional(),
 })
 export type HubOffer = z.infer<typeof HubOffer>
-export const HubMailParams = z.object({
-  sessionId: z.string().min(1).max(200),
+export const MailLater = z.object({ until: z.number(), clock: z.string().regex(/^\d\d:\d\d$/) })
+export type MailLater = z.infer<typeof MailLater>
+
+const SENT_MAIL = {
   text: z.string().min(1).max(200_000),
   needsReply: z.boolean().optional(),
   urgent: z.boolean().optional(),
-  to: z.string().min(1).max(300).optional(),
   replyTo: z.string().min(1).max(200).optional(),
   ends: z.boolean().optional(),
   name: z.string().max(500).optional(),
   notice: z.boolean().optional(),
   id: z.string().min(1).max(200).optional(),
-  subject: z.string().max(500).optional(),
   choices: z.array(z.string().max(500)).max(10).optional(),
   choice: z.number().int().min(0).max(10).optional(),
+  later: MailLater.optional(),
+}
+
+export const HubMailParams = z.object({
+  sessionId: z.string().min(1).max(200),
+  to: z.string().min(1).max(300).optional(),
+  subject: z.string().max(500).optional(),
+  ...SENT_MAIL,
 })
 export type HubMailParams = z.infer<typeof HubMailParams>
 export const HubMailResult = z.union([
@@ -35,17 +43,8 @@ export const HubMailResult = z.union([
 export type HubMailResult = z.infer<typeof HubMailResult>
 export const HostMailParams = z.object({
   from: z.string().min(1).max(300),
-  name: z.string().max(500).optional(),
   to: z.string().min(1).max(200),
-  text: z.string().min(1).max(200_000),
-  needsReply: z.boolean().optional(),
-  urgent: z.boolean().optional(),
-  replyTo: z.string().min(1).max(200).optional(),
-  ends: z.boolean().optional(),
-  notice: z.boolean().optional(),
-  id: z.string().min(1).max(200).optional(),
-  choices: z.array(z.string().max(500)).max(10).optional(),
-  choice: z.number().int().min(0).max(10).optional(),
+  ...SENT_MAIL,
 })
 export type HostMailParams = z.infer<typeof HostMailParams>
 export const MailMoveParams = z.object({ from: z.string().min(1).max(300), to: z.string().min(1).max(300), ids: z.array(z.string().min(1).max(200)).min(1).max(500) })

@@ -103,6 +103,8 @@ describe('the one mailbox port', () => {
     const local = { ...localMail(w.mail, addr), ...impl('local') }
     const port = mailPorts(local, impl('remote'), {
       caller: () => ({ ...caller, app: null }),
+      answersLater: () => undefined,
+      now: () => 0,
       assistantAddress: () => null,
       signedOut: async () => null,
       address: (id) => (id === 'm1.w' ? FAR : addr(id)),

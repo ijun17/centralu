@@ -1,4 +1,4 @@
-import type { MailChoices } from '@cc/protocol'
+import type { MailChoices, MailLater } from '@cc/protocol'
 import type { MailRow, RecipientRow } from '../dev-services/store/mailbox.js'
 import type { AcrossFact } from '../kernel/across-fact.js'
 import type { MailAcross } from './across.js'
@@ -18,10 +18,13 @@ export type MailView = {
   party(address: string): { name: string; id: string } | null
   message(id: string): MailRow | null
   owed(other: string, rootId: string): MailRow | null
+  later(askId: string, reader: string): LaterMark | null
 }
 
 export type Refusal =
   | { why: 'unknown_message'; mailId: string }
+  | { why: 'later_note' }
+  | { why: 'later_ask'; mailId: string }
   | { why: 'not_yours'; mailId: string }
   | { why: 'notice'; mailId: string }
   | { why: 'choice_needed'; mailId: string; choices: MailChoices; given?: number }
@@ -55,10 +58,11 @@ export type MailTo = 'person' | 'assistant' | 'parent' | { sessionId: string } |
 export type MailFindQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; sessionId?: string }
 
 export type ReplyKind = 'answer' | 'ask' | 'note'
-export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string; choice?: number; choices?: readonly string[] }
+export type LaterMark = MailLater
+export type ReplyInput = { mailId: string; kind: ReplyKind; text?: string | undefined; choice?: number | undefined; choices?: readonly string[] | undefined; later?: number | undefined; laterMark?: LaterMark }
 export type ReplyWire = { needsReply: boolean; replyTo: string; ends: boolean; choice?: number; choices?: string[] }
 export type Ending = { ended: MailRow | null; withdrawn: MailRow[] }
-export type Replied = { id: string; to: string; answers: MailRow; text: string } & Ending
+export type Replied = { id: string; to: string; answers: MailRow; text: string; later?: LaterMark } & Ending
 export type Owing = { owed: MailRow | null }
 
 export type MailPort = {

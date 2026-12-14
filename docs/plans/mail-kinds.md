@@ -247,6 +247,15 @@ aside only while its reader has an open ask q, sent after M reached it (today's 
 - **(c) a new conversation to another agent, when M is itself a task** (M starts a conversation): work delegated
   for M. The person is not "another agent", so (c) never keeps a pause that (b) ended.
 
+M is also set aside while **its reader said it answers later** (#2896, owner 2026-12-14): `reply` with kind `"note"` and
+`later` (minutes, 1 to 1440) on an ask the caller owes, at `mailId` or above it. The note is written under that ask with
+`facts.later` (the time, and the clock as the reader's host reads it, `HH:MM`), and the ask's `reminded` is set to 1, so
+no reminder comes and it is not marked handled until then. After the time the ask is reminded once, after 20 minutes of
+rest as any second reminder, naming the time it was expected, and is marked handled 20 minutes of rest after that. A
+new `later` note renews the mark, the newest one counting even when it is earlier (no cap). The asker reads "Answers later, by about HH:MM." in the note's head and ", answers later by about HH:MM" in its
+own mail's state; across machines the time crosses as `later` on `hub.mail` / `host.mail` (an addition; an older peer
+drops it and shows the note only). The person's Inbox shows no mark (owner, C3).
+
 M is also set aside while **its asker's computer is away** (#2891, owner 2026-12-14; `MailAcross.away`, read in
 `MailReminders.sweep`): no reminder, no rest counted and no "did not answer", since an answer could not be sent there.
 Reminders and that judgment run only on the reader's host, so this one rule covers both. When the computer is back the

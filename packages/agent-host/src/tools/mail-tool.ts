@@ -168,10 +168,11 @@ const ACTIONS: readonly ActionSpec<ToolContext>[] = [
       text: z.string().optional(),
       choice: z.number().int().min(1).optional().describe("the number of the ask's choice you pick"),
       choices: CHOICES,
+      later: z.number().int().min(1).max(1440).optional().describe('with kind "note": minutes until you answer this ask (at most 1440); no reminder until then.'),
     }),
     run: (a, ctx) =>
       withOps(ctx, 'reply', async (ops) => {
-        const r = await ops.reply({ mailId: a.mailId, kind: a.kind, ...(a.text !== undefined ? { text: a.text } : {}), ...(a.choice !== undefined ? { choice: a.choice } : {}), ...(a.choices ? { choices: a.choices } : {}) })
+        const r = await ops.reply({ mailId: a.mailId, kind: a.kind, text: a.text, choice: a.choice, choices: a.choices, later: a.later })
         return replied(r, a.kind, ops) + toPerson(r, a.kind === 'ask')
       }),
   }),

@@ -5,7 +5,7 @@ import { shortId } from '../kernel/session-ref.js'
 import { find } from '../kernel/find.js'
 import { MailRefused, type ReaderMail, type MailRead, type MailView } from './port.js'
 import type { AppRef } from '../apps/port.js'
-import { stillOwed } from './answers.js'
+import { stillOwed, laterOf } from './answers.js'
 
 export type MailQuery = { words?: readonly string[]; since?: number; unanswered?: 'by me' | 'by them'; party?: string }
 
@@ -104,6 +104,7 @@ export class MailReads {
       party: (address) => (isPerson(address) ? null : { name: this.d.reach.labelOf(address, reader), id: shortId(this.d.reach.shownId(address, reader)) }),
       message: (id) => this.d.records.messages.message(id) ?? null,
       owed: (other, rootId) => stillOwed(this.d.records, reader, other, rootId),
+      later: (askId, by) => laterOf(this.d.records, askId, by),
     }
   }
 

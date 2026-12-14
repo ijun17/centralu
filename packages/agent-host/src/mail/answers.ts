@@ -1,3 +1,4 @@
+import type { MailLater } from '@cc/protocol'
 import type { MailRow, MailStore, RecipientRow } from '../dev-services/store/mailbox.js'
 import { MailRefused, type ReplyInput, type ReplyWire } from './port.js'
 import { checkedBody, checkedChoices, kindRefusal, pickedChoice } from './rules.js'
@@ -27,7 +28,7 @@ export function answerTarget(records: Records, reader: string, target: MailRow):
   return null
 }
 
-export type Said = { ends: MailRow | null; text: string; facts: { choice?: { n: number; text: string } }; wire: ReplyWire }
+export type Said = { ends: MailRow | null; text: string; facts: { choice?: { n: number; text: string }; later?: MailLater }; wire: ReplyWire }
 
 export function said(records: Records, from: string, target: MailRow, input: ReplyInput): Said {
   const wrong = kindRefusal(input.kind, input)
@@ -36,7 +37,7 @@ export function said(records: Records, from: string, target: MailRow, input: Rep
   if (input.kind !== 'answer') {
     const offered = asks ? checkedChoices(input.choices) : null
     const choices = offered ? { choices: offered } : {}
-    return { ends: null, text: checkedBody(input.text ?? ''), facts: {}, wire: { needsReply: asks, replyTo: target.id, ends: false, ...choices } }
+    return { ends: null, text: checkedBody(input.text ?? ''), facts: input.laterMark ? { later: input.laterMark } : {}, wire: { needsReply: asks, replyTo: target.id, ends: false, ...choices } }
   }
   const walked = answerTarget(records, from, target)
   const picked = pickedChoice(walked?.ask, target.id, input.choice)
@@ -72,4 +73,10 @@ export function stillOwed(records: Pick<MailStore, 'messages' | 'replies'>, read
     if (m && m.sender === other && (rootId === undefined || m.rootId === rootId)) return m
   }
   return null
+}
+
+export function laterOf(records: Records, askId: string, reader: string): MailLater | null {
+  const marked = records.messages.repliesTo(askId).filter((m) => m.sender === reader && m.facts.later)
+  const newest = marked.reduce<MailRow | null>((last, m) => (last === null || m.createdAt > last.createdAt || (m.createdAt === last.createdAt && m.id > last.id) ? m : last), null)
+  return newest?.facts.later ?? null
 }

@@ -15,7 +15,7 @@ import { Mailbox } from './mailbox.js'
 import type { MailTexts, StopReason } from './mail-texts.js'
 import { localMail } from './local-mail.js'
 import { mailPorts } from './mail-ports.js'
-import { owedAbove, stillOwed } from './answers.js'
+import { laterOf, owedAbove, stillOwed } from './answers.js'
 import { remoteMail } from './remote-mail.js'
 import type { MailPort } from './port.js'
 import { ShownIds } from './shown-ids.js'
@@ -162,6 +162,7 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
   const reminders = new MailReminders(mailbox, records, {
     now,
     away: (address) => across.away(address),
+    markedLater: (address, askId) => (laterOf(records, askId, address)?.until ?? 0) > now(),
     sweepEveryMs: delivery.sweepEveryMs,
     personWroteSince: (address, since) => {
       const party = parseAddress(address)
@@ -193,6 +194,8 @@ export function hostMail(store: Store, sessions: HostMailSessions, opts: { hostI
       const m = records.messages.message(mailId)
       return m ? owedAbove(records, reader, m) : null
     },
+    answersLater: (reader, askId) => records.replies.remindOnceMore(askId, reader),
+    now,
     signedOut: async (address) => {
       const party = parseAddress(address)
       return party?.kind === 'session' && party.host === hostId && !across.foreign(address) ? ((await sessions.signedOut?.(party.sessionId)) ?? null) : null

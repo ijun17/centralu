@@ -5,7 +5,7 @@ import { kindRefusal } from './rules.js'
 import type { MailAcross } from './across.js'
 import type { LocalMail } from './local-mail.js'
 import { MailRefused } from './port.js'
-import type { MailImpl, MailPort, MailTo } from './port.js'
+import type { MailImpl, MailPort, MailTo, ReplyInput } from './port.js'
 
 const NOT_THERE = new Set(['unknown_session', 'bad_address'])
 
@@ -20,6 +20,8 @@ export type MailPortsHost = {
   note(sessionId: string, line: PersonLine): void
   stillOwed(reader: string, other: string, rootId?: string): MailRow | null
   owedAbove(reader: string, mailId: string): MailRow | null
+  answersLater(reader: string, askId: string): void
+  now(): number
   signedOut(address: string): Promise<string | null>
 }
 
@@ -52,6 +54,13 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
     if (hub && 'refused' in hub) throw new MailRefused({ why: 'across', to: PERSON, said: hub.refused.said })
     return { impl: local, to: PERSON }
   }
+  const laterReply = (reader: string, input: ReplyInput): ReplyInput => {
+    if (input.kind !== 'note') throw new MailRefused({ why: 'later_note' })
+    const ask = host.owedAbove(reader, input.mailId.trim())
+    if (!ask) throw new MailRefused({ why: 'later_ask', mailId: input.mailId.trim() })
+    const until = host.now() + (input.later ?? 0) * 60_000
+    return { ...input, mailId: ask.id, laterMark: { until, clock: new Date(until).toTimeString().slice(0, 5) } }
+  }
   return {
     view: local.view,
     send: async (caller, input) => {
@@ -66,14 +75,16 @@ export function mailPorts(local: LocalMail, remote: MailImpl, host: MailPortsHos
       if (isPerson(sent.to)) host.note(caller, personLine(sent.id, input.text))
       return { ...sent, owed: host.stillOwed(me(caller), sent.to) }
     },
-    reply: async (caller, input) => {
+    reply: async (caller, given) => {
+      const input = given.later === undefined ? given : laterReply(me(caller), given)
       const answers = host.records.message(input.mailId.trim())
       const mine = answers?.sender === me(caller)
       const far = answers && (mine ? host.records.recipients(answers.id).some((r) => across?.foreign(r.recipient)) : across?.foreign(answers.sender) && host.records.recipient(answers.id, me(caller)))
       const r = await (far ? remote : local).reply(caller, input)
+      if (input.laterMark) host.answersLater(me(caller), r.answers.id)
       if (isPerson(r.to)) host.note(caller, personLine(r.id, r.text))
       const other = r.answers.sender === me(caller) ? r.to : r.answers.sender
-      return { ...r, owed: input.kind === 'ask' ? host.owedAbove(me(caller), r.answers.id) : host.stillOwed(me(caller), other, r.answers.rootId) }
+      return { ...r, ...(input.laterMark ? { later: input.laterMark } : {}), owed: input.kind === 'ask' ? host.owedAbove(me(caller), r.answers.id) : host.stillOwed(me(caller), other, r.answers.rootId) }
     },
     handled: local.handled,
     read: local.read,

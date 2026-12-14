@@ -16,7 +16,7 @@ const ROW = { messageId: 'm1', recipient: 'session:h/5e550000-0000-4000-8000-000
 const ITEM = { message: { ...ASKED, facts: {}, choices: null }, row: ROW, to: [ROW], answer: false }
 
 const fakeMailbox: MailPort = {
-  view: () => ({ me: ROW.recipient, starter: null, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null, owed: () => null }),
+  view: () => ({ me: ROW.recipient, starter: null, party: () => ({ name: SESSION.sessionName, id: '5e550000' }), message: () => null, owed: () => null, later: () => null }),
   send: async (_c, input) => ({ id: 'm2', to: typeof input.to === 'object' ? ('sessionId' in input.to ? input.to.sessionId : input.to.shownId) : input.to, owed: null }),
   reply: async () => ({ id: 'm2', to: ASKED.sender, answers: ITEM.message, text: 'm2', ended: ITEM.message, withdrawn: [], owed: null }),
   handled: async () => ({ how: 'done', mail: ITEM.message }),

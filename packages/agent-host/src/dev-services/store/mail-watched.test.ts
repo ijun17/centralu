@@ -36,7 +36,7 @@ const TELLS_NOTHING = new Set([
   'isTargetMissing', 'answersItself', 'message', 'recipients', 'recipient', 'feedOf', 'chainOf', 'repliesTo', 'search', 'firstOf', 'pendingFor', 'unreadFor',
   'dueRecipients', 'interrupted', 'linkHeldUntold', 'undeliveredNotices', 'watchedFrom', 'awaitingAnswer', 'owedBy', 'isAnswer', 'awaitingRecipients',
   'sentToward', 'acrossRows', 'movable',
-  'countReminder', 'markLinkHeldTold', 'markStopTold',
+  'countReminder', 'remindOnceMore', 'markLinkHeldTold', 'markStopTold',
   'carryRelease',
 ])
 

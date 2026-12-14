@@ -24,6 +24,7 @@ export function replied(r: Replied & Owing, kind: ReplyKind, ops: MailView): str
     const above = r.owed ? ` ${r.owed.id} stays yours to answer; no reminder of it comes while this waits.` : ''
     return `Asked ${to} as ${r.id}. You are woken when it answers; meanwhile do other work or end your turn.${above}`
   }
+  if (kind === 'note' && r.later) return `Sent to ${to} as ${r.id}: ${r.answers.id} will be answered later, by about ${r.later.clock}; no reminder until then.`
   if (kind === 'note') return `Sent to ${to} as ${r.id}, a note. It needs no answer.${owes}`
   if (!r.ended) return `Sent to ${to} as ${r.id}, a note: nothing there waited for your answer.${owes}`
   const withdrawn = r.withdrawn.length ? ` Withdrawn with it: ${r.withdrawn.map((q) => `your ${q.id} ${quotedFirstLine(q)}`).join(', ')}.` : ''
