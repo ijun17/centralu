@@ -69,7 +69,7 @@ export function Inbox() {
   }, [cursorMail, nothingOpen, openListed])
   const moveTo = useCallback(
     (to: number) => {
-      if (to === cursor) return
+      if (to === cursor || !list[to]) return
       closeMail()
       setAt({ key: list[to] ? rowKeyOf(list[to]) : null, row: to })
     },

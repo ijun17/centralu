@@ -177,27 +177,23 @@ describe('a mail in the Inbox', () => {
     expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, body: 'Merge it?' }, answers: { id: first } })
   })
 
-  it('a read that fails takes down the mail it put up, and one asked since stays (#2886)', async () => {
+  it('a read that fails keeps the mail it put up, and opening the mail shown keeps what its read brought (#2886)', async () => {
     const platform = attached()
-    const b = platform.seedMail({ from: worker, body: 'Second' })
-    const read = platform.mail.read.bind(platform.mail)
-    const fails: Array<(e: Error) => void> = []
-    vi.spyOn(platform.mail, 'read').mockImplementation((id) => (id === b ? read(id) : new Promise((_, reject) => fails.push(reject))))
-    const gone = useStore.getState().openMail(item('mock.m_left'))
-    fails.shift()!(new Error('link down'))
-    await gone
-    expect(useStore.getState().mailOpen).toBeNull()
-    const left = useStore.getState().openMail(item('mock.m_left'))
-    await useStore.getState().openMail(item(b))
-    fails.shift()!(new Error('link down'))
-    await left
-    expect(useStore.getState().mailOpen?.mail.id).toBe(b)
+    const first = platform.seedMail({ from: worker, body: 'Fixed it.', needsReply: false })
+    const asked = platform.seedMail({ from: worker, body: 'Merge it?', replyTo: first })
+    await useStore.getState().openMail(item(asked))
+    const loaded = useStore.getState().mailOpen
+    expect(loaded).toMatchObject({ answers: { id: first } })
+    vi.spyOn(platform.mail, 'read').mockRejectedValue(new Error('link down'))
+    await useStore.getState().openMail(item(asked))
+    expect(useStore.getState().mailOpen).toBe(loaded)
+    expect(useStore.getState().toast).toBe('Could not open this mail: link down')
   })
 
   it('says what failed when a mail cannot be opened', async () => {
     attached()
     await useStore.getState().openMail(item('mock.m_gone'))
-    expect(useStore.getState().mailOpen).toBeNull()
+    expect(useStore.getState().mailOpen).toEqual({ mail: item('mock.m_gone'), answers: null, replies: [], chain: [] })
     expect(useStore.getState().toast).toBe('Could not open this mail: There is no mail mock.m_gone.')
   })
 

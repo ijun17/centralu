@@ -83,13 +83,13 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
     async openMail(mail) {
       const platform = get().platform
       if (!platform) return
-      set({ mailOpen: { mail, answers: null, replies: [], chain: [] } })
       const stillShown = () => get().platform === platform && get().mailOpen?.mail.id === mail.id
+      if (!stillShown()) set({ mailOpen: { mail, answers: null, replies: [], chain: [] } })
       try {
         const opened = await platform.mail.read(mail.id)
         if (stillShown()) set({ mailOpen: opened })
       } catch (e) {
-        if (stillShown()) set({ mailOpen: null, toast: `Could not open this mail: ${errorMessage(e)}` })
+        if (stillShown()) set({ toast: `Could not open this mail: ${errorMessage(e)}` })
       }
     },
 

@@ -37,7 +37,9 @@ const holdRead = (page: Page, id: string) =>
     const mail = w.__store.getState().platform.mail
     const real = mail.read.bind(mail)
     w.__release = () => {}
-    mail.read = (asked: string) => (asked === held ? new Promise((resolve) => (w.__release = () => resolve(real(asked)))) : real(asked))
+    w.__answered = false
+    mail.read = (asked: string) =>
+      asked === held ? new Promise((resolve) => (w.__release = () => resolve(real(asked).finally(() => (w.__answered = true))))) : real(asked)
   }, id)
 
 test('Inbox: wide, the mail shown leaving the list, answered or done, hands the highlight and the pane to the same next mail (#2886)', async ({ page }) => {
@@ -98,11 +100,44 @@ test('Inbox: Open in Inbox from a conversation shows that mail, highlighted, tho
   await page.locator('[data-mark="mail"]').getByTestId('mark-toggle').click()
   await expect(page.getByTestId('mail-line-message')).toContainText('Ship the theme fix?')
   await holdRead(page, asked)
+  await watchPairing(page)
   await page.getByTestId('mail-line-inbox').click()
   await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'wide')
-  await watchPairing(page)
+  await expect(right(page).getByTestId(`mail-bubble-${asked}`)).toBeVisible()
+  await expect(lit(page).getByTestId(`mail-waiting-${asked}`)).toBeVisible()
   await page.evaluate(() => (window as any).__release())
+  await expect.poll(() => page.evaluate(() => (window as any).__answered as boolean)).toBe(true)
   await expect(right(page).getByTestId(`mail-bubble-${asked}`)).toBeVisible()
   await expect(lit(page).getByTestId(`mail-waiting-${asked}`)).toBeVisible()
   expect(await drift(page)).toEqual([])
+})
+
+test('Inbox: a read that keeps failing with the cursor on its mail is asked once, and the mail stays shown with why (#2886)', async ({ page }) => {
+  await setup(page)
+  const asked = await seed(page, { from: PARSER, body: 'Which branch?', choices: ['main', 'release'] })
+  await page.evaluate(() => {
+    const w = window as any
+    w.__reads = 0
+    w.__mock.mail.read = () => ((w.__reads += 1), Promise.reject(new Error('link down')))
+  })
+  await page.getByTestId('counter').click()
+  await expect(page.getByTestId('toast')).toContainText('Could not open this mail')
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  expect(await page.evaluate(() => (window as any).__reads as number)).toBe(1)
+  await expect(right(page).getByTestId(`mail-bubble-${asked}`)).toBeVisible()
+  await expect(lit(page).getByTestId(`mail-waiting-${asked}`)).toBeVisible()
+})
+
+test('Inbox: wide, with nothing waiting, ↑ and ↓ keep the mail opened from All mail (#2886)', async ({ page }) => {
+  await setup(page)
+  const read = await seed(page, { from: PARSER, body: 'FYI: the build is green.', needsReply: false })
+  await page.getByTestId('counter').click()
+  await page.getByTestId('inbox-everything-toggle').click()
+  await page.getByTestId(`mail-row-${read}`).click()
+  await expect(page.getByTestId('inbox')).toHaveAttribute('data-layout', 'wide')
+  await expect(right(page).getByTestId(`mail-bubble-${read}`)).toBeVisible()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowDown')
+  await expect(right(page).getByTestId(`mail-bubble-${read}`)).toBeVisible()
+  await expect(lit(page)).toHaveCount(0)
 })
