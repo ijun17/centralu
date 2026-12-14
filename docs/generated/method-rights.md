@@ -108,6 +108,12 @@ With the limited credential: runs.
 - `projects.list`
 - `projects.origin`
 - `projects.reorder`
+- `reports.folder`
+- `reports.frame`
+- `reports.list`
+- `reports.preview`
+- `reports.resolve`
+- `reports.savePreview`
 - `sessions.list`
 - `sessions.markRead`
 - `sessions.rename`

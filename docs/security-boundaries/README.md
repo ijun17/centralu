@@ -33,5 +33,6 @@ them is reviewed at the deep tier (`.centralu/tiers.json`, `pnpm tier`).
 | [app-servers.md](app-servers.md) | An app's server: code running as the person |
 | [imported-apps.md](imported-apps.md) | Apps an earlier build imported |
 | [app-views.md](app-views.md) | An app's views: the sandbox in layers |
+| [reports.md](reports.md) | A report an agent wrote: shown isolated, named by its folder, deleted only by the person or the Assistant |
 | [desktop.md](desktop.md) | Desktop command permissions, project files and native handoff, images a reply names |
 | [windows.md](windows.md) | What differs on Windows, and what holds it |

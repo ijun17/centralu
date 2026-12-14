@@ -13,7 +13,7 @@ import { HandoffMarkers } from './store/handoff-markers.js'
 import { LinkedMachineRecords } from './store/linked-machines.js'
 import { mailStoreOf, type MailStore } from './store/mailbox.js'
 import { UserAppAdoptionRecords } from './store/user-app-adoption.js'
-import { MessageRecords } from './store/messages.js'
+import { MessageRecords, ReportLinkRecords } from './store/messages.js'
 import { MigrationRunner } from './store/migrate-runner.js'
 import type { SayStoreWork } from './store/store-work.js'
 import { type MigrationStep } from './store/migrations/context.js'
@@ -56,6 +56,7 @@ export class Store extends MigrationRunner {
   readonly mailbox: MailStore
   readonly machines: LinkedMachineRecords
   readonly usage: UsageRecords
+  readonly reportLinks: ReportLinkRecords
   readonly adoption: UserAppAdoptionRecords
 
   constructor(
@@ -82,6 +83,7 @@ export class Store extends MigrationRunner {
     this.machines = new LinkedMachineRecords(this.db, this.settings)
     this.adoption = new UserAppAdoptionRecords(this.db, this.settings, this.projectRoots)
     this.usage = new UsageRecords(this.db)
+    this.reportLinks = new ReportLinkRecords(this.db)
     try {
       this.refuseIfTooNew()
       this.db.pragma('journal_mode = WAL')

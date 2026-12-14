@@ -220,7 +220,7 @@ describe('v58 — trashed_at on subagent steps (#418)', () => {
     raw.close()
 
     const s = new Store(file)
-    expect(s.migrationsRun).toBe(27)
+    expect(s.migrationsRun).toBe(28)
     expect(seqs(s.messages.loadSubagentMessages('s1', A))).toEqual([1, 2])
     s.close()
     const older = new Database(file)

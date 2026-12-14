@@ -57,7 +57,7 @@ describe('store step v55: old cross-project askers are cleared (#844)', () => {
       session(db, 'started', 'api', 'sibling')
     })
     const { out, ran } = askers(file)
-    expect(ran).toBe(30)
+    expect(ran).toBe(31)
     expect(out).toMatchObject({ asked: null, 'asked-by-trashed': null, started: 'sibling' })
   })
 

@@ -1,4 +1,5 @@
 import type { LinkedAppNoticeParams } from '@cc/protocol'
+import type { wireReports } from './reports/wire-reports.js'
 import type { LinkedAppCalls } from './linked-app-calls.js'
 import type { AppAccess, writeAppOff } from './app-access.js'
 import type { RUN_STATUS_TOOL } from './app-call-bounds.js'
@@ -24,6 +25,8 @@ export type { AttachRefused, AttachTexts, NotAttachable } from './app-access.js'
 export type { BrokerHost } from './external/desk.js'
 export type { MakeProject } from './external/app-folders.js'
 export type { InlineViews } from './inline-views.js'
+export type { ReportFrame, Reports } from './reports/reports.js'
+export type { ReportsWiring } from './reports/wire-reports.js'
 export type { LinkedAppCalls } from './linked-app-calls.js'
 
 export type AppsAcrossDoor = { calls: Pick<LinkedAppCalls, 'list' | 'call' | 'cancel'>; notice(hub: { id: string; name: string }, p: LinkedAppNoticeParams): Promise<void> }
@@ -57,4 +60,5 @@ export type HostApps = {
   readonly proposedMcpServerNameError: typeof proposedMcpServerNameError
   readonly RUN_STATUS_TOOL: typeof RUN_STATUS_TOOL
   readonly runtime: typeof appsRuntime
+  readonly reports: typeof wireReports
 }

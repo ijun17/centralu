@@ -48,6 +48,17 @@ describe('a streamed message', () => {
     expect(m.lastSeq).toBe(first)
   })
 
+  it('hands its whole text to the reports once it closes, and a reasoning stream not at all', () => {
+    const heard: [string, string][] = []
+    rec.replies.set((sessionId, text) => heard.push([sessionId, text]))
+    rec.persistMessage({ type: 'reasoning_delta', sessionId: 's', text: 'thinking' }, m)
+    rec.persistMessage(delta('See [the plan]('), m)
+    expect(heard).toEqual([])
+    rec.persistMessage(delta('~/Centralu/reports/2026-12-15-plan/index.html).'), m)
+    rec.closeStream('s')
+    expect(heard).toEqual([['s', 'See [the plan](~/Centralu/reports/2026-12-15-plan/index.html).']])
+  })
+
   it('a chunk naming another message starts a new row (#212); an empty one starts none', () => {
     rec.persistMessage(delta('polling it now.', 'm1'), m)
     rec.persistMessage(delta('It is still running', 'm2'), m)

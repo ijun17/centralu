@@ -221,7 +221,7 @@ const assembleDeps: AssembleDeps = {
   drain: hostDrain,
 }
 const host = assemble(assembleDeps)
-const { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, activity } = host
+const { mgr, apps, hostMailbox, terminals, commandRuns, hostUpdates, themes, reports, activity } = host
 const { updates, agentVersions } = hostUpdates
 const { sleeper } = mgr
 hostUpdates.restartEnded(mgr.tenure.takeUpdateEnded(), {
@@ -302,6 +302,7 @@ const shutdown = new Shutdown({
       sessions: mgr.tenure,
       appChanges: apps.appChanges,
       themes,
+      reports,
       inlineViews: apps.inlineViews,
       views: apps.views,
       server,

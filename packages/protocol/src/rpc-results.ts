@@ -6,6 +6,7 @@ import { assistantResults } from './commands/methods/assistant.results.js'
 import { projectsResults } from './commands/methods/projects.results.js'
 import { sessionsResults } from './commands/methods/sessions.results.js'
 import { settingsResults } from './commands/methods/settings.results.js'
+import { reportsResults } from './commands/methods/reports.results.js'
 import { terminalResults } from './commands/methods/terminal.results.js'
 import { parseTolerant } from './tolerant.js'
 
@@ -18,6 +19,7 @@ const RpcResults = {
   ...hostResults,
   ...mailResults,
   ...settingsResults,
+  ...reportsResults,
 }
 
 export function parseRpcResult<M extends RpcMethodName>(method: M, raw: unknown): RpcResult<M>

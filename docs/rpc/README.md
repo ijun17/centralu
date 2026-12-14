@@ -16,4 +16,5 @@ methods edits its own file. The rules every method keeps are [protocol.md](../pr
 - [A project's files and git](projects-workspace.md)
 - [Agent CLI versions](updates.md)
 - [Usage](usage.md)
+- [Reports](reports.md)
 - [The host and the window](window.md)

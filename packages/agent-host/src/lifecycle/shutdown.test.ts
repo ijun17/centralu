@@ -79,6 +79,7 @@ function parts() {
     },
     appChanges: { dispose: rec('app changes') },
     themes: { close: rec('themes') },
+    reports: { close: rec('reports') },
     inlineViews: { dispose: rec('inline views') },
     views: { dispose: async () => void did.push('views') },
     server: { close: async () => void did.push('server') },

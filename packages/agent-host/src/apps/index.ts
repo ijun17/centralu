@@ -9,10 +9,11 @@ import { appsNotAsked, LINKED_FRESH_MS } from './linked-apps.js'
 import { APP_NAMES_PREFIX, namedApp, SessionAppsHub } from './session-apps.js'
 import { atAdoptedFolder } from './user-app-adoption.js'
 import { appsRuntime } from './host-runtime.js'
+import { wireReports } from './reports/wire-reports.js'
 import type { AppsDeps, HostApps } from './port.js'
 
 export type {
-  AppAccess, AppCallTexts, AppCheckTexts, AppPlaces, AppRef, AppsDeps, AppSessionKey, AppSessions, AppSessionsHost, AppUpkeepFlow, AppUpkeepFlowHost, AppUpkeepMethod, AppUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, ExternalApps, InlineViews, LinkedAppCalls, LinkedApprove, LinkedApps, LookupTexts, NotAttachable, OriginPorts, PortBook, RuntimeTiming, HostApps, SessionAppsHub, UserAppAdoption, ViewHost,
+  AppAccess, AppCallTexts, AppCheckTexts, AppPlaces, AppRef, AppsDeps, AppSessionKey, AppSessions, AppSessionsHost, AppUpkeepFlow, AppUpkeepFlowHost, AppUpkeepMethod, AppUpkeepTexts, AttachRefused, AttachTexts, BrokerHost, ExternalApps, InlineViews, LinkedAppCalls, LinkedApprove, LinkedApps, LookupTexts, NotAttachable, OriginPorts, PortBook, ReportFrame, Reports, ReportsWiring, RuntimeTiming, HostApps, SessionAppsHub, UserAppAdoption, ViewHost,
 } from './port.js'
 export { DECLARATIONS } from './rpc.js'
 
@@ -37,5 +38,6 @@ export function wire(deps: AppsDeps): HostApps {
     proposedMcpServerNameError,
     RUN_STATUS_TOOL,
     runtime: appsRuntime,
+    reports: wireReports,
   }
 }

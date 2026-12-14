@@ -16,7 +16,7 @@ import type {
   InlineViews,
   ViewHost,
 } from '../apps/port.js'
-import type { AppsAcrossDoor, HostApps } from '../apps/port.js'
+import type { AppsAcrossDoor, HostApps, Reports } from '../apps/port.js'
 import type { HostUsage } from '../usage/port.js'
 import type { SessionTools } from '../tools/session-tools.js'
 import type { ThemeFiles, UiPreferenceStore } from '../preferences/port.js'
@@ -40,6 +40,7 @@ export type RpcServices = {
   views?: ViewHost
   inlineViews?: InlineViews
   themes?: ThemeFiles
+  reports?: Reports
   agentVersions?: AgentVersionService
   signIns?: ToolSignIns
   sleeper?: SessionSleeper
