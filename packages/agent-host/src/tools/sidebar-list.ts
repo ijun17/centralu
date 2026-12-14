@@ -19,10 +19,16 @@ const heading = (p: ProjectRow) =>
 function placesInto(projects: readonly ProjectRow[]): Map<string, string> {
   const listed = new Set(projects.map((p) => projectKey(p.id, p.machine)))
   const into = new Map<string, string>()
+  const firstPlaces = new Map<string, string>()
   for (const p of projects) {
     const own = projectKey(p.id, p.machine)
-    const drawn = sidebarProjectOf(own, p.placeOf === undefined ? undefined : projectKey(p.placeOf, null), (k) => listed.has(k))
+    if (p.placeOf === undefined) continue
+    const drawn = sidebarProjectOf(own, projectKey(p.placeOf, null), (k) => listed.has(k))
+    const sameProject = projectKey(p.placeOf, p.machine)
+    const first = firstPlaces.get(sameProject)
     if (drawn !== own) into.set(own, drawn)
+    else if (first) into.set(own, first)
+    else firstPlaces.set(sameProject, own)
   }
   return into
 }

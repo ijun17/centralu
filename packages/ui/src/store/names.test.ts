@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appTitleOf, blockProjectIds, machineNameOf, projectMachineOf, sidebarProjectIdOf } from './names.js'
+import { appTitleOf, blockProjectIds, blockProjectOf, machineNameOf, projectMachineOf, sidebarProjectIdOf } from './names.js'
 
 describe('the names the screen shows (#2174)', () => {
   it('an app without a name shows its id', () => {
@@ -21,12 +21,23 @@ describe('the names the screen shows (#2174)', () => {
     expect(projectMachineOf(projects, null)).toBeNull()
   })
 
-  it('a place is drawn in the project it was made of while that is listed, any other project in its own (#2677)', () => {
-    const place = { machine: 'm1', placeOf: { projectId: 'app' } }
+  it('a place is drawn in the project it was made of while that is listed (#2677)', () => {
+    const place = { machine: 'm1', placeOf: { hubId: 'hub', projectId: 'app' } }
     expect(sidebarProjectIdOf({ app: {}, 'm1.pl': place }, 'm1.pl')).toBe('app')
-    expect(sidebarProjectIdOf({ 'm1.pl': place }, 'm1.pl')).toBe('m1.pl')
     expect(sidebarProjectIdOf({ app: {}, 'm1.pl': place }, 'app')).toBe('app')
-    expect(blockProjectIds({ app: {}, 'm1.pl': place, 'm1.own': {} })).toEqual(['app', 'm1.own'])
-    expect(blockProjectIds({ 'm1.pl': place })).toEqual(['m1.pl'])
+    expect(blockProjectIds({ 'm1.pl': place, app: {}, 'm1.own': {} })).toEqual(['app', 'm1.own'])
+  })
+
+  it('the places of a project not listed share one block, keyed by the project they were made of, never one of their own (#2920)', () => {
+    const one = { placeOf: { hubId: 'hub', projectId: 'app', hubName: 'Mac' } }
+    const two = { placeOf: { hubId: 'hub', projectId: 'app', hubName: 'Mac' } }
+    const other = { placeOf: { hubId: 'hub', projectId: 'web' } }
+    const away = { machine: 'm1', placeOf: { hubId: 'hub', projectId: 'app' } }
+    const projects = { own: {}, p1: one, p2: two, p3: other, 'm1.p4': away }
+    expect(blockProjectIds(projects)).toEqual(['own', 'places::hub:app', 'places::hub:web', 'places:m1:hub:app'])
+    expect(sidebarProjectIdOf(projects, 'p2')).toBe('places::hub:app')
+    expect(blockProjectOf(projects, 'places::hub:app')).toBe(one)
+    expect(blockProjectIds({ p2: two })).toEqual(['places::hub:app'])
+    expect(blockProjectOf({ p2: two }, 'places::hub:app')).toBe(two)
   })
 })

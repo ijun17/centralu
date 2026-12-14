@@ -63,6 +63,14 @@ export function MachineBadge({
   )
 }
 
+export function NameBadge({ name, testId, className = '' }: { name: string; testId?: string; className?: string }) {
+  return (
+    <span className={`${BADGE} ${className}`} title={name} data-testid={testId}>
+      {name}
+    </span>
+  )
+}
+
 export function useBadgePlace(): { ref: RefObject<HTMLSpanElement | null>; at: { left: number; top: number } | null } {
   const ref = useRef<HTMLSpanElement>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)

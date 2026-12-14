@@ -13,11 +13,14 @@ import { TrustAsk } from './TrustAsk.jsx'
 import { AppRows } from '../apps/AppRows.jsx'
 import { PendingSessionRow } from '../rows/PendingSessionRow.jsx'
 import { ProjectHeader } from './ProjectHeader.jsx'
+import { PlacesHeader } from './PlacesHeader.jsx'
+import { blockProjectOf } from '../../../store/names.js'
 import { ProjectSessionList } from './ProjectSessionList.jsx'
 import { ProjectSessionDialogs } from './ProjectSessionDialogs.jsx'
 
 export function ProjectBlock({ projectId }: { projectId: string }) {
-  const project = useStore((s) => s.projects[projectId])
+  const project = useStore((s) => blockProjectOf(s.projects, projectId))
+  const places = useStore((s) => !s.projects[projectId])
   const sessions = useSidebarSessionsOf(projectId)
   const starting = useStore((s) => s.startingSessions[projectId])
   const newSessionOpen = useStore((s) => s.newSessionFor === projectId)
@@ -38,7 +41,7 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
   const folded = useStore((s) => s.foldedProjects.includes(projectId))
   const workspaceReady = useStore((s) => s.workspaceReady)
   const toggleFold = () => useStore.getState().toggleProjectFold(projectId)
-  const away = useStore((s) => isAway(s.projects[projectId], s.machines))
+  const away = useStore((s) => isAway(project, s.machines))
 
   const drop = useDropLine(PROJECT_MIME, (draggedId, before) => {
     const ids = Object.keys(useStore.getState().projects)
@@ -57,18 +60,22 @@ export function ProjectBlock({ projectId }: { projectId: string }) {
       data-away={away || undefined}
       data-folded={folded || undefined}
       data-selected={open || undefined}
-      {...drop.handlers}
+      {...(places ? {} : drop.handlers)}
     >
-      <ProjectHeader
-        project={project}
-        projectId={projectId}
-        folded={folded}
-        onToggleFold={toggleFold}
-        sessions={sessions}
-        rootApp={rootApp}
-        appCount={apps.length}
-        setDeleting={setDeleting}
-      />
+      {places ? (
+        <PlacesHeader project={project} folded={folded} onToggleFold={toggleFold} sessions={sessions} />
+      ) : (
+        <ProjectHeader
+          project={project}
+          projectId={projectId}
+          folded={folded}
+          onToggleFold={toggleFold}
+          sessions={sessions}
+          rootApp={rootApp}
+          appCount={apps.length}
+          setDeleting={setDeleting}
+        />
+      )}
 
       {askingTrust && <TrustAsk project={project} />}
 

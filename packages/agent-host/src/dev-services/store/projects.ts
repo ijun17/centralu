@@ -69,24 +69,17 @@ export class ProjectRecords {
       .map((r) => r.key.slice(prefix.length))
   }
 
-  madePlaces(): string[] {
-    const prefix = placeKey('')
-    return this.db
-      .prepare<unknown[], { key: string }>(`SELECT key FROM app_settings WHERE substr(key, 1, ?) = ? AND substr(key, ?) IN (SELECT id FROM projects)`)
-      .all(prefix.length, prefix, prefix.length + 1)
-      .map((r) => r.key.slice(prefix.length))
-  }
-
   forgetPlace(id: string): void {
     writeStoreKey(this.db, placeKey(id), null)
   }
 
-  placeOf(projectId: string): { hubId: string; projectId: string } | undefined {
+  placeOf(projectId: string): { hubId: string; projectId: string; hubName?: string } | undefined {
     const row = this.db.prepare<unknown[], { value: string }>(`SELECT value FROM app_settings WHERE key = ?`).get(placeKey(projectId))
     const v = asObj(parseJson(row?.value))
     const hubId = filled(asObj(v.hub).id)
+    const hubName = filled(asObj(v.hub).name)
     const from = filled(asObj(v.project).id)
-    return hubId && from ? { hubId, projectId: from } : undefined
+    return hubId && from ? { hubId, projectId: from, ...(hubName ? { hubName } : {}) } : undefined
   }
 
   listProjects(): Omit<ProjectInfo, 'git' | 'commands' | 'defaultModels'>[] {

@@ -563,5 +563,37 @@ export function sidebarMachinesTests(): void {
       await page.getByTestId('session-row-box.child-1').click()
       await expect(alpha).toHaveAttribute('data-selected', 'true')
     })
+
+    test("on the machine that holds them, the places of one project share one block with the hub's badge, and its fold outlasts a place (#2920)", async ({ page }) => {
+      await setup(page)
+      await newSession(page, 'alpha')
+      await page.evaluate(() => {
+        const m = (window as unknown as MockWindow).__mock
+        const store = (window as unknown as MockWindow).__store
+        const projects = store.getState().projects
+        const alpha = Object.values<{ name: string }>(projects).find((p) => p.name === 'alpha')!
+        const place = (id: string) => ({ ...alpha, id, name: 'shop', path: `/places/${id}/shop`, placeOf: { hubId: 'hub', projectId: 'p-shop', hubName: 'Mac' } })
+        store.setState({ projects: { ...projects, pl1: place('pl1'), pl2: place('pl2') } })
+        const base = [...m.sessions.values()][0]
+        for (const [id, projectId] of [['place-a', 'pl1'], ['place-b', 'pl2']])
+          m.emit({ type: 'session_created', sessionId: id, session: { ...base, id, name: id, projectId, worktree: null, parentSessionId: null, askedBy: null, appId: null } })
+      })
+      const shop = page.getByTestId('project-shop')
+      await expect(shop.getByTestId('session-row-place-b')).toBeAttached()
+      expect(await listed(page)).toEqual(['alpha', 'beta', 'shop'])
+      await expect(shop.getByTestId('session-row-place-a')).toBeAttached()
+      await expect(shop.getByTestId('project-machine-shop')).toHaveText('Mac')
+      await expect(shop.getByTestId('project-menu-shop')).toHaveCount(0)
+      await page.getByTestId('project-fold-shop').click()
+      await expect(shop).toHaveAttribute('data-folded', 'true')
+      await page.evaluate(() => {
+        const store = (window as unknown as MockWindow).__store
+        store.setState({ projects: Object.fromEntries(Object.entries(store.getState().projects).filter(([id]) => id !== 'pl1')) })
+      })
+      expect(await listed(page)).toEqual(['alpha', 'beta', 'shop'])
+      await expect(shop).toHaveAttribute('data-folded', 'true')
+      await page.getByTestId('project-fold-shop').click()
+      await expect(shop.getByTestId('session-row-place-b')).toBeVisible()
+    })
   })
 }

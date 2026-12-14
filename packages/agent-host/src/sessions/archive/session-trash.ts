@@ -99,7 +99,7 @@ export class SessionTrash {
     }
     if (moved && !deleted && projectId) {
       void this.modules()
-        .projects.deletion.settlePlace(projectId)
+        .projects.deletion.settleAfterArchive(projectId)
         .catch((e: unknown) => console.error(`[agent-host] the place of an archived session was not settled: ${errorMessage(e)}`))
     }
     return moved

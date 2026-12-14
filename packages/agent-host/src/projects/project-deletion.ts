@@ -2,7 +2,7 @@ import type { ProjectFiles } from './workspace/port.js'
 import type { SessionCore } from '../sessions/port.js'
 import type { ProjectRegistry } from './project-registry.js'
 import { errorMessage } from '@cc/protocol'
-import { settlePlace } from './places.js'
+import { settlePlace, type Settled } from './places.js'
 
 export type ProjectDeletionHost = Pick<SessionCore, 'emit' | 'meta' | 'store'> & {
   trashWithProject: (sessionId: string) => Promise<void>
@@ -30,18 +30,34 @@ export class ProjectDeletion {
     this.projects.files.forgetProject(projectId, root)
   }
 
-  private readonly settling = new Map<string, Promise<void>>()
+  private readonly settling = new Map<string, Promise<Settled>>()
 
-  settlePlace(projectId: string): Promise<void> {
+  private readonly kept = new Set<string>()
+
+  settlePlace(projectId: string): Promise<Settled> {
     const under = this.settling.get(projectId)
     if (under) return under
-    const run = settlePlace(this.host, (id) => this.deleteProject(id), projectId).finally(() => this.settling.delete(projectId))
+    const run = settlePlace(this.host, (id) => this.deleteProject(id), projectId)
+      .then((settled) => {
+        if (settled === 'kept') this.kept.add(projectId)
+        else this.kept.delete(projectId)
+        return settled
+      })
+      .finally(() => this.settling.delete(projectId))
     this.settling.set(projectId, run)
     return run
   }
 
+  async settleAfterArchive(projectId: string): Promise<void> {
+    await this.settleEach([projectId, ...[...this.kept].filter((id) => id !== projectId)])
+  }
+
   async settlePlaces(): Promise<void> {
-    for (const id of this.host.store.projects.madePlaces()) {
+    await this.settleEach(this.host.store.projects.listProjects().map((p) => p.id))
+  }
+
+  private async settleEach(ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
       await this.settlePlace(id).catch((e: unknown) => console.error(`[projects] the place ${id} was not settled: ${errorMessage(e)}`))
     }
   }

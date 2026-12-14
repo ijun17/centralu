@@ -1,9 +1,9 @@
-import { resolve } from 'node:path'
-import { existsSync } from 'node:fs'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { existsSync, rmSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { canonical, git, pnpm, unlinkLinksOut } from './pre-pr-worktrees.mjs'
 
-const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: { branch: { type: 'string' } } })
+const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: { branch: { type: 'string' }, leftover: { type: 'boolean' } } })
 const [verb, folder, from] = positionals
 const here = process.env.INIT_CWD || process.cwd()
 
@@ -14,7 +14,7 @@ function fail(text: string): never {
 
 const gitSaid = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim()
 
-if (!folder || (verb !== 'add' && verb !== 'remove')) fail('usage: pnpm worktree add <folder> [<commit-ish>] [--branch <name>] | pnpm worktree remove <folder>')
+if (!folder || (verb !== 'add' && verb !== 'remove')) fail('usage: pnpm worktree add <folder> [<commit-ish>] [--branch <name>] | pnpm worktree remove <folder> [--leftover]')
 const wt = resolve(here, folder)
 const entries = git(here, ['worktree', 'list', '--porcelain'])
   .split(/\n\n/)
@@ -38,15 +38,34 @@ if (verb === 'add') {
   console.log(`worktree: ready at ${wt}; take it away with \`pnpm worktree remove ${wt}\``)
 } else {
   const entry = entries.slice(1).find((x) => x.path === canonical(wt))
-  if (!entry) fail(`${wt} is not a linked worktree of ${main}`)
+  if (!entry && opt.leftover && existsSync(wt)) removeLeftover(canonical(wt))
+  if (!entry) fail(`${wt} is not a linked worktree of ${main}${existsSync(wt) ? `; if it is what a worktree's removal left behind, \`pnpm worktree remove ${wt} --leftover\` removes it` : ''}`)
   if (entry.locked) fail(`${wt} is locked (\`git worktree unlock\` first); nothing was changed`)
   const changes = git(wt, ['status', '--porcelain']).replace(/\n+$/, '')
   if (changes) fail(`${wt} has changes git would lose; commit or drop them first, nothing was changed:\n${changes}`)
   unlinkLinksOut(wt)
   try {
-    git(main, ['worktree', 'remove', entry.path])
+    git(main, ['-c', 'core.longpaths=true', 'worktree', 'remove', entry.path])
   } catch (e) {
     fail(`git did not remove ${wt}: ${gitSaid(e)}\nOnly its links that led out of it were taken out`)
   }
+  if (existsSync(wt)) fail(`git removed ${wt} from its worktrees, but the folder is still there: \`pnpm worktree remove ${wt} --leftover\` removes what is left`)
   console.log(`worktree: removed ${wt}`)
+}
+
+function removeLeftover(folder: string): never {
+  const within = (outer: string, inner: string) => {
+    const rel = relative(outer, inner)
+    return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+  }
+  if (existsSync(resolve(folder, '.git'))) fail(`${folder} holds a repository or worktree of its own (.git); nothing was changed`)
+  const held = [...entries.map((x) => x.path), canonical(here)].find((p) => within(folder, p))
+  if (held) fail(`${folder} holds ${held}, which is not a leftover; nothing was changed`)
+  const owner = entries.find((x) => within(x.path, folder))
+  if (owner && git(owner.path, ['ls-files', '--', folder]).trim()) fail(`${folder} holds files ${owner.path} tracks; nothing was changed`)
+  unlinkLinksOut(folder)
+  rmSync(folder, { recursive: true, force: true })
+  if (existsSync(folder)) fail(`${folder} is still there after its removal`)
+  console.log(`worktree: removed ${folder}, which git no longer listed as a worktree`)
+  process.exit(0)
 }
