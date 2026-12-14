@@ -70,7 +70,7 @@ test('Auto-scroll does not interrupt while scrolled up reading (D-1)', async ({ 
   expect(await stream.evaluate((el) => el.scrollTop)).toBe(before)
 })
 
-test('Messages in unfocused sessions are trimmed (D-2 windowing)', async ({ page }) => {
+test('a session read above its bottom keeps every row while focused and is cut to its window once left (D-2 windowing)', async ({ page }) => {
   await setup(page, { projects: ['/tmp/alpha'] })
   await newSession(page, 'alpha', 'long session')
   await newSession(page, 'alpha', 'another session')

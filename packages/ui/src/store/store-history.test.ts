@@ -359,6 +359,27 @@ describe('the cursor for a session where an event arrives before history (#79)',
     expect(await readAll('on-read')).toEqual(L(360))
   })
 
+  it('a cut that takes the question keeps it as the question above the window, with no call and no gap, through every later cut', async () => {
+    const mock = new MockPlatform()
+    mock.sessions.set('on-ask', sessionInfo('on-ask'))
+    await useStore.getState().attach(mock)
+    useStore.getState().focusSession('on-ask')
+    await vi.waitFor(() => expect(useStore.getState().history['on-ask']).toBeDefined())
+    await useStore.getState().send('on-ask', 'Fix the build')
+    const asks = vi.spyOn(mock.agents, 'loadMessages')
+    const asked = () => {
+      const st = useStore.getState()
+      return [st.askBefore['on-ask']?.beforeSeq === st.history['on-ask']?.oldestSeq, st.askBefore['on-ask']?.row]
+    }
+
+    emit(mock, 'on-ask', 1, 120)
+    expect(useStore.getState().chat['on-ask']!.some((i) => i.kind === 'user')).toBe(false)
+    expect(asked()).toEqual([true, expect.objectContaining({ kind: 'user', text: 'Fix the build' })])
+    emit(mock, 'on-ask', 121, 300)
+    expect(asked()).toEqual([true, expect.objectContaining({ kind: 'user', text: 'Fix the build' })])
+    expect(asks).not.toHaveBeenCalled()
+  })
+
   it('a jump to an old row of the conversation on screen is not undone by the next event, and the next one after the reader moves on cuts it', async () => {
     const mock = new MockPlatform()
     mock.sessions.set('on-hit', sessionInfo('on-hit'))

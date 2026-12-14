@@ -7,7 +7,7 @@ import {
   type SessionSummary,
 } from '@cc/core'
 import type { StoreGet, StoreSet } from '../state.js'
-import { OFFSCREEN_TRIM_AT, putSubagentSteps, trimWindow, withoutClosedSteps } from '../historyPages.js'
+import { OFFSCREEN_TRIM_AT, putSubagentSteps, trimWindow, trimmedWindow } from '../historyPages.js'
 import { sessionOnScreen } from '../screens.js'
 import { liveEventWatchers, penEvent, trackWorkingSince } from '../sessionList.js'
 import { omitKey } from '../patch.js'
@@ -106,15 +106,7 @@ export function conversationEvent(
             wakeLocked: { ...st.wakeLocked, [sessionId]: true },
           }
         : {}),
-      ...(trimmed
-        ? {
-            history: {
-              ...st.history,
-              [sessionId]: { oldestSeq: trimmed.oldestSeq, more: trimmed.oldestSeq > 1, loading: false },
-            },
-            subagentSteps: withoutClosedSteps(st.subagentSteps, sessionId),
-          }
-        : {}),
+      ...(trimmed ? trimmedWindow(st, sessionId, trimmed) : {}),
       chat: chat === undefined ? st.chat : { ...st.chat, [sessionId]: trimmed ? trimmed.items : chat },
       workingSince,
       ...(stop !== st.stopping[sessionId]
