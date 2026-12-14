@@ -101,6 +101,7 @@ const REVISIT_EVERY_MS = quick ? 5_000 : 30_000
 const steps = new Set(values.steps.split(',') as Step[])
 const parts = new Set(values['stream-parts'].split(',') as StreamPart[])
 for (const x of steps) if (!STEPS.includes(x)) throw new Error(`unknown step ${x}`)
+if (steps.has('composer-grid') && !steps.has('grid')) throw new Error('--steps composer-grid needs grid before it')
 for (const x of parts) if (!STREAM_PARTS.includes(x)) throw new Error(`unknown stream part ${x}`)
 const DPR = Number(values.dpr)
 const TURN_STEPS = Number(values['turn-steps'])
@@ -244,9 +245,17 @@ function regionsOf(procs: Proc[]): Sample['regionsMB'] {
   const out: NonNullable<Sample['regionsMB']> = {}
   for (const p of procs) {
     if (p.role !== 'gpu' && p.role !== 'content') continue
+    let read: ReturnType<typeof readRegionsMB>
+    try {
+      read = readRegionsMB(p.pid)
+    } catch (e) {
+      console.error(`no regions of the ${p.role} process ${p.pid} in this sample, as footprint could not read it (it may have exited): ${errorMessage(e)}`)
+      continue
+    }
     const mine = (out[p.role] ??= {})
-    for (const [region, mb] of Object.entries(readRegionsMB(p.pid) ?? {}) as [Region, number][]) mine[region] = round((mine[region] ?? 0) + mb)
+    for (const [region, mb] of Object.entries(read ?? {}) as [Region, number][]) mine[region] = (mine[region] ?? 0) + mb
   }
+  for (const regions of Object.values(out)) for (const region of Object.keys(regions) as Region[]) regions[region] = round(regions[region]!)
   return out
 }
 
@@ -561,8 +570,9 @@ async function stream(
     Array.from({ length: count }, () => words[Math.floor(r() * words.length)]).join(' ') + ' '
   const png = screenshotPng(3, 1440, 900).toString('base64')
   const start = Date.now()
-  const every = sampleEveryMs
-  const marks = !sample ? [] : every === null ? [60_000, 150_000, ms].filter((t) => t <= ms) : Array.from({ length: Math.floor(ms / every) }, (_, i) => (i + 1) * every)
+  let marks: number[] = []
+  if (sample && sampleEveryMs !== null) marks = Array.from({ length: Math.floor(ms / sampleEveryMs) }, (_, i) => (i + 1) * sampleEveryMs)
+  else if (sample) marks = [60_000, 150_000, ms].filter((t) => t <= ms)
   const send = (part: StreamPart, e: Record<string, unknown>) => {
     if (parts.has(part)) wire.inject({ sessionId, ...e })
   }
@@ -1090,7 +1100,6 @@ async function measureEngine(
     }
 
     if (steps.has('composer-grid')) {
-      if (!steps.has('grid')) throw new Error('--steps composer-grid needs grid before it')
       await composerSteps('composer-grid', page.getByTestId(`grid-panel-${seed.gridSessionIds.at(-1)}`).getByTestId('prompt-input'))
     }
 

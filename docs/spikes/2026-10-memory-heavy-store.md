@@ -275,6 +275,8 @@ pnpm perf:memory --engines webkit --steps long,stream --stream-minutes 30 --samp
 
 - **Regions:** on macOS each sample also reads the GPU and WebContent processes' dirty regions with `footprint -p <pid>`: Malloc Large, owned unmapped graphics, IOSurface and IOAccelerator, and in WebContent its untagged graphics. Before #2894 the run read only `top`, so §1's "no `footprint`" describes the runs above. On macOS 27.2.1 `footprint` read the harness's own WebKit processes as the user who ran it, without sudo and with no prompt, in under a second. Elsewhere the run says it skips the regions and goes on.
 - **`composer` and `composer-grid`:** these sample with the composer focused, then blurred: in the focus view, and in the last grid panel. With `--layers`, the composited layers are listed at each of those samples as well as at `grid`.
+  - The grid already puts focus in its selected panel's composer, so `composer-grid-focused` moves focus to the last panel, which also selects it. `composer-grid-blurred` is `grid --blur` with the last panel selected.
+  - Later steps then start with no focus.
 - **`--sample-minutes`:** samples the stream every that many minutes, instead of at 60 s and 150 s.
 
 `--store` runs on a copy of a real store instead of a seeded one (#2792): the copy is scrubbed of what would make the
