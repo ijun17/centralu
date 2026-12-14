@@ -147,10 +147,12 @@ export async function readBoard(config) {
   }
   const fields = { status: field(config.fields.status), priority: field(config.fields.priority), area: field(config.fields.area) }
   const items = nodes.filter((n) => n && !n.isArchived).map((n) => toItem(n, fields))
+  const archived = nodes.filter((n) => n?.isArchived).map((n) => toItem(n, fields))
   return {
     project: { id: project.id, title: project.title, url: project.url, owner: config.owner, number: config.number },
     fields,
     items,
+    archived,
     fetchedAt: new Date(clock()).toISOString(),
   }
 }
@@ -460,6 +462,12 @@ export async function readIssueText(repo, number) {
   const j = await issueView(repo, number, 'body,comments,state')
   const comments = (j.comments ?? []).map((c) => c?.body ?? '').filter((b) => !b.startsWith(GUARD_NOTE))
   return { text: [j.body ?? '', ...comments].join('\n\n'), state: j.state ?? null }
+}
+
+export async function listOpenIssues(repo) {
+  checkRepo(repo)
+  const pages = parseJson(await runGh(['api', '--paginate', '--slurp', `repos/${repo}/issues?state=open&per_page=100`]))
+  return (pages ?? []).flat().filter((i) => i && !i.pull_request && Number.isInteger(i.number)).map((i) => ({ number: i.number, labels: (i.labels ?? []).map((l) => l?.name).filter((n) => typeof n === 'string') }))
 }
 
 export async function readIssue(repo, number) {

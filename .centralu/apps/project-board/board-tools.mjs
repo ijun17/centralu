@@ -156,7 +156,7 @@ async function addToProject(b, e) {
   return { content, itemId }
 }
 
-async function setItemFields(args) {
+export async function setItemFields(args) {
   let b, entries
   try {
     b = await board({ fresh: true })
@@ -170,6 +170,10 @@ async function setItemFields(args) {
   for (const [i, e] of entries.entries()) {
     let item = items.find(matches(e.want))
     let added = false
+    if (!item && b.archived?.some(matches(e.want))) {
+      rows.push({ line: `${e.ref} is archived on the board: left as it is`, touched: false })
+      continue
+    }
     if (!item) {
       try {
         const r = await addToProject(b, e)

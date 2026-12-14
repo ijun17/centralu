@@ -11,6 +11,7 @@ import { noteOpened } from './opened.mjs'
 import { postPrePr, prePrDescription, readPrePr, runPrePr } from './pre-pr.mjs'
 import { answer, asError, linesAnswer } from './reply.mjs'
 import { closedIssues, CLOSES_FORM, CLOSES_HEADING, commitProblems, DEFAULT_CONVENTIONS, fillTemplate, foreignBareIssueWarnings, headingKey, parseConventions, publicTextProblems, subjectProblems, templateSections } from './rules.mjs'
+import { filedStatus, moveStatuses, onBoard } from './statuses.mjs'
 import { rebaseStack, StackRefusal } from './stack.mjs'
 import { forgetThread } from './threads.mjs'
 import { privateWords } from './words-tools.mjs'
@@ -361,7 +362,8 @@ async function fileIssue({ title, body, labels, repo, dryRun }) {
   if (problems.length) return refusal('Not filed:', problems)
   if (dryRun) return linesAnswer(`Ready to file "${title}" on ${r} (dry run, nothing sent).`, [['warnings', 'Warnings:', warnings]], { ok: true })
   const issue = await createIssue(r, { title, body, labels })
-  return linesAnswer(`Filed ${refOf(r, issue.number)} "${title}": ${issue.url}`, [['warnings', 'Warnings:', warnings]], { ok: true, number: issue.number, url: issue.url })
+  const moved = onBoard(r) ? await moveStatuses([{ item: `#${issue.number}`, status: filedStatus(labels) }]) : null
+  return linesAnswer(`Filed ${refOf(r, issue.number)} "${title}": ${issue.url}`, [['board', '', moved ? [moved] : []], ['warnings', 'Warnings:', warnings]], { ok: true, number: issue.number, url: issue.url })
 }
 
 
@@ -426,7 +428,7 @@ export const tools = {
     config: {
       title: 'File an issue',
       description:
-        "Instead of gh issue create: file an issue on this project's repository (or repo). Refused, with nothing filed, when the title is empty or the title or body is not in English (code and > quotes aside), holds a word from the private list, or carries an attribution line. dryRun checks only.",
+        "Instead of gh issue create: file an issue on this project's repository (or repo). Refused, with nothing filed, when the title is empty or the title or body is not in English (code and > quotes aside), holds a word from the private list, or carries an attribution line. Filed, it goes on the project board as Ready (Needs decision with the proposal label). dryRun checks only.",
       inputSchema: z.object({
         title: z.string().max(256),
         body: z.string().max(65536).describe('The issue, in Markdown'),

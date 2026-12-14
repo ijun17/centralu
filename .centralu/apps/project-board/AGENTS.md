@@ -48,6 +48,34 @@ length). Those are plain, non-secret values; change them there, not in code.
   any process still running a script of its fakes and nothing else.
   The merge queue's tests are split by what they cover so no one file is the tail of a run: `project-board-queue.test.ts` (the decisions as pure functions, then the app's queue), `-conflicts`, `-integrate`, `-batches` (batches, tiers, messages kept until acknowledged, what the queue does by itself) and `-guard` (the watch command, the board tool help and the main guard). They share `project-board-queue.test-helpers.ts` (the fake `gh`'s fixtures and the app harness). Each test starts its own app: the app keeps state in memory that only a restart clears (the permission cache, tries to tell a session, the driver's pause and failure count, the clock's steps, the board and thread caches), so a running app is not shared between tests.
 
+## Statuses follow the work (#2899)
+
+The board drifted when Status was set by hand (open issues missing from it, closed ones left in
+Ready). The board's own tools now move it, through `set_item_fields`'s code (`moveStatuses`,
+`statuses.mjs`), for issues of `project.json` `repository` only. The names are `project.json`
+`statuses` (`filed`, `inReview`, `done`, `proposalLabel`) and `decisionStatus`.
+
+- `file_issue` puts the new issue on the board as Ready, or the decision status with the `proposal` label.
+- `queue_merge` and `integrate` move the issues the pull request closes (`closedIssues` of its description) to In
+  review, except one closed, and keep each one's Status from before on the queue item
+  (`statusBefore`, per issue: a re-queue adds the issues not yet in it; a failed board read records nothing; a queue file
+  from before has none, and those issues are left as they are).
+- A landing into the default branch (`afterMerge`) moves the issues the landed description closes to Done; `unqueue`,
+  the pull request closed unmerged while queued, or merged into another branch, moves each back to its Status from before (Ready when it had none), only
+  while it is still In review: a person's change since wins. `close_issue` moves the issue to Done (as not planned too).
+- The queue driver does not import the board's tools: `startQueue` hands it the two moves (`onBoardMoves`), so the
+  watch command, which has no Centralu runtime (whose import sends `console.log` to stderr), drives landings without
+  moving Status; the daily sweep catches up.
+- **`sweep_board`** (`dryRun?`; `sweep-tools.mjs`): every open issue of the repository not on the board, archived
+  items counting as on it, is added as Ready (the decision status with `proposal`), and every closed issue or merged
+  pull request on it that is not Done goes to Done (a pull request closed unmerged stays as it is). The server runs it
+  once a day while it runs (`sweepWhenDue` from the queue's tick, one at a time with the tools' writes, the last run
+  kept in `board-sweep.json` in the data folder; the first start only writes that down).
+- A move that fails is one line in the answer ("The board's Status was not set: …"), never a refusal, and never stops
+  the queue. An archived item stays as it is (`set_item_fields` answers "is archived on the board: left as it is"). `PROJECT_BOARD_STATUSES=off` and `PROJECT_BOARD_SWEEP_MS` are for tests only (the queue's and the
+  contribution tests run with moves off; `tooling/project-board-statuses.test.ts` turns them on against the queue's
+  fake board).
+
 ## Reading and answering in the view
 
 The owner reads an issue or pull request in the board instead of the browser, and answers a
@@ -197,7 +225,7 @@ file and polls; `queue-tools.mjs` has the tools; `bin/merge-queue.mjs` is the wa
   without a new `owner` it stays the first session's, whose watch command listens for that owner (and
   without a new `author`, the first author's).
 - **`merge_queue`** (`all?`; read-only, agents and the screen) and **`unqueue`** (`pr`; changes nothing
-  on GitHub).
+  on GitHub but the board's Status of the issues it closes, "Statuses follow the work" above).
 - **A draft the queuing session opened** (#1509 item 4): a pull request found a draft that `open_pr` opened
   **as a draft** for the same session that queued it (`opened-prs.json`: the notice address on both, and
   `draft`), with no open pull request based on its branch, is marked ready by the queue, as that session
@@ -1277,7 +1305,7 @@ push run of CI is fully green, the full tier included (or `commit`).
 - `server.mjs` — the MCP server: it only registers the tools, from the families below, in `ORDER` (the
   order agents and the screen list them). A new tool goes in its family's `tools` and in `ORDER`.
 - The tool families, each a `tools` table of `{ config, handler }`: `view-tools.mjs` (`show` and the
-  screen's resource), `board-tools.mjs` (list_items, get_items, set_item_fields, add_item),
+  screen's resource), `board-tools.mjs` (list_items, get_items, set_item_fields, add_item), `sweep-tools.mjs` (sweep_board),
   `reader-tools.mjs` (read_item, read_discussion), `decision-tools.mjs` (save_answer, list_owner_answers,
   mark_answer_recorded), `close-tools.mjs` (close_issue), `contribute-tools.mjs` (comment, edit_comment, file_issue,
   open_pr, pre_pr, commit_check, rebase_stack), `ci-tools.mjs` (ci_status,
@@ -1298,6 +1326,7 @@ push run of CI is fully green, the full tier included (or `commit`).
   (pure: the rerun policy). `queue-conflict.mjs` — the git work of a conflict. `queue-integrate.mjs` —
   the integrator's judge of a branch's tier, and the record's texts (#1259 step 3).
 - `markdown.mjs` — GitHub Markdown to safe HTML for the reader, and the decision summary parser (pure).
+- `statuses.mjs` — the Status moves that follow the work, and the sweep's plan (#2899).
 - `rules.mjs` — the rules for public text, commit messages and the pull request template (pure).
 - `plan-items.mjs`, `close-tools.mjs` — the items an issue and the plan sections it cites plan (pure), and `close_issue` with the check `queue_merge` makes of what a pull request closes (#2488).
 - `answers.mjs` — the owner's saved answers: save, delete, mark recorded (pure; decision-tools.mjs keeps them in the data folder).
@@ -1343,7 +1372,7 @@ push run of CI is fully green, the full tier included (or `commit`).
    requests, issues and queue (no card in a trusted project's own app under `ask`), and
    `'centralu/askWhen': { push: true, path: '*' }` to ask for a call where any named argument holds that value
    (`'*'`: is set at all), and `'centralu/askUnless'` to ask unless one does. This app declares `ack`, `unqueue`
-   and `mark_answer_recorded` local, and `comment`, `file_issue`, `set_item_fields`, `add_item`, `mark_ready`,
+   and `mark_answer_recorded` local, and `comment`, `file_issue`, `set_item_fields`, `add_item`, `sweep_board`, `mark_ready`,
    `open_pr`, `pre_pr` and `rebase_stack` routine. `rebase_stack` asks when `path` names a checkout of the caller's choosing
    (its git would run there) or when `push` is true. `open_pr` and `pre_pr` ask unless `skipPrePr` is given (or `dryRun`):
    `pnpm pre-pr` runs the tests and the vitest config of the head the session pushed, outside any sandbox, and also

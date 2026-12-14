@@ -147,12 +147,12 @@ export function useBoardApp(): void {
 }
 
 
-export function runtime() {
+export function runtime(env: Record<string, string> = {}) {
   rt = new ExternalApps({
     projects: () => [{ id: 'p1', path: REPO_ROOT, trusted: true }],
     dataRoot: join(root, 'data'),
     reservedIds: [],
-    env: gh.env({ GIT_CONFIG_NOSYSTEM: '1' }, gitDirs),
+    env: gh.env({ GIT_CONFIG_NOSYSTEM: '1', PROJECT_BOARD_STATUSES: 'off', ...env }, gitDirs),
     timing: { idleMs: 60_000, graceMs: 1_000, backoffBaseMs: 20, probeTimeoutMs: 5_000, connectTimeoutMs: 10_000 },
   })
   rt.refresh()
