@@ -5,6 +5,7 @@ import { config } from './config.mjs'
 import { GitError } from './git.mjs'
 import { addLabels, createIssue, createPr, editComment, FATAL, GitHubError, markDraft, openPrsOnBase, postComment, prsWithHead, QUEUE_PR_FIELDS, readComment, readPr, readRepo, readRepoFile, setPrBase, viewerLogin } from './github.mjs'
 import { progress } from './ci-tools.mjs'
+import { imagesInput, imagesMarkdown, readImages, storeImages, withImages } from './images.mjs'
 import { answering, serially } from './handlers.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { noteOpened } from './opened.mjs'
@@ -23,15 +24,27 @@ import { numberKey, sameRepo, short } from './util.mjs'
 
 const commentProblems = async (body) => (String(body ?? '').trim() ? publicTextProblems(body, await privateWords(), 'The comment') : ['The comment is empty.'])
 
-async function postItemComment({ item, body }) {
+async function assetsHead(repo, number) {
+  try {
+    const p = await readPr(repo, number, 'headRefName,isCrossRepository,headRepositoryOwner')
+    return p.isCrossRepository ? `${p.headRepositoryOwner?.login}:${p.headRefName}` : p.headRefName
+  } catch (e) {
+    if (e instanceof GitHubError && e.kind === 'not-found') return `issue-${number}`
+    throw e
+  }
+}
+
+async function postItemComment({ item, body, images }) {
   const want = itemOf(item)
   const ref = want.ref
-  const problems = await commentProblems(body)
+  const shots = await readImages(images)
+  const problems = [...shots.problems, ...(await commentProblems(withImages(body, imagesMarkdown(want.repo, shots.files))))]
   if (problems.length) throw new GitHubError('input', `Not posted on ${ref}: ${problems.join(' ')}`)
   const warnings = foreignBareIssueWarnings(body, want.repo, 'The comment')
+  const text = shots.files.length ? withImages(body, await storeImages(want.repo, await assetsHead(want.repo, want.number), shots.files)) : body
   let c
   try {
-    c = await postComment(want.repo, want.number, body)
+    c = await postComment(want.repo, want.number, text)
   } finally {
     forgetThread(want.repo, want.number)
   }
@@ -160,7 +173,7 @@ async function closingLinks(repo, number, issues, warnings) {
   }
 }
 
-export async function openPr({ title, head, base, draft, repo, sections, dryRun, verifiedNote, labels = [], status = null, alsoWarn = [], signal, ...named }) {
+export async function openPr({ title, head, base, draft, repo, sections, dryRun, verifiedNote, shots = { problems: [], files: [] }, labels = [], status = null, alsoWarn = [], signal, ...named }) {
   const r = repoOf(repo)
   const info = await readRepo(r)
   const target = base ?? info.defaultBranch
@@ -176,11 +189,13 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
     const key = Object.keys(given).find((k) => k.trim().toLowerCase() === 'verified') ?? 'Verified'
     given[key] = [String(given[key] ?? '').trim(), verifiedNote].filter(Boolean).join('\n\n')
   }
-  const filled = fillTemplate(template, given)
+  const changed = Object.keys(given).find((k) => headingKey(k) === headingKey(PR_SECTIONS.whatChanged)) ?? PR_SECTIONS.whatChanged
+  const fill = (md) => fillTemplate(template, md ? { ...given, [changed]: withImages(given[changed], md) } : given)
+  const filled = fill(imagesMarkdown(r, shots.files))
   const { conventions } = await conventionsOf(r)
   const subject = subjectProblems(title, conventions)
   const list = await privateWords()
-  const problems = [...subject.problems.map((p) => `Title: ${p}`), ...(closes.problem ? [closes.problem] : []), ...(handWritten ? [`Give what it closes as closes, not as sections.${CLOSES_HEADING}: the keywords are written from it.`] : []), ...filled.problems, ...publicTextProblems(title, list, 'The title'), ...publicTextProblems(filled.body, list, 'The description')]
+  const problems = [...subject.problems.map((p) => `Title: ${p}`), ...(closes.problem ? [closes.problem] : []), ...(handWritten ? [`Give what it closes as closes, not as sections.${CLOSES_HEADING}: the keywords are written from it.`] : []), ...filled.problems, ...shots.problems, ...publicTextProblems(title, list, 'The title'), ...publicTextProblems(filled.body, list, 'The description')]
   const warnings = [...subject.warnings.map((w) => `Title: ${w}`), ...filled.warnings]
   const long = longSubject({ number: 9999, title, body: '' })
   if (long) problems.push(longSubjectText(long))
@@ -195,7 +210,8 @@ export async function openPr({ title, head, base, draft, repo, sections, dryRun,
   if (dryRun)
     return linesAnswer(`Ready to open "${title}" from ${head} into ${target}${draft ? ' as a draft' : ''} (dry run, nothing sent).${lower && !lower.isDraft ? ` ${lowerLine(false)}` : ''}`, [['warnings', 'Warnings:', warnings]], { ok: true, body: filled.body })
   if (signal?.aborted) throw new GitHubError('input', 'the call was cancelled; nothing was sent to GitHub.')
-  const pr = await createPr(r, { title, head, base: target, body: filled.body, draft })
+  const body = shots.files.length ? fill(await storeImages(r, head, shots.files)).body : filled.body
+  const pr = await createPr(r, { title, head, base: target, body, draft })
   try {
     noteOpened(centralu.dataDir, { repo: r, number: pr.number, notice: centralu.noticeAddress(), draft: draft === true })
   } catch (e) {
@@ -312,7 +328,8 @@ async function checkHead({ repo, head, fork, base, path, skipPrePr, prePrExempt,
   return { note, tier: res.tier.name, warnings, skipped: false, sha: res.head, description: prePrDescription(res.tier.name, how) }
 }
 
-async function openPrChecked({ skipPrePr, prePrExempt, path, ...args }, ctx) {
+async function openPrChecked({ skipPrePr, prePrExempt, path, images, ...given }, ctx) {
+  const args = { ...given, shots: await readImages(images) }
   if (args.dryRun) {
     const dry = await openPr(args)
     return dry.isError || skipPrePr !== undefined ? dry : { ...dry, content: [{ type: 'text', text: `${dry.content[0].text}\npnpm pre-pr runs when it opens (or give skipPrePr, or prePrExempt for one check, with the reason).` }] }
@@ -405,8 +422,8 @@ export const tools = {
     config: {
       title: 'Comment on an issue or pull request',
       description:
-        'Instead of gh pr comment / gh issue comment: post a comment on an issue or pull request on GitHub, as the gh login. Refused, with nothing posted, when it is empty, not in English (code and > quotes aside), holds a word from the private list, or carries an attribution line (Co-Authored-By, "Generated with"). Answers the comment as GitHub stored it.',
-      inputSchema: z.object({ item: itemInput, body: z.string().max(65536).describe('The comment, in Markdown') }),
+        "Instead of gh pr comment / gh issue comment: post a comment on an issue or pull request on GitHub, as the gh login. Refused, with nothing posted, when it is empty, not in English (code and > quotes aside), holds a word from the private list, or carries an attribution line (Co-Authored-By, \"Generated with\"). images (as open_pr's) go at the end of the comment. Answers the comment as GitHub stored it.",
+      inputSchema: z.object({ item: itemInput, body: z.string().max(65536).describe('The comment, in Markdown'), images: imagesInput }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       _meta: { 'centralu/risk': 'routine', ui: { visibility: ['model'] } },
     },
@@ -446,7 +463,7 @@ export const tools = {
     config: {
       title: 'Open a pull request from the template',
       description:
-        "Instead of gh pr create: run the repository's pnpm pre-pr on the pushed head (lint on the changed files, tsc at every head of its stack, orphans and the other dependency-cruiser errors, the fast repository-wide guards, a store step number main or another open pull request already uses, repository-wide guards run against the open pull requests (a warning), new tests that pass without the change, the branch's commit subjects against docs/commit-conventions.md (as commit_check), main merged in; it stops at the first check that finds something) and refuse with what it finds (a branch behind main is only a warning), unless prePrExempt leaves one check out or skipPrePr all of them, with the reason; a cancelled call opens nothing; pre-pr's risk tier (scripts/tier.mjs) goes into Verified as a Tier line and onto the pull request as the label tier:<name> (deep when pre-pr is skipped or answers none); then open a pull request with its description filled into the repository's pull request template (read from the base branch): why, whatChanged, verified, situationsChecked, usability, notExercised, closes, or sections keyed by any other heading. A heading left out is dropped, as the template asks, except Not exercised, which must name what was not run (\"Nothing\" when true), Planned, not built (plannedNotBuilt: each planned item this change does not build, with the issue carrying it, #N, or \"dropped: <why>\"; \"None\" when true), and a heading the template says to keep (Situations checked and Usability: the answer, or n/a). Refused, with nothing opened, when the title does not follow docs/commit-conventions.md or its squash subject, \"Title (#NNNN)\", would be over 72 characters (as queue_merge refuses it), a heading is not in the template, or the text is not in English, holds a private word or carries an attribution line. dryRun answers the filled description without opening. Stacked (base is another open pull request's branch), it turns that one into a draft: a stack's lower pull requests are drafts, which run no CI (#1066); one the merge queue holds (as itself, as a stack's top, or as a lower under a queued top) stays ready, as the queue never merges a draft it did not make, and the answer says to restack the new one with rebase_stack once it lands (#1673).",
+        "Instead of gh pr create: run the repository's pnpm pre-pr on the pushed head (lint on the changed files, tsc at every head of its stack, orphans and the other dependency-cruiser errors, the fast repository-wide guards, a store step number main or another open pull request already uses, repository-wide guards run against the open pull requests (a warning), new tests that pass without the change, the branch's commit subjects against docs/commit-conventions.md (as commit_check), main merged in; it stops at the first check that finds something) and refuse with what it finds (a branch behind main is only a warning), unless prePrExempt leaves one check out or skipPrePr all of them, with the reason; a cancelled call opens nothing; pre-pr's risk tier (scripts/tier.mjs) goes into Verified as a Tier line and onto the pull request as the label tier:<name> (deep when pre-pr is skipped or answers none); then open a pull request with its description filled into the repository's pull request template (read from the base branch): why, whatChanged, verified, situationsChecked, usability, notExercised, closes, or sections keyed by any other heading. A heading left out is dropped, as the template asks, except Not exercised, which must name what was not run (\"Nothing\" when true), Planned, not built (plannedNotBuilt: each planned item this change does not build, with the issue carrying it, #N, or \"dropped: <why>\"; \"None\" when true), and a heading the template says to keep (Situations checked and Usability: the answer, or n/a). Refused, with nothing opened, when the title does not follow docs/commit-conventions.md or its squash subject, \"Title (#NNNN)\", would be over 72 characters (as queue_merge refuses it), a heading is not in the template, or the text is not in English, holds a private word or carries an attribution line. dryRun answers the filled description without opening. images are checked before anything is sent and stored only when the pull request opens. Stacked (base is another open pull request's branch), it turns that one into a draft: a stack's lower pull requests are drafts, which run no CI (#1066); one the merge queue holds (as itself, as a stack's top, or as a lower under a queued top) stays ready, as the queue never merges a draft it did not make, and the answer says to restack the new one with rebase_stack once it lands (#1673).",
       inputSchema: z.object({
         title: z.string().max(256).describe('Conventional commit form, e.g. "fix(ui): keep grid focus on the orchestrator"; it becomes the squash subject'),
         head: z.string().min(1).describe('The branch with the changes (owner:branch for a fork), already pushed'),
@@ -460,6 +477,7 @@ export const tools = {
         plannedNotBuilt: z.string().optional().describe(PLANNED_HELP),
         closes: closesInput.optional(),
         sections: z.record(z.string(), z.string()).optional().describe('Any heading of the template by its name, e.g. { "Screenshots": "…" }'),
+        images: imagesInput,
         ...PRE_PR_INPUT,
         path: pathInput,
         draft: z.boolean().optional(),

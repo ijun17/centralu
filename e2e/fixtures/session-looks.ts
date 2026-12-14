@@ -1,5 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { expect, test, type Page, type PageScreenshotOptions } from '@playwright/test'
 import { addSessionPanels, newSession, setup } from './project-screen.js'
+import { screenshots, useScheme } from './screenshots.js'
 
 type Look = 'idle' | 'answering' | 'stopped' | 'waiting'
 
@@ -47,11 +50,6 @@ async function colours(page: Page) {
     markWaiting: await token(page, '--color-mark-waiting'),
     lineStrong: await token(page, '--color-line-strong'),
   }
-}
-
-async function useScheme(page: Page, scheme: 'dark' | 'light') {
-  await page.evaluate((mode) => (window as any).__store.getState().setPrefs({ themeMode: mode }), scheme)
-  await expect(page.locator('html')).toHaveAttribute('data-theme-base', scheme)
 }
 
 async function patchSession(page: Page, id: string, patch: Record<string, unknown>) {
@@ -167,6 +165,30 @@ export function sessionLookTests() {
       })
     })
   }
+
+  test('the screenshots helper shoots the screen dark, then light, and leaves the theme as it was', async ({ page }, info) => {
+    await setup(page, ['/tmp/alpha'])
+    await newSession(page, 'alpha')
+    await useScheme(page, 'dark')
+    const folder = info.outputPath('shots')
+    const shot: [string | null, string, unknown, unknown][] = []
+    const watched = new Proxy(page, {
+      get: (target, key) =>
+        key === 'screenshot'
+          ? async (o: PageScreenshotOptions & { path: string }) => (
+              shot.push([await target.locator('html').getAttribute('data-theme-base'), basename(o.path), o.animations, o.caret]), target.screenshot(o)
+            )
+          : Reflect.get(target, key, target),
+    })
+    await screenshots(watched, 'sidebar', folder)
+    expect(await page.locator('html').getAttribute('data-theme-base')).toBe('dark')
+    expect(shot).toEqual([
+      ['dark', 'sidebar-dark.png', 'disabled', 'hide'],
+      ['light', 'sidebar-light.png', 'disabled', 'hide'],
+    ])
+    expect(readdirSync(folder).sort()).toEqual(['sidebar-dark.png', 'sidebar-light.png'])
+    expect(readFileSync(join(folder, 'sidebar-light.png')).subarray(1, 4).toString()).toBe('PNG')
+  })
 
   test('the spin settings and the orbit are gone', async ({ page }) => {
     await setup(page, ['/tmp/alpha'])

@@ -692,6 +692,23 @@ export async function createPr(repo, { title, head, base, body, draft }) {
   return { number: pr.number, url: pr.html_url ?? null, head: pr.head?.sha ?? null }
 }
 
+export async function storeAssets(repo, ref, files, message) {
+  checkRepo(repo)
+  const path = ref.split('/').map(encodeURIComponent).join('/')
+  const before = await restJson(`repos/${repo}/git/ref/${path}`, { missing: [404] })
+  const tree = []
+  for (const f of files) {
+    const blob = await restWrite('POST', `repos/${repo}/git/blobs`, { content: f.bytes.toString('base64'), encoding: 'base64' }, `the image ${f.name}`)
+    tree.push({ path: f.name, mode: '100644', type: 'blob', sha: blob.sha })
+  }
+  const t = await restWrite('POST', `repos/${repo}/git/trees`, { tree }, 'the tree of the images')
+  const parent = before?.object?.sha
+  const c = await restWrite('POST', `repos/${repo}/git/commits`, { message, tree: t.sha, parents: parent ? [parent] : [] }, 'the commit of the images')
+  if (parent) await restWrite('PATCH', `repos/${repo}/git/refs/${path}`, { sha: c.sha, force: false }, `refs/${ref}`)
+  else await restWrite('POST', `repos/${repo}/git/refs`, { ref: `refs/${ref}`, sha: c.sha }, `refs/${ref}`)
+  return c.sha
+}
+
 export async function addLabels(repo, number, labels) {
   checkRepo(repo)
   await restWrite('POST', `repos/${repo}/issues/${number}/labels`, { labels }, `the labels of #${number}`)

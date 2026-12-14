@@ -480,6 +480,15 @@ delete a `cc-pre-pr-*` folder by hand with a recursive delete: its worktrees hol
 `node_modules` (each workspace package's link points at the worktree's own copy, so `tsc` sees one
 declaration of each class), and a recursive delete may follow them.
 
+**Screenshots** (#2901): a change on screen can show itself in the pull request, dark and light. Call
+`screenshots(page, '<name>')` (`e2e/fixtures/screenshots.ts`) in the spec that already exercises the change, at the moment
+worth showing, and run that spec with `E2E_SCREENSHOTS=<folder> E2E_BROWSER=chromium CI=1 pnpm e2e <spec>`: it writes
+`<name>-dark.png` and `<name>-light.png` there, switching the theme between them and back after, and does nothing without the
+variable. Give the files to the board's `open_pr` (or `comment`) as `images` (`[{ path, alt }]`): it stores them as one commit
+under `refs/pr-assets/<branch>` in the repository (a ref, not a branch, kept after the merge so the pictures stay) and puts
+them at the end of **What changed**, dark beside light. The scenarios run the mock or demo app, so a picture holds no real
+names, paths or machine names; nothing checks a picture for them.
+
 Then ask these against your change. Put anything you could not check in **Not exercised**.
 
 - **What earlier state could still be there?** The keeper could still report a stale swap
