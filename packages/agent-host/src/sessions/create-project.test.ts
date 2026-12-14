@@ -10,6 +10,8 @@ import { Store } from '../dev-services/store.js'
 import { createRpcHandler } from '../rpc.js'
 import { testHost, type TestHost } from '../test-host.js'
 import { CrossAdapter } from './cross-project.test-helpers.js'
+import { ExternalApps, MANIFEST_FILE } from '../apps/external/runtime.js'
+import { MANIFEST_VERSION } from '../apps/external/manifest.js'
 import { SLOW, eventually } from '../../../../tooling/test-timing.js'
 import { itSymlink } from '../link.test-helpers.js'
 import { centraluOutcome, answersGolden } from './assistant-commands.test-helpers.js'
@@ -426,6 +428,24 @@ describe('places.make', () => {
     expect(readdirSync(join(worktrees, 'places'))).toEqual([])
     expect(placeStore.settings.appSetting(`place_of:${place.id}`)).toBeNull()
   })
+
+  it('goes while this host watches the apps in its clone, which on Windows holds the folder (#2932)', async () => {
+    const place = (await call('places.make', spec, { client: LINK })) as Made
+    writeFileSync(join(place.path, '.git', 'info', 'exclude'), '.centralu/\n')
+    const app = join(place.path, '.centralu', 'apps', 'board')
+    mkdirSync(app, { recursive: true })
+    writeFileSync(join(app, MANIFEST_FILE), JSON.stringify({ manifestVersion: MANIFEST_VERSION, id: 'board', name: 'Board', version: '1.0.0', description: 'd', server: { command: 'node', args: ['server.mjs'] } }))
+    const rt = new ExternalApps({ projects: () => placeStore.projects.projectRoots(), dataRoot: join(root, 'apps-data'), reservedIds: [] })
+    rt.refresh()
+    host.apps.attachRuntime(rt)
+    try {
+      expect(rt.list().map((a) => a.appId)).toEqual(['board'])
+      await archive(await sessionIn(place))
+      await eventually(() => readdirSync(join(worktrees, 'places')).length === 0 && placeStore.projects.listProjects().length === 0)
+    } finally {
+      await rt.dispose()
+    }
+  }, 30_000 * SLOW)
 
   it('goes whole when its paths are longer than Windows allows by default (#2915)', async () => {
     const place = (await call('places.make', spec, { client: LINK })) as Made

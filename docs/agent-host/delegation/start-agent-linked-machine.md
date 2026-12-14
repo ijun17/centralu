@@ -34,8 +34,12 @@ the Assistant's refusal points to `create` in a project there.
   in it could be lost, as an archived session's worktree is removed (`WorktreeSessions`) but over the whole clone, which goes
   whole: a clean tree, no worktree of the clone, no commit that no remote has on any ref or HEAD (a detached HEAD, a tag
   and the stash included), and no session working in it; what git ignores (`.env`, build output) goes with it, as with a
-  worktree. The folder is first moved aside whole (`places/.gone-<id>`), so one that cannot be moved (a process still running
-  in it) leaves the place as it was for the next start to try again, and one a stopped host left aside goes at its next start. Otherwise it is kept as a place, its record and trust as they were (owner 2026-12-15, #2920: a place never becomes
+  worktree. The folder is first moved aside whole (`places/.gone-<id>`). Windows refuses to move a folder something inside is
+  watched or held in, and this host watches every project's apps, so the host first lets go of the place alone
+  (`ExternalApps.releaseProject`: its apps stopped and unwatched; `ProjectFiles.releaseWatchers`: the folders a window
+  watches), taking it back if the place stays (#2932). A move something else still holds (the archived session's process
+  and its children, still ending) is tried again for about ten seconds (`moveAside`); one that still cannot be moved leaves
+  the place as it was, kept, for the next archive or start to try again, and one a stopped host left aside goes at its next start. Otherwise it is kept as a place, its record and trust as they were (owner 2026-12-15, #2920: a place never becomes
   a project of its own; #2837 had let its record go, which drew it as that machine's project). A kept place is settled again
   as any later session on that machine is archived (`ProjectDeletion.settleAfterArchive`, the places this host kept) and at
   each start, so it goes once its reason has (a leftover worktree removed, its commits pushed). At each start a project row

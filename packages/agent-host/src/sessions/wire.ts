@@ -269,6 +269,7 @@ export function wire<T extends AgentTools>(deps: SessionsDeps<T>): SessionsModul
     },
     trashWithProject: (sessionId) => archive.trash.trashWithProject(sessionId),
     forgetProjectApps: (projectId) => apps.appsHub?.rt.forgetProject(projectId),
+    releaseProjectApps: (projectId, during) => apps.appsHub?.rt.releaseProject(projectId, during) ?? during(),
     get trash() {
       return archive.trash
     },

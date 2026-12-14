@@ -5,7 +5,7 @@ export const HELD_WAITS_MS: readonly number[] = [25, 50, 100, 200, 400, 800]
 
 const HELD_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'])
 
-const isHeld = (e: unknown): boolean => HELD_CODES.has(errnoCode(e) ?? '')
+export const isHeld = (e: unknown): boolean => HELD_CODES.has(errnoCode(e) ?? '')
 
 export type HeldRetry = (e: unknown, waitMs: number) => void
 

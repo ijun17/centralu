@@ -33,7 +33,7 @@ describe('deleting a project', () => {
     const forgetProject = vi.fn()
     const deletion = new ProjectDeletion(host, {
       registry: { projectRow: () => ({ path: folder }) } as never,
-      files: { forgetProject },
+      files: { forgetProject, releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() },
     })
 
     await deletion.deleteProject('p1')
@@ -65,7 +65,7 @@ describe('deleting a project', () => {
       worktreeRoot: path.join(root, 'worktrees'),
       record: { startingIn: new Map() },
     } as unknown as ProjectDeletionHost
-    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn() } })
+    const deletion = new ProjectDeletion(host, { registry: { projectRow: () => undefined }, files: { forgetProject: vi.fn(), releaseWatchers: <T,>(_id: string, during: () => Promise<T>) => during() } })
 
     expect(await deletion.settlePlace(id)).toBe('left')
     expect([reads, fs.existsSync(clone)]).toEqual([2, true])
