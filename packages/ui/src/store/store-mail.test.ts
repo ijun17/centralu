@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockPlatform, mockSessionParty } from '@cc/platform/mock'
-import { notifyPolicyOf } from '@cc/protocol/client'
+import { notifyPolicyOf, type MailItem } from '@cc/protocol/client'
 import { useStore } from './store.js'
 import { mailWaiting } from './mail.js'
 import { resetStore } from './store.test-helpers.js'
@@ -9,6 +9,9 @@ import { replyMode } from '../features/inbox/replyMode.js'
 beforeEach(resetStore)
 
 const worker = mockSessionParty('s1', 'Parser')
+const person = { address: 'person', kind: 'person', sessionId: null, name: null, state: null } as const
+const item = (id: string): MailItem =>
+  ({ id, sender: worker, to: person, body: 'Which?', replyTo: null, choice: null, createdAt: 0, unread: true, needsReply: true, answered: false, chainSize: 1 })
 
 function attached() {
   const platform = new MockPlatform()
@@ -29,7 +32,7 @@ describe('the list', () => {
     await vi.waitFor(() => expect(useStore.getState().mail?.feed.map((m) => m.id)).toEqual([asked, note]))
     expect(mailWaiting(useStore.getState().mail)).toBe(1)
 
-    await useStore.getState().openMail(asked)
+    await useStore.getState().openMail(item(asked))
     await vi.waitFor(() => expect(useStore.getState().mail?.waiting[0]?.unread).toBe(false))
     expect(mailWaiting(useStore.getState().mail)).toBe(1)
   })
@@ -84,7 +87,7 @@ describe('a mail in the Inbox', () => {
     const platform = attached()
     const first = platform.seedMail({ from: worker, body: 'Fixed it.', needsReply: false })
     const asked = platform.seedMail({ from: worker, body: 'Merge it?', replyTo: first })
-    await useStore.getState().openMail(asked)
+    await useStore.getState().openMail(item(asked))
     expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, unread: false }, answers: { id: first }, replies: [] })
     expect(await useStore.getState().answerMail(asked, 'yes')).toBe(true)
     await vi.waitFor(() => expect(useStore.getState().mailOpen).toMatchObject({ mail: { needsReply: false, answered: true }, replies: [{ body: 'yes', sender: { kind: 'person' } }] }))
@@ -100,15 +103,15 @@ describe('a mail in the Inbox', () => {
     const held = new Map<string, () => void>()
     const read = platform.mail.read.bind(platform.mail)
     vi.spyOn(platform.mail, 'read').mockImplementation((id) => new Promise((resolve) => held.set(id, () => resolve(read(id)))))
-    const first = useStore.getState().openMail(a)
-    const second = useStore.getState().openMail(b)
+    const first = useStore.getState().openMail(item(a))
+    const second = useStore.getState().openMail(item(b))
     held.get(b)!()
     await second
     held.get(a)!()
     await first
     expect(useStore.getState().mailOpen?.mail.id).toBe(b)
 
-    const third = useStore.getState().openMail(a)
+    const third = useStore.getState().openMail(item(a))
     useStore.getState().closeMail()
     held.get(a)!()
     await third
@@ -147,7 +150,7 @@ describe('a mail in the Inbox', () => {
     let refuse: (e: Error) => void = () => {}
     platform.mail.done = () => new Promise((_, no) => (refuse = no))
 
-    await useStore.getState().openMail(second)
+    await useStore.getState().openMail(item(second))
     const doing = useStore.getState().doneMail(second)
     expect(useStore.getState().mail?.waiting.map((m) => m.id)).toEqual([first])
     expect(useStore.getState().mail?.feed.find((m) => m.id === second)?.needsReply).toBe(false)
@@ -160,9 +163,40 @@ describe('a mail in the Inbox', () => {
     expect(useStore.getState().mailOpen?.mail.needsReply).toBe(true)
   })
 
+  it('shows the mail asked for at once, before its read answers, and the read fills in its replies (#2886)', async () => {
+    const platform = attached()
+    const first = platform.seedMail({ from: worker, body: 'Fixed it.', needsReply: false })
+    const asked = platform.seedMail({ from: worker, body: 'Merge it?', replyTo: first })
+    let answer: () => void = () => {}
+    const read = platform.mail.read.bind(platform.mail)
+    vi.spyOn(platform.mail, 'read').mockImplementation((id) => new Promise((resolve) => (answer = () => resolve(read(id)))))
+    const opening = useStore.getState().openMail(item(asked))
+    expect(useStore.getState().mailOpen).toEqual({ mail: item(asked), answers: null, replies: [], chain: [] })
+    answer()
+    await opening
+    expect(useStore.getState().mailOpen).toMatchObject({ mail: { id: asked, body: 'Merge it?' }, answers: { id: first } })
+  })
+
+  it('a read that fails takes down the mail it put up, and one asked since stays (#2886)', async () => {
+    const platform = attached()
+    const b = platform.seedMail({ from: worker, body: 'Second' })
+    const read = platform.mail.read.bind(platform.mail)
+    const fails: Array<(e: Error) => void> = []
+    vi.spyOn(platform.mail, 'read').mockImplementation((id) => (id === b ? read(id) : new Promise((_, reject) => fails.push(reject))))
+    const gone = useStore.getState().openMail(item('mock.m_left'))
+    fails.shift()!(new Error('link down'))
+    await gone
+    expect(useStore.getState().mailOpen).toBeNull()
+    const left = useStore.getState().openMail(item('mock.m_left'))
+    await useStore.getState().openMail(item(b))
+    fails.shift()!(new Error('link down'))
+    await left
+    expect(useStore.getState().mailOpen?.mail.id).toBe(b)
+  })
+
   it('says what failed when a mail cannot be opened', async () => {
     attached()
-    await useStore.getState().openMail('mock.m_gone')
+    await useStore.getState().openMail(item('mock.m_gone'))
     expect(useStore.getState().mailOpen).toBeNull()
     expect(useStore.getState().toast).toBe('Could not open this mail: There is no mail mock.m_gone.')
   })
@@ -173,8 +207,8 @@ describe('a mail in the Inbox', () => {
     const read = platform.mail.read.bind(platform.mail)
     let fail: (e: Error) => void = () => {}
     vi.spyOn(platform.mail, 'read').mockImplementation((id) => (id === b ? read(id) : new Promise((_, reject) => (fail = reject))))
-    const first = useStore.getState().openMail('mock.m_left')
-    await useStore.getState().openMail(b)
+    const first = useStore.getState().openMail(item('mock.m_left'))
+    await useStore.getState().openMail(item(b))
     fail(new Error('link down'))
     await first
     expect(useStore.getState().toast).toBeNull()

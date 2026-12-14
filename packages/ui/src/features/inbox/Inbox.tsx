@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { MailItem } from '@cc/protocol/client'
 import { usePresence } from '../../components/presence.js'
 import { useKeepInView } from '../../app/useKeepInView.js'
 import { useStore } from '../../store/store.js'
@@ -6,7 +7,7 @@ import { useInbox } from '../../store/selectors.js'
 import { mailWaiting } from '../../store/mail.js'
 import { useFocusReturn } from '../../components/focusReturn.js'
 import { useRowsSettled } from '../approval/RowApproval.jsx'
-import { arrangeInbox, CURSOR_START, hasSession, keyMailOf, openedLeft, paneShows, rowKeyOf, settleCursor, type InboxCursor, type WaitingRow } from './inboxList.js'
+import { arrangeInbox, CURSOR_START, hasSession, keyMailOf, openedLeft, paneShows, rowKeyOf, rowOfMail, settleCursor, type InboxCursor, type WaitingRow } from './inboxList.js'
 import { INBOX_WIDE, InboxHeader, InboxPane, InboxPanel, useRoomRight } from './InboxPanel.jsx'
 import { InboxRows } from './InboxRows.jsx'
 import { useInboxKeys } from './useInboxKeys.js'
@@ -25,8 +26,6 @@ export function Inbox() {
   const [at, setAt] = useState<InboxCursor>(CURSOR_START)
   const placed = settleCursor(list.map(rowKeyOf), at, open)
   if (placed !== at) setAt(placed)
-  const cursor = placed.row
-  const onRow = list[cursor]
   const [coverSession, setCoverSession] = useState<string | null>(null)
   const [fromList, setFromList] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -34,6 +33,8 @@ export function Inbox() {
   const room = useRoomRight(panelRef, shown)
   const wide = room !== null && room >= INBOX_WIDE && (list.length > 0 || mailOpen !== null)
   const covered = !wide && (mailOpen !== null || coverSession !== null)
+  const cursor = mailOpen ? rowOfMail(list, mailOpen.mail.id) : placed.row
+  const onRow = list[cursor]
   const right = paneShows(mailOpen, wide, onRow, coverSession)
   const left = wide && openedLeft(mailOpen?.mail.id, fromList, list)
   const keyMail = keyMailOf(right)
@@ -50,9 +51,9 @@ export function Inbox() {
     [openWaiting, toggle],
   )
   const openListed = useCallback(
-    (id: string) => {
-      setFromList(id)
-      void openMail(id)
+    (mail: MailItem) => {
+      setFromList(mail.id)
+      void openMail(mail)
     },
     [openMail],
   )
@@ -64,7 +65,7 @@ export function Inbox() {
   const cursorMail = wide && onRow?.kind === 'mail' ? onRow.mail : null
   const nothingOpen = mailOpen === null
   useEffect(() => {
-    if (cursorMail !== null && nothingOpen) openListed(cursorMail.id)
+    if (cursorMail !== null && nothingOpen) openListed(cursorMail)
   }, [cursorMail, nothingOpen, openListed])
   const moveTo = useCallback(
     (to: number) => {
@@ -82,7 +83,7 @@ export function Inbox() {
     (row: WaitingRow, place: number) => {
       if (row.kind === 'session' && !hasSession(row.item)) return openSession(row.item.id)
       setAt({ key: rowKeyOf(row), row: place })
-      if (row.kind === 'mail') return openListed(row.mail.id)
+      if (row.kind === 'mail') return openListed(row.mail)
       closeMail()
       if (!wide) setCoverSession(row.item.id)
     },

@@ -35,7 +35,6 @@ async function refreshOpen(get: StoreGet, set: StoreSet): Promise<void> {
 }
 
 export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
-  let opening: string | null = null
   const act = async (what: string, run: (platform: Platform) => Promise<unknown>): Promise<boolean> => {
     const platform = get().platform
     if (!platform) return false
@@ -81,22 +80,20 @@ export const mailActions = (set: StoreSet, get: StoreGet): MailActions => {
       }
     },
 
-    async openMail(id) {
+    async openMail(mail) {
       const platform = get().platform
       if (!platform) return
-      opening = id
+      set({ mailOpen: { mail, answers: null, replies: [], chain: [] } })
+      const stillShown = () => get().platform === platform && get().mailOpen?.mail.id === mail.id
       try {
-        const opened = await platform.mail.read(id)
-        if (get().platform !== platform || opening !== id) return
-        set({ mailOpen: opened })
+        const opened = await platform.mail.read(mail.id)
+        if (stillShown()) set({ mailOpen: opened })
       } catch (e) {
-        if (get().platform !== platform || opening !== id) return
-        set({ toast: `Could not open this mail: ${errorMessage(e)}` })
+        if (stillShown()) set({ mailOpen: null, toast: `Could not open this mail: ${errorMessage(e)}` })
       }
     },
 
     closeMail() {
-      opening = null
       set({ mailOpen: null })
     },
 

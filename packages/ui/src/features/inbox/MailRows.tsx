@@ -13,7 +13,7 @@ export function MailRow({ chain }: { chain: ChainRow }) {
   const m = { ...chain.latest, unread: chain.unread }
   const id = chainRoot(m)
   return (
-    <ListRow onClick={() => void open((chain.waits ?? m).id)} testId={`mail-row-${id}`}>
+    <ListRow onClick={() => void open(chain.waits ?? chain.latest)} testId={`mail-row-${id}`}>
       <span className="flex min-w-0 items-center gap-2.5">
         <span className={`w-2 shrink-0 text-center text-2xs ${m.unread ? 'text-ink-signal' : 'text-transparent'}`} aria-label={m.unread ? 'Unread' : undefined}>
           ●
