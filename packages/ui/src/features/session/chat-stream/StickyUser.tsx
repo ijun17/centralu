@@ -74,7 +74,7 @@ export function useStickyUser({
     setStickyObscured(false)
     setStickyReturning(false)
     wasStickyObscured.current = false
-  }, [stickyIndex, heldIndex === null ? askBeforeSeq : null])
+  }, [stickyIndex, askBeforeSeq])
 
   const [stickyGone, setStickyGone] = useState(folded)
   useEffect(() => {

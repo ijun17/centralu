@@ -607,7 +607,7 @@ describe('the question a held window starts below (#2792)', () => {
     mock.sessions.set(id, sessionInfo(id))
     mock.messages.set(id, turn(id, 150))
     await useStore.getState().attach(mock)
-    await useStore.getState().focusSession(id)
+    useStore.getState().focusSession(id)
     await vi.waitFor(() => expect(useStore.getState().history[id]?.more).toBe(true))
     return useStore.getState().history[id]!.oldestSeq
   }
